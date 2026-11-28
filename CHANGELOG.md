@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.1.0-alpha.48] - 2026-11-28
+
+### Added
+
+- The Go, Rust and Zig ACP adapters publish `acp://sessions/<id>` in `work.status`, naming the exact ACP session ID percent-encoded, so a client can bind and reopen an ACP chat by its own ID. ([#2043](https://github.com/lsm/oxap/pull/2043))
+- The Rust Pi adapter advertises Go's descriptor and open refusals, and reads a reopen binding the way Go does. ([#2040](https://github.com/lsm/oxap/pull/2040), [#2041](https://github.com/lsm/oxap/pull/2041))
+
+### Changed
+
+- Released 0.1.0-alpha.47. ([#2039](https://github.com/lsm/oxap/pull/2039))
+
 ## [0.1.0-alpha.47] - 2026-11-27
 
 ### Fixed
