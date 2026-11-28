@@ -3,6 +3,7 @@ const harness_pins = @import("harness_pins");
 const rpc = @import("rpc");
 const session = @import("session");
 const corpus = @import("adapter_corpus");
+const acp_adapter = @import("acp_adapter");
 
 const handshake_actions = [_][]const u8{ "", "observe" };
 
@@ -189,4 +190,21 @@ test "a script line carrying no classification is refused" {
     try std.testing.expectError(error.InvalidScriptLine, driveScript(
         \\{"action":"observe","raw":{"jsonrpc":"2.0","id":1,"result":{}}}
     ));
+}
+
+test "native link matches the shared ACP link corpus" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const path = try corpus.corpusRoot(allocator, "fixtures/adapters/acp-native-links/links.json");
+    const raw = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, allocator, .limited(1024 * 1024));
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, allocator, raw, .{});
+    const cases = parsed.object.get("cases").?.array.items;
+    try std.testing.expect(cases.len > 0);
+    var acp = acp_adapter.Adapter.init(std.testing.allocator, .{ .executable = "/synthetic/acp-not-executed", .working_directory = "/tmp" });
+    for (cases) |case| {
+        const native_id = case.object.get("native_id").?.string;
+        const want = case.object.get("link").?.string;
+        try std.testing.expectEqualStrings(want, try acp.adapter().nativeLink(allocator, native_id));
+    }
 }

@@ -26,6 +26,8 @@ var (
 	SchemaVersion      = strings.TrimPrefix(pin.Component("agent-client-protocol-schema").Version, "schema-v")
 )
 
+const nativeLinkPrefix = "acp://sessions/"
+
 const (
 	endpointID             = "acp.v1"
 	ACPVersion             = 1
@@ -154,6 +156,20 @@ var attachSupport = protocol.FeatureSupport{
 	Level: protocol.SupportNative, Modes: []string{protocol.ModeSessionOpen},
 	Limits: map[string]json.RawMessage{protocol.LimitTransports: json.RawMessage(`["process"]`)},
 	Reason: "session/new carries the MCP server array; stdio descriptors only at this pin",
+}
+
+func (a *Adapter) NativeLink(nativeID string) string {
+	var link strings.Builder
+	link.WriteString(nativeLinkPrefix)
+	segment := nativeID == "." || nativeID == ".."
+	for _, b := range []byte(nativeID) {
+		if !segment && b == '.' || 'A' <= b && b <= 'Z' || 'a' <= b && b <= 'z' || '0' <= b && b <= '9' || b == '-' || b == '_' || b == '~' {
+			link.WriteByte(b)
+			continue
+		}
+		fmt.Fprintf(&link, "%%%02X", b)
+	}
+	return link.String()
 }
 
 func (a *Adapter) Probe(ctx context.Context) (base.Descriptor, error) {

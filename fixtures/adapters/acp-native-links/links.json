@@ -1,0 +1,30 @@
+{
+  "prefix": "acp://sessions/",
+  "cases": [
+    {
+      "id": "ordinary",
+      "native_id": "sess_01HZ-a.b~c",
+      "link": "acp://sessions/sess_01HZ-a.b~c"
+    },
+    {
+      "id": "reserved-and-unicode",
+      "native_id": "a/b c%d é",
+      "link": "acp://sessions/a%2Fb%20c%25d%20%C3%A9"
+    },
+    {
+      "id": "dot-segment",
+      "native_id": ".",
+      "link": "acp://sessions/%2E"
+    },
+    {
+      "id": "double-dot-segment",
+      "native_id": "..",
+      "link": "acp://sessions/%2E%2E"
+    },
+    {
+      "id": "dots-inside",
+      "native_id": "..a.",
+      "link": "acp://sessions/..a."
+    }
+  ]
+}

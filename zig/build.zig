@@ -1373,6 +1373,7 @@ pub fn build(b: *std.Build) void {
     });
 
     acp_adapter_mod.addImport("harness_pins", harness_pins_mod);
+    acp_corpus_mod.addImport("acp_adapter", acp_adapter_mod);
     const acp_adapter_test = b.addTest(.{ .root_module = acp_adapter_mod });
 
     const pi_adapter_mod = b.createModule(.{
