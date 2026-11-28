@@ -161,8 +161,9 @@ var attachSupport = protocol.FeatureSupport{
 func (a *Adapter) NativeLink(nativeID string) string {
 	var link strings.Builder
 	link.WriteString(nativeLinkPrefix)
+	segment := nativeID == "." || nativeID == ".."
 	for _, b := range []byte(nativeID) {
-		if 'A' <= b && b <= 'Z' || 'a' <= b && b <= 'z' || '0' <= b && b <= '9' || b == '-' || b == '.' || b == '_' || b == '~' {
+		if !segment && b == '.' || 'A' <= b && b <= 'Z' || 'a' <= b && b <= 'z' || '0' <= b && b <= '9' || b == '-' || b == '_' || b == '~' {
 			link.WriteByte(b)
 			continue
 		}

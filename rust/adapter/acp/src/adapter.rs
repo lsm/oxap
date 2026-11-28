@@ -181,8 +181,12 @@ impl Adapter {
 impl NativeLinker for Adapter {
     fn native_link(&self, native_id: &str) -> String {
         let mut link = String::from("acp://sessions/");
+        let segment = native_id == "." || native_id == "..";
         for byte in native_id.bytes() {
-            if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            if byte.is_ascii_alphanumeric()
+                || matches!(byte, b'-' | b'_' | b'~')
+                || (byte == b'.' && !segment)
+            {
                 link.push(char::from(byte));
             } else {
                 link.push_str(&format!("%{byte:02X}"));

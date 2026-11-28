@@ -177,8 +177,9 @@ pub const Adapter = struct {
     fn nativeLink(_: *anyopaque, arena: std.mem.Allocator, native_id: []const u8) std.mem.Allocator.Error![]const u8 {
         var link: std.ArrayList(u8) = .empty;
         try link.appendSlice(arena, "acp://sessions/");
+        const segment = std.mem.eql(u8, native_id, ".") or std.mem.eql(u8, native_id, "..");
         for (native_id) |byte| {
-            if (std.ascii.isAlphanumeric(byte) or byte == '-' or byte == '.' or byte == '_' or byte == '~') {
+            if (std.ascii.isAlphanumeric(byte) or byte == '-' or byte == '_' or byte == '~' or (byte == '.' and !segment)) {
                 try link.append(arena, byte);
             } else {
                 try link.print(arena, "%{X:0>2}", .{byte});
