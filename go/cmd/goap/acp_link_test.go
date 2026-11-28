@@ -18,7 +18,7 @@ func TestHubStdioACPWorkStatusLink(t *testing.T) {
 				t.Skip("set OAP_OAPX_BIN to a Zig oxap binary")
 			}
 			work := t.TempDir()
-			fixture := filepath.Join("testdata", "parity", "acp-link")
+			fixture := filepath.Join("testdata", "acp-link")
 			script, err := os.ReadFile(filepath.Join(fixture, "child.sh"))
 			if err != nil {
 				t.Fatal(err)
