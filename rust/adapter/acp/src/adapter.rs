@@ -3,7 +3,7 @@ use std::path::Path;
 
 use oxap_adapter::{
     refuse_unadvertised_settings, Adapter as AdapterContract, Admitter, BoxFuture, Descriptor,
-    Error, JournalDescriptor, OpenRequest, Session,
+    Error, JournalDescriptor, NativeLinker, OpenRequest, Session,
 };
 use oxap_protocol::{
     CapabilityDescriptor, EndpointDescriptor, FeatureSupport, SupportLevel, ToolSourceDescriptor,
@@ -178,9 +178,27 @@ impl Adapter {
     }
 }
 
+impl NativeLinker for Adapter {
+    fn native_link(&self, native_id: &str) -> String {
+        let mut link = String::from("acp://sessions/");
+        for byte in native_id.bytes() {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+                link.push(char::from(byte));
+            } else {
+                link.push_str(&format!("%{byte:02X}"));
+            }
+        }
+        link
+    }
+}
+
 impl AdapterContract for Adapter {
     fn probe(&self) -> BoxFuture<'_, Descriptor> {
         Box::pin(async { Ok(self.describe()) })
+    }
+
+    fn native_linker(&self) -> Option<&dyn NativeLinker> {
+        Some(self)
     }
 
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn Session>> {

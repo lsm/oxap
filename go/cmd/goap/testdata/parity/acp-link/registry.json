@@ -1,0 +1,1 @@
+{"adapters":{"acp":{"type":"acp","executable":"@DIR@/child.sh","working_directory":"@DIR@","environment":["PATH"]}}}

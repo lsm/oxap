@@ -171,7 +171,20 @@ pub const Adapter = struct {
     }
 
     pub fn adapter(self: *Adapter) contract.Adapter {
-        return .{ .ptr = self, .vtable = &.{ .probe = probe, .open = open, .native_list = nativeList, .native_read = nativeRead } };
+        return .{ .ptr = self, .vtable = &.{ .probe = probe, .open = open, .native_list = nativeList, .native_read = nativeRead, .native_link = nativeLink } };
+    }
+
+    fn nativeLink(_: *anyopaque, arena: std.mem.Allocator, native_id: []const u8) std.mem.Allocator.Error![]const u8 {
+        var link: std.ArrayList(u8) = .empty;
+        try link.appendSlice(arena, "acp://sessions/");
+        for (native_id) |byte| {
+            if (std.ascii.isAlphanumeric(byte) or byte == '-' or byte == '.' or byte == '_' or byte == '~') {
+                try link.append(arena, byte);
+            } else {
+                try link.print(arena, "%{X:0>2}", .{byte});
+            }
+        }
+        return link.items;
     }
 
     fn nativeList(ptr: *anyopaque, arena: std.mem.Allocator, request: contract.NativeListRequest, refusal: *contract.Refusal) contract.Failure![]const contract.NativeSession {

@@ -1,0 +1,7 @@
+{
+  "scheme": "acp://sessions/",
+  "cases": [
+    { "id": "ordinary", "native_id": "sess_01HZ-a.b~c", "link": "acp://sessions/sess_01HZ-a.b~c" },
+    { "id": "reserved-and-unicode", "native_id": "a/b c%d é", "link": "acp://sessions/a%2Fb%20c%25d%20%C3%A9" }
+  ]
+}
