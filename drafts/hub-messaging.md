@@ -62,17 +62,31 @@ for its credential, and grants: whether it may send direct messages, the topics
 it may publish to, and the topics it may subscribe to. An address is a
 nonempty, case-sensitive string, such as a session ID. Topics in grants are
 exact strings. The Hub loads principals at startup and on configuration
-reload; removing a principal closes its connection and deletes its mailbox.
+reload.
+
+Removing a principal is durable: the Hub closes its connection, logs the
+removal, and settles every pending receipt for a message in its mailbox as
+`expired`. It keeps a tombstone of the address's next and acked sequence. If
+the address is configured again, its mailbox resumes after the tombstone, and
+its first registration receives `hub.gap` for the deleted range.
 
 A credential is a secret of at least 256 random bits. The configuration stores
-only its SHA-256 verifier, and the Hub compares in constant time. A client
-reads its credential from an owner-only file or the platform credential store,
-never from an environment variable or command-line argument, and never passes
-it to a child process, so ordinary tool code launched by an agent does not
-inherit it. A sandboxed agent's tool code cannot reach it unless its sandbox
-exposes that file. A peer that does hold a credential can still ask another
-principal to act; grants bound what each principal may do, and recipients still
-decide for themselves what a message justifies.
+only its SHA-256 verifier, and the Hub compares in constant time. The process
+that starts a client, such as the Agent Service or an integration's service
+manager, generates the secret, adds the principal's verifier to the Hub
+configuration, and passes the secret on an inherited anonymous pipe. The
+client, whatever its language, reads the secret once at startup, closes the
+descriptor and keeps the secret only in memory. It never comes from a file, an
+environment variable or a command-line argument, and no descriptor carrying it
+is inherited by a child.
+
+Same-user code that is not sandboxed can still rewrite the Hub configuration or
+read another process's memory, so it is inside this boundary. Containing an
+agent's tool code requires running it in a sandbox, or as another user, that
+denies it the Hub configuration, the store and debugging access to its
+ancestors; on Linux, Yama `ptrace_scope` of at least 1 provides the last.
+Grants then bound what each principal may do. A principal can still ask
+another to act, and recipients decide for themselves what a message justifies.
 
 Each connection registers exactly once, presenting a credential, before any
 other operation. A wrong or unknown credential receives `unauthorized` and the
@@ -98,16 +112,20 @@ delivered again. A send to an address with no connection is stored for later;
 
 The Hub appends every accepted entry, ack, subscription change and receipt
 request to a write-ahead log, and syncs an entry before the response that
-reports it accepted. Success therefore means stored: a crash or restart loses
-nothing accepted. Writes may be group-committed. An ack need not be synced
-before its response; losing one only causes a redelivery. If a sync fails, the
+reports it accepted. Each request's effects, including every mailbox entry,
+drop marker and receipt reservation of a publication or send, form one
+checksummed log record, so recovery applies a request whole or not at all and
+discards a torn record at the tail. Success therefore means stored: a crash or
+restart loses nothing accepted. Writes may be group-committed. An ack need not
+be synced before its response; losing one only causes a redelivery. If a sync fails, the
 request fails with `storage_failed` and the Hub refuses further writes until it
 restarts, because the state of the failed write is unknown.
 
-The log is segmented. When a segment is retired, the Hub first writes each
+The log is segmented. A segment is deleted once every entry in it is acked or
+expired, in this order: the acks and expiries covering it are synced, each
 mailbox's current metadata (next and acked sequence, subscriptions, pending
-receipt requests) into the newest segment, then deletes the segment once every
-entry in it is acked or expired. On start, the Hub replays the log before
+drop counts, receipt reservations and tombstones) is written to the newest
+segment and synced, the segment is unlinked, and the directory is synced. On start, the Hub replays the log before
 accepting connections. The store lives in an owner-only directory with the
 same ownership checks as the socket directory, its files are mode `0600`, and
 diagnostics never include message content or credentials.
@@ -141,9 +159,11 @@ second entry, which the recipient discards.
 A direct send may request a receipt. The Hub then appends a receipt entry to
 the sender's mailbox when the recipient acks the message (`acked`), or when it
 expires or is deleted with its mailbox (`expired`). A sender can therefore tell
-stored (the send succeeded), received and expired apart. A receipt needs a free
-entry in the sender's mailbox, reserved at admission: if none is free, the send
-fails with `mailbox_full` and nothing is stored. Publications do not carry
+stored (the send succeeded), received and expired apart. A receipt has a
+schema-bounded size. Admission reserves one entry and that many bytes in the
+sender's mailbox, durably with the send: if they are not free, the send fails
+with `mailbox_full` and nothing is stored. The reservation becomes the receipt
+entry on either outcome, and is released if the sender is removed. Publications do not carry
 receipts; their response reports admission per subscriber.
 
 ## Subscriptions and publication
@@ -166,10 +186,15 @@ subscriptions and appends one entry to each subscriber's mailbox.
 Each mailbox has a byte limit and an entry limit. A direct send to a full
 mailbox fails synchronously with `mailbox_full` and stores nothing. A
 publication skips a full subscriber and records a drop marker in its mailbox
-instead. Drop markers are coalesced: while a mailbox's newest entry is an
-undelivered marker for the same topic, the Hub increments its count rather
-than appending another. The Hub reserves room for one marker per subscription
-outside the limits, so a marker can always be stored. The publish response
+instead. Each subscription has at most one unacked marker, and the Hub
+reserves room for it outside the limits when the subscription is created, so
+the number of markers is bounded by the number of subscriptions under any
+interleaving of topics. A drop while the subscription's marker is undelivered
+increments its count. A drop while the marker is delivered but unacked adds to
+a pending count in the subscription's metadata, which becomes a new marker when
+the old one is acked. A marker therefore means that `count` publications to its
+topic were dropped at or after its sequence. Unsubscribing discards a pending
+count; a marker already stored stays. The publish response
 reports `admitted_count` and `dropped_count`; their sum is the number of
 subscribers in the snapshot, and a publication with no subscribers succeeds
 with both zero. A subscriber that receives a marker reconciles the topic's
@@ -249,9 +274,10 @@ The values in `limits` are examples, not protocol defaults.
 
 Before an implementation claims this profile, its wire schema, limits and
 conformance cases must be specified and checked against this draft. Tests must
-cover restart with pending entries, resume from an acked sequence, expiry gap
+cover restart with pending entries, a crash during a publication or segment
+deletion, resume from an acked sequence, principal removal and restore, expiry gap
 notices and expired receipts, duplicate delivery after reconnect, quota
-refusals and drop markers, unauthorized publish, subscribe and send, a held
+refusals, drop markers under interleaved topics, unauthorized publish, subscribe and send, a held
 address, direct routing, exact topic matching, self-publication, zero
 subscribers, subscription barriers, backpressure, malformed frames, peer
 credentials, socket locking and path ownership. No Hub configuration is
