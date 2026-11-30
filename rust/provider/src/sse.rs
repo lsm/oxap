@@ -114,7 +114,9 @@ impl SseParser {
         let line = std::mem::take(&mut self.line);
         let result = self.process_line(&line);
         self.line = line;
-        self.line.clear();
+        if result.is_ok() {
+            self.line.clear();
+        }
         result
     }
 
