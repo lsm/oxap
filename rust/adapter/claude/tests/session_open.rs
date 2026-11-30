@@ -2,7 +2,6 @@
 
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
     path::Path,
     task::{Context, Poll},
     thread,
@@ -32,9 +31,7 @@ fn fixture(mode: &str) -> (Adapter, tempfile::TempDir, Vec<Value>) {
 
 fn fixture_config(mode: &str) -> (Config, tempfile::TempDir, Vec<Value>) {
     let directory = tempfile::tempdir().unwrap();
-    let peer = directory.path().join("peer");
-    fs::write(&peer, include_str!("session_open_peer.py")).unwrap();
-    fs::set_permissions(&peer, fs::Permissions::from_mode(0o700)).unwrap();
+    let peer = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/session_open_peer.py");
     let corpus = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
         .join(&pin().corpus);
