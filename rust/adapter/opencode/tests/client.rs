@@ -9,10 +9,19 @@ use oxap_adapter_opencode::native::{self, ModelRef, PromptRequest};
 const SESSION_INFO: &str = r#"{"id":"ses_test0000000000000000","projectID":"prj_1","cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":1,"updated":1},"title":"","location":{"directory":"/w"}}"#;
 
 fn serve(responses: Vec<String>, options: Options) -> (Client, mpsc::Receiver<String>) {
+    serve_at("/", responses, options)
+}
+
+fn serve_at(
+    base: &str,
+    responses: Vec<String>,
+    options: Options,
+) -> (Client, mpsc::Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let endpoint = format!("http://{}/", listener.local_addr().unwrap());
+    let endpoint = format!("http://{}{base}", listener.local_addr().unwrap());
     let (sender, requests) = mpsc::channel();
     thread::spawn(move || {
+        let mut open = Vec::new();
         for response in responses {
             let (stream, _) = listener.accept().unwrap();
             let mut reader = BufReader::new(stream);
@@ -34,7 +43,9 @@ fn serve(responses: Vec<String>, options: Options) -> (Client, mpsc::Receiver<St
             request.push_str(&String::from_utf8(body).unwrap());
             sender.send(request).unwrap();
             reader.get_mut().write_all(response.as_bytes()).unwrap();
+            open.push(reader);
         }
+        thread::park();
     });
     (Client::new(&endpoint, options).unwrap(), requests)
 }
@@ -193,4 +204,33 @@ fn session_reads_a_chunked_answer_escapes_the_path_and_refuses_a_foreign_record(
     );
     client.close();
     assert_eq!(client.session("ses_a").unwrap_err(), Error::Closed);
+}
+
+#[test]
+fn a_chunk_larger_than_the_frame_limit_is_refused_without_waiting_for_its_end() {
+    let options = Options {
+        frame_limit: 64,
+        ..Options::default()
+    };
+    let endless = format!(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffff\r\n{}",
+        " ".repeat(65)
+    );
+    let (client, _requests) = serve(vec![endless], options);
+    let error = client.session("ses_a").unwrap_err().to_string();
+    assert_eq!(
+        error,
+        "opencode httpapi: /api/session/ses_a response exceeds 64 bytes"
+    );
+}
+
+#[test]
+fn the_endpoint_path_is_cleaned_its_query_kept_and_comma_and_semicolon_escaped() {
+    let (client, requests) = serve_at("/a/../b//?x=1#frag", vec![ok("{}")], Options::default());
+    let _ = client.session("ses_a,b;c");
+    let sent = requests.recv().unwrap();
+    assert!(
+        sent.starts_with("GET /b/api/session/ses_a%2Cb%3Bc?x=1 HTTP/1.1\r\n"),
+        "{sent}"
+    );
 }

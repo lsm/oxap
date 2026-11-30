@@ -55,7 +55,9 @@ pub struct Options {
 #[derive(Debug)]
 pub struct Client {
     authority: String,
+    address: String,
     base: String,
+    query: String,
     authorization: Option<String>,
     frame: usize,
     closed: AtomicBool,
@@ -64,7 +66,7 @@ pub struct Client {
 pub fn path_escape(segment: &str) -> String {
     let mut escaped = String::new();
     for byte in segment.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.~$&+,:;=@".contains(&byte) {
+        if byte.is_ascii_alphanumeric() || b"-_.~$&+:=@".contains(&byte) {
             escaped.push(byte as char);
         } else {
             escaped.push_str(&format!("%{byte:02X}"));
@@ -106,8 +108,10 @@ impl Client {
         let rest = endpoint
             .strip_prefix("http://")
             .ok_or_else(|| Error::Http("opencode httpapi: endpoint must be http".into()))?;
-        let (authority, base) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
-        if authority.is_empty() || base.starts_with(['?', '#']) {
+        let rest = rest.split('#').next().unwrap_or_default();
+        let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
+        let (authority, base) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+        if authority.is_empty() {
             return Err(Error::Http(format!(
                 "opencode httpapi: invalid endpoint: {endpoint}"
             )));
@@ -119,9 +123,33 @@ impl Client {
                 base64::engine::general_purpose::STANDARD.encode(pair)
             )
         });
+        let mut segments: Vec<&str> = Vec::new();
+        for segment in base.split('/') {
+            match segment {
+                "" | "." => {}
+                ".." => {
+                    segments.pop();
+                }
+                other => segments.push(other),
+            }
+        }
+        let ported = authority
+            .rsplit(']')
+            .next()
+            .unwrap_or_default()
+            .contains(':');
         Ok(Self {
             authority: authority.to_owned(),
-            base: base.trim_end_matches('/').to_owned(),
+            address: if ported {
+                authority.to_owned()
+            } else {
+                format!("{authority}:80")
+            },
+            base: segments
+                .iter()
+                .map(|segment| format!("/{segment}"))
+                .collect(),
+            query: query.to_owned(),
             authorization,
             frame: if options.frame_limit == 0 {
                 DEFAULT_FRAME_LIMIT
@@ -145,8 +173,18 @@ impl Client {
         if self.closed.load(Ordering::SeqCst) {
             return Err(Error::Closed);
         }
-        let mut stream = TcpStream::connect(&self.authority).map_err(io_error)?;
-        let mut head = format!("{method} {}{target} HTTP/1.1\r\nHost: {}\r\nAccept: application/json\r\nConnection: close\r\n", self.base, self.authority);
+        let mut stream = TcpStream::connect(&self.address).map_err(io_error)?;
+        let query = if target.contains('?') || self.query.is_empty() {
+            ""
+        } else {
+            "?"
+        };
+        let extra = if query.is_empty() {
+            ""
+        } else {
+            self.query.as_str()
+        };
+        let mut head = format!("{method} {}{target}{query}{extra} HTTP/1.1\r\nHost: {}\r\nAccept: application/json\r\nConnection: close\r\n", self.base, self.authority);
         if body.is_some() {
             head.push_str("Content-Type: application/json\r\n");
         }
@@ -191,13 +229,16 @@ impl Client {
                 reader.read_line(&mut line).map_err(io_error)?;
                 let size = usize::from_str_radix(line.trim().split(';').next().unwrap_or(""), 16)
                     .map_err(|_| Error::Http("opencode httpapi: malformed chunk".into()))?;
-                if size == 0 || payload.len() as u64 >= limit {
+                if size == 0 {
                     break;
                 }
                 (&mut reader)
-                    .take(size as u64)
+                    .take((size as u64).min(limit - payload.len() as u64))
                     .read_to_end(&mut payload)
                     .map_err(io_error)?;
+                if payload.len() as u64 >= limit {
+                    break;
+                }
                 reader.read_line(&mut line).map_err(io_error)?;
             }
         } else {

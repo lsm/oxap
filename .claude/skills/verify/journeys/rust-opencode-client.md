@@ -12,9 +12,13 @@ socket and checks the raw request the client wrote: method, escaped path,
 `Authorization`, `Content-Type`, and a JSON body written as Go writes it,
 with `<`, `>` and `&` escaped and members in Go's order. Answers cover a
 `Content-Length` body, a chunked body, a 409 read as a typed conflict, a
-foreign session or receipt, an unknown member, a repeated key and a body over
-the frame limit.
+foreign session or receipt, an unknown member, a repeated key, a body over
+the frame limit, and a chunk that declares more than the limit and never ends,
+which must be refused without waiting for it. An endpoint path is cleaned and
+its query kept as Go's `JoinPath` does, and `,` and `;` in a path segment are
+escaped as Go's `PathEscape` does.
 
 To see it bite, write the body with `serde_json::to_string` alone: the create
 test must fail on the escapes. Skip the chunk-size lines: the session test
-must fail. No live OpenCode server is exercised here.
+must fail. Read a whole chunk before checking the limit: the endless-chunk
+test must hang. No live OpenCode server is exercised here.
