@@ -31,6 +31,20 @@ fn line_hash_matches_the_zig_runtime_at_every_wyhash_length_class() {
     for (line, want) in cases {
         assert_eq!(line_hash(line.as_bytes()), want, "{} bytes", line.len());
     }
+    let base = b"abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-_abcdefghijklmnopqrstuvwxyz0123456789";
+    let prefixes: [(usize, &str); 8] = [
+        (8, "333d6907eca8bd83"),
+        (12, "7ab8f540de52cb18"),
+        (15, "e26eff3f7bf37db3"),
+        (32, "040154bacbe81abc"),
+        (33, "6d07bff9f1bb2b28"),
+        (80, "5e47440252504486"),
+        (96, "5ac1b14fa6c83493"),
+        (97, "99582d4cd7d8a6e8"),
+    ];
+    for (len, want) in prefixes {
+        assert_eq!(line_hash(&base[..len]), want, "{len} bytes");
+    }
 }
 
 #[test]
