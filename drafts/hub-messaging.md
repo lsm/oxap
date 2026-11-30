@@ -120,14 +120,14 @@ restart loses nothing accepted. Writes may be group-committed. An ack need not
 be synced before its response; losing one only causes a redelivery. If a sync
 fails, the request fails with `storage_failed` and the Hub refuses further
 writes until it restarts. Its outcome is unknown: the record may still be
-replayed. A client retries it after the restart unchanged, keeping the same
-`message_id`, so a duplicate is discarded by the recipient; every other
-operation is idempotent.
+replayed. A client retries it after the restart unchanged; a send or publish
+keeps its `message_id`, so the Hub returns the original result if the record
+survived, and every other operation is idempotent.
 
 The log is segmented. A segment is deleted once every entry in it is acked or
 expired, in this order: the acks and expiries covering it are synced, each
 mailbox's current metadata (next and acked sequence, subscriptions,
-receipt reservations and tombstones) is written to the newest
+receipt reservations, recent message IDs and tombstones) is written to the newest
 segment and synced, the segment is unlinked, and the directory is synced. On start, the Hub replays the log before
 accepting connections. The store lives in an owner-only directory with the
 same ownership checks as the socket directory, its files are mode `0600`, and
@@ -151,11 +151,16 @@ meaning and further validation belong to the clients, and the Hub never
 rewrites it.
 
 The sender supplies a `message_id`, a nonempty string unique among its own
-messages, and keeps it when retrying after an unknown outcome. Redelivery
-repeats the same `message_id`, so the pair of `sender` and `message_id` is the
-idempotency key. Recipients dedupe on that pair and keep seen keys for at least
-the retention period. The Hub does not dedupe; a retried send can store a
-second entry, which the recipient discards.
+messages, and keeps it when retrying after an unknown outcome. The Hub keeps
+each sender's message IDs, with the result it returned, for the retention
+period. A send or publish repeating one returns that original result and
+stores and reserves nothing, so a retry never creates a second entry or
+receipt. The IDs a sender holds count toward its advertised `message_ids`
+limit; a send or publish beyond it fails with `resource_exhausted`.
+
+Redelivery after a reconnect repeats the same entry, so the pair of `sender`
+and `message_id` is also the recipient's idempotency key. Recipients dedupe on
+that pair and keep seen keys for at least the retention period.
 
 ## Receipts
 
@@ -195,9 +200,12 @@ the number of markers is bounded by the number of subscriptions under any
 interleaving of topics. A drop while the subscription has an unacked marker
 increments its count if the marker is undelivered, and is otherwise covered by
 it: a marker means that at least `count` publications to its topic were
-dropped from its sequence until the subscriber acks it. After acking a marker,
-the subscriber reconciles the topic's authoritative source, which covers every
-drop the marker stands for; a drop after the ack records a new marker. The
+dropped from its sequence until the subscriber acks it. Before any ack that
+covers a marker, the subscriber durably records that the topic needs
+reconciliation; after the ack it reconciles the topic's authoritative source,
+which covers every drop the marker stands for, and only then clears the
+record, including after its own restart. A drop after the ack records a new
+marker. The
 publish response
 reports `admitted_count` and `dropped_count`; their sum is the number of
 subscribers in the snapshot, and a publication with no subscribers succeeds
@@ -259,14 +267,14 @@ The protocol schema will fix upper bounds for frames, messages, IDs,
 addresses, topics, connections and subscriptions. The frame limit covers the
 complete encoded line, and the Hub reserves enough overhead for the largest
 delivery it accepts. The Hub advertises its actual limits, including mailbox
-bytes and entries, entries in flight and retention, at registration. The exact
+bytes and entries, entries in flight, message IDs and retention, at registration. The exact
 values are fixed in the schema and conformance suite, not by this draft.
 
 ## Example
 
 ```json
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"r1","type":"hub.register.request","payload":{"credential":"<secret read once from the inherited pipe>"}}
-{"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"s1","type":"hub.register.response","in_reply_to":"r1","payload":{"address":"session-7f3a","acked_sequence":41,"limits":{"frame_bytes":1048576,"message_bytes":65536,"mailbox_bytes":67108864,"mailbox_entries":4096,"inflight_entries":256,"retention_seconds":604800,"registration_ms":5000}}}
+{"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"s1","type":"hub.register.response","in_reply_to":"r1","payload":{"address":"session-7f3a","acked_sequence":41,"limits":{"frame_bytes":1048576,"message_bytes":65536,"mailbox_bytes":67108864,"mailbox_entries":4096,"inflight_entries":256,"message_ids":65536,"retention_seconds":604800,"registration_ms":5000}}}
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"e1","type":"hub.message","payload":{"sequence":42,"message_id":"gh-evt-5501","sender":"github","topic":"pr/42/comments","message":{"content_type":"application/json","content":{"pr":42,"event":"commented"}}}}
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"r2","type":"hub.ack.request","payload":{"sequence":42}}
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"s2","type":"hub.ack.response","in_reply_to":"r2","payload":{"sequence":42}}
@@ -280,7 +288,7 @@ Before an implementation claims this profile, its wire schema, limits and
 conformance cases must be specified and checked against this draft. Tests must
 cover restart with pending entries, a crash during a publication or segment
 deletion, resume from an acked sequence, principal removal and restore, expiry gap
-notices and expired receipts, duplicate delivery after reconnect, quota
+notices and expired receipts, duplicate delivery after reconnect, a retried send or publish, quota
 refusals, drop markers under interleaved topics, unauthorized publish, subscribe and send, a held
 address, direct routing, exact topic matching, self-publication, zero
 subscribers, subscription barriers, backpressure, malformed frames, peer
