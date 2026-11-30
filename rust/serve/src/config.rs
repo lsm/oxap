@@ -39,7 +39,7 @@ const TOOL_SOURCE_MEMBERS: [&str; 7] = [
     "environment",
 ];
 
-const HARNESS_TYPES: [&str; 4] = ["claude", "opencode", "pi", "oapx"];
+const HARNESS_TYPES: [&str; 3] = ["claude", "opencode", "pi"];
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
