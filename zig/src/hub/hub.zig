@@ -564,6 +564,11 @@ fn keepState(allocator: std.mem.Allocator, state: oap_types.SessionState) !oap_t
     return kept;
 }
 
+const HeldRun = struct {
+    session_id: []u8,
+    run_id: []u8,
+};
+
 const Entry = struct {
     adapter_name: []u8,
     session_id: []u8,
@@ -649,7 +654,7 @@ pub const Hub = struct {
     bound: std.ArrayList(Bound) = .empty,
     bindings: ?binding.Bindings = null,
     runs: ?run_store.Runs = null,
-    held_runs: std.StringHashMapUnmanaged(void) = .empty,
+    held_runs: std.ArrayList(HeldRun) = .empty,
     shutting_down: bool = false,
     fallbacks: std.ArrayList(usize) = .empty,
     next_fallback: usize = 0,
@@ -686,8 +691,10 @@ pub const Hub = struct {
         for (self.entries.items) |*entry| entry.deinit(self.allocator);
         self.entries.deinit(self.allocator);
         self.fallbacks.deinit(self.allocator);
-        var held = self.held_runs.keyIterator();
-        while (held.next()) |key| self.allocator.free(key.*);
+        for (self.held_runs.items) |held| {
+            self.allocator.free(held.session_id);
+            self.allocator.free(held.run_id);
+        }
         self.held_runs.deinit(self.allocator);
         if (self.wake_token) |token| {
             token.queue.remove(token);
@@ -2443,28 +2450,34 @@ pub const Hub = struct {
         try self.recordRun(entry, .admitted, run_id, if (admission.admission == .queued) prompt else null);
     }
 
-    fn heldKey(allocator: std.mem.Allocator, session_id: []const u8, run_id: []const u8) ![]u8 {
-        return std.fmt.allocPrint(allocator, "{s}\x00{s}", .{ session_id, run_id });
+    fn isHeld(self: *const Hub, session_id: []const u8, run_id: []const u8) bool {
+        for (self.held_runs.items) |held| {
+            if (std.mem.eql(u8, held.session_id, session_id) and std.mem.eql(u8, held.run_id, run_id)) return true;
+        }
+        return false;
     }
 
     pub fn holdQueued(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, run_id: []const u8) Failure!oap_types.RunCancelResponse {
-        const key = try heldKey(self.allocator, session_id, run_id);
-        const slot = self.held_runs.getOrPut(self.allocator, key) catch |err| {
-            self.allocator.free(key);
-            return err;
-        };
-        if (slot.found_existing) self.allocator.free(key);
+        const added = !self.isHeld(session_id, run_id);
+        if (added) {
+            const owned_session = try self.allocator.dupe(u8, session_id);
+            errdefer self.allocator.free(owned_session);
+            const owned_run = try self.allocator.dupe(u8, run_id);
+            errdefer self.allocator.free(owned_run);
+            try self.held_runs.append(self.allocator, .{ .session_id = owned_session, .run_id = owned_run });
+        }
         return self.cancel(arena, session_id, run_id) catch |err| {
-            if (self.held_runs.fetchRemove(slot.key_ptr.*)) |removed| self.allocator.free(removed.key);
+            if (added) {
+                const dropped = self.held_runs.pop().?;
+                self.allocator.free(dropped.session_id);
+                self.allocator.free(dropped.run_id);
+            }
             return err;
         };
     }
 
     fn heldBack(self: *Hub, entry: *const Entry, run_id: []const u8) bool {
-        if (self.shutting_down) return true;
-        var buffer: [512]u8 = undefined;
-        const key = std.fmt.bufPrint(&buffer, "{s}\x00{s}", .{ entry.session_id, run_id }) catch return false;
-        return self.held_runs.contains(key);
+        return self.shutting_down or self.isHeld(entry.session_id, run_id);
     }
 
     fn recordRunEvent(self: *Hub, entry: *const Entry, event: contract.Event, settled: bool) void {
@@ -5373,7 +5386,9 @@ test "a shutdown leaves the runs it ends open in the run records" {
     var scratch = std.heap.ArenaAllocator.init(testing.allocator);
     defer scratch.deinit();
     const arena = scratch.allocator();
-    const opened = try hub.open(arena, "signalling", .{ .session_id = "session-held", .subscribe = true });
+    const long_session = try arena.alloc(u8, 600);
+    @memset(long_session, 'h');
+    const opened = try hub.open(arena, "signalling", .{ .session_id = long_session, .subscribe = true });
     const first = try submitFor(arena, opened.session_id);
     const running = try arena.dupe(u8, (try hub.submit(arena, opened.session_id, &first, "held-first")).run_id.?);
     for (0..8) |_| try hub.pump(testing.allocator, 0);
@@ -5385,7 +5400,7 @@ test "a shutdown leaves the runs it ends open in the run records" {
     for (0..8) |_| try hub.pump(testing.allocator, 0);
     _ = hub.closeSessions();
 
-    const open = try records.runs().openRuns(arena, "session-held");
+    const open = try records.runs().openRuns(arena, long_session);
     try testing.expectEqual(@as(usize, 2), open.len);
     try testing.expectEqualStrings(running, open[0].run_id);
     try testing.expectEqualStrings(queued, open[1].run_id);
