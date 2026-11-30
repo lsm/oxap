@@ -117,14 +117,17 @@ drop marker and receipt reservation of a publication or send, form one
 checksummed log record, so recovery applies a request whole or not at all and
 discards a torn record at the tail. Success therefore means stored: a crash or
 restart loses nothing accepted. Writes may be group-committed. An ack need not
-be synced before its response; losing one only causes a redelivery. If a sync fails, the
-request fails with `storage_failed` and the Hub refuses further writes until it
-restarts, because the state of the failed write is unknown.
+be synced before its response; losing one only causes a redelivery. If a sync
+fails, the request fails with `storage_failed` and the Hub refuses further
+writes until it restarts. Its outcome is unknown: the record may still be
+replayed. A client retries it after the restart unchanged, keeping the same
+`message_id`, so a duplicate is discarded by the recipient; every other
+operation is idempotent.
 
 The log is segmented. A segment is deleted once every entry in it is acked or
 expired, in this order: the acks and expiries covering it are synced, each
-mailbox's current metadata (next and acked sequence, subscriptions, pending
-drop counts, receipt reservations and tombstones) is written to the newest
+mailbox's current metadata (next and acked sequence, subscriptions,
+receipt reservations and tombstones) is written to the newest
 segment and synced, the segment is unlinked, and the directory is synced. On start, the Hub replays the log before
 accepting connections. The store lives in an owner-only directory with the
 same ownership checks as the socket directory, its files are mode `0600`, and
@@ -189,16 +192,16 @@ publication skips a full subscriber and records a drop marker in its mailbox
 instead. Each subscription has at most one unacked marker, and the Hub
 reserves room for it outside the limits when the subscription is created, so
 the number of markers is bounded by the number of subscriptions under any
-interleaving of topics. A drop while the subscription's marker is undelivered
-increments its count. A drop while the marker is delivered but unacked adds to
-a pending count in the subscription's metadata, which becomes a new marker when
-the old one is acked. A marker therefore means that `count` publications to its
-topic were dropped at or after its sequence. Unsubscribing discards a pending
-count; a marker already stored stays. The publish response
+interleaving of topics. A drop while the subscription has an unacked marker
+increments its count if the marker is undelivered, and is otherwise covered by
+it: a marker means that at least `count` publications to its topic were
+dropped from its sequence until the subscriber acks it. After acking a marker,
+the subscriber reconciles the topic's authoritative source, which covers every
+drop the marker stands for; a drop after the ack records a new marker. The
+publish response
 reports `admitted_count` and `dropped_count`; their sum is the number of
 subscribers in the snapshot, and a publication with no subscribers succeeds
-with both zero. A subscriber that receives a marker reconciles the topic's
-authoritative source.
+with both zero.
 
 ## Wire
 
@@ -243,7 +246,8 @@ Acking a sequence beyond the last one delivered or reported in a gap is
 `invalid_request`. A failed operation returns `error.response` with
 `in_reply_to` and an `error` object with `code` and a human-readable
 `message`, which never contains message content, credentials or internal
-paths. A rejected operation stores nothing. The codes are `invalid_request`,
+paths. A rejected operation stores nothing, except that the outcome of
+`storage_failed` is unknown. The codes are `invalid_request`,
 `not_registered`, `already_registered`, `unauthorized`, `forbidden` (the
 principal lacks the grant), `address_in_use`, `recipient_not_found`,
 `mailbox_full`, `storage_failed`, `resource_exhausted`, `unsupported_version`
@@ -261,7 +265,7 @@ values are fixed in the schema and conformance suite, not by this draft.
 ## Example
 
 ```json
-{"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"r1","type":"hub.register.request","payload":{"credential":"<secret read from the client's credential file>"}}
+{"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"r1","type":"hub.register.request","payload":{"credential":"<secret read once from the inherited pipe>"}}
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"s1","type":"hub.register.response","in_reply_to":"r1","payload":{"address":"session-7f3a","acked_sequence":41,"limits":{"frame_bytes":1048576,"message_bytes":65536,"mailbox_bytes":67108864,"mailbox_entries":4096,"inflight_entries":256,"retention_seconds":604800,"registration_ms":5000}}}
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"e1","type":"hub.message","payload":{"sequence":42,"message_id":"gh-evt-5501","sender":"github","topic":"pr/42/comments","message":{"content_type":"application/json","content":{"pr":42,"event":"commented"}}}}
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"r2","type":"hub.ack.request","payload":{"sequence":42}}
