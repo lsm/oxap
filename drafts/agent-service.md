@@ -647,18 +647,19 @@ closes`; Go: `TestASecondHubOnOneSessionHistoryIsRefusedWhileTheFirstHoldsIt`;
 across the trees: `TestHubRefusesASessionHistoryAGoapHubHolds`, which holds
 goap's lock and starts `oapx hub` on the same path.
 
-`oxap serve` keeps the run records Decision 0050's restart rules read beside
-its session history, in `<path>.runs` (`docs/storage.md`, "Runs"), framed and
-named as `goap hub` writes them: each run a message submit admits, in the
-order the adapter admitted them, with the submit request kept for a queued one
-so the next start can deliver it again; each run's start; and each run's
-settlement. A compaction run is recorded from its start only, so a queued
-compaction leaves no record. The hub admits on one thread, so a submit and its
-record finish before the next submit begins. A start or a settlement is
-written before its envelope reaches a subscriber. A run a shutdown ends keeps
-no settlement, so the next start still finds it. A submit whose admission
-cannot be written is refused and its run cancelled. Zig: `the hub records a running run and a queued prompt until each
-settles`. The next start does not read these records yet.
+Beside the session history, `goap hub`, `goap serve agent` and `oxap serve`
+keep the run records Decision 0050's restart rules read, in `<path>.runs`
+(`docs/storage.md`, "Runs"), in one format: each run a message submit admits,
+in the order the adapter admitted them, with the submit request kept for a
+queued one so the next start can deliver it again; each run's start; and each
+run's settlement. A compaction run is recorded from its start only, so a queued
+compaction leaves no record. A start or a settlement is written before its
+envelope reaches a subscriber. In `oxap serve`, a run a shutdown ends keeps no
+settlement, so the next start still finds it, and a submit whose admission
+cannot be written is refused and its run cancelled. Go:
+`TestTheHubRecordsARunningRunAndAQueuedPromptUntilEachSettles`; Zig: `the hub
+records a running run and a queued prompt until each settles`. The next start
+does not read these records yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under

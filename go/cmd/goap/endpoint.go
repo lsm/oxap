@@ -78,6 +78,9 @@ func runEndpoint(ctx context.Context, verb, backendFlag string, args []string, s
 			return err
 		}
 		options.Bindings = store
+		if options.Runs, err = binding.RunsFile(*historyPath + ".runs"); err != nil {
+			return err
+		}
 	}
 	hub := serve.New(registry, options)
 	endpoint, err := serveendpoint.New(hub, serveendpoint.Options{

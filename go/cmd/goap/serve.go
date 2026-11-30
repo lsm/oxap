@@ -79,6 +79,9 @@ func runHub(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 			return err
 		}
 		options.Bindings = store
+		if options.Runs, err = binding.RunsFile(*bindingsPath + ".runs"); err != nil {
+			return err
+		}
 	}
 	hub := serve.New(registry, options)
 	if *overStdio {
