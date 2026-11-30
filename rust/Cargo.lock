@@ -1244,6 +1244,7 @@ dependencies = [
 name = "oxap-tools"
 version = "0.1.0"
 dependencies = [
+ "rustix",
  "tempfile",
  "thiserror",
 ]

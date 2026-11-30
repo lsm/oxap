@@ -1,7 +1,14 @@
 use std::{
-    fs::{File, Metadata, OpenOptions},
+    ffi::OsStr,
+    fs::{File, Metadata},
     io::{self, Read, Write},
+    os::fd::OwnedFd,
     path::{Component, Path, PathBuf},
+};
+
+use rustix::{
+    fs::{openat, statat, AtFlags, FileType, Mode, OFlags, CWD},
+    io::Errno,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -35,7 +42,7 @@ pub fn resolve(root: &Path, path: &Path) -> Result<PathBuf, Error> {
 }
 
 pub fn open(root: &Path, path: &Path) -> Result<File, Error> {
-    let file = File::open(guarded(root, path)?)?;
+    let file = beneath(root, path, OFlags::RDONLY, Mode::empty())?;
     if file.metadata()?.is_dir() {
         return Err(io::Error::from(io::ErrorKind::IsADirectory).into());
     }
@@ -54,37 +61,52 @@ pub fn read(root: &Path, path: &Path, max_bytes: u64) -> Result<Vec<u8>, Error> 
 }
 
 pub fn write(root: &Path, path: &Path, data: &[u8]) -> Result<(), Error> {
-    OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(guarded(root, path)?)?
-        .write_all(data)?;
+    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::TRUNC;
+    beneath(root, path, flags, Mode::from_raw_mode(0o600))?.write_all(data)?;
     Ok(())
 }
 
 pub fn stat(root: &Path, path: &Path) -> Result<Metadata, Error> {
-    Ok(guarded(root, path)?.symlink_metadata()?)
+    let flags = OFlags::RDONLY | OFlags::NONBLOCK;
+    Ok(beneath(root, path, flags, Mode::empty())?.metadata()?)
 }
 
-fn guarded(root: &Path, path: &Path) -> Result<PathBuf, Error> {
+fn beneath(root: &Path, path: &Path, flags: OFlags, mode: Mode) -> Result<File, Error> {
     let relative = resolve(root, path)?;
-    let mut full = root.to_path_buf();
-    let mut any = false;
-    for part in relative.components() {
-        any = true;
-        full.push(part);
-        match full.symlink_metadata() {
-            Ok(meta) if meta.file_type().is_symlink() => return Err(Error::PathEscapesWorkspace),
-            Ok(_) => {}
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-            Err(err) => return Err(err.into()),
-        }
+    let parts: Vec<_> = relative
+        .components()
+        .filter(|part| matches!(part, Component::Normal(_)))
+        .collect();
+    let (last, dirs) = parts.split_last().ok_or(Error::InvalidFilePath)?;
+    let walk = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
+    let mut dir = openat(CWD, root, walk, Mode::empty()).map_err(io::Error::from)?;
+    for part in dirs {
+        dir = openat(
+            &dir,
+            part.as_os_str(),
+            walk | OFlags::NOFOLLOW,
+            Mode::empty(),
+        )
+        .map_err(|err| refused(&dir, part.as_os_str(), err))?;
     }
-    if !any {
-        return Err(Error::InvalidFilePath);
+    let file = openat(
+        &dir,
+        last.as_os_str(),
+        flags | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        mode,
+    )
+    .map_err(|err| refused(&dir, last.as_os_str(), err))?;
+    Ok(File::from(file))
+}
+
+fn refused(dir: &OwnedFd, name: &OsStr, err: Errno) -> Error {
+    let link = statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)
+        .is_ok_and(|st| FileType::from_raw_mode(st.st_mode) == FileType::Symlink);
+    if link {
+        Error::PathEscapesWorkspace
+    } else {
+        Error::Io(err.into())
     }
-    Ok(full)
 }
 
 fn parts(path: &Path) -> impl Iterator<Item = &[u8]> {

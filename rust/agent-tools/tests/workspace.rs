@@ -1,4 +1,9 @@
-use std::path::{Path, PathBuf};
+#![cfg(unix)]
+
+use std::{
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+};
 
 use oxap_tools::workspace::{open, read, resolve, stat, write, Error};
 
@@ -66,6 +71,14 @@ fn a_written_file_reads_back_and_a_larger_one_is_refused() {
 }
 
 #[test]
+fn a_written_file_is_readable_by_its_owner_only() {
+    let (_dir, root) = root();
+    write(&root, Path::new("secret.txt"), b"x").unwrap();
+    let meta = std::fs::metadata(root.join("secret.txt")).unwrap();
+    assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+}
+
+#[test]
 fn the_root_itself_and_a_directory_are_not_files() {
     let (_dir, root) = root();
     std::fs::create_dir(root.join("sub")).unwrap();
@@ -73,7 +86,6 @@ fn the_root_itself_and_a_directory_are_not_files() {
     assert!(matches!(open(&root, Path::new("sub")), Err(Error::Io(_))));
 }
 
-#[cfg(unix)]
 #[test]
 fn a_symbolic_link_anywhere_on_the_path_is_refused() {
     let (_dir, root) = root();
