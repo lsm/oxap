@@ -78,6 +78,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--oxap", default="zig/zig-out/bin/oxap")
+    parser.add_argument("--shutdown", action="store_true")
     arguments = parser.parse_args()
     output = Path(arguments.output_dir)
     output.mkdir(parents=True, exist_ok=True)
@@ -101,15 +102,20 @@ def main():
         hub.event("action.permission.requested", running)
         queued = submit("queue", "second")
         while_open = records(runs)
-        for run in (queued, running):
-            reply = hub.call("cancel", session_id=session, request={**envelope("run.cancel.request", {"session_id": session, "run_id": run}), "run_id": run})
-            assert "error" not in reply, reply
-            hub.event("run.cancelled", run)
-        after = records(runs)
+        if arguments.shutdown:
+            reply = hub.call("shutdown", request={"mode": "graceful"})
+            assert reply.get("result", {}).get("outcome") == "draining", reply
+            hub.event("run.cancelled", queued)
+        else:
+            for run in (queued, running):
+                reply = hub.call("cancel", session_id=session, request={**envelope("run.cancel.request", {"session_id": session, "run_id": run}), "run_id": run})
+                assert "error" not in reply, reply
+                hub.event("run.cancelled", run)
     finally:
         code = hub.stop()
+    after = records(runs)
     (output / "while-open.json").write_text(json.dumps(while_open, indent=2))
-    (output / "after-settled.json").write_text(json.dumps(after, indent=2))
+    (output / "after-exit.json").write_text(json.dumps(after, indent=2))
     actions = [(record["action"], record["run_id"]) for record in while_open]
     print(f"hub exit={code}")
     print(f"records while open={len(while_open)}: {actions}")
@@ -119,8 +125,8 @@ def main():
     assert prompt and prompt["messages"][0]["content"] == "second", prompt
     settled = {record["run_id"] for record in after if record["action"] == "settled"}
     still_open = sorted({record["run_id"] for record in after} - settled)
-    print(f"runs open after both settled={still_open}")
-    assert still_open == [], after
+    print(f"runs open after the hub exited={still_open}")
+    assert still_open == (sorted([running, queued]) if arguments.shutdown else []), after
     print("PASS")
 
 
