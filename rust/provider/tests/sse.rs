@@ -158,6 +158,16 @@ fn the_event_limit_counts_type_data_and_separators() {
 }
 
 #[test]
+fn a_refused_line_is_kept_and_refused_again_until_reset() {
+    let mut parser = limited(64, 3);
+    assert_eq!(
+        parser.feed(b"data: xx\ndata: xxx\n"),
+        Err(SseError::EventTooLarge)
+    );
+    assert_eq!(parser.feed(b"\n"), Err(SseError::EventTooLarge));
+}
+
+#[test]
 fn reset_drops_the_event_in_progress_and_recovers_after_a_refusal() {
     let mut parser = SseParser::new();
     feed(&mut parser, "event: test\ndata: partial");
