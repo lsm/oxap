@@ -57,10 +57,10 @@ service combinations:
 | Agent binding | Provider binding | Result |
 | --- | --- | --- |
 | Absent | Raw stdio or HTTP | Provider only |
-| Raw stdio | Absent, raw stdio, or HTTP | Agent only, or composed services |
+| Raw stdio | Absent, raw stdio, or HTTP | Agent only, composed services on raw stdio, or services on separate transports with HTTP |
 | Multi-session stdio | Absent or HTTP | Agent only, or services on separate transports |
 | Multi-session stdio | Raw stdio | Rejected: multi-session stdio owns the stream exclusively |
-| HTTP | Absent, raw stdio, or HTTP | Agent only, or services on separate or composed transports |
+| HTTP | Absent, raw stdio, or HTTP | Agent only, or services on separate transports |
 
 Raw Agent stdio requires `agent.adapter` and a non-empty `agent.adapters`. Two
 raw stdio services compose under Decision 0027. Agent HTTP permits a loopback
