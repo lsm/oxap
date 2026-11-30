@@ -35,8 +35,10 @@ Each HTTP listener requires an explicit address. The multi-session Agent
 listener keeps its single-user, loopback-only deployment contract.
 
 The top-level service sections contain these members directly; there is no
-additional `services`, `binding`, or `transport` object. The normative shape is
-[the server schema](../schema/server.schema.json).
+additional `services`, `binding`, or `transport` object. The member and binding
+structure follows [the server schema](../schema/server.schema.json). That file
+still records the 0.1 identifiers; the cutover replaces them as specified below
+rather than accepting both spellings in 0.2.
 
 | Member | Value and responsibility |
 | --- | --- |
@@ -148,9 +150,12 @@ before Hub ships. The Agent and Provider cutover can ship independently in
   harness identifiers, and release artifacts.
 
 The built-in adapter rename also changes its registry type and default adapter
-name to `oxap` and its endpoint id from `oapx.agent` to `oxap.agent`. Its session-open
-settings use only `metadata.oxap`, and its settings updates and run-event
-extensions use only `extensions.oxap`. The 0.2 readers and writers do not retain
+name to `oxap` and its endpoint id from `oapx.agent` to `oxap.agent`. The 0.2
+server schema replaces the `oapx` adapter property and enum values with `oxap`,
+and changes the Pi and OpenCode `model_endpoint` prefixes from `oapx/` to
+`oxap/`; neither old spelling is a 0.2 alias. The built-in session-open settings
+use only `metadata.oxap`, and its settings updates and run-event extensions use
+only `extensions.oxap`. The 0.2 readers and writers do not retain
 `metadata.oapx` or `extensions.oapx` aliases. Other adapters keep their declared
 endpoint ids, and native harness identifiers stay unchanged.
 
