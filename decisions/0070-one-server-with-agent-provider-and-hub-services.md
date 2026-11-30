@@ -34,6 +34,41 @@ service set, a service without a binding, and conflicting bindings at startup.
 Each HTTP listener requires an explicit address. The multi-session Agent
 listener keeps its single-user, loopback-only deployment contract.
 
+The top-level service sections contain these members directly; there is no
+additional `services`, `binding`, or `transport` object. The normative shape is
+[the server schema](../schema/server.schema.json).
+
+| Member | Value and responsibility |
+| --- | --- |
+| `agent.http` | Multi-session Agent HTTP address |
+| `agent.stdio` | `raw` or `multi_session` |
+| `agent.adapter` | Registry entry selected at startup; required only for raw stdio |
+| `agent.adapters` | Named adapter registry; the built-in type is `oxap` |
+| `agent.tool_sources` | Named tool-source registry |
+| `agent.provider` | Optional `cohosted` selection, defined below |
+| `provider.http` | Provider HTTP address |
+| `provider.stdio` | `raw` |
+
+A service declares exactly one of `http` and `stdio`. These are all the allowed
+service combinations:
+
+| Agent binding | Provider binding | Result |
+| --- | --- | --- |
+| Absent | Raw stdio or HTTP | Provider only |
+| Raw stdio | Absent, raw stdio, or HTTP | Agent only, or composed services |
+| Multi-session stdio | Absent or HTTP | Agent only, or services on separate transports |
+| Multi-session stdio | Raw stdio | Rejected: multi-session stdio owns the stream exclusively |
+| HTTP | Absent, raw stdio, or HTTP | Agent only, or services on separate or composed transports |
+
+Raw Agent stdio requires `agent.adapter` and a non-empty `agent.adapters`. Two
+raw stdio services compose under Decision 0027. Agent HTTP permits a loopback
+host and port zero; Provider HTTP requires `127.0.0.1` and a nonzero port.
+Two HTTP listeners conflict when their normalized bind addresses and ports are
+equal. In particular, `localhost` normalizes to `127.0.0.1`, while `[::1]` is a
+distinct bind address and may use the same numeric port. Port zero has no
+configured-port conflict. Startup rejects a conflict before opening either
+listener or writing state.
+
 | Section | Responsibility | Protocol |
 | --- | --- | --- |
 | `agent` | Open, resume, and drive sessions through configured adapters | Agent Control |
@@ -58,6 +93,14 @@ the stream. [Decision 0027](0027-composed-stdio-profiles.md) governs the
 composition, including routing by profile regardless of configuration order.
 Using the co-hosted Provider requires explicit selection. Provider credentials
 remain scoped to the connection and profile that received the grant.
+
+`agent.provider: cohosted` is that explicit selection. It requires
+`provider.http`; merely enabling a Provider, including one on raw stdio, never
+selects it for an Agent. The setting opts every built-in `oxap` adapter in the
+Agent registry into a Model Provider client for that configured loopback
+listener. External harness adapters retain their own configured model routes.
+There is no request-level selector, implicit fallback, or special model id for
+the co-hosted Provider.
 
 ### Hub owns messaging
 
@@ -104,6 +147,45 @@ before Hub ships. The Agent and Provider cutover can ship independently in
   request cannot be correlated. Preserve capability revision pins, native
   harness identifiers, and release artifacts.
 
+The built-in adapter rename also changes its registry type and default adapter
+name to `oxap` and its endpoint id from `oapx.agent` to `oxap.agent`. Its session-open
+settings use only `metadata.oxap`, and its settings updates and run-event
+extensions use only `extensions.oxap`. The 0.2 readers and writers do not retain
+`metadata.oapx` or `extensions.oapx` aliases. Other adapters keep their declared
+endpoint ids, and native harness identifiers stay unchanged.
+
+Legacy-state detection covers exactly two directories: `~/.oapx` when `~/.oxap`
+is absent, and the current workspace's `.oapx/` when its `.oxap/` is absent. It
+does not search parent directories or any older directory name. When only the
+legacy directory exists, a command that initializes runtime state exits nonzero,
+names the legacy and expected new paths, and asks for manual migration before
+creating or writing state. It neither reads the old files nor creates the new
+directory. When both directories exist, only the new one is used and the old one
+is left untouched. Nothing moves or deletes either directory automatically. The
+OS credential-store identifier `ai.hyperneo.oap` and its stored credentials stay
+unchanged and are not legacy-state detection inputs.
+
+Only the multi-session client type changes its public SDK name:
+
+| Surface | 0.2 name | Retired 0.1 name |
+| --- | --- | --- |
+| Go `go/client` | `AgentServiceClient` | `Client` |
+| TypeScript `@oxap/client` | `AgentServiceClient` | `OapClient` |
+| Rust `oxap-client` | `AgentServiceClient` | None; this is its initial public name |
+
+Go's `New` and TypeScript's `dial` keep their names and return
+`AgentServiceClient`. No other public SDK type names change: in particular,
+`Session`, `OapSession`, `OapError`, and the four SDKs' Agent and Provider APIs
+keep their existing names. Published package names also stay unchanged.
+
+The Go and Rust repository server tools accept the same JSON or strict YAML
+file, validated by the same server schema and combination rules. Accepting the
+file does not claim an unimplemented service or adapter: the tool reports
+`unavailable` before listening rather than substituting another runtime. These
+remain repository tools, not additional released binaries. Rust's native SDK
+backends keep the existing SDK API and do not introduce a second configuration
+format.
+
 ### Retired-wire errors use the current envelope
 
 The retired wire is the pair `protocol: "open-agent-protocol"` and
@@ -112,6 +194,13 @@ profile-specific payload decoding. Its refusal is a 0.2 message: wherever the
 binding returns an envelope, that envelope carries `protocol: "oxap"`,
 `version: "0.2"`, and a fresh response id. It does not echo the retired
 protocol identity or version.
+
+| Binding | Correlation supplied by | Refusal shape and status |
+| --- | --- | --- |
+| Raw stdio | Non-empty string envelope `id` | The served current profile's ordinary error envelope; composed routing follows the rules below |
+| Agent Service stdio | Valid outer numeric transport `id` | The outer transport error with `code: "unsupported_version"`, `ok: false`, and `result: null`; no nested envelope |
+| Agent Service HTTP | Non-empty string nested envelope `id` | `400 Bad Request` carrying one Agent Control `error.response` envelope, never SSE |
+| Provider HTTP | Non-empty string envelope `id` | `200 OK` carrying one Model Provider `error` envelope with `protocol_versions: ["0.2"]`, never SSE |
 
 Profile validity does not decide whether a retired request is correlatable. On
 raw stdio and HTTP, a non-empty string request `id` is sufficient even when the
