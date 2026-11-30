@@ -11,8 +11,7 @@ pub const LEGACY_KEYCHAIN_ACCOUNT: &str = "auth.json";
 
 const AUTH_FILE: &str = "auth.json";
 const STATE_DIR: &str = ".oxap";
-const LEGACY_STATE_DIR: &str = ".oapx";
-const SERVICE_ENV: [&str; 2] = ["OXAP_KEYCHAIN_SERVICE", "OAPX_KEYCHAIN_SERVICE"];
+const SERVICE_ENV: &str = "OXAP_KEYCHAIN_SERVICE";
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum ProviderAuth {
@@ -144,16 +143,7 @@ fn parse_entry(entry: &Map<String, Value>) -> Option<Option<ProviderAuth>> {
 }
 
 pub fn state_dir(home: &Path) -> PathBuf {
-    let fresh = home.join(STATE_DIR);
-    if fresh.symlink_metadata().is_ok() {
-        return fresh;
-    }
-    let legacy = home.join(LEGACY_STATE_DIR);
-    if legacy.is_dir() {
-        legacy
-    } else {
-        fresh
-    }
+    home.join(STATE_DIR)
 }
 
 pub fn auth_file(home: &Path) -> PathBuf {
@@ -165,9 +155,7 @@ pub fn keychain_service() -> String {
 }
 
 pub fn keychain_service_in(env: impl Fn(&str) -> Option<String>) -> String {
-    SERVICE_ENV
-        .into_iter()
-        .filter_map(env)
-        .find(|value| !value.is_empty())
+    env(SERVICE_ENV)
+        .filter(|value| !value.is_empty())
         .unwrap_or_else(|| KEYCHAIN_SERVICE.to_owned())
 }

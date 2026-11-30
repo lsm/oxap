@@ -76,7 +76,7 @@ def run(command, output, label, env=None, cwd=ROOT):
     return result.stdout
 
 
-def statuses(lister, oapx, home, service, output, label):
+def statuses(lister, oxap, home, service, output, label):
     env = {
         "PATH": "/usr/bin:/bin",
         "HOME": str(home),
@@ -85,14 +85,14 @@ def statuses(lister, oapx, home, service, output, label):
         "CODEX_HOME": str(home / ".codex"),
         "OXAP_KEYCHAIN_SERVICE": service,
     }
-    text = run([str(lister), str(oapx)], output, label, env=env)
+    text = run([str(lister), str(oxap)], output, label, env=env)
     return dict(line.split(" ", 1) for line in text.splitlines())
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--oapx", type=Path, default=ROOT / "zig/zig-out/bin/oxap")
+    parser.add_argument("--oxap", type=Path, default=ROOT / "zig/zig-out/bin/oxap")
     args = parser.parse_args()
     output = args.output_dir.resolve()
     output.mkdir(parents=True)
@@ -114,8 +114,8 @@ def main():
         written_home.mkdir()
         round_trip = run([str(writer / "target/debug/credential-writer"), str(written_home)],
                          output, "writer").strip()
-        before = statuses(lister, args.oapx, empty_home, service, output, "empty")
-        after = statuses(lister, args.oapx, written_home, service, output, "written")
+        before = statuses(lister, args.oxap, empty_home, service, output, "empty")
+        after = statuses(lister, args.oxap, written_home, service, output, "written")
     finally:
         if platform.system() == "Darwin":
             while subprocess.run(["security", "delete-generic-password", "-s", service],
