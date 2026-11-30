@@ -1,6 +1,6 @@
 use std::{
-    ffi::OsStr,
-    fs::{File, Metadata},
+    ffi::{OsStr, OsString},
+    fs::File,
     io::{self, Read, Write},
     os::fd::OwnedFd,
     path::{Component, Path, PathBuf},
@@ -23,6 +23,19 @@ pub enum Error {
     TooLarge(u64),
     #[error(transparent)]
     Io(#[from] io::Error),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    File,
+    Directory,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stat {
+    pub kind: Kind,
+    pub len: u64,
 }
 
 pub fn resolve(root: &Path, path: &Path) -> Result<PathBuf, Error> {
@@ -66,12 +79,39 @@ pub fn write(root: &Path, path: &Path, data: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-pub fn stat(root: &Path, path: &Path) -> Result<Metadata, Error> {
-    let flags = OFlags::RDONLY | OFlags::NONBLOCK;
-    Ok(beneath(root, path, flags, Mode::empty())?.metadata()?)
+pub fn stat(root: &Path, path: &Path) -> Result<Stat, Error> {
+    let (dir, last) = parent(root, path)?;
+    let st = statat(&dir, &last, AtFlags::SYMLINK_NOFOLLOW).map_err(io::Error::from)?;
+    let kind = match FileType::from_raw_mode(st.st_mode) {
+        FileType::Symlink => return Err(Error::PathEscapesWorkspace),
+        FileType::RegularFile => Kind::File,
+        FileType::Directory => Kind::Directory,
+        _ => Kind::Other,
+    };
+    let len = u64::try_from(st.st_size).unwrap_or(0);
+    Ok(Stat { kind, len })
 }
 
 fn beneath(root: &Path, path: &Path, flags: OFlags, mode: Mode) -> Result<File, Error> {
+    let (dir, last) = parent(root, path)?;
+    let file = openat(
+        &dir,
+        &last,
+        flags | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        mode,
+    )
+    .map_err(|err| refused(&dir, &last, err))?;
+    Ok(File::from(file))
+}
+
+fn parent(root: &Path, path: &Path) -> Result<(OwnedFd, OsString), Error> {
+    let raw = path.as_os_str().as_encoded_bytes();
+    let trailing = raw.ends_with(b"/")
+        || raw.ends_with(b"\\")
+        || parts(path).last().is_some_and(|part| part == b".");
+    if !path.is_absolute() && trailing {
+        return Err(Error::InvalidFilePath);
+    }
     let relative = resolve(root, path)?;
     let parts: Vec<_> = relative
         .components()
@@ -89,14 +129,7 @@ fn beneath(root: &Path, path: &Path, flags: OFlags, mode: Mode) -> Result<File, 
         )
         .map_err(|err| refused(&dir, part.as_os_str(), err))?;
     }
-    let file = openat(
-        &dir,
-        last.as_os_str(),
-        flags | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        mode,
-    )
-    .map_err(|err| refused(&dir, last.as_os_str(), err))?;
-    Ok(File::from(file))
+    Ok((dir, last.as_os_str().to_os_string()))
 }
 
 fn refused(dir: &OwnedFd, name: &OsStr, err: Errno) -> Error {

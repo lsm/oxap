@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use oxap_tools::workspace::{open, read, resolve, stat, write, Error};
+use oxap_tools::workspace::{open, read, resolve, stat, write, Error, Kind, Stat};
 
 fn root() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
@@ -67,7 +67,47 @@ fn a_written_file_reads_back_and_a_larger_one_is_refused() {
         read(&root, Path::new("notes.txt"), 5),
         Err(Error::TooLarge(5))
     ));
-    assert_eq!(stat(&root, Path::new("notes.txt")).unwrap().len(), 6);
+    assert_eq!(stat(&root, Path::new("notes.txt")).unwrap().len, 6);
+}
+
+#[test]
+fn a_relative_path_ending_in_a_separator_or_dot_names_no_file() {
+    let (_dir, root) = root();
+    write(&root, Path::new("notes.txt"), b"hello\n").unwrap();
+    for path in ["notes.txt/", "notes.txt/.", "notes.txt\\"] {
+        assert!(
+            matches!(read(&root, Path::new(path), 6), Err(Error::InvalidFilePath)),
+            "{path}"
+        );
+        assert!(
+            matches!(
+                write(&root, Path::new(path), b"x"),
+                Err(Error::InvalidFilePath)
+            ),
+            "{path}"
+        );
+    }
+    assert_eq!(read(&root, Path::new("notes.txt"), 6).unwrap(), b"hello\n");
+}
+
+#[test]
+fn stat_reports_an_entry_it_cannot_open() {
+    let (_dir, root) = root();
+    write(&root, Path::new("locked.txt"), b"abc").unwrap();
+    std::fs::set_permissions(
+        root.join("locked.txt"),
+        std::fs::Permissions::from_mode(0o200),
+    )
+    .unwrap();
+    std::fs::create_dir(root.join("sub")).unwrap();
+    assert_eq!(
+        stat(&root, Path::new("locked.txt")).unwrap(),
+        Stat {
+            kind: Kind::File,
+            len: 3
+        }
+    );
+    assert_eq!(stat(&root, Path::new("sub")).unwrap().kind, Kind::Directory);
 }
 
 #[test]
@@ -106,4 +146,13 @@ fn a_symbolic_link_anywhere_on_the_path_is_refused() {
         Err(Error::PathEscapesWorkspace)
     ));
     assert!(!outside.join("new").exists());
+    for path in ["file", "link/secret"] {
+        assert!(
+            matches!(
+                stat(&root, Path::new(path)),
+                Err(Error::PathEscapesWorkspace)
+            ),
+            "{path}"
+        );
+    }
 }
