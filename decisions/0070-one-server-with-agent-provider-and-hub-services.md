@@ -195,13 +195,6 @@ binding returns an envelope, that envelope carries `protocol: "oxap"`,
 `version: "0.2"`, and a fresh response id. It does not echo the retired
 protocol identity or version.
 
-| Binding | Correlation supplied by | Refusal shape and status |
-| --- | --- | --- |
-| Raw stdio | Non-empty string envelope `id` | The served current profile's ordinary error envelope; composed routing follows the rules below |
-| Agent Service stdio | Valid outer numeric transport `id` | The outer transport error with `code: "unsupported_version"`, `ok: false`, and `result: null`; no nested envelope |
-| Agent Service HTTP | Non-empty string nested envelope `id` | `400 Bad Request` carrying one Agent Control `error.response` envelope, never SSE |
-| Provider HTTP | Non-empty string envelope `id` | `200 OK` carrying one Model Provider `error` envelope with `protocol_versions: ["0.2"]`, never SSE |
-
 Profile validity does not decide whether a retired request is correlatable. On
 raw stdio and HTTP, a non-empty string request `id` is sufficient even when the
 `profile` is absent, unknown, or wrong; the response's `in_reply_to` repeats
