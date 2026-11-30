@@ -1166,6 +1166,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxap-client"
+version = "0.1.0"
+
+[[package]]
 name = "oxap-conformance"
 version = "0.1.0"
 dependencies = [

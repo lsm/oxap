@@ -1210,7 +1210,7 @@ Decisions:
 - [0045 — reasoning level and compaction policy are session settings](decisions/0045-reasoning-level-and-compaction-policy-are-session-settings.md) (accepted)
 - [0046 — a session list is the host's bindings](decisions/0046-a-session-list-is-the-hosts-bindings.md) (accepted)
 - [0047 — a work profile over sessions](decisions/0047-a-work-layer-over-sessions.md) (proposed)
-- [0052 — rust is the third peer, and ports all of go](decisions/0052-rust-is-the-third-peer.md) (proposed)
+- [0052 — rust is the third peer, and ports all of go](decisions/0052-rust-is-the-third-peer.md) (accepted)
 
 Decision 0003 defines what `accepted` means and what moves a record from
 proposed to accepted. A record's own `Status:` line is authoritative; this table
@@ -1329,18 +1329,19 @@ push and pull request. The real-process gates above are **not** run in CI:
 they need pinned third-party binaries, are skip-by-default, and require an
 explicit opt-in variable plus an absolute binary path (and optionally a
 64-hex digest). Credential presence alone never enables them, and they never
-download anything.
+download anything. The Rust tree has no real-process gate yet; its column says
+how far each adapter is ported and what its CI covers.
 
-| Adapter | Gate variables | CI |
-| --- | --- | --- |
-| Codex app-server | `OAP_CODEX_INTEGRATION`, `_BIN`, `_COMMIT`, `_SHA256` | skipped |
-| OpenCode | `OAP_OPENCODE_INTEGRATION`, `_BIN`, `_SHA256` | skipped |
-| pi | `OAP_PI_SMOKE` / `OAP_PI_INTEGRATION`, `_BIN`, `_SHA256` | skipped |
-| DeepSeek Harness | `OAP_DEEPSEEK_HARNESS_SMOKE` / `_INTEGRATION`, `_BIN`, `_SHA256` | skipped |
-| Hermes | `OAP_HERMES_SMOKE` / `OAP_HERMES_INTEGRATION`, `_BIN`, `_ROOT`, `_SHA256` | skipped |
-| Claude Code | `OAP_CLAUDE_SMOKE` / `OAP_CLAUDE_INTEGRATION` / `OAP_CLAUDE_CAPTURE_DIR`, `_BIN`, `_SHA256` | skipped |
-| ACP (docker/cagent) | `OAP_ACP_SMOKE` / `OAP_ACP_INTEGRATION`, `_BIN`, `_SHA256` | skipped |
-| Copilot CLI | no live gate; synthetic Content-Length process and corpus proof only | synthetic checks run |
+| Adapter | Gate variables | CI | Rust |
+| --- | --- | --- | --- |
+| Codex app-server | `OAP_CODEX_INTEGRATION`, `_BIN`, `_COMMIT`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| OpenCode | `OAP_OPENCODE_INTEGRATION`, `_BIN`, `_SHA256` | skipped | native codec only; no adapter yet |
+| pi | `OAP_PI_SMOKE` / `OAP_PI_INTEGRATION`, `_BIN`, `_SHA256` | skipped | adapter, not served by the Rust hub; no corpus replay |
+| DeepSeek Harness | `OAP_DEEPSEEK_HARNESS_SMOKE` / `_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| Hermes | `OAP_HERMES_SMOKE` / `OAP_HERMES_INTEGRATION`, `_BIN`, `_ROOT`, `_SHA256` | skipped | adapter, not served by the Rust hub; corpus replayed in CI |
+| Claude Code | `OAP_CLAUDE_SMOKE` / `OAP_CLAUDE_INTEGRATION` / `OAP_CLAUDE_CAPTURE_DIR`, `_BIN`, `_SHA256` | skipped | adapter, not served by the Rust hub; corpus replayed in CI |
+| ACP (docker/cagent) | `OAP_ACP_SMOKE` / `OAP_ACP_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| Copilot CLI | no live gate; synthetic Content-Length process and corpus proof only | synthetic checks run | served by the Rust hub; reducer corpus replayed in CI |
 
 Each adapter additionally has a hermetic corpus that runs in CI: it decodes
 sanitized native frames through the production codec and drives the
