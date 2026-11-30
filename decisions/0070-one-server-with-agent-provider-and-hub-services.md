@@ -177,9 +177,9 @@ Only the multi-session client type changes its public SDK name:
 | --- | --- | --- |
 | Go `go/client` | `AgentServiceClient` | `Client` |
 | TypeScript `@oxap/client` | `AgentServiceClient` | `OapClient` |
-| Rust `oxap-client` | `AgentServiceClient` | None; this is its initial public name |
 
-Go's `New` and TypeScript's `dial` keep their names and return
+Rust has no existing multi-session client type to rename. Go's `New` and
+TypeScript's `dial` keep their names and return
 `AgentServiceClient`. No other public SDK type names change: in particular,
 `Session`, `OapSession`, `OapError`, and the four SDKs' Agent and Provider APIs
 keep their existing names. Published package names also stay unchanged.
