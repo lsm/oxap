@@ -1493,6 +1493,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "memory", .module = memory_adapter_mod },
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "process", .module = adapter_process_mod },
+            .{ .name = "oap_envelope", .module = protocol_oap_envelope_mod },
         },
     });
     hub_mod.addImport("repeat", repeat_mod);

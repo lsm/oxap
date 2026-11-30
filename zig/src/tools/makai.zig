@@ -926,6 +926,8 @@ fn runMultiSessionAgent(
     }
     var bindings: ?hub.binding.Store = null;
     defer if (bindings) |*store| store.deinit();
+    var runs: ?hub.run_store.Store = null;
+    defer if (runs) |*store| store.deinit();
     var core = hub.Hub.init(allocator, wallClockNanoseconds, .{ .tool_sources = tool_sources, .session_tool_source_dir = source_dir, .park_after_ns = options.park_after_ns });
     defer core.deinit();
     var load_diagnostic = adapter_config.Diagnostic{};
@@ -949,7 +951,16 @@ fn runMultiSessionAgent(
             return error.BackendRefused;
         };
     }
+    if (history.len > 0) {
+        const runs_path = try std.fmt.allocPrint(arena, "{s}.runs", .{history});
+        runs = hub.run_store.Store.open(allocator, runs_path) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            try surface.refuse("cannot open the run records {s}: {s}", .{ runs_path, @errorName(err) });
+            return error.BackendRefused;
+        };
+    }
     if (bindings) |*store| core.bindings = store.bindings();
+    if (runs) |*store| core.runs = store.runs();
 
     if (hubTakesSignals()) {
         if (!options.configured) endpoint_signals.install() catch {
