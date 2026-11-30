@@ -150,10 +150,11 @@ before Hub ships. The Agent and Provider cutover can ship independently in
   harness identifiers, and release artifacts.
 
 The built-in adapter rename also changes its registry type and default adapter
-name to `oxap` and its endpoint id from `oapx.agent` to `oxap.agent`. The 0.2
-server schema replaces the `oapx` adapter property and enum values with `oxap`,
-and changes the Pi and OpenCode `model_endpoint` prefixes from `oapx/` to
-`oxap/`; neither old spelling is a 0.2 alias. The built-in session-open settings
+name to `oxap` and its endpoint id from `oapx.agent` to `oxap.agent`. In the
+same change, #1929 renames the schema's `oapx` adapter property and enum values
+to `oxap`, and `$defs.oapxFields` to `$defs.oxapFields`; it also changes the Pi
+and OpenCode `model_endpoint` prefixes from `oapx/` to `oxap/`. Neither old
+spelling is a 0.2 alias. The built-in session-open settings
 use only `metadata.oxap`, and its settings updates and run-event extensions use
 only `extensions.oxap`. The 0.2 readers and writers do not retain
 `metadata.oapx` or `extensions.oapx` aliases. Other adapters keep their declared
