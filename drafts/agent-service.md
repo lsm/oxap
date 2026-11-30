@@ -647,15 +647,16 @@ closes`; Go: `TestASecondHubOnOneSessionHistoryIsRefusedWhileTheFirstHoldsIt`;
 across the trees: `TestHubRefusesASessionHistoryAGoapHubHolds`, which holds
 goap's lock and starts `oapx hub` on the same path.
 
-The Rust hub with `--session-history` keeps Decision 0050's run records in
-`<path>.runs`, in the `docs/storage.md` "Runs" format the Go hub writes: each
-run a message submit admits, in the order the adapter admitted them, with the
-submit request kept for a queued one; each run's start; and each run's
+Beside the session history, `goap hub`, `goap serve agent` and the Rust hub
+keep the run records Decision 0050's restart rules read, in `<path>.runs`
+(`docs/storage.md`, "Runs"): each run a message submit admits, in the order
+the adapter admitted them, with the submit request kept for a queued one so
+the next start can deliver it again; each run's start; and each run's
 settlement. A compaction run is recorded from its start only, so a queued
 compaction leaves no record. A start or a settlement is written before its
-envelope reaches a subscriber. Rust:
-`the_hub_records_a_running_run_and_a_queued_prompt_until_each_settles`. The
-next start does not read these records yet.
+envelope reaches a subscriber. Go: `TestTheHubRecordsARunningRunAndAQueuedPromptUntilEachSettles`;
+Rust: `the_hub_records_a_running_run_and_a_queued_prompt_until_each_settles`.
+The next start does not read these records yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under

@@ -1,6 +1,6 @@
 # Decision 0038: One Released Binary, and a Library for Every Language
 
-Status: accepted 2026-09-26 (policy decision; its work is tracked in #364 and #384); amended 2026-09-28 on its parity section by #417, which compares the trees by parsed JSON
+Status: accepted 2026-09-26 (policy decision; its work is tracked in #364 and #384); amended 2026-09-28 on its parity section by #417, which compares the trees by parsed JSON; amended 2026-11-30 on its Rust row by [Decision 0052](0052-rust-is-the-third-peer.md), which ports all of Go to Rust
 Date: 2026-09-26
 Protocol: `open-agent-protocol` version `0.1`
 Profiles: neither; this record governs what ships and what each language gets,
