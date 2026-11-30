@@ -27,7 +27,7 @@ one file: `DESIGN.md` is authoritative for architecture, protocol boundaries,
 ownership, sequencing and transport posture, and
 `docs/v1-sdk-agent-provider-spec.md` was the normative SDK spec for the Makai v1
 wire, which is retired (#376): every SDK now speaks OAP to
-`oapx serve agent,provider --stdio`, and the v1 spec is history, not a
+`oxap serve agent,provider --stdio`, and the v1 spec is history, not a
 contract. Read DESIGN.md before changing SDK or Zig protocol behavior.
 
 A `research/` ledger and a `fixtures/adapters/` corpus both record an upstream
@@ -74,7 +74,7 @@ There is no per-test filter; the smallest runnable unit is a group step, and
 
 Rust: `rust/` is one Cargo workspace; in it run
 `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`
-and `cargo test --all-features`. `rust/sdk` is the thin SDK over `oapx`, and
+and `cargo test --all-features`. `rust/sdk` is the thin SDK over `oxap`, and
 the rest of Go is ported into it crate by crate.
 
 TypeScript: `npm ci && npm test` at the root (the SDK) and in `clients/ts` (the
@@ -90,7 +90,7 @@ that package outranks both local build paths, so a fresh `zig build` alone is
 not what either SDK exercises. The SDK itself is published as `@oxap/sdk` and
 takes its runtime from the optional, same-version `@oxap/cli`, so installing
 the SDK never installs a CLI that depends back on it. Export the variable when you mean to. CI's
-`go-sdk-smoke` job does exactly that: it builds `oapx` and runs
+`go-sdk-smoke` job does exactly that: it builds `oxap` and runs
 `go test -race ./go/sdk/...` with the variable set, which is the only place the
 Go SDK talks to a real runtime.
 
@@ -168,7 +168,7 @@ A strict stack; lower layers never import higher ones.
 | `cmd/goap` parity fixtures | one per harness plus `memory`; what the job is for, and what the corpora cover instead, is [`docs/parity-job.md`](docs/parity-job.md) |
 | `serve/serveendpoint`, `conformance` | One agent loop over raw envelopes, and the runner that checks it |
 | `client`, `clients/ts` | Far-side conformance proofs, invisible SSE resume |
-| `sdk` | The Go client for a running endpoint: it spawns `oapx serve agent,provider --stdio` and exposes `Auth`, `Models`, `Provider`, `Agent` over profiled envelopes. Every OAP envelope it sends or receives is a `protocol.Envelope` or, for the provider profile, a `protocol.ProviderEnvelope`, read from the line's own bytes; a line neither can read fails the request it answers. |
+| `sdk` | The Go client for a running endpoint: it spawns `oxap serve agent,provider --stdio` and exposes `Auth`, `Models`, `Provider`, `Agent` over profiled envelopes. Every OAP envelope it sends or receives is a `protocol.Envelope` or, for the provider profile, a `protocol.ProviderEnvelope`, read from the line's own bytes; a line neither can read fails the request it answers. |
 | `provider`, `internal/providertest` | Provider wire evidence (Z.AI); no Go `model-provider-core` runtime yet |
 | `cmd/goap` | Dispatcher; `serve.go` wires signals, loopback allowlist, bounded shutdown |
 
@@ -180,7 +180,7 @@ raw OAP envelopes, one per line, per `drafts/endpoint-stdio.md`.
 
 ## Architecture — Zig
 
-`zig/src/`: hosts (`tools/makai.zig`, which builds the `oapx` binary, and
+`zig/src/`: hosts (`tools/makai.zig`, which builds the `oxap` binary, and
 `tui/`) over the agent layer (`agent/`, `tools/`) over
 `protocol/{auth,provider,agent,tool,oap}/` over `transport.zig` +
 `transports/` over the streaming core (`ai_types`, `event_stream`,
@@ -188,7 +188,7 @@ raw OAP envelopes, one per line, per `drafts/endpoint-stdio.md`.
 (wrappers over Zig 0.17 `std.Io`). `zig/src/adapter/` is the adapter port, run
 against the same corpora as Go.
 
-`oapx serve agent` serves `agent-control-core` over stdio and `oapx serve
+`oxap serve agent` serves `agent-control-core` over stdio and `oxap serve
 provider` serves `model-provider-core` over stdio or loopback HTTP+SSE
 (`--http`, decision 0030). Each refuses the other's profile at decode and names the
 one it serves. They share the base envelope and vocabulary but not
@@ -368,7 +368,7 @@ ledgers, a corpus expects another revision, or a Go adapter's
 No tree spells a pin: Go reads `harnesses.Current("<id>")`, Zig reads the
 `harness_pins` module `build.zig` generates from the catalog, Rust reads
 `oxap_harness::current("<id>")`, and `goap check`
-fails on any Go or Zig string literal equal to a catalog value. The shared
+fails on any Go, Zig or Rust string literal equal to a catalog value. The shared
 descriptor uses `capability_revision`. If the catalog records a distinct
 `zig_capability_revision`, `TestBackendsMatchOapx` checks the expected Zig
 descriptor and the shared behavior. Move an upstream pin by adding a version
@@ -420,8 +420,8 @@ these when touching `serve/` or `cmd/goap/serve.go`.
 `drafts/agent-service.md` is that trust model and the rest of the hub's wire written down
 as the specification every tree is judged against (Decisions 0032 and 0052). Every rule in
 it names the Go test pinning it, and the rules no test pins are listed as gaps —
-so read it before changing `serve/servehttp`, `serve/servestdio` or a future Zig
-hub, and update it in the same PR. Where it and any tree disagree, it wins
+so read it before changing `serve/servehttp`, `serve/servestdio`, the Rust hub
+in `rust/serve` or a future Zig hub, and update it in the same PR. Where it and any tree disagree, it wins
 and the wrong side is fixed or the divergence recorded in its own section.
 
 ## Conventions
