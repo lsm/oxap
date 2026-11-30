@@ -316,6 +316,7 @@ impl Hub {
             record: Mutex::new(record),
             live: Mutex::default(),
             created_ms: now_ms(),
+            admitting: Mutex::default(),
         });
         let added = {
             let mut sessions = self.shared.sessions();
@@ -605,6 +606,7 @@ pub struct HubSession {
     record: Mutex<Record>,
     live: Mutex<Live>,
     created_ms: i64,
+    admitting: Mutex<()>,
 }
 
 #[derive(Clone, Debug)]
@@ -733,6 +735,11 @@ impl HubSession {
         let mut reserved = Reserved(Some(self));
         self.with_live(Live::reserve);
         let request = submit.request.clone();
+        let admitting = self.options.runs.as_ref().map(|_| {
+            self.admitting
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+        });
         let (admission, stream) = match self.session.submit(submit).await {
             Ok(admitted) => admitted,
             Err(err) => {
@@ -757,6 +764,7 @@ impl HubSession {
             self.options
                 .record_run(&self.id, RunAction::Admitted, run, kept);
         }
+        drop(admitting);
         reserved.0 = None;
         let current = admission.admission != Admission::QUEUED;
         let run = admission.run_id.clone();

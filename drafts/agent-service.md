@@ -649,8 +649,11 @@ goap's lock and starts `oapx hub` on the same path.
 
 The Rust hub with `--session-history` keeps Decision 0050's run records in
 `<path>.runs`, in the `docs/storage.md` "Runs" format the Go hub writes: each
-admitted run, its start, and its settlement, with the submit request kept for
-a queued run. A run is written before its envelope reaches a subscriber. Rust:
+run a message submit admits, in the order the adapter admitted them, with the
+submit request kept for a queued one; each run's start; and each run's
+settlement. A compaction run is recorded from its start only, so a queued
+compaction leaves no record. A start or a settlement is written before its
+envelope reaches a subscriber. Rust:
 `the_hub_records_a_running_run_and_a_queued_prompt_until_each_settles`. The
 next start does not read these records yet.
 
