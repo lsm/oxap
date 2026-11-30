@@ -1148,6 +1148,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxap-auth"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "oxap-binding"
 version = "0.1.0"
 dependencies = [
