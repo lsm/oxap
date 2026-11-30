@@ -1,7 +1,8 @@
 # Decision 0052: Rust Is the Third Peer, and Ports All of Go
 
-Status: proposed (the owner approved it on 2026-10-18; it becomes accepted once
-the `rust/` workspace and its comment check land on main)
+Status: accepted 2026-11-30 (the `rust/` workspace and its comment check are on
+main, and the owner accepted it in
+https://github.com/lsm/oxap/issues/1863#issuecomment-7292397075)
 Date: 2026-10-18
 Protocol: `open-agent-protocol` version `0.1`
 Profiles: neither; this record governs the implementations, not the wire

@@ -31,6 +31,8 @@ type Options struct {
 
 	Bindings binding.Store
 
+	Runs binding.Runs
+
 	Home string
 }
 
@@ -41,6 +43,7 @@ type Hub struct {
 	shutdown  time.Duration
 	logger    *log.Logger
 	bindings  binding.Store
+	runStore  binding.Runs
 	home      string
 	bindingMu sync.Mutex
 	stopping  atomic.Bool
@@ -63,7 +66,7 @@ func New(registry *Registry, options Options) *Hub {
 	return &Hub{
 		registry: registry, sessions: newSessionRegistry(),
 		queue: queue, shutdown: shutdown, logger: logger,
-		bindings: options.Bindings, home: options.Home,
+		bindings: options.Bindings, runStore: options.Runs, home: options.Home,
 	}
 }
 
@@ -171,6 +174,14 @@ func (h *Hub) openIn(ctx context.Context, adapterName, directory string, request
 			}
 			entry.binding.Model = state.CurrentModelID
 			h.recordBinding(ctx, entry.binding, binding.ActionOpened, state.UpdatedAtMS)
+		}
+	}
+	if h.runStore != nil {
+		entry.recordRun = func(record binding.RunRecord) {
+			record.SessionID, record.TimeMS = string(entry.id), h.now()
+			if err := h.runStore.AppendRun(context.Background(), record); err != nil {
+				h.logger.Printf("runs: %s %s for %s: %v", record.Action, record.RunID, record.SessionID, err)
+			}
 		}
 	}
 	settled := err != nil || state.Status == protocol.SessionClosed
