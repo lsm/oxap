@@ -438,7 +438,7 @@ fn files(dir: &Path, root: &Path, found: &mut BTreeSet<String>) {
 }
 
 #[test]
-fn every_corpus_frame_round_trips_through_the_production_codec() {
+fn every_corpus_frame_decodes_and_every_outbound_command_re_encodes_byte_for_byte() {
     let root = root();
     let manifest: Manifest = load(&root.join("manifest.json"));
     let current = pin()
@@ -455,11 +455,18 @@ fn every_corpus_frame_round_trips_through_the_production_codec() {
     );
     let (recorded, repository) = replayed_source();
     let mut ids = BTreeSet::new();
+    let mut paths = BTreeSet::new();
     let mut covered = BTreeSet::new();
     let mut listed = BTreeSet::from(["manifest.json".to_owned()]);
     for entry in &manifest.cases {
         assert!(
-            safe(&entry.path) && !entry.ledger_fixtures.is_empty() && ids.insert(entry.id.clone())
+            !entry.id.is_empty()
+                && safe(&entry.path)
+                && !entry.ledger_fixtures.is_empty()
+                && ids.insert(entry.id.clone())
+                && paths.insert(entry.path.clone()),
+            "invalid manifest entry {:?}",
+            entry.id
         );
         for label in &entry.ledger_fixtures {
             assert!(
