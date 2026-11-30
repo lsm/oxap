@@ -1241,6 +1241,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxap-tools"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "oxap-validation"
 version = "0.1.0"
 dependencies = [
