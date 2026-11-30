@@ -1194,6 +1194,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxap-provider"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "oxap-provider-catalog"
 version = "0.1.0"
 dependencies = [
