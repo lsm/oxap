@@ -141,6 +141,7 @@ type Session struct {
 	modelSwitchMu sync.Mutex
 	recordModel   func(context.Context, protocol.SessionState)
 	recordRun     func(binding.RunRecord)
+	admitMu       sync.Mutex
 
 	work workLog
 
@@ -626,8 +627,10 @@ func (s *Session) Submit(ctx context.Context, submit base.SubmitRequest) (protoc
 	s.mu.Lock()
 	s.reservations++
 	s.mu.Unlock()
+	release := s.holdAdmission()
 	admission, stream, err := s.session.Submit(ctx, submit)
 	if err != nil {
+		release()
 		if stream != nil {
 
 			s.adoptOrphan(stream)
@@ -642,6 +645,7 @@ func (s *Session) Submit(ctx context.Context, submit base.SubmitRequest) (protoc
 	}
 	s.recordSubmitted(request, admission.RunID, time.Now().UnixMilli())
 	s.recordAdmitted(request, admission)
+	release()
 	if admission.Admission == protocol.AdmissionSteered {
 		s.releaseReservation()
 		return admission, nil

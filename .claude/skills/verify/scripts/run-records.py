@@ -19,9 +19,9 @@ def envelope(kind, payload):
 class Hub:
     def __init__(self, command, root):
         self.errors = (root / "hub-stderr.txt").open("w")
-        env = {"PATH": os.environ["PATH"], "HOME": str(root / "home"), "NODE_ENV": "test",
-               "GOCACHE": os.environ.get("GOCACHE", str(Path.home() / "Library/Caches/go-build"))}
-        self.process = subprocess.Popen(command, cwd=Path.cwd(), env=env, stdin=subprocess.PIPE,
+        (root / "home").mkdir()
+        env = {"PATH": os.environ["PATH"], "HOME": str(root / "home"), "NODE_ENV": "test"}
+        self.process = subprocess.Popen(command, cwd=root, env=env, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=self.errors, text=True)
         self.lines = queue.Queue()
         self.seen = []
@@ -82,7 +82,10 @@ def main():
     root = Path(tempfile.mkdtemp(prefix="oap-run-records."))
     history = root / "sessions.jsonl"
     runs = Path(str(history) + ".runs")
-    hub = Hub(["go", "run", "./go/cmd/goap", "hub", "--stdio", "--session-history", str(history)], root)
+    goap = root / "goap"
+    built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], capture_output=True, text=True)
+    assert built.returncode == 0, built.stderr
+    hub = Hub([str(goap), "hub", "--stdio", "--session-history", str(history)], root)
     session = "run-records"
     try:
         reply = hub.call("open", adapter="memory", request=envelope("session.open.request", {"session_id": session}))

@@ -31,3 +31,11 @@ func (s *Session) recordRunEvent(envelope protocol.Envelope) {
 		s.recordRun(binding.RunRecord{Action: binding.RunSettled, RunID: string(envelope.RunID)})
 	}
 }
+
+func (s *Session) holdAdmission() func() {
+	if s.recordRun == nil {
+		return func() {}
+	}
+	s.admitMu.Lock()
+	return s.admitMu.Unlock
+}
