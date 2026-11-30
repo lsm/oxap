@@ -2,18 +2,18 @@ use std::io::{self, BufRead};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Frame {
-    pub event: String,
+    pub event: Vec<u8>,
     pub data: Vec<u8>,
-    pub last_id: Option<String>,
+    pub last_id: Option<Vec<u8>>,
 }
 
 pub struct Frames<R> {
     reader: R,
     started: bool,
-    event: String,
+    event: Vec<u8>,
     data: Vec<u8>,
     data_lines: usize,
-    last_id: Option<String>,
+    last_id: Option<Vec<u8>>,
 }
 
 impl<R: BufRead> Frames<R> {
@@ -21,7 +21,7 @@ impl<R: BufRead> Frames<R> {
         Frames {
             reader,
             started: false,
-            event: String::new(),
+            event: Vec::new(),
             data: Vec::new(),
             data_lines: 0,
             last_id: None,
@@ -94,7 +94,7 @@ impl<R: BufRead> Frames<R> {
             None => (line, &[][..]),
         };
         match name {
-            b"event" => self.event = String::from_utf8_lossy(value).into_owned(),
+            b"event" => self.event = value.to_vec(),
             b"data" => {
                 if self.data_lines > 0 {
                     self.data.push(b'\n');
@@ -103,7 +103,7 @@ impl<R: BufRead> Frames<R> {
                 self.data.extend_from_slice(value);
             }
             b"id" if !value.contains(&0) => {
-                self.last_id = Some(String::from_utf8_lossy(value).into_owned());
+                self.last_id = Some(value.to_vec());
             }
             _ => {}
         }
@@ -117,7 +117,7 @@ impl<R: BufRead> Frames<R> {
             return None;
         }
         let event = if event.is_empty() {
-            "message".to_owned()
+            b"message".to_vec()
         } else {
             event
         };

@@ -17,7 +17,7 @@ fn data(frames: &[Frame]) -> Vec<String> {
 fn simple_frames_dispatch_as_message_events() {
     let got = frames("data: one\n\ndata: two\n\n");
     assert_eq!(data(&got), ["one", "two"]);
-    assert!(got.iter().all(|frame| frame.event == "message"));
+    assert!(got.iter().all(|frame| frame.event == b"message"));
 }
 
 #[test]
@@ -32,9 +32,9 @@ fn data_lines_join_with_newlines() {
 fn named_event_and_id_apply_to_one_frame() {
     let got = frames("event: oap-overflow\nid: 42\ndata: {}\n\ndata: next\n\n");
     assert_eq!(got.len(), 2);
-    assert_eq!(got[0].event, "oap-overflow");
-    assert_eq!(got[0].last_id.as_deref(), Some("42"));
-    assert_eq!(got[1].event, "message");
+    assert_eq!(got[0].event, b"oap-overflow");
+    assert_eq!(got[0].last_id.as_deref(), Some(&b"42"[..]));
+    assert_eq!(got[1].event, b"message");
     assert_eq!(got[1].last_id, None);
 }
 
@@ -78,7 +78,7 @@ fn id_containing_nul_is_discarded() {
     let got = frames("id: a\0b\ndata: one\n\nid: 7\ndata: two\n\n");
     assert_eq!(got.len(), 2);
     assert_eq!(got[0].last_id, None);
-    assert_eq!(got[1].last_id.as_deref(), Some("7"));
+    assert_eq!(got[1].last_id.as_deref(), Some(&b"7"[..]));
 }
 
 #[test]
@@ -102,4 +102,15 @@ fn reading_one_frame_leaves_the_rest_for_the_next_call() {
     let second = reader.next_frame().expect("scan").expect("frame");
     assert_eq!(second.data, b"two");
     assert_eq!(reader.into_inner(), b"data: three\n\n");
+}
+
+#[test]
+fn event_and_id_bytes_are_kept_verbatim() {
+    let document: &[u8] = b"event: a\xFFb\nid: c\xFEd\ndata: one\n\n";
+    let got = Frames::new(document)
+        .collect::<std::io::Result<Vec<_>>>()
+        .expect("scan");
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].event, b"a\xFFb");
+    assert_eq!(got[0].last_id.as_deref(), Some(&b"c\xFEd"[..]));
 }

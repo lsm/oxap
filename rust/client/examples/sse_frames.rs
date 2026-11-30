@@ -13,9 +13,10 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
-        let id = frame.last_id.as_deref().unwrap_or("-");
+        let event = String::from_utf8_lossy(&frame.event);
+        let id = String::from_utf8_lossy(frame.last_id.as_deref().unwrap_or(b"-"));
         let data = String::from_utf8_lossy(&frame.data).replace('\n', "\\n");
-        if writeln!(out, "{}\t{id}\t{data}", frame.event)
+        if writeln!(out, "{event}\t{id}\t{data}")
             .and_then(|()| out.flush())
             .is_err()
         {

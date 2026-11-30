@@ -8,6 +8,7 @@ import signal
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.request
 import uuid
@@ -67,7 +68,7 @@ def main():
         log = (output / "hub.log").open("w")
         process = subprocess.Popen([str(hub), "serve", f"--addr=127.0.0.1:{port}", f"--config={config}"],
                                    env=environment, stdout=log, stderr=log, start_new_session=True)
-        stream = None
+        curl = stream = None
         try:
             def request(path, payload=None):
                 data = json.dumps(payload).encode() if payload is not None else None
@@ -90,9 +91,29 @@ def main():
             request("/adapters/memory/sessions", envelope(
                 "session.open.request", {"session_id": session, "subscribe": True}))
             raw = output / "events.sse"
-            stream = subprocess.Popen(
-                f"curl -sN {base}/sessions/{session}/events | tee {raw} | {reader}",
-                shell=True, stdout=subprocess.PIPE, text=True, start_new_session=True)
+            curl = subprocess.Popen(["curl", "-sN", f"{base}/sessions/{session}/events"],
+                                    stdout=subprocess.PIPE)
+            stream = subprocess.Popen([str(reader)], stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE)
+
+            def tee():
+                try:
+                    with raw.open("wb") as copy:
+                        while chunk := os.read(curl.stdout.fileno(), 65536):
+                            copy.write(chunk)
+                            copy.flush()
+                            stream.stdin.write(chunk)
+                            stream.stdin.flush()
+                except (BrokenPipeError, ValueError):
+                    pass
+                finally:
+                    try:
+                        stream.stdin.close()
+                    except BrokenPipeError:
+                        pass
+
+            copier = threading.Thread(target=tee, daemon=True)
+            copier.start()
             time.sleep(0.5)
             reply = request(f"/sessions/{session}/submit", envelope(
                 "session.message.submit.request",
@@ -102,10 +123,12 @@ def main():
             frames, deadline = [], time.monotonic() + 15
             while not any("interaction" in line[2] for line in frames):
                 assert time.monotonic() < deadline, frames
-                line = stream.stdout.readline()
+                line = stream.stdout.readline().decode()
                 assert line, "reader ended before the gate event"
                 frames.append(tuple(line.rstrip("\n").split("\t", 2)))
-            os.killpg(stream.pid, signal.SIGTERM)
+            curl.terminate()
+            curl.wait(timeout=5)
+            copier.join(timeout=5)
             stream.wait(timeout=5)
             expected = reference(raw.read_bytes())[:len(frames)]
             (output / "frames.json").write_text(json.dumps(
@@ -117,8 +140,10 @@ def main():
             print(f"types={types}")
             print("PASS oxap-client read the live Rust Hub stream frame for frame as the reference parser did")
         finally:
-            if stream and stream.poll() is None:
-                os.killpg(stream.pid, signal.SIGKILL)
+            for child in (curl, stream):
+                if child and child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=5)
             process.terminate()
             try:
                 process.wait(timeout=15)
