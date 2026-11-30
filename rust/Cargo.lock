@@ -1126,6 +1126,8 @@ dependencies = [
 name = "oxap-adapter-opencode"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "httparse",
  "oxap-adapter",
  "serde",
  "serde_json",
