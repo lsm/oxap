@@ -10,7 +10,7 @@ Run from the repository root:
 (cd rust && cargo test -p oxap-provider --test sse)
 (cd rust && cargo clippy -p oxap-provider --all-targets --all-features -- -D warnings)
 (cd rust && cargo run -p nocomment -- --check)
-go test ./go/internal/provider -run 'SSE|Blank|Data|Event|Colon|Carriage|Framing|Byte|Limit|Reset'
+go test ./go/internal/provider
 ```
 
 Both suites must pass. The Rust test must show that a blank line ends an event,
