@@ -1,14 +1,15 @@
 # AGENTS.md
 
 Open Agent Protocol (OAP): a CC0 draft protocol for the boundary between a
-control layer and an agent loop, with two peer implementations: the Zig runtime
-`oapx`, which is the product, and a Go tree that serves Go users natively. The
+control layer and an agent loop, with three peer implementations: the Zig runtime
+`oxap`, which is the product, a Go tree that serves Go users natively, and a
+Rust tree under `rust/` that is porting all of Go (Decision 0052). The
 Go tree's command is `goap`, and it is **internal to this repository**: it is
 run with `go run ./go/cmd/goap`, it is never installed, and it is not a second
 product (Decision 0038: one released binary, and a library for every
 language). One invariant holds everywhere:
 an adapter over a third-party harness must emit traces the shared validator
-accepts. Neither tree is the oracle (Decision 0032): when Zig and Go disagree,
+accepts. No tree is the oracle (Decisions 0032 and 0052): when the trees disagree,
 the decisions, drafts, schema, fixtures and corpora decide, the wrong side is
 fixed or the divergence recorded in its ledger, and a Go runtime quirk is not
 protocol behaviour until a decision says so.
@@ -364,8 +365,9 @@ adapter, so its expectations carry the current revision. `goap check` fails
 when a ledger or corpus is missing, a digest is in none of its version's
 ledgers, a corpus expects another revision, or a Go adapter's
 `CapabilityRevision` or `CorpusDirectory` differs from the current version.
-Neither tree spells a pin: Go reads `harnesses.Current("<id>")`, Zig reads the
-`harness_pins` module `build.zig` generates from the catalog, and `goap check`
+No tree spells a pin: Go reads `harnesses.Current("<id>")`, Zig reads the
+`harness_pins` module `build.zig` generates from the catalog, Rust reads
+`oxap_harness::current("<id>")`, and `goap check`
 fails on any Go or Zig string literal equal to a catalog value. The shared
 descriptor uses `capability_revision`. If the catalog records a distinct
 `zig_capability_revision`, `TestBackendsMatchOapx` checks the expected Zig
@@ -416,10 +418,10 @@ allowlist — a child never inherits ambient variables that were not listed. Kee
 these when touching `serve/` or `cmd/goap/serve.go`.
 
 `drafts/agent-service.md` is that trust model and the rest of the hub's wire written down
-as the specification both trees are judged against (Decision 0032). Every rule in
+as the specification every tree is judged against (Decisions 0032 and 0052). Every rule in
 it names the Go test pinning it, and the rules no test pins are listed as gaps —
 so read it before changing `serve/servehttp`, `serve/servestdio` or a future Zig
-hub, and update it in the same PR. Where it and either tree disagree, it wins
+hub, and update it in the same PR. Where it and any tree disagree, it wins
 and the wrong side is fixed or the divergence recorded in its own section.
 
 ## Conventions
