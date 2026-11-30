@@ -649,10 +649,13 @@ goap's lock and starts `oapx hub` on the same path.
 
 `oxap serve` keeps the run records Decision 0050's restart rules read beside
 its session history, in `<path>.runs` (`docs/storage.md`, "Runs"), framed and
-named as the session history is: each admitted run, its start, and its
-settlement, with the submit request kept for a queued run so the next start
-can deliver it again. A run is written before its envelope reaches a
-subscriber. Zig: `the hub records a running run and a queued prompt until each
+named as `goap hub` writes them: each run a message submit admits, in the
+order the adapter admitted them, with the submit request kept for a queued one
+so the next start can deliver it again; each run's start; and each run's
+settlement. A compaction run is recorded from its start only, so a queued
+compaction leaves no record. The hub admits on one thread, so a submit and its
+record finish before the next submit begins. A start or a settlement is
+written before its envelope reaches a subscriber. Zig: `the hub records a running run and a queued prompt until each
 settles`. The next start does not read these records yet.
 
 `oapx serve` (Zig only) saves each
