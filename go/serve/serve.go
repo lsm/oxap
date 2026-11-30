@@ -129,6 +129,10 @@ func (h *Hub) openIn(ctx context.Context, adapterName, directory string, request
 		}
 		directory = bound.Record.Directory
 	}
+	leftOpen, err := h.leftOpen(ctx, request)
+	if err != nil {
+		return nil, protocol.SessionState{}, err
+	}
 	implementation, placed, err := h.registry.Place(adapterName, directory)
 	if err != nil {
 		return nil, protocol.SessionState{}, err
@@ -215,6 +219,7 @@ func (h *Hub) openIn(ctx context.Context, adapterName, directory string, request
 			return nil, protocol.SessionState{}, err
 		}
 	}
+	state = h.settleInterrupted(ctx, entry.id, leftOpen, state)
 	entry.startSessionEvents()
 	return entry, state, nil
 }
