@@ -1,0 +1,14 @@
+[package]
+name = "oxap-provider"
+version = "0.1.0"
+edition = "2021"
+description = "Native model provider client: request types, streaming and provider APIs"
+repository = "https://github.com/lsm/oxap"
+license = "CC0-1.0"
+publish = false
+
+[dependencies]
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"
