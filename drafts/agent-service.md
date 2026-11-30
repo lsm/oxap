@@ -647,6 +647,14 @@ closes`; Go: `TestASecondHubOnOneSessionHistoryIsRefusedWhileTheFirstHoldsIt`;
 across the trees: `TestHubRefusesASessionHistoryAGoapHubHolds`, which holds
 goap's lock and starts `oapx hub` on the same path.
 
+Beside the session history, `goap hub` and `goap serve agent` keep the run
+records Decision 0050's restart rules read, in `<path>.runs`
+(`docs/storage.md`, "Runs"): each admitted run, its start, and its
+settlement, with the submit request kept for a queued run so the next start
+can deliver it again. A run is written before its envelope reaches a
+subscriber. Go: `TestTheHubRecordsARunningRunAndAQueuedPromptUntilEachSettles`.
+The next start does not read these records yet.
+
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
 `~/.oapx/sessions`, and load it back when the session is reopened, so such a
