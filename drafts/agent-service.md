@@ -647,6 +647,13 @@ closes`; Go: `TestASecondHubOnOneSessionHistoryIsRefusedWhileTheFirstHoldsIt`;
 across the trees: `TestHubRefusesASessionHistoryAGoapHubHolds`, which holds
 goap's lock and starts `oapx hub` on the same path.
 
+The Rust hub with `--session-history` keeps Decision 0050's run records in
+`<path>.runs`, in the `docs/storage.md` "Runs" format the Go hub writes: each
+admitted run, its start, and its settlement, with the submit request kept for
+a queued run. A run is written before its envelope reaches a subscriber. Rust:
+`the_hub_records_a_running_run_and_a_queued_prompt_until_each_settles`. The
+next start does not read these records yet.
+
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
 `~/.oapx/sessions`, and load it back when the session is reopened, so such a

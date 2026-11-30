@@ -3,7 +3,7 @@ use std::process::ExitCode;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use oxap_binding::FileStore;
+use oxap_binding::{FileStore, RunsFile};
 use oxap_serve::endpoint::{Endpoint, EndpointOptions};
 use oxap_serve::http::{self, HttpOptions};
 use oxap_serve::stdio::{serve_signalled, Signals, StdioOptions};
@@ -65,6 +65,13 @@ fn main() -> ExitCode {
             Ok(store) => options.bindings = Some(Arc::new(store)),
             Err(err) => {
                 eprintln!("oap-rust-hub: session history {path:?}: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        match RunsFile::open(Path::new(&format!("{path}.runs"))) {
+            Ok(runs) => options.runs = Some(Arc::new(runs)),
+            Err(err) => {
+                eprintln!("oap-rust-hub: run records {path:?}.runs: {err}");
                 return ExitCode::FAILURE;
             }
         }
