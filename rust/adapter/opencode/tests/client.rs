@@ -1,0 +1,196 @@
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
+use std::sync::mpsc;
+use std::thread;
+
+use oxap_adapter_opencode::client::{Client, CreateSessionRequest, Error, Options};
+use oxap_adapter_opencode::native::{self, ModelRef, PromptRequest};
+
+const SESSION_INFO: &str = r#"{"id":"ses_test0000000000000000","projectID":"prj_1","cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":1,"updated":1},"title":"","location":{"directory":"/w"}}"#;
+
+fn serve(responses: Vec<String>, options: Options) -> (Client, mpsc::Receiver<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}/", listener.local_addr().unwrap());
+    let (sender, requests) = mpsc::channel();
+    thread::spawn(move || {
+        for response in responses {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut request = String::new();
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+                request.push_str(&line);
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            request.push_str(&String::from_utf8(body).unwrap());
+            sender.send(request).unwrap();
+            reader.get_mut().write_all(response.as_bytes()).unwrap();
+        }
+    });
+    (Client::new(&endpoint, options).unwrap(), requests)
+}
+
+fn ok(body: &str) -> String {
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+fn data(body: &str) -> String {
+    ok(&format!(r#"{{"data":{body}}}"#))
+}
+
+#[test]
+fn create_session_sends_the_go_body_and_basic_auth_and_decodes_the_session() {
+    let options = Options {
+        username: "opencode".into(),
+        password: "secret".into(),
+        frame_limit: 0,
+    };
+    let (client, requests) = serve(vec![data(SESSION_INFO)], options);
+    let model = ModelRef {
+        id: "m<1>".into(),
+        provider_id: "p&q".into(),
+        variant: String::new(),
+    };
+    let request = CreateSessionRequest {
+        id: "ses_test0000000000000000".into(),
+        agent: "build".into(),
+        model: Some(model),
+    };
+    let info = client.create_session(&request).unwrap();
+    assert_eq!(info.id, "ses_test0000000000000000");
+    assert_eq!(info.directory(), "/w");
+    let sent = requests.recv().unwrap();
+    assert!(sent.starts_with("POST /api/session HTTP/1.1\r\n"), "{sent}");
+    assert!(
+        sent.contains("\r\nAuthorization: Basic b3BlbmNvZGU6c2VjcmV0\r\n"),
+        "{sent}"
+    );
+    assert!(
+        sent.contains("\r\nContent-Type: application/json\r\n"),
+        "{sent}"
+    );
+    assert!(sent.ends_with(r#"{"agent":"build","id":"ses_test0000000000000000","model":{"id":"m\u003c1\u003e","providerID":"p\u0026q"}}"#), "{sent}");
+}
+
+#[test]
+fn create_session_refuses_an_unknown_member_a_repeated_key_and_an_oversized_body() {
+    let valid = format!(r#"{{"data":{SESSION_INFO}}}"#);
+    let responses = vec![
+        ok(&format!(r#"{{"data":{SESSION_INFO},"surprise":1}}"#)),
+        ok(&format!(
+            r#"{{"data":{SESSION_INFO},"data":{SESSION_INFO}}}"#
+        )),
+        ok(&format!(
+            "{valid}{}{{\"tail\":true}}",
+            " ".repeat(3 * valid.len())
+        )),
+    ];
+    let options = Options {
+        frame_limit: 3 * valid.len(),
+        ..Options::default()
+    };
+    let (client, _requests) = serve(responses, options);
+    for expected in ["surprise", "duplicate", "exceeds"] {
+        let error = client
+            .create_session(&CreateSessionRequest::default())
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(expected), "{expected}: {error}");
+    }
+}
+
+#[test]
+fn prompt_returns_the_receipt_and_types_a_conflict_and_refuses_a_foreign_receipt() {
+    let receipt = r#"{"id":"msg_ok","sessionID":"ses_a","time":{"created":9},"type":"user","payload":{"text":"hi"},"delivery":"queue"}"#;
+    let conflict = r#"{"_tag":"ConflictError","message":"id in use"}"#;
+    let responses = vec![
+        data(receipt),
+        format!(
+            "HTTP/1.1 409 Conflict\r\nContent-Length: {}\r\n\r\n{conflict}",
+            conflict.len()
+        ),
+        data(&receipt.replace("ses_a", "ses_b")),
+    ];
+    let (client, requests) = serve(responses, Options::default());
+    let request = PromptRequest {
+        id: "msg_ok".into(),
+        text: "hi".into(),
+        delivery: "queue".into(),
+        ..PromptRequest::default()
+    };
+    let admitted = client.prompt("ses_a", &request).unwrap();
+    assert_eq!(
+        (
+            admitted.id.as_str(),
+            admitted.delivery.as_str(),
+            admitted.time.created
+        ),
+        ("msg_ok", "queue", 9)
+    );
+    let sent = requests.recv().unwrap();
+    assert!(
+        sent.starts_with("POST /api/session/ses_a/prompt HTTP/1.1\r\n"),
+        "{sent}"
+    );
+    assert!(
+        sent.ends_with(r#"{"id":"msg_ok","text":"hi","delivery":"queue"}"#),
+        "{sent}"
+    );
+    match client.prompt("ses_a", &request).unwrap_err() {
+        Error::Native(native::Error::Api(error)) => {
+            assert!(error.is_conflict() && error.status == 409)
+        }
+        other => panic!("{other}"),
+    }
+    let foreign = client.prompt("ses_a", &request).unwrap_err().to_string();
+    assert_eq!(
+        foreign,
+        "opencode httpapi: subscription failed: admitted receipt for foreign session ses_b"
+    );
+}
+
+#[test]
+fn session_reads_a_chunked_answer_escapes_the_path_and_refuses_a_foreign_record() {
+    let info = format!(r#"{{"data":{SESSION_INFO}}}"#);
+    let (head, tail) = info.split_at(10);
+    let responses = vec![
+        format!(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{head}\r\n{:x}\r\n{tail}\r\n0\r\n\r\n",
+            head.len(),
+            tail.len()
+        ),
+        ok(&info),
+    ];
+    let (client, requests) = serve(responses, Options::default());
+    let record = client.session("ses_test0000000000000000").unwrap();
+    assert_eq!(record.id, "ses_test0000000000000000");
+    let sent = requests.recv().unwrap();
+    assert!(
+        sent.starts_with("GET /api/session/ses_test0000000000000000 HTTP/1.1\r\n"),
+        "{sent}"
+    );
+    let foreign = client.session("ses_a/b c").unwrap_err().to_string();
+    let sent = requests.recv().unwrap();
+    assert!(
+        sent.starts_with("GET /api/session/ses_a%2Fb%20c HTTP/1.1\r\n"),
+        "{sent}"
+    );
+    assert_eq!(
+        foreign,
+        "opencode httpapi: subscription failed: session record for foreign session ses_test0000000000000000"
+    );
+    client.close();
+    assert_eq!(client.session("ses_a").unwrap_err(), Error::Closed);
+}
