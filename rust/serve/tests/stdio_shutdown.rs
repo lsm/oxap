@@ -206,7 +206,10 @@ fn cancel_line(id: i64, run: &oxap_protocol::RunId) -> String {
 }
 
 fn watched(hub: &Hub) -> mpsc::Receiver<Value> {
-    let mut subscription = hub.subscribe(&"s".into()).unwrap();
+    watching(hub.subscribe(&"s".into()).unwrap())
+}
+
+fn watching(mut subscription: oxap_serve::Subscription) -> mpsc::Receiver<Value> {
     let (seen, watched) = mpsc::channel();
     std::thread::spawn(move || {
         while let Some(Ok(envelope)) = block_on(futures::StreamExt::next(&mut subscription)) {
@@ -260,16 +263,20 @@ fn a_graceful_shutdown_holds_a_queued_prompt_that_the_next_reopen_redelivers() {
         "{draining}"
     );
     assert!(draining.get("lost").is_none(), "{draining}");
-    let cancelled = settled(&watched, &queued);
-    assert_eq!(cancelled["type"], "run.cancelled", "{cancelled}");
-    assert_eq!(
-        cancelled["payload"]["settled_by"], "inferred",
-        "{cancelled}"
-    );
-    assert_eq!(
-        cancelled["payload"]["reason"], "held for the next start",
-        "{cancelled}"
-    );
+    let replayed =
+        watching(block_on(hub.subscribe_after(&"s".into(), Some(running.clone()), 0)).unwrap());
+    for watched in [&watched, &replayed] {
+        let cancelled = settled(watched, &queued);
+        assert_eq!(cancelled["type"], "run.cancelled", "{cancelled}");
+        assert_eq!(
+            cancelled["payload"]["settled_by"], "inferred",
+            "{cancelled}"
+        );
+        assert_eq!(
+            cancelled["payload"]["reason"], "held for the next start",
+            "{cancelled}"
+        );
+    }
 
     block_on(hub.session(&"s".into()).unwrap().close()).unwrap();
     let reopened = block_on(hub.open(
