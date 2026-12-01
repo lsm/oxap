@@ -4,8 +4,8 @@
 and `oapx` still works as an alias of it. [docs/install.md](docs/install.md)
 lists the new package names and how to move from the old ones, and
 [Decision 0067](decisions/0067-the-project-is-named-oxap.md) records them.
-The v0.1 wire is unchanged: envelopes still carry the protocol value
-`open-agent-protocol`.
+The wire is now version 0.2: envelopes carry the protocol value `oxap` and
+the `oxap.` profiles, and the 0.1 `open-agent-protocol` wire is retired.
 
 Draft public-domain semantic protocol for agent software layers, agent loops,
 model IO, tools, resources, and adapters for existing agent SDKs.

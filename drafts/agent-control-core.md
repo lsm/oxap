@@ -297,10 +297,7 @@ agent-control boundary.
 A successful command or query request must receive exactly one correlated
 `*.response` envelope. A negative acknowledgement must receive exactly one
 correlated `error.response` envelope carrying a typed `ProtocolError`. In both
-cases, the response envelope sets `in_reply_to` to the original request ID.
-A request at a version the endpoint does not serve is refused with code
-`unsupported_version`; the retired 0.1 wire is refused that way as each
-binding specifies.
+cases, the response envelope sets `in_reply_to` to the original request ID. The code `unsupported_version` refuses the retired 0.1 wire, in the form each binding specifies.
 
 Those response envelopes may be delivered by a direct in-process return value,
 on the same JSONL or WebSocket stream as other envelopes, through HTTP response

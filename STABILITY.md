@@ -4,7 +4,7 @@ Status: pre-release draft; binding begins with the first tagged v0.1 release
 Date: 2026-09-17
 Revised: 2026-09-22, before any tagged release, for the composed-profile and
 live session-control design in Decisions 0027 and 0028
-Applies to: profile `oxap.agent-control-core`, protocol version
+Applies to: profile `open-agent-protocol.agent-control-core`, protocol version
 `0.1`
 
 This document is for people implementing OAP natively — writing an endpoint

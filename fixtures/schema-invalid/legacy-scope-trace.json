@@ -52,7 +52,7 @@
     },
     "sequence": 1,
     "type": "run.started",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "ev-done",
