@@ -660,11 +660,15 @@ the reopen. A run that had started settles there, and the reopen response
 lists it once in `recovery.interrupted_runs` as `{run_id, cause: "restart",
 settled_by: "inferred"}`, never in `active_runs`. Go:
 `TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted`.
-Because a settled run id must never run again, a hub that keeps a session
-history gives its adapters ids carrying a tag drawn once per process start,
-`<kind>-<8 hex>-<n>`, so a restarted hub never reissues the id of a run the
-restart cut off. Without a history ids stay `<kind>-<n>`. Go:
-`TestTwoHubStartsWithTaggedIDsIssueDifferentRunIDsForTheSameSession`. A queued
+Because a settled run id must never run again, `goap hub` and
+`goap serve agent` with a session history give their adapters ids carrying a
+tag drawn once per process start, `<kind>-<8 hex>-<n>`, so a restarted hub
+never reissues the id of a run the restart cut off. Without a history ids stay
+`<kind>-<n>`. Go:
+`TestTwoHubStartsWithTaggedIDsIssueDifferentRunIDsForTheSameSession`. Zig and
+Rust adapters still mint `<kind>-<n>` in every hub, `oapx hub` included,
+whose session history is on by default; that gap is open until they tag ids
+the same way. A queued
 prompt stays open for re-delivery, which the Go hub does not do yet.
 
 `oapx serve` (Zig only) saves each
