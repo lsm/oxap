@@ -310,16 +310,18 @@ fn answer(
             emit(runner.ids.error(Some(id), CODE_INVALID_REQUEST, message));
             return Ok(None);
         };
-        let accepted = target.is_some_and(|(state, cancelled)| {
-            cancelled.store(true, Ordering::SeqCst);
-            !lock(&state).terminal()
-        });
+        let accepted = target
+            .as_ref()
+            .is_some_and(|(state, _)| !lock(state).terminal());
         let payload = json!({ "accepted": accepted });
         emit(
             runner
                 .ids
                 .reply("inference.cancel.response", Some(id), Some(scope), &payload),
         );
+        if let Some((_, cancelled)) = target {
+            cancelled.store(true, Ordering::SeqCst);
+        }
         return Ok(None);
     }
     if inbound.kind == SYNC {

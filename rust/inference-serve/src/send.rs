@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 use std::io::Read;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     bearer_value, build_anthropic_body, build_anthropic_headers, build_openai_body,
@@ -12,13 +12,14 @@ use reqwest::blocking::{Client, Response};
 use serde_json::{Map, Value};
 
 use crate::envelope::{Envelope, CODE_PROVIDER_UNAVAILABLE};
-use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR};
+use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR, REASON_CANCELLED};
 use crate::runner::{Launch, Runner};
 use crate::state::State;
 use crate::usage::failure_code;
 
 const MAX_ERROR_BODY: usize = 64 * 1024;
 const ANTHROPIC_WIRE: &str = "anthropic-messages";
+const CANCEL_POLL: Duration = Duration::from_millis(20);
 
 fn held(state: &Mutex<State>) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -105,12 +106,19 @@ impl Runner {
         let now = self.clock();
         let pump_now = now.clone();
         let mut sink = |event: Event| {
+            let event = match event {
+                Event::Error { .. } if cancelled() => Event::Error {
+                    reason: REASON_CANCELLED.into(),
+                },
+                event => event,
+            };
             let pumped = held(&state).pump(&event, pump_now());
             if let Ok(out) = pumped {
                 out.into_iter().for_each(&mut *emit);
             }
         };
         let clock = move || now();
+        let response = Interruptible::new(response, cancelled);
         if anthropic_wire {
             let seen = Rc::new(RefCell::new(Vec::new()));
             let body = Recorded {
@@ -172,12 +180,64 @@ fn set(headers: &mut Vec<(String, String)>, name: String, value: String, replace
     }
 }
 
-struct Recorded {
-    response: Response,
+struct Interruptible<'a> {
+    chunks: mpsc::Receiver<std::io::Result<Vec<u8>>>,
+    pending: Vec<u8>,
+    cancelled: &'a dyn Fn() -> bool,
+}
+
+impl<'a> Interruptible<'a> {
+    fn new(mut body: Response, cancelled: &'a dyn Fn() -> bool) -> Self {
+        let (sender, chunks) = mpsc::sync_channel(1);
+        std::thread::spawn(move || {
+            let mut buffer = vec![0; 16 * 1024];
+            loop {
+                let read = body.read(&mut buffer);
+                let more = matches!(read, Ok(count) if count > 0);
+                if sender
+                    .send(read.map(|count| buffer[..count].to_vec()))
+                    .is_err()
+                    || !more
+                {
+                    return;
+                }
+            }
+        });
+        Interruptible {
+            chunks,
+            pending: Vec::new(),
+            cancelled,
+        }
+    }
+}
+
+impl Read for Interruptible<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        while self.pending.is_empty() {
+            if (self.cancelled)() {
+                return Err(std::io::Error::other(REASON_CANCELLED));
+            }
+            match self.chunks.recv_timeout(CANCEL_POLL) {
+                Ok(Ok(chunk)) if chunk.is_empty() => return Ok(0),
+                Ok(Ok(chunk)) => self.pending = chunk,
+                Ok(Err(error)) => return Err(error),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(0),
+            }
+        }
+        let count = buffer.len().min(self.pending.len());
+        buffer[..count].copy_from_slice(&self.pending[..count]);
+        self.pending.drain(..count);
+        Ok(count)
+    }
+}
+
+struct Recorded<R> {
+    response: R,
     seen: Rc<RefCell<Vec<u8>>>,
 }
 
-impl Read for Recorded {
+impl<R: Read> Read for Recorded<R> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let read = self.response.read(buffer)?;
         let mut seen = self.seen.borrow_mut();

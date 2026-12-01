@@ -19,8 +19,9 @@ import (
 	"github.com/lsm/oxap/go/validation"
 )
 
-func silentProvider(t *testing.T) *httptest.Server {
+func heldProvider(t *testing.T) (*httptest.Server, chan struct{}) {
 	t.Helper()
+	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			w.Header().Set("content-type", "application/json")
@@ -31,10 +32,17 @@ func silentProvider(t *testing.T) *httptest.Server {
 		w.Header().Set("content-type", "text/event-stream")
 		io.WriteString(w, chunkFrame(`{"role":"assistant","content":"hel"}`, "", ""))
 		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			return
+		}
+		io.WriteString(w, ": keepalive\n\n")
+		w.(http.Flusher).Flush()
 		<-r.Context().Done()
 	}))
 	t.Cleanup(server.Close)
-	return server
+	return server, release
 }
 
 type servedProvider struct {
@@ -130,7 +138,7 @@ func scopedRequest(typ, id, inferenceID string) map[string]any {
 
 func cancelAndSyncTrace(t *testing.T, binary string) []map[string]any {
 	t.Helper()
-	server := silentProvider(t)
+	server, release := heldProvider(t)
 	served := startProvider(t, binary, server.URL)
 	var inferenceID string
 	for inferenceID == "" {
@@ -158,6 +166,7 @@ func cancelAndSyncTrace(t *testing.T, binary string) []map[string]any {
 	served.until(answers("s1"))
 	served.send(scopedRequest("inference.cancel.request", "x1", inferenceID))
 	served.until(answers("x1"))
+	close(release)
 	served.until(func(envelope map[string]any) bool {
 		return envelope["type"] == "inference.completed" || envelope["type"] == "inference.failed"
 	})
