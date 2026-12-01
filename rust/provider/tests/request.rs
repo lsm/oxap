@@ -1,7 +1,7 @@
 use oxap_provider::{
     build_openai_body, AssistantContent, CompatOptions, ContentPart, Context, ImagePart, Message,
     Model, StopReason, StreamOptions, TextPart, ThinkingPart, Tool, ToolCall, ToolChoice,
-    UserContent,
+    ToolResult, UserContent,
 };
 use serde_json::{json, Value};
 
@@ -74,6 +74,15 @@ fn assistant(parts: Vec<ContentPart>) -> Message {
         api: "openai-completions".into(),
         provider: "local".into(),
         model: "local-model".into(),
+    })
+}
+
+fn result(id: &str, parts: Vec<ContentPart>) -> Message {
+    Message::ToolResult(ToolResult {
+        tool_call_id: id.into(),
+        tool_name: "read".into(),
+        parts,
+        is_error: false,
     })
 }
 
@@ -429,4 +438,67 @@ fn an_empty_aborted_or_errored_assistant_is_dropped() {
             "{reason:?}"
         );
     }
+}
+
+#[test]
+fn orphaned_tool_results_are_dropped_unless_no_call_exists_at_all() {
+    let ids = |list: Vec<Message>| -> Vec<Value> {
+        messages(&loopback_model(), list)
+            .into_iter()
+            .filter(|m| m["role"] == "tool")
+            .map(|m| m["tool_call_id"].clone())
+            .collect()
+    };
+    let got = ids(vec![
+        result("c0", vec![text("leading orphan")]),
+        assistant(vec![call("c1", None), call("c2", None)]),
+        result("c1", vec![text("a")]),
+        result("c9", vec![text("orphan")]),
+        result("c2", vec![text("b")]),
+    ]);
+    assert_eq!(got, vec![json!("c1"), json!("c2")]);
+    assert_eq!(ids(vec![result("c1", vec![text("x")])]), vec![json!("c1")]);
+}
+
+#[test]
+fn tool_results_carry_names_padding_and_their_images_where_asked() {
+    let list = || {
+        vec![
+            assistant(vec![call("c1", None), call("c2", None)]),
+            result("c1", vec![text("a")]),
+            result("c2", vec![image()]),
+        ]
+    };
+    let plain = messages(&loopback_model(), list());
+    assert_eq!(
+        plain[1],
+        json!({"role": "tool", "tool_call_id": "c1", "content": "a"})
+    );
+    assert_eq!(plain[2]["content"], "(see attached image)");
+    assert_eq!(plain[3]["role"], "user");
+    assert_eq!(plain.len(), 4);
+    let model = with_compat(
+        loopback_model(),
+        CompatOptions {
+            requires_tool_result_name: Some(true),
+            requires_assistant_after_tool_result: Some(true),
+            ..CompatOptions::default()
+        },
+    );
+    let roles: Vec<Value> = messages(&model, list())
+        .iter()
+        .map(|m| m["role"].clone())
+        .collect();
+    assert_eq!(
+        roles,
+        vec![
+            json!("assistant"),
+            json!("tool"),
+            json!("assistant"),
+            json!("tool"),
+            json!("assistant"),
+            json!("user"),
+        ]
+    );
+    assert_eq!(messages(&model, list())[1]["name"], "read");
 }
