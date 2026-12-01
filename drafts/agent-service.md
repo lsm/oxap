@@ -660,13 +660,14 @@ cannot be written is refused and its run cancelled. Go:
 `TestTheHubRecordsARunningRunAndAQueuedPromptUntilEachSettles`; Zig: `the hub
 records a running run and a queued prompt until each settles`; Rust:
 `the_hub_records_a_running_run_and_a_queued_prompt_until_each_settles`.
-A `goap` reopen reads them before it opens anything, so an unreadable store
-refuses the reopen. A run that had started settles there, and the reopen
-response lists it once in `recovery.interrupted_runs` as `{run_id, cause:
-"restart", settled_by: "inferred"}`, never in `active_runs`. Go:
-`TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted`. A queued
-prompt stays open for re-delivery, which the Go hub does not do yet. Neither an
-`oxap` reopen nor a Rust hub reopen reads these records yet.
+A `goap` or Rust hub reopen reads them before it opens anything, so an
+unreadable store refuses the reopen. A run that had started settles there, and
+the reopen response lists it once in `recovery.interrupted_runs` as `{run_id,
+cause: "restart", settled_by: "inferred"}`, never in `active_runs`. Go:
+`TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted`; Rust:
+`a_reopen_settles_the_run_a_restart_cut_off_and_reports_it_interrupted`. A
+queued prompt stays open for re-delivery, which neither hub does yet. An `oxap`
+reopen does not read these records yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
