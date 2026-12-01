@@ -35,7 +35,7 @@ use serde::Deserialize;
 use serde_json::value::{to_raw_value, RawValue};
 
 use crate::{
-    adapter::{pin, reopen_refused, turn_tag, Adapter, ENDPOINT_ID},
+    adapter::{pin, reopen_refused, Adapter, ENDPOINT_ID},
     catalog::{self, Catalog},
     native::{self, ControlRequest, Observation},
     rpc::{
@@ -1302,8 +1302,10 @@ impl ActiveTurn {
 }
 
 impl OpenedSession {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         process: Process,
+        turn_tag: String,
         state: SessionState,
         participant: oxap_protocol::ParticipantId,
         expand_prompts: bool,
@@ -1330,7 +1332,7 @@ impl OpenedSession {
             process,
             state,
             expand_prompts,
-            turn_tag: turn_tag()?,
+            turn_tag,
             operation: Mutex::new(()),
             runtime,
         };

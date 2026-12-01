@@ -372,6 +372,7 @@ impl Adapter {
                 ("--session-id", native_uuid()?)
             };
             launch.args.extend([selector.into(), id.clone()]);
+            let turn_tag = turn_tag()?;
             let process = Process::start(
                 &ProcessConfig {
                     path: launch.path,
@@ -399,6 +400,7 @@ impl Adapter {
             bind(&mut state, &id);
             let session = OpenedSession::new(
                 process,
+                turn_tag,
                 state,
                 request.participant.id,
                 self.config.expand_prompts,
