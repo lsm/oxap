@@ -2,9 +2,8 @@
 
 `oxap-provider` probes each catalog row's models endpoint and assembles the
 model list with `Discoverer::discover`, ported from `Discoverer` in
-`go/internal/provider/discovery.go`. This slice probes the catalog's own
-endpoints on every call; the listing cache and base-URL overrides are separate
-slices.
+`go/internal/provider/discovery.go`. It probes the catalog's own endpoints
+through the on-disk listing cache; base-URL overrides are a separate slice.
 
 Run from the repository root:
 
@@ -27,6 +26,13 @@ The `discovery` test serves every row from a loopback server and must show that:
 - coding plans are listed before pay-as-you-go rows;
 - an outage falls back to the declared models with the row's figures;
 - a region variable moves the probe to that region's endpoint;
-- Command Code keeps only models that support chat completions.
+- Command Code keeps only models that support chat completions;
+- a fresh cached listing is served without a fetch until `ForceFetch`, a
+  regional listing is cached under its region, and an outage or a
+  pay-as-you-go refusal falls back to a stale cached list;
+- a stored key's refusal is remembered and honoured without a fetch until a
+  forced refresh lists the row and clears it, a stale marker is re-probed but
+  stays dropped when that probe fails, and an environment key is neither
+  remembered nor held back by a stored key's marker.
 
 No real provider is contacted.

@@ -2,15 +2,24 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::time::Duration;
 
-use oxap_provider_catalog::{Catalog, EnvironmentValue, StoredCredential, LOADER_WIRES};
+use oxap_provider_catalog::{Catalog, EnvironmentValue, Source, StoredCredential, LOADER_WIRES};
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCEPT_ENCODING};
 
-use crate::{bearer_value, parse_model_listing, DiscoveredModel, Model, MAX_LISTING_BYTES};
+use crate::{
+    bearer_value, parse_model_listing, DiscoveredModel, ListingCache, Model, LISTING_MAX_AGE,
+    MAX_LISTING_BYTES,
+};
 
 pub const LISTING_FETCH_TIMEOUT: Duration = Duration::from_secs(20);
 const LISTING_CONTEXT_WINDOW: u32 = 128_000;
 const LISTING_MAX_TOKENS: u32 = 8_192;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiscoveryMode {
+    AllowCache,
+    ForceFetch,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ListedModel {
@@ -31,6 +40,7 @@ pub struct Discoverer<'a> {
     pub catalog: &'a Catalog,
     pub environment: &'a [EnvironmentValue],
     pub stored: &'a dyn Fn(&str) -> Option<StoredCredential>,
+    pub cache: ListingCache,
 }
 
 struct ListingTarget {
@@ -38,7 +48,15 @@ struct ListingTarget {
     wire: String,
     base_url: String,
     models_url: String,
+    region: String,
     headers: BTreeMap<String, String>,
+}
+
+#[derive(Default)]
+struct Listing {
+    models: Vec<DiscoveredModel>,
+    fetched: bool,
+    key_refused: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -47,19 +65,25 @@ struct Refusal {
 }
 
 impl Discoverer<'_> {
-    pub fn discover(&self) -> Discovery {
+    pub fn discover(&self, mode: DiscoveryMode) -> Discovery {
         let client = Client::builder()
             .timeout(LISTING_FETCH_TIMEOUT)
             .build()
             .ok();
         let mut found = Discovery::default();
         for id in self.catalog.loader_order() {
-            self.discover_row(client.as_ref(), id, &mut found);
+            self.discover_row(client.as_ref(), id, mode, &mut found);
         }
         found
     }
 
-    fn discover_row(&self, client: Option<&Client>, id: &str, out: &mut Discovery) {
+    fn discover_row(
+        &self,
+        client: Option<&Client>,
+        id: &str,
+        mode: DiscoveryMode,
+        out: &mut Discovery,
+    ) {
         let Some(mut target) = self.target(id) else {
             return;
         };
@@ -74,19 +98,15 @@ impl Discoverer<'_> {
             return;
         };
         target.headers = headers;
-        let models = match fetch_listing(client, &target, &credential.key) {
-            Ok(body) => parse_model_listing(&body).unwrap_or_default(),
-            Err(None) => Vec::new(),
-            Err(Some(refused)) => {
-                if refused.key {
-                    out.key_refused.push(id.to_owned());
-                }
-                if self.catalog.offering(id) == "coding_plan" {
-                    return;
-                }
-                Vec::new()
-            }
-        };
+        let honour = credential.source == Source::Stored;
+        let (models, key_refused, dropped) =
+            self.discover_target(client, &target, &credential.key, mode, honour);
+        if key_refused {
+            out.key_refused.push(id.to_owned());
+        }
+        if dropped {
+            return;
+        }
         if models.is_empty() {
             let declared = self.catalog.provider(id).map_or(&[][..], |row| &row.models);
             for model in declared {
@@ -109,6 +129,85 @@ impl Discoverer<'_> {
     fn target(&self, id: &str) -> Option<ListingTarget> {
         let region = self.catalog.resolve_region(self.environment, id);
         catalog_target(self.catalog, id, &region)
+    }
+
+    fn discover_target(
+        &self,
+        client: Option<&Client>,
+        target: &ListingTarget,
+        token: &str,
+        mode: DiscoveryMode,
+        honour: bool,
+    ) -> (Vec<DiscoveredModel>, bool, bool) {
+        let marker = listing_cache_name(target).replace(".json", ".refused");
+        let marked = honour && self.cache.refusal_remembered(&marker);
+        if marked && mode == DiscoveryMode::AllowCache && self.cache.fresh(&marker, LISTING_MAX_AGE)
+        {
+            return (Vec::new(), self.cache.remembered_key_refusal(&marker), true);
+        }
+        match self.cache_then_probe(client, target, token, mode, marked) {
+            Err(refused) => {
+                if honour {
+                    self.cache.remember_refusal(&marker, refused.key);
+                }
+                (Vec::new(), refused.key, true)
+            }
+            Ok(found) => {
+                if found.fetched && honour {
+                    self.cache.forget(&marker);
+                }
+                let dropped = marked && !found.fetched;
+                let models = if dropped { Vec::new() } else { found.models };
+                (models, found.key_refused, dropped)
+            }
+        }
+    }
+
+    fn cache_then_probe(
+        &self,
+        client: Option<&Client>,
+        target: &ListingTarget,
+        token: &str,
+        mode: DiscoveryMode,
+        skip_cache: bool,
+    ) -> Result<Listing, Refusal> {
+        let name = listing_cache_name(target);
+        if mode == DiscoveryMode::AllowCache && !skip_cache {
+            if let Some(models) = self.cache.load(&name, Some(LISTING_MAX_AGE)) {
+                return Ok(Listing {
+                    models,
+                    ..Listing::default()
+                });
+            }
+        }
+        let cached = || Listing {
+            models: match skip_cache {
+                true => Vec::new(),
+                false => self.cache.load(&name, None).unwrap_or_default(),
+            },
+            ..Listing::default()
+        };
+        match fetch_listing(client, target, token) {
+            Err(Some(refused)) if self.catalog.offering(&target.id) == "coding_plan" => {
+                Err(refused)
+            }
+            Err(Some(refused)) => Ok(Listing {
+                key_refused: refused.key,
+                ..cached()
+            }),
+            Err(None) => Ok(cached()),
+            Ok(body) => match parse_model_listing(&body) {
+                Ok(models) if !models.is_empty() => {
+                    self.cache.save(&name, &body);
+                    Ok(Listing {
+                        models,
+                        fetched: true,
+                        key_refused: false,
+                    })
+                }
+                _ => Ok(cached()),
+            },
+        }
     }
 
     fn listed_model(
@@ -181,8 +280,16 @@ fn catalog_target(catalog: &Catalog, id: &str, region: &str) -> Option<ListingTa
         wire: wire.clone(),
         base_url: catalog.base_url(id, wire, region)?.to_owned(),
         models_url: catalog.models_url(id, region)?,
+        region: region.to_owned(),
         headers: BTreeMap::new(),
     })
+}
+
+fn listing_cache_name(target: &ListingTarget) -> String {
+    match target.region.as_str() {
+        "" => format!("catalog-{}.json", target.id),
+        region => format!("catalog-{}-{region}.json", target.id),
+    }
 }
 
 fn fetch_listing(

@@ -39,7 +39,7 @@ pub use credential::{
     allows_anonymous, bearer_value, resolve_api_key, CredentialEnv, MissingApiKey,
     OPENAI_ANONYMOUS_BLOCKED,
 };
-pub use discovery::{Discoverer, Discovery, ListedModel, LISTING_FETCH_TIMEOUT};
+pub use discovery::{Discoverer, Discovery, DiscoveryMode, ListedModel, LISTING_FETCH_TIMEOUT};
 pub use events::{AssistantBlock, AssistantMessage, Event, EventKind};
 pub use evidence::{run_evidence, EvidenceResult};
 pub use listing::{parse_model_listing, DiscoveredModel, InvalidListing};
