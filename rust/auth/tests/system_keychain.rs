@@ -1,8 +1,9 @@
-use oxap_auth::{Interaction, Keychain, KeychainError, SystemKeychain};
+use oxap_auth::{Interaction, Keychain, SystemKeychain};
 
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn every_operation_is_unavailable_off_macos() {
+    use oxap_auth::KeychainError;
     let keychain = SystemKeychain;
     assert_eq!(
         keychain.read("oxap-test", "auth.shared.json"),
@@ -94,7 +95,12 @@ mod macos {
         let service = service.0.as_str();
         let content = r#"{"openai":{"api_key":"synthetic"}}"#;
         keychain
-            .write(service, LEGACY_KEYCHAIN_ACCOUNT, content, Interaction::Refused)
+            .write(
+                service,
+                LEGACY_KEYCHAIN_ACCOUNT,
+                content,
+                Interaction::Refused,
+            )
             .unwrap();
         let home = tempfile::tempdir().unwrap();
         let store = AuthStore::load_default(home.path(), &keychain, service).unwrap();
