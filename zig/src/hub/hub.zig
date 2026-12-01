@@ -5596,7 +5596,7 @@ test "a reopen redelivers a prompt a restart left queued under a new run id" {
 
     const reopened = try hub.open(arena, "memory", .{ .session_id = "session-q", .reopen = true });
     try hub.settleInterrupted(reopened.session_id, reopened.interrupted);
-    const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.state);
+    const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.withdraw, reopened.state);
     try testing.expectEqual(oap_types.SessionStatus.queued, state.status);
     try testing.expectEqual(@as(usize, 1), state.redelivered_runs.len);
     const carried = state.redelivered_runs[0];
@@ -5634,7 +5634,7 @@ test "a reopen that subscribes sees its redelivered run from run.started" {
     try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-s", .run_id = "run-queued", .request = try queuedPrompt(arena, "session-s") });
 
     const reopened = try hub.open(arena, "memory", .{ .session_id = "session-s", .reopen = true, .subscribe = true });
-    const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.state);
+    const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.withdraw, reopened.state);
     const carrier = state.redelivered_runs[0].run_id;
     try hub.pump(testing.allocator, 0);
     var first = reopened.subscription.?.next().?;
@@ -5646,9 +5646,10 @@ test "a reopen that subscribes sees its redelivered run from run.started" {
 const QueueOwning = struct {
     inner: contract.Adapter,
     session_vtable: contract.Session.VTable = undefined,
+    opens: usize = 0,
 
     fn adapter(self: *QueueOwning) contract.Adapter {
-        return .{ .ptr = self, .vtable = &.{ .probe = probe, .open = open } };
+        return .{ .ptr = self, .vtable = &.{ .probe = probe, .open = open, .owns_queued_prompts = true } };
     }
 
     fn probe(ptr: *anyopaque, refusal: *contract.Refusal) contract.Failure!contract.Descriptor {
@@ -5658,6 +5659,7 @@ const QueueOwning = struct {
 
     fn open(ptr: *anyopaque, arena: std.mem.Allocator, request: contract.OpenRequest, refusal: *contract.Refusal) contract.Failure!contract.Session {
         const self: *QueueOwning = @ptrCast(@alignCast(ptr));
+        self.opens += 1;
         var session = try self.inner.vtable.open(self.inner.ptr, arena, request, refusal);
         self.session_vtable = session.vtable.*;
         self.session_vtable.owns_queued_prompts = true;
@@ -5683,11 +5685,138 @@ test "a reopen leaves a prompt to a harness that keeps its own queue and closes 
     try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-o", .run_id = "run-queued", .request = try queuedPrompt(arena, "session-o") });
 
     const reopened = try hub.open(arena, "memory", .{ .session_id = "session-o", .reopen = true });
-    const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.state);
+    const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.withdraw, reopened.state);
     try testing.expectEqual(@as(usize, 0), state.redelivered_runs.len);
     try testing.expectEqual(@as(usize, 0), state.active_runs.len);
     try testing.expectEqual(@as(usize, 0), (try records.runs().openRuns(arena, "session-o")).len);
 }
+
+test "a reopen withdraws a held prompt by its current or root id and sends the rest" {
+    var adapter = memory.Adapter.init(testing.allocator);
+    defer adapter.deinit();
+    var records = run_store.Memory.init(testing.allocator);
+    defer records.deinit();
+    var hub = Hub.init(testing.allocator, testClock, .{ .runs = records.runs() });
+    defer hub.deinit();
+    try hub.register("memory", adapter.adapter());
+    var scratch = std.heap.ArenaAllocator.init(testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    _ = try hub.open(arena, "memory", .{ .session_id = "session-w" });
+    try hub.close(arena, "session-w");
+    const prompt = try queuedPrompt(arena, "session-w");
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-w", .run_id = "run-a", .request = prompt });
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-w", .run_id = "run-b", .request = prompt });
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-w", .run_id = "run-b2", .request = prompt, .replaces = "run-b", .root = "run-b" });
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-w", .run_id = "run-c", .request = prompt });
+
+    const reopened = try hub.open(arena, "memory", .{ .session_id = "session-w", .reopen = true, .withdraw_held = &.{ "run-a", "run-b" } });
+    const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.withdraw, reopened.state);
+    try testing.expectEqual(oap_types.SessionStatus.queued, state.status);
+    try testing.expectEqual(@as(usize, 3), state.redelivered_runs.len);
+    const sent = state.redelivered_runs[2].run_id.?;
+    const line = try oap_envelope.serializePayloadAlloc(.{ .session_open_response = state }, arena);
+    const listed = try std.fmt.allocPrint(arena, "\"redelivered_runs\":[{{\"previous_run_id\":\"run-a\",\"root_run_id\":\"run-a\",\"withdrawn\":true}},{{\"previous_run_id\":\"run-b2\",\"root_run_id\":\"run-b\",\"withdrawn\":true}},{{\"previous_run_id\":\"run-c\",\"run_id\":\"{s}\",\"root_run_id\":\"run-c\"}}]", .{sent});
+    try testing.expect(std.mem.indexOf(u8, line, listed) != null);
+    const active = state.active_runs[state.active_runs.len - 1];
+    try testing.expectEqualStrings(sent, active.run_id);
+    try testing.expectEqual(@as(?u64, 1), active.queue_position);
+    const open = try records.runs().openRuns(arena, "session-w");
+    try testing.expectEqual(@as(usize, 1), open.len);
+    try testing.expectEqualStrings(sent, open[0].run_id);
+}
+
+test "a reopen withdrawing an unknown run is refused before any prompt is sent" {
+    var adapter = memory.Adapter.init(testing.allocator);
+    defer adapter.deinit();
+    var records = run_store.Memory.init(testing.allocator);
+    defer records.deinit();
+    var hub = Hub.init(testing.allocator, testClock, .{ .runs = records.runs() });
+    defer hub.deinit();
+    try hub.register("memory", adapter.adapter());
+    var scratch = std.heap.ArenaAllocator.init(testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    _ = try hub.open(arena, "memory", .{ .session_id = "session-u" });
+    try hub.close(arena, "session-u");
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-u", .run_id = "run-cut" });
+    try records.runs().append(.{ .action = .started, .time_ms = 0, .session_id = "session-u", .run_id = "run-cut" });
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-u", .run_id = "run-held", .request = try queuedPrompt(arena, "session-u") });
+
+    var refused: OpenRefusal = .{};
+    try testing.expectError(error.UnknownWithdrawal, hub.openReporting(arena, "memory", .{ .session_id = "session-u", .reopen = true, .withdraw_held = &.{"run-cut"} }, &refused));
+    try testing.expect(std.mem.indexOf(u8, refused.reason.message, "\"run-cut\"") != null);
+    try testing.expectEqual(@as(usize, 0), hub.sessionCount());
+    const open = try records.runs().openRuns(arena, "session-u");
+    try testing.expectEqual(@as(usize, 2), open.len);
+    try testing.expectEqualStrings("run-held", open[1].run_id);
+}
+
+test "a reopen withdrawing from a harness that keeps its own queue is refused before the adapter opens" {
+    var memory_adapter = memory.Adapter.init(testing.allocator);
+    defer memory_adapter.deinit();
+    var owning = QueueOwning{ .inner = memory_adapter.adapter() };
+    var records = run_store.Memory.init(testing.allocator);
+    defer records.deinit();
+    var hub = Hub.init(testing.allocator, testClock, .{ .runs = records.runs() });
+    defer hub.deinit();
+    try hub.register("memory", owning.adapter());
+    var scratch = std.heap.ArenaAllocator.init(testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    _ = try hub.open(arena, "memory", .{ .session_id = "session-k" });
+    try hub.close(arena, "session-k");
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-k", .run_id = "run-held", .request = try queuedPrompt(arena, "session-k") });
+
+    var refused: OpenRefusal = .{};
+    try testing.expectError(error.UnknownWithdrawal, hub.openReporting(arena, "memory", .{ .session_id = "session-k", .reopen = true, .withdraw_held = &.{"run-held"} }, &refused));
+    try testing.expect(std.mem.indexOf(u8, refused.reason.message, "\"run-held\"") != null);
+    try testing.expectEqual(@as(usize, 1), owning.opens);
+    try testing.expectEqual(@as(usize, 1), (try records.runs().openRuns(arena, "session-k")).len);
+}
+
+test "a withdrawal the run file cannot record is not reported withdrawn and is not sent" {
+    var adapter = memory.Adapter.init(testing.allocator);
+    defer adapter.deinit();
+    var store = UnsettlableRuns{};
+    var hub = Hub.init(testing.allocator, testClock, .{ .runs = store.runs() });
+    defer hub.deinit();
+    try hub.register("memory", adapter.adapter());
+    var scratch = std.heap.ArenaAllocator.init(testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    _ = try hub.open(arena, "memory", .{ .session_id = "session-f" });
+    try hub.close(arena, "session-f");
+    store.prompt = try queuedPrompt(arena, "session-f");
+
+    const reopened = try hub.open(arena, "memory", .{ .session_id = "session-f", .reopen = true, .withdraw_held = &.{"run-held"} });
+    const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.withdraw, reopened.state);
+    try testing.expectEqual(@as(usize, 0), state.redelivered_runs.len);
+    try testing.expectEqual(@as(usize, 0), state.active_runs.len);
+    try testing.expect(state.status != .queued);
+    try testing.expectEqual(@as(usize, 0), store.admitted);
+}
+
+const UnsettlableRuns = struct {
+    prompt: []const u8 = "",
+    admitted: usize = 0,
+
+    fn runs(self: *UnsettlableRuns) run_store.Runs {
+        return .{ .ctx = self, .vtable = &.{ .append = append, .openRuns = openRuns } };
+    }
+
+    fn append(ptr: *anyopaque, record: run_store.Record) anyerror!void {
+        const self: *UnsettlableRuns = @ptrCast(@alignCast(ptr));
+        if (record.action == .settled) return error.NoSpaceLeft;
+        if (record.action == .admitted) self.admitted += 1;
+    }
+
+    fn openRuns(ptr: *anyopaque, arena: std.mem.Allocator, _: []const u8) anyerror![]run_store.Open {
+        const self: *UnsettlableRuns = @ptrCast(@alignCast(ptr));
+        if (self.prompt.len == 0) return &.{};
+        return arena.dupe(run_store.Open, &.{.{ .run_id = "run-held", .admitted_ms = 0, .started = false, .request = self.prompt, .root = "run-held" }});
+    }
+};
 
 test "a settlement the run store cannot write is an error rather than a report" {
     var adapter = memory.Adapter.init(testing.allocator);

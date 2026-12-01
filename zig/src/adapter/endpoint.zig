@@ -2082,6 +2082,18 @@ test "an open electing a feature the descriptor lacks is refused before any sess
     try testing.expectEqual(@as(usize, 0), harness.endpoint.sessionCount());
 }
 
+test "a reopen withdrawing a prompt the endpoint does not hold is refused naming it before the backend opens" {
+    var harness: Harness = undefined;
+    harness.init(testing.allocator, .{});
+    defer harness.deinit();
+
+    const refused = try harness.send(framed("session.open.request", "open-1", "", "{\"session_id\":\"s1\",\"reopen\":true,\"withdraw_held\":[\"run-held\"]}"));
+    try testing.expectEqualStrings("invalid_request", field(refused[0], &.{ "payload", "error", "code" }));
+    try testing.expect(std.mem.indexOf(u8, field(refused[0], &.{ "payload", "error", "message" }), "\"run-held\"") != null);
+    try testing.expectEqual(@as(usize, 0), harness.fake.opened);
+    try testing.expectEqual(@as(usize, 0), harness.endpoint.sessionCount());
+}
+
 test "a payload scoped to another session is refused scope_mismatch" {
     var harness: Harness = undefined;
     harness.init(testing.allocator, .{});
