@@ -39,6 +39,7 @@ pub const Failure = error{
     CatalogMisScoped,
     CatalogUnlabelled,
     ConfigRefused,
+    RunStoreUnreadable,
 } || contract.Failure;
 
 pub const OpenRefusal = struct {
@@ -1086,7 +1087,7 @@ pub const Hub = struct {
             return session_tool_sources.refuse(&refused.reason, bound_sources.credential_ids[0]);
         }
         if (session_exists) return error.SessionExists;
-        const left_open = try self.leftOpen(arena, request, &refused.reason);
+        const left_open = try self.leftOpen(arena, request);
         const placed = try self.placedIn(registered, directory);
         if (request.reopen and directory.len > 0 and !std.mem.eql(u8, directory, placed.directory)) return error.DirectoryMismatch;
         adapter_request.native_session_id = native_session_id;
@@ -2496,12 +2497,12 @@ pub const Hub = struct {
         if (std.mem.eql(u8, head.type, "run.started")) self.recordRun(entry, .started, event.run_id, null) catch {};
     }
 
-    fn leftOpen(self: *Hub, arena: std.mem.Allocator, request: OpenRequest, refusal: *contract.Refusal) Failure![]const run_store.Open {
+    fn leftOpen(self: *Hub, arena: std.mem.Allocator, request: OpenRequest) Failure![]const run_store.Open {
         if (!request.reopen) return &.{};
         const runs = self.runs orelse return &.{};
         return runs.openRuns(arena, request.session_id) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
-            return refusal.fail(error.BackendFailed, "the run store could not be read, so the runs a restart cut off cannot be settled");
+            return error.RunStoreUnreadable;
         };
     }
 
@@ -5566,7 +5567,7 @@ test "a reopen is refused when the run store cannot be read" {
     const arena = scratch.allocator();
     _ = try hub.open(arena, "memory", .{ .session_id = "session-unread" });
     try hub.close(arena, "session-unread");
-    try testing.expectError(error.BackendFailed, hub.open(arena, "memory", .{ .session_id = "session-unread", .reopen = true }));
+    try testing.expectError(error.RunStoreUnreadable, hub.open(arena, "memory", .{ .session_id = "session-unread", .reopen = true }));
     try testing.expectEqual(@as(usize, 0), hub.sessionCount());
 }
 

@@ -671,7 +671,9 @@ refused when the run store cannot be read`; Rust:
 `oxap serve` the settlement is written only once the open has committed, after
 its subscription and any opening message, so a refused open leaves the run open
 for the next reopen; a settlement the store cannot write refuses the reopen
-rather than reporting a run it did not settle.
+rather than reporting a run it did not settle. Both refusals carry
+`backend_failed` there, so one code means the run store failed; `goap hub`
+answers an unreadable store with `open_failed`.
 Because a settled run id must never run again, `goap hub` and
 `goap serve agent` with a session history give their adapters ids carrying a
 tag drawn once per process start, `<kind>-<8 hex>-<n>`, so a restarted hub
