@@ -51,12 +51,12 @@ const (
 
 const (
 	signalEnvelope      = "envelope"
-	signalOverflow      = "oap-overflow"
-	signalReplayGap     = "oap-replay-gap"
-	signalSessionClosed = "oap-session-closed"
-	signalStreamFailed  = "oap-stream-failed"
-	signalFrameLimit    = "oap-frame-limit"
-	signalSubscribed    = "oap-subscribed"
+	signalOverflow      = "oxap-overflow"
+	signalReplayGap     = "oxap-replay-gap"
+	signalSessionClosed = "oxap-session-closed"
+	signalStreamFailed  = "oxap-stream-failed"
+	signalFrameLimit    = "oxap-frame-limit"
+	signalSubscribed    = "oxap-subscribed"
 )
 
 type envelopeLine struct {

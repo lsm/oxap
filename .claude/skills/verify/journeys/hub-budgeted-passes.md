@@ -54,7 +54,7 @@ python3 .claude/skills/verify/scripts/hub-budgeted-passes.py --hold-expiry --out
 The script opens subscribing sessions and fills their held mailboxes. It leaves
 an events request partially written on an accepted connection, stops only its
 owned Hub process, finishes the request, waits past the 30-second hold deadline,
-and resumes the Hub. The first SSE signal must be `oap-subscribed` with a positive
+and resumes the Hub. The first SSE signal must be `oxap-subscribed` with a positive
 `joined_after`, rather than replaying an envelope from the expired hold. Inspect
 `expired-stream.txt`, the gate states and `cleanup.json`. Every run must cancel,
 every session must close, and the server must exit 0 and be reaped. The optional

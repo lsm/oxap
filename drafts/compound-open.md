@@ -56,7 +56,7 @@ first appears, and the narrowing is the reason the next section exists:
   immediately, which covers a subscription that loses the race with the
   *open*.
 - `events` carrying an `after` cursor replays from it, and a cursor the
-  journal no longer retains produces the `oap-replay-gap` signal naming
+  journal no longer retains produces the `oxap-replay-gap` signal naming
   what was lost and where to resume, per `drafts/conformance.md`.
 - **`events` without a cursor is a live subscription and does not replay.**
   It delivers from wherever it joins. `TestSSELiveSubscriptionMidRun` pins
@@ -193,7 +193,7 @@ are kept as asked, because what a design left open is part of the record.
   degrades, and which capability key says so.
 
 **Answered:** no cursor on `subscribe`, and reattach stays with `events`
-alone. The joined-at sequence is a named `oap-subscribed` signal on both
+alone. The joined-at sequence is a named `oxap-subscribed` signal on both
 transports rather than a response member, and was built under
 [#61](https://github.com/lsm/open-agent-protocol/issues/61). The
 acknowledgement for `message` is no new member at all: it rides in the

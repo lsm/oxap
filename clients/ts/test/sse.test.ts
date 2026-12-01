@@ -41,10 +41,10 @@ test('multiple data lines join with newlines', () => {
 });
 
 test('named events and ids set, then reset between frames', () => {
-  const frames = scanFrames('event: oap-overflow\nid: 42\ndata: {}\n\ndata: next\n\n');
+  const frames = scanFrames('event: oxap-overflow\nid: 42\ndata: {}\n\ndata: next\n\n');
   assert.equal(frames.length, 2);
   const first = frames[0];
-  assert.equal(first.event, 'oap-overflow');
+  assert.equal(first.event, 'oxap-overflow');
   assert.equal(first.lastId, '42');
   assert.ok(first.hasId);
   const second = frames[1];
@@ -101,10 +101,10 @@ test('an unterminated trailing frame is discarded', () => {
 
 test('every rule survives byte-at-a-time chunking', () => {
   const document =
-    '﻿event: oap-overflow\nid: 42\rdata: multi\r\ndata: line\ndata:\n: comment\nretry: 9\n\nid: a\0b\ndata: x\n\ndata: tail\n';
+    '﻿event: oxap-overflow\nid: 42\rdata: multi\r\ndata: line\ndata:\n: comment\nretry: 9\n\nid: a\0b\ndata: x\n\ndata: tail\n';
   const frames = scanFramesByteWise(document);
   assert.equal(frames.length, 2);
-  assert.equal(frames[0].event, 'oap-overflow');
+  assert.equal(frames[0].event, 'oxap-overflow');
   assert.equal(frames[0].lastId, '42');
   assert.equal(data(frames[0]), 'multi\nline\n');
   assert.ok(!frames[1].hasId);

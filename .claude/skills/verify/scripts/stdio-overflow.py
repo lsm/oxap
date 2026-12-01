@@ -92,7 +92,7 @@ func main() {
         }
         check(json.Unmarshal([]byte(line), &event))
         if event.Event == "envelope" && event.Sequence != nil { delivered = *event.Sequence }
-        if event.Event == "oap-overflow" {
+        if event.Event == "oxap-overflow" {
             if event.RunID != string(run) || event.SessionID != string(entry.ID()) || event.LastSequence < delivered || event.LastSequence >= terminal { panic("overflow lost its run or cursor") }
             cursor, found = event.LastSequence, true
             break
@@ -152,7 +152,7 @@ def main():
     result.check_returncode()
     frames = [json.loads(line) for line in result.stdout.splitlines()]
     summary = json.loads(result.stderr)
-    assert any(frame.get("event") == "oap-overflow" for frame in frames), frames
+    assert any(frame.get("event") == "oxap-overflow" for frame in frames), frames
     assert frames[-1]["envelope"]["type"] == "run.completed", frames[-1]
     assert summary["healthy_terminal_sequence"] == summary["replayed_terminal_sequence"] == 12, summary
     print(f"PASS: healthy reader received terminal 12; stdio overflow names {summary['run_id']}; cursor replay recovered terminal 12; artifacts: {output}")

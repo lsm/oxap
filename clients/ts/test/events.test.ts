@@ -145,7 +145,7 @@ test('the overflow signal surfaces the consumed run and its own cursor', { timeo
       match: LIVE,
       chunks: [
         ...goldenFrames(SESSION, RUN, 1, 5),
-        signalFrame('oap-overflow', { run_id: 'newer-run', last_sequence: 99, message: 'fell behind' }),
+        signalFrame('oxap-overflow', { run_id: 'newer-run', last_sequence: 99, message: 'fell behind' }),
       ],
     },
   ]);
@@ -160,7 +160,7 @@ test('an overflow before the first envelope uses the signal fields', { timeout: 
   const { session } = sessionWith([
     {
       match: LIVE,
-      chunks: [signalFrame('oap-overflow', { run_id: 'r-9', last_sequence: 7, message: 'fell behind' })],
+      chunks: [signalFrame('oxap-overflow', { run_id: 'r-9', last_sequence: 7, message: 'fell behind' })],
     },
   ]);
   await rejectsWith(collect(session.events()), OverflowError, (err) => {
@@ -174,7 +174,7 @@ test('the replay-gap signal surfaces the retention bounds', { timeout: 10000 }, 
     {
       match: /after=2$/,
       chunks: [
-        signalFrame('oap-replay-gap', {
+        signalFrame('oxap-replay-gap', {
           requested_after: 2,
           oldest_available: 9,
           latest_available: 12,
@@ -453,14 +453,14 @@ test('a message frame that is not an envelope is malformed', { timeout: 10000 },
 });
 
 test('an undecodable signal payload is malformed', { timeout: 10000 }, async () => {
-  const { session } = sessionWith([{ match: LIVE, chunks: ['event: oap-overflow\ndata: {\n\n'] }]);
+  const { session } = sessionWith([{ match: LIVE, chunks: ['event: oxap-overflow\ndata: {\n\n'] }]);
   await rejectsWith(collect(session.events()), MalformedFrameError, (err) =>
     assert.match(err.detail, /signal frame payload did not decode/),
   );
 });
 
 test('a signal that is not a JSON object is malformed', { timeout: 10000 }, async () => {
-  const { session } = sessionWith([{ match: LIVE, chunks: ['event: oap-overflow\ndata: []\n\n'] }]);
+  const { session } = sessionWith([{ match: LIVE, chunks: ['event: oxap-overflow\ndata: []\n\n'] }]);
   await rejectsWith(collect(session.events()), MalformedFrameError, (err) =>
     assert.match(err.detail, /signal frame payload did not decode/),
   );
@@ -472,7 +472,7 @@ test('a wrong-typed signal field is malformed, never a fabricated cursor', { tim
       match: LIVE,
       chunks: [
         ...goldenFrames(SESSION, RUN, 1, 2),
-        'event: oap-overflow\ndata: {"run_id": 7, "last_sequence": 5, "message": "fell behind"}\n\n',
+        'event: oxap-overflow\ndata: {"run_id": 7, "last_sequence": 5, "message": "fell behind"}\n\n',
       ],
     },
   ]);
@@ -482,7 +482,7 @@ test('a wrong-typed signal field is malformed, never a fabricated cursor', { tim
   const gap = sessionWith([
     {
       match: /after=2$/,
-      chunks: ['event: oap-replay-gap\ndata: {"requested_after": "2", "oldest_available": 9}\n\n'],
+      chunks: ['event: oxap-replay-gap\ndata: {"requested_after": "2", "oldest_available": 9}\n\n'],
     },
   ]);
   await rejectsWith(collect(gap.session.eventsAfter(RUN, 2n)), MalformedFrameError, (err) =>
@@ -494,7 +494,7 @@ test('a fractional signal sequence is malformed', { timeout: 10000 }, async () =
   const { session } = sessionWith([
     {
       match: LIVE,
-      chunks: ['event: oap-overflow\ndata: {"run_id": "r-9", "last_sequence": 1.5, "message": "fell behind"}\n\n'],
+      chunks: ['event: oxap-overflow\ndata: {"run_id": "r-9", "last_sequence": 1.5, "message": "fell behind"}\n\n'],
     },
   ]);
   await rejectsWith(collect(session.events()), MalformedFrameError, (err) =>

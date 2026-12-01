@@ -125,7 +125,6 @@ These are identifiers that other programs already depend on, not branding, so
 v0.1 keeps them as they are:
 
 - the envelope `protocol` value `open-agent-protocol` and every profile string;
-- the hub events `oap-subscribed`, `oap-overflow` and the other `oap-*` events;
 - capability revisions, including harness pins containing `-oap-`;
 - the endpoint id `oapx.agent` and the backend name `--backend oapx`;
 - the Keychain service `ai.hyperneo.oap`.

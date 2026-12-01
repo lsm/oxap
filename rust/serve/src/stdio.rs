@@ -803,7 +803,7 @@ impl Serving {
                         emit(&self.writer, &line)?;
                     }
                     let full = GapLine {
-                        event: "oap-replay-gap",
+                        event: "oxap-replay-gap",
                         id: request.id,
                         session_id: &request.session_id,
                         requested_after: gap.requested_after,
@@ -1277,11 +1277,11 @@ impl Pump {
                 run_id: run.as_str(),
                 joined_after: Some(joined),
                 message: "the subscription begins after this sequence; resubscribe with a cursor at or before it to replay what preceded this point",
-                ..Signal::bare("oap-subscribed", id)
+                ..Signal::bare("oxap-subscribed", id)
             };
             let minimal = Signal {
                 joined_after: Some(joined),
-                ..Signal::bare("oap-subscribed", id)
+                ..Signal::bare("oxap-subscribed", id)
             };
             if !self.send(writer, limit, &full, &minimal) {
                 return;
@@ -1311,11 +1311,11 @@ impl Pump {
                             run_id: run.as_str(),
                             sequence: Some(at),
                             message: "envelope exceeds the frame limit; the subscription ended \u{2014} resume with a cursor after this sequence to continue past it",
-                            ..Signal::bare("oap-frame-limit", id)
+                            ..Signal::bare("oxap-frame-limit", id)
                         };
                         let minimal = Signal {
                             sequence: Some(at),
-                            ..Signal::bare("oap-frame-limit", id)
+                            ..Signal::bare("oxap-frame-limit", id)
                         };
                         self.send(writer, limit, &full, &minimal);
                         return;
@@ -1340,11 +1340,11 @@ impl Pump {
                         run_id: run_id.as_str(),
                         last_sequence: Some(last_sequence),
                         message: "event stream consumer fell behind; resume with a cursor after this sequence",
-                        ..Signal::bare("oap-overflow", id)
+                        ..Signal::bare("oxap-overflow", id)
                     };
                     let minimal = Signal {
                         last_sequence: Some(last_sequence),
-                        ..Signal::bare("oap-overflow", id)
+                        ..Signal::bare("oxap-overflow", id)
                     };
                     self.send(writer, limit, &full, &minimal);
                     return;
@@ -1355,11 +1355,11 @@ impl Pump {
                         run_id: delivered_run.as_str(),
                         sequence: Some(delivered),
                         message: "the run's event stream failed; resume with a cursor after this sequence",
-                        ..Signal::bare("oap-stream-failed", id)
+                        ..Signal::bare("oxap-stream-failed", id)
                     };
                     let minimal = Signal {
                         sequence: Some(delivered),
-                        ..Signal::bare("oap-stream-failed", id)
+                        ..Signal::bare("oxap-stream-failed", id)
                     };
                     self.send(writer, limit, &full, &minimal);
                     return;
@@ -1369,13 +1369,13 @@ impl Pump {
                         let full = Signal {
                             session_id: &session,
                             message: "the session is closed",
-                            ..Signal::bare("oap-session-closed", id)
+                            ..Signal::bare("oxap-session-closed", id)
                         };
                         self.send(
                             writer,
                             limit,
                             &full,
-                            &Signal::bare("oap-session-closed", id),
+                            &Signal::bare("oxap-session-closed", id),
                         );
                     }
                     return;

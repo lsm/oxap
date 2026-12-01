@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	sseEventOverflow   = "oap-overflow"
-	sseEventReplayGap  = "oap-replay-gap"
-	sseEventSubscribed = "oap-subscribed"
+	sseEventOverflow   = "oxap-overflow"
+	sseEventReplayGap  = "oxap-replay-gap"
+	sseEventSubscribed = "oxap-subscribed"
 	sseKeepalive       = ": keepalive\n\n"
 )
 

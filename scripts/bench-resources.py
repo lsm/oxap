@@ -232,7 +232,7 @@ class Agents:
         while True:
             signal = self.hub.signals.get(timeout=120)
             if signal["id"] == number:
-                return signal["event"] == "oap-replay-gap"
+                return signal["event"] == "oxap-replay-gap"
 
     def pending(self, session):
         runs = self.state(session).get("active_runs") or []

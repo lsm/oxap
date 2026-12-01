@@ -140,7 +140,7 @@ fn a_subscribing_open_answers_and_then_streams_on_its_own_id() {
     );
     let closed: Vec<&Value> = answered
         .iter()
-        .filter(|line| line["event"] == "oap-session-closed")
+        .filter(|line| line["event"] == "oxap-session-closed")
         .collect();
     assert_eq!(closed.len(), 1);
     assert_eq!(closed[0]["id"], 1);

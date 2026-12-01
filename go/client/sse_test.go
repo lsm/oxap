@@ -43,12 +43,12 @@ func TestScanSSEMultiLineData(t *testing.T) {
 }
 
 func TestScanSSENamedEventAndID(t *testing.T) {
-	frames := scanFrames(t, "event: oap-overflow\nid: 42\ndata: {}\n\ndata: next\n\n")
+	frames := scanFrames(t, "event: oxap-overflow\nid: 42\ndata: {}\n\ndata: next\n\n")
 	if len(frames) != 2 {
 		t.Fatalf("dispatched %d frames, want 2", len(frames))
 	}
 	first := frames[0]
-	if first.event != "oap-overflow" || first.lastID != "42" || !first.hasID {
+	if first.event != "oxap-overflow" || first.lastID != "42" || !first.hasID {
 		t.Fatalf("first frame %+v", first)
 	}
 

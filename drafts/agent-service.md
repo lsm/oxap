@@ -364,6 +364,10 @@ once and both transports obey it; the tables below say which shapes differ.
 
 ### Retired 0.1 requests in OXAP 0.2
 
+Every transport event the service writes, on stdio and SSE, is spelled with
+the `oxap-` prefix. The 0.1 `oap-` spellings are retired with no alias: no
+tree writes them, and the clients do not recognize them.
+
 For an operation that carries `request`, a nested object declaring
 `protocol: "open-agent-protocol"` and `version: "0.1"` is refused
 `unsupported_version` before schema validation or adapter dispatch. An absent,
@@ -465,13 +469,13 @@ subscriptions on one session stay attributable.
 
 | subscription line | meaning |
 | --- | --- |
-| `"event":"oap-subscribed"` | the subscription joined a run already in progress; `joined_after` is the last sequence of that run it missed |
+| `"event":"oxap-subscribed"` | the subscription joined a run already in progress; `joined_after` is the last sequence of that run it missed |
 | `"event":"envelope"` | one event; a run event repeats `sequence` outside the envelope so a host can resume without decoding it |
-| `"event":"oap-overflow"` | the consumer fell behind; `last_sequence` is where a cursor resumes, and `run_id` and `session_id` say which — `TestEventsSignalAnOverflowWithItsRunAndCursor` |
-| `"event":"oap-replay-gap"` | the `after` cursor is no longer retained; `oldest_available` and `latest_available` bound what is |
-| `"event":"oap-session-closed"` | the session closed under the subscription, named by `session_id` — `TestEventsSignalAClosedSessionByName` |
-| `"event":"oap-frame-limit"` | an envelope this framing cannot carry; `sequence` is where a fresh cursor resumes past it, with the `run_id` it stopped in — `TestTheFrameLimitSignalCarriesItsRunAndSequence` |
-| `"event":"oap-stream-failed"` | the run's event stream failed; `run_id` and `sequence` are the last position delivered |
+| `"event":"oxap-overflow"` | the consumer fell behind; `last_sequence` is where a cursor resumes, and `run_id` and `session_id` say which — `TestEventsSignalAnOverflowWithItsRunAndCursor` |
+| `"event":"oxap-replay-gap"` | the `after` cursor is no longer retained; `oldest_available` and `latest_available` bound what is |
+| `"event":"oxap-session-closed"` | the session closed under the subscription, named by `session_id` — `TestEventsSignalAClosedSessionByName` |
+| `"event":"oxap-frame-limit"` | an envelope this framing cannot carry; `sequence` is where a fresh cursor resumes past it, with the `run_id` it stopped in — `TestTheFrameLimitSignalCarriesItsRunAndSequence` |
+| `"event":"oxap-stream-failed"` | the run's event stream failed; `run_id` and `sequence` are the last position delivered |
 
 In the Zig hub an adapter may deliver session-scoped events on the same
 ordered channel as runs; in the Go hub an optional session event source feeds
@@ -481,7 +485,7 @@ do not advance a run cursor, and are not replayed. After an overflow the host
 reads session state to recover tasks, as well as resuming any run cursor. The
 stdio wrapper leaves out its outer `sequence` for session events. If one is
 unframeable, stdio reports the last delivered run cursor through
-`oap-frame-limit`; when there is no run cursor it uses `oap-stream-failed`
+`oxap-frame-limit`; when there is no run cursor it uses `oxap-stream-failed`
 without a run id. In either case the host reads session state. The Go raw endpoint forwards session events between runs after the open response,
 and its state updates share the same ordered session counter. A failed session
 event stream ends the endpoint so the host can read state. The sequence belongs to the hosted
@@ -498,7 +502,7 @@ The stdio overflow regression drives one producer run, then drains its queued
 lines. It checks that the overflow names that run and that its cursor is not
 behind the envelopes already delivered.
 
-`envelope` and `oap-subscribed` are the only two that do not end the
+`envelope` and `oxap-subscribed` are the only two that do not end the
 subscription. The other five each end it, and each is a named line because this
 framing has no end to observe: the SSE body simply stops, while the pipe here
 stays open and carries every other subscription.
@@ -514,10 +518,10 @@ envelope line, and the subscription carries on into the session's next run
 | --- | --- |
 | The acknowledgement is always written before the first envelope | `TestEventsAcknowledgementPrecedesTheStream`, `TestTheSubscribedSignalPrecedesEveryEnvelope` |
 | The acknowledgement is `result: null`, matching the SSE route's bodyless response | `TestEventsOpDeliversTheRunStream`, `TestSubscribedSignalMatchesHTTP` |
-| `oap-subscribed` is written first, and only when the run had already emitted | `TestEventsReportsWhereALateSubscriptionJoined`, `TestSubscribedSignalMatchesHTTP` |
+| `oxap-subscribed` is written first, and only when the run had already emitted | `TestEventsReportsWhereALateSubscriptionJoined`, `TestSubscribedSignalMatchesHTTP` |
 | In all three hubs, a subscription carries on across runs until its host ends it, and that frees its slot under the ceiling | `TestHubStdioHoldsASubscriptionAcrossRunsUntilItsHostEndsIt` |
 | A subscription that begins at the start of its run gets no join signal | `TestEventsReportsNoJoinPointWhenNothingPrecededTheSubscription`, `TestSubscribingBetweenRunsReportsNoJoinPoint` |
-| The join signal is advisory: it never ends the subscription | `TestAJoinPointTooLargeToFrameFallsBackRatherThanEndingTheSubscription`; the `oap-frame-limit` ending it also drives has its members pinned by `TestTheFrameLimitSignalCarriesItsRunAndSequence` |
+| The join signal is advisory: it never ends the subscription | `TestAJoinPointTooLargeToFrameFallsBackRatherThanEndingTheSubscription`; the `oxap-frame-limit` ending it also drives has its members pinned by `TestTheFrameLimitSignalCarriesItsRunAndSequence` |
 | Overflow is signalled with the cursor to resume from | the line's shape by `TestEveryEndingFitsTheFrameLimitFloor`; the end-to-end path at the core by `TestHubSubscriptionQueueOverflow`; read off the stdio wire by `TestEventsSignalAnOverflowWithItsRunAndCursor`, which pins `session_id`, `run_id` and the resume cursor against the last sequence delivered |
 | A failed run stream ends the subscription out loud | `TestAFailedRunStreamEndsTheSubscriptionOutLoud` |
 | An unencodable envelope ends the subscription out loud | `TestAnUnencodableEnvelopeEndsTheSubscriptionOutLoud` |
@@ -895,7 +899,7 @@ of a port. A stream's socket stays in the poll while it has nothing to write, so
 a client that hangs up mid-stream releases its connection and its subscription
 without an event having to fail first; a client that stops reading only stops
 its own stream, whose buffer is bounded at 256 KiB before the hub's own mailbox
-takes over and ends it with `oap-overflow`. A stop closes every connection on
+takes over and ends it with `oxap-overflow`. A stop closes every connection on
 the next cycle. Zig: `an open event stream does not hold the daemon: another
 connection is answered while it streams`, `a client that hangs up mid-stream
 releases its stream without an event to write`, and `stopping the daemon ends
@@ -981,9 +985,9 @@ events but never lands on another run. A named signal is written `event: <name>\
 
 | signal | meaning | pinned by |
 | --- | --- | --- |
-| `oap-subscribed` | the subscription joined a run already in progress; `joined_after` is the last sequence it missed. Advisory — it opens the stream, never ends it. | `TestSSELiveSubscriptionMidRun`, `TestSubscribedSignalMatchesHTTP` |
-| `oap-overflow` | the connection's bounded buffer fell behind; `last_sequence` names the last sequence this connection delivered | `TestSSEOverflowSignalLive`, `TestSSEOverflowSignalReplay` |
-| `oap-replay-gap` | the requested cursor is no longer retained; `oldest_available` and `latest_available` bound what is | `TestSSEReplayGap` |
+| `oxap-subscribed` | the subscription joined a run already in progress; `joined_after` is the last sequence it missed. Advisory — it opens the stream, never ends it. | `TestSSELiveSubscriptionMidRun`, `TestSubscribedSignalMatchesHTTP` |
+| `oxap-overflow` | the connection's bounded buffer fell behind; `last_sequence` names the last sequence this connection delivered | `TestSSEOverflowSignalLive`, `TestSSEOverflowSignalReplay` |
+| `oxap-replay-gap` | the requested cursor is no longer retained; `oldest_available` and `latest_available` bound what is | `TestSSEReplayGap` |
 
 A stream ends at an overflow or a replay gap, at the client's hangup, or when the
 session closes — a stream open when the session closes receives the events
@@ -995,8 +999,8 @@ close releases the session ([Decision 0039](../decisions/0039-a-session-is-oaps-
 
 **The three signals above are the whole set.** A session closing under a live
 stream ends it *silently* — a socket has no end to announce — so a port must not
-emit an `oap-session-closed` event here, and the stdio transport's
-`oap-session-closed` and `oap-frame-limit` lines have no SSE counterpart to grow.
+emit an `oxap-session-closed` event here, and the stdio transport's
+`oxap-session-closed` and `oxap-frame-limit` lines have no SSE counterpart to grow.
 
 | SSE rule | pinned by |
 | --- | --- |
@@ -1023,7 +1027,7 @@ emit an `oap-session-closed` event here, and the stdio transport's
 A socket gives back pressure, so the HTTP codec bounds nothing the way the pipe
 must: there is no concurrent-op ceiling, no in-flight byte budget and no
 subscription ceiling, and a connection that stops reading is ended by
-`oap-overflow` at its own per-subscription mailbox. The only wire bounds are
+`oxap-overflow` at its own per-subscription mailbox. The only wire bounds are
 the body cap, a 30 s header read and a 2 min idle timeout, none of which is
 protocol. **A port may not invent an admission ceiling on the HTTP surface**,
 because a client that receives `busy` over HTTP would have no way to know
@@ -1502,7 +1506,7 @@ method gets no body either`.
 ## Cursor and replay
 
 Resume, reconciliation and replay are distinct, and an expired cursor is
-`oap-replay-gap` rather than fake continuity.
+`oxap-replay-gap` rather than fake continuity.
 
 A cursor is `(run, sequence)`. **Sequences are per-run and restart at 1**, so a
 cursor without a run is ambiguous. Resuming delivers the rest of the cursor's
@@ -1510,7 +1514,7 @@ run, then every later run of the session in admission order, each from sequence
 1, then live events, with nothing lost or repeated. A hub may attach the live
 subscriber before it replays, so a session that publishes more than the
 subscriber's queue during a long replay overflows it like any other reader, and
-`oap-overflow` names where to resume. A request may therefore name the run it was
+`oxap-overflow` names where to resume. A request may therefore name the run it was
 cut from; an unqualified cursor resolves onto the session's current run, which
 is right until a second run is admitted. Naming a settled run replays that
 run's suffix — a host that names a run has said exactly which events it wants,
@@ -1524,7 +1528,7 @@ and the run it wants is usually the one that just ended under it.
 | A run the session never had is `run_not_found` | `TestSSERefusesARunTheSessionNeverHad`, `TestEventsRefusesARunTheSessionNeverHad` |
 | `run_id` belongs to the `events` op alone; no other op accepts it | `TestRunIDBelongsToTheEventsOpAlone` |
 | A resumed stream delivers the replayed suffix, then later runs in admission order, then live events | `TestACursorReplaysALaterRunThatSettledBeforeItSubscribed`, `TestEventsCursorFollowsTheRunItNames` |
-| A cursor the journal no longer retains is `oap-replay-gap`, naming what was lost and where to resume | `TestHubReplayGap`, `TestEventsOpReportsAReplayGap`, `TestSSEReplayGap` |
+| A cursor the journal no longer retains is `oxap-replay-gap`, naming what was lost and where to resume | `TestHubReplayGap`, `TestEventsOpReportsAReplayGap`, `TestSSEReplayGap` |
 | An overflow names the run it happened on, so a reconnect reaches the right events | `TestHubOverflowSignalNamesOverflowedRun` |
 | An overflow during replay seeds the cursor rather than losing it | `TestHubReplayOverflowSeedsCursor` |
 | A queue overflow's cursor is where the dropped run's last delivered event ended | `TestQueueOverflowCursorTracksPosition`, `TestQueueOverflowCursorRecoversDroppedRun` |
@@ -1577,7 +1581,7 @@ awake. A refused park does not restart that clock, so a session parks as soon as
 refused it ends.
 
 A park drops the session's journal, and every run from before it answers a cursor
-with `oap-replay-gap`, as a harness restart does: nothing pretends the old events
+with `oxap-replay-gap`, as a harness restart does: nothing pretends the old events
 are still there. A read does not change what it reads: `state` answers from what
 the hub stored at the park, and `sessions` and `work` list a parked session as
 idle, none of them waking it. Every operation that needs the harness wakes it
@@ -1593,7 +1597,7 @@ is a later decision.
 | rule | pinned by |
 | --- | --- |
 | A parked session keeps its subscriber and wakes on the next input | Zig: `a parked session keeps its subscriber and wakes on the next input`; see D37 |
-| A cursor from before a park is `oap-replay-gap` | Zig: `a cursor from before a park is a replay gap`; see D37 |
+| A cursor from before a park is `oxap-replay-gap` | Zig: `a cursor from before a park is a replay gap`; see D37 |
 | A session with a run, a live job, a retained task or a hold does not park, and a park stops the harness | Zig: `parking stops the harness, and no run, live job, retained task or hold lets it`; see D37 |
 | A session parks once idle past the limit, activity puts that off and a read does not | Zig: `a session parks once it has been idle past the limit, and activity puts that off`; see D37 |
 | A park the limit reached but a hold refused happens as soon as the hold ends | Zig: `a hold that outlasts the limit parks the session as soon as it ends`; see D37 |
@@ -1667,7 +1671,7 @@ resuming a stream it already had and says so by naming a position — so the hel
 subscription is released and the cursor served as it always was. What the hub
 buffers while holding is its ordinary bounded mailbox, so a host that opens and
 never connects overflows exactly as a slow consumer does, and the adopter reads
-`oap-overflow` with the cursor to resume from.
+`oxap-overflow` with the cursor to resume from.
 
 | rule | pinned by |
 | --- | --- |
@@ -2196,7 +2200,7 @@ Stdio only; over HTTP the client hangs up.
   unsigned sequence, or a `run_id` with no cursor), `replay_cursor_future` (400),
   `run_not_found` (404), `no_run_to_resume` (409, a cursor on a session with no
   run to replay), `request_cancelled`, `internal` (500). A **replay gap is not
-  an error**: the op acknowledges `null`, then writes `oap-replay-gap` and ends
+  an error**: the op acknowledges `null`, then writes `oxap-replay-gap` and ends
   the subscription.
 - **pinned by:** `TestEventsOpDeliversTheRunStream`,
   `TestEventsAcknowledgementPrecedesTheStream`, `TestEventsOpRefusals`,
@@ -2270,7 +2274,7 @@ whole reason for existing:
    may attach to one session; each has its own mailbox and its own cursor.
    Pinned: `TestHubFansOutToSubscribers`, `TestHubConcurrentSessions`.
 2. **A subscriber that falls behind is dropped, not waited on.** When its
-   mailbox is full the hub detaches it and ends it with `oap-overflow` naming
+   mailbox is full the hub detaches it and ends it with `oxap-overflow` naming
    the run and the last sequence it read. The run is never blocked on a slow
    consumer. Pinned: `TestHubSubscriptionQueueOverflow`,
    `TestHubSubscriberQueueOverflow`, `TestQueueOverflowIncludesCurrentRun`,
@@ -2508,7 +2512,7 @@ here; each was a place a differential test would otherwise not see.
   `TestTheHubSweepsForTenSecondsByDefault` pins the hub's 10 s and
   `TestEachTeardownStageWaitsFiveSecondsByDefault` the stdio frontend's 5 s per
   stage, each also checking that an explicit window still wins.
-- **G9 — closed.** `oap-overflow` and `oap-session-closed` had their minimal
+- **G9 — closed.** `oxap-overflow` and `oxap-session-closed` had their minimal
   shape pinned by `TestEveryEndingFitsTheFrameLimitFloor`, which encodes each
   real line, but no stdio test produced either ending and read it off the wire.
   `TestEventsSignalAnOverflowWithItsRunAndCursor` now floods a session behind a
@@ -2516,15 +2520,15 @@ here; each was a place a differential test would otherwise not see.
   `last_sequence` and `message`;
   `TestEventsSignalAClosedSessionByName` closes a session under a live stream
   and pins the closing signal's `session_id` and `message`. The third,
-  `oap-frame-limit`, **was** driven by
+  `oxap-frame-limit`, **was** driven by
   `TestAJoinPointTooLargeToFrameFallsBackRatherThanEndingTheSubscription` but
   only its `event` name was asserted;
   `TestTheFrameLimitSignalCarriesItsRunAndSequence` now pins its `run_id`,
   `sequence` and `message` against the run and cursor the stream stopped at.
-  Over HTTP, `oap-overflow` is pinned, and a session closing under a stream is
+  Over HTTP, `oxap-overflow` is pinned, and a session closing under a stream is
   pinned too but as a **silent end** with no named signal — the SSE layer
-  defines exactly three, `oap-subscribed`, `oap-overflow` and `oap-replay-gap`.
-  `oap-session-closed` and `oap-frame-limit` have no SSE counterpart at all,
+  defines exactly three, `oxap-subscribed`, `oxap-overflow` and `oxap-replay-gap`.
+  `oxap-session-closed` and `oxap-frame-limit` have no SSE counterpart at all,
   because a socket neither frames nor has to announce its own close.
 - **G10 — closed.** It was the one code in the HTTP body gate with no
   coverage at all, so a port could spell it differently and nothing would
@@ -2693,7 +2697,7 @@ are "stamped with the revision the lister served it under", and both name
 | **The fix** | `hub.OpenRequest` gains `message_json`, the hub registers the subscription before running the submission, and the answer carries `admitted_submit_requests`. For the subscribing case, the `Frontend` needs a held subscription — the same thing `events` needs — so both unblock together. This is `submit`'s work, not `open`'s: the same PR that serves `submit` on the wire is the one that can admit a message at open time. |
 | **The refusal's precedence** | It is checked **before** the adapter is looked up and before the revision gate runs, so an open naming an unregistered adapter *and* carrying a message answers `unsupported_feature` where Go answers `unknown_adapter`, and a subscribing open citing a stale revision answers `unsupported_feature` where Go answers `stale_capabilities`. Go's `openOp` looks the adapter up first and gates second, so both of those win there. Hoisting the refusal means it lives in the hub rather than the frontend, which is where it stops existing: the moment `submit` admits a message and `events` admits a subscription, neither refusal is there to be out of order. It is recorded rather than fixed because every input that reaches the difference is already divergent under this row. |
 | **Over HTTP** | The subscribing half is served: `POST /adapters/{name}/sessions` holds the subscription the open registered, and the `events` request with no cursor adopts it — Zig: `a subscribing open holds its subscription, and the events request with no cursor adopts it from the first envelope`. Both halves are now served on both transports: the `message` half by the `Zig does` row, the stdio `subscribe` half by the last row. |
-| **Stdio events, 2026-10-06** | `oapx serve --stdio` serves `events`: it acknowledges with `null`, then writes each envelope as `{"event":"envelope","id":N,"session_id":…,"sequence":…,"envelope":…}` on the request's id, and ends with `oap-replay-gap`, `oap-subscribed` first when it joined mid-run, `oap-overflow`, `oap-session-closed`, `oap-stream-failed` or `oap-frame-limit`, in Go's shapes. Zig: `events acknowledges, then streams the run's envelopes on its own id and stays open past the terminal`, `events refuses an absent session ahead of everything, an unreadable cursor, a run without a cursor and a parameter it does not take` (an `after` that is not an unsigned sequence is `invalid_cursor`), `a subscription whose session closes ends with oap-session-closed`. A subscribing open hands its subscription to the same stream (the last row). |
+| **Stdio events, 2026-10-06** | `oapx serve --stdio` serves `events`: it acknowledges with `null`, then writes each envelope as `{"event":"envelope","id":N,"session_id":…,"sequence":…,"envelope":…}` on the request's id, and ends with `oxap-replay-gap`, `oxap-subscribed` first when it joined mid-run, `oxap-overflow`, `oxap-session-closed`, `oxap-stream-failed` or `oxap-frame-limit`, in Go's shapes. Zig: `events acknowledges, then streams the run's envelopes on its own id and stays open past the terminal`, `events refuses an absent session ahead of everything, an unreadable cursor, a run without a cursor and a parameter it does not take` (an `after` that is not an unsigned sequence is `invalid_cursor`), `a subscription whose session closes ends with oxap-session-closed`. A subscribing open hands its subscription to the same stream (the last row). |
 | **Stdio controls, 2026-10-06** | `oapx serve --stdio` now serves `submit`, `resolve`, `cancel` and `settings`, each through the `Frontend` function the daemon route calls (`submitControl`, `resolveControl`, `cancelControl`, `settingsControl`), so the two transports answer one implementation. Zig: `submit, resolve and cancel answer over stdio as they do over HTTP, each correlated to its request` and `the control ops refuse as the HTTP routes do`. `events` followed in the next change (the row above). |
 | **No longer refused, 2026-10-06** | A subscribing open was refused over stdio, because the op discarded the subscription the hub registered and stdio had no `events` to drain it. It now answers, then streams that subscription on the open's own id, as Go's `serveOpen` does; it counts against the frontend's subscription ceiling and is `busy` past it, and an answer too large to frame closes the subscription and is `response_too_large`, rolling an unnamed session back. Zig: `a subscribing open answers, then streams the session's envelopes on the open's own id` and `a subscribing open past the subscription ceiling is busy, and one whose answer cannot be framed streams nothing`. |
 
@@ -2900,7 +2904,7 @@ The two corner tests were rewritten to those answers. The rows below record how 
 
 | | |
 | --- | --- |
-| **The draft says** | `examples/oap-serve.json` carries `journal_capacity` per adapter entry, and a cursor older than a session's journal is `oap-replay-gap`. |
+| **The draft says** | `examples/oap-serve.json` carries `journal_capacity` per adapter entry, and a cursor older than a session's journal is `oxap-replay-gap`. |
 | **Go does** | The registry passes each entry's `journal_capacity` to that adapter, so two adapters can retain different depths. |
 | **Zig did** | One hub owns every session's journal, so the core took a single `journal_capacity`; `load` adopted the first entry that named one. |
 | **Now** | A registered adapter keeps its entry's capacity, and a session takes it at open, or the hub's `Options.journal_capacity` when the entry names none; `remember` bounds each session's journal by its own. Pinned by `each session's journal is bounded by its own adapter's capacity, and one that names none takes the hub's` ([#1131](https://github.com/lsm/open-agent-protocol/issues/1131)). |
@@ -3068,7 +3072,7 @@ member comparison as a byte comparison.
   counter in — so a differential test that compares members is satisfied, and one
   that compares bytes is not, and the two are not the same test.
 
-- **A signal's wording.** The stdio `oap-overflow` message says `resume with a
+- **A signal's wording.** The stdio `oxap-overflow` message says `resume with a
   cursor after this sequence`; the SSE one says `reconnect with a cursor after
   this sequence`. Two transports, two verbs for the same fact. The
   `last_sequence` member carries the fact; every message this document

@@ -437,7 +437,7 @@ answer for a parked session without waking it: its status and its active runs wi
 their pending interaction ids. A run park adds the saved phase. A pending
 interaction stays answerable, and resolving it loads the run first.
 
-A cursor from before a session park gets `oap-replay-gap`. A run park should not
+A cursor from before a session park gets `oxap-replay-gap`. A run park should not
 need that, because the journal is on disk by then.
 
 Stage 7 builds on #1615. `Session.holdsNoLiveWork()` is already the shared check.

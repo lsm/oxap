@@ -941,7 +941,7 @@ func TestClientRejectsRunMismatchOnManualResume(t *testing.T) {
 func TestClientOverflowCursorTrustsSignal(t *testing.T) {
 
 	envelope := validRunEnvelope(t, protocol.TypeRunStatusUpdated, "consumed-run", 1)
-	body := fmt.Sprintf("id: 1\ndata: %s\n\nevent: oap-overflow\ndata: {\"run_id\":\"dropped-run\",\"last_sequence\":7,\"message\":\"fell behind\"}\n\n", envelope)
+	body := fmt.Sprintf("id: 1\ndata: %s\n\nevent: oxap-overflow\ndata: {\"run_id\":\"dropped-run\",\"last_sequence\":7,\"message\":\"fell behind\"}\n\n", envelope)
 	c := defectServer(t, body)
 	stream := openDefectSession(t, c).Events(context.Background())
 	if _, err := stream.Next(); err != nil {

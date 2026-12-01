@@ -152,9 +152,9 @@ const server = createServer(async (request, response) => {
       const id = mode === 'resume' ? '9007199254740993' : '9007199254740992';
       response.end('id: ' + id + '\ndata: ' + event('run.completed', '9007199254740993', '{"session_id":"s","run_id":"r","final_response":{"role":"assistant","content":"done"},"stop_reason":"completed"}') + '\n\n');
     } else if (mode === 'overflow') {
-      response.end('event: oap-overflow\ndata: {"run_id":"r","last_sequence":18446744073709551615}\n\n');
+      response.end('event: oxap-overflow\ndata: {"run_id":"r","last_sequence":18446744073709551615}\n\n');
     } else {
-      response.end('event: oap-replay-gap\ndata: {"requested_after":9007199254740992,"oldest_available":18446744073709551614,"latest_available":18446744073709551615}\n\n');
+      response.end('event: oxap-replay-gap\ndata: {"requested_after":9007199254740992,"oldest_available":18446744073709551614,"latest_available":18446744073709551615}\n\n');
     }
   }
 });
