@@ -386,10 +386,11 @@ jobs:
       - name: Require command exit evidence through every public SDK
         run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oapx-parity/bin/oxap --output-dir /tmp/oap-sdk-command
 
-      - name: Require the Go inference layer to serve the trace oapx serve provider serves
+      - name: Require the Go inference layer to serve the trace oapx and the Rust hub serve
         env:
           OAP_OAPX_BIN: /tmp/oapx-parity/bin/oxap
-        run: go test ./go/internal/inferenceserve/ -run TestInferenceTracesMatchOapx -v
+          OAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oap-rust-hub
+        run: go test ./go/internal/inferenceserve/ -run 'TestInferenceTracesMatch(Oapx|RustHub)' -v
 
   pi-parity-repeat:
     name: Parity - the pi scenario twenty times over

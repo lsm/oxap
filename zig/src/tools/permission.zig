@@ -919,6 +919,23 @@ test "a model-supplied workspace_root cannot widen the root the boundary is meas
     try std.testing.expectEqual(PermissionDecision.deny, engine.evaluate("file:read", "{\"path\":\"src/../../etc/passwd\"}"));
 }
 
+test "a permissions file written by the Rust engine loads and answers as it was saved" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(std.testing.io, .{
+        .sub_path = "permissions.json",
+        .data = "{\"decisions\":[{\"tool_name\":\"file:write\",\"operation\":\"write\",\"path\":\"/workspace/src/main.zig\",\"decision\":\"allow\"},{\"tool_name\":\"shell\",\"operation\":\"shell\",\"command\":\"ls -la\",\"decision\":\"deny\"}]}",
+    });
+    const saved = try tmp.dir.realPathFileAlloc(std.testing.io, "permissions.json", std.testing.allocator);
+    defer std.testing.allocator.free(saved);
+    var engine = try PermissionEngine.init(std.testing.allocator, .{ .workspace_root = "/workspace", .persistence_path = saved });
+    defer engine.deinit();
+
+    try std.testing.expectEqual(PermissionDecision.allow, engine.evaluate("file:write", "{\"path\":\"src/main.zig\"}"));
+    try std.testing.expectEqual(PermissionDecision.deny, engine.evaluate("shell", "{\"command\":\"ls -la\"}"));
+    try std.testing.expectEqual(PermissionDecision.prompt, engine.evaluate("shell", "{\"command\":\"ls\"}"));
+}
+
 test "a permissions file that will not parse is refused, and init frees each thing it built once" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

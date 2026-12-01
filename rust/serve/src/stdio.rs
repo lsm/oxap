@@ -449,13 +449,13 @@ pub(crate) fn shutdown(hub: &Hub, request: &Request, stopping: &mut Stopping) ->
     if stopping.mode != Some(ShutdownMode::FORCE) {
         stopping.mode = Some(mode);
     }
-    let mut lost = Vec::new();
+    let mut stopped = Vec::new();
     if stopping.graceful() {
         runs.retain(|run| {
             let dropped =
                 run.status == oxap_protocol::RunStatus::QUEUED && block_on(hub.cancel_queued(run));
             if dropped {
-                lost.push(oxap_protocol::ShutdownQueuedRun {
+                stopped.push(oxap_protocol::ShutdownQueuedRun {
                     session_id: run.session_id.clone(),
                     run_id: run.run_id.clone(),
                 });
@@ -470,11 +470,16 @@ pub(crate) fn shutdown(hub: &Hub, request: &Request, stopping: &mut Stopping) ->
         stopping.draining = true;
         ShutdownOutcome::DRAINING
     };
+    let (held, lost) = if hub.holds_queued() {
+        (stopped, Vec::new())
+    } else {
+        (Vec::new(), stopped)
+    };
     let answer = EndpointShutdownResponse {
         outcome,
         active_runs: runs,
+        held,
         lost,
-        ..EndpointShutdownResponse::default()
     };
     (
         serde_json::to_value(&answer).map_err(|err| wire("internal", err)),

@@ -598,6 +598,10 @@ pub const Endpoint = struct {
                 return self.deny("invalid_payload", message, &.{});
             }
         }
+        if (payload.withdraw_held.len > 0) {
+            const message = try std.fmt.allocPrint(arena, "withdraw_held names \"{s}\", which carries no prompt this endpoint would re-deliver", .{payload.withdraw_held[0]});
+            return self.deny("invalid_request", message, &.{});
+        }
         try contract.refuseUnadvertisedOpen(descriptor, payload, refusal);
         try contract.refuseCredentialReferences(arena, payload.tool_sources_json, refusal);
         const tool_sources_json = try self.resolveAttachments(arena, payload.tool_sources_json, refusal);
@@ -2078,6 +2082,18 @@ test "an open electing a feature the descriptor lacks is refused before any sess
     try testing.expectEqualStrings("unsupported_feature", field(refused[0], &.{ "payload", "error", "code" }));
     try testing.expectEqualStrings("action.tools.provide", field(refused[0], &.{ "payload", "error", "details", "feature" }));
     try testing.expectEqualStrings("unadvertised", field(refused[0], &.{ "payload", "error", "details", "reason" }));
+    try testing.expectEqual(@as(usize, 0), harness.fake.opened);
+    try testing.expectEqual(@as(usize, 0), harness.endpoint.sessionCount());
+}
+
+test "a reopen withdrawing a prompt the endpoint does not hold is refused naming it before the backend opens" {
+    var harness: Harness = undefined;
+    harness.init(testing.allocator, .{});
+    defer harness.deinit();
+
+    const refused = try harness.send(framed("session.open.request", "open-1", "", "{\"session_id\":\"s1\",\"reopen\":true,\"withdraw_held\":[\"run-held\"]}"));
+    try testing.expectEqualStrings("invalid_request", field(refused[0], &.{ "payload", "error", "code" }));
+    try testing.expect(std.mem.indexOf(u8, field(refused[0], &.{ "payload", "error", "message" }), "\"run-held\"") != null);
     try testing.expectEqual(@as(usize, 0), harness.fake.opened);
     try testing.expectEqual(@as(usize, 0), harness.endpoint.sessionCount());
 }

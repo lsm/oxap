@@ -8,6 +8,7 @@ pub enum Compaction {
     Completed {
         summary: String,
         history: Vec<Message>,
+        transcript: Option<String>,
     },
     Cancelled,
     Failed(String),

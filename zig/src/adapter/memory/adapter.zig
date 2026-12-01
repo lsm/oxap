@@ -2468,7 +2468,7 @@ fn compactAndSettle(allocator: std.mem.Allocator) !void {
 }
 
 test "a compaction queued behind a run and promoted by its cancel frees everything it built when an allocation fails" {
-    try testing.checkAllAllocationFailures(testing.allocator, compactAndSettle, .{});
+    try testing.checkAllAllocationFailures(std.heap.smp_allocator, compactAndSettle, .{});
 }
 
 test "a closed session reopens on the model it closed on, and only once" {

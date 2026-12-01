@@ -56,8 +56,8 @@ pub use pretransform::{
     from_claude_code_name, mistral_tool_id, normalize_tool_id, pre_transform, TransformConfig,
 };
 pub use read_loop::{
-    stream_anthropic, stream_ollama, stream_openai, CANCELLED_REASON, OLLAMA_READ_ERROR_REASON,
-    READ_ERROR_REASON,
+    stream_anthropic, stream_ollama, stream_openai, stream_responses, CANCELLED_REASON,
+    READ_ERROR_REASON, READ_FAILED_REASON,
 };
 pub use request::build_openai_body;
 pub use responses::{

@@ -1,0 +1,18 @@
+## Rust hub graceful hold journey
+
+After changing what a Rust hub graceful shutdown does with queued prompts
+(Decision 0050 rule 2), build `oap-rust-hub` with `cargo build -p oxap-serve
+--bin oap-rust-hub` in `rust/`, then run:
+
+```sh
+python3 .claude/skills/verify/scripts/rust-graceful-hold.py --hub rust/target/debug/oap-rust-hub --output-dir /tmp/oap-rust-graceful-hold-<unique-name>
+```
+
+One `oap-rust-hub serve --stdio --session-history <path>` process holds a run
+waiting on a permission and one queued prompt. A graceful `shutdown` must
+answer `draining` with the queued run under `held` and nothing under `lost`,
+a later submit must be refused `shutting_down`, and once the running run is
+cancelled the hub must exit 0. The run file left behind must still hold the
+queued run as admitted and unsettled, with its prompt, which is what a reopen
+re-delivers (see the `rust-run-redelivery` journey; the memory adapter
+refuses a reopen in a second process). Prints `PASS`.

@@ -21,3 +21,8 @@ report the cut-off run interrupted, list no active run, report the session
 compacts to empty once every run is settled), so nothing was re-sent. The hub must exit 0. Prints `PASS`. Withdrawing one
 prompt while re-delivering another is pinned by
 `a_reopen_withdraws_a_held_prompt_by_its_current_or_root_id_and_sends_the_rest`.
+
+`--hub zig/zig-out/bin/oxap` runs the same journey against `oxap serve
+--stdio`, with every check unchanged. `oxap` appends to the run file rather
+than compacting it, and writes at its own offset after the snapshot is written
+back, so the script drops the NUL gap that leaves before reading records.

@@ -16,6 +16,9 @@ oxap-adapter-copilot = { path = "../adapter/copilot", version = "=0.1.0" }
 oxap-adapter-deepseek = { path = "../adapter/deepseek", version = "=0.1.0" }
 oxap-adapter-hermes = { path = "../adapter/hermes", version = "=0.1.0" }
 oxap-binding = { path = "../binding", version = "=0.1.0" }
+oxap-inference-serve = { path = "../inference-serve" }
+oxap-provider = { path = "../provider" }
+oxap-provider-catalog = { path = "../provider-catalog" }
 oxap-protocol = { path = "../protocol", version = "=0.1.0" }
 oxap-validation = { path = "../validation", version = "=0.1.0" }
 base64 = "0.22"

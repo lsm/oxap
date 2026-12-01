@@ -1719,7 +1719,7 @@ pub const Frontend = struct {
             self.hub.discardSession(opened.session_id);
             return .{ .refused = interrupted_unsettled };
         };
-        _ = try self.hub.redeliver(arena, opened.session_id, opened.left_open, opened.state);
+        _ = try self.hub.redeliver(arena, opened.session_id, opened.left_open, opened.withdraw, opened.state);
         if (workText(params, "title")) |title| try self.hub.setTitle(opened.session_id, title);
         return self.workSend(arena, opened.session_id, params);
     }
@@ -2406,10 +2406,6 @@ pub const Frontend = struct {
                 if (value.object.get("payload")) |body| {
                     if (body == .object) {
                         if (body.object.get("metadata")) |named| metadata = named;
-                        if (body.object.get("withdraw_held") != null) {
-                            envelope.deinit(arena);
-                            return .{ .refused = .{ .code = "invalid_request", .message = "withdraw_held names a held prompt, and this hub cannot withdraw one yet" } };
-                        }
                     }
                 }
             }
@@ -2425,6 +2421,7 @@ pub const Frontend = struct {
             .capability_revision = envelope.capability_revision,
             .subscribe = open.subscribe,
             .reopen = open.reopen,
+            .withdraw_held = open.withdraw_held,
             .allow_degraded_features = open.allow_degraded_features,
             .tools_json = open.tools_json,
             .tool_sources_json = try substitutedSources(arena, self.hub, open.tool_sources_json),
@@ -2446,7 +2443,7 @@ pub const Frontend = struct {
                 };
             }
         }
-        var answered = try self.hub.redeliver(arena, opened.session_id, opened.left_open, opened.state);
+        var answered = try self.hub.redeliver(arena, opened.session_id, opened.left_open, opened.withdraw, opened.state);
         if (open.message_json != null) {
             const admission = self.admitOpeningMessage(arena, request, envelope.id, opened.state.session_id) catch |err| {
                 if (!holding) if (opened.subscription) |subscription| subscription.close();
@@ -2567,6 +2564,7 @@ pub const Frontend = struct {
             error.UnknownAdapter => .{ .code = "unknown_adapter", .message = try std.fmt.allocPrint(arena, "no adapter is registered as \"{s}\"", .{request.adapter orelse ""}) },
             error.SessionExists => .{ .code = "session_exists", .message = "the session id is already open" },
             error.DirectoryMismatch => .{ .code = "invalid_request", .message = "requested directory conflicts with session history" },
+            error.UnknownWithdrawal => .{ .code = "invalid_request", .message = refused.reason.message },
             error.UnknownSession => .{ .code = "unknown_session", .message = if (refused.reason.message.len > 0) refused.reason.message else "no closed session is kept under that id" },
             error.SessionClosed => .{ .code = "session_closed", .message = "the session was already closed when the open probed it" },
             error.StaleCapabilities => try refusalWith(arena, "stale_capabilities", "the open cites a capability revision that is no longer current", try arena.dupe(oap_types.DetailEntry, &.{
@@ -4987,14 +4985,18 @@ test "an open answers with the request envelope's own id and the session it made
     try testing.expectEqual(@as(usize, 1), try listedSessions(harness));
 }
 
-test "a reopen naming withdraw_held is refused before the session opens" {
-    const harness = try Harness.init(testing.allocator, .{}, .{});
+test "a reopen withdrawing a prompt the hub does not hold is refused naming it" {
+    var store = CutOffRuns{};
+    const harness = try Harness.init(testing.allocator, .{ .runs = store.runs() }, .{});
     defer harness.deinit();
-    const envelope = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"reopen\":true,\"withdraw_held\":[\"run-held\"]}}";
-    try harness.send(try openLine(harness.arena(), "reference", envelope));
+    try harness.hub.register("reopening", reopening());
+    _ = try harness.hub.open(harness.arena(), "reopening", .{ .session_id = "s1" });
+    try harness.hub.close(harness.arena(), "s1");
+    const envelope = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"reopen\":true,\"withdraw_held\":[\"run-cut\"]}}";
+    try harness.send(try openLine(harness.arena(), "reopening", envelope));
     try testing.expectEqualStrings("invalid_request", try harness.code());
-    try testing.expect(std.mem.indexOf(u8, try harness.message(), "withdraw_held") != null);
-    try testing.expectEqual(@as(usize, 0), try listedSessions(harness));
+    try testing.expect(std.mem.indexOf(u8, try harness.message(), "\"run-cut\"") != null);
+    try testing.expect(!harness.hub.knows("s1"));
 }
 
 test "an open carrying a message admits it, and its answer names the run the message started" {

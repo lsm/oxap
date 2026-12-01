@@ -69,7 +69,7 @@ impl Hub {
 
     pub async fn cancel_queued(&self, run: &ShutdownRun) -> bool {
         match self.session(&run.session_id) {
-            Ok(entry) => entry.cancel(run.run_id.clone()).await.is_ok(),
+            Ok(entry) => entry.hold(run.run_id.clone()).await,
             Err(_) => false,
         }
     }
