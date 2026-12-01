@@ -358,6 +358,7 @@ pub(crate) fn read_run(
                         run = Some(bound.clone());
                         entry.with_live(|live| live.bind(bound, serial, current));
                     }
+                    entry.record_run_event(&envelope);
                     let capacity = entry.stream_queue();
                     entry.with_live(|live| live.publish(&envelope, capacity));
                 }

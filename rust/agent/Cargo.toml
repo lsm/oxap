@@ -1,0 +1,15 @@
+[package]
+name = "oxap-agent"
+version = "0.1.0"
+edition = "2021"
+description = "Native agent loop over the oxap-provider client"
+repository = "https://github.com/lsm/oxap"
+license = "CC0-1.0"
+publish = false
+
+[dependencies]
+oxap-provider = { path = "../provider" }
+regex = "1"
+
+[lints.rust]
+unsafe_code = "forbid"

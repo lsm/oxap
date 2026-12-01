@@ -1,0 +1,66 @@
+use oxap_provider::{AssistantContent, Message, ToolCall, ToolResult};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Termination {
+    #[default]
+    Clean,
+    MaxTurns,
+    Cancelled,
+}
+
+impl Termination {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Termination::Clean => "",
+            Termination::MaxTurns => "max_turns",
+            Termination::Cancelled => "cancelled",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RunResult {
+    pub messages: Vec<Message>,
+    pub final_message: AssistantContent,
+    pub turns: usize,
+    pub termination: Termination,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    AgentStart,
+    TurnStart,
+    TextDelta(String),
+    ReasoningDelta(String),
+    MessageStart(Message),
+    MessageEnd(Message),
+    ToolCallRequested(ToolCall),
+    ToolCallResolved { call: ToolCall, result: ToolResult },
+    ToolCallCancelled { call: ToolCall, result: ToolResult },
+    TurnEnd(AssistantContent),
+    AgentEnd(RunResult),
+    RunFailed(String),
+}
+
+impl Event {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Event::AgentStart => "agent_start",
+            Event::TurnStart => "turn_start",
+            Event::TextDelta(_) => "text_delta",
+            Event::ReasoningDelta(_) => "reasoning_delta",
+            Event::MessageStart(_) => "message_start",
+            Event::MessageEnd(_) => "message_end",
+            Event::ToolCallRequested(_) => "tool_call_requested",
+            Event::ToolCallResolved { .. } => "tool_call_resolved",
+            Event::ToolCallCancelled { .. } => "tool_call_cancelled",
+            Event::TurnEnd(_) => "turn_end",
+            Event::AgentEnd(_) => "agent_end",
+            Event::RunFailed(_) => "run_failed",
+        }
+    }
+
+    pub fn is_terminal(&self) -> bool {
+        matches!(self, Event::AgentEnd(_) | Event::RunFailed(_))
+    }
+}

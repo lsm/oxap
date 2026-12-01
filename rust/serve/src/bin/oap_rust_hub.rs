@@ -3,7 +3,7 @@ use std::process::ExitCode;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use oxap_binding::FileStore;
+use oxap_binding::{FileStore, RunsFile};
 use oxap_serve::endpoint::{Endpoint, EndpointOptions};
 use oxap_serve::http::{self, HttpOptions};
 use oxap_serve::stdio::{serve_signalled, Signals, StdioOptions};
@@ -59,12 +59,22 @@ fn main() -> ExitCode {
         eprintln!("oap-rust-hub: serve --stdio takes no listen address; --addr and --stdio are mutually exclusive");
         return ExitCode::from(2);
     }
-    let mut options = HubOptions::default();
+    let mut options = HubOptions {
+        report: Some(Arc::new(|line| eprintln!("oap-rust-hub: {line}"))),
+        ..HubOptions::default()
+    };
     if let Some(path) = history.filter(|path| !path.is_empty()) {
         match FileStore::open(Path::new(&path)) {
             Ok(store) => options.bindings = Some(Arc::new(store)),
             Err(err) => {
                 eprintln!("oap-rust-hub: session history {path:?}: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        match RunsFile::open(Path::new(&format!("{path}.runs"))) {
+            Ok(runs) => options.runs = Some(Arc::new(runs)),
+            Err(err) => {
+                eprintln!("oap-rust-hub: run records {path:?}.runs: {err}");
                 return ExitCode::FAILURE;
             }
         }
