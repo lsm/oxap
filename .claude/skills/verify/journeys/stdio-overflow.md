@@ -11,7 +11,7 @@ python3 .claude/skills/verify/scripts/stdio-overflow-stress.py --output-dir /tmp
 The first script builds a standalone consumer of the public Go hub and stdio
 server APIs. It uses memory only, with a temporary HOME and no credentials.
 It holds the stdio pipe unread while one healthy driver completes one run.
-Inspect `wire.jsonl`: `oap-overflow` must name that session and run, and the last
+Inspect `wire.jsonl`: `oxap-overflow` must name that session and run, and the last
 delivered cursor. `result.json` must show that the healthy reader received
 terminal sequence 12 and a second newline-JSON `events` request using the
 reported cursor recovered terminal 12. This distinguishes

@@ -127,7 +127,7 @@ fn a_cursor_older_than_the_journal_answers_null_and_then_a_replay_gap() {
         )],
     );
     assert!(answered[0]["result"].is_null());
-    let gaps = signals(&answered, "oap-replay-gap");
+    let gaps = signals(&answered, "oxap-replay-gap");
     assert_eq!(gaps.len(), 1);
     assert_eq!(gaps[0]["id"], 3);
     assert_eq!(gaps[0]["session_id"], "s");
@@ -146,7 +146,7 @@ fn a_live_subscription_joining_mid_run_says_where_it_joined() {
     }
     let answered = lines(&hub, &[r#"{"id":4,"op":"events","session_id":"s"}"#]);
     assert!(answered[0]["result"].is_null());
-    let joined = signals(&answered, "oap-subscribed");
+    let joined = signals(&answered, "oxap-subscribed");
     assert_eq!(joined.len(), 1);
     assert_eq!(joined[0]["run_id"], run.as_str());
     assert!(joined[0]["joined_after"].as_u64().unwrap() > 0);
@@ -162,7 +162,7 @@ fn closing_the_session_ends_its_subscription_with_a_session_closed_line() {
             r#"{"id":2,"op":"close","session_id":"s"}"#,
         ],
     );
-    let closed = signals(&answered, "oap-session-closed");
+    let closed = signals(&answered, "oxap-session-closed");
     assert_eq!(closed.len(), 1);
     assert_eq!(closed[0]["id"], 1);
     assert_eq!(closed[0]["session_id"], "s");
@@ -302,7 +302,7 @@ fn a_replay_gap_falls_back_to_its_minimal_line_under_a_tight_frame_limit() {
             ..StdioOptions::default()
         },
     );
-    let gaps = signals(&answered, "oap-replay-gap");
+    let gaps = signals(&answered, "oxap-replay-gap");
     assert_eq!(gaps.len(), 1, "{answered:?}");
     assert!(gaps[0].get("session_id").is_none());
     assert!(gaps[0].get("message").is_none());

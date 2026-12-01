@@ -1328,7 +1328,7 @@ fn stream_events(
         Events::Gap(gap) => {
             return signal(
                 stream,
-                "oap-replay-gap",
+                "oxap-replay-gap",
                 &serde_json::json!({
                     "requested_after": gap.requested_after,
                     "oldest_available": gap.oldest_available,
@@ -1342,7 +1342,7 @@ fn stream_events(
     if let Some((run, joined)) = subscription.joined_at() {
         signal(
             stream,
-            "oap-subscribed",
+            "oxap-subscribed",
             &serde_json::json!({
                 "run_id": run.as_str(),
                 "joined_after": joined,
@@ -1395,7 +1395,7 @@ fn stream_events(
             })) => {
                 return signal(
                     stream,
-                    "oap-overflow",
+                    "oxap-overflow",
                     &serde_json::json!({
                         "run_id": run_id.as_str(),
                         "last_sequence": last_sequence,

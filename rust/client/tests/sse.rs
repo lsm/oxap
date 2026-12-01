@@ -30,9 +30,9 @@ fn data_lines_join_with_newlines() {
 
 #[test]
 fn named_event_and_id_apply_to_one_frame() {
-    let got = frames("event: oap-overflow\nid: 42\ndata: {}\n\ndata: next\n\n");
+    let got = frames("event: oxap-overflow\nid: 42\ndata: {}\n\ndata: next\n\n");
     assert_eq!(got.len(), 2);
-    assert_eq!(got[0].event, b"oap-overflow");
+    assert_eq!(got[0].event, b"oxap-overflow");
     assert_eq!(got[0].last_id.as_deref(), Some(&b"42"[..]));
     assert_eq!(got[1].event, b"message");
     assert_eq!(got[1].last_id, None);

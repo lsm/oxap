@@ -2701,7 +2701,7 @@ observation), Hermes `queued` under `busy_input_mode=queue`.
   does not follow, which must see A's envelopes alone and B's terminal
   never, plus a bare-cursor reconnect on a non-following subscription
   whose sequence also falls inside a retained earlier run, which must
-  resume on the started run with no `oap-replay-gap`, and the mixed
+  resume on the started run with no `oxap-replay-gap`, and the mixed
   case — that reconnect arriving after a queued B was promoted — which
   must reach the client as a run mismatch on the first envelope rather
   than as B's events read against A's cursor, together with its
@@ -2730,7 +2730,7 @@ observation), Hermes `queued` under `busy_input_mode=queue`.
   the started run. That matters because emitting a gap here would break a
   case that needs no queue at all to reach: finish A, submit B, read one
   event, drop, reconnect with `?after=n` that retained A also spans. Both
-  current clients surface `oap-replay-gap` as a terminal
+  current clients surface `oxap-replay-gap` as a terminal
   `ReplayGapError`, so under any other rule upgrading the daemon would
   break the client behaviour this plan promises to leave alone.
 
@@ -2790,7 +2790,7 @@ observation), Hermes `queued` under `busy_input_mode=queue`.
   ambiguous. So on a following subscription the daemon resolves a bare
   cursor when exactly one retained domain reaches that sequence, which
   still covers every single-run session, and when more than one does it
-  does not guess: it emits `oap-replay-gap` naming the candidates in
+  does not guess: it emits `oxap-replay-gap` naming the candidates in
   `ambiguous_run_ids` and resumes from the started run's current
   position. Such a client is T2-aware by construction and sends `?run=`,
   so the gap is the rare repair path, not the ordinary one: it responds
@@ -2799,7 +2799,7 @@ observation), Hermes `queued` under `busy_input_mode=queue`.
   outcome worth protecting there, since a signalled gap is recoverable
   and a wrong run is not. `?run=` remains the way to be unambiguous, and
   both clients send it from T2 on. The payload is stated
-  once, here: `oap-overflow` and `oap-replay-gap` both carry `run_id`, and `run_id` always names the
+  once, here: `oxap-overflow` and `oxap-replay-gap` both carry `run_id`, and `run_id` always names the
   single run whose stream the client is now reading — the run the daemon
   resumed from, never the ambiguity — so a client can resume the right
   run (overflow already carries it). Ambiguity does not replace or
@@ -2816,7 +2816,7 @@ observation), Hermes `queued` under `busy_input_mode=queue`.
   B both retained past 10 while started C sits at 2. Carrying only the
   candidates would leave the client resuming into a domain it was told
   was ambiguous, and a retry of `?run=` with the original cursor would
-  ask for a sequence that run has not produced, so `oap-replay-gap` also
+  ask for a sequence that run has not produced, so `oxap-replay-gap` also
   carries `last_sequence`, the position in `run_id` the stream resumes
   from. `run_id` with `last_sequence` is what to send back; `ambiguous_run_ids` is
   what the cursor could have meant. The stdio frontend's `events` op gains the same optional
@@ -2838,7 +2838,7 @@ observation), Hermes `queued` under `busy_input_mode=queue`.
   live or resumed, it first writes `event: oap-run-boundary` (`run_id`,
   `last_sequence`) for the run it is leaving, so a run's terminality is
   stated by the server rather than remembered by the client; the stdio
-  frontend writes the same named lines beside its `oap-session-closed`.
+  frontend writes the same named lines beside its `oxap-session-closed`.
   Both clients already skip named events they do not define, so both
   signals are additive. Continuation across run domains is opt-in, not
   assumed: a v0.1 client ends its stream at the terminal of the run it is
@@ -4507,7 +4507,7 @@ therefore needs a steer settlement, not only a steer admission.
   run's terminal. It is bounded like any recovery surface — the hub keeps
   the most recent entries per session, the same retention the journal
   uses — so it cannot grow without limit over a long session. The bound
-  needs a marker of its own: `oap-replay-gap` reports a run-stream cursor
+  needs a marker of its own: `oxap-replay-gap` reports a run-stream cursor
   that fell outside the window and says nothing about this list, which is
   retained independently and can evict an older entry while every stream
   a caller reads is intact. Without a signal, an eviction is
@@ -5020,7 +5020,7 @@ and hub contract is explicit rather than inherited from `start`:
   would hide what was not. Neither is something to choose silently, so an
   `after_interleaved` the journal no longer holds is a stated gap, the
   same treatment an expired run-sequence cursor gets: the hub emits
-  `oap-replay-gap` carrying `scope: "interleaved"` and replays no
+  `oxap-replay-gap` carrying `scope: "interleaved"` and replays no
   journaled envelope at that position, then continues the run stream from
   `?after=` normally. `scope` distinguishes it from the run-cursor gap,
   whose members (`ambiguous_run_ids`, and `last_sequence` naming a run

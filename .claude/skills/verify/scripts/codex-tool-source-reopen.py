@@ -147,7 +147,7 @@ def verify(binary, codex, root, server, stack):
     time.sleep(3)
     assert second.call("events", session_id="bound", run_id=run, after=0)["ok"]
     gap = second.lines.get(timeout=5)
-    assert gap.get("event") == "oap-replay-gap", "idle session with bound tools did not park"
+    assert gap.get("event") == "oxap-replay-gap", "idle session with bound tools did not park"
     second.seen.append(gap)
     turn(second, "wake")
     assert second.call("close", session_id="bound")["ok"]

@@ -393,7 +393,7 @@ pub const Daemon = struct {
     pub fn joinedSignal(self: *Daemon, arena: std.mem.Allocator, subscription: *hubmod.Subscription) !?[]const u8 {
         _ = self;
         if (!subscription.joined) return null;
-        return try signal(arena, "oap-subscribed", &.{
+        return try signal(arena, "oxap-subscribed", &.{
             .{ .key = "joined_after", .value = .{ .integer = @intCast(subscription.joined_after) } },
             .{ .key = "message", .value = .{ .string = "the subscription begins after this sequence; resubscribe with a cursor at or before it to replay what preceded this point" } },
             .{ .key = "run_id", .value = .{ .string = subscription.joined_run } },
@@ -417,7 +417,7 @@ pub const Daemon = struct {
             .overflow => {
                 var scratch = std.heap.ArenaAllocator.init(self.allocator);
                 defer scratch.deinit();
-                const overflow = try signal(scratch.allocator(), "oap-overflow", &.{
+                const overflow = try signal(scratch.allocator(), "oxap-overflow", &.{
                     .{ .key = "last_sequence", .value = .{ .integer = @intCast(subscription.overflow_sequence) } },
                     .{ .key = "message", .value = .{ .string = "event stream consumer fell behind; reconnect with a cursor after this sequence" } },
                     .{ .key = "run_id", .value = .{ .string = subscription.overflow_run } },
@@ -463,7 +463,7 @@ fn signal(arena: std.mem.Allocator, name: []const u8, members: []const Member) !
 }
 
 pub fn gapSignal(arena: std.mem.Allocator, gap: contract.Gap) ![]const u8 {
-    return signal(arena, "oap-replay-gap", &.{
+    return signal(arena, "oxap-replay-gap", &.{
         .{ .key = "latest_available", .value = .{ .integer = @intCast(gap.latest_available) } },
         .{ .key = "message", .value = .{ .string = "requested replay cursor is no longer retained; reconnect with a cursor at or after oldest_available - 1" } },
         .{ .key = "oldest_available", .value = .{ .integer = @intCast(gap.oldest_available) } },
@@ -1777,7 +1777,7 @@ test "a cursor the journal no longer holds is answered as a replay gap naming wh
     try testing.expectEqual(@as(u64, 0), gap.requested_after);
     try testing.expect(gap.oldest_available > 1);
     const framed = try gapSignal(fixture.scratch.allocator(), gap);
-    try testing.expect(std.mem.startsWith(u8, framed, "event: oap-replay-gap\ndata: {"));
+    try testing.expect(std.mem.startsWith(u8, framed, "event: oxap-replay-gap\ndata: {"));
     try testing.expect(std.mem.endsWith(u8, framed, "}\n\n"));
 }
 

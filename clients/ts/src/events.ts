@@ -16,8 +16,8 @@ import { decodeSignal as decodeSignalJSON } from './wire.js';
 import { EnvelopeType, parseEnvelope, type Envelope } from './protocol.js';
 import type { OapSession } from './session.js';
 
-const SIGNAL_OVERFLOW = 'oap-overflow';
-const SIGNAL_GAP = 'oap-replay-gap';
+const SIGNAL_OVERFLOW = 'oxap-overflow';
+const SIGNAL_GAP = 'oxap-replay-gap';
 
 const RUN_EVENT_TYPES: ReadonlySet<string> = new Set([
   EnvelopeType.RunStarted,

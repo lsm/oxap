@@ -121,7 +121,7 @@ def main():
                                     break
                             observed = "".join(event)
                             (output / "expired-stream.txt").write_text(observed)
-                            assert "event: oap-subscribed" in observed, observed
+                            assert "event: oxap-subscribed" in observed, observed
                             joined = json.loads(line.removeprefix("data:"))
                             assert joined["joined_after"] > 0, joined
                     print("PASS an events request accepted after the stopped Hub's 30-second hold deadline starts after the expired backlog")

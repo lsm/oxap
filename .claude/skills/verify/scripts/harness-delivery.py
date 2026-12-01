@@ -283,7 +283,7 @@ def exchange(hub, root, kind, slow, evidence):
     assert hub.returncode == 0, f"hub exit={hub.returncode}"
     for line in tail.splitlines():
         frame = json.loads(line)
-        assert frame.get("event") == "oap-session-closed", frame
+        assert frame.get("event") == "oxap-session-closed", frame
     return events
 
 

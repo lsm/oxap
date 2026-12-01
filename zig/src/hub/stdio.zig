@@ -795,7 +795,7 @@ pub const Frontend = struct {
         };
         if (subscription.gap) |gap| {
             defer subscription.close();
-            var object = try signalObject(arena, "oap-replay-gap", request.id, session_id);
+            var object = try signalObject(arena, "oxap-replay-gap", request.id, session_id);
             try object.put(arena, "requested_after", .{ .integer = @intCast(gap.requested_after) });
             try object.put(arena, "oldest_available", .{ .integer = @intCast(gap.oldest_available) });
             try object.put(arena, "latest_available", .{ .integer = @intCast(gap.latest_available) });
@@ -804,7 +804,7 @@ pub const Frontend = struct {
             return .streaming;
         }
         if (subscription.joined) {
-            var object = try signalObject(arena, "oap-subscribed", request.id, session_id);
+            var object = try signalObject(arena, "oxap-subscribed", request.id, session_id);
             if (subscription.joined_run.len > 0) try object.put(arena, "run_id", .{ .string = subscription.joined_run });
             try object.put(arena, "joined_after", .{ .integer = @intCast(subscription.joined_after) });
             try object.put(arena, "message", .{ .string = "the subscription begins after this sequence; resubscribe with a cursor at or before it to replay what preceded this point" });
@@ -860,7 +860,7 @@ pub const Frontend = struct {
             if (line.len > self.frame_limit) {
                 const session_event = delivered.run_id.len == 0;
                 const has_run = watched.run.items.len > 0;
-                const signal = if (session_event and !has_run) "oap-stream-failed" else "oap-frame-limit";
+                const signal = if (session_event and !has_run) "oxap-stream-failed" else "oxap-frame-limit";
                 var object = try signalObject(arena, signal, watched.id, subscription.session_id);
                 if (!session_event or has_run) try object.put(arena, "run_id", .{ .string = if (session_event) watched.run.items else delivered.run_id });
                 try object.put(arena, "sequence", .{ .integer = @intCast(if (session_event) watched.sequence else delivered.sequence) });
@@ -882,7 +882,7 @@ pub const Frontend = struct {
             .open => return false,
             .expired => return true,
             .overflow => {
-                var object = try signalObject(arena, "oap-overflow", watched.id, subscription.session_id);
+                var object = try signalObject(arena, "oxap-overflow", watched.id, subscription.session_id);
                 try object.put(arena, "run_id", .{ .string = subscription.overflow_run });
                 try object.put(arena, "last_sequence", .{ .integer = @intCast(subscription.overflow_sequence) });
                 try object.put(arena, "message", .{ .string = "event stream consumer fell behind; resume with a cursor after this sequence" });
@@ -890,13 +890,13 @@ pub const Frontend = struct {
                 return true;
             },
             .session_closed => {
-                var object = try signalObject(arena, "oap-session-closed", watched.id, subscription.session_id);
+                var object = try signalObject(arena, "oxap-session-closed", watched.id, subscription.session_id);
                 try object.put(arena, "message", .{ .string = "the session is closed" });
                 try self.writeSignal(arena, object);
                 return true;
             },
             .stream_failed => {
-                var object = try signalObject(arena, "oap-stream-failed", watched.id, subscription.session_id);
+                var object = try signalObject(arena, "oxap-stream-failed", watched.id, subscription.session_id);
                 if (watched.run.items.len > 0) try object.put(arena, "run_id", .{ .string = watched.run.items });
                 try object.put(arena, "sequence", .{ .integer = @intCast(watched.sequence) });
                 try object.put(arena, "message", .{ .string = "the run's event stream failed; resume with a cursor after this sequence" });
@@ -4457,7 +4457,7 @@ test "an oversized session event reports the last run cursor or a session stream
         try harness.hub.pump(testing.allocator, 0);
         try harness.frontend.pumpStreams();
         const signal = (try harness.lastValue()).object;
-        try testing.expectEqualStrings(if (with_run) "oap-frame-limit" else "oap-stream-failed", signal.get("event").?.string);
+        try testing.expectEqualStrings(if (with_run) "oxap-frame-limit" else "oxap-stream-failed", signal.get("event").?.string);
         if (with_run) {
             try testing.expectEqualStrings("run-1", signal.get("run_id").?.string);
             try testing.expectEqual(@as(i64, 1), signal.get("sequence").?.integer);
@@ -4900,14 +4900,14 @@ test "events refuses an absent session ahead of everything, an unreadable cursor
 test "a signal too long for the frame limit falls back to its event, id and numbers" {
     const harness = try Harness.init(testing.allocator, .{}, .{ .frame_limit = minimum_frame_limit });
     defer harness.deinit();
-    var object = try Frontend.signalObject(harness.arena(), "oap-overflow", 9, "s1");
+    var object = try Frontend.signalObject(harness.arena(), "oxap-overflow", 9, "s1");
     try object.put(harness.arena(), "run_id", .{ .string = &(@as([minimum_frame_limit]u8, @splat('r'))) });
     try object.put(harness.arena(), "last_sequence", .{ .integer = 4 });
     try harness.frontend.writeSignal(harness.arena(), object);
-    try testing.expectEqualStrings("{\"event\":\"oap-overflow\",\"id\":9,\"last_sequence\":4}", harness.recorder.last());
+    try testing.expectEqualStrings("{\"event\":\"oxap-overflow\",\"id\":9,\"last_sequence\":4}", harness.recorder.last());
 }
 
-test "a subscription whose session closes ends with oap-session-closed" {
+test "a subscription whose session closes ends with oxap-session-closed" {
     const harness = try Harness.init(testing.allocator, .{}, .{});
     defer harness.deinit();
     try harness.send(try openLine(harness.arena(), "reference", open_envelope));
@@ -4917,7 +4917,7 @@ test "a subscription whose session closes ends with oap-session-closed" {
     try harness.frontend.pumpStreams();
     var saw_closed = false;
     for (harness.recorder.lines.items) |line| {
-        if (std.mem.indexOf(u8, line, "\"event\":\"oap-session-closed\"") != null and std.mem.indexOf(u8, line, "\"id\":2") != null) saw_closed = true;
+        if (std.mem.indexOf(u8, line, "\"event\":\"oxap-session-closed\"") != null and std.mem.indexOf(u8, line, "\"id\":2") != null) saw_closed = true;
     }
     try testing.expect(saw_closed);
     try testing.expectEqual(@as(usize, 0), harness.frontend.streams.items.len);

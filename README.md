@@ -731,17 +731,17 @@ Last-Event-ID reconnect (or an explicit `?after=` cursor) maps directly onto
 `Resume.AfterSequence` for the session's current run: the daemon drives the
 adapter `Resume` and streams the replayed suffix, then live events, and ends
 the stream at the run's terminal event. Two terminal signals are transport
-framing, not envelopes: `event: oap-overflow` reports that the connection's
+framing, not envelopes: `event: oxap-overflow` reports that the connection's
 bounded buffer fell behind (`last_sequence` names the last sequence this
 connection delivered; reconnect with a cursor after it), and
-`event: oap-replay-gap` reports `adapter.ReplayGap` — the requested cursor is
+`event: oxap-replay-gap` reports `adapter.ReplayGap` — the requested cursor is
 no longer retained (`oldest_available`/`latest_available` bound what is;
 reconnect with a cursor at or after `oldest_available - 1`). A stream also
 ends when the client closes the connection; a stream that is open when the
 session closes receives the events already in flight and then ends, and a
 connection made to an already-closed session is refused with
 `409 session_closed` rather than parking. One non-terminal signal opens the
-stream rather than ending it: `event: oap-subscribed` is written first when the
+stream rather than ending it: `event: oxap-subscribed` is written first when the
 subscription joins a session whose run has already emitted, and `joined_after`
 names the last sequence it missed, so a host that subscribed separately can see
 it did not start at the beginning and resubscribe with a cursor. The signal
@@ -844,13 +844,13 @@ written before the first envelope.
 
 | line | means |
 | --- | --- |
-| `"event":"oap-subscribed"` | the subscription joined its run already in progress; `joined_after` is the last sequence of that run it missed. Advisory, so a form too large to frame is retried without `session_id`, `run_id` and `message` and then dropped, never ending the subscription |
+| `"event":"oxap-subscribed"` | the subscription joined its run already in progress; `joined_after` is the last sequence of that run it missed. Advisory, so a form too large to frame is retried without `session_id`, `run_id` and `message` and then dropped, never ending the subscription |
 | `"event":"envelope"` | one event, with `sequence` repeated outside the envelope so a host can resume without decoding it |
-| `"event":"oap-overflow"` | the consumer fell behind; `last_sequence` is where a cursor resumes |
-| `"event":"oap-replay-gap"` | the `after` cursor is no longer retained; `oldest_available`/`latest_available` bound what is |
-| `"event":"oap-session-closed"` | the session closed under the subscription |
-| `"event":"oap-frame-limit"` | an envelope this framing cannot carry; `sequence` is where a fresh cursor resumes past it |
-| `"event":"oap-stream-failed"` | the run's event stream failed; `run_id` and `sequence` are the last position delivered |
+| `"event":"oxap-overflow"` | the consumer fell behind; `last_sequence` is where a cursor resumes |
+| `"event":"oxap-replay-gap"` | the `after` cursor is no longer retained; `oldest_available`/`latest_available` bound what is |
+| `"event":"oxap-session-closed"` | the session closed under the subscription |
+| `"event":"oxap-frame-limit"` | an envelope this framing cannot carry; `sequence` is where a fresh cursor resumes past it |
+| `"event":"oxap-stream-failed"` | the run's event stream failed; `run_id` and `sequence` are the last position delivered |
 
 Every ending a host could not otherwise observe gets one of these, because
 this framing has no end to observe: the SSE response body stops and the client

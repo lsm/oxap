@@ -483,8 +483,8 @@ func TestSubscribedSignalMatchesHTTP(t *testing.T) {
 	if overHTTP.Event != overStdio.Event {
 		t.Fatalf("http named the signal %q and stdio %q", overHTTP.Event, overStdio.Event)
 	}
-	if overHTTP.Event != "oap-subscribed" {
-		t.Fatalf("both transports named the signal %q, want oap-subscribed", overHTTP.Event)
+	if overHTTP.Event != "oxap-subscribed" {
+		t.Fatalf("both transports named the signal %q, want oxap-subscribed", overHTTP.Event)
 	}
 	if overHTTP.RunID != overStdio.RunID || protocol.RunID(overHTTP.RunID) != wantRun {
 		t.Fatalf("http named run %q, stdio %q, want %q", overHTTP.RunID, overStdio.RunID, wantRun)

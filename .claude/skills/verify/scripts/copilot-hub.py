@@ -73,7 +73,7 @@ class Hub:
                 if value["type"] in ("run.completed", "run.failed"):
                     return result
             else:
-                assert line.get("event") == "oap-subscribed", line
+                assert line.get("event") == "oxap-subscribed", line
 
     def close(self):
         try:

@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	signalOverflow = "oap-overflow"
-	signalGap      = "oap-replay-gap"
+	signalOverflow = "oxap-overflow"
+	signalGap      = "oxap-replay-gap"
 )
 
 const (

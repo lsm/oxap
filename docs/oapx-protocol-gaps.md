@@ -127,7 +127,7 @@ oapx's own loop under `serve`.
 ### 3. Event replay with cursors
 
 **Spec.** A cursor is `(run, sequence)` and may name its run; an expired
-cursor is `oap-replay-gap` (`decisions/0026-a-resume-cursor-may-name-its-run.md:41`,
+cursor is `oxap-replay-gap` (`decisions/0026-a-resume-cursor-may-name-its-run.md:41`,
 `:47`; `drafts/agent-service.md:1108`).
 
 **Implementation.** The hub's `events` op and the SSE route replay from the

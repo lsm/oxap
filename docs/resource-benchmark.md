@@ -87,7 +87,7 @@ open.
 `parked` and `wake` serve the hub with `--park-after 2` unless `--park-after`
 names another limit, and wait past it. Parking is not visible in `state` or
 `sessions`, so the driver proves it: a park drops the session's journal, and an
-`events` read with a cursor from before it must answer `oap-replay-gap`. A
+`events` read with a cursor from before it must answer `oxap-replay-gap`. A
 session that answers anything else fails the case, so a parked row cannot
 quietly measure sessions that never parked. Compare `parked` with `history` for
 what a park frees per agent, and `wake` with `parked` for what a wake and a
