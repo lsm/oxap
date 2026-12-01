@@ -2406,6 +2406,10 @@ pub const Frontend = struct {
                 if (value.object.get("payload")) |body| {
                     if (body == .object) {
                         if (body.object.get("metadata")) |named| metadata = named;
+                        if (body.object.get("withdraw_held") != null) {
+                            envelope.deinit(arena);
+                            return .{ .refused = .{ .code = "invalid_request", .message = "withdraw_held names a held prompt, and this hub cannot withdraw one yet" } };
+                        }
                     }
                 }
             }
@@ -4981,6 +4985,16 @@ test "an open answers with the request envelope's own id and the session it made
     try testing.expectEqualStrings("s1", result.get("session_id").?.string);
     try testing.expect(!std.mem.eql(u8, result.get("id").?.string, "o1"));
     try testing.expectEqual(@as(usize, 1), try listedSessions(harness));
+}
+
+test "a reopen naming withdraw_held is refused before the session opens" {
+    const harness = try Harness.init(testing.allocator, .{}, .{});
+    defer harness.deinit();
+    const envelope = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"reopen\":true,\"withdraw_held\":[\"run-held\"]}}";
+    try harness.send(try openLine(harness.arena(), "reference", envelope));
+    try testing.expectEqualStrings("invalid_request", try harness.code());
+    try testing.expect(std.mem.indexOf(u8, try harness.message(), "withdraw_held") != null);
+    try testing.expectEqual(@as(usize, 0), try listedSessions(harness));
 }
 
 test "an open carrying a message admits it, and its answer names the run the message started" {

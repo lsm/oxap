@@ -64,7 +64,11 @@ fn a_reopen_naming_withdraw_held_is_refused_before_the_session_opens() {
         &hub,
         &[open_line(1, "memory", &request(&withdrawing, None))],
     );
-    assert_eq!(answered[0]["error"]["code"], "invalid_request", "{}", answered[0]);
+    assert_eq!(
+        answered[0]["error"]["code"], "invalid_request",
+        "{}",
+        answered[0]
+    );
     assert!(
         answered[0]["error"]["message"]
             .as_str()

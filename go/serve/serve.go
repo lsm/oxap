@@ -148,6 +148,9 @@ func (h *Hub) openIn(ctx context.Context, adapterName, directory string, request
 	if request.Reopen && directory != "" && placed != directory {
 		return nil, protocol.SessionState{}, ErrDirectoryMismatch
 	}
+	if owner, owned := implementation.(base.QueueOwner); owned && owner.OwnsQueuedPrompts() && len(request.WithdrawHeld) > 0 {
+		return nil, protocol.SessionState{}, &UnknownWithdrawalError{RunID: request.WithdrawHeld[0]}
+	}
 	session, err := implementation.Open(ctx, request)
 	var gone *base.UnknownSessionError
 	if request.Reopen && (h.bindings != nil || adopting) && errors.As(err, &gone) {
@@ -155,10 +158,6 @@ func (h *Hub) openIn(ctx context.Context, adapterName, directory string, request
 	}
 	if err != nil {
 		return nil, protocol.SessionState{}, err
-	}
-	if owner, owned := session.(base.QueueOwner); owned && owner.OwnsQueuedPrompts() && len(request.WithdrawHeld) > 0 {
-		_ = session.Close(context.WithoutCancel(ctx))
-		return nil, protocol.SessionState{}, &UnknownWithdrawalError{RunID: request.WithdrawHeld[0]}
 	}
 	state, err := session.State(ctx)
 	if err != nil && !errors.Is(err, base.ErrSessionClosed) {

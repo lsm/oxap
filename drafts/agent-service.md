@@ -756,16 +756,20 @@ sends nothing for it, and lists it as `{previous_run_id, root_run_id,
 withdrawn: true}` in its original place among the re-delivered pairs. An id
 naming no prompt the reopen would re-deliver refuses the whole reopen
 `invalid_request`, naming the id, before the session opens or any prompt is
-sent. Go: `TestAReopenWithdrawsAHeldPromptByItsCurrentOrRootIDAndSendsTheRest`
+sent. So does any id on an adapter whose harness keeps queued prompts itself,
+as OpenCode does, since the hub cannot withdraw from that queue; the refusal
+comes before the adapter reaches its harness. Go: `TestAReopenWithdrawsAHeldPromptByItsCurrentOrRootIDAndSendsTheRest`
 and `TestAReopenWithdrawingAnUnknownRunIsRefusedBeforeAnyPromptIsSent`. A
 withdrawal the run file fails to record is neither reported nor sent; the
 prompt stays held for the next reopen. Go:
 `TestAWithdrawalTheRunFileCannotRecordIsNotReportedWithdrawnAndIsNotSent`.
 
-Divergence: the Rust hub and `oxap` validate a request against the same
-schema, so both accept `withdraw_held` but do not read it, and re-deliver the
-prompt the host named. Until each implements withdrawal or refuses a reopen
-carrying the member, a host must not rely on it there.
+The Rust hub (`stdio` and `serve agent`) and `oxap`'s hub stdio frontend do
+not withdraw yet: each refuses a reopen carrying `withdraw_held`
+`invalid_request` before the session opens, so a prompt the host named is
+never sent. Rust:
+`a_reopen_naming_withdraw_held_is_refused_before_the_session_opens`; Zig:
+`a reopen naming withdraw_held is refused before the session opens`.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under

@@ -435,6 +435,7 @@ impl Endpoint {
         let asked = envelope
             .decode_payload::<oxap_protocol::SessionOpenRequest>()
             .map_err(|err| wire("invalid_payload", err))?;
+        crate::stdio::refuse_withdrawal(&asked)?;
         block_on(async {
             crate::election_gate(&self.hub, &self.adapter, "", &asked).await?;
             crate::attachment_gate(&self.hub, &self.adapter, "", &asked).await
