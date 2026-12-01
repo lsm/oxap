@@ -33,6 +33,9 @@ Each line names the case, the exit code, stdout, the tail of stderr, and what
 - `remote provider ignored by a harness`: the same settings beside
   `--backend memory` change nothing, because only the built-in loop reads
   them, as under `serve agent`.
+- `interrupted run`: a registry entry whose harness never answers keeps the
+  run going. The server file appears, is gone once the endpoint has started,
+  and stays gone after SIGINT to the process group, as Ctrl-C sends it.
 - `serve --config token without URL`: `oxap serve --config` with one raw agent
   and only `OXAP_PROVIDER_SERVICE_TOKEN` set exits 1 with
   `ProviderServiceUrlRequired`. This one runs `serve` directly, because a

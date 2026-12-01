@@ -6,9 +6,11 @@ Usage: oxap-run-config.py <oxap binary>."""
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 
@@ -65,6 +67,35 @@ def main():
                       {"OXAP_PROVIDER_SERVICE_URL": "http://127.0.0.1:9", "OXAP_PROVIDER_SERVICE_SECURITY": "bogus"})
         assert (harness.returncode, harness.stdout, harness.stderr) == (memory.returncode, memory.stdout, memory.stderr), \
             "a harness backend read the remote-provider settings"
+
+        stuck = root / "stuck-harness"
+        stuck.write_text("#!/bin/sh\nexec sleep 60\n")
+        stuck.chmod(0o755)
+        (root / "stuck.json").write_text(json.dumps({"adapters": {"stuck": {
+            "type": "pi", "executable": str(stuck), "environment": ["SECRET_PROBE=s3cret"]}}}))
+        child = subprocess.Popen([binary, "run", "--backend", "stuck", "--config", "stuck.json", "hello"], cwd=root,
+                                 env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                 start_new_session=True)
+        deadline = time.monotonic() + 5
+        while not any(tmp.iterdir()) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        written = any(tmp.iterdir())
+        deadline = time.monotonic() + 15
+        while any(tmp.iterdir()) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        during = sorted(p.name for p in tmp.iterdir())
+        running = child.poll() is None
+        os.killpg(child.pid, signal.SIGINT)
+        try:
+            child.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            os.killpg(child.pid, signal.SIGKILL)
+            child.communicate()
+        after = sorted(p.name for p in tmp.iterdir())
+        print(f"interrupted run: written={written} running={running} during={during} after={after}")
+        assert written, "the server file was never seen, so its removal proves nothing"
+        assert running, "the stuck run ended on its own, so the interrupt proves nothing"
+        assert during == [] and after == [], "the server file outlived the endpoint's startup"
 
         (root / "server.json").write_text(json.dumps(
             {"agent": {"stdio": "raw", "adapter": "oxap", "adapters": {"oxap": {"type": "oapx"}}}}))
