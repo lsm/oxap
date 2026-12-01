@@ -14,6 +14,7 @@ mod ollama_stream;
 mod pretransform;
 mod read_loop;
 mod request;
+mod responses;
 mod sse;
 mod stream;
 mod types;
@@ -57,6 +58,9 @@ pub use read_loop::{
     READ_ERROR_REASON,
 };
 pub use request::build_openai_body;
+pub use responses::{
+    build_responses_body, ResponsesOptions, DEFAULT_CODEX_INSTRUCTIONS, OPENAI_CODEX_RESPONSES_API,
+};
 pub use sse::{SseError, SseEvent, SseLimits, SseParser, DEFAULT_EVENT_LIMIT, DEFAULT_LINE_LIMIT};
 pub use stream::{OpenAiStream, LATE_ARGUMENTS_REASON};
 pub use types::{

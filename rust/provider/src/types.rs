@@ -199,6 +199,7 @@ pub struct CompatOptions {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Model {
     pub id: String,
+    pub name: String,
     pub api: String,
     pub provider: String,
     pub base_url: Option<String>,
