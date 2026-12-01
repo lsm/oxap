@@ -75,7 +75,8 @@ the same log record, every subscription the new grants no longer cover.
 
 Removing a principal is durable: the Hub closes its connection, logs the
 removal, and settles every pending receipt for a message in its mailbox as
-`expired`. It keeps a tombstone of the address's next and acked sequence. If
+`expired`. It keeps a tombstone of the address's next and acked sequence and
+of the deleted range's distinct topics and direct-message flag. If
 the address is created again, its mailbox resumes after the tombstone, and
 its first registration receives `hub.gap` for the deleted range.
 
@@ -100,7 +101,9 @@ does the Hub answer the request, with a fresh credential and the same
 registered as that address; refusal, expiry or a configured
 address answers `unauthorized`. A client that restarts enrolls again with the same address, and
 approval rotates the credential while keeping the mailbox. The administrator
-credential that command uses lives in the Hub's protected state directory.
+credential that command uses is the one exception to the no-file rule: the Hub
+generates it into a mode `0600` file in its owner-only state directory, which
+is inside the same boundary as the Hub configuration.
 
 Same-user code that is not sandboxed can still rewrite the Hub configuration or
 read another process's memory, so it is inside this boundary. Containing an
@@ -299,7 +302,9 @@ paths. A rejected operation stores nothing, except that the outcome of
 `storage_failed` is unknown. The codes are `invalid_request`,
 `not_registered`, `already_registered`, `unauthorized`, `forbidden` (the
 principal lacks the grant), `address_in_use`, `recipient_not_found`,
-`mailbox_full`, `storage_failed`, `resource_exhausted`, `unsupported_version`
+`mailbox_full`, `storage_failed`, `resource_exhausted` (a subscribe beyond the
+subscription limit, or a registration or enrollment beyond the connection
+limit), `unsupported_version`
 and `internal_error`. A request without a usable ID closes the connection.
 
 ## Limits
