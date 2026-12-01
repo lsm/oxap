@@ -23,3 +23,14 @@ for the new run, with `replaces` and `root` naming the queued run and the
 queued prompt kept. After the new run is cancelled the file must be empty, and
 the hub must exit 0 when stdin closes. The script keeps the reopen state and
 both run-file snapshots and prints `PASS`.
+
+The same crash over HTTP, against `oap-rust-hub serve --addr=127.0.0.1:<port>`:
+
+```sh
+python3 .claude/skills/verify/scripts/rust-run-redelivery-http.py --hub rust/target/debug/oap-rust-hub --output-dir /tmp/oap-rust-run-redelivery-http-<unique-name>
+```
+
+The reopen response must pair the queued run with a new run id, the new run
+must reach `action.permission.requested` on `GET /sessions/<id>/events` (so the
+hub released it after writing the response), the run file must be empty after
+it is cancelled, and the hub must exit 0 after `POST /shutdown`. Prints `PASS`.

@@ -297,6 +297,7 @@ pub(crate) struct Answer {
     pub(crate) allow: Option<&'static str>,
     pub(crate) body: Vec<u8>,
     pub(crate) events: Option<Events>,
+    pub(crate) held: Option<crate::Held>,
 }
 
 pub(crate) enum Events {
@@ -643,6 +644,7 @@ impl Served {
             return stream_events(&stream, events, asked.method != "HEAD", self.keepalive);
         }
         respond(&stream, &answer, asked.method != "HEAD")?;
+        drop(answer.held.take());
         if !consumed {
             let left = if asked.header("Transfer-Encoding").is_some() {
                 DRAIN_BYTES
@@ -835,11 +837,14 @@ impl Served {
                 usize::MAX,
             );
             return match opened {
-                Ok((value, pump, _held)) => {
+                Ok((value, pump, held)) => {
                     if let (Some(pump), Some(id)) = (pump, value["session_id"].as_str()) {
                         self.hold(id, pump.subscription);
                     }
-                    json(200, &value)
+                    Answer {
+                        held: Some(held),
+                        ..json(200, &value)
+                    }
                 }
                 Err(error) => {
                     let status = status_of(error.code);
@@ -854,6 +859,7 @@ impl Served {
                 allow: None,
                 body: Vec::new(),
                 events: None,
+                held: None,
             },
             Ok(value) => json(200, &value),
             Err(error) => {
@@ -1051,6 +1057,7 @@ impl Served {
                     allow: None,
                     body: Vec::new(),
                     events: Some(Events::Live(subscription)),
+                    held: None,
                 };
             }
             self.hub.subscribe(entry.id())
@@ -1101,6 +1108,7 @@ impl Served {
             allow: None,
             body: Vec::new(),
             events: Some(events),
+            held: None,
         }
     }
 
@@ -1244,6 +1252,7 @@ fn plain(status: u16, body: &str) -> Answer {
         allow: None,
         body: body.as_bytes().to_vec(),
         events: None,
+        held: None,
     }
 }
 
@@ -1254,6 +1263,7 @@ fn json(status: u16, value: &Value) -> Answer {
         allow: None,
         body: serde_json::to_vec(value).unwrap_or_default(),
         events: None,
+        held: None,
     }
 }
 
