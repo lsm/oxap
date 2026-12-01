@@ -1,6 +1,7 @@
 mod anthropic;
 mod anthropic_event;
 mod anthropic_stream;
+mod cache;
 mod chunk;
 mod compat;
 mod credential;
@@ -26,6 +27,7 @@ pub use anthropic_event::{
     AnthropicEvent, API_ERROR_REASON, EMPTY_RESPONSE_REASON,
 };
 pub use anthropic_stream::AnthropicStream;
+pub use cache::{home_listing_cache, ListingCache, LISTING_MAX_AGE, MAX_LISTING_BYTES};
 pub use chunk::{calculate_cost, parse_chunk, Chunk, ReasoningDetail, ToolCallDelta};
 pub use compat::{
     detect_provider_type, is_anthropic_host, is_command_code_model, is_deepseek_model,
