@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -92,6 +93,32 @@ def main():
         print(f"interrupted run: running={running} during={during} after={after}")
         assert running, "the stuck run ended on its own, so the interrupt proves nothing"
         assert during == [] and after == [], "the server file outlived the endpoint's startup"
+
+        silent = socket.socket()
+        silent.bind(("127.0.0.1", 0))
+        silent.listen(8)
+        starting = subprocess.Popen([binary, "run", "hello"], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=True, start_new_session=True,
+                                    env=dict(env, OXAP_PROVIDER_SERVICE_URL=f"http://127.0.0.1:{silent.getsockname()[1]}",
+                                             OXAP_PROVIDER_SERVICE_SECURITY="loopback"))
+        deadline = time.monotonic() + 10
+        while not any(tmp.iterdir()) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        time.sleep(0.5)
+        held = sorted(p.name for p in tmp.iterdir())
+        still = starting.poll() is None
+        os.killpg(starting.pid, signal.SIGINT)
+        try:
+            starting.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            os.killpg(starting.pid, signal.SIGKILL)
+            starting.communicate()
+        silent.close()
+        after = sorted(p.name for p in tmp.iterdir())
+        print(f"interrupted startup: running={still} held={held} exit={starting.returncode} after={after}")
+        assert still and held, "the endpoint was not held in startup, so the interrupt proves nothing"
+        assert after == [], "the server file outlived an interrupted startup"
+        assert starting.returncode == -signal.SIGINT, "the interrupt did not end oxap run by SIGINT"
 
         (root / "server.json").write_text(json.dumps(
             {"agent": {"stdio": "raw", "adapter": "oxap", "adapters": {"oxap": {"type": "oapx"}}}}))

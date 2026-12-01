@@ -37,6 +37,10 @@ Each line names the case, the exit code, stdout, the tail of stderr, and what
   run going. While it runs, `TMPDIR` is empty once the endpoint has started,
   and it stays empty after SIGINT to the process group, as Ctrl-C sends it.
   Before the fix the file was still there in both checks.
+- `interrupted startup`: the built-in loop points at a remote provider that
+  accepts and never answers, so the endpoint is held before its first frame
+  with the server file present. SIGINT to the group ends `oxap run` by SIGINT
+  and leaves `TMPDIR` empty.
 - `serve --config token without URL`: `oxap serve --config` with one raw agent
   and only `OXAP_PROVIDER_SERVICE_TOKEN` set exits 1 with
   `ProviderServiceUrlRequired`. This one runs `serve` directly, because a
