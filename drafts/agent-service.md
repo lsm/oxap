@@ -700,9 +700,11 @@ lists each pair in `recovery.redelivered_runs` as
 `{previous_run_id, run_id, root_run_id}`, lists each new run in `active_runs`
 as `queued` from position 1, and reports the session `queued`. The hub records
 each new run's events in the run store as they arrive but publishes none until
-the open response is written, so none reaches a subscriber before it. A prompt the adapter refuses stays open for the next
+the open response is written, so none reaches a subscriber before it; `serve
+agent` subscribes to each new run and streams it after the response. A prompt the adapter refuses stays open for the next
 reopen. Rust:
-`a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_recorded_started_but_published_after_the_response`.
+`a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_recorded_started_but_published_after_the_response`
+and `a_reopen_pumps_each_redelivered_run_after_its_response`.
 Every harness the Rust hub builds runs as its child, so its queue dies with the
 hub. OpenCode's server-side inbox outlives the hub, so re-sending its queued
 prompts would run them twice; the Rust hub refuses the `opencode` type until

@@ -133,3 +133,55 @@ fn a_state_request_answers_a_named_session_and_refuses_an_unnamed_or_unknown_one
     assert_eq!(error(&answered[3])["code"], "unknown_session");
     assert_eq!(answered[3]["session_id"], "ghost");
 }
+
+#[test]
+fn a_reopen_pumps_each_redelivered_run_after_its_response() {
+    use oxap_binding::{MemoryRuns, MemoryStore, RunAction, RunRecord, Runs};
+    let runs = std::sync::Arc::new(MemoryRuns::default());
+    let hub = Hub::with_options(
+        Registry::default_registry(),
+        oxap_serve::HubOptions {
+            bindings: Some(std::sync::Arc::new(MemoryStore::default())),
+            runs: Some(runs.clone()),
+            ..oxap_serve::HubOptions::default()
+        },
+    );
+    let opened = futures::executor::block_on(hub.open(
+        "memory",
+        oxap_adapter::OpenRequest {
+            session_id: "s".into(),
+            ..oxap_adapter::OpenRequest::default()
+        },
+    ))
+    .unwrap();
+    futures::executor::block_on(opened.session.close()).unwrap();
+    let prompt = json!({"session_id": "s", "delivery": "queue",
+        "messages": [{"role": "user", "content": "kept"}]});
+    runs.append_run(RunRecord {
+        action: RunAction::Admitted,
+        session_id: "s".into(),
+        run_id: "run-kept".into(),
+        request: prompt.to_string(),
+        ..RunRecord::default()
+    })
+    .unwrap();
+
+    let reopen = request(
+        "session.open.request",
+        "o",
+        json!({"session_id": "s", "reopen": true}),
+    );
+    let answered = run(&hub, &[reopen]);
+    let response = answered
+        .iter()
+        .position(|line| line["type"] == "session.open.response")
+        .unwrap_or_else(|| panic!("{answered:?}"));
+    let carrier =
+        answered[response]["payload"]["recovery"]["redelivered_runs"][0]["run_id"].clone();
+    assert!(carrier.is_string(), "{}", answered[response]);
+    let started = answered
+        .iter()
+        .position(|line| line["type"] == "run.started" && line["run_id"] == carrier)
+        .unwrap_or_else(|| panic!("the redelivered run never reached the host: {answered:?}"));
+    assert!(response < started, "{answered:?}");
+}
