@@ -48,6 +48,11 @@ fn each_request_line_is_answered_once_in_order_and_blank_lines_are_skipped() {
             "c1",
             json!({"model_ref": "no-slash", "messages": [{"role": "user", "content": "hi"}]}),
         ),
+        line(
+            "inference.create.request",
+            "",
+            json!({"model_ref": "no-slash", "messages": [{"role": "user", "content": "hi"}]}),
+        ),
     ];
     let answers = served(&input);
     let seen: Vec<_> = answers.iter().map(answer).collect();
@@ -65,8 +70,10 @@ fn each_request_line_is_answered_once_in_order_and_blank_lines_are_skipped() {
                 "invalid_request",
                 PROFILE
             ),
+            ("error", "", "invalid_request", PROFILE),
         ]
     );
+    assert!(answers[6].get("in_reply_to").is_none());
     assert_eq!(answers[0]["payload"]["protocol_versions"], json!([VERSION]));
     assert_eq!(answers[5]["payload"]["accepted"], json!(false));
     let ids: std::collections::BTreeSet<_> = answers
@@ -74,4 +81,25 @@ fn each_request_line_is_answered_once_in_order_and_blank_lines_are_skipped() {
         .map(|envelope| envelope["id"].as_str().unwrap())
         .collect();
     assert_eq!(ids.len(), answers.len());
+}
+
+#[test]
+fn a_line_over_the_frame_limit_is_refused_and_ends_the_stream() {
+    let oversized = vec![b'a'; oxap_serve::endpoint::DEFAULT_FRAME_LIMIT + 1];
+    let mut output = Vec::new();
+    let served = serve_provider(&Runner::default(), oversized.as_slice(), &mut output);
+    assert!(matches!(
+        served,
+        Err(oxap_serve::endpoint::EndpointError::FrameTooLarge(_))
+    ));
+    let answers: Vec<Value> = String::from_utf8(output)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(answers.len(), 1);
+    assert_eq!(
+        answer(&answers[0]),
+        ("error", "", "invalid_request", PROFILE)
+    );
 }

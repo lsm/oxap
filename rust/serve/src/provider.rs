@@ -9,12 +9,19 @@ use oxap_provider_catalog::{Catalog, EnvironmentValue};
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
+use crate::endpoint::{read_line, EndpointError, DEFAULT_FRAME_LIMIT};
+
 const CREATE: &str = "inference.create.request";
 
 pub fn environment_runner() -> Runner {
     let catalog = Catalog::embedded().clone();
-    let environment: Vec<EnvironmentValue> = std::env::vars()
-        .map(|(name, value)| EnvironmentValue::new(name, value))
+    let environment: Vec<EnvironmentValue> = std::env::vars_os()
+        .filter_map(|(name, value)| {
+            Some(EnvironmentValue::new(
+                name.into_string().ok()?,
+                value.into_string().ok()?,
+            ))
+        })
         .collect();
     let found = Discoverer {
         catalog: &catalog,
@@ -34,23 +41,38 @@ pub fn environment_runner() -> Runner {
 
 pub fn serve_provider(
     runner: &Runner,
-    input: impl BufRead,
+    mut input: impl BufRead,
     mut output: impl Write,
-) -> std::io::Result<()> {
-    for line in input.lines() {
-        let line = line?;
-        if line.trim().is_empty() {
+) -> Result<(), EndpointError> {
+    loop {
+        let line = match read_line(&mut input, DEFAULT_FRAME_LIMIT) {
+            Ok(Some(line)) => line,
+            Ok(None) => return Ok(()),
+            Err(err @ EndpointError::FrameTooLarge(_)) => {
+                let refusal = runner
+                    .ids
+                    .error(None, CODE_INVALID_REQUEST, "stdio line too large");
+                write(&mut output, &refusal)?;
+                return Err(err);
+            }
+            Err(err) => return Err(err),
+        };
+        if line.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
         let mut written = Ok(());
         answer(runner, &line, &mut |envelope| {
             if written.is_ok() {
-                written = writeln!(output, "{}", envelope.to_json()).and_then(|()| output.flush());
+                written = write(&mut output, &envelope);
             }
         });
         written?;
     }
-    Ok(())
+}
+
+fn write(output: &mut impl Write, envelope: &Envelope) -> std::io::Result<()> {
+    writeln!(output, "{}", envelope.to_json())?;
+    output.flush()
 }
 
 #[derive(Deserialize)]
@@ -68,8 +90,8 @@ struct Inbound {
     payload: Option<Box<RawValue>>,
 }
 
-fn answer(runner: &Runner, line: &str, emit: &mut dyn FnMut(Envelope)) {
-    let Ok(inbound) = serde_json::from_str::<Inbound>(line) else {
+fn answer(runner: &Runner, line: &[u8], emit: &mut dyn FnMut(Envelope)) {
+    let Ok(inbound) = serde_json::from_slice::<Inbound>(line) else {
         return emit(runner.ids.error(
             None,
             CODE_PROTOCOL_VIOLATION,
@@ -97,6 +119,7 @@ fn answer(runner: &Runner, line: &str, emit: &mut dyn FnMut(Envelope)) {
     }
     let request = inbound
         .payload
+        .filter(|_| reply.is_some())
         .and_then(|payload| serde_json::from_str::<CreateRequest>(payload.get()).ok());
     let Some(request) = request else {
         return emit(runner.ids.error(
