@@ -9,6 +9,7 @@ use oxap_provider::{
     stream_anthropic, stream_openai, Event, Model,
 };
 use reqwest::blocking::{Client, Response};
+use serde_json::{Map, Value};
 
 use crate::envelope::{Envelope, CODE_PROVIDER_UNAVAILABLE};
 use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR};
@@ -89,7 +90,11 @@ impl Runner {
         };
         let status = response.status().as_u16();
         if !(200..300).contains(&status) {
-            let message = http_failure(&model, status);
+            let mut detail = Vec::new();
+            let _ = response
+                .take(MAX_ERROR_BODY as u64)
+                .read_to_end(&mut detail);
+            let message = http_failure(&model, status, &detail);
             fail(&mut state, failure_code(&message), &message);
             return;
         }
@@ -176,14 +181,61 @@ impl Read for Recorded {
     }
 }
 
-fn http_failure(model: &Model, status: u16) -> String {
-    if model.api != ANTHROPIC_WIRE {
-        return format!("{} request failed: HTTP {status}", model.provider);
+fn http_failure(model: &Model, status: u16, body: &[u8]) -> String {
+    if model.api == ANTHROPIC_WIRE {
+        let hint = if status == 401 {
+            " (check ANTHROPIC_API_KEY is valid)"
+        } else {
+            ""
+        };
+        return format!(
+            "anthropic request failed: HTTP {status}{hint}{}",
+            anthropic_error_detail(body)
+        );
     }
-    let hint = if status == 401 {
-        " (check ANTHROPIC_API_KEY is valid)"
-    } else {
-        ""
+    format!(
+        "{} request failed: HTTP {status}{}",
+        model.provider,
+        error_detail(body)
+    )
+}
+
+fn text<'a>(object: &'a Map<String, Value>, key: &str) -> &'a str {
+    object.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+fn wrapped(kind: &str, message: &str) -> String {
+    match (kind.is_empty(), message.is_empty()) {
+        (false, false) => format!(" ({kind}: {message})"),
+        (true, false) => format!(" ({message})"),
+        (false, true) => format!(" ({kind})"),
+        (true, true) => String::new(),
+    }
+}
+
+fn error_detail(body: &[u8]) -> String {
+    let Ok(Value::Object(root)) = serde_json::from_slice(body) else {
+        return String::new();
     };
-    format!("anthropic request failed: HTTP {status}{hint}")
+    match root.get("error") {
+        Some(Value::Object(error)) => wrapped(text(error, "type"), text(error, "message")),
+        Some(error) => wrapped("", error.as_str().unwrap_or_default()),
+        None => match text(&root, "detail") {
+            "" => wrapped("", text(&root, "message")),
+            detail => wrapped("", detail),
+        },
+    }
+}
+
+fn anthropic_error_detail(body: &[u8]) -> String {
+    let Ok(Value::Object(root)) = serde_json::from_slice(body) else {
+        return String::new();
+    };
+    let Some(Value::Object(error)) = root.get("error") else {
+        return String::new();
+    };
+    match text(error, "message") {
+        "" => String::new(),
+        message => wrapped(text(error, "type"), message),
+    }
 }
