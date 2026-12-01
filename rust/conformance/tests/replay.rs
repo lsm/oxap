@@ -178,13 +178,17 @@ sys.exit(7)
 #[test]
 fn a_chatty_peer_ignoring_fatal_input_is_bounded_and_cleaned_up() {
     let mut command = Command::new("python3");
-    command.args(["-u", "-c", r#"
+    command.args([
+        "-u",
+        "-c",
+        r#"
 import json,sys,time
 sys.stdin.read()
 for i in range(1000):
  print(json.dumps({'protocol':'oxap','type':'run.started','id':str(i),'payload':{}}),flush=True)
  time.sleep(.005)
-"#]);
+"#,
+    ]);
     let start = Instant::now();
     let checks = framing_contract(&mut command, Duration::from_millis(500));
     assert!(checks.iter().all(|check| !check.passed));

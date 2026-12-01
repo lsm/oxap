@@ -81,10 +81,7 @@ fn initialize_answers_the_version_profile_and_revision_it_serves() {
     assert_eq!(answer["type"], "protocol.initialize.response", "{answer}");
     assert_eq!(answer["in_reply_to"], "init-1");
     assert_eq!(answer["payload"]["protocol_version"], "0.2");
-    assert_eq!(
-        answer["payload"]["profile"],
-        "oxap.agent-control-core"
-    );
+    assert_eq!(answer["payload"]["profile"], "oxap.agent-control-core");
     assert_eq!(
         answer["capability_revision"],
         oxap_adapter::memory::CAPABILITY_REVISION
