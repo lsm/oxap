@@ -23,7 +23,11 @@ The `request` test must pass and show that:
   schema becomes `{}`;
 - a text user turn is a string, text parts join with a newline unless an image
   makes them an array, and only the last user turn carries `cache_control`
-  under an OpenRouter Anthropic model.
+  under an OpenRouter Anthropic model;
+- a tool result whose call no assistant made is dropped, unless no assistant
+  made any call; a result names its tool and a run of results is padded with
+  empty assistant turns only where the merge asks; a result's images follow
+  the run as one user turn.
 
-Assistant turns, tool results and the pre-transform are unverified until their
-own slices land. No provider is contacted.
+The pre-transform is unverified until its own slice lands. No provider is
+contacted.

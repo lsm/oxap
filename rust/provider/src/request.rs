@@ -1,9 +1,11 @@
+use std::collections::HashSet;
+
 use serde_json::{json, Map, Value};
 
 use crate::{
     is_command_code_model, is_deepseek_model, merge_compat, AssistantContent, ContentPart, Context,
     ImagePart, MergedCompat, Message, Model, StopReason, StreamOptions, ToolCall, ToolChoice,
-    UserContent,
+    ToolResult, UserContent,
 };
 
 pub fn build_openai_body(model: &Model, context: &Context, options: &StreamOptions) -> Value {
@@ -260,6 +262,58 @@ fn assistant_message(
     Some(out)
 }
 
+fn empty_assistant() -> Value {
+    json!({"role": "assistant", "content": ""})
+}
+
+fn tool_result_run(
+    results: &[&ToolResult],
+    merged: &MergedCompat,
+    prev_role: &mut &'static str,
+) -> Vec<Value> {
+    let mut out = Vec::new();
+    let mut images = Vec::new();
+    for result in results {
+        if merged.requires_assistant_after_tool_result && *prev_role == "tool" {
+            out.push(empty_assistant());
+        }
+        let mut texts = Vec::new();
+        for part in &result.parts {
+            match part {
+                ContentPart::Text(text) => texts.push(text.text.as_str()),
+                ContentPart::Image(image) => images.push(image),
+                _ => {}
+            }
+        }
+        let mut content = texts.join("\n");
+        if content.is_empty()
+            && result
+                .parts
+                .iter()
+                .any(|p| matches!(p, ContentPart::Image(_)))
+        {
+            content = "(see attached image)".into();
+        }
+        let mut message = json!({"role": "tool", "tool_call_id": result.tool_call_id});
+        if merged.requires_tool_result_name {
+            message["name"] = json!(result.tool_name);
+        }
+        message["content"] = json!(content);
+        out.push(message);
+        *prev_role = "tool";
+    }
+    if images.is_empty() {
+        return out;
+    }
+    if merged.requires_assistant_after_tool_result {
+        out.push(empty_assistant());
+    }
+    let parts: Vec<Value> = images.into_iter().map(image_url_part).collect();
+    out.push(json!({"role": "user", "content": parts}));
+    *prev_role = "user";
+    out
+}
+
 fn messages_value(context: &Context, model: &Model, merged: &MergedCompat) -> Vec<Value> {
     let last_user = if is_openrouter_anthropic(model) {
         context
@@ -268,6 +322,24 @@ fn messages_value(context: &Context, model: &Model, merged: &MergedCompat) -> Ve
             .rposition(|m| matches!(m, Message::User(_)))
     } else {
         None
+    };
+    let call_ids: HashSet<&str> = context
+        .messages
+        .iter()
+        .filter_map(|m| match m {
+            Message::Assistant(assistant) => Some(&assistant.parts),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|part| match part {
+            ContentPart::ToolCall(call) => Some(call.id.as_str()),
+            _ => None,
+        })
+        .collect();
+    let kept = |result: &ToolResult| {
+        call_ids.is_empty()
+            || result.tool_call_id.is_empty()
+            || call_ids.contains(result.tool_call_id.as_str())
     };
     let mut out = Vec::new();
     if let Some(prompt) = &context.system_prompt {
@@ -278,18 +350,37 @@ fn messages_value(context: &Context, model: &Model, merged: &MergedCompat) -> Ve
         };
         out.push(json!({"role": role, "content": prompt}));
     }
-    for (index, message) in context.messages.iter().enumerate() {
-        match message {
-            Message::User(user) => out.push(user_message(user, Some(index) == last_user)),
-            Message::Assistant(assistant)
+    let mut prev_role = "";
+    let mut index = 0;
+    while index < context.messages.len() {
+        match &context.messages[index] {
+            Message::User(user) => {
+                out.push(user_message(user, Some(index) == last_user));
+                prev_role = "user";
+                index += 1;
+            }
+            Message::Assistant(assistant) => {
                 if !matches!(
                     assistant.stop_reason,
                     StopReason::Aborted | StopReason::Error
-                ) =>
-            {
-                out.extend(assistant_message(assistant, model, merged));
+                ) {
+                    if let Some(message) = assistant_message(assistant, model, merged) {
+                        out.push(message);
+                        prev_role = "assistant";
+                    }
+                }
+                index += 1;
             }
-            _ => {}
+            Message::ToolResult(_) => {
+                let mut run = Vec::new();
+                while let Some(Message::ToolResult(result)) = context.messages.get(index) {
+                    if kept(result) {
+                        run.push(result);
+                    }
+                    index += 1;
+                }
+                out.extend(tool_result_run(&run, merged, &mut prev_role));
+            }
         }
     }
     out
