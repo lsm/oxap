@@ -109,6 +109,12 @@ fn pasted_login_reads_the_code_and_state_from_every_form_a_user_can_paste() {
         ("https://h/cb?code=def456&state=xyz", "def456", Some("xyz")),
         ("ghi789#mystate", "ghi789", Some("mystate")),
         ("ghi789", "ghi789", None),
+        (
+            " https://h/cb#code=abc123&state=xyz\r\n",
+            "abc123",
+            Some("xyz"),
+        ),
+        ("ghi789\n", "ghi789", None),
     ] {
         let endpoint = granted();
         let shown = RefCell::new(String::new());
@@ -145,7 +151,10 @@ fn loopback_login_sends_the_browser_to_a_localhost_callback_and_exchanges_the_co
             *shown.borrow_mut() = url.to_owned();
             let redirect = param(url, "redirect_uri=http%3A%2F%2Flocalhost%3A");
             let port: u16 = redirect.split("%2F").next().unwrap().parse().unwrap();
-            let target = format!("/callback?code=claude-code-1&state={}", param(url, "&state="));
+            let target = format!(
+                "/callback?code=claude-code-1&state={}",
+                param(url, "&state=")
+            );
             *browser.borrow_mut() = Some(thread::spawn(move || {
                 let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
                 write!(stream, "GET {target} HTTP/1.1\r\n\r\n").unwrap();
@@ -166,12 +175,18 @@ fn loopback_login_sends_the_browser_to_a_localhost_callback_and_exchanges_the_co
     assert!(url.contains("%2Fcallback&scope=org:create_api_key%20user:profile%20user:inference&response_type=code&code_challenge="));
     let state = param(&url, "&state=");
     assert_eq!(state.len(), 43);
-    let port = param(&url, "redirect_uri=http%3A%2F%2Flocalhost%3A").split("%2F").next().unwrap();
+    let port = param(&url, "redirect_uri=http%3A%2F%2Flocalhost%3A")
+        .split("%2F")
+        .next()
+        .unwrap();
     let body = endpoint.only_body();
     assert_eq!(body["grant_type"], "authorization_code");
     assert_eq!(body["code"], "claude-code-1");
     assert_eq!(body["state"], state);
-    assert_eq!(body["redirect_uri"], format!("http://localhost:{port}/callback"));
+    assert_eq!(
+        body["redirect_uri"],
+        format!("http://localhost:{port}/callback")
+    );
     assert_eq!(body["code_verifier"].as_str().unwrap().len(), 43);
     assert_ne!(body["code_verifier"], state);
     assert_eq!(tokens.access, "sk-ant-oat01-a");
@@ -247,7 +262,10 @@ fn a_refused_grant_names_the_oauth_error_and_never_shows_the_token_endpoint_repl
         r#"{"error":"invalid_grant","error_description":"Invalid 'code' in request."}"#,
     );
     let error = anthropic::refresh(&endpoint, "r-0").unwrap_err();
-    assert_eq!(error.to_string(), "the token endpoint refused the grant: invalid_grant");
+    assert_eq!(
+        error.to_string(),
+        "the token endpoint refused the grant: invalid_grant"
+    );
 }
 
 #[test]
@@ -264,5 +282,8 @@ fn a_token_endpoint_that_does_not_answer_200_or_answers_without_an_access_token_
 fn tokens_never_appear_in_debug_output() {
     let tokens = anthropic::refresh(&granted(), "r-0").unwrap();
     let shown = format!("{tokens:?}");
-    assert!(!shown.contains("sk-ant-oat01-a") && !shown.contains("r-1"), "{shown}");
+    assert!(
+        !shown.contains("sk-ant-oat01-a") && !shown.contains("r-1"),
+        "{shown}"
+    );
 }
