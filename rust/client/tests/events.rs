@@ -331,7 +331,10 @@ fn an_overflow_signal_ends_the_stream_naming_the_run_and_last_sequence() {
             run_id,
             last_sequence: 7,
             message,
-        } => assert_eq!((run_id.as_str(), message.as_str()), ("dropped-run", "fell behind")),
+        } => assert_eq!(
+            (run_id.as_str(), message.as_str()),
+            ("dropped-run", "fell behind")
+        ),
         other => panic!("want an overflow, got {other:?}"),
     }
 }
@@ -368,7 +371,10 @@ fn a_signal_whose_payload_does_not_decode_is_malformed() {
     for name in ["oxap-overflow", "oxap-replay-gap"] {
         match stream_error(&sse(&[format!("event: {name}\ndata: [1]\n\n")])) {
             StreamError::Malformed(detail) => {
-                assert!(detail.contains("signal frame payload did not decode"), "{detail}")
+                assert!(
+                    detail.contains("signal frame payload did not decode"),
+                    "{detail}"
+                )
             }
             other => panic!("want malformed for {name}, got {other:?}"),
         }

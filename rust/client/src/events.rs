@@ -3,6 +3,9 @@ use std::io::BufReader;
 
 use oxap_protocol::{Envelope, EnvelopeType, RunId};
 use reqwest::blocking::Response;
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::{Map, Value};
 
 use crate::client::{Error, ServerError, Session};
 use crate::sse::{Frame, Frames};
@@ -24,6 +27,18 @@ pub enum StreamError {
         expected: u64,
         observed: u64,
     },
+    Overflow {
+        run_id: RunId,
+        last_sequence: u64,
+        message: String,
+    },
+    ReplayGap {
+        run_id: RunId,
+        requested_after: u64,
+        oldest_available: u64,
+        latest_available: u64,
+        message: String,
+    },
 }
 
 impl fmt::Display for StreamError {
@@ -33,6 +48,8 @@ impl fmt::Display for StreamError {
             Self::Malformed(detail) => write!(f, "client: malformed event stream frame: {detail}"),
             Self::DuplicateSequence { run_id, sequence } => write!(f, "client: duplicate sequence {sequence} in run {run_id}"),
             Self::SequenceGap { run_id, expected, observed } => write!(f, "client: run {run_id} skipped from sequence {expected} to {observed}"),
+            Self::Overflow { run_id, last_sequence, .. } => write!(f, "client: event stream overflowed behind sequence {last_sequence} (run {run_id}); resume with a cursor after it"),
+            Self::ReplayGap { requested_after, oldest_available, latest_available, .. } => write!(f, "client: replay cursor {requested_after} expired (retained {oldest_available} through {latest_available}); resume at or after {}", oldest_available.saturating_sub(1)),
         }
     }
 }
@@ -139,6 +156,24 @@ impl EventStream {
                     self.deliver(&envelope, &frame).map_err(stream)?;
                     return Ok(envelope);
                 }
+                b"oxap-overflow" => {
+                    let signal: OverflowSignal = decode_signal(&frame.data)?;
+                    return Err(stream(StreamError::Overflow {
+                        run_id: RunId::new(signal.run_id),
+                        last_sequence: signal.last_sequence,
+                        message: signal.message,
+                    }));
+                }
+                b"oxap-replay-gap" => {
+                    let signal: GapSignal = decode_signal(&frame.data)?;
+                    return Err(stream(StreamError::ReplayGap {
+                        run_id: self.run_id.clone(),
+                        requested_after: signal.requested_after,
+                        oldest_available: signal.oldest_available,
+                        latest_available: signal.latest_available,
+                        message: signal.message,
+                    }));
+                }
                 _ => continue,
             }
         }
@@ -162,6 +197,7 @@ impl EventStream {
             ));
         }
         let run = envelope.run_id.clone().unwrap_or_default();
+        payload_scope(envelope, session, run.as_str())?;
         let sequence = match envelope.sequence {
             Some(sequence) if sequence > 0 => sequence,
             _ => return malformed("event envelope carries no sequence".into()),
@@ -227,4 +263,55 @@ impl EventStream {
         self.last_seq = sequence;
         Ok(())
     }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct OverflowSignal {
+    run_id: String,
+    last_sequence: u64,
+    message: String,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct GapSignal {
+    requested_after: u64,
+    oldest_available: u64,
+    latest_available: u64,
+    message: String,
+}
+
+fn decode_signal<Signal: DeserializeOwned>(data: &[u8]) -> Result<Signal, Error> {
+    serde_json::from_slice::<Map<String, Value>>(data)
+        .and_then(|object| serde_json::from_value(Value::Object(object)))
+        .map_err(|err| {
+            Error::Stream(StreamError::Malformed(format!(
+                "signal frame payload did not decode: {err}"
+            )))
+        })
+}
+
+fn payload_scope(envelope: &Envelope, session: &str, run: &str) -> Result<(), StreamError> {
+    let Some(payload) = envelope
+        .payload
+        .as_ref()
+        .and_then(|raw| serde_json::from_str::<Map<String, Value>>(raw.get()).ok())
+    else {
+        return Ok(());
+    };
+    let named = |key: &str| payload.get(key).map(|value| value.as_str().unwrap_or(""));
+    let tool_call = envelope.tool_call_id.as_ref().map_or("", |id| id.as_str());
+    let defect = match (named("session_id"), named("run_id"), named("tool_call_id")) {
+        (Some(value), _, _) if value != session => ("session", value, session),
+        (_, Some(value), _) if value != run => ("run", value, run),
+        (_, _, Some(value)) if !tool_call.is_empty() && value != tool_call => {
+            ("tool call", value, tool_call)
+        }
+        _ => return Ok(()),
+    };
+    let (what, value, scoped) = defect;
+    Err(StreamError::Malformed(format!(
+        "payload names {what} {value:?}, envelope {scoped:?}"
+    )))
 }
