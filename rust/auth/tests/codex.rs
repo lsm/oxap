@@ -368,3 +368,125 @@ fn device_login_fails_on_a_poll_answer_that_is_neither_pending_nor_approved() {
     assert_eq!(server.polls(), 1);
     assert!(server.posts_to(TOKEN_URL).is_empty());
 }
+
+struct Combined {
+    result: Result<ProviderAuth, LoginError>,
+    url: String,
+    instructions: String,
+    browser_page: Option<String>,
+}
+
+fn combined_login(server: &FakeDeviceServer, browser_after: Option<Duration>) -> Combined {
+    let browser = RefCell::new(None);
+    let shown = RefCell::new((String::new(), String::new()));
+    let result = codex::login_browser_or_device(
+        server,
+        Some(0),
+        |url, instructions| {
+            *shown.borrow_mut() = (url.to_owned(), instructions.to_owned());
+            let Some(delay) = browser_after else { return };
+            let port: u16 = param(url, "redirect_uri=http%3A%2F%2Flocalhost%3A")
+                .split("%2F")
+                .next()
+                .unwrap()
+                .parse()
+                .unwrap();
+            let target = format!(
+                "/auth/callback?code=browser-code&state={}",
+                param(url, "&state=")
+            );
+            *browser.borrow_mut() = Some(thread::spawn(move || {
+                thread::sleep(delay);
+                let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+                write!(stream, "GET {target} HTTP/1.1\r\n\r\n").unwrap();
+                let mut page = String::new();
+                let _ = stream.read_to_string(&mut page);
+                page
+            }));
+        },
+        &|| false,
+        Duration::from_secs(5),
+    );
+    let (url, instructions) = shown.into_inner();
+    Combined {
+        result,
+        url,
+        instructions,
+        browser_page: browser.into_inner().map(|thread| thread.join().unwrap()),
+    }
+}
+
+fn exchanged_code(server: &FakeDeviceServer) -> (String, String) {
+    let exchanges = server.posts_to(TOKEN_URL);
+    assert_eq!(exchanges.len(), 1);
+    let body = &exchanges[0].1;
+    (
+        param(body, "&code=").to_owned(),
+        param(body, "&redirect_uri=").to_owned(),
+    )
+}
+
+#[test]
+fn combined_login_offers_the_browser_and_the_device_code_and_finishes_through_the_browser_callback(
+) {
+    let server = FakeDeviceServer::approving_after(1000);
+    let login = combined_login(&server, Some(Duration::ZERO));
+    let (access, _, _) = oauth(login.result.unwrap());
+
+    assert!(login
+        .url
+        .starts_with("https://auth.openai.com/oauth/authorize?"));
+    assert_eq!(
+        login.instructions,
+        "Open this URL in a browser on this computer. On another device, open https://auth.openai.com/codex/device and enter code ABCD-1234 instead."
+    );
+    assert!(login.browser_page.unwrap().starts_with("HTTP/1.1 200"));
+    let (code, redirect) = exchanged_code(&server);
+    assert_eq!(code, "browser-code");
+    assert_eq!(redirect, param(&login.url, "&redirect_uri="));
+    assert!(redirect.starts_with("http%3A%2F%2Flocalhost%3A"));
+    assert_eq!(access, "acc");
+}
+
+#[test]
+fn combined_login_finishes_through_the_device_code_approved_while_the_browser_listener_waits() {
+    let server = FakeDeviceServer::approving_after(2);
+    let login = combined_login(&server, None);
+    let (access, _, _) = oauth(login.result.unwrap());
+
+    assert_eq!(server.polls(), 3);
+    assert_eq!(
+        exchanged_code(&server),
+        (
+            "auth-code".to_owned(),
+            "https%3A%2F%2Fauth.openai.com%2Fdeviceauth%2Fcallback".to_owned()
+        )
+    );
+    assert_eq!(access, "acc");
+}
+
+#[test]
+fn combined_login_keeps_waiting_for_the_browser_after_a_device_poll_fails() {
+    let mut server = FakeDeviceServer::approving_after(1000);
+    server.poll_status = 500;
+    let login = combined_login(&server, Some(Duration::from_millis(400)));
+
+    assert_eq!(oauth(login.result.unwrap()).0, "acc");
+    assert_eq!(server.polls(), 1);
+    assert_eq!(exchanged_code(&server).0, "browser-code");
+}
+
+#[test]
+fn combined_login_falls_back_to_the_browser_alone_when_the_server_issues_no_device_codes() {
+    let mut server = FakeDeviceServer::approving_after(0);
+    server.user_code_status = 404;
+    let login = combined_login(&server, Some(Duration::ZERO));
+
+    assert_eq!(oauth(login.result.unwrap()).0, "acc");
+    assert_eq!(
+        login.instructions,
+        "Open this URL in a browser on this computer; the login finishes on its own."
+    );
+    assert_eq!(server.polls(), 0);
+    assert_eq!(exchanged_code(&server).0, "browser-code");
+}
