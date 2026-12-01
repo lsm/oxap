@@ -53,7 +53,7 @@ fn open_answers_a_session_open_response_citing_its_request() {
 }
 
 #[test]
-fn a_reopen_naming_withdraw_held_is_refused_before_the_session_opens() {
+fn a_reopen_withdrawing_a_prompt_the_hub_does_not_hold_is_refused_naming_it() {
     let hub = Hub::new(Registry::default_registry());
     let withdrawing = SessionOpenRequest {
         reopen: true,
@@ -73,7 +73,7 @@ fn a_reopen_naming_withdraw_held_is_refused_before_the_session_opens() {
         answered[0]["error"]["message"]
             .as_str()
             .unwrap()
-            .contains("withdraw_held"),
+            .contains("run-held"),
         "{}",
         answered[0]
     );
