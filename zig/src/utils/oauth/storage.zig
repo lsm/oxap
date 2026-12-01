@@ -665,7 +665,7 @@ const macos_keychain = if (builtin.os.tag == .macos) struct {
 };
 
 fn keychainServiceName(allocator: std.mem.Allocator) ![]u8 {
-    if (compat.getProductEnvOwned(allocator, "KEYCHAIN_SERVICE")) |override| {
+    if (compat.getEnvVarOwned(allocator, "OXAP_KEYCHAIN_SERVICE")) |override| {
         if (override.len > 0) return override;
         allocator.free(override);
     } else |_| {}
@@ -929,7 +929,7 @@ pub const AuthStorage = struct {
     fn loadFromFileOpening(allocator: std.mem.Allocator, save_fn: ?SaveFn, open_failure: OpenFailure) !AuthStorage {
         const home = compat.getEnvVarOwned(allocator, "HOME") catch return error.NoHomeDir;
         defer allocator.free(home);
-        const dir_path = try std.fs.path.join(allocator, &.{ home, try compat.state.nameUnder(allocator, home) });
+        const dir_path = try std.fs.path.join(allocator, &.{ home, compat.state.dir_name });
         defer allocator.free(dir_path);
         const path = try std.fs.path.join(allocator, &.{ dir_path, auth_file_name });
         defer allocator.free(path);
@@ -990,7 +990,7 @@ pub const AuthStorage = struct {
     pub fn saveToFile(self: *const AuthStorage) !void {
         const home = compat.getEnvVarOwned(self.allocator, "HOME") catch return error.NoHomeDir;
         defer self.allocator.free(home);
-        const dir_path = try std.fs.path.join(self.allocator, &.{ home, try compat.state.nameUnder(self.allocator, home) });
+        const dir_path = try std.fs.path.join(self.allocator, &.{ home, compat.state.dir_name });
         defer self.allocator.free(dir_path);
 
         const file_path = try std.fs.path.join(self.allocator, &.{ dir_path, auth_file_name });
@@ -2199,13 +2199,14 @@ test "refreshing a granted credential under allocation failure frees it exactly 
     try std.testing.checkAllAllocationFailures(std.heap.smp_allocator, Case.run, .{});
 }
 
-test "OXAP_KEYCHAIN_SERVICE wins over OAPX_KEYCHAIN_SERVICE, and the old name alone still applies" {
+test "OXAP_KEYCHAIN_SERVICE redirects the keychain service and OAPX_KEYCHAIN_SERVICE does not" {
     const allocator = std.testing.allocator;
     defer compat.clearTestEnv();
+    try compat.setTestEnv(allocator, "OXAP_KEYCHAIN_SERVICE", "");
     try compat.setTestEnv(allocator, "OAPX_KEYCHAIN_SERVICE", "old-service");
     const old = try keychainServiceName(allocator);
     defer allocator.free(old);
-    try std.testing.expectEqualStrings("old-service", old);
+    try std.testing.expectEqualStrings(keychain_service, old);
     try compat.setTestEnv(allocator, "OXAP_KEYCHAIN_SERVICE", "new-service");
     const new = try keychainServiceName(allocator);
     defer allocator.free(new);

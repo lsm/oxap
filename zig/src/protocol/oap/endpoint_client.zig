@@ -465,7 +465,7 @@ test "a child sees only the names the operator allowlisted, never the ambient en
 }
 
 test "the client drives a real endpoint binary when the operator names one" {
-    const named = compat.getEnvVarOwned(std.testing.allocator, "OAPX_ENDPOINT_BIN") catch return error.SkipZigTest;
+    const named = compat.getEnvVarOwned(std.testing.allocator, "OXAP_ENDPOINT_BIN") catch return error.SkipZigTest;
     defer std.testing.allocator.free(named);
     if (named.len == 0 or !std.fs.path.isAbsolute(named)) return error.SkipZigTest;
 

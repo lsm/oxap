@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Drives a real `oxap serve --stdio` to show which state directory and which
-environment spelling it reads. Usage: oxap-state-env.py <oxap binary>."""
+"""Drives a real `oxap serve --stdio` to show that it reads only the .oxap state
+directory and OXAP_* settings, and refuses to start over legacy-only state.
+Usage: oxap-state-env.py <oxap binary>."""
 import http.server
 import json
 import pathlib
@@ -59,7 +60,7 @@ def write_state(directory, server, work):
 def one_turn(binary, root, home, work, extra, settings):
     (root / "hub.json").write_text(json.dumps({"adapters": {"loop": {"type": "oapx"}}}))
     environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
-                   "OXAP_KEYCHAIN_SERVICE": "oxap-probe-" + uuid.uuid4().hex, "OAPX_KEYCHAIN_SERVICE": "oapx-probe-" + uuid.uuid4().hex, **extra}
+                   "OXAP_KEYCHAIN_SERVICE": "oxap-probe-" + uuid.uuid4().hex, **extra}
     command = [str(binary), "serve", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(root / "sessions.jsonl")]
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                env=environment, cwd=work, text=True, bufsize=1)
@@ -121,6 +122,28 @@ def case(binary, name, layout, extra=lambda root: {}, settings={}):
         shutil.rmtree(root, ignore_errors=True)
 
 
+def legacy_only(binary, name, where):
+    root = pathlib.Path(tempfile.mkdtemp(prefix="oxap-state-env-")).resolve()
+    home, work = root / "home", root / "work"
+    try:
+        home.mkdir()
+        work.mkdir()
+        legacy = (home if where == "home" else work) / ".oapx"
+        legacy.mkdir()
+        (root / "hub.json").write_text(json.dumps({"adapters": {"loop": {"type": "oapx"}}}))
+        environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
+                       "OXAP_KEYCHAIN_SERVICE": "oxap-probe-" + uuid.uuid4().hex}
+        command = [str(binary), "serve", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(root / "sessions.jsonl")]
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, env=environment, cwd=work, text=True, timeout=30)
+        expected = legacy.parent / ".oxap"
+        named = str(legacy) in done.stderr and str(expected) in done.stderr and "migrat" in done.stderr
+        untouched = not expected.exists() and sorted(p.name for p in legacy.iterdir()) == [] and not (root / "sessions.jsonl").exists()
+        print(f"{name}: exit {done.returncode}, names both paths: {named}, wrote nothing: {untouched}; stderr {done.stderr.strip()!r}")
+        return done.returncode != 0 and named and untouched
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def empty_token(binary):
     root = pathlib.Path(tempfile.mkdtemp(prefix="oxap-state-env-"))
     try:
@@ -141,19 +164,19 @@ def empty_token(binary):
 def main():
     binary = pathlib.Path(sys.argv[1]).resolve()
     assert case(binary, "new home", [".oxap"])[:3] == ("run.completed", {".oxap": 1}, [".oxap"])
-    assert case(binary, "old home", [".oapx"])[:3] == ("run.completed", {".oapx": 1}, [".oapx"])
+    assert legacy_only(binary, "old home", "home")
+    assert legacy_only(binary, "old workspace", "workspace")
     assert case(binary, "both", [".oxap", ".oapx"])[:3] == ("run.completed", {".oxap": 1, ".oapx": 0}, [".oapx", ".oxap"])
     both = lambda root: {"OXAP_DEBUG_PROVIDER_PAYLOAD": str(root / "new.payload"), "OAPX_DEBUG_PROVIDER_PAYLOAD": str(root / "old.payload")}
-    assert case(binary, "both env names", [".oapx"], both)[3] == ["new.payload"]
+    assert case(binary, "both env names", [".oxap"], both)[3] == ["new.payload"]
     old = lambda root: {"OAPX_DEBUG_PROVIDER_PAYLOAD": str(root / "old.payload")}
-    assert case(binary, "old env name", [".oapx"], old)[3] == ["old.payload"]
+    assert case(binary, "old env name", [".oxap"], old)[3] == []
     empty = lambda root: {"OXAP_DEBUG_PROVIDER_PAYLOAD": "", "OAPX_DEBUG_PROVIDER_PAYLOAD": str(root / "old.payload")}
-    assert case(binary, "empty new env name", [".oapx"], empty)[3] == ["old.payload"]
+    assert case(binary, "empty new env name", [".oxap"], empty)[3] == []
     split = {"oxap": {"permission_mode": "ask", "workspace_root": "/"}}
     assert case(binary, "disagreeing metadata", [".oxap"], settings=split)[:2] == ("open refused: InvalidSubmission", {".oxap": 0})
     assert empty_token(binary)
     print("ok")
-
 
 if __name__ == "__main__":
     main()

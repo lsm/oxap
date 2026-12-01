@@ -163,17 +163,17 @@ def main():
     binary = pathlib.Path(sys.argv[1]).resolve()
     root = pathlib.Path(tempfile.mkdtemp(prefix="oap-job-wake-"))
     home, work = root / "home", root / "work"
-    (home / ".oapx").mkdir(parents=True)
+    (home / ".oxap").mkdir(parents=True)
     work.mkdir()
     Model.workspace = str(work)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
-    (home / ".oapx" / "providers.json").write_text(json.dumps({"providers": [{"id": "probe", "api": "openai-completions",
+    (home / ".oxap" / "providers.json").write_text(json.dumps({"providers": [{"id": "probe", "api": "openai-completions",
         "base_url": f"http://127.0.0.1:{port}/v1", "auth": "none", "models": ["probe-model"]}]}))
-    (home / ".oapx" / "config.json").write_text(json.dumps({"model": "probe-model", "provider": "probe", "api": "openai-completions", "workspace": str(work)}))
+    (home / ".oxap" / "config.json").write_text(json.dumps({"model": "probe-model", "provider": "probe", "api": "openai-completions", "workspace": str(work)}))
     (root / "hub.json").write_text(json.dumps({"adapters": {"loop": {"type": "oapx"}}}))
-    environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root), "OAPX_KEYCHAIN_SERVICE": "oap-probe-" + uuid.uuid4().hex}
+    environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root), "OXAP_KEYCHAIN_SERVICE": "oap-probe-" + uuid.uuid4().hex}
     hub = Hub(binary, root, environment, work)
     try:
         metadata = {"oapx": {"permission_mode": "bypass", "workspace_root": str(work)}}

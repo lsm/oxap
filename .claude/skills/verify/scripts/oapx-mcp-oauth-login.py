@@ -184,7 +184,7 @@ def main():
         server.origin = f'http://127.0.0.1:{server.server_port}'
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
-        env = {'PATH': '/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(root), 'NODE_ENV': 'test', 'OAPX_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())}
+        env = {'PATH': '/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(root), 'NODE_ENV': 'test', 'OXAP_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())}
         command = [str(program)]
         if sys.platform == 'darwin':
             profile = root / 'isolation.sb'

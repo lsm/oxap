@@ -59,7 +59,7 @@ structure; the second is a rule about what the Go loop may claim.
 The Go provider runtime (#358) is part-way: `go/internal/provider` builds
 request bodies for `openai-completions` and `anthropic-messages` and turns an
 SSE chunk into `provider.Event`s — steps 2 and 3, both merged. Step 5 is in
-progress in #528, which adds `OAPX_BASE_URL` and the per-provider base-URL
+progress in #528, which adds the global base-URL override (`OXAP_BASE_URL` today) and the per-provider base-URL
 overrides to the Go tree plus `MockProvider`, a loopback `openai-completions`
 endpoint that serves fixed frames and records what it was sent; the serving
 layer is the next piece of it. Step 4, model discovery, waits on #352.
@@ -284,7 +284,7 @@ that can say the Go loop's *answers* are its own.
 
 The comparison is over the trace, so both trees have to be driven by the same
 deterministic model — and #528 is what makes that possible. It honours
-`OAPX_BASE_URL` in the Go tree and adds `MockProvider`: a loopback
+`OXAP_BASE_URL` in the Go tree and adds `MockProvider`: a loopback
 `openai-completions` endpoint serving fixed frames and recording the path,
 headers and body it was sent, with `TextTurn`, `ToolTurn`, `UsageTurn` and
 `ErrorTurn` building the frames a turn is made of. The parity scenario points

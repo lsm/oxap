@@ -300,19 +300,17 @@ pub const TestArtifactRoot = struct {
     }
 };
 
-const artifact_dir_names = [_][]const u8{ compat.state.dir_name ++ "/tool-artifacts", compat.state.legacy_dir_name ++ "/tool-artifacts" };
+const artifact_dir = compat.state.dir_name ++ "/tool-artifacts";
 
 pub fn storeArtifact(allocator: std.mem.Allocator, key: []const u8, data: []const u8) ![]u8 {
     const root = artifactRoot();
-    const dir = try std.fs.path.join(allocator, &.{ compat.state.nameIn(root), "tool-artifacts" });
-    defer allocator.free(dir);
-    root.createDirPath(defaultIo(), dir) catch |err| switch (err) {
+    root.createDirPath(defaultIo(), artifact_dir) catch |err| switch (err) {
         error.PathAlreadyExists => {},
         else => return err,
     };
     const safe = try sanitizeKey(allocator, key);
     defer allocator.free(safe);
-    const path = try std.fmt.allocPrint(allocator, "{s}/{s}.txt", .{ dir, safe });
+    const path = try std.fmt.allocPrint(allocator, "{s}/{s}.txt", .{ artifact_dir, safe });
     errdefer allocator.free(path);
     try root.writeFile(defaultIo(), .{ .sub_path = path, .data = data });
     return path;
@@ -320,17 +318,13 @@ pub fn storeArtifact(allocator: std.mem.Allocator, key: []const u8, data: []cons
 
 pub fn cleanupArtifacts() !void {
     const root = artifactRoot();
-    for (artifact_dir_names) |dir| {
-        if (root.access(defaultIo(), dir, .{})) {
-            try root.deleteTree(defaultIo(), dir);
-        } else |_| {}
-    }
+    if (root.access(defaultIo(), artifact_dir, .{})) {
+        try root.deleteTree(defaultIo(), artifact_dir);
+    } else |_| {}
 }
 
 pub fn retrieveArtifact(allocator: std.mem.Allocator, reference: []const u8, max_bytes: usize) ![]u8 {
-    for (artifact_dir_names) |dir| {
-        if (std.mem.startsWith(u8, reference, dir) and std.mem.startsWith(u8, reference[dir.len..], "/")) break;
-    } else return error.InvalidArtifactReference;
+    if (!std.mem.startsWith(u8, reference, artifact_dir ++ "/")) return error.InvalidArtifactReference;
     if (hasParentTraversal(reference) or std.Io.Dir.path.isAbsolute(reference)) return error.InvalidArtifactReference;
     const root = artifactRoot();
     const st = try root.statFile(defaultIo(), reference, .{ .follow_symlinks = false });
@@ -822,15 +816,15 @@ test "artifact retrieval rejects symlink targets" {
     var artifact_root = TestArtifactRoot.init();
     defer artifact_root.deinit();
     const root = artifactRoot();
-    root.createDirPath(defaultIo(), ".oapx/tool-artifacts") catch |err| switch (err) {
+    root.createDirPath(defaultIo(), ".oxap/tool-artifacts") catch |err| switch (err) {
         error.PathAlreadyExists => {},
         else => return err,
     };
     defer cleanupArtifacts() catch {};
-    try root.writeFile(defaultIo(), .{ .sub_path = ".oapx/artifact-outside.txt", .data = "secret" });
-    defer root.deleteFile(defaultIo(), ".oapx/artifact-outside.txt") catch {};
-    try root.symLink(defaultIo(), "../artifact-outside.txt", ".oapx/tool-artifacts/link.txt", .{ .is_directory = false });
-    try std.testing.expectError(error.InvalidArtifactReference, retrieveArtifact(std.testing.allocator, ".oapx/tool-artifacts/link.txt", 1024));
+    try root.writeFile(defaultIo(), .{ .sub_path = ".oxap/artifact-outside.txt", .data = "secret" });
+    defer root.deleteFile(defaultIo(), ".oxap/artifact-outside.txt") catch {};
+    try root.symLink(defaultIo(), "../artifact-outside.txt", ".oxap/tool-artifacts/link.txt", .{ .is_directory = false });
+    try std.testing.expectError(error.InvalidArtifactReference, retrieveArtifact(std.testing.allocator, ".oxap/tool-artifacts/link.txt", 1024));
 }
 
 test "output limits classify the built-in names whatever their case" {
@@ -853,14 +847,3 @@ test "a workspace with no state stores tool artifacts under .oxap" {
     try std.testing.expectEqualStrings("body", read);
 }
 
-test "a workspace holding only .oapx keeps its tool artifacts there" {
-    var artifact_root = TestArtifactRoot.init();
-    defer artifact_root.deinit();
-    try artifactRoot().createDirPath(defaultIo(), ".oapx");
-    const reference = try storeArtifact(std.testing.allocator, "call", "body");
-    defer std.testing.allocator.free(reference);
-    try std.testing.expectEqualStrings(".oapx/tool-artifacts/call.txt", reference);
-    const read = try retrieveArtifact(std.testing.allocator, reference, 1024);
-    defer std.testing.allocator.free(read);
-    try std.testing.expectEqualStrings("body", read);
-}

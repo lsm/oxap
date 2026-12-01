@@ -341,7 +341,7 @@ async function main(): Promise<void> {
     // Optional transport settings:
     args: ["serve", "agent,provider", "--stdio"],
     cwd: process.cwd(),
-    env: { ...process.env, OAPX_LOG: "info" },
+    env: { ...process.env, OXAP_LOG: "info" },
     handshakeTimeoutMs: 2_000,
     responseTimeoutMs: 30_000,
     frameTimeoutMs: 30_000,

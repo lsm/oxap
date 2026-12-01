@@ -127,8 +127,8 @@ Per kind, `oapx` appends after the entry's own `environment`:
   `ANTHROPIC_API_KEY=<key>` or `ANTHROPIC_AUTH_TOKEN=<key>`.
 - `codex`: the same `-c` settings a catalog row produces, under the fixed
   provider id `oapx-custom` — `model_providers.oapx-custom.base_url=<base_url>`,
-  `env_key="OAPX_PROVIDER_API_KEY"`, `wire_api="responses"` — with
-  `OAPX_PROVIDER_API_KEY=<key>` appended.
+  `env_key="OXAP_PROVIDER_API_KEY"`, `wire_api="responses"` — with
+  `OXAP_PROVIDER_API_KEY=<key>` appended.
 - `deepseek`: `DEEPSEEK_BASE_URL=<base_url>` and `DEEPSEEK_API_KEY=<key>`.
 - `opencode`: `OPENCODE_CONFIG_CONTENT=<inline JSON>` defining
   `providers.oapx` with the runtime `package` for `wire`
@@ -242,7 +242,7 @@ Each names the entry, at startup:
 - `credential_env` empty, or unset or empty in the hub environment.
 - An entry `environment` that already sets a *destination* variable for its
   kind (`ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`;
-  `OAPX_PROVIDER_API_KEY`; `DEEPSEEK_BASE_URL`, `DEEPSEEK_API_KEY`;
+  `OXAP_PROVIDER_API_KEY`; `DEEPSEEK_BASE_URL`, `DEEPSEEK_API_KEY`;
   `OPENCODE_CONFIG`, `OPENCODE_CONFIG_CONTENT`; `PI_CODING_AGENT_DIR`;
   `OPENAI_BASE_URL`, `OPENAI_API_KEY`; `HERMES_HOME`).
 - An entry `environment` that names the *source* variable `credential_env`

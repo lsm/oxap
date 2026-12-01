@@ -119,7 +119,7 @@ func oapxTrace(t *testing.T, binary, baseURL string) []map[string]any {
 	})
 	cmd := exec.Command(binary, "serve", "provider", "--stdio")
 	cmd.Env = []string{
-		"HOME=" + home, "PATH=" + os.Getenv("PATH"), "OAPX_KEYCHAIN_SERVICE=" + service,
+		"HOME=" + home, "PATH=" + os.Getenv("PATH"), "OXAP_KEYCHAIN_SERVICE=" + service,
 		"DEEPSEEK_API_KEY=sk-oap-parity", "DEEPSEEK_BASE_URL=" + baseURL,
 	}
 	stdin, err := cmd.StdinPipe()

@@ -49,7 +49,7 @@ def main():
             "HOME": str(home),
             "TMPDIR": str(root),
             "TERM": "xterm-256color",
-            "OAPX_KEYCHAIN_SERVICE": "oap-verify-" + str(uuid.uuid4()),
+            "OXAP_KEYCHAIN_SERVICE": "oap-verify-" + str(uuid.uuid4()),
         }
         command = ["/usr/bin/sandbox-exec", "-f", str(profile), str(binary)]
         result = subprocess.run(command + ["--help"], env=environment, cwd=root,

@@ -30,7 +30,7 @@ test("e2e: a manual login fails closed and persists no credentials", async (t) =
   t.after(() => fs.rm(tempHome, { recursive: true, force: true }));
   const client = await createMakaiClient({
     resolver: { binaryPath },
-    env: { ...process.env, HOME: tempHome, OAPX_TEST_FIXTURE_PROVIDER: "1" },
+    env: { ...process.env, HOME: tempHome, OXAP_TEST_FIXTURE_PROVIDER: "1" },
     handshakeTimeoutMs: 5000,
   });
   try {
@@ -39,7 +39,6 @@ test("e2e: a manual login fails closed and persists no credentials", async (t) =
       (error: unknown) => error instanceof MakaiAuthError && error.code === "auth_input_unavailable",
     );
     await assert.rejects(() => fs.access(path.join(tempHome, ".oxap", "auth.json")));
-    await assert.rejects(() => fs.access(path.join(tempHome, ".oapx", "auth.json")));
   } finally {
     await client.close();
   }

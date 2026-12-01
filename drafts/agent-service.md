@@ -147,10 +147,10 @@ A codex entry is routed through Codex's own `-c` settings, recorded in the
 provider `oapx-<row>`, whose `base_url` is the row's catalogued
 `openai-responses` request address without its `/responses`, whose `wire_api` is
 `responses`, the only value Codex takes, and whose `env_key` is
-`OAPX_PROVIDER_API_KEY`, the one variable added to the child's environment,
+`OXAP_PROVIDER_API_KEY`, the one variable added to the child's environment,
 holding the row's key. The settings follow the entry's own `args`. A row with no
 `openai-responses` endpoint at a fixed address is refused, as are an
-`environment` that sets `OAPX_PROVIDER_API_KEY` and a codex `endpoint`, whose
+`environment` that sets `OXAP_PROVIDER_API_KEY` and a codex `endpoint`, whose
 running app-server chose its provider when it started.
 
 A deepseek entry passes the row's catalogued `anthropic-messages` endpoint
@@ -175,7 +175,7 @@ the member as unknown.
 - Claude uses `anthropic-messages`. Its optional `auth` selects `api-key`
   by default or `bearer`.
 - Codex uses `openai-responses` and selects `oapx-custom` through its own
-  `-c` settings. The key goes to `OAPX_PROVIDER_API_KEY`. A running
+  `-c` settings. The key goes to `OXAP_PROVIDER_API_KEY`. A running
   app-server selected its provider at launch, so `endpoint` is refused.
 - DeepSeek uses `anthropic-messages` and receives `DEEPSEEK_BASE_URL` and
   `DEEPSEEK_API_KEY`. Startup refuses `--patch` or a `.credentials.yaml`
@@ -215,7 +215,7 @@ Both trees serve it: Go builds the template in `LoadRegistry` and places one ada
 
 An entry of type **`oapx`** serves oapx's own agent loop, built the way
 `oapx serve agent --backend oapx` builds it: the providers, credentials and
-model catalog are the ones `~/.oxap` (or, while only it exists, `~/.oapx`)
+model catalog are the ones `~/.oxap`
 holds, shared by every `oapx` entry in the document, and each session gets its
 own runtime. A session's settings come from its open's `metadata.oxap`, or
 `metadata.oapx` when that is absent; an open carrying both that disagree is
@@ -650,7 +650,7 @@ one.
 
 `--session-history <path>` names the session history: a file the hub appends
 one binding record to per open, reopen and close. `oapx hub` keeps it at
-`~/.oapx/sessions.jsonl` when the flag is absent, beside the rest of its state,
+`~/.oxap/sessions.jsonl` when the flag is absent, beside the rest of its state,
 and an empty `--session-history=` turns it off. Both hubs hold an exclusive
 lock on `<path>.lock` while they run, so a second hub pointed at the same
 history, of either tree, is refused and told to name its own, rather than both
@@ -741,7 +741,7 @@ at a graceful shutdown yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
-`~/.oapx/sessions`, and load it back when the session is reopened, so such a
+`~/.oxap/sessions`, and load it back when the session is reopened, so such a
 session outlives the hub process and advertises `session.open.reopen`. Such a
 session reports its own id as its native id, and `work.read` reads its turns
 from the saved transcript, also once the hub has restarted; reading never

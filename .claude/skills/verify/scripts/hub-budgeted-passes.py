@@ -49,7 +49,7 @@ def main():
                 rules.write('(allow network-bind (local ip "localhost:*"))\n'
                             '(allow network-inbound (local ip "localhost:*"))\n')
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
-                       "OAPX_KEYCHAIN_SERVICE": "oap-hub-passes-" + uuid.uuid4().hex}
+                       "OXAP_KEYCHAIN_SERVICE": "oap-hub-passes-" + uuid.uuid4().hex}
         with (output / "server.log").open("w") as log:
             process = subprocess.Popen(command, cwd=root, env=environment, stdout=log,
                                        stderr=log, start_new_session=True)

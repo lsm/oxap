@@ -91,14 +91,14 @@ logs. An agent attachment carries only the provider alias, provider identity,
 and optional operator service identity defined by Decision 0028.
 
 The built-in `oapx serve agent` client accepts an optional
-`OAPX_PROVIDER_SERVICE_TOKEN` alongside `OAPX_PROVIDER_SERVICE_URL` and
-`OAPX_PROVIDER_SERVICE_SECURITY`. It sends `Authorization: Bearer <token>` on
+`OXAP_PROVIDER_SERVICE_TOKEN` alongside `OXAP_PROVIDER_SERVICE_URL` and
+`OXAP_PROVIDER_SERVICE_SECURITY`. It sends `Authorization: Bearer <token>` on
 every service request, including discovery, model listing, SSE inference and
 cancellation. The token is configured out of band and stays in HTTP transport
 metadata. Envelopes, traces, logs and error text exclude its value. A configured
 token requires a service URL and an RFC 6750 b64token value. Its alphabet is
 ASCII letters, digits and `-._~+/`, followed by optional trailing `=` padding.
-Inherited child environments omit `OAPX_PROVIDER_SERVICE_TOKEN`. Invalid
+Inherited child environments omit `OXAP_PROVIDER_SERVICE_TOKEN`. Invalid
 configuration is a typed startup refusal. Authenticated requests refuse
 redirects, including redirects to a different origin. POSIX startup overwrites
 the token value in the original agent environment after copying it for transport.

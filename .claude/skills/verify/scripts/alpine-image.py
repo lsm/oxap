@@ -16,7 +16,7 @@ output = Path(sys.argv[1]).resolve()
 output.mkdir(parents=True, exist_ok=False)
 with tempfile.TemporaryDirectory(prefix='oxap-alpine-') as temporary:
     root = Path(temporary)
-    data = root / 'home' / '.oapx'
+    data = root / 'home' / '.oxap'
     data.mkdir(parents=True)
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), base.Provider)
     thread = threading.Thread(target=server.serve_forever, daemon=True)

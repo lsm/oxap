@@ -476,7 +476,7 @@ fn readModelEndpoint(
 }
 
 pub const claude_endpoint_variables = [_][]const u8{ "ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN" };
-pub const codex_endpoint_variable = "OAPX_PROVIDER_API_KEY";
+pub const codex_endpoint_variable = "OXAP_PROVIDER_API_KEY";
 pub const deepseek_endpoint_variables = [_][]const u8{ "DEEPSEEK_BASE_URL", "DEEPSEEK_API_KEY" };
 pub const hermes_endpoint_variables = [_][]const u8{ "OPENAI_BASE_URL", "OPENAI_API_KEY", "HERMES_HOME" };
 pub const opencode_endpoint_variables = [_][]const u8{ "OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT" };

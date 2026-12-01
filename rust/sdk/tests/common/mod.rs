@@ -48,7 +48,7 @@ static SMOKE_HOMES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUs
 pub fn smoke_home() -> PathBuf {
     let index = SMOKE_HOMES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let home = std::env::temp_dir().join(format!("oapx-rust-sdk-{}-{index}", std::process::id()));
-    let dir = home.join(".oapx");
+    let dir = home.join(".oxap");
     std::fs::create_dir_all(&dir).expect("smoke home");
     std::fs::write(dir.join("providers.json"), SMOKE_PROVIDERS).expect("providers.json");
     home
@@ -69,11 +69,11 @@ pub fn real_builder(path: &std::path::Path) -> ClientBuilder {
     }
     let home = smoke_home().display().to_string();
     builder = builder.env("HOME", &home).env("USERPROFILE", &home);
-    builder.env("OAPX_KEYCHAIN_SERVICE", "com.makai.auth.rust-sdk-tests")
+    builder.env("OXAP_KEYCHAIN_SERVICE", "com.makai.auth.rust-sdk-tests")
 }
 
 pub fn real_builder_with_fixture(path: &std::path::Path) -> ClientBuilder {
-    real_builder(path).env("OAPX_TEST_FIXTURE_PROVIDER", "1")
+    real_builder(path).env("OXAP_TEST_FIXTURE_PROVIDER", "1")
 }
 
 #[macro_export]

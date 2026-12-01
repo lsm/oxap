@@ -897,7 +897,7 @@ const SavedModelRef = struct {
     }
 };
 
-pub const fixture_env_var = compat.productEnvNames("TUI_FIXTURE");
+pub const fixture_env_var = "OXAP_TUI_FIXTURE";
 
 const fixture_step_separator = '|';
 const fixture_step_escape = '\\';
@@ -918,7 +918,7 @@ pub const FixtureRuntime = struct {
     provider: fixture_provider.MockProvider,
 
     pub fn fromEnv(allocator: std.mem.Allocator, env: *const std.process.Environ.Map) !?*FixtureRuntime {
-        return fromValue(allocator, env.get(fixture_env_var[0]) orelse env.get(fixture_env_var[1]));
+        return fromValue(allocator, env.get(fixture_env_var));
     }
 
     fn fromValue(allocator: std.mem.Allocator, value: ?[]const u8) !?*FixtureRuntime {
@@ -3544,7 +3544,7 @@ pub const App = struct {
             const home = compat.getEnvVarOwned(self.allocator, "HOME") catch null;
             defer if (home) |value| self.allocator.free(value);
             if (home) |h| {
-                const base = try std.fs.path.join(self.allocator, &.{ h, try compat.state.nameUnder(self.allocator, h), "worktrees" });
+                const base = try std.fs.path.join(self.allocator, &.{ h, compat.state.dir_name, "worktrees" });
                 defer self.allocator.free(base);
                 if (tui_worktree.isUnderBase(self.working_dir, base)) {
                     self.worktree_attempted = true;
@@ -5862,7 +5862,7 @@ const StderrRedirect = struct {
 };
 
 pub fn stderrLogPath(allocator: std.mem.Allocator, home: []const u8) ![]u8 {
-    return std.fs.path.join(allocator, &.{ home, try compat.state.nameUnder(allocator, home), "tui-stderr.log" });
+    return std.fs.path.join(allocator, &.{ home, compat.state.dir_name, "tui-stderr.log" });
 }
 
 fn redirectStderrToLog(allocator: std.mem.Allocator, environ_map: *const std.process.Environ.Map) StderrRedirect {
@@ -5887,7 +5887,7 @@ fn redirectStderrToLog(allocator: std.mem.Allocator, environ_map: *const std.pro
 fn openStderrLog(allocator: std.mem.Allocator, environ_map: *const std.process.Environ.Map) !std.posix.fd_t {
     const home = environ_map.get("HOME") orelse return error.HomeNotFound;
     if (home.len == 0) return error.HomeNotFound;
-    const dir = try std.fs.path.join(allocator, &.{ home, try compat.state.nameUnder(allocator, home) });
+    const dir = try std.fs.path.join(allocator, &.{ home, compat.state.dir_name });
     defer allocator.free(dir);
     try compat.fs.createDir(compat.fs.getCwd(), dir);
     const path = try stderrLogPath(allocator, home);
@@ -7121,7 +7121,7 @@ test "fixture runtime stays inactive without a non-empty env value" {
 test "fixture runtime streams the env-provided text" {
     var env = try compat.createEnvMap(std.testing.allocator);
     defer env.deinit();
-    try env.put(fixture_env_var[1], "pty fixture reply");
+    try env.put(fixture_env_var, "pty fixture reply");
     const fixture = (try FixtureRuntime.fromEnv(std.testing.allocator, &env)).?;
     defer fixture.deinit();
 

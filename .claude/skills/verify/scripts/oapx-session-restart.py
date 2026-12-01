@@ -163,7 +163,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="oap-session-restart-") as temporary:
         root = Path(temporary).resolve()
         home = root / "home"
-        data = home / ".oapx"
+        data = home / ".oxap"
         data.mkdir(parents=True)
         binary = root / "oapx"
         shutil.copy2(args.binary, binary)
@@ -179,7 +179,7 @@ def main():
             "provider": "synthetic", "api": "openai-completions", "workspace": str(root)}))
         (root / "hub.json").write_text(json.dumps({"adapters": {"loop": {"type": "oapx"}}}))
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
-                       "OAPX_KEYCHAIN_SERVICE": "oap-verify-" + str(uuid.uuid4())}
+                       "OXAP_KEYCHAIN_SERVICE": "oap-verify-" + str(uuid.uuid4())}
         command = [str(binary)]
         if sys.platform == "darwin":
             profile = root / "isolation.sb"

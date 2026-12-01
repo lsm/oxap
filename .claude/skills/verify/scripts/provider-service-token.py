@@ -155,11 +155,12 @@ def running(service):
 
 def environment(home, url=None, token=None):
     env = {'HOME': str(home), 'PATH': '/usr/bin:/bin', 'NODE_ENV': 'test',
-           'OAPX_KEYCHAIN_SERVICE': 'oap-synthetic-service-token',
+           'OXAP_KEYCHAIN_SERVICE': 'oap-synthetic-service-token',
            'OAP_TOKEN_CHILD_CHECK': 'present'}
     if url is not None:
-        env.update(OAPX_PROVIDER_SERVICE_URL=url, OAPX_PROVIDER_SERVICE_SECURITY='loopback')
+        env.update(OXAP_PROVIDER_SERVICE_URL=url, OXAP_PROVIDER_SERVICE_SECURITY='loopback')
     if token is not None:
+        env['OXAP_PROVIDER_SERVICE_TOKEN'] = token
         env['OAPX_PROVIDER_SERVICE_TOKEN'] = token
     return env
 

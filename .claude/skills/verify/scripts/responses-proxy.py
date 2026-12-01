@@ -151,9 +151,9 @@ def remote_case(binary, home, output, security, pair, denied=False):
             env['HTTP_PROXY'] = f'http://synthetic:proxy@127.0.0.1:{proxy.server_port}'
             env['HTTPS_PROXY'] = env['HTTP_PROXY']
             env['OAP_ATTEMPT_AUDIT_ID'] = 'remote-fixture'
-            env['OAPX_PROVIDER_SERVICE_SECURITY'] = security
+            env['OXAP_PROVIDER_SERVICE_SECURITY'] = security
             if security == 'tls':
-                env['OAPX_PROVIDER_SERVICE_URL'] = f'https://localhost:{origin.server_port}'
+                env['OXAP_PROVIDER_SERVICE_URL'] = f'https://localhost:{origin.server_port}'
             return env
         service_fixture.environment = environment
         try:

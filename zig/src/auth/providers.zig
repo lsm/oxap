@@ -17,7 +17,7 @@ pub const fixture_provider_name = "Test Fixture (CI)";
 pub var test_fixture_opt_in: ?bool = null;
 
 pub fn fixtureOptInIsSet(allocator: std.mem.Allocator, environ: std.process.Environ) bool {
-    const raw = compat.getProductEnvOwnedFrom(environ, allocator, "TEST_FIXTURE_PROVIDER") catch return false;
+    const raw = compat.getEnvVarOwnedFrom(environ, allocator, "OXAP_TEST_FIXTURE_PROVIDER") catch return false;
     defer allocator.free(raw);
     return std.mem.eql(u8, raw, "1") or std.ascii.eqlIgnoreCase(raw, "true");
 }
@@ -162,15 +162,15 @@ test "the fixture is served only when the opt-in variable asks for it by name" {
     const cases = [_]struct { entries: [:null]const ?[*:0]const u8, want: bool, label: []const u8 }{
         .{ .entries = &.{}, .want = false, .label = "nothing set at all" },
         .{ .entries = &.{ "PATH=/usr/bin", "HOME=/home/dev" }, .want = false, .label = "a full environment without it" },
-        .{ .entries = &.{"OAPX_TEST_FIXTURE_PROVIDER=1"}, .want = true, .label = "1" },
-        .{ .entries = &.{"OAPX_TEST_FIXTURE_PROVIDER=true"}, .want = true, .label = "true" },
-        .{ .entries = &.{"OAPX_TEST_FIXTURE_PROVIDER=TRUE"}, .want = true, .label = "TRUE" },
-        .{ .entries = &.{"OAPX_TEST_FIXTURE_PROVIDER=0"}, .want = false, .label = "0 is not an opt-in" },
-        .{ .entries = &.{"OAPX_TEST_FIXTURE_PROVIDER="}, .want = false, .label = "set but empty is not an opt-in" },
-        .{ .entries = &.{"OAPX_TEST_FIXTURE_PROVIDER=yes"}, .want = false, .label = "yes is not an opt-in" },
-        .{ .entries = &.{"OAPX_TEST_FIXTURE_PROVIDER=11"}, .want = false, .label = "not a prefix match" },
-        .{ .entries = &.{"OAPX_TEST_FIXTURE_PROVIDER_=1"}, .want = false, .label = "a different variable's name" },
-        .{ .entries = &.{"OAPX_TEST_FIXTURE_PROVIDER2=1"}, .want = false, .label = "a different variable's suffix" },
+        .{ .entries = &.{"OXAP_TEST_FIXTURE_PROVIDER=1"}, .want = true, .label = "1" },
+        .{ .entries = &.{"OXAP_TEST_FIXTURE_PROVIDER=true"}, .want = true, .label = "true" },
+        .{ .entries = &.{"OXAP_TEST_FIXTURE_PROVIDER=TRUE"}, .want = true, .label = "TRUE" },
+        .{ .entries = &.{"OXAP_TEST_FIXTURE_PROVIDER=0"}, .want = false, .label = "0 is not an opt-in" },
+        .{ .entries = &.{"OXAP_TEST_FIXTURE_PROVIDER="}, .want = false, .label = "set but empty is not an opt-in" },
+        .{ .entries = &.{"OXAP_TEST_FIXTURE_PROVIDER=yes"}, .want = false, .label = "yes is not an opt-in" },
+        .{ .entries = &.{"OXAP_TEST_FIXTURE_PROVIDER=11"}, .want = false, .label = "not a prefix match" },
+        .{ .entries = &.{"OXAP_TEST_FIXTURE_PROVIDER_=1"}, .want = false, .label = "a different variable's name" },
+        .{ .entries = &.{"OXAP_TEST_FIXTURE_PROVIDER2=1"}, .want = false, .label = "a different variable's suffix" },
     };
     for (cases) |case| {
         const got = fixtureOptInIsSet(std.testing.allocator, environOf(case.entries));
@@ -179,10 +179,8 @@ test "the fixture is served only when the opt-in variable asks for it by name" {
     }
 }
 
-test "the opt-in is read under the OXAP name first and the old name still opts in" {
-    try std.testing.expect(fixtureOptInIsSet(std.testing.allocator, environOf(&.{"OXAP_TEST_FIXTURE_PROVIDER=1"})));
-    try std.testing.expect(fixtureOptInIsSet(std.testing.allocator, environOf(&.{"OAPX_TEST_FIXTURE_PROVIDER=1"})));
-    try std.testing.expect(!fixtureOptInIsSet(std.testing.allocator, environOf(&.{ "OXAP_TEST_FIXTURE_PROVIDER=0", "OAPX_TEST_FIXTURE_PROVIDER=1" })));
+test "the old OAPX name does not opt in" {
+    try std.testing.expect(!fixtureOptInIsSet(std.testing.allocator, environOf(&.{"OAPX_TEST_FIXTURE_PROVIDER=1"})));
 }
 
 test "a user who did not ask for the fixture is not offered it" {

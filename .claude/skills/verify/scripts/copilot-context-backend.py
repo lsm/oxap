@@ -66,7 +66,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='oap-copilot-backend-') as temporary:
             root = Path(temporary)
             home = root / 'home'
-            data = home / '.oapx'
+            data = home / '.oxap'
             cache = data / 'model_catalog'
             cache.mkdir(parents=True)
             binary = root / 'oapx'

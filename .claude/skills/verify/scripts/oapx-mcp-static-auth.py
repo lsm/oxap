@@ -85,7 +85,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     for mode in ('env', 'literal', 'headers-only', 'token-only', 'null', 'redirect', 'missing-header', 'missing-token', 'empty-header', 'empty-token', 'invalid-value', 'auth-conflict'):
         with tempfile.TemporaryDirectory(prefix='oap-mcp-static-') as temporary:
-            root = Path(temporary); home = root / 'home'; data = home / '.oapx'; data.mkdir(parents=True)
+            root = Path(temporary); home = root / 'home'; data = home / '.oxap'; data.mkdir(parents=True)
             binary = root / 'oxap'; shutil.copy2(base.ROOT / 'zig/zig-out/bin/oxap', binary)
             provider = http.server.ThreadingHTTPServer(('127.0.0.1', 0), stdio.Provider)
             mcp = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Server)
@@ -100,7 +100,7 @@ def main():
             if mode == 'invalid-value': source['headers']['X-Injected'] = 'bad\r\nInjected: value'
             if mode == 'auth-conflict': source['headers']['authorization'] = 'other'
             (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oapx'}}, 'tool_sources': {'demo': source}}))
-            env = {'PATH': '/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(root), 'NODE_ENV': 'test', 'OAPX_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())}
+            env = {'PATH': '/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(root), 'NODE_ENV': 'test', 'OXAP_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())}
             if mode != 'missing-header': env['MCP_HEADER_VALUE'] = 'environment-value'
             if mode != 'missing-token': env['MCP_TOKEN_VALUE'] = 'static-token'
             if mode == 'empty-header': env['MCP_HEADER_VALUE'] = ''

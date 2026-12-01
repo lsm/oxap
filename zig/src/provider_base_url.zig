@@ -23,7 +23,7 @@ pub fn defaultBaseUrlForRefWithFile(
     stored_kimi_region: ?[]const u8,
     file: []const u8,
 ) ![]const u8 {
-    const global = try productEnvOwnedOrNull(allocator, "BASE_URL");
+    const global = try envOwnedOrNull(allocator, "OXAP_BASE_URL");
     defer if (global) |g| allocator.free(g);
 
     const row_env = try rowBaseUrlEnvOwned(allocator, provider_id);
@@ -140,10 +140,6 @@ pub fn envOwnedOrNull(allocator: std.mem.Allocator, key: []const u8) !?[]const u
     return emptyIsNull(allocator, compat.getEnvVarOwned(allocator, key) catch return null);
 }
 
-pub fn productEnvOwnedOrNull(allocator: std.mem.Allocator, comptime suffix: []const u8) !?[]const u8 {
-    return emptyIsNull(allocator, compat.getProductEnvOwned(allocator, suffix) catch return null);
-}
-
 fn emptyIsNull(allocator: std.mem.Allocator, value: []u8) ?[]const u8 {
     if (value.len == 0) {
         allocator.free(value);
@@ -226,7 +222,7 @@ pub fn knownOrigin(allocator: std.mem.Allocator, provider_id: []const u8, base_u
             if (originsMatch(requested, endpoint.base_url)) return true;
         }
     }
-    const global = productEnvOwnedOrNull(allocator, "BASE_URL") catch null;
+    const global = envOwnedOrNull(allocator, "OXAP_BASE_URL") catch null;
     defer if (global) |value| allocator.free(value);
     if (global) |value| if (originsMatch(requested, value)) return true;
     const row_env = rowBaseUrlEnvOwned(allocator, provider_id) catch null;
@@ -313,7 +309,7 @@ pub fn oauthOriginAllowed(
     if (trimmed.len == 0) return true;
     if (storedCredentialIsApiKeyShaped(refresh) and oauthOriginPolicyFor(provider_id) == null) return true;
 
-    const global = productEnvOwnedOrNull(allocator, "BASE_URL") catch null;
+    const global = envOwnedOrNull(allocator, "OXAP_BASE_URL") catch null;
     defer if (global) |value| allocator.free(value);
 
     const provider_override: ?[]const u8 = blk: {
@@ -347,12 +343,12 @@ pub const ProxyCompatFlags = struct {
 };
 
 pub fn proxyCompatFlagsFromEnv(allocator: std.mem.Allocator) !ProxyCompatFlags {
-    const global_base = try productEnvOwnedOrNull(allocator, "BASE_URL");
+    const global_base = try envOwnedOrNull(allocator, "OXAP_BASE_URL");
     defer if (global_base) |value| allocator.free(value);
 
     return .{
         .global_base_set = global_base != null,
-        .global_proxy = flagIsSet(try productEnvOwnedOrNull(allocator, "BASE_URL_IS_PROXY"), allocator),
+        .global_proxy = flagIsSet(try envOwnedOrNull(allocator, "OXAP_BASE_URL_IS_PROXY"), allocator),
         .openai_proxy = try envFlag(allocator, "OPENAI_BASE_URL_IS_PROXY"),
         .deepseek_proxy = try envFlag(allocator, "DEEPSEEK_BASE_URL_IS_PROXY"),
         .anthropic_proxy = try envFlag(allocator, "ANTHROPIC_BASE_URL_IS_PROXY"),
@@ -670,7 +666,7 @@ test "the deepseek anthropic pair resolves its catalogued base rather than no ba
 test "the deepseek anthropic pair is reached through the public entry, defaulted, empty, overridden and normalized" {
     const allocator = std.testing.allocator;
     const row_env = provider_catalog.baseUrlEnv("deepseek")[0];
-    const global_env = provider_catalog.global_base_url_env[0];
+    const global_env = provider_catalog.global_base_url_env;
     const catalogued = provider_catalog.baseUrl("deepseek", "anthropic-messages", null).?;
     defer compat.clearTestEnv();
 
@@ -875,27 +871,17 @@ test "defaultMaxTokensForRef reads the row's own figure, and only for a wire the
     try std.testing.expect(!provider_catalog.declaresWire("no-such-provider", "openai-completions"));
 }
 
-test "OXAP_BASE_URL wins over OAPX_BASE_URL, and the old name alone still applies" {
+test "OXAP_BASE_URL overrides the base URL and OAPX_BASE_URL does not" {
     const allocator = std.testing.allocator;
     defer compat.clearTestEnv();
     try compat.setTestEnv(allocator, provider_catalog.baseUrlEnv("deepseek")[0], "");
+    try compat.setTestEnv(allocator, "OXAP_BASE_URL", "");
     try compat.setTestEnv(allocator, "OAPX_BASE_URL", "https://old.invalid");
     const old = try defaultBaseUrlForRef(allocator, "deepseek", "anthropic-messages");
     defer allocator.free(old);
-    try std.testing.expectEqualStrings("https://old.invalid", old);
+    try std.testing.expectEqualStrings(provider_catalog.baseUrl("deepseek", "anthropic-messages", null).?, old);
     try compat.setTestEnv(allocator, "OXAP_BASE_URL", "https://new.invalid");
     const new = try defaultBaseUrlForRef(allocator, "deepseek", "anthropic-messages");
     defer allocator.free(new);
     try std.testing.expectEqualStrings("https://new.invalid", new);
-}
-
-test "an empty OXAP_BASE_URL leaves OAPX_BASE_URL in force rather than clearing it" {
-    const allocator = std.testing.allocator;
-    defer compat.clearTestEnv();
-    try compat.setTestEnv(allocator, provider_catalog.baseUrlEnv("deepseek")[0], "");
-    try compat.setTestEnv(allocator, "OAPX_BASE_URL", "https://old.invalid");
-    try compat.setTestEnv(allocator, "OXAP_BASE_URL", "");
-    const resolved = try defaultBaseUrlForRef(allocator, "deepseek", "anthropic-messages");
-    defer allocator.free(resolved);
-    try std.testing.expectEqualStrings("https://old.invalid", resolved);
 }

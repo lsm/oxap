@@ -7,7 +7,7 @@ python3 .claude/skills/verify/scripts/mac-smoke.py --output-dir /tmp/oap-verify-
 ```
 
 It copies the built binary into a temporary directory, clears the child
-environment, supplies a fresh HOME and unique `OAPX_KEYCHAIN_SERVICE`, and
+environment, supplies a fresh HOME and unique `OXAP_KEYCHAIN_SERVICE`, and
 uses macOS `sandbox-exec` to deny network access, Security Mach services, and
 reads under the real HOME. It reuses the existing PTY driver's terminal decoder
 and bounded waits. It checks `oapx --help`, then observes welcome -> typed prompt

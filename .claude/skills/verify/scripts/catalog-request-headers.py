@@ -104,7 +104,7 @@ def main():
         row['headers'] = {'X-Example': {'env': 'EXAMPLE_HEADER'}, 'X-Literal': 'literal', 'User-Agent': 'synthetic-catalog/1'}
         catalog_path.write_text(json.dumps(catalog))
         home = root / 'home'
-        data = home / '.oapx'
+        data = home / '.oxap'
         data.mkdir(parents=True)
         environment = {'PATH': os.environ['PATH'], 'HOME': str(home), 'TMPDIR': str(root), 'NODE_ENV': 'test'}
         build = subprocess.run(['zig', 'build', '--build-file', 'zig/build.zig', '-Doptimize=ReleaseSafe'], cwd=source, env=environment, capture_output=True, text=True, timeout=600)
@@ -119,7 +119,7 @@ def main():
         (data / 'providers.json').write_text(json.dumps(config))
         (data / 'config.json').write_text(json.dumps({'model': 'synthetic-model', 'provider': 'deepseek', 'api': 'openai-completions', 'workspace': str(root)}))
         (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oapx'}}}))
-        environment.update({'EXAMPLE_HEADER': 'fixture-tenant-value', 'OAPX_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())})
+        environment.update({'EXAMPLE_HEADER': 'fixture-tenant-value', 'OXAP_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())})
         command = [str(binary)]
         if sys.platform == 'darwin':
             profile = root / 'isolation.sb'

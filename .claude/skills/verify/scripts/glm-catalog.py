@@ -41,7 +41,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='oap-zai-coding-plan-') as temporary:
         root = Path(temporary).resolve()
         home = root / 'home'
-        data = home / '.oapx'
+        data = home / '.oxap'
         data.mkdir(parents=True)
         binary = root / 'oxap'
         shutil.copy2(base.ROOT / 'zig/zig-out/bin/oxap', binary)
@@ -52,7 +52,7 @@ def main():
         (data / 'providers.json').write_text(json.dumps({'overrides': [{'id': 'zai-coding-plan', 'base_url': url}]}))
         (data / 'config.json').write_text(json.dumps({'model': 'synthetic-model', 'provider': 'zai-coding-plan', 'api': 'openai-completions', 'workspace': str(root)}))
         (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oapx'}}}))
-        environment = {'PATH': '/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(root), 'NODE_ENV': 'test', 'ZHIPU_API_KEY': 'synthetic-glm-key', 'OAPX_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())}
+        environment = {'PATH': '/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(root), 'NODE_ENV': 'test', 'ZHIPU_API_KEY': 'synthetic-glm-key', 'OXAP_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())}
         command = [str(binary)]
         if sys.platform == 'darwin':
             profile = root / 'isolation.sb'

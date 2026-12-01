@@ -73,16 +73,7 @@ type ListingCache struct {
 }
 
 func HomeListingCache(home string) ListingCache {
-	return ListingCache{Dir: filepath.Join(home, stateDirName(home), "model_catalog")}
-}
-
-func stateDirName(home string) string {
-	if _, err := os.Lstat(filepath.Join(home, ".oxap")); errors.Is(err, os.ErrNotExist) {
-		if info, err := os.Stat(filepath.Join(home, ".oapx")); err == nil && info.IsDir() {
-			return ".oapx"
-		}
-	}
-	return ".oxap"
+	return ListingCache{Dir: filepath.Join(home, ".oxap", "model_catalog")}
 }
 
 type listingTarget struct {

@@ -25,7 +25,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="oap-copilot-context-") as temporary:
         root = Path(temporary).resolve()
         home = root / "home"
-        data = home / ".oapx"
+        data = home / ".oxap"
         cache = data / "model_catalog"
         cache.mkdir(parents=True)
         binary = root / "oapx"
@@ -47,7 +47,7 @@ def main():
             '(deny mach-lookup (global-name-regex #".*[Ss]ecurity.*"))\n'
             f'(deny file-read* (subpath {json.dumps(str(Path.home()))}))\n')
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
-                       "TERM": "xterm-256color", "OAPX_KEYCHAIN_SERVICE": "oap-verify-" + str(uuid.uuid4())}
+                       "TERM": "xterm-256color", "OXAP_KEYCHAIN_SERVICE": "oap-verify-" + str(uuid.uuid4())}
         os.environ.clear()
         os.environ.update(environment)
         session = None

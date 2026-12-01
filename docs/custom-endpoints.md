@@ -1,6 +1,6 @@
 # Custom OpenAI- and Anthropic-compatible endpoints
 
-`~/.oapx/providers.json` declares endpoints the runtime does not ship knowledge
+`~/.oxap/providers.json` declares endpoints the runtime does not ship knowledge
 of: a self-hosted vLLM or llama.cpp server, an aggregator such as OpenRouter, a
 corporate gateway that speaks the Anthropic wire format, or any vendor with an
 OpenAI-compatible API.
@@ -154,7 +154,7 @@ from here. An `overrides` entry is the other half of the file: it names a
 row's own id and wire.
 
 **An override's `base_url` redirects the row.** The order is the environment
-first (`OAPX_BASE_URL`, then the row's own `base_url_env`), then the override,
+first (`OXAP_BASE_URL`, then the row's own `base_url_env`), then the override,
 then the catalog, so a variable set for one run still beats the file. The row's
 models are listed from the override's base, its requests go there, its
 `carries_version` decides where the wire's path joins, and its `headers` ride
@@ -232,7 +232,7 @@ fails with `DuplicateOverride` rather than depending on which line won.
 - **Keychain**, which is preferred. `/login <id>` prompts for the key and stores
   it under that provider id, the same path Kimi uses. The input is masked.
   `/logout <id>` removes that one provider's credential from the keychain and
-  from `~/.oapx/auth.json`, and leaves every other credential alone. A stored key
+  from `~/.oxap/auth.json`, and leaves every other credential alone. A stored key
   belongs to the row it was saved for: providers reading the same environment
   variable (`opencode-zen` and `opencode-go`, the Xiaomi regions) each log in on
   their own. Earlier builds saved a login's key under every such row; those
@@ -270,7 +270,7 @@ file. Listing them in the picker is not implemented yet.
 ## Model discovery
 
 Startup never touches the network. Loading the catalog reads
-`~/.oapx/model_catalog/custom-<id>.json`, preferring a copy younger than 24
+`~/.oxap/model_catalog/custom-<id>.json`, preferring a copy younger than 24
 hours and still using an older one rather than nothing, and falls through to the
 declared `models` list when there is no cache at all. Keeping the network off
 the startup path is worth doing on its own, and the discovery fetch is now
@@ -333,14 +333,14 @@ takes the refreshed limits at its next message, without a model switch.
 
 The 32768 default can be more than an endpoint accepts. When a refusal names an
 output-limit field (`max_tokens`, `max_completion_tokens`, `max_output_tokens`),
-the error ends with `set this model's max_tokens in ~/.oapx/providers.json`:
+the error ends with `set this model's max_tokens in ~/.oxap/providers.json`:
 give the model's `models` entry its real `max_tokens`, or the provider-wide one.
 
 ### Catalogued rows
 
 A row in `providers/catalog.json` is discovered the same way, from the models URL
 that row's `models_endpoint` and base URL compose into, and cached per row at
-`~/.oapx/model_catalog/catalog-<id>.json` — a name of its own, so a catalogued
+`~/.oxap/model_catalog/catalog-<id>.json` — a name of its own, so a catalogued
 row and a custom row sharing an id never share a cache entry. The row's
 credential comes from `provider_credential.lookup`, so an environment variable
 beats a stored key, and a row with no credential anywhere contributes nothing
@@ -365,7 +365,7 @@ a figure the listing or the row's `models` entry gives is never replaced, and a
 model models.dev does not list keeps the defaults. The full listing is fetched
 without credentials only when such a row has a credential and a model lacking a
 limit, and the providers the catalog names are kept at
-`~/.oapx/model_catalog/models-dev.json`, together with the keys that fetch
+`~/.oxap/model_catalog/models-dev.json`, together with the keys that fetch
 sought. An ordinary load reads that copy however old and fetches only when there
 is none, or when the catalog has gained a key the copy was not fetched for. That
 second fetch is tried once: if it fails, the copy is kept and marked as having
@@ -374,7 +374,7 @@ after an upgrade. A model refresh fetches it again, falling back to the copy, th
 to the defaults.
 
 The base URL a discovered row uses is resolved the way every other row's is, in
-the order `provider_base_url` documents: `OAPX_BASE_URL` first, then the row's
+the order `provider_base_url` documents: `OXAP_BASE_URL` first, then the row's
 `base_url_env` (`DEEPSEEK_BASE_URL`, `OPENAI_BASE_URL`, …), then the catalog. So
 `DEEPSEEK_BASE_URL` points a discovered row at a proxy, and it points **discovery**
 at the proxy too — the models listing is read from the override, not from the
@@ -386,7 +386,7 @@ A row's own `base_url_env` is read from the catalogued row rather than named in
 code, so every row that declares one is routed by it — `OLLAMA_BASE_URL`,
 `AZURE_OPENAI_BASE_URL` and `GOOGLE_BASE_URL` as much as `DEEPSEEK_BASE_URL`. A
 row that declares no variable has no per-row override and can only be moved by
-`OAPX_BASE_URL`.
+`OXAP_BASE_URL`.
 
 A base the catalogue already records is **not** an override. A catalogue target
 is re-resolved onto an override wire only when the base in hand differs from the
@@ -415,7 +415,7 @@ mapping is still per provider, `deepseek` still maps an override to
 base it is given. Only the question of *whether* an override is present changed.
 
 The precedence is pinned where callers reach it rather than through the resolver
-alone. `OAPX_BASE_URL` and a row's own `base_url_env` are set through the
+alone. `OXAP_BASE_URL` and a row's own `base_url_env` are set through the
 runtime's test environment seam and read back through `defaultBaseUrlForRef`, so
 each step is exercised on the public path: an empty override falls back to the
 catalogue, a row override wins over the catalogue, a global override wins over
@@ -542,12 +542,12 @@ client.
   and `openai-codex` to `https://chatgpt.com`. `github-copilot` is bound to any
   host under `githubcopilot.com`, which covers both the individual endpoint and
   an `api.<tenant>.githubcopilot.com` enterprise tenant.
-- Whatever the environment names for that provider: `OAPX_BASE_URL`, and the
+- Whatever the environment names for that provider: `OXAP_BASE_URL`, and the
   per-provider variable where one exists (`ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`,
   `DEEPSEEK_BASE_URL`). An operator who can already route a vendor through a
   corporate proxy can still reach it; nothing new has to be configured, and no
   new variable was added to relax the check. Codex and Copilot have no
-  per-provider variable, so `OAPX_BASE_URL` is their override here exactly as it
+  per-provider variable, so `OXAP_BASE_URL` is their override here exactly as it
   already is for routing.
 - The endpoint the credential itself recorded at login. GitHub Copilot writes the
   base URL it was issued into the credential's `provider_data`, so an enterprise

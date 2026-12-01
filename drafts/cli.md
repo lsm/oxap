@@ -24,7 +24,7 @@ not a second product.
 | `tui [--context-window N]` | the terminal UI as an `agent-control-core` client: its runs go as envelopes through the in-process endpoint to the `oapx` backend; bare `oapx` starts it | yes | — |
 | `tui --attach URL [--adapter NAME]` | the same client over a running `oapx serve`'s HTTP wire: it opens a session on the named adapter (`oapx` by default), follows each run's SSE stream from its first event, and closes the session on exit. The model is chosen at open through `metadata.oapx.model`, since the hub has no switch route | experimental | — |
 | `oxap serve --config F` | start the Agent and/or Provider selected by a JSON or strict YAML service document | yes | — |
-| `serve agent [--backend B] [--config F] [--stdio]` | one agent loop over `agent-control-core`, raw envelopes per [endpoint-stdio](endpoint-stdio.md); no `--backend` means the binary's own loop: the `oapx` adapter the terminal UI also runs (endpoint `oapx.agent`), with `auth.*` beside it; with `OAPX_PROVIDER_SERVICE_URL` set it takes its catalog and inference from that remote provider service | native loop; harness backends as they are wired | the Go adapters (today `goap endpoint --adapter`) |
+| `serve agent [--backend B] [--config F] [--stdio]` | one agent loop over `agent-control-core`, raw envelopes per [endpoint-stdio](endpoint-stdio.md); no `--backend` means the binary's own loop: the `oapx` adapter the terminal UI also runs (endpoint `oapx.agent`), with `auth.*` beside it; with `OXAP_PROVIDER_SERVICE_URL` set it takes its catalog and inference from that remote provider service | native loop; harness backends as they are wired | the Go adapters (today `goap endpoint --adapter`) |
 | `serve provider [--stdio \| --http ADDR] [--specimens]` | `model-provider-core` | yes | answers `unavailable` |
 | `serve agent,provider --stdio` | both profiles on one pipe (Decision 0027) | yes | answers `unavailable` |
 | `hub [--config F] [--addr ADDR \| --stdio]` | the multi-session daemon: an adapter registry, fan-out, cursor replay, HTTP+SSE or the stdio transport-object wire, per [Agent Service](agent-service.md) | yes | yes |
@@ -59,9 +59,9 @@ Each record has only the label, a process-wide attempt number and a fixed
 outcome. See
 [HTTP transport and audit](../docs/http-connect.md).
 
-For the built-in `oapx serve agent` loop, `OAPX_PROVIDER_SERVICE_URL` selects a
-remote provider service and `OAPX_PROVIDER_SERVICE_SECURITY` selects `loopback`,
-`tls` or `mesh_proxy`. Optional `OAPX_PROVIDER_SERVICE_TOKEN` supplies its bearer
+For the built-in `oapx serve agent` loop, `OXAP_PROVIDER_SERVICE_URL` selects a
+remote provider service and `OXAP_PROVIDER_SERVICE_SECURITY` selects `loopback`,
+`tls` or `mesh_proxy`. Optional `OXAP_PROVIDER_SERVICE_TOKEN` supplies its bearer
 header on every service request. A token requires a URL and an RFC 6750
 b64token value consisting of ASCII letters, digits and `-._~+/`, followed by
 optional trailing `=` padding. Inherited child environments omit this variable.
