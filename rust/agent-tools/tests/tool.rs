@@ -36,7 +36,7 @@ fn text(name: &str, body: &str, is_error: bool) -> ToolResult {
 #[test]
 fn the_read_and_write_definitions_carry_the_zig_names_and_required_arguments() {
     let names: Vec<_> = tools().into_iter().map(|tool| tool.name).collect();
-    assert_eq!(names, ["Read", "Write"]);
+    assert_eq!(names, ["Read", "Edit", "Write"]);
     assert_eq!(
         read_tool().parameters["required"],
         json!(["description", "workspace_root", "path"])

@@ -6,12 +6,15 @@ use rustix::io::Errno;
 use serde_json::{Map, Value};
 
 use crate::{
+    edit::{self, Edited},
     read::{self, Content},
-    workspace::Error,
+    text::is_binary,
+    workspace::{self, Error},
     write,
 };
 
 const SCHEMA_READ: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string"},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":0}},"required":["description","workspace_root","path"],"additionalProperties":false}"#;
+const SCHEMA_EDIT: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string"},"operation":{"type":"string","enum":["find_replace","line_replace","insert","delete","hash_replace","hash_range_replace"]},"find":{"type":"string"},"replace":{"type":"string"},"start_line":{"type":"integer","minimum":1},"end_line":{"type":"integer","minimum":1},"line_hash":{"type":"string"},"start_hash":{"type":"string"},"end_hash":{"type":"string"},"content":{"type":"string"}},"required":["description","workspace_root","path","operation"],"additionalProperties":false}"#;
 const SCHEMA_WRITE: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string"},"content":{"type":"string"},"compact_output":{"type":"boolean"}},"required":["description","workspace_root","path","content"],"additionalProperties":false}"#;
 
 pub fn read_tool() -> Tool {
@@ -19,6 +22,14 @@ pub fn read_tool() -> Tool {
         name: "Read".into(),
         description: "Read a text file from the workspace, optionally by byte range. Output includes per-line content hashes as line_no:hash|content for hash-anchored edits. A PNG, JPEG, GIF or WebP image up to 5 MB is returned as the image itself.".into(),
         parameters: serde_json::from_str(SCHEMA_READ).unwrap(),
+    }
+}
+
+pub fn edit_tool() -> Tool {
+    Tool {
+        name: "Edit".into(),
+        description: "Apply structured edits: find/replace, line range replace, insert, delete, hash_replace, or hash_range_replace. Hash operations reject stale reads before mutation; insert takes an optional line_hash of the line it goes before, and delete optional start_hash and end_hash.".into(),
+        parameters: serde_json::from_str(SCHEMA_EDIT).unwrap(),
     }
 }
 
@@ -31,12 +42,13 @@ pub fn write_tool() -> Tool {
 }
 
 pub fn tools() -> Vec<Tool> {
-    vec![read_tool(), write_tool()]
+    vec![read_tool(), edit_tool(), write_tool()]
 }
 
 pub fn execute(call: &ToolCall) -> Option<ToolResult> {
     let outcome = match call.name.as_str() {
         "Read" => run_read(&call.arguments),
+        "Edit" => run_edit(&call.arguments),
         "Write" => run_write(&call.arguments),
         _ => return None,
     };
@@ -85,6 +97,63 @@ fn run_write(arguments: &str) -> Result<Vec<ContentPart>, String> {
     )
     .map_err(name)?;
     Ok(vec![text(output.text)])
+}
+
+fn run_edit(arguments: &str) -> Result<Vec<ContentPart>, String> {
+    let args = parse(arguments)?;
+    let (root, path) = (required(&args, "workspace_root")?, required(&args, "path")?);
+    let operation = required(&args, "operation")?;
+    let (root, file) = (Path::new(root), Path::new(path));
+    let original = workspace::read(root, file, read::MAX_FILE_BYTES).map_err(name)?;
+    if is_binary(&original) {
+        return Err(name(Error::BinaryFileRejected));
+    }
+    let input = original.as_slice();
+    let line = |key| optional_u64(&args, key).map_or(0, |line| line as usize);
+    let string = |key| required(&args, key).map(str::as_bytes);
+    let end = |start| optional_u64(&args, "end_line").map_or(start, |line| line as usize);
+    let anchor = |key, line| match args.get(key).and_then(Value::as_str) {
+        Some(expected) => edit::check_line_hash(input, line, expected),
+        None => Ok(()),
+    };
+    let edited = match operation {
+        "find_replace" => {
+            let find = string("find")?;
+            edit::find_replace(input, find, string("replace")?)
+        }
+        "line_replace" => {
+            let start = line("start_line");
+            edit::line_range(input, start, end(start), string("content")?)
+        }
+        "insert" => {
+            let (start, content) = (line("start_line"), string("content")?);
+            anchor("line_hash", start)
+                .and_then(|()| edit::line_range(input, start, start.saturating_sub(1), content))
+        }
+        "delete" => {
+            let start = line("start_line");
+            let end = end(start);
+            anchor("start_hash", start)
+                .and_then(|()| anchor("end_hash", end))
+                .and_then(|()| edit::line_range(input, start, end, b""))
+        }
+        "hash_replace" => {
+            let start = line("start_line");
+            let (expected, content) = (required(&args, "line_hash")?, string("content")?);
+            edit::hash_replace(input, start, expected, content)
+        }
+        "hash_range_replace" => {
+            let start = line("start_line");
+            let hashes = (required(&args, "start_hash")?, required(&args, "end_hash")?);
+            edit::hash_range_replace(input, (start, end(start)), hashes, string("content")?)
+        }
+        _ => return Err("InvalidEditOperation".into()),
+    };
+    let Edited { data, replacements } = edited.map_err(name)?;
+    workspace::write(root, file, &data).map_err(name)?;
+    Ok(vec![text(format!(
+        "edited {path}: {replacements} replacement(s)"
+    ))])
 }
 
 fn text(text: String) -> ContentPart {
