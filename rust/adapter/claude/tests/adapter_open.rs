@@ -192,7 +192,7 @@ fn a_probe_describes_the_pinned_endpoint_the_features_and_the_process_memory_jou
         "claude-code-stream-json"
     );
     assert_eq!(described.capability_revision, pin.capability_revision);
-    assert_eq!(described.capabilities.protocol_versions, ["0.1"]);
+    assert_eq!(described.capabilities.protocol_versions, ["0.2"]);
     assert_eq!(
         described.capabilities.profiles,
         ["oxap.agent-control-core"]

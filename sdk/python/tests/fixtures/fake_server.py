@@ -122,7 +122,7 @@ def handshake(request: Dict[str, Any], mode: str) -> None:
             emit(envelope(AGENT, "error.response", {"error": {"code": "version_mismatch", "message": "unsupported protocol"}},
                           in_reply_to=request.get("id")))
             return
-        version = "99" if mode == "bad_version" else "0.1"
+        version = "99" if mode == "bad_version" else "0.2"
         emit(envelope(AGENT, "protocol.initialize.response", {"protocol_version": version, "profile": AGENT,
                                                               "endpoint": {"id": "fixture"}}, in_reply_to=request.get("id")))
         return

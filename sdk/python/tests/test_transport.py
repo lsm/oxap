@@ -31,7 +31,7 @@ async def test_handshake_rejects_version_mismatch(fake: FakeServerFactory) -> No
     with pytest.raises(MakaiStreamError) as excinfo:
         await fake.transport({"handshake": "bad_version"})
     assert excinfo.value.code == "version_mismatch"
-    assert "expected 0.1, got 99" in excinfo.value.message
+    assert "expected 0.2, got 99" in excinfo.value.message
 
 
 async def test_handshake_maps_error_frame(fake: FakeServerFactory) -> None:
