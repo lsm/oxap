@@ -10,12 +10,23 @@ use crate::{
 pub const OPENAI_CODEX_RESPONSES_API: &str = "openai-codex-responses";
 pub const DEFAULT_CODEX_INSTRUCTIONS: &str = "You are a helpful coding assistant.";
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ResponsesOptions {
     pub max_tokens: Option<u32>,
     pub reasoning_enabled: bool,
     pub reasoning_effort: Option<String>,
     pub reasoning_summary: Option<String>,
+}
+
+impl Default for ResponsesOptions {
+    fn default() -> Self {
+        ResponsesOptions {
+            max_tokens: None,
+            reasoning_enabled: true,
+            reasoning_effort: None,
+            reasoning_summary: None,
+        }
+    }
 }
 
 fn present(value: &Option<String>) -> Option<&str> {
@@ -58,11 +69,15 @@ pub fn build_responses_body(model: &Model, context: &Context, options: &Response
             .tools
             .iter()
             .map(|tool| {
+                let parameters = match &tool.parameters {
+                    Value::Null => json!({}),
+                    other => other.clone(),
+                };
                 let mut value = json!({
                     "type": "function",
                     "name": tool.name,
                     "description": tool.description,
-                    "parameters": tool.parameters,
+                    "parameters": parameters,
                 });
                 if strict {
                     value["strict"] = json!(false);
