@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::client::{Error, ServerError, Session};
+use crate::client::{query_escape, Error, ServerError, Session};
 use crate::sse::{Frame, Frames};
 
 #[derive(Debug)]
@@ -95,11 +95,14 @@ impl Session {
         EventStream::open(self, run_id, Some(after))
     }
 
-    fn event_response(&self, after: Option<u64>) -> Result<Response, Error> {
+    fn event_response(&self, after: Option<u64>, run: &RunId) -> Result<Response, Error> {
         let what = format!("stream session {} events", self.id());
         let mut path = self.path("/events");
         if let Some(after) = after {
             path.push_str(&format!("?after={after}"));
+            if !run.as_str().is_empty() {
+                path.push_str(&format!("&run_id={}", query_escape(run.as_str())));
+            }
         }
         let mut request = self
             .client()
@@ -176,7 +179,7 @@ impl EventStream {
         let mut backoff = Duration::ZERO;
         loop {
             let (after, speculative) = self.cursor();
-            match self.session.event_response(after) {
+            match self.session.event_response(after, &self.run_id) {
                 Ok(response) => {
                     self.frames = Some(Frames::new(BufReader::new(response)));
                     self.connected = true;
