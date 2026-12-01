@@ -59,7 +59,10 @@ fn main() -> ExitCode {
         eprintln!("oap-rust-hub: serve --stdio takes no listen address; --addr and --stdio are mutually exclusive");
         return ExitCode::from(2);
     }
-    let mut options = HubOptions::default();
+    let mut options = HubOptions {
+        report: Some(Arc::new(|line| eprintln!("oap-rust-hub: {line}"))),
+        ..HubOptions::default()
+    };
     if let Some(path) = history.filter(|path| !path.is_empty()) {
         match FileStore::open(Path::new(&path)) {
             Ok(store) => options.bindings = Some(Arc::new(store)),

@@ -1247,6 +1247,7 @@ dependencies = [
  "ctrlc",
  "futures",
  "futures-core",
+ "futures-util",
  "httparse",
  "jsonschema",
  "oxap-adapter",
