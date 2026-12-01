@@ -2,8 +2,10 @@ mod anthropic;
 mod anthropic_event;
 mod chunk;
 mod compat;
+mod credential;
 mod events;
 mod evidence;
+mod listing;
 mod ollama;
 mod pretransform;
 mod read_loop;
@@ -28,8 +30,13 @@ pub use compat::{
     is_openai_host, is_transparent_openai_proxy, merge_compat, MergedCompat, ProviderType,
     MAX_TOKENS_COMPLETION, MAX_TOKENS_PLAIN,
 };
+pub use credential::{
+    allows_anonymous, bearer_value, resolve_api_key, CredentialEnv, MissingApiKey,
+    OPENAI_ANONYMOUS_BLOCKED,
+};
 pub use events::{AssistantBlock, AssistantMessage, Event, EventKind};
 pub use evidence::{run_evidence, EvidenceResult};
+pub use listing::{parse_model_listing, DiscoveredModel, InvalidListing};
 pub use ollama::{build_ollama_body, replayable_tool_arguments};
 pub use pretransform::{
     from_claude_code_name, mistral_tool_id, normalize_tool_id, pre_transform, TransformConfig,
