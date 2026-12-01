@@ -342,59 +342,75 @@ impl Live {
 
 pub(crate) fn read_run(
     entry: Arc<HubSession>,
-    mut run: Option<RunId>,
+    run: Option<RunId>,
     serial: u64,
     current: bool,
     mut stream: EventStream,
     gate: Option<std::sync::mpsc::Receiver<()>>,
 ) {
-    let (read, items) = std::sync::mpsc::channel();
     let recorder = entry.clone();
-    thread::spawn(move || {
-        while let Some(item) = block_on(std::future::poll_fn(|context| {
+    let mut next = move || {
+        let item = block_on(std::future::poll_fn(|context| {
             stream.as_mut().poll_next(context)
-        })) {
-            if let Ok(envelope) = &item {
-                recorder.record_run_event(envelope);
-            }
+        }));
+        if let Some(Ok(envelope)) = &item {
+            recorder.record_run_event(envelope);
+        }
+        item
+    };
+    let Some(gate) = gate else {
+        thread::spawn(move || publish_run(&entry, run, serial, current, std::iter::from_fn(next)));
+        return;
+    };
+    let (read, items) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        while let Some(item) = next() {
             if read.send(item).is_err() {
                 break;
             }
         }
     });
     thread::spawn(move || {
-        if let Some(gate) = gate {
-            let _ = gate.recv();
-        }
-        let mut end = None;
-        for item in items {
-            match item {
-                Ok(envelope) => {
-                    if let (None, Some(bound)) = (&run, &envelope.run_id) {
-                        run = Some(bound.clone());
-                        entry.with_live(|live| live.bind(bound, serial, current));
-                    }
-                    let capacity = entry.stream_queue();
-                    entry.with_live(|live| live.publish(&envelope, capacity));
+        let _ = gate.recv();
+        publish_run(&entry, run, serial, current, items);
+    });
+}
+
+fn publish_run(
+    entry: &Arc<HubSession>,
+    mut run: Option<RunId>,
+    serial: u64,
+    current: bool,
+    items: impl IntoIterator<Item = Result<Envelope, Error>>,
+) {
+    let mut end = None;
+    for item in items {
+        match item {
+            Ok(envelope) => {
+                if let (None, Some(bound)) = (&run, &envelope.run_id) {
+                    run = Some(bound.clone());
+                    entry.with_live(|live| live.bind(bound, serial, current));
                 }
-                Err(Error::EventStreamOverflow) => {
-                    let overflowed = run.clone().unwrap_or_default();
-                    let subs = entry.with_live(|live| live.cut_exposed(&overflowed));
-                    for sub in subs {
-                        sub.stop(Some(Terminal::Overflow(overflowed.clone())));
-                    }
-                }
-                Err(err) => {
-                    end = Some(Terminal::Failed(err));
-                    break;
+                let capacity = entry.stream_queue();
+                entry.with_live(|live| live.publish(&envelope, capacity));
+            }
+            Err(Error::EventStreamOverflow) => {
+                let overflowed = run.clone().unwrap_or_default();
+                let subs = entry.with_live(|live| live.cut_exposed(&overflowed));
+                for sub in subs {
+                    sub.stop(Some(Terminal::Overflow(overflowed.clone())));
                 }
             }
+            Err(err) => {
+                end = Some(Terminal::Failed(err));
+                break;
+            }
         }
-        let run = run.unwrap_or_default();
-        for (sub, terminal) in entry.with_live(|live| live.exit(&run, end)) {
-            sub.stop(terminal);
-        }
-    });
+    }
+    let run = run.unwrap_or_default();
+    for (sub, terminal) in entry.with_live(|live| live.exit(&run, end)) {
+        sub.stop(terminal);
+    }
 }
 
 pub(crate) fn finish(subs: Vec<(Arc<Subscriber>, Option<Terminal>)>) {
