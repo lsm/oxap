@@ -1586,20 +1586,21 @@ test "a job's end still wakes after its rule fired, and a rule not fired ends wi
     try std.testing.expect(jobs.list.items[1].rule == null);
 }
 
-test "a job the model killed gets no wake from what its end wrote" {
+test "a job the model killed gets no wake from the line its end completes" {
     if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
     var case = try Case.init();
     defer case.deinit();
     var jobs = Jobs.init(std.testing.allocator);
     defer jobs.deinit();
-    try startJob(&jobs, &case, "trap 'echo error' TERM; echo up; sleep 30; sleep 30", "call-bg");
+    try startJob(&jobs, &case, "printf error; sleep 30", "call-bg");
     const path = jobs.list.items[0].output;
-    try waitForOutput(&case, path, "up");
-    try std.testing.expect(try jobs.setRule(path, "error"));
-
-    _ = try jobs.report(path, true);
-
     try waitForOutput(&case, path, "error");
+    try std.testing.expect(try jobs.setRule(path, "error"));
+    try std.testing.expect(!jobs.noticeWaiting());
+
+    const report = try jobs.report(path, true);
+
+    try std.testing.expectEqualStrings("killed", report.status);
     try std.testing.expect(!jobs.noticeWaiting());
     try std.testing.expect((try jobs.takeNotice(std.testing.allocator)) == null);
 }
