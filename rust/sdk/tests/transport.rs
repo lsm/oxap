@@ -415,3 +415,23 @@ async fn a_malformed_provider_describe_fails_the_connection_rather_than_reading_
         "{error}"
     );
 }
+
+#[tokio::test]
+async fn an_event_on_the_retired_wire_fails_the_stream_and_names_both_wires() {
+    let client = common::fake_client("retired_events").await;
+    let error = client
+        .provider()
+        .complete(ExecutionRequest::prompt(
+            "fixture/openai-responses@mock",
+            "hello",
+        ))
+        .await
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("open-agent-protocol 0.1, not oxap 0.2"),
+        "{error}"
+    );
+    assert!(client.is_closed());
+}

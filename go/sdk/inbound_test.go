@@ -172,7 +172,7 @@ func TestAnOAPLineOutsideBothProfilesIsBrokenAndStillRoutable(t *testing.T) {
 		if in.broken == nil || in.agent != nil || in.provider != nil {
 			t.Fatalf("%s was read as %+v, want a broken line", name, in)
 		}
-		if in.inference() != "inf-1" || in.replyTo() != "r0" || !strings.Contains(in.broken.Error(), "not an OAP 0.1 profile") {
+		if in.inference() != "inf-1" || in.replyTo() != "r0" || !strings.Contains(in.broken.Error(), "not an oxap 0.2 profile") {
 			t.Fatalf("%s lost its routing or its reason: %+v, %v", name, in.header, in.broken)
 		}
 	}

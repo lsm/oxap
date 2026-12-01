@@ -117,6 +117,17 @@ test("a malformed provider describe fails the connection rather than reading as 
     (error: unknown) => error instanceof Error && (error as { code?: string }).code === "malformed_response");
 });
 
+test("a reply on the retired wire fails the connection and names both wires", async () => {
+  const client = await createOapClient({ command: process.execPath, args: [fixture], env: { ...process.env, OAP_FIXTURE_RETIRED: "1" } });
+  try {
+    await assert.rejects(() => client.models.list(),
+      (error: unknown) => error instanceof Error && (error as { code?: string }).code === "version_mismatch"
+        && error.message.includes("open-agent-protocol 0.1, not oxap 0.2"));
+  } finally {
+    await client.close();
+  }
+});
+
 test("a quiet stream outlives the reply timeout, and only an idle timeout the caller set ends it", async () => {
   const messages = [{ role: "user" as const, content: "hello" }];
   const patient = await createOapClient({ command: process.execPath, args: [fixture], responseTimeoutMs: 150 });

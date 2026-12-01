@@ -131,7 +131,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       send(request, "provider.models.list.response", {
         models: Array.isArray(fixtureModel()) ? fixtureModel() : [fixtureModel()],
         catalog: { observed_at_ms: 1_759_100_000_000, complete: true },
-      });
+      }, process.env.OAP_FIXTURE_RETIRED ? { protocol: "open-agent-protocol", version: "0.1" } : {});
       break;
     case `${provider}:inference.create.request`:
       if (request.payload.model_ref.endsWith("@accepted-then-malformed")) {

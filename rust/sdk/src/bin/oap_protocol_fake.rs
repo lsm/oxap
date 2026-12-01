@@ -12,6 +12,9 @@ fn emit(profile: &str, kind: &str, reply: Option<&str>, payload: Value, scope: V
     });
     if let Some(reply) = reply {
         frame["in_reply_to"] = json!(reply);
+    } else if std::env::var("OAP_SDK_FAKE_SCENARIO").as_deref() == Ok("retired_events") {
+        frame["protocol"] = json!("open-agent-protocol");
+        frame["version"] = json!("0.1");
     }
     if let Some(obj) = scope.as_object() {
         for (key, value) in obj {

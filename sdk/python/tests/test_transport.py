@@ -113,6 +113,20 @@ async def test_frames_route_by_request_id(fake: FakeServerFactory) -> None:
         assert reply["payload"] == {"hello": "request"}
 
 
+async def test_a_frame_on_the_retired_wire_fails_the_transport(fake: FakeServerFactory) -> None:
+    transport = await fake.transport(
+        {"handlers": {"probe": [{"type": "pong", "payload": {},
+                                 "scope": {"protocol": "open-agent-protocol", "version": "0.1"}}]}}
+    )
+    async with transport.route(request_id="RETIRED") as route:
+        await transport.send(probe_envelope("RETIRED"))
+        with pytest.raises(MakaiStreamError) as excinfo:
+            await route.next_frame(2.0)
+    assert excinfo.value.code == "version_mismatch"
+    assert "open-agent-protocol 0.1, not oxap 0.2" in excinfo.value.message
+    assert not transport.connected
+
+
 async def test_frames_route_by_session_id(fake: FakeServerFactory) -> None:
     transport = await fake.transport(
         {"handlers": {"probe": [{"type": "pong", "correlate": False, "scope": {"session_id": "$session_id"},
