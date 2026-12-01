@@ -390,7 +390,7 @@ jobs:
         env:
           OAP_OAPX_BIN: /tmp/oapx-parity/bin/oxap
           OAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oap-rust-hub
-        run: go test ./go/internal/inferenceserve/ -run 'TestInferenceTracesMatch(Oapx|RustHub)' -v
+        run: go test ./go/internal/inferenceserve/ -run 'TestInferenceTracesMatch(Oapx|RustHub)|TestRustHubCatalogMatchesOapx' -v
 
   pi-parity-repeat:
     name: Parity - the pi scenario twenty times over
