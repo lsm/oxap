@@ -17,7 +17,9 @@ allows only loopback networking in the product processes.
 The scripts start the installed CLI with YAML and JSON. They check that invalid
 configs exit 1 before opening a listener or creating state. The Agent registry
 journey opens sessions over raw and multi-session stdio using memory and a
-synthetic Codex peer, and checks the HTTP Host allowlist.
+synthetic Codex peer, and checks the HTTP Host allowlist. A multi-session
+run with `session_history` and `save_sessions: false` must write the named
+history and leave `HOME` empty.
 
 The service journey covers both orderings of dual raw stdio, single-service
 bindings, and all mixed HTTP/stdio bindings. It checks same-ID replies by

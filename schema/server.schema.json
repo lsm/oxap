@@ -31,11 +31,18 @@
           "type": ["object", "null"],
           "default": {},
           "additionalProperties": {"$ref": "#/$defs/toolSource"}
-        }
+        },
+        "session_history": {"type": "string"},
+        "park_after": {"type": "integer", "minimum": 0},
+        "save_sessions": {"type": "boolean"},
+        "session_tool_sources": {"$ref": "#/$defs/nonempty"}
       },
       "additionalProperties": false,
       "oneOf": [
-        {"required": ["http"], "not": {"anyOf": [{"required": ["stdio"]}, {"required": ["adapter"]}]}},
+        {
+          "required": ["http"],
+          "not": {"anyOf": [{"required": ["stdio"]}, {"required": ["adapter"]}, {"required": ["session_tool_sources"]}]}
+        },
         {
           "required": ["stdio"],
           "properties": {"stdio": {"const": "multi_session"}},
@@ -44,7 +51,15 @@
         {
           "required": ["stdio", "adapter", "adapters"],
           "properties": {"stdio": {"const": "raw"}, "adapters": {"type": "object", "minProperties": 1}},
-          "not": {"anyOf": [{"required": ["http"]}]}
+          "not": {
+            "anyOf": [
+              {"required": ["http"]},
+              {"required": ["session_history"]},
+              {"required": ["park_after"]},
+              {"required": ["save_sessions"]},
+              {"required": ["session_tool_sources"]}
+            ]
+          }
         }
       ]
     },

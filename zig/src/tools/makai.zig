@@ -1090,6 +1090,10 @@ const ConfiguredServer = struct {
             .raw_stdio => |entry| runRawAgent(self.allocator, self.arena, self.environ, entry, agent.registry.tool_sources, service, provider_stdio, true, self.stdin, notices, self.stderr),
             .http, .multi_session_stdio => runMultiSessionAgent(self.allocator, self.arena, self.environ, agent.registry, .{
                 .address = if (agent.binding == .http) agent.binding.http.address else null,
+                .history_path = agent.sessions.history,
+                .session_tool_sources_path = agent.sessions.tool_sources,
+                .save_sessions = agent.sessions.save,
+                .park_after_ns = agent.sessions.park_after_ns orelse default_park_after_ns,
                 .configured = true,
                 .provider_service = service,
             }, self.stdin, notices, self.stderr),

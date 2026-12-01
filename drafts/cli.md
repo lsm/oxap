@@ -144,6 +144,16 @@ selects one at startup. The loader rejects duplicate and unknown members,
 an empty service set, and any `hub` section. A remote tool source's
 `auth` takes an environment reference such as `{env: TOOL_TOKEN}`.
 
+A multi-session Agent binding, `http` or `stdio: multi_session`, takes four
+optional session settings. Raw Agent stdio refuses them.
+
+| Member | Meaning |
+| --- | --- |
+| `session_history` | Path of the session history; `""` keeps none. Absent means `~/.oxap/sessions.jsonl`. |
+| `park_after` | Whole seconds a session may idle before its harness stops; `0` never parks. Absent means 5. |
+| `save_sessions` | Whether built-in loop sessions are saved. Absent saves them when `HOME` is set. |
+| `session_tool_sources` | Directory of one-time tool-source grants. Only `stdio: multi_session` accepts it. |
+
 The configuration accepts JSON and a YAML subset: one document with string
 keys, indented block or flow collections, comments, plain scalars, single
 quotes with doubled apostrophes, and double quotes with JSON escapes. Plain
