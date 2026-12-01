@@ -10,12 +10,12 @@ import zlib
 
 
 ROOT = Path(__file__).resolve().parents[4]
-PROFILE = "open-agent-protocol.agent-control-core"
+PROFILE = "oxap.agent-control-core"
 
 
 def envelope(kind, **payload):
-    return {"type": kind, "id": f"{kind}-{time.monotonic_ns()}", "protocol": "open-agent-protocol",
-            "version": "0.1", "profile": PROFILE, "session_id": "s1", "payload": {"session_id": "s1", **payload}}
+    return {"type": kind, "id": f"{kind}-{time.monotonic_ns()}", "protocol": "oxap",
+            "version": "0.2", "profile": PROFILE, "session_id": "s1", "payload": {"session_id": "s1", **payload}}
 
 
 def framed(record):
