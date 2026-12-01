@@ -2546,7 +2546,8 @@ pub const Hub = struct {
     }
 
     fn withdrawal(arena: std.mem.Allocator, refusal: *contract.Refusal, named: []const u8) Failure {
-        return refusal.fail(error.UnknownWithdrawal, try std.fmt.allocPrint(arena, "withdraw_held names \"{s}\", which carries no prompt this hub would re-deliver", .{named}));
+        refusal.* = .{ .message = try std.fmt.allocPrint(arena, "withdraw_held names \"{s}\", which carries no prompt this hub would re-deliver", .{named}) };
+        return error.UnknownWithdrawal;
     }
 
     fn withdrawals(arena: std.mem.Allocator, left_open: []const run_store.Open, named: []const []const u8, refusal: *contract.Refusal) Failure![]const []const u8 {

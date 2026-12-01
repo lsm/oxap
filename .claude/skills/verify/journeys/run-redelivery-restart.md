@@ -20,15 +20,15 @@ twice. The run file must leave no run open after the reopen (Go rewrites it
 empty; Zig appends the settlement), and the hub must exit 0 when stdin closes. The script keeps the reopen state, both run-file snapshots
 and both hubs' stdio lines, and prints `PASS`.
 
-Before that reopen, against `goap`, the script reopens twice with
+Before that reopen, the script reopens twice with
 `withdraw_held`: once naming an id no run ever had, and once naming the queued
 prompt, which the hub cannot withdraw because the OpenCode inbox holds it. Both
 must be refused `invalid_request` naming the id, with no request reaching the
 OpenCode server and the run file unchanged,
 so the reopen after them still sees the session closed. Withdrawal itself is
 pinned by `TestAReopenWithdrawsAHeldPromptByItsCurrentOrRootIDAndSendsTheRest`
-for the same reason as re-delivery. `oxap` does not take `withdraw_held` yet,
-so `--hub` skips these two reopens.
+for the same reason as re-delivery; in Zig by `a reopen withdraws a held
+prompt by its current or root id and sends the rest`.
 
 No Go adapter both keeps its queue in the hub and reopens across a restart, so
 re-delivery itself is pinned by
