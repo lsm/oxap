@@ -85,12 +85,18 @@ fn missing_binary_out_of_range_and_escaping_reads_are_refused() {
     );
     write(&root, Path::new("bin.dat"), b"a\0b").unwrap();
     let binary = read(&root, Path::new("bin.dat"), 0, None);
-    assert!(matches!(binary, Err(Error::BinaryFileRejected)), "{binary:?}");
+    assert!(
+        matches!(binary, Err(Error::BinaryFileRejected)),
+        "{binary:?}"
+    );
     let past = read(&root, Path::new("bin.dat"), 4, None);
     assert!(matches!(past, Err(Error::RangeOutOfBounds)), "{past:?}");
     let outside = PathBuf::from(format!("{}.outside", root.display()));
     let escape = read(&root, &outside, 0, None);
-    assert!(matches!(escape, Err(Error::PathEscapesWorkspace)), "{escape:?}");
+    assert!(
+        matches!(escape, Err(Error::PathEscapesWorkspace)),
+        "{escape:?}"
+    );
 }
 
 #[test]
