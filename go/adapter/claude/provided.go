@@ -223,7 +223,7 @@ func (s *Session) requestProvided(run *runState, nativeID, name string, input js
 	s.tools[nativeID] = tool
 	requested, _ := s.emitEnvelope(run, protocol.TypeActionCallRequested, s.toolPayload(tool), false, "")
 	tool.requested = requested.ID
-	_ = s.emit(run, protocol.TypeRunStatusUpdated, protocol.RunStatusUpdatedPayload{SessionID: s.state.SessionID, RunID: run.id, Status: protocol.RunWaitingForInput, PendingUserInputID: tool.interaction, UpdatedAtMS: s.clock.Now().UnixMilli()}, false)
+	s.emitInteractionStatus(run)
 }
 
 func (s *Session) cancelProvided(tool *toolState) {
@@ -238,8 +238,34 @@ func (s *Session) cancelProvided(tool *toolState) {
 	}
 }
 
-func (s *Session) emitRunning(run *runState) {
-	_ = s.emit(run, protocol.TypeRunStatusUpdated, protocol.RunStatusUpdatedPayload{SessionID: s.state.SessionID, RunID: run.id, Status: protocol.RunRunning, UpdatedAtMS: s.clock.Now().UnixMilli()}, false)
+func (s *Session) emitInteractionStatus(run *runState) {
+	pending, status := s.pendingInteraction(run), protocol.RunRunning
+	if pending != "" {
+		status = protocol.RunWaitingForInput
+	}
+	s.mu.Lock()
+	s.state.Status = protocol.SessionStatus(status)
+	s.mu.Unlock()
+	_ = s.emit(run, protocol.TypeRunStatusUpdated, protocol.RunStatusUpdatedPayload{SessionID: s.state.SessionID, RunID: run.id, Status: status, PendingUserInputID: pending, UpdatedAtMS: s.clock.Now().UnixMilli()}, false)
+}
+
+func (s *Session) pendingInteraction(run *runState) protocol.InteractionID {
+	var tool, gate protocol.InteractionID
+	var toolOrder, gateOrder uint64
+	for _, candidate := range s.tools {
+		if candidate.run == run && candidate.interaction != "" && !candidate.terminal && (tool == "" || candidate.order > toolOrder) {
+			tool, toolOrder = candidate.interaction, candidate.order
+		}
+	}
+	if tool != "" {
+		return tool
+	}
+	for _, candidate := range s.interactions {
+		if candidate.run == run && !candidate.resolved && (gate == "" || candidate.order > gateOrder) {
+			gate, gateOrder = candidate.id, candidate.order
+		}
+	}
+	return gate
 }
 
 func (s *Session) holdCall(control *rpc.IncomingControl, id json.RawMessage, message json.RawMessage) {
@@ -332,7 +358,7 @@ func (s *Session) ResolveCall(ctx context.Context, resolution base.CallResolutio
 	}
 	emitted, _ := s.emitEnvelope(run, kind, settled, false, tool.started)
 	tool.settlement, tool.terminal = emitted.ID, true
-	s.emitRunning(run)
+	s.emitInteractionStatus(run)
 	s.answerCall(tool, toolResult(request))
 	return answer, nil
 }

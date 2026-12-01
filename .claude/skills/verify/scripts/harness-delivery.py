@@ -33,7 +33,8 @@ class Case:
 
 CASES = {
     "acp": Case(tool="Read file", registries=("zig", "go", "rust")),
-    "claude": Case(tool="Read", stop="completed", result=TOOL_RESULT["text"]),
+    "claude": Case(tool="Read", stop="completed", result=TOOL_RESULT["text"],
+                     registries=("zig", "go", "rust")),
     "codex": Case(tool="codex.command", arguments={"command": "printf fixture", "cwd": "/"},
                   result={"command": "printf fixture", "cwd": "/", "exitCode": 0,
                           "output": TOOL_RESULT["text"]}, registries=("zig", "go", "rust")),

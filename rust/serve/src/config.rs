@@ -39,7 +39,7 @@ const TOOL_SOURCE_MEMBERS: [&str; 7] = [
     "environment",
 ];
 
-const HARNESS_TYPES: [&str; 3] = ["claude", "opencode", "pi"];
+const HARNESS_TYPES: [&str; 2] = ["opencode", "pi"];
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -72,6 +72,8 @@ struct AdapterEntry {
     approval_policy: String,
     sandbox: String,
     endpoint: String,
+    allowed_tools: Option<Vec<String>>,
+    unrestricted_tools: bool,
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -186,7 +188,7 @@ impl Registry {
                 "codex" => {
                     if !entry.endpoint.is_empty() {
                         return Err(refuse(
-                            "a codex \"endpoint\" relays to Codex's shared app-server, which only oapx serves"
+                            "a codex \"endpoint\" relays to Codex's shared app-server, which only oxap serves"
                                 .into(),
                         ));
                     }
@@ -242,6 +244,33 @@ impl Registry {
                             entry.model,
                         )
                         .with_journal_capacity(entry.journal_capacity as usize),
+                    )
+                }
+                "claude" => {
+                    if entry.executable.is_empty() {
+                        return Err(refuse(
+                            "claude adapter: factory or executable is required".into(),
+                        ));
+                    }
+                    if !entry.args.is_empty() {
+                        return Err(refuse(
+                            "\"args\" is not supported by the Rust Claude adapter".into(),
+                        ));
+                    }
+                    let tools = claude_tool_posture(entry.allowed_tools, entry.unrestricted_tools)
+                        .map_err(refuse)?;
+                    let present = |value: String| (!value.is_empty()).then_some(value);
+                    Arc::new(
+                        oxap_adapter_claude::Adapter::new(oxap_adapter_claude::Config {
+                            executable: Some(entry.executable),
+                            model: present(entry.model),
+                            tools,
+                            environment,
+                            working_directory: present(entry.working_directory.clone()),
+                            journal_capacity: entry.journal_capacity as usize,
+                            ..Default::default()
+                        })
+                        .map_err(|err| refuse(err.to_string()))?,
                     )
                 }
                 harness if HARNESS_TYPES.contains(&harness) => {
@@ -324,6 +353,24 @@ fn members(
         found.push((name, Value::Object(fields)));
     }
     Ok(found)
+}
+
+fn claude_tool_posture(
+    allowed: Option<Vec<String>>,
+    unrestricted: bool,
+) -> Result<oxap_adapter_claude::ToolPosture, String> {
+    match allowed {
+        Some(allowed) if unrestricted && !allowed.is_empty() => {
+            Err("set either \"allowed_tools\" or \"unrestricted_tools\", not both".into())
+        }
+        _ if unrestricted => Ok(oxap_adapter_claude::ToolPosture::Unrestricted),
+        Some(allowed) if allowed.iter().any(String::is_empty) => {
+            Err("\"allowed_tools\" names an empty tool".into())
+        }
+        Some(allowed) if !allowed.is_empty() => Ok(oxap_adapter_claude::ToolPosture::Allow(allowed)),
+        Some(_) => Err("\"allowed_tools\" names no tool; name at least one, or set \"unrestricted_tools\": true to give it the harness default".into()),
+        None => Err("state its tool posture: set \"allowed_tools\" to the tools the child may use, or \"unrestricted_tools\": true to give it the harness default".into()),
+    }
 }
 
 fn resolve_environment(

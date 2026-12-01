@@ -11,8 +11,8 @@ OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
   bash .claude/skills/verify/scripts/backend-parity.sh
 ```
 
-Require exit 0 and `Three-way fixture passes: 6/6`. The verifier checks
-ACP, Codex, DeepSeek, DeepSeek model switching, Hermes and memory through the
+Require exit 0 and `Three-way fixture passes: 7/7`. The verifier checks
+ACP, Claude, Codex, DeepSeek, DeepSeek model switching, Hermes and memory through the
 three real stdio endpoints. Each fixture compares the envelopes, sequenced
 run order and data written to the scripted harness. The memory adapter
 runs in-process.

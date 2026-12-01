@@ -40,7 +40,7 @@ def left_open(text):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", required=True, type=Path)
-    parser.add_argument("--oxap", type=Path, help="test this Zig oxap binary instead of building goap")
+    parser.add_argument("--hub", type=Path)
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     with ExitStack() as cleanup:
@@ -48,13 +48,10 @@ def main():
         (root / "home").mkdir()
         store = root / "store"
         store.mkdir()
-        if args.oxap:
-            hub_command = [str(args.oxap.resolve()), "serve", "--stdio"]
-        else:
+        if args.hub is None:
             goap = root / "goap"
             built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], capture_output=True, text=True)
             assert built.returncode == 0, built.stderr
-            hub_command = [str(goap), "hub", "--stdio"]
         launcher = root / "dsh"
         launcher.write_text(f"#!/bin/sh\nexec {sys.executable} -I {FIXTURE} --runtime {store}\n")
         launcher.chmod(0o700)
@@ -62,7 +59,8 @@ def main():
             "type": "deepseek", "executable": str(launcher), "working_directory": str(root),
             "provider": "fixture-provider", "model": resume.PRO, "environment": ["PATH"]}}}))
         history = root / "history.jsonl"
-        command = [*hub_command, "--config", str(root / "hub.json"), "--session-history", str(history)]
+        hub = [str(args.hub.resolve()), "serve"] if args.hub else [str(goap), "hub"]
+        command = [*hub, "--stdio", "--config", str(root / "hub.json"), "--session-history", str(history)]
 
         first = resume.Hub(command, root, "first")
         cleanup.callback(first.cleanup)

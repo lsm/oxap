@@ -4,10 +4,10 @@ use futures::executor::block_on;
 use futures::StreamExt;
 use oxap_adapter::memory::{Config, Memory};
 use oxap_adapter::{OpenRequest, SubmitRequest};
-use oxap_binding::{MemoryRuns, Runs};
+use oxap_binding::{MemoryRuns, MemoryStore, RunAction, RunRecord, Runs};
 use oxap_protocol::{
-    Envelope, EnvelopeType, Message, MessageContent, MessageRole, MessageSubmitRequest,
-    RequestedDeliveryMode, RunId,
+    Envelope, EnvelopeType, InterruptedRun, Message, MessageContent, MessageRole,
+    MessageSubmitRequest, RequestedDeliveryMode, RunId,
 };
 use oxap_serve::{Hub, HubOptions, Registry, Subscription};
 
@@ -77,4 +77,70 @@ fn the_hub_records_a_running_run_and_a_queued_prompt_until_each_settles() {
         });
     }
     assert_eq!(runs.open_runs("session-runs").unwrap(), []);
+}
+
+#[test]
+fn a_reopen_settles_the_run_a_restart_cut_off_and_reports_it_interrupted() {
+    let runs = Arc::new(MemoryRuns::default());
+    let mut registry = Registry::new();
+    registry
+        .register("memory", Arc::new(Memory::new(Config::default())))
+        .unwrap();
+    let hub = Hub::with_options(
+        registry,
+        HubOptions {
+            bindings: Some(Arc::new(MemoryStore::default())),
+            runs: Some(runs.clone()),
+            ..HubOptions::default()
+        },
+    );
+    let open = |reopen: bool| {
+        block_on(hub.open(
+            "memory",
+            OpenRequest {
+                session_id: "session-cut".into(),
+                reopen,
+                ..OpenRequest::default()
+            },
+        ))
+        .unwrap()
+    };
+    block_on(open(false).session.close()).unwrap();
+    for (action, run_id, request) in [
+        (RunAction::Admitted, "run-cut", ""),
+        (RunAction::Started, "run-cut", ""),
+        (RunAction::Admitted, "run-kept", "{}"),
+    ] {
+        runs.append_run(RunRecord {
+            action,
+            session_id: "session-cut".into(),
+            run_id: run_id.into(),
+            request: request.into(),
+            ..RunRecord::default()
+        })
+        .unwrap();
+    }
+
+    let state = open(true).state;
+    let recovery = state.recovery.unwrap();
+    assert!(recovery.recovered);
+    assert_eq!(
+        recovery.interrupted_runs,
+        [InterruptedRun {
+            run_id: "run-cut".into(),
+            cause: "restart".into(),
+            settled_by: "inferred".into(),
+        }]
+    );
+    assert!(state
+        .active_runs
+        .iter()
+        .all(|active| active.run_id.as_str() != "run-cut"));
+    let left: Vec<String> = runs
+        .open_runs("session-cut")
+        .unwrap()
+        .into_iter()
+        .map(|run| run.run_id)
+        .collect();
+    assert_eq!(left, ["run-kept"]);
 }
