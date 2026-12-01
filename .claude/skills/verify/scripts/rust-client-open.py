@@ -80,7 +80,14 @@ def probe(name, command, discover, output, root):
         expected = [line.replace("s-reference", "s-client") for line in reference(base)]
         (output / f"{name}.json").write_text(json.dumps({"client": seen, "reference": expected}, indent=2))
         assert seen == expected, f"{name}: client and reference disagree; see {name}.json"
+        validated = run([str(discover), f"127.0.0.1:{port}", "memory", "s-validated", "ghost?x",
+                         "validate"], output / f"{name}-open-validated.log").splitlines()
+        validated_expected = [line.replace("s-client", "s-validated") for line in expected]
+        (output / f"{name}-validated.json").write_text(
+            json.dumps({"client": validated, "reference": validated_expected}, indent=2))
+        assert validated == validated_expected, f"{name}: validating client disagrees; see {name}-validated.json"
         print(f"{name}: " + " | ".join(seen))
+        print(f"{name} validated: " + " | ".join(validated))
     finally:
         os.killpg(process.pid, signal.SIGTERM)
         try:
@@ -111,7 +118,7 @@ def main():
         probe("rust", [str(target / "debug/oap-rust-hub"), "serve", f"--config={config}"],
               discover, output, root)
         probe("go", [str(goap), "serve", f"--config={config}"], discover, output, root)
-    print("PASS oxap-client opened named and minted sessions and read typed open refusals from the Rust and Go hubs")
+    print("PASS oxap-client opened named and minted sessions and read typed open refusals from the Rust and Go hubs, with and without envelope validation")
 
 
 if __name__ == "__main__":

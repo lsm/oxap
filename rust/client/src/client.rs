@@ -7,6 +7,7 @@ use oxap_protocol::{
     CapabilityDescriptor, Envelope, EnvelopeType, ErrorResponse, SessionId, SessionOpenRequest,
     SessionOpenResponse,
 };
+use oxap_validation::Validator;
 use reqwest::blocking::Client;
 use reqwest::Method;
 use serde::Deserialize;
@@ -94,6 +95,7 @@ pub struct AgentServiceClient {
     http: Client,
     id_prefix: String,
     ids: AtomicU64,
+    validator: Option<Validator>,
 }
 
 impl AgentServiceClient {
@@ -113,7 +115,15 @@ impl AgentServiceClient {
             http,
             id_prefix: unique_prefix(),
             ids: AtomicU64::new(0),
+            validator: None,
         })
+    }
+
+    pub fn with_envelope_validation(mut self) -> Result<Self, Error> {
+        let validator = Validator::tolerant()
+            .map_err(|err| Error::Protocol(format!("client: compile OAP schema: {err}")))?;
+        self.validator = Some(validator);
+        Ok(self)
     }
 
     pub fn adapters(&self) -> Result<Vec<AdapterInfo>, Error> {
@@ -123,7 +133,7 @@ impl AgentServiceClient {
             adapters: Vec<AdapterInfo>,
         }
         let (status, body) = self.get("/adapters", "list adapters", None)?;
-        status_error(status, &body)?;
+        self.failure_error(status, &body)?;
         let listing: Listing = serde_json::from_slice(&body)
             .map_err(|err| Error::Protocol(format!("client: decode adapter listing: {err}")))?;
         Ok(listing.adapters)
@@ -247,7 +257,7 @@ impl AgentServiceClient {
                 "client: {path} returned no content where {want} was expected"
             )));
         }
-        if let Err(err) = status_error(status, &raw) {
+        if let Err(err) = self.failure_error(status, &raw) {
             if let (Error::Server(server), Some(request)) = (&err, request) {
                 if let Some(failure) = &server.envelope {
                     correlation_defect(path, "error response", failure, request)?;
@@ -258,6 +268,7 @@ impl AgentServiceClient {
         let envelope = Envelope::parse(&raw).map_err(|err| {
             Error::Protocol(format!("client: decode {path} response envelope: {err}"))
         })?;
+        self.check_envelope(&envelope.envelope_type, &raw)?;
         if envelope.envelope_type != want {
             return Err(Error::Protocol(format!(
                 "client: {path} returned {}, want {want}",
@@ -268,6 +279,37 @@ impl AgentServiceClient {
             correlation_defect(path, "response", &envelope, request)?;
         }
         Ok(envelope)
+    }
+
+    fn failure_error(&self, status: u16, body: &[u8]) -> Result<(), Error> {
+        let err = match status_error(status, body) {
+            Ok(()) => return Ok(()),
+            Err(err) => err,
+        };
+        if let Error::Server(server) = &err {
+            if let Some(envelope) = &server.envelope {
+                self.check_envelope(&envelope.envelope_type, body)?;
+            }
+        }
+        Err(err)
+    }
+
+    fn check_envelope(&self, envelope_type: &EnvelopeType, raw: &[u8]) -> Result<(), Error> {
+        let Some(validator) = &self.validator else {
+            return Ok(());
+        };
+        let value: Value = serde_json::from_slice(raw).map_err(|err| {
+            Error::Protocol(format!(
+                "client: decode {envelope_type} for validation: {err}"
+            ))
+        })?;
+        match validator.schema_diagnostic(&value, "inbound") {
+            None => Ok(()),
+            Some(diagnostic) => Err(Error::Protocol(format!(
+                "client: inbound {envelope_type} failed schema validation: {} at {:?}: {}",
+                diagnostic.code, diagnostic.pointer, diagnostic.message
+            ))),
+        }
     }
 
     fn url(&self, path: &str) -> String {

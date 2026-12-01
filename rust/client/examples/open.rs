@@ -5,11 +5,17 @@ use oxap_protocol::{SessionId, SessionOpenRequest};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [addr, adapter, session, missing] = args.as_slice() else {
-        eprintln!("usage: open <addr> <adapter> <session-id> <missing-adapter>");
-        return ExitCode::FAILURE;
+    let (addr, adapter, session, missing, validate) = match args.as_slice() {
+        [addr, adapter, session, missing] => (addr, adapter, session, missing, false),
+        [addr, adapter, session, missing, flag] if flag == "validate" => {
+            (addr, adapter, session, missing, true)
+        }
+        _ => {
+            eprintln!("usage: open <addr> <adapter> <session-id> <missing-adapter> [validate]");
+            return ExitCode::FAILURE;
+        }
     };
-    match run(addr, adapter, session, missing) {
+    match run(addr, adapter, session, missing, validate) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("open: {err}");
@@ -25,8 +31,17 @@ fn named(session: &str) -> SessionOpenRequest {
     }
 }
 
-fn run(addr: &str, adapter: &str, session: &str, missing: &str) -> Result<(), Error> {
-    let client = AgentServiceClient::new(addr)?;
+fn run(
+    addr: &str,
+    adapter: &str,
+    session: &str,
+    missing: &str,
+    validate: bool,
+) -> Result<(), Error> {
+    let mut client = AgentServiceClient::new(addr)?;
+    if validate {
+        client = client.with_envelope_validation()?;
+    }
     let opened = client.open(adapter, named(session))?;
     println!("opened\t{}\t{}", opened.id(), opened.adapter());
     let minted = client.open(adapter, SessionOpenRequest::default())?;

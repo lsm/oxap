@@ -1184,6 +1184,7 @@ dependencies = [
  "oxap-adapter",
  "oxap-protocol",
  "oxap-serve",
+ "oxap-validation",
  "reqwest",
  "serde",
  "serde_json",
