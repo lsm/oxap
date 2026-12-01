@@ -34,6 +34,10 @@ impl fmt::Debug for OAuthTokens {
 pub enum LoginError {
     #[error("the sign-in was cancelled")]
     Cancelled,
+    #[error("the sign-in was not approved before the deadline")]
+    TimedOut,
+    #[error("the server does not offer device-code sign-in")]
+    DeviceCodeUnavailable,
     #[error(transparent)]
     Callback(#[from] CallbackError),
     #[error("the token endpoint answered HTTP {0}")]
