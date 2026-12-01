@@ -1,6 +1,6 @@
 # Start with OXAP
 
-OXAP is the new name of Open Agent Protocol (OAP). The command is `oxap`, and `oapx` still works as an alias; the v0.1 protocol ID remains `open-agent-protocol`. The [install and migration guide](./source/docs/install.md) lists the new package names, and [Decision 0067](./source/decisions/0067-the-project-is-named-oxap.md) records them.
+OXAP is the new name of Open Agent Protocol (OAP). The command is `oxap`; from 0.2 the old `oapx` alias is gone, and the wire carries the protocol value `oxap`. The [install and migration guide](./source/docs/install.md) lists the new package names, and [Decision 0067](./source/decisions/0067-the-project-is-named-oxap.md) records them.
 
 Choose the boundary before choosing a client:
 
