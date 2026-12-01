@@ -12,15 +12,15 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/lsm/oxap/go/validation"
 )
 
-func heldProvider(t *testing.T) (*httptest.Server, chan struct{}) {
+func silentProvider(t *testing.T) *httptest.Server {
 	t.Helper()
-	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			w.Header().Set("content-type", "application/json")
@@ -31,17 +31,10 @@ func heldProvider(t *testing.T) (*httptest.Server, chan struct{}) {
 		w.Header().Set("content-type", "text/event-stream")
 		io.WriteString(w, chunkFrame(`{"role":"assistant","content":"hel"}`, "", ""))
 		w.(http.Flusher).Flush()
-		select {
-		case <-release:
-		case <-r.Context().Done():
-			return
-		}
-		io.WriteString(w, ": keepalive\n\n")
-		w.(http.Flusher).Flush()
 		<-r.Context().Done()
 	}))
 	t.Cleanup(server.Close)
-	return server, release
+	return server
 }
 
 type servedProvider struct {
@@ -137,15 +130,19 @@ func scopedRequest(typ, id, inferenceID string) map[string]any {
 
 func cancelAndSyncTrace(t *testing.T, binary string) []map[string]any {
 	t.Helper()
-	server, release := heldProvider(t)
+	server := silentProvider(t)
 	served := startProvider(t, binary, server.URL)
 	var inferenceID string
 	for inferenceID == "" {
 		served.send(parityCreate("c0"))
 		answer := served.until(func(envelope map[string]any) bool { return envelope["in_reply_to"] == "c0" })
-		if accepted, _ := answer["payload"].(map[string]any)["accepted"].(bool); accepted {
+		payload, _ := answer["payload"].(map[string]any)
+		if accepted, _ := payload["accepted"].(bool); accepted {
 			inferenceID, _ = answer["inference_id"].(string)
 			break
+		}
+		if message, _ := payload["error"].(map[string]any)["message"].(string); !strings.Contains(message, "not loaded") {
+			t.Fatalf("the create was refused: %v", answer)
 		}
 		served.trace = nil
 		time.Sleep(200 * time.Millisecond)
@@ -161,7 +158,6 @@ func cancelAndSyncTrace(t *testing.T, binary string) []map[string]any {
 	served.until(answers("s1"))
 	served.send(scopedRequest("inference.cancel.request", "x1", inferenceID))
 	served.until(answers("x1"))
-	close(release)
 	served.until(func(envelope map[string]any) bool {
 		return envelope["type"] == "inference.completed" || envelope["type"] == "inference.failed"
 	})

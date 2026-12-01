@@ -460,7 +460,7 @@ fn scoped(kind: &str, id: &str, inference_id: &str) -> String {
         .to_string()
 }
 
-fn provider_holding_after_first_chunk() -> (String, mpsc::Sender<()>) {
+fn provider_silent_after_first_chunk() -> (String, mpsc::Sender<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let (release, released) = mpsc::channel();
@@ -475,9 +475,6 @@ fn provider_holding_after_first_chunk() -> (String, mpsc::Sender<()>) {
         let first = chunk(r#"{"role":"assistant","content":"hel"}"#, "null");
         let _ = stream.write_all(first.as_bytes());
         let _ = released.recv();
-        let rest =
-            chunk(r#"{"content":"lo"}"#, "null") + &chunk("{}", "\"stop\"") + "data: [DONE]\n\n";
-        let _ = stream.write_all(rest.as_bytes());
     });
     (base, release)
 }
@@ -502,8 +499,8 @@ fn seen(output: &Shared, kind: &str) -> Value {
 }
 
 #[test]
-fn a_live_inference_syncs_its_partial_text_and_a_cancel_aborts_it() {
-    let (base, release) = provider_holding_after_first_chunk();
+fn a_live_inference_syncs_its_partial_text_and_a_cancel_aborts_it_while_the_provider_is_silent() {
+    let (base, _silent) = provider_silent_after_first_chunk();
     let (send, next) = mpsc::channel();
     let output = Shared::default();
     let sink = output.clone();
@@ -545,7 +542,6 @@ fn a_live_inference_syncs_its_partial_text_and_a_cancel_aborts_it() {
             &json!({"accepted": true})
         )
     );
-    release.send(()).unwrap();
     let failed = seen(&output, "inference.failed");
     assert_eq!(failed["payload"]["error"]["code"], json!("aborted"));
 
