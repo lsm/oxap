@@ -99,11 +99,11 @@ fn non_empty<'a>(object: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
         .filter(|value| !value.is_empty())
 }
 
-fn as_int(value: Option<&Value>) -> Option<i64> {
+pub(crate) fn as_int(value: Option<&Value>) -> Option<i64> {
     value.and_then(Value::as_f64).map(|number| number as i64)
 }
 
-fn tokens(value: Option<&Value>) -> Option<u64> {
+pub(crate) fn tokens(value: Option<&Value>) -> Option<u64> {
     as_int(value).map(|number| number.max(0) as u64)
 }
 
