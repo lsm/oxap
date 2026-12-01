@@ -5,6 +5,8 @@ pub mod read;
 pub mod text;
 #[cfg(unix)]
 pub mod workspace;
+#[cfg(unix)]
+pub mod write;
 mod wyhash;
 
 #[cfg(unix)]
