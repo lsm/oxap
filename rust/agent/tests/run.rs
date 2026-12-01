@@ -2,7 +2,7 @@ use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{Cancel, Config, Event, Run, Streamer, Termination, TurnRequest};
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
-    StopReason, StreamOptions, TextPart, UserContent, Usage,
+    StopReason, StreamOptions, TextPart, Usage, UserContent,
 };
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -127,11 +127,7 @@ fn drain(run: &Run) -> Vec<Event> {
 }
 
 fn kinds(events: &[Event]) -> String {
-    events
-        .iter()
-        .map(Event::kind)
-        .collect::<Vec<_>>()
-        .join(" ")
+    events.iter().map(Event::kind).collect::<Vec<_>>().join(" ")
 }
 
 fn terminal_of(events: &[Event]) -> &Event {
@@ -291,7 +287,7 @@ fn no_event_is_lost_to_a_reader_that_falls_behind() {
 }
 
 #[test]
-fn the_terminal_lands_on_a_full_buffer_after_a_cancel() {
+fn a_cancelled_run_settles_onto_a_full_buffer_nobody_is_reading() {
     let script = Scripted::new(vec![many_deltas(200)]);
     let run = Run::start(Cancel::new(), config(script), prompts("hi"));
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -300,6 +296,14 @@ fn the_terminal_lands_on_a_full_buffer_after_a_cancel() {
         thread::sleep(Duration::from_millis(1));
     }
     run.cancel();
+    let run = Arc::new(run);
+    let (waited, finished) = unbounded();
+    let waiting = Arc::clone(&run);
+    thread::spawn(move || waited.send(waiting.wait().is_some()).is_ok());
+    assert!(
+        finished.recv_timeout(Duration::from_secs(5)).is_ok(),
+        "a cancelled run with a full buffer never finished"
+    );
     let events = drain(&run);
     let Event::AgentEnd(result) = terminal_of(&events) else {
         panic!("a cancelled run ends with agent_end: {}", kinds(&events));
