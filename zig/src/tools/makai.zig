@@ -7486,6 +7486,86 @@ test "a cancelled inference settles as aborted and a failed one does not" {
     try std.testing.expectEqual(oap_provider_types.ErrorAction.retry, failed_code.action());
 }
 
+fn runSilentTestInference(
+    allocator: std.mem.Allocator,
+    server: *oap_provider_server.Server,
+    running: *std.ArrayList(RunningOapInference),
+) !*event_stream.AssistantMessageStream {
+    const line =
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{\"model_ref\":\"ollama/other:ollama-chat@llama3\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}}";
+    try server.handleLine(line);
+    while (server.popOutbound()) |out| allocator.free(out);
+
+    const inference_id = try allocator.dupe(u8, server.active.items[0].id);
+    errdefer allocator.free(inference_id);
+    var model = try ai_types.cloneModel(allocator, .{
+        .id = "m",
+        .name = "m",
+        .api = "ollama",
+        .provider = "ollama",
+        .base_url = "",
+        .reasoning = false,
+        .input = &.{},
+        .cost = .{ .input = 0, .output = 0, .cache_read = 0, .cache_write = 0 },
+        .context_window = 1,
+        .max_tokens = 1,
+    });
+    errdefer model.deinit(allocator);
+    const cancelled = try allocator.create(std.atomic.Value(bool));
+    errdefer allocator.destroy(cancelled);
+    cancelled.* = std.atomic.Value(bool).init(false);
+    const stream = try allocator.create(event_stream.AssistantMessageStream);
+    errdefer allocator.destroy(stream);
+    stream.* = event_stream.AssistantMessageStream.init(allocator);
+
+    try running.append(allocator, .{
+        .inference_id = inference_id,
+        .stream = stream,
+        .context = .{ .messages = &.{} },
+        .model = model,
+        .cancelled = cancelled,
+        .last_progress_ms = compat.time.nowMillis(),
+    });
+    return stream;
+}
+
+test "a cancel settles an inference as aborted while its provider stays silent" {
+    const allocator = std.testing.allocator;
+    var server = oap_provider_server.Server.init(allocator, .{ .accepts_inference = true, .resolves_own_credentials = true });
+    defer server.deinit();
+    try populateOapProviderCatalog(allocator, &server);
+    var running = std.ArrayList(RunningOapInference).empty;
+    defer {
+        for (running.items) |*entry| entry.deinit(allocator);
+        running.deinit(allocator);
+    }
+
+    const stream = try runSilentTestInference(allocator, &server, &running);
+    const cancel = try std.fmt.allocPrint(
+        allocator,
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.cancel.request\",\"id\":\"x1\",\"inference_id\":\"{s}\",\"payload\":{{}}}}",
+        .{ oap_provider_types.PROFILE, running.items[0].inference_id },
+    );
+    defer allocator.free(cancel);
+    try server.handleLine(cancel);
+    while (server.popOutbound()) |out| allocator.free(out);
+
+    _ = try pumpOapInferences(allocator, &server, &running, 0);
+    const failed = server.popOutbound() orelse return error.TestExpectedOutbound;
+    defer allocator.free(failed);
+    var parsed = try std.json.parseFromSlice(std.json.Value, allocator, failed, .{});
+    defer parsed.deinit();
+    try std.testing.expectEqualStrings("inference.failed", parsed.value.object.get("type").?.string);
+    try std.testing.expectEqualStrings("aborted", parsed.value.object.get("payload").?.object.get("error").?.object.get("code").?.string);
+
+    stream.completeWithError("request cancelled");
+    _ = try pumpOapInferences(allocator, &server, &running, 0);
+    try std.testing.expectEqual(@as(usize, 0), running.items.len);
+    try std.testing.expectEqual(@as(usize, 0), server.active.items.len);
+    try std.testing.expect(server.popOutbound() == null);
+}
+
 test "an inference the provider refuses with HTTP 401 settles as a refused credential, which is not retried" {
     const allocator = std.testing.allocator;
     var server = oap_provider_server.Server.init(allocator, .{ .accepts_inference = true, .resolves_own_credentials = true });
