@@ -85,7 +85,9 @@ fn script(replies: Vec<Reply>, strict: bool) -> (Session, Arc<Mutex<Vec<String>>
     if strict {
         client = client.with_strict_resume();
     }
-    let session = client.open("memory", SessionOpenRequest::default()).unwrap();
+    let session = client
+        .open("memory", SessionOpenRequest::default())
+        .unwrap();
     (session, asked)
 }
 

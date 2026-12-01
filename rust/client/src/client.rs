@@ -395,6 +395,7 @@ pub struct AgentServiceClient {
     ids: Arc<AtomicU64>,
     validator: Option<Arc<Validator>>,
     participant: ParticipantId,
+    pub(crate) strict_resume: bool,
 }
 
 impl AgentServiceClient {
@@ -416,11 +417,17 @@ impl AgentServiceClient {
             ids: Arc::default(),
             validator: None,
             participant: ParticipantId::new(DEFAULT_PARTICIPANT),
+            strict_resume: false,
         })
     }
 
     pub fn with_participant(mut self, participant: ParticipantId) -> Self {
         self.participant = participant;
+        self
+    }
+
+    pub fn with_strict_resume(mut self) -> Self {
+        self.strict_resume = true;
         self
     }
 

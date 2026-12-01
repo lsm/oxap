@@ -60,5 +60,13 @@ fn run(addr: &str, adapter: &str, session: &str, validate: bool) -> Result<(), E
         );
     }
     println!("end");
+    for envelope in session.events_after(run, 1)? {
+        let envelope = envelope?;
+        println!(
+            "{}\tafter\t{}",
+            envelope.envelope_type,
+            envelope.sequence.unwrap_or_default()
+        );
+    }
     Ok(())
 }

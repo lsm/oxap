@@ -34,8 +34,12 @@ def fetch(base, path, envelope=None):
 
 
 def check(label, seen):
-    assert seen and seen[-1] == "end", f"{label}: the stream did not end cleanly: {seen}"
-    rows = [line.split("\t") for line in seen[:-1]]
+    assert "end" in seen, f"{label}: the stream did not end cleanly: {seen}"
+    end = seen.index("end")
+    rows = [line.split("\t") for line in seen[:end]]
+    suffix = [line.split("\t") for line in seen[end + 1:]]
+    replayed = [(kind, int(sequence)) for kind, scope, sequence in suffix]
+    assert all(scope == "after" for _, scope, _ in suffix), f"{label}: stray lines after end: {suffix}"
     run = [(kind, int(sequence)) for kind, scope, sequence in rows if scope == "run"]
     assert run, f"{label}: no run events"
     assert run[0][0] == "run.started", f"{label}: first run event {run[0]}"
@@ -43,6 +47,7 @@ def check(label, seen):
     assert [sequence for _, sequence in run] == list(range(1, len(run) + 1)), \
         f"{label}: run sequences are not 1..{len(run)}: {run}"
     assert rows[-1][1] == "run", f"{label}: the stream went on past the terminal: {rows[-1]}"
+    assert replayed == run[1:], f"{label}: events_after 1 replayed {replayed}, want {run[1:]}"
 
 
 def probe(name, command, example, output, root):
@@ -107,7 +112,7 @@ def main():
     for label, seen in results.items():
         check(label, seen)
     assert results["rust"] == results["go"], "Rust and Go hubs disagree; see rust.json and go.json"
-    print("PASS oxap-client streamed a cancelled run from run.started at sequence 1 to run.cancelled, contiguous, and ended there, on the Rust and Go hubs, with and without envelope validation")
+    print("PASS oxap-client streamed a cancelled run from run.started at sequence 1 to run.cancelled, contiguous, and ended there, then replayed the same run after sequence 1, on the Rust and Go hubs, with and without envelope validation")
 
 
 if __name__ == "__main__":
