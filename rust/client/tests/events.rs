@@ -4,7 +4,7 @@ use std::net::TcpListener;
 use oxap_client::{AgentServiceClient, Error, Session, StreamError};
 use oxap_protocol::{
     Envelope, EnvelopeType, Message, MessageContent, MessageRole, MessageSubmitRequest,
-    RequestedDeliveryMode, RunId, SessionId, SessionOpenRequest, SessionOpenResponse,
+    RequestedDeliveryMode, RunId, SessionId, SessionOpenRequest, SessionOpenResponse, ToolCallId,
 };
 use oxap_serve::http::{serve_http, HttpOptions};
 use oxap_serve::{Hub, Registry};
@@ -251,5 +251,126 @@ fn a_refused_or_non_sse_stream_is_a_server_error() {
             assert!(server.message.contains("want text/event-stream"))
         }
         other => panic!("want a content type refusal, got {other:?}"),
+    }
+}
+
+fn scoped(payload: &str, tool_call: Option<&str>) -> String {
+    let mut envelope = Envelope::new(
+        EnvelopeType::from("action.call.started".to_owned()),
+        "e-scoped",
+        &serde_json::from_str::<serde_json::Value>(payload).unwrap(),
+    )
+    .unwrap();
+    envelope.session_id = Some(SessionId::new("s-1"));
+    envelope.run_id = Some(RunId::new("r-1"));
+    envelope.tool_call_id = tool_call.map(ToolCallId::new);
+    envelope.sequence = Some(1);
+    format!("data: {}\n\n", serde_json::to_string(&envelope).unwrap())
+}
+
+#[test]
+fn an_event_whose_payload_names_another_session_run_or_tool_call_is_malformed() {
+    for (frame, text) in [
+        (
+            scoped(r#"{"session_id":"s-other","run_id":"r-1"}"#, None),
+            "payload names session \"s-other\", envelope \"s-1\"",
+        ),
+        (
+            scoped(r#"{"session_id":7}"#, None),
+            "payload names session \"\", envelope \"s-1\"",
+        ),
+        (
+            scoped(r#"{"session_id":"s-1","run_id":"r-other"}"#, None),
+            "payload names run \"r-other\", envelope \"r-1\"",
+        ),
+        (
+            scoped(r#"{"tool_call_id":"tc-other"}"#, Some("tc-1")),
+            "payload names tool call \"tc-other\", envelope \"tc-1\"",
+        ),
+    ] {
+        match stream_error(&sse(&[frame])) {
+            StreamError::Malformed(detail) => assert!(detail.contains(text), "{detail}"),
+            other => panic!("want malformed {text}, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn an_event_whose_payload_agrees_with_its_envelope_or_names_no_scope_is_delivered() {
+    let session = sse(&[
+        scoped(
+            r#"{"session_id":"s-1","run_id":"r-1","tool_call_id":"tc-1"}"#,
+            Some("tc-1"),
+        ),
+        event("run.progress", "r-1", 2, r#"{"tool_call_id":"tc-9"}"#),
+        event("run.completed", "r-1", 3, "[1]"),
+    ]);
+    let (seen, err) = drain(&session);
+    assert!(err.is_none(), "{err:?}");
+    assert_eq!(seen.len(), 3);
+}
+
+#[test]
+fn an_overflow_signal_ends_the_stream_naming_the_run_and_last_sequence() {
+    let session = sse(&[
+        event("run.started", "r-1", 1, "{}"),
+        "event: oxap-overflow\ndata: {\"run_id\":\"dropped-run\",\"last_sequence\":7,\"message\":\"fell behind\"}\n\n".into(),
+        event("run.progress", "r-1", 2, "{}"),
+    ]);
+    let (seen, err) = drain(&session);
+    assert_eq!(seen, vec![("run.started".into(), 1)]);
+    let Some(Error::Stream(err)) = err else {
+        panic!("want an overflow, got {err:?}");
+    };
+    assert_eq!(
+        err.to_string(),
+        "client: event stream overflowed behind sequence 7 (run dropped-run); resume with a cursor after it"
+    );
+    match err {
+        StreamError::Overflow {
+            run_id,
+            last_sequence: 7,
+            message,
+        } => assert_eq!((run_id.as_str(), message.as_str()), ("dropped-run", "fell behind")),
+        other => panic!("want an overflow, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_replay_gap_signal_ends_the_stream_naming_the_retained_window() {
+    let session = sse(&[
+        event("run.started", "r-1", 1, "{}"),
+        "event: oxap-replay-gap\ndata: {\"requested_after\":2,\"oldest_available\":5,\"latest_available\":9,\"message\":\"expired\"}\n\n".into(),
+    ]);
+    let (seen, err) = drain(&session);
+    assert_eq!(seen.len(), 1);
+    let Some(Error::Stream(err)) = err else {
+        panic!("want a replay gap, got {err:?}");
+    };
+    assert_eq!(
+        err.to_string(),
+        "client: replay cursor 2 expired (retained 5 through 9); resume at or after 4"
+    );
+    match err {
+        StreamError::ReplayGap {
+            run_id,
+            requested_after: 2,
+            oldest_available: 5,
+            latest_available: 9,
+            message,
+        } => assert_eq!((run_id.as_str(), message.as_str()), ("r-1", "expired")),
+        other => panic!("want a replay gap, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_signal_whose_payload_does_not_decode_is_malformed() {
+    for name in ["oxap-overflow", "oxap-replay-gap"] {
+        match stream_error(&sse(&[format!("event: {name}\ndata: [1]\n\n")])) {
+            StreamError::Malformed(detail) => {
+                assert!(detail.contains("signal frame payload did not decode"), "{detail}")
+            }
+            other => panic!("want malformed for {name}, got {other:?}"),
+        }
     }
 }
