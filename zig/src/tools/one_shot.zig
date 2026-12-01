@@ -277,9 +277,9 @@ const ServerFile = struct {
     }
 
     fn remove(self: ServerFile) void {
-        interrupt_armed.store(false, .release);
         compat.fs.removeFile(self.path);
         compat.fs.removeDir(self.directory);
+        interrupt_armed.store(false, .release);
     }
 };
 
