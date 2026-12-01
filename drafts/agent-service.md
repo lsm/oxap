@@ -687,8 +687,13 @@ as a new submit under a new run id. The run store records the new run's
 reopen response lists each pair in `recovery.redelivered_runs` as
 `{previous_run_id, run_id, root_run_id}`, lists each new run in `active_runs`
 as `queued` from position 1, and reports the session `queued`. A prompt the
-adapter refuses stays open for the next reopen. Go:
-`TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID`. An adapter
+adapter refuses stays open for the next reopen. A subscription made with or
+after the reopen sees each carrying run from its `run.started`, and
+`goap serve agent` writes a carrying run's events as it writes those of a run
+it submitted. Go:
+`TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID`,
+`TestAReopenThatSubscribesSeesItsRedeliveredRunFromRunStarted` and
+`TestAReopenWritesTheEventsOfTheRunThatCarriesARedeliveredPrompt`. An adapter
 whose harness keeps queued prompts itself, as OpenCode's server-side inbox
 does and outlives the hub, is never sent one again: the reopen settles the
 record and leaves the prompt to the harness, so it never runs twice. Neither
