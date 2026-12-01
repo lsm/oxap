@@ -314,3 +314,46 @@ fn a_graceful_shutdown_without_a_run_store_reports_a_queued_prompt_lost() {
     );
     assert!(draining.get("held").is_none(), "{draining}");
 }
+
+#[test]
+fn every_subscriber_hears_which_shutdown_began_and_what_it_held() {
+    let (hub, _running) = with_a_run_on(Hub::with_options(
+        Registry::default_registry(),
+        HubOptions {
+            bindings: Some(Arc::new(oxap_binding::MemoryStore::default())),
+            runs: Some(Arc::new(oxap_binding::MemoryRuns::default())),
+            ..HubOptions::default()
+        },
+    ));
+    let queued = submitted(&hub.session(&"s".into()).unwrap(), "kept");
+    let answered = served_within(
+        hub,
+        held_open(&[
+            r#"{"id":1,"op":"events","session_id":"s"}"#,
+            r#"{"id":2,"op":"shutdown","request":{"mode":"graceful"}}"#,
+            r#"{"id":3,"op":"shutdown","request":{"mode":"graceful"}}"#,
+            r#"{"id":4,"op":"shutdown","request":{"mode":"force"}}"#,
+        ]),
+    )
+    .expect("serve kept reading after a forced shutdown");
+    let started: Vec<&Value> = answered
+        .iter()
+        .map(|line| &line["envelope"])
+        .filter(|envelope| envelope["type"] == "endpoint.shutdown.started")
+        .collect();
+    assert_eq!(started.len(), 2, "{answered:?}");
+    assert_eq!(
+        started[0]["payload"],
+        serde_json::json!({"mode": "graceful", "held": [{"session_id": "s", "run_id": queued.as_str()}]}),
+        "{answered:?}"
+    );
+    assert_eq!(
+        started[1]["payload"],
+        serde_json::json!({"mode": "force"}),
+        "{answered:?}"
+    );
+    for envelope in started {
+        assert!(envelope.get("sequence").is_none(), "{envelope}");
+        assert!(envelope.get("session_id").is_none(), "{envelope}");
+    }
+}
