@@ -6,6 +6,7 @@ use serde_json::value::RawValue;
 use crate::{Model, StopReason};
 
 pub const OLLAMA_LOCAL_BASE_URL: &str = "http://127.0.0.1:11434";
+pub const OLLAMA_CLOUD_BASE_URL: &str = "https://ollama.com";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OllamaToolCall {
@@ -32,7 +33,7 @@ impl OllamaLine {
     }
 }
 
-pub fn ollama_request_url(model: &Model, env: &[EnvironmentValue]) -> String {
+pub fn ollama_request_url(model: &Model, env: &[EnvironmentValue], api_key: &str) -> String {
     let names = Catalog::embedded().base_url_env("ollama");
     let from_env = env
         .iter()
@@ -43,7 +44,11 @@ pub fn ollama_request_url(model: &Model, env: &[EnvironmentValue]) -> String {
         .as_deref()
         .filter(|base| !base.is_empty())
         .or(from_env)
-        .unwrap_or(OLLAMA_LOCAL_BASE_URL);
+        .unwrap_or(if api_key.is_empty() {
+            OLLAMA_LOCAL_BASE_URL
+        } else {
+            OLLAMA_CLOUD_BASE_URL
+        });
     request_url_for_base(base, "ollama").unwrap_or_default()
 }
 

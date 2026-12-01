@@ -16,6 +16,7 @@ Run from the repository root:
 The `ollama_stream` test must pass and show that:
 
 - the model's base URL wins over `OLLAMA_BASE_URL`, which wins over
+  `https://ollama.com` when the caller holds an API key, and then
   `http://127.0.0.1:11434`; an empty value counts as unset; trailing slashes
   are dropped and an `/api/chat` already present is kept;
 - a line yields its non-empty `content`, its tool calls with the `arguments`

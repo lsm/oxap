@@ -33,22 +33,34 @@ fn the_request_url_drops_a_trailing_slash_and_keeps_a_suffix_already_present() {
             "http://localhost:11434/api/chat",
         ),
     ] {
-        assert_eq!(ollama_request_url(&model(Some(base)), &[]), want, "{base}");
+        assert_eq!(
+            ollama_request_url(&model(Some(base)), &[], ""),
+            want,
+            "{base}"
+        );
     }
 }
 
 #[test]
-fn the_model_base_url_wins_then_the_environment_then_the_local_default() {
+fn the_model_base_url_wins_then_the_environment_then_the_cloud_with_a_key_then_local() {
     assert_eq!(
-        ollama_request_url(&model(Some("http://gpu:9000")), &env("http://env:8000")),
+        ollama_request_url(
+            &model(Some("http://gpu:9000")),
+            &env("http://env:8000"),
+            "key"
+        ),
         "http://gpu:9000/api/chat"
     );
     assert_eq!(
-        ollama_request_url(&model(None), &env("http://env:8000/")),
+        ollama_request_url(&model(None), &env("http://env:8000/"), "key"),
         "http://env:8000/api/chat"
     );
     assert_eq!(
-        ollama_request_url(&model(Some("")), &env("")),
+        ollama_request_url(&model(Some("")), &env(""), "key"),
+        "https://ollama.com/api/chat"
+    );
+    assert_eq!(
+        ollama_request_url(&model(Some("")), &env(""), ""),
         "http://127.0.0.1:11434/api/chat"
     );
 }
