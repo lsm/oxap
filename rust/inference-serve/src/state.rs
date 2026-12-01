@@ -2,8 +2,8 @@ use crate::envelope::{scoped, Envelope, Ids, CODE_PROTOCOL_VIOLATION, PROFILE, P
 use crate::usage::Usage;
 use oxap_provider::AssistantBlock;
 use serde::Serialize;
+use serde_json::json;
 use serde_json::value::RawValue;
-use serde_json::{json, Value};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +127,9 @@ pub struct State {
     model_ref: String,
     sequence: u64,
     refused: bool,
+    pub(crate) open: Option<(usize, &'static str)>,
+    pub(crate) ended: Vec<TerminalBlock>,
+    pub(crate) terminal: bool,
 }
 
 impl State {
@@ -137,10 +140,13 @@ impl State {
             model_ref: model_ref.into(),
             sequence: 0,
             refused: false,
+            open: None,
+            ended: Vec::new(),
+            terminal: false,
         }
     }
 
-    pub fn part(&mut self, part: Part, payload: &Value) -> Result<Envelope, Refused> {
+    pub fn part(&mut self, part: Part, payload: &impl Serialize) -> Result<Envelope, Refused> {
         let kind = match part {
             Part::Started => "inference.part.started",
             Part::Delta => "inference.part.delta",
@@ -250,7 +256,7 @@ impl State {
             },
             usage,
         };
-        self.emit("inference.completed", None, raw(&payload), true)
+        self.settle("inference.completed", raw(&payload))
     }
 
     pub fn failed(&mut self, code: &str, message: &str) -> Result<Envelope, Refused> {
@@ -267,6 +273,13 @@ impl State {
         if let Some(usage) = usage {
             payload["usage"] = json!(usage);
         }
-        self.emit("inference.failed", None, raw(&payload), true)
+        self.settle("inference.failed", raw(&payload))
+    }
+
+    fn settle(&mut self, kind: &str, payload: Box<RawValue>) -> Result<Envelope, Refused> {
+        let envelope = self.emit(kind, None, payload, true)?;
+        self.terminal = true;
+        self.open = None;
+        Ok(envelope)
     }
 }
