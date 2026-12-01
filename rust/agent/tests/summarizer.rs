@@ -64,6 +64,7 @@ fn summarizer(script: Arc<Scripted>, compact_at: Option<u64>) -> Summarizer {
         compact_at,
         first_byte_timeout: Duration::ZERO,
         idle_timeout: Duration::ZERO,
+        transcripts: Vec::new(),
     }
 }
 
@@ -317,4 +318,116 @@ fn a_run_with_the_summarizer_carries_on_from_the_summary() {
     assert!(installed(carried).contains("<summary>\nread the file\n</summary>"));
     assert_eq!(carried[1], assistant(ACKNOWLEDGEMENT));
     assert_eq!(carried[2], user(COMPACTED_REQUEST));
+}
+
+fn overflow() -> Vec<StreamEvent> {
+    vec![StreamEvent::Error {
+        reason: "prompt is too long: 215000 tokens > 200000 maximum".to_string(),
+    }]
+}
+
+fn long_history() -> Vec<Message> {
+    vec![
+        user(&"a".repeat(40_000)),
+        assistant("read it"),
+        user("recent question"),
+        assistant("recent answer"),
+    ]
+}
+
+#[test]
+fn a_history_too_long_for_the_window_is_summarized_from_the_latest_user_turn_that_fits() {
+    let script = Scripted::new(vec![reply(
+        StopReason::Stop,
+        vec![text("<summary>recent</summary>")],
+    )]);
+    let mut windowed = summarizer(script.clone(), None);
+    windowed.model.context_window = 2_000;
+    windowed.model.max_tokens = 100;
+    let Compaction::Completed { history, .. } = windowed.compact(&long_history(), live()) else {
+        panic!("the summary completes");
+    };
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked[0].messages[..2], long_history()[2..]);
+    assert!(installed(&history).contains("did not fit in one request"));
+}
+
+#[test]
+fn a_window_too_small_for_the_latest_turn_fails_without_asking() {
+    let script = Scripted::new(vec![]);
+    let mut windowed = summarizer(script.clone(), None);
+    windowed.model.context_window = 100;
+    let outcome = windowed.compact(&long_history(), live());
+    assert_eq!(
+        outcome,
+        Compaction::Failed(
+            "the latest turn alone does not fit in the model's context window".to_string()
+        )
+    );
+    assert!(script.asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn an_overflow_refusal_retries_with_three_quarters_of_what_was_sent() {
+    let script = Scripted::new(vec![
+        overflow(),
+        reply(StopReason::Stop, vec![text("<summary>recent</summary>")]),
+    ]);
+    let Compaction::Completed { history, .. } =
+        summarizer(script.clone(), None).compact(&long_history(), live())
+    else {
+        panic!("the retried summary completes");
+    };
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[0].messages[..4], long_history()[..]);
+    assert_eq!(asked[1].messages[..2], long_history()[2..]);
+    assert!(installed(&history).contains("did not fit in one request"));
+}
+
+#[test]
+fn overflow_refusals_stop_after_three_attempts_and_other_refusals_after_one() {
+    let turns = || {
+        vec![
+            user(&"a".repeat(4_000)),
+            user(&"b".repeat(4_000)),
+            user(&"c".repeat(4_000)),
+            user(&"d".repeat(4_000)),
+        ]
+    };
+    let script = Scripted::new(vec![overflow(), overflow(), overflow(), overflow()]);
+    let outcome = summarizer(script.clone(), None).compact(&turns(), live());
+    assert_eq!(
+        outcome,
+        Compaction::Failed("prompt is too long: 215000 tokens > 200000 maximum".to_string())
+    );
+    assert_eq!(script.asked.lock().unwrap().len(), 3);
+    let refused = Scripted::new(vec![
+        vec![StreamEvent::Error {
+            reason: "overloaded".to_string(),
+        }],
+        overflow(),
+    ]);
+    summarizer(refused.clone(), None).compact(&turns(), live());
+    assert_eq!(refused.asked.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn the_installed_summary_lists_every_transcript_and_a_whole_history_notes_no_truncation() {
+    let script = Scripted::new(vec![reply(
+        StopReason::Stop,
+        vec![text("<summary>done</summary>")],
+    )]);
+    let mut saved = summarizer(script, None);
+    saved.transcripts = vec![
+        "/s/id/compaction-1.jsonl".to_string(),
+        "/s/id/compaction-2.jsonl".to_string(),
+    ];
+    let Compaction::Completed { history, .. } = saved.compact(&history(), live()) else {
+        panic!("the summary completes");
+    };
+    let text = installed(&history);
+    assert!(text.contains("- /s/id/compaction-1.jsonl\n- /s/id/compaction-2.jsonl\n"));
+    assert!(text.contains("search or read these files instead of guessing"));
+    assert!(!text.contains("did not fit"));
 }

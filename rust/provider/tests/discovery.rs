@@ -274,8 +274,12 @@ fn an_outage_with_no_cache_falls_back_to_the_declared_models_and_row_figures() {
     assert!(!listed.discovered);
     assert_eq!(listed.name, "Kimi K2.7 Code");
     assert_eq!(
-        (listed.context_window, listed.model.max_tokens),
-        (262_144, 16_384)
+        (
+            listed.context_window,
+            listed.model.context_window,
+            listed.model.max_tokens
+        ),
+        (262_144, 262_144, 16_384)
     );
 }
 
