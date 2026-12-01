@@ -1304,6 +1304,7 @@ pub const Frontend = struct {
     };
 
     const history_unreadable = Refusal{ .code = "history_failed", .message = "the session history could not be read" };
+    const interrupted_unsettled = Refusal{ .code = "backend_failed", .message = "the run store could not record the settlement of a run a restart cut off" };
 
     fn latestBindings(self: *Frontend, arena: std.mem.Allocator) !History {
         const store = self.hub.bindings orelse return .none;
@@ -1710,6 +1711,11 @@ pub const Frontend = struct {
         const opened = self.hub.openReporting(arena, adapter, .{ .reopen = true, .adopt_native_id = native_id, .directory = directory }, &refused) catch |err| {
             try ownRevisions(arena, &refused);
             return .{ .refused = try openRefusal(arena, err, .{ .id = 0, .op = op_open, .adapter = adapter }, &refused) };
+        };
+        self.hub.settleInterrupted(opened.session_id, opened.interrupted) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            self.hub.discardSession(opened.session_id);
+            return .{ .refused = interrupted_unsettled };
         };
         if (workText(params, "title")) |title| try self.hub.setTitle(opened.session_id, title);
         return self.workSend(arena, opened.session_id, params);
@@ -2453,7 +2459,7 @@ pub const Frontend = struct {
             if (!holding) if (opened.subscription) |subscription| subscription.close();
             self.hub.discardSession(opened.session_id);
             envelope.deinit(arena);
-            return .{ .refused = .{ .code = "backend_failed", .message = "the run store could not record the settlement of a run a restart cut off" } };
+            return .{ .refused = interrupted_unsettled };
         };
         self.next_envelope += 1;
         const answer_id = try std.fmt.allocPrint(arena, "oap-response-{d}", .{self.next_envelope});
@@ -3167,6 +3173,16 @@ test "a reopen whose interrupted run cannot be settled is refused and rolled bac
     try harness.send(try openLine(harness.arena(), "reopening", "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"reopen\":true}}"));
     try testing.expectEqualStrings("backend_failed", try harness.code());
     try testing.expect(!harness.hub.knows("s1"));
+}
+
+test "work.start adopting a native id refuses when an interrupted run cannot be settled" {
+    var store = CutOffRuns{};
+    const harness = try Harness.init(testing.allocator, .{ .runs = store.runs() }, .{});
+    defer harness.deinit();
+    try harness.hub.register("reopening", reopening());
+    try harness.send("{\"id\":1,\"op\":\"work.start\",\"adapter\":\"reopening\",\"request\":{\"message\":\"go\",\"native_id\":\"thread-c\"}}");
+    try testing.expectEqualStrings("backend_failed", try harness.code());
+    try testing.expectEqual(@as(usize, 0), harness.hub.sessionCount());
 }
 
 const Harness = struct {
