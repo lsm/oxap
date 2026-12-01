@@ -77,7 +77,11 @@ func (h *Hub) Open(ctx context.Context, adapterName string, request base.OpenReq
 }
 
 func (h *Hub) OpenIn(ctx context.Context, adapterName, directory string, request base.OpenRequest) (*Session, protocol.SessionState, error) {
-	return h.openIn(ctx, adapterName, directory, request, nil)
+	entry, state, err := h.openIn(ctx, adapterName, directory, request, nil)
+	if err != nil {
+		return entry, state, err
+	}
+	return entry, h.Redeliver(ctx, entry, state, nil), nil
 }
 
 func (h *Hub) OpenWithSessionEvents(ctx, streams context.Context, adapterName string, request base.OpenRequest) (*Session, protocol.SessionState, *Subscription, error) {
@@ -220,7 +224,7 @@ func (h *Hub) openIn(ctx context.Context, adapterName, directory string, request
 		}
 	}
 	state = h.settleInterrupted(ctx, entry.id, leftOpen, state)
-	state = h.redeliver(ctx, entry, leftOpen, state)
+	entry.leftOpen = leftOpen
 	entry.startSessionEvents()
 	return entry, state, nil
 }

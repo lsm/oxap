@@ -267,19 +267,19 @@ func (s *Server) open(ctx context.Context, streams context.Context, e protocol.E
 		return protocol.Envelope{}, nil, err
 	}
 	carried := map[protocol.RunID]*serve.Subscription{}
-	if state.Recovery != nil {
-		for _, pair := range state.Recovery.RedeliveredRuns {
-			if pair.RunID == "" {
-				continue
-			}
-			run, err := s.hub.Subscribe(streams, entry.ID())
-			if err != nil {
-				s.logger.Printf("endpoint: following re-delivered run %s: %v", pair.RunID, err)
-				continue
-			}
-			carried[pair.RunID] = run
+	state = s.hub.Redeliver(ctx, entry, state, func() (func(protocol.RunID), error) {
+		run, err := s.hub.Subscribe(streams, entry.ID())
+		if err != nil {
+			return nil, err
 		}
-	}
+		return func(id protocol.RunID) {
+			if id == "" {
+				run.Close()
+				return
+			}
+			carried[id] = run
+		}, nil
+	})
 	answer, err := protocol.NewEnvelope(protocol.TypeSessionOpenResponse, s.nextID("response"), state)
 	if err != nil {
 		subscription.Close()

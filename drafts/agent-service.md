@@ -699,10 +699,11 @@ as a new submit under a new run id. The run store records the new run's
 reopen response lists each pair in `recovery.redelivered_runs` as
 `{previous_run_id, run_id, root_run_id}`, lists each new run in `active_runs`
 as `queued` from position 1, and reports the session `queued`. A prompt the
-adapter refuses stays open for the next reopen. A subscription made with or
-after the reopen sees each carrying run from its `run.started`, and
-`goap serve agent` writes a carrying run's events as it writes those of a run
-it submitted. Go:
+adapter refuses stays open for the next reopen. Re-delivery starts only after
+the reopen's own subscription is attached, so a reopen with `subscribe: true`
+sees each carrying run from its `run.started`; `goap serve agent` attaches a
+subscription for each prompt before re-delivering it and writes that run's
+events as it writes those of a run it submitted. Go:
 `TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID`,
 `TestAReopenThatSubscribesSeesItsRedeliveredRunFromRunStarted` and
 `TestAReopenWritesTheEventsOfTheRunThatCarriesARedeliveredPrompt`. An adapter

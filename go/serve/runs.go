@@ -73,7 +73,9 @@ func (h *Hub) settleInterrupted(ctx context.Context, id protocol.SessionID, left
 	return state
 }
 
-func (h *Hub) redeliver(ctx context.Context, entry *Session, leftOpen []binding.OpenRun, state protocol.SessionState) protocol.SessionState {
+func (h *Hub) Redeliver(ctx context.Context, entry *Session, state protocol.SessionState, follow func() (func(protocol.RunID), error)) protocol.SessionState {
+	leftOpen := entry.leftOpen
+	entry.leftOpen = nil
 	var redelivered []protocol.RedeliveredRun
 	owner, owned := entry.session.(base.QueueOwner)
 	for _, run := range leftOpen {
@@ -93,7 +95,17 @@ func (h *Hub) redeliver(ctx context.Context, entry *Session, leftOpen []binding.
 			continue
 		}
 		request.SessionID = entry.id
+		followed := func(protocol.RunID) {}
+		if follow != nil {
+			bind, err := follow()
+			if err != nil {
+				h.logger.Printf("runs: following %s for %s: %v", run.RunID, entry.id, err)
+				continue
+			}
+			followed = bind
+		}
 		admission, err := entry.submit(context.WithoutCancel(ctx), base.SubmitRequest{Request: request}, run.RunID)
+		followed(admission.RunID)
 		if err != nil {
 			h.logger.Printf("runs: re-delivering %s for %s: %v", run.RunID, entry.id, err)
 			continue

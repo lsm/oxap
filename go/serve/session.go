@@ -141,6 +141,7 @@ type Session struct {
 	modelSwitchMu sync.Mutex
 	recordModel   func(context.Context, protocol.SessionState)
 	recordRun     func(binding.RunRecord)
+	leftOpen      []binding.OpenRun
 	admitMu       sync.Mutex
 
 	work workLog
