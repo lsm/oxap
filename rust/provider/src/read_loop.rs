@@ -14,6 +14,8 @@ pub const CANCELLED_REASON: &str = "request cancelled";
 pub const READ_ERROR_REASON: &str = "read error";
 pub const READ_FAILED_REASON: &str = "read failed";
 
+const OLLAMA_ERROR_BODY_BYTES: u64 = 8192;
+
 const READ_BUFFER_BYTES: usize = 16 * 1024;
 
 pub fn stream_openai(
@@ -51,10 +53,15 @@ pub fn stream_ollama(
     model: Model,
     options: &StreamOptions,
     now: impl Fn() -> i64 + Clone + 'static,
+    status: u16,
     body: impl Read,
     cancelled: impl Fn() -> bool,
     mut emit: impl FnMut(Event),
 ) {
+    if status != 200 {
+        emit(error(&ollama_failure(status, body)));
+        return;
+    }
     let mut stream = OllamaStream::new(model, now.clone());
     emit(stream.start());
     let mut line = Vec::new();
@@ -86,6 +93,21 @@ pub fn stream_ollama(
     stream.push(&line, &mut out);
     stream.finish(&mut out);
     out.into_iter().for_each(emit);
+}
+
+fn ollama_failure(status: u16, body: impl Read) -> String {
+    let mut text = Vec::new();
+    let detail = body
+        .take(OLLAMA_ERROR_BODY_BYTES + 1)
+        .read_to_end(&mut text)
+        .ok()
+        .filter(|&read| read as u64 <= OLLAMA_ERROR_BODY_BYTES)
+        .and_then(|_| serde_json::from_slice::<serde_json::Value>(&text).ok())
+        .and_then(|value| value.get("error")?.as_str().map(str::to_owned))
+        .filter(|message| !message.is_empty())
+        .map(|message| format!(" ({message})"))
+        .unwrap_or_default();
+    format!("ollama request failed: HTTP {status}{detail}")
 }
 
 pub fn stream_responses(
