@@ -29,3 +29,11 @@ it. A missing parent directory is an error, not created.
 16-digit lowercase hex Wyhash (seed 0) of one line, the same digest Zig's
 `std.hash.Wyhash` gives, so a hash a model read from either runtime anchors an
 edit in the other.
+
+`tool` wires `read` and `write` into the agent loop's types. `tools()` gives
+the `Read` and `Write` definitions with Zig's names, descriptions and argument
+schemas, and `execute` runs one `ToolCall` into the `ToolResult` the loop
+resolves it with. A failure is an error result reading `Tool execution failed:
+NAME`, NAME being the error Zig names for the same failure, and a call to any
+other tool is `None`, left to the caller. Output too large to inline is not yet
+spilled to an artifact as Zig does.

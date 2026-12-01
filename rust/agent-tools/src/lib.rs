@@ -4,6 +4,8 @@
 pub mod read;
 pub mod text;
 #[cfg(unix)]
+pub mod tool;
+#[cfg(unix)]
 pub mod workspace;
 #[cfg(unix)]
 pub mod write;
