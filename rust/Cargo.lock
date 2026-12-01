@@ -1218,6 +1218,7 @@ version = "0.1.0"
 dependencies = [
  "oxap-protocol",
  "oxap-provider",
+ "oxap-provider-catalog",
  "oxap-validation",
  "serde",
  "serde_json",

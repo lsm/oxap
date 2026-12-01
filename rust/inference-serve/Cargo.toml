@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 oxap-protocol = { path = "../protocol" }
 oxap-provider = { path = "../provider" }
+oxap-provider-catalog = { path = "../provider-catalog" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 

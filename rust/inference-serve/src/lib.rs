@@ -1,6 +1,7 @@
 mod envelope;
 mod pump;
 mod request;
+mod runner;
 mod state;
 mod usage;
 
@@ -12,5 +13,6 @@ pub use request::{
     parse_model_ref, CreateRequest, ModelRef, Prepared, RequestMessage, RequestTool,
     CODE_INVALID_REQUEST, CODE_UNSUPPORTED_FEATURE,
 };
+pub use runner::{Launch, Runner, CODE_CREDENTIAL_MISSING, CODE_MODEL_NOT_FOUND};
 pub use state::{parts_of, Part, Refused, State, TerminalBlock};
 pub use usage::{failure_code, Usage, CODE_CREDENTIAL_REJECTED, CODE_RATE_LIMITED};
