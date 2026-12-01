@@ -126,6 +126,10 @@ fn reject_always_is_remembered_across_a_reopen() {
     let mut engine = recorder.engine(&path, Approval::RejectAlways);
     let command = r#"{"command":"ls -la"}"#;
     assert_eq!(engine.approve("shell", command), Approval::RejectAlways);
+    assert_eq!(
+        fs::read_to_string(&path).expect("saved"),
+        r#"{"decisions":[{"tool_name":"shell","operation":"shell","command":"ls -la","decision":"deny"}]}"#
+    );
 
     let mut engine = recorder.engine(&path, Approval::Approve);
     assert_eq!(engine.evaluate("shell", command), Decision::Deny);
@@ -154,16 +158,9 @@ fn approve_always_scopes_a_relative_path_to_its_absolute_form() {
         engine.evaluate("file:write", r#"{"path":"/workspace/src/other.zig"}"#),
         Decision::Prompt
     );
-    let saved: serde_json::Value =
-        serde_json::from_slice(&fs::read(&path).expect("saved")).expect("json");
     assert_eq!(
-        saved,
-        serde_json::json!({"decisions":[{
-            "tool_name": "file:write",
-            "operation": "write",
-            "path": "/workspace/src/main.zig",
-            "decision": "allow"
-        }]})
+        fs::read_to_string(&path).expect("saved"),
+        r#"{"decisions":[{"tool_name":"file:write","operation":"write","path":"/workspace/src/main.zig","decision":"allow"}]}"#
     );
 }
 
@@ -211,11 +208,18 @@ fn an_always_that_cannot_be_saved_degrades_to_one_shot() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("permissions.json");
     let recorder = Recorder::new();
-    let mut engine = recorder.engine(&path, Approval::ApproveAlways);
+    let mut approving = recorder.engine(&path, Approval::ApproveAlways);
+    let mut rejecting = recorder.engine(&path, Approval::RejectAlways);
     fs::create_dir(&path).expect("block the file");
-    assert_eq!(engine.approve("file:write", WRITE_FILE), Approval::Approve);
-    let mut engine = recorder.engine(&path, Approval::RejectAlways);
-    assert_eq!(engine.approve("file:write", WRITE_FILE), Approval::Reject);
+    assert_eq!(
+        approving.approve("file:write", WRITE_FILE),
+        Approval::Approve
+    );
+    assert_eq!(
+        rejecting.approve("shell", r#"{"command":"ls -la"}"#),
+        Approval::Reject
+    );
+    assert_eq!(recorder.calls(), 2);
 }
 
 #[test]

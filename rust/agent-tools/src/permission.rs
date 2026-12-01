@@ -1,4 +1,8 @@
+use std::collections::BTreeMap;
 use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use serde::de::{Deserialize, Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
@@ -9,7 +13,8 @@ const MAX_PATH_BYTES: usize = 4096;
 const MAX_PATH_BYTES: usize = 1024;
 const MAX_SEGMENTS: usize = 128;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Decision {
     Allow,
     Deny,
@@ -17,28 +22,69 @@ pub enum Decision {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Approval {
+    Approve,
+    Reject,
+    ApproveAlways,
+    RejectAlways,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Operation {
-    Unknown,
     Read,
     Write,
     Shell,
     External,
     Destructive,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Call {
     pub tool_name: String,
+    pub args_json: String,
     pub operation: Operation,
     pub path: Option<String>,
     pub command: Option<String>,
     pub workspace_root: Option<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct Remembered {
+    tool_name: String,
+    #[serde(default = "unknown")]
+    operation: Operation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    command: Option<String>,
+    decision: Decision,
+}
+
+#[derive(serde::Deserialize)]
+struct Remembrance {
+    #[serde(default)]
+    decisions: Vec<Remembered>,
+}
+
+fn unknown() -> Operation {
+    Operation::Unknown
+}
+
+type Approver = Box<dyn FnMut(&Call) -> Approval + Send>;
+
 pub struct Engine {
     workspace_root: String,
     bypass_all: bool,
+    store: Option<PathBuf>,
+    approver: Option<Approver>,
+    remembered: Vec<Remembered>,
+}
+
+pub fn home_permissions_path(home: &Path) -> PathBuf {
+    home.join(".oxap").join("permissions.json")
 }
 
 impl Engine {
@@ -46,7 +92,35 @@ impl Engine {
         Self {
             workspace_root: workspace_root.into(),
             bypass_all: false,
+            store: None,
+            approver: None,
+            remembered: Vec::new(),
         }
+    }
+
+    pub fn open(workspace_root: impl Into<String>, store: impl Into<PathBuf>) -> io::Result<Self> {
+        let store = store.into();
+        let remembered = match fs::read(&store) {
+            Ok(bytes) => {
+                let object: Map<String, Value> = serde_json::from_slice(&bytes)?;
+                serde_json::from_value::<Remembrance>(Value::Object(object))?.decisions
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Vec::new(),
+            Err(err) => return Err(err),
+        };
+        Ok(Self {
+            store: Some(store),
+            remembered,
+            ..Self::new(workspace_root)
+        })
+    }
+
+    pub fn with_approver(
+        mut self,
+        approver: impl FnMut(&Call) -> Approval + Send + 'static,
+    ) -> Self {
+        self.approver = Some(Box::new(approver));
+        self
     }
 
     pub fn set_workspace_root(&mut self, root: impl Into<String>) {
@@ -90,6 +164,9 @@ impl Engine {
                 }
             }
         }
+        if let Some(remembered) = self.remembered(call) {
+            return remembered;
+        }
         let within = |decision| match &call.path {
             Some(path) if self.inside(path) => decision,
             Some(_) => Decision::Deny,
@@ -106,6 +183,112 @@ impl Engine {
             Operation::Unknown | Operation::External => Decision::Prompt,
             Operation::Destructive => Decision::Deny,
         }
+    }
+
+    pub fn approve(&mut self, tool_name: &str, args_json: &str) -> Approval {
+        self.approve_tool(Operation::Unknown, tool_name, args_json)
+    }
+
+    pub fn approve_tool(
+        &mut self,
+        operation: Operation,
+        tool_name: &str,
+        args_json: &str,
+    ) -> Approval {
+        if self.bypass_all {
+            return Approval::Approve;
+        }
+        match parse_call(operation, tool_name, args_json) {
+            Some(call) => self.approve_call(&call),
+            None => Approval::Reject,
+        }
+    }
+
+    pub fn approve_call(&mut self, call: &Call) -> Approval {
+        match self.evaluate_call(call) {
+            Decision::Allow => return Approval::Approve,
+            Decision::Deny => return Approval::Reject,
+            Decision::Prompt => {}
+        }
+        let Some(approver) = self.approver.as_mut() else {
+            return Approval::Reject;
+        };
+        let answer = approver(call);
+        let (once, remember) = match answer {
+            Approval::ApproveAlways => (Approval::Approve, Decision::Allow),
+            Approval::RejectAlways => (Approval::Reject, Decision::Deny),
+            Approval::Approve | Approval::Reject => return answer,
+        };
+        let scoped = match call.operation {
+            Operation::Read | Operation::Write => call.path.is_some(),
+            Operation::Shell => call.command.is_some(),
+            _ => false,
+        };
+        if scoped && self.persist_decision(call, remember).is_ok() {
+            answer
+        } else {
+            once
+        }
+    }
+
+    pub fn persist_decision(&mut self, call: &Call, decision: Decision) -> io::Result<()> {
+        let path = match &call.path {
+            Some(path) => Some(self.scope(path).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "path outside any root")
+            })?),
+            None => None,
+        };
+        let entry = Remembered {
+            tool_name: call.tool_name.clone(),
+            operation: call.operation,
+            path,
+            command: call.command.clone(),
+            decision,
+        };
+        match self
+            .remembered
+            .iter_mut()
+            .find(|known| known.matches(&entry))
+        {
+            Some(known) => known.decision = decision,
+            None => self.remembered.push(entry),
+        }
+        self.save()
+    }
+
+    fn save(&self) -> io::Result<()> {
+        let Some(store) = &self.store else {
+            return Ok(());
+        };
+        let body = serde_json::to_vec(&BTreeMap::from([("decisions", &self.remembered)]))?;
+        if let Some(parent) = store.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut temporary = store.clone().into_os_string();
+        temporary.push(".tmp");
+        fs::write(&temporary, body)?;
+        fs::rename(&temporary, store)
+    }
+
+    fn remembered(&self, call: &Call) -> Option<Decision> {
+        let probe = Remembered {
+            tool_name: call.tool_name.clone(),
+            operation: call.operation,
+            path: call
+                .path
+                .as_ref()
+                .map(|path| self.scope(path).unwrap_or_else(|| path.clone())),
+            command: call.command.clone(),
+            decision: Decision::Prompt,
+        };
+        self.remembered
+            .iter()
+            .find(|known| known.matches(&probe))
+            .map(|known| known.decision)
+    }
+
+    fn scope(&self, path: &str) -> Option<String> {
+        normalize_tool_path(path, &normalize_absolute(&self.workspace_root)?)
     }
 
     fn inside(&self, path: &str) -> bool {
@@ -162,11 +345,21 @@ pub fn parse_call(declared: Operation, tool_name: &str, args_json: &str) -> Opti
         });
     Some(Call {
         tool_name: tool_name.to_owned(),
+        args_json: args_json.to_owned(),
         operation: resolve_operation(declared, tool_name),
         path,
         command: field(&["command", "cmd", "script"]).map(str::to_owned),
         workspace_root: workspace_root.map(str::to_owned),
     })
+}
+
+impl Remembered {
+    fn matches(&self, other: &Remembered) -> bool {
+        self.tool_name == other.tool_name
+            && self.operation == other.operation
+            && self.path == other.path
+            && self.command == other.command
+    }
 }
 
 fn join(root: &str, path: &str) -> String {
