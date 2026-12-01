@@ -1,5 +1,6 @@
 mod compound;
 mod config;
+mod described;
 pub mod endpoint;
 mod gate;
 pub mod http;
