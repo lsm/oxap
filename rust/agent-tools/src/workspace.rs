@@ -21,6 +21,14 @@ pub enum Error {
     InvalidFilePath,
     #[error("the file is larger than {0} bytes")]
     TooLarge(u64),
+    #[error("the offset lies past the end of the file")]
+    RangeOutOfBounds,
+    #[error("the file is binary")]
+    BinaryFileRejected,
+    #[error("the output would exceed the read cap")]
+    StreamTooLong,
+    #[error("the image is larger than five megabytes")]
+    ImageTooLarge,
     #[error(transparent)]
     Io(#[from] io::Error),
 }

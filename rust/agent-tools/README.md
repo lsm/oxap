@@ -13,6 +13,13 @@ handle, so a link swapped in after resolution is refused too. A refused path is
 `Error::PathEscapesWorkspace`, and a written file is created `0600`. The module
 is Unix-only for now; Windows paths are not ported.
 
+`read` is the core of the Read tool, held to `zig/src/tools/file.zig`. A PNG,
+JPEG, GIF or WebP file up to 5 MB comes back whole as an image. Anything else
+comes back as `line_no:hash|content` lines: a byte range widens to whole lines,
+lines are numbered from the start of the file, a whole file opening with a
+UTF-16 byte-order mark is decoded first, and a NUL byte in the first 4096 bytes
+refuses the file as binary. Output over 16 MiB is refused rather than cut.
+
 `text` holds the helpers the file and edit tools share. `line_hash` is the
 16-digit lowercase hex Wyhash (seed 0) of one line, the same digest Zig's
 `std.hash.Wyhash` gives, so a hash a model read from either runtime anchors an
