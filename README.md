@@ -226,8 +226,8 @@ flowchart TB
 Each provider's base URL and sign-in origin live in exactly one place,
 [`providers/catalog.json`](providers/catalog.json). The model list comes from
 that catalog plus models.dev, which supplies context limits and whether a model
-is deprecated. State lives under `~/.oxap`; a home that has only the old
-`~/.oapx` keeps using it, and a non-empty `OXAP_*` variable wins over its `OAPX_*` name.
+is deprecated. State lives under `~/.oxap`, and only `OXAP_*` variables are read. A home that has
+only the old `~/.oapx` must be moved by hand first; `oxap` exits and says so.
 
 ### Harness backends
 

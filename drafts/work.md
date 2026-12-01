@@ -238,7 +238,7 @@ and the reply that followed, the conversation before `serve` held the session
 included, and still there after `serve` restarts. For a third-party harness
 `serve` writes no message text of its own to disk. An `oapx` entry is the
 exception, since its loop is the harness: `oapx serve` saves its sessions under
-`~/.oapx/sessions` by default, as the terminal UI does, and never saves a
+`~/.oxap/sessions` by default, as the terminal UI does, and never saves a
 credential. `--no-save-oapx-sessions` turns that off. A turn there carries no `run_id` or `outcome`; its
 index is its place in the transcript, and its text is cut at 64 KiB. A session
 `serve` no longer holds is read the same way from its binding's native id. A
