@@ -1,0 +1,18 @@
+[package]
+name = "oxap-inference-serve"
+version = "0.1.0"
+edition = "2021"
+description = "Serves the model-provider-core profile in-process over the oxap-provider client"
+repository = "https://github.com/lsm/oxap"
+license = "CC0-1.0"
+publish = false
+
+[dependencies]
+oxap-provider = { path = "../provider" }
+serde_json = "1"
+
+[dev-dependencies]
+oxap-validation = { path = "../validation" }
+
+[lints.rust]
+unsafe_code = "forbid"
