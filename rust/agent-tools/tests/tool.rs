@@ -193,6 +193,11 @@ fn a_failed_open_answers_with_the_name_zig_gives_its_errno() {
             "NotDir",
         ),
         (
+            "Read",
+            json!({"workspace_root": root, "path": "d"}),
+            "IsDir",
+        ),
+        (
             "Write",
             json!({"workspace_root": root, "path": "d", "content": ""}),
             "IsDir",

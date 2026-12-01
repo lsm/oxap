@@ -71,7 +71,7 @@ pub fn resolve(root: &Path, path: &Path) -> Result<PathBuf, Error> {
 pub fn open(root: &Path, path: &Path) -> Result<File, Error> {
     let file = beneath(root, path, OFlags::RDONLY, Mode::empty())?;
     if file.metadata()?.is_dir() {
-        return Err(io::Error::from(io::ErrorKind::IsADirectory).into());
+        return Err(io::Error::from(Errno::ISDIR).into());
     }
     Ok(file)
 }
