@@ -7,9 +7,8 @@ use std::time::Duration;
 
 use oxap_client::{AgentServiceClient, Session};
 use oxap_protocol::{
-    Admission, Envelope, EnvelopeType, Message, MessageContent, MessageRole,
-    MessageSubmitRequest, RequestedDeliveryMode, RunId, SessionId, SessionOpenRequest,
-    SessionOpenResponse,
+    Admission, Envelope, EnvelopeType, Message, MessageContent, MessageRole, MessageSubmitRequest,
+    RequestedDeliveryMode, RunId, SessionId, SessionOpenRequest, SessionOpenResponse,
 };
 
 struct Wire {
@@ -62,7 +61,9 @@ fn serve(wire: Arc<Wire>, mut stream: TcpStream, frames: Vec<String>) {
     let (line, body) = read_request(&stream);
     if line.starts_with("GET ") {
         stream
-            .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n")
+            .write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n",
+            )
             .unwrap();
         let waiting = wire.settled.lock().unwrap().take();
         let mut frames = frames;
@@ -71,7 +72,9 @@ fn serve(wire: Arc<Wire>, mut stream: TcpStream, frames: Vec<String>) {
             frames = vec![settlement(
                 EnvelopeType::RUN_STEER_APPLIED,
                 2,
-                format!(r#"{{"session_id":"s-1","run_id":"run-1","submission_id":"sub-steer","request_id":"{request}","message_ids":["m-1"],"boundary":"turn"}}"#),
+                format!(
+                    r#"{{"session_id":"s-1","run_id":"run-1","submission_id":"sub-steer","request_id":"{request}","message_ids":["m-1"],"boundary":"turn"}}"#
+                ),
             )];
         }
         stream.write_all(frames.concat().as_bytes()).unwrap();
@@ -156,8 +159,7 @@ fn a_steer_settlement_arriving_before_its_admission_is_delivered_after_submit_re
         "the stream delivered a steer settlement before its submit was admitted"
     );
     assert_eq!(envelope.envelope_type, EnvelopeType::RUN_STEER_APPLIED);
-    let payload: serde_json::Value =
-        serde_json::from_str(envelope.payload.unwrap().get()).unwrap();
+    let payload: serde_json::Value = serde_json::from_str(envelope.payload.unwrap().get()).unwrap();
     assert_eq!(payload["submission_id"], "sub-steer");
 }
 

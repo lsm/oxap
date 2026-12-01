@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::events::StreamError;
+use crate::events::{Steers, StreamError};
 
 #[derive(Debug)]
 pub enum Error {
@@ -101,6 +101,7 @@ pub struct Session {
     client: AgentServiceClient,
     id: SessionId,
     adapter: String,
+    pub(crate) steers: Arc<Steers>,
 }
 
 impl fmt::Debug for Session {
@@ -134,11 +135,18 @@ impl Session {
             .client
             .envelope(EnvelopeType::SESSION_MESSAGE_SUBMIT_REQUEST, &request)?;
         envelope.session_id = Some(self.id.clone());
+        self.steers.begin(envelope.id.as_str());
+        let admitted = self.admit(&envelope);
+        self.steers.end(envelope.id.as_str());
+        admitted
+    }
+
+    fn admit(&self, envelope: &Envelope) -> Result<MessageSubmitResponse, Error> {
         let path = self.path("/submit");
         let response = self.client.exchange(
             Method::POST,
             &path,
-            Some(&envelope),
+            Some(envelope),
             EnvelopeType::SESSION_MESSAGE_SUBMIT_RESPONSE,
         )?;
         let admission: MessageSubmitResponse = decode(&response)?;
@@ -502,6 +510,7 @@ impl AgentServiceClient {
             client: self.clone(),
             id: opened.session_id,
             adapter: adapter.to_owned(),
+            steers: Arc::default(),
         })
     }
 
