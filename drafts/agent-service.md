@@ -747,8 +747,18 @@ its harness keeps queued prompts, so the reopen settles that record and sends
 nothing. Zig: `a reopen redelivers a prompt a restart left queued under a new
 run id`, `a reopen that subscribes sees its redelivered run from run.started`
 and `a reopen leaves a prompt to a harness that keeps its own queue and
-closes its record`. No tree takes `withdraw_held` yet, and neither `goap` nor
-the Rust hub holds queued runs at a graceful shutdown yet.
+closes its record`. Neither `goap` nor the Rust hub holds queued runs at a
+graceful shutdown yet.
+
+A `goap` reopen takes `withdraw_held` on every transport. Each id may name a
+prompt's latest carrier or its root; the hub settles that prompt's record,
+sends nothing for it, and lists it as `{previous_run_id, root_run_id,
+withdrawn: true}` in its original place among the re-delivered pairs. An id
+naming no prompt the reopen would re-deliver refuses the whole reopen
+`invalid_request`, naming the id, before the session opens or any prompt is
+sent. Go: `TestAReopenWithdrawsAHeldPromptByItsCurrentOrRootIDAndSendsTheRest`
+and `TestAReopenWithdrawingAnUnknownRunIsRefusedBeforeAnyPromptIsSent`. Neither
+the Rust hub nor `oxap` takes `withdraw_held` yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under

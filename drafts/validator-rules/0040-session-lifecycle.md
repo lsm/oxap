@@ -251,6 +251,7 @@ Source: [`decisions/0050-shutdown-is-graceful-forced-or-asked.md`](../../decisio
 | `0050#5/2` | `recovery.interrupted_runs` MUST list each run settled under § 1 as `{run_id, cause: "restart", settled_by: "inferred"}`. | L156–185 | — | — | — | — |
 | `0050#5/3` | `recovery.redelivered_runs` MUST pair each held prompt once with a fresh run in the original order, and each `run_id` MUST appear in `state.active_runs` as `queued`. `previous_run_id` names the latest carrier and `root_run_id` preserves the first carrier across restarts. A withdrawn prompt carries `withdrawn: true` and no `run_id`. | L156–185 | `session_state_mismatch` | `redelivery.go:redeliveryResponse` | `semantic.zig:redeliveryResponse` | `state/redelivery.rs:redelivery_response` |
 | `0050#5/4` | Each redelivery record MUST carry nonempty `previous_run_id` and `root_run_id`, and either a nonempty new `run_id` or `withdrawn: true` with no `run_id`. | L165–174 | `schema_invalid` | schema | schema | schema |
+| `0050#5/5` | `session.open.request.withdraw_held`, when present, MUST be a nonempty list of distinct run ids. | L170–182 | `schema_invalid` | schema | schema | schema |
 
 All three validators judge `0050#5/3` against observed shutdown held lists and
 queued admissions, retaining carrier roots and closed chains across reopens.

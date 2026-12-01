@@ -125,15 +125,19 @@ class Hub:
         self.frames.append(frame)
         return frame
 
-    def call(self, op, **fields):
+    def answer(self, op, **fields):
         self.next += 1
         self.process.stdin.write((json.dumps({"id": self.next, "op": op, **fields}) + "\n").encode())
         deadline = time.monotonic() + 30
         while True:
             frame = self.read(deadline)
             if frame.get("id") == self.next and "event" not in frame:
-                assert frame.get("ok"), frame
-                return frame["result"]
+                return frame
+
+    def call(self, op, **fields):
+        frame = self.answer(op, **fields)
+        assert frame.get("ok"), frame
+        return frame["result"]
 
     def envelopes(self, until):
         deadline = time.monotonic() + 30
@@ -184,6 +188,13 @@ def main():
 
         second = Hub(command, root, "second", out)
         cleanup.callback(lambda: second.process.poll() is None and second.process.kill())
+        refused = []
+        if args.hub is None:
+            for named in ("run-never-admitted", queued["run_id"]):
+                frame = second.answer("open", adapter="opencode", request=envelope(
+                    "session.open.request", reopen=True, withdraw_held=[named]))
+                refused.append((named, frame.get("ok"), (frame.get("error") or {}).get("code"),
+                                named in (frame.get("error") or {}).get("message", ""), runs.read_text() == before))
         reopened = second.call("open", adapter="opencode", request=envelope("session.open.request", reopen=True))["payload"]
         recovery = reopened.get("recovery") or {}
         after = runs.read_text()
@@ -200,6 +211,10 @@ def main():
     print(f"interrupted_runs={recovery.get('interrupted_runs')}")
     print(f"redelivered_runs={recovery.get('redelivered_runs')}")
     print(f"prompts the server saw={server.prompts}, hub exit={stopped}")
+    print(f"withdraw_held reopens (id, ok, code, names id, run file unchanged)={refused}")
+    for named, ok, code, names, unchanged in refused:
+        assert not ok and code == "invalid_request" and names and unchanged, (
+            "a withdraw_held id the hub cannot withdraw must refuse the whole reopen", named, ok, code)
     assert killed == -9, killed
     assert queued["admission"] == "queued", queued
     assert len(before.splitlines()) == 3, before

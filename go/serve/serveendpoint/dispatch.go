@@ -254,6 +254,7 @@ func (s *Server) open(ctx context.Context, streams context.Context, e protocol.E
 		ToolSources:           attachments,
 		Tools:                 request.Tools,
 		Reopen:                request.Reopen,
+		WithdrawHeld:          request.WithdrawHeld,
 		ReasoningLevel:        request.ReasoningLevel,
 		CompactionPolicy:      request.CompactionPolicy,
 	}

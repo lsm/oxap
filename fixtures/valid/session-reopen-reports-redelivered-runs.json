@@ -45,7 +45,8 @@
     "capability_revision": "cap-v1",
     "payload": {
       "session_id": "s1",
-      "reopen": true
+      "reopen": true,
+      "withdraw_held": ["root-withdrawn"]
     }
   },
   {
