@@ -750,7 +750,8 @@ and `a reopen leaves a prompt to a harness that keeps its own queue and
 closes its record`. Neither `goap` nor the Rust hub holds queued runs at a
 graceful shutdown yet.
 
-A `goap` reopen takes `withdraw_held` on every transport. Each id may name a
+A `goap` reopen and a Rust hub reopen (`stdio` and `serve agent`) take
+`withdraw_held`. Each id may name a
 prompt's latest carrier or its root; the hub settles that prompt's record,
 sends nothing for it, and lists it as `{previous_run_id, root_run_id,
 withdrawn: true}` in its original place among the re-delivered pairs. An id
@@ -759,16 +760,20 @@ naming no prompt the reopen would re-deliver refuses the whole reopen
 sent. So does any id on an adapter whose harness keeps queued prompts itself,
 as OpenCode does, since the hub cannot withdraw from that queue; the refusal
 comes before the adapter reaches its harness. Go: `TestAReopenWithdrawsAHeldPromptByItsCurrentOrRootIDAndSendsTheRest`
-and `TestAReopenWithdrawingAnUnknownRunIsRefusedBeforeAnyPromptIsSent`. A
+and `TestAReopenWithdrawingAnUnknownRunIsRefusedBeforeAnyPromptIsSent`; Rust:
+`a_reopen_withdraws_a_held_prompt_by_its_current_or_root_id_and_sends_the_rest`,
+`a_reopen_withdrawing_an_unknown_run_is_refused_before_any_prompt_is_sent` and,
+over stdio,
+`a_reopen_withdrawing_a_prompt_the_hub_does_not_hold_is_refused_naming_it`. A
 withdrawal the run file fails to record is neither reported nor sent; the
 prompt stays held for the next reopen. Go:
-`TestAWithdrawalTheRunFileCannotRecordIsNotReportedWithdrawnAndIsNotSent`.
+`TestAWithdrawalTheRunFileCannotRecordIsNotReportedWithdrawnAndIsNotSent`;
+Rust:
+`a_withdrawal_the_run_file_cannot_record_is_not_reported_withdrawn_and_is_not_sent`.
 
-The Rust hub (`stdio` and `serve agent`) and `oxap`'s hub stdio frontend do
-not withdraw yet: each refuses a reopen carrying `withdraw_held`
-`invalid_request` before the session opens, so a prompt the host named is
-never sent. Rust:
-`a_reopen_naming_withdraw_held_is_refused_before_the_session_opens`; Zig:
+`oxap`'s hub stdio frontend does not withdraw yet: it refuses a reopen
+carrying `withdraw_held` `invalid_request` before the session opens, so a
+prompt the host named is never sent. Zig:
 `a reopen naming withdraw_held is refused before the session opens`.
 
 `oapx serve` (Zig only) saves each

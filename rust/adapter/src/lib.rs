@@ -16,7 +16,8 @@ pub mod subscriber;
 pub mod testkit;
 
 use oxap_protocol::{
-    CompactionPolicy, Participant, ReasoningLevel, SessionId, ToolDefinition, ToolSourceAttachment,
+    CompactionPolicy, Participant, ReasoningLevel, RunId, SessionId, ToolDefinition,
+    ToolSourceAttachment,
 };
 use serde_json::Value;
 
@@ -35,6 +36,7 @@ pub struct OpenRequest {
     pub tools: Vec<ToolDefinition>,
     pub allow_degraded_features: Vec<String>,
     pub reopen: bool,
+    pub withdraw_held: Vec<RunId>,
     pub native_session_id: String,
     pub bound_model_id: String,
     pub reasoning_level: ReasoningLevel,
