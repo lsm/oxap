@@ -1,6 +1,7 @@
 const std = @import("std");
 const oap_types = @import("oap_types");
 const harness_pins = @import("harness_pins");
+const contract = @import("contract");
 const native = @import("native");
 const gomarshal = @import("gomarshal");
 
@@ -56,6 +57,7 @@ pub const Options = struct {
     message_prefix: []const u8 = "msg_oap",
     revision: []const u8 = capability_revision,
     counter: ?*u64 = null,
+    tagged: ?*contract.TaggedIds = null,
     now_ms: ?*const fn () i64 = null,
 };
 
@@ -304,6 +306,7 @@ pub const Reducer = struct {
     }
 
     fn nextID(self: *Reducer, kind: []const u8) std.mem.Allocator.Error![]const u8 {
+        if (self.options.tagged) |ids| return ids.mint(self.allocator(), kind);
         return std.fmt.allocPrint(self.allocator(), "{s}-{d}", .{ kind, self.tick() });
     }
 

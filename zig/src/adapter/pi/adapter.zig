@@ -99,6 +99,7 @@ const steer_reason_unknown_target = "unknown_target";
 const steer_reason_not_steerable = "not_steerable";
 
 pub const Config = struct {
+    ids: ?*contract.TaggedIds = null,
     executable: []const u8,
     args: []const []const u8 = &.{},
     environment: []const []const u8 = &.{},
@@ -311,6 +312,7 @@ pub const Session = struct {
     }
 
     fn mint(owner: *Adapter, allocator: std.mem.Allocator, kind: []const u8) ![]u8 {
+        if (owner.config.ids) |ids| return ids.mint(allocator, kind);
         owner.ids += 1;
         return std.fmt.allocPrint(allocator, "{s}-{d}", .{ kind, owner.ids });
     }
@@ -797,6 +799,7 @@ pub const Session = struct {
         self.bound = 0;
         self.unbound.clearRetainingCapacity();
         reducer.counters.shared = &self.owner.ids;
+        reducer.counters.tagged = self.owner.config.ids;
         reducer.counters.now_ms = wallClock;
         const message_ids = try arena.alloc([]const u8, request.messages.len);
         for (request.messages, message_ids) |message, *slot| {
@@ -876,6 +879,7 @@ pub const Session = struct {
         self.bound = 0;
         self.unbound.clearRetainingCapacity();
         reducer.counters.shared = &self.owner.ids;
+        reducer.counters.tagged = self.owner.config.ids;
         reducer.counters.now_ms = wallClock;
         reducer.run_id = try reducer.counters.nextID(self.owned(), "run");
         reducer.submission_id = try reducer.counters.nextID(self.owned(), "submission");

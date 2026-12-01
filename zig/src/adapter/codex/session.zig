@@ -1,6 +1,7 @@
 const std = @import("std");
 const jsonschema = @import("jsonschema");
 const harness_pins = @import("harness_pins");
+const contract = @import("contract");
 const rpc = @import("rpc");
 const native = @import("native");
 const oap = @import("oap_types");
@@ -50,6 +51,7 @@ pub const Options = struct {
     id_width: usize = 0,
     revision: []const u8 = capability_revision,
     counter: ?*usize = null,
+    tagged: ?*contract.TaggedIds = null,
     now_ms: ?*const fn () i64 = null,
 };
 
@@ -388,6 +390,7 @@ pub const Reducer = struct {
     }
 
     fn nextID(self: *Reducer, kind: []const u8) ![]const u8 {
+        if (self.options.tagged) |ids| return ids.mint(self.allocator(), kind);
         const counter = self.options.counter orelse &self.ids;
         counter.* += 1;
         const digits = try std.fmt.allocPrint(self.allocator(), "{d}", .{counter.*});

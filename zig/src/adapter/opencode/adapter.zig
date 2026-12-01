@@ -48,6 +48,7 @@ pub const descriptor = contract.Descriptor{
 };
 
 pub const Config = struct {
+    ids: ?*contract.TaggedIds = null,
     endpoint: []const u8,
     username: []const u8 = "",
     password: []const u8 = "",
@@ -309,6 +310,7 @@ pub const Session = struct {
             .model = try session.normalizeModel(own, info.model),
             .revision = capability_revision,
             .counter = &owner.ids,
+            .tagged = owner.config.ids,
             .message_prefix = &owner.message_prefix,
             .now_ms = wallClock,
         }, .{ .context = self, .prompt = prompt, .interrupt = interrupt, .cancel_inbox = cancelInbox, .reply_permission = replyPermission });
@@ -346,6 +348,7 @@ pub const Session = struct {
     }
 
     fn mint(owner: *Adapter, allocator: std.mem.Allocator) ![]u8 {
+        if (owner.config.ids) |ids| return ids.mint(allocator, "session");
         owner.ids += 1;
         return std.fmt.allocPrint(allocator, "session-{d}", .{owner.ids});
     }

@@ -1,6 +1,7 @@
 const std = @import("std");
 const oap_types = @import("oap_types");
 const harness_pins = @import("harness_pins");
+const contract = @import("contract");
 const rpc = @import("rpc");
 const goquote = @import("goquote");
 
@@ -22,6 +23,7 @@ pub const Options = struct {
     endpoint: []const u8 = endpoint_id,
     revision: []const u8 = capability_revision,
     counter: ?*usize = null,
+    tagged: ?*contract.TaggedIds = null,
     now_ms: ?*const fn () i64 = null,
 };
 
@@ -128,6 +130,7 @@ pub const Reducer = struct {
     }
 
     fn nextID(self: *Reducer, kind: []const u8) ![]const u8 {
+        if (self.options.tagged) |ids| return ids.mint(self.allocator(), kind);
         if (self.options.counter) |counter| {
             counter.* += 1;
             return std.fmt.allocPrint(self.allocator(), "{s}-{d}", .{ kind, counter.* });
