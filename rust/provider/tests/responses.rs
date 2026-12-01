@@ -1,7 +1,7 @@
 use oxap_provider::{
-    build_responses_body, AssistantContent, CompatOptions, ContentPart, Context, ImagePart,
-    Message, Model, ResponsesOptions, StopReason, TextPart, ThinkingPart, Tool, ToolCall,
-    ToolResult, UserContent,
+    build_responses_body, AssistantContent, CacheRetention, CompatOptions, ContentPart, Context,
+    ImagePart, Message, Model, ResponsesOptions, ServiceTier, StopReason, TextPart, ThinkingPart,
+    Tool, ToolCall, ToolResult, UserContent,
 };
 use serde_json::{json, Value};
 
@@ -307,4 +307,78 @@ fn a_tool_without_a_schema_is_sent_an_empty_object() {
     };
     let body = build_responses_body(&codex(), &context, &ResponsesOptions::default());
     assert_eq!(body["tools"][0]["parameters"], json!({}));
+}
+
+#[test]
+fn a_service_tier_is_sent_only_when_chosen() {
+    let model = openai("gpt-5", "gpt-5");
+    let tier = |service_tier| {
+        let options = ResponsesOptions {
+            service_tier,
+            ..ResponsesOptions::default()
+        };
+        build_responses_body(&model, &Context::default(), &options)
+            .get("service_tier")
+            .cloned()
+    };
+    assert_eq!(tier(None), None);
+    assert_eq!(tier(Some(ServiceTier::Default)), Some(json!("default")));
+    assert_eq!(tier(Some(ServiceTier::Flex)), Some(json!("flex")));
+    assert_eq!(tier(Some(ServiceTier::Priority)), Some(json!("priority")));
+}
+
+#[test]
+fn the_session_id_keys_the_prompt_cache_unless_caching_is_off() {
+    let model = generic("gateway");
+    let key = |cache_retention, session_id: Option<&str>| {
+        let options = ResponsesOptions {
+            cache_retention,
+            session_id: session_id.map(String::from),
+            ..ResponsesOptions::default()
+        };
+        build_responses_body(&model, &Context::default(), &options)
+            .get("prompt_cache_key")
+            .cloned()
+    };
+    assert_eq!(key(Some(CacheRetention::Short), Some("s-1")), Some(json!("s-1")));
+    assert_eq!(key(Some(CacheRetention::Long), Some("s-1")), Some(json!("s-1")));
+    assert_eq!(key(Some(CacheRetention::None), Some("s-1")), None);
+    assert_eq!(key(None, Some("s-1")), None);
+    assert_eq!(key(Some(CacheRetention::Short), Some("")), None);
+    assert_eq!(key(Some(CacheRetention::Short), None), None);
+}
+
+#[test]
+fn long_retention_asks_openai_and_its_proxies_for_a_day() {
+    let retention = |model: &Model, cache_retention| {
+        let options = ResponsesOptions {
+            cache_retention,
+            ..ResponsesOptions::default()
+        };
+        build_responses_body(model, &Context::default(), &options)
+            .get("prompt_cache_retention")
+            .cloned()
+    };
+    let openai_host = openai("gpt-5", "gpt-5");
+    assert_eq!(
+        retention(&openai_host, Some(CacheRetention::Long)),
+        Some(json!("24h"))
+    );
+    assert_eq!(retention(&openai_host, Some(CacheRetention::Short)), None);
+    assert_eq!(retention(&openai_host, None), None);
+    let proxy = Model {
+        compat: Some(CompatOptions {
+            supports_store: Some(true),
+            supports_developer_role: Some(true),
+            supports_reasoning_effort: Some(true),
+            ..CompatOptions::default()
+        }),
+        ..generic("openai")
+    };
+    assert_eq!(
+        retention(&proxy, Some(CacheRetention::Long)),
+        Some(json!("24h"))
+    );
+    assert_eq!(retention(&generic("gateway"), Some(CacheRetention::Long)), None);
+    assert_eq!(retention(&codex(), Some(CacheRetention::Long)), None);
 }
