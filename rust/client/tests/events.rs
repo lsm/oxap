@@ -436,7 +436,10 @@ fn a_dropped_stream_reconnects_after_its_last_sequence_and_yields_the_run_once()
     assert_eq!(sequences, vec![1, 2, 3, 4]);
     assert_eq!(
         asked,
-        vec!["/sessions/s-1/events", "/sessions/s-1/events?after=2 2"]
+        vec![
+            "/sessions/s-1/events",
+            "/sessions/s-1/events?after=2&run_id=r-1 2"
+        ]
     );
 }
 
@@ -449,7 +452,9 @@ fn reconnecting_three_times_without_an_event_ends_the_stream_with_a_disconnect()
     assert_eq!(seen.len(), 1);
     assert_eq!(asked.len(), 4);
     assert!(
-        asked[1..].iter().all(|ask| ask.ends_with("?after=1 1")),
+        asked[1..]
+            .iter()
+            .all(|ask| ask.ends_with("?after=1&run_id=r-1 1")),
         "{asked:?}"
     );
     match err {
@@ -535,7 +540,7 @@ fn events_after_a_cursor_asks_for_the_suffix_and_yields_it_to_the_terminal() {
         seen,
         vec![("run.progress".into(), 10), ("run.completed".into(), 11)]
     );
-    assert_eq!(asked, vec!["/sessions/s-1/events?after=9 9"]);
+    assert_eq!(asked, vec!["/sessions/s-1/events?after=9&run_id=r-1 9"]);
 }
 
 #[test]
@@ -577,9 +582,7 @@ fn a_resumed_stream_continuing_another_run_or_skipping_past_the_cursor_is_refuse
     }
 }
 
-#[test]
-fn events_after_a_cancelled_run_replays_its_suffix_on_a_live_hub() {
-    let session = hub().open("memory", SessionOpenRequest::default()).unwrap();
+fn cancelled_run(session: &Session) -> (RunId, Vec<u64>) {
     let events = session.events().unwrap();
     let run = session
         .submit(MessageSubmitRequest {
@@ -600,11 +603,27 @@ fn events_after_a_cancelled_run_replays_its_suffix_on_a_live_hub() {
         .filter(|envelope| envelope.run_id.as_ref() == Some(&run))
         .map(|envelope| envelope.sequence.unwrap())
         .collect();
-    let suffix: Vec<u64> = session
-        .events_after(run, 1)
+    (run, whole)
+}
+
+#[test]
+fn events_after_an_earlier_cancelled_run_replays_that_run_on_a_live_hub() {
+    let session = hub().open("memory", SessionOpenRequest::default()).unwrap();
+    let (first, whole) = cancelled_run(&session);
+    let (second, _) = cancelled_run(&session);
+    assert_ne!(first, second);
+    let suffix: Vec<(RunId, u64)> = session
+        .events_after(first.clone(), 1)
         .unwrap()
-        .map(|envelope| envelope.unwrap().sequence.unwrap())
+        .map(|envelope| {
+            let envelope = envelope.unwrap();
+            (envelope.run_id.unwrap(), envelope.sequence.unwrap())
+        })
         .collect();
     assert!(whole.len() > 1, "{whole:?}");
-    assert_eq!(suffix, whole[1..].to_vec());
+    let want: Vec<(RunId, u64)> = whole[1..]
+        .iter()
+        .map(|sequence| (first.clone(), *sequence))
+        .collect();
+    assert_eq!(suffix, want);
 }
