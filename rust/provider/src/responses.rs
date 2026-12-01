@@ -4,11 +4,19 @@ use serde_json::{json, Map, Value};
 
 use crate::{
     is_openai_host, is_transparent_openai_proxy, pre_transform, replayable_tool_arguments,
-    ContentPart, Context, ImagePart, Message, Model, StopReason, TransformConfig, UserContent,
+    CacheRetention, ContentPart, Context, ImagePart, Message, Model, StopReason, TransformConfig,
+    UserContent,
 };
 
 pub const OPENAI_CODEX_RESPONSES_API: &str = "openai-codex-responses";
 pub const DEFAULT_CODEX_INSTRUCTIONS: &str = "You are a helpful coding assistant.";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServiceTier {
+    Default,
+    Flex,
+    Priority,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResponsesOptions {
@@ -16,6 +24,9 @@ pub struct ResponsesOptions {
     pub reasoning_enabled: bool,
     pub reasoning_effort: Option<String>,
     pub reasoning_summary: Option<String>,
+    pub service_tier: Option<ServiceTier>,
+    pub cache_retention: Option<CacheRetention>,
+    pub session_id: Option<String>,
 }
 
 impl Default for ResponsesOptions {
@@ -25,6 +36,9 @@ impl Default for ResponsesOptions {
             reasoning_enabled: true,
             reasoning_effort: None,
             reasoning_summary: None,
+            service_tier: None,
+            cache_retention: None,
+            session_id: None,
         }
     }
 }
@@ -104,6 +118,23 @@ pub fn build_responses_body(model: &Model, context: &Context, options: &Response
     }
     if openai_host || compat.supports_store == Some(true) || codex {
         body.insert("store".into(), json!(false));
+    }
+    if let Some(tier) = options.service_tier {
+        let tier = match tier {
+            ServiceTier::Default => "default",
+            ServiceTier::Flex => "flex",
+            ServiceTier::Priority => "priority",
+        };
+        body.insert("service_tier".into(), json!(tier));
+    }
+    let retention = options.cache_retention;
+    if let Some(session_id) = present(&options.session_id) {
+        if retention.is_some_and(|retention| retention != CacheRetention::None) {
+            body.insert("prompt_cache_key".into(), json!(session_id));
+        }
+    }
+    if retention == Some(CacheRetention::Long) && (openai_host || proxy) {
+        body.insert("prompt_cache_retention".into(), json!("24h"));
     }
 
     let mut input = Vec::new();

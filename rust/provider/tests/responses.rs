@@ -340,8 +340,14 @@ fn the_session_id_keys_the_prompt_cache_unless_caching_is_off() {
             .get("prompt_cache_key")
             .cloned()
     };
-    assert_eq!(key(Some(CacheRetention::Short), Some("s-1")), Some(json!("s-1")));
-    assert_eq!(key(Some(CacheRetention::Long), Some("s-1")), Some(json!("s-1")));
+    assert_eq!(
+        key(Some(CacheRetention::Short), Some("s-1")),
+        Some(json!("s-1"))
+    );
+    assert_eq!(
+        key(Some(CacheRetention::Long), Some("s-1")),
+        Some(json!("s-1"))
+    );
     assert_eq!(key(Some(CacheRetention::None), Some("s-1")), None);
     assert_eq!(key(None, Some("s-1")), None);
     assert_eq!(key(Some(CacheRetention::Short), Some("")), None);
@@ -379,6 +385,9 @@ fn long_retention_asks_openai_and_its_proxies_for_a_day() {
         retention(&proxy, Some(CacheRetention::Long)),
         Some(json!("24h"))
     );
-    assert_eq!(retention(&generic("gateway"), Some(CacheRetention::Long)), None);
+    assert_eq!(
+        retention(&generic("gateway"), Some(CacheRetention::Long)),
+        None
+    );
     assert_eq!(retention(&codex(), Some(CacheRetention::Long)), None);
 }
