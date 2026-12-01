@@ -11,13 +11,15 @@ const FORM: &str = "application/x-www-form-urlencoded";
 const EXPIRES_AT: i64 = 2_000_000_000;
 const MARGIN_MS: i64 = 5 * 60 * 1000;
 
+type Get = (String, Vec<(String, String)>);
+
 struct FakeGitHub {
     device: String,
     polls: Vec<&'static str>,
     token: (u16, String),
     cancel_at_poll: Option<usize>,
     posts: RefCell<Vec<(String, String, String)>>,
-    gets: RefCell<Vec<(String, Vec<(String, String)>)>>,
+    gets: RefCell<Vec<Get>>,
 }
 
 impl FakeGitHub {
@@ -45,7 +47,10 @@ impl FakeGitHub {
 
     fn login(&self, domain: &str) -> (Result<ProviderAuth, LoginError>, Vec<(String, String)>) {
         let shown = RefCell::new(Vec::new());
-        let cancelled = || self.cancel_at_poll.is_some_and(|at| self.poll_count() >= at);
+        let cancelled = || {
+            self.cancel_at_poll
+                .is_some_and(|at| self.poll_count() >= at)
+        };
         let result = copilot::login_device(
             self,
             domain,
@@ -146,7 +151,10 @@ fn device_login_on_github_com_polls_until_granted_and_trades_the_github_token_fo
     );
     let gets = github.gets.borrow();
     assert_eq!(gets.len(), 1);
-    assert_eq!(gets[0].0, "https://api.github.com/copilot_internal/v2/token");
+    assert_eq!(
+        gets[0].0,
+        "https://api.github.com/copilot_internal/v2/token"
+    );
     for header in [
         ("authorization", "Bearer gho_user"),
         ("accept", "application/json"),
@@ -156,11 +164,16 @@ fn device_login_on_github_com_polls_until_granted_and_trades_the_github_token_fo
         ("copilot-integration-id", "vscode-chat"),
     ] {
         assert!(
-            gets[0].1.contains(&(header.0.to_owned(), header.1.to_owned())),
+            gets[0]
+                .1
+                .contains(&(header.0.to_owned(), header.1.to_owned())),
             "missing {header:?}"
         );
     }
-    assert_eq!(access, "tid=1;exp=1;proxy-ep=proxy.business.githubcopilot.com;sku=x");
+    assert_eq!(
+        access,
+        "tid=1;exp=1;proxy-ep=proxy.business.githubcopilot.com;sku=x"
+    );
     assert_eq!(refresh, "gho_user");
     assert_eq!(expires, EXPIRES_AT * 1000 - MARGIN_MS);
     assert_eq!(
@@ -178,7 +191,10 @@ fn device_login_on_an_enterprise_domain_uses_its_endpoints_and_records_it_with_t
 
     let posts = github.posts.borrow();
     assert_eq!(posts[0].0, "https://ghe.example.com/login/device/code");
-    assert_eq!(posts[1].0, "https://ghe.example.com/login/oauth/access_token");
+    assert_eq!(
+        posts[1].0,
+        "https://ghe.example.com/login/oauth/access_token"
+    );
     assert_eq!(
         github.gets.borrow()[0].0,
         "https://ghe.example.com/copilot_internal/v2/token"
@@ -206,7 +222,9 @@ fn device_login_refused_by_github_names_the_oauth_error_and_asks_for_no_copilot_
 #[test]
 fn device_login_whose_code_has_expired_times_out_without_polling() {
     let mut github = FakeGitHub::new(vec![GRANTED], &proxied_token());
-    github.device = github.device.replace("\"expires_in\":900", "\"expires_in\":0");
+    github.device = github
+        .device
+        .replace("\"expires_in\":900", "\"expires_in\":0");
     let (result, _) = github.login("");
 
     assert!(matches!(result, Err(LoginError::TimedOut)));
@@ -225,10 +243,7 @@ fn device_login_cancelled_while_pending_stops_polling() {
 
 #[test]
 fn device_login_told_to_slow_down_keeps_polling_until_granted() {
-    let github = FakeGitHub::new(
-        vec![r#"{"error":"slow_down"}"#, GRANTED],
-        &proxied_token(),
-    );
+    let github = FakeGitHub::new(vec![r#"{"error":"slow_down"}"#, GRANTED], &proxied_token());
     let (result, _) = github.login("");
 
     assert_eq!(oauth(result.unwrap()).1, "gho_user");
@@ -250,7 +265,8 @@ fn refresh_asks_the_recorded_enterprise_domain_and_honours_an_earlier_refresh_in
         vec![],
         &json!({"token": "tid=2;exp=1", "expires_at": EXPIRES_AT, "refresh_in": 60}).to_string(),
     );
-    let data = json!({"enterpriseUrl": "https://ghe.example.com", "baseUrl": "https://b"}).to_string();
+    let data =
+        json!({"enterpriseUrl": "https://ghe.example.com", "baseUrl": "https://b"}).to_string();
     let before = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -259,7 +275,10 @@ fn refresh_asks_the_recorded_enterprise_domain_and_honours_an_earlier_refresh_in
         oauth(copilot::refresh(&github, "gho_user", Some(&data)).unwrap());
 
     let gets = github.gets.borrow();
-    assert_eq!(gets[0].0, "https://ghe.example.com/copilot_internal/v2/token");
+    assert_eq!(
+        gets[0].0,
+        "https://ghe.example.com/copilot_internal/v2/token"
+    );
     assert!(gets[0]
         .1
         .contains(&("authorization".to_owned(), "Bearer gho_user".to_owned())));
