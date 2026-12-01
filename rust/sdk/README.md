@@ -21,7 +21,7 @@ The crate is imported as `oxap_sdk`.
 You also need the runtime binary. By default the SDK looks for a local build under `zig-out/bin/oxap` or `zig/zig-out/bin/oxap`, then falls back to `oxap` on `PATH`. See [Configuration](#configuration) for explicit options.
 
 ```bash
-zig build install --prefix /tmp/oapx
+zig build install --prefix /tmp/oxap
 export OXAP_SDK_BINARY_PATH=/tmp/oxap/bin/oxap
 ```
 
@@ -328,7 +328,7 @@ yourself.
 To also exercise a real runtime:
 
 ```bash
-zig build install --prefix /tmp/oapx-rs
+zig build install --prefix /tmp/oxap-rs
 OXAP_SDK_BINARY_PATH=/tmp/oxap-rs/bin/oxap cargo test
 ```
 

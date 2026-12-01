@@ -12,7 +12,7 @@ npm install @oxap/sdk
 
 No release has been published yet; until one is, install from a checkout of this repository.
 
-The package is a library and ships no executable, so you also need the runtime binary. It optionally depends on `@oxap/cli` at its own version, which carries the runtime for the platform; failing that, it uses a local build under `zig-out/bin/oxap` or `zig/zig-out/bin/oxap`, then `oxap` on `PATH`, and the `oapx` names keep resolving in every step. See [Configuration](#configuration) for explicit binary resolver options.
+The package is a library and ships no executable, so you also need the runtime binary. It optionally depends on `@oxap/cli` at its own version, which carries the runtime for the platform; failing that, it uses a local build under `zig-out/bin/oxap` or `zig/zig-out/bin/oxap`, then `oxap` on `PATH`; a binary named `oapx` is never found. See [Configuration](#configuration) for explicit binary resolver options.
 
 ## Quick start
 
