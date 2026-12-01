@@ -8,10 +8,11 @@ use oxap_adapter::{
 };
 use oxap_binding::{Action, Entry, OpenRun, Record, RunAction, RunRecord, Runs, Store};
 use oxap_protocol::{
-    Admission, EnvelopeType, InterruptedRun, MessageSubmitResponse, RecoveryMetadata,
-    RunCancelResponse, RunId, SessionCompactResponse, SessionId, SessionState, SessionStatus,
-    SessionTaskCancelResponse, SessionTaskOutputResponse, FEATURE_OPEN_REOPEN,
-    FEATURE_SESSION_COMPACT, INTERRUPTED_BY_RESTART, SETTLED_BY_INFERRED,
+    ActiveRun, Admission, EnvelopeType, InterruptedRun, MessageSubmitRequest,
+    MessageSubmitResponse, RecoveryMetadata, RedeliveredRun, RunCancelResponse, RunId, RunStatus,
+    SessionCompactResponse, SessionId, SessionState, SessionStatus, SessionTaskCancelResponse,
+    SessionTaskOutputResponse, FEATURE_OPEN_REOPEN, FEATURE_SESSION_COMPACT,
+    INTERRUPTED_BY_RESTART, RELATIONSHIP_PRIMARY, SETTLED_BY_INFERRED,
 };
 
 use crate::live::{self, Live, Subscription, DEFAULT_STREAM_QUEUE};
@@ -83,7 +84,7 @@ impl HubOptions {
             .filter(|run| run.started)
             .map(|run| {
                 let run_id = RunId::from(run.run_id.as_str());
-                self.record_run(session, RunAction::Settled, &run_id, String::new());
+                self.record_run(session, RunAction::Settled, &run_id, String::new(), "");
                 InterruptedRun {
                     run_id,
                     cause: INTERRUPTED_BY_RESTART.into(),
@@ -107,6 +108,7 @@ impl HubOptions {
         action: RunAction,
         run: &RunId,
         request: String,
+        replaces: &str,
     ) {
         let Some(runs) = &self.runs else {
             return;
@@ -117,6 +119,7 @@ impl HubOptions {
             session_id: session.as_str().into(),
             run_id: run.as_str().into(),
             request,
+            replaces: replaces.into(),
             ..RunRecord::default()
         };
         if let (Err(err), Some(report)) = (runs.append_run(record), &self.report) {
@@ -375,6 +378,7 @@ impl Hub {
             .shared
             .options
             .settle_interrupted(&entry.id, &left_open, state);
+        let state = entry.redeliver(&left_open, state).await;
         Ok(Opened {
             session: entry,
             state,
@@ -658,6 +662,75 @@ pub struct SessionListing {
 }
 
 impl HubSession {
+    async fn redeliver(
+        self: &Arc<Self>,
+        left_open: &[OpenRun],
+        mut state: SessionState,
+    ) -> SessionState {
+        let mut redelivered = Vec::new();
+        for run in left_open
+            .iter()
+            .filter(|run| !run.started && !run.request.is_empty())
+        {
+            let mut request: MessageSubmitRequest = match serde_json::from_str(&run.request) {
+                Ok(request) => request,
+                Err(err) => {
+                    self.report(format!(
+                        "runs: reading the prompt of {} for {}: {err}",
+                        run.run_id,
+                        self.id.as_str()
+                    ));
+                    continue;
+                }
+            };
+            request.session_id = self.id.clone();
+            let submit = SubmitRequest {
+                request,
+                ..SubmitRequest::default()
+            };
+            let admission = match self.submit_replacing(submit, &run.run_id).await {
+                Ok(admission) => admission,
+                Err(err) => {
+                    self.report(format!(
+                        "runs: re-delivering {} for {}: {err}",
+                        run.run_id,
+                        self.id.as_str()
+                    ));
+                    continue;
+                }
+            };
+            state.active_runs.push(ActiveRun {
+                run_id: admission.run_id.clone().unwrap_or_default(),
+                status: RunStatus::QUEUED,
+                relationship: RELATIONSHIP_PRIMARY.into(),
+                queue_position: Some(redelivered.len() as i64 + 1),
+                ..ActiveRun::default()
+            });
+            redelivered.push(RedeliveredRun {
+                previous_run_id: run.run_id.as_str().into(),
+                run_id: admission.run_id,
+                root_run_id: run.root.as_str().into(),
+                withdrawn: false,
+            });
+        }
+        if redelivered.is_empty() {
+            return state;
+        }
+        let recovery = state.recovery.get_or_insert_with(|| RecoveryMetadata {
+            recovered: true,
+            ..RecoveryMetadata::default()
+        });
+        recovery.redelivered_runs.extend(redelivered);
+        state.status = SessionStatus::QUEUED;
+        state
+    }
+
+    fn report(&self, message: String) {
+        if let Some(report) = &self.options.report {
+            report(message);
+        }
+    }
+
     pub(crate) fn record(&self) -> MutexGuard<'_, Record> {
         self.record.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -753,7 +826,7 @@ impl HubSession {
             return;
         };
         self.options
-            .record_run(&self.id, action, run, String::new());
+            .record_run(&self.id, action, run, String::new(), "");
     }
 
     pub fn current_run(&self) -> Option<RunId> {
@@ -763,6 +836,14 @@ impl HubSession {
     pub async fn submit(
         self: &Arc<Self>,
         submit: SubmitRequest,
+    ) -> Result<MessageSubmitResponse, HubError> {
+        self.submit_replacing(submit, "").await
+    }
+
+    async fn submit_replacing(
+        self: &Arc<Self>,
+        submit: SubmitRequest,
+        replaces: &str,
     ) -> Result<MessageSubmitResponse, HubError> {
         if submit.request.session_id != self.id {
             return Err(HubError::ScopeMismatch {
@@ -793,13 +874,13 @@ impl HubSession {
             return Ok(admission);
         }
         if let Some(run) = &admission.run_id {
-            let kept = if admission.admission == Admission::QUEUED {
+            let kept = if admission.admission == Admission::QUEUED || !replaces.is_empty() {
                 serde_json::to_string(&request).unwrap_or_default()
             } else {
                 String::new()
             };
             self.options
-                .record_run(&self.id, RunAction::Admitted, run, kept);
+                .record_run(&self.id, RunAction::Admitted, run, kept, replaces);
         }
         drop(admitting);
         reserved.0 = None;
