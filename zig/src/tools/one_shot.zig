@@ -59,8 +59,13 @@ pub fn run(allocator: std.mem.Allocator, self_path: []const u8, args: []const []
     var driver = Driver.init(arena, options, prompt);
     try client.write(try driver.start());
 
+    var server_file_kept = true;
     const outcome: Outcome = while (true) {
         const frame = client.next(.none) catch |err| break .{ .failed = @errorName(err) };
+        if (server_file_kept and frame != null) {
+            server_file.remove();
+            server_file_kept = false;
+        }
         const line = switch (frame orelse break .{ .failed = "the endpoint exited before the run ended" }) {
             .envelope => |line| line,
             .control => continue,
