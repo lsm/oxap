@@ -146,7 +146,7 @@ fn a_first_signal_drains_naming_the_live_run_and_a_second_forces_the_http_hub_ou
     daemon.signal("INT");
     assert_eq!(
         daemon.logged("shutting down gracefully"),
-        format!("oap-rust-hub: shutting down gracefully; still active: s/{run}; 0 queued run(s) lost; signal again to force")
+        format!("oap-rust-hub: shutting down gracefully; still active: s/{run}; 0 queued run(s) held for the next start; 0 lost; signal again to force")
     );
     let (status, refused) = open(&daemon, "t");
     assert_eq!(
@@ -168,7 +168,7 @@ fn a_signal_with_nothing_running_stops_the_http_hub_at_once() {
     daemon.signal("TERM");
     assert_eq!(
         daemon.logged("shutting down"),
-        "oap-rust-hub: shutting down gracefully; still active: none; 0 queued run(s) lost; signal again to force"
+        "oap-rust-hub: shutting down gracefully; still active: none; 0 queued run(s) held for the next start; 0 lost; signal again to force"
     );
     assert!(daemon.exits().success());
 }
