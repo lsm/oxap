@@ -9,6 +9,7 @@ mod request;
 mod sse;
 mod stream;
 mod types;
+mod zai;
 
 pub use anthropic::{
     build_anthropic_body, is_oauth_token, AnthropicOptions, CacheRetention, OAUTH_SYSTEM_TEXT,
@@ -32,4 +33,8 @@ pub use types::{
     AssistantContent, CompatOptions, ContentPart, Context, Cost, ImagePart, Message, Model, Role,
     StopReason, StreamOptions, TextPart, ThinkingFormat, ThinkingPart, Tool, ToolCall, ToolChoice,
     ToolResult, Usage, UserContent,
+};
+pub use zai::{
+    evidence_request_body, inspect_evidence_sse, validate_preset, zai_china_coding_plan,
+    zai_preset, EvidenceClass, Preset, Wire,
 };
