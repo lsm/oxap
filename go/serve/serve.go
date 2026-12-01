@@ -220,6 +220,7 @@ func (h *Hub) openIn(ctx context.Context, adapterName, directory string, request
 		}
 	}
 	state = h.settleInterrupted(ctx, entry.id, leftOpen, state)
+	state = h.redeliver(ctx, entry, leftOpen, state)
 	entry.startSessionEvents()
 	return entry, state, nil
 }

@@ -616,6 +616,10 @@ func (s *Session) waitGateLifted(run protocol.RunID) {
 }
 
 func (s *Session) Submit(ctx context.Context, submit base.SubmitRequest) (protocol.MessageSubmitResponse, error) {
+	return s.submit(ctx, submit, "")
+}
+
+func (s *Session) submit(ctx context.Context, submit base.SubmitRequest, replaces string) (protocol.MessageSubmitResponse, error) {
 	request := submit.Request
 	if request.SessionID != s.id {
 		return protocol.MessageSubmitResponse{}, &ScopeMismatchError{Payload: request.SessionID, Addressed: s.id}
@@ -644,7 +648,7 @@ func (s *Session) Submit(ctx context.Context, submit base.SubmitRequest) (protoc
 		return admission, err
 	}
 	s.recordSubmitted(request, admission.RunID, time.Now().UnixMilli())
-	s.recordAdmitted(request, admission)
+	s.recordAdmitted(request, admission, replaces)
 	release()
 	if admission.Admission == protocol.AdmissionSteered {
 		s.releaseReservation()

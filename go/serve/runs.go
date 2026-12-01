@@ -9,12 +9,12 @@ import (
 	"github.com/lsm/oxap/go/protocol"
 )
 
-func (s *Session) recordAdmitted(request protocol.MessageSubmitRequest, admission protocol.MessageSubmitResponse) {
+func (s *Session) recordAdmitted(request protocol.MessageSubmitRequest, admission protocol.MessageSubmitResponse, replaces string) {
 	if s.recordRun == nil || admission.Admission == protocol.AdmissionSteered {
 		return
 	}
-	record := binding.RunRecord{Action: binding.RunAdmitted, RunID: string(admission.RunID)}
-	if admission.Admission == protocol.AdmissionQueued {
+	record := binding.RunRecord{Action: binding.RunAdmitted, RunID: string(admission.RunID), Replaces: replaces}
+	if admission.Admission == protocol.AdmissionQueued || replaces != "" {
 		if encoded, err := json.Marshal(request); err == nil {
 			record.Request = string(encoded)
 		}
@@ -70,5 +70,39 @@ func (h *Hub) settleInterrupted(ctx context.Context, id protocol.SessionID, left
 	}
 	recovery.InterruptedRuns = append(append([]protocol.InterruptedRun(nil), recovery.InterruptedRuns...), interrupted...)
 	state.Recovery = &recovery
+	return state
+}
+
+func (h *Hub) redeliver(ctx context.Context, entry *Session, leftOpen []binding.OpenRun, state protocol.SessionState) protocol.SessionState {
+	var redelivered []protocol.RedeliveredRun
+	for _, run := range leftOpen {
+		if run.Started || run.Request == "" {
+			continue
+		}
+		var request protocol.MessageSubmitRequest
+		if err := json.Unmarshal([]byte(run.Request), &request); err != nil {
+			h.logger.Printf("runs: reading the prompt of %s for %s: %v", run.RunID, entry.id, err)
+			continue
+		}
+		request.SessionID = entry.id
+		admission, err := entry.submit(context.WithoutCancel(ctx), base.SubmitRequest{Request: request}, run.RunID)
+		if err != nil {
+			h.logger.Printf("runs: re-delivering %s for %s: %v", run.RunID, entry.id, err)
+			continue
+		}
+		position := len(redelivered) + 1
+		state.ActiveRuns = append(state.ActiveRuns, protocol.ActiveRun{RunID: admission.RunID, Status: protocol.RunQueued, Relationship: protocol.RelationshipPrimary, QueuePosition: &position})
+		redelivered = append(redelivered, protocol.RedeliveredRun{PreviousRunID: protocol.RunID(run.RunID), RunID: admission.RunID, RootRunID: protocol.RunID(run.Root)})
+	}
+	if len(redelivered) == 0 {
+		return state
+	}
+	recovery := protocol.RecoveryMetadata{Recovered: true}
+	if state.Recovery != nil {
+		recovery = *state.Recovery
+	}
+	recovery.RedeliveredRuns = append(append([]protocol.RedeliveredRun(nil), recovery.RedeliveredRuns...), redelivered...)
+	state.Recovery = &recovery
+	state.Status = protocol.SessionQueued
 	return state
 }

@@ -677,8 +677,17 @@ and `TestTaggedOpencodeMessageIDsMatchOpencodesMessageGrammarAndDifferAcrossStar
 Zig and Rust adapters still mint `<kind>-<n>` in every hub, `oapx hub`
 included, whose session history is on by default; that gap is open until they
 tag ids the same way. A
-queued prompt stays open for re-delivery, which neither hub does yet. An `oxap`
-reopen does not read these records yet.
+`goap` reopen re-delivers each prompt that never started, in admission order,
+as a new submit under a new run id. The run store records the new run's
+`admitted` with `replaces` naming the old one, which closes the old run. The
+reopen response lists each pair in `recovery.redelivered_runs` as
+`{previous_run_id, run_id, root_run_id}`, lists each new run in `active_runs`
+as `queued` from position 1, and reports the session `queued`. A prompt the
+adapter refuses stays open for the next reopen. Go:
+`TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID`. The Rust hub
+does not re-deliver yet, and `goap` neither takes `withdraw_held` nor holds
+queued runs at a graceful shutdown yet. An `oxap` reopen does not read these records
+yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under

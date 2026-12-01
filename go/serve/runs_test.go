@@ -116,3 +116,56 @@ func TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted(t *testing.T)
 		t.Fatalf("open runs = %+v, want only the queued prompt left for re-delivery", open)
 	}
 }
+
+func TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+	defer cancel()
+	runs := binding.MemoryRuns()
+	hub := boundHub(t, serve.Options{Runs: runs})
+	session, _, err := hub.Open(ctx, "memory", openRequestFor("session-kept"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	prompt, err := json.Marshal(protocol.MessageSubmitRequest{SessionID: "session-kept", Delivery: protocol.DeliveryQueue,
+		Messages: []protocol.Message{{Role: protocol.RoleUser, Content: protocol.TextContent("kept")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, record := range []binding.RunRecord{
+		{Action: binding.RunAdmitted, SessionID: "session-kept", RunID: "run-cut"},
+		{Action: binding.RunStarted, SessionID: "session-kept", RunID: "run-cut"},
+		{Action: binding.RunAdmitted, SessionID: "session-kept", RunID: "run-kept", Request: string(prompt)},
+	} {
+		if err := runs.AppendRun(ctx, record); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	_, state, err := hub.Open(ctx, "memory", base.OpenRequest{SessionID: "session-kept", Reopen: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Recovery == nil || len(state.Recovery.RedeliveredRuns) != 1 {
+		t.Fatalf("recovery = %+v, want one re-delivered prompt", state.Recovery)
+	}
+	carried := state.Recovery.RedeliveredRuns[0]
+	if carried.PreviousRunID != "run-kept" || carried.RootRunID != "run-kept" || carried.RunID == "" || carried.RunID == "run-kept" || carried.Withdrawn {
+		t.Fatalf("re-delivered = %+v, want run-kept carried under a new run id", carried)
+	}
+	if state.Status != protocol.SessionQueued || len(state.ActiveRuns) != 1 || state.ActiveRuns[0].RunID != carried.RunID ||
+		state.ActiveRuns[0].Status != protocol.RunQueued || state.ActiveRuns[0].QueuePosition == nil || *state.ActiveRuns[0].QueuePosition != 1 {
+		t.Fatalf("state = %s %+v, want the carrying run listed queued first", state.Status, state.ActiveRuns)
+	}
+	open, err := runs.OpenRuns(ctx, "session-kept")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, run := range open {
+		if run.RunID == "run-kept" || run.RunID == "run-cut" {
+			t.Fatalf("open runs = %+v, want the replaced and the interrupted run closed", open)
+		}
+	}
+}
