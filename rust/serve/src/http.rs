@@ -803,6 +803,18 @@ impl Served {
                 Ok(body) => body,
                 Err((status, error)) => return self.refused(status, error, "", None),
             };
+            let named = serde_json::from_slice::<Value>(&body).unwrap_or_default();
+            if stdio::retired(&named) && !named["id"].as_str().is_some_and(|id| !id.is_empty()) {
+                return self.refused(
+                    400,
+                    stdio::wire(
+                        "schema_invalid",
+                        "the request envelope does not satisfy envelope.schema.json",
+                    ),
+                    session,
+                    None,
+                );
+            }
             match serde_json::value::RawValue::from_string(
                 String::from_utf8_lossy(&body).into_owned(),
             ) {

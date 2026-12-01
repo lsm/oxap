@@ -240,7 +240,11 @@ fn a_retired_request_with_an_id_is_refused_unsupported_version_in_the_current_en
         r#"{"protocol":"open-agent-protocol","version":"0.1","type":"session.message.submit.request","id":"old-1","payload":{}}"#,
     );
     assert_eq!(refused.status, 400);
-    assert!(refused.headers.contains("application/json"), "{}", refused.headers);
+    assert!(
+        refused.headers.contains("application/json"),
+        "{}",
+        refused.headers
+    );
     let envelope = refused.json();
     assert_eq!(envelope["protocol"], "oxap");
     assert_eq!(envelope["version"], "0.2");

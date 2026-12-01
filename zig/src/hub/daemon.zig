@@ -222,7 +222,8 @@ pub const Daemon = struct {
         self.frontend.abandon(ticket);
     }
 
-    fn refusal(self: *Daemon, arena: std.mem.Allocator, refused: hub_stdio.Refusal, correlation: Correlation) !Reply {
+    fn refusal(self: *Daemon, arena: std.mem.Allocator, given: hub_stdio.Refusal, correlation: Correlation) !Reply {
+        const refused = if (correlation.in_reply_to == null and std.mem.eql(u8, given.code, "unsupported_version")) uncorrelated_retired else given;
         const id = try std.fmt.allocPrint(arena, "oap-error-{d}", .{self.next()});
         const in_reply_to = correlation.in_reply_to orelse try std.fmt.allocPrint(arena, "oap-request-{d}", .{self.next()});
         const message = try hub_stdio.trim(arena, refused.message);
@@ -471,6 +472,7 @@ pub fn gapSignal(arena: std.mem.Allocator, gap: contract.Gap) ![]const u8 {
 }
 
 const malformed = hub_stdio.Refusal{ .code = "malformed_json", .message = "the request body is not a JSON envelope" };
+const uncorrelated_retired = hub_stdio.Refusal{ .code = "schema_invalid", .message = "the request envelope does not satisfy envelope.schema.json" };
 
 fn parseBody(arena: std.mem.Allocator, body: []const u8) ?std.json.Value {
     if (body.len == 0) return null;

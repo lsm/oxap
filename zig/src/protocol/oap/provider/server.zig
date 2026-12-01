@@ -676,6 +676,9 @@ pub const Server = struct {
         var env = envelope.deserializeEnvelope(line, self.allocator) catch |err| {
             const declared_id = declaredId(line, self.allocator);
             defer if (declared_id) |value| self.allocator.free(value);
+            if (declared_id != null and declared_id.?.len > 0 and declaresRetired(line, self.allocator)) {
+                return self.emitError(.unsupported_version, oap_types.RETIRED_MESSAGE, declared_id);
+            }
             try self.emitDecodeError(err, declared_id);
             return;
         };
@@ -1790,6 +1793,12 @@ fn cloneReasoning(allocator: std.mem.Allocator, source: ?types.ReasoningOptions)
         .budget_tokens = options.budget_tokens,
         .effort = effort,
     };
+}
+
+fn declaresRetired(line: []const u8, allocator: std.mem.Allocator) bool {
+    var parsed = std.json.parseFromSlice(std.json.Value, allocator, line, .{}) catch return false;
+    defer parsed.deinit();
+    return parsed.value == .object and oap_types.isRetired(parsed.value.object);
 }
 
 fn declaredId(line: []const u8, allocator: std.mem.Allocator) ?[]const u8 {

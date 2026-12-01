@@ -344,6 +344,7 @@ pub const refusal_statuses = [_]struct { code: []const u8, status: []const u8 }{
     .{ .code = "schema_invalid", .status = "400 Bad Request" },
     .{ .code = "type_mismatch", .status = "400 Bad Request" },
     .{ .code = "invalid_payload", .status = "400 Bad Request" },
+    .{ .code = "unsupported_version", .status = "400 Bad Request" },
 };
 
 pub fn statusForRefusal(code: []const u8) ?[]const u8 {
@@ -2245,6 +2246,9 @@ pub const Frontend = struct {
         defer registry.deinit();
         if (value != .object) {
             return .{ .refused = .{ .code = "malformed_json", .message = "the request envelope is not an object" } };
+        }
+        if (oap_types.isRetired(value.object)) {
+            return .{ .refused = .{ .code = "unsupported_version", .message = oap_types.RETIRED_MESSAGE } };
         }
         var validator = jsonschema.Validator.init(arena, &registry);
         defer validator.deinit();

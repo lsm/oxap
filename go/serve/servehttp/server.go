@@ -922,6 +922,10 @@ func (s *Server) readRequest(w http.ResponseWriter, r *http.Request, want ...pro
 		s.writeError(w, http.StatusBadRequest, "malformed_json", err.Error(), protocol.Envelope{})
 		return protocol.Envelope{}, false
 	}
+	if id, _ := value["id"].(string); id != "" && value["protocol"] == protocol.RetiredProtocol && value["version"] == protocol.RetiredVersion {
+		s.writeError(w, http.StatusBadRequest, "unsupported_version", protocol.RetiredMessage, protocol.Envelope{ID: protocol.EnvelopeID(id)})
+		return protocol.Envelope{}, false
+	}
 	if err := s.schema.Validate(value); err != nil {
 		correlated, _ := protocol.ParseEnvelope(body)
 		s.writeError(w, http.StatusBadRequest, "schema_invalid", trimMessage(err.Error()), correlated)

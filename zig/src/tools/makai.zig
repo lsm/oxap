@@ -5295,7 +5295,9 @@ fn isProviderOapLine(allocator: std.mem.Allocator, line: []const u8) !bool {
     defer parsed.deinit();
     if (parsed.value != .object) return false;
     const profile = parsed.value.object.get("profile") orelse return false;
-    return profile == .string and std.mem.eql(u8, profile.string, provider_profile);
+    if (profile != .string) return false;
+    if (std.mem.eql(u8, profile.string, provider_profile)) return true;
+    return oap_types.isRetired(parsed.value.object) and std.mem.eql(u8, profile.string, oap_types.RETIRED_PROTOCOL ++ ".model-provider-core");
 }
 
 fn oapInputEnded(stream: *transport.ByteStream) bool {

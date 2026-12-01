@@ -5,6 +5,14 @@ pub const VERSION = "0.2";
 pub const PROFILE = PROTOCOL ++ ".agent-control-core";
 pub const RETIRED_PROTOCOL = "open-agent-protocol";
 pub const RETIRED_VERSION = "0.1";
+pub const RETIRED_MESSAGE = RETIRED_PROTOCOL ++ " " ++ RETIRED_VERSION ++ " is retired; this endpoint speaks " ++ PROTOCOL ++ " " ++ VERSION;
+
+pub fn isRetired(root: std.json.ObjectMap) bool {
+    const protocol = root.get("protocol") orelse return false;
+    const version = root.get("version") orelse return false;
+    return protocol == .string and std.mem.eql(u8, protocol.string, RETIRED_PROTOCOL) and
+        version == .string and std.mem.eql(u8, version.string, RETIRED_VERSION);
+}
 
 pub const Role = enum {
     system,
