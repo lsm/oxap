@@ -116,6 +116,7 @@ fn wallClock() i64 {
 pub const Adapter = struct {
     allocator: std.mem.Allocator,
     ids: u64 = 0,
+    tagged: ?*contract.TaggedIds = null,
     now_ms: *const fn () i64 = wallClock,
     closed: std.StringHashMapUnmanaged(Kept) = .empty,
 
@@ -190,6 +191,7 @@ pub const Adapter = struct {
     }
 
     fn nextID(self: *Adapter, allocator: std.mem.Allocator, kind: []const u8) ![]u8 {
+        if (self.tagged) |ids| return ids.mint(allocator, kind);
         self.ids += 1;
         return std.fmt.allocPrint(allocator, "{s}-{d}", .{ kind, self.ids });
     }

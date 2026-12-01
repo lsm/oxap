@@ -1,6 +1,7 @@
 const std = @import("std");
 const oap_types = @import("oap_types");
 const harness_pins = @import("harness_pins");
+const contract = @import("contract");
 const rpc = @import("rpc.zig");
 
 pub const capability_revision = harness_pins.pi_capability_revision;
@@ -20,9 +21,11 @@ pub const Counters = struct {
     ids: usize = 0,
     clock: i64 = 0,
     shared: ?*usize = null,
+    tagged: ?*contract.TaggedIds = null,
     now_ms: ?*const fn () i64 = null,
 
     pub fn nextID(self: *Counters, arena: std.mem.Allocator, kind: []const u8) ![]const u8 {
+        if (self.tagged) |ids| return ids.mint(arena, kind);
         const counter = self.shared orelse &self.ids;
         counter.* += 1;
         return std.fmt.allocPrint(arena, "{s}-{d}", .{ kind, counter.* });

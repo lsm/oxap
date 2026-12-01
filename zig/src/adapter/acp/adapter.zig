@@ -143,6 +143,7 @@ pub const default_compact_above: usize = 256 * 1024;
 const list_pages_max: usize = 16;
 
 pub const Config = struct {
+    ids: ?*contract.TaggedIds = null,
     executable: []const u8,
     args: []const []const u8 = &.{},
     environment: []const []const u8 = &.{},
@@ -449,6 +450,7 @@ pub const Session = struct {
             .responder = self.participant,
             .revision = capability_revision,
             .counter = &owner.ids,
+            .tagged = owner.config.ids,
             .now_ms = wallClock,
             .id_style = .decimal,
             .reopened = request.reopen,
@@ -626,6 +628,7 @@ pub const Session = struct {
     }
 
     fn mint(owner: *Adapter, allocator: std.mem.Allocator, kind: []const u8) ![]u8 {
+        if (owner.config.ids) |ids| return ids.mint(allocator, kind);
         owner.ids += 1;
         return std.fmt.allocPrint(allocator, "{s}-{d}", .{ kind, owner.ids });
     }

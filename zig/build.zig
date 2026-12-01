@@ -1318,6 +1318,11 @@ pub fn build(b: *std.Build) void {
     });
     const adapter_contract_test = b.addTest(.{ .root_module = adapter_contract_mod });
     deepseek_session_mod.addImport("contract", adapter_contract_mod);
+    claude_session_mod.addImport("contract", adapter_contract_mod);
+    codex_session_mod.addImport("contract", adapter_contract_mod);
+    acp_session_mod.addImport("contract", adapter_contract_mod);
+    opencode_session_mod.addImport("contract", adapter_contract_mod);
+    hermes_session_mod.addImport("contract", adapter_contract_mod);
 
     const adapter_endpoint_mod = b.createModule(.{
         .root_source_file = b.path("src/adapter/endpoint.zig"),

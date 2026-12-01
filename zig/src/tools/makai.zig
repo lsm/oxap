@@ -574,7 +574,8 @@ const AgentRegistry = struct {
 
     fn make(self: *AgentRegistry, arena: std.mem.Allocator, entry: adapter_config.AdapterEntry) !adapter_contract.Adapter {
         if (std.mem.eql(u8, entry.kind, "claude")) {
-            const config = try claudeBackendConfig(self.surface, arena, entry, self.environ);
+            var config = try claudeBackendConfig(self.surface, arena, entry, self.environ);
+            config.ids = self.ids;
             const built = try arena.create(claude_adapter.Adapter);
             built.* = claude_adapter.Adapter.init(self.allocator, config);
             try self.claudes.append(self.allocator, built);
@@ -583,6 +584,7 @@ const AgentRegistry = struct {
         if (std.mem.eql(u8, entry.kind, "codex")) {
             var config = try codexBackendConfig(self.surface, arena, entry, self.environ);
             config.session_tool_sources = self.session_tool_sources;
+            config.ids = self.ids;
             const built = try arena.create(codex_adapter.Adapter);
             built.* = codex_adapter.Adapter.init(self.allocator, config);
             try self.codexes.append(self.allocator, built);
@@ -590,13 +592,15 @@ const AgentRegistry = struct {
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "pi")) {
-            const config = try piBackendConfig(self.surface, arena, entry, self.environ);
+            var config = try piBackendConfig(self.surface, arena, entry, self.environ);
+            config.ids = self.ids;
             const built = try arena.create(pi_adapter.Adapter);
             built.* = pi_adapter.Adapter.init(self.allocator, config);
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "acp")) {
-            const config = try acpBackendConfig(self.surface, arena, entry, self.environ);
+            var config = try acpBackendConfig(self.surface, arena, entry, self.environ);
+            config.ids = self.ids;
             const built = try arena.create(acp_adapter.Adapter);
             built.* = acp_adapter.Adapter.init(self.allocator, config);
             return built.adapter();
@@ -611,14 +615,16 @@ const AgentRegistry = struct {
         if (std.mem.eql(u8, entry.kind, "opencode")) {
             try self.opencode_servers.ensureUnusedCapacity(self.allocator, 1);
             var started: ?*opencode_server.Server = null;
-            const config = try opencodeBackendConfig(self.allocator, self.surface, arena, entry, self.environ, &started);
+            var config = try opencodeBackendConfig(self.allocator, self.surface, arena, entry, self.environ, &started);
             if (started) |server| self.opencode_servers.appendAssumeCapacity(server);
+            config.ids = self.ids;
             const built = try arena.create(opencode_adapter.Adapter);
             built.* = opencode_adapter.Adapter.init(self.allocator, config);
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "hermes")) {
-            const config = try hermesBackendConfig(self.surface, arena, entry, self.environ);
+            var config = try hermesBackendConfig(self.surface, arena, entry, self.environ);
+            config.ids = self.ids;
             const built = try arena.create(hermes_adapter.Adapter);
             built.* = hermes_adapter.Adapter.init(self.allocator, config);
             try self.hermeses.append(self.allocator, built);
@@ -627,6 +633,7 @@ const AgentRegistry = struct {
         if (std.mem.eql(u8, entry.kind, "memory")) {
             const built = try arena.create(memory_adapter.Adapter);
             built.* = memory_adapter.Adapter.init(self.allocator);
+            built.tagged = self.ids;
             try self.memories.append(self.allocator, built);
             return built.adapter();
         }
@@ -6989,6 +6996,55 @@ test "the hub's registry builds every entry a document names, and a child inheri
     const memory = try AgentRegistry.build(&registry, arena, file.adapter("memory").?);
     const memory_descriptor = try memory.probe(&refusal);
     try std.testing.expectEqualStrings("reference.memory", memory_descriptor.endpoint.id);
+}
+
+fn firstRunId(arena: std.mem.Allocator, tagged: bool) ![]const u8 {
+    const allocator = std.testing.allocator;
+    var environ = std.process.Environ.Map.init(arena);
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var complained_on = try tmp.dir.createFile(std.testing.io, "stderr", .{});
+    defer complained_on.close(std.testing.io);
+    var ids = adapter_contract.TaggedIds.init(idTag());
+    var registry = AgentRegistry{ .allocator = allocator, .environ = &environ, .surface = withSurface(hub_config_surface, arena, complained_on), .ids = if (tagged) &ids else null };
+    defer registry.deinit();
+    const served = try AgentRegistry.build(&registry, arena, .{ .name = "memory", .kind = "memory" });
+    var core = hub.Hub.init(allocator, wallClockNanoseconds, .{});
+    defer core.deinit();
+    try core.register("memory", served);
+    _ = try core.open(arena, "memory", .{ .session_id = "s" });
+    const messages = try arena.dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "x" } }});
+    const request = oap_types.MessageSubmitRequest{ .session_id = "s", .messages = messages, .delivery = .auto };
+    const admitted = try core.submit(arena, "s", &request, "");
+    const run_id = try arena.dupe(u8, admitted.run_id.?);
+    const sweep = core.closeSessions();
+    try std.testing.expectEqual(@as(usize, 1), sweep.closed);
+    return run_id;
+}
+
+fn isRunId(id: []const u8, tagged: bool) bool {
+    var parts = std.mem.splitScalar(u8, id, '-');
+    if (!std.mem.eql(u8, parts.next() orelse return false, "run")) return false;
+    if (tagged) {
+        const tag = parts.next() orelse return false;
+        if (tag.len != 8) return false;
+        for (tag) |char| if (!std.ascii.isDigit(char) and !(char >= 'a' and char <= 'f')) return false;
+    }
+    const number = parts.next() orelse return false;
+    _ = std.fmt.parseInt(u64, number, 10) catch return false;
+    return parts.next() == null;
+}
+
+test "a hub with a session history tags run ids per start and one without keeps them plain" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const before = try firstRunId(arena, true);
+    const after = try firstRunId(arena, true);
+    try std.testing.expect(isRunId(before, true));
+    try std.testing.expect(isRunId(after, true));
+    try std.testing.expect(!std.mem.eql(u8, before, after));
+    try std.testing.expect(isRunId(try firstRunId(arena, false), false));
 }
 
 test "the hub's registry refuses an entry of a type it does not know, naming the entry and the type" {

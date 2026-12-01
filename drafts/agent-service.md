@@ -686,15 +686,13 @@ and `TestTaggedOpencodeMessageIDsMatchOpencodesMessageGrammarAndDifferAcrossStar
 Rust:
 `a_hub_with_a_session_history_tags_run_ids_per_start_and_one_without_keeps_them_plain`
 and `tagged_opencode_message_ids_match_opencodes_message_grammar_and_differ_across_starts`.
-`oxap serve`, whose session history is on by default, tags the ids of its
-deepseek adapter the same way; Zig: `tagged ids carry the tag drawn at start
-and one counter across kinds` and `an adapter given tagged ids runs its prompt
-under a tagged run id`. Its other adapters still mint `<kind>-<n>`; that gap is
-open until they tag ids too. Until then an `oxap` reopen of one of them whose opening message is admitted under the
-id of the run the restart cut off records that id admitted and then settled, so
-the run store holds the new run as settled and the response lists the id both
-in `recovery.interrupted_runs` and in `active_runs`; no order of the two
-records avoids it, because the store keys a run by its id. A queued prompt
+`oxap serve`, whose session history is on by default, tags the ids of every
+adapter it builds the same way; Zig: `tagged ids carry the tag drawn at start
+and one counter across kinds`, `an adapter given tagged ids runs its prompt
+under a tagged run id` and `a hub with a session history tags run ids per
+start and one without keeps them plain`. Its opencode message ids already
+carry a per-adapter nonce, `msg_oap<16 hex><n>`, and its `oapx` entries a
+start-time stamp, `<kind>-<ms>-<n>`, so neither repeats across starts. A queued prompt
 stays open for re-delivery, which no hub does yet.
 
 `oapx serve` (Zig only) saves each

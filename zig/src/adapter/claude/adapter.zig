@@ -129,6 +129,7 @@ fn settingsFlags(arena: std.mem.Allocator, reasoning_level: ?[]const u8, compact
 const decision_question = contract.Question{ .id = "decision", .kind = .single_choice, .options = &.{ "allow", "deny" } };
 
 pub const Config = struct {
+    ids: ?*contract.TaggedIds = null,
     backend: backend.Config,
     initialize_timeout_ns: u64 = 60 * std.time.ns_per_s,
     admission_timeout_ns: u64 = 10 * 60 * std.time.ns_per_s,
@@ -209,6 +210,7 @@ pub const Adapter = struct {
     }
 
     fn mint(self: *Adapter, allocator: std.mem.Allocator, kind: []const u8) ![]u8 {
+        if (self.config.ids) |ids| return ids.mint(allocator, kind);
         self.ids += 1;
         return std.fmt.allocPrint(allocator, "{s}-{d}", .{ kind, self.ids });
     }
@@ -352,6 +354,7 @@ pub const Session = struct {
             .endpoint = endpoint_id,
             .revision = capability_revision,
             .counter = &owner.ids,
+            .tagged = owner.config.ids,
             .now_ms = wallClock,
             .turn_tag = turnTag(),
             .provided = provided_names,
