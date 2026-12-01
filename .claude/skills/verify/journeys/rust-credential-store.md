@@ -21,3 +21,22 @@ both from the file and through `AuthStore::load_default` with a keychain that
 reports itself unavailable, which must fall back to the same file; both providers are `login_required` in the empty home, and in the written home
 `anthropic` is `expired`, `openai` is `authenticated` and every other provider
 is unchanged. The values are synthetic; nothing calls a provider.
+
+After changing the macOS Keychain backend (`SystemKeychain`), add `--keychain`
+and run on a Mac where the login keychain is unlocked. An SSH session cannot
+reach it (writes fail with `errSecAuthFailed`), so on a remote Mac start the
+script from the logged-in user's GUI session, for example a `.command` file
+opened with `open -a Terminal`. The Rust consumer then also writes the store
+through `SystemKeychain` into the throwaway service, with no file in a third
+home, and reads it back through `AuthStore::load_default`:
+`keychain_round_trip` is `true`. `keychain_home` must equal the empty home's
+statuses, and the run must not stop at a prompt: an unsigned item's access list
+names only the binary that wrote it, so `oxap`, reading with interaction
+refused, falls back to the absent file instead of asking. A shared signed
+identity is what lets both read one item. The gated integration tests use the same session:
+
+```sh
+(cd rust && OAP_RUST_KEYCHAIN_INTEGRATION=1 cargo test -p oxap-auth --test system_keychain)
+```
+
+They name their service for the run and delete both accounts on every exit.

@@ -50,6 +50,13 @@ fn main() {
         key: "synthetic-key".into(),
         region: None,
     });
+    if let Some(service) = std::env::args().nth(2) {
+        let keychain = oxap_auth::SystemKeychain;
+        keychain.write(&service, oxap_auth::KEYCHAIN_ACCOUNT, &store.to_json(), Interaction::Refused).unwrap();
+        let loaded = AuthStore::load_default(&home, &keychain, &service).unwrap();
+        println!("{}", loaded == store && !auth_file(&home).exists());
+        return;
+    }
     let path = auth_file(&home);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, store.to_json()).unwrap();
@@ -108,6 +115,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--oxap", type=Path, default=ROOT / "zig/zig-out/bin/oxap")
+    parser.add_argument("--keychain", action="store_true")
     args = parser.parse_args()
     output = args.output_dir.resolve()
     output.mkdir(parents=True)
@@ -131,6 +139,12 @@ def main():
                          output, "writer").strip()
         before = statuses(lister, args.oxap, empty_home, service, output, "empty")
         after = statuses(lister, args.oxap, written_home, service, output, "written")
+        if args.keychain:
+            keychain_home = output / "keychain-home"
+            keychain_home.mkdir()
+            keychain_round_trip = run([str(writer / "target/debug/credential-writer"),
+                                       str(keychain_home), service], output, "keychain-writer").strip()
+            keychain = statuses(lister, args.oxap, keychain_home, service, output, "keychain")
     finally:
         if platform.system() == "Darwin":
             while subprocess.run(["security", "delete-generic-password", "-s", service],
@@ -147,6 +161,10 @@ def main():
         and before.get("openai") == "login_required"
         and after == expected,
     }
+    if args.keychain:
+        result["keychain_round_trip"] = keychain_round_trip
+        result["keychain_home"] = keychain
+        result["pass"] = result["pass"] and keychain_round_trip == "true" and keychain == before
     (output / "results.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
     raise SystemExit(0 if result["pass"] else 1)
