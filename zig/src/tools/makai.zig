@@ -1069,7 +1069,11 @@ const ConfiguredServer = struct {
 
     fn run(self: *ConfiguredServer) !void {
         try endpoint_signals.install();
-        const provider = self.config.provider orelse return self.runAgent(null, null, self.stdout);
+        const provider = self.config.provider orelse {
+            if (self.config.agent.?.binding != .raw_stdio) return self.runAgent(null, null, self.stdout);
+            const remote = try remoteProviderFromEnv(self.arena);
+            return self.runAgent(if (remote) |*config| config else null, null, self.stdout);
+        };
         switch (provider) {
             .raw_stdio => |raw| {
                 if (self.config.agent == null) return self.runProvider(raw);
@@ -5320,6 +5324,36 @@ fn oapInputDrained(stream: *transport.ByteStream) bool {
     return stream.isDone() and !stream.hasPending();
 }
 
+fn remoteProviderFromEnv(arena: std.mem.Allocator) !?oap_remote_provider_transport.Config {
+    const remote_url = try provider_base_url.envOwnedOrNull(arena, "OXAP_PROVIDER_SERVICE_URL");
+    const remote_security_text = try provider_base_url.envOwnedOrNull(arena, "OXAP_PROVIDER_SERVICE_SECURITY");
+    const remote_token = compat.getEnvVarOwned(arena, compat.provider_service_token_names[0]) catch |err| switch (err) {
+        error.EnvironmentVariableMissing => null,
+        else => return err,
+    };
+    if (comptime @hasField(std.process.Environ.Block, "slice")) {
+        for (compat.runtimeEnviron().block.view().slice) |entry| {
+            const text = std.mem.span(entry);
+            inline for (compat.provider_service_token_names) |name| {
+                const prefix = name ++ "=";
+                if (std.mem.startsWith(u8, text, prefix)) {
+                    std.crypto.secureZero(u8, @constCast(text[prefix.len..]));
+                }
+            }
+        }
+    }
+    if (remote_token != null and remote_url == null) return error.ProviderServiceUrlRequired;
+    try oap_provider_http_policy.validateToken(remote_token);
+    const url = remote_url orelse {
+        if (remote_security_text != null) return error.ProviderServiceUrlRequired;
+        return null;
+    };
+    const security_text = remote_security_text orelse return error.ProviderServiceSecurityRequired;
+    const security = std.meta.stringToEnum(oap_provider_http_policy.Security, security_text) orelse return error.InvalidProviderServiceSecurity;
+    _ = try oap_provider_http_policy.validateBaseUrl(url, security);
+    return .{ .base_url = url, .security = security, .token = remote_token };
+}
+
 fn runOapMode(
     allocator: std.mem.Allocator,
     args: []const []const u8,
@@ -5371,36 +5405,10 @@ fn runOapMode(
     defer if (env_model) |value| allocator.free(value);
     const default_model_id: ?[]const u8 = parsed.default_model_id orelse env_model;
 
-    const remote_url = try provider_base_url.envOwnedOrNull(allocator, "OXAP_PROVIDER_SERVICE_URL");
-    defer if (remote_url) |value| allocator.free(value);
-    const remote_security_text = try provider_base_url.envOwnedOrNull(allocator, "OXAP_PROVIDER_SERVICE_SECURITY");
-    defer if (remote_security_text) |value| allocator.free(value);
-    const remote_token = compat.getEnvVarOwned(allocator, compat.provider_service_token_names[0]) catch |err| switch (err) {
-        error.EnvironmentVariableMissing => null,
-        else => return err,
-    };
-    if (comptime @hasField(std.process.Environ.Block, "slice")) {
-        for (compat.runtimeEnviron().block.view().slice) |entry| {
-            const text = std.mem.span(entry);
-            inline for (compat.provider_service_token_names) |name| {
-                const prefix = name ++ "=";
-                if (std.mem.startsWith(u8, text, prefix)) {
-                    std.crypto.secureZero(u8, @constCast(text[prefix.len..]));
-                }
-            }
-        }
-    }
-    defer if (remote_token) |value| allocator.free(value);
-    if (remote_token != null and remote_url == null) return error.ProviderServiceUrlRequired;
-    try oap_provider_http_policy.validateToken(remote_token);
-    if (serve_provider and remote_url != null) return error.RemoteProviderRequiresAgentRole;
-    var remote_config: ?oap_remote_provider_transport.Config = null;
-    if (remote_url) |url| {
-        const security_text = remote_security_text orelse return error.ProviderServiceSecurityRequired;
-        const security = std.meta.stringToEnum(oap_provider_http_policy.Security, security_text) orelse return error.InvalidProviderServiceSecurity;
-        _ = try oap_provider_http_policy.validateBaseUrl(url, security);
-        remote_config = .{ .base_url = url, .security = security, .token = remote_token };
-    } else if (remote_security_text != null) return error.ProviderServiceUrlRequired;
+    var remote_arena = std.heap.ArenaAllocator.init(allocator);
+    defer remote_arena.deinit();
+    const remote_config = try remoteProviderFromEnv(remote_arena.allocator());
+    if (serve_provider and remote_config != null) return error.RemoteProviderRequiresAgentRole;
     return runOapxServe(allocator, stdin, stdout, stderr, serve_provider, parsed.answers_specimens, default_model_id, if (remote_config) |*config| config else null);
 }
 

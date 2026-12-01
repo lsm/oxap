@@ -59,7 +59,8 @@ Each record has only the label, a process-wide attempt number and a fixed
 outcome. See
 [HTTP transport and audit](../docs/http-connect.md).
 
-For the built-in `oapx serve agent` loop, `OXAP_PROVIDER_SERVICE_URL` selects a
+For the built-in `oapx serve agent` loop, and for a `serve --config` file whose
+only service is a raw-stdio `agent`, `OXAP_PROVIDER_SERVICE_URL` selects a
 remote provider service and `OXAP_PROVIDER_SERVICE_SECURITY` selects `loopback`,
 `tls` or `mesh_proxy`. Optional `OXAP_PROVIDER_SERVICE_TOKEN` supplies its bearer
 header on every service request. A token requires a URL and an RFC 6750

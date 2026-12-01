@@ -1,0 +1,34 @@
+# Journey: oxap run reaches its endpoint through serve --config
+
+`oxap run` writes a server file for one raw-stdio `agent` into a private
+directory under `TMPDIR`, spawns `oxap serve --config` on it, and removes it
+when the run ends. The built-in loop is a type `oapx` entry carrying `--model`
+(or `OXAP_OAP_MODEL`). A bare `--backend` gets the entry `serve agent` gave it;
+with `--config`, the registry's `adapters` and `tool_sources` are copied into
+the `agent` section.
+
+Run on the designated test host, from the repository root, after
+`zig build --build-file zig/build.zig -Doptimize=ReleaseSafe`:
+
+```sh
+python3 .claude/skills/verify/scripts/oxap-run-config.py zig/zig-out/bin/oxap; echo "exit=$?"
+```
+
+It uses a throwaway `HOME`, `TMPDIR` and keychain service and no provider key.
+Each line names the case, the exit code, stdout, the tail of stderr, and what
+`TMPDIR` holds afterwards, which must be empty:
+
+- `memory backend` and `registry entry`: the memory script streams its text
+  and stops on a question, so both exit 1 with the same stdout and stderr.
+- `missing entry`: exit 1, naming the adapter the registry lacks.
+- `broken registry`: exit 1, the registry is not one JSON object.
+- `malformed model` and `malformed OXAP_OAP_MODEL`: exit 1 at startup,
+  `model takes a model ref`.
+- `remote provider security`: exit 1 with `InvalidProviderServiceSecurity`,
+  so the configured endpoint still reads the remote-provider settings.
+- `serve --config token without URL`: `oxap serve --config` with one raw agent
+  and only `OXAP_PROVIDER_SERVICE_TOKEN` set exits 1 with
+  `ProviderServiceUrlRequired`. This one runs `serve` directly, because a
+  child never inherits the token.
+
+It ends with `ok` and exits 0. CI runs it against the built binary.
