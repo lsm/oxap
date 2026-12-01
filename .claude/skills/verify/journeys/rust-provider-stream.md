@@ -3,13 +3,13 @@
 `oxap-provider`'s `OpenAiStream` turns OpenAI-compatible chunk data into the
 provider event stream, ported from the reducer half of
 `go/internal/provider/stream.go` (`streamState`: `emitFor`, `close`,
-`finish`): text, reasoning and tool-call parts. The read loop lands in a
-later slice.
+`finish`): text, reasoning and tool-call parts. `stream_openai` drives it
+from a byte source, ported from the read loop of Go's `Stream`.
 
 Run from the repository root:
 
 ```sh
-(cd rust && cargo test -p oxap-provider --test stream --test stream_tools)
+(cd rust && cargo test -p oxap-provider --test stream --test stream_tools --test read_loop)
 (cd rust && cargo clippy -p oxap-provider --all-targets --all-features -- -D warnings)
 (cd rust && cargo run -p nocomment -- --check)
 go test ./go/internal/provider
@@ -31,5 +31,10 @@ part; arguments for a call that already ended failing the stream with no
 `done`; and an encrypted reasoning detail signing only the call it names
 while that call is open, on its end event and the terminal alike.
 
-Keepalive, cancellation and reading from a byte source are unverified until
-the read-loop slice lands.
+The `read_loop` test must show a frame split across two reads reassembled
+into one `done`; a cancel before the first read reading nothing, and a cancel
+between two frames of one read stopping before the second, each ending with
+`request cancelled` and no `done`; a failed read ending with `read error`; an
+oversized line ending with `sse line too large`; late tool arguments stopping
+further reads; and a keepalive emitted before a read once the ping interval
+has passed since the last one, never when the interval is zero.

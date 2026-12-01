@@ -1,8 +1,9 @@
 use crate::envelope::{scoped, Envelope, Ids, CODE_PROTOCOL_VIOLATION, PROFILE, PROTOCOL, VERSION};
+use crate::usage::Usage;
 use oxap_provider::AssistantBlock;
 use serde::Serialize;
+use serde_json::json;
 use serde_json::value::RawValue;
-use serde_json::{json, Value};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +68,8 @@ struct WireMessage<'a> {
 struct WireCompleted<'a> {
     stop_reason: &'a str,
     message: WireMessage<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    usage: Option<&'a Usage>,
 }
 
 impl TerminalBlock {
@@ -124,6 +127,9 @@ pub struct State {
     model_ref: String,
     sequence: u64,
     refused: bool,
+    pub(crate) open: Option<(usize, &'static str)>,
+    pub(crate) ended: Vec<TerminalBlock>,
+    pub(crate) terminal: bool,
 }
 
 impl State {
@@ -134,10 +140,13 @@ impl State {
             model_ref: model_ref.into(),
             sequence: 0,
             refused: false,
+            open: None,
+            ended: Vec::new(),
+            terminal: false,
         }
     }
 
-    pub fn part(&mut self, part: Part, payload: &Value) -> Result<Envelope, Refused> {
+    pub fn part(&mut self, part: Part, payload: &impl Serialize) -> Result<Envelope, Refused> {
         let kind = match part {
             Part::Started => "inference.part.started",
             Part::Delta => "inference.part.delta",
@@ -214,14 +223,24 @@ impl State {
         stop_reason: &str,
         content: &[TerminalBlock],
     ) -> Result<Envelope, Refused> {
+        self.completed_with_usage(stop_reason, content, None)
+    }
+
+    pub fn completed_with_usage(
+        &mut self,
+        stop_reason: &str,
+        content: &[TerminalBlock],
+        usage: Option<&Usage>,
+    ) -> Result<Envelope, Refused> {
         let Some(blocks) = content
             .iter()
             .map(TerminalBlock::wire)
             .collect::<Option<Vec<_>>>()
         else {
-            return self.failed(
+            return self.failed_with_usage(
                 CODE_PROTOCOL_VIOLATION,
                 "the provider streamed a tool call whose arguments_json is not json",
+                usage,
             );
         };
         let content = if blocks.is_empty() {
@@ -235,12 +254,32 @@ impl State {
                 role: "assistant",
                 content,
             },
+            usage,
         };
-        self.emit("inference.completed", None, raw(&payload), true)
+        self.settle("inference.completed", raw(&payload))
     }
 
     pub fn failed(&mut self, code: &str, message: &str) -> Result<Envelope, Refused> {
-        let payload = json!({"error": {"code": code, "message": message}});
-        self.emit("inference.failed", None, raw(&payload), true)
+        self.failed_with_usage(code, message, None)
+    }
+
+    pub fn failed_with_usage(
+        &mut self,
+        code: &str,
+        message: &str,
+        usage: Option<&Usage>,
+    ) -> Result<Envelope, Refused> {
+        let mut payload = json!({"error": {"code": code, "message": message}});
+        if let Some(usage) = usage {
+            payload["usage"] = json!(usage);
+        }
+        self.settle("inference.failed", raw(&payload))
+    }
+
+    fn settle(&mut self, kind: &str, payload: Box<RawValue>) -> Result<Envelope, Refused> {
+        let envelope = self.emit(kind, None, payload, true)?;
+        self.terminal = true;
+        self.open = None;
+        Ok(envelope)
     }
 }
