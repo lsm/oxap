@@ -19,17 +19,11 @@ import (
 )
 
 const (
-	EnvBinaryPath = "OAP_SDK_BINARY_PATH"
+	EnvBinaryPath = "OXAP_SDK_BINARY_PATH"
 
-	EnvBinaryURL = "OAP_SDK_BINARY_URL"
+	EnvBinaryURL = "OXAP_SDK_BINARY_URL"
 
-	EnvBinarySHA256 = "OAP_SDK_BINARY_SHA256"
-
-	EnvBinaryPathOxap = "OXAP_SDK_BINARY_PATH"
-
-	EnvBinaryURLOxap = "OXAP_SDK_BINARY_URL"
-
-	EnvBinarySHA256Oxap = "OXAP_SDK_BINARY_SHA256"
+	EnvBinarySHA256 = "OXAP_SDK_BINARY_SHA256"
 )
 
 func ResolveBinary(ctx context.Context, opts *Options) (string, error) {
@@ -38,9 +32,7 @@ func ResolveBinary(ctx context.Context, opts *Options) (string, error) {
 	}
 	logger := opts.logger()
 
-	if explicit := firstNonEmpty(
-		os.Getenv(EnvBinaryPathOxap), os.Getenv(EnvBinaryPath), opts.BinaryPath,
-	); explicit != "" {
+	if explicit := firstNonEmpty(os.Getenv(EnvBinaryPath), opts.BinaryPath); explicit != "" {
 		resolved, err := filepath.Abs(explicit)
 		if err != nil {
 			return "", fmt.Errorf("oap sdk: cannot resolve binary path %q: %w", explicit, err)
@@ -67,31 +59,20 @@ func ResolveBinary(ctx context.Context, opts *Options) (string, error) {
 		}
 	}
 
-	for _, name := range binaryNames() {
-		found, err := exec.LookPath(name)
-		if err == nil {
-			logger.Debug("oap sdk: binary resolved from PATH", "path", found, "name", name)
-			return found, nil
-		}
+	if found, err := exec.LookPath(binaryName()); err == nil {
+		logger.Debug("oap sdk: binary resolved from PATH", "path", found)
+		return found, nil
 	}
 	return "", fmt.Errorf("%w: no %s on PATH and no local build under %s",
-		ErrBinaryNotFound, strings.Join(binaryNames(), " or "),
-		strings.Join(localCandidates(), " or "))
+		ErrBinaryNotFound, binaryName(), strings.Join(localCandidates(), " or "))
 }
 
 func binaryURLAndChecksum(opts *Options) (string, string) {
-	if url := os.Getenv(EnvBinaryURLOxap); url != "" {
-		return url, firstNonEmpty(os.Getenv(EnvBinarySHA256Oxap), opts.ChecksumSHA256)
+	url := firstNonEmpty(os.Getenv(EnvBinaryURL), opts.BinaryURL)
+	if url == "" {
+		return "", ""
 	}
-	if url := os.Getenv(EnvBinaryURL); url != "" {
-		return url, firstNonEmpty(os.Getenv(EnvBinarySHA256), opts.ChecksumSHA256)
-	}
-	if opts.BinaryURL != "" {
-		return opts.BinaryURL, firstNonEmpty(
-			os.Getenv(EnvBinarySHA256Oxap), os.Getenv(EnvBinarySHA256), opts.ChecksumSHA256,
-		)
-	}
-	return "", ""
+	return url, firstNonEmpty(os.Getenv(EnvBinarySHA256), opts.ChecksumSHA256)
 }
 
 func localCandidates() []string {
@@ -99,21 +80,17 @@ func localCandidates() []string {
 	if err != nil {
 		return nil
 	}
-	var candidates []string
-	for _, name := range binaryNames() {
-		candidates = append(candidates,
-			filepath.Join(cwd, "zig-out", "bin", name),
-			filepath.Join(cwd, "zig", "zig-out", "bin", name),
-		)
+	return []string{
+		filepath.Join(cwd, "zig-out", "bin", binaryName()),
+		filepath.Join(cwd, "zig", "zig-out", "bin", binaryName()),
 	}
-	return candidates
 }
 
-func binaryNames() []string {
+func binaryName() string {
 	if runtime.GOOS == "windows" {
-		return []string{"oxap.exe", "oapx.exe"}
+		return "oxap.exe"
 	}
-	return []string{"oxap", "oapx"}
+	return "oxap"
 }
 
 func resolveFromURL(ctx context.Context, rawURL, checksum, cacheDir string, logger *slog.Logger) (string, error) {
@@ -129,7 +106,7 @@ func resolveFromURL(ctx context.Context, rawURL, checksum, cacheDir string, logg
 	}
 	fileName := filepath.Base(parsed.Path)
 	if fileName == "" || fileName == "." || fileName == string(filepath.Separator) {
-		fileName = binaryNames()[0]
+		fileName = binaryName()
 	}
 	cachePath := filepath.Join(cacheDir, fileName)
 

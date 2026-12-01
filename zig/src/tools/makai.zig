@@ -79,13 +79,6 @@ const release_arch_name = switch (builtin.target.cpu.arch) {
     else => @tagName(builtin.target.cpu.arch),
 };
 pub const RELEASE_NAME = "oxap-" ++ VERSION ++ "-" ++ release_os_name ++ "-" ++ release_arch_name;
-const legacy_invocation_note = "oapx is the deprecated name of this binary; it stays an alias of oxap with identical arguments and exit behavior, and it goes away after two minor versions\n";
-
-fn invokedAsLegacyName(program_path: []const u8) bool {
-    const stemmed = std.fs.path.stem(program_path);
-    return std.ascii.eqlIgnoreCase(stemmed, "oapx");
-}
-
 const AuthProtocolServer = auth_protocol_server.AuthProtocolServer;
 const STDIO_IDLE_SLEEP_NS = std.time.ns_per_ms;
 const STDIO_THREAD_JOIN_TIMEOUT_MS: u64 = 5_000;
@@ -1836,17 +1829,6 @@ fn runTuiOverBackend(allocator: std.mem.Allocator, io: std.Io, parsed: TuiArgs, 
     try tui_app.runWith(allocator, io, parsed.context_window, .{ .served = served.adapter() });
 }
 
-test "only the oapx spelling of the invocation name trips the alias notice" {
-    try std.testing.expect(invokedAsLegacyName("oapx"));
-    try std.testing.expect(invokedAsLegacyName("/usr/local/bin/oapx"));
-    try std.testing.expect(invokedAsLegacyName("oapx.exe"));
-    try std.testing.expect(invokedAsLegacyName("OAPX.EXE"));
-    try std.testing.expect(!invokedAsLegacyName("oxap"));
-    try std.testing.expect(!invokedAsLegacyName("/usr/local/bin/oxap.exe"));
-    try std.testing.expect(!invokedAsLegacyName("oapx-wrapper"));
-    try std.testing.expect(!invokedAsLegacyName("dir.oapx/oxap"));
-}
-
 test "the tui takes a context window and refuses anything else" {
     const none = try parseTuiArgs(&.{});
     try std.testing.expect(none.context_window == null);
@@ -2168,10 +2150,6 @@ pub fn main(init: std.process.Init) !void {
     const stdin = compat.stdio.stdin();
 
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-
-    if (args.len > 0 and invokedAsLegacyName(args[0])) {
-        compat.stdio.writeAll(stderr, legacy_invocation_note) catch {};
-    }
 
     const informational = args.len > 1 and (std.mem.eql(u8, args[1], "--help") or std.mem.eql(u8, args[1], "-h") or std.mem.eql(u8, args[1], "--version"));
     if (!informational and try refuseUnmigratedState(init.arena.allocator(), stderr)) std.process.exit(1);

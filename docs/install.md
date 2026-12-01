@@ -44,7 +44,7 @@ SDK finds a runtime without a separate download.
 | Before | Now |
 | --- | --- |
 | Repository `lsm/open-agent-protocol` | `lsm/oxap` |
-| Command `oapx` | `oxap` (`oapx` still works, see below) |
+| Command `oapx` | `oxap` (from 0.2 `oapx` is gone, see below) |
 | Release archives `oapx-<version>-<os>-<arch>` | `oxap-<version>-<os>-<arch>` |
 | Go module `github.com/lsm/open-agent-protocol` | `github.com/lsm/oxap` |
 | npm `oap-sdk` | `@oxap/sdk` |
@@ -59,12 +59,10 @@ on PyPI belongs to a different project and has nothing to do with this one.
 
 ## Moving existing code
 
-**The command.** Use `oxap`. `oapx` is the same program under its old name: it
-takes the same arguments and exits with the same codes, and its output on
-stdout is the same. It also prints a deprecation note, on stderr only, so a
-protocol stream on stdout is never touched. `oapx` stays for at least two minor
-versions after this release. The release archives and a build from source
-carry both names; the npm package installs only `oxap`.
+**The command.** Use `oxap`. Through 0.1, `oapx` was the same program under its
+old name and printed a deprecation note on stderr. From 0.2 the release
+archives, a build from source and the npm package carry only `oxap`; a script
+that still runs `oapx` fails to find it, so change the name.
 
 **Go.** Change the module path in `go.mod` and in every import, for example
 `github.com/lsm/open-agent-protocol/go/sdk` becomes `github.com/lsm/oxap/go/sdk`.
@@ -93,12 +91,12 @@ From 0.2 the runtime reads only `OXAP_*` names, for example `OXAP_BASE_URL`,
 variable is ignored, so rename any you still set. An empty
 `OXAP_PROVIDER_SERVICE_TOKEN` is refused. `OXAP_PROVIDER_API_KEY` is not a
 setting: `oxap` sets it in the environment of a Codex child it starts. The SDKs
-read `OXAP_SDK_BINARY_PATH`, `OXAP_SDK_BINARY_URL` and `OXAP_SDK_BINARY_SHA256`
-first, and fall back to the old `OAP_SDK_BINARY_*` names.
+read only `OXAP_SDK_BINARY_PATH`, `OXAP_SDK_BINARY_URL` and
+`OXAP_SDK_BINARY_SHA256`; the old `OAP_SDK_BINARY_*` names are ignored.
 
-When an SDK looks for the binary on its own, it tries the name `oxap` before
-`oapx`. The TypeScript SDK also finds it in the installed
-`@oxap/cli-<os>-<arch>` package.
+When an SDK looks for the binary on its own, it looks only for the name `oxap`.
+The TypeScript SDK also finds it in the installed `@oxap/cli-<os>-<arch>`
+package.
 
 ## Where state lives
 

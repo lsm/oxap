@@ -6,7 +6,7 @@ prepare a verification wrapper outside the checkout before each SDK suite:
 ```sh
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
 python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$EVIDENCE/sdk-launch" zig/zig-out/bin/oxap
-export OAP_SDK_BINARY_PATH="$EVIDENCE/sdk-launch/oxap"
+export OXAP_SDK_BINARY_PATH="$EVIDENCE/sdk-launch/oxap"
 ```
 
 Use a fresh wrapper directory for each SDK. The Go, Rust, TypeScript and

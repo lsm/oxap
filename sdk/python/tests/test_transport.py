@@ -297,7 +297,7 @@ async def test_concurrent_connects_do_not_spawn_two_children(
 
     env = dict(os.environ)
     env["OAP_SDK_FAKE_CONFIG"] = fake.write_config({})
-    env.pop("OAP_SDK_BINARY_PATH", None)
+    env.pop("OXAP_SDK_BINARY_PATH", None)
     transport = StdioTransport(command=sys.executable, args=[FIXTURE_SERVER], env=env)
 
     results = await asyncio.gather(
@@ -380,7 +380,7 @@ async def test_close_during_connect_does_not_orphan_the_child(
     """
     env = dict(os.environ)
     env["OAP_SDK_FAKE_CONFIG"] = fake.write_config({})
-    env.pop("OAP_SDK_BINARY_PATH", None)
+    env.pop("OXAP_SDK_BINARY_PATH", None)
     transport = StdioTransport(command=sys.executable, args=[FIXTURE_SERVER], env=env)
 
     spawned: List[Any] = []

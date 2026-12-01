@@ -123,7 +123,7 @@ jobs:
         run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/go-sdk-launch" /tmp/oapx-go-sdk/bin/oxap
       - name: Run the SDK tests
         env:
-          OAP_SDK_BINARY_PATH: ${{ runner.temp }}/go-sdk-launch/oxap
+          OXAP_SDK_BINARY_PATH: ${{ runner.temp }}/go-sdk-launch/oxap
           NODE_ENV: test
         run: go test -race -v ./go/sdk/...
       - name: Verify SDK config cleanup

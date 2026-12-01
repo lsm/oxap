@@ -161,12 +161,13 @@ jobs:
           binary="$dir/bin/$binary_name"
           test -f "$binary"
           echo "BINARY=$binary" >> "$GITHUB_ENV"
-          if [ "$prefix" = "oxap" ]; then
-            alias_binary="$dir/bin/${{ matrix.alias }}"
-            test -f "$alias_binary"
+          alias_binary="$dir/bin/${{ matrix.alias }}"
+          if [ "$prefix" = "oxap" ] && [ -f "$alias_binary" ]; then
+            echo "alias=true" >> "$GITHUB_OUTPUT"
             echo "ALIAS_BINARY=$alias_binary" >> "$GITHUB_ENV"
           fi
           if command -v cygpath >/dev/null; then binary="$(cygpath -w "$binary")"; fi
+          echo "OXAP_SDK_BINARY_PATH=$binary" >> "$GITHUB_ENV"
           echo "OAP_SDK_BINARY_PATH=$binary" >> "$GITHUB_ENV"
 
       - name: The binary reports the release's version
@@ -184,7 +185,7 @@ jobs:
           fi
 
       - name: The oapx alias answers the same and warns on stderr
-        if: steps.asset.outputs.binary == 'oxap' && steps.asset.outputs.withheld != 'true'
+        if: steps.asset.outputs.alias == 'true' && steps.asset.outputs.withheld != 'true'
         shell: bash
         run: |
           set -euo pipefail

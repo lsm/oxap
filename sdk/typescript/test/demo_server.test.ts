@@ -43,7 +43,7 @@ test("demo: fixture chat works without configured Makai runtime", async (t) => {
     port: 0,
     homeDir: tempHome,
     binaryPath: "",
-    env: { OAP_SDK_BINARY_PATH: undefined },
+    env: { OXAP_SDK_BINARY_PATH: undefined },
   });
   try {
     const response = await fetch(`${running.url}/api/chat`, {

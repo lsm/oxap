@@ -34,7 +34,7 @@ pub async fn fake_client(scenario: &str) -> Client {
 }
 
 pub fn real_binary() -> Option<PathBuf> {
-    let path = std::env::var("OAP_SDK_BINARY_PATH").ok()?;
+    let path = std::env::var("OXAP_SDK_BINARY_PATH").ok()?;
     let path = PathBuf::from(path);
     path.exists().then_some(path)
 }
@@ -82,7 +82,7 @@ macro_rules! require_real_binary {
         match $crate::common::real_binary() {
             Some(path) => path,
             None => {
-                eprintln!("skipping: OAP_SDK_BINARY_PATH is not set");
+                eprintln!("skipping: OXAP_SDK_BINARY_PATH is not set");
                 return;
             }
         }

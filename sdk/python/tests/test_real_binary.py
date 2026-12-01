@@ -1,11 +1,11 @@
 """End-to-end coverage against a real ``oxap serve --config <generated-server.json>`` host.
 
-Every test here needs ``OAP_SDK_BINARY_PATH`` and skips without it, so a green
+Every test here needs ``OXAP_SDK_BINARY_PATH`` and skips without it, so a green
 ``pytest`` with the variable unset means **zero** real-runtime coverage. Build
 one first::
 
-    zig build install --prefix /tmp/oapx-py
-    OAP_SDK_BINARY_PATH=/tmp/oapx-py/bin/oxap pytest
+    zig build install --prefix /tmp/oxap-py
+    OXAP_SDK_BINARY_PATH=/tmp/oxap-py/bin/oxap pytest
 
 No provider credentials are needed: each runtime gets a fresh ``HOME`` whose
 ``providers.json`` declares two local endpoints, one taking no credential and

@@ -18,11 +18,11 @@ futures = "0.3"
 
 The crate is imported as `oxap_sdk`.
 
-You also need the runtime binary. By default the SDK looks for a local build under `zig-out/bin/oapx` or `zig/zig-out/bin/oapx`, then falls back to `oapx` on `PATH`. See [Configuration](#configuration) for explicit options.
+You also need the runtime binary. By default the SDK looks for a local build under `zig-out/bin/oxap` or `zig/zig-out/bin/oxap`, then falls back to `oxap` on `PATH`. See [Configuration](#configuration) for explicit options.
 
 ```bash
-zig build install --prefix /tmp/oapx
-export OAP_SDK_BINARY_PATH=/tmp/oapx/bin/oapx
+zig build install --prefix /tmp/oxap
+export OXAP_SDK_BINARY_PATH=/tmp/oxap/bin/oxap
 ```
 
 ## Quick start
@@ -206,7 +206,7 @@ use oxap_sdk::Client;
 
 # async fn run() -> oxap_sdk::Result<()> {
 let client = Client::builder()
-    .binary_path("/opt/oapx/bin/oapx")
+    .binary_path("/opt/oxap/bin/oxap")
     .env("OXAP_LOG", "info")
     .handshake_timeout(Duration::from_secs(2))
     .response_timeout(Duration::from_secs(30))
@@ -224,17 +224,17 @@ let client = Client::builder()
 
 Mirroring the TypeScript resolver, in order:
 
-1. `OXAP_SDK_BINARY_PATH`, then the legacy `OAP_SDK_BINARY_PATH`, then `ClientBuilder::binary_path` / `BinaryResolver::binary_path`;
-2. `OXAP_SDK_BINARY_URL`, then the legacy `OAP_SDK_BINARY_URL`, then `binary_url`, with a **required** SHA-256 checksum (`OXAP_SDK_BINARY_SHA256` for the OXAP URL, `OAP_SDK_BINARY_SHA256` for the legacy one, then `checksum_sha256`), cached under `~/.cache/makai/bin`;
+1. `OXAP_SDK_BINARY_PATH`, then `ClientBuilder::binary_path` / `BinaryResolver::binary_path`;
+2. `OXAP_SDK_BINARY_URL`, then `binary_url`, with a **required** SHA-256 checksum (`OXAP_SDK_BINARY_SHA256`, then `checksum_sha256`), cached under `~/.cache/makai/bin`;
 3. *(TypeScript only)* the `@oxap/cli-<platform>-<arch>` npm package — **not implemented in Rust**, see below;
-4. `./zig-out/bin/oxap`, then `./zig/zig-out/bin/oxap`, then the same two paths with the legacy `oapx` name;
-5. `oxap` on `PATH`, then `oapx`, and `oxap` as the bare command when neither is found.
+4. `./zig-out/bin/oxap`, then `./zig/zig-out/bin/oxap`;
+5. `oxap` on `PATH`, and `oxap` as the bare command when it is not found.
 
-On Windows each name carries an `.exe` suffix.
+On Windows the name carries an `.exe` suffix.
 
-The environment variable outranks the builder option, as in TypeScript, so an operator can redirect an application that hardcoded a path. `ClientBuilder::command(path)` bypasses resolution entirely when that override is not wanted. The legacy names stay read-compatible everywhere the OXAP ones are, and a checksum is never borrowed across the two URL pairs.
+The environment variable outranks the builder option, as in TypeScript, so an operator can redirect an application that hardcoded a path. `ClientBuilder::command(path)` bypasses resolution entirely when that override is not wanted. The old `OAP_SDK_BINARY_*` names are not read, and a binary named `oapx` is never found.
 
-**The npm platform-package step is deliberately omitted.** It resolves through Node's module resolution against an optional npm dependency; Rust has no equivalent channel that ships a platform-specific executable alongside a library crate, and inventing one (a `build.rs` download, say) would put a network fetch in the build with none of the checksum guarantees step 2 insists on. Install the binary however you like and point `OAP_SDK_BINARY_PATH` at it, or let step 5 find it on `PATH`.
+**The npm platform-package step is deliberately omitted.** It resolves through Node's module resolution against an optional npm dependency; Rust has no equivalent channel that ships a platform-specific executable alongside a library crate, and inventing one (a `build.rs` download, say) would put a network fetch in the build with none of the checksum guarantees step 2 insists on. Install the binary however you like and point `OXAP_SDK_BINARY_PATH` at it, or let step 5 find it on `PATH`.
 
 Downloading from a URL needs the `download` feature (off by default, to keep an HTTP stack out of the default dependency tree):
 
@@ -328,8 +328,8 @@ yourself.
 To also exercise a real runtime:
 
 ```bash
-zig build install --prefix /tmp/oapx-rs
-OAP_SDK_BINARY_PATH=/tmp/oapx-rs/bin/oapx cargo test
+zig build install --prefix /tmp/oxap-rs
+OXAP_SDK_BINARY_PATH=/tmp/oxap-rs/bin/oxap cargo test
 ```
 
-Without `OAP_SDK_BINARY_PATH` the `real_binary` tests skip, mirroring `sdk/typescript/test/makai_binary_smoke.test.ts`.
+Without `OXAP_SDK_BINARY_PATH` the `real_binary` tests skip, mirroring `sdk/typescript/test/makai_binary_smoke.test.ts`.

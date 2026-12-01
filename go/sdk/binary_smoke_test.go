@@ -63,7 +63,7 @@ func newFixtureSmokeClientWithClosePolicy(t *testing.T, allowNonzeroExit bool) *
 	t.Helper()
 	binary := os.Getenv(EnvBinaryPath)
 	if binary == "" {
-		t.Skip("OAP_SDK_BINARY_PATH is not set")
+		t.Skip("OXAP_SDK_BINARY_PATH is not set")
 	}
 
 	home := smokeHome(t)
@@ -96,7 +96,7 @@ func newSmokeClientWithClosePolicy(t *testing.T, allowNonzeroExit bool) *Client 
 	t.Helper()
 	binary := os.Getenv(EnvBinaryPath)
 	if binary == "" {
-		t.Skip("OAP_SDK_BINARY_PATH is not set")
+		t.Skip("OXAP_SDK_BINARY_PATH is not set")
 	}
 
 	home := smokeHome(t)
@@ -456,7 +456,7 @@ func TestSmokeConcurrentRequests(t *testing.T) {
 func TestSmokeCloseTerminatesTheRuntime(t *testing.T) {
 	binary := os.Getenv(EnvBinaryPath)
 	if binary == "" {
-		t.Skip("OAP_SDK_BINARY_PATH is not set")
+		t.Skip("OXAP_SDK_BINARY_PATH is not set")
 	}
 	home := t.TempDir()
 

@@ -4,12 +4,9 @@ use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
 
-const ENV_BINARY_PATH_OXAP: &str = "OXAP_SDK_BINARY_PATH";
-const ENV_BINARY_PATH: &str = "OAP_SDK_BINARY_PATH";
-const ENV_BINARY_URL_OXAP: &str = "OXAP_SDK_BINARY_URL";
-const ENV_BINARY_URL: &str = "OAP_SDK_BINARY_URL";
-const ENV_BINARY_SHA256_OXAP: &str = "OXAP_SDK_BINARY_SHA256";
-const ENV_BINARY_SHA256: &str = "OAP_SDK_BINARY_SHA256";
+const ENV_BINARY_PATH: &str = "OXAP_SDK_BINARY_PATH";
+const ENV_BINARY_URL: &str = "OXAP_SDK_BINARY_URL";
+const ENV_BINARY_SHA256: &str = "OXAP_SDK_BINARY_SHA256";
 
 #[derive(Debug, Clone, Default)]
 pub struct BinaryResolver {
@@ -38,16 +35,12 @@ async fn is_executable_file(candidate: &std::path::Path) -> bool {
     }
 }
 
-fn binary_names() -> [&'static str; 2] {
-    if cfg!(windows) {
-        ["oxap.exe", "oapx.exe"]
-    } else {
-        ["oxap", "oapx"]
-    }
-}
-
 fn binary_name() -> &'static str {
-    binary_names()[0]
+    if cfg!(windows) {
+        "oxap.exe"
+    } else {
+        "oxap"
+    }
 }
 
 fn command_on_path(name: &str) -> Option<PathBuf> {
@@ -104,32 +97,20 @@ async fn verify_checksum(path: &Path, expected: &str) -> Result<()> {
 
 impl BinaryResolver {
     fn url_and_checksum(&self) -> Option<(String, Option<String>)> {
-        let option_checksum = self.checksum_sha256.clone();
-        if let Some(url) = env_var(ENV_BINARY_URL_OXAP) {
-            let checksum = env_var(ENV_BINARY_SHA256_OXAP).or(option_checksum);
-            return Some((url, checksum));
-        }
-        if let Some(url) = env_var(ENV_BINARY_URL) {
-            let checksum = env_var(ENV_BINARY_SHA256).or(option_checksum);
-            return Some((url, checksum));
-        }
-        let url = self.binary_url.clone()?;
-        let checksum = env_var(ENV_BINARY_SHA256_OXAP)
-            .or_else(|| env_var(ENV_BINARY_SHA256))
-            .or(option_checksum);
+        let url = env_var(ENV_BINARY_URL).or_else(|| self.binary_url.clone())?;
+        let checksum = env_var(ENV_BINARY_SHA256).or_else(|| self.checksum_sha256.clone());
         Some((url, checksum))
     }
 
     pub async fn resolve(&self) -> Result<PathBuf> {
-        if let Some(path) = env_var(ENV_BINARY_PATH_OXAP)
-            .or_else(|| env_var(ENV_BINARY_PATH))
+        if let Some(path) = env_var(ENV_BINARY_PATH)
             .map(PathBuf::from)
             .or_else(|| self.binary_path.clone())
         {
             let resolved = absolutize(&path, self.base_dir.as_deref());
             if !tokio::fs::try_exists(&resolved).await.unwrap_or(false) {
                 return Err(Error::transport(format!(
-                    "oapx binary not found at {}",
+                    "oxap binary not found at {}",
                     resolved.display()
                 )));
             }
@@ -140,7 +121,7 @@ impl BinaryResolver {
         if let Some((url, checksum)) = self.url_and_checksum() {
             let checksum = checksum.ok_or_else(|| {
                 Error::transport(format!(
-                    "a SHA-256 checksum is required when downloading the oapx binary from {url}"
+                    "a SHA-256 checksum is required when downloading the oxap binary from {url}"
                 ))
             })?;
             return self.resolve_from_url(&url, &checksum).await;
@@ -150,23 +131,22 @@ impl BinaryResolver {
             Some(base) => base.clone(),
             None => std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
         };
-        for name in binary_names() {
-            for candidate in [
-                base.join("zig-out").join("bin").join(name),
-                base.join("zig").join("zig-out").join("bin").join(name),
-            ] {
-                if is_executable_file(&candidate).await {
-                    tracing::debug!(path = %candidate.display(), "resolved binary from local build");
-                    return Ok(candidate);
-                }
+        for candidate in [
+            base.join("zig-out").join("bin").join(binary_name()),
+            base.join("zig")
+                .join("zig-out")
+                .join("bin")
+                .join(binary_name()),
+        ] {
+            if is_executable_file(&candidate).await {
+                tracing::debug!(path = %candidate.display(), "resolved binary from local build");
+                return Ok(candidate);
             }
         }
 
-        for name in binary_names() {
-            if let Some(found) = command_on_path(name) {
-                tracing::debug!(path = %found.display(), "resolved binary from PATH");
-                return Ok(found);
-            }
+        if let Some(found) = command_on_path(binary_name()) {
+            tracing::debug!(path = %found.display(), "resolved binary from PATH");
+            return Ok(found);
         }
 
         tracing::debug!(binary = binary_name(), "falling back to PATH lookup");
@@ -224,7 +204,7 @@ impl BinaryResolver {
         }
 
         write_executable(target, &bytes).await?;
-        tracing::info!(path = %target.display(), "downloaded oapx binary");
+        tracing::info!(path = %target.display(), "downloaded oxap binary");
         Ok(target.to_path_buf())
     }
 
@@ -347,21 +327,14 @@ mod tests {
             let lock = ENV_LOCK
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let saved = [
-                ENV_BINARY_PATH_OXAP,
-                ENV_BINARY_PATH,
-                ENV_BINARY_URL_OXAP,
-                ENV_BINARY_URL,
-                ENV_BINARY_SHA256_OXAP,
-                ENV_BINARY_SHA256,
-            ]
-            .into_iter()
-            .map(|key| {
-                let previous = std::env::var(key).ok();
-                std::env::remove_var(key);
-                (key, previous)
-            })
-            .collect();
+            let saved = [ENV_BINARY_PATH, ENV_BINARY_URL, ENV_BINARY_SHA256]
+                .into_iter()
+                .map(|key| {
+                    let previous = std::env::var(key).ok();
+                    std::env::remove_var(key);
+                    (key, previous)
+                })
+                .collect();
             Self { saved, _lock: lock }
         }
     }
@@ -460,13 +433,11 @@ mod tests {
     }
 
     #[test]
-    fn the_binary_names_put_oxap_first_and_match_the_platform() {
-        let names = binary_names();
+    fn the_binary_name_is_oxap_for_the_platform() {
         if cfg!(windows) {
-            assert_eq!(names, ["oxap.exe", "oapx.exe"]);
+            assert_eq!(binary_name(), "oxap.exe");
         } else {
-            assert_eq!(names, ["oxap", "oapx"]);
+            assert_eq!(binary_name(), "oxap");
         }
-        assert_eq!(binary_name(), names[0]);
     }
 }

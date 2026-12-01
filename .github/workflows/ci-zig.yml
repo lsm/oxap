@@ -305,7 +305,7 @@ jobs:
 
       - name: Run TS SDK unit + E2E tests
         env:
-          OAP_SDK_BINARY_PATH: ${{ runner.temp }}/ts-sdk-launch/oxap
+          OXAP_SDK_BINARY_PATH: ${{ runner.temp }}/ts-sdk-launch/oxap
         run: npm run test:sdk
 
       - name: Verify SDK config cleanup
@@ -473,6 +473,9 @@ jobs:
       - name: Build oapx
         run: zig build --build-file zig/build.zig install --prefix /tmp/oapx-hub -Doptimize=ReleaseSafe
 
+      - name: Verify the install and its package carry only oxap
+        run: python3 .claude/skills/verify/scripts/oxap-packaging.py /tmp/oapx-hub
+
       - name: Verify service configuration and Agent adapter selection
         run: |
           python3 .claude/skills/verify/scripts/service-config.py /tmp/oapx-hub/bin/oxap
@@ -523,20 +526,6 @@ jobs:
         run: |
           python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oapx-hub/bin/oxap
           python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oapx-hub/bin/goap --verb hub
-
-      - name: Require the oapx alias to match oxap on stdout and exit code
-        run: |
-          set -euo pipefail
-          test -x /tmp/oapx-hub/bin/oxap
-          test -x /tmp/oapx-hub/bin/oapx
-          for args in "--version" "--help" "serve ghost"; do
-            /tmp/oapx-hub/bin/oxap $args </dev/null >/tmp/oxap.out 2>/tmp/oxap.err && oxap_rc=0 || oxap_rc=$?
-            /tmp/oapx-hub/bin/oapx $args </dev/null >/tmp/oapx.out 2>/tmp/oapx.err && oapx_rc=0 || oapx_rc=$?
-            [ "$oxap_rc" = "$oapx_rc" ] || { echo "'$args' exits $oxap_rc as oxap, $oapx_rc as oapx"; exit 1; }
-            cmp -s /tmp/oxap.out /tmp/oapx.out || { echo "'$args' stdout differs between oxap and oapx"; exit 1; }
-          done
-          grep -q deprecated /tmp/oapx.err || { echo "oapx carried no deprecation note on stderr"; exit 1; }
-          ! grep -q deprecated /tmp/oxap.err || { echo "oxap carried the alias's deprecation note"; exit 1; }
 
       - name: Require oapx serve --stdio to answer exactly as goap serve --stdio
         env:
@@ -671,7 +660,7 @@ jobs:
 
       - name: Run Rust SDK unit + E2E tests
         env:
-          OAP_SDK_BINARY_PATH: ${{ runner.temp }}/rust-sdk-launch/oxap
+          OXAP_SDK_BINARY_PATH: ${{ runner.temp }}/rust-sdk-launch/oxap
         run: cargo test --all-features
 
       - name: Verify SDK config cleanup
@@ -745,7 +734,7 @@ jobs:
   # =============================================================================
   # Python SDK (sdk/python/)
   #
-  # Mirrors ts-sdk-e2e: build the runtime, point OAP_SDK_BINARY_PATH at it, and
+  # Mirrors ts-sdk-e2e: build the runtime, point OXAP_SDK_BINARY_PATH at it, and
   # run the suite. Without that variable every test in
   # sdk/python/tests/test_real_binary.py skips, so the E2E lane sets it explicitly.
   #
@@ -802,7 +791,7 @@ jobs:
       - name: Run Python SDK unit + E2E tests
         working-directory: sdk/python
         env:
-          OAP_SDK_BINARY_PATH: ${{ runner.temp }}/python-sdk-launch/oxap
+          OXAP_SDK_BINARY_PATH: ${{ runner.temp }}/python-sdk-launch/oxap
           OAP_SDK_TEST_REAL_AUTH: "1"
         run: python -m pytest -ra
 
@@ -932,7 +921,7 @@ jobs:
           zig build --build-file zig/build.zig install -Dtarget=x86_64-windows -Doptimize=ReleaseSafe --prefix "$RUNNER_TEMP/oapx-windows"
           "$RUNNER_TEMP/oapx-windows/bin/oxap.exe" --version
           "$RUNNER_TEMP/oapx-windows/bin/oxap.exe" --help > /dev/null
-          test -f "$RUNNER_TEMP/oapx-windows/bin/oapx.exe"
+          test ! -e "$RUNNER_TEMP/oapx-windows/bin/oapx.exe"
 
   cross-compile-smoke:
     name: Cross-compile - ${{ matrix.target }}
@@ -945,27 +934,27 @@ jobs:
           - runner: macos-latest
             target: aarch64-macos
             binary_name: oxap
-            alias_name: oapx
+            retired_name: oapx
           - runner: macos-latest
             target: x86_64-macos
             binary_name: oxap
-            alias_name: oapx
+            retired_name: oapx
           - runner: ubuntu-latest
             target: x86_64-linux
             binary_name: oxap
-            alias_name: oapx
+            retired_name: oapx
           - runner: ubuntu-latest
             target: aarch64-linux
             binary_name: oxap
-            alias_name: oapx
+            retired_name: oapx
           - runner: ubuntu-latest
             target: x86_64-windows
             binary_name: oxap.exe
-            alias_name: oapx.exe
+            retired_name: oapx.exe
           - runner: windows-latest
             target: aarch64-windows
             binary_name: oxap.exe
-            alias_name: oapx.exe
+            retired_name: oapx.exe
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -999,7 +988,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f "$RUNNER_TEMP/makai-smoke-${{ matrix.target }}/bin/${{ matrix.binary_name }}"
-          test -f "$RUNNER_TEMP/makai-smoke-${{ matrix.target }}/bin/${{ matrix.alias_name }}"
+          test ! -e "$RUNNER_TEMP/makai-smoke-${{ matrix.target }}/bin/${{ matrix.retired_name }}"
 
       # The multi-session hub is not in the oapx binary yet, so the cross-compile
       # above never reaches it: #454 would not have built on Windows and both jobs

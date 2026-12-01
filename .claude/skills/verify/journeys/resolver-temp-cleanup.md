@@ -12,7 +12,7 @@ from pathlib import Path
 with tempfile.TemporaryDirectory(prefix='oap-resolver-observe-') as root:
     env = dict(os.environ, TMPDIR=root, TMP=root, TEMP=root, NODE_DISABLE_COMPILE_CACHE='1')
     env.pop('NODE_TEST_CONTEXT', None)
-    env.pop('OAP_SDK_BINARY_PATH', None)
+    env.pop('OXAP_SDK_BINARY_PATH', None)
 
     result = subprocess.run(['node', '--test', 'dist/test/binary_resolver.test.js'], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
     print(result.stdout)

@@ -1,13 +1,13 @@
 # OAPX Runtime (Historical Makai SDK Notes)
 
 This document was imported with the Makai runtime and describes its legacy
-stdio SDK. For the current OAPX CLI, run `oapx serve agent,provider --stdio`;
+stdio SDK. For the current OXAP CLI, run `oxap serve agent,provider --stdio`;
 the maintained SDK guides are in [`sdk/typescript`](../sdk/typescript/README.md),
 [`sdk/go`](../sdk/go/README.md), [`sdk/python`](../sdk/python/README.md), and
 [`rust/sdk`](../rust/sdk/README.md). The old `oapx --stdio` wire is retired
 (#376), so the material below is historical reference only.
 
-TypeScript SDK for Makai's stdio protocol. The SDK starts or connects to a `oapx --stdio` runtime and exposes high-level namespaces for provider completions, streaming, agent runs, auth flows, and model discovery.
+TypeScript SDK for Makai's stdio protocol. The SDK starts or connects to an `oxap` runtime and exposes high-level namespaces for provider completions, streaming, agent runs, auth flows, and model discovery.
 
 ## Installation
 
@@ -23,7 +23,7 @@ If you are consuming a scoped release, install the scope published by your regis
 npm install @anthropic/makai
 ```
 
-You also need access to the Makai runtime binary. By default the SDK prefers the installed `@oxap/cli-<platform>-<arch>` optional dependency, then a local build under `zig-out/bin/oapx` or `zig/zig-out/bin/oapx`, then `oapx` on `PATH`. See [Configuration](#configuration) for explicit binary resolver options.
+You also need access to the Makai runtime binary. By default the SDK prefers the installed `@oxap/cli-<platform>-<arch>` optional dependency, then a local build under `zig-out/bin/oxap` or `zig/zig-out/bin/oxap`, then `oxap` on `PATH`. See [Configuration](#configuration) for explicit binary resolver options.
 
 ## Quick start
 
@@ -300,7 +300,7 @@ import { createMakaiClient } from "makai";
 async function main(): Promise<void> {
   const client = await createMakaiClient({
     resolver: {
-      binaryPath: "/opt/oapx/bin/oapx",
+      binaryPath: "/opt/oxap/bin/oxap",
     },
   });
 
@@ -314,7 +314,7 @@ async function main(): Promise<void> {
 void main();
 ```
 
-You can also set `OAP_SDK_BINARY_PATH=/opt/oapx/bin/oapx`.
+You can also set `OXAP_SDK_BINARY_PATH=/opt/oxap/bin/oxap`.
 
 ### Download from URL with checksum
 
@@ -340,19 +340,19 @@ async function main(): Promise<void> {
 void main();
 ```
 
-Environment variable equivalents are `OAP_SDK_BINARY_URL` and `OAP_SDK_BINARY_SHA256`.
+Environment variable equivalents are `OXAP_SDK_BINARY_URL` and `OXAP_SDK_BINARY_SHA256`.
 
 ### PATH lookup and local builds
 
 With no resolver options, Makai checks, in order:
 
 1. The `@oxap/cli-<platform>-<arch>` optional dependency, when it is installed
-2. `./zig-out/bin/oapx`, then `./zig/zig-out/bin/oapx`
-3. `oapx` on `PATH`
+2. `./zig-out/bin/oxap`, then `./zig/zig-out/bin/oxap`
+3. `oxap` on `PATH`
 
 On Windows the executable name carries `.exe`.
 
-Step 1 outranks both local build paths, so an installed platform package wins over a fresh `zig build`. Set `OAP_SDK_BINARY_PATH` (or `resolver.binaryPath`) to pin an exact binary.
+Step 1 outranks both local build paths, so an installed platform package wins over a fresh `zig build`. Set `OXAP_SDK_BINARY_PATH` (or `resolver.binaryPath`) to pin an exact binary.
 
 `handshakeTimeoutMs` bounds the `ready` handshake in `connect()`; a failed handshake terminates the spawned runtime process. `responseTimeoutMs` bounds each `provider`, `agent`, and `models` frame wait. `frameTimeoutMs` bounds each `auth` frame wait, and is also the fallback for `responseTimeoutMs` when that is unset. Setting only `responseTimeoutMs` leaves `client.auth` on its 30s default.
 

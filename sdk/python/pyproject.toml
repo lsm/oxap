@@ -39,7 +39,7 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
-  "real_binary: needs OAP_SDK_BINARY_PATH pointing at a built oapx runtime",
+  "real_binary: needs OXAP_SDK_BINARY_PATH pointing at a built oxap runtime",
 ]
 
 [tool.mypy]

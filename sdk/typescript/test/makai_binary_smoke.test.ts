@@ -5,11 +5,11 @@ import path from "node:path";
 import test from "node:test";
 import { createMakaiClient, MakaiAuthError } from "../src";
 
-const binaryPath = process.env.OAP_SDK_BINARY_PATH;
+const binaryPath = process.env.OXAP_SDK_BINARY_PATH;
 
 test("e2e: connect to configured Agent and Provider profiles", async (t) => {
   if (!binaryPath) {
-    t.skip("OAP_SDK_BINARY_PATH is not set");
+    t.skip("OXAP_SDK_BINARY_PATH is not set");
     return;
   }
 
@@ -22,7 +22,7 @@ test("e2e: connect to configured Agent and Provider profiles", async (t) => {
 
 test("e2e: a manual login fails closed and persists no credentials", async (t) => {
   if (!binaryPath) {
-    t.skip("OAP_SDK_BINARY_PATH is not set");
+    t.skip("OXAP_SDK_BINARY_PATH is not set");
     return;
   }
 
@@ -46,7 +46,7 @@ test("e2e: a manual login fails closed and persists no credentials", async (t) =
 
 test("e2e: a runtime that was not asked for the fixture does not serve it", async (t) => {
   if (!binaryPath) {
-    t.skip("OAP_SDK_BINARY_PATH is not set");
+    t.skip("OXAP_SDK_BINARY_PATH is not set");
     return;
   }
 

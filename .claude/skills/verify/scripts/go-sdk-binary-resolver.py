@@ -28,6 +28,7 @@ func main() {
     fmt.Println(resolved)
 }
 '''
+NOT_FOUND = "runtime binary not found"
 ENV_NAMES = ["OXAP_SDK_BINARY_PATH", "OAP_SDK_BINARY_PATH", "OXAP_SDK_BINARY_URL",
              "OAP_SDK_BINARY_URL", "OXAP_SDK_BINARY_SHA256", "OAP_SDK_BINARY_SHA256"]
 
@@ -94,9 +95,12 @@ def main():
 
     cases = []
 
+    empty_path = {"PATH": str(output / "empty")}
+
     work = output / "local"
-    legacy = script(work / "zig-out/bin/oapx")
-    cases.append(("local build with only oapx", work, {}, {}, str(legacy)))
+    script(work / "zig-out/bin/oapx")
+    script(work / "zig/zig-out/bin/oapx")
+    cases.append(("local builds with only oapx are not resolved", work, {}, empty_path, NOT_FOUND))
 
     work = output / "both-local"
     script(work / "zig-out/bin/oapx")
@@ -109,17 +113,18 @@ def main():
     cases.append(("PATH with both names", output / "empty", {}, {"PATH": str(path_dir)}, str(preferred)))
 
     path_dir = output / "path-legacy"
-    preferred = script(path_dir / "oapx")
-    cases.append(("PATH with only oapx", output / "empty", {}, {"PATH": str(path_dir)}, str(preferred)))
+    script(path_dir / "oapx")
+    cases.append(("PATH with only oapx is not resolved", output / "empty", {}, {"PATH": str(path_dir)},
+                  NOT_FOUND))
 
     prefer_dir = output / "prefer-env"
     preferred = script(prefer_dir / "from-oxap")
-    legacy = script(prefer_dir / "from-oap")
-    cases.append(("OXAP_SDK_BINARY_PATH over OAP_SDK_BINARY_PATH", prefer_dir,
-                  {"OXAP_SDK_BINARY_PATH": str(preferred), "OAP_SDK_BINARY_PATH": str(legacy)}, {},
+    retired = script(prefer_dir / "from-oap")
+    cases.append(("OXAP_SDK_BINARY_PATH", prefer_dir,
+                  {"OXAP_SDK_BINARY_PATH": str(preferred), "OAP_SDK_BINARY_PATH": str(retired)}, {},
                   str(preferred)))
-    cases.append(("legacy OAP_SDK_BINARY_PATH alone", prefer_dir,
-                  {"OAP_SDK_BINARY_PATH": str(legacy)}, {}, str(legacy)))
+    cases.append(("retired OAP_SDK_BINARY_PATH alone is ignored", prefer_dir,
+                  {"OAP_SDK_BINARY_PATH": str(retired)}, empty_path, NOT_FOUND))
 
     failures = 0
     for index, (label, workdir, env, extra, want) in enumerate(cases):
@@ -127,7 +132,11 @@ def main():
         got = result.stdout.strip()
         (output / f"case-{index}.out").write_text(result.stdout)
         (output / f"case-{index}.err").write_text(result.stderr)
-        if result.returncode != 0 or got != want:
+        if want == NOT_FOUND:
+            ok = result.returncode == 3 and NOT_FOUND in got and "oapx" not in got
+        else:
+            ok = result.returncode == 0 and got == want
+        if not ok:
             failures += 1
             print(f"FAIL: {label}: exit={result.returncode} resolved={got!r} want={want!r}")
         else:
@@ -144,36 +153,42 @@ def main():
     }
     try:
         cases = [
-            ("OXAP_SDK_BINARY_URL over OAP_SDK_BINARY_URL", {
+            ("OXAP_SDK_BINARY_URL", {
                 "OXAP_SDK_BINARY_URL": f"{base}/preferred/oxap",
                 "OXAP_SDK_BINARY_SHA256": digests["preferred"],
                 "OAP_SDK_BINARY_URL": f"{base}/legacy/oapx",
                 "OAP_SDK_BINARY_SHA256": digests["legacy"],
             }, "/preferred/oxap", "oxap"),
-            ("legacy OAP_SDK_BINARY_URL alone", {
-                "OAP_SDK_BINARY_URL": f"{base}/legacy/oapx",
+            ("retired OAP_SDK_BINARY_URL alone is ignored", {
+                "OAP_SDK_BINARY_URL": f"{base}/legacy/oxap",
                 "OAP_SDK_BINARY_SHA256": digests["legacy"],
-            }, "/legacy/oapx", "oapx"),
+            }, None, None),
         ]
         for index, (label, env, want_request, want_name) in enumerate(cases):
             payloads.requests.clear()
-            result = resolve(consumer, output / "empty", env, {"cache": output / f"url-cache-{index}"})
+            result = resolve(consumer, output / "empty", env,
+                             {"cache": output / f"url-cache-{index}", "PATH": str(output / "empty")})
             got = result.stdout.strip()
             (output / f"url-{index}.out").write_text(result.stdout)
             (output / f"url-{index}.err").write_text(result.stderr)
-            if (result.returncode != 0 or Path(got).name != want_name
-                    or payloads.requests != [want_request]):
+            if want_request is None:
+                ok = result.returncode == 3 and NOT_FOUND in got and not payloads.requests
+            else:
+                ok = (result.returncode == 0 and Path(got).name == want_name
+                      and payloads.requests == [want_request])
+            if not ok:
                 failures += 1
                 print(f"FAIL: {label}: exit={result.returncode} resolved={got!r} "
                       f"requests={payloads.requests}")
             else:
-                print(f"PASS: {label}: {Path(got).name} from {payloads.requests}")
+                print(f"PASS: {label}: {got} from {payloads.requests}")
     finally:
         server.shutdown()
 
     if failures:
         raise SystemExit(f"{failures} resolver case(s) failed; artifacts: {output}")
-    print(f"PASS: OXAP names outrank OAP names at every step; legacy names still resolve. Artifacts: {output}")
+    print(f"PASS: only OXAP_SDK_BINARY_* and the oxap name resolve; OAP_SDK_BINARY_* and oapx are ignored. "
+          f"Artifacts: {output}")
 
 
 if __name__ == "__main__":

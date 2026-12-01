@@ -81,11 +81,11 @@ npm install --no-audit --no-fund --omit=optional ./oxap-sdk-*.tgz >/dev/null; ec
 key=$(node -p 'process.platform+"-"+process.arch'); mkdir -p "node_modules/@oxap/cli-$key/bin"
 echo "{\"name\":\"@oxap/cli-$key\",\"version\":\"0.0.0\"}" > "node_modules/@oxap/cli-$key/package.json"
 printf '#!/bin/sh\n' > "node_modules/@oxap/cli-$key/bin/oxap"; chmod +x "node_modules/@oxap/cli-$key/bin/oxap"
-unset OXAP_SDK_BINARY_PATH OAP_SDK_BINARY_PATH
+unset OXAP_SDK_BINARY_PATH
 node -e 'require("@oxap/sdk").resolveMakaiBinary({}).then(p=>console.log("resolved:",p))'
 ```
 
 The stub stands in for the platform package `@oxap/cli` will install. Require
 `install=0` and a `resolved:` path ending in
-`node_modules/@oxap/cli-<platform>-<arch>/bin/oxap`; a resolver that knew only
-`@oap-sdk/cli-*` falls through to `oxap` on `PATH` here.
+`node_modules/@oxap/cli-<platform>-<arch>/bin/oxap`; a resolver that skipped
+`@oxap/cli-*` falls through to `oxap` on `PATH` here.
