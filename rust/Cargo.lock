@@ -1170,6 +1170,8 @@ dependencies = [
  "crossbeam-channel",
  "oxap-provider",
  "regex",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

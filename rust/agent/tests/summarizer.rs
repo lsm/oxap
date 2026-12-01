@@ -4,9 +4,13 @@ use oxap_agent::{
     COMPACTED_REQUEST,
 };
 use oxap_provider::{
-    AssistantBlock, AssistantContent, AssistantMessage, ContentPart, Event as StreamEvent, Message,
-    Model, StopReason, StreamOptions, TextPart, ToolCall, ToolResult, Usage, UserContent,
+    AssistantBlock, AssistantContent, AssistantMessage, ContentPart, Event as StreamEvent,
+    ImagePart, Message, Model, StopReason, StreamOptions, TextPart, ThinkingPart, ToolCall,
+    ToolResult, Usage, UserContent,
 };
+use serde_json::{json, Value};
+use std::fs;
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -64,7 +68,9 @@ fn summarizer(script: Arc<Scripted>, compact_at: Option<u64>) -> Summarizer {
         compact_at,
         first_byte_timeout: Duration::ZERO,
         idle_timeout: Duration::ZERO,
-        transcripts: Vec::new(),
+        transcript_dir: None,
+        transcripts: Mutex::default(),
+        focus: Mutex::default(),
     }
 }
 
@@ -130,7 +136,10 @@ fn a_summary_replaces_the_history_with_the_summary_and_its_acknowledgement() {
         ],
     )]);
     let outcome = summarizer(script.clone(), None).compact(&history(), live());
-    let Compaction::Completed { summary, history } = outcome else {
+    let Compaction::Completed {
+        summary, history, ..
+    } = outcome
+    else {
         panic!("the summary completes: {outcome:?}");
     };
     assert_eq!(summary, "parser half done");
@@ -418,8 +427,8 @@ fn the_installed_summary_lists_every_transcript_and_a_whole_history_notes_no_tru
         StopReason::Stop,
         vec![text("<summary>done</summary>")],
     )]);
-    let mut saved = summarizer(script, None);
-    saved.transcripts = vec![
+    let saved = summarizer(script, None);
+    *saved.transcripts.lock().unwrap() = vec![
         "/s/id/compaction-1.jsonl".to_string(),
         "/s/id/compaction-2.jsonl".to_string(),
     ];
@@ -430,4 +439,180 @@ fn the_installed_summary_lists_every_transcript_and_a_whole_history_notes_no_tru
     assert!(text.contains("- /s/id/compaction-1.jsonl\n- /s/id/compaction-2.jsonl\n"));
     assert!(text.contains("search or read these files instead of guessing"));
     assert!(!text.contains("did not fit"));
+}
+
+fn done_summary() -> Vec<StreamEvent> {
+    reply(StopReason::Stop, vec![text("<summary>done</summary>")])
+}
+
+fn lines(path: &Path) -> Vec<Value> {
+    fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+#[test]
+fn each_compaction_saves_the_history_it_replaces_and_lists_every_saved_transcript() {
+    let dir = tempfile::tempdir().unwrap();
+    let refused = vec![StreamEvent::Error {
+        reason: "overloaded".to_string(),
+    }];
+    let script = Scripted::new(vec![done_summary(), refused, done_summary()]);
+    let mut saving = summarizer(script, None);
+    saving.transcript_dir = Some(dir.path().join("session"));
+    let first = dir.path().join("session").join("compaction-1.jsonl");
+    let second = dir.path().join("session").join("compaction-2.jsonl");
+    let Compaction::Completed {
+        transcript,
+        history: compacted,
+        ..
+    } = saving.compact(&history(), live())
+    else {
+        panic!("the first summary completes");
+    };
+    assert_eq!(transcript.as_deref(), first.to_str());
+    assert_eq!(
+        lines(&first),
+        vec![
+            json!({"role": "user", "text": "fix the parser"}),
+            json!({"role": "assistant", "text": "on it"}),
+        ]
+    );
+    assert!(installed(&compacted).contains(&format!("- {}\n", first.display())));
+    let mut continued = compacted.clone();
+    continued.push(user("now the lexer"));
+    assert!(matches!(
+        saving.compact(&continued, live()),
+        Compaction::Failed(_)
+    ));
+    let Compaction::Completed {
+        transcript,
+        history: recompacted,
+        ..
+    } = saving.compact(&continued, live())
+    else {
+        panic!("the retried summary completes");
+    };
+    assert_eq!(transcript.as_deref(), second.to_str());
+    assert_eq!(lines(&second).len(), 3);
+    assert!(lines(&second)[0]["text"]
+        .as_str()
+        .unwrap()
+        .starts_with(HEADER));
+    assert!(installed(&recompacted).contains(&format!(
+        "- {}\n- {}\n",
+        first.display(),
+        second.display()
+    )));
+}
+
+#[test]
+fn a_transcript_keeps_text_thinking_tool_calls_errors_and_counts_images() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut saving = summarizer(Scripted::new(vec![done_summary()]), None);
+    saving.transcript_dir = Some(dir.path().to_path_buf());
+    let history = vec![
+        Message::User(UserContent::Parts(vec![
+            ContentPart::Text(TextPart {
+                text: "look".to_string(),
+            }),
+            ContentPart::Image(ImagePart {
+                data: "AAAA".to_string(),
+                media_type: "image/png".to_string(),
+            }),
+            ContentPart::Text(TextPart {
+                text: "here".to_string(),
+            }),
+        ])),
+        Message::Assistant(AssistantContent {
+            parts: vec![
+                ContentPart::Thinking(ThinkingPart {
+                    thinking: "plan".to_string(),
+                    ..ThinkingPart::default()
+                }),
+                ContentPart::Text(TextPart {
+                    text: "listing".to_string(),
+                }),
+                ContentPart::ToolCall(ToolCall {
+                    id: "c1".to_string(),
+                    name: "shell".to_string(),
+                    arguments: "{}".to_string(),
+                    ..ToolCall::default()
+                }),
+            ],
+            stop_reason: StopReason::ToolUse,
+            api: String::new(),
+            provider: String::new(),
+            model: String::new(),
+        }),
+        Message::ToolResult(ToolResult {
+            tool_call_id: "c1".to_string(),
+            tool_name: "shell".to_string(),
+            parts: vec![ContentPart::Text(TextPart {
+                text: "denied".to_string(),
+            })],
+            is_error: true,
+        }),
+    ];
+    let Compaction::Completed {
+        transcript: Some(path),
+        ..
+    } = saving.compact(&history, live())
+    else {
+        panic!("the summary completes with a transcript");
+    };
+    assert_eq!(
+        lines(Path::new(&path)),
+        vec![
+            json!({"role": "user", "text": "look\nhere", "images": 1}),
+            json!({"role": "assistant", "text": "listing", "thinking": "plan", "tool_calls": [{"id": "c1", "name": "shell", "arguments": "{}"}]}),
+            json!({"role": "tool_result", "tool_call_id": "c1", "tool_name": "shell", "text": "denied", "is_error": true}),
+        ]
+    );
+}
+
+#[test]
+fn a_requested_focus_makes_compaction_due_once_and_closes_the_instructions() {
+    let script = Scripted::new(vec![done_summary(), done_summary()]);
+    let manual = summarizer(script.clone(), None);
+    assert!(!manual.due(&history()));
+    manual.request_compaction("  the parser rewrite \n");
+    assert!(manual.due(&history()));
+    manual.compact(&history(), live());
+    assert!(!manual.due(&history()), "a request is used once");
+    manual.request_compaction("");
+    assert!(
+        manual.due(&history()),
+        "a request without a focus still compacts"
+    );
+    manual.compact(&history(), live());
+    let asked = script.asked.lock().unwrap();
+    let request = |turn: &TurnRequest| match turn.messages.last() {
+        Some(Message::User(UserContent::Text(text))) => text.clone(),
+        other => panic!("the instructions are the last user turn, not {other:?}"),
+    };
+    let focused = request(&asked[0]);
+    assert!(focused.starts_with("The conversation above is about to be compacted"));
+    assert!(focused.ends_with("\n\nThe user asked for the summary to focus on: the parser rewrite"));
+    assert!(!request(&asked[1]).contains("focus on"));
+}
+
+#[test]
+fn a_request_on_an_already_compacted_history_is_dropped() {
+    let script = Scripted::new(vec![done_summary()]);
+    let manual = summarizer(script, None);
+    let Compaction::Completed {
+        history: compacted, ..
+    } = manual.compact(&history(), live())
+    else {
+        panic!("the summary completes");
+    };
+    manual.request_compaction("anything");
+    assert!(!manual.due(&compacted));
+    assert!(
+        !manual.due(&history()),
+        "the dropped request does not come back"
+    );
 }
