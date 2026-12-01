@@ -8,6 +8,9 @@ license = "CC0-1.0"
 publish = false
 
 [dependencies]
+base64 = "0.22"
+oxap-provider = { path = "../provider" }
+serde_json = "1"
 thiserror = "2"
 
 [target.'cfg(unix)'.dependencies]

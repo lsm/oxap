@@ -98,7 +98,22 @@ fn utf16(bytes: &[u8]) -> Result<Option<Vec<u8>>, Error> {
     };
     let (pairs, _) = bytes[2..].as_chunks::<2>();
     let units: Vec<u16> = pairs.iter().map(|&pair| decode(pair)).collect();
-    let text = String::from_utf16(&units).map_err(|_| io::Error::from(ErrorKind::InvalidData))?;
+    let mut text = String::with_capacity(units.len());
+    let mut decoded = char::decode_utf16(units).peekable();
+    while let Some(next) = decoded.next() {
+        let unpaired = match next {
+            Ok(char) => {
+                text.push(char);
+                continue;
+            }
+            Err(error) => error.unpaired_surrogate(),
+        };
+        return Err(match (unpaired, decoded.peek()) {
+            (0xdc00.., _) => Error::UnexpectedSecondSurrogateHalf,
+            (_, None) => Error::DanglingSurrogateHalf,
+            _ => Error::ExpectedSecondSurrogateHalf,
+        });
+    }
     Ok(Some(text.into_bytes()))
 }
 

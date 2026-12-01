@@ -1323,7 +1323,10 @@ dependencies = [
 name = "oxap-tools"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "oxap-provider",
  "rustix",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]
