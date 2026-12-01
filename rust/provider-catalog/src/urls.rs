@@ -119,6 +119,11 @@ impl Catalog {
         Some(join(&endpoint.base_url, suffix, endpoint.carries_version))
     }
 
+    pub fn request_url_for_wire(&self, id: &str, wire: &str, base_url: &str) -> Option<String> {
+        let suffix = request_suffix(wire)?;
+        Some(join(base_url, suffix, self.carries_version(id, base_url)))
+    }
+
     pub fn loader_order(&self) -> Vec<&str> {
         let served = |coding_plan: bool| {
             self.providers.iter().filter(move |row| {

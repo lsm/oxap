@@ -1,0 +1,30 @@
+# Rust inference-serve send and stream
+
+`oxap-inference-serve`'s `Runner::stream` sends a launched create to the
+provider and pumps its reply into envelopes, as
+`go/internal/inferenceserve/runner.go`'s `stream` and `send` do.
+Each test stands up a loopback HTTP server, so no provider or key is involved.
+
+Run from the repository root:
+
+```sh
+(cd rust && cargo test -p oxap-inference-serve --test send)
+(cd rust && cargo clippy -p oxap-inference-serve -p oxap-provider-catalog --all-targets --all-features -- -D warnings)
+(cd rust && cargo run -p nocomment -- --check)
+go test ./go/internal/inferenceserve -run 'TokenCap|AnthropicReply|Cancelled'
+```
+
+Both suites must pass. The Rust test must show:
+
+- Both wires post to the catalog's request path with JSON content type, an SSE
+  accept, their own credential header and the catalog's extra header.
+- A streamed reply settles `inference.completed` with its text.
+- A non-2xx reply fails naming the provider and status, with Go's code for
+  that status.
+- An Anthropic body with no events fails with the error it carries.
+- An unreachable provider fails `provider_unavailable`, naming the provider.
+- A create cancelled before the reply settles `aborted` and sends nothing, and
+  one cancelled mid-stream settles `aborted`.
+
+Folding a provider error body into the message, wiring the runner into
+`rust/serve` and its conformance run are unverified until their slices land.

@@ -1238,6 +1238,7 @@ dependencies = [
  "oxap-provider",
  "oxap-provider-catalog",
  "oxap-validation",
+ "reqwest",
  "serde",
  "serde_json",
 ]

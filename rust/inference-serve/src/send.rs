@@ -1,0 +1,189 @@
+use std::cell::RefCell;
+use std::io::Read;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use oxap_provider::{
+    bearer_value, build_anthropic_body, build_anthropic_headers, build_openai_body,
+    stream_anthropic, stream_openai, Event, Model,
+};
+use reqwest::blocking::{Client, Response};
+
+use crate::envelope::{Envelope, CODE_PROVIDER_UNAVAILABLE};
+use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR};
+use crate::runner::{Launch, Runner};
+use crate::state::State;
+use crate::usage::failure_code;
+
+const MAX_ERROR_BODY: usize = 64 * 1024;
+const ANTHROPIC_WIRE: &str = "anthropic-messages";
+
+impl Runner {
+    pub fn stream(
+        &self,
+        launch: Launch,
+        cancelled: &dyn Fn() -> bool,
+        emit: &mut dyn FnMut(Envelope),
+    ) {
+        let Launch {
+            mut state,
+            model,
+            conversation,
+            options,
+            anthropic,
+            key,
+            headers: extra,
+        } = launch;
+        let mut fail = |state: &mut State, code: &str, message: &str| {
+            if let Ok(envelope) = state.failed(code, message) {
+                emit(envelope);
+            }
+        };
+        let anthropic_wire = model.api == ANTHROPIC_WIRE;
+        let (body, wire_headers) = if anthropic_wire {
+            let (body, _) = build_anthropic_body(&model, &conversation, &anthropic, &key);
+            (body, build_anthropic_headers(&key, &[]))
+        } else {
+            let body = build_openai_body(&model, &conversation, &options);
+            (body, vec![("authorization".into(), bearer_value(&key))])
+        };
+        let mut headers: Vec<(String, String)> = vec![
+            ("content-type".into(), "application/json".into()),
+            ("accept".into(), "text/event-stream".into()),
+        ];
+        for (name, value) in wire_headers {
+            set(&mut headers, name, value, true);
+        }
+        for (name, value) in extra {
+            set(&mut headers, name, value, false);
+        }
+        let base_url = model.base_url.as_deref().unwrap_or_default();
+        let Some(url) = self
+            .catalog
+            .request_url_for_wire(&model.provider, &model.api, base_url)
+        else {
+            fail(
+                &mut state,
+                CODE_ENDPOINT_ERROR,
+                "the endpoint has no request url for this wire",
+            );
+            return;
+        };
+        let aborted = "the caller cancelled this inference";
+        if cancelled() {
+            fail(&mut state, CODE_ABORTED, aborted);
+            return;
+        }
+        let response = match self.send(&url, body.to_string(), &headers) {
+            Ok(response) => response,
+            Err(_) if cancelled() => {
+                fail(&mut state, CODE_ABORTED, aborted);
+                return;
+            }
+            Err(error) => {
+                let message = format!("{} request failed: {error}", model.provider);
+                fail(&mut state, failure_code(&message), &message);
+                return;
+            }
+        };
+        let status = response.status().as_u16();
+        if !(200..300).contains(&status) {
+            let message = http_failure(&model, status);
+            fail(&mut state, failure_code(&message), &message);
+            return;
+        }
+        let now = self.clock();
+        let pump_now = now.clone();
+        let mut sink = |event: Event| {
+            if let Ok(out) = state.pump(&event, pump_now()) {
+                out.into_iter().for_each(&mut *emit);
+            }
+        };
+        let clock = move || now();
+        if anthropic_wire {
+            let seen = Rc::new(RefCell::new(Vec::new()));
+            let body = Recorded {
+                response,
+                seen: seen.clone(),
+            };
+            let raw = move || String::from_utf8_lossy(&seen.borrow()).into_owned();
+            stream_anthropic(model, &options, clock, body, cancelled, raw, &mut sink);
+        } else {
+            stream_openai(model, &options, clock, response, cancelled, &mut sink);
+        }
+        if !state.terminal {
+            if let Ok(envelope) = state.failed(
+                CODE_PROVIDER_UNAVAILABLE,
+                "the provider stream ended with no result",
+            ) {
+                emit(envelope);
+            }
+        }
+    }
+
+    fn send(
+        &self,
+        url: &str,
+        body: String,
+        headers: &[(String, String)],
+    ) -> reqwest::Result<Response> {
+        let client = match &self.client {
+            Some(client) => client.clone(),
+            None => Client::builder().timeout(None).build()?,
+        };
+        let mut request = client.post(url).body(body);
+        for (name, value) in headers {
+            request = request.header(name, value);
+        }
+        request.send()
+    }
+
+    fn clock(&self) -> Arc<dyn Fn() -> i64 + Send + Sync> {
+        self.now.clone().unwrap_or_else(|| {
+            Arc::new(|| {
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |elapsed| elapsed.as_millis() as i64)
+            })
+        })
+    }
+}
+
+fn set(headers: &mut Vec<(String, String)>, name: String, value: String, replace: bool) {
+    match headers
+        .iter_mut()
+        .find(|(held, _)| held.eq_ignore_ascii_case(&name))
+    {
+        Some(held) if replace => held.1 = value,
+        Some(_) => {}
+        None => headers.push((name, value)),
+    }
+}
+
+struct Recorded {
+    response: Response,
+    seen: Rc<RefCell<Vec<u8>>>,
+}
+
+impl Read for Recorded {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.response.read(buffer)?;
+        let mut seen = self.seen.borrow_mut();
+        let keep = read.min(MAX_ERROR_BODY.saturating_sub(seen.len()));
+        seen.extend_from_slice(&buffer[..keep]);
+        Ok(read)
+    }
+}
+
+fn http_failure(model: &Model, status: u16) -> String {
+    if model.api != ANTHROPIC_WIRE {
+        return format!("{} request failed: HTTP {status}", model.provider);
+    }
+    let hint = if status == 401 {
+        " (check ANTHROPIC_API_KEY is valid)"
+    } else {
+        ""
+    };
+    format!("anthropic request failed: HTTP {status}{hint}")
+}
