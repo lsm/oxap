@@ -184,7 +184,7 @@ export class OapStdioTransport {
         decoded.payload.usage = wireUsage(decoded.payload.usage);
       }
       frame = ordinaryNumbers(decoded) as OapEnvelope;
-      if (frame.protocol !== OAP_PROTOCOL || frame.version !== OAP_VERSION || ![OAP_AGENT_PROFILE, OAP_PROVIDER_PROFILE].includes(frame.profile) || typeof frame.type !== "string" || typeof frame.id !== "string" || !isRecord(frame.payload)) {
+      if (frame.protocol !== OAP_PROTOCOL || frame.version !== OAP_VERSION || !([OAP_AGENT_PROFILE, OAP_PROVIDER_PROFILE] as readonly string[]).includes(frame.profile) || typeof frame.type !== "string" || typeof frame.id !== "string" || !isRecord(frame.payload)) {
         throw new Error("invalid OAP envelope");
       }
     } catch (error) { this.fail(error instanceof MakaiProtocolError ? error : new MakaiProtocolError("invalid OAP frame", "malformed_response")); return; }
