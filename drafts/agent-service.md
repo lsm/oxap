@@ -694,8 +694,27 @@ open until they tag ids too. Until then an `oxap` reopen of one of them whose op
 id of the run the restart cut off records that id admitted and then settled, so
 the run store holds the new run as settled and the response lists the id both
 in `recovery.interrupted_runs` and in `active_runs`; no order of the two
-records avoids it, because the store keys a run by its id. A queued prompt
-stays open for re-delivery, which no hub does yet.
+records avoids it, because the store keys a run by its id. A
+`goap` reopen re-delivers each prompt that never started, in admission order,
+as a new submit under a new run id. The run store records the new run's
+`admitted` with `replaces` naming the old one, which closes the old run. The
+reopen response lists each pair in `recovery.redelivered_runs` as
+`{previous_run_id, run_id, root_run_id}`, lists each new run in `active_runs`
+as `queued` from position 1, and reports the session `queued`. A prompt the
+adapter refuses stays open for the next reopen. Re-delivery starts only after
+the reopen's own subscription is attached, so a reopen with `subscribe: true`
+sees each carrying run from its `run.started`; `goap serve agent` attaches a
+subscription for each prompt before re-delivering it and writes that run's
+events as it writes those of a run it submitted. Go:
+`TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID`,
+`TestAReopenThatSubscribesSeesItsRedeliveredRunFromRunStarted` and
+`TestAReopenWritesTheEventsOfTheRunThatCarriesARedeliveredPrompt`. An adapter
+whose harness keeps queued prompts itself, as OpenCode's server-side inbox
+does and outlives the hub, is never sent one again: the reopen settles the
+record and leaves the prompt to the harness, so it never runs twice. Neither
+list in `recovery` names it. Neither the Rust hub nor `oxap` re-delivers
+yet, and `goap` neither takes `withdraw_held` nor holds
+queued runs at a graceful shutdown yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
