@@ -57,6 +57,11 @@ path.
 Peer credentials only prove the same operating-system user, which includes
 every agent's tool code. Hub authorization is therefore per principal.
 
+This refines Decision 0070's registration: the routable instance identity it
+names is the principal's address. Agent kind and self-declared names are not
+part of registration or routing; a client that wants to describe itself does
+so in message content.
+
 A principal has a stable address, a verifier for its credential, and grants:
 whether it may send direct messages, list addresses or administer principals,
 the topics it may publish to, and the topics it may subscribe to. An address is
@@ -84,7 +89,8 @@ A credential is a secret of at least 256 random bits. The configuration stores
 only its SHA-256 verifier, and the Hub compares in constant time. The process
 that starts a client, such as the Agent Service or an integration's service
 manager, generates the secret, adds the principal's verifier through the
-configuration or `hub.principal.put`, and passes the secret on an inherited anonymous pipe. The
+configuration or, if it holds the administer grant, `hub.principal.put`, and
+passes the secret on an inherited anonymous pipe. The
 client, whatever its language, reads the secret once at startup, closes the
 descriptor and keeps the secret only in memory. It never comes from a file, an
 environment variable or a command-line argument, and no descriptor carrying it
@@ -149,8 +155,9 @@ replayed. A client retries it after the restart unchanged; a send or publish
 keeps its `message_id`, so the Hub returns the original result if the record
 survived, and every other operation is idempotent.
 
-The log is segmented. A segment is deleted once every entry in it is acked or
-expired, in this order: the acks and expiries covering it are synced, the
+The log is segmented. A segment is deleted once every entry in it is acked,
+expired or deleted with a removed principal's mailbox, in this order: the
+acks, expiries and removals covering it are synced, the
 current principals created at runtime (addresses, verifiers and grants) and
 each mailbox's current metadata (next and acked sequence, subscriptions,
 marker and receipt reservations, unacked gaps with their topics and
