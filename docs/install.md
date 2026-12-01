@@ -96,9 +96,11 @@ once it is set it wins even when empty, and an empty token is refused. The SDKs 
 first, and fall back to the old `OAP_SDK_BINARY_*` names. The old names are
 still read, so nothing breaks today; move to the new ones when convenient.
 
-Two old names have no new spelling yet. `OAPX_PROVIDER_API_KEY` is not a
-setting: `oxap` sets it in the environment of a Codex child it starts. And the
-Rust provider catalog library reads only `OAPX_BASE_URL`.
+One old name has no new spelling yet: `OAPX_PROVIDER_API_KEY` is not a
+setting, `oxap` sets it in the environment of a Codex child it starts. The
+Rust provider catalog library already follows Decision 0070 and reads only
+`OXAP_BASE_URL`, with no `OAPX_BASE_URL` fallback, like the Rust credential
+store and listing cache.
 
 When an SDK looks for the binary on its own, it tries the name `oxap` before
 `oapx`. The TypeScript SDK also finds it in the installed
