@@ -23,7 +23,8 @@ and both hubs' stdio lines, and prints `PASS`.
 Before that reopen, against `goap`, the script reopens twice with
 `withdraw_held`: once naming an id no run ever had, and once naming the queued
 prompt, which the hub cannot withdraw because the OpenCode inbox holds it. Both
-must be refused `invalid_request` naming the id, with the run file unchanged,
+must be refused `invalid_request` naming the id, with no request reaching the
+OpenCode server and the run file unchanged,
 so the reopen after them still sees the session closed. Withdrawal itself is
 pinned by `TestAReopenWithdrawsAHeldPromptByItsCurrentOrRootIDAndSendsTheRest`
 for the same reason as re-delivery. `oxap` does not take `withdraw_held` yet,

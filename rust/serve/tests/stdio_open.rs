@@ -53,6 +53,30 @@ fn open_answers_a_session_open_response_citing_its_request() {
 }
 
 #[test]
+fn a_reopen_naming_withdraw_held_is_refused_before_the_session_opens() {
+    let hub = Hub::new(Registry::default_registry());
+    let withdrawing = SessionOpenRequest {
+        reopen: true,
+        withdraw_held: vec!["run-held".into()],
+        ..opening("s")
+    };
+    let answered = lines(
+        &hub,
+        &[open_line(1, "memory", &request(&withdrawing, None))],
+    );
+    assert_eq!(answered[0]["error"]["code"], "invalid_request", "{}", answered[0]);
+    assert!(
+        answered[0]["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("withdraw_held"),
+        "{}",
+        answered[0]
+    );
+    assert!(hub.session(&"s".into()).is_err());
+}
+
+#[test]
 fn open_needs_an_adapter_it_knows_and_an_id_not_already_live() {
     let hub = Hub::new(Registry::default_registry());
     let open = request(&opening("s"), None);
