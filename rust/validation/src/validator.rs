@@ -150,7 +150,7 @@ impl Validator {
         ValidationResult { diagnostics }
     }
 
-    fn schema_diagnostic(&self, value: &Value, fixture: &str) -> Option<Diagnostic> {
+    pub fn schema_diagnostic(&self, value: &Value, fixture: &str) -> Option<Diagnostic> {
         match &self.core {
             Schemas::Packed(packs) => packs.validate_schema(value, fixture).err().map(|d| *d),
             Schemas::Core(schema) => Self::diagnose_schema(
