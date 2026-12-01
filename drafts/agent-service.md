@@ -692,8 +692,27 @@ and one counter across kinds`, `an adapter given tagged ids runs its prompt
 under a tagged run id` and `a hub with a session history tags run ids per
 start and one without keeps them plain`. Its opencode message ids already
 carry a per-adapter nonce, `msg_oap<16 hex><n>`, and its `oapx` entries a
-start-time stamp, `<kind>-<ms>-<n>`, so neither repeats across starts. A queued prompt
-stays open for re-delivery, which no hub does yet.
+start-time stamp, `<kind>-<ms>-<n>`, so neither repeats across starts. A
+`goap` reopen re-delivers each prompt that never started, in admission order,
+as a new submit under a new run id. The run store records the new run's
+`admitted` with `replaces` naming the old one, which closes the old run. The
+reopen response lists each pair in `recovery.redelivered_runs` as
+`{previous_run_id, run_id, root_run_id}`, lists each new run in `active_runs`
+as `queued` from position 1, and reports the session `queued`. A prompt the
+adapter refuses stays open for the next reopen. Re-delivery starts only after
+the reopen's own subscription is attached, so a reopen with `subscribe: true`
+sees each carrying run from its `run.started`; `goap serve agent` attaches a
+subscription for each prompt before re-delivering it and writes that run's
+events as it writes those of a run it submitted. Go:
+`TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID`,
+`TestAReopenThatSubscribesSeesItsRedeliveredRunFromRunStarted` and
+`TestAReopenWritesTheEventsOfTheRunThatCarriesARedeliveredPrompt`. An adapter
+whose harness keeps queued prompts itself, as OpenCode's server-side inbox
+does and outlives the hub, is never sent one again: the reopen settles the
+record and leaves the prompt to the harness, so it never runs twice. Neither
+list in `recovery` names it. Neither the Rust hub nor `oxap` re-delivers
+yet, and `goap` neither takes `withdraw_held` nor holds
+queued runs at a graceful shutdown yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
