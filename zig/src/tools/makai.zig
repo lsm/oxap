@@ -5377,17 +5377,18 @@ fn runOapMode(
     defer if (remote_url) |value| allocator.free(value);
     const remote_security_text = try provider_base_url.envOwnedOrNull(allocator, "OXAP_PROVIDER_SERVICE_SECURITY");
     defer if (remote_security_text) |value| allocator.free(value);
-    const token_name = "OXAP_PROVIDER_SERVICE_TOKEN";
-    const remote_token = compat.getEnvVarOwned(allocator, token_name) catch |err| switch (err) {
+    const remote_token = compat.getEnvVarOwned(allocator, compat.provider_service_token_names[0]) catch |err| switch (err) {
         error.EnvironmentVariableMissing => null,
         else => return err,
     };
     if (comptime @hasField(std.process.Environ.Block, "slice")) {
         for (compat.runtimeEnviron().block.view().slice) |entry| {
             const text = std.mem.span(entry);
-            const prefix = token_name ++ "=";
-            if (std.mem.startsWith(u8, text, prefix)) {
-                std.crypto.secureZero(u8, @constCast(text[prefix.len..]));
+            inline for (compat.provider_service_token_names) |name| {
+                const prefix = name ++ "=";
+                if (std.mem.startsWith(u8, text, prefix)) {
+                    std.crypto.secureZero(u8, @constCast(text[prefix.len..]));
+                }
             }
         }
     }
