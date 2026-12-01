@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use oxap_adapter::{
-    CompactRequest, Error, InteractionResolution, OpenRequest, ResumeRequest, SubmitRequest,
-    EventStream, UnsupportedControl, CONTROL_UNSATISFIABLE,
+    CompactRequest, Error, EventStream, InteractionResolution, OpenRequest, ResumeRequest,
+    SubmitRequest, UnsupportedControl, CONTROL_UNSATISFIABLE,
 };
 use oxap_binding::{Action, Entry, OpenRun, Record, RunAction, RunRecord, Runs, Store};
 use oxap_protocol::{
