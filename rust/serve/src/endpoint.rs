@@ -52,7 +52,8 @@ pub struct Endpoint {
     participant: std::sync::Mutex<String>,
     shutdown: Duration,
     write_stall: Duration,
-    started: Mutex<Option<(Subscription, oxap_protocol::RunId)>>,
+    started: Mutex<Vec<(Subscription, oxap_protocol::RunId)>>,
+    held: Mutex<Option<crate::Held>>,
     updated: Mutex<Option<Envelope>>,
     gate: Arc<Gate>,
     acknowledged: Mutex<Option<oxap_protocol::RunId>>,
@@ -89,6 +90,7 @@ impl Endpoint {
                 .filter(|stall| !stall.is_zero())
                 .unwrap_or(DEFAULT_WRITE_STALL),
             started: Mutex::default(),
+            held: Mutex::default(),
             updated: Mutex::default(),
             gate: Arc::default(),
             acknowledged: Mutex::default(),
@@ -177,10 +179,11 @@ impl Endpoint {
             if let Some(answer) = self.handle(&line)? {
                 out.send(answer)?;
             }
+            drop(lock(&self.held).take());
             if let Some(run) = lock(&self.acknowledged).take() {
                 self.gate.lift(&run);
             }
-            if let Some((subscription, run)) = lock(&self.started).take() {
+            for (subscription, run) in std::mem::take(&mut *lock(&self.started)) {
                 pumps.start(out.clone(), self.gate.clone(), subscription, run);
             }
             if let Some(updated) = lock(&self.updated).take() {
@@ -488,12 +491,27 @@ impl Endpoint {
             ..oxap_adapter::OpenRequest::default()
         };
         let opened = block_on(self.hub.open(&self.adapter, opening)).map_err(hub_refusal)?;
-        self.session_reply(
+        let reply = self.session_reply(
             EnvelopeType::SESSION_OPEN_RESPONSE,
             envelope,
             &opened.state,
             opened.session.id(),
-        )
+        )?;
+        let carriers = opened
+            .state
+            .recovery
+            .iter()
+            .flat_map(|recovery| recovery.redelivered_runs.iter())
+            .filter_map(|carried| carried.run_id.clone());
+        for run in carriers {
+            let subscription = self
+                .hub
+                .subscribe(opened.session.id())
+                .map_err(hub_refusal)?;
+            lock(&self.started).push((subscription, run));
+        }
+        *lock(&self.held) = Some(opened.held);
+        Ok(reply)
     }
 
     fn replay(&self, asked: &Control) -> Value {
@@ -555,7 +573,7 @@ impl Endpoint {
             after: Some(after),
         }
         .answer("replay.accepted", serde_json::json!({}));
-        *lock(&self.started) = Some((subscription, run));
+        lock(&self.started).push((subscription, run));
         accepted
     }
 
@@ -629,7 +647,7 @@ impl Endpoint {
             &admission.session_id,
         )?;
         answer.run_id = admission.run_id.clone();
-        *lock(&self.started) = Some((subscription, admission.run_id.unwrap_or_default()));
+        lock(&self.started).push((subscription, admission.run_id.unwrap_or_default()));
         Ok(answer)
     }
 
@@ -719,7 +737,7 @@ impl Endpoint {
         )?;
         answer.run_id = admission.run_id.clone();
         if admission.admission != oxap_protocol::Admission::STEERED {
-            *lock(&self.started) = Some((subscription, admission.run_id.unwrap_or_default()));
+            lock(&self.started).push((subscription, admission.run_id.unwrap_or_default()));
         }
         Ok(answer)
     }

@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use futures::executor::block_on;
-use futures::StreamExt;
+use futures::{FutureExt, StreamExt};
 use oxap_adapter::memory::{Config, Memory};
 use oxap_adapter::{OpenRequest, SubmitRequest};
 use oxap_binding::{MemoryRuns, MemoryStore, RunAction, RunRecord, Runs};
 use oxap_protocol::{
     Envelope, EnvelopeType, InterruptedRun, Message, MessageContent, MessageRole,
-    MessageSubmitRequest, RequestedDeliveryMode, RunId,
+    MessageSubmitRequest, RequestedDeliveryMode, RunId, RunStatus, SessionStatus,
 };
 use oxap_serve::{Hub, HubOptions, Registry, Subscription};
 
@@ -143,4 +143,100 @@ fn a_reopen_settles_the_run_a_restart_cut_off_and_reports_it_interrupted() {
         .map(|run| run.run_id)
         .collect();
     assert_eq!(left, ["run-kept"]);
+}
+
+#[test]
+fn a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_recorded_started_but_published_after_the_response(
+) {
+    let runs = Arc::new(MemoryRuns::default());
+    let mut registry = Registry::new();
+    registry
+        .register("memory", Arc::new(Memory::new(Config::default())))
+        .unwrap();
+    let hub = Hub::with_options(
+        registry,
+        HubOptions {
+            bindings: Some(Arc::new(MemoryStore::default())),
+            runs: Some(runs.clone()),
+            ..HubOptions::default()
+        },
+    );
+    let open = |reopen: bool| {
+        block_on(hub.open(
+            "memory",
+            OpenRequest {
+                session_id: "session-kept".into(),
+                reopen,
+                ..OpenRequest::default()
+            },
+        ))
+        .unwrap()
+    };
+    block_on(open(false).session.close()).unwrap();
+    let prompt = serde_json::to_string(&MessageSubmitRequest {
+        session_id: "session-kept".into(),
+        delivery: RequestedDeliveryMode::AUTO,
+        messages: vec![Message {
+            role: MessageRole::USER,
+            content: MessageContent::from_text("kept"),
+            ..Message::default()
+        }],
+        ..MessageSubmitRequest::default()
+    })
+    .unwrap();
+    for (action, run_id, request) in [
+        (RunAction::Admitted, "run-cut", ""),
+        (RunAction::Started, "run-cut", ""),
+        (RunAction::Admitted, "run-kept", prompt.as_str()),
+    ] {
+        runs.append_run(RunRecord {
+            action,
+            session_id: "session-kept".into(),
+            run_id: run_id.into(),
+            request: request.into(),
+            ..RunRecord::default()
+        })
+        .unwrap();
+    }
+
+    let opened = open(true);
+    let mut watcher = hub.subscribe(opened.session.id()).unwrap();
+    let state = opened.state.clone();
+    let recovery = state.recovery.unwrap();
+    assert_eq!(recovery.redelivered_runs.len(), 1, "{recovery:?}");
+    let carried = &recovery.redelivered_runs[0];
+    let carrier = carried.run_id.clone().unwrap();
+    assert_eq!(carried.previous_run_id.as_str(), "run-kept");
+    assert_eq!(carried.root_run_id.as_str(), "run-kept");
+    assert_ne!(carrier.as_str(), "run-kept");
+    assert!(!carried.withdrawn);
+    assert_eq!(state.status, SessionStatus::QUEUED);
+    assert_eq!(state.active_runs.len(), 1, "{:?}", state.active_runs);
+    assert_eq!(state.active_runs[0].run_id, carrier);
+    assert_eq!(state.active_runs[0].status, RunStatus::QUEUED);
+    assert_eq!(state.active_runs[0].queue_position, Some(1));
+    assert!(runs
+        .open_runs("session-kept")
+        .unwrap()
+        .iter()
+        .all(|run| run.run_id != "run-kept" && run.run_id != "run-cut"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !runs
+        .open_runs("session-kept")
+        .unwrap()
+        .iter()
+        .any(|run| run.run_id == carrier.as_str() && run.started)
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the held run was never recorded started"
+        );
+        std::thread::yield_now();
+    }
+    assert!(watcher.next().now_or_never().is_none());
+    opened.held.release();
+    until(&mut watcher, |envelope| {
+        envelope.run_id.as_ref() == Some(&carrier)
+            && envelope.envelope_type == EnvelopeType::RUN_STARTED
+    });
 }
