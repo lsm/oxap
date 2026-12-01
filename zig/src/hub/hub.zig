@@ -40,6 +40,7 @@ pub const Failure = error{
     CatalogUnlabelled,
     ConfigRefused,
     RunStoreUnreadable,
+    UnknownWithdrawal,
 } || contract.Failure;
 
 pub const OpenRefusal = struct {
@@ -99,6 +100,7 @@ pub const OpenRequest = struct {
     capability_revision: ?[]const u8 = null,
     subscribe: bool = false,
     reopen: bool = false,
+    withdraw_held: []const []const u8 = &.{},
     allow_degraded_features: []const []const u8 = &.{},
     tools_json: ?[]const u8 = null,
     tool_sources_json: ?[]const u8 = null,
@@ -172,6 +174,7 @@ pub const Opened = struct {
     subscription: ?*Subscription = null,
     interrupted: []const []const u8 = &.{},
     left_open: []const run_store.Open = &.{},
+    withdraw: []const []const u8 = &.{},
 };
 
 pub const Catalog = struct {
@@ -1090,6 +1093,8 @@ pub const Hub = struct {
         }
         if (session_exists) return error.SessionExists;
         const left_open = try self.leftOpen(arena, request);
+        const withdraw = try withdrawals(arena, left_open, request.withdraw_held, &refused.reason);
+        if (withdraw.len > 0 and registered.adapter.vtable.owns_queued_prompts) return withdrawal(arena, &refused.reason, request.withdraw_held[0]);
         const placed = try self.placedIn(registered, directory);
         if (request.reopen and directory.len > 0 and !std.mem.eql(u8, directory, placed.directory)) return error.DirectoryMismatch;
         adapter_request.native_session_id = native_session_id;
@@ -1124,7 +1129,7 @@ pub const Hub = struct {
         kept = true;
         self.recordBinding(if (request.reopen) .reopened else .opened, entry.session_id, opened_state.updated_at_ms orelse @intCast(self.clock() / std.time.ns_per_ms));
         const interrupted = try interruptedRuns(arena, left_open);
-        var opened = Opened{ .session_id = entry.session_id, .state = try withInterrupted(arena, opened_state, interrupted), .revision = registered.revision, .interrupted = interrupted, .left_open = left_open };
+        var opened = Opened{ .session_id = entry.session_id, .state = try withInterrupted(arena, opened_state, interrupted), .revision = registered.revision, .interrupted = interrupted, .left_open = left_open, .withdraw = withdraw };
         if (request.subscribe) {
             opened.subscription = self.subscribe(arena, opened.session_id, .{}) catch |err| {
                 self.recordBinding(.closed, entry.session_id, @intCast(self.clock() / std.time.ns_per_ms));
@@ -2536,16 +2541,44 @@ pub const Hub = struct {
         for (interrupted) |run_id| try self.recordRun(entry, .settled, run_id, null);
     }
 
-    pub fn redeliver(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, left_open: []const run_store.Open, reported: oap_types.SessionState) Failure!oap_types.SessionState {
+    fn heldPrompt(run: run_store.Open) bool {
+        return !run.started and run.request != null;
+    }
+
+    fn withdrawal(arena: std.mem.Allocator, refusal: *contract.Refusal, named: []const u8) Failure {
+        return refusal.fail(error.UnknownWithdrawal, try std.fmt.allocPrint(arena, "withdraw_held names \"{s}\", which carries no prompt this hub would re-deliver", .{named}));
+    }
+
+    fn withdrawals(arena: std.mem.Allocator, left_open: []const run_store.Open, named: []const []const u8, refusal: *contract.Refusal) Failure![]const []const u8 {
+        const withdraw = try arena.alloc([]const u8, named.len);
+        for (named, withdraw) |id, *carrier| {
+            const run = for (left_open) |run| {
+                if (heldPrompt(run) and (std.mem.eql(u8, run.run_id, id) or std.mem.eql(u8, run.root, id))) break run;
+            } else return withdrawal(arena, refusal, id);
+            carrier.* = run.run_id;
+        }
+        return withdraw;
+    }
+
+    pub fn redeliver(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, left_open: []const run_store.Open, withdraw: []const []const u8, reported: oap_types.SessionState) Failure!oap_types.SessionState {
         const entry = self.findSession(session_id) orelse return error.UnknownSession;
         var redelivered: std.ArrayList(oap_types.RedeliveredRun) = .empty;
         var carriers: std.ArrayList(oap_types.ActiveRun) = .empty;
         try carriers.appendSlice(arena, reported.active_runs);
+        var queued: u64 = 0;
         for (left_open) |run| {
-            if (run.started) continue;
-            const prompt = run.request orelse continue;
+            if (!heldPrompt(run)) continue;
+            const prompt = run.request.?;
             if (entry.session.ownsQueuedPrompts()) {
                 self.recordRun(entry, .settled, run.run_id, null) catch {};
+                continue;
+            }
+            const withdrawn = for (withdraw) |id| {
+                if (std.mem.eql(u8, id, run.run_id)) break true;
+            } else false;
+            if (withdrawn) {
+                self.recordRun(entry, .settled, run.run_id, null) catch continue;
+                try redelivered.append(arena, .{ .previous_run_id = run.run_id, .root_run_id = run.root, .withdrawn = true });
                 continue;
             }
             var request = readPrompt(arena, prompt) catch |err| {
@@ -2559,7 +2592,8 @@ pub const Hub = struct {
                 continue;
             };
             const run_id = admission.run_id orelse continue;
-            try carriers.append(arena, .{ .run_id = run_id, .status = .queued, .relationship = "primary", .queue_position = redelivered.items.len + 1 });
+            queued += 1;
+            try carriers.append(arena, .{ .run_id = run_id, .status = .queued, .relationship = "primary", .queue_position = queued });
             try redelivered.append(arena, .{ .previous_run_id = run.run_id, .run_id = run_id, .root_run_id = run.root });
         }
         if (redelivered.items.len == 0) return reported;
@@ -2567,7 +2601,7 @@ pub const Hub = struct {
         carried.recovered = true;
         carried.active_runs = carriers.items;
         carried.redelivered_runs = try std.mem.concat(arena, oap_types.RedeliveredRun, &.{ reported.redelivered_runs, redelivered.items });
-        carried.status = .queued;
+        if (queued > 0) carried.status = .queued;
         return carried;
     }
 
@@ -5602,18 +5636,18 @@ test "a reopen redelivers a prompt a restart left queued under a new run id" {
     const carried = state.redelivered_runs[0];
     try testing.expectEqualStrings("run-queued", carried.previous_run_id);
     try testing.expectEqualStrings("run-queued", carried.root_run_id);
-    try testing.expect(!std.mem.eql(u8, carried.run_id, "run-queued"));
+    try testing.expect(!std.mem.eql(u8, carried.run_id.?, "run-queued"));
     const active = state.active_runs[state.active_runs.len - 1];
-    try testing.expectEqualStrings(carried.run_id, active.run_id);
+    try testing.expectEqualStrings(carried.run_id.?, active.run_id);
     try testing.expectEqual(oap_types.RunStatus.queued, active.status);
     try testing.expectEqual(@as(?u64, 1), active.queue_position);
     const line = try oap_envelope.serializePayloadAlloc(.{ .session_open_response = state }, arena);
-    const listed = try std.fmt.allocPrint(arena, "\"redelivered_runs\":[{{\"previous_run_id\":\"run-queued\",\"run_id\":\"{s}\",\"root_run_id\":\"run-queued\"}}]", .{carried.run_id});
+    const listed = try std.fmt.allocPrint(arena, "\"redelivered_runs\":[{{\"previous_run_id\":\"run-queued\",\"run_id\":\"{s}\",\"root_run_id\":\"run-queued\"}}]", .{carried.run_id.?});
     try testing.expect(std.mem.indexOf(u8, line, listed) != null);
 
     const open = try records.runs().openRuns(arena, "session-q");
     try testing.expectEqual(@as(usize, 1), open.len);
-    try testing.expectEqualStrings(carried.run_id, open[0].run_id);
+    try testing.expectEqualStrings(carried.run_id.?, open[0].run_id);
     try testing.expectEqualStrings("run-queued", open[0].root);
     try testing.expect(open[0].request != null);
 }
@@ -5635,7 +5669,7 @@ test "a reopen that subscribes sees its redelivered run from run.started" {
 
     const reopened = try hub.open(arena, "memory", .{ .session_id = "session-s", .reopen = true, .subscribe = true });
     const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.withdraw, reopened.state);
-    const carrier = state.redelivered_runs[0].run_id;
+    const carrier = state.redelivered_runs[0].run_id.?;
     try hub.pump(testing.allocator, 0);
     var first = reopened.subscription.?.next().?;
     while (!std.mem.eql(u8, first.run_id, carrier)) first = reopened.subscription.?.next().?;

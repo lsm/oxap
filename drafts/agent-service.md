@@ -750,8 +750,8 @@ and `a reopen leaves a prompt to a harness that keeps its own queue and
 closes its record`. Neither `goap` nor the Rust hub holds queued runs at a
 graceful shutdown yet.
 
-A `goap` reopen and a Rust hub reopen (`stdio` and `serve agent`) take
-`withdraw_held`. Each id may name a
+A `goap` reopen, a Rust hub reopen (`stdio` and `serve agent`) and an `oxap`
+hub stdio reopen take `withdraw_held`. Each id may name a
 prompt's latest carrier or its root; the hub settles that prompt's record,
 sends nothing for it, and lists it as `{previous_run_id, root_run_id,
 withdrawn: true}` in its original place among the re-delivered pairs. An id
@@ -770,11 +770,17 @@ prompt stays held for the next reopen. Go:
 `TestAWithdrawalTheRunFileCannotRecordIsNotReportedWithdrawnAndIsNotSent`;
 Rust:
 `a_withdrawal_the_run_file_cannot_record_is_not_reported_withdrawn_and_is_not_sent`.
+Zig: `a reopen withdraws a held prompt by its current or root id and sends the
+rest`, `a reopen withdrawing an unknown run is refused before any prompt is
+sent`, `a reopen withdrawing from a harness that keeps its own queue is refused
+before the adapter opens`, `a withdrawal the run file cannot record is not
+reported withdrawn and is not sent` and, over stdio, `a reopen withdrawing a
+prompt the hub does not hold is refused naming it`.
 
-`oxap`'s hub stdio frontend does not withdraw yet: it refuses a reopen
-carrying `withdraw_held` `invalid_request` before the session opens, so a
-prompt the host named is never sent. Zig:
-`a reopen naming withdraw_held is refused before the session opens`.
+`oxap serve agent` holds no prompts across a restart, so it refuses any
+`withdraw_held` `invalid_request`, naming the first id, before the backend
+opens. Zig: `a reopen withdrawing a prompt the endpoint does not hold is
+refused naming it before the backend opens`.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under

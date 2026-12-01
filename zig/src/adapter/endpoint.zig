@@ -598,6 +598,10 @@ pub const Endpoint = struct {
                 return self.deny("invalid_payload", message, &.{});
             }
         }
+        if (payload.withdraw_held.len > 0) {
+            const message = try std.fmt.allocPrint(arena, "withdraw_held names \"{s}\", which carries no prompt this endpoint would re-deliver", .{payload.withdraw_held[0]});
+            return self.deny("invalid_request", message, &.{});
+        }
         try contract.refuseUnadvertisedOpen(descriptor, payload, refusal);
         try contract.refuseCredentialReferences(arena, payload.tool_sources_json, refusal);
         const tool_sources_json = try self.resolveAttachments(arena, payload.tool_sources_json, refusal);
