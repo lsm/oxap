@@ -37,6 +37,22 @@ impl Cancel {
     pub fn done(&self) -> Receiver<()> {
         self.done.clone()
     }
+
+    fn child(&self) -> Cancel {
+        let child = Cancel::new();
+        if self.is_cancelled() {
+            child.cancel();
+            return child;
+        }
+        let (parent, own, link) = (self.clone(), child.done(), child.clone());
+        thread::spawn(move || {
+            select! {
+                recv(parent.done()) -> _ => link.cancel(),
+                recv(own) -> _ => {}
+            }
+        });
+        child
+    }
 }
 
 impl Default for Cancel {
@@ -84,7 +100,8 @@ pub struct Run {
 }
 
 impl Run {
-    pub fn start(cancel: Cancel, config: Config, prompts: Vec<Message>) -> Run {
+    pub fn start(parent: Cancel, config: Config, prompts: Vec<Message>) -> Run {
+        let cancel = parent.child();
         let (sender, events) = bounded(EVENT_BUFFER);
         let (finished_sender, finished) = bounded(0);
         let state = Arc::new(Mutex::new(State::default()));

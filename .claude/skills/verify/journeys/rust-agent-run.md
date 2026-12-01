@@ -3,7 +3,9 @@
 `oxap_agent::Run` runs one turn of the native Rust agent loop, ported from
 `go/internal/agent/run.go`: it announces the prompts, streams one reply from a
 `Streamer`, and ends with exactly one `agent_end` or `run_failed`. A `Cancel`
-plays the part of Go's context.
+plays the part of Go's context: each run takes a child of the caller's handle,
+so cancelling the caller cancels the run, and a finished run leaves the
+caller's handle usable for the next one.
 
 Run from the repository root:
 
