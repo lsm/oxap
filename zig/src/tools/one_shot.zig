@@ -430,17 +430,52 @@ test "a run initializes, opens, submits the prompt with its system text, and pri
     try testing.expectEqualStrings("\n", driver.finalText());
 }
 
-test "the built-in loop takes its model from serve agent, and a backend from the submit" {
+test "the endpoint is spawned as serve --config with the generated server file" {
     const allocator = testing.allocator;
-    const builtin_loop = try serveArgs(allocator, .{ .model = "zai-coding-plan/anthropic-messages@glm-5" });
-    defer allocator.free(builtin_loop);
-    try testing.expectEqual(@as(usize, 5), builtin_loop.len);
-    try testing.expectEqualStrings("--model", builtin_loop[3]);
-    const harness = try serveArgs(allocator, .{ .backend = "claude", .config = "oap-serve.json", .model = "sonnet" });
-    defer allocator.free(harness);
-    try testing.expectEqual(@as(usize, 7), harness.len);
-    try testing.expectEqualStrings("claude", harness[4]);
-    try testing.expectEqualStrings("oap-serve.json", harness[6]);
+    const argv = try serveArgs(allocator, "/tmp/oxap-run-1/server.json");
+    defer allocator.free(argv);
+    try testing.expectEqual(@as(usize, 3), argv.len);
+    try testing.expectEqualStrings("serve", argv[0]);
+    try testing.expectEqualStrings("--config", argv[1]);
+    try testing.expectEqualStrings("/tmp/oxap-run-1/server.json", argv[2]);
+}
+
+test "the built-in loop is a raw oxap agent carrying the model, and a harness gets the defaults serve agent gave it" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"oxap\",\"adapters\":{\"oxap\":{\"type\":\"oapx\",\"model\":\"zai-coding-plan/anthropic-messages@glm-5\"}}}}",
+        try serveConfig(arena, .{ .model = "zai-coding-plan/anthropic-messages@glm-5" }, null),
+    );
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"oxap\",\"adapters\":{\"oxap\":{\"type\":\"oapx\"}}}}",
+        try serveConfig(arena, .{}, null),
+    );
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"claude\",\"adapters\":{\"claude\":{\"type\":\"claude\",\"environment\":[\"HOME\",\"PATH\"],\"unrestricted_tools\":true}}}}",
+        try serveConfig(arena, .{ .backend = "claude", .model = "sonnet" }, null),
+    );
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"codex\",\"adapters\":{\"codex\":{\"type\":\"codex\",\"environment\":[\"HOME\",\"PATH\"]}}}}",
+        try serveConfig(arena, .{ .backend = "codex" }, null),
+    );
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"memory\",\"adapters\":{\"memory\":{\"type\":\"memory\"}}}}",
+        try serveConfig(arena, .{ .backend = "memory" }, null),
+    );
+}
+
+test "a registry's adapters and tool sources move into the agent section, and a registry that is not an object is refused" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"work\",\"adapters\":{\"work\":{\"type\":\"memory\"}},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}}",
+        try serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "{\"adapters\":{\"work\":{\"type\":\"memory\"}},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}"),
+    );
+    try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "[1]"));
+    try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "{"));
 }
 
 test "json mode prints every line as it came, and the submit names no model for the built-in loop" {
