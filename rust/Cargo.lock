@@ -1329,6 +1329,7 @@ dependencies = [
  "base64",
  "oxap-provider",
  "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
