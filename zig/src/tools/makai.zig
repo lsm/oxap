@@ -2151,8 +2151,10 @@ pub fn main(init: std.process.Init) !void {
 
     const args = try init.minimal.args.toSlice(init.arena.allocator());
 
-    const informational = args.len > 1 and (std.mem.eql(u8, args[1], "--help") or std.mem.eql(u8, args[1], "-h") or std.mem.eql(u8, args[1], "--version"));
-    if (!informational and try refuseUnmigratedState(init.arena.allocator(), stderr)) std.process.exit(1);
+    const stateless = args.len > 1 and for ([_][]const u8{ "--help", "-h", "--version", "validate", "conformance", "claude-permission-hook", "codex-bridge" }) |command| {
+        if (std.mem.eql(u8, args[1], command)) break true;
+    } else false;
+    if (!stateless and try refuseUnmigratedState(init.arena.allocator(), stderr)) std.process.exit(1);
 
     if (args.len <= 1) {
         runTuiOverOap(allocator, init.io, &.{}, stderr) catch |err| switch (err) {
