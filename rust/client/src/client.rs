@@ -1,9 +1,16 @@
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use oxap_protocol::{CapabilityDescriptor, Envelope, EnvelopeType, ErrorResponse};
+use oxap_protocol::{
+    CapabilityDescriptor, Envelope, EnvelopeType, ErrorResponse, SessionId, SessionOpenRequest,
+    SessionOpenResponse,
+};
 use reqwest::blocking::Client;
+use reqwest::Method;
 use serde::Deserialize;
+use serde::Serialize;
 use serde_json::Value;
 
 #[derive(Debug)]
@@ -66,9 +73,27 @@ pub struct Capabilities {
     pub descriptor: CapabilityDescriptor,
 }
 
+#[derive(Clone, Debug)]
+pub struct Session {
+    id: SessionId,
+    adapter: String,
+}
+
+impl Session {
+    pub fn id(&self) -> &SessionId {
+        &self.id
+    }
+
+    pub fn adapter(&self) -> &str {
+        &self.adapter
+    }
+}
+
 pub struct AgentServiceClient {
     base: String,
     http: Client,
+    id_prefix: String,
+    ids: AtomicU64,
 }
 
 impl AgentServiceClient {
@@ -83,7 +108,12 @@ impl AgentServiceClient {
         } else {
             format!("http://{addr}")
         };
-        Ok(Self { base, http })
+        Ok(Self {
+            base,
+            http,
+            id_prefix: unique_prefix(),
+            ids: AtomicU64::new(0),
+        })
     }
 
     pub fn adapters(&self) -> Result<Vec<AdapterInfo>, Error> {
@@ -101,7 +131,12 @@ impl AgentServiceClient {
 
     pub fn capabilities(&self, adapter: &str) -> Result<Capabilities, Error> {
         let path = format!("/adapters/{}/capabilities", path_escape(adapter));
-        let envelope = self.exchange(&path, EnvelopeType::CAPABILITIES_RESPONSE)?;
+        let envelope = self.exchange(
+            Method::GET,
+            &path,
+            None,
+            EnvelopeType::CAPABILITIES_RESPONSE,
+        )?;
         let descriptor = envelope
             .decode_payload()
             .map_err(|err| Error::Protocol(format!("client: {err}")))?;
@@ -111,10 +146,75 @@ impl AgentServiceClient {
         })
     }
 
+    pub fn open(&self, adapter: &str, payload: SessionOpenRequest) -> Result<Session, Error> {
+        let mut request = self.envelope(EnvelopeType::SESSION_OPEN_REQUEST, &payload)?;
+        request.session_id = payload.session_id;
+        if !payload.tool_sources.is_empty() {
+            request.capability_revision = Some(self.capabilities(adapter)?.revision);
+        }
+        let path = format!("/adapters/{}/sessions", path_escape(adapter));
+        let envelope = self.exchange(
+            Method::POST,
+            &path,
+            Some(&request),
+            EnvelopeType::SESSION_OPEN_RESPONSE,
+        )?;
+        let opened: SessionOpenResponse = envelope
+            .decode_payload()
+            .map_err(|err| Error::Protocol(format!("client: {err}")))?;
+        let scoped = envelope.session_id.unwrap_or_default();
+        if opened.session_id != scoped {
+            return Err(Error::Protocol(format!(
+                "client: open response payload names session {:?}, envelope {:?}",
+                opened.session_id.as_str(),
+                scoped.as_str()
+            )));
+        }
+        if opened.session_id.as_str().is_empty() {
+            return Err(Error::Protocol(
+                "client: open response carries no session id".into(),
+            ));
+        }
+        Ok(Session {
+            id: opened.session_id,
+            adapter: adapter.to_owned(),
+        })
+    }
+
+    fn envelope(
+        &self,
+        envelope_type: EnvelopeType,
+        payload: &impl Serialize,
+    ) -> Result<Envelope, Error> {
+        let id = format!(
+            "client-{}-{}",
+            self.id_prefix,
+            self.ids.fetch_add(1, Ordering::Relaxed) + 1
+        );
+        Envelope::new(envelope_type.clone(), id, payload)
+            .map_err(|err| Error::Protocol(format!("client: build {envelope_type}: {err}")))
+    }
+
     fn get(&self, path: &str, what: &str, accept: Option<&str>) -> Result<(u16, Vec<u8>), Error> {
-        let mut request = self.http.get(self.url(path));
+        self.send(Method::GET, path, what, accept, None)
+    }
+
+    fn send(
+        &self,
+        method: Method,
+        path: &str,
+        what: &str,
+        accept: Option<&str>,
+        body: Option<Vec<u8>>,
+    ) -> Result<(u16, Vec<u8>), Error> {
+        let mut request = self.http.request(method, self.url(path));
         if let Some(accept) = accept {
             request = request.header("Accept", accept);
+        }
+        if let Some(body) = body {
+            request = request
+                .header("Content-Type", "application/json")
+                .body(body);
         }
         let response = request
             .send()
@@ -126,15 +226,35 @@ impl AgentServiceClient {
         Ok((status, body.to_vec()))
     }
 
-    fn exchange(&self, path: &str, want: EnvelopeType) -> Result<Envelope, Error> {
-        let what = format!("GET {path}");
-        let (status, raw) = self.get(path, &what, Some("application/json"))?;
+    fn exchange(
+        &self,
+        method: Method,
+        path: &str,
+        request: Option<&Envelope>,
+        want: EnvelopeType,
+    ) -> Result<Envelope, Error> {
+        let what = format!("{method} {path}");
+        let body = request
+            .map(|request| {
+                serde_json::to_vec(request).map_err(|err| {
+                    Error::Protocol(format!("client: encode {}: {err}", request.envelope_type))
+                })
+            })
+            .transpose()?;
+        let (status, raw) = self.send(method, path, &what, Some("application/json"), body)?;
         if status == 204 {
             return Err(Error::Protocol(format!(
                 "client: {path} returned no content where {want} was expected"
             )));
         }
-        status_error(status, &raw)?;
+        if let Err(err) = status_error(status, &raw) {
+            if let (Error::Server(server), Some(request)) = (&err, request) {
+                if let Some(failure) = &server.envelope {
+                    correlation_defect(path, "error response", failure, request)?;
+                }
+            }
+            return Err(err);
+        }
         let envelope = Envelope::parse(&raw).map_err(|err| {
             Error::Protocol(format!("client: decode {path} response envelope: {err}"))
         })?;
@@ -144,11 +264,62 @@ impl AgentServiceClient {
                 envelope.envelope_type
             )));
         }
+        if let Some(request) = request {
+            correlation_defect(path, "response", &envelope, request)?;
+        }
         Ok(envelope)
     }
 
     fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base.trim_end_matches('/'))
+    }
+}
+
+fn correlation_defect(
+    path: &str,
+    what: &str,
+    reply: &Envelope,
+    request: &Envelope,
+) -> Result<(), Error> {
+    let cited = reply.in_reply_to.as_ref().map_or("", |id| id.as_str());
+    if cited != request.id.as_str() {
+        return Err(Error::Protocol(format!(
+            "client: {path} {what} cites correlation {cited:?}, want the request id {:?}",
+            request.id.as_str()
+        )));
+    }
+    let scopes = [
+        (
+            "session",
+            request.session_id.as_ref().map_or("", |id| id.as_str()),
+            reply.session_id.as_ref().map_or("", |id| id.as_str()),
+        ),
+        (
+            "run",
+            request.run_id.as_ref().map_or("", |id| id.as_str()),
+            reply.run_id.as_ref().map_or("", |id| id.as_str()),
+        ),
+    ];
+    for (scope, want, got) in scopes {
+        if !want.is_empty() && got != want {
+            return Err(Error::Protocol(format!(
+                "client: {path} {what} is scoped to {scope} {got:?}, want {want:?}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn unique_prefix() -> String {
+    let mut buffer = [0u8; 4];
+    match getrandom::fill(&mut buffer) {
+        Ok(()) => buffer.iter().map(|byte| format!("{byte:02x}")).collect(),
+        Err(_) => format!(
+            "{:x}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_nanos())
+        ),
     }
 }
 
