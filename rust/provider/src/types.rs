@@ -206,6 +206,7 @@ pub struct Model {
     pub compat: Option<CompatOptions>,
     pub allows_anonymous: bool,
     pub reasoning: bool,
+    pub context_window: u32,
     pub max_tokens: u32,
     pub cost: Cost,
 }
