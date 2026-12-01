@@ -1151,6 +1151,7 @@ dependencies = [
 name = "oxap-agent"
 version = "0.1.0"
 dependencies = [
+ "crossbeam-channel",
  "oxap-provider",
  "regex",
 ]

@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 oxap-provider = { path = "../provider" }
+crossbeam-channel = "0.5"
 regex = "1"
 
 [lints.rust]
