@@ -221,10 +221,12 @@ subscriptions and appends one entry to each subscriber's mailbox.
 Each mailbox has a byte limit and an entry limit. A direct send to a full
 mailbox fails synchronously with `mailbox_full` and stores nothing. A
 publication skips a full subscriber and records a drop marker in its mailbox
-instead. Each subscription has at most one unacked marker, and the Hub
-reserves room for it outside the limits when the subscription is created, so
-the number of markers is bounded by the number of subscriptions under any
-interleaving of topics. A drop while the subscription has an unacked marker
+instead. Each topic of an address has at most one unacked marker, and the Hub
+reserves room for it outside the limits when the topic is subscribed. The
+reservation outlives an unsubscribe until its marker is acked, a later
+subscription to the same topic reuses it and its marker, and outstanding
+reservations count toward the subscription limit, so markers stay bounded by
+that limit under any interleaving of topics and subscription changes. A drop while the topic has an unacked marker
 increments its count if the marker is undelivered, and is otherwise covered by
 it: a marker means that at least `count` publications to its topic were
 dropped from its sequence until the subscriber acks it. Before any ack that
