@@ -124,6 +124,22 @@ impl Catalog {
         Some(join(base_url, suffix, self.carries_version(id, base_url)))
     }
 
+    pub fn model_request_url(&self, id: &str, wire: &str, base_url: &str) -> Option<String> {
+        let suffix = request_suffix(wire)?;
+        let carries =
+            self.carries_version(id, base_url) || base_url.trim_end_matches('/').ends_with("/v1");
+        Some(join(base_url, suffix, carries))
+    }
+
+    pub fn session_header(&self, id: &str, wire: &str) -> Option<&str> {
+        self.endpoints(id)
+            .iter()
+            .filter(|endpoint| endpoint.wire == wire)
+            .find_map(|endpoint| {
+                Some(endpoint.session_header.as_str()).filter(|header| !header.is_empty())
+            })
+    }
+
     pub fn loader_order(&self) -> Vec<&str> {
         let served = |coding_plan: bool| {
             self.providers.iter().filter(move |row| {
