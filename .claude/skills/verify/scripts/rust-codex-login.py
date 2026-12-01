@@ -130,6 +130,8 @@ def run(binary, mode, reply):
         early = []
         if mode in ("browser", "combined"):
             while not (line := child.stdout.readline()).startswith("authorize "):
+                if not line:
+                    raise SystemExit(f"{mode}: exited before showing an authorize URL: {early}")
                 early.append(line.rstrip("\n"))
             url = line.split(" ", 1)[1].strip()
             query = parse_qs(urlsplit(url).query)
