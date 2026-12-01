@@ -43,7 +43,7 @@ pub use ollama::{build_ollama_body, replayable_tool_arguments};
 pub use pretransform::{
     from_claude_code_name, mistral_tool_id, normalize_tool_id, pre_transform, TransformConfig,
 };
-pub use read_loop::{stream_openai, CANCELLED_REASON, READ_ERROR_REASON};
+pub use read_loop::{stream_anthropic, stream_openai, CANCELLED_REASON, READ_ERROR_REASON};
 pub use request::build_openai_body;
 pub use sse::{SseError, SseEvent, SseLimits, SseParser, DEFAULT_EVENT_LIMIT, DEFAULT_LINE_LIMIT};
 pub use stream::{OpenAiStream, LATE_ARGUMENTS_REASON};
