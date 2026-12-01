@@ -3,13 +3,31 @@ use std::collections::HashSet;
 use serde_json::{json, Map, Value};
 
 use crate::{
-    is_command_code_model, is_deepseek_model, merge_compat, AssistantContent, ContentPart, Context,
-    ImagePart, MergedCompat, Message, Model, StopReason, StreamOptions, ToolCall, ToolChoice,
-    ToolResult, UserContent,
+    is_command_code_model, is_deepseek_model, is_openai_host, is_transparent_openai_proxy,
+    merge_compat, pre_transform, AssistantContent, ContentPart, Context, ImagePart, MergedCompat,
+    Message, Model, StopReason, StreamOptions, ToolCall, ToolChoice, ToolResult, TransformConfig,
+    UserContent,
 };
 
 pub fn build_openai_body(model: &Model, context: &Context, options: &StreamOptions) -> Value {
     let merged = merge_compat(model);
+    let transformed = pre_transform(
+        &context.messages,
+        &TransformConfig {
+            target_api: model.api.clone(),
+            target_provider: model.provider.clone(),
+            target_model_id: model.id.clone(),
+            max_tool_id_len: max_tool_id_len(model),
+            mistral_tool_ids: merged.requires_mistral_tool_ids,
+            insert_synthetic_result: true,
+            tools: context.tools.clone(),
+            ..TransformConfig::default()
+        },
+    );
+    let context = &Context {
+        messages: transformed,
+        ..context.clone()
+    };
     let mut body = Map::new();
     body.insert("model".into(), json!(model.id));
     body.insert(
@@ -74,6 +92,14 @@ pub fn build_openai_body(model: &Model, context: &Context, options: &StreamOptio
         body.insert("store".into(), json!(false));
     }
     Value::Object(body)
+}
+
+fn max_tool_id_len(model: &Model) -> usize {
+    if is_openai_host(model.base_url.as_deref()) || is_transparent_openai_proxy(model) {
+        40
+    } else {
+        0
+    }
 }
 
 fn tool_choice_value(choice: &ToolChoice) -> Value {
@@ -155,7 +181,7 @@ fn user_message(user: &UserContent, is_last: bool) -> Value {
     json!({"role": "user", "content": content})
 }
 
-fn is_visible(text: &str) -> bool {
+pub(crate) fn is_visible(text: &str) -> bool {
     !text.trim_matches([' ', '\t', '\r', '\n']).is_empty()
 }
 
