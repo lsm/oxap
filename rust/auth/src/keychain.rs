@@ -1,0 +1,65 @@
+use std::path::Path;
+
+use crate::store::{AuthStore, StoreError, KEYCHAIN_ACCOUNT, LEGACY_KEYCHAIN_ACCOUNT};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum KeychainError {
+    #[error("the keychain is unavailable")]
+    Unavailable,
+    #[error("the keychain needs user interaction")]
+    NeedsInteraction,
+    #[error("the keychain is busy")]
+    Busy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Interaction {
+    Refused,
+    Allowed,
+}
+
+pub trait Keychain {
+    fn read(&self, service: &str, account: &str) -> Result<Option<String>, KeychainError>;
+    fn write(
+        &self,
+        service: &str,
+        account: &str,
+        data: &str,
+        interaction: Interaction,
+    ) -> Result<(), KeychainError>;
+    fn delete(
+        &self,
+        service: &str,
+        account: &str,
+        interaction: Interaction,
+    ) -> Result<(), KeychainError>;
+}
+
+impl AuthStore {
+    pub fn load_default(
+        home: &Path,
+        keychain: &dyn Keychain,
+        service: &str,
+    ) -> Result<Self, StoreError> {
+        match read_keychain(keychain, service) {
+            Ok(Some(content)) => Self::parse(&content).or_else(|_| Self::load_file(home)),
+            Ok(None) | Err(_) => Self::load_file(home),
+        }
+    }
+}
+
+fn read_keychain(keychain: &dyn Keychain, service: &str) -> Result<Option<String>, KeychainError> {
+    if let Some(content) = keychain.read(service, KEYCHAIN_ACCOUNT)? {
+        return Ok(Some(content));
+    }
+    let Some(legacy) = keychain.read(service, LEGACY_KEYCHAIN_ACCOUNT)? else {
+        return Ok(None);
+    };
+    if keychain
+        .write(service, KEYCHAIN_ACCOUNT, &legacy, Interaction::Refused)
+        .is_ok()
+    {
+        let _ = keychain.delete(service, LEGACY_KEYCHAIN_ACCOUNT, Interaction::Refused);
+    }
+    Ok(Some(legacy))
+}

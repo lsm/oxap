@@ -21,7 +21,21 @@ oxap-auth = { path = "%s" }
 [workspace]
 '''
 
-WRITER = r'''use oxap_auth::{auth_file, AuthStore, ProviderAuth};
+WRITER = r'''use oxap_auth::{auth_file, AuthStore, Interaction, Keychain, KeychainError, ProviderAuth};
+
+struct Unreachable;
+
+impl Keychain for Unreachable {
+    fn read(&self, _: &str, _: &str) -> Result<Option<String>, KeychainError> {
+        Err(KeychainError::Unavailable)
+    }
+    fn write(&self, _: &str, _: &str, _: &str, _: Interaction) -> Result<(), KeychainError> {
+        Err(KeychainError::Unavailable)
+    }
+    fn delete(&self, _: &str, _: &str, _: Interaction) -> Result<(), KeychainError> {
+        Err(KeychainError::Unavailable)
+    }
+}
 
 fn main() {
     let home = std::path::PathBuf::from(std::env::args().nth(1).unwrap());
@@ -39,7 +53,8 @@ fn main() {
     let path = auth_file(&home);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, store.to_json()).unwrap();
-    println!("{}", AuthStore::load_file(&home).unwrap() == store);
+    let fallback = AuthStore::load_default(&home, &Unreachable, "unused").unwrap();
+    println!("{}", AuthStore::load_file(&home).unwrap() == store && fallback == store);
 }
 '''
 

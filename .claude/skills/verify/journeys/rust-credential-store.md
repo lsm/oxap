@@ -17,6 +17,7 @@ inside the throwaway `HOME`, pass no provider variable, and the service is
 deleted on every exit.
 
 `results.json` must show `pass: true`: the Rust store reads back what it wrote,
-both providers are `login_required` in the empty home, and in the written home
+both from the file and through `AuthStore::load_default` with a keychain that
+reports itself unavailable, which must fall back to the same file; both providers are `login_required` in the empty home, and in the written home
 `anthropic` is `expired`, `openai` is `authenticated` and every other provider
 is unchanged. The values are synthetic; nothing calls a provider.
