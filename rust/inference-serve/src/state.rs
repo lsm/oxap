@@ -1,10 +1,19 @@
-use crate::envelope::{scoped, Envelope, Ids, CODE_PROTOCOL_VIOLATION};
+use crate::envelope::{scoped, Envelope, Ids, CODE_PROTOCOL_VIOLATION, PROFILE, PROTOCOL, VERSION};
 use oxap_provider::AssistantBlock;
-use serde_json::{json, Map, Value};
+use serde::Serialize;
+use serde_json::value::RawValue;
+use serde_json::{json, Value};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Refused;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Started,
+    Delta,
+    Ended,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TerminalBlock {
@@ -21,40 +30,64 @@ pub enum TerminalBlock {
     },
 }
 
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum WireBlock<'a> {
+    Text {
+        text: &'a str,
+    },
+    Reasoning {
+        reasoning: &'a str,
+        #[serde(skip_serializing_if = "str::is_empty")]
+        carry: &'a str,
+    },
+    ToolCall {
+        tool_call_id: &'a str,
+        name: &'a str,
+        arguments_json: &'a RawValue,
+        #[serde(skip_serializing_if = "str::is_empty")]
+        carry: &'a str,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum WireContent<'a> {
+    Empty(&'a str),
+    Blocks(Vec<WireBlock<'a>>),
+}
+
+#[derive(Serialize)]
+struct WireMessage<'a> {
+    role: &'a str,
+    content: WireContent<'a>,
+}
+
+#[derive(Serialize)]
+struct WireCompleted<'a> {
+    stop_reason: &'a str,
+    message: WireMessage<'a>,
+}
+
 impl TerminalBlock {
-    fn to_value(&self) -> Result<Value, String> {
-        let mut out = Map::new();
-        let carry = match self {
-            TerminalBlock::Text(text) => {
-                out.insert("type".into(), json!("text"));
-                out.insert("text".into(), json!(text));
-                ""
-            }
+    fn wire(&self) -> Option<WireBlock<'_>> {
+        Some(match self {
+            TerminalBlock::Text(text) => WireBlock::Text { text },
             TerminalBlock::Reasoning { reasoning, carry } => {
-                out.insert("type".into(), json!("reasoning"));
-                out.insert("reasoning".into(), json!(reasoning));
-                carry
+                WireBlock::Reasoning { reasoning, carry }
             }
             TerminalBlock::ToolCall {
                 tool_call_id,
                 name,
                 arguments_json,
                 carry,
-            } => {
-                let arguments: Value = serde_json::from_str(arguments_json).map_err(|_| {
-                    "the provider streamed a tool call whose arguments_json is not json".to_string()
-                })?;
-                out.insert("type".into(), json!("tool_call"));
-                out.insert("tool_call_id".into(), json!(tool_call_id));
-                out.insert("name".into(), json!(name));
-                out.insert("arguments_json".into(), arguments);
-                carry
-            }
-        };
-        if !carry.is_empty() {
-            out.insert("carry".into(), json!(carry));
-        }
-        Ok(Value::Object(out))
+            } => WireBlock::ToolCall {
+                tool_call_id,
+                name,
+                arguments_json: serde_json::from_str(arguments_json).ok()?,
+                carry,
+            },
+        })
     }
 }
 
@@ -81,6 +114,10 @@ pub fn parts_of(blocks: &[AssistantBlock]) -> Vec<TerminalBlock> {
         .collect()
 }
 
+fn raw(payload: &impl Serialize) -> Box<RawValue> {
+    serde_json::value::to_raw_value(payload).unwrap_or_default()
+}
+
 pub struct State {
     ids: Arc<Ids>,
     inference_id: String,
@@ -100,20 +137,20 @@ impl State {
         }
     }
 
-    pub fn emit(
-        &mut self,
-        kind: &str,
-        in_reply_to: Option<&str>,
-        payload: Value,
-    ) -> Result<Envelope, Refused> {
-        self.emit_allocated(kind, in_reply_to, payload, scoped(kind))
+    pub fn part(&mut self, part: Part, payload: &Value) -> Result<Envelope, Refused> {
+        let kind = match part {
+            Part::Started => "inference.part.started",
+            Part::Delta => "inference.part.delta",
+            Part::Ended => "inference.part.ended",
+        };
+        self.emit(kind, None, raw(payload), true)
     }
 
-    fn emit_allocated(
+    fn emit(
         &mut self,
         kind: &str,
         in_reply_to: Option<&str>,
-        payload: Value,
+        payload: Box<RawValue>,
         allocated: bool,
     ) -> Result<Envelope, Refused> {
         if self.refused && allocated {
@@ -124,6 +161,9 @@ impl State {
             self.sequence
         });
         Ok(Envelope {
+            protocol: PROTOCOL,
+            version: VERSION,
+            profile: PROFILE,
             kind: kind.into(),
             id: self.ids.next(),
             in_reply_to: in_reply_to.map(Into::into),
@@ -135,7 +175,7 @@ impl State {
 
     pub fn started(&mut self, now_millis: i64) -> Result<Envelope, Refused> {
         let payload = json!({"model_ref": self.model_ref, "started_at_ms": now_millis});
-        self.emit("inference.started", None, payload)
+        self.emit("inference.started", None, raw(&payload), true)
     }
 
     pub fn accepted(
@@ -144,7 +184,12 @@ impl State {
         include_snapshot: &str,
     ) -> Result<Envelope, Refused> {
         let payload = json!({"accepted": true, "honoured": {"include_snapshot": include_snapshot}});
-        self.emit_allocated("inference.create.response", Some(request_id), payload, true)
+        self.emit(
+            "inference.create.response",
+            Some(request_id),
+            raw(&payload),
+            true,
+        )
     }
 
     pub fn refused(
@@ -154,10 +199,10 @@ impl State {
         message: &str,
     ) -> Result<Envelope, Refused> {
         let payload = json!({"accepted": false, "error": {"code": code, "message": message}});
-        let envelope = self.emit_allocated(
+        let envelope = self.emit(
             "inference.create.response",
             Some(request_id),
-            payload,
+            raw(&payload),
             false,
         )?;
         self.refused = true;
@@ -169,26 +214,33 @@ impl State {
         stop_reason: &str,
         content: &[TerminalBlock],
     ) -> Result<Envelope, Refused> {
-        let blocks: Result<Vec<Value>, String> =
-            content.iter().map(TerminalBlock::to_value).collect();
-        let blocks = match blocks {
-            Ok(blocks) => blocks,
-            Err(message) => return self.failed(CODE_PROTOCOL_VIOLATION, &message),
+        let Some(blocks) = content
+            .iter()
+            .map(TerminalBlock::wire)
+            .collect::<Option<Vec<_>>>()
+        else {
+            return self.failed(
+                CODE_PROTOCOL_VIOLATION,
+                "the provider streamed a tool call whose arguments_json is not json",
+            );
         };
         let content = if blocks.is_empty() {
-            json!("")
+            WireContent::Empty("")
         } else {
-            Value::Array(blocks)
+            WireContent::Blocks(blocks)
         };
-        let payload = json!({
-            "stop_reason": stop_reason,
-            "message": {"role": "assistant", "content": content},
-        });
-        self.emit("inference.completed", None, payload)
+        let payload = WireCompleted {
+            stop_reason,
+            message: WireMessage {
+                role: "assistant",
+                content,
+            },
+        };
+        self.emit("inference.completed", None, raw(&payload), true)
     }
 
     pub fn failed(&mut self, code: &str, message: &str) -> Result<Envelope, Refused> {
         let payload = json!({"error": {"code": code, "message": message}});
-        self.emit("inference.failed", None, payload)
+        self.emit("inference.failed", None, raw(&payload), true)
     }
 }

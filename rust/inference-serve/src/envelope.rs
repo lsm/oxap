@@ -1,4 +1,5 @@
-use serde_json::{json, Map, Value};
+use serde::Serialize;
+use serde_json::value::RawValue;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const PROTOCOL: &str = "open-agent-protocol";
@@ -8,35 +9,26 @@ pub const PROFILE: &str = "open-agent-protocol.model-provider-core";
 pub const CODE_PROTOCOL_VIOLATION: &str = "protocol_violation";
 pub const CODE_PROVIDER_UNAVAILABLE: &str = "provider_unavailable";
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Envelope {
+    pub protocol: &'static str,
+    pub version: &'static str,
+    pub profile: &'static str,
+    #[serde(rename = "type")]
     pub kind: String,
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub in_reply_to: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub inference_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sequence: Option<u64>,
-    pub payload: Value,
+    pub payload: Box<RawValue>,
 }
 
 impl Envelope {
-    pub fn to_value(&self) -> Value {
-        let mut out = Map::new();
-        out.insert("protocol".into(), json!(PROTOCOL));
-        out.insert("version".into(), json!(VERSION));
-        out.insert("profile".into(), json!(PROFILE));
-        out.insert("type".into(), json!(self.kind));
-        out.insert("id".into(), json!(self.id));
-        if let Some(reply) = &self.in_reply_to {
-            out.insert("in_reply_to".into(), json!(reply));
-        }
-        if let Some(inference) = &self.inference_id {
-            out.insert("inference_id".into(), json!(inference));
-        }
-        if let Some(sequence) = self.sequence {
-            out.insert("sequence".into(), json!(sequence));
-        }
-        out.insert("payload".into(), self.payload.clone());
-        Value::Object(out)
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
     }
 }
 

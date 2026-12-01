@@ -1,5 +1,5 @@
 use oxap_inference_serve::{
-    parts_of, Envelope, Ids, Refused, State, TerminalBlock, CODE_PROTOCOL_VIOLATION,
+    parts_of, Envelope, Ids, Part, Refused, State, TerminalBlock, CODE_PROTOCOL_VIOLATION,
     CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL, VERSION,
 };
 use oxap_provider::{AssistantBlock, TextPart, ThinkingPart, ToolCall};
@@ -8,17 +8,16 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-const SCOPED: [&str; 6] = [
-    "inference.started",
-    "inference.part.started",
-    "inference.part.delta",
-    "inference.part.ended",
-    "inference.completed",
-    "inference.failed",
-];
-
 fn state(inference_id: &str) -> State {
     State::new(Arc::new(Ids::default()), inference_id, "m")
+}
+
+fn whole(envelope: &Envelope) -> Value {
+    serde_json::from_str(&envelope.to_json()).unwrap()
+}
+
+fn payload(envelope: &Envelope) -> Value {
+    whole(envelope)["payload"].clone()
 }
 
 fn keys(value: &Value) -> Vec<String> {
@@ -28,54 +27,64 @@ fn keys(value: &Value) -> Vec<String> {
 }
 
 fn validate(envelopes: &[Envelope]) -> Vec<String> {
-    let trace = Value::Array(envelopes.iter().map(Envelope::to_value).collect());
+    let lines: Vec<String> = envelopes.iter().map(Envelope::to_json).collect();
+    let trace = format!("[{}]", lines.join(","));
     ProviderValidator::new()
         .unwrap()
-        .validate(trace.to_string().as_bytes(), "built-by-this-layer")
+        .validate(trace.as_bytes(), "built-by-this-layer")
         .diagnostics
         .iter()
         .map(|diagnostic| format!("{} {}", diagnostic.phase.as_str(), diagnostic.code))
         .collect()
 }
 
-fn malformed_call() -> Vec<TerminalBlock> {
+fn call(arguments_json: &str) -> Vec<TerminalBlock> {
     vec![TerminalBlock::ToolCall {
         tool_call_id: "tc1".into(),
         name: "lookup".into(),
-        arguments_json: r#"{"city":"#.into(),
+        arguments_json: arguments_json.into(),
         carry: String::new(),
     }]
 }
 
 #[test]
-fn the_sequence_opens_at_one_and_counts_every_scoped_envelope() {
+fn every_scoped_envelope_carries_the_inference_and_the_next_sequence_from_one() {
     let mut held = state("i1");
-    assert_eq!(held.started(1).unwrap().sequence, Some(1));
-    for (offset, kind) in SCOPED[1..5].iter().enumerate() {
-        let envelope = held.emit(kind, None, json!({})).unwrap();
-        assert_eq!(envelope.sequence, Some(offset as u64 + 2), "{kind}");
-    }
-}
-
-#[test]
-fn only_the_six_scoped_types_carry_a_sequence_and_an_inference_id() {
-    let mut held = state("i1");
-    for kind in ["inference.create.request", "inference.create.response"] {
-        let envelope = held.emit(kind, None, json!({})).unwrap().to_value();
-        assert!(envelope.get("sequence").is_none(), "{kind}");
-        assert!(envelope.get("inference_id").is_none(), "{kind}");
-    }
-    for kind in SCOPED {
-        let envelope = held.emit(kind, None, json!({})).unwrap();
-        assert!(envelope.sequence.is_some(), "{kind}");
-        assert_eq!(envelope.inference_id.as_deref(), Some("i1"), "{kind}");
+    let emitted = [
+        held.started(1).unwrap(),
+        held.part(Part::Started, &json!({})).unwrap(),
+        held.part(Part::Delta, &json!({})).unwrap(),
+        held.part(Part::Ended, &json!({})).unwrap(),
+        held.completed("stop", &[]).unwrap(),
+        held.failed(CODE_PROVIDER_UNAVAILABLE, "x").unwrap(),
+    ];
+    let kinds: Vec<&str> = emitted.iter().map(|e| e.kind.as_str()).collect();
+    assert_eq!(
+        kinds,
+        [
+            "inference.started",
+            "inference.part.started",
+            "inference.part.delta",
+            "inference.part.ended",
+            "inference.completed",
+            "inference.failed",
+        ]
+    );
+    for (offset, envelope) in emitted.iter().enumerate() {
+        assert_eq!(
+            envelope.sequence,
+            Some(offset as u64 + 1),
+            "{}",
+            envelope.kind
+        );
+        assert_eq!(envelope.inference_id.as_deref(), Some("i1"));
     }
 }
 
 #[test]
 fn an_accepted_create_names_its_inference_but_consumes_no_sequence() {
     let mut held = state("i1");
-    let accepted = held.accepted("c0", "on_part_end").unwrap().to_value();
+    let accepted = whole(&held.accepted("c0", "on_part_end").unwrap());
     assert_eq!(accepted["in_reply_to"], "c0");
     assert_eq!(accepted["inference_id"], "i1");
     assert!(accepted.get("sequence").is_none());
@@ -89,25 +98,28 @@ fn an_accepted_create_names_its_inference_but_consumes_no_sequence() {
 #[test]
 fn a_refused_create_names_no_inference_and_nothing_scoped_follows_it() {
     let mut held = state("i-already-allocated");
-    let refused = held
-        .refused("c0", "model_not_found", "no such model")
-        .unwrap()
-        .to_value();
+    let refused = whole(
+        &held
+            .refused("c0", "model_not_found", "no such model")
+            .unwrap(),
+    );
     assert!(refused.get("inference_id").is_none());
+    assert!(refused.get("sequence").is_none());
     assert_eq!(
         refused["payload"],
         json!({"accepted": false, "error": {"code": "model_not_found", "message": "no such model"}})
     );
-    assert_eq!(held.started(1), Err(Refused));
+    assert!(matches!(held.started(1), Err(Refused)));
+    assert!(matches!(held.part(Part::Delta, &json!({})), Err(Refused)));
 }
 
 #[test]
 fn every_envelope_carries_the_profile_header_and_an_id() {
-    let mut held = state("i1");
-    let envelope = held.started(1).unwrap().to_value();
+    let envelope = whole(&state("i1").started(1).unwrap());
     assert_eq!(envelope["protocol"], PROTOCOL);
     assert_eq!(envelope["version"], VERSION);
     assert_eq!(envelope["profile"], PROFILE);
+    assert_eq!(envelope["type"], "inference.started");
     assert_eq!(envelope["id"], "e1");
 }
 
@@ -117,7 +129,7 @@ fn a_failure_nests_its_code_and_message_under_error() {
         .failed(CODE_PROVIDER_UNAVAILABLE, "the provider stream failed")
         .unwrap();
     assert_eq!(
-        failed.payload,
+        payload(&failed),
         json!({"error": {"code": "provider_unavailable", "message": "the provider stream failed"}})
     );
 }
@@ -141,7 +153,7 @@ fn the_terminal_assembles_the_parts_in_order_with_their_carries() {
     ]);
     let completed = state("i1").completed("tool_use", &terminal).unwrap();
     assert_eq!(
-        completed.payload,
+        payload(&completed),
         json!({"stop_reason": "tool_use", "message": {"role": "assistant", "content": [
             {"type": "reasoning", "reasoning": "think", "carry": "sig-1"},
             {"type": "text", "text": "hello"},
@@ -151,23 +163,40 @@ fn the_terminal_assembles_the_parts_in_order_with_their_carries() {
 }
 
 #[test]
+fn tool_call_arguments_reach_the_wire_as_the_provider_wrote_them() {
+    let deep = format!("{}{}", "[".repeat(200), "]".repeat(200));
+    for arguments in [r#"{"z":1,"a":18446744073709551616123}"#, deep.as_str()] {
+        let completed = state("i1").completed("tool_use", &call(arguments)).unwrap();
+        assert_eq!(completed.kind, "inference.completed");
+        let text = completed.to_json();
+        assert!(
+            text.contains(&format!(r#""arguments_json":{arguments}"#)),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn empty_reasoning_keeps_its_member_and_an_empty_terminal_is_the_empty_string() {
     let terminal = parts_of(&[AssistantBlock::Thinking(ThinkingPart::default())]);
     let completed = state("i1").completed("stop", &terminal).unwrap();
-    let block = &completed.payload["message"]["content"][0];
-    assert_eq!(keys(block), ["reasoning", "type"]);
+    assert_eq!(
+        keys(&payload(&completed)["message"]["content"][0]),
+        ["reasoning", "type"]
+    );
     let empty = state("i1").completed("stop", &[]).unwrap();
-    assert_eq!(empty.payload["message"]["content"], "");
+    assert_eq!(payload(&empty)["message"]["content"], "");
 }
 
 #[test]
 fn malformed_tool_call_arguments_settle_the_inference_as_a_protocol_violation() {
     let mut held = state("i1");
     let started = held.started(1_700_000_000_000).unwrap();
-    let failed = held.completed("tool_use", &malformed_call()).unwrap();
+    let failed = held.completed("tool_use", &call(r#"{"city":"#)).unwrap();
     assert_eq!(failed.kind, "inference.failed");
-    assert_eq!(failed.payload["error"]["code"], CODE_PROTOCOL_VIOLATION);
-    assert!(failed.payload["error"]["message"]
+    let error = &payload(&failed)["error"];
+    assert_eq!(error["code"], CODE_PROTOCOL_VIOLATION);
+    assert!(error["message"]
         .as_str()
         .unwrap()
         .contains("arguments_json"));
@@ -181,42 +210,28 @@ fn a_trace_this_layer_builds_passes_the_provider_validator() {
         "i1",
         "openai/openai-completions@gpt-4o",
     );
-    let mut trace = vec![
+    let trace = vec![
         held.accepted("c0", "never").unwrap(),
         held.started(1_700_000_000_000).unwrap(),
-    ];
-    let part = |kind: &str| json!({"part_index": 0, "part_kind": kind});
-    trace.push(
-        held.emit("inference.part.started", None, part("text"))
-            .unwrap(),
-    );
-    trace.push(
-        held.emit(
-            "inference.part.delta",
-            None,
-            json!({"part_index": 0, "delta": "hi"}),
+        held.part(
+            Part::Started,
+            &json!({"part_index": 0, "part_kind": "text"}),
         )
         .unwrap(),
-    );
-    let mut ended = part("text");
-    ended["text"] = json!("hi");
-    trace.push(held.emit("inference.part.ended", None, ended).unwrap());
-    let terminal = parts_of(&[AssistantBlock::Text(TextPart { text: "hi".into() })]);
-    trace.push(held.completed("stop", &terminal).unwrap());
-    assert_eq!(validate(&trace), Vec::<String>::new());
-}
-
-#[test]
-fn the_validator_rejects_a_flat_failure_payload() {
-    let mut held = state("i1");
-    let flat = held
-        .emit(
-            "inference.failed",
-            None,
-            json!({"code": "provider_unavailable", "message": "flat"}),
+        held.part(Part::Delta, &json!({"part_index": 0, "delta": "hi"}))
+            .unwrap(),
+        held.part(
+            Part::Ended,
+            &json!({"part_index": 0, "part_kind": "text", "text": "hi"}),
         )
-        .unwrap();
-    assert_eq!(validate(&[flat]), ["schema schema_invalid"]);
+        .unwrap(),
+        held.completed(
+            "stop",
+            &parts_of(&[AssistantBlock::Text(TextPart { text: "hi".into() })]),
+        )
+        .unwrap(),
+    ];
+    assert_eq!(validate(&trace), Vec::<String>::new());
 }
 
 #[test]
@@ -231,7 +246,7 @@ fn inferences_sharing_a_connection_never_repeat_an_id_and_keep_their_own_sequenc
             std::thread::spawn(move || {
                 assert_eq!(held.started(1).unwrap().sequence, Some(1));
                 for _ in 0..200 {
-                    let envelope = held.emit("inference.part.delta", None, json!({})).unwrap();
+                    let envelope = held.part(Part::Delta, &json!({})).unwrap();
                     assert!(seen.lock().unwrap().insert(envelope.id));
                 }
             })
