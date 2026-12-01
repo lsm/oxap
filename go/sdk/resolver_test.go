@@ -16,7 +16,7 @@ import (
 
 func preferredBinaryName(t *testing.T) string {
 	t.Helper()
-	return binaryNames()[0]
+	return binaryName()
 }
 
 func retiredBinaryName() string {
@@ -316,7 +316,7 @@ func TestResolveBinaryReportsWhenNothingIsFound(t *testing.T) {
 	}
 
 	message := err.Error()
-	for _, want := range append(binaryNames(), "zig-out") {
+	for _, want := range []string{binaryName(), "zig-out"} {
 		if !strings.Contains(message, want) {
 			t.Errorf("message = %q; it should mention %q", message, want)
 		}

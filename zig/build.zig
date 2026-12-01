@@ -2946,8 +2946,6 @@ pub fn build(b: *std.Build) void {
     const auth_cli_test = b.addTest(.{ .root_module = auth_cli_mod });
     const auth_cli_test_run = b.addRunArtifact(auth_cli_test);
     b.installArtifact(makai_cli);
-    const legacy_name = if (target.result.os.tag == .windows) "oapx.exe" else "oapx";
-    b.getInstallStep().dependOn(&b.addInstallArtifact(makai_cli, .{ .dest_sub_path = legacy_name }).step);
 
     const run_cmd = b.addRunArtifact(makai_cli);
     run_cmd.addPassthruArgs();

@@ -270,7 +270,7 @@ import { createMakaiClient } from "@oxap/sdk";
 async function main(): Promise<void> {
   const client = await createMakaiClient({
     resolver: {
-      binaryPath: "/opt/oapx/bin/oapx",
+      binaryPath: "/opt/oxap/bin/oxap",
     },
   });
 
@@ -284,8 +284,7 @@ async function main(): Promise<void> {
 void main();
 ```
 
-You can also set `OXAP_SDK_BINARY_PATH=/opt/oxap/bin/oxap`, which outranks the
-legacy `OAP_SDK_BINARY_PATH=/opt/oapx/bin/oapx`.
+You can also set `OXAP_SDK_BINARY_PATH=/opt/oxap/bin/oxap`.
 
 ### Download from URL with checksum
 
@@ -295,9 +294,9 @@ import { createMakaiClient } from "@oxap/sdk";
 async function main(): Promise<void> {
   const client = await createMakaiClient({
     resolver: {
-      binaryUrl: "https://example.com/releases/oapx-darwin-arm64",
+      binaryUrl: "https://example.com/releases/oxap-darwin-arm64",
       checksumSha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-      cacheDir: "/tmp/oapx-bin-cache",
+      cacheDir: "/tmp/oxap-bin-cache",
     },
   });
 
@@ -312,24 +311,20 @@ void main();
 ```
 
 Environment variable equivalents are `OXAP_SDK_BINARY_URL` and
-`OXAP_SDK_BINARY_SHA256`, with the legacy `OAP_SDK_BINARY_URL` and
-`OAP_SDK_BINARY_SHA256` still read. Each environment URL takes the checksum
-written beside it, so a checksum is never borrowed across the two pairs;
-`checksumSha256` from the resolver options is the fallback for any URL, and a
-URL passed as `resolver.binaryUrl` takes either environment checksum, the OXAP
-one first, then `checksumSha256`.
+`OXAP_SDK_BINARY_SHA256`; each outranks its resolver option. The old
+`OAP_SDK_BINARY_*` names are not read.
 
 ### PATH lookup and local builds
 
 With no resolver options, the SDK checks, in order:
 
-1. The platform package `@oxap/cli` installs (`@oxap/cli-<platform>-<arch>`), then the legacy `@oap-sdk/cli-<platform>-<arch>`, when present: `oxap`, then `oapx` in each
-2. `./zig-out/bin/oxap`, `./zig/zig-out/bin/oxap`, `./zig-out/bin/oapx`, then `./zig/zig-out/bin/oapx`
-3. `oxap` on `PATH`, then `oapx`
+1. `oxap` from the platform package `@oxap/cli` installs (`@oxap/cli-<platform>-<arch>`), when present
+2. `./zig-out/bin/oxap`, then `./zig/zig-out/bin/oxap`
+3. `oxap` on `PATH`
 
-On Windows each name carries an `.exe` suffix.
+On Windows the name carries an `.exe` suffix. A binary named `oapx` is never found.
 
-Step 1 outranks both local build paths, so an installed platform package wins over a fresh `zig build`. It arrives as the optional dependency `@oxap/cli` at the SDK's own version, so a plain install gets a runtime unless the platform is unsupported; npm skips an optional dependency it cannot satisfy. Set `OXAP_SDK_BINARY_PATH` (or `resolver.binaryPath`) to pin an exact binary; the legacy `OAP_SDK_BINARY_PATH` still resolves.
+Step 1 outranks both local build paths, so an installed platform package wins over a fresh `zig build`. It arrives as the optional dependency `@oxap/cli` at the SDK's own version, so a plain install gets a runtime unless the platform is unsupported; npm skips an optional dependency it cannot satisfy. Set `OXAP_SDK_BINARY_PATH` (or `resolver.binaryPath`) to pin an exact binary.
 
 The client initializes the agent profile and describes the provider profile. `responseTimeoutMs` bounds the reply to each request; `frameTimeoutMs` bounds auth event waits. A running agent run or provider inference has no idle limit by default, because a tool or a reasoning model can be silent for minutes; set `idleTimeoutMs` to give up after that long without an event, which also cancels the run, or pass an `AbortSignal` to stop it yourself. A failed connection closes the spawned process.
 

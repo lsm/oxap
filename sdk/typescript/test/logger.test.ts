@@ -80,7 +80,6 @@ test("binary resolver logs auto resolution candidate checks", async (t) => {
   const emptyCwd = await fs.promises.mkdtemp(path.join(os.tmpdir(), "makai-empty-cwd-"));
   t.after(() => fs.promises.rm(emptyCwd, { recursive: true, force: true }));
   const binaryName = process.platform === "win32" ? "oxap.exe" : "oxap";
-  const legacyName = process.platform === "win32" ? "oapx.exe" : "oapx";
   const resolveModule = (specifier: string): string => {
     throw new Error(`Cannot find module '${specifier}'`);
   };
@@ -104,8 +103,6 @@ test("binary resolver logs auto resolution candidate checks", async (t) => {
     [
       path.join(emptyCwd, "zig-out", "bin", binaryName),
       path.join(emptyCwd, "zig", "zig-out", "bin", binaryName),
-      path.join(emptyCwd, "zig-out", "bin", legacyName),
-      path.join(emptyCwd, "zig", "zig-out", "bin", legacyName),
     ],
   );
 
@@ -125,7 +122,7 @@ test("binary resolver passes over a PATH entry that is not an executable file", 
   t.after(() => fs.promises.rm(decoyDir, { recursive: true, force: true }));
   const realDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "makai-real-"));
   t.after(() => fs.promises.rm(realDir, { recursive: true, force: true }));
-  const binaryName = process.platform === "win32" ? "oapx.exe" : "oapx";
+  const binaryName = process.platform === "win32" ? "oxap.exe" : "oxap";
   await fs.promises.mkdir(path.join(decoyDir, binaryName));
   const real = path.join(realDir, binaryName);
   await fs.promises.writeFile(real, "#!/bin/sh\nexit 0\n", { mode: 0o755 });

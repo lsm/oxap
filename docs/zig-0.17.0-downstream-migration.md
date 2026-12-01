@@ -43,7 +43,7 @@ The other published regressions include response-file Run-step use cases, weak/s
 
 ## Validation and developer tooling
 
-Run all 17 CI unit groups, mock protocol/fullstack tests, PTY/TUI, Windows stdio/hub, and all six release-target builds. Set `OAP_SDK_BINARY_PATH` explicitly for SDK binary smoke coverage; without it those tests may skip. The existing macOS Keychain behavior means credential-persistence binary smoke belongs on Linux, as described in `CLAUDE.md`.
+Run all 17 CI unit groups, mock protocol/fullstack tests, PTY/TUI, Windows stdio/hub, and all six release-target builds. Set `OXAP_SDK_BINARY_PATH` explicitly for SDK binary smoke coverage; without it those tests may skip. The existing macOS Keychain behavior means credential-persistence binary smoke belongs on Linux, as described in `CLAUDE.md`.
 
 Check configuration invalidation by reusing the cache, changing each of the nine JSON inputs independently, and confirming the configurer runs again. Restore input bytes after each check; changing only timestamps is not a content change.
 

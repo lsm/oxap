@@ -12,8 +12,8 @@ from pathlib import Path
 with tempfile.TemporaryDirectory(prefix='oap-smoke-observe-') as root:
     env = dict(os.environ, TMPDIR=root, TMP=root, TEMP=root, NODE_DISABLE_COMPILE_CACHE='1')
     env.pop('NODE_TEST_CONTEXT', None)
-    env.pop('OAP_SDK_BINARY_PATH', None)
-    env['OAP_SDK_BINARY_PATH'] = str(Path(root) / 'missing-oapx')
+    env.pop('OXAP_SDK_BINARY_PATH', None)
+    env['OXAP_SDK_BINARY_PATH'] = str(Path(root) / 'missing-oapx')
     result = subprocess.run(['node', '--test', 'dist/test/makai_binary_smoke.test.js'], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
     print(result.stdout)
     remaining = sorted(p.name for p in Path(root).iterdir())

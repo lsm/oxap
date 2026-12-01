@@ -9,7 +9,7 @@ ZIG_GLOBAL_CACHE := $(shell $(ZIG) env 2>/dev/null | sed -n 's/.*global_cache_di
 
 help:
 	@echo "make build      build oxap into zig/zig-out/bin, ReleaseSafe (OPTIMIZE=Debug for a debug build; OAPX_CODESIGN_IDENTITY=<sha1> to sign)"
-	@echo "make install    build, then put oxap and the oapx alias in $(PREFIX)/bin (PREFIX=<dir> to change)"
+	@echo "make install    build, then put oxap in $(PREFIX)/bin (PREFIX=<dir> to change)"
 	@echo "make tui        build, then start the TUI (extra flags: make tui ARGS='tui --context-window 200k')"
 	@echo "make test       run every unit test group"
 	@echo "make test-tui   run the TUI unit tests"
@@ -21,12 +21,11 @@ build:
 	$(ZIG) build --build-file zig/build.zig -Doptimize=$(OPTIMIZE)
 ifneq ($(OAPX_CODESIGN_IDENTITY),)
 	codesign --force --identifier ai.hyperneo.oap --sign "$(OAPX_CODESIGN_IDENTITY)" zig/zig-out/bin/oxap
-	cp zig/zig-out/bin/oxap zig/zig-out/bin/oapx
 endif
 
 install: build
 	mkdir -p "$(PREFIX)/bin"
-	for name in oxap oapx; do tmp="$(PREFIX)/bin/.$$name.install.$$$$" && trap 'rm -f "$$tmp"' EXIT && cp "zig/zig-out/bin/$$name" "$$tmp" && mv -f "$$tmp" "$(PREFIX)/bin/$$name"; done
+	tmp="$(PREFIX)/bin/.oxap.install.$$$$" && trap 'rm -f "$$tmp"' EXIT && cp zig/zig-out/bin/oxap "$$tmp" && mv -f "$$tmp" "$(PREFIX)/bin/oxap"
 
 tui: build
 	./zig/zig-out/bin/oxap $(ARGS)

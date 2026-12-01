@@ -34,7 +34,7 @@ starting `oxap-`, and `check-npm-cli: OK`. CI runs the same script in the
 
 Pack `dist/npm/cli-<host>`, `dist/npm/cli` and the SDK package left by the
 check above, install the three tarballs into a fresh project with
-`--offline`, and with `OXAP_SDK_BINARY_PATH` and `OAP_SDK_BINARY_PATH` unset,
+`--offline`, and with `OXAP_SDK_BINARY_PATH` unset,
 `HOME` a temporary directory and `PATH` limited to `/usr/bin:/bin` plus
 `node`, call `resolveMakaiBinary()` and then `createMakaiClient()` and
 `client.auth.listProviders()`. The resolved path must be
