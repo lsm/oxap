@@ -665,7 +665,18 @@ unreadable store refuses the reopen. A run that had started settles there, and
 the reopen response lists it once in `recovery.interrupted_runs` as `{run_id,
 cause: "restart", settled_by: "inferred"}`, never in `active_runs`. Go:
 `TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted`; Rust:
-`a_reopen_settles_the_run_a_restart_cut_off_and_reports_it_interrupted`. A
+`a_reopen_settles_the_run_a_restart_cut_off_and_reports_it_interrupted`.
+Because a settled run id must never run again, `goap hub` and
+`goap serve agent` with a session history give their adapters ids carrying a
+tag drawn once per process start, `<kind>-<8 hex>-<n>`, so a restarted hub
+never reissues the id of a run the restart cut off. Without a history ids stay
+`<kind>-<n>`. An opencode message id keeps opencode's `msg_` prefix and
+carries the same tag. Go:
+`TestAGoapHubWithASessionHistoryTagsRunIDsPerStartAndOneWithoutKeepsThemPlain`
+and `TestTaggedOpencodeMessageIDsMatchOpencodesMessageGrammarAndDifferAcrossStarts`.
+Zig and Rust adapters still mint `<kind>-<n>` in every hub, `oapx hub`
+included, whose session history is on by default; that gap is open until they
+tag ids the same way. A
 queued prompt stays open for re-delivery, which neither hub does yet. An `oxap`
 reopen does not read these records yet.
 
