@@ -3,6 +3,8 @@
 #[cfg(unix)]
 pub mod edit;
 #[cfg(unix)]
+pub mod permission;
+#[cfg(unix)]
 pub mod read;
 pub mod text;
 #[cfg(unix)]

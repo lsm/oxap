@@ -42,3 +42,15 @@ resolves it with. A failure is an error result reading `Tool execution failed:
 NAME`, NAME being the error Zig names for the same failure, and a call to any
 other tool is `None`, left to the caller. Output too large to inline is not yet
 spilled to an artifact as Zig does.
+
+`permission` is the policy half of the permission engine, held to
+`zig/src/tools/permission.zig`. `Engine::evaluate` answers `Allow`, `Deny` or
+`Prompt` for one call. The operation is the declared one or, when unknown,
+inferred from whole alphanumeric tokens of the tool name. A read inside the
+workspace is allowed and a write there prompts; either is denied outside it,
+and so is one naming a `workspace_root` outside the session's root. A
+destructive shell command (`rm -rf /`, `mkfs`, a fork bomb) is denied, a bare
+`echo` with no shell control characters is allowed, and anything else prompts,
+as does arguments JSON that will not parse or repeats a key. Paths are
+normalized lexically with Zig's limits of 128 segments and the platform's path
+length. Approval callbacks and remembered decisions are not ported yet.
