@@ -575,13 +575,20 @@ and a subscribing `open` can reach.
 
 A host can also ask: the `shutdown` op, whose optional `request` is
 `{"mode":"graceful"|"force"}`, answers [Decision 0050](../decisions/0050-shutdown-is-graceful-forced-or-asked.md)'s
-`{outcome, active_runs, lost?}`. Before any mode is accepted, a request with
+`{outcome, active_runs, held?, lost?}`. Before any mode is accepted, a request with
 no mode and a nonterminal run answers `choose`, listing the runs, and changes
 nothing; once one is accepted, a request with no mode reports that shutdown's
 progress (`draining` or `stopping`) instead of asking again. `graceful` cancels every queued
-run, lists it under `lost` because nothing holds it for the next start yet
+run. Go and Zig list it under `lost` because nothing holds it for the next start yet
 (pinned in Go by `TestGracefulShutdownLosesQueuedRunsRefusesNewWorkAndForceStopsIt`;
-in Zig by **none**, [G14](#known-gaps)), and
+in Zig by **none**, [G14](#known-gaps)). The Rust hub does the same without a
+run store; with one it lists the run under `held` instead and writes no
+`settled` record for it, so the next reopen re-delivers the prompt as it
+re-delivers one a crash left queued — Rust:
+`a_graceful_shutdown_holds_a_queued_prompt_that_the_next_reopen_redelivers`
+and `a_graceful_shutdown_without_a_run_store_reports_a_queued_prompt_lost`. Its
+`run.cancelled` is still the adapter's own, with no `held for the next start`
+reason. And
 `draining` lets the running runs finish; `force` answers `stopping`, and a later
 graceful never undoes it. A `mode` of `null` is no mode. Zig answers in-flight
 jobs before serving ends on graceful and not on force; Go settles admitted
@@ -747,8 +754,8 @@ its harness keeps queued prompts, so the reopen settles that record and sends
 nothing. Zig: `a reopen redelivers a prompt a restart left queued under a new
 run id`, `a reopen that subscribes sees its redelivered run from run.started`
 and `a reopen leaves a prompt to a harness that keeps its own queue and
-closes its record`. Neither `goap` nor the Rust hub holds queued runs at a
-graceful shutdown yet.
+closes its record`. `goap` does not hold queued runs at a graceful shutdown
+yet; the Rust hub does when it keeps a run store, as the shutdown section says.
 
 A `goap` reopen and a Rust hub reopen (`stdio` and `serve agent`) take
 `withdraw_held`. Each id may name a

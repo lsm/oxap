@@ -261,6 +261,10 @@ impl Hub {
         self.shared.options.bindings.as_ref()
     }
 
+    pub fn holds_queued(&self) -> bool {
+        self.shared.options.runs.is_some()
+    }
+
     pub fn registry(&self) -> &Registry {
         &self.shared.registry
     }
@@ -385,6 +389,7 @@ impl Hub {
             live: Mutex::default(),
             created_ms: now_ms(),
             admitting: futures_util::lock::Mutex::new(()),
+            holding: Mutex::default(),
         });
         let added = {
             let mut sessions = self.shared.sessions();
@@ -681,6 +686,7 @@ pub struct HubSession {
     live: Mutex<Live>,
     created_ms: i64,
     admitting: futures_util::lock::Mutex<()>,
+    holding: Mutex<Vec<RunId>>,
 }
 
 #[derive(Clone, Debug)]
@@ -893,8 +899,32 @@ impl HubSession {
         } else {
             return;
         };
+        if action == RunAction::Settled && self.release_hold(run) {
+            return;
+        }
         self.options
             .record_run(&self.id, action, run, String::new(), "");
+    }
+
+    fn release_hold(&self, run: &RunId) -> bool {
+        let mut holding = self.holding.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = holding.contains(run);
+        holding.retain(|kept| kept != run);
+        held
+    }
+
+    pub(crate) async fn hold(&self, run: RunId) -> bool {
+        if self.options.runs.is_some() {
+            self.holding
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(run.clone());
+        }
+        let cancelled = self.cancel(run.clone()).await.is_ok();
+        if !cancelled {
+            self.release_hold(&run);
+        }
+        cancelled
     }
 
     pub fn current_run(&self) -> Option<RunId> {
