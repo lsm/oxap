@@ -3,6 +3,7 @@ const oap_types = @import("oap_types");
 const harness_pins = @import("harness_pins");
 const goquote = @import("goquote");
 const gojson = @import("gojson");
+const contract = @import("contract");
 
 pub const capability_revision = harness_pins.deepseek_harness_capability_revision;
 pub const endpoint_id = "deepseek.harness";
@@ -17,9 +18,11 @@ pub const Counters = struct {
     ids: usize = 0,
     clock: i64 = 0,
     shared: ?*usize = null,
+    tagged: ?*contract.TaggedIds = null,
     now_ms: ?*const fn () i64 = null,
 
     pub fn nextID(self: *Counters, arena: std.mem.Allocator, kind: []const u8) ![]const u8 {
+        if (self.tagged) |ids| return ids.mint(arena, kind);
         if (self.shared) |counter| {
             counter.* += 1;
             return std.fmt.allocPrint(arena, "{s}-{d}", .{ kind, counter.* });
