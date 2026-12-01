@@ -30,7 +30,7 @@ use oxap_auth::{anthropic, TokenTransport};
 struct Fake(u16, String);
 
 impl TokenTransport for Fake {
-    fn post_json(&self, url: &str, body: &str) -> io::Result<(u16, String)> {
+    fn post(&self, url: &str, _content_type: &str, body: &str) -> io::Result<(u16, String)> {
         println!("post {url} {body}");
         Ok((self.0, self.1.clone()))
     }

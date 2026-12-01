@@ -12,7 +12,7 @@ const DEFAULT_LIFETIME_SECONDS: i64 = 3600;
 const EXPIRY_MARGIN_MS: i64 = 5 * 60 * 1000;
 
 pub trait TokenTransport {
-    fn post_json(&self, url: &str, body: &str) -> io::Result<(u16, String)>;
+    fn post(&self, url: &str, content_type: &str, body: &str) -> io::Result<(u16, String)>;
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -72,12 +72,23 @@ pub(crate) fn percent_encode(value: &str) -> String {
         .collect()
 }
 
+pub(crate) const JSON: &str = "application/json";
+
 pub(crate) fn exchange(
     transport: &dyn TokenTransport,
     url: &str,
     body: &Value,
 ) -> Result<OAuthTokens, LoginError> {
-    let (status, reply) = transport.post_json(url, &body.to_string())?;
+    exchange_reply(transport, url, JSON, &body.to_string()).map(|(tokens, _)| tokens)
+}
+
+pub(crate) fn exchange_reply(
+    transport: &dyn TokenTransport,
+    url: &str,
+    content_type: &str,
+    body: &str,
+) -> Result<(OAuthTokens, Map<String, Value>), LoginError> {
+    let (status, reply) = transport.post(url, content_type, body)?;
     let reply = match serde_json::from_str(&reply) {
         Ok(Value::Object(reply)) => reply,
         _ if status != 200 => return Err(LoginError::Status(status)),
@@ -105,14 +116,15 @@ pub(crate) fn exchange(
             .filter(|left| *left > 0)
             .unwrap_or(DEFAULT_LIFETIME_SECONDS);
     }
-    Ok(OAuthTokens {
+    let tokens = OAuthTokens {
         access: access.to_owned(),
         refresh: refresh.to_owned(),
         expires: now + lifetime * 1000 - EXPIRY_MARGIN_MS,
-    })
+    };
+    Ok((tokens, reply))
 }
 
-fn text<'a>(reply: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(reply: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     reply.get(key)?.as_str()
 }
 
