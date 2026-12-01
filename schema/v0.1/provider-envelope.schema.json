@@ -13,13 +13,13 @@
   ],
   "properties": {
     "protocol": {
-      "const": "open-agent-protocol"
+      "const": "oxap"
     },
     "version": {
-      "const": "0.1"
+      "const": "0.2"
     },
     "profile": {
-      "const": "open-agent-protocol.model-provider-core"
+      "const": "oxap.model-provider-core"
     },
     "type": {
       "type": "string"

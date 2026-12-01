@@ -3,9 +3,9 @@
     "id": "capq",
     "payload": {},
     "payload": {},
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "type": "capabilities.request",
-    "version": "0.1"
+    "version": "0.2"
   }
 ]

@@ -31,9 +31,9 @@ fn run_within(hub: &Hub, input: &str, limit: usize) -> (Vec<Value>, Result<(), E
 
 fn request(kind: &str, id: &str, revision: Option<&str>) -> String {
     let mut envelope = serde_json::json!({
-        "protocol": "oap",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": kind,
         "id": id,
         "payload": {},
@@ -80,11 +80,8 @@ fn initialize_answers_the_version_profile_and_revision_it_serves() {
     let answer = &answered[0];
     assert_eq!(answer["type"], "protocol.initialize.response", "{answer}");
     assert_eq!(answer["in_reply_to"], "init-1");
-    assert_eq!(answer["payload"]["protocol_version"], "0.1");
-    assert_eq!(
-        answer["payload"]["profile"],
-        "open-agent-protocol.agent-control-core"
-    );
+    assert_eq!(answer["payload"]["protocol_version"], "0.2");
+    assert_eq!(answer["payload"]["profile"], "oxap.agent-control-core");
     assert_eq!(
         answer["capability_revision"],
         oxap_adapter::memory::CAPABILITY_REVISION

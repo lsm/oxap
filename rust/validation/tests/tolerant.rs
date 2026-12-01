@@ -164,8 +164,8 @@ fn unknown_types_under_core_roots_do_not_claim_a_core_feature() {
         "user.input.future",
     ] {
         let event = json!({
-            "protocol":"open-agent-protocol", "version":"0.1",
-            "profile":"open-agent-protocol.agent-control-core",
+            "protocol":"oxap", "version":"0.2",
+            "profile":"oxap.agent-control-core",
             "type":kind, "id":"future", "payload":{},
         });
         let result = validator.validate(&serde_json::to_vec(&event).unwrap(), "unknown-root");

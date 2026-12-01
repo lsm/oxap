@@ -53,9 +53,9 @@
     ],
     "events": [
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.started",
         "id": "event-05",
         "payload": {
@@ -72,9 +72,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.status.updated",
         "id": "event-06",
         "payload": {
@@ -90,9 +90,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.cancelled",
         "id": "event-07",
         "payload": {
@@ -148,9 +148,9 @@
     ],
     "events": [
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.status.updated",
         "id": "event-05",
         "payload": {
@@ -166,9 +166,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.cancelled",
         "id": "event-06",
         "payload": {
@@ -225,9 +225,9 @@
     ],
     "events": [
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.started",
         "id": "event-05",
         "payload": {
@@ -244,9 +244,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.completed",
         "id": "event-06",
         "payload": {
@@ -309,9 +309,9 @@
     ],
     "events": [
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.started",
         "id": "event-05",
         "payload": {
@@ -328,9 +328,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.completed",
         "id": "event-06",
         "payload": {
@@ -396,9 +396,9 @@
     ],
     "events": [
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.started",
         "id": "event-05",
         "payload": {
@@ -415,9 +415,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.failed",
         "id": "event-06",
         "payload": {
@@ -485,9 +485,9 @@
     ],
     "events": [
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.started",
         "id": "event-05",
         "payload": {
@@ -504,9 +504,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.completed",
         "id": "event-06",
         "payload": {
@@ -585,9 +585,9 @@
     ],
     "events": [
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.started",
         "id": "event-05",
         "payload": {
@@ -604,9 +604,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.status.updated",
         "id": "event-06",
         "payload": {
@@ -622,9 +622,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.cancelled",
         "id": "event-07",
         "payload": {
@@ -725,9 +725,9 @@
     ],
     "events": [
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.started",
         "id": "event-05",
         "payload": {
@@ -744,9 +744,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.completed",
         "id": "event-06",
         "payload": {
@@ -766,9 +766,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.started",
         "id": "event-11",
         "payload": {
@@ -785,9 +785,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.completed",
         "id": "event-12",
         "payload": {
@@ -875,9 +875,9 @@
     ],
     "events": [
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.started",
         "id": "event-05",
         "payload": {
@@ -894,9 +894,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "user.input.requested",
         "id": "event-07",
         "payload": {
@@ -922,9 +922,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.status.updated",
         "id": "event-08",
         "payload": {
@@ -941,9 +941,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.status.updated",
         "id": "event-09",
         "payload": {
@@ -959,9 +959,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "user.input.resolved",
         "id": "event-10",
         "payload": {
@@ -979,9 +979,9 @@
         "capability_revision": "codex-appserver-0.171.0-oap-v1"
       },
       {
-        "protocol": "open-agent-protocol",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": "run.cancelled",
         "id": "event-11",
         "payload": {

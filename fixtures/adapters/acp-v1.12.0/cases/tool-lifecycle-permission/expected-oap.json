@@ -1,8 +1,8 @@
 [
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.started",
     "id": "event-d",
     "payload": {
@@ -18,9 +18,9 @@
     "capability_revision": "acp-v1.12.0-schema-v1.26.0-oap-v7"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.requested",
     "id": "event-g",
     "payload": {
@@ -42,9 +42,9 @@
     "capability_revision": "acp-v1.12.0-schema-v1.26.0-oap-v7"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.started",
     "id": "event-h",
     "payload": {
@@ -66,9 +66,9 @@
     "capability_revision": "acp-v1.12.0-schema-v1.26.0-oap-v7"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.permission.requested",
     "id": "event-j",
     "payload": {
@@ -103,9 +103,9 @@
     "capability_revision": "acp-v1.12.0-schema-v1.26.0-oap-v7"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.permission.resolved",
     "id": "event-k",
     "payload": {
@@ -128,9 +128,9 @@
     "capability_revision": "acp-v1.12.0-schema-v1.26.0-oap-v7"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.completed",
     "id": "event-l",
     "payload": {
@@ -152,9 +152,9 @@
     "capability_revision": "acp-v1.12.0-schema-v1.26.0-oap-v7"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.completed",
     "id": "event-m",
     "payload": {

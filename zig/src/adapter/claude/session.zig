@@ -17,6 +17,7 @@ pub const native_source = "claude-code-native";
 pub const mcp_tool_prefix = "mcp__";
 pub const mcp_source_prefix = "mcp:";
 pub const provided_server = "oap";
+pub const provided_version = "0.1";
 pub const provided_prefix = mcp_tool_prefix ++ provided_server ++ "__";
 
 pub const Options = struct {

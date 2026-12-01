@@ -330,7 +330,7 @@ def trace(events, admission, descriptor):
     template[0]['payload'] = {'session_id':'session','delivery':'auto','messages':[{'id':'input-message','role':'user','content':'synthetic'}]}
     template[1]['session_id'] = 'session'
     template[1]['payload'] = admission
-    common={'protocol':'open-agent-protocol','version':'0.1','profile':'open-agent-protocol.agent-control-core'}
+    common={'protocol':'oxap','version':'0.2','profile':'oxap.agent-control-core'}
     capabilities=[dict(common,id='cap-request',type='capabilities.request',payload={}),
                   dict(common,id='cap-response',type='capabilities.response',in_reply_to='cap-request',
                        capability_revision=events[0]['capability_revision'],payload=descriptor)]

@@ -1,6 +1,6 @@
 [
-  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","id":"capq","payload":{}},
-  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"cap-v1","payload":{"endpoint":{"id":"agent"},"features":{}}},
-  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.message.submit.request","id":"sub1","session_id":"s1","capability_revision":"cap-v1","payload":{"session_id":"s1","messages":[{"role":"user","content":"go"}],"delivery":"queue"}},
-  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"error.response","id":"err1","in_reply_to":"sub1","session_id":"s1","capability_revision":"cap-v1","payload":{"error":{"code":"unsupported_feature","message":"refused","details":{"feature":"session.message.delivery.queue","reason":"unadvertised"}}}}
+  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request","id":"capq","payload":{}},
+  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"cap-v1","payload":{"endpoint":{"id":"agent"},"features":{}}},
+  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.message.submit.request","id":"sub1","session_id":"s1","capability_revision":"cap-v1","payload":{"session_id":"s1","messages":[{"role":"user","content":"go"}],"delivery":"queue"}},
+  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"err1","in_reply_to":"sub1","session_id":"s1","capability_revision":"cap-v1","payload":{"error":{"code":"unsupported_feature","message":"refused","details":{"feature":"session.message.delivery.queue","reason":"unadvertised"}}}}
 ]

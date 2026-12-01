@@ -199,7 +199,7 @@ def comparable(value):
 
 
 def traces(observed, request):
-    common = dict(protocol='open-agent-protocol',version='0.1',profile='open-agent-protocol.agent-control-core')
+    common = dict(protocol='oxap',version='0.2',profile='oxap.agent-control-core')
     revision = observed['revision']
     requests = request.get('requests',[request])
     for index,(item,result) in enumerate(zip(requests,observed['results'])):

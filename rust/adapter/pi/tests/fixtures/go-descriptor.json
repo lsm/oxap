@@ -6,10 +6,10 @@
     "adapter": "pi-rpc-stdio"
   },
   "protocol_versions": [
-    "0.1"
+    "0.2"
   ],
   "profiles": [
-    "open-agent-protocol.agent-control-core"
+    "oxap.agent-control-core"
   ],
   "features": {
     "action.permissions": {

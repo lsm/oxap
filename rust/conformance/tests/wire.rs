@@ -13,7 +13,7 @@ fn controls_envelopes_blank_lines_and_a_final_unterminated_line_round_trip() {
     let mut input = Cursor::new(concat!(
         "\n \t\n",
         "{\"control\":\"replay\",\"id\":\"c\",\"after\":0,\"latest_available\":18446744073709551615}\n",
-        "{\"protocol\":\"open-agent-protocol\",\"type\":\"capabilities.response\",\"id\":\"e\",\"payload\":{}}"
+        "{\"protocol\":\"oxap\",\"type\":\"capabilities.response\",\"id\":\"e\",\"payload\":{}}"
     ));
     let control = read_frame(&mut input).unwrap().unwrap();
     let Frame::Control(frame) = &control else {
@@ -45,7 +45,7 @@ fn malformed_output_is_an_error_and_protocol_wins_over_a_control_member() {
     ] {
         assert!(read_frame(&mut Cursor::new(input)).is_err(), "{input}");
     }
-    let text = "{\"protocol\":\"open-agent-protocol\",\"control\":\"replay\",\"id\":\"e\"}";
+    let text = "{\"protocol\":\"oxap\",\"control\":\"replay\",\"id\":\"e\"}";
     assert!(matches!(
         read_frame(&mut Cursor::new(text)).unwrap(),
         Some(Frame::Envelope(_))

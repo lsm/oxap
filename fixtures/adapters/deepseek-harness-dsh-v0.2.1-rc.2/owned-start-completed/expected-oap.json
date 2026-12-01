@@ -1,8 +1,8 @@
 [
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.started",
     "id": "event-d",
     "payload": {
@@ -19,9 +19,9 @@
     "capability_revision": "deepseek-harness-dsh-v0.2.1-rc.2-oap-v3"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "content.delta",
     "id": "event-e",
     "payload": {
@@ -40,9 +40,9 @@
     "capability_revision": "deepseek-harness-dsh-v0.2.1-rc.2-oap-v3"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.completed",
     "id": "event-f",
     "payload": {

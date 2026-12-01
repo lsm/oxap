@@ -1,8 +1,8 @@
 [
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.model-provider-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.model-provider-core",
     "type": "provider.credential.grant.request",
     "id": "g1",
     "payload": {
@@ -12,9 +12,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.model-provider-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.model-provider-core",
     "type": "provider.credential.grant.channel",
     "id": "g2",
     "in_reply_to": "g1",
@@ -24,9 +24,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.model-provider-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.model-provider-core",
     "type": "provider.credential.grant.response",
     "id": "g3",
     "in_reply_to": "g1",

@@ -31,7 +31,7 @@ func TestAnOpensMetadataReachesTheAdapter(t *testing.T) {
 		t.Fatal(err)
 	}
 	frame := func(id, payload string) string {
-		return `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.open.request","id":"` + id + `","payload":` + payload + `}`
+		return `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.open.request","id":"` + id + `","payload":` + payload + `}`
 	}
 	input := frame("o1", `{"session_id":"a","metadata":{"label":"nightly","depth":2}}`) + "\n" + frame("o2", `{"session_id":"b"}`) + "\n" + frame("o3", `{"session_id":"c","metadata":{"n":1e999}}`) + "\n"
 	out := &syncBuffer{}

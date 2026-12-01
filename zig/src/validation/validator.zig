@@ -126,23 +126,23 @@ fn appliesTo(document: []const u8) bool {
 }
 
 const packed_type_request =
-    \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"com.example.storage.objects.read","id":"read1","session_id":"s1","payload":{"session_id":"s1","bucket":"reports"}}
+    \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"com.example.storage.objects.read","id":"read1","session_id":"s1","payload":{"session_id":"s1","bucket":"reports"}}
 ;
 
 const packed_type_declared =
-    "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"com.example.storage.objects.read\",\"capability_revision\":\"v1\",\"id\":\"read1\",\"session_id\":\"s1\",\"payload\":{\"session_id\":\"s1\",\"bucket\":\"reports\",\"key\":\"q3.csv\"}}"
+    "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"com.example.storage.objects.read\",\"capability_revision\":\"v1\",\"id\":\"read1\",\"session_id\":\"s1\",\"payload\":{\"session_id\":\"s1\",\"bucket\":\"reports\",\"key\":\"q3.csv\"}}"
 ;
 
 const packed_type_without_id =
-    \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"com.example.storage.objects.read","session_id":"s1","payload":{"session_id":"s1","bucket":"reports"}}
+    \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"com.example.storage.objects.read","session_id":"s1","payload":{"session_id":"s1","bucket":"reports"}}
 ;
 
 const core_with_id =
-    "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}"
+    "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}"
 ;
 
 const core_without_id =
-    \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","payload":{}}
+    \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request","payload":{}}
 ;
 
 

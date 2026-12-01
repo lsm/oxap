@@ -904,7 +904,7 @@ test "a failure survives the branch validations that follow it" {
     defer registry.deinit();
 
     const line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"run.started","id":"e1","payload":{"session_id":"s"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.started","id":"e1","payload":{"session_id":"s"}}
     ;
     var parsed = try std.json.parseFromSlice(std.json.Value, allocator, line, .{});
     defer parsed.deinit();
@@ -959,11 +959,11 @@ test "a pack branch does not excuse an envelope from the root the profile requir
     const branches = [_]Alternative{.{ .declared_type = "com.example.storage.objects.read", .ref = "pack/storage.schema.json#/$defs/objectsRead" }};
 
     const complete =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core",
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core",
         \\"type":"com.example.storage.objects.read","id":"e1","session_id":"s","payload":{}}
     ;
     const without_protocol =
-        \\{"version":"0.1","profile":"open-agent-protocol.agent-control-core",
+        \\{"version":"0.2","profile":"oxap.agent-control-core",
         \\"type":"com.example.storage.objects.read","id":"e1","session_id":"s","payload":{}}
     ;
 

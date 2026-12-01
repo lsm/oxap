@@ -1,8 +1,8 @@
 [
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "session.message.submit.request",
     "id": "01J7REQUEST000000000001",
     "timestamp_ms": 1726170000000,
@@ -21,9 +21,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "session.message.submit.response",
     "id": "01J7CORE000000000000000",
     "sequence": 0,
@@ -48,9 +48,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.started",
     "id": "01J7CORE000000000000001",
     "sequence": 1,
@@ -65,9 +65,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.status.updated",
     "id": "01J7CORE000000000000002",
     "sequence": 2,
@@ -81,9 +81,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "content.delta",
     "id": "01J7CORE000000000000003",
     "sequence": 3,
@@ -100,9 +100,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.completed",
     "id": "01J7CORE000000000000004",
     "sequence": 4,
@@ -126,9 +126,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "session.state.updated",
     "id": "01J7CORE000000000000005",
     "sequence": 5,

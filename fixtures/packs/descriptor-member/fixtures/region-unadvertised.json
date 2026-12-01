@@ -1,16 +1,16 @@
 [
   {
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
     "id": "capq",
     "type": "capabilities.request",
     "payload": {}
   },
   {
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
     "id": "capr",
     "in_reply_to": "capq",
     "capability_revision": "v1",

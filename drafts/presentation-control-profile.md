@@ -1,8 +1,8 @@
 # Open Agent Protocol Presentation Control Profile
 
 Status: draft
-Profile ID: `open-agent-protocol.presentation-control`
-Base protocol: `open-agent-protocol` version `0.1`
+Profile ID: `oxap.presentation-control`
+Base protocol: `oxap` version `0.2`
 License: CC0-1.0 public domain dedication, or the nearest legally valid equivalent in jurisdictions that do not recognize public domain dedication.
 Scope: the shared protocol boundary between a presentation layer and a
 control/orchestration layer.
@@ -95,10 +95,10 @@ Presentation-control envelopes use the base protocol envelope:
 
 Required fields:
 
-- `protocol`: fixed string `open-agent-protocol`.
-- `version`: protocol version, currently `0.1`.
+- `protocol`: fixed string `oxap`.
+- `version`: protocol version, currently `0.2`.
 - `profile`: profile identifier, normally
-  `open-agent-protocol.presentation-control`.
+  `oxap.presentation-control`.
 - `type`: envelope type.
 - `id`: opaque envelope ID.
 - `payload`: type-specific payload object.

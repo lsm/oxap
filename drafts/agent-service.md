@@ -2,8 +2,8 @@
 
 Status: proposed design; the specification both trees are judged against
 Date: 2026-09-26
-Base protocol: `open-agent-protocol` version `0.1`
-Profile: `open-agent-protocol.agent-control-core`
+Base protocol: `oxap` version `0.2`
+Profile: `oxap.agent-control-core`
 Reference implementations: `oxap serve --config server.json` (Zig), `goap serve` (Go)
 Governs: the multi-session transports
 
@@ -1262,8 +1262,8 @@ removed. **That was false, and was measured rather than assumed.** The pinning t
   sees `n == 0`, returns `error.BodyTruncated`, and the loop writes the transport failure and drains
   `request.content_length -| request.filled`. What is pinned, all of it observable: a **complete**
   answer — status `400`, `Content-Length` matching the 265-byte body, `type: error.response`,
-  `code: request_read`, `protocol: open-agent-protocol`, `version: 0.1`,
-  `profile: open-agent-protocol.agent-control-core`, and the synthetic correlation `oap-error-1`
+  `code: request_read`, `protocol: oxap`, `version: 0.2`,
+  `profile: oxap.agent-control-core`, and the synthetic correlation `oap-error-1`
   replying to `oap-request-1` that `refusalEnvelope` builds at `http.zig:292-298` and the existing
   unit test `a refusal is an error.response naming its code, correlated to a request that never
   arrived` at `:1617` already pins for all four refusals — delivered while the client had sent
@@ -1341,8 +1341,8 @@ removed. **That was false, and was measured rather than assumed.** The pinning t
   had ever seen this refusal. Two tests now settle it over a real
   socket. `TestHubAddrRefusesAnOriginHeaderBeforeItLooksAtTheHostOrTheMediaType` sends four requests
   that each carry an `Origin` header and asserts a **complete** 403 — status, `Content-Length` match,
-  `error.response`, `cross_origin_request`, the fixed `open-agent-protocol` / `0.1` /
-  `open-agent-protocol.agent-control-core` triple, and the synthetic correlation `oap-error-N` replying
+  `error.response`, `cross_origin_request`, the fixed `oxap` / `0.2` /
+  `oxap.agent-control-core` triple, and the synthetic correlation `oap-error-N` replying
   to `oap-request-N` for the same `N` — including one beside a **Host the hub refuses** and one beside
   a body with a **refused media type**, so the ordering is pinned in both directions.
   `TestHubAddrRefusesTheSameTwoRequestsDifferentlyOnceNoOriginHeaderIsPresent` is its counterexample,
@@ -1354,8 +1354,8 @@ removed. **That was false, and was measured rather than assumed.** The pinning t
   unsupported_media_type`. That is what makes the ordering a measurement rather than an assertion —
   each precedence case has a twin that differs only in the header under test, so the first test cannot
   pass on a build that refuses everything. Both counterexamples parse the envelope and assert `type`,
-  `code`, `Content-Length` and the same `open-agent-protocol` / `0.1` /
-  `open-agent-protocol.agent-control-core` triple and `oap-error-N` / `oap-request-N` correlation as
+  `code`, `Content-Length` and the same `oxap` / `0.2` /
+  `oxap.agent-control-core` triple and `oap-error-N` / `oap-request-N` correlation as
   the primary proof; an earlier revision of this row checked the code with a substring search over the
   raw body, which would have accepted a different `payload.error.code` that merely mentioned the
   string elsewhere. **Three mutations fail them:** checking `Host` before `Origin` answers
@@ -1371,7 +1371,7 @@ removed. **That was false, and was measured rather than assumed.** The pinning t
   requests over a real socket, each with a **Host the hub accepts and no `Origin` at all**, so nothing
   but the media type can decide the answer. `text/plain` with a body is refused a **complete 415** —
   status, `Content-Length` match, `error.response`, `unsupported_media_type`, the fixed
-  `open-agent-protocol` / `0.1` / `open-agent-protocol.agent-control-core` triple, and the synthetic
+  `oxap` / `0.2` / `oxap.agent-control-core` triple, and the synthetic
   correlation `oap-error-N` replying to `oap-request-N`, and so is `text/plain` with an **empty body on
   the open route**, because the gate reads the route, not the length (D26). **Three of the six are
   counterexamples**, and they are what keep the refused cases from passing on a build that refuses

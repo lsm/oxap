@@ -10,10 +10,10 @@ from oxap_sdk._oap import _messages
 
 HOST = r'''
 import json, sys
-A = "open-agent-protocol.agent-control-core"
-P = "open-agent-protocol.model-provider-core"
+A = "oxap.agent-control-core"
+P = "oxap.model-provider-core"
 def emit(profile, kind, reply=None, scope=None, payload=None):
-    message = {"protocol":"open-agent-protocol", "version":"0.1", "profile":profile,
+    message = {"protocol":"oxap", "version":"0.2", "profile":profile,
                "type":kind, "id":"host-"+kind, "payload":payload or {}}
     if reply: message["in_reply_to"] = reply
     if scope: message.update(scope)
@@ -22,17 +22,17 @@ auth_ready = False
 provided, opened_settings, submitted_model = "", "", ""
 for line in sys.stdin:
     request = json.loads(line)
-    assert request["protocol"] == "open-agent-protocol"
-    assert request["version"] == "0.1"
+    assert request["protocol"] == "oxap"
+    assert request["version"] == "0.2"
     kind, rid = request["type"], request["id"]
     if request["profile"] == A and kind not in ("protocol.initialize.request", "capabilities.request"):
         assert request.get("capability_revision") == "fixture-rev-1"
     if kind == "protocol.initialize.request":
         participant = (request["payload"].get("participant") or {}).get("id")
-        emit(A, "protocol.initialize.response", rid, payload={"protocol_version":"0.1", "profile":A,
+        emit(A, "protocol.initialize.response", rid, payload={"protocol_version":"0.2", "profile":A,
              "endpoint":{"id":"fixture"}})
     elif kind == "capabilities.request":
-        message = {"protocol":"open-agent-protocol", "version":"0.1", "profile":A,
+        message = {"protocol":"oxap", "version":"0.2", "profile":A,
                    "type":"capabilities.response", "id":"host-capabilities", "in_reply_to":rid,
                    "capability_revision":"fixture-rev-1", "payload":{"endpoint":{"id":"oapx.agent"},
                    "features":{"action.tools.provide":{"level":"native"}},

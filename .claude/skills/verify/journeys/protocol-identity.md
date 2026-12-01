@@ -15,8 +15,9 @@ The script starts `oxap serve --config` with raw Agent and Provider stdio over
 the memory adapter, with a temporary HOME and no credentials. It checks the
 protocol, version and profile of an Agent initialize reply and a Provider model
 list reply, the refusal text for an unsupported version, and the refusal text
-for an envelope naming another protocol. It prints PASS or FAIL per check and
-exits 0 only when all four pass. Run it against the base branch's binary too
+for an envelope naming another protocol, and the `unsupported_version` code
+for an envelope at another version. It prints PASS or FAIL per check and exits
+0 only when all five pass. Run it against the base branch's binary too
 when a change must leave the wire unchanged, and compare the output.
 
 The Go conformance run sends its framing probe built from `go/protocol`.

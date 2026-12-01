@@ -2,10 +2,10 @@
   {
     "id": "caps-req",
     "payload": {},
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "type": "capabilities.request",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "capability_revision": "controls-v1",
@@ -32,10 +32,10 @@
         }
       }
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "type": "capabilities.response",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "capability_revision": "controls-v1",
@@ -51,11 +51,11 @@
       "model_id": "",
       "session_id": "s1"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "session_id": "s1",
     "type": "session.message.submit.request",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "err",
@@ -66,10 +66,10 @@
         "message": "refused"
       }
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "session_id": "s1",
     "type": "error.response",
-    "version": "0.1"
+    "version": "0.2"
   }
 ]

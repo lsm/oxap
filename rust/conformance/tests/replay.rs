@@ -10,12 +10,12 @@ use serde_json::json;
 const ENDPOINT: &str = r#"
 import json,sys,time
 mode=sys.argv[1]
-events=[{'protocol':'open-agent-protocol','type':kind,'id':str(i),'run_id':'r','sequence':i,'payload':{}} for i,kind in enumerate(['run.started','content.delta','run.completed'],1)]
+events=[{'protocol':'oxap','type':kind,'id':str(i),'run_id':'r','sequence':i,'payload':{}} for i,kind in enumerate(['run.started','content.delta','run.completed'],1)]
 def emit(value): print(json.dumps(value),flush=True)
 for line in sys.stdin:
  request=json.loads(line)
  if 'control' not in request:
-  emit({'protocol':'open-agent-protocol','type':'session.message.submit.response','id':'admitted','in_reply_to':request['id'],'payload':{'run_id':'r','accepted':True}})
+  emit({'protocol':'oxap','type':'session.message.submit.response','id':'admitted','in_reply_to':request['id'],'payload':{'run_id':'r','accepted':True}})
   if mode!='empty-original':
    for event in events: emit(event)
   continue
@@ -178,13 +178,17 @@ sys.exit(7)
 #[test]
 fn a_chatty_peer_ignoring_fatal_input_is_bounded_and_cleaned_up() {
     let mut command = Command::new("python3");
-    command.args(["-u", "-c", r#"
+    command.args([
+        "-u",
+        "-c",
+        r#"
 import json,sys,time
 sys.stdin.read()
 for i in range(1000):
- print(json.dumps({'protocol':'open-agent-protocol','type':'run.started','id':str(i),'payload':{}}),flush=True)
+ print(json.dumps({'protocol':'oxap','type':'run.started','id':str(i),'payload':{}}),flush=True)
  time.sleep(.005)
-"#]);
+"#,
+    ]);
     let start = Instant::now();
     let checks = framing_contract(&mut command, Duration::from_millis(500));
     assert!(checks.iter().all(|check| !check.passed));

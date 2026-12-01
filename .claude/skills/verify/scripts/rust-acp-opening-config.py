@@ -114,7 +114,7 @@ def comparable(value):
 
 
 def trace(observed, request):
-    common = dict(protocol='open-agent-protocol', version='0.1', profile='open-agent-protocol.agent-control-core')
+    common = dict(protocol='oxap', version='0.2', profile='oxap.agent-control-core')
     revision = observed['revision']
     payload = dict(session_id='session')
     if request.get('reopen'):

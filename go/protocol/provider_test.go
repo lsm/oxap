@@ -6,7 +6,7 @@ import (
 )
 
 func TestAProviderEnvelopeCarriesItsInferenceAndSequenceThroughARoundTrip(t *testing.T) {
-	input := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.part.delta","id":"e2","in_reply_to":"e1","inference_id":"inf-1","sequence":3,"timestamp_ms":9,"capability_revision":"rev-1","extensions":{"x.y":1},"payload":{"part_index":0,"delta":"hi"}}`
+	input := `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"e2","in_reply_to":"e1","inference_id":"inf-1","sequence":3,"timestamp_ms":9,"capability_revision":"rev-1","extensions":{"x.y":1},"payload":{"part_index":0,"delta":"hi"}}`
 	envelope, err := ParseProviderEnvelope([]byte(input))
 	if err != nil {
 		t.Fatal(err)

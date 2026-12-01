@@ -5,10 +5,10 @@
       "path": "reports/q3.csv",
       "session_id": "s1"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "session_id": "s1",
     "type": "com.example.client.indexed",
-    "version": "0.1"
+    "version": "0.2"
   }
 ]

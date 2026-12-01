@@ -156,7 +156,7 @@ func TestPackedRunEventAdvancesTheCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	head := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core",`
+	head := `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core",`
 	trace := "[" + strings.Join([]string{
 		head + `"type":"capabilities.request","id":"capq","payload":{}}`,
 		head + `"type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"com.example.storage.objects":{"level":"native"}}}}`,
@@ -180,7 +180,7 @@ func TestCoreProjectionKeepsCoreRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	valid := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core",` +
+	valid := `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core",` +
 		`"type":"session.message.submit.request","id":"req1","session_id":"s1","payload":{"delivery":"auto",` +
 		`"session_id":"s1","messages":[{"role":"user","content":"go"}],"com.example.storage.workspace":{"bucket":"reports"}}}`
 
@@ -232,7 +232,7 @@ func TestPackedMemberOnCapabilitiesResponseIsJudgedAfterInstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	head := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core",`
+	head := `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core",`
 	trace := func(features string) string {
 		return "[" + strings.Join([]string{
 			head + `"type":"capabilities.request","id":"capq","payload":{}}`,
@@ -394,7 +394,7 @@ func TestRefusalSettlesEveryUnadvertisedGateAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	head := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core",`
+	head := `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core",`
 	trace := func(refused string) string {
 		return "[" + strings.Join([]string{
 			head + `"type":"capabilities.request","id":"capq","payload":{}}`,
@@ -436,7 +436,7 @@ func TestPackedKeyIsMatchedExactly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	head := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core",`
+	head := `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core",`
 	trace := func(advertised string) string {
 		return "[" + strings.Join([]string{
 			head + `"type":"capabilities.request","id":"capq","payload":{}}`,
@@ -479,7 +479,7 @@ func TestGateAdvertisementIsSnapshottedWithTheRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	head := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core",`
+	head := `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core",`
 	advertised := `"com.example.storage.objects":{"level":"native"}`
 	trace := func(atRequest, atResponse string) string {
 		return "[" + strings.Join([]string{

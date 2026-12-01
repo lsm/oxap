@@ -8,8 +8,8 @@ import (
 
 func authEnvelope(typ, id, reply string, sequence uint64, payload any) map[string]any {
 	e := map[string]any{
-		"protocol": "open-agent-protocol", "version": "0.1",
-		"profile": "open-agent-protocol.agent-control-core",
+		"protocol": "oxap", "version": "0.2",
+		"profile": "oxap.agent-control-core",
 		"type":    typ, "id": id, "payload": payload,
 	}
 	if reply != "" {
@@ -111,7 +111,7 @@ func TestAuthReplySchemaAndDecodeDiagnosticsRedactAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	malformed := []byte(`{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.reply.request","id":"bad","payload":{"flow_id":"f","prompt_id":"p","answer":"` + secret)
+	malformed := []byte(`{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.reply.request","id":"bad","payload":{"flow_id":"f","prompt_id":"p","answer":"` + secret)
 	escapedType := []byte(strings.Replace(string(validJSON), "auth.login.reply.request", `auth.login.reply\u002erequest`, 1))
 	for name, input := range map[string][]byte{"overlong": validJSON, "escaped-type": escapedType, "malformed": malformed} {
 		t.Run(name, func(t *testing.T) {

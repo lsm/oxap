@@ -17,6 +17,7 @@ pub const protocol_name = oap.PROTOCOL;
 pub const protocol_version = oap.VERSION;
 pub const profile = oap.PROFILE;
 pub const client_name = "open-agent-protocol";
+pub const client_version = "0.1";
 
 pub const Error = error{
     InvalidParticipant,

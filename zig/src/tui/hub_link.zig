@@ -440,7 +440,7 @@ fn escapeSegment(a: std.mem.Allocator, segment: []const u8) ![]const u8 {
 
 const testing = std.testing;
 
-const envelope_head = "\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\"";
+const envelope_head = "\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\"";
 test "a request the hub has no route for is refused to its own id, not dropped" {
     const link = try HubLink.create(testing.allocator, "http://127.0.0.1:1", "memory");
     defer link.destroy();

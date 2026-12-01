@@ -1086,7 +1086,7 @@ func TestClientRejectsZeroSequence(t *testing.T) {
 
 func TestClientValidationAppliesToEveryErrorResponse(t *testing.T) {
 
-	const raw = `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"error.response","payload":{"error":{"code":"unknown_session","message":"nope"}}}`
+	const raw = `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","payload":{"error":{"code":"unknown_session","message":"nope"}}}`
 	validate := WithEnvelopeValidation()
 
 	c := requestStub(t, func(w http.ResponseWriter, r *http.Request) {
@@ -1192,7 +1192,7 @@ func TestClientRejectsLateRunStart(t *testing.T) {
 
 func TestClientValidationRejectsIdlessErrorEnvelope(t *testing.T) {
 
-	const raw = `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"error.response","payload":{"error":{"code":"unknown_session","message":"nope"}}}`
+	const raw = `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","payload":{"error":{"code":"unknown_session","message":"nope"}}}`
 	c := requestStub(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
@@ -1237,7 +1237,7 @@ func TestClientRejectsUncorrelatedErrorEnvelope(t *testing.T) {
 
 func TestClientValidationRejectsInvalidErrorEnvelope(t *testing.T) {
 
-	const raw = `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"error.response","id":"err-2","payload":{}}`
+	const raw = `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"err-2","payload":{}}`
 	c := requestStub(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)

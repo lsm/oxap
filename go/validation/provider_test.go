@@ -26,7 +26,7 @@ func codes(result validation.Result) []string {
 }
 
 func scoped(kind, id string, sequence int, payload string) string {
-	return `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"` + kind + `","id":"` + id + `","inference_id":"i1","sequence":` + strconv.Itoa(sequence) + `,"payload":` + payload + `}`
+	return `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"` + kind + `","id":"` + id + `","inference_id":"i1","sequence":` + strconv.Itoa(sequence) + `,"payload":` + payload + `}`
 }
 
 func textEnded(sequence int) string {
@@ -69,7 +69,7 @@ func TestProviderTerminalDisagreeingWithItsParts(t *testing.T) {
 }
 
 func TestProviderTerminalOfADifferentKindCarryingNothingToCompare(t *testing.T) {
-	emptyText := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.part.ended","id":"e2","inference_id":"i1","sequence":1,"payload":{"part_index":0,"part_kind":"text","text":""}}`
+	emptyText := `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.part.ended","id":"e2","inference_id":"i1","sequence":1,"payload":{"part_index":0,"part_kind":"text","text":""}}`
 	result := providerTrace(t, emptyText, completed(2, `[{"type":"reasoning","reasoning":"thinking"}]`))
 	if !hasCode(result, validation.CodeTerminalNotAssembly) {
 		t.Fatalf("a terminal of the wrong kind was admitted because there was nothing left to compare: %v", codes(result))
@@ -77,7 +77,7 @@ func TestProviderTerminalOfADifferentKindCarryingNothingToCompare(t *testing.T) 
 }
 
 func TestProviderTerminalDroppingACarryItsPartEndedWith(t *testing.T) {
-	signed := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.part.ended","id":"e2","inference_id":"i1","sequence":1,"payload":{"part_index":0,"part_kind":"reasoning","text":"thinking","carry":"sig-1"}}`
+	signed := `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.part.ended","id":"e2","inference_id":"i1","sequence":1,"payload":{"part_index":0,"part_kind":"reasoning","text":"thinking","carry":"sig-1"}}`
 	if !hasCode(providerTrace(t, signed, completed(2, `[{"type":"reasoning","reasoning":"thinking"}]`)), validation.CodeTerminalNotAssembly) {
 		t.Fatal("a terminal that dropped its part's carry was admitted")
 	}
@@ -126,7 +126,7 @@ func TestProviderPartEndingAfterItsTerminal(t *testing.T) {
 }
 
 func TestProviderTraceWithADuplicateKey(t *testing.T) {
-	duplicate := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.started","id":"e1","id":"e2","inference_id":"i1","sequence":1,"payload":{"model_ref":"p/other:x@m"}}`
+	duplicate := `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.started","id":"e1","id":"e2","inference_id":"i1","sequence":1,"payload":{"model_ref":"p/other:x@m"}}`
 	result := providerTrace(t, duplicate)
 	for _, d := range result.Diagnostics {
 		if d.Code == validation.CodeDuplicateKey {
@@ -144,7 +144,7 @@ func TestProviderTerminalWithNoStreamedPartsIsOutsideTheRule(t *testing.T) {
 }
 
 func TestProviderTraceCarryingACredentialValue(t *testing.T) {
-	onEnvelope := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"provider.credential.grant.request","id":"g1","payload":{"provider_id":"p","nonce":"n1","value":"sk-abc"}}`
+	onEnvelope := `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"provider.credential.grant.request","id":"g1","payload":{"provider_id":"p","nonce":"n1","value":"sk-abc"}}`
 	result := providerTrace(t, onEnvelope)
 	for _, d := range result.Diagnostics {
 		if d.Code == validation.CodeCredentialInTrace {
@@ -156,9 +156,9 @@ func TestProviderTraceCarryingACredentialValue(t *testing.T) {
 
 func TestProviderTraceOfAnOutOfBandGrant(t *testing.T) {
 	for _, frame := range []string{
-		`{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"provider.credential.grant.request","id":"g1","payload":{"provider_id":"p","nonce":"n1"}}`,
-		`{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"provider.credential.grant.channel","id":"g2","in_reply_to":"g1","payload":{"nonce":"n1","channel":"/tmp/s.sock"}}`,
-		`{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"provider.credential.grant.response","id":"g3","in_reply_to":"g1","payload":{"accepted":true,"credential_ref":"c1"}}`,
+		`{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"provider.credential.grant.request","id":"g1","payload":{"provider_id":"p","nonce":"n1"}}`,
+		`{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"provider.credential.grant.channel","id":"g2","in_reply_to":"g1","payload":{"nonce":"n1","channel":"/tmp/s.sock"}}`,
+		`{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"provider.credential.grant.response","id":"g3","in_reply_to":"g1","payload":{"accepted":true,"credential_ref":"c1"}}`,
 	} {
 		if diags := codes(providerTrace(t, frame)); len(diags) != 0 {
 			t.Fatalf("a tier-1 grant frame carrying no secret was rejected: %v", diags)
@@ -167,11 +167,11 @@ func TestProviderTraceOfAnOutOfBandGrant(t *testing.T) {
 }
 
 func createWithHeaders(headers string) string {
-	return `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.create.request","id":"c1","payload":{"model_ref":"p1/m1","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"headers":` + headers + `}}`
+	return `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.create.request","id":"c1","payload":{"model_ref":"p1/m1","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"headers":` + headers + `}}`
 }
 
 func describeWithHeaders(headers string) string {
-	return `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"provider.describe.response","id":"d1","in_reply_to":"d0","capability_revision":"r1","payload":{"protocol_versions":["0.1"],"providers":[{"id":"p1","wire":"openai-responses","framing":"sse","headers":` + headers + `}]}}`
+	return `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"provider.describe.response","id":"d1","in_reply_to":"d0","capability_revision":"r1","payload":{"protocol_versions":["0.2"],"providers":[{"id":"p1","wire":"openai-responses","framing":"sse","headers":` + headers + `}]}}`
 }
 
 func hasCode(result validation.Result, code string) bool {
@@ -228,7 +228,7 @@ func TestProviderHeadersCarryingTenancyAreAdmitted(t *testing.T) {
 }
 
 func TestProviderToolSchemaDescribingAHeadersPropertyIsNotAHeader(t *testing.T) {
-	envelope := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.create.request","id":"c1","payload":{"model_ref":"p1/m1","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"tools":[{"name":"http_request","input_schema":{"properties":{"headers":{"description":"Bearer auth is injected by the gateway"}}}}]}}`
+	envelope := `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.create.request","id":"c1","payload":{"model_ref":"p1/m1","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"tools":[{"name":"http_request","input_schema":{"properties":{"headers":{"description":"Bearer auth is injected by the gateway"}}}}]}}`
 	if hasCode(providerTrace(t, envelope), validation.CodeCredentialInHeaders) {
 		t.Fatal("a tool's input_schema describing a headers property is not a credential in a header")
 	}
@@ -254,7 +254,7 @@ func TestProviderSequenceMustBeContiguousPerInference(t *testing.T) {
 }
 
 func TestProviderSequenceIsPerInferenceNotPerTrace(t *testing.T) {
-	second := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.part.ended","id":"o1","inference_id":"i2","sequence":1,"payload":{"part_index":0,"part_kind":"text","text":"other"}}`
+	second := `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.part.ended","id":"o1","inference_id":"i2","sequence":1,"payload":{"part_index":0,"part_kind":"text","text":"other"}}`
 	result := providerTrace(t, textEnded(1), second, toolEnded(2))
 	if hasCode(result, validation.CodeSequenceGap) || hasCode(result, validation.CodeSequenceRegression) {
 		t.Fatalf("two inferences each counting from one were judged as one sequence: %v", result.Diagnostics)

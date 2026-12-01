@@ -1,8 +1,8 @@
 [
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.started",
     "id": "event-d",
     "payload": {
@@ -19,9 +19,9 @@
     "capability_revision": "deepseek-harness-dsh-v0.2.1-rc.2-oap-v3"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.requested",
     "id": "event-f",
     "payload": {
@@ -43,9 +43,9 @@
     "capability_revision": "deepseek-harness-dsh-v0.2.1-rc.2-oap-v3"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.started",
     "id": "event-g",
     "payload": {
@@ -65,9 +65,9 @@
     "capability_revision": "deepseek-harness-dsh-v0.2.1-rc.2-oap-v3"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.completed",
     "id": "event-h",
     "payload": {
@@ -93,9 +93,9 @@
     "capability_revision": "deepseek-harness-dsh-v0.2.1-rc.2-oap-v3"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "content.delta",
     "id": "event-i",
     "payload": {
@@ -114,9 +114,9 @@
     "capability_revision": "deepseek-harness-dsh-v0.2.1-rc.2-oap-v3"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.completed",
     "id": "event-j",
     "payload": {

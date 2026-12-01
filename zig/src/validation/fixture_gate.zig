@@ -326,11 +326,11 @@ test "a pack claims its type back from the tolerant fallback" {
 
     const lines = [_]struct { line: []const u8, accepted: bool }{
         .{ .line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core",
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core",
         \\"type":"com.example.storage.objects.read","id":"e1","session_id":"s","payload":{}}
         , .accepted = true },
         .{ .line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core",
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core",
         \\"type":"com.example.storage.objects.read","id":"e1","payload":{}}
         , .accepted = false },
     };

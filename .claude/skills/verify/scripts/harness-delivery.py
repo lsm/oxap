@@ -18,7 +18,7 @@ from harness_delivery_peers import PACKED, REPLY, SESSION, THOUGHT, TOOL_ARGS, T
 
 
 ROOT = Path(__file__).resolve().parents[4]
-PROFILE = "open-agent-protocol.agent-control-core"
+PROFILE = "oxap.agent-control-core"
 OPENCODE_SESSION = "ses_fake00000000000000"
 
 
@@ -200,7 +200,7 @@ def envelope(kind, run=None, **payload):
     scope = {"session_id": SESSION}
     if run:
         scope["run_id"] = run
-    return {"type": kind, "id": kind, "protocol": "open-agent-protocol", "version": "0.1",
+    return {"type": kind, "id": kind, "protocol": "oxap", "version": "0.2",
             "profile": PROFILE, **scope, "payload": {**scope, **payload}}
 
 

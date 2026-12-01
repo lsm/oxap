@@ -1,8 +1,8 @@
 [
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.started",
     "id": "event-c",
     "payload": {
@@ -19,9 +19,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.requested",
     "id": "event-e",
     "payload": {
@@ -43,9 +43,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.started",
     "id": "event-f",
     "payload": {
@@ -65,9 +65,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "user.input.requested",
     "id": "event-h",
     "payload": {
@@ -114,9 +114,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.status.updated",
     "id": "event-i",
     "payload": {
@@ -133,9 +133,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "user.input.resolved",
     "id": "event-j",
     "payload": {
@@ -163,9 +163,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.status.updated",
     "id": "event-k",
     "payload": {
@@ -181,9 +181,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.completed",
     "id": "event-l",
     "payload": {
@@ -209,9 +209,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.requested",
     "id": "event-n",
     "payload": {
@@ -241,9 +241,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.started",
     "id": "event-o",
     "payload": {
@@ -263,9 +263,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "user.input.requested",
     "id": "event-q",
     "payload": {
@@ -303,9 +303,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.status.updated",
     "id": "event-r",
     "payload": {
@@ -322,9 +322,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "user.input.resolved",
     "id": "event-s",
     "payload": {
@@ -352,9 +352,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.status.updated",
     "id": "event-t",
     "payload": {
@@ -370,9 +370,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.completed",
     "id": "event-u",
     "payload": {
@@ -406,9 +406,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.requested",
     "id": "event-w",
     "payload": {
@@ -430,9 +430,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.started",
     "id": "event-x",
     "payload": {
@@ -452,9 +452,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "user.input.requested",
     "id": "event-z",
     "payload": {
@@ -483,9 +483,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.status.updated",
     "id": "event-{",
     "payload": {
@@ -502,9 +502,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "user.input.resolved",
     "id": "event-|",
     "payload": {
@@ -530,9 +530,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.status.updated",
     "id": "event-}",
     "payload": {
@@ -548,9 +548,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.completed",
     "id": "event-~",
     "payload": {
@@ -575,9 +575,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.requested",
     "id": "event-",
     "payload": {
@@ -599,9 +599,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.started",
     "id": "event-",
     "payload": {
@@ -621,9 +621,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "user.input.requested",
     "id": "event-",
     "payload": {
@@ -652,9 +652,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.status.updated",
     "id": "event-",
     "payload": {
@@ -671,9 +671,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "user.input.resolved",
     "id": "event-",
     "payload": {
@@ -699,9 +699,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.status.updated",
     "id": "event-",
     "payload": {
@@ -717,9 +717,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.completed",
     "id": "event-",
     "payload": {
@@ -765,9 +765,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "content.delta",
     "id": "event-",
     "payload": {
@@ -786,9 +786,9 @@
     "capability_revision": "hermes-v0.23.3-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.completed",
     "id": "event-",
     "payload": {

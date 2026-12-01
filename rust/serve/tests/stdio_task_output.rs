@@ -30,7 +30,7 @@ fn opened() -> Hub {
 
 fn request(envelope_session: &str, payload_session: &str) -> String {
     format!(
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.task.output.request\",\"id\":\"req-1\",\"session_id\":\"{envelope_session}\",\"capability_revision\":\"rev-cited\",\"payload\":{{\"session_id\":\"{payload_session}\",\"task_id\":\"task-1\",\"from\":3}}}}"
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.task.output.request\",\"id\":\"req-1\",\"session_id\":\"{envelope_session}\",\"capability_revision\":\"rev-cited\",\"payload\":{{\"session_id\":\"{payload_session}\",\"task_id\":\"task-1\",\"from\":3}}}}"
     )
 }
 

@@ -55,7 +55,7 @@ test('capabilities returns the revision and descriptor', async () => {
           id: 'resp-1',
           inReplyTo: 'oap-request-1',
           capabilityRevision: 'reference-memory-v11',
-          payload: { endpoint: { id: 'reference.memory', name: 'Memory' }, protocol_versions: ['0.1'] },
+          payload: { endpoint: { id: 'reference.memory', name: 'Memory' }, protocol_versions: ['0.2'] },
         }),
       ),
     },
@@ -64,7 +64,7 @@ test('capabilities returns the revision and descriptor', async () => {
   const caps = await client.capabilities('memory');
   assert.equal(caps.revision, 'reference-memory-v11');
   assert.equal(caps.descriptor.endpoint.id, 'reference.memory');
-  assert.deepEqual(caps.descriptor.protocol_versions, ['0.1']);
+  assert.deepEqual(caps.descriptor.protocol_versions, ['0.2']);
 });
 
 test('open sends a session.open.request and adopts the confirmed id', async () => {

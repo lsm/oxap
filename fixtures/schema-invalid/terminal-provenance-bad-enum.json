@@ -1,1 +1,1 @@
-[{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"run.cancelled","id":"bad","session_id":"s","run_id":"r","sequence":1,"payload":{"session_id":"s","run_id":"r","settled_by":"reported"}}]
+[{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.cancelled","id":"bad","session_id":"s","run_id":"r","sequence":1,"payload":{"session_id":"s","run_id":"r","settled_by":"reported"}}]

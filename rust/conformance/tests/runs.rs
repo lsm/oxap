@@ -12,7 +12,7 @@ mode=sys.argv[1]
 sequence=0
 def emit(kind,payload,reply='',run='r'):
  global sequence
- envelope={'protocol':'open-agent-protocol','type':kind,'id':kind+'-'+str(sequence),'session_id':'s','payload':payload}
+ envelope={'protocol':'oxap','type':kind,'id':kind+'-'+str(sequence),'session_id':'s','payload':payload}
  if reply: envelope['in_reply_to']=reply
  else:
   sequence+=1
@@ -159,7 +159,7 @@ fn unrelated_run_events_cannot_renew_the_requested_run_budget() {
     command.args(["-u", "-c", r#"
 import json,time
 for i in range(1000):
- print(json.dumps({'protocol':'open-agent-protocol','type':'run.completed','id':str(i),'run_id':'other','payload':{}}),flush=True)
+ print(json.dumps({'protocol':'oxap','type':'run.completed','id':str(i),'run_id':'other','payload':{}}),flush=True)
  time.sleep(.005)
 "#]);
     let mut client = Client::spawn(&mut command, Duration::from_millis(500)).unwrap();
@@ -179,7 +179,7 @@ fn selecting_a_run_preserves_already_received_events_for_other_consumers() {
     command.args(["-u", "-c", r#"
 import json,sys
 for run in ['other','wanted']:
- print(json.dumps({'protocol':'open-agent-protocol','type':'run.completed','id':run,'run_id':run,'payload':{}}),flush=True)
+ print(json.dumps({'protocol':'oxap','type':'run.completed','id':run,'run_id':run,'payload':{}}),flush=True)
 sys.stdin.read()
 "#]);
     let mut client = Client::spawn(&mut command, Duration::from_secs(2)).unwrap();

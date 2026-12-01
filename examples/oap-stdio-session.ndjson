@@ -1,11 +1,11 @@
 {"id":1,"op":"adapters"}
 {"id":2,"op":"capabilities","adapter":"memory"}
-{"id":3,"op":"open","adapter":"memory","request":{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.open.request","id":"open-1","payload":{"session_id":"demo"}}}
+{"id":3,"op":"open","adapter":"memory","request":{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.open.request","id":"open-1","payload":{"session_id":"demo"}}}
 {"id":4,"op":"sessions"}
 {"id":5,"op":"events","session_id":"demo"}
-{"id":6,"op":"submit","session_id":"demo","request":{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.message.submit.request","id":"submit-1","session_id":"demo","payload":{"session_id":"demo","delivery":"auto","messages":[{"role":"user","content":[{"type":"text","text":"run"}]}]}}}
-{"id":7,"op":"resolve","session_id":"demo","request":{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.permission.resolve.request","id":"resolve-permission-1","session_id":"demo","run_id":"run-1","payload":{"interaction_id":"permission-2","session_id":"demo","run_id":"run-1","requested_by":"reference.memory","responded_by":"user","choice_id":"approve","granted":true}}}
-{"id":8,"op":"resolve","session_id":"demo","request":{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"user.input.resolve.request","id":"resolve-input-1","session_id":"demo","run_id":"run-1","payload":{"interaction_id":"input-3","session_id":"demo","run_id":"run-1","requested_by":"reference.memory","responded_by":"user","answers":[{"question_id":"choice","selected_option_ids":["yes"]}]}}}
+{"id":6,"op":"submit","session_id":"demo","request":{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.message.submit.request","id":"submit-1","session_id":"demo","payload":{"session_id":"demo","delivery":"auto","messages":[{"role":"user","content":[{"type":"text","text":"run"}]}]}}}
+{"id":7,"op":"resolve","session_id":"demo","request":{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.permission.resolve.request","id":"resolve-permission-1","session_id":"demo","run_id":"run-1","payload":{"interaction_id":"permission-2","session_id":"demo","run_id":"run-1","requested_by":"reference.memory","responded_by":"user","choice_id":"approve","granted":true}}}
+{"id":8,"op":"resolve","session_id":"demo","request":{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"user.input.resolve.request","id":"resolve-input-1","session_id":"demo","run_id":"run-1","payload":{"interaction_id":"input-3","session_id":"demo","run_id":"run-1","requested_by":"reference.memory","responded_by":"user","answers":[{"question_id":"choice","selected_option_ids":["yes"]}]}}}
 {"id":9,"op":"state","session_id":"demo"}
 {"id":10,"op":"events","session_id":"demo","after":10}
 {"id":11,"op":"close","session_id":"demo"}

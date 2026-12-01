@@ -3176,7 +3176,7 @@ test "a reopen whose interrupted run cannot be settled is refused and rolled bac
     try harness.hub.register("reopening", reopening());
     _ = try harness.hub.open(harness.arena(), "reopening", .{ .session_id = "s1" });
     try harness.hub.close(harness.arena(), "s1");
-    try harness.send(try openLine(harness.arena(), "reopening", "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"reopen\":true}}"));
+    try harness.send(try openLine(harness.arena(), "reopening", "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"reopen\":true}}"));
     try testing.expectEqualStrings("backend_failed", try harness.code());
     try testing.expect(!harness.hub.knows("s1"));
 }
@@ -3188,7 +3188,7 @@ test "a reopen the run store cannot read is refused with the code an unwritable 
     try harness.hub.register("reopening", reopening());
     _ = try harness.hub.open(harness.arena(), "reopening", .{ .session_id = "s1" });
     try harness.hub.close(harness.arena(), "s1");
-    try harness.send(try openLine(harness.arena(), "reopening", "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"reopen\":true}}"));
+    try harness.send(try openLine(harness.arena(), "reopening", "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"reopen\":true}}"));
     try testing.expectEqualStrings("backend_failed", try harness.code());
     try testing.expect(!harness.hub.knows("s1"));
 }
@@ -4371,17 +4371,18 @@ test "a state that cannot be read is state_failed, not internal" {
 }
 
 const open_envelope =
-    "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\"}}";
+    "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\"}}";
 
 fn openLine(arena: std.mem.Allocator, adapter: []const u8, envelope: []const u8) ![]const u8 {
     return std.fmt.allocPrint(arena, "{{\"id\":1,\"op\":\"open\",\"adapter\":\"{s}\",\"request\":{s}}}", .{ adapter, envelope });
 }
 
 test "a plain open whose answer cannot be framed keeps a named session and rolls back a minted one" {
-    const minted =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{}}";
+    const head = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"payload\":";
+    const named = head ++ "{\"session_id\":\"s1\"}}";
+    const minted = head ++ "{}}";
     const cases = [_]struct { envelope: []const u8, message: []const u8, kept: usize }{
-        .{ .envelope = open_envelope, .message = "the open response exceeds the frame limit; the session is open under the session_id the request supplied", .kept = 1 },
+        .{ .envelope = named, .message = "the open response exceeds the frame limit; the session is open under the session_id the request supplied", .kept = 1 },
         .{ .envelope = minted, .message = "the open response exceeds the frame limit; the session was rolled back", .kept = 0 },
     };
     for (cases) |case| {
@@ -4403,7 +4404,7 @@ fn listedSessions(harness: *Harness) !usize {
     return (try openResult(harness)).get("sessions").?.array.items.len;
 }
 
-const event_head = "\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\"";
+const event_head = "\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\"";
 const started_line = "{" ++ event_head ++ ",\"type\":\"run.started\",\"id\":\"e1\",\"session_id\":\"s1\",\"run_id\":\"run-1\",\"sequence\":1,\"payload\":{\"session_id\":\"s1\",\"run_id\":\"run-1\"}}";
 const completed_line = "{" ++ event_head ++ ",\"type\":\"run.completed\",\"id\":\"e2\",\"session_id\":\"s1\",\"run_id\":\"run-1\",\"sequence\":2,\"payload\":{\"session_id\":\"s1\",\"run_id\":\"run-1\"}}";
 
@@ -4918,7 +4919,7 @@ test "a subscription whose session closes ends with oap-session-closed" {
     try testing.expectEqual(@as(usize, 0), harness.frontend.streams.items.len);
 }
 
-const control_head = "\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\"";
+const control_head = "\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\"";
 
 fn controlLine(arena: std.mem.Allocator, id: i64, op: []const u8, session_id: []const u8, envelope: []const u8) ![]const u8 {
     return std.fmt.allocPrint(arena, "{{\"id\":{d},\"op\":\"{s}\",\"session_id\":\"{s}\",\"request\":{s}}}", .{ id, op, session_id, envelope });
@@ -4980,7 +4981,7 @@ test "an open answers with the request envelope's own id and the session it made
 test "an open carrying a message admits it, and its answer names the run the message started" {
     const harness = try Harness.init(testing.allocator, .{}, .{});
     defer harness.deinit();
-    const envelope = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"message\":{\"messages\":[{\"role\":\"user\",\"content\":\"go\"}],\"delivery\":\"auto\"}}}";
+    const envelope = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"message\":{\"messages\":[{\"role\":\"user\",\"content\":\"go\"}],\"delivery\":\"auto\"}}}";
     try harness.send(try openLine(harness.arena(), "reference", envelope));
     const result = try openResult(harness);
     try testing.expectEqualStrings("session.open.response", result.get("type").?.string);
@@ -4999,26 +5000,26 @@ test "an open whose message the adapter refuses answers that refusal and leaves 
     defer reference_holder.submit_refuses = false;
     const harness = try Harness.init(testing.allocator, .{}, .{});
     defer harness.deinit();
-    const envelope = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"message\":{\"messages\":[{\"role\":\"user\",\"content\":\"go\"}],\"delivery\":\"auto\"}}}";
+    const envelope = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"message\":{\"messages\":[{\"role\":\"user\",\"content\":\"go\"}],\"delivery\":\"auto\"}}}";
     try harness.send(try openLine(harness.arena(), "reference", envelope));
     try testing.expectEqualStrings("unsupported_feature", try harness.code());
     try testing.expectEqual(@as(usize, 0), try listedSessions(harness));
 }
 
 test "a subscribing open past the subscription ceiling is busy, and one whose answer cannot be framed streams nothing" {
-    const subscribing = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"capability_revision\":\"reference-v1\",\"payload\":{\"session_id\":\"s1\",\"subscribe\":true}}";
+    const subscribing = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"capability_revision\":\"reference-v1\",\"payload\":{\"session_id\":\"s1\",\"subscribe\":true}}";
     {
         const harness = try Harness.init(testing.allocator, .{}, .{ .max_subscriptions = 1 });
         defer harness.deinit();
         try harness.send(try openLine(harness.arena(), "reference", subscribing));
         try testing.expectEqual(@as(usize, 1), harness.frontend.streams.items.len);
-        const second = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o2\",\"capability_revision\":\"reference-v1\",\"payload\":{\"session_id\":\"s2\",\"subscribe\":true}}";
+        const second = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o2\",\"capability_revision\":\"reference-v1\",\"payload\":{\"session_id\":\"s2\",\"subscribe\":true}}";
         try harness.send(try openLine(harness.arena(), "reference", second));
         try testing.expectEqualStrings("busy", try harness.code());
         try testing.expect(!harness.hub.knows("s2"));
     }
     {
-        const unnamed = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o3\",\"capability_revision\":\"reference-v1\",\"payload\":{\"subscribe\":true}}";
+        const unnamed = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o3\",\"capability_revision\":\"reference-v1\",\"payload\":{\"subscribe\":true}}";
         const request_line = try openLine(testing.allocator, "reference", unnamed);
         defer testing.allocator.free(request_line);
         const harness = try Harness.init(testing.allocator, .{}, .{ .frame_limit = @max(request_line.len + 1, minimum_frame_limit) });
@@ -5034,7 +5035,7 @@ test "a subscribing open answers, then streams the session's envelopes on the op
     const harness = try Harness.init(testing.allocator, .{}, .{});
     defer harness.deinit();
     defer reference_holder.pending_events = &.{};
-    const envelope = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"capability_revision\":\"reference-v1\",\"payload\":{\"session_id\":\"s1\",\"subscribe\":true}}";
+    const envelope = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"capability_revision\":\"reference-v1\",\"payload\":{\"session_id\":\"s1\",\"subscribe\":true}}";
     try harness.send(try openLine(harness.arena(), "reference", envelope));
     try testing.expectEqualStrings("session.open.response", (try openResult(harness)).get("type").?.string);
     try testing.expectEqual(@as(usize, 1), harness.frontend.streams.items.len);
@@ -5086,7 +5087,7 @@ test "a refusal carries the adapter's own feature and reason, and nothing more" 
 test "an open citing a stale revision is refused, naming both revisions" {
     const harness = try Harness.init(testing.allocator, .{}, .{});
     defer harness.deinit();
-    const envelope = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"capability_revision\":\"reference-v0\",\"payload\":{\"session_id\":\"s1\",\"tool_sources\":[{\"id\":\"extra\",\"kind\":\"local\"}]}}";
+    const envelope = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"capability_revision\":\"reference-v0\",\"payload\":{\"session_id\":\"s1\",\"tool_sources\":[{\"id\":\"extra\",\"kind\":\"local\"}]}}";
     try harness.send(try openLine(harness.arena(), "reference", envelope));
     try testing.expectEqualStrings("stale_capabilities", try harness.code());
     const details = (try harness.lastValue()).object.get("error").?.object.get("details").?.object;
@@ -5099,10 +5100,10 @@ test "an attachment that names something to run is refused, and no session is ma
     const harness = try Harness.init(testing.allocator, .{}, .{});
     defer harness.deinit();
     const envelopes = [_][]const u8{
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"tool_sources\":[{\"id\":\"l1\",\"kind\":\"local\",\"command\":\"/bin/sh\"}]}}",
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"tool_sources\":[{\"id\":\"l1\",\"kind\":\"local\",\"args\":[\"-c\"]}]}}",
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"tool_sources\":[{\"id\":\"l1\",\"kind\":\"local\",\"environment\":[\"PATH=/tmp\"]}]}}",
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"tool_sources\":[{\"id\":\"l1\",\"kind\":\"process\"}]}}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"tool_sources\":[{\"id\":\"l1\",\"kind\":\"local\",\"command\":\"/bin/sh\"}]}}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"tool_sources\":[{\"id\":\"l1\",\"kind\":\"local\",\"args\":[\"-c\"]}]}}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"tool_sources\":[{\"id\":\"l1\",\"kind\":\"local\",\"environment\":[\"PATH=/tmp\"]}]}}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"tool_sources\":[{\"id\":\"l1\",\"kind\":\"process\"}]}}",
     };
     for (envelopes) |envelope| {
         try harness.send(try openLine(harness.arena(), "reference", envelope));
@@ -5158,7 +5159,7 @@ test "the adapter is handed the operator's source, and an unconfigured one as wr
     }};
     const harness = try Harness.init(testing.allocator, .{ .tool_sources = &configured }, .{});
     defer harness.deinit();
-    const pinned = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"tool_sources\":[{\"id\":\"pinned\",\"kind\":\"remote\",\"environment\":[\"PATH\",\"EXTRA\"]},{\"id\":\"free\",\"kind\":\"hosted\"}]}}";
+    const pinned = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"tool_sources\":[{\"id\":\"pinned\",\"kind\":\"remote\",\"environment\":[\"PATH\",\"EXTRA\"]},{\"id\":\"free\",\"kind\":\"hosted\"}]}}";
     try harness.send(try std.fmt.allocPrint(harness.arena(), "{{\"id\":1,\"op\":\"open\",\"adapter\":\"reference\",\"request\":{s}}}", .{pinned}));
 
     try testing.expect((try harness.lastValue()).object.get("ok").?.bool);
@@ -5217,7 +5218,7 @@ test "a metadata-carrying open hands the adapter what the payload carried" {
     reference_holder.saw_metadata_members = 0;
     const harness = try Harness.init(testing.allocator, .{}, .{});
     defer harness.deinit();
-    const envelope = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"metadata\":{\"tenant\":\"acme\",\"attempt\":3}}}";
+    const envelope = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"metadata\":{\"tenant\":\"acme\",\"attempt\":3}}}";
     try harness.send(try openLine(harness.arena(), "reference", envelope));
     try testing.expect((try openResult(harness)).get("session_id") != null);
     try testing.expectEqual(@as(usize, 2), reference_holder.saw_metadata_members);
@@ -5227,7 +5228,7 @@ test "a metadata at the envelope root is not the payload's metadata" {
     reference_holder.saw_metadata_members = 0;
     const harness = try Harness.init(testing.allocator, .{}, .{});
     defer harness.deinit();
-    const envelope = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"metadata\":{\"tenant\":\"acme\"},\"payload\":{\"session_id\":\"s1\"}}";
+    const envelope = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"metadata\":{\"tenant\":\"acme\"},\"payload\":{\"session_id\":\"s1\"}}";
     try harness.send(try openLine(harness.arena(), "reference", envelope));
     try testing.expect((try openResult(harness)).get("session_id") != null);
     try testing.expectEqual(@as(usize, 0), reference_holder.saw_metadata_members);
@@ -5239,8 +5240,8 @@ test "the refusals the open gate and the payload read name" {
         .{ .line = "{\"id\":1,\"op\":\"open\",\"adapter\":\"reference\"}", .code = "invalid_request" },
         .{ .line = "{\"id\":1,\"op\":\"open\",\"adapter\":\"reference\",\"request\":null}", .code = "invalid_request" },
         .{ .line = "{\"id\":1,\"op\":\"open\",\"adapter\":\"reference\",\"request\":{\"id\":\"x\",\"type\":\"nonesuch\"}}", .code = "schema_invalid" },
-        .{ .line = "{\"id\":1,\"op\":\"open\",\"adapter\":\"reference\",\"request\":{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":7}}}", .code = "schema_invalid" },
-        .{ .line = "{\"id\":1,\"op\":\"open\",\"adapter\":\"nope\",\"request\":{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"z\"}}}", .code = "unknown_adapter" },
+        .{ .line = "{\"id\":1,\"op\":\"open\",\"adapter\":\"reference\",\"request\":{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":7}}}", .code = "schema_invalid" },
+        .{ .line = "{\"id\":1,\"op\":\"open\",\"adapter\":\"nope\",\"request\":{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"z\"}}}", .code = "unknown_adapter" },
         .{ .line = "{\"id\":1,\"op\":\"open\",\"adapter\":\"reference\",\"request\":7}", .code = "malformed_json" },
         .{ .line = "{\"id\":1,\"op\":\"open\",\"adapter\":\"reference\",\"request\":[]}", .code = "malformed_json" },
     };

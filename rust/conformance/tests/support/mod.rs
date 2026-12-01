@@ -13,7 +13,7 @@ for line in sys.stdin:
  error=None
  event=None
  if kind=='protocol.initialize.request':
-  payload={'protocol_version':'0.1','profile':'open-agent-protocol.agent-control-core','endpoint':{}}
+  payload={'protocol_version':'0.2','profile':'oxap.agent-control-core','endpoint':{}}
   if mode=='malformed-init': payload=[]
   if mode=='private-array': payload=['synthetic-private-sentinel']
  elif kind=='capabilities.request':
@@ -42,12 +42,12 @@ for line in sys.stdin:
    current=model
    payload={'session_id':'s','model_id':model,'previous_model_id':'other' if mode=='wrong-previous' else previous}
    if model!=previous:
-    event={'protocol':'open-agent-protocol','type':'session.state.updated','id':'state-'+request['id'],'session_id':'s','payload':{'session_id':'s','current_model_id':'other' if mode=='wrong-event' else model}}
+    event={'protocol':'oxap','type':'session.state.updated','id':'state-'+request['id'],'session_id':'s','payload':{'session_id':'s','current_model_id':'other' if mode=='wrong-event' else model}}
  elif kind=='session.state.request':
   payload={'session_id':'s','current_model_id':'other' if mode=='wrong-state' else current}
  else:
   payload={}
- response={'protocol':'open-agent-protocol','version':'0.1','profile':'open-agent-protocol.agent-control-core','type':kind.replace('.request','.response'),'id':'answer-'+request['id'],'in_reply_to':request['id'],'payload':payload,'capability_revision':'rev'}
+ response={'protocol':'oxap','version':'0.2','profile':'oxap.agent-control-core','type':kind.replace('.request','.response'),'id':'answer-'+request['id'],'in_reply_to':request['id'],'payload':payload,'capability_revision':'rev'}
  if kind=='capabilities.request' and mode=='missing-revision': response.pop('capability_revision')
  if error:
   response['type']='error.response'

@@ -6,7 +6,7 @@ import type { Envelope, Usage, ActiveRun, ModelEventPosition, RunPosition, Settl
 const usage: Usage = { input_tokens: 0n, output_tokens: 1n, total_tokens: 1n,
   cache_read_input_tokens: 0n, cache_write_input_tokens: 0n, reasoning_tokens: 1n };
 const sum: bigint = usage.input_tokens! + usage.output_tokens!;
-const envelope: Envelope = { protocol: 'open-agent-protocol', version: '0.1', profile: 'open-agent-protocol.agent-control-core',
+const envelope: Envelope = { protocol: 'oxap', version: '0.2', profile: 'oxap.agent-control-core',
   type: 'run.completed', id: 'e', sequence: 1n, timestamp_ms: 1, payload: { usage } };
 const position: ModelEventPosition = { run_id: 'r', sequence: 1n };
 const genesis: RunPosition = { run_id: null, sequence: 0n };
@@ -37,7 +37,7 @@ const { parseEnvelope, payload, serializeEnvelope } = client;
 const fields = ['input_tokens', 'output_tokens', 'total_tokens', 'cache_read_input_tokens', 'cache_write_input_tokens', 'reasoning_tokens'];
 const sites = ['content.completed', 'run.completed', 'run.failed', 'run.cancelled', 'inference.completed', 'inference.failed'];
 const tokens = ['0', '1', '9007199254740991', '9007199254740992', '9007199254740993', '18446744073709551615'];
-const frame = (type, body) => '{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":' + JSON.stringify(type) + ',"id":"e","sequence":1,"payload":' + body + '}';
+const frame = (type, body) => '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":' + JSON.stringify(type) + ',"id":"e","sequence":1,"payload":' + body + '}';
 const rows = [];
 for (const site of sites) for (const field of fields) for (const token of tokens) {
   const raw = frame(site, '{"usage":{' + JSON.stringify(field) + ':' + token + '}}');
@@ -127,7 +127,7 @@ const MAX = 18446744073709551615n;
 const AFTER = 9007199254740992n;
 let mode = 'normal';
 const calls = [];
-const event = (type, sequence, body) => '{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":' + JSON.stringify(type) + ',"id":' + JSON.stringify(type) + ',"session_id":"s","run_id":"r","sequence":' + sequence + ',"payload":' + body + '}';
+const event = (type, sequence, body) => '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":' + JSON.stringify(type) + ',"id":' + JSON.stringify(type) + ',"session_id":"s","run_id":"r","sequence":' + sequence + ',"payload":' + body + '}';
 const server = createServer(async (request, response) => {
   let body = '';
   for await (const chunk of request) body += chunk;
@@ -140,7 +140,7 @@ const server = createServer(async (request, response) => {
   } else if (request.url === '/adapters/memory/sessions') {
     response.setHeader('connection', 'close');
     response.setHeader('content-type', 'application/json');
-    response.end(JSON.stringify({ protocol: 'open-agent-protocol', version: '0.1', profile: 'open-agent-protocol.agent-control-core',
+    response.end(JSON.stringify({ protocol: 'oxap', version: '0.2', profile: 'oxap.agent-control-core',
       type: 'session.open.response', id: 'opened', in_reply_to: JSON.parse(body).id, session_id: 's', payload: { session_id: 's', status: 'idle' } }));
   } else {
     response.setHeader('connection', 'close');

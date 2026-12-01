@@ -5,12 +5,12 @@ use crate::error::{Error, Result};
 
 macro_rules! protocol_name {
     () => {
-        "open-agent-protocol"
+        "oxap"
     };
 }
 
 pub(crate) const OAP_PROTOCOL: &str = protocol_name!();
-pub(crate) const OAP_VERSION: &str = "0.1";
+pub(crate) const OAP_VERSION: &str = "0.2";
 pub(crate) const AGENT_PROFILE: &str = concat!(protocol_name!(), ".agent-control-core");
 pub(crate) const SDK_PARTICIPANT: &str = "rust-sdk";
 pub(crate) const PROVIDER_PROFILE: &str = concat!(protocol_name!(), ".model-provider-core");
@@ -125,8 +125,8 @@ mod tests {
 
     #[test]
     fn payload_falls_back_to_the_frame_when_absent() {
-        let frame = Frame::parse(r#"{"type":"x","protocol_version":"0.1"}"#).expect("parses");
-        assert_eq!(frame.payload_str("protocol_version"), Some("0.1"));
+        let frame = Frame::parse(r#"{"type":"x","protocol_version":"0.2"}"#).expect("parses");
+        assert_eq!(frame.payload_str("protocol_version"), Some("0.2"));
     }
 
     #[test]

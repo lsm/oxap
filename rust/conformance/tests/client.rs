@@ -69,7 +69,7 @@ fn request(id: &str) -> Envelope {
     Envelope::new(EnvelopeType::CAPABILITIES_REQUEST, id, &json!({})).unwrap()
 }
 
-const PRELUDE: &str = "import json,sys,time\ndef emit(id,reply=''):\n print(json.dumps({'protocol':'open-agent-protocol','type':'capabilities.response','id':id,'in_reply_to':reply,'payload':{}}),flush=True)\n";
+const PRELUDE: &str = "import json,sys,time\ndef emit(id,reply=''):\n print(json.dumps({'protocol':'oxap','type':'capabilities.response','id':id,'in_reply_to':reply,'payload':{}}),flush=True)\n";
 
 #[test]
 fn replies_events_and_controls_are_kept_until_their_caller_asks_for_them() {

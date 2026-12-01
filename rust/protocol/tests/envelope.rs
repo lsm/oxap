@@ -2,7 +2,7 @@ use oxap_protocol::{decode, encode, Envelope, EnvelopeType, Error, Format};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-const HEAD: &str = r#""protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core""#;
+const HEAD: &str = r#""protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core""#;
 
 #[test]
 fn an_unknown_member_and_an_unknown_payload_member_survive_a_round_trip() {
@@ -61,7 +61,7 @@ fn a_new_envelope_carries_its_typed_payload_and_encodes_as_jsonl() {
     };
     let envelope =
         Envelope::new(EnvelopeType::SESSION_MESSAGE_SUBMIT_REQUEST, "e1", &request).unwrap();
-    assert_eq!(envelope.protocol, "open-agent-protocol");
+    assert_eq!(envelope.protocol, "oxap");
     assert_eq!(envelope.decode_payload::<Submit>().unwrap(), request);
 
     let mut output = Vec::new();

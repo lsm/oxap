@@ -14,7 +14,6 @@ use oxap_adapter::{
 use oxap_protocol::{
     InteractionId, MessageSubmitResponse, ModelDescriptor, ModelsRequest, ModelsResponse,
     RecoveryMetadata, RunCancelResponse, RunId, SessionState, SessionStatus, FEATURE_MODELS_LIST,
-    VERSION,
 };
 
 use crate::adapter::Config;
@@ -25,6 +24,8 @@ use crate::native::{
 use crate::process::{Implementation, Process};
 use crate::submit::Run;
 use crate::{Permissions, PromptBridge, UsageScope};
+
+const CLIENT_VERSION: &str = "0.1";
 
 type Shutdown = (Arc<PromptBridge>, Vec<JoinHandle<()>>);
 const RESOLVED_PERMISSION_CAPACITY: usize = 64;
@@ -94,7 +95,7 @@ impl Session {
             .client_info
             .get_or_insert_with(|| Implementation {
                 name: "open-agent-protocol".into(),
-                version: VERSION.into(),
+                version: CLIENT_VERSION.into(),
                 ..Implementation::default()
             });
         let process = Process::start_async(process_config, None)

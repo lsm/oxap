@@ -8,7 +8,7 @@ import (
 )
 
 func TestEnvelopeUnknownFieldAndPayloadRoundTrip(t *testing.T) {
-	input := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"content.delta","id":"e1","session_id":"s1","run_id":"r1","sequence":1,"future":{"enabled":true},"payload":{"session_id":"s1","run_id":"r1","part":{"type":"text","text":"hello"},"payload_future":7}}`
+	input := `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"content.delta","id":"e1","session_id":"s1","run_id":"r1","sequence":1,"future":{"enabled":true},"payload":{"session_id":"s1","run_id":"r1","part":{"type":"text","text":"hello"},"payload_future":7}}`
 	envelope, err := ParseEnvelope([]byte(input))
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func TestEnvelopeUnknownFieldAndPayloadRoundTrip(t *testing.T) {
 }
 
 func TestDecodeSingleArrayAndJSONL(t *testing.T) {
-	one := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","id":"e1","payload":{}}`
+	one := `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request","id":"e1","payload":{}}`
 	two := strings.Replace(one, `"e1"`, `"e2"`, 1)
 
 	tests := []struct {
@@ -132,7 +132,7 @@ func TestContentPartWithoutACarryEncodesNone(t *testing.T) {
 }
 
 func TestAnIntegralSequenceOrTimestampIsReadInAnySpelling(t *testing.T) {
-	base := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.open.request","id":"o1","payload":{}`
+	base := `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.open.request","id":"o1","payload":{}`
 	for _, testCase := range []struct {
 		members   string
 		sequence  uint64

@@ -139,7 +139,7 @@ def main():
             else: raise AssertionError('run did not return to idle')
             assert 'echoed:hello' in json.dumps(stdio.Provider.requests[-1]), stdio.Provider.requests
             hub.stop(); hub = None
-            initialize = base.envelope('protocol.initialize.request', {'protocol_versions':['0.1'], 'profiles':['open-agent-protocol.agent-control-core'], 'participant':{'id':'user'}})
+            initialize = base.envelope('protocol.initialize.request', {'protocol_versions':['0.2'], 'profiles':['oxap.agent-control-core'], 'participant':{'id':'user'}})
             direct = subprocess.run(command + ['serve', 'agent', '--backend', 'loop', '--config', str(root / 'hub.json'), '--stdio'], input=''.join(json.dumps(x) + '\n' for x in [initialize, rejected]), text=True, cwd=root, env=environment, capture_output=True, timeout=30)
             frames = [json.loads(line) for line in direct.stdout.splitlines()]
             assert direct.returncode == 0 and any(frame.get('payload', {}).get('error', {}).get('details', {}).get('source') == 'unconfigured' for frame in frames), (direct.returncode, frames, direct.stderr)

@@ -89,8 +89,8 @@ func TestAnInferenceTheRuntimeAcceptedIsCancelledByTheIDItsAcceptanceNamed(t *te
 		t.Fatal(err)
 	}
 	request := sentLines(t, written, 1)[0]
-	deliverLine(t, tr, `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.create.response","id":"r1","in_reply_to":"`+request["id"].(string)+`","inference_id":"inf-9","payload":{"accepted":true}}`)
-	deliverLine(t, tr, `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.started","id":"r2","inference_id":"inf-9","sequence":1,"payload":{"model_ref":"fixture/other:test@m"}}`)
+	deliverLine(t, tr, `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.create.response","id":"r1","in_reply_to":"`+request["id"].(string)+`","inference_id":"inf-9","payload":{"accepted":true}}`)
+	deliverLine(t, tr, `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.started","id":"r2","inference_id":"inf-9","sequence":1,"payload":{"model_ref":"fixture/other:test@m"}}`)
 	if !stream.Next() {
 		t.Fatalf("the stream ended before it started: %v", stream.Err())
 	}
@@ -107,7 +107,7 @@ func TestAProviderRequestAnsweredOutsideTheProviderProfileIsAProtocolError(t *te
 	request := providerFrame("provider.models.list.request", map[string]any{})
 	sub := tr.subscribeStream(string(request.ID))
 	answerOnceSent(t, tr, written, func(map[string]any) []string {
-		return []string{`{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"provider.models.list.response","id":"r1","in_reply_to":"` + string(request.ID) + `","payload":{"models":[]}}`}
+		return []string{`{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"provider.models.list.response","id":"r1","in_reply_to":"` + string(request.ID) + `","payload":{"models":[]}}`}
 	})
 	_, err := providerRequest(context.Background(), tr, sub, 2*time.Second, request)
 	var protocolErr *ProtocolError
@@ -121,8 +121,8 @@ func TestAnAuthFlowEventOutOfSequenceEndsTheLoginAsAProtocolViolation(t *testing
 	tr := wiredTransport(written)
 	answerOnceSent(t, tr, written, func(start map[string]any) []string {
 		return []string{
-			`{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.response","id":"r1","in_reply_to":"` + start["id"].(string) + `","payload":{"flow_id":"F1"}}`,
-			`{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.event","id":"r2","sequence":2,"payload":{"flow_id":"F1","provider_id":"P1","kind":"progress","message":"working"}}`,
+			`{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.response","id":"r1","in_reply_to":"` + start["id"].(string) + `","payload":{"flow_id":"F1"}}`,
+			`{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.event","id":"r2","sequence":2,"payload":{"flow_id":"F1","provider_id":"P1","kind":"progress","message":"working"}}`,
 		}
 	})
 	err := (&AuthService{transport: tr, timeout: 2 * time.Second}).Login(context.Background(), "P1", LoginHandlers{})
@@ -135,7 +135,7 @@ func TestAnAuthFlowEventOutOfSequenceEndsTheLoginAsAProtocolViolation(t *testing
 func TestAHandshakeAnswerTheProtocolPackageCannotReadFailsAsMalformed(t *testing.T) {
 	tr := wiredTransport(&capturedWrites{})
 	handshake := make(chan *inbound, 1)
-	in, err := decodeInbound([]byte(`{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"protocol.initialize.response","id":"r1","sequence":-1,"payload":{"protocol_version":"0.1"}}`))
+	in, err := decodeInbound([]byte(`{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"r1","sequence":-1,"payload":{"protocol_version":"0.2"}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestAnAgentRequestAnsweredOutsideTheAgentProfileIsAProtocolError(t *testing
 	request := oapFrame(oapAgent, "auth.providers.request", map[string]any{})
 	sub := tr.subscribeStream(string(request.ID))
 	answerOnceSent(t, tr, written, func(map[string]any) []string {
-		return []string{`{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"auth.providers.response","id":"r1","in_reply_to":"` + string(request.ID) + `","payload":{"providers":[]}}`}
+		return []string{`{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"auth.providers.response","id":"r1","in_reply_to":"` + string(request.ID) + `","payload":{"providers":[]}}`}
 	})
 	_, err := oapRequest(context.Background(), tr, sub, 2*time.Second, request)
 	var protocolErr *ProtocolError
@@ -163,10 +163,10 @@ func TestAnAgentRequestAnsweredOutsideTheAgentProfileIsAProtocolError(t *testing
 
 func TestAnOAPLineOutsideBothProfilesIsBrokenAndStillRoutable(t *testing.T) {
 	for name, line := range map[string]string{
-		"a misspelled profile": `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`,
-		"no profile":           `{"protocol":"open-agent-protocol","version":"0.1","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`,
-		"another protocol":     `{"protocol":"other","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`,
-		"another version":      `{"protocol":"open-agent-protocol","version":"0.2","profile":"open-agent-protocol.model-provider-core","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`,
+		"a misspelled profile": `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`,
+		"no profile":           `{"protocol":"oxap","version":"0.2","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`,
+		"another protocol":     `{"protocol":"other","version":"0.1","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`,
+		"another version":      `{"protocol":"oxap","version":"0.1","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`,
 	} {
 		in := readLine(t, line)
 		if in.broken == nil || in.agent != nil || in.provider != nil {
@@ -183,8 +183,8 @@ func TestAnAuthFlowEventTheProtocolPackageCannotReadFailsTheLoginNamingWhy(t *te
 	tr := wiredTransport(written)
 	answerOnceSent(t, tr, written, func(start map[string]any) []string {
 		return []string{
-			`{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.response","id":"r1","in_reply_to":"` + start["id"].(string) + `","payload":{"flow_id":"F1"}}`,
-			`{"protocol":"open-agent-protocol","version":1,"profile":"open-agent-protocol.agent-control-core","type":"auth.login.event","id":"r2","sequence":1,"payload":{"flow_id":"F1","provider_id":"P1","kind":"progress","message":"working"}}`,
+			`{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.response","id":"r1","in_reply_to":"` + start["id"].(string) + `","payload":{"flow_id":"F1"}}`,
+			`{"protocol":"oxap","version":1,"profile":"oxap.agent-control-core","type":"auth.login.event","id":"r2","sequence":1,"payload":{"flow_id":"F1","provider_id":"P1","kind":"progress","message":"working"}}`,
 		}
 	})
 	started := time.Now()

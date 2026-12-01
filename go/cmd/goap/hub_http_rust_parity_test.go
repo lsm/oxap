@@ -25,19 +25,19 @@ type httpParityRequest struct {
 }
 
 func openRequestBody(session string) string {
-	return `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.open.request","id":"open-` + session + `","payload":{"session_id":"` + session + `"}}`
+	return `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.open.request","id":"open-` + session + `","payload":{"session_id":"` + session + `"}}`
 }
 
 func submitRequestBody(session string) string {
-	return `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.message.submit.request","id":"submit-` + session + `","session_id":"` + session + `","payload":{"session_id":"` + session + `","delivery":"auto","messages":[{"role":"user","content":"run"}]}}`
+	return `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.message.submit.request","id":"submit-` + session + `","session_id":"` + session + `","payload":{"session_id":"` + session + `","delivery":"auto","messages":[{"role":"user","content":"run"}]}}`
 }
 
 func taskOutputRequestBody(envelopeSession, payloadSession string) string {
-	return `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.task.output.request","id":"task-output-` + payloadSession + `","session_id":"` + envelopeSession + `","payload":{"session_id":"` + payloadSession + `","task_id":"task-1","from":3}}`
+	return `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.task.output.request","id":"task-output-` + payloadSession + `","session_id":"` + envelopeSession + `","payload":{"session_id":"` + payloadSession + `","task_id":"task-1","from":3}}`
 }
 
 func taskCancelRequestBody(envelopeSession, payloadSession string) string {
-	return `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.task.cancel.request","id":"task-cancel-` + envelopeSession + `","session_id":"` + envelopeSession + `","payload":{"session_id":"` + payloadSession + `","task_id":"task-1"}}`
+	return `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.task.cancel.request","id":"task-cancel-` + envelopeSession + `","session_id":"` + envelopeSession + `","payload":{"session_id":"` + payloadSession + `","task_id":"task-1"}}`
 }
 
 var httpParityRequests = []httpParityRequest{

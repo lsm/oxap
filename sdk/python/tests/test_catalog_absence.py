@@ -11,8 +11,8 @@ from oxap_sdk.types import ListModelsResponse
 HOST = r'''
 import json, os, sys
 
-A = "open-agent-protocol.agent-control-core"
-P = "open-agent-protocol.model-provider-core"
+A = "oxap.agent-control-core"
+P = "oxap.model-provider-core"
 model = {"model_ref": "fixture/other:abs@ok", "model_id": "ok", "provider_id": "fixture",
          "wire": "other",
          "auth_status": json.loads(os.environ.get("OAP_PY_AUTH_STATUS", '"authenticated"')),
@@ -25,7 +25,7 @@ for member in ("lifecycle", "source"):
 
 
 def emit(profile, kind, rid, payload, scope=None):
-    message = {"protocol": "open-agent-protocol", "version": "0.1", "profile": profile,
+    message = {"protocol": "oxap", "version": "0.2", "profile": profile,
                "type": kind, "id": "host-1", "in_reply_to": rid, "payload": payload}
     if scope:
         message.update(scope)
@@ -34,12 +34,12 @@ def emit(profile, kind, rid, payload, scope=None):
 
 for line in sys.stdin:
     request = json.loads(line)
-    assert request["protocol"] == "open-agent-protocol"
-    assert request["version"] == "0.1"
+    assert request["protocol"] == "oxap"
+    assert request["version"] == "0.2"
     kind, rid = request["type"], request["id"]
     if kind == "protocol.initialize.request":
         emit(A, "protocol.initialize.response", rid,
-             {"protocol_version": "0.1", "profile": A, "endpoint": {"id": "fixture"}})
+             {"protocol_version": "0.2", "profile": A, "endpoint": {"id": "fixture"}})
     elif kind == "capabilities.request":
         emit(A, "capabilities.response", rid, {"features": {}},
              {"capability_revision": "fixture-rev-1"})

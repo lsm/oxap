@@ -61,7 +61,7 @@ func TestPackedPrimaryDiagnosticReferencesAndGlobalConstraints(t *testing.T) {
 				}
 			case "nested-core":
 				branch["properties"].(map[string]any)["payload"] = map[string]any{"$ref": "https://open-agent-protocol.local/v0.1/envelope.schema.json#/$defs/runCompleted"}
-				payload = map[string]any{"protocol": "open-agent-protocol", "version": "0.1", "profile": "open-agent-protocol.agent-control-core", "type": "run.completed", "id": "inner", "session_id": "s", "run_id": "r", "sequence": 1, "payload": map[string]any{"session_id": "s", "run_id": "r", "final_response": map[string]any{"role": "assistant", "content": "ok"}}}
+				payload = map[string]any{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "run.completed", "id": "inner", "session_id": "s", "run_id": "r", "sequence": 1, "payload": map[string]any{"session_id": "s", "run_id": "r", "final_response": map[string]any{"role": "assistant", "content": "ok"}}}
 				pointer = "/payload/payload"
 			}
 			directory := writeTempPack(t, map[string]any{
@@ -82,7 +82,7 @@ func TestPackedPrimaryDiagnosticReferencesAndGlobalConstraints(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					envelope := map[string]any{"protocol": "open-agent-protocol", "version": "0.1", "profile": "open-agent-protocol.agent-control-core", "type": kind, "id": "outer", "payload": payload}
+					envelope := map[string]any{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": kind, "id": "outer", "payload": payload}
 					data, _ := json.Marshal(envelope)
 					result := validator.ValidateBytes(data, name)
 					if len(result.Diagnostics) != 1 || result.Diagnostics[0].Code != CodeSchemaInvalid || result.Diagnostics[0].Pointer != pointer {

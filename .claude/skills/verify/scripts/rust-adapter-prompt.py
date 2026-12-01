@@ -85,7 +85,7 @@ def main():
         case = copy.deepcopy(base)
         change(case)
         cases.append((label, case, kind))
-    call = {"protocol": "open-agent-protocol", "version": "0.1", "profile": "open-agent-protocol.agent-control-core", "type": "action.call.started", "id": "call-start", "tool_call_id": "call-1", "run_id": "r1", "session_id": "s1", "sequence": 2, "payload": {"session_id": "s1", "run_id": "r1", "tool_call_id": "call-1", "execution_owner": "agent"}}
+    call = {"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.started", "id": "call-start", "tool_call_id": "call-1", "run_id": "r1", "session_id": "s1", "sequence": 2, "payload": {"session_id": "s1", "run_id": "r1", "tool_call_id": "call-1", "execution_owner": "agent"}}
     case = copy.deepcopy(base)
     terminal = case["events"][-1]
     terminal["sequence"] = 3

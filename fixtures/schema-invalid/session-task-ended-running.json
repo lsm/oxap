@@ -1,3 +1,3 @@
 [
-  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.task.ended","id":"event-1","session_id":"s-1","sequence":1,"payload":{"task_id":"t-1","status":"running","cause":"finished"}}
+  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.task.ended","id":"event-1","session_id":"s-1","sequence":1,"payload":{"task_id":"t-1","status":"running","cause":"finished"}}
 ]

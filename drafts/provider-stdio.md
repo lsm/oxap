@@ -1,8 +1,8 @@
 # OAP Provider Binding: Inference Envelopes Over stdio
 
 Status: draft
-Profile: `open-agent-protocol.model-provider-core`
-Base protocol: `open-agent-protocol` version `0.1`
+Profile: `oxap.model-provider-core`
+Base protocol: `oxap` version `0.2`
 License: CC0-1.0 public domain dedication, or the nearest legally valid equivalent in jurisdictions that do not recognize public domain dedication.
 
 This is the transport for
@@ -50,7 +50,7 @@ implemented one has implemented the other.
   nothing can carry its answer.
 
 Every provider envelope on this binding carries
-`profile: "open-agent-protocol.model-provider-core"`. A binary may serve this
+`profile: "oxap.model-provider-core"`. A binary may serve this
 profile alone or compose it with agent control on one stdio pipe, as specified
 by [Decision 0027](../decisions/0027-composed-stdio-profiles.md). A combined
 host routes on `profile` before profile-specific decode. A caller may use only

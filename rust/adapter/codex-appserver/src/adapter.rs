@@ -31,6 +31,7 @@ use crate::session::{Session, Shared, TurnRoute};
 
 pub(crate) const ENDPOINT_ID: &str = "codex.app-server";
 const DEFAULT_JOURNAL_CAPACITY: usize = 256;
+const CLIENT_VERSION: &str = "0.1";
 
 #[derive(Clone, Default)]
 pub struct Config {
@@ -69,7 +70,7 @@ impl Adapter {
             let mut process = config.process.clone();
             process.client_info = ClientInfo {
                 name: "open-agent-protocol".into(),
-                version: VERSION.into(),
+                version: CLIENT_VERSION.into(),
                 ..ClientInfo::default()
             };
             Arc::new(ProcessFactory(process))

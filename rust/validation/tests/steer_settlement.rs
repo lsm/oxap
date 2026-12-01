@@ -143,9 +143,9 @@ fn a_recovered_run_settles_only_the_steers_its_snapshot_listed() {
 }
 
 fn event(kind: &str, id: &str, mut fields: Value) -> Value {
-    fields["protocol"] = json!("open-agent-protocol");
-    fields["version"] = json!("0.1");
-    fields["profile"] = json!("open-agent-protocol.agent-control-core");
+    fields["protocol"] = json!("oxap");
+    fields["version"] = json!("0.2");
+    fields["profile"] = json!("oxap.agent-control-core");
     fields["type"] = json!(kind);
     fields["id"] = json!(id);
     fields

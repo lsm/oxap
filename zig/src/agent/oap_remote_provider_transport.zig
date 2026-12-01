@@ -242,8 +242,8 @@ fn validateCancelAnswer(allocator: std.mem.Allocator, request_line: []const u8, 
 }
 
 test "cancel response is consumed without joining the bounded inference queue" {
-    const request = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"inference.cancel.request\",\"id\":\"bridge.cancel\",\"inference_id\":\"i1\",\"payload\":{}}";
-    const answer = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"inference.cancel.response\",\"id\":\"answer\",\"in_reply_to\":\"bridge.cancel\",\"inference_id\":\"i1\",\"payload\":{\"accepted\":true}}";
+    const request = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"inference.cancel.request\",\"id\":\"bridge.cancel\",\"inference_id\":\"i1\",\"payload\":{}}";
+    const answer = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"inference.cancel.response\",\"id\":\"answer\",\"in_reply_to\":\"bridge.cancel\",\"inference_id\":\"i1\",\"payload\":{\"accepted\":true}}";
     try validateCancelAnswer(std.testing.allocator, request, answer);
 }
 
@@ -255,8 +255,8 @@ test "remote provider rejects repeated and skipped inference sequence" {
         .client = try http_client.Client.init(allocator, "http://127.0.0.1:1", .loopback),
     };
     defer state.destroy();
-    const first = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"inference.started\",\"id\":\"event-1\",\"inference_id\":\"inf-1\",\"sequence\":1,\"payload\":{\"model_ref\":\"remote/other:mock@test\",\"started_at_ms\":1}}";
-    const skipped = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"inference.part.started\",\"id\":\"event-3\",\"inference_id\":\"inf-1\",\"sequence\":3,\"payload\":{\"part_index\":0,\"part_kind\":\"text\"}}";
+    const first = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"inference.started\",\"id\":\"event-1\",\"inference_id\":\"inf-1\",\"sequence\":1,\"payload\":{\"model_ref\":\"remote/other:mock@test\",\"started_at_ms\":1}}";
+    const skipped = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"inference.part.started\",\"id\":\"event-3\",\"inference_id\":\"inf-1\",\"sequence\":3,\"payload\":{\"part_index\":0,\"part_kind\":\"text\"}}";
     try onEnvelope(state, first);
     try std.testing.expectError(error.InvalidProviderEventSequence, onEnvelope(state, first));
     try std.testing.expectError(error.InvalidProviderEventSequence, onEnvelope(state, skipped));
@@ -338,10 +338,10 @@ const DiscoveryServer = struct {
     }
 
     fn serve(self: *DiscoveryServer) void {
-        const model_response = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"provider.models.list.response\",\"id\":\"models-answer\",\"in_reply_to\":\"remote-models\",\"payload\":{\"models\":[{\"model_ref\":\"remote/other:mock@sample\",\"model_id\":\"sample\",\"provider_id\":\"remote\",\"wire\":\"other\"}]}}";
+        const model_response = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"provider.models.list.response\",\"id\":\"models-answer\",\"in_reply_to\":\"remote-models\",\"payload\":{\"models\":[{\"model_ref\":\"remote/other:mock@sample\",\"model_id\":\"sample\",\"provider_id\":\"remote\",\"wire\":\"other\"}]}}";
         const stream_response =
-            "data: {\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"inference.create.response\",\"id\":\"created\",\"in_reply_to\":\"bridge.create\",\"inference_id\":\"i1\",\"payload\":{\"accepted\":true}}\n\n" ++
-            "data: {\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"inference.completed\",\"id\":\"completed\",\"inference_id\":\"i1\",\"sequence\":1,\"payload\":{\"stop_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"hello\"}}}\n\n";
+            "data: {\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"inference.create.response\",\"id\":\"created\",\"in_reply_to\":\"bridge.create\",\"inference_id\":\"i1\",\"payload\":{\"accepted\":true}}\n\n" ++
+            "data: {\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"inference.completed\",\"id\":\"completed\",\"inference_id\":\"i1\",\"sequence\":1,\"payload\":{\"stop_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"hello\"}}}\n\n";
         const request_count: usize = if (self.stream or !std.mem.eql(u8, self.grant, "none")) 1 else 2;
         for (0..request_count) |index| {
             var conn = compat.net.accept(&self.server) catch return;
@@ -368,7 +368,7 @@ const DiscoveryServer = struct {
             const response_body = if (self.stream)
                 stream_response
             else if (index == 0)
-                std.fmt.allocPrint(std.heap.page_allocator, "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"provider.describe.response\",\"id\":\"describe-answer\",\"in_reply_to\":\"remote-describe\",\"payload\":{{\"providers\":[{{\"id\":\"remote\",\"wire\":\"other\",\"wire_id\":\"mock\",\"framing\":\"sse\",\"endpoint\":\"https://vendor.invalid\",\"credential_grant\":\"{s}\"}}]}}}}", .{self.grant}) catch return
+                std.fmt.allocPrint(std.heap.page_allocator, "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"provider.describe.response\",\"id\":\"describe-answer\",\"in_reply_to\":\"remote-describe\",\"payload\":{{\"providers\":[{{\"id\":\"remote\",\"wire\":\"other\",\"wire_id\":\"mock\",\"framing\":\"sse\",\"endpoint\":\"https://vendor.invalid\",\"credential_grant\":\"{s}\"}}]}}}}", .{self.grant}) catch return
             else
                 model_response;
             defer if (!self.stream and index == 0) std.heap.page_allocator.free(response_body);

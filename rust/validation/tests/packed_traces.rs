@@ -110,8 +110,8 @@ fn a_packed_run_prelude_does_not_claim_to_be_a_core_started_event() {
     core.insert(
         2,
         serde_json::json!({
-            "protocol":"open-agent-protocol", "version":"0.1",
-            "profile":"open-agent-protocol.agent-control-core",
+            "protocol":"oxap", "version":"0.2",
+            "profile":"oxap.agent-control-core",
             "type":"com.example.storage.objects.changed", "id":"prelude",
             "session_id":"s1", "run_id":"r1", "sequence":1, "capability_revision":"v1",
             "payload":{"session_id":"s1", "key":"object"},

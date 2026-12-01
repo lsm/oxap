@@ -553,11 +553,11 @@ func TestRunOrderDifferenceSeesOrderWithinARun(t *testing.T) {
 	lines := func(specs ...string) []string {
 		var out []string
 		for i, spec := range specs {
-			out = append(out, `{"protocol":"open-agent-protocol","run_id":"run-1","sequence":`+strconv.Itoa(i+1)+`,"payload":{"run_id":"run-1","status":"`+spec+`"}}`)
+			out = append(out, `{"protocol":"oxap","run_id":"run-1","sequence":`+strconv.Itoa(i+1)+`,"payload":{"run_id":"run-1","status":"`+spec+`"}}`)
 		}
 		return out
 	}
-	unsequenced := []string{`{"protocol":"open-agent-protocol","run_id":"run-1","type":"run.cancel.response","payload":{"run_id":"run-1","accepted":true}}`}
+	unsequenced := []string{`{"protocol":"oxap","run_id":"run-1","type":"run.cancel.response","payload":{"run_id":"run-1","accepted":true}}`}
 	if where := runOrderDifference(t, lines("queued", "running", "completed"), lines("queued", "running", "completed")); where != "" {
 		t.Fatalf("the same order compared unequal: %s", where)
 	}
@@ -577,7 +577,7 @@ func TestRunOrderDifferenceSeesOrderWithinARun(t *testing.T) {
 	if where := runOrderDifference(t, shortened, lines("queued", "running", "completed")); where == "" {
 		t.Fatal("a run that answered more compared equal")
 	}
-	unrun := []string{`{"protocol":"open-agent-protocol","payload":{"session_id":"session"}}`}
+	unrun := []string{`{"protocol":"oxap","payload":{"session_id":"session"}}`}
 	if where := runOrderDifference(t, unrun, unrun); where != "" {
 		t.Fatalf("output with no run compared unequal: %s", where)
 	}

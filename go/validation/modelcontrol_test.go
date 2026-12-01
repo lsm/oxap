@@ -7,8 +7,8 @@ import (
 
 func modelControlEnvelope(typ, id, reply, session string, payload any) map[string]any {
 	e := map[string]any{
-		"protocol": "open-agent-protocol", "version": "0.1",
-		"profile": "open-agent-protocol.agent-control-core",
+		"protocol": "oxap", "version": "0.2",
+		"profile": "oxap.agent-control-core",
 		"type":    typ, "id": id, "payload": payload,
 	}
 	if reply != "" {

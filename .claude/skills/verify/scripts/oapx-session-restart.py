@@ -113,8 +113,8 @@ class Hub:
 
 
 def envelope(kind, payload):
-    return {"protocol": "open-agent-protocol", "version": "0.1",
-            "profile": "open-agent-protocol.agent-control-core", "type": kind,
+    return {"protocol": "oxap", "version": "0.2",
+            "profile": "oxap.agent-control-core", "type": kind,
             "id": str(uuid.uuid4()), "payload": payload}
 
 

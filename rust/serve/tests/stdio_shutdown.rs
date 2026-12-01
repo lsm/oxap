@@ -119,7 +119,7 @@ fn a_shutdown_naming_no_mode_while_a_run_is_live_asks_the_host_to_choose() {
 fn a_graceful_shutdown_refuses_new_work_and_stops_once_its_runs_settle() {
     let (hub, run) = with_a_run();
     let cancel = format!(
-        r#"{{"id":3,"op":"cancel","session_id":"s","request":{{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"run.cancel.request","id":"cancel-1","session_id":"s","run_id":"{run}","payload":{{"session_id":"s","run_id":"{run}"}}}}}}"#,
+        r#"{{"id":3,"op":"cancel","session_id":"s","request":{{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.cancel.request","id":"cancel-1","session_id":"s","run_id":"{run}","payload":{{"session_id":"s","run_id":"{run}"}}}}}}"#,
         run = run.as_str()
     );
     let answered = served_within(
@@ -141,7 +141,7 @@ fn a_graceful_shutdown_refuses_new_work_and_stops_once_its_runs_settle() {
 fn a_graceful_shutdown_ends_a_subscription_without_waiting_out_its_window() {
     let (hub, run) = with_a_run();
     let cancel = format!(
-        r#"{{"id":3,"op":"cancel","session_id":"s","request":{{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"run.cancel.request","id":"cancel-1","session_id":"s","run_id":"{run}","payload":{{"session_id":"s","run_id":"{run}"}}}}}}"#,
+        r#"{{"id":3,"op":"cancel","session_id":"s","request":{{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.cancel.request","id":"cancel-1","session_id":"s","run_id":"{run}","payload":{{"session_id":"s","run_id":"{run}"}}}}}}"#,
         run = run.as_str()
     );
     let started = Instant::now();
@@ -171,7 +171,7 @@ fn a_graceful_shutdown_ends_a_subscription_without_waiting_out_its_window() {
 fn a_graceful_drain_ends_serving_at_the_next_request_once_its_last_run_settles() {
     let (hub, run) = with_a_run();
     let cancel = format!(
-        r#"{{"id":2,"op":"cancel","session_id":"s","request":{{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"run.cancel.request","id":"cancel-1","session_id":"s","run_id":"{run}","payload":{{"session_id":"s","run_id":"{run}"}}}}}}"#,
+        r#"{{"id":2,"op":"cancel","session_id":"s","request":{{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.cancel.request","id":"cancel-1","session_id":"s","run_id":"{run}","payload":{{"session_id":"s","run_id":"{run}"}}}}}}"#,
         run = run.as_str()
     );
     let mut lines = vec![

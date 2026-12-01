@@ -6,8 +6,8 @@ import subprocess
 import sys
 import tempfile
 
-PROTOCOL = 'open-agent-protocol'
-VERSION = '0.1'
+PROTOCOL = 'oxap'
+VERSION = '0.2'
 AGENT = PROTOCOL + '.agent-control-core'
 PROVIDER = PROTOCOL + '.model-provider-core'
 
@@ -30,6 +30,7 @@ def main():
         initialize('init-old', ['9.9']),
         frame(PROVIDER, 'provider.models.list.request', 'models', {}),
         frame(AGENT, 'capabilities.request', 'wrong-protocol', {}, protocol='not-' + PROTOCOL),
+        frame(AGENT, 'capabilities.request', 'old-version', {}, version='0.1'),
     ]
     with tempfile.TemporaryDirectory(prefix='protocol-identity-') as temp:
         root = Path(temp)
@@ -65,7 +66,11 @@ def main():
     wrong = replies.get('wrong-protocol', {})
     message = wrong.get('payload', {}).get('error', {}).get('message')
     expect('wrong-protocol', message == f'envelope protocol is not {PROTOCOL}', message or result.stderr.strip())
-    print(f'{len(failures)} failure(s) across 4 checks')
+    old_version = replies.get('old-version', {})
+    error = old_version.get('payload', {}).get('error', {})
+    expect('old-version', (old_version.get('version'), error.get('code')) == (VERSION, 'unsupported_version'),
+           {'version': old_version.get('version'), 'error': error})
+    print(f'{len(failures)} failure(s) across 5 checks')
     sys.exit(1 if failures else 0)
 
 

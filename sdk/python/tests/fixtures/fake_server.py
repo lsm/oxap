@@ -48,7 +48,7 @@ import sys
 import time
 from typing import Any, Dict, List, Optional
 
-AGENT = "open-agent-protocol.agent-control-core"
+AGENT = "oxap.agent-control-core"
 _ids = itertools.count(1)
 
 
@@ -58,7 +58,7 @@ def emit(frame: Dict[str, Any]) -> None:
 
 
 def envelope(profile: str, kind: str, payload: Dict[str, Any], **members: Any) -> Dict[str, Any]:
-    return {"protocol": "open-agent-protocol", "version": "0.1", "profile": profile,
+    return {"protocol": "oxap", "version": "0.2", "profile": profile,
             "type": kind, "id": f"host-{next(_ids)}", "payload": payload, **members}
 
 
@@ -122,7 +122,7 @@ def handshake(request: Dict[str, Any], mode: str) -> None:
             emit(envelope(AGENT, "error.response", {"error": {"code": "version_mismatch", "message": "unsupported protocol"}},
                           in_reply_to=request.get("id")))
             return
-        version = "99" if mode == "bad_version" else "0.1"
+        version = "99" if mode == "bad_version" else "0.2"
         emit(envelope(AGENT, "protocol.initialize.response", {"protocol_version": version, "profile": AGENT,
                                                               "endpoint": {"id": "fixture"}}, in_reply_to=request.get("id")))
         return

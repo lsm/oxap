@@ -1,8 +1,8 @@
 [
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.presentation-control",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.presentation-control",
     "type": "presentation.snapshot.request",
     "id": "01J7PRESENT000000000001",
     "timestamp_ms": 1726170000000,
@@ -14,9 +14,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.presentation-control",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.presentation-control",
     "type": "presentation.snapshot.response",
     "id": "01J7PRESENT000000000002",
     "timestamp_ms": 1726170000000,
@@ -67,9 +67,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.presentation-control",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.presentation-control",
     "type": "intent.message.submit.request",
     "id": "01J7PRESENT000000000005",
     "timestamp_ms": 1726170000200,
@@ -86,9 +86,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.presentation-control",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.presentation-control",
     "type": "intent.message.submit.response",
     "id": "01J7PRESENT000000000006",
     "timestamp_ms": 1726170000200,
@@ -105,9 +105,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.presentation-control",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.presentation-control",
     "type": "presentation.updated",
     "id": "01J7PRESENT000000000007",
     "sequence": 1,
@@ -170,9 +170,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.presentation-control",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.presentation-control",
     "type": "presentation.updated",
     "id": "01J7PRESENT000000000009",
     "sequence": 2,

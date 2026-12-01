@@ -2,9 +2,9 @@ use oxap_validation::{codes, Validator};
 use serde_json::{json, Value};
 
 const HEAD: [(&str, &str); 3] = [
-    ("protocol", "open-agent-protocol"),
-    ("version", "0.1"),
-    ("profile", "open-agent-protocol.agent-control-core"),
+    ("protocol", "oxap"),
+    ("version", "0.2"),
+    ("profile", "oxap.agent-control-core"),
 ];
 
 fn envelope(mut value: Value) -> Value {

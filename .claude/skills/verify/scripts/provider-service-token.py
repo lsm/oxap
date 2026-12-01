@@ -13,11 +13,11 @@ import time
 
 TOKEN = 'synthetic.A_b-9~+/=='
 MODEL = 'synthetic/openai-responses@model'
-PROFILE = 'open-agent-protocol.agent-control-core'
+PROFILE = 'oxap.agent-control-core'
 
 
 def envelope(kind, identifier, payload, profile=PROFILE, **fields):
-    return dict(protocol='open-agent-protocol', version='0.1', profile=profile,
+    return dict(protocol='oxap', version='0.2', profile=profile,
                 type=kind, id=identifier, payload=payload, **fields)
 
 
@@ -115,7 +115,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             raise AssertionError('unexpected service request')
         response = envelope(kind.replace('.request', '.response'), 'answer-' + request['id'],
-                            payload, 'open-agent-protocol.model-provider-core',
+                            payload, 'oxap.model-provider-core',
                             in_reply_to=request['id'], capability_revision='synthetic-r1')
         if 'inference_id' in request:
             response['inference_id'] = request['inference_id']
@@ -132,7 +132,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             fields['in_reply_to'] = request['id']
         else:
             fields['sequence'] = sequence
-        frame = envelope(kind, kind, payload, 'open-agent-protocol.model-provider-core', **fields)
+        frame = envelope(kind, kind, payload, 'oxap.model-provider-core', **fields)
         try:
             self.wfile.write(('data: ' + json.dumps(frame) + '\n\n').encode())
             self.wfile.flush()
@@ -212,7 +212,7 @@ def dialogue(binary, home, service, token, output):
         raise AssertionError('missing agent response')
 
     try:
-        send('protocol.initialize.request', 'init', {'protocol_versions': ['0.1'],
+        send('protocol.initialize.request', 'init', {'protocol_versions': ['0.2'],
              'profiles': [PROFILE], 'participant': {'id': 'synthetic-user'}})
         until(lambda item: item.get('in_reply_to') == 'init')
         send('capabilities.request', 'caps', {})

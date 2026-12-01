@@ -367,7 +367,7 @@ def main():
                 assert turns[0]['events'][-1]['payload']['final_response']['content']=='prefixoneagaintail'
             if name=='max-counts':
                 assert turns[0]['events'][-1]['payload']['usage']['input_tokens']==18446744073709551615
-            common={'protocol':'open-agent-protocol','version':'0.1','profile':'open-agent-protocol.agent-control-core'}
+            common={'protocol':'oxap','version':'0.2','profile':'oxap.agent-control-core'}
             trace=[dict(common,id='cap-request',type='capabilities.request',payload={}),
                    dict(common,id='cap-response',type='capabilities.response',in_reply_to='cap-request',
                         capability_revision=results['rust']['revision'],payload=results['rust']['descriptor'])]

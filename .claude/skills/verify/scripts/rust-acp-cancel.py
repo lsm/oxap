@@ -102,7 +102,7 @@ func main() {
 
 
 def trace(observed):
-    common = dict(protocol='open-agent-protocol', version='0.1', profile='open-agent-protocol.agent-control-core')
+    common = dict(protocol='oxap', version='0.2', profile='oxap.agent-control-core')
     revision = observed['revision']
     prefix = copy.deepcopy(json.loads((ROOT/'fixtures/valid/core-completed.json').read_text())[:2])
     prefix[0].update(id='submit', session_id='session', capability_revision=revision)

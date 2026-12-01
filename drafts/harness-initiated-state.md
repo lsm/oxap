@@ -2,8 +2,8 @@
 
 Status: proposal, for an owner decision
 Date: 2026-10-18
-Base protocol: `open-agent-protocol` version `0.1`
-Profile: `open-agent-protocol.agent-control-core`
+Base protocol: `oxap` version `0.2`
+Profile: `oxap.agent-control-core`
 Prompt: the last clause of
 [issue #1177](https://github.com/lsm/open-agent-protocol/issues/1177), split
 out of [#1179](https://github.com/lsm/open-agent-protocol/pull/1179)

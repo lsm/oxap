@@ -26,7 +26,7 @@ func TestSessionTaskSchema(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			raw := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"` + tc.typ + `","id":"e","session_id":"s","payload":` + tc.payload + tc.extra + `}`
+			raw := `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"` + tc.typ + `","id":"e","session_id":"s","payload":` + tc.payload + tc.extra + `}`
 			var doc any
 			if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 				t.Fatal(err)

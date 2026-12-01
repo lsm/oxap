@@ -85,8 +85,8 @@ def main():
             assert not marker.exists(), 'probe/admission unexpectedly launched the configured process'
             print(f'PASS {name}: expected public result, no native process launched')
     common = {
-        'protocol': 'open-agent-protocol', 'version': '0.1',
-        'profile': 'open-agent-protocol.agent-control-core',
+        'protocol': 'oxap', 'version': '0.2',
+        'profile': 'oxap.agent-control-core',
     }
     trace = [
         dict(common, id='cap-request', type='capabilities.request', payload={}),

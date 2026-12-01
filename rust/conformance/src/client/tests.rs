@@ -56,7 +56,7 @@ fn a_buffered_reply_precedes_a_later_bad_line_at_expiry() {
     command.args([
         "-u",
         "-c",
-        "print('{\"protocol\":\"open-agent-protocol\",\"type\":\"capabilities.response\",\"id\":\"answer\",\"in_reply_to\":\"request\",\"payload\":{}}',flush=True); print('{',flush=True)",
+        "print('{\"protocol\":\"oxap\",\"type\":\"capabilities.response\",\"id\":\"answer\",\"in_reply_to\":\"request\",\"payload\":{}}',flush=True); print('{',flush=True)",
     ]);
     let mut client = Client::spawn(&mut command, Duration::from_secs(2)).unwrap();
     client.close_input();

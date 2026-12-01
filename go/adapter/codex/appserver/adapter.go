@@ -25,6 +25,7 @@ var (
 const (
 	endpointID             = "codex.app-server"
 	defaultJournalCapacity = 256
+	clientVersion          = "0.1"
 )
 
 var (
@@ -98,7 +99,7 @@ func New(config Config) (*Adapter, error) {
 			Path: config.Executable, Args: config.Args, Env: config.Environment,
 			Dir: config.WorkingDirectory, FrameLimit: config.FrameLimit,
 			ShutdownTimeout: config.ShutdownTimeout,
-			ClientInfo:      rpc.ClientInfo{Name: "open-agent-protocol", Version: protocol.Version},
+			ClientInfo:      rpc.ClientInfo{Name: "open-agent-protocol", Version: clientVersion},
 		}
 		config.Factory = ClientFactoryFunc(func(ctx context.Context) (Client, error) {
 			process, err := rpc.Start(ctx, processConfig)

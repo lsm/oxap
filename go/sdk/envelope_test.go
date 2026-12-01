@@ -54,12 +54,12 @@ func readLine(t *testing.T, line string) *inbound {
 }
 
 func TestAnAgentLineOnTheOAPWireIsReadAsTheProtocolPackagesEnvelope(t *testing.T) {
-	in := readLine(t, `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.response","id":"env-1","in_reply_to":"env-0","session_id":"s1","run_id":"run-1","capability_revision":"rev-1","sequence":7,"timestamp_ms":42,"turn_id":"turn-1","tool_call_id":"call-1","extensions":{"x.y":{"z":1}},"future":true,"payload":{"capability_revision":"rev-1"}}`)
+	in := readLine(t, `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"env-1","in_reply_to":"env-0","session_id":"s1","run_id":"run-1","capability_revision":"rev-1","sequence":7,"timestamp_ms":42,"turn_id":"turn-1","tool_call_id":"call-1","extensions":{"x.y":{"z":1}},"future":true,"payload":{"capability_revision":"rev-1"}}`)
 	if in.agent == nil || in.provider != nil || in.broken != nil {
 		t.Fatalf("an agent line was read as %+v", in)
 	}
 	envelope := in.agent
-	if envelope.Type != "capabilities.response" || envelope.ID != "env-1" || envelope.InReplyTo != "env-0" || envelope.Version != "0.1" {
+	if envelope.Type != "capabilities.response" || envelope.ID != "env-1" || envelope.InReplyTo != "env-0" || envelope.Version != "0.2" {
 		t.Fatalf("the read lost the envelope's own members: %+v", envelope)
 	}
 	if envelope.SessionID != "s1" || envelope.RunID != "run-1" || envelope.CapabilityRevision != "rev-1" {
@@ -77,7 +77,7 @@ func TestAnAgentLineOnTheOAPWireIsReadAsTheProtocolPackagesEnvelope(t *testing.T
 }
 
 func TestAProviderLineOnTheOAPWireIsReadAsTheProtocolPackagesProviderEnvelope(t *testing.T) {
-	in := readLine(t, `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.part.delta","id":"e2","inference_id":"inf-1","sequence":3,"payload":{"part_index":0,"delta":"hi"}}`)
+	in := readLine(t, `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"e2","inference_id":"inf-1","sequence":3,"payload":{"part_index":0,"delta":"hi"}}`)
 	if in.provider == nil || in.agent != nil || in.broken != nil {
 		t.Fatalf("a provider line was read as %+v", in)
 	}
@@ -90,7 +90,7 @@ func TestAProviderLineOnTheOAPWireIsReadAsTheProtocolPackagesProviderEnvelope(t 
 }
 
 func TestAnOAPLineTheProtocolPackageCannotReadIsBrokenButStillRoutable(t *testing.T) {
-	in := readLine(t, `{"protocol":"open-agent-protocol","profile":"open-agent-protocol.agent-control-core","type":"ready","in_reply_to":"env-0","version":1,"payload":{}}`)
+	in := readLine(t, `{"protocol":"oxap","profile":"oxap.agent-control-core","type":"ready","in_reply_to":"env-0","version":1,"payload":{}}`)
 	if in.broken == nil || in.agent != nil {
 		t.Fatalf("a numeric version on the OAP wire was read as %+v, want a broken line", in)
 	}
@@ -143,7 +143,7 @@ func TestClosingAnOAPStreamEarlyCancelsItsInferenceByID(t *testing.T) {
 }
 
 func TestAnEnvelopeTheProtocolPackageCannotReadIsAnErrorNotAnEmptyEnvelope(t *testing.T) {
-	f := readLine(t, `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.response","id":"env-1","in_reply_to":"env-0","sequence":-1,"payload":{}}`)
+	f := readLine(t, `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"env-1","in_reply_to":"env-0","sequence":-1,"payload":{}}`)
 	if f.broken == nil {
 		t.Fatal("a negative sequence decoded")
 	}

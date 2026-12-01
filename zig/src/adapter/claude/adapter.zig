@@ -552,7 +552,7 @@ pub const Session = struct {
             return self.answerRpc(a, message.request_id, id, .{
                 .protocolVersion = if (version.len > 0) version else mcp_protocol_version,
                 .capabilities = .{ .tools = EmptyObject{} },
-                .serverInfo = .{ .name = session.provided_server, .version = session.protocol_version },
+                .serverInfo = .{ .name = session.provided_server, .version = session.provided_version },
             });
         }
         if (std.mem.eql(u8, method, "ping")) return self.answerRpc(a, message.request_id, id, EmptyObject{});

@@ -90,8 +90,8 @@ func TestHubAddrRefusesABodyWhoseMediaTypeIsNotJSONAndNothingElseIsWrong(t *test
 			if envelope.Type != "error.response" || envelope.Payload.Error.Code != "unsupported_media_type" {
 				t.Fatalf("%s was refused %s / %s, want 415 error.response / unsupported_media_type", c.name, envelope.Type, envelope.Payload.Error.Code)
 			}
-			if envelope.Protocol != "open-agent-protocol" || envelope.Version != "0.1" || envelope.Profile != "open-agent-protocol.agent-control-core" {
-				t.Fatalf("the answer was %s %s %s, want open-agent-protocol 0.1 open-agent-protocol.agent-control-core", envelope.Protocol, envelope.Version, envelope.Profile)
+			if envelope.Protocol != "oxap" || envelope.Version != "0.2" || envelope.Profile != "oxap.agent-control-core" {
+				t.Fatalf("the answer was %s %s %s, want oxap 0.2 oxap.agent-control-core", envelope.Protocol, envelope.Version, envelope.Profile)
 			}
 			got := mediaSyntheticID.FindStringSubmatch(envelope.ID)
 			want := mediaSyntheticID.FindStringSubmatch(envelope.InReply)

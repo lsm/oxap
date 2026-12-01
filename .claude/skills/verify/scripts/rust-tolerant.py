@@ -165,7 +165,7 @@ def main():
     for kind in ["com.example.future", "action.call.future", "action.permission.future", "user.input.future"]:
         event = dict(deepcopy(base[0]), type=kind, id="future", payload={})
         judge("unknown-root-" + kind, [event], [], False, True)
-    for key, value in [("protocol", "future-protocol"), ("version", "0.2"), ("profile", "future-profile"), ("payload", [])]:
+    for key, value in [("protocol", "future-protocol"), ("version", "0.1"), ("profile", "future-profile"), ("payload", [])]:
         event = dict(deepcopy(base[0]), type="com.example.future", payload={})
         event[key] = value
         judge("unknown-common-" + key, [event], [], False, False)

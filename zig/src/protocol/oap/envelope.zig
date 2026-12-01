@@ -2755,7 +2755,7 @@ test "round trips a compaction request and its admission" {
     try std.testing.expectEqualStrings("the parser", compaction.focus.?);
     try std.testing.expect(compaction.continue_run);
 
-    var bare = try deserializeEnvelope("{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.compact.request\",\"id\":\"c\",\"payload\":{\"session_id\":\"s\"}}", allocator);
+    var bare = try deserializeEnvelope("{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.compact.request\",\"id\":\"c\",\"payload\":{\"session_id\":\"s\"}}", allocator);
     defer bare.deinit(allocator);
     try std.testing.expectEqual(oap_types.RequestedDelivery.auto, bare.payload.session_compact_request.delivery);
     try std.testing.expect(!bare.payload.session_compact_request.continue_run);
@@ -2862,7 +2862,7 @@ test "round trips a capabilities response with features and degradation" {
         .to = .degraded,
         .reason = "cancellation tears the session down",
     }};
-    const versions = [_][]const u8{"0.1"};
+    const versions = [_][]const u8{oap_types.VERSION};
     const profiles = [_][]const u8{oap_types.PROFILE};
     const requested = [_]oap_types.RequestedDelivery{.auto};
     const effective = [_]oap_types.EffectiveDelivery{.start};
@@ -2904,7 +2904,7 @@ test "round trips a capabilities response with features and degradation" {
 
 test "round trips a run started by a trigger" {
     const allocator = std.testing.allocator;
-    const line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+    const line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
         "\",\"type\":\"run.started\",\"id\":\"e-1\",\"payload\":{\"session_id\":\"s\",\"run_id\":\"r\",\"status\":\"running\"," ++
         "\"trigger\":{\"kind\":\"background_task\",\"task_id\":\"job-1\"}}}";
 
@@ -2918,7 +2918,7 @@ test "round trips a run started by a trigger" {
 test "rejects an unknown delivery mode in a capabilities response" {
     const allocator = std.testing.allocator;
 
-    const line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+    const line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
         "\",\"type\":\"capabilities.response\",\"id\":\"cap-2\",\"payload\":{\"endpoint\":{\"id\":\"makai\"}," ++
         "\"layers\":{\"agent_loop\":{\"requested_delivery_modes\":[\"telepathy\"]}}}}";
 
@@ -2928,7 +2928,7 @@ test "rejects an unknown delivery mode in a capabilities response" {
 test "a recognized frame that fails validation late frees what it already decoded" {
     const allocator = std.testing.allocator;
 
-    const prefix = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++
+    const prefix = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++
         oap_types.PROFILE ++ "\",\"id\":\"e-1\",\"type\":\"";
 
     const lines = [_][]const u8{
@@ -2962,11 +2962,11 @@ test "rejects a foreign protocol, version, or profile" {
         allocator,
     ));
     try std.testing.expectError(DecodeError.VersionMismatch, deserializeEnvelope(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"9.9\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"type\":\"capabilities.request\",\"id\":\"a\",\"payload\":{}}",
+        "{\"protocol\":\"oxap\",\"version\":\"9.9\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"type\":\"capabilities.request\",\"id\":\"a\",\"payload\":{}}",
         allocator,
     ));
     try std.testing.expectError(DecodeError.ProfileMismatch, deserializeEnvelope(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"other\",\"type\":\"capabilities.request\",\"id\":\"a\",\"payload\":{}}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"other\",\"type\":\"capabilities.request\",\"id\":\"a\",\"payload\":{}}",
         allocator,
     ));
 }
@@ -2977,15 +2977,15 @@ test "rejects malformed and unknown envelopes" {
     try std.testing.expectError(DecodeError.InvalidEnvelope, deserializeEnvelope("not json", allocator));
     try std.testing.expectError(DecodeError.InvalidEnvelope, deserializeEnvelope("[]", allocator));
     try std.testing.expectError(DecodeError.MissingField, deserializeEnvelope(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"type\":\"capabilities.request\",\"id\":\"a\"}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"type\":\"capabilities.request\",\"id\":\"a\"}",
         allocator,
     ));
     try std.testing.expectError(DecodeError.UnknownEnvelopeType, deserializeEnvelope(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"type\":\"session.rename.request\",\"id\":\"a\",\"payload\":{}}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"type\":\"session.rename.request\",\"id\":\"a\",\"payload\":{}}",
         allocator,
     ));
     try std.testing.expectError(DecodeError.InvalidField, deserializeEnvelope(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"type\":\"capabilities.request\",\"id\":\"a\",\"payload\":{},\"sequence\":0}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"type\":\"capabilities.request\",\"id\":\"a\",\"payload\":{},\"sequence\":0}",
         allocator,
     ));
 }
@@ -2994,7 +2994,7 @@ test "a present but empty run control survives decoding as a present control" {
     const allocator = std.testing.allocator;
 
     var decoded = try deserializeEnvelope(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
             "\",\"type\":\"session.message.submit.request\",\"id\":\"a\",\"session_id\":\"s\"," ++
             "\"payload\":{\"session_id\":\"s\",\"delivery\":\"auto\",\"model_id\":\"\"," ++
             "\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}}",
@@ -3063,8 +3063,8 @@ test "serialized envelopes always carry the protocol triple" {
     const line = try serializeEnvelope(envelope, allocator);
     defer allocator.free(line);
 
-    try std.testing.expect(std.mem.indexOf(u8, line, "\"protocol\":\"open-agent-protocol\"") != null);
-    try std.testing.expect(std.mem.indexOf(u8, line, "\"version\":\"0.1\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, line, "\"protocol\":\"oxap\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, line, "\"version\":\"0.2\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, line, "\"profile\":\"" ++ oap_types.PROFILE ++ "\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, line, "\"type\":\"capabilities.request\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, line, "\n") == null);
@@ -3073,7 +3073,7 @@ test "serialized envelopes always carry the protocol triple" {
 test "an error code outside this endpoint's own set decodes as a value and survives a round trip" {
     const allocator = std.testing.allocator;
 
-    const prefix = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++
+    const prefix = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++
         oap_types.PROFILE ++ "\",\"id\":\"e-1\",\"type\":\"";
 
     const cases = [_]struct { line: []const u8, code: []const u8 }{
@@ -3153,14 +3153,14 @@ test "a user input resolution round trips every answer shape" {
 test "a resolve request still needs its answers, and a requested event may carry an empty draft" {
     const allocator = std.testing.allocator;
     try std.testing.expectError(DecodeError.InvalidField, deserializeEnvelope(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
             "\",\"type\":\"user.input.resolve.request\",\"id\":\"a\",\"payload\":{\"interaction_id\":\"i\"," ++
             "\"requested_by\":\"e\",\"responded_by\":\"u\",\"session_id\":\"s\",\"run_id\":\"r\",\"answers\":[]}}",
         allocator,
     ));
 
     var requested = try deserializeEnvelope(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
             "\",\"type\":\"user.input.requested\",\"id\":\"a\",\"payload\":{\"interaction_id\":\"i\"," ++
             "\"requested_by\":\"e\",\"responded_by\":\"u\",\"session_id\":\"s\",\"run_id\":\"r\"," ++
             "\"title\":\"t\",\"questions\":[],\"draft_answers\":[]}}",
@@ -3282,7 +3282,7 @@ test "a tool catalog round trips its sources and definitions" {
 
 test "an open elects tools and tool sources only when it names at least one" {
     const allocator = std.testing.allocator;
-    const prefix = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+    const prefix = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
         "\",\"type\":\"session.open.request\",\"id\":\"o\",\"payload\":";
 
     var empty = try deserializeEnvelope(prefix ++ "{\"session_id\":\"s\",\"tools\":[],\"tool_sources\":[]}}", allocator);
@@ -3310,7 +3310,7 @@ test "an open whose provided tool schema nests past 256 levels keeps it whole" {
     const allocator = std.testing.allocator;
     const schema = (repeat("{\"items\":", 400)) ++ "{}" ++ (repeat("}", 400));
     const tools = "[{\"name\":\"t\",\"input_schema\":" ++ schema ++ "}]";
-    var opened = try deserializeEnvelope("{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+    var opened = try deserializeEnvelope("{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
         "\",\"type\":\"session.open.request\",\"id\":\"o\",\"payload\":{\"session_id\":\"s\",\"tools\":" ++ tools ++ "}}", allocator);
     defer opened.deinit(allocator);
     try std.testing.expectEqualStrings(tools, opened.payload.session_open_request.tools_json.?);
@@ -3379,7 +3379,7 @@ fn decodeAndRelease(allocator: std.mem.Allocator, line: []const u8) !void {
 }
 
 test "every new payload decoder frees what it built when an allocation fails" {
-    const prefix = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+    const prefix = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
         "\",\"id\":\"e-1\",\"type\":\"";
     const lines = [_][]const u8{
         prefix ++ "user.input.resolve.request\",\"payload\":{\"interaction_id\":\"i\",\"requested_by\":\"e\",\"responded_by\":\"u\"," ++
@@ -3436,7 +3436,7 @@ test "every new payload decoder frees what it built when an allocation fails" {
 
 test "session state, models and capabilities round trip the members goap serves" {
     const allocator = std.testing.allocator;
-    const line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+    const line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
         "\",\"id\":\"e-1\",\"type\":\"session.state.response\",\"payload\":{\"session_id\":\"s\",\"status\":\"waiting_for_input\",\"active_run_id\":\"r\"," ++
         "\"active_runs\":[{\"run_id\":\"r\",\"status\":\"running\",\"relationship\":\"primary\",\"as_of_sequence\":4,\"pending_interactions\":[\"p\"]}]," ++
         "\"tasks\":[{\"task_id\":\"t\",\"kind\":\"command\",\"status\":\"running\",\"cancellable\":false,\"extensions\":{\"wide\":18446744073709551615,\"fraction\":1.234567890123456789}}],\"tasks_truncated\":true," ++
@@ -3483,7 +3483,7 @@ test "session state, models and capabilities round trip the members goap serves"
 
 test "a model run sequence at genesis round trips its null run_id, and a settled run must name one" {
     const allocator = std.testing.allocator;
-    const prefix = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+    const prefix = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
         "\",\"id\":\"e-1\",\"type\":\"session.state.response\",\"payload\":{\"session_id\":\"s\",\"status\":\"idle\",\"as_of\":";
     var decoded = try deserializeEnvelope(prefix ++ "{\"model_run_sequence\":{\"run_id\":null,\"sequence\":0}}}}", allocator);
     defer decoded.deinit(allocator);
@@ -3498,7 +3498,7 @@ test "a model run sequence at genesis round trips its null run_id, and a settled
 test "a call resolve's string result keeps its quotes, so it re-encodes as a string" {
     const allocator = std.testing.allocator;
     var decoded = try deserializeEnvelope(
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.call.resolve.request","id":"c1","payload":{"interaction_id":"i","session_id":"s","run_id":"r","tool_call_id":"t","requested_by":"e","responded_by":"u","result":"123"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.call.resolve.request","id":"c1","payload":{"interaction_id":"i","session_id":"s","run_id":"r","tool_call_id":"t","requested_by":"e","responded_by":"u","result":"123"}}
     , allocator);
     defer decoded.deinit(allocator);
     try std.testing.expectEqualStrings("\"123\"", decoded.payload.call_resolve_request.result_json.?);
@@ -3507,7 +3507,7 @@ test "a call resolve's string result keeps its quotes, so it re-encodes as a str
 test "a call resolve's result keeps its numbers as written" {
     const allocator = std.testing.allocator;
     var decoded = try deserializeEnvelope(
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.call.resolve.request","id":"c1","payload":{"interaction_id":"i","session_id":"s","run_id":"r","tool_call_id":"t","requested_by":"e","responded_by":"u","result":{"price":1.50,"big":1e2}}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.call.resolve.request","id":"c1","payload":{"interaction_id":"i","session_id":"s","run_id":"r","tool_call_id":"t","requested_by":"e","responded_by":"u","result":{"price":1.50,"big":1e2}}}
     , allocator);
     defer decoded.deinit(allocator);
     try std.testing.expectEqualStrings("{\"price\":1.50,\"big\":1e2}", decoded.payload.call_resolve_request.result_json.?);
@@ -3530,68 +3530,68 @@ fn roundTripFixture(comptime label: []const u8, line: []const u8, comptime want_
 
 test "the memory endpoint's action.call.requested decodes and round trips" {
     try roundTripFixture("action.call.requested",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.call.requested","id":"event-10","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","requested_by":"reference.memory","execution_owner":"reference-adapter","source":"reference-native","name":"scripted_tool","arguments_json":{"operation":"golden"}},"sequence":3,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","capability_revision":"reference-memory-v11"}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.call.requested","id":"event-10","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","requested_by":"reference.memory","execution_owner":"reference-adapter","source":"reference-native","name":"scripted_tool","arguments_json":{"operation":"golden"}},"sequence":3,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","capability_revision":"reference-memory-v11"}
     , "action.call.requested");
 }
 
 test "the memory endpoint's action.call.started decodes and round trips" {
     try roundTripFixture("action.call.started",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.call.started","id":"event-13","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","requested_by":"reference.memory","execution_owner":"reference-adapter","source":"reference-native","name":"scripted_tool","arguments_json":{"operation":"golden"}},"sequence":6,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","capability_revision":"reference-memory-v11"}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.call.started","id":"event-13","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","requested_by":"reference.memory","execution_owner":"reference-adapter","source":"reference-native","name":"scripted_tool","arguments_json":{"operation":"golden"}},"sequence":6,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","capability_revision":"reference-memory-v11"}
     , "action.call.started");
 }
 
 test "the memory endpoint's action.call.completed decodes and round trips" {
     try roundTripFixture("action.call.completed",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.call.completed","id":"event-14","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","requested_by":"reference.memory","execution_owner":"reference-adapter","source":"reference-native","name":"scripted_tool","result":{"ok":true}},"sequence":7,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","capability_revision":"reference-memory-v11"}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.call.completed","id":"event-14","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","requested_by":"reference.memory","execution_owner":"reference-adapter","source":"reference-native","name":"scripted_tool","result":{"ok":true}},"sequence":7,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","capability_revision":"reference-memory-v11"}
     , "action.call.completed");
 }
 
 test "the memory endpoint's action.permission.requested decodes and round trips" {
     try roundTripFixture("action.permission.requested",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.permission.requested","id":"event-11","payload":{"interaction_id":"permission-2","requested_by":"reference.memory","responded_by":"user","session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","title":"Allow scripted tool","description":"The golden script requires approval.","choices":[{"id":"approve","label":"Approve"},{"id":"deny","label":"Deny"}],"arguments_json":{"operation":"golden"}},"sequence":4,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","capability_revision":"reference-memory-v11"}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.permission.requested","id":"event-11","payload":{"interaction_id":"permission-2","requested_by":"reference.memory","responded_by":"user","session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","title":"Allow scripted tool","description":"The golden script requires approval.","choices":[{"id":"approve","label":"Approve"},{"id":"deny","label":"Deny"}],"arguments_json":{"operation":"golden"}},"sequence":4,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","capability_revision":"reference-memory-v11"}
     , "action.permission.requested");
 }
 
 test "the memory endpoint's action.permission.resolved decodes and round trips" {
     try roundTripFixture("action.permission.resolved",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.permission.resolved","id":"event-12","payload":{"interaction_id":"permission-2","requested_by":"reference.memory","responded_by":"user","session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","outcome":"resolved","choice_id":"approve","granted":true},"sequence":5,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","capability_revision":"reference-memory-v11"}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.permission.resolved","id":"event-12","payload":{"interaction_id":"permission-2","requested_by":"reference.memory","responded_by":"user","session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","outcome":"resolved","choice_id":"approve","granted":true},"sequence":5,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","capability_revision":"reference-memory-v11"}
     , "action.permission.resolved");
 }
 
 test "the memory endpoint's user.input.requested decodes and round trips" {
     try roundTripFixture("user.input.requested",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"user.input.requested","id":"event-15","payload":{"interaction_id":"input-3","requested_by":"reference.memory","responded_by":"user","session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","title":"Golden input","description":"Choose the deterministic answer.","questions":[{"id":"choice","prompt":"Continue?","kind":"single_choice","required":true,"options":[{"id":"yes","label":"Yes"}]}]},"sequence":8,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","capability_revision":"reference-memory-v11"}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"user.input.requested","id":"event-15","payload":{"interaction_id":"input-3","requested_by":"reference.memory","responded_by":"user","session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","title":"Golden input","description":"Choose the deterministic answer.","questions":[{"id":"choice","prompt":"Continue?","kind":"single_choice","required":true,"options":[{"id":"yes","label":"Yes"}]}]},"sequence":8,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","capability_revision":"reference-memory-v11"}
     , "user.input.requested");
 }
 
 test "the memory endpoint's user.input.resolved decodes and round trips" {
     try roundTripFixture("user.input.resolved",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"user.input.resolved","id":"event-17","payload":{"interaction_id":"input-3","requested_by":"reference.memory","responded_by":"user","session_id":"s1","run_id":"run-1","status":"submitted","answers":[{"question_id":"choice","selected_option_ids":["yes"]}]},"sequence":10,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","capability_revision":"reference-memory-v11"}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"user.input.resolved","id":"event-17","payload":{"interaction_id":"input-3","requested_by":"reference.memory","responded_by":"user","session_id":"s1","run_id":"run-1","status":"submitted","answers":[{"question_id":"choice","selected_option_ids":["yes"]}]},"sequence":10,"timestamp_ms":1000,"session_id":"s1","run_id":"run-1","capability_revision":"reference-memory-v11"}
     , "user.input.resolved");
 }
 
 test "action.call.progress carries progress and action.call.failed carries the error" {
     try roundTripFixture("action.call.progress",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.call.progress","id":"event-14","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","execution_owner":"reference-adapter","name":"scripted_tool","progress":{"done":1}},"sequence":7,"timestamp_ms":1000}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.call.progress","id":"event-14","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","execution_owner":"reference-adapter","name":"scripted_tool","progress":{"done":1}},"sequence":7,"timestamp_ms":1000}
     , "action.call.progress");
     try roundTripFixture("action.call.failed",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.call.failed","id":"event-15","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","execution_owner":"reference-adapter","name":"scripted_tool","error":{"code":"tool_failed","message":"no hits"}},"sequence":8,"timestamp_ms":1000}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.call.failed","id":"event-15","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","execution_owner":"reference-adapter","name":"scripted_tool","error":{"code":"tool_failed","message":"no hits"}},"sequence":8,"timestamp_ms":1000}
     , "action.call.failed");
 }
 
 test "action.call.cancelled carries no result and capabilities.updated names the revision it replaced" {
     try roundTripFixture("action.call.cancelled",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.call.cancelled","id":"event-16","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","execution_owner":"reference-adapter","name":"scripted_tool"},"sequence":9,"timestamp_ms":1000}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.call.cancelled","id":"event-16","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"tool-call-4","execution_owner":"reference-adapter","name":"scripted_tool"},"sequence":9,"timestamp_ms":1000}
     , "action.call.cancelled");
     try roundTripFixture("capabilities.updated",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.updated","id":"event-1","payload":{"previous_revision":"reference-memory-v10","reason":"descriptor changed"},"capability_revision":"reference-memory-v11","sequence":1,"timestamp_ms":1000}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.updated","id":"event-1","payload":{"previous_revision":"reference-memory-v10","reason":"descriptor changed"},"capability_revision":"reference-memory-v11","sequence":1,"timestamp_ms":1000}
     , "capabilities.updated");
 }
 
 test "a call event carrying a result keeps the result as json rather than as a string" {
     const allocator = std.testing.allocator;
     var decoded = try deserializeEnvelope(
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.call.completed","id":"e","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"t","execution_owner":"o","result":{"hits":2,"nested":{"ok":true}}}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.call.completed","id":"e","payload":{"session_id":"s1","run_id":"run-1","tool_call_id":"t","execution_owner":"o","result":{"hits":2,"nested":{"ok":true}}}}
     , allocator);
     defer decoded.deinit(allocator);
     try std.testing.expectEqualStrings("{\"hits\":2,\"nested\":{\"ok\":true}}", decoded.payload.call_completed.result.?);
@@ -3604,7 +3604,7 @@ test "a call event carrying a result keeps the result as json rather than as a s
 test "a requested event does not grow an outcome or a status its schema forbids" {
     const allocator = std.testing.allocator;
     var requested = try deserializeEnvelope(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
             "\",\"id\":\"p\",\"type\":\"action.permission.requested\",\"payload\":{\"interaction_id\":\"i\",\"requested_by\":\"e\"," ++
             "\"responded_by\":\"u\",\"session_id\":\"s\",\"run_id\":\"r\",\"title\":\"T\",\"choices\":[{\"id\":\"a\",\"label\":\"A\"}]}}",
         allocator,
@@ -3615,7 +3615,7 @@ test "a requested event does not grow an outcome or a status its schema forbids"
     try std.testing.expect(std.mem.indexOf(u8, written, "\"outcome\"") == null);
 
     var gate = try deserializeEnvelope(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
             "\",\"id\":\"i1\",\"type\":\"user.input.requested\",\"payload\":{\"interaction_id\":\"i\",\"requested_by\":\"e\"," ++
             "\"responded_by\":\"u\",\"session_id\":\"s\",\"run_id\":\"r\",\"title\":\"T\",\"questions\":[]}}",
         allocator,
@@ -3626,7 +3626,7 @@ test "a requested event does not grow an outcome or a status its schema forbids"
     try std.testing.expect(std.mem.indexOf(u8, gate_written, "\"status\"") == null);
 
     var settled = try deserializeEnvelope(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
             "\",\"id\":\"p2\",\"type\":\"action.permission.resolved\",\"payload\":{\"interaction_id\":\"i\",\"requested_by\":\"e\"," ++
             "\"responded_by\":\"u\",\"session_id\":\"s\",\"run_id\":\"r\",\"outcome\":\"rejected\",\"granted\":false}}",
         allocator,
@@ -3652,7 +3652,7 @@ test "a reopened state retains the recovery explanation over the wire" {
     try std.testing.expectEqualStrings("configuration belongs to the loader", state.recovery_reason.?);
 }
 
-const recovery_capture_frame = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"id\":\"reopened\",\"type\":\"session.open.response\",\"payload\":{\"session_id\":\"s\",\"status\":\"idle\",\"recovery\":{\"recovered\":true,\"reason\":\"loader configuration\"},\"as_of\":";
+const recovery_capture_frame = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"id\":\"reopened\",\"type\":\"session.open.response\",\"payload\":{\"session_id\":\"s\",\"status\":\"idle\",\"recovery\":{\"recovered\":true,\"reason\":\"loader configuration\"},\"as_of\":";
 
 test "a malformed capture releases the decoded recovery reason" {
     try std.testing.expectError(DecodeError.InvalidField, deserializeEnvelope(recovery_capture_frame ++ "{\"settled\":\"invalid\"}}}", std.testing.allocator));
@@ -3667,7 +3667,7 @@ test "recovery reason ownership survives every allocation failure while decoding
     try std.testing.checkAllAllocationFailures(std.heap.smp_allocator, decodeRecoveryCapture, .{});
 }
 
-const interrupted_frame = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"id\":\"reopened\",\"type\":\"session.open.response\",\"payload\":{\"session_id\":\"s\",\"status\":\"idle\",\"recovery\":{\"recovered\":true,\"interrupted_runs\":[{\"run_id\":\"run-cut\",\"cause\":\"restart\",\"settled_by\":\"inferred\"}]}";
+const interrupted_frame = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"id\":\"reopened\",\"type\":\"session.open.response\",\"payload\":{\"session_id\":\"s\",\"status\":\"idle\",\"recovery\":{\"recovered\":true,\"interrupted_runs\":[{\"run_id\":\"run-cut\",\"cause\":\"restart\",\"settled_by\":\"inferred\"}]}";
 
 fn decodeInterrupted(allocator: std.mem.Allocator) !void {
     var decoded = try deserializeEnvelope(interrupted_frame ++ ",\"as_of\":{\"settled\":[{\"run_id\":\"old\",\"sequence\":3}]}}}", allocator);
@@ -3689,9 +3689,9 @@ test "a reopen's interrupted runs round trip and survive every allocation failur
 
 test "session task output request and response round trip UTF-8 offsets" {
     try roundTripFixture("session.task.output.request",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.task.output.request","id":"out","session_id":"s","payload":{"session_id":"s","task_id":"t","from":2}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.task.output.request","id":"out","session_id":"s","payload":{"session_id":"s","task_id":"t","from":2}}
     , "session.task.output.request");
     try roundTripFixture("session.task.output.response",
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.task.output.response","id":"result","in_reply_to":"out","session_id":"s","payload":{"output":"é!","next":5,"truncated":false,"ended":true}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.task.output.response","id":"result","in_reply_to":"out","session_id":"s","payload":{"output":"é!","next":5,"truncated":false,"ended":true}}
     , "session.task.output.response");
 }

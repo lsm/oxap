@@ -119,7 +119,7 @@ func TestTransitionCodes(t *testing.T) {
 
 func TestResponseCorrelationCorrections(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	t.Run("submit requested_delivery must repeat the request", func(t *testing.T) {
 		stream := `[
 			{` + core + `,"type":"session.message.submit.request","id":"submit","session_id":"s1","payload":{"session_id":"s1","messages":[{"role":"user","content":"go"}],"delivery":"auto"}},
@@ -174,8 +174,8 @@ func TestResponseCorrelationCorrections(t *testing.T) {
 	t.Run("initialize response must select an offered version and profile", func(t *testing.T) {
 
 		stream := `[
-			{` + core + `,"type":"protocol.initialize.request","id":"init","payload":{"protocol_versions":["9.9"],"profiles":["open-agent-protocol.other"]}},
-			{` + core + `,"type":"protocol.initialize.response","id":"initr","in_reply_to":"init","payload":{"protocol_version":"0.1","profile":"open-agent-protocol.agent-control-core","endpoint":{"id":"agent"}}}
+			{` + core + `,"type":"protocol.initialize.request","id":"init","payload":{"protocol_versions":["9.9"],"profiles":["oxap.other"]}},
+			{` + core + `,"type":"protocol.initialize.response","id":"initr","in_reply_to":"init","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"agent"}}}
 		]`
 		if got := v.ValidateBytes([]byte(stream), "initialize-unoffered-selection"); !got.HasCode(CodeScopeMismatch) {
 			t.Fatalf("want %s: %+v", CodeScopeMismatch, got.Diagnostics)
@@ -183,8 +183,8 @@ func TestResponseCorrelationCorrections(t *testing.T) {
 	})
 	t.Run("initialize response selecting an offered pair is accepted", func(t *testing.T) {
 		stream := `[
-			{` + core + `,"type":"protocol.initialize.request","id":"init","payload":{"protocol_versions":["0.1"],"profiles":["open-agent-protocol.agent-control-core"]}},
-			{` + core + `,"type":"protocol.initialize.response","id":"initr","in_reply_to":"init","payload":{"protocol_version":"0.1","profile":"open-agent-protocol.agent-control-core","endpoint":{"id":"agent"}}}
+			{` + core + `,"type":"protocol.initialize.request","id":"init","payload":{"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}},
+			{` + core + `,"type":"protocol.initialize.response","id":"initr","in_reply_to":"init","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"agent"}}}
 		]`
 		if got := v.ValidateBytes([]byte(stream), "initialize-offered-selection"); len(got.Diagnostics) != 0 {
 			t.Fatalf("offered selection was rejected: %+v", got.Diagnostics)
@@ -227,7 +227,7 @@ func TestResponseCorrelationCorrections(t *testing.T) {
 
 func TestRecoveryExpectationsArePerSession(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"session.open.request","id":"o1","payload":{"session_id":"s1","recovery":{"recovered":true,"previous_run_id":"r1","resume_cursor":"5","reason":"replay_gap"}}},
 		{` + core + `,"type":"session.open.response","id":"o1r","in_reply_to":"o1","session_id":"s1","payload":{"session_id":"s1","status":"idle","recovery":{"recovered":true,"previous_run_id":"r1","resume_cursor":"5","reason":"replay_gap"}}},
@@ -243,7 +243,7 @@ func TestRecoveryExpectationsArePerSession(t *testing.T) {
 
 func TestRecoveryExpectationConsumedAfterSnapshot(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"session.open.request","id":"o1","payload":{"session_id":"s1","recovery":{"recovered":true,"previous_run_id":"r1","resume_cursor":"5","reason":"replay_gap"}}},
 		{` + core + `,"type":"session.open.response","id":"o1r","in_reply_to":"o1","session_id":"s1","payload":{"session_id":"s1","status":"idle","recovery":{"recovered":true,"previous_run_id":"r1","resume_cursor":"5","reason":"replay_gap"}}},
@@ -259,7 +259,7 @@ func TestRecoveryExpectationConsumedAfterSnapshot(t *testing.T) {
 
 func TestCancelRejectedWhenNotAllowed(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"capabilities.request","id":"capq","payload":{}},
 		{` + core + `,"type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"user_input":{"level":"native"}}}},
@@ -276,7 +276,7 @@ func TestCancelRejectedWhenNotAllowed(t *testing.T) {
 
 func TestPermissionResolutionChoiceMustBeOffered(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"capabilities.request","id":"capq","payload":{}},
 		{` + core + `,"type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"permissions":{"level":"native"}}}},
@@ -293,7 +293,7 @@ func TestPermissionResolutionChoiceMustBeOffered(t *testing.T) {
 
 func TestPermissionResolutionEventChoiceMustBeOffered(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"capabilities.request","id":"capq","payload":{}},
 		{` + core + `,"type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"permissions":{"level":"native"}}}},
@@ -311,7 +311,7 @@ func TestPermissionResolutionEventChoiceMustBeOffered(t *testing.T) {
 
 func TestPermissionResolutionMustKeepToolBinding(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"capabilities.request","id":"capq","payload":{}},
 		{` + core + `,"type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"permissions":{"level":"native"}}}},
@@ -329,7 +329,7 @@ func TestPermissionResolutionMustKeepToolBinding(t *testing.T) {
 
 func TestStateSnapshotCannotEraseLiveRun(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"session.message.submit.request","id":"req1","session_id":"s1","payload":{"session_id":"s1","messages":[{"role":"user","content":"go"}],"delivery":"auto"}},
 		{` + core + `,"type":"session.message.submit.response","id":"resp1","in_reply_to":"req1","session_id":"s1","payload":{"session_id":"s1","accepted":true,"submission_id":"sub1","requested_delivery":"auto","effective_delivery":"start","admission":"started","run_id":"r1","status":"running"}},
@@ -343,7 +343,7 @@ func TestStateSnapshotCannotEraseLiveRun(t *testing.T) {
 
 func TestRunStartedModelMustMatchAdmission(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"session.message.submit.request","id":"req1","session_id":"s1","payload":{"session_id":"s1","messages":[{"role":"user","content":"go"}],"delivery":"auto"}},
 		{` + core + `,"type":"session.message.submit.response","id":"resp1","in_reply_to":"req1","session_id":"s1","payload":{"session_id":"s1","accepted":true,"submission_id":"sub1","requested_delivery":"auto","effective_delivery":"start","admission":"started","run_id":"r1","status":"running","model_id":"m1"}},
@@ -356,7 +356,7 @@ func TestRunStartedModelMustMatchAdmission(t *testing.T) {
 
 func TestInputResolutionMustAnswerOfferedQuestions(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"capabilities.request","id":"capq","payload":{}},
 		{` + core + `,"type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"user_input":{"level":"native"}}}},
@@ -373,7 +373,7 @@ func TestInputResolutionMustAnswerOfferedQuestions(t *testing.T) {
 
 func TestUserInputRequestToolBindingMustAgree(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"capabilities.request","id":"capq","payload":{}},
 		{` + core + `,"type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"user_input":{"level":"native"}}}},
@@ -389,7 +389,7 @@ func TestUserInputRequestToolBindingMustAgree(t *testing.T) {
 
 func TestInputResolutionEventAnswersMustBeOffered(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"capabilities.request","id":"capq","payload":{}},
 		{` + core + `,"type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"user_input":{"level":"native"}}}},
@@ -406,7 +406,7 @@ func TestInputResolutionEventAnswersMustBeOffered(t *testing.T) {
 
 func TestCrossKindResolutionEventRejected(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"capabilities.request","id":"capq","payload":{}},
 		{` + core + `,"type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"permissions":{"level":"native"},"user_input":{"level":"native"}}}},
@@ -423,7 +423,7 @@ func TestCrossKindResolutionEventRejected(t *testing.T) {
 
 func TestSessionReopenKeepsNonterminalRun(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"capabilities.request","id":"capq","payload":{}},
 		{` + core + `,"type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{}}},
@@ -444,7 +444,7 @@ func TestSessionReopenKeepsNonterminalRun(t *testing.T) {
 
 func TestToolExecutionOwnerMustStayStable(t *testing.T) {
 	v := MustNew()
-	const core = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+	const core = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 	stream := `[
 		{` + core + `,"type":"capabilities.request","id":"capq","payload":{}},
 		{` + core + `,"type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{}}},
@@ -503,21 +503,21 @@ func TestCoverageMatrix(t *testing.T) {
 func TestStructuralCorrections(t *testing.T) {
 	v := MustNew()
 	tests := map[string]string{
-		"unknown core event":                 `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"run.future","id":"e","payload":{}}`,
-		"empty envelope id":                  `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","id":"","payload":{}}`,
-		"response correlation":               `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.response","id":"e","capability_revision":"v1","payload":{"endpoint":{"id":"a"}}}`,
-		"sequence starts at one":             `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"run.started","id":"e","session_id":"s","run_id":"r","sequence":0,"payload":{"session_id":"s","run_id":"r","status":"running"}}`,
-		"empty structured content":           `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.message.submit.request","id":"e","session_id":"s","payload":{"session_id":"s","messages":[{"role":"user","content":[]}],"delivery":"auto"}}`,
-		"content discriminator":              `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"content.delta","id":"e","session_id":"s","run_id":"r","sequence":1,"payload":{"session_id":"s","run_id":"r","part":{"type":"text","text":"x","reasoning":"y"}}}`,
-		"exclusive image source":             `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"content.delta","id":"e","session_id":"s","run_id":"r","sequence":1,"payload":{"session_id":"s","run_id":"r","part":{"type":"image","image":{"url":"https://example.test/x","data":"AA==","media_type":"image/png"}}}}`,
-		"error details object":               `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"error.response","id":"e","in_reply_to":"q","payload":{"error":{"code":"bad","message":"bad","details":[]}}}`,
-		"nonnegative duration":               `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"run.cancelled","id":"e","session_id":"s","run_id":"r","sequence":1,"payload":{"session_id":"s","run_id":"r","duration_ms":-1}}`,
-		"run scope":                          `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"run.cancel.request","id":"e","session_id":"s","payload":{"session_id":"s"}}`,
-		"permission resolve full scope":      `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.permission.resolve.request","id":"e","session_id":"s","run_id":"r","payload":{"interaction_id":"i","requested_by":"a","responded_by":"u","granted":true}}`,
-		"legacy permission id":               `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.permission.resolve.request","id":"e","session_id":"s","run_id":"r","payload":{"permission_id":"i","requested_by":"a","responded_by":"u","session_id":"s","run_id":"r","granted":true}}`,
-		"completed tool result":              `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.call.completed","id":"e","session_id":"s","run_id":"r","tool_call_id":"t","sequence":1,"payload":{"session_id":"s","run_id":"r","tool_call_id":"t","execution_owner":"a"}}`,
-		"failed tool typed error":            `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"action.call.failed","id":"e","session_id":"s","run_id":"r","tool_call_id":"t","sequence":1,"payload":{"session_id":"s","run_id":"r","tool_call_id":"t","execution_owner":"a"}}`,
-		"requested effective delivery split": `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.response","id":"e","in_reply_to":"q","capability_revision":"v1","payload":{"endpoint":{"id":"a"},"layers":{"agent_control":{"delivery_modes":["auto"]}}}}`,
+		"unknown core event":                 `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.future","id":"e","payload":{}}`,
+		"empty envelope id":                  `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request","id":"","payload":{}}`,
+		"response correlation":               `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"e","capability_revision":"v1","payload":{"endpoint":{"id":"a"}}}`,
+		"sequence starts at one":             `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.started","id":"e","session_id":"s","run_id":"r","sequence":0,"payload":{"session_id":"s","run_id":"r","status":"running"}}`,
+		"empty structured content":           `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.message.submit.request","id":"e","session_id":"s","payload":{"session_id":"s","messages":[{"role":"user","content":[]}],"delivery":"auto"}}`,
+		"content discriminator":              `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"content.delta","id":"e","session_id":"s","run_id":"r","sequence":1,"payload":{"session_id":"s","run_id":"r","part":{"type":"text","text":"x","reasoning":"y"}}}`,
+		"exclusive image source":             `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"content.delta","id":"e","session_id":"s","run_id":"r","sequence":1,"payload":{"session_id":"s","run_id":"r","part":{"type":"image","image":{"url":"https://example.test/x","data":"AA==","media_type":"image/png"}}}}`,
+		"error details object":               `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"e","in_reply_to":"q","payload":{"error":{"code":"bad","message":"bad","details":[]}}}`,
+		"nonnegative duration":               `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.cancelled","id":"e","session_id":"s","run_id":"r","sequence":1,"payload":{"session_id":"s","run_id":"r","duration_ms":-1}}`,
+		"run scope":                          `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.cancel.request","id":"e","session_id":"s","payload":{"session_id":"s"}}`,
+		"permission resolve full scope":      `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.permission.resolve.request","id":"e","session_id":"s","run_id":"r","payload":{"interaction_id":"i","requested_by":"a","responded_by":"u","granted":true}}`,
+		"legacy permission id":               `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.permission.resolve.request","id":"e","session_id":"s","run_id":"r","payload":{"permission_id":"i","requested_by":"a","responded_by":"u","session_id":"s","run_id":"r","granted":true}}`,
+		"completed tool result":              `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.call.completed","id":"e","session_id":"s","run_id":"r","tool_call_id":"t","sequence":1,"payload":{"session_id":"s","run_id":"r","tool_call_id":"t","execution_owner":"a"}}`,
+		"failed tool typed error":            `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"action.call.failed","id":"e","session_id":"s","run_id":"r","tool_call_id":"t","sequence":1,"payload":{"session_id":"s","run_id":"r","tool_call_id":"t","execution_owner":"a"}}`,
+		"requested effective delivery split": `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"e","in_reply_to":"q","capability_revision":"v1","payload":{"endpoint":{"id":"a"},"layers":{"agent_control":{"delivery_modes":["auto"]}}}}`,
 	}
 	for name, input := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -529,7 +529,7 @@ func TestStructuralCorrections(t *testing.T) {
 }
 
 func FuzzValidateNeverPanics(f *testing.F) {
-	f.Add([]byte(`{"protocol":"open-agent-protocol"}`))
+	f.Add([]byte(`{"protocol":"oxap"}`))
 	f.Add([]byte(`[]`))
 	f.Add([]byte("{\n"))
 	v := MustNew()
@@ -537,7 +537,7 @@ func FuzzValidateNeverPanics(f *testing.F) {
 }
 
 func FuzzApplyEnvelopeNeverPanics(f *testing.F) {
-	f.Add([]byte(`{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"run.started","id":"x","session_id":"s","run_id":"r","sequence":1,"payload":{"session_id":"s","run_id":"r","status":"running"}}`))
+	f.Add([]byte(`{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.started","id":"x","session_id":"s","run_id":"r","sequence":1,"payload":{"session_id":"s","run_id":"r","status":"running"}}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var e protocol.Envelope
 		if json.Unmarshal(data, &e) != nil {
@@ -550,8 +550,8 @@ func FuzzApplyEnvelopeNeverPanics(f *testing.F) {
 }
 
 func TestSchemaDiagnosticNamesTheDeclaredBranch(t *testing.T) {
-	const trace = `[{"protocol":"open-agent-protocol","version":"0.1",` +
-		`"profile":"open-agent-protocol.agent-control-core","type":"error.response","id":"e1",` +
+	const trace = `[{"protocol":"oxap","version":"0.2",` +
+		`"profile":"oxap.agent-control-core","type":"error.response","id":"e1",` +
 		`"timestamp_ms":1,"payload":{"error":{"code":"invalid_request","message":"no"}}}]`
 	result := MustNew().Validate(bytes.NewReader([]byte(trace)), "branch")
 	if result.Valid() {

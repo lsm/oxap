@@ -189,7 +189,7 @@ func TestTolerantCompileSamples(t *testing.T) {
 			name: "wrong protocol version",
 			envelope: func(t *testing.T) map[string]any {
 				e := firstOfType(t, loadTrace(t, "core-completed.json"), "run.started")
-				e["version"] = "0.2"
+				e["version"] = "0.1"
 				return e
 			},
 			strict: false, tolerant: false,

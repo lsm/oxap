@@ -346,14 +346,14 @@ func TestAddressableEnvelopeIsAnsweredNotFatal(t *testing.T) {
 		fatal   bool
 		missing string
 	}{
-		{name: "unknown type is answered", line: `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"nonsense.request","id":"c1","payload":{}}`},
-		{name: "undecodable payload is answered", line: `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.open.request","id":"c2","payload":{"session_id":42}}`},
-		{name: "missing version is answered", line: `{"protocol":"open-agent-protocol","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","id":"c3","payload":{}}`, missing: "version"},
-		{name: "missing profile is answered", line: `{"protocol":"open-agent-protocol","version":"0.1","type":"capabilities.request","id":"c4","payload":{}}`, missing: "profile"},
-		{name: "missing payload is answered", line: `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","id":"c5"}`, missing: "payload"},
-		{name: "missing type is answered", line: `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","id":"c6","payload":{}}`, missing: "type"},
-		{name: "null version counts as missing", line: `{"protocol":"open-agent-protocol","version":null,"profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","id":"c7","payload":{}}`, missing: "version"},
-		{name: "no id cannot be answered", line: `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request"}`, fatal: true},
+		{name: "unknown type is answered", line: `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"nonsense.request","id":"c1","payload":{}}`},
+		{name: "undecodable payload is answered", line: `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.open.request","id":"c2","payload":{"session_id":42}}`},
+		{name: "missing version is answered", line: `{"protocol":"oxap","profile":"oxap.agent-control-core","type":"capabilities.request","id":"c3","payload":{}}`, missing: "version"},
+		{name: "missing profile is answered", line: `{"protocol":"oxap","version":"0.2","type":"capabilities.request","id":"c4","payload":{}}`, missing: "profile"},
+		{name: "missing payload is answered", line: `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request","id":"c5"}`, missing: "payload"},
+		{name: "missing type is answered", line: `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","id":"c6","payload":{}}`, missing: "type"},
+		{name: "null version counts as missing", line: `{"protocol":"oxap","version":null,"profile":"oxap.agent-control-core","type":"capabilities.request","id":"c7","payload":{}}`, missing: "version"},
+		{name: "no id cannot be answered", line: `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request"}`, fatal: true},
 		{name: "neither protocol nor control", line: `{"hello":"world"}`, fatal: true},
 		{name: "not json at all", line: `this is not an envelope`, fatal: true},
 	}
@@ -415,7 +415,7 @@ func TestOpenHonoursItsElectionsInsteadOfDroppingThem(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := &syncBuffer{}
-			line := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.open.request","id":"o1","payload":` + testCase.payload + `}`
+			line := `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.open.request","id":"o1","payload":` + testCase.payload + `}`
 			if err := server.Run(context.Background(), strings.NewReader(line+"\n"), out); err != nil {
 				t.Fatal(err)
 			}
@@ -438,7 +438,7 @@ func TestCapabilitiesNameTheStdioBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := &syncBuffer{}
-	line := `{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","id":"c1","payload":{}}`
+	line := `{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request","id":"c1","payload":{}}`
 	if err := server.Run(context.Background(), strings.NewReader(line+"\n"), out); err != nil {
 		t.Fatal(err)
 	}

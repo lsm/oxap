@@ -2694,7 +2694,7 @@ test "a served model accepts an inference that carries tools" {
     defer server.deinit();
     try populateOapProviderCatalog(allocator, &server);
     const line =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
         "\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{\"model_ref\":\"anthropic/anthropic-messages@claude-sonnet-4-5\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"tools\":[{\"name\":\"lookup\",\"input_schema\":{\"type\":\"object\"}}]}}";
     try server.handleLine(line);
     var refused = false;
@@ -3226,7 +3226,7 @@ test "a finished reload replaces the providers the endpoint serves, once per gen
 
 fn servedOapDescribeRevision(allocator: std.mem.Allocator, server: *oap_provider_server.Server) ![]u8 {
     const line =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
         "\",\"type\":\"provider.describe.request\",\"id\":\"q\",\"payload\":{}}";
     try server.handleLine(line);
     const out = server.popOutbound() orelse return error.MissingDescribeResponse;
@@ -3286,7 +3286,7 @@ test "an inference for a model the endpoint does not serve fails as model_not_fo
 
         const line = try std.fmt.allocPrint(
             allocator,
-            "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{{\"model_ref\":\"{s}\",\"messages\":[{{\"role\":\"user\",\"content\":\"hi\"}}]}}}}",
+            "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{{\"model_ref\":\"{s}\",\"messages\":[{{\"role\":\"user\",\"content\":\"hi\"}}]}}}}",
             .{ oap_provider_types.PROFILE, ref },
         );
         defer allocator.free(line);
@@ -3331,7 +3331,7 @@ test "the served rows publish no lifecycle, because none states one" {
         }
     }
 
-    const request = try std.fmt.allocPrint(allocator, "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"provider.models.list.request\",\"id\":\"q1\",\"payload\":{{}}}}", .{oap_provider_types.PROFILE});
+    const request = try std.fmt.allocPrint(allocator, "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"provider.models.list.request\",\"id\":\"q1\",\"payload\":{{}}}}", .{oap_provider_types.PROFILE});
     defer allocator.free(request);
     try server.handleLine(request);
 
@@ -5063,7 +5063,7 @@ test "HTTP provider runtime advertises managed credentials and routes discovery"
     const allocator = std.testing.allocator;
     var runtime = try HttpProviderRuntime.init(allocator);
     defer runtime.deinit();
-    const request = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"provider.describe.request\",\"id\":\"http-test-describe\",\"payload\":{}}";
+    const request = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"provider.describe.request\",\"id\":\"http-test-describe\",\"payload\":{}}";
     var exchange = HttpProviderExchange{ .request_id = "http-test-describe" };
     defer exchange.deinit(allocator);
     try runtime.exchanges.append(allocator, &exchange);
@@ -5091,7 +5091,7 @@ test "HTTP provider routes same-id requests to their current exchange" {
     try runtime.exchanges.append(allocator, &first);
     try runtime.exchanges.append(allocator, &second);
     defer runtime.exchanges.clearRetainingCapacity();
-    const request = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"inference.create.request\",\"id\":\"reused\",\"payload\":{\"model_ref\":\"missing/other:test@m\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"stream\":true}}";
+    const request = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"inference.create.request\",\"id\":\"reused\",\"payload\":{\"model_ref\":\"missing/other:test@m\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"stream\":true}}";
     try runtime.server.handleLine(request);
     try runtime.dispatch(&second);
     try std.testing.expectEqual(@as(usize, 0), first.frames.items.len);
@@ -5104,9 +5104,9 @@ test "HTTP provider returns OAP errors for decode-failed envelopes" {
     var runtime = try HttpProviderRuntime.init(allocator);
     defer runtime.deinit();
     const requests = [_][]const u8{
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"provider.describe.request\",\"id\":\"wrong-profile\",\"payload\":{}}",
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"unknown.request\",\"id\":\"unknown-type\",\"payload\":{}}",
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"inference.create.request\",\"id\":\"missing-field\",\"payload\":{}}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"provider.describe.request\",\"id\":\"wrong-profile\",\"payload\":{}}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"unknown.request\",\"id\":\"unknown-type\",\"payload\":{}}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"inference.create.request\",\"id\":\"missing-field\",\"payload\":{}}",
     };
     const ids = [_][]const u8{ "wrong-profile", "unknown-type", "missing-field" };
     const codes = [_]oap_provider_types.ErrorCode{ .protocol_violation, .invalid_request, .invalid_request };
@@ -6689,7 +6689,7 @@ test "the memory backend answers capabilities as the reference endpoint and exit
     };
     const thread = try std.Thread.spawn(.{}, BackendRun.run, .{&runner});
 
-    try compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}");
+    try compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}");
     compat.stdio.close(stdin_pipe[1]);
     const written = try readAllFrom(allocator, stdout_pipe[0]);
     defer allocator.free(written);
@@ -7136,7 +7136,7 @@ test "naming one pack twice, however it is spelled, loads one pack" {
     });
     try tmp.dir.writeFile(std.testing.io, .{
         .sub_path = "trace.json",
-        .data = "[{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"com.example.note.thing\",\"id\":\"n1\",\"payload\":{}}]",
+        .data = "[{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"com.example.note.thing\",\"id\":\"n1\",\"payload\":{}}]",
     });
     const cwd = try std.process.currentPathAlloc(std.testing.io, allocator);
     defer allocator.free(cwd);
@@ -7333,7 +7333,7 @@ test "every provider the oap endpoint advertises accepts an inference" {
 
         const line = try std.fmt.allocPrint(
             allocator,
-            "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q{d}\",\"payload\":{s}}}",
+            "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q{d}\",\"payload\":{s}}}",
             .{ oap_provider_types.PROFILE, index, payload },
         );
         defer allocator.free(line);
@@ -7377,7 +7377,7 @@ test "a failed start releases the inference it could not run" {
     const entry = server.models.items[0];
     const line = try std.fmt.allocPrint(
         allocator,
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{{\"model_ref\":\"{s}\",\"messages\":[{{\"role\":\"user\",\"content\":\"hi\"}}]}}}}",
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{{\"model_ref\":\"{s}\",\"messages\":[{{\"role\":\"user\",\"content\":\"hi\"}}]}}}}",
         .{ oap_provider_types.PROFILE, entry.model_ref },
     );
     defer allocator.free(line);
@@ -7408,7 +7408,7 @@ fn settleTestInference(
     failure: []const u8,
 ) !oap_provider_types.ErrorCode {
     const line =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
         "\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{\"model_ref\":\"ollama/other:ollama-chat@llama3\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}}";
     try server.handleLine(line);
     while (server.popOutbound()) |out| allocator.free(out);
@@ -7513,7 +7513,7 @@ test "the host drops a granted secret when the grant passes its expiry" {
     var ordinal: u64 = 78000;
 
     const request =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
         "\",\"type\":\"provider.credential.grant.request\",\"id\":\"g1\",\"payload\":{\"provider_id\":\"anthropic\",\"nonce\":\"n-exp\"}}";
     try server.handleLine(request);
 
@@ -7566,7 +7566,7 @@ test "a granted credential crosses the side channel and reaches the inference" {
     var ordinal: u64 = 77000;
 
     const request =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
         "\",\"type\":\"provider.credential.grant.request\",\"id\":\"g1\",\"payload\":{\"provider_id\":\"anthropic\",\"nonce\":\"n-123\"}}";
     try server.handleLine(request);
 
@@ -7596,7 +7596,7 @@ test "a granted credential crosses the side channel and reaches the inference" {
 
     const create = try std.fmt.allocPrint(
         allocator,
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{{\"model_ref\":\"anthropic/anthropic-messages@claude-sonnet-4-5\",\"messages\":[{{\"role\":\"user\",\"content\":\"hi\"}}],\"credential_ref\":\"{s}\"}}}}",
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{{\"model_ref\":\"anthropic/anthropic-messages@claude-sonnet-4-5\",\"messages\":[{{\"role\":\"user\",\"content\":\"hi\"}}],\"credential_ref\":\"{s}\"}}}}",
         .{ oap_provider_types.PROFILE, reference },
     );
     defer allocator.free(create);
@@ -7828,7 +7828,7 @@ test "describe names a draft revision that identifies a state rather than a stre
     defer server.deinit();
 
     const line =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
         "\",\"type\":\"provider.describe.request\",\"id\":\"q1\",\"payload\":{}}";
     try server.handleLine(line);
 
@@ -7905,7 +7905,7 @@ test "every capability the oap endpoint implements is advertised and honoured" {
 
             const line = try std.fmt.allocPrint(
                 allocator,
-                "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"s{d}\",\"payload\":{s}}}",
+                "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"s{d}\",\"payload\":{s}}}",
                 .{ oap_provider_types.PROFILE, counter, payload },
             );
             defer allocator.free(line);
@@ -7984,11 +7984,11 @@ test "combined stdio dispatches only the provider profile to the provider handle
     const allocator = std.testing.allocator;
     try std.testing.expect(try isProviderOapLine(
         allocator,
-        "{\"protocol\":\"open-agent-protocol\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"provider.describe.request\",\"id\":\"q1\",\"payload\":{}}",
+        "{\"protocol\":\"oxap\",\"profile\":\"oxap.model-provider-core\",\"type\":\"provider.describe.request\",\"id\":\"q1\",\"payload\":{}}",
     ));
     try std.testing.expect(!try isProviderOapLine(
         allocator,
-        "{\"protocol\":\"open-agent-protocol\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q2\",\"payload\":{}}",
+        "{\"protocol\":\"oxap\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q2\",\"payload\":{}}",
     ));
     try std.testing.expect(!try isProviderOapLine(allocator, "{broken"));
 }
@@ -8012,8 +8012,8 @@ test "validate accepts a trace the validator judges clean" {
     const allocator = std.testing.allocator;
     const trace =
         \\[
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","id":"capq","payload":{}},
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"session.open":{"level":"native"}}}}
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request","id":"capq","payload":{}},
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"session.open":{"level":"native"}}}}
         \\]
     ;
     var codes = std.ArrayList([]const u8).empty;
@@ -8029,9 +8029,9 @@ test "validate reports the code a run event before its start earns" {
     const allocator = std.testing.allocator;
     const trace =
         \\[
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.message.submit.request","id":"submit","session_id":"s1","payload":{"session_id":"s1","messages":[{"role":"user","content":"go"}],"delivery":"auto"}},
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.message.submit.response","id":"admit","in_reply_to":"submit","session_id":"s1","payload":{"session_id":"s1","accepted":true,"submission_id":"sub1","requested_delivery":"auto","effective_delivery":"queue","admission":"queued","run_id":"r1","status":"queued"}},
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"content.delta","id":"delta","session_id":"s1","run_id":"r1","sequence":1,"payload":{"session_id":"s1","run_id":"r1","message_id":"m1","part":{"type":"text","text":"pre"}}}
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.message.submit.request","id":"submit","session_id":"s1","payload":{"session_id":"s1","messages":[{"role":"user","content":"go"}],"delivery":"auto"}},
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.message.submit.response","id":"admit","in_reply_to":"submit","session_id":"s1","payload":{"session_id":"s1","accepted":true,"submission_id":"sub1","requested_delivery":"auto","effective_delivery":"queue","admission":"queued","run_id":"r1","status":"queued"}},
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"content.delta","id":"delta","session_id":"s1","run_id":"r1","sequence":1,"payload":{"session_id":"s1","run_id":"r1","message_id":"m1","part":{"type":"text","text":"pre"}}}
         \\]
     ;
     var codes = std.ArrayList([]const u8).empty;
@@ -8050,8 +8050,8 @@ test "validate reports the code a run event before its start earns" {
     try std.testing.expect(named_missing_terminal);
 }
 
-const ndjson_first = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}";
-const ndjson_repeating = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q2\",\"id\":\"q3\",\"payload\":{}}";
+const ndjson_first = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}";
+const ndjson_repeating = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q2\",\"id\":\"q3\",\"payload\":{}}";
 
 test "validate judges a lone object as a one-envelope trace on line 1" {
     const allocator = std.testing.allocator;
@@ -8103,10 +8103,10 @@ test "validate judges a provider trace with the provider machine, not the agent 
     const allocator = std.testing.allocator;
     const trace =
         \\[
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.started","id":"e1","inference_id":"i1","sequence":1,"payload":{"model_ref":"anthropic/anthropic-messages@claude","started_at_ms":1}},
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.part.ended","id":"n0","inference_id":"i1","sequence":2,"payload":{"part_index":0,"part_kind":"text","text":"hello"}},
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.completed","id":"t1","inference_id":"i1","sequence":3,"payload":{"stop_reason":"stop","message":{"role":"assistant","content":[{"type":"text","text":"hello"}]},"usage":{"input_tokens":7,"output_tokens":3}}},
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.part.delta","id":"late","inference_id":"i1","sequence":4,"payload":{"part_index":0,"delta":"more"}}
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.started","id":"e1","inference_id":"i1","sequence":1,"payload":{"model_ref":"anthropic/anthropic-messages@claude","started_at_ms":1}},
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.part.ended","id":"n0","inference_id":"i1","sequence":2,"payload":{"part_index":0,"part_kind":"text","text":"hello"}},
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.completed","id":"t1","inference_id":"i1","sequence":3,"payload":{"stop_reason":"stop","message":{"role":"assistant","content":[{"type":"text","text":"hello"}]},"usage":{"input_tokens":7,"output_tokens":3}}},
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"late","inference_id":"i1","sequence":4,"payload":{"part_index":0,"delta":"more"}}
         \\]
     ;
     var codes = std.ArrayList([]const u8).empty;
@@ -8122,8 +8122,8 @@ test "validate refuses an envelope the schema refuses before any semantic rule r
     const allocator = std.testing.allocator;
     const trace =
         \\[
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","payload":{}},
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"content.delta","id":"delta","session_id":"s1","run_id":"r1","sequence":1,"payload":{"session_id":"s1","run_id":"r1","message_id":"m1","part":{"type":"text","text":"pre"}}}
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request","payload":{}},
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"content.delta","id":"delta","session_id":"s1","run_id":"r1","sequence":1,"payload":{"session_id":"s1","run_id":"r1","message_id":"m1","part":{"type":"text","text":"pre"}}}
         \\]
     ;
     var found = std.ArrayList(ValidateFinding).empty;
@@ -8139,8 +8139,8 @@ test "validate refuses a repeated key at decode, naming the envelope that repeat
     const allocator = std.testing.allocator;
     const trace =
         \\[
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","id":"q1","payload":{}},
-        \\  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","id":"q2","id":"q3","payload":{}}
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request","id":"q1","payload":{}},
+        \\  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request","id":"q2","id":"q3","payload":{}}
         \\]
     ;
     var found = std.ArrayList(ValidateFinding).empty;
@@ -8206,7 +8206,7 @@ test "a SIGTERM shuts the idle served backend down gracefully, saying so on stde
         .stderr_file = stderr_pipe[1],
     };
     const thread = try std.Thread.spawn(.{}, BackendRun.run, .{&runner});
-    try compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}");
+    try compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}");
     try std.posix.raise(std.posix.SIG.TERM);
     const written = try readAllFrom(allocator, stdout_pipe[0]);
     defer allocator.free(written);
@@ -8231,7 +8231,7 @@ test "a SIGTERM shuts the idle built-in agent loop down gracefully after its ans
 
     var runner = BuiltinRun{ .stdin_file = stdin_pipe[0], .stdout_file = stdout_pipe[1], .stderr_file = stderr_pipe[1] };
     const thread = try std.Thread.spawn(.{}, BuiltinRun.run, .{&runner});
-    try compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}");
+    try compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}");
     var first: [1]u8 = undefined;
     try std.testing.expectEqual(@as(usize, 1), try compat.stdio.read(stdout_pipe[0], &first));
     try std.posix.raise(std.posix.SIG.TERM);
@@ -8265,7 +8265,7 @@ test "the built-in agent loop stops once its unread stdout passes the stall boun
     const thread = try std.Thread.spawn(.{}, BuiltinRun.run, .{&runner});
     var sent: usize = 0;
     while (sent < 400) : (sent += 1) {
-        compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}") catch break;
+        compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}") catch break;
     }
     const complained = try readAllFrom(allocator, stderr_pipe[0]);
     defer allocator.free(complained);
@@ -8299,7 +8299,7 @@ test "a served backend whose stdout nobody reads stops once the stall bound pass
     const thread = try std.Thread.spawn(.{}, BackendRun.run, .{&runner});
     var sent: usize = 0;
     while (sent < 400) : (sent += 1) {
-        compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}") catch break;
+        compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}") catch break;
     }
     const complained = try readAllFrom(allocator, stderr_pipe[0]);
     defer allocator.free(complained);

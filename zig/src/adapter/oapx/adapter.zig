@@ -4081,7 +4081,7 @@ const Wire = struct {
         const a = self.arena.allocator();
         const encoded = try json_encode.valueAlloc(a, payload);
         const line = try std.fmt.allocPrint(a,
-            \\{{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"{s}","id":"client-{d}"{s},"payload":{s}}}
+            \\{{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"{s}","id":"client-{d}"{s},"payload":{s}}}
         , .{ kind, self.ids, scope, encoded });
         try self.trace.append(a, try parseValue(a, line));
         try self.endpoint.handleLine(line);
@@ -4130,7 +4130,7 @@ test "the served endpoint routes or cancels permission and input prompts with sc
         defer wire.deinit();
         const a = wire.arena.allocator();
         try wire.send("protocol.initialize.request", "", try parseValue(a,
-            \\{"participant":{"id":"user","name":"Test"},"protocol_versions":["0.1"],"profiles":["open-agent-protocol.agent-control-core"]}
+            \\{"participant":{"id":"user","name":"Test"},"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}
         ));
         try wire.send("capabilities.request", "", try parseValue(a, "{}"));
         const scope = ",\"session_id\":\"wire-session\",\"capability_revision\":\"" ++ capability_revision ++ "\"";
@@ -4228,7 +4228,7 @@ test "an optional question can remain unanswered while required input reaches th
 fn wireOpen(wire: *Wire) !void {
     const a = wire.arena.allocator();
     try wire.send("protocol.initialize.request", "", try parseValue(a,
-        \\{"participant":{"id":"user","name":"Test"},"protocol_versions":["0.1"],"profiles":["open-agent-protocol.agent-control-core"]}
+        \\{"participant":{"id":"user","name":"Test"},"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}
     ));
     try wire.send("capabilities.request", "", try parseValue(a, "{}"));
     try wire.send("session.open.request", wire_scope, try parseValue(a, "{\"session_id\":\"wire-session\"}"));
@@ -5166,7 +5166,7 @@ const ProvidedWire = struct {
         self.wire.init(script);
         const a = self.wire.arena.allocator();
         try self.wire.send("protocol.initialize.request", "", try parseValue(a,
-            \\{"participant":{"id":"user","name":"Test"},"protocol_versions":["0.1"],"profiles":["open-agent-protocol.agent-control-core"]}
+            \\{"participant":{"id":"user","name":"Test"},"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}
         ));
         try self.wire.send("capabilities.request", "", try parseValue(a, "{}"));
         self.scope = ",\"session_id\":\"wire-session\",\"capability_revision\":\"" ++ capability_revision ++ "\"";
@@ -5396,7 +5396,7 @@ test "a submit's model_id runs that run on the model and leaves the session's mo
     defer wire.deinit();
     const a = wire.arena.allocator();
     try wire.send("protocol.initialize.request", "", try parseValue(a,
-        \\{"participant":{"id":"user","name":"Test"},"protocol_versions":["0.1"],"profiles":["open-agent-protocol.agent-control-core"]}
+        \\{"participant":{"id":"user","name":"Test"},"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}
     ));
     try wire.send("capabilities.request", "", try parseValue(a, "{}"));
     const scope = ",\"session_id\":\"wire-session\",\"capability_revision\":\"" ++ capability_revision ++ "\"";

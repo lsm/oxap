@@ -106,8 +106,8 @@ def main():
         for valid in [True, False]:
             trace = directory / ("valid.json" if valid else "invalid.json")
             trace.write_text(json.dumps([{
-                "protocol": "open-agent-protocol", "version": "0.1",
-                "profile": "open-agent-protocol.agent-control-core",
+                "protocol": "oxap", "version": "0.2",
+                "profile": "oxap.agent-control-core",
                 "type": "com.example.compiled.event", "id": "synthetic", "payload": {"ok": valid},
             }]))
             cases.append((label + ("-valid" if valid else "-invalid"), trace, [directory], valid, None))
