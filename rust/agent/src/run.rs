@@ -1,3 +1,4 @@
+use crate::watchdog::{or_default, Watchdog};
 use crate::{
     retryable, turn_outcome, Compaction, Compactor, Event, Outcome, RunResult, Termination,
     COMPACTED_REQUEST,
@@ -8,7 +9,6 @@ use oxap_provider::{
     Model, StopReason, StreamOptions, TextPart, ToolCall, ToolResult, UserContent,
 };
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -17,11 +17,6 @@ const EVENT_BUFFER: usize = 64;
 const CLOSED_WITHOUT_TERMINAL: &str = "the provider stream closed without a terminal event";
 const MAX_TURN_RETRIES: u32 = 2;
 const DEFAULT_RETRY_DELAY: Duration = Duration::from_secs(1);
-const DEFAULT_FIRST_BYTE_TIMEOUT: Duration = Duration::from_secs(180);
-const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(600);
-const FIRST_BYTE_FAILURE: &str = "the provider timed out before the first byte";
-const IDLE_FAILURE: &str = "the provider stream timed out";
-const PROVIDER_CANCELLED: &str = "request cancelled";
 
 struct Attempt {
     assistant: AssistantContent,
@@ -67,6 +62,18 @@ impl Cancel {
         thread::spawn(move || {
             select! {
                 recv(parent.done()) -> _ => link.cancel(),
+                recv(own) -> _ => {}
+            }
+        });
+        child
+    }
+
+    pub(crate) fn linked(parent: Receiver<()>) -> Cancel {
+        let child = Cancel::new();
+        let (own, link) = (child.done(), child.clone());
+        thread::spawn(move || {
+            select! {
+                recv(parent) -> _ => link.cancel(),
                 recv(own) -> _ => {}
             }
         });
@@ -409,39 +416,22 @@ impl Looper {
     }
 
     fn stream_once(&self, history: &[Message]) -> Attempt {
-        let attempt = self.cancel.child();
-        let stalled = Arc::new(AtomicBool::new(false));
-        let (kick, kicks) = bounded::<()>(1);
-        let idle = or_default(self.config.idle_timeout, DEFAULT_IDLE_TIMEOUT);
-        let mut limit = or_default(self.config.first_byte_timeout, DEFAULT_FIRST_BYTE_TIMEOUT);
-        let (watched, flag) = (attempt.clone(), Arc::clone(&stalled));
-        thread::spawn(move || loop {
-            select! {
-                recv(kicks) -> kicked => match kicked {
-                    Ok(()) => limit = idle,
-                    Err(_) => return,
-                },
-                recv(watched.done()) -> _ => return,
-                default(limit) => {
-                    flag.store(true, Ordering::SeqCst);
-                    return watched.cancel();
-                }
-            }
-        });
+        let mut watch = Watchdog::start(
+            self.cancel.child(),
+            self.config.first_byte_timeout,
+            self.config.idle_timeout,
+        );
         let turn = self.config.streamer.stream(
             TurnRequest {
                 model: self.config.model.clone(),
                 messages: history.to_vec(),
                 options: self.config.options.clone(),
             },
-            attempt.done(),
+            watch.done(),
         );
-        let (mut assistant, mut refusal, mut shown, mut started) = (None, None, false, false);
+        let (mut assistant, mut refusal, mut shown) = (None, None, false);
         for event in turn.iter() {
-            if !matches!(event, StreamEvent::Start { .. } | StreamEvent::Keepalive) {
-                started = true;
-                let _ = kick.try_send(());
-            }
+            watch.saw(&event);
             match event {
                 StreamEvent::TextDelta { delta, .. } => {
                     shown = true;
@@ -456,8 +446,7 @@ impl Looper {
                 _ => {}
             }
         }
-        let stalled = stalled.load(Ordering::SeqCst);
-        attempt.cancel();
+        let refusal = watch.finish(refusal);
         let ended = |assistant, closed_without, refusal| Attempt {
             assistant,
             closed_without,
@@ -471,31 +460,11 @@ impl Looper {
             let cancelled = self.content(StopReason::Error, "the run was cancelled");
             return ended(cancelled, None, None);
         }
-        if stalled
-            && refusal
-                .as_deref()
-                .is_none_or(|reason| reason == PROVIDER_CANCELLED)
-        {
-            let reason = if started {
-                IDLE_FAILURE
-            } else {
-                FIRST_BYTE_FAILURE
-            };
-            refusal = Some(reason.to_string());
-        }
         if let Some(reason) = refusal {
             return ended(self.content(StopReason::Error, &reason), None, Some(reason));
         }
         let closed = self.content(StopReason::Error, CLOSED_WITHOUT_TERMINAL);
         ended(closed, Some(CLOSED_WITHOUT_TERMINAL), None)
-    }
-}
-
-fn or_default(value: Duration, fallback: Duration) -> Duration {
-    if value.is_zero() {
-        fallback
-    } else {
-        value
     }
 }
 

@@ -8,6 +8,7 @@ use oxap_provider::{
     Model, StopReason, StreamOptions, TextPart, ToolCall, ToolResult, Usage, UserContent,
 };
 use std::sync::{Arc, Mutex, OnceLock};
+use std::thread;
 use std::time::{Duration, Instant};
 
 const HEADER: &str = "This conversation was compacted.";
@@ -61,6 +62,8 @@ fn summarizer(script: Arc<Scripted>, compact_at: Option<u64>) -> Summarizer {
         streamer: script,
         options: StreamOptions::default(),
         compact_at,
+        first_byte_timeout: Duration::ZERO,
+        idle_timeout: Duration::ZERO,
     }
 }
 
@@ -183,6 +186,54 @@ fn a_refused_or_cut_off_summary_fails_with_the_reason() {
     assert_eq!(failed(cut), "the summary hit the output limit");
     assert_eq!(failed(filtered), "the provider filtered the summary");
     assert_eq!(failed(silent), "the model returned no summary");
+}
+
+struct Stalling(Vec<StreamEvent>);
+
+impl Streamer for Stalling {
+    fn stream(&self, _request: TurnRequest, done: Receiver<()>) -> Receiver<StreamEvent> {
+        let (out, events) = unbounded();
+        for event in self.0.clone() {
+            out.send(event).unwrap();
+        }
+        thread::spawn(move || {
+            let _ = done.recv();
+            drop(out);
+        });
+        events
+    }
+}
+
+#[test]
+fn a_summary_the_provider_stalls_fails_with_the_stall_instead_of_waiting() {
+    let failed = |events| {
+        let mut stalling = summarizer(Scripted::new(vec![]), None);
+        stalling.streamer = Arc::new(Stalling(events));
+        stalling.first_byte_timeout = Duration::from_millis(20);
+        stalling.idle_timeout = Duration::from_millis(20);
+        match stalling.compact(&history(), live()) {
+            Compaction::Failed(reason) => reason,
+            other => panic!("a stalled summary fails: {other:?}"),
+        }
+    };
+    let delta = StreamEvent::TextDelta {
+        content_index: 0,
+        delta: "<summary>".to_string(),
+        partial: AssistantMessage {
+            content: vec![],
+            api: String::new(),
+            provider: String::new(),
+            model: String::new(),
+            usage: Usage::default(),
+            stop_reason: StopReason::Stop,
+            timestamp: 0,
+        },
+    };
+    assert_eq!(
+        failed(vec![]),
+        "the provider timed out before the first byte"
+    );
+    assert_eq!(failed(vec![delta]), "the provider stream timed out");
 }
 
 #[test]

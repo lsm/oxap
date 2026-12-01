@@ -4,6 +4,7 @@ mod event;
 mod outcome;
 mod run;
 mod summarizer;
+mod watchdog;
 
 pub use classify::{classify, retryable, ErrorClass};
 pub use compaction::{Compaction, Compactor, COMPACTED_REQUEST};

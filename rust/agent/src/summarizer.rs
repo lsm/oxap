@@ -1,10 +1,12 @@
-use crate::{Compaction, Compactor, Streamer, TurnRequest};
+use crate::watchdog::Watchdog;
+use crate::{Cancel, Compaction, Compactor, Streamer, TurnRequest};
 use crossbeam_channel::{Receiver, TryRecvError};
 use oxap_provider::{
     AssistantBlock, AssistantContent, ContentPart, Event as StreamEvent, Message, Model,
     StopReason, StreamOptions, TextPart, UserContent,
 };
 use std::sync::Arc;
+use std::time::Duration;
 
 const HEADER: &str = "This conversation was compacted.";
 const ACKNOWLEDGEMENT: &str = "Understood. I will continue from this summary and read the transcripts whenever I need a detail it leaves out.";
@@ -28,6 +30,8 @@ pub struct Summarizer {
     pub streamer: Arc<dyn Streamer>,
     pub options: StreamOptions,
     pub compact_at: Option<u64>,
+    pub first_byte_timeout: Duration,
+    pub idle_timeout: Duration,
 }
 
 impl Compactor for Summarizer {
@@ -85,14 +89,21 @@ impl Summarizer {
             messages,
             options,
         };
+        let mut watch = Watchdog::start(
+            Cancel::linked(done.clone()),
+            self.first_byte_timeout,
+            self.idle_timeout,
+        );
         let (mut reply, mut refusal) = (None, None);
-        for event in self.streamer.stream(request, done.clone()).iter() {
+        for event in self.streamer.stream(request, watch.done()).iter() {
+            watch.saw(&event);
             match event {
                 StreamEvent::Done { message } => reply = Some(message),
                 StreamEvent::Error { reason } => refusal = Some(reason),
                 _ => {}
             }
         }
+        let refusal = watch.finish(refusal);
         if matches!(done.try_recv(), Err(TryRecvError::Disconnected)) {
             return Err(Compaction::Cancelled);
         }

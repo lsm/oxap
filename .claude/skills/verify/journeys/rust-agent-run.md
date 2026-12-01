@@ -74,5 +74,30 @@ separately drop `history.push(request.clone())` from `compact_between_turns`:
 `a_due_compaction_replaces_the_history_between_turns_and_asks_the_model_to_carry_on`
 must fail in turn.
 
-The summarizer behind a real `Compactor` and the permission flow are not
-ported yet and stay unverified until their own journeys land.
+`Summarizer` is the real `Compactor`, ported from the Zig agent's
+summarizer. Check it with:
+
+```sh
+(cd rust && cargo test -p oxap-agent --test summarizer)
+```
+
+It must show, against a scripted streamer, that a summary request carries the
+history then the compaction instructions with the output capped at 20,000
+tokens or the model's own limit; that only the `<summary>` body is kept and the
+history becomes that summary plus its acknowledgement; that a refusal, a
+cut-off, a filtered reply, an empty summary or a provider stalled past its
+first-byte or idle timeout fails the compaction with its reason; that a cancel
+settles it `cancelled`; that it is due once the inflated byte estimate of the
+history reaches `compact_at`, and never on an already compacted history; and
+that a run using it carries on from the summary.
+
+To see these bite, change `estimate + estimate / 3` to `estimate` in
+`prompt_tokens`, and separately change `watch.finish(refusal)` to `refusal` in
+`request_summary`:
+`compaction_is_due_once_the_estimated_history_reaches_the_threshold` and
+`a_summary_the_provider_stalls_fails_with_the_stall_instead_of_waiting` must
+fail in turn.
+
+The summarizer's window budget, overflow retry and transcript list, and the
+permission flow, are not ported yet and stay unverified until their own
+journeys land.
