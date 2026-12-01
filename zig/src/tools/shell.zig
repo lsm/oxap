@@ -1592,7 +1592,7 @@ test "a job the model killed gets no wake from what its end wrote" {
     defer case.deinit();
     var jobs = Jobs.init(std.testing.allocator);
     defer jobs.deinit();
-    try startJob(&jobs, &case, "trap 'echo error' TERM; echo up; sleep 30; sleep 30", "call-bg");
+    try startJob(&jobs, &case, "trap 'i=0; while [ $i -lt 100000 ]; do i=$((i+1)); done; echo error' TERM; echo up; sleep 30; sleep 30", "call-bg");
     const path = jobs.list.items[0].output;
     try waitForOutput(&case, path, "up");
     try std.testing.expect(try jobs.setRule(path, "error"));
