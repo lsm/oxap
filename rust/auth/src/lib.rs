@@ -1,5 +1,6 @@
 pub mod anthropic;
 mod callback;
+pub mod codex;
 mod keychain;
 mod oauth;
 mod pkce;
