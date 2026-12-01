@@ -1,0 +1,324 @@
+use oxap_inference_serve::{
+    CreateRequest, Envelope, Launch, Runner, CODE_CREDENTIAL_MISSING, CODE_CREDENTIAL_REJECTED,
+    CODE_INVALID_REQUEST, CODE_MODEL_NOT_FOUND, CODE_PROVIDER_UNAVAILABLE,
+    CODE_UNSUPPORTED_FEATURE,
+};
+use oxap_provider::{ListedModel, Model, ToolChoice};
+use oxap_provider_catalog::{Catalog, EnvironmentValue, HeaderValue, Provider, StoredCredential};
+use serde_json::Value;
+
+const PARITY_MODEL_REF: &str = "deepseek/openai-chat-completions@deepseek-v4-pro";
+
+fn serving_deepseek() -> Runner {
+    Runner {
+        catalog: Catalog {
+            providers: vec![
+                Provider {
+                    id: "deepseek".into(),
+                    auth: vec!["api_key".into()],
+                    credential_env: vec!["DEEPSEEK_API_KEY".into()],
+                    wires: vec!["openai-completions".into()],
+                    ..Provider::default()
+                },
+                Provider {
+                    id: "ollama".into(),
+                    auth: vec!["none".into(), "api_key".into()],
+                    wires: vec!["ollama".into()],
+                    ..Provider::default()
+                },
+            ],
+        },
+        environment: vec![EnvironmentValue::new("DEEPSEEK_API_KEY", "sk-oap-test")],
+        models: vec![listed("deepseek", "openai-completions", "deepseek-v4-pro")],
+        new_id: Some(Box::new(|| "i1".into())),
+        ..Runner::default()
+    }
+}
+
+fn listed(provider: &str, api: &str, id: &str) -> ListedModel {
+    ListedModel {
+        model: Model {
+            id: id.into(),
+            api: api.into(),
+            provider: provider.into(),
+            ..Model::default()
+        },
+        name: id.into(),
+        context_window: 0,
+        image_input: false,
+        discovered: false,
+    }
+}
+
+fn outcome_with(runner: &Runner, payload: &str) -> (Vec<Envelope>, Option<Launch>) {
+    let request: CreateRequest = serde_json::from_str(payload).unwrap();
+    let mut out = Vec::new();
+    let launch = runner.create("c0", &request, &mut |envelope| out.push(envelope));
+    (out, launch)
+}
+
+fn outcome(runner: &Runner, reference: &str, messages: &str) -> (Vec<Envelope>, Option<Launch>) {
+    outcome_with(
+        runner,
+        &format!(r#"{{"model_ref":"{reference}","messages":{messages}}}"#),
+    )
+}
+
+fn payload(envelope: &Envelope) -> Value {
+    serde_json::from_str(envelope.payload.get()).unwrap()
+}
+
+fn kinds(out: &[Envelope]) -> Vec<&str> {
+    out.iter().map(|envelope| envelope.kind.as_str()).collect()
+}
+
+fn refusal_code(out: &[Envelope]) -> String {
+    assert_eq!(
+        kinds(out),
+        ["inference.create.response"],
+        "want one refusal"
+    );
+    assert_eq!(
+        out[0].inference_id, None,
+        "a refusal allocates no inference"
+    );
+    let held = payload(&out[0]);
+    assert_eq!(held["accepted"], false);
+    held["error"]["code"].as_str().unwrap().to_owned()
+}
+
+fn failure_code(out: &[Envelope]) -> String {
+    assert_eq!(
+        kinds(out),
+        ["inference.create.response", "inference.failed"],
+        "want accepted then failed"
+    );
+    assert_eq!(payload(&out[0])["accepted"], true);
+    assert_eq!(out[1].inference_id.as_deref(), Some("i1"));
+    payload(&out[1])["error"]["code"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn a_create_is_refused_before_anything_is_allocated_when_it_cannot_be_served() {
+    let cases = [
+        ("deepseek", "[]", CODE_INVALID_REQUEST),
+        (
+            "openai/openai-chat-completions@gpt",
+            "[]",
+            CODE_MODEL_NOT_FOUND,
+        ),
+        (
+            PARITY_MODEL_REF,
+            r#"[{"role":"tool","content":"x"}]"#,
+            CODE_UNSUPPORTED_FEATURE,
+        ),
+        (
+            "deepseek/anthropic-messages@deepseek-v4-pro",
+            "[]",
+            CODE_INVALID_REQUEST,
+        ),
+        (
+            "openai/openai-responses@gpt-5",
+            "[]",
+            CODE_UNSUPPORTED_FEATURE,
+        ),
+        (
+            "ollama/other:ollama-chat@llama3",
+            "[]",
+            CODE_UNSUPPORTED_FEATURE,
+        ),
+    ];
+    for (reference, messages, want) in cases {
+        let (out, launch) = outcome(&serving_deepseek(), reference, messages);
+        assert_eq!(refusal_code(&out), want, "{reference} {messages}");
+        assert!(launch.is_none());
+    }
+}
+
+#[test]
+fn a_provider_this_endpoint_does_not_serve_is_refused_as_oapx_refuses_it() {
+    let unserved = |edit: &dyn Fn(&mut Runner)| {
+        let mut runner = serving_deepseek();
+        runner.models.clear();
+        edit(&mut runner);
+        runner
+    };
+    let cases: [(Runner, &str, &str); 5] = [
+        (
+            unserved(&|runner| runner.environment.clear()),
+            PARITY_MODEL_REF,
+            CODE_CREDENTIAL_MISSING,
+        ),
+        (
+            unserved(&|runner| runner.key_refused = vec!["deepseek".into()]),
+            PARITY_MODEL_REF,
+            CODE_CREDENTIAL_REJECTED,
+        ),
+        (
+            unserved(&|_| {}),
+            PARITY_MODEL_REF,
+            CODE_PROVIDER_UNAVAILABLE,
+        ),
+        (
+            unserved(&|_| {}),
+            "ollama/openai-chat-completions@m",
+            CODE_MODEL_NOT_FOUND,
+        ),
+        (
+            unserved(&|_| {}),
+            "nope/openai-chat-completions@m",
+            CODE_MODEL_NOT_FOUND,
+        ),
+    ];
+    for (runner, reference, want) in cases {
+        let (out, _) = outcome(&runner, reference, "[]");
+        assert_eq!(refusal_code(&out), want, "{reference}");
+    }
+}
+
+#[test]
+fn a_credential_ref_or_a_malformed_tool_choice_is_refused() {
+    let base = format!(
+        r#""model_ref":"{PARITY_MODEL_REF}","messages":[{{"role":"user","content":"hi"}}]"#
+    );
+    for (extra, want) in [
+        (r#""credential_ref":"cr1""#, CODE_CREDENTIAL_MISSING),
+        (r#""tool_choice":"sometimes""#, CODE_INVALID_REQUEST),
+        (r#""tool_choice":{}"#, CODE_INVALID_REQUEST),
+        (r#""top_p":0.9"#, CODE_UNSUPPORTED_FEATURE),
+    ] {
+        let (out, _) = outcome_with(&serving_deepseek(), &format!("{{{base},{extra}}}"));
+        assert_eq!(refusal_code(&out), want, "{extra}");
+    }
+}
+
+#[test]
+fn a_model_the_provider_does_not_serve_is_accepted_then_fails_before_any_credential() {
+    let mut runner = serving_deepseek();
+    runner.environment.clear();
+    let (out, launch) = outcome(
+        &runner,
+        "deepseek/openai-chat-completions@no-such-model",
+        r#"[{"role":"user","content":"hi"}]"#,
+    );
+    assert_eq!(failure_code(&out), CODE_MODEL_NOT_FOUND);
+    assert!(launch.is_none());
+}
+
+#[test]
+fn a_served_provider_with_no_credential_is_accepted_then_fails_as_oapx_does() {
+    let mut runner = serving_deepseek();
+    runner.environment.clear();
+    let (out, _) = outcome(
+        &runner,
+        PARITY_MODEL_REF,
+        r#"[{"role":"user","content":"hi"}]"#,
+    );
+    assert_eq!(failure_code(&out), CODE_CREDENTIAL_MISSING);
+}
+
+#[test]
+fn a_vendor_the_policy_blocks_from_anonymous_use_still_needs_a_key() {
+    let mut runner = serving_deepseek();
+    runner.environment.clear();
+    runner.models[0].model.allows_anonymous = true;
+    let (out, _) = outcome(
+        &runner,
+        PARITY_MODEL_REF,
+        r#"[{"role":"user","content":"hi"}]"#,
+    );
+    assert_eq!(failure_code(&out), CODE_CREDENTIAL_MISSING);
+}
+
+fn stored_key(_: &str) -> Option<StoredCredential> {
+    Some(StoredCredential {
+        api_key: Some("sk-oap-stored".into()),
+        oauth_access: None,
+    })
+}
+
+#[test]
+fn a_stored_credential_serves_as_an_environment_one_does() {
+    let mut unserved = serving_deepseek();
+    unserved.models.clear();
+    unserved.environment.clear();
+    unserved.stored = Some(Box::new(stored_key));
+    let (out, _) = outcome(&unserved, PARITY_MODEL_REF, "[]");
+    assert_eq!(refusal_code(&out), CODE_PROVIDER_UNAVAILABLE);
+
+    let mut served = serving_deepseek();
+    served.environment.clear();
+    served.stored = Some(Box::new(stored_key));
+    let (out, launch) = outcome(
+        &served,
+        PARITY_MODEL_REF,
+        r#"[{"role":"user","content":"hi"}]"#,
+    );
+    assert_eq!(kinds(&out), ["inference.create.response"]);
+    assert_eq!(launch.unwrap().key, "sk-oap-stored");
+}
+
+#[test]
+fn a_missing_provider_header_fails_the_accepted_inference() {
+    let mut runner = serving_deepseek();
+    runner.catalog.providers[0].headers.insert(
+        "x-org".into(),
+        HeaderValue::Environment {
+            env: "DEEPSEEK_ORG".into(),
+        },
+    );
+    let (out, _) = outcome(
+        &runner,
+        PARITY_MODEL_REF,
+        r#"[{"role":"user","content":"hi"}]"#,
+    );
+    assert_eq!(failure_code(&out), CODE_INVALID_REQUEST);
+    runner
+        .environment
+        .push(EnvironmentValue::new("DEEPSEEK_ORG", "org-1"));
+    let (_, launch) = outcome(
+        &runner,
+        PARITY_MODEL_REF,
+        r#"[{"role":"user","content":"hi"}]"#,
+    );
+    assert_eq!(launch.unwrap().headers["x-org"], "org-1");
+}
+
+#[test]
+fn both_wires_launch_with_the_requested_token_cap_temperature_and_tool_choice() {
+    for wire in ["openai-completions", "anthropic-messages"] {
+        let mut runner = serving_deepseek();
+        runner.catalog.providers[0].wires = vec![wire.into()];
+        runner.models[0].model.api = wire.into();
+        let component = if wire == "openai-completions" {
+            "openai-chat-completions"
+        } else {
+            wire
+        };
+        let (out, launch) = outcome_with(
+            &runner,
+            &format!(
+                r#"{{"model_ref":"deepseek/{component}@deepseek-v4-pro","messages":[{{"role":"user","content":"hi"}}],"max_output_tokens":77,"temperature":0.25,"tool_choice":{{"function":"lookup"}}}}"#
+            ),
+        );
+        assert_eq!(kinds(&out), ["inference.create.response"], "{wire}");
+        let launch = launch.unwrap();
+        assert_eq!(launch.model.api, wire);
+        assert_eq!(launch.key, "sk-oap-test");
+        let named = Some(ToolChoice::Function("lookup".into()));
+        assert_eq!(
+            (launch.options.max_tokens, launch.options.temperature),
+            (Some(77), Some(0.25))
+        );
+        assert_eq!(launch.options.tool_choice, named);
+        assert_eq!(
+            (launch.anthropic.max_tokens, launch.anthropic.temperature),
+            (Some(77), Some(0.25))
+        );
+        assert_eq!(launch.anthropic.tool_choice, named);
+        assert_eq!(launch.conversation.messages.len(), 1);
+    }
+}
