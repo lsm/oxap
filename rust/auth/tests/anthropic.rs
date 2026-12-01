@@ -36,7 +36,8 @@ impl FakeTokenEndpoint {
 }
 
 impl TokenTransport for FakeTokenEndpoint {
-    fn post_json(&self, url: &str, body: &str) -> io::Result<(u16, String)> {
+    fn post(&self, url: &str, content_type: &str, body: &str) -> io::Result<(u16, String)> {
+        assert_eq!(content_type, "application/json");
         self.posts
             .borrow_mut()
             .push((url.to_owned(), serde_json::from_str(body).unwrap()));
