@@ -552,6 +552,7 @@ fn keepState(allocator: std.mem.Allocator, state: oap_types.SessionState) !oap_t
     kept.reasoning_level = try keepOptional(allocator, state.reasoning_level);
     kept.compaction_policy_json = try keepOptional(allocator, state.compaction_policy_json);
     kept.as_of = null;
+    kept.interrupted_run_ids = &.{};
     const sources = try allocator.alloc(oap_types.ToolSourceDescriptor, state.sources.len);
     for (state.sources, sources) |source, *copy| {
         const id = try allocator.dupe(u8, source.id);
@@ -4445,6 +4446,20 @@ test "no limit means nothing parks on its own" {
     tick(std.time.ns_per_s * 3600);
     try hub.pump(testing.allocator, 0);
     try testing.expect(!hub.findSession("staying").?.parked);
+}
+
+test "a stored session state drops the interrupted runs only the open that settled them reports" {
+    var reported_arena = std.heap.ArenaAllocator.init(testing.allocator);
+    const reported_allocator = reported_arena.allocator();
+    const cut = try reported_allocator.dupe(u8, "run-cut");
+    const listed = try reported_allocator.dupe([]const u8, &.{cut});
+    const reported = oap_types.SessionState{ .session_id = "kept", .status = .idle, .recovered = true, .interrupted_run_ids = listed };
+    var holding = std.heap.ArenaAllocator.init(testing.allocator);
+    defer holding.deinit();
+    const stored = try keepState(holding.allocator(), reported);
+    reported_arena.deinit();
+    try testing.expectEqual(@as(usize, 0), stored.interrupted_run_ids.len);
+    try testing.expectEqualStrings("kept", stored.session_id);
 }
 
 test "state answers a parked session from what it stored and does not wake it" {
