@@ -427,8 +427,8 @@ fn exchanged_code(server: &FakeDeviceServer) -> (String, String) {
 }
 
 #[test]
-fn combined_login_offers_the_browser_and_the_device_code_and_finishes_through_the_browser_callback(
-) {
+fn combined_login_offers_the_browser_and_the_device_code_and_finishes_through_the_browser_callback()
+{
     let server = FakeDeviceServer::approving_after(1000);
     let login = combined_login(&server, Some(Duration::ZERO));
     let (access, _, _) = oauth(login.result.unwrap());

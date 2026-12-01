@@ -51,13 +51,38 @@ pub fn login_device(
     cancelled: &dyn Fn() -> bool,
     wait: Duration,
 ) -> Result<ProviderAuth, LoginError> {
-    let device = request_user_code(transport)?;
+    login_browser_or_device(transport, None, show, cancelled, wait)
+}
+
+pub fn login_browser_or_device(
+    transport: &dyn TokenTransport,
+    browser_port: Option<u16>,
+    show: impl FnOnce(&str, &str),
+    cancelled: &dyn Fn() -> bool,
+    wait: Duration,
+) -> Result<ProviderAuth, LoginError> {
+    let listener =
+        browser_port.and_then(|port| CallbackListener::open_at(port, CALLBACK_PATH).ok());
+    let mut device = match request_user_code(transport) {
+        Ok(device) => Some(device),
+        Err(_) if listener.is_some() => None,
+        Err(error) => return Err(error),
+    };
     let deadline = Instant::now() + wait;
-    show(
-        DEVICE_VERIFICATION_URL,
-        &format!("Enter code: {}", device.user_code),
-    );
-    let poll = json!({"device_auth_id": device.id, "user_code": device.user_code}).to_string();
+    let pkce = Pkce::generate()?;
+    let state = random_state()?;
+    let redirect = listener.as_ref().map(CallbackListener::redirect_uri);
+    let instructions = match (&device, &redirect) {
+        (Some(device), Some(_)) => format!("Open this URL in a browser on this computer. On another device, open {DEVICE_VERIFICATION_URL} and enter code {} instead.", device.user_code),
+        (Some(device), None) => format!("Enter code: {}", device.user_code),
+        (None, _) => "Open this URL in a browser on this computer; the login finishes on its own.".to_owned(),
+    };
+    let url = redirect
+        .as_deref()
+        .map_or(DEVICE_VERIFICATION_URL.to_owned(), |redirect| {
+            authorize_url(redirect, &pkce.challenge, &state)
+        });
+    show(&url, &instructions);
     let mut next_poll = Instant::now();
     loop {
         if cancelled() {
@@ -67,10 +92,19 @@ pub fn login_device(
         if now >= deadline {
             return Err(LoginError::TimedOut);
         }
-        if now < next_poll {
+        if let (Some(listener), Some(redirect)) = (&listener, &redirect) {
+            if let Some(code) = listener.take(&state, cancelled)? {
+                return exchange_code(transport, &code, redirect, &pkce.verifier);
+            }
+        } else if now < next_poll {
             thread::sleep(CANCEL_CHECK.min(next_poll.min(deadline) - now));
             continue;
         }
+        let Some(held) = &device else { continue };
+        if Instant::now() < next_poll {
+            continue;
+        }
+        let poll = json!({"device_auth_id": held.id, "user_code": held.user_code}).to_string();
         let (status, reply) = transport.post(DEVICE_TOKEN_URL, JSON, &poll)?;
         match status {
             200 => {
@@ -79,7 +113,8 @@ pub fn login_device(
                 let verifier = filled(&reply, "code_verifier").ok_or(LoginError::Malformed)?;
                 return exchange_code(transport, code, DEVICE_REDIRECT_URI, verifier);
             }
-            403 | 404 => next_poll = Instant::now() + device.interval,
+            403 | 404 => next_poll = Instant::now() + held.interval,
+            _ if listener.is_some() => device = None,
             _ => return Err(LoginError::Status(status)),
         }
     }

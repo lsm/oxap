@@ -37,7 +37,7 @@ impl TokenTransport for Fake {
     }
 }
 
-struct Device(Cell<u32>, String);
+struct Device(Cell<u32>, String, u32);
 
 impl TokenTransport for Device {
     fn post(&self, url: &str, content_type: &str, body: &str) -> io::Result<(u16, String)> {
@@ -47,7 +47,7 @@ impl TokenTransport for Device {
         }
         if url.ends_with("/deviceauth/token") {
             self.0.set(self.0.get() + 1);
-            if self.0.get() < 3 {
+            if self.0.get() < self.2 {
                 return Ok((403, "{}".into()));
             }
             return Ok((200, r#"{"authorization_code":"device-code","code_verifier":"device-verifier"}"#.into()));
@@ -60,8 +60,20 @@ fn main() {
     let mode = std::env::args().nth(1).unwrap();
     let status = if mode == "refused" { 400 } else { 200 };
     let fake = Fake(status, std::env::args().nth(2).unwrap());
-    let device = Device(Cell::new(0), std::env::args().nth(2).unwrap());
+    let approve_at = if mode == "combined" { u32::MAX } else { 3 };
+    let device = Device(Cell::new(0), std::env::args().nth(2).unwrap(), approve_at);
     let outcome = match mode.as_str() {
+        "combined" => codex::login_browser_or_device(
+            &device,
+            Some(0),
+            |url, instructions| {
+                println!("authorize {url}");
+                println!("instructions {instructions}");
+                io::stdout().flush().unwrap();
+            },
+            &|| false,
+            Duration::from_secs(30),
+        ),
         "device" => codex::login_device(
             &device,
             |url, instructions| println!("device {url} {instructions}"),
@@ -115,14 +127,17 @@ def run(binary, mode, reply):
     child = subprocess.Popen([str(binary), mode, reply], stdout=subprocess.PIPE, text=True)
     try:
         url = None
-        if mode == "browser":
-            url = child.stdout.readline().split(" ", 1)[1].strip()
+        early = []
+        if mode in ("browser", "combined"):
+            while not (line := child.stdout.readline()).startswith("authorize "):
+                early.append(line.rstrip("\n"))
+            url = line.split(" ", 1)[1].strip()
             query = parse_qs(urlsplit(url).query)
             callback = f"{query['redirect_uri'][0]}?code=verify-code&state={query['state'][0]}"
             result = subprocess.run(["curl", "-s", "-w", "\n%{http_code}", callback],
                                     capture_output=True, text=True, timeout=30)
             print(f"browser: curl exit {result.returncode} status {result.stdout.splitlines()[-1]}")
-        rest = child.stdout.read().splitlines()
+        rest = early + child.stdout.read().splitlines()
         child.wait(timeout=30)
     finally:
         if child.poll() is None:
@@ -157,6 +172,10 @@ def main():
     refused = run(binary, "refused", REFUSAL)
     device = run(binary, "device", GRANT)
     device_posts = [line.split(" ", 3)[1:] for line in device["lines"] if line.startswith("post ")]
+    combined = run(binary, "combined", GRANT)
+    combined_query = parse_qs(urlsplit(combined["authorize"]).query)
+    combined_exchanges = [parse_qs(line.split(" ", 3)[3]) for line in combined["lines"]
+                          if line.startswith(f"post {TOKEN_URL} ")]
 
     query = parse_qs(urlsplit(browser["authorize"]).query)
     form = parse_qs(browser["body"])
@@ -191,9 +210,20 @@ def main():
             "client_id": [query["client_id"][0]], "code_verifier": ["device-verifier"]},
         "device_login_keeps_account": device["outcome"]
         == 'tokens acc-verify ref-verify {"account_id":"acct-verify","source":"openai-codex"}',
+        "combined_offers_browser_and_device_code": combined["authorize"].startswith(
+            "https://auth.openai.com/oauth/authorize?")
+        and "instructions Open this URL in a browser on this computer. On another device, open "
+        "https://auth.openai.com/codex/device and enter code VRFY-0001 instead." in combined["lines"],
+        "combined_finishes_through_browser": len(combined_exchanges) == 1
+        and combined_exchanges[0]["code"] == ["verify-code"]
+        and combined_exchanges[0]["redirect_uri"] == combined_query["redirect_uri"]
+        and s256(combined_exchanges[0]["code_verifier"][0]) == combined_query["code_challenge"][0]
+        and combined["outcome"]
+        == 'tokens acc-verify ref-verify {"account_id":"acct-verify","source":"openai-codex"}',
         "refusal_names_code_only": refused["outcome"] == "error the token endpoint refused the grant: invalid_grant",
     }
-    results = {"browser": browser, "rotated": rotated, "refused": refused, "device": device, "checks": checks,
+    results = {"browser": browser, "rotated": rotated, "refused": refused, "device": device,
+               "combined": combined, "checks": checks,
                "pass": all(checks.values())}
     (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     print(json.dumps(checks, indent=2))
