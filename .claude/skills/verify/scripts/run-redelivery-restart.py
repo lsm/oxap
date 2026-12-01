@@ -12,7 +12,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[4]
-PROFILE = "open-agent-protocol.agent-control-core"
+PROFILE = "oxap.agent-control-core"
 NATIVE = "ses_fake00000000000000"
 INFO = {"id": NATIVE, "projectID": "prj_fake", "model": {"id": "fixture", "providerID": "fixture"},
         "time": {"created": 1, "updated": 1}}
@@ -89,8 +89,8 @@ class OpenCode(http.server.BaseHTTPRequestHandler):
 
 
 def envelope(kind, **payload):
-    return {"type": kind, "id": f"{kind}-{time.monotonic_ns()}", "protocol": "open-agent-protocol",
-            "version": "0.1", "profile": PROFILE, "session_id": "s1", "payload": {"session_id": "s1", **payload}}
+    return {"type": kind, "id": f"{kind}-{time.monotonic_ns()}", "protocol": "oxap",
+            "version": "0.2", "profile": PROFILE, "session_id": "s1", "payload": {"session_id": "s1", **payload}}
 
 
 class Hub:
