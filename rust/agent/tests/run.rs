@@ -2,7 +2,7 @@ use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{Cancel, Config, Event, Run, Streamer, Termination, TurnRequest};
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
-    StopReason, StreamOptions, TextPart, Usage, UserContent,
+    StopReason, StreamOptions, TextPart, ToolCall, ToolResult, Usage, UserContent,
 };
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -99,6 +99,7 @@ fn config(streamer: Arc<Scripted>) -> Config {
         },
         streamer,
         options: StreamOptions::default(),
+        max_iterations: 0,
     }
 }
 
@@ -347,4 +348,309 @@ fn a_cancelled_run_settles_onto_a_full_buffer_nobody_is_reading() {
         panic!("a cancelled run ends with agent_end: {}", kinds(&events));
     };
     assert_eq!(result.termination, Termination::Cancelled);
+}
+
+fn call(id: &str, name: &str) -> ToolCall {
+    ToolCall {
+        id: id.to_string(),
+        name: name.to_string(),
+        arguments: "{}".to_string(),
+        thought_signature: None,
+    }
+}
+
+fn calls_turn(stop_reason: StopReason, calls: &[ToolCall]) -> Turn {
+    let mut reply = message(stop_reason, "");
+    reply.content = calls
+        .iter()
+        .cloned()
+        .map(AssistantBlock::ToolCall)
+        .collect();
+    Turn::Events(vec![StreamEvent::Done { message: reply }])
+}
+
+fn tool_turn(id: &str, name: &str) -> Turn {
+    calls_turn(StopReason::ToolUse, &[call(id, name)])
+}
+
+fn answer(body: &str) -> ToolResult {
+    ToolResult {
+        parts: vec![ContentPart::Text(TextPart {
+            text: body.to_string(),
+        })],
+        ..ToolResult::default()
+    }
+}
+
+fn results_of(run: &Run) -> Vec<ToolResult> {
+    run.wait()
+        .expect("the run settled")
+        .messages
+        .into_iter()
+        .filter_map(|message| match message {
+            Message::ToolResult(result) => Some(result),
+            _ => None,
+        })
+        .collect()
+}
+
+fn result_text(result: &ToolResult) -> &str {
+    match &result.parts[0] {
+        ContentPart::Text(part) => &part.text,
+        other => panic!("the result's first part is {other:?}, want text"),
+    }
+}
+
+fn asked_ids(events: &[Event]) -> Vec<String> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::ToolCallRequested(call) => Some(call.id.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn answering(run: &Run, body: &str) -> Vec<Event> {
+    drain_acting(run, |event| {
+        if let Event::ToolCallRequested(call) = event {
+            run.resolve_tool(&call.id, answer(body)).unwrap();
+        }
+    })
+}
+
+#[test]
+fn a_call_the_caller_answers_becomes_a_message_and_the_run_keeps_going() {
+    let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("I read it.")]);
+    let run = Run::start(Cancel::new(), config(script.clone()), prompts("read a"));
+    let events = answering(&run, "a");
+    let Event::AgentEnd(result) = terminal_of(&events) else {
+        panic!(
+            "a run that got its tool answered ends with agent_end: {}",
+            kinds(&events)
+        );
+    };
+    assert_eq!(result.turns, 2);
+    assert_eq!(result.termination, Termination::Clean);
+    assert_eq!(text_of(&result.final_message), "I read it.");
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked.len(), 2);
+    let Message::ToolResult(sent) = &asked[1][2] else {
+        panic!(
+            "the second turn carried {:?}, want the caller's result",
+            asked[1]
+        );
+    };
+    assert_eq!(result_text(sent), "a");
+    assert!(!sent.is_error);
+}
+
+#[test]
+fn a_call_the_caller_answers_is_announced_as_resolved() {
+    let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+    let run = Run::start(Cancel::new(), config(script), prompts("read a"));
+    let events = answering(&run, "a");
+    let resolved: Vec<&str> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::ToolCallResolved { call, result } => {
+                assert_eq!(result.tool_call_id, call.id);
+                Some(call.id.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked_ids(&events), vec!["call_1"]);
+    assert_eq!(resolved, vec!["call_1"]);
+}
+
+#[test]
+fn the_answer_is_correlated_by_the_loops_call_not_the_callers() {
+    let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+    let run = Run::start(Cancel::new(), config(script), prompts("read a"));
+    drain_acting(&run, |event| {
+        if let Event::ToolCallRequested(call) = event {
+            let mut own = answer("a");
+            own.tool_call_id = "something_else".to_string();
+            own.tool_name = "a_tool_that_was_never_called".to_string();
+            run.resolve_tool(&call.id, own).unwrap();
+        }
+    });
+    let results = results_of(&run);
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].tool_call_id, "call_1");
+    assert_eq!(results[0].tool_name, "read");
+}
+
+#[test]
+fn every_call_in_a_reply_is_asked_for_in_order_and_answered() {
+    let both = calls_turn(
+        StopReason::ToolUse,
+        &[call("call_1", "read"), call("call_2", "read")],
+    );
+    let script = Scripted::new(vec![both, text_turn("read both")]);
+    let run = Run::start(Cancel::new(), config(script), prompts("read a and b"));
+    let events = answering(&run, "ok");
+    assert_eq!(asked_ids(&events), vec!["call_1", "call_2"]);
+    assert_eq!(run.wait().unwrap().turns, 2);
+    assert_eq!(results_of(&run).len(), 2);
+}
+
+#[test]
+fn resolving_a_call_no_one_is_waiting_on_is_refused_by_name() {
+    let script = Scripted::new(vec![text_turn("hello")]);
+    let run = Run::start(Cancel::new(), config(script), prompts("hi"));
+    drain(&run);
+    let err = run
+        .resolve_tool("call_nonexistent", answer(""))
+        .expect_err("an answer nobody waits on must be refused");
+    assert!(err.contains("call_nonexistent"), "{err}");
+}
+
+fn assert_answered_for_the_model(turn: Turn, said: &str) {
+    let script = Scripted::new(vec![turn, text_turn("done")]);
+    let run = Run::start(Cancel::new(), config(script.clone()), prompts("go"));
+    let events = drain(&run);
+    assert!(
+        !events
+            .iter()
+            .any(|event| event.kind().starts_with("tool_call")),
+        "a call the loop answered itself reached the caller: {}",
+        kinds(&events)
+    );
+    let results = results_of(&run);
+    assert_eq!(results.len(), 1);
+    assert!(results[0].is_error);
+    assert!(
+        result_text(&results[0]).contains(said),
+        "{}",
+        result_text(&results[0])
+    );
+    assert_eq!(script.asked(), 2, "the model is told and asked again");
+}
+
+#[test]
+fn a_cut_off_call_is_answered_for_the_model_and_never_asked_for() {
+    assert_answered_for_the_model(
+        calls_turn(StopReason::Length, &[call("call_1", "write")]),
+        "output token limit",
+    );
+}
+
+#[test]
+fn a_call_with_no_name_is_answered_for_the_model_and_never_asked_for() {
+    assert_answered_for_the_model(tool_turn("call_1", ""), "named no tool");
+}
+
+#[test]
+fn a_call_with_no_id_is_answered_for_the_model_and_never_asked_for() {
+    assert_answered_for_the_model(tool_turn("", "Read"), "no id");
+}
+
+#[test]
+fn a_run_cancelled_while_a_call_waits_settles_cancelled_and_answers_every_call() {
+    for _ in 0..20 {
+        let three = calls_turn(
+            StopReason::ToolUse,
+            &[
+                call("call_1", "read"),
+                call("call_2", "write"),
+                call("call_3", "write"),
+            ],
+        );
+        let script = Scripted::new(vec![three, text_turn("done")]);
+        let run = Run::start(Cancel::new(), config(script.clone()), prompts("go"));
+        let events = drain_acting(&run, |event| {
+            if matches!(event, Event::ToolCallRequested(_)) {
+                run.cancel();
+            }
+        });
+        let Event::AgentEnd(result) = terminal_of(&events) else {
+            panic!("a cancelled run ends with agent_end: {}", kinds(&events));
+        };
+        assert_eq!(result.termination, Termination::Cancelled);
+        assert_eq!(run.err(), None);
+        assert_eq!(asked_ids(&events), vec!["call_1"]);
+        let cancelled = events
+            .iter()
+            .filter(
+                |event| matches!(event, Event::ToolCallCancelled { result, .. } if result.is_error),
+            )
+            .count();
+        assert_eq!(cancelled, 1, "{}", kinds(&events));
+        let results = results_of(&run);
+        let ids: Vec<&str> = results
+            .iter()
+            .map(|result| result.tool_call_id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["call_1", "call_2", "call_3"]);
+        assert!(results
+            .iter()
+            .all(|result| result.is_error && result_text(result).contains("cancelled")));
+        assert_eq!(script.asked(), 1);
+    }
+}
+
+#[test]
+fn an_answer_arriving_after_a_cancel_is_refused_rather_than_blocking() {
+    let script = Scripted::new(vec![tool_turn("call_1", "read")]);
+    let run = Run::start(Cancel::new(), config(script), prompts("read a"));
+    let events = drain_acting(&run, |event| {
+        if matches!(event, Event::ToolCallRequested(_)) {
+            run.cancel();
+        }
+    });
+    terminal_of(&events);
+    let err = run
+        .resolve_tool("call_1", answer("late"))
+        .expect_err("an answer to a cancelled run must be refused");
+    assert!(err.contains("call_1"), "{err}");
+}
+
+#[test]
+fn a_turn_limit_stops_a_run_that_keeps_calling_tools() {
+    let script = Scripted::new(vec![
+        tool_turn("call_1", "read"),
+        tool_turn("call_2", "read"),
+        tool_turn("call_3", "read"),
+    ]);
+    let mut limited = config(script.clone());
+    limited.max_iterations = 2;
+    let run = Run::start(Cancel::new(), limited, prompts("go"));
+    let events = answering(&run, "ok");
+    let Event::AgentEnd(result) = terminal_of(&events) else {
+        panic!(
+            "a run at its turn limit ends with agent_end: {}",
+            kinds(&events)
+        );
+    };
+    assert_eq!(result.termination, Termination::MaxTurns);
+    assert_eq!(result.turns, 2);
+    assert_eq!(script.asked(), 2);
+}
+
+#[test]
+fn a_turn_limit_is_reached_only_by_a_run_that_keeps_going() {
+    let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+    let mut limited = config(script);
+    limited.max_iterations = 2;
+    let run = Run::start(Cancel::new(), limited, prompts("go"));
+    answering(&run, "ok");
+    let result = run.wait().unwrap();
+    assert_eq!(result.termination, Termination::Clean);
+    assert_eq!(result.turns, 2);
+}
+
+#[test]
+fn a_run_with_no_turn_limit_keeps_going_until_the_model_answers() {
+    let mut turns: Vec<Turn> = (0..5)
+        .map(|index| tool_turn(&format!("call_{index}"), "read"))
+        .collect();
+    turns.push(text_turn("done"));
+    let script = Scripted::new(turns);
+    let run = Run::start(Cancel::new(), config(script), prompts("go"));
+    answering(&run, "ok");
+    let result = run.wait().unwrap();
+    assert_eq!(result.termination, Termination::Clean);
+    assert_eq!(result.turns, 6);
 }
