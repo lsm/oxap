@@ -689,8 +689,9 @@ and `tagged_opencode_message_ids_match_opencodes_message_grammar_and_differ_acro
 `oxap serve`, whose session history is on by default, tags the ids of every
 adapter it builds the same way; Zig: `tagged ids carry the tag drawn at start
 and one counter across kinds`, `an adapter given tagged ids runs its prompt
-under a tagged run id` and `a hub with a session history tags run ids per
-start and one without keeps them plain`. Its opencode message ids already
+under a tagged run id` and `a registry given tagged ids mints tagged run ids
+per start and one without keeps them plain`; that a history is what turns the
+tag on is pinned only by the `tagged-run-ids` verify journey. Its opencode message ids already
 carry a per-adapter nonce, `msg_oap<16 hex><n>`, and its `oapx` entries a
 start-time stamp, `<kind>-<ms>-<n>`, so neither repeats across starts. A
 `goap` reopen re-delivers each prompt that never started, in admission order,

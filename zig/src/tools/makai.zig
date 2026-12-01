@@ -7035,7 +7035,7 @@ fn isRunId(id: []const u8, tagged: bool) bool {
     return parts.next() == null;
 }
 
-test "a hub with a session history tags run ids per start and one without keeps them plain" {
+test "a registry given tagged ids mints tagged run ids per start and one without keeps them plain" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
