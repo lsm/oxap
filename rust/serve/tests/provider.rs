@@ -387,3 +387,50 @@ fn a_host_that_stops_reading_stdout_fails_the_close_after_the_window() {
         "{result:?}"
     );
 }
+
+fn provider_streaming(deltas: usize) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else {
+            return;
+        };
+        drain(&mut stream);
+        let mut body = chunk(r#"{"role":"assistant","content":"a"}"#, "null");
+        for _ in 0..deltas {
+            body += &chunk(r#"{"content":"a"}"#, "null");
+        }
+        body += &chunk("{}", "\"stop\"");
+        body += "data: [DONE]\n\n";
+        let head =
+            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(body.as_bytes());
+    });
+    base
+}
+
+#[test]
+fn an_output_stall_in_a_stream_ends_serving_while_stdin_is_still_open() {
+    let base = provider_streaming(200);
+    let (_open_input, held) = mpsc::channel();
+    let (_open_output, stuck) = mpsc::channel();
+    let mut served = ProviderStdio::default();
+    served.write_stall = Duration::from_millis(100);
+    let input = std::io::Cursor::new(format!("{}\n", create("c1", MODEL_REF)).into_bytes())
+        .chain(Held(held));
+    let (done, finished) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result = served.serve(
+            Arc::new(runner_at(base)),
+            std::io::BufReader::new(input),
+            Stuck(stuck),
+        );
+        let _ = done.send(result);
+    });
+    let result = finished.recv_timeout(Duration::from_secs(10));
+    assert!(
+        matches!(result, Ok(Err(EndpointError::ShutdownStalled))),
+        "{result:?}"
+    );
+}

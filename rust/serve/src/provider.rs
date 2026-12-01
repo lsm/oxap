@@ -7,9 +7,9 @@ use oxap_inference_serve::{
     PROTOCOL, VERSION,
 };
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
-use oxap_validation::ProviderValidator;
 use oxap_provider::{Discoverer, DiscoveryMode, ListingCache};
 use oxap_provider_catalog::{Catalog, EnvironmentValue};
+use oxap_validation::ProviderValidator;
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{json, Value};
@@ -49,12 +49,14 @@ pub fn environment_runner() -> Runner {
 
 enum Next {
     Line(Vec<u8>),
+    Failed,
     End(Result<(), EndpointError>),
 }
 
 struct Sink {
     out: Mutex<Option<Out>>,
     failure: Mutex<Option<EndpointError>>,
+    wake: mpsc::Sender<Next>,
     live: Mutex<usize>,
     settled: Condvar,
 }
@@ -69,7 +71,10 @@ impl Sink {
         let sent = out.map_or(Ok(()), |out| out.send(line.as_bytes().to_vec()));
         if let Err(err) = sent {
             let mut failure = self.failure.lock().unwrap_or_else(PoisonError::into_inner);
-            failure.get_or_insert(err);
+            if failure.is_none() {
+                *failure = Some(err);
+                let _ = self.wake.send(Next::Failed);
+            }
         }
     }
 
@@ -91,6 +96,7 @@ impl Sink {
 
 pub struct ProviderStdio {
     pub settle: Duration,
+    pub write_stall: Duration,
     sender: mpsc::Sender<Next>,
     next: mpsc::Receiver<Next>,
 }
@@ -100,6 +106,7 @@ impl Default for ProviderStdio {
         let (sender, next) = mpsc::channel();
         ProviderStdio {
             settle: DEFAULT_SHUTDOWN,
+            write_stall: DEFAULT_WRITE_STALL,
             sender,
             next,
         }
@@ -120,7 +127,7 @@ impl ProviderStdio {
         mut input: impl BufRead + Send + 'static,
         output: impl Write + Send + 'static,
     ) -> Result<(), EndpointError> {
-        let reader = self.sender;
+        let reader = self.sender.clone();
         std::thread::spawn(move || loop {
             let next = match read_line(&mut input, DEFAULT_FRAME_LIMIT) {
                 Ok(Some(line)) => Next::Line(line),
@@ -137,21 +144,23 @@ impl ProviderStdio {
         std::thread::spawn(move || {
             let _ = written.send(write_lines(output, &lines));
         });
-        let validator = ProviderValidator::new()
-            .map_err(|err| std::io::Error::other(err.to_string()))?;
+        let validator =
+            ProviderValidator::new().map_err(|err| std::io::Error::other(err.to_string()))?;
         let sink = Arc::new(Sink {
             out: Mutex::new(Some(Out {
                 sender,
                 limit: DEFAULT_FRAME_LIMIT,
-                stall: DEFAULT_WRITE_STALL,
+                stall: self.write_stall,
             })),
             failure: Mutex::new(None),
+            wake: self.sender,
             live: Mutex::new(0),
             settled: Condvar::new(),
         });
         loop {
             let line = match self.next.recv() {
                 Ok(Next::Line(line)) => line,
+                Ok(Next::Failed) => return sink.broken(),
                 Ok(Next::End(Err(err))) => return Err(err),
                 Ok(Next::End(Ok(()))) | Err(_) => break,
             };
