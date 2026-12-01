@@ -28,6 +28,8 @@ pub struct Runner {
     pub stored: Option<StoredLookup>,
     pub ids: Arc<Ids>,
     pub new_id: Option<Box<dyn Fn() -> String + Send + Sync>>,
+    pub now: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
+    pub client: Option<reqwest::blocking::Client>,
 }
 
 pub struct Launch {
