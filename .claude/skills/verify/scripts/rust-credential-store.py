@@ -21,7 +21,7 @@ oxap-auth = { path = "%s" }
 [workspace]
 '''
 
-WRITER = r'''use oxap_auth::{auth_file, AuthStore, Keychain, KeychainError, ProviderAuth};
+WRITER = r'''use oxap_auth::{auth_file, AuthStore, Interaction, Keychain, KeychainError, ProviderAuth};
 
 struct Unreachable;
 
@@ -29,10 +29,10 @@ impl Keychain for Unreachable {
     fn read(&self, _: &str, _: &str) -> Result<Option<String>, KeychainError> {
         Err(KeychainError::Unavailable)
     }
-    fn write(&self, _: &str, _: &str, _: &str) -> Result<(), KeychainError> {
+    fn write(&self, _: &str, _: &str, _: &str, _: Interaction) -> Result<(), KeychainError> {
         Err(KeychainError::Unavailable)
     }
-    fn delete(&self, _: &str, _: &str) -> Result<(), KeychainError> {
+    fn delete(&self, _: &str, _: &str, _: Interaction) -> Result<(), KeychainError> {
         Err(KeychainError::Unavailable)
     }
 }

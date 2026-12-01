@@ -12,10 +12,27 @@ pub enum KeychainError {
     Busy,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Interaction {
+    Refused,
+    Allowed,
+}
+
 pub trait Keychain {
     fn read(&self, service: &str, account: &str) -> Result<Option<String>, KeychainError>;
-    fn write(&self, service: &str, account: &str, data: &str) -> Result<(), KeychainError>;
-    fn delete(&self, service: &str, account: &str) -> Result<(), KeychainError>;
+    fn write(
+        &self,
+        service: &str,
+        account: &str,
+        data: &str,
+        interaction: Interaction,
+    ) -> Result<(), KeychainError>;
+    fn delete(
+        &self,
+        service: &str,
+        account: &str,
+        interaction: Interaction,
+    ) -> Result<(), KeychainError>;
 }
 
 impl AuthStore {
@@ -38,8 +55,11 @@ fn read_keychain(keychain: &dyn Keychain, service: &str) -> Result<Option<String
     let Some(legacy) = keychain.read(service, LEGACY_KEYCHAIN_ACCOUNT)? else {
         return Ok(None);
     };
-    if keychain.write(service, KEYCHAIN_ACCOUNT, &legacy).is_ok() {
-        let _ = keychain.delete(service, LEGACY_KEYCHAIN_ACCOUNT);
+    if keychain
+        .write(service, KEYCHAIN_ACCOUNT, &legacy, Interaction::Refused)
+        .is_ok()
+    {
+        let _ = keychain.delete(service, LEGACY_KEYCHAIN_ACCOUNT, Interaction::Refused);
     }
     Ok(Some(legacy))
 }

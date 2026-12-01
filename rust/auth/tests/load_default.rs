@@ -4,7 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use oxap_auth::{
-    AuthStore, Interaction, Keychain, KeychainError, ProviderAuth, KEYCHAIN_ACCOUNT, LEGACY_KEYCHAIN_ACCOUNT,
+    AuthStore, Interaction, Keychain, KeychainError, ProviderAuth, KEYCHAIN_ACCOUNT,
+    LEGACY_KEYCHAIN_ACCOUNT,
 };
 
 const SERVICE: &str = "throwaway-service";
