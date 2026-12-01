@@ -14,7 +14,7 @@ use oxap_adapter::{
 };
 use oxap_adapter::{CallResolution, CallResolver};
 use oxap_protocol::{
-    ActionCallPayload, ActiveRun, Admission as RunAdmission, ContentDeltaPayload, ContentPart,
+    ActionCallPayload, Admission as RunAdmission, ContentDeltaPayload, ContentPart,
     ContentPartType, EffectiveDeliveryMode, Envelope, EnvelopeId, EnvelopeType, Message,
     MessageContent, MessageId, MessageRole, MessageSubmitRequest, MessageSubmitResponse,
     ProtocolError, RequestedDeliveryMode, RunCancelResponse, RunCancelledPayload,
@@ -35,7 +35,7 @@ use serde::Deserialize;
 use serde_json::value::{to_raw_value, RawValue};
 
 use crate::{
-    adapter::{native_uuid, pin, reopen_refused, Adapter, ENDPOINT_ID},
+    adapter::{pin, reopen_refused, Adapter, ENDPOINT_ID},
     catalog::{self, Catalog},
     native::{self, ControlRequest, Observation},
     rpc::{
@@ -57,6 +57,7 @@ pub(crate) struct OpenedSession {
     process: Process,
     state: Arc<Mutex<SessionData>>,
     expand_prompts: bool,
+    turn_tag: String,
     operation: Mutex<()>,
     runtime: Runtime,
 }
@@ -141,6 +142,7 @@ struct ActiveTurn {
     uuid: String,
     run_id: RunId,
     message_id: MessageId,
+    sequence: u64,
     cancel_accepted: bool,
     tools: Vec<ObservedTool>,
     gates: Vec<PermissionGate>,
@@ -602,17 +604,17 @@ impl SessionData {
                     .last()
                     .map(|gate| gate.payload.interaction_id.clone())
             });
-        let run = &mut self.session.active_runs[0];
-        run.status = if pending.is_some() {
+        let run_id = turn.run_id.clone();
+        let status = if pending.is_some() {
             RunStatus::WAITING_FOR_INPUT
         } else {
             RunStatus::RUNNING
         };
-        self.session.status = run.status.as_str().into();
+        self.session.status = status.as_str().into();
         let payload = RunStatusUpdatedPayload {
             session_id: self.session.session_id.clone(),
-            run_id: run.run_id.clone(),
-            status: run.status.clone(),
+            run_id,
+            status,
             pending_user_input_id: pending,
             updated_at_ms: runtime.now_ms(),
         };
@@ -943,13 +945,13 @@ impl SessionData {
     fn append_event(&mut self, mut event: Envelope, terminal: bool, runtime: &Runtime) {
         let turn = self
             .active
-            .as_ref()
+            .as_mut()
             .expect("publishing requires an active run");
-        let sequence = self.session.active_runs[0].as_of_sequence.get_or_insert(1);
-        *sequence += 1;
+        turn.sequence += 1;
+        let sequence = turn.sequence;
         self.session.transcript_cursor = sequence.to_string();
         self.session.updated_at_ms = runtime.now_ms();
-        event.sequence = Some(*sequence);
+        event.sequence = Some(sequence);
         event.timestamp_ms = Some(self.session.updated_at_ms);
         event.session_id = Some(self.session.session_id.clone());
         event.run_id = Some(turn.run_id.clone());
@@ -1018,7 +1020,6 @@ impl SessionData {
             self.active = None;
             self.session.status = SessionStatus::IDLE;
             self.session.active_run_id = None;
-            self.session.active_runs.clear();
         } else {
             self.append_event(event, false, runtime);
         }
@@ -1090,17 +1091,11 @@ impl SessionData {
         self.session.transcript_cursor = "1".into();
         self.session.updated_at_ms = timestamp;
         self.session.active_run_id = Some(run_id.clone());
-        self.session.active_runs = vec![ActiveRun {
-            run_id: run_id.clone(),
-            status: RunStatus::RUNNING,
-            relationship: "primary".into(),
-            as_of_sequence: Some(1),
-            ..Default::default()
-        }];
         self.active = Some(ActiveTurn {
             uuid: turn.uuid,
             run_id: run_id.clone(),
             message_id: message_id.clone(),
+            sequence: 1,
             cancel_accepted: false,
             tools: Vec::new(),
             gates: Vec::new(),
@@ -1307,8 +1302,10 @@ impl ActiveTurn {
 }
 
 impl OpenedSession {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         process: Process,
+        turn_tag: String,
         state: SessionState,
         participant: oxap_protocol::ParticipantId,
         expand_prompts: bool,
@@ -1335,6 +1332,7 @@ impl OpenedSession {
             process,
             state,
             expand_prompts,
+            turn_tag,
             operation: Mutex::new(()),
             runtime,
         };
@@ -1484,7 +1482,7 @@ impl OpenedSession {
             state.require_idle(&request.session_id)?;
             let turn_id = self.runtime.new_id("turn");
             let suffix = turn_id.strip_prefix("turn-").unwrap_or(&turn_id);
-            let uuid = format!("turn-{}-{suffix}", native_uuid()?);
+            let uuid = format!("turn-{}-{suffix}", self.turn_tag);
             native::validate_turn_uuid(&uuid).map_err(Error::harness)?;
             let frame = native::new_user_turn(&uuid, &text, !self.expand_prompts)
                 .map_err(Error::harness)?;

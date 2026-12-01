@@ -6,11 +6,12 @@ use oxap_adapter::{
     CompactRequest, Error, InteractionResolution, OpenRequest, ResumeRequest, SubmitRequest,
     UnsupportedControl, CONTROL_UNSATISFIABLE,
 };
-use oxap_binding::{Action, Entry, Record, RunAction, RunRecord, Runs, Store};
+use oxap_binding::{Action, Entry, OpenRun, Record, RunAction, RunRecord, Runs, Store};
 use oxap_protocol::{
-    Admission, EnvelopeType, MessageSubmitResponse, RunCancelResponse, RunId,
-    SessionCompactResponse, SessionId, SessionState, SessionStatus, SessionTaskCancelResponse,
-    SessionTaskOutputResponse, FEATURE_OPEN_REOPEN, FEATURE_SESSION_COMPACT,
+    Admission, EnvelopeType, InterruptedRun, MessageSubmitResponse, RecoveryMetadata,
+    RunCancelResponse, RunId, SessionCompactResponse, SessionId, SessionState, SessionStatus,
+    SessionTaskCancelResponse, SessionTaskOutputResponse, FEATURE_OPEN_REOPEN,
+    FEATURE_SESSION_COMPACT, INTERRUPTED_BY_RESTART, SETTLED_BY_INFERRED,
 };
 
 use crate::live::{self, Live, Subscription, DEFAULT_STREAM_QUEUE};
@@ -71,6 +72,35 @@ pub struct HubOptions {
 }
 
 impl HubOptions {
+    fn settle_interrupted(
+        &self,
+        session: &SessionId,
+        left_open: &[OpenRun],
+        mut state: SessionState,
+    ) -> SessionState {
+        let interrupted: Vec<InterruptedRun> = left_open
+            .iter()
+            .filter(|run| run.started)
+            .map(|run| {
+                let run_id = RunId::from(run.run_id.as_str());
+                self.record_run(session, RunAction::Settled, &run_id, String::new());
+                InterruptedRun {
+                    run_id,
+                    cause: INTERRUPTED_BY_RESTART.into(),
+                    settled_by: SETTLED_BY_INFERRED.into(),
+                }
+            })
+            .collect();
+        if !interrupted.is_empty() {
+            let recovery = state.recovery.get_or_insert_with(|| RecoveryMetadata {
+                recovered: true,
+                ..RecoveryMetadata::default()
+            });
+            recovery.interrupted_runs.extend(interrupted);
+        }
+        state
+    }
+
     pub(crate) fn record_run(
         &self,
         session: &SessionId,
@@ -230,6 +260,10 @@ impl Hub {
             request.adopted = bound.record.adopted;
             directory = bound.record.directory.clone();
         }
+        let left_open = match (&self.shared.options.runs, request.reopen) {
+            (Some(runs), true) => runs.open_runs(request.session_id.as_str())?,
+            _ => Vec::new(),
+        };
         let asked = request.clone();
         let reloads = asked.reopen && (self.shared.options.bindings.is_some() || adopting);
         let session = match implementation.open(request).await {
@@ -337,6 +371,10 @@ impl Hub {
             let _ = entry.session.close().await;
             return Err(HubError::SessionExists(entry.id.clone()));
         }
+        let state = self
+            .shared
+            .options
+            .settle_interrupted(&entry.id, &left_open, state);
         Ok(Opened {
             session: entry,
             state,

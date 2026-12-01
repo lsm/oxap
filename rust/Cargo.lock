@@ -1260,6 +1260,7 @@ dependencies = [
  "jsonschema",
  "oxap-adapter",
  "oxap-adapter-acp",
+ "oxap-adapter-claude",
  "oxap-adapter-codex-appserver",
  "oxap-adapter-copilot",
  "oxap-adapter-deepseek",

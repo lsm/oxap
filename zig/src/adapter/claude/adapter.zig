@@ -827,7 +827,7 @@ pub const Session = struct {
         const compaction_policy_json: ?[]const u8 = if (self.reported_policy) |policy| try arena.dupe(u8, policy) else null;
         return .{
             .session_id = self.id,
-            .status = if (active) .running else .idle,
+            .status = if (!active) .idle else if (reducer.pendingInteraction() != null) .waiting_for_input else .running,
             .active_run_id = active_run_id,
             .current_model_id = current_model_id,
             .recovered = self.recovered,
@@ -1805,6 +1805,7 @@ test "state reports the live run, the model and native session the latest init n
     var seen = std.ArrayList(contract.Event).empty;
     const waiting = try probe.pumpUntil("run.status.updated", &seen);
     const waited = try probe.handle.?.state(probe.arena.allocator(), &refusal);
+    try testing.expectEqual(oap_types.SessionStatus.waiting_for_input, waited.status);
     try testing.expectEqualStrings(try std.fmt.allocPrint(probe.arena.allocator(), "{d}", .{waiting.sequence}), waited.transcript_cursor.?);
 }
 
