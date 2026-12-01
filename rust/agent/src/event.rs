@@ -1,3 +1,4 @@
+use crate::Compaction;
 use oxap_provider::{AssistantContent, Message, ToolCall, ToolResult};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -38,6 +39,8 @@ pub enum Event {
     ToolCallResolved { call: ToolCall, result: ToolResult },
     ToolCallCancelled { call: ToolCall, result: ToolResult },
     TurnEnd(AssistantContent),
+    CompactionStart,
+    CompactionEnd(Compaction),
     AgentEnd(RunResult),
     RunFailed(String),
 }
@@ -55,6 +58,8 @@ impl Event {
             Event::ToolCallResolved { .. } => "tool_call_resolved",
             Event::ToolCallCancelled { .. } => "tool_call_cancelled",
             Event::TurnEnd(_) => "turn_end",
+            Event::CompactionStart => "compaction_start",
+            Event::CompactionEnd(_) => "compaction_end",
             Event::AgentEnd(_) => "agent_end",
             Event::RunFailed(_) => "run_failed",
         }

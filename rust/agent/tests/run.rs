@@ -1,5 +1,8 @@
 use crossbeam_channel::{unbounded, Receiver};
-use oxap_agent::{Cancel, Config, Event, Run, Streamer, Termination, TurnRequest};
+use oxap_agent::{
+    Cancel, Compaction, Compactor, Config, Event, Run, Streamer, Termination, TurnRequest,
+    COMPACTED_REQUEST,
+};
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
     StopReason, StreamOptions, TextPart, ToolCall, ToolResult, Usage, UserContent,
@@ -115,6 +118,7 @@ fn config(streamer: Arc<Scripted>) -> Config {
         retry_delay: Duration::from_millis(1),
         first_byte_timeout: Duration::ZERO,
         idle_timeout: Duration::ZERO,
+        compactor: None,
     }
 }
 
@@ -815,4 +819,153 @@ fn a_stream_that_goes_silent_after_output_fails_at_the_idle_limit() {
     assert_eq!(script.asked(), 1, "output was already shown");
     assert_eq!(final_text(&run), "the provider stream timed out");
     assert_eq!(run.result().unwrap().termination, Termination::Clean);
+}
+
+struct Summarizer {
+    due: bool,
+    outcome: Compaction,
+    wait_for_cancel: bool,
+    seen: Mutex<Vec<Vec<Message>>>,
+}
+
+impl Summarizer {
+    fn new(due: bool, outcome: Compaction) -> Arc<Summarizer> {
+        Arc::new(Summarizer {
+            due,
+            outcome,
+            wait_for_cancel: false,
+            seen: Mutex::new(Vec::new()),
+        })
+    }
+}
+
+impl Compactor for Summarizer {
+    fn due(&self, _history: &[Message]) -> bool {
+        self.due
+    }
+
+    fn compact(&self, history: &[Message], done: Receiver<()>) -> Compaction {
+        self.seen.lock().unwrap().push(history.to_vec());
+        if self.wait_for_cancel {
+            let _ = done.recv();
+        }
+        self.outcome.clone()
+    }
+}
+
+fn summary_history() -> Vec<Message> {
+    vec![
+        Message::User(UserContent::Text("the summary".to_string())),
+        Message::Assistant(reply_content("understood")),
+    ]
+}
+
+fn reply_content(body: &str) -> oxap_provider::AssistantContent {
+    oxap_provider::AssistantContent {
+        parts: vec![ContentPart::Text(TextPart {
+            text: body.to_string(),
+        })],
+        stop_reason: StopReason::Stop,
+        api: "openai-completions".to_string(),
+        provider: "local".to_string(),
+        model: "local-model".to_string(),
+    }
+}
+
+fn compacting_run(summarizer: Arc<Summarizer>) -> (Arc<Scripted>, Run) {
+    let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+    let mut compacting = config(script.clone());
+    compacting.compactor = Some(summarizer);
+    let run = Run::start(Cancel::new(), compacting, prompts("hi"));
+    (script, run)
+}
+
+#[test]
+fn a_due_compaction_replaces_the_history_between_turns_and_asks_the_model_to_carry_on() {
+    let summarizer = Summarizer::new(
+        true,
+        Compaction::Completed {
+            summary: "the summary".to_string(),
+            history: summary_history(),
+        },
+    );
+    let (script, run) = compacting_run(summarizer.clone());
+    let events = answering(&run, "contents");
+    assert_eq!(
+        kinds(&events),
+        "message_start message_end agent_start turn_start tool_call_requested tool_call_resolved turn_end message_start message_end compaction_start compaction_end message_start message_end turn_start text_delta turn_end agent_end"
+    );
+    let seen = summarizer.seen.lock().unwrap();
+    assert_eq!(seen.len(), 1, "compaction runs once, between the turns");
+    assert_eq!(seen[0].len(), 3, "the prompt, the call and its result");
+    let mut carried = summary_history();
+    carried.push(Message::User(UserContent::Text(
+        COMPACTED_REQUEST.to_string(),
+    )));
+    assert_eq!(script.asked.lock().unwrap()[1], carried);
+    let result = run.wait().unwrap();
+    assert_eq!(
+        result.messages.len(),
+        4,
+        "the summary, its reply, the request and the answer"
+    );
+    assert_eq!(text_of(&result.final_message), "done");
+}
+
+#[test]
+fn compaction_is_not_tried_before_the_first_turn() {
+    let summarizer = Summarizer::new(true, Compaction::Cancelled);
+    let script = Scripted::new(vec![text_turn("hello")]);
+    let mut compacting = config(script);
+    compacting.compactor = Some(summarizer.clone());
+    let run = Run::start(Cancel::new(), compacting, prompts("hi"));
+    let events = drain(&run);
+    assert!(!kinds(&events).contains("compaction"), "{}", kinds(&events));
+    assert!(summarizer.seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_compaction_that_is_not_due_is_neither_run_nor_announced() {
+    let summarizer = Summarizer::new(false, Compaction::Cancelled);
+    let (script, run) = compacting_run(summarizer.clone());
+    let events = answering(&run, "contents");
+    assert!(!kinds(&events).contains("compaction"), "{}", kinds(&events));
+    assert!(summarizer.seen.lock().unwrap().is_empty());
+    assert_eq!(script.asked.lock().unwrap()[1].len(), 3);
+}
+
+#[test]
+fn a_failed_compaction_is_announced_and_keeps_the_history() {
+    let summarizer = Summarizer::new(true, Compaction::Failed("too long".to_string()));
+    let (script, run) = compacting_run(summarizer);
+    let events = answering(&run, "contents");
+    assert!(events.contains(&Event::CompactionEnd(Compaction::Failed(
+        "too long".to_string()
+    ))));
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked[1].len(), 3, "the history is untouched");
+    assert_eq!(asked[1][..1], asked[0][..]);
+    assert_eq!(run.result().unwrap().termination, Termination::Clean);
+}
+
+#[test]
+fn a_cancel_during_compaction_settles_cancelled_without_asking_again() {
+    let summarizer = Arc::new(Summarizer {
+        due: true,
+        outcome: Compaction::Cancelled,
+        wait_for_cancel: true,
+        seen: Mutex::new(Vec::new()),
+    });
+    let (script, run) = compacting_run(summarizer);
+    let events = drain_acting(&run, |event| match event {
+        Event::ToolCallRequested(call) => run.resolve_tool(&call.id, answer("x")).unwrap(),
+        Event::CompactionStart => run.cancel(),
+        _ => {}
+    });
+    assert!(events.contains(&Event::CompactionEnd(Compaction::Cancelled)));
+    assert_eq!(script.asked(), 1, "no turn follows a cancelled compaction");
+    let Event::AgentEnd(result) = terminal_of(&events) else {
+        panic!("a cancelled run ends with agent_end: {}", kinds(&events));
+    };
+    assert_eq!(result.termination, Termination::Cancelled);
 }

@@ -1,6 +1,6 @@
 use oxap_agent::{
-    classify, retryable, turn_outcome, ErrorClass, Event, Outcome, RunResult, Termination,
-    MAX_CUT_OFF_TOOL_TURNS,
+    classify, retryable, turn_outcome, Compaction, ErrorClass, Event, Outcome, RunResult,
+    Termination, MAX_CUT_OFF_TOOL_TURNS,
 };
 use oxap_provider::{AssistantContent, ContentPart, StopReason, TextPart, ToolCall, ToolResult};
 
@@ -64,6 +64,8 @@ fn event_kinds_match_the_go_loop_and_only_agent_end_and_run_failed_are_terminal(
             result: ToolResult::default(),
         },
         Event::TurnEnd(reply(StopReason::Stop, Vec::new())),
+        Event::CompactionStart,
+        Event::CompactionEnd(Compaction::Cancelled),
         Event::AgentEnd(result),
         Event::RunFailed("boom".into()),
     ];
@@ -81,6 +83,8 @@ fn event_kinds_match_the_go_loop_and_only_agent_end_and_run_failed_are_terminal(
             "tool_call_resolved",
             "tool_call_cancelled",
             "turn_end",
+            "compaction_start",
+            "compaction_end",
             "agent_end",
             "run_failed",
         ]
