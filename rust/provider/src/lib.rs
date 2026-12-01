@@ -10,6 +10,7 @@ mod events;
 mod evidence;
 mod listing;
 mod ollama;
+mod ollama_stream;
 mod pretransform;
 mod read_loop;
 mod request;
@@ -44,6 +45,10 @@ pub use events::{AssistantBlock, AssistantMessage, Event, EventKind};
 pub use evidence::{run_evidence, EvidenceResult};
 pub use listing::{parse_model_listing, DiscoveredModel, InvalidListing};
 pub use ollama::{build_ollama_body, replayable_tool_arguments};
+pub use ollama_stream::{
+    ollama_request_url, parse_ollama_line, OllamaLine, OllamaToolCall, OLLAMA_CLOUD_BASE_URL,
+    OLLAMA_LOCAL_BASE_URL,
+};
 pub use pretransform::{
     from_claude_code_name, mistral_tool_id, normalize_tool_id, pre_transform, TransformConfig,
 };

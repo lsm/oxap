@@ -1091,7 +1091,10 @@ pub fn streamOllama(
 
     const base_url = blk: {
         if (model.base_url.len > 0) break :blk try allocator.dupe(u8, model.base_url);
-        if (env(allocator, ollama_base_url_env)) |v| break :blk @constCast(v);
+        if (env(allocator, ollama_base_url_env)) |v| {
+            if (v.len > 0) break :blk @constCast(v);
+            allocator.free(v);
+        }
         if (api_key != null) break :blk try allocator.dupe(u8, "https://ollama.com");
         break :blk try allocator.dupe(u8, "http://127.0.0.1:11434");
     };
