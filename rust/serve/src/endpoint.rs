@@ -14,7 +14,7 @@ pub const DEFAULT_FRAME_LIMIT: usize = 1 << 20;
 pub const DEFAULT_SHUTDOWN: Duration = Duration::from_secs(10);
 pub const DEFAULT_WRITE_STALL: Duration = Duration::from_secs(120);
 
-const WRITE_QUEUE: usize = 64;
+pub(crate) const WRITE_QUEUE: usize = 64;
 
 const BASE_MEMBERS: [&str; 6] = ["protocol", "version", "profile", "type", "id", "payload"];
 
@@ -1054,14 +1054,14 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 #[derive(Clone)]
-struct Out {
-    sender: std::sync::mpsc::SyncSender<Vec<u8>>,
-    limit: usize,
-    stall: Duration,
+pub(crate) struct Out {
+    pub(crate) sender: std::sync::mpsc::SyncSender<Vec<u8>>,
+    pub(crate) limit: usize,
+    pub(crate) stall: Duration,
 }
 
 impl Out {
-    fn send(&self, mut line: Vec<u8>) -> Result<(), EndpointError> {
+    pub(crate) fn send(&self, mut line: Vec<u8>) -> Result<(), EndpointError> {
         if line.len() + 1 > self.limit {
             return Err(EndpointError::FrameTooLarge(line.len()));
         }
@@ -1085,7 +1085,7 @@ impl Out {
     }
 }
 
-fn write_lines(
+pub(crate) fn write_lines(
     mut output: impl Write,
     lines: &std::sync::mpsc::Receiver<Vec<u8>>,
 ) -> std::io::Result<()> {

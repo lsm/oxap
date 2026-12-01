@@ -1,18 +1,22 @@
 use std::io::{BufRead, Write};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use oxap_inference_serve::{
     CreateRequest, Launch, Runner, CODE_INVALID_REQUEST, CODE_PROTOCOL_VIOLATION, PROFILE,
     PROTOCOL, VERSION,
 };
+use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
 use oxap_provider::{Discoverer, DiscoveryMode, ListingCache};
 use oxap_provider_catalog::{Catalog, EnvironmentValue};
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{json, Value};
 
-use crate::endpoint::{read_line, EndpointError, DEFAULT_FRAME_LIMIT, DEFAULT_SHUTDOWN};
+use crate::endpoint::{
+    read_line, write_lines, EndpointError, Out, DEFAULT_FRAME_LIMIT, DEFAULT_SHUTDOWN,
+    DEFAULT_WRITE_STALL, WRITE_QUEUE,
+};
 
 const CREATE: &str = "inference.create.request";
 
@@ -47,23 +51,34 @@ enum Next {
     End(Result<(), EndpointError>),
 }
 
-struct Sink<W> {
-    out: Mutex<(W, std::io::Result<()>)>,
+struct Sink {
+    out: Mutex<Option<Out>>,
+    failure: Mutex<Option<EndpointError>>,
     live: Mutex<usize>,
     settled: Condvar,
 }
 
-impl<W: Write> Sink<W> {
+impl Sink {
     fn line(&self, line: &str) {
-        let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
-        if out.1.is_ok() {
-            out.1 = writeln!(out.0, "{line}").and_then(|()| out.0.flush());
+        let out = self
+            .out
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let sent = out.map_or(Ok(()), |out| out.send(line.as_bytes().to_vec()));
+        if let Err(err) = sent {
+            let mut failure = self.failure.lock().unwrap_or_else(PoisonError::into_inner);
+            failure.get_or_insert(err);
         }
     }
 
-    fn broken(&self) -> std::io::Result<()> {
-        let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
-        std::mem::replace(&mut out.1, Ok(()))
+    fn broken(&self) -> Result<(), EndpointError> {
+        let failure = self
+            .failure
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        failure.map_or(Ok(()), Err)
     }
 
     fn live(&self, change: isize) {
@@ -98,11 +113,11 @@ impl ProviderStdio {
         }
     }
 
-    pub fn serve<W: Write + Send + 'static>(
+    pub fn serve(
         self,
         runner: Arc<Runner>,
         mut input: impl BufRead + Send + 'static,
-        output: W,
+        output: impl Write + Send + 'static,
     ) -> Result<(), EndpointError> {
         let reader = self.sender;
         std::thread::spawn(move || loop {
@@ -116,8 +131,18 @@ impl ProviderStdio {
                 return;
             }
         });
+        let (sender, lines) = mpsc::sync_channel(WRITE_QUEUE);
+        let (written, writer) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = written.send(write_lines(output, &lines));
+        });
         let sink = Arc::new(Sink {
-            out: Mutex::new((output, Ok(()))),
+            out: Mutex::new(Some(Out {
+                sender,
+                limit: DEFAULT_FRAME_LIMIT,
+                stall: DEFAULT_WRITE_STALL,
+            })),
+            failure: Mutex::new(None),
             live: Mutex::new(0),
             settled: Condvar::new(),
         });
@@ -142,6 +167,7 @@ impl ProviderStdio {
             }
             sink.broken()?;
         }
+        let deadline = Instant::now() + self.settle;
         let live = sink.live.lock().unwrap_or_else(PoisonError::into_inner);
         let (live, waited) = sink
             .settled
@@ -151,7 +177,15 @@ impl ProviderStdio {
         if waited.timed_out() {
             return Err(EndpointError::ShutdownStalled);
         }
-        Ok(sink.broken()?)
+        sink.out
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        sink.broken()?;
+        match writer.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(written) => Ok(written?),
+            Err(_) => Err(EndpointError::ShutdownStalled),
+        }
     }
 }
 
@@ -207,7 +241,12 @@ fn answer(
         ));
         return Ok(None);
     };
-    let refusal = if inbound.protocol != PROTOCOL || inbound.profile != PROFILE {
+    let refusal = if inbound.protocol == RETIRED_PROTOCOL && inbound.version == RETIRED_VERSION {
+        Some((
+            "unsupported_version",
+            format!("{RETIRED_PROTOCOL} {RETIRED_VERSION} is retired; this endpoint speaks {PROTOCOL} {VERSION}"),
+        ))
+    } else if inbound.protocol != PROTOCOL || inbound.profile != PROFILE {
         Some((
             CODE_PROTOCOL_VIOLATION,
             format!("this endpoint serves {PROTOCOL} {VERSION} {PROFILE} only"),

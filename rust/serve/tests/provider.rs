@@ -80,12 +80,16 @@ fn each_addressable_request_line_is_answered_once_in_order_and_blank_lines_are_s
     wrong_profile["profile"] = json!("agent-control-core");
     let mut old_version: Value = serde_json::from_str(&create("v1", MODEL_REF)).unwrap();
     old_version["version"] = json!("0.0");
+    let mut retired: Value = serde_json::from_str(&create("r1", MODEL_REF)).unwrap();
+    retired["protocol"] = json!("open-agent-protocol");
+    retired["version"] = json!("0.1");
     let mut untyped: Value = serde_json::from_str(&create("t1", MODEL_REF)).unwrap();
     untyped["type"] = json!(3);
     let input = [
         String::new(),
         wrong_profile.to_string(),
         old_version.to_string(),
+        retired.to_string(),
         untyped.to_string(),
         line("inference.cancel.request", "x1", json!({})),
         line("inference.create.request", "b1", json!({"messages": 3})),
@@ -100,6 +104,7 @@ fn each_addressable_request_line_is_answered_once_in_order_and_blank_lines_are_s
         vec![
             ("error", "p1", "protocol_violation", PROFILE),
             ("error", "v1", "unsupported_version", PROFILE),
+            ("error", "r1", "unsupported_version", PROFILE),
             ("error", "t1", "invalid_request", PROFILE),
             ("error", "x1", "invalid_request", PROFILE),
             ("error", "b1", "invalid_request", PROFILE),
@@ -112,7 +117,7 @@ fn each_addressable_request_line_is_answered_once_in_order_and_blank_lines_are_s
         ]
     );
     assert_eq!(answers[0]["payload"]["protocol_versions"], json!([VERSION]));
-    assert_eq!(answers[5]["payload"]["accepted"], json!(false));
+    assert_eq!(answers[6]["payload"]["accepted"], json!(false));
     let ids: std::collections::BTreeSet<_> = answers
         .iter()
         .map(|envelope| envelope["id"].as_str().unwrap())
@@ -341,4 +346,34 @@ fn an_inference_that_never_settles_fails_the_close_after_the_window() {
         "{result:?}"
     );
     assert_eq!(answers[0]["payload"]["accepted"], json!(true));
+}
+
+struct Stuck(mpsc::Receiver<()>);
+
+impl Write for Stuck {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        let _ = self.0.recv();
+        Ok(0)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_host_that_stops_reading_stdout_fails_the_close_after_the_window() {
+    let (_open, stuck) = mpsc::channel();
+    let mut served = ProviderStdio::default();
+    served.settle = Duration::from_millis(200);
+    let input = format!("{}\n", create("c1", "no-slash"));
+    let result = served.serve(
+        Arc::new(Runner::default()),
+        std::io::Cursor::new(input.into_bytes()),
+        Stuck(stuck),
+    );
+    assert!(
+        matches!(result, Err(EndpointError::ShutdownStalled)),
+        "{result:?}"
+    );
 }
