@@ -133,7 +133,10 @@ impl BinaryResolver {
         };
         for candidate in [
             base.join("zig-out").join("bin").join(binary_name()),
-            base.join("zig").join("zig-out").join("bin").join(binary_name()),
+            base.join("zig")
+                .join("zig-out")
+                .join("bin")
+                .join(binary_name()),
         ] {
             if is_executable_file(&candidate).await {
                 tracing::debug!(path = %candidate.display(), "resolved binary from local build");
@@ -324,21 +327,14 @@ mod tests {
             let lock = ENV_LOCK
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let saved = [
-                ENV_BINARY_PATH_OXAP,
-                ENV_BINARY_PATH,
-                ENV_BINARY_URL_OXAP,
-                ENV_BINARY_URL,
-                ENV_BINARY_SHA256_OXAP,
-                ENV_BINARY_SHA256,
-            ]
-            .into_iter()
-            .map(|key| {
-                let previous = std::env::var(key).ok();
-                std::env::remove_var(key);
-                (key, previous)
-            })
-            .collect();
+            let saved = [ENV_BINARY_PATH, ENV_BINARY_URL, ENV_BINARY_SHA256]
+                .into_iter()
+                .map(|key| {
+                    let previous = std::env::var(key).ok();
+                    std::env::remove_var(key);
+                    (key, previous)
+                })
+                .collect();
             Self { saved, _lock: lock }
         }
     }
