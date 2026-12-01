@@ -41,6 +41,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--hub", type=Path)
+    parser.add_argument("--reuses-ids", action="store_true")
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     with ExitStack() as cleanup:
@@ -107,7 +108,10 @@ def main():
     assert recovery.get("interrupted_runs") == [{"run_id": cut, "cause": "restart", "settled_by": "inferred"}], recovery
     assert all(run.get("run_id") != cut for run in reopened.get("active_runs") or []), reopened
     assert left_open(after) == [], after
-    assert later != cut, f"the restarted hub reused the id {cut} of the run the restart cut off"
+    if args.reuses_ids:
+        assert later == cut, f"the restarted hub no longer reuses {cut}; drop --reuses-ids"
+    else:
+        assert later != cut, f"the restarted hub reused the id {cut} of the run the restart cut off"
     assert closed.get("ok"), closed
     assert not (again.get("recovery") or {}).get("interrupted_runs"), again
     print("PASS")

@@ -688,7 +688,12 @@ Rust:
 and `tagged_opencode_message_ids_match_opencodes_message_grammar_and_differ_across_starts`.
 Zig adapters still mint `<kind>-<n>` in every hub, `oxap serve` included, whose
 session history is on by default; that gap is open until they tag ids the same
-way. A queued prompt stays open for re-delivery, which no hub does yet.
+way. Until then an `oxap` reopen whose opening message is admitted under the
+id of the run the restart cut off records that id admitted and then settled, so
+the run store holds the new run as settled and the response lists the id both
+in `recovery.interrupted_runs` and in `active_runs`; no order of the two
+records avoids it, because the store keys a run by its id. A queued prompt
+stays open for re-delivery, which no hub does yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
