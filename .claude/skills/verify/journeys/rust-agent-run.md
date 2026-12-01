@@ -44,5 +44,21 @@ To see the tool checks bite, make the cut-off branch `if false` in
 to `<=`: `a_cut_off_call_is_answered_for_the_model_and_never_asked_for` and
 `a_turn_limit_stops_a_run_that_keeps_calling_tools` must fail in turn.
 
-Retries, stream timeouts, compaction and the permission flow are not ported
-yet and stay unverified until their own journeys land.
+The same test shows retries and stream timeouts: a transient refusal before any
+visible output is asked again from the same history, at most twice more; a
+refusal after a delta, or a fatal one, is not retried; a cancel during the
+retry wait asks nothing more and settles `cancelled`; a provider silent past
+`first_byte_timeout` (a start event or keepalive does not count as a byte) is
+retried and finally ends with the first-byte failure; one silent past
+`idle_timeout` after a delta ends with the idle failure and is not retried;
+a refusal the watchdog provokes keeps its own reason unless it only says
+`request cancelled`.
+
+To see these bite, change `attempt < MAX_TURN_RETRIES` to `attempt < 0`, and
+separately drop `| StreamEvent::Keepalive` from the start match in
+`stream_once`: `a_turn_is_retried_at_most_twice` and
+`a_stream_whose_only_events_are_its_start_and_keepalives_still_times_out`
+must fail in turn.
+
+Compaction and the permission flow are not ported yet and stay unverified
+until their own journeys land.

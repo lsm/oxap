@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 enum Turn {
     Events(Vec<StreamEvent>),
     HoldAfterDelta(String),
+    Hold(Vec<StreamEvent>),
+    RefuseOnCancel(String),
 }
 
 #[derive(Default)]
@@ -52,6 +54,16 @@ impl Streamer for Scripted {
             Turn::HoldAfterDelta(body) => {
                 let _ = out.send(delta(&body));
                 let _ = done.recv();
+            }
+            Turn::Hold(events) => {
+                for event in events {
+                    let _ = out.send(event);
+                }
+                let _ = done.recv();
+            }
+            Turn::RefuseOnCancel(reason) => {
+                let _ = done.recv();
+                let _ = out.send(StreamEvent::Error { reason });
             }
         });
         events
@@ -100,6 +112,9 @@ fn config(streamer: Arc<Scripted>) -> Config {
         streamer,
         options: StreamOptions::default(),
         max_iterations: 0,
+        retry_delay: Duration::from_millis(1),
+        first_byte_timeout: Duration::ZERO,
+        idle_timeout: Duration::ZERO,
     }
 }
 
@@ -653,4 +668,151 @@ fn a_run_with_no_turn_limit_keeps_going_until_the_model_answers() {
     let result = run.wait().unwrap();
     assert_eq!(result.termination, Termination::Clean);
     assert_eq!(result.turns, 6);
+}
+
+fn refusal(reason: &str) -> Turn {
+    Turn::Events(vec![StreamEvent::Error {
+        reason: reason.to_string(),
+    }])
+}
+
+fn final_text(run: &Run) -> String {
+    text_of(&run.wait().unwrap().final_message).to_string()
+}
+
+#[test]
+fn a_transient_failure_before_any_output_is_retried_from_the_same_history() {
+    let script = Scripted::new(vec![
+        refusal("read error"),
+        refusal("read error"),
+        text_turn("recovered"),
+    ]);
+    let run = Run::start(Cancel::new(), config(script.clone()), prompts("hi"));
+    let events = drain(&run);
+    assert!(matches!(terminal_of(&events), Event::AgentEnd(_)));
+    assert_eq!(final_text(&run), "recovered");
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked.len(), 3);
+    assert!(asked.iter().all(|messages| messages == &asked[0]));
+}
+
+#[test]
+fn a_turn_is_retried_at_most_twice() {
+    let script = Scripted::new(vec![refusal("read error"); 4]);
+    let run = Run::start(Cancel::new(), config(script.clone()), prompts("hi"));
+    drain(&run);
+    assert_eq!(script.asked(), 3);
+    assert_eq!(final_text(&run), "read error");
+}
+
+#[test]
+fn a_failure_after_visible_output_is_not_retried() {
+    let script = Scripted::new(vec![
+        Turn::Events(vec![
+            delta("half"),
+            StreamEvent::Error {
+                reason: "read error".to_string(),
+            },
+        ]),
+        text_turn("again"),
+    ]);
+    let run = Run::start(Cancel::new(), config(script.clone()), prompts("hi"));
+    drain(&run);
+    assert_eq!(script.asked(), 1, "watchers already saw this attempt");
+}
+
+#[test]
+fn a_fatal_failure_is_not_retried() {
+    let script = Scripted::new(vec![refusal("provider said no"), text_turn("again")]);
+    let run = Run::start(Cancel::new(), config(script.clone()), prompts("hi"));
+    drain(&run);
+    assert_eq!(script.asked(), 1);
+}
+
+#[test]
+fn a_cancel_during_the_retry_wait_starts_no_further_attempt() {
+    let script = Scripted::new(vec![refusal("read error"), text_turn("again")]);
+    let mut waiting = config(script.clone());
+    waiting.retry_delay = Duration::from_secs(3600);
+    let cancel = Cancel::new();
+    let run = Run::start(cancel.clone(), waiting, prompts("hi"));
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(20));
+        cancel.cancel();
+    });
+    drain(&run);
+    assert_eq!(script.asked(), 1);
+    assert_eq!(final_text(&run), "the run was cancelled");
+    assert_eq!(run.result().unwrap().termination, Termination::Cancelled);
+}
+
+#[test]
+fn a_provider_silent_past_the_first_byte_limit_is_retried() {
+    let script = Scripted::new(vec![Turn::Hold(Vec::new()), text_turn("recovered")]);
+    let mut limited = config(script.clone());
+    limited.first_byte_timeout = Duration::from_millis(20);
+    let run = Run::start(Cancel::new(), limited, prompts("hi"));
+    drain(&run);
+    assert_eq!(script.asked(), 2);
+    assert_eq!(final_text(&run), "recovered");
+}
+
+#[test]
+fn a_stream_whose_only_events_are_its_start_and_keepalives_still_times_out() {
+    let opening = vec![
+        StreamEvent::Start {
+            partial: message(StopReason::Stop, ""),
+        },
+        StreamEvent::Keepalive,
+    ];
+    let script = Scripted::new(vec![Turn::Hold(opening); 3]);
+    let mut limited = config(script.clone());
+    limited.first_byte_timeout = Duration::from_millis(20);
+    let run = Run::start(Cancel::new(), limited, prompts("hi"));
+    drain(&run);
+    assert_eq!(script.asked(), 3);
+    assert_eq!(
+        final_text(&run),
+        "the provider timed out before the first byte"
+    );
+}
+
+#[test]
+fn a_refusal_that_arrives_after_the_watchdog_keeps_its_own_reason() {
+    let script = Scripted::new(vec![
+        Turn::RefuseOnCancel("HTTP 401 (bad key)".to_string()),
+        text_turn("again"),
+    ]);
+    let mut limited = config(script.clone());
+    limited.first_byte_timeout = Duration::from_millis(10);
+    let run = Run::start(Cancel::new(), limited, prompts("hi"));
+    drain(&run);
+    assert_eq!(script.asked(), 1, "a 401 is fatal");
+    assert_eq!(final_text(&run), "HTTP 401 (bad key)");
+}
+
+#[test]
+fn a_cancel_the_watchdog_caused_still_counts_as_a_timeout() {
+    let script = Scripted::new(vec![
+        Turn::RefuseOnCancel("request cancelled".to_string());
+        3
+    ]);
+    let mut limited = config(script.clone());
+    limited.first_byte_timeout = Duration::from_millis(10);
+    let run = Run::start(Cancel::new(), limited, prompts("hi"));
+    drain(&run);
+    assert_eq!(script.asked(), 3, "a timeout is retried");
+    assert_ne!(final_text(&run), "request cancelled");
+}
+
+#[test]
+fn a_stream_that_goes_silent_after_output_fails_at_the_idle_limit() {
+    let script = Scripted::new(vec![Turn::Hold(vec![delta("half")]), text_turn("again")]);
+    let mut limited = config(script.clone());
+    limited.idle_timeout = Duration::from_millis(20);
+    let run = Run::start(Cancel::new(), limited, prompts("hi"));
+    drain(&run);
+    assert_eq!(script.asked(), 1, "output was already shown");
+    assert_eq!(final_text(&run), "the provider stream timed out");
+    assert_eq!(run.result().unwrap().termination, Termination::Clean);
 }
