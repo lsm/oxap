@@ -555,8 +555,16 @@ test "only the named registry entry and the tool sources move into the agent sec
         "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"absent\",\"adapters\":{},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}}",
         try serveConfig(arena, .{ .backend = "absent", .config = "oap-serve.json" }, registry),
     );
+    try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "{\"adapters\":{\"work\":{\"type\":\"memory\"}},\"tool_source\":{}}"));
     try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "[1]"));
     try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "{"));
+}
+
+test "the server file goes under the first absolute TMPDIR, TEMP or TMP, and /tmp when none is" {
+    try testing.expectEqualStrings("/var/run", tempRoot(.{ "/var/run/", "C:\\Temp", null }));
+    try testing.expectEqualStrings("C:\\Temp", tempRoot(.{ "", "C:\\Temp\\", "D:\\Other" }));
+    try testing.expectEqualStrings("D:\\Other", tempRoot(.{ "relative", null, "D:\\Other" }));
+    try testing.expectEqualStrings("/tmp", tempRoot(.{ null, "", "relative" }));
 }
 
 test "json mode prints every line as it came, and the submit names no model for the built-in loop" {
