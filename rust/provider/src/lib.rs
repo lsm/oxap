@@ -1,3 +1,4 @@
+mod anthropic;
 mod chunk;
 mod compat;
 mod events;
@@ -9,11 +10,14 @@ mod sse;
 mod stream;
 mod types;
 
+pub use anthropic::{
+    build_anthropic_body, is_oauth_token, AnthropicOptions, CacheRetention, OAUTH_SYSTEM_TEXT,
+};
 pub use chunk::{calculate_cost, parse_chunk, Chunk, ReasoningDetail, ToolCallDelta};
 pub use compat::{
-    detect_provider_type, is_command_code_model, is_deepseek_model, is_openai_host,
-    is_transparent_openai_proxy, merge_compat, MergedCompat, ProviderType, MAX_TOKENS_COMPLETION,
-    MAX_TOKENS_PLAIN,
+    detect_provider_type, is_anthropic_host, is_command_code_model, is_deepseek_model,
+    is_openai_host, is_transparent_openai_proxy, merge_compat, MergedCompat, ProviderType,
+    MAX_TOKENS_COMPLETION, MAX_TOKENS_PLAIN,
 };
 pub use events::{AssistantBlock, AssistantMessage, Event, EventKind};
 pub use ollama::{build_ollama_body, replayable_tool_arguments};

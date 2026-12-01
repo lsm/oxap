@@ -121,7 +121,7 @@ fn command_code_effort<'a>(model_id: &str, effort: &'a str) -> &'a str {
     }
 }
 
-fn deepseek_effort(effort: &str) -> &'static str {
+pub(crate) fn deepseek_effort(effort: &str) -> &'static str {
     match effort {
         "minimal" | "low" => "low",
         "max" | "ultra" => "max",
