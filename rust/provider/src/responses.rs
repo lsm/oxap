@@ -231,11 +231,11 @@ fn reasoning_effort(options: &ResponsesOptions) -> Option<&str> {
     }
 }
 
-fn input_image(image: &ImagePart) -> Value {
+pub(crate) fn input_image(image: &ImagePart) -> Value {
     json!({"type": "input_image", "image_url": image.data_url()})
 }
 
-fn user_item(user: &UserContent) -> Value {
+pub(crate) fn user_item(user: &UserContent) -> Value {
     let content = match user {
         UserContent::Text(text) => json!(text),
         UserContent::Parts(parts) => parts
