@@ -1227,6 +1227,7 @@ dependencies = [
 name = "oxap-provider"
 version = "0.1.0"
 dependencies = [
+ "oxap-provider-catalog",
  "reqwest",
  "serde_json",
  "tempfile",
