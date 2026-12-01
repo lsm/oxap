@@ -1,6 +1,6 @@
 use crate::{Catalog, EnvironmentValue};
 
-pub const GLOBAL_BASE_URL_ENV: &str = "OAPX_BASE_URL";
+pub const GLOBAL_BASE_URL_ENV: &str = "OXAP_BASE_URL";
 
 pub const VERSIONED_WIRES: [&str; 3] = [
     "anthropic-messages",
@@ -17,7 +17,7 @@ pub struct BaseOverrides {
     pub kimi_region: String,
 }
 
-fn first_env_value(env: &[EnvironmentValue], name: &str) -> String {
+pub(crate) fn first_env_value(env: &[EnvironmentValue], name: &str) -> String {
     if name.is_empty() {
         return String::new();
     }
@@ -25,6 +25,10 @@ fn first_env_value(env: &[EnvironmentValue], name: &str) -> String {
         .find(|held| held.name == name)
         .map(|held| held.value.clone())
         .unwrap_or_default()
+}
+
+pub fn global_base_url(env: &[EnvironmentValue]) -> String {
+    first_env_value(env, GLOBAL_BASE_URL_ENV)
 }
 
 fn trim_ascii_space(value: &str) -> &str {
@@ -89,7 +93,7 @@ impl Catalog {
 
     pub fn base_overrides_from_env(&self, env: &[EnvironmentValue]) -> BaseOverrides {
         BaseOverrides {
-            global: first_env_value(env, GLOBAL_BASE_URL_ENV),
+            global: global_base_url(env),
             anthropic: first_env_value(env, self.first_base_url_env("anthropic")),
             openai: first_env_value(env, self.first_base_url_env("openai")),
             deepseek: first_env_value(env, self.first_base_url_env("deepseek")),

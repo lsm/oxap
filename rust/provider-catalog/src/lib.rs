@@ -3,6 +3,7 @@
 mod baseurl;
 mod credential;
 mod row;
+mod urls;
 
 use std::{collections::BTreeMap, sync::OnceLock};
 
@@ -10,11 +11,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use baseurl::{
-    base_url_with_overrides, normalize_kimi_region, normalize_versioned_base_url, provider_arm,
-    uses_versioned_route, BaseOverrides, GLOBAL_BASE_URL_ENV, VERSIONED_WIRES,
+    base_url_with_overrides, global_base_url, normalize_kimi_region, normalize_versioned_base_url,
+    provider_arm, uses_versioned_route, BaseOverrides, GLOBAL_BASE_URL_ENV, VERSIONED_WIRES,
 };
 pub use credential::{api_key_from_names, Credential, EnvironmentValue, Source, StoredCredential};
 pub use row::{is_responses_only_model, joins_wire, WIRES};
+pub use urls::{
+    models_url_for_base, overridden_wire, served_by_catalog_loader, MissingHeader,
+    CATALOG_LOADER_ROWS, LOADER_WIRES,
+};
 
 const SCHEMA: &str = include_str!("../../../providers/catalog.schema.json");
 const CATALOG: &str = include_str!("../../../providers/catalog.json");
