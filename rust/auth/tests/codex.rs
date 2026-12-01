@@ -201,3 +201,170 @@ fn refresh_refused_by_the_token_endpoint_names_the_oauth_error() {
     assert!(matches!(&error, LoginError::Refused(code) if code == "invalid_grant"));
     assert!(!error.to_string().contains("secret detail"));
 }
+
+const USER_CODE_URL: &str = "https://auth.openai.com/api/accounts/deviceauth/usercode";
+const DEVICE_TOKEN_URL: &str = "https://auth.openai.com/api/accounts/deviceauth/token";
+
+struct FakeDeviceServer {
+    user_code_status: u16,
+    interval: &'static str,
+    pending_polls: usize,
+    poll_status: u16,
+    cancel_at_poll: Option<usize>,
+    posts: RefCell<Vec<(String, String, String)>>,
+}
+
+impl FakeDeviceServer {
+    fn approving_after(pending_polls: usize) -> Self {
+        Self {
+            user_code_status: 200,
+            interval: "\"0\"",
+            pending_polls,
+            poll_status: 403,
+            cancel_at_poll: None,
+            posts: RefCell::new(Vec::new()),
+        }
+    }
+
+    fn posts_to(&self, url: &str) -> Vec<(String, String)> {
+        self.posts
+            .borrow()
+            .iter()
+            .filter(|post| post.0 == url)
+            .map(|post| (post.1.clone(), post.2.clone()))
+            .collect()
+    }
+
+    fn polls(&self) -> usize {
+        self.posts_to(DEVICE_TOKEN_URL).len()
+    }
+
+    fn login(&self, wait: Duration) -> (Result<ProviderAuth, LoginError>, Vec<(String, String)>) {
+        let shown = RefCell::new(Vec::new());
+        let cancelled = || self.cancel_at_poll.is_some_and(|at| self.polls() >= at);
+        let result = codex::login_device(
+            self,
+            |url, instructions| {
+                shown
+                    .borrow_mut()
+                    .push((url.to_owned(), instructions.to_owned()))
+            },
+            &cancelled,
+            wait,
+        );
+        (result, shown.into_inner())
+    }
+}
+
+impl TokenTransport for FakeDeviceServer {
+    fn post(&self, url: &str, content_type: &str, body: &str) -> io::Result<(u16, String)> {
+        self.posts
+            .borrow_mut()
+            .push((url.to_owned(), content_type.to_owned(), body.to_owned()));
+        Ok(match url {
+            USER_CODE_URL => (
+                self.user_code_status,
+                format!(
+                    r#"{{"device_auth_id":"dev-1","user_code":"ABCD-1234","interval":{}}}"#,
+                    self.interval
+                ),
+            ),
+            DEVICE_TOKEN_URL if self.polls() <= self.pending_polls => {
+                (self.poll_status, "{}".to_owned())
+            }
+            DEVICE_TOKEN_URL => (
+                200,
+                r#"{"authorization_code":"auth-code","code_verifier":"verifier-1"}"#.to_owned(),
+            ),
+            _ => (
+                200,
+                r#"{"access_token":"acc","refresh_token":"ref","account_id":"acct-device"}"#
+                    .to_owned(),
+            ),
+        })
+    }
+}
+
+#[test]
+fn device_login_shows_the_code_polls_until_it_is_approved_and_exchanges_the_grant_as_a_form() {
+    let server = FakeDeviceServer::approving_after(2);
+    let (result, shown) = server.login(Duration::from_secs(5));
+    let (access, refresh, provider_data) = oauth(result.unwrap());
+
+    assert_eq!(
+        server.posts_to(USER_CODE_URL),
+        [(
+            "application/json".to_owned(),
+            format!(r#"{{"client_id":"{CLIENT_ID}"}}"#)
+        )]
+    );
+    assert_eq!(
+        shown,
+        [(
+            "https://auth.openai.com/codex/device".to_owned(),
+            "Enter code: ABCD-1234".to_owned()
+        )]
+    );
+    let polls = server.posts_to(DEVICE_TOKEN_URL);
+    assert_eq!(polls.len(), 3);
+    for (content_type, body) in &polls {
+        assert_eq!(content_type, "application/json");
+        let body: Value = serde_json::from_str(body).unwrap();
+        assert_eq!(body["device_auth_id"], "dev-1");
+        assert_eq!(body["user_code"], "ABCD-1234");
+    }
+    assert_eq!(
+        server.posts_to(TOKEN_URL),
+        [(
+            "application/x-www-form-urlencoded".to_owned(),
+            format!("grant_type=authorization_code&code=auth-code&redirect_uri=https%3A%2F%2Fauth.openai.com%2Fdeviceauth%2Fcallback&client_id={CLIENT_ID}&code_verifier=verifier-1")
+        )]
+    );
+    assert_eq!((access.as_str(), refresh.as_str()), ("acc", "ref"));
+    let data: Value = serde_json::from_str(&provider_data.unwrap()).unwrap();
+    assert_eq!(data["account_id"], "acct-device");
+}
+
+#[test]
+fn device_login_takes_a_numeric_interval_and_waits_it_out_before_polling_again() {
+    let mut server = FakeDeviceServer::approving_after(1000);
+    server.interval = "60";
+    let error = server.login(Duration::from_millis(300)).0.unwrap_err();
+    assert!(matches!(error, LoginError::TimedOut), "{error:?}");
+    assert_eq!(server.polls(), 1);
+    assert!(server.posts_to(TOKEN_URL).is_empty());
+}
+
+#[test]
+fn device_login_that_is_cancelled_stops_polling_and_exchanges_nothing() {
+    let mut server = FakeDeviceServer::approving_after(1000);
+    server.cancel_at_poll = Some(2);
+    let error = server.login(Duration::from_secs(5)).0.unwrap_err();
+    assert!(matches!(error, LoginError::Cancelled), "{error:?}");
+    assert_eq!(server.polls(), 2);
+    assert!(server.posts_to(TOKEN_URL).is_empty());
+}
+
+#[test]
+fn device_login_on_a_server_without_device_codes_shows_nothing_and_never_polls() {
+    let mut server = FakeDeviceServer::approving_after(0);
+    server.user_code_status = 404;
+    let (result, shown) = server.login(Duration::from_secs(5));
+    let error = result.unwrap_err();
+    assert!(
+        matches!(error, LoginError::DeviceCodeUnavailable),
+        "{error:?}"
+    );
+    assert!(shown.is_empty());
+    assert_eq!(server.polls(), 0);
+}
+
+#[test]
+fn device_login_fails_on_a_poll_answer_that_is_neither_pending_nor_approved() {
+    let mut server = FakeDeviceServer::approving_after(1000);
+    server.poll_status = 500;
+    let error = server.login(Duration::from_secs(5)).0.unwrap_err();
+    assert!(matches!(error, LoginError::Status(500)), "{error:?}");
+    assert_eq!(server.polls(), 1);
+    assert!(server.posts_to(TOKEN_URL).is_empty());
+}

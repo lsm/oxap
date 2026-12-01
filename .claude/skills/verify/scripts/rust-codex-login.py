@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive the Rust Codex login with curl as the browser and a fake token endpoint."""
+"""Drive the Rust Codex logins with curl as the browser and fake OpenAI endpoints."""
 import argparse
 import base64
 import hashlib
@@ -22,7 +22,8 @@ oxap-auth = { path = "%s" }
 [workspace]
 '''
 
-CONSUMER = r'''use std::io::{self, Write};
+CONSUMER = r'''use std::cell::Cell;
+use std::io::{self, Write};
 use std::time::Duration;
 
 use oxap_auth::{codex, ProviderAuth, TokenTransport};
@@ -36,11 +37,37 @@ impl TokenTransport for Fake {
     }
 }
 
+struct Device(Cell<u32>, String);
+
+impl TokenTransport for Device {
+    fn post(&self, url: &str, content_type: &str, body: &str) -> io::Result<(u16, String)> {
+        println!("post {url} {content_type} {body}");
+        if url.ends_with("/deviceauth/usercode") {
+            return Ok((200, r#"{"device_auth_id":"dev-verify","user_code":"VRFY-0001","interval":"0"}"#.into()));
+        }
+        if url.ends_with("/deviceauth/token") {
+            self.0.set(self.0.get() + 1);
+            if self.0.get() < 3 {
+                return Ok((403, "{}".into()));
+            }
+            return Ok((200, r#"{"authorization_code":"device-code","code_verifier":"device-verifier"}"#.into()));
+        }
+        Ok((200, self.1.clone()))
+    }
+}
+
 fn main() {
     let mode = std::env::args().nth(1).unwrap();
     let status = if mode == "refused" { 400 } else { 200 };
     let fake = Fake(status, std::env::args().nth(2).unwrap());
+    let device = Device(Cell::new(0), std::env::args().nth(2).unwrap());
     let outcome = match mode.as_str() {
+        "device" => codex::login_device(
+            &device,
+            |url, instructions| println!("device {url} {instructions}"),
+            &|| false,
+            Duration::from_secs(30),
+        ),
         "browser" => codex::login_loopback(
             &fake,
             0,
@@ -67,6 +94,8 @@ GRANT = '{"access_token":"acc-verify","refresh_token":"ref-verify","expires_in":
 ROTATE = '{"access_token":"acc-2"}'
 REFUSAL = '{"error":"invalid_grant","error_description":"secret detail"}'
 TOKEN_URL = "https://auth.openai.com/oauth/token"
+USER_CODE_URL = "https://auth.openai.com/api/accounts/deviceauth/usercode"
+DEVICE_TOKEN_URL = "https://auth.openai.com/api/accounts/deviceauth/token"
 
 
 def build(output):
@@ -102,6 +131,7 @@ def run(binary, mode, reply):
     print(f"{mode}: exit {child.returncode} lines {len(rest)}")
     post = next((line.split(" ", 3) for line in rest if line.startswith("post ")), None)
     return {
+        "lines": rest,
         "authorize": url,
         "token_url": post[1] if post else None,
         "content_type": post[2] if post else None,
@@ -125,6 +155,8 @@ def main():
     browser = run(binary, "browser", GRANT)
     rotated = run(binary, "refresh", ROTATE)
     refused = run(binary, "refused", REFUSAL)
+    device = run(binary, "device", GRANT)
+    device_posts = [line.split(" ", 3)[1:] for line in device["lines"] if line.startswith("post ")]
 
     query = parse_qs(urlsplit(browser["authorize"]).query)
     form = parse_qs(browser["body"])
@@ -147,9 +179,21 @@ def main():
         "refresh_keeps_token_and_account": rotated["outcome"] == 'tokens acc-2 verify-refresh {"account_id":"kept"}',
         "every_exchange_posts_to_token_url": {browser["token_url"], rotated["token_url"], refused["token_url"]}
         == {TOKEN_URL},
+        "device_shows_code_at_codex_device_page": "device https://auth.openai.com/codex/device Enter code: VRFY-0001"
+        in device["lines"],
+        "device_polls_until_approved": [post[0] for post in device_posts]
+        == [USER_CODE_URL, DEVICE_TOKEN_URL, DEVICE_TOKEN_URL, DEVICE_TOKEN_URL, TOKEN_URL]
+        and all(json.loads(post[2]) == {"device_auth_id": "dev-verify", "user_code": "VRFY-0001"}
+                for post in device_posts[1:4]),
+        "device_exchanges_grant_with_device_redirect": parse_qs(device_posts[-1][2]) == {
+            "grant_type": ["authorization_code"], "code": ["device-code"],
+            "redirect_uri": ["https://auth.openai.com/deviceauth/callback"],
+            "client_id": [query["client_id"][0]], "code_verifier": ["device-verifier"]},
+        "device_login_keeps_account": device["outcome"]
+        == 'tokens acc-verify ref-verify {"account_id":"acct-verify","source":"openai-codex"}',
         "refusal_names_code_only": refused["outcome"] == "error the token endpoint refused the grant: invalid_grant",
     }
-    results = {"browser": browser, "rotated": rotated, "refused": refused, "checks": checks,
+    results = {"browser": browser, "rotated": rotated, "refused": refused, "device": device, "checks": checks,
                "pass": all(checks.values())}
     (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     print(json.dumps(checks, indent=2))
