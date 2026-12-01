@@ -2,6 +2,7 @@ mod anthropic;
 mod chunk;
 mod compat;
 mod events;
+mod evidence;
 mod ollama;
 mod pretransform;
 mod read_loop;
@@ -23,6 +24,7 @@ pub use compat::{
     MAX_TOKENS_COMPLETION, MAX_TOKENS_PLAIN,
 };
 pub use events::{AssistantBlock, AssistantMessage, Event, EventKind};
+pub use evidence::{run_evidence, EvidenceResult};
 pub use ollama::{build_ollama_body, replayable_tool_arguments};
 pub use pretransform::{
     from_claude_code_name, mistral_tool_id, normalize_tool_id, pre_transform, TransformConfig,
