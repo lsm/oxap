@@ -539,13 +539,18 @@ test "the built-in loop is a raw oxap agent carrying the model, and a harness ge
     );
 }
 
-test "a registry's adapters and tool sources move into the agent section, and a registry that is not an object is refused" {
+test "only the named registry entry and the tool sources move into the agent section, and a registry that is not an object is refused" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
+    const registry = "{\"adapters\":{\"other\":{\"type\":\"copilot\"},\"work\":{\"type\":\"memory\"}},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}";
     try testing.expectEqualStrings(
         "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"work\",\"adapters\":{\"work\":{\"type\":\"memory\"}},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}}",
-        try serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "{\"adapters\":{\"work\":{\"type\":\"memory\"}},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}"),
+        try serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, registry),
+    );
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"absent\",\"adapters\":{},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}}",
+        try serveConfig(arena, .{ .backend = "absent", .config = "oap-serve.json" }, registry),
     );
     try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "[1]"));
     try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "{"));
