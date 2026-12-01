@@ -72,11 +72,19 @@ pub const HttpBinding = struct {
 pub const AgentService = struct {
     registry: File,
     cohosted_provider: bool = false,
+    sessions: Sessions = .{},
     binding: union(enum) {
         multi_session_stdio,
         raw_stdio: AdapterEntry,
         http: HttpBinding,
     },
+};
+
+pub const Sessions = struct {
+    history: ?[]const u8 = null,
+    tool_sources: ?[]const u8 = null,
+    save: ?bool = null,
+    park_after_ns: ?u64 = null,
 };
 
 pub const ServiceConfig = struct {
@@ -200,16 +208,17 @@ pub fn parseService(arena: std.mem.Allocator, bytes: []const u8, environ: *const
     if (top.contains("hub")) return reader.refuse("hub is reserved", .{});
     var config = ServiceConfig{};
     if (top.get("agent")) |value| {
-        const agent = try reader.members(value, "agent", &.{ "http", "stdio", "adapter", "adapters", "tool_sources", "provider" }) orelse
+        const agent = try reader.members(value, "agent", &.{ "http", "stdio", "adapter", "adapters", "tool_sources", "provider", "session_history", "park_after", "save_sessions", "session_tool_sources" }) orelse
             return reader.refuse("agent: must be an object", .{});
         const binding = try readBinding(reader, agent, "agent");
+        const sessions = try readSessions(reader, agent, binding);
         if (agent.contains("adapter") and binding != .raw_stdio)
             return reader.refuse("agent.adapter is only valid for stdio: raw", .{});
         const registry = try readRegistry(reader, agent, environ);
         const cohosted = agent.contains("provider");
         if (cohosted and !std.mem.eql(u8, try reader.string(agent, "agent", "provider"), "cohosted"))
             return reader.refuse("agent.provider must be cohosted", .{});
-        config.agent = .{ .registry = registry, .cohosted_provider = cohosted, .binding = switch (binding) {
+        config.agent = .{ .registry = registry, .cohosted_provider = cohosted, .sessions = sessions, .binding = switch (binding) {
             .multi_session_stdio => .multi_session_stdio,
             .http => |http| .{ .http = http },
             .raw_stdio => raw: {
@@ -247,6 +256,32 @@ pub fn parseService(arena: std.mem.Allocator, bytes: []const u8, environ: *const
 }
 
 const Binding = union(enum) { raw_stdio, multi_session_stdio, http: HttpBinding };
+
+fn readSessions(reader: Reader, agent: std.json.ObjectMap, binding: Binding) Error!Sessions {
+    for ([_][]const u8{ "session_history", "park_after", "save_sessions", "session_tool_sources" }) |key| {
+        if (agent.contains(key) and binding == .raw_stdio) return reader.refuse("agent.{s} is only valid for a multi-session binding", .{key});
+    }
+    var sessions = Sessions{};
+    if (agent.get("session_history")) |value| {
+        if (value != .string) return reader.refuse("agent: \"session_history\" must be a string", .{});
+        sessions.history = value.string;
+    }
+    if (agent.get("session_tool_sources")) |value| {
+        if (binding != .multi_session_stdio) return reader.refuse("agent.session_tool_sources is only valid for stdio: multi_session", .{});
+        if (value != .string or value.string.len == 0) return reader.refuse("agent.session_tool_sources must name a directory", .{});
+        sessions.tool_sources = value.string;
+    }
+    if (agent.get("save_sessions")) |value| {
+        if (value != .bool) return reader.refuse("agent: \"save_sessions\" must be a boolean", .{});
+        sessions.save = value.bool;
+    }
+    if (agent.get("park_after")) |value| {
+        const seconds = if (value == .integer and value.integer >= 0) value.integer else return reader.refuse("agent.park_after must be a whole number of seconds", .{});
+        sessions.park_after_ns = std.math.mul(u64, @intCast(seconds), std.time.ns_per_s) catch
+            return reader.refuse("agent.park_after must be a whole number of seconds", .{});
+    }
+    return sessions;
+}
 
 fn readBinding(reader: Reader, service: std.json.ObjectMap, name: []const u8) Error!Binding {
     const http = service.contains("http");

@@ -137,7 +137,9 @@ def verify(binary, root, codex, server):
         adapter.update(executable=str(codex), args=[], environment=[
             f"HOME={root / 'home'}", f"CODEX_HOME={codex_home}", "PATH=/usr/bin:/bin", "NODE_ENV=test"])
     config = root / "hub.json"
-    config.write_text(json.dumps({"adapters": {"codex": adapter}}))
+    config.write_text(json.dumps({"agent": {
+        "stdio": "multi_session", "adapters": {"codex": adapter}, "session_tool_sources": str(grants),
+        "session_history": str(root / "bindings.jsonl"), "save_sessions": False}}))
 
     def issue(session, port, source=descriptor):
         reference, bearer = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
@@ -158,9 +160,7 @@ def verify(binary, root, codex, server):
     rejected, expected["refused"] = issue("refused", 10006)
     if not codex:
         (root / "expected.json").write_text(json.dumps(expected))
-    hub = HUB["Hub"]([str(binary), "serve", "--stdio", f"--config={config}",
-                      "--session-tool-sources", str(grants), "--session-history", str(root / "bindings.jsonl"),
-                      "--no-save-oapx-sessions"], root, "hub")
+    hub = HUB["Hub"]([str(binary), "serve", f"--config={config}"], root, "hub")
 
     def attach(ref, **values):
         item = {"id": "tools", "kind": "remote", **values}
