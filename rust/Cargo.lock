@@ -1148,6 +1148,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxap-agent"
+version = "0.1.0"
+dependencies = [
+ "oxap-provider",
+ "regex",
+]
+
+[[package]]
 name = "oxap-auth"
 version = "0.1.0"
 dependencies = [
@@ -1247,6 +1255,7 @@ dependencies = [
  "ctrlc",
  "futures",
  "futures-core",
+ "futures-util",
  "httparse",
  "jsonschema",
  "oxap-adapter",

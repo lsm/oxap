@@ -6,11 +6,11 @@ use oxap_adapter::{
     CompactRequest, Error, InteractionResolution, OpenRequest, ResumeRequest, SubmitRequest,
     UnsupportedControl, CONTROL_UNSATISFIABLE,
 };
-use oxap_binding::{Action, Entry, Record, Store};
+use oxap_binding::{Action, Entry, Record, RunAction, RunRecord, Runs, Store};
 use oxap_protocol::{
-    Admission, MessageSubmitResponse, RunCancelResponse, RunId, SessionCompactResponse, SessionId,
-    SessionState, SessionStatus, SessionTaskCancelResponse, SessionTaskOutputResponse,
-    FEATURE_OPEN_REOPEN, FEATURE_SESSION_COMPACT,
+    Admission, EnvelopeType, MessageSubmitResponse, RunCancelResponse, RunId,
+    SessionCompactResponse, SessionId, SessionState, SessionStatus, SessionTaskCancelResponse,
+    SessionTaskOutputResponse, FEATURE_OPEN_REOPEN, FEATURE_SESSION_COMPACT,
 };
 
 use crate::live::{self, Live, Subscription, DEFAULT_STREAM_QUEUE};
@@ -64,12 +64,45 @@ struct Sessions {
 #[derive(Clone, Default)]
 pub struct HubOptions {
     pub bindings: Option<Arc<dyn Store>>,
+    pub runs: Option<Arc<dyn Runs>>,
     pub home: String,
     pub stream_queue: usize,
     pub report: Option<Arc<dyn Fn(String) + Send + Sync>>,
 }
 
 impl HubOptions {
+    pub(crate) fn record_run(
+        &self,
+        session: &SessionId,
+        action: RunAction,
+        run: &RunId,
+        request: String,
+    ) {
+        let Some(runs) = &self.runs else {
+            return;
+        };
+        let record = RunRecord {
+            action,
+            time_ms: now_ms(),
+            session_id: session.as_str().into(),
+            run_id: run.as_str().into(),
+            request,
+            ..RunRecord::default()
+        };
+        if let (Err(err), Some(report)) = (runs.append_run(record), &self.report) {
+            let action = match action {
+                RunAction::Admitted => "admitted",
+                RunAction::Started => "started",
+                RunAction::Settled => "settled",
+            };
+            report(format!(
+                "runs: {action} {} for {}: {err}",
+                run.as_str(),
+                session.as_str()
+            ));
+        }
+    }
+
     fn record(&self, record: &Record, action: Action, time_ms: i64) {
         let Some(bindings) = &self.bindings else {
             return;
@@ -283,6 +316,7 @@ impl Hub {
             record: Mutex::new(record),
             live: Mutex::default(),
             created_ms: now_ms(),
+            admitting: futures_util::lock::Mutex::new(()),
         });
         let added = {
             let mut sessions = self.shared.sessions();
@@ -572,6 +606,7 @@ pub struct HubSession {
     record: Mutex<Record>,
     live: Mutex<Live>,
     created_ms: i64,
+    admitting: futures_util::lock::Mutex<()>,
 }
 
 #[derive(Clone, Debug)]
@@ -661,6 +696,28 @@ impl HubSession {
         }
     }
 
+    pub(crate) fn record_run_event(&self, envelope: &oxap_protocol::Envelope) {
+        let Some(run) = &envelope.run_id else {
+            return;
+        };
+        let kind = &envelope.envelope_type;
+        let action = if *kind == EnvelopeType::RUN_STARTED {
+            RunAction::Started
+        } else if [
+            EnvelopeType::RUN_COMPLETED,
+            EnvelopeType::RUN_FAILED,
+            EnvelopeType::RUN_CANCELLED,
+        ]
+        .contains(kind)
+        {
+            RunAction::Settled
+        } else {
+            return;
+        };
+        self.options
+            .record_run(&self.id, action, run, String::new());
+    }
+
     pub fn current_run(&self) -> Option<RunId> {
         self.with_live(|live| live.current())
     }
@@ -677,7 +734,11 @@ impl HubSession {
         }
         let mut reserved = Reserved(Some(self));
         self.with_live(Live::reserve);
-        let messages = submit.request.messages.clone();
+        let request = submit.request.clone();
+        let admitting = match self.options.runs {
+            Some(_) => Some(self.admitting.lock().await),
+            None => None,
+        };
         let (admission, stream) = match self.session.submit(submit).await {
             Ok(admitted) => admitted,
             Err(err) => {
@@ -686,10 +747,23 @@ impl HubSession {
             }
         };
         let at = now_ms();
-        self.with_live(|live| live.work.submitted(&messages, admission.run_id.clone(), at));
+        self.with_live(|live| {
+            live.work
+                .submitted(&request.messages, admission.run_id.clone(), at)
+        });
         if admission.admission == Admission::STEERED {
             return Ok(admission);
         }
+        if let Some(run) = &admission.run_id {
+            let kept = if admission.admission == Admission::QUEUED {
+                serde_json::to_string(&request).unwrap_or_default()
+            } else {
+                String::new()
+            };
+            self.options
+                .record_run(&self.id, RunAction::Admitted, run, kept);
+        }
+        drop(admitting);
         reserved.0 = None;
         let current = admission.admission != Admission::QUEUED;
         let run = admission.run_id.clone();
