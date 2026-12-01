@@ -75,7 +75,10 @@
         "specimens": {"type": "boolean"}
       },
       "additionalProperties": false,
-      "oneOf": [{"required": ["http"], "not": {"required": ["specimens"]}}, {"required": ["stdio"]}]
+      "oneOf": [
+        {"required": ["http"], "not": {"anyOf": [{"required": ["stdio"]}, {"required": ["specimens"]}]}},
+        {"required": ["stdio"], "not": {"required": ["http"]}}
+      ]
     },
     "adapters": {
       "type": ["object", "null"],
