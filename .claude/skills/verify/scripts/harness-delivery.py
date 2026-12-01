@@ -40,7 +40,7 @@ CASES = {
     "copilot": Case(registries=("go", "rust")),
     "deepseek": Case(stop="completed", result=[{"type": "text", **TOOL_RESULT}],
                      registries=("zig", "go", "rust")),
-    "hermes": Case(stop="completed"),
+    "hermes": Case(stop="completed", registries=("zig", "go", "rust")),
     "memory": Case(tool="scripted_tool", arguments={"operation": "golden"}, result={"ok": True},
                    registries=("zig", "go", "rust")),
     "oapx": Case(tool="", registries=("zig",)),

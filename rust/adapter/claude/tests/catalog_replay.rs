@@ -4,10 +4,7 @@ use std::{
     collections::{HashSet, VecDeque},
     fs,
     io::{BufRead, BufReader, Write},
-    os::unix::{
-        fs::PermissionsExt,
-        net::{UnixListener, UnixStream},
-    },
+    os::unix::net::{UnixListener, UnixStream},
     path::Path,
     sync::{
         atomic::{AtomicI64, Ordering},
@@ -109,9 +106,7 @@ struct Run {
 fn replay(path: &Path, definition: &Value, native: &Path, mut expected: Value, historical: bool) {
     let fixture_home = tempfile::tempdir_in("/tmp").unwrap();
     let root = fixture_home.path();
-    let peer = root.join("peer");
-    fs::write(&peer, include_str!("catalog_replay_peer.py")).unwrap();
-    fs::set_permissions(&peer, fs::Permissions::from_mode(0o700)).unwrap();
+    let peer = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/catalog_replay_peer.py");
     let listener = UnixListener::bind(root.join("wire")).unwrap();
     listener.set_nonblocking(true).unwrap();
     let clock = AtomicI64::new(0);

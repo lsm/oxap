@@ -1,0 +1,19 @@
+# oxap-tools
+
+The Rust port of the built-in agent tools in `zig/src/tools/`. Go has no
+built-in tools, so Zig is the reference this crate is held to.
+
+`workspace` is the guard every file tool goes through. A path is resolved
+lexically against an absolute workspace root: an absolute path must lie under
+the root, a relative one may not hold a `..` component, and no existing
+component of the result may be a symbolic link. The kernel holds that last
+rule, not a check before the open: every component is opened with `openat` and
+`O_NOFOLLOW` beneath the root's own descriptor, as Zig opens beneath its root
+handle, so a link swapped in after resolution is refused too. A refused path is
+`Error::PathEscapesWorkspace`, and a written file is created `0600`. The module
+is Unix-only for now; Windows paths are not ported.
+
+`text` holds the helpers the file and edit tools share. `line_hash` is the
+16-digit lowercase hex Wyhash (seed 0) of one line, the same digest Zig's
+`std.hash.Wyhash` gives, so a hash a model read from either runtime anchors an
+edit in the other.
