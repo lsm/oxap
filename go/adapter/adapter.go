@@ -124,6 +124,10 @@ type NativeSession interface {
 	NativeSessionID() string
 }
 
+type QueueOwner interface {
+	OwnsQueuedPrompts() bool
+}
+
 type NativeListing struct {
 	NativeID    string
 	Title       string

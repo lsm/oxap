@@ -1,14 +1,16 @@
 const std = @import("std");
+const oap_types = @import("oap_types");
 const harness_pins = @import("harness_pins");
 const goquote = @import("goquote");
 const gojson = @import("gojson");
+const contract = @import("contract");
 
 pub const capability_revision = harness_pins.deepseek_harness_capability_revision;
 pub const endpoint_id = "deepseek.harness";
 pub const execution_owner = "deepseek-harness";
-const protocol_name = "open-agent-protocol";
-const protocol_version = "0.1";
-const profile = "open-agent-protocol.agent-control-core";
+const protocol_name = oap_types.PROTOCOL;
+const protocol_version = oap_types.VERSION;
+const profile = oap_types.PROFILE;
 
 pub const Error = error{ InvalidFrame, OutOfMemory, SessionUnusable, SessionClosed, RunActive, NoRunToOverlap, OverlapWasAccepted, UnrepresentableArguments, AlreadyInitialized };
 
@@ -16,9 +18,11 @@ pub const Counters = struct {
     ids: usize = 0,
     clock: i64 = 0,
     shared: ?*usize = null,
+    tagged: ?*contract.TaggedIds = null,
     now_ms: ?*const fn () i64 = null,
 
     pub fn nextID(self: *Counters, arena: std.mem.Allocator, kind: []const u8) ![]const u8 {
+        if (self.tagged) |ids| return ids.mint(arena, kind);
         if (self.shared) |counter| {
             counter.* += 1;
             return std.fmt.allocPrint(arena, "{s}-{d}", .{ kind, counter.* });

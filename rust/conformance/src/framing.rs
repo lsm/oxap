@@ -1,6 +1,8 @@
 use std::process::Command;
 use std::time::Duration;
 
+use oxap_protocol::{PROFILE, PROTOCOL, VERSION};
+
 use crate::{Check, Client};
 
 pub fn framing_contract(command: &mut Command, deadline: Duration) -> [Check; 2] {
@@ -15,7 +17,9 @@ pub fn framing_contract(command: &mut Command, deadline: Duration) -> [Check; 2]
             command,
             deadline,
             "an envelope with no id ends the endpoint non-zero",
-            r#"{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request"}"#,
+            &format!(
+                r#"{{"protocol":"{PROTOCOL}","version":"{VERSION}","profile":"{PROFILE}","type":"capabilities.request"}}"#
+            ),
         ),
     ]
 }

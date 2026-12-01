@@ -294,7 +294,7 @@ pub const Endpoint = struct {
                 const message = try std.fmt.allocPrint(arena, "this endpoint serves no {s}", .{declared_type});
                 return self.deny("unsupported_request", message, &.{});
             },
-            oap_envelope.DecodeError.ProtocolMismatch => return self.deny("invalid_request", "envelope protocol is not open-agent-protocol", &.{}),
+            oap_envelope.DecodeError.ProtocolMismatch => return self.deny("invalid_request", "envelope protocol is not " ++ oap_types.PROTOCOL, &.{}),
             oap_envelope.DecodeError.VersionMismatch => return self.deny("invalid_request", "envelope version is not 0.1", &.{}),
             oap_envelope.DecodeError.ProfileMismatch => return self.deny("invalid_request", "envelope profile is not the agent-control core", &.{}),
             else => return self.deny("invalid_payload", "the payload does not decode as this request type", &.{}),
@@ -524,7 +524,7 @@ pub const Endpoint = struct {
                 .{ .key = "feature", .value = "protocol.initialize" },
                 .{ .key = "reason", .value = contract.reason_unsatisfiable },
             });
-            return self.deny("unsupported_feature", "this endpoint serves open-agent-protocol 0.1 agent-control-core only", details);
+            return self.deny("unsupported_feature", "this endpoint serves " ++ oap_types.PROTOCOL ++ " " ++ oap_types.VERSION ++ " agent-control-core only", details);
         }
         if (payload.participant) |participant| {
             if (participant.id.len > 0) {

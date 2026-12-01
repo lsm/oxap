@@ -522,6 +522,7 @@ const AgentRegistry = struct {
     provider_bridge: agent_oap_provider_bridge.InProcessOapProviderBridge = undefined,
     provider_models: ?[]ai_types.Model = null,
     saved: ?*ServedSessions = null,
+    ids: ?*adapter_contract.TaggedIds = null,
     memories: std.ArrayList(*memory_adapter.Adapter) = .empty,
     builtins: std.ArrayList(*oapx_adapter.Adapter) = .empty,
     claudes: std.ArrayList(*claude_adapter.Adapter) = .empty,
@@ -601,7 +602,8 @@ const AgentRegistry = struct {
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "deepseek")) {
-            const config = try deepseekBackendConfig(self.surface, arena, entry, self.environ);
+            var config = try deepseekBackendConfig(self.surface, arena, entry, self.environ);
+            config.ids = self.ids;
             const built = try arena.create(deepseek_adapter.Adapter);
             built.* = deepseek_adapter.Adapter.init(self.allocator, config);
             return built.adapter();
@@ -652,6 +654,12 @@ const AgentRegistry = struct {
         return error.BackendRefused;
     }
 };
+
+fn idTag() [4]u8 {
+    var entropy: [4]u8 = undefined;
+    compat.random.fillSecureBytes(&entropy);
+    return entropy;
+}
 
 fn configuredSources(
     arena: std.mem.Allocator,
@@ -928,6 +936,12 @@ fn runMultiSessionAgent(
     defer if (bindings) |*store| store.deinit();
     var runs: ?hub.run_store.Store = null;
     defer if (runs) |*store| store.deinit();
+    const history = options.history_path orelse if (compat.getEnvVarOwned(arena, "HOME")) |home| try std.fs.path.join(arena, &.{ home, try compat.state.nameUnder(arena, home), "sessions.jsonl" }) else |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => "",
+    };
+    var ids = adapter_contract.TaggedIds.init(idTag());
+    if (history.len > 0) registry.ids = &ids;
     var core = hub.Hub.init(allocator, wallClockNanoseconds, .{ .tool_sources = tool_sources, .session_tool_source_dir = source_dir, .park_after_ns = options.park_after_ns });
     defer core.deinit();
     var load_diagnostic = adapter_config.Diagnostic{};
@@ -935,10 +949,6 @@ fn runMultiSessionAgent(
         if (failure != error.ConfigRefused) return failure;
         try surface.refuse("{s}", .{load_diagnostic.message});
         return error.BackendRefused;
-    };
-    const history = options.history_path orelse if (compat.getEnvVarOwned(arena, "HOME")) |home| try std.fs.path.join(arena, &.{ home, try compat.state.nameUnder(arena, home), "sessions.jsonl" }) else |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => "",
     };
     if (history.len > 0) {
         bindings = hub.binding.Store.open(allocator, history) catch |err| {
@@ -1202,7 +1212,7 @@ fn runServeProvider(
 
 const validate_read_limit = 64 * 1024 * 1024;
 
-const provider_profile = "open-agent-protocol.model-provider-core";
+const provider_profile = oap_provider_types.PROFILE;
 
 fn namesProviderProfile(trace: []std.json.Value) bool {
     for (trace) |envelope| {

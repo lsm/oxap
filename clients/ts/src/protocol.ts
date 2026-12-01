@@ -2,7 +2,7 @@ import { decodeEnvelope, encodeEnvelope } from './wire.js';
 
 export const PROTOCOL = 'open-agent-protocol';
 export const VERSION = '0.1';
-export const PROFILE = 'open-agent-protocol.agent-control-core';
+export const PROFILE = `${PROTOCOL}.agent-control-core` as const;
 
 export const EnvelopeType = {
   ProtocolInitializeRequest: 'protocol.initialize.request',

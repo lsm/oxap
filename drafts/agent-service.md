@@ -686,31 +686,46 @@ and `TestTaggedOpencodeMessageIDsMatchOpencodesMessageGrammarAndDifferAcrossStar
 Rust:
 `a_hub_with_a_session_history_tags_run_ids_per_start_and_one_without_keeps_them_plain`
 and `tagged_opencode_message_ids_match_opencodes_message_grammar_and_differ_across_starts`.
-Zig adapters still mint `<kind>-<n>` in every hub, `oxap serve` included, whose
-session history is on by default; that gap is open until they tag ids the same
-way. Until then an `oxap` reopen whose opening message is admitted under the
+`oxap serve`, whose session history is on by default, tags the ids of its
+deepseek adapter the same way; Zig: `tagged ids carry the tag drawn at start
+and one counter across kinds` and `an adapter given tagged ids runs its prompt
+under a tagged run id`. Its other adapters still mint `<kind>-<n>`; that gap is
+open until they tag ids too. Until then an `oxap` reopen of one of them whose opening message is admitted under the
 id of the run the restart cut off records that id admitted and then settled, so
 the run store holds the new run as settled and the response lists the id both
 in `recovery.interrupted_runs` and in `active_runs`; no order of the two
-records avoids it, because the store keys a run by its id. A Rust hub reopen
-re-delivers each prompt that never started, in admission order, as a new
-submit under a new run id. The run store records the new run's `admitted` with
-`replaces` naming the old one, which closes the old run. The reopen response
-lists each pair in `recovery.redelivered_runs` as
+records avoids it, because the store keys a run by its id. A
+`goap` reopen re-delivers each prompt that never started, in admission order,
+as a new submit under a new run id. The run store records the new run's
+`admitted` with `replaces` naming the old one, which closes the old run. The
+reopen response lists each pair in `recovery.redelivered_runs` as
 `{previous_run_id, run_id, root_run_id}`, lists each new run in `active_runs`
-as `queued` from position 1, and reports the session `queued`. The hub records
-each new run's events in the run store as they arrive but publishes none until
-the open response is written, so none reaches a subscriber before it; `serve
-agent` subscribes to each new run and streams it after the response. A prompt the adapter refuses stays open for the next
-reopen. Rust:
+as `queued` from position 1, and reports the session `queued`. A prompt the
+adapter refuses stays open for the next reopen. Re-delivery starts only after
+the reopen's own subscription is attached, so a reopen with `subscribe: true`
+sees each carrying run from its `run.started`; `goap serve agent` attaches a
+subscription for each prompt before re-delivering it and writes that run's
+events as it writes those of a run it submitted. Go:
+`TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID`,
+`TestAReopenThatSubscribesSeesItsRedeliveredRunFromRunStarted` and
+`TestAReopenWritesTheEventsOfTheRunThatCarriesARedeliveredPrompt`. An adapter
+whose harness keeps queued prompts itself, as OpenCode's server-side inbox
+does and outlives the hub, is never sent one again: the reopen settles the
+record and leaves the prompt to the harness, so it never runs twice. Neither
+list in `recovery` names it.
+
+The Rust hub re-delivers the same way and reports the same pairs, queued
+runs and session status. It records each new run's events in the run store as
+they arrive but publishes none until the open response is written, so none
+reaches a subscriber before it; `oap-rust-hub serve agent` subscribes to each
+new run and streams it after the response. Rust:
 `a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_recorded_started_but_published_after_the_response`
-and `a_reopen_pumps_each_redelivered_run_after_its_response`.
-Every harness the Rust hub builds runs as its child, so its queue dies with the
-hub. OpenCode's server-side inbox outlives the hub, so re-sending its queued
-prompts would run them twice; the Rust hub refuses the `opencode` type until
-its port lands, and that port must leave queued prompts to the harness.
-`goap` and `oxap` do not re-deliver yet, and no hub takes `withdraw_held` nor
-holds queued runs at a graceful shutdown yet.
+and `a_reopen_pumps_each_redelivered_run_after_its_response`. Every harness the
+Rust hub builds runs as its child, so its queue dies with the hub; the Rust hub
+refuses the `opencode` type until its port lands, and that port must leave
+queued prompts to the harness as `goap` does. `oxap` does not re-deliver yet,
+and neither `goap` nor the Rust hub takes `withdraw_held` nor holds queued runs
+at a graceful shutdown yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under

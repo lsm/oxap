@@ -3,6 +3,30 @@ const oap_types = @import("oap_types");
 
 pub const transcript_page = @import("transcript_page.zig");
 
+pub const TaggedIds = struct {
+    tag: [8]u8,
+    next: std.atomic.Value(u64) = .init(0),
+
+    pub fn init(entropy: [4]u8) TaggedIds {
+        return .{ .tag = std.fmt.bytesToHex(entropy, .lower) };
+    }
+
+    pub fn mint(self: *TaggedIds, allocator: std.mem.Allocator, kind: []const u8) std.mem.Allocator.Error![]u8 {
+        const n = self.next.fetchAdd(1, .seq_cst) + 1;
+        return std.fmt.allocPrint(allocator, "{s}-{s}-{d}", .{ kind, &self.tag, n });
+    }
+};
+
+test "tagged ids carry the tag drawn at start and one counter across kinds" {
+    var ids = TaggedIds.init(.{ 0x0a, 0x1b, 0x2c, 0x3d });
+    var scratch = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer scratch.deinit();
+    try std.testing.expectEqualStrings("run-0a1b2c3d-1", try ids.mint(scratch.allocator(), "run"));
+    try std.testing.expectEqualStrings("session-0a1b2c3d-2", try ids.mint(scratch.allocator(), "session"));
+    var other = TaggedIds.init(.{ 0x0a, 0x1b, 0x2c, 0x3e });
+    try std.testing.expectEqualStrings("run-0a1b2c3e-1", try other.mint(scratch.allocator(), "run"));
+}
+
 pub const Failure = error{
     Unavailable,
     SessionClosed,

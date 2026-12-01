@@ -13,10 +13,10 @@ import (
 )
 
 const (
-	oapProtocol = "open-agent-protocol"
-	oapVersion  = "0.1"
-	oapAgent    = "open-agent-protocol.agent-control-core"
-	oapProvider = "open-agent-protocol.model-provider-core"
+	oapProtocol = protocol.Protocol
+	oapVersion  = protocol.Version
+	oapAgent    = protocol.Profile
+	oapProvider = protocol.ProviderProfile
 )
 
 const sdkParticipant = "sdk"

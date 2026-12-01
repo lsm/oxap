@@ -60,7 +60,7 @@ func ElectionGate(ctx context.Context, hub *Hub, name string, revision string, r
 }
 
 func OpenCompound(ctx context.Context, hub *Hub, name string, open base.OpenRequest, compound CompoundOpen) (CompoundResult, error) {
-	entry, state, err := hub.OpenIn(ctx, name, compound.Directory, open)
+	entry, state, err := hub.openIn(ctx, name, compound.Directory, open, nil)
 	if err != nil {
 		return CompoundResult{}, err
 	}
@@ -77,6 +77,7 @@ func OpenCompound(ctx context.Context, hub *Hub, name string, open base.OpenRequ
 		}
 		result.Subscription = subscription
 	}
+	result.State = hub.Redeliver(ctx, entry, result.State, nil)
 	if compound.Message == nil {
 		return result, nil
 	}
@@ -89,7 +90,7 @@ func OpenCompound(ctx context.Context, hub *Hub, name string, open base.OpenRequ
 		return CompoundResult{}, err
 	}
 	result.Admission = &admission
-	result.State = withAdmittedRun(state, admission, compound.RequestID)
+	result.State = withAdmittedRun(result.State, admission, compound.RequestID)
 	return result, nil
 }
 

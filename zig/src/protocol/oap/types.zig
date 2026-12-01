@@ -2,7 +2,7 @@ const std = @import("std");
 
 pub const PROTOCOL = "open-agent-protocol";
 pub const VERSION = "0.1";
-pub const PROFILE = "open-agent-protocol.agent-control-core";
+pub const PROFILE = PROTOCOL ++ ".agent-control-core";
 
 pub const Role = enum {
     system,

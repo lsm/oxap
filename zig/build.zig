@@ -156,6 +156,12 @@ pub fn build(b: *std.Build) void {
     semantic_gate_mod.addOptions("build_options", gate_options);
     const semantic_gate_test = b.addTest(.{ .root_module = semantic_gate_mod });
 
+    const protocol_oap_types_mod = b.createModule(.{
+        .root_source_file = b.path("src/protocol/oap/types.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
     const adapter_corpus_mod = b.createModule(.{
         .root_source_file = b.path("src/adapter/corpus.zig"),
         .target = target,
@@ -169,6 +175,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     pi_corpus_mod.addImport("harness_pins", harness_pins_mod);
+    pi_corpus_mod.addImport("oap_types", protocol_oap_types_mod);
     pi_corpus_mod.addImport("corpus", adapter_corpus_mod);
     pi_corpus_mod.addOptions("build_options", gate_options);
     const pi_corpus_test = b.addTest(.{ .root_module = pi_corpus_mod });
@@ -180,6 +187,7 @@ pub fn build(b: *std.Build) void {
     });
 
     deepseek_session_mod.addImport("harness_pins", harness_pins_mod);
+    deepseek_session_mod.addImport("oap_types", protocol_oap_types_mod);
     deepseek_session_mod.addImport("corpus", adapter_corpus_mod);
     deepseek_session_mod.addOptions("build_options", gate_options);
     const deepseek_session_test = b.addTest(.{ .root_module = deepseek_session_mod });
@@ -372,6 +380,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     hermes_session_mod.addImport("harness_pins", harness_pins_mod);
+    hermes_session_mod.addImport("oap_types", protocol_oap_types_mod);
     const hermes_session_test = b.addTest(.{ .root_module = hermes_session_mod });
     hermes_session_mod.addImport("rpc", hermes_rpc_mod);
     hermes_session_mod.addImport("goquote", adapter_goquote_mod);
@@ -403,6 +412,7 @@ pub fn build(b: *std.Build) void {
     });
 
     acp_session_mod.addImport("harness_pins", harness_pins_mod);
+    acp_session_mod.addImport("oap_types", protocol_oap_types_mod);
     acp_session_mod.addImport("rpc", acp_rpc_mod);
     deepseek_session_mod.addImport("goquote", adapter_goquote_mod);
     deepseek_session_mod.addImport("gojson", adapter_gojson_mod);
@@ -418,6 +428,7 @@ pub fn build(b: *std.Build) void {
     });
 
     claude_session_mod.addImport("harness_pins", harness_pins_mod);
+    claude_session_mod.addImport("oap_types", protocol_oap_types_mod);
     claude_rpc_mod.addImport("goquote", adapter_goquote_mod);
     claude_rpc_mod.addImport("gojson", adapter_gojson_mod);
     claude_session_mod.addImport("rpc", claude_rpc_mod);
@@ -503,6 +514,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     copilot_session_mod.addImport("native", copilot_native_mod);
+    copilot_session_mod.addImport("oap_types", protocol_oap_types_mod);
     const copilot_session_test = b.addTest(.{ .root_module = copilot_session_mod });
 
     const opencode_httpapi_mod = b.createModule(.{
@@ -524,6 +536,7 @@ pub fn build(b: *std.Build) void {
     });
 
     opencode_session_mod.addImport("harness_pins", harness_pins_mod);
+    opencode_session_mod.addImport("oap_types", protocol_oap_types_mod);
     opencode_session_mod.addImport("native", opencode_native_mod);
     opencode_session_mod.addImport("gomarshal", adapter_gomarshal_mod);
     const opencode_session_test = b.addTest(.{ .root_module = opencode_session_mod });
@@ -1270,12 +1283,6 @@ pub fn build(b: *std.Build) void {
         },
     });
 
-    const protocol_oap_types_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/types.zig"),
-        .target = target,
-        .optimize = optimize,
-    });
-
     const protocol_oap_envelope_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oap/envelope.zig"),
         .target = target,
@@ -1310,6 +1317,7 @@ pub fn build(b: *std.Build) void {
         },
     });
     const adapter_contract_test = b.addTest(.{ .root_module = adapter_contract_mod });
+    deepseek_session_mod.addImport("contract", adapter_contract_mod);
 
     const adapter_endpoint_mod = b.createModule(.{
         .root_source_file = b.path("src/adapter/endpoint.zig"),
@@ -2131,6 +2139,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "compat", .module = compat_mod },
+            .{ .name = "oap_types", .module = protocol_oap_types_mod },
             .{ .name = "sse", .module = sse_transport_mod },
         },
     });
@@ -2141,6 +2150,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "compat", .module = compat_mod },
+            .{ .name = "oap_types", .module = protocol_oap_types_mod },
             .{ .name = "ai_types", .module = ai_types_mod },
             .{ .name = "agent_types", .module = agent_types_mod },
             .{ .name = "event_stream", .module = event_stream_mod },
@@ -2833,6 +2843,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "compat", .module = compat_mod },
+            .{ .name = "oap_types", .module = protocol_oap_types_mod },
             .{ .name = "endpoint_client", .module = oap_endpoint_client_mod },
         },
     });

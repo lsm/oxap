@@ -1,0 +1,26 @@
+## Queued prompt after a hub restart journey
+
+After changing how a reopen handles queued prompts (Decision 0050 rule 1),
+kill a real `goap hub --stdio --session-history <path>` with a prompt queued and
+reopen the session on a fresh one:
+
+```sh
+python3 .claude/skills/verify/scripts/run-redelivery-restart.py --output-dir /tmp/oap-run-redelivery-<unique-name>
+```
+
+The script builds `goap` and serves a fake OpenCode server from its own process,
+so the native session, and the queued prompt in its inbox, outlive both hubs.
+The first hub starts a run that never ends, queues a second prompt and is
+killed with SIGKILL. `<path>.runs` must then hold three records. The second hub
+reopens the session. Its response must list the cut-off run in
+`recovery.interrupted_runs`, list no `recovery.redelivered_runs` and no active
+run, and the OpenCode server must have received each prompt exactly once: its
+own inbox still holds the queued prompt, so sending it again would run it
+twice. The run file must be empty after the reopen, and the hub must exit 0
+when stdin closes. The script keeps the reopen state, both run-file snapshots
+and both hubs' stdio lines, and prints `PASS`.
+
+No Go adapter both keeps its queue in the hub and reopens across a restart, so
+re-delivery itself is pinned by
+`TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID` over the memory
+adapter, not by a real process.

@@ -111,6 +111,7 @@ pub const Config = struct {
     shutdown_timeout_ns: u64 = 5 * std.time.ns_per_s,
     poll_ns: u64 = 5 * std.time.ns_per_ms,
     native_ids: *const fn (std.mem.Allocator, []const u8) std.mem.Allocator.Error![]u8 = freshNativeId,
+    ids: ?*contract.TaggedIds = null,
 };
 
 pub fn freshNativeId(allocator: std.mem.Allocator, session_id: []const u8) std.mem.Allocator.Error![]u8 {
@@ -266,6 +267,7 @@ pub const Session = struct {
         reducer.native_id = native_id;
         reducer.revision = describe(config.model).capability_revision;
         reducer.counters.shared = &owner.ids;
+        reducer.counters.tagged = config.ids;
         reducer.counters.now_ms = wallClock;
         session.openSession(&reducer);
         self.* = .{
@@ -281,6 +283,7 @@ pub const Session = struct {
     }
 
     fn mint(owner: *Adapter, allocator: std.mem.Allocator) ![]u8 {
+        if (owner.config.ids) |ids| return ids.mint(allocator, "session");
         owner.ids += 1;
         return std.fmt.allocPrint(allocator, "session-{d}", .{owner.ids});
     }
@@ -1009,6 +1012,21 @@ test "an open writes the pinned initialize, and a prompt is admitted once the ha
     const initialize = try std.fmt.allocPrint(probe.arena.allocator(), "{{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{{\"cwd\":\"{s}\",\"provider\":\"fixture-provider\",\"model\":\"deepseek-chat\"}}}}\n", .{probe.fake.cwd});
     try testing.expect(std.mem.startsWith(u8, written, initialize));
     try testing.expect(std.mem.endsWith(u8, written, "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"s1\",\"contentBlocks\":[{\"type\":\"text\",\"text\":\"hello\"}]}}\n"));
+}
+
+test "an adapter given tagged ids runs its prompt under a tagged run id" {
+    var probe: Probe = undefined;
+    try probe.init(fake_prelude ++ fake_text_turn ++ fake_idle);
+    defer probe.deinit();
+    var ids = contract.TaggedIds.init(.{ 0xde, 0xad, 0xbe, 0xef });
+    probe.adapter.config.ids = &ids;
+    var refusal = contract.Refusal{};
+    _ = try probe.open(&refusal);
+    const admitted = try probe.submit("hello", &refusal);
+    try testing.expect(std.mem.startsWith(u8, admitted.run_id.?, "run-deadbeef-"));
+    var seen = std.ArrayList(contract.Event).empty;
+    const completed = try probe.pumpUntil("run.completed", &seen);
+    try testing.expectEqualStrings(admitted.run_id.?, completed.run_id);
 }
 
 test "a close asks the harness to shut down before stopping it" {
