@@ -402,6 +402,7 @@ impl Hub {
             created_ms: now_ms(),
             admitting: futures_util::lock::Mutex::new(()),
             holding: Mutex::default(),
+            held: Mutex::default(),
         });
         let added = {
             let mut sessions = self.shared.sessions();
@@ -699,6 +700,7 @@ pub struct HubSession {
     created_ms: i64,
     admitting: futures_util::lock::Mutex<()>,
     holding: Mutex<Vec<RunId>>,
+    held: Mutex<Vec<RunId>>,
 }
 
 #[derive(Clone, Debug)]
@@ -893,7 +895,21 @@ impl HubSession {
         }
     }
 
+    pub(crate) fn mark_held(&self, envelope: &mut oxap_protocol::Envelope) {
+        let held = envelope.envelope_type == EnvelopeType::RUN_CANCELLED
+            && envelope.run_id.as_ref().is_some_and(|run| {
+                self.held
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .contains(run)
+            });
+        if held {
+            held_for_next_start(envelope);
+        }
+    }
+
     pub(crate) fn record_run_event(&self, envelope: &mut oxap_protocol::Envelope) {
+        self.mark_held(envelope);
         let (Some(run), kind) = (envelope.run_id.clone(), envelope.envelope_type.clone()) else {
             return;
         };
@@ -912,9 +928,6 @@ impl HubSession {
             return;
         };
         if action == RunAction::Settled && self.release_hold(run) {
-            if *kind == EnvelopeType::RUN_CANCELLED {
-                held_for_next_start(envelope);
-            }
             return;
         }
         self.options
@@ -930,14 +943,19 @@ impl HubSession {
 
     pub(crate) async fn hold(&self, run: RunId) -> bool {
         if self.options.runs.is_some() {
-            self.holding
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(run.clone());
+            for list in [&self.holding, &self.held] {
+                list.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(run.clone());
+            }
         }
         let cancelled = self.cancel(run.clone()).await.is_ok();
         if !cancelled {
             self.release_hold(&run);
+            self.held
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .retain(|kept| *kept != run);
         }
         cancelled
     }

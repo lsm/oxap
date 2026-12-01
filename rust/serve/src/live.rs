@@ -601,6 +601,7 @@ impl Stream for Subscription {
             return Poll::Ready(None);
         }
         let cancel = self.cancel.clone();
+        let session = self.session.clone();
         loop {
             let polled = if let Some((run, stream)) = self.replays.front_mut() {
                 match stream.as_mut().poll_next(context) {
@@ -619,7 +620,10 @@ impl Stream for Subscription {
                         self.replays.pop_front();
                         continue;
                     }
-                    Poll::Ready(Some(Ok(envelope))) => Polled::Item(Box::new(envelope)),
+                    Poll::Ready(Some(Ok(mut envelope))) => {
+                        session.mark_held(&mut envelope);
+                        Polled::Item(Box::new(envelope))
+                    }
                     Poll::Ready(Some(Err(Error::EventStreamOverflow))) => {
                         Polled::Overflow(run.clone())
                     }
