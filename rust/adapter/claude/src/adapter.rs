@@ -251,7 +251,7 @@ impl Adapter {
             ("user_input", feature(SupportLevel::NATIVE, "permission gates over the control plane")),
             (FEATURE_TOOL_SELECTION, FeatureSupport {
                 scope: SCOPE_RUN.into(),
-                ..feature(SupportLevel::EMULATED, "tool_choice is enforced by the pre-tool-use hook and permission gate")
+                ..feature(SupportLevel::EMULATED, "enforced per call: a PreToolUse hook, and the can_use_tool gate behind it, refuse an excluded tool before it runs and the call settles refused_by_policy; not retained past the run")
             }),
         ]
         .into_iter()
@@ -372,6 +372,7 @@ impl Adapter {
                 ("--session-id", native_uuid()?)
             };
             launch.args.extend([selector.into(), id.clone()]);
+            let turn_tag = turn_tag()?;
             let process = Process::start(
                 &ProcessConfig {
                     path: launch.path,
@@ -399,6 +400,7 @@ impl Adapter {
             bind(&mut state, &id);
             let session = OpenedSession::new(
                 process,
+                turn_tag,
                 state,
                 request.participant.id,
                 self.config.expand_prompts,
@@ -423,6 +425,13 @@ pub(crate) fn native_uuid() -> Result<String, Error> {
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = bytes;
     Ok(format!("{a:02x}{b:02x}{c:02x}{d:02x}-{e:02x}{f:02x}-{g:02x}{h:02x}-{i:02x}{j:02x}-{k:02x}{l:02x}{m:02x}{n:02x}{o:02x}{p:02x}"))
+}
+
+pub(crate) fn turn_tag() -> Result<String, Error> {
+    let mut bytes = [0; 8];
+    getrandom::fill(&mut bytes).map_err(Error::harness)?;
+    bytes[7] |= 1;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 pub(crate) fn reopen_refused(detail: &str) -> Error {

@@ -243,7 +243,8 @@ fn provided_lifecycle_projects_and_cancels_only_permitted_calls() {
             assert_eq!(status.pending_user_input_id, call.interaction_id);
             assert_eq!(status.status, RunStatus::WAITING_FOR_INPUT);
             let live = block_on(session.state()).unwrap();
-            assert_eq!(live.active_runs[0].status, RunStatus::WAITING_FOR_INPUT);
+            assert_eq!(live.status, SessionStatus::WAITING_FOR_INPUT);
+            assert!(live.active_runs.is_empty());
             fs::write(dir.join("continue"), []).unwrap();
         }
         events.extend(

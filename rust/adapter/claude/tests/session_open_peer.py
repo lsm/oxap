@@ -384,7 +384,8 @@ if mode in {"submit-text", "submit-parts", "submit-abandon"} or mode.startswith(
     raw = sys.stdin.readline()
     frame = json.loads(raw)
     assert frame["uuid"].startswith("turn-")
-    assert uuid.UUID(frame["uuid"].removeprefix("turn-").rsplit("-", 1)[0]).version == 4
+    tag = frame["uuid"].removeprefix("turn-").rsplit("-", 1)[0]
+    assert len(tag) == 16 and int(tag, 16) & 1, tag
     expected = frames[2]["raw"]
     expected["uuid"] = frame["uuid"]
     if mode == "submit-parts":
