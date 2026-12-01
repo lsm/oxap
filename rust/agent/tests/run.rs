@@ -17,6 +17,7 @@ enum Turn {
     HoldAfterDelta(String),
     Hold(Vec<StreamEvent>),
     RefuseOnCancel(String),
+    CancelAfter(Vec<StreamEvent>, Cancel),
 }
 
 #[derive(Default)]
@@ -67,6 +68,13 @@ impl Streamer for Scripted {
             Turn::RefuseOnCancel(reason) => {
                 let _ = done.recv();
                 let _ = out.send(StreamEvent::Error { reason });
+            }
+            Turn::CancelAfter(events, cancel) => {
+                for event in events {
+                    let _ = out.send(event);
+                }
+                cancel.cancel();
+                let _ = done.recv();
             }
         });
         events
@@ -1043,4 +1051,32 @@ fn a_cut_off_call_is_refused_before_the_gate_is_asked() {
         "output token limit",
     );
     assert!(gate.seen().is_empty(), "{:?}", gate.seen());
+}
+
+#[test]
+fn a_run_cancelled_before_its_calls_are_handled_never_asks_the_gate() {
+    let parent = Cancel::new();
+    let Turn::Events(reply) = tool_turn("call_1", "write") else {
+        unreachable!()
+    };
+    let script = Scripted::new(vec![Turn::CancelAfter(reply, parent.clone())]);
+    let gate = Refusing::new(&[]);
+    let mut config = config(script.clone());
+    config.gate = Some(gate.clone());
+    let run = Run::start(parent, config, prompts("go"));
+    let events = drain(&run);
+    assert!(gate.seen().is_empty(), "{:?}", gate.seen());
+    assert!(asked_ids(&events).is_empty(), "{}", kinds(&events));
+    let Event::AgentEnd(result) = terminal_of(&events) else {
+        panic!("a cancelled run ends with agent_end: {}", kinds(&events));
+    };
+    assert_eq!(result.termination, Termination::Cancelled);
+    let results = results_of(&run);
+    assert_eq!(results.len(), 1);
+    assert!(results[0].is_error);
+    assert!(
+        result_text(&results[0]).contains("cancelled"),
+        "{}",
+        result_text(&results[0])
+    );
 }
