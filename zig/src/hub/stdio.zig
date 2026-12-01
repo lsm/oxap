@@ -344,6 +344,7 @@ pub const refusal_statuses = [_]struct { code: []const u8, status: []const u8 }{
     .{ .code = "schema_invalid", .status = "400 Bad Request" },
     .{ .code = "type_mismatch", .status = "400 Bad Request" },
     .{ .code = "invalid_payload", .status = "400 Bad Request" },
+    .{ .code = "unsupported_version", .status = "400 Bad Request" },
 };
 
 pub fn statusForRefusal(code: []const u8) ?[]const u8 {
@@ -2245,6 +2246,9 @@ pub const Frontend = struct {
         defer registry.deinit();
         if (value != .object) {
             return .{ .refused = .{ .code = "malformed_json", .message = "the request envelope is not an object" } };
+        }
+        if (oap_types.isRetired(value.object)) {
+            return .{ .refused = .{ .code = "unsupported_version", .message = oap_types.RETIRED_MESSAGE } };
         }
         var validator = jsonschema.Validator.init(arena, &registry);
         defer validator.deinit();
@@ -5253,6 +5257,20 @@ test "the refusals the open gate and the payload read name" {
     }
 }
 
+test "a retired nested request is refused unsupported_version on the outer id and the connection stays open" {
+    const harness = try Harness.init(testing.allocator, .{}, .{});
+    defer harness.deinit();
+    try harness.send("{\"id\":7,\"op\":\"open\",\"adapter\":\"reference\",\"request\":{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":7,\"type\":\"session.open.request\",\"payload\":{\"session_id\":\"s1\"}}}");
+    const answer = try harness.lastValue();
+    try testing.expectEqual(@as(i64, 7), answer.object.get("id").?.integer);
+    try testing.expect(!answer.object.get("ok").?.bool);
+    try testing.expect(answer.object.get("result").? == .null);
+    try testing.expectEqualStrings("unsupported_version", try harness.code());
+
+    try harness.send("{\"id\":8,\"op\":\"open\",\"adapter\":\"reference\",\"request\":{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\"}}}");
+    try testing.expect((try openResult(harness)).get("session_id") != null);
+}
+
 test "every code the draft names has a status, or is one the draft leaves undefined" {
     const named_without_status = [_][]const u8{
         "busy",
@@ -5267,23 +5285,23 @@ test "every code the draft names has a status, or is one the draft leaves undefi
         try testing.expectEqualStrings("400 Bad Request", statusForRefusal(code).?);
     }
     const named = [_][]const u8{
-        "capability_degraded",    "internal",          "invalid_cursor",
-        "invalid_submission",     "model_not_found",   "no_run_to_resume",
-        "open_failed",            "probe_failed",      "replay_cursor_future",
-        "request_cancelled",      "request_too_large", "resolution_rejected",
-        "run_active",             "run_not_found",     "run_terminal",
-        "scope_mismatch",         "session_closed",    "session_exists",
-        "stale_capabilities",     "state_failed",      "tools_failed",
-        "unknown_adapter",        "unknown_session",   "unsupported_feature",
-        "unsupported_media_type", "request_read",      "unrecognized_host",
-        "cross_origin_request",   "history_failed",    "malformed_json",
-        "schema_invalid",         "type_mismatch",     "invalid_payload",
-        "shutting_down",
+        "capability_degraded",    "internal",            "invalid_cursor",
+        "invalid_submission",     "model_not_found",     "no_run_to_resume",
+        "open_failed",            "probe_failed",        "replay_cursor_future",
+        "request_cancelled",      "request_too_large",   "resolution_rejected",
+        "run_active",             "run_not_found",       "run_terminal",
+        "scope_mismatch",         "session_closed",      "session_exists",
+        "stale_capabilities",     "state_failed",        "tools_failed",
+        "unknown_adapter",        "unknown_session",     "unsupported_feature",
+        "unsupported_media_type", "request_read",        "unrecognized_host",
+        "cross_origin_request",   "history_failed",      "malformed_json",
+        "schema_invalid",         "type_mismatch",       "invalid_payload",
+        "shutting_down",          "unsupported_version",
     };
     for (named) |code| {
         try testing.expect(statusForRefusal(code) != null);
     }
-    try testing.expectEqual(@as(usize, 34), refusal_statuses.len);
+    try testing.expectEqual(@as(usize, 35), refusal_statuses.len);
 }
 
 test "an unnamed refusal code carries no status, so the wire rule can refuse it" {
@@ -5327,12 +5345,13 @@ test "every code the transport can answer carries the status the draft pins" {
         .{ .code = "schema_invalid", .status = "400 Bad Request" },
         .{ .code = "type_mismatch", .status = "400 Bad Request" },
         .{ .code = "invalid_payload", .status = "400 Bad Request" },
+        .{ .code = "unsupported_version", .status = "400 Bad Request" },
     };
     for (named) |entry| {
         try testing.expectEqualStrings(entry.status, statusForRefusal(entry.code).?);
     }
-    try testing.expectEqual(@as(usize, 34), refusal_statuses.len);
-    try testing.expectEqual(@as(usize, 34), named.len);
+    try testing.expectEqual(@as(usize, 35), refusal_statuses.len);
+    try testing.expectEqual(@as(usize, 35), named.len);
 }
 
 const many_detail_keys = [_][]const u8{

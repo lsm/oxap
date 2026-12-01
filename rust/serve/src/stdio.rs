@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use serde_json::Value;
 
+use oxap_protocol::{PROTOCOL, RETIRED_PROTOCOL, RETIRED_VERSION, VERSION};
+
 use crate::live::block_on;
 use crate::{Hub, HubError, HubSession, Subscription};
 
@@ -1601,6 +1603,10 @@ pub(crate) fn wire(code: &'static str, message: impl fmt::Display) -> WireError 
 
 const MAX_ENVELOPE_BYTES: usize = 16 << 20;
 
+pub(crate) fn retired(value: &Value) -> bool {
+    value["protocol"] == RETIRED_PROTOCOL && value["version"] == RETIRED_VERSION
+}
+
 fn gate_request(
     raw: Option<&RawValue>,
     want: &[oxap_protocol::EnvelopeType],
@@ -1620,6 +1626,12 @@ fn gate_request(
         return Err(wire(
             "malformed_json",
             "the request envelope is not an object",
+        ));
+    }
+    if retired(&value) {
+        return Err(wire(
+            "unsupported_version",
+            format!("{RETIRED_PROTOCOL} {RETIRED_VERSION} is retired; this endpoint speaks {PROTOCOL} {VERSION}"),
         ));
     }
     let validator = crate::schema::envelope_validator().map_err(|err| wire("internal", err))?;

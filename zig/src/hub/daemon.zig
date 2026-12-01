@@ -222,7 +222,8 @@ pub const Daemon = struct {
         self.frontend.abandon(ticket);
     }
 
-    fn refusal(self: *Daemon, arena: std.mem.Allocator, refused: hub_stdio.Refusal, correlation: Correlation) !Reply {
+    fn refusal(self: *Daemon, arena: std.mem.Allocator, given: hub_stdio.Refusal, correlation: Correlation) !Reply {
+        const refused = if (correlation.in_reply_to == null and std.mem.eql(u8, given.code, "unsupported_version")) uncorrelated_retired else given;
         const id = try std.fmt.allocPrint(arena, "oap-error-{d}", .{self.next()});
         const in_reply_to = correlation.in_reply_to orelse try std.fmt.allocPrint(arena, "oap-request-{d}", .{self.next()});
         const message = try hub_stdio.trim(arena, refused.message);
@@ -471,6 +472,7 @@ pub fn gapSignal(arena: std.mem.Allocator, gap: contract.Gap) ![]const u8 {
 }
 
 const malformed = hub_stdio.Refusal{ .code = "malformed_json", .message = "the request body is not a JSON envelope" };
+const uncorrelated_retired = hub_stdio.Refusal{ .code = "schema_invalid", .message = "the request envelope does not satisfy envelope.schema.json" };
 
 fn parseBody(arena: std.mem.Allocator, body: []const u8) ?std.json.Value {
     if (body.len == 0) return null;
@@ -1438,6 +1440,28 @@ test "a resolve answers the response its request's type selects, and a second an
     try testing.expectEqualStrings("409 Conflict", twice.status);
     try testing.expectEqualStrings("resolution_rejected", try fixture.code(twice));
     try testing.expectEqualStrings("run-1", (try fixture.json(twice)).get("run_id").?.string);
+}
+
+test "a retired request with an id is refused unsupported_version in the current envelope, and one without an id falls to the schema" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.{});
+    defer fixture.deinit();
+
+    const refused = try fixture.answer("POST", "/adapters/memory/sessions", "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"session.open.request\",\"id\":\"old-1\",\"payload\":{\"session_id\":\"demo\"}}");
+    try testing.expectEqualStrings("400 Bad Request", refused.status);
+    try testing.expectEqualStrings("application/json", refused.content_type);
+    try testing.expectEqualStrings("unsupported_version", try fixture.code(refused));
+    const envelope = try fixture.json(refused);
+    try testing.expectEqualStrings("oxap", envelope.get("protocol").?.string);
+    try testing.expectEqualStrings("0.2", envelope.get("version").?.string);
+    try testing.expectEqualStrings("oxap.agent-control-core", envelope.get("profile").?.string);
+    try testing.expectEqualStrings("error.response", envelope.get("type").?.string);
+    try testing.expectEqualStrings("old-1", envelope.get("in_reply_to").?.string);
+    try testing.expect(!std.mem.eql(u8, "old-1", envelope.get("id").?.string));
+
+    const unnamed = try fixture.answer("POST", "/adapters/memory/sessions", "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"session.open.request\",\"payload\":{\"session_id\":\"demo\"}}");
+    try testing.expectEqualStrings("400 Bad Request", unnamed.status);
+    try testing.expectEqualStrings("schema_invalid", try fixture.code(unnamed));
 }
 
 test "a settings update is answered on its own route, and one naming nothing, an unadvertised setting or an absent session is refused" {

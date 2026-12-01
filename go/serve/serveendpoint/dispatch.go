@@ -44,7 +44,7 @@ func (s *Server) handle(ctx context.Context, streams context.Context, line []byt
 	}
 	if envelope.Protocol == protocol.RetiredProtocol && envelope.Version == protocol.RetiredVersion {
 		return s.write(ctx, s.errorEnvelope(envelope, &refusal{
-			code: "unsupported_version", message: retiredMessage,
+			code: "unsupported_version", message: protocol.RetiredMessage,
 		}))
 	}
 	if decodeErr != nil {
@@ -73,8 +73,6 @@ func (s *Server) handle(ctx context.Context, streams context.Context, line []byt
 	}
 	return nil
 }
-
-const retiredMessage = protocol.RetiredProtocol + " " + protocol.RetiredVersion + " is retired; this endpoint speaks " + protocol.Protocol + " " + protocol.Version
 
 var baseMembers = []string{"protocol", "version", "profile", "type", "id", "payload"}
 

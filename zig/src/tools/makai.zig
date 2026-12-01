@@ -5295,7 +5295,9 @@ fn isProviderOapLine(allocator: std.mem.Allocator, line: []const u8) !bool {
     defer parsed.deinit();
     if (parsed.value != .object) return false;
     const profile = parsed.value.object.get("profile") orelse return false;
-    return profile == .string and std.mem.eql(u8, profile.string, provider_profile);
+    if (profile != .string) return false;
+    if (std.mem.eql(u8, profile.string, provider_profile)) return true;
+    return oap_types.isRetired(parsed.value.object) and std.mem.eql(u8, profile.string, oap_types.RETIRED_PROTOCOL ++ ".model-provider-core");
 }
 
 fn oapInputEnded(stream: *transport.ByteStream) bool {
@@ -7991,6 +7993,26 @@ test "combined stdio dispatches only the provider profile to the provider handle
         "{\"protocol\":\"oxap\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q2\",\"payload\":{}}",
     ));
     try std.testing.expect(!try isProviderOapLine(allocator, "{broken"));
+}
+
+test "combined stdio dispatches a retired request naming the provider profile in either spelling to the provider handler" {
+    const allocator = std.testing.allocator;
+    try std.testing.expect(try isProviderOapLine(
+        allocator,
+        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"provider.describe.request\",\"id\":\"q1\",\"payload\":{}}",
+    ));
+    try std.testing.expect(try isProviderOapLine(
+        allocator,
+        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"oxap.model-provider-core\",\"type\":\"provider.describe.request\",\"id\":\"q2\",\"payload\":{}}",
+    ));
+    try std.testing.expect(!try isProviderOapLine(
+        allocator,
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"provider.describe.request\",\"id\":\"q3\",\"payload\":{}}",
+    ));
+    try std.testing.expect(!try isProviderOapLine(
+        allocator,
+        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q4\",\"payload\":{}}",
+    ));
 }
 
 fn diagnosedCodes(allocator: std.mem.Allocator, trace: []const u8, out: *std.ArrayList([]const u8)) !void {

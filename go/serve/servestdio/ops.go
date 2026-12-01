@@ -1379,6 +1379,9 @@ func (s *Server) gateRequest(payload json.RawMessage, want ...protocol.EnvelopeT
 	if err != nil {
 		return protocol.Envelope{}, &wireError{Code: "malformed_json", Message: trimMessage(err.Error())}
 	}
+	if value["protocol"] == protocol.RetiredProtocol && value["version"] == protocol.RetiredVersion {
+		return protocol.Envelope{}, &wireError{Code: "unsupported_version", Message: protocol.RetiredMessage}
+	}
 	if err := s.schema.Validate(value); err != nil {
 		return protocol.Envelope{}, &wireError{Code: "schema_invalid", Message: trimMessage(err.Error())}
 	}

@@ -392,8 +392,17 @@ unary JSON response, never SSE. Without such an id, the existing decode or
 schema refusal and synthetic-correlation rules apply instead of a special
 `unsupported_version` response.
 
-Current-tree pinning: **none**; this is a 0.2 contract, tracked as
-[G15](#known-gaps) until the wire cutover adds its conformance cases.
+Pinned on stdio by
+`TestARetiredNestedRequestIsRefusedUnsupportedVersionOnTheOuterIDAndTheConnectionStaysOpen`
+(Go), `a_retired_nested_request_is_refused_unsupported_version_on_the_outer_id_and_the_connection_stays_open`
+(Rust) and `a retired nested request is refused unsupported_version on the outer
+id and the connection stays open` (Zig); on HTTP, both the correlated refusal
+and the schema fallback, by
+`TestARetiredRequestWithAnIDIsRefusedUnsupportedVersionInTheCurrentEnvelopeAndWithoutOneFallsToTheSchema`
+(Go), `a_retired_request_with_an_id_is_refused_unsupported_version_in_the_current_envelope_and_without_one_falls_to_the_schema`
+(Rust) and `a retired request with an id is refused unsupported_version in the
+current envelope, and one without an id falls to the schema` (Zig). Over HTTP
+the code answers `400`, the status the stdio refusal table also pins.
 
 ### The stdio transport-object wire
 
@@ -2560,12 +2569,6 @@ here; each was a place a differential test would otherwise not see.
   requests, and its 5 s bound, are unpinned; the named test calls the stop
   check with no connections. What closes it is a queueing reference adapter with a test of the
   `lost` path, and a teardown that abandons a job thread after the window.
-
-- **G15 — open pending the 0.2 cutover.** No current Go test pins the
-  retired-wire rules in either transport. The cutover must pin the stdio
-  wrapper correlated by the outer id without a nested id, the HTTP
-  `error.response` correlated by the original nested id, and both bindings'
-  fallback to their existing rules when no correlatable id exists.
 
 One asymmetry is deliberate and is **not** a gap: a cross-origin refusal exists
 on the HTTP transport alone. A stdio peer is a separate process on the far side

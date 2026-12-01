@@ -134,11 +134,8 @@ pub const Endpoint = struct {
         if (id.len == 0) return Error.UnaddressableEnvelope;
 
         try self.drainAll();
-        if (isRetired(root)) {
-            return self.writeError(root, id, .{
-                .code = "unsupported_version",
-                .message = oap_types.RETIRED_PROTOCOL ++ " " ++ oap_types.RETIRED_VERSION ++ " is retired; this endpoint speaks " ++ oap_types.PROTOCOL ++ " " ++ oap_types.VERSION,
-            });
+        if (oap_types.isRetired(root)) {
+            return self.writeError(root, id, .{ .code = "unsupported_version", .message = oap_types.RETIRED_MESSAGE });
         }
         if (composed) {
             const profile = root.get("profile");
@@ -1366,13 +1363,6 @@ fn listed(values: []const []const u8, wanted: []const u8) bool {
         if (std.mem.eql(u8, value, wanted)) return true;
     }
     return false;
-}
-
-fn isRetired(root: std.json.ObjectMap) bool {
-    const protocol = root.get("protocol") orelse return false;
-    const version = root.get("version") orelse return false;
-    return protocol == .string and std.mem.eql(u8, protocol.string, oap_types.RETIRED_PROTOCOL) and
-        version == .string and std.mem.eql(u8, version.string, oap_types.RETIRED_VERSION);
 }
 
 fn declaredString(root: std.json.ObjectMap, key: []const u8) Error!?[]const u8 {

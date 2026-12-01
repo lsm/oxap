@@ -16,6 +16,7 @@ const (
 
 	RetiredProtocol = "open-agent-protocol"
 	RetiredVersion  = "0.1"
+	RetiredMessage  = RetiredProtocol + " " + RetiredVersion + " is retired; this endpoint speaks " + Protocol + " " + Version
 )
 
 type EnvelopeID string
