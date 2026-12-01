@@ -9,7 +9,7 @@ pub enum ErrorClass {
     ContextOverflow,
 }
 
-static HTTP_STATUS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"HTTP (\d+)").unwrap());
+static HTTP_STATUS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"HTTP ([0-9]+)").unwrap());
 
 static STATUS_WITHOUT_BODY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(400|413).*\(no body\)").unwrap());
