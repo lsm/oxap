@@ -3378,9 +3378,9 @@ pub fn build(b: *std.Build) void {
     test_unit_tools_step.dependOn(&b.addRunArtifact(tools_edit_test).step);
     test_unit_tools_step.dependOn(&b.addRunArtifact(tools_mcp_bridge_test).step);
     test_unit_tools_step.dependOn(&b.addRunArtifact(tools_registry_test).step);
+    test_unit_tools_step.dependOn(&b.addRunArtifact(permission_test).step);
 
     const test_unit_agent_step = b.step("test-unit-agent", "Run agent unit tests");
-    test_unit_agent_step.dependOn(&b.addRunArtifact(permission_test).step);
     test_unit_agent_step.dependOn(&b.addRunArtifact(agent_types_test).step);
     test_unit_agent_step.dependOn(test_unit_tools_step);
     test_unit_agent_step.dependOn(&b.addRunArtifact(agent_loop_test).step);
