@@ -72,16 +72,14 @@ impl Hub {
         runs
     }
 
-    pub(crate) fn announce_shutdown(&self, started: &EndpointShutdownStarted) {
+    pub(crate) fn announce_shutdown(&self, started: &EndpointShutdownStarted) -> Option<Envelope> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let id = format!("oap-shutdown-{}", NEXT.fetch_add(1, Ordering::SeqCst) + 1);
-        let Ok(envelope) = Envelope::new(EnvelopeType::ENDPOINT_SHUTDOWN_STARTED, id, started)
-        else {
-            return;
-        };
+        let envelope = Envelope::new(EnvelopeType::ENDPOINT_SHUTDOWN_STARTED, id, started).ok()?;
         for entry in self.sessions() {
             entry.with_live(|live| live.announce(&envelope));
         }
+        Some(envelope)
     }
 
     pub async fn cancel_queued(&self, run: &ShutdownRun) -> bool {

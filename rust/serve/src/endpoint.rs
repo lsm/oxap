@@ -158,6 +158,11 @@ impl Endpoint {
         pumps: &Pumps,
     ) -> Result<(), EndpointError> {
         loop {
+            if let Some(started) = lock(&self.stopping).announced.take() {
+                if let Ok(line) = serde_json::to_vec(&started) {
+                    out.send(line)?;
+                }
+            }
             if self.finished.load(Ordering::SeqCst) || self.abandoned.load(Ordering::SeqCst) {
                 return Ok(());
             }

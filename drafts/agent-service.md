@@ -625,11 +625,17 @@ daemon`; Go: `TestAShutdownPostedWithNothingRunningStopsAtOnce`,
 then shuts its HTTP server down as on a signal. Rust's `serve_http` returns
 once the answer that ends serving is written or the drain ends, and does not
 wait for other requests still in flight; its caller owns that window. Rust
-sends every subscription `endpoint.shutdown.started`, unsequenced and with no
-`session_id`, when a graceful shutdown is accepted and again when force
-escalates it, carrying that mode and the queued runs it held or lost — Rust:
-`every_subscriber_hears_which_shutdown_began_and_what_it_held`. Go and Zig do
-not send it yet, though Decision 0050 requires it on acceptance. In
+sends `endpoint.shutdown.started`, unsequenced and with no `session_id`, when a
+graceful shutdown is accepted and again when force escalates it, carrying that
+mode and the queued runs it held or lost: to every stdio hub subscription, and
+once on `serve agent`'s output — Rust:
+`every_subscriber_hears_which_shutdown_began_and_what_it_held`,
+`a_graceful_shutdown_is_announced_once_on_the_endpoint_output`. Its HTTP
+event streams do not carry it, because every hub client (Rust, Go,
+TypeScript) ends a stream on an unsequenced frame as malformed — Rust:
+`a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end`.
+Go and Zig do not send it yet, though Decision 0050 requires it on
+acceptance. In
 both trees, on stdio and HTTP alike, SIGINT and SIGTERM now map as rule 4
 says: the first starts a graceful shutdown and writes one stderr line listing
 each run still active as `session/run` and how many queued runs were lost
