@@ -9,6 +9,7 @@ fn run(hub: &Hub, lines: &[Value]) -> Vec<Value> {
         hub,
         EndpointOptions {
             adapter: "memory".into(),
+            shutdown: Some(std::time::Duration::from_millis(200)),
             ..EndpointOptions::default()
         },
     )

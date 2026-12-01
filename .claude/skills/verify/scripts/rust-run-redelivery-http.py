@@ -116,7 +116,7 @@ def main():
         client.post(f"/sessions/{session}/close", {})
         runs.write_bytes(crashed)
         reopened = client.post("/adapters/memory/sessions", envelope(
-            "session.open.request", {"session_id": session, "reopen": True}))["payload"]
+            "session.open.request", {"session_id": session, "reopen": True, "subscribe": True}))["payload"]
         recovery = reopened.get("recovery") or {}
         carrier = ((recovery.get("redelivered_runs") or [{}])[0]).get("run_id")
         second = client.watch(session)
