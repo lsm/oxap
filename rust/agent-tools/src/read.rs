@@ -63,12 +63,12 @@ pub fn read(root: &Path, path: &Path, offset: u64, limit: Option<u64>) -> Result
 }
 
 pub fn format_with_line_hashes(content: &[u8], first_line: usize) -> Result<Vec<u8>, Error> {
-    let mut lines: Vec<&[u8]> = content.split(|&c| c == b'\n').collect();
-    if lines.last().is_some_and(|line| line.is_empty()) {
-        lines.pop();
-    }
+    let mut lines = content.split(|&c| c == b'\n').enumerate().peekable();
     let mut out = Vec::new();
-    for (index, line) in lines.into_iter().enumerate() {
+    while let Some((index, line)) = lines.next() {
+        if line.is_empty() && lines.peek().is_none() {
+            break;
+        }
         let prefix = format!("{}:{}|", first_line + index, line_hash(line));
         if (out.len() + prefix.len() + line.len() + 1) as u64 > MAX_FILE_BYTES {
             return Err(Error::StreamTooLong);
