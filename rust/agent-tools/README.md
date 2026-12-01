@@ -43,7 +43,7 @@ NAME`, NAME being the error Zig names for the same failure, and a call to any
 other tool is `None`, left to the caller. Output too large to inline is not yet
 spilled to an artifact as Zig does.
 
-`permission` is the policy half of the permission engine, held to
+`permission` is the permission engine, held to
 `zig/src/tools/permission.zig`. `Engine::evaluate` answers `Allow`, `Deny` or
 `Prompt` for one call. The operation is the declared one or, when unknown,
 inferred from whole alphanumeric tokens of the tool name. A read inside the
@@ -53,4 +53,14 @@ destructive shell command (`rm -rf /`, `mkfs`, a fork bomb) is denied, a bare
 `echo` with no shell control characters is allowed, and anything else prompts,
 as does arguments JSON that will not parse or repeats a key. Paths are
 normalized lexically with Zig's limits of 128 segments and the platform's path
-length. Approval callbacks and remembered decisions are not ported yet.
+length.
+
+`Engine::approve` turns a `Prompt` into an answer from the approver given to
+`with_approver`, and rejects when there is none. An `ApproveAlways` or
+`RejectAlways` for a read or write with a path, or a shell call with a command,
+is remembered and saved to the file `Engine::open` loaded, in Zig's
+`{"decisions":[...]}` shape, so both runtimes share one
+`~/.oxap/permissions.json` (`home_permissions_path`). A remembered answer is
+consulted after the destructive and `workspace_root` checks and before the
+default policy. An always answer with no scope, or one that cannot be saved,
+answers once.

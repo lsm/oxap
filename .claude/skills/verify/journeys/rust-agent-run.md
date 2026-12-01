@@ -114,6 +114,21 @@ separately change `MAX_ATTEMPTS` to 4:
 and `overflow_refusals_stop_after_three_attempts_and_other_refusals_after_one`
 must fail in turn.
 
+The same test shows transcripts and a manual focus, ported from Zig's
+session-store `saveTranscript` and `requestCompaction`: with a
+`transcript_dir`, each compaction first writes the history it replaces to
+`compaction-<n>.jsonl` there, one JSON line per message (role, joined text,
+thinking, tool calls, an error flag and an image count), reports that path in
+`Compaction::Completed::transcript` and lists it with every earlier one; a
+failed compaction is not listed and its number is reused; `request_compaction`
+makes the next compaction due without a threshold, appends a non-blank focus
+to the instructions once, and is dropped if the history is already compacted.
+
+To see these bite, delete `transcripts.pop();` in `compact`, and separately
+delete `*focus = None;` in `due`:
+`each_compaction_saves_the_history_it_replaces_and_lists_every_saved_transcript`
+and `a_request_on_an_already_compacted_history_is_dropped` must fail in turn.
+
 The same `run` test shows the approval gate, ported from the Zig loop's
 permission check before a tool runs: with a `Gate` in `Config.gate`, every
 call that would be asked for is first shown to the gate, in order; a call it
@@ -127,6 +142,5 @@ To see these bite, change `!self.approves(call)` to `false` in
 `a_call_the_gate_rejects_is_answered_for_the_model_and_never_asked_for` and
 `only_the_calls_the_gate_rejects_are_kept_from_the_caller` must fail.
 
-Writing the transcripts and a manual compaction focus are not ported yet, and
-the `oxap-tools` permission engine is not wired to the gate yet; they stay
-unverified until their own journeys land.
+The `oxap-tools` permission engine is not wired to the gate yet and stays
+unverified until its own journey lands.

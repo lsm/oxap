@@ -732,6 +732,7 @@ pub const SessionOpenRequest = struct {
     session_id: ?[]const u8 = null,
     subscribe: bool = false,
     reopen: bool = false,
+    withdraw_held: []const []const u8 = &.{},
     message_json: ?[]const u8 = null,
     tools_json: ?[]const u8 = null,
     tool_sources_json: ?[]const u8 = null,
@@ -740,6 +741,7 @@ pub const SessionOpenRequest = struct {
     compaction_policy_json: ?[]const u8 = null,
 
     pub fn deinit(self: *SessionOpenRequest, allocator: std.mem.Allocator) void {
+        freeStringList(allocator, self.withdraw_held);
         if (self.session_id) |value| allocator.free(value);
         if (self.message_json) |value| allocator.free(value);
         if (self.reasoning_level) |value| allocator.free(value);
@@ -952,12 +954,13 @@ pub const ContextUsage = struct {
 
 pub const RedeliveredRun = struct {
     previous_run_id: []const u8,
-    run_id: []const u8,
+    run_id: ?[]const u8 = null,
     root_run_id: []const u8,
+    withdrawn: bool = false,
 
     pub fn deinit(self: RedeliveredRun, allocator: std.mem.Allocator) void {
         allocator.free(self.previous_run_id);
-        allocator.free(self.run_id);
+        if (self.run_id) |run_id| allocator.free(run_id);
         allocator.free(self.root_run_id);
     }
 };

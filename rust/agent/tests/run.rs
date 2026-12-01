@@ -894,6 +894,7 @@ fn a_due_compaction_replaces_the_history_between_turns_and_asks_the_model_to_car
         Compaction::Completed {
             summary: "the summary".to_string(),
             history: summary_history(),
+            transcript: None,
         },
     );
     let (script, run) = compacting_run(summarizer.clone());

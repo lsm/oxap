@@ -5,12 +5,16 @@ use oxap_provider::{
     AssistantBlock, AssistantContent, ContentPart, Event as StreamEvent, Message, Model,
     StopReason, StreamOptions, TextPart, UserContent,
 };
-use std::sync::Arc;
+use serde_json::{json, Map, Value};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const HEADER: &str = "This conversation was compacted.";
 const ACKNOWLEDGEMENT: &str = "Understood. I will continue from this summary and read the transcripts whenever I need a detail it leaves out.";
 const DEFAULT_MAX_OUTPUT_TOKENS: u32 = 20_000;
+const FOCUS: &str = "The user asked for the summary to focus on:";
 const BLANK: [char; 4] = [' ', '\t', '\r', '\n'];
 const MAX_ATTEMPTS: usize = 3;
 const WINDOW_SHARE_PERCENT: u64 = 90;
@@ -45,19 +49,74 @@ pub struct Summarizer {
     pub compact_at: Option<u64>,
     pub first_byte_timeout: Duration,
     pub idle_timeout: Duration,
-    pub transcripts: Vec<String>,
+    pub transcript_dir: Option<PathBuf>,
+    pub transcripts: Mutex<Vec<String>>,
+    pub focus: Mutex<Option<String>>,
 }
 
 impl Compactor for Summarizer {
     fn due(&self, history: &[Message]) -> bool {
-        let Some(at) = self.compact_at else {
+        let mut focus = self.focus.lock().unwrap();
+        if history.is_empty() || is_compacted(history) {
+            *focus = None;
             return false;
-        };
-        !history.is_empty() && !is_compacted(history) && prompt_tokens(history) >= at
+        }
+        focus.is_some()
+            || self
+                .compact_at
+                .is_some_and(|at| prompt_tokens(history) >= at)
     }
 
     fn compact(&self, history: &[Message], done: Receiver<()>) -> Compaction {
-        let request = Message::User(UserContent::Text(INSTRUCTIONS.to_string()));
+        let saved = self.save_transcript(history);
+        let outcome = self.summarize(history, done);
+        let mut transcripts = self.transcripts.lock().unwrap();
+        match (outcome, saved) {
+            (
+                Compaction::Completed {
+                    summary, history, ..
+                },
+                transcript,
+            ) => Compaction::Completed {
+                summary,
+                history,
+                transcript,
+            },
+            (outcome, Some(_)) => {
+                transcripts.pop();
+                outcome
+            }
+            (outcome, None) => outcome,
+        }
+    }
+}
+
+impl Summarizer {
+    pub fn request_compaction(&self, focus: &str) {
+        *self.focus.lock().unwrap() = Some(focus.trim_matches(BLANK).to_string());
+    }
+
+    fn save_transcript(&self, history: &[Message]) -> Option<String> {
+        let dir = self.transcript_dir.as_ref()?;
+        let mut transcripts = self.transcripts.lock().unwrap();
+        let path = dir.join(format!("compaction-{}.jsonl", transcripts.len() + 1));
+        let lines: String = history
+            .iter()
+            .map(|message| format!("{}\n", transcript_line(message)))
+            .collect();
+        fs::create_dir_all(dir).ok()?;
+        fs::write(&path, lines).ok()?;
+        let path = path.to_string_lossy().into_owned();
+        transcripts.push(path.clone());
+        Some(path)
+    }
+
+    fn summarize(&self, history: &[Message], done: Receiver<()>) -> Compaction {
+        let request = match self.focus.lock().unwrap().take() {
+            Some(focus) if !focus.is_empty() => format!("{INSTRUCTIONS}\n\n{FOCUS} {focus}"),
+            _ => INSTRUCTIONS.to_string(),
+        };
+        let request = Message::User(UserContent::Text(request));
         let max_output = self.max_output_tokens();
         let mut budget = match self.model.context_window {
             0 => None,
@@ -89,7 +148,7 @@ impl Compactor for Summarizer {
         if summary.is_empty() {
             return Compaction::Failed("the model returned an empty summary".to_string());
         }
-        let installed = installed_text(summary, &self.transcripts, start > 0);
+        let installed = installed_text(summary, &self.transcripts.lock().unwrap(), start > 0);
         let acknowledgement = AssistantContent {
             parts: vec![ContentPart::Text(TextPart {
                 text: ACKNOWLEDGEMENT.to_string(),
@@ -105,11 +164,10 @@ impl Compactor for Summarizer {
                 Message::User(UserContent::Text(installed)),
                 Message::Assistant(acknowledgement),
             ],
+            transcript: None,
         }
     }
-}
 
-impl Summarizer {
     fn max_output_tokens(&self) -> u32 {
         match self.model.max_tokens {
             0 => DEFAULT_MAX_OUTPUT_TOKENS,
@@ -209,6 +267,59 @@ fn installed_text(summary: &str, transcripts: &[String], head_truncated: bool) -
         text.push_str(TRANSCRIPTS_HINT);
     }
     text
+}
+
+fn transcript_line(message: &Message) -> Value {
+    let mut line = Map::new();
+    let parts = match message {
+        Message::User(UserContent::Text(text)) => {
+            line.insert("role".into(), json!("user"));
+            line.insert("text".into(), json!(text));
+            return Value::Object(line);
+        }
+        Message::User(UserContent::Parts(parts)) => {
+            line.insert("role".into(), json!("user"));
+            parts
+        }
+        Message::Assistant(content) => {
+            line.insert("role".into(), json!("assistant"));
+            &content.parts
+        }
+        Message::ToolResult(result) => {
+            line.insert("role".into(), json!("tool_result"));
+            line.insert("tool_call_id".into(), json!(result.tool_call_id));
+            line.insert("tool_name".into(), json!(result.tool_name));
+            if result.is_error {
+                line.insert("is_error".into(), json!(true));
+            }
+            &result.parts
+        }
+    };
+    let (mut text, mut thinking, mut calls, mut images) = (vec![], vec![], vec![], 0);
+    for part in parts {
+        match part {
+            ContentPart::Text(part) if !part.text.is_empty() => text.push(part.text.as_str()),
+            ContentPart::Thinking(part) if !part.thinking.is_empty() => {
+                thinking.push(part.thinking.as_str())
+            }
+            ContentPart::ToolCall(call) => {
+                calls.push(json!({"id": call.id, "name": call.name, "arguments": call.arguments}))
+            }
+            ContentPart::Image(_) => images += 1,
+            _ => {}
+        }
+    }
+    line.insert("text".into(), json!(text.join("\n")));
+    if !thinking.is_empty() {
+        line.insert("thinking".into(), json!(thinking.join("\n")));
+    }
+    if !calls.is_empty() {
+        line.insert("tool_calls".into(), Value::Array(calls));
+    }
+    if images > 0 && !matches!(message, Message::Assistant(_)) {
+        line.insert("images".into(), json!(images));
+    }
+    Value::Object(line)
 }
 
 fn first_included(history: &[Message], budget: Option<u64>) -> Option<usize> {

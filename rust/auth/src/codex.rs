@@ -1,4 +1,5 @@
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -21,6 +22,12 @@ const SCOPES: &str =
     "openid profile email offline_access api.connectors.read api.connectors.invoke";
 const ORIGINATOR: &str = "codex_cli_rs";
 const FORM: &str = "application/x-www-form-urlencoded";
+const USER_CODE_URL: &str = "https://auth.openai.com/api/accounts/deviceauth/usercode";
+const DEVICE_TOKEN_URL: &str = "https://auth.openai.com/api/accounts/deviceauth/token";
+const DEVICE_VERIFICATION_URL: &str = "https://auth.openai.com/codex/device";
+const DEVICE_REDIRECT_URI: &str = "https://auth.openai.com/deviceauth/callback";
+const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(5);
+const CANCEL_CHECK: Duration = Duration::from_millis(100);
 
 pub fn login_loopback(
     transport: &dyn TokenTransport,
@@ -35,21 +42,47 @@ pub fn login_loopback(
     let state = random_state()?;
     show(&authorize_url(&redirect, &pkce.challenge, &state));
     let code = listener.wait_for_code(&state, cancelled, wait)?;
-    let body = form(&[
-        ("grant_type", "authorization_code"),
-        ("code", &code),
-        ("redirect_uri", &redirect),
-        ("client_id", CLIENT_ID),
-        ("code_verifier", &pkce.verifier),
-    ]);
-    let (tokens, reply) = exchange_reply(transport, TOKEN_URL, FORM, &body)?;
-    let refresh = text(&reply, "refresh_token").ok_or(LoginError::Malformed)?;
-    Ok(ProviderAuth::OAuth {
-        refresh: refresh.to_owned(),
-        access: tokens.access,
-        expires: tokens.expires,
-        provider_data: provider_data(&reply),
-    })
+    exchange_code(transport, &code, &redirect, &pkce.verifier)
+}
+
+pub fn login_device(
+    transport: &dyn TokenTransport,
+    show: impl FnOnce(&str, &str),
+    cancelled: &dyn Fn() -> bool,
+    wait: Duration,
+) -> Result<ProviderAuth, LoginError> {
+    let device = request_user_code(transport)?;
+    let deadline = Instant::now() + wait;
+    show(
+        DEVICE_VERIFICATION_URL,
+        &format!("Enter code: {}", device.user_code),
+    );
+    let poll = json!({"device_auth_id": device.id, "user_code": device.user_code}).to_string();
+    let mut next_poll = Instant::now();
+    loop {
+        if cancelled() {
+            return Err(LoginError::Cancelled);
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            return Err(LoginError::TimedOut);
+        }
+        if now < next_poll {
+            thread::sleep(CANCEL_CHECK.min(next_poll.min(deadline) - now));
+            continue;
+        }
+        let (status, reply) = transport.post(DEVICE_TOKEN_URL, JSON, &poll)?;
+        match status {
+            200 => {
+                let reply = object(&reply).ok_or(LoginError::Malformed)?;
+                let code = filled(&reply, "authorization_code").ok_or(LoginError::Malformed)?;
+                let verifier = filled(&reply, "code_verifier").ok_or(LoginError::Malformed)?;
+                return exchange_code(transport, code, DEVICE_REDIRECT_URI, verifier);
+            }
+            403 | 404 => next_poll = Instant::now() + device.interval,
+            _ => return Err(LoginError::Status(status)),
+        }
+    }
 }
 
 pub fn refresh(
@@ -71,6 +104,76 @@ pub fn refresh(
         expires: tokens.expires,
         provider_data: provider_data(&reply).or_else(|| provider_data_before.map(str::to_owned)),
     })
+}
+
+struct DeviceCode {
+    id: String,
+    user_code: String,
+    interval: Duration,
+}
+
+fn request_user_code(transport: &dyn TokenTransport) -> Result<DeviceCode, LoginError> {
+    let body = json!({"client_id": CLIENT_ID}).to_string();
+    let (status, reply) = transport.post(USER_CODE_URL, JSON, &body)?;
+    match status {
+        200 => {}
+        404 => return Err(LoginError::DeviceCodeUnavailable),
+        _ => return Err(LoginError::Status(status)),
+    }
+    let reply = object(&reply).ok_or(LoginError::Malformed)?;
+    let id = filled(&reply, "device_auth_id").ok_or(LoginError::Malformed)?;
+    let user_code = filled(&reply, "user_code")
+        .or_else(|| filled(&reply, "usercode"))
+        .ok_or(LoginError::Malformed)?;
+    let interval = match reply.get("interval") {
+        None => DEFAULT_POLL_INTERVAL,
+        Some(Value::Number(seconds)) => {
+            Duration::from_secs(seconds.as_u64().ok_or(LoginError::Malformed)?)
+        }
+        Some(Value::String(seconds)) => {
+            Duration::from_secs(seconds.trim().parse().map_err(|_| LoginError::Malformed)?)
+        }
+        Some(_) => return Err(LoginError::Malformed),
+    };
+    Ok(DeviceCode {
+        id: id.to_owned(),
+        user_code: user_code.to_owned(),
+        interval,
+    })
+}
+
+fn exchange_code(
+    transport: &dyn TokenTransport,
+    code: &str,
+    redirect: &str,
+    verifier: &str,
+) -> Result<ProviderAuth, LoginError> {
+    let body = form(&[
+        ("grant_type", "authorization_code"),
+        ("code", code),
+        ("redirect_uri", redirect),
+        ("client_id", CLIENT_ID),
+        ("code_verifier", verifier),
+    ]);
+    let (tokens, reply) = exchange_reply(transport, TOKEN_URL, FORM, &body)?;
+    let refresh = text(&reply, "refresh_token").ok_or(LoginError::Malformed)?;
+    Ok(ProviderAuth::OAuth {
+        refresh: refresh.to_owned(),
+        access: tokens.access,
+        expires: tokens.expires,
+        provider_data: provider_data(&reply),
+    })
+}
+
+fn object(reply: &str) -> Option<Map<String, Value>> {
+    match serde_json::from_str(reply) {
+        Ok(Value::Object(object)) => Some(object),
+        _ => None,
+    }
+}
+
+fn filled<'a>(reply: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    text(reply, key).filter(|value| !value.is_empty())
 }
 
 fn authorize_url(redirect: &str, challenge: &str, state: &str) -> String {

@@ -11,7 +11,7 @@ use oxap_protocol::{
     Message, MessageContent, MessageRole, MessageSubmitRequest, RequestedDeliveryMode,
 };
 use oxap_serve::stdio::{serve, StdioOptions, SHUTDOWN_WINDOW};
-use oxap_serve::{Hub, Registry};
+use oxap_serve::{Hub, HubOptions, Registry};
 use serde_json::Value;
 
 struct Held(std::io::Cursor<Vec<u8>>);
@@ -54,22 +54,17 @@ fn served_within(hub: Arc<Hub>, input: BufReader<Held>) -> Option<Vec<Value>> {
 }
 
 fn with_a_run() -> (Arc<Hub>, oxap_protocol::RunId) {
-    let hub = Hub::new(Registry::default_registry());
-    let opened = block_on(hub.open(
-        "memory",
-        OpenRequest {
-            session_id: "s".into(),
-            ..OpenRequest::default()
-        },
-    ))
-    .unwrap();
-    let run = block_on(opened.session.submit(SubmitRequest {
+    with_a_run_on(Hub::new(Registry::default_registry()))
+}
+
+fn submitted(session: &Arc<oxap_serve::HubSession>, text: &str) -> oxap_protocol::RunId {
+    block_on(session.submit(SubmitRequest {
         request: MessageSubmitRequest {
             session_id: "s".into(),
             delivery: RequestedDeliveryMode::AUTO,
             messages: vec![Message {
                 role: MessageRole::USER,
-                content: MessageContent::from_text("run"),
+                content: MessageContent::from_text(text),
                 ..Message::default()
             }],
             ..MessageSubmitRequest::default()
@@ -78,7 +73,19 @@ fn with_a_run() -> (Arc<Hub>, oxap_protocol::RunId) {
     }))
     .unwrap()
     .run_id
+    .unwrap()
+}
+
+fn with_a_run_on(hub: Hub) -> (Arc<Hub>, oxap_protocol::RunId) {
+    let opened = block_on(hub.open(
+        "memory",
+        OpenRequest {
+            session_id: "s".into(),
+            ..OpenRequest::default()
+        },
+    ))
     .unwrap();
+    let run = submitted(&opened.session, "run");
     (Arc::new(hub), run)
 }
 
@@ -189,4 +196,77 @@ fn a_graceful_drain_ends_serving_at_the_next_request_once_its_last_run_settles()
         late <= 1,
         "{late} requests after the drain were still served"
     );
+}
+
+fn cancel_line(id: i64, run: &oxap_protocol::RunId) -> String {
+    format!(
+        r#"{{"id":{id},"op":"cancel","session_id":"s","request":{{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.cancel.request","id":"cancel-{id}","session_id":"s","run_id":"{run}","payload":{{"session_id":"s","run_id":"{run}"}}}}}}"#,
+        run = run.as_str()
+    )
+}
+
+#[test]
+fn a_graceful_shutdown_holds_a_queued_prompt_that_the_next_reopen_redelivers() {
+    let runs = Arc::new(oxap_binding::MemoryRuns::default());
+    let (hub, running) = with_a_run_on(Hub::with_options(
+        Registry::default_registry(),
+        HubOptions {
+            bindings: Some(Arc::new(oxap_binding::MemoryStore::default())),
+            runs: Some(runs.clone()),
+            ..HubOptions::default()
+        },
+    ));
+    let queued = submitted(&hub.session(&"s".into()).unwrap(), "kept");
+    let answered = served_within(
+        hub.clone(),
+        held_open(&[
+            r#"{"id":1,"op":"shutdown","request":{"mode":"graceful"}}"#,
+            &cancel_line(2, &running),
+        ]),
+    )
+    .expect("serve kept reading after the graceful shutdown drained");
+    let draining = &answer(&answered, 1)["result"];
+    assert_eq!(draining["outcome"], "draining", "{draining}");
+    assert_eq!(
+        draining["held"],
+        serde_json::json!([{"session_id": "s", "run_id": queued.as_str()}]),
+        "{draining}"
+    );
+    assert!(draining.get("lost").is_none(), "{draining}");
+
+    block_on(hub.session(&"s".into()).unwrap().close()).unwrap();
+    let reopened = block_on(hub.open(
+        "memory",
+        OpenRequest {
+            session_id: "s".into(),
+            reopen: true,
+            ..OpenRequest::default()
+        },
+    ))
+    .unwrap();
+    let redelivered = reopened.state.recovery.unwrap().redelivered_runs;
+    assert_eq!(redelivered.len(), 1, "{redelivered:?}");
+    assert_eq!(redelivered[0].previous_run_id, queued);
+    assert!(redelivered[0].run_id.is_some(), "{redelivered:?}");
+}
+
+#[test]
+fn a_graceful_shutdown_without_a_run_store_reports_a_queued_prompt_lost() {
+    let (hub, running) = with_a_run();
+    let queued = submitted(&hub.session(&"s".into()).unwrap(), "gone");
+    let answered = served_within(
+        hub,
+        held_open(&[
+            r#"{"id":1,"op":"shutdown","request":{"mode":"graceful"}}"#,
+            &cancel_line(2, &running),
+        ]),
+    )
+    .expect("serve kept reading after the graceful shutdown drained");
+    let draining = &answer(&answered, 1)["result"];
+    assert_eq!(
+        draining["lost"],
+        serde_json::json!([{"session_id": "s", "run_id": queued.as_str()}]),
+        "{draining}"
+    );
+    assert!(draining.get("held").is_none(), "{draining}");
 }

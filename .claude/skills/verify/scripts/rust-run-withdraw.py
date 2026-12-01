@@ -66,7 +66,7 @@ def records(path):
     if not path.exists():
         return []
     kept = []
-    for line in path.read_text().splitlines():
+    for line in path.read_text().replace("\x00", "").splitlines():
         checksum, payload = line.split(" ", 1)
         assert f"{zlib.crc32(payload.encode()):08x}" == checksum, f"torn record: {line}"
         kept.append(json.loads(payload))

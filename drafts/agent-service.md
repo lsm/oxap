@@ -575,13 +575,20 @@ and a subscribing `open` can reach.
 
 A host can also ask: the `shutdown` op, whose optional `request` is
 `{"mode":"graceful"|"force"}`, answers [Decision 0050](../decisions/0050-shutdown-is-graceful-forced-or-asked.md)'s
-`{outcome, active_runs, lost?}`. Before any mode is accepted, a request with
+`{outcome, active_runs, held?, lost?}`. Before any mode is accepted, a request with
 no mode and a nonterminal run answers `choose`, listing the runs, and changes
 nothing; once one is accepted, a request with no mode reports that shutdown's
 progress (`draining` or `stopping`) instead of asking again. `graceful` cancels every queued
-run, lists it under `lost` because nothing holds it for the next start yet
+run. Go and Zig list it under `lost` because nothing holds it for the next start yet
 (pinned in Go by `TestGracefulShutdownLosesQueuedRunsRefusesNewWorkAndForceStopsIt`;
-in Zig by **none**, [G14](#known-gaps)), and
+in Zig by **none**, [G14](#known-gaps)). The Rust hub does the same without a
+run store; with one it lists the run under `held` instead and writes no
+`settled` record for it, so the next reopen re-delivers the prompt as it
+re-delivers one a crash left queued — Rust:
+`a_graceful_shutdown_holds_a_queued_prompt_that_the_next_reopen_redelivers`
+and `a_graceful_shutdown_without_a_run_store_reports_a_queued_prompt_lost`. Its
+`run.cancelled` is still the adapter's own, with no `held for the next start`
+reason. And
 `draining` lets the running runs finish; `force` answers `stopping`, and a later
 graceful never undoes it. A `mode` of `null` is no mode. Zig answers in-flight
 jobs before serving ends on graceful and not on force; Go settles admitted
@@ -747,11 +754,11 @@ its harness keeps queued prompts, so the reopen settles that record and sends
 nothing. Zig: `a reopen redelivers a prompt a restart left queued under a new
 run id`, `a reopen that subscribes sees its redelivered run from run.started`
 and `a reopen leaves a prompt to a harness that keeps its own queue and
-closes its record`. Neither `goap` nor the Rust hub holds queued runs at a
-graceful shutdown yet.
+closes its record`. `goap` does not hold queued runs at a graceful shutdown
+yet; the Rust hub does when it keeps a run store, as the shutdown section says.
 
-A `goap` reopen and a Rust hub reopen (`stdio` and `serve agent`) take
-`withdraw_held`. Each id may name a
+A `goap` reopen, a Rust hub reopen (`stdio` and `serve agent`) and an `oxap`
+hub stdio reopen take `withdraw_held`. Each id may name a
 prompt's latest carrier or its root; the hub settles that prompt's record,
 sends nothing for it, and lists it as `{previous_run_id, root_run_id,
 withdrawn: true}` in its original place among the re-delivered pairs. An id
@@ -770,11 +777,17 @@ prompt stays held for the next reopen. Go:
 `TestAWithdrawalTheRunFileCannotRecordIsNotReportedWithdrawnAndIsNotSent`;
 Rust:
 `a_withdrawal_the_run_file_cannot_record_is_not_reported_withdrawn_and_is_not_sent`.
+Zig: `a reopen withdraws a held prompt by its current or root id and sends the
+rest`, `a reopen withdrawing an unknown run is refused before any prompt is
+sent`, `a reopen withdrawing from a harness that keeps its own queue is refused
+before the adapter opens`, `a withdrawal the run file cannot record is not
+reported withdrawn and is not sent` and, over stdio, `a reopen withdrawing a
+prompt the hub does not hold is refused naming it`.
 
-`oxap`'s hub stdio frontend does not withdraw yet: it refuses a reopen
-carrying `withdraw_held` `invalid_request` before the session opens, so a
-prompt the host named is never sent. Zig:
-`a reopen naming withdraw_held is refused before the session opens`.
+`oxap serve agent` holds no prompts across a restart, so it refuses any
+`withdraw_held` `invalid_request`, naming the first id, before the backend
+opens. Zig: `a reopen withdrawing a prompt the endpoint does not hold is
+refused naming it before the backend opens`.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
