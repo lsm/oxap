@@ -3,6 +3,7 @@ package claude
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -584,6 +585,61 @@ func TestAnOpenPermissionGateHoldsTheSessionWaitingForInputUntilItIsAnswered(t *
 	}
 	peer.send(resultFrame(uuid, "success", false, "completed", "done", 0))
 	adaptertest.Drain(t, outcome.stream, 5*time.Second)
+	if err := session.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAnsweringOneOfTwoOpenGatesKeepsTheSessionWaitingForTheOther(t *testing.T) {
+	_, session, peer := openWire(t)
+	uuid, outcome := admit(t, session, peer)
+	content := `{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"ls"}},` +
+		`{"type":"tool_use","id":"toolu_02","name":"Bash","input":{"command":"pwd"}}`
+	peer.send(`{"type":"assistant","message":{"id":"m","model":"claude-test","content":[` + content + `],"stop_reason":null,"usage":{"input_tokens":7}},"parent_tool_use_id":null,"session_id":"` + peerSession + `","uuid":"a-gates","user_message_uuid":"` + uuid + `"}`)
+	peer.send(`{"type":"control_request","request_id":"ask-1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"},"tool_use_id":"toolu_01"}}`)
+	peer.send(`{"type":"control_request","request_id":"ask-2","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"pwd"},"tool_use_id":"toolu_02"}}`)
+	impl := session.(*Session)
+	var gates []*gateState
+	deadline := time.Now().Add(5 * time.Second)
+	for len(gates) < 2 && time.Now().Before(deadline) {
+		impl.reduceMu.Lock()
+		gates = gates[:0]
+		for _, gate := range impl.interactions {
+			gates = append(gates, gate)
+		}
+		impl.reduceMu.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	if len(gates) != 2 {
+		t.Fatalf("%d gates opened, want 2", len(gates))
+	}
+	slices.SortFunc(gates, func(a, b *gateState) int { return cmp.Compare(a.order, b.order) })
+	allow := func(gate *gateState) {
+		t.Helper()
+		if err := session.Resolve(context.Background(), base.InteractionResolution{Input: &protocol.UserInputResolveRequest{InteractionID: gate.id, SessionID: "session", Answers: []protocol.InputAnswer{{QuestionID: "decision", SelectedOptionIDs: []string{"allow"}}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	allow(gates[0])
+	if state, err := session.State(context.Background()); err != nil || state.Status != protocol.SessionWaitingForInput {
+		t.Fatalf("one gate still open: status %q, err %v", state.Status, err)
+	}
+	allow(gates[1])
+	if state, err := session.State(context.Background()); err != nil || state.Status != protocol.SessionRunning {
+		t.Fatalf("both gates answered: status %q, err %v", state.Status, err)
+	}
+	peer.send(resultFrame(uuid, "success", false, "completed", "done", 0))
+	events := adaptertest.Drain(t, outcome.stream, 5*time.Second)
+	var pending []protocol.InteractionID
+	for _, event := range events {
+		var status protocol.RunStatusUpdatedPayload
+		if event.Type == protocol.TypeRunStatusUpdated && event.DecodePayload(&status) == nil {
+			pending = append(pending, status.PendingUserInputID)
+		}
+	}
+	if want := []protocol.InteractionID{gates[0].id, gates[1].id, gates[1].id, ""}; !slices.Equal(pending, want) {
+		t.Fatalf("pending interactions over the run = %v, want %v", pending, want)
+	}
 	if err := session.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}

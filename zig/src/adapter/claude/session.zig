@@ -517,7 +517,7 @@ pub const Reducer = struct {
         try self.put(&requested, "arguments_json", input orelse .null);
         _ = try self.emitCorrelated(run, "action.call.requested", .{ .object = requested }, tool.id, "");
         try self.tools.append(self.allocator(), tool);
-        _ = try self.emit(run, "run.status.updated", try self.statusPayload(run, "waiting_for_input", tool.interaction_id));
+        try self.emitInteractionStatus(run);
     }
 
     fn cancelProvided(self: *Reducer, run: *Run, tool: *Tool) !void {
@@ -557,7 +557,7 @@ pub const Reducer = struct {
         try self.put(&settled, if (arm == .failure) "error" else "result", answer.stated);
         tool.settlement_id = try self.emitCorrelated(run, if (arm == .failure) "action.call.failed" else "action.call.completed", .{ .object = settled }, tool.id, tool.started_event);
         tool.terminal = true;
-        _ = try self.emit(run, "run.status.updated", try self.statusPayload(run, "running", ""));
+        try self.emitInteractionStatus(run);
         return .{ .accepted = tool.native_id };
     }
 
@@ -573,7 +573,7 @@ pub const Reducer = struct {
             _ = self.takeDenial(native_id);
             if (tool.terminal) return;
             try self.cancelProvided(run, tool);
-            _ = try self.emit(run, "run.status.updated", try self.statusPayload(run, "running", ""));
+            try self.emitInteractionStatus(run);
             return;
         }
         if (tool.terminal) {
@@ -598,13 +598,20 @@ pub const Reducer = struct {
 
     pub fn pendingInteraction(self: *Reducer) ?[]const u8 {
         const run = self.run orelse return null;
-        for (self.gates.items) |gate| {
-            if (!gate.resolved and std.mem.eql(u8, gate.run_id, run.id)) return gate.id;
-        }
-        for (self.tools.items) |tool| {
+        var tools = std.mem.reverseIterator(self.tools.items);
+        while (tools.next()) |tool| {
             if (tool.interaction_id.len > 0 and !tool.terminal and std.mem.eql(u8, tool.run_id, run.id)) return tool.interaction_id;
         }
+        var gates = std.mem.reverseIterator(self.gates.items);
+        while (gates.next()) |gate| {
+            if (!gate.resolved and std.mem.eql(u8, gate.run_id, run.id)) return gate.id;
+        }
         return null;
+    }
+
+    fn emitInteractionStatus(self: *Reducer, run: *Run) !void {
+        const pending = self.pendingInteraction() orelse "";
+        _ = try self.emit(run, "run.status.updated", try self.statusPayload(run, if (pending.len > 0) "waiting_for_input" else "running", pending));
     }
 
     fn findGate(self: *Reducer, id: []const u8) ?*Gate {
@@ -651,7 +658,7 @@ pub const Reducer = struct {
             try self.put(&payload, "run_id", str(run.id));
             try self.put(&payload, "status", str("cancelled"));
             _ = try self.emitTurn(run, "user.input.resolved", .{ .object = payload }, gate.id, gate.requested_event, "");
-            _ = try self.emit(run, "run.status.updated", try self.statusPayload(run, "running", ""));
+            try self.emitInteractionStatus(run);
             return;
         }
     }
@@ -703,7 +710,7 @@ pub const Reducer = struct {
 
         const requested = try self.emitTurn(run, "user.input.requested", .{ .object = payload }, id, "", tool_call_id);
         try self.gates.append(self.allocator(), .{ .id = id, .run_id = run.id, .request_id = message.request_id, .requested_event = requested });
-        _ = try self.emit(run, "run.status.updated", try self.statusPayload(run, "waiting_for_input", id));
+        try self.emitInteractionStatus(run);
     }
 
     fn decisionQuestions(self: *Reducer, prompt: []const u8) !std.json.Value {
@@ -754,7 +761,7 @@ pub const Reducer = struct {
         try self.put(&payload, "answers", .{ .array = answers });
 
         _ = try self.emitTurn(run, "user.input.resolved", .{ .object = payload }, gate.id, gate.requested_event, "");
-        _ = try self.emit(run, "run.status.updated", try self.statusPayload(run, "running", ""));
+        try self.emitInteractionStatus(run);
     }
 
     fn startRun(self: *Reducer) !void {

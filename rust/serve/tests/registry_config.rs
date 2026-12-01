@@ -48,14 +48,18 @@ fn a_config_the_rust_hub_cannot_serve_as_written_is_refused_naming_why() {
         r#"{"adapters":{"m":{"journal_capacity":-1,"type":"memory"}}}"#
     )
     .contains("journal_capacity -1 is negative"));
-    assert!(
-        refused("harness", r#"{"adapters":{"p":{"type":"pi"}}}"#)
-            .contains("type \"pi\" is not built in the Rust tree yet")
-    );
-    assert!(
-        refused("posture", r#"{"adapters":{"c":{"type":"claude"}}}"#)
-            .contains("adapter \"c\": state its tool posture")
-    );
+    assert!(refused("harness", r#"{"adapters":{"p":{"type":"pi"}}}"#)
+        .contains("type \"pi\" is not built in the Rust tree yet"));
+    assert!(refused(
+        "posture",
+        r#"{"adapters":{"c":{"type":"claude","executable":"/bin/claude"}}}"#
+    )
+    .contains("adapter \"c\": state its tool posture"));
+    assert!(refused(
+        "claude",
+        r#"{"adapters":{"c":{"type":"claude","unrestricted_tools":true}}}"#
+    )
+    .contains("adapter \"c\": claude adapter: factory or executable is required"));
     assert!(refused("hermes", r#"{"adapters":{"h":{"type":"hermes"}}}"#)
         .contains("adapter \"h\": hermes adapter: factory or executable is required"));
     assert!(refused("unknown", r#"{"adapters":{"x":{}}}"#).contains("unknown type \"x\""));

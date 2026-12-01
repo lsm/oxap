@@ -788,7 +788,7 @@ func (s *Session) endTool(run *runState, nativeID string, content json.RawMessag
 		delete(s.policyDenied, nativeID)
 		if !tool.terminal {
 			s.cancelProvided(tool)
-			s.emitRunning(run)
+			s.emitInteractionStatus(run)
 		}
 		return
 	}
@@ -909,7 +909,7 @@ func (s *Session) openGate(control *rpc.IncomingControl, ask *native.CanUseToolR
 		return
 	}
 	gate.requested = requested.ID
-	s.emitRunStatus(run, protocol.RunWaitingForInput, id)
+	s.emitInteractionStatus(run)
 }
 
 func (s *Session) Resolve(ctx context.Context, resolution base.InteractionResolution) error {
@@ -979,7 +979,7 @@ func (s *Session) Resolve(ctx context.Context, resolution base.InteractionResolu
 		return err
 	}
 	_, _ = s.emitEnvelope(run, protocol.TypeUserInputResolved, protocol.UserInputResolvedPayload{InteractionID: gate.id, RequestedBy: endpointID, RespondedBy: s.participant, SessionID: s.state.SessionID, RunID: run.id, Status: protocol.InputSubmitted, Answers: resolution.Input.Answers}, false, gate.requested)
-	s.emitRunStatus(run, protocol.RunRunning, "")
+	s.emitInteractionStatus(run)
 
 	delete(s.interactions, gate.id)
 	s.reduceMu.Unlock()
@@ -995,7 +995,7 @@ func (s *Session) cancelGate(requestID string) {
 		run := gate.run
 		if run != nil && run.started && !run.terminal {
 			_, _ = s.emitEnvelope(run, protocol.TypeUserInputResolved, protocol.UserInputResolvedPayload{InteractionID: gate.id, RequestedBy: endpointID, RespondedBy: s.participant, SessionID: s.state.SessionID, RunID: run.id, Status: protocol.InputCancelled}, false, gate.requested)
-			s.emitRunStatus(run, protocol.RunRunning, "")
+			s.emitInteractionStatus(run)
 		}
 		delete(s.interactions, gate.id)
 		return

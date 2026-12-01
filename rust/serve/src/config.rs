@@ -247,6 +247,11 @@ impl Registry {
                     )
                 }
                 "claude" => {
+                    if entry.executable.is_empty() {
+                        return Err(refuse(
+                            "claude adapter: factory or executable is required".into(),
+                        ));
+                    }
                     if !entry.args.is_empty() {
                         return Err(refuse(
                             "\"args\" is not supported by the Rust Claude adapter".into(),
@@ -257,7 +262,7 @@ impl Registry {
                     let present = |value: String| (!value.is_empty()).then_some(value);
                     Arc::new(
                         oxap_adapter_claude::Adapter::new(oxap_adapter_claude::Config {
-                            executable: present(entry.executable),
+                            executable: Some(entry.executable),
                             model: present(entry.model),
                             tools,
                             environment,
