@@ -1,11 +1,14 @@
+pub mod anthropic;
 mod callback;
 mod keychain;
+mod oauth;
 mod pkce;
 mod store;
 mod system;
 
 pub use callback::{CallbackError, CallbackListener, DEFAULT_CALLBACK_WAIT};
 pub use keychain::{Interaction, Keychain, KeychainError};
+pub use oauth::{LoginError, OAuthTokens, TokenTransport};
 pub use pkce::Pkce;
 pub use store::{
     auth_file, keychain_service, keychain_service_in, state_dir, AuthStore, ProviderAuth,
