@@ -641,6 +641,20 @@ const AgentRegistry = struct {
                 options.models = self.provider_models.?;
                 options.protocol = self.provider_bridge.protocolClient();
             }
+            if (entry.model.len > 0) {
+                const chosen = model_ref.parseModelRef(arena, entry.model) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => {
+                        try self.surface.refuse("{s} \"{s}\": model takes a model ref, provider/api@model", .{ self.surface.noun, entry.name });
+                        return error.BackendRefused;
+                    },
+                };
+                if (!catalogues(options.models, chosen)) {
+                    try self.surface.refuse("{s} \"{s}\": model names a model the catalog does not list", .{ self.surface.noun, entry.name });
+                    return error.BackendRefused;
+                }
+                options.initial_model = .{ .id = chosen.model_id, .provider = chosen.provider_id, .api = chosen.api };
+            }
             const built = try arena.create(oapx_adapter.Adapter);
             built.* = oapx_adapter.Adapter.init(self.allocator, options);
             built.environment = entry.environment;
@@ -1055,13 +1069,13 @@ const ConfiguredServer = struct {
 
     fn run(self: *ConfiguredServer) !void {
         try endpoint_signals.install();
-        const provider = self.config.provider orelse return self.runAgent(null, false, self.stdout);
+        const provider = self.config.provider orelse return self.runAgent(null, null, self.stdout);
         switch (provider) {
-            .raw_stdio => {
-                if (self.config.agent == null) return self.runProvider();
-                if (self.config.agent.?.binding == .raw_stdio) return self.runAgent(null, true, self.stdout);
+            .raw_stdio => |raw| {
+                if (self.config.agent == null) return self.runProvider(raw);
+                if (self.config.agent.?.binding == .raw_stdio) return self.runAgent(null, raw, self.stdout);
                 const agent_thread = try std.Thread.spawn(.{}, backgroundAgent, .{self});
-                const result = self.runProvider();
+                const result = self.runProvider(raw);
                 endpoint_signals.requestShutdown();
                 agent_thread.join();
                 try result;
@@ -1075,7 +1089,7 @@ const ConfiguredServer = struct {
                     .security = .loopback,
                 };
                 const provider_thread = try std.Thread.spawn(.{}, backgroundProvider, .{ self, &listener });
-                const result = self.runAgent(if (self.config.agent.?.cohosted_provider) &service else null, false, self.stdout);
+                const result = self.runAgent(if (self.config.agent.?.cohosted_provider) &service else null, null, self.stdout);
                 self.provider_stop.store(true, .release);
                 provider_thread.join();
                 try result;
@@ -1084,7 +1098,7 @@ const ConfiguredServer = struct {
         if (self.failure) |failure| return failure;
     }
 
-    fn runAgent(self: *ConfiguredServer, service: ?*const oap_remote_provider_transport.Config, provider_stdio: bool, notices: std.Io.File) !void {
+    fn runAgent(self: *ConfiguredServer, service: ?*const oap_remote_provider_transport.Config, provider_stdio: ?adapter_config.RawProvider, notices: std.Io.File) !void {
         const agent = self.config.agent.?;
         return switch (agent.binding) {
             .raw_stdio => |entry| runRawAgent(self.allocator, self.arena, self.environ, entry, agent.registry.tool_sources, service, provider_stdio, true, self.stdin, notices, self.stderr),
@@ -1100,13 +1114,13 @@ const ConfiguredServer = struct {
         };
     }
 
-    fn runProvider(self: *ConfiguredServer) !void {
-        return runProviderStdio(self.allocator, self.stdin, self.stdout, self.stderr, false, null, null);
+    fn runProvider(self: *ConfiguredServer, raw: adapter_config.RawProvider) !void {
+        return runProviderStdio(self.allocator, self.stdin, self.stdout, self.stderr, raw.specimens, null, null);
     }
 
     fn backgroundAgent(self: *ConfiguredServer) void {
         defer endpoint_signals.requestShutdown();
-        self.runAgent(null, false, self.stderr) catch |err| {
+        self.runAgent(null, null, self.stderr) catch |err| {
             self.failure = err;
         };
     }
@@ -6440,7 +6454,7 @@ fn runBackendMode(
     var configured_sources: []const adapter_config.ToolSource = &.{};
     const surface = withSurface(endpoint_config_surface, arena, stderr);
     const entry = try backendEntry(surface, arena, name, config_path, &environ, &configured_sources);
-    return runRawAgent(allocator, arena, &environ, entry, configured_sources, null, false, false, stdin, stdout, stderr);
+    return runRawAgent(allocator, arena, &environ, entry, configured_sources, null, null, false, stdin, stdout, stderr);
 }
 
 fn runRawAgent(
@@ -6450,7 +6464,7 @@ fn runRawAgent(
     entry: adapter_config.AdapterEntry,
     configured_sources: []const adapter_config.ToolSource,
     provider_service: ?*const oap_remote_provider_transport.Config,
-    provider_stdio: bool,
+    provider_stdio: ?adapter_config.RawProvider,
     configured: bool,
     stdin: std.Io.File,
     stdout: std.Io.File,
@@ -6475,7 +6489,7 @@ fn runRawAgent(
     var notices = StderrNotice{ .file = stderr };
     endpoint.notices = notices.notice();
 
-    if (provider_stdio) return runProviderStdio(allocator, stdin, stdout, stderr, false, &endpoint, auth);
+    if (provider_stdio) |raw| return runProviderStdio(allocator, stdin, stdout, stderr, raw.specimens, &endpoint, auth);
 
     unblockOutput(stdout);
     var output = bounded_output.Output.init(stdout, backend_write_stall_ns);

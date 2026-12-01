@@ -154,6 +154,12 @@ optional session settings. Raw Agent stdio refuses them.
 | `save_sessions` | Whether built-in loop sessions are saved. Absent saves them when `HOME` is set. |
 | `session_tool_sources` | Directory of one-time tool-source grants. Only `stdio: multi_session` accepts it. |
 
+A type `oapx` adapter entry takes an optional `model`, a model ref
+`provider/api@model` its catalog lists, as the session's starting model; a
+session may still choose another at open. Raw Provider stdio takes an optional
+`specimens: true`, which answers specimen requests per
+[provider-stdio](provider-stdio.md); Provider HTTP refuses it.
+
 The configuration accepts JSON and a YAML subset: one document with string
 keys, indented block or flow collections, comments, plain scalars, single
 quotes with doubled apostrophes, and double quotes with JSON escapes. Plain

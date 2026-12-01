@@ -32,5 +32,8 @@ discloses no grant channel and the Agent profile refuses Provider grants.
 The scripts record settled counts and exit codes.
 
 The built-in Agent model catalog is readable without a degraded-feature opt-in.
+A `model` on the `oapx` entry must send the turn to that model, and an unlisted
+or malformed ref must exit 1 before serving. Raw Provider stdio answers a
+specimen request with `specimen.accepted` only when `specimens: true`.
 
 The schema check shares invalid configurations with the CLI journey.

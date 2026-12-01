@@ -71,10 +71,14 @@
           "pattern": "^127\\.0\\.0\\.1:([0-9]{1,4}|[0-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$",
           "not": {"pattern": ":0+$"}
         },
-        "stdio": {"const": "raw"}
+        "stdio": {"const": "raw"},
+        "specimens": {"type": "boolean"}
       },
       "additionalProperties": false,
-      "oneOf": [{"required": ["http"]}, {"required": ["stdio"]}]
+      "oneOf": [
+        {"required": ["http"], "not": {"anyOf": [{"required": ["stdio"]}, {"required": ["specimens"]}]}},
+        {"required": ["stdio"], "not": {"required": ["http"]}}
+      ]
     },
     "adapters": {
       "type": ["object", "null"],
@@ -469,7 +473,7 @@
     },
     "oapxFields": {
       "propertyNames": {
-        "enum": ["type", "any_directory", "journal_capacity", "agent_config", "system_prompt", "environment"]
+        "enum": ["type", "any_directory", "journal_capacity", "agent_config", "system_prompt", "environment", "model"]
       }
     },
     "claudeFields": {

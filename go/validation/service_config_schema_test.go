@@ -55,6 +55,7 @@ func TestServiceConfigSchema(t *testing.T) {
 		`{"agent":{"stdio":"raw","adapter":"loop","provider":"cohosted","adapters":{"loop":{"type":"oapx"}}},"provider":{"http":"127.0.0.1:6271"}}`,
 		`{"agent":{"stdio":"multi_session","session_history":"","park_after":0,"save_sessions":false,"session_tool_sources":"grants"}}`,
 		`{"agent":{"http":"localhost:0","session_history":"sessions.jsonl","park_after":30,"save_sessions":true}}`,
+		`{"agent":{"stdio":"raw","adapter":"loop","adapters":{"loop":{"type":"oapx","model":"anthropic/anthropic-messages@claude-sonnet-4-5"}}},"provider":{"stdio":"raw","specimens":true}}`,
 	}
 	for _, input := range validConfigs {
 		var value any

@@ -103,5 +103,20 @@
     "name": "save sessions not a boolean",
     "config": {"agent":{"http":"localhost:0","save_sessions":"no"}},
     "diagnostic": "\"save_sessions\" must be a boolean"
+  },
+  {
+    "name": "specimens over http",
+    "config": {"provider":{"http":"127.0.0.1:6271","specimens":true}},
+    "diagnostic": "provider.specimens is only valid for stdio: raw"
+  },
+  {
+    "name": "specimens not a boolean",
+    "config": {"provider":{"stdio":"raw","specimens":"yes"}},
+    "diagnostic": "\"specimens\" must be a boolean"
+  },
+  {
+    "name": "specimens with both provider bindings",
+    "config": {"provider":{"http":"127.0.0.1:6271","stdio":"raw","specimens":true}},
+    "diagnostic": "exactly one of http or stdio"
   }
 ]
