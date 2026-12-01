@@ -276,6 +276,46 @@ func TestAReopenWithdrawsAHeldPromptByItsCurrentOrRootIDAndSendsTheRest(t *testi
 	}
 }
 
+type unsettlingRuns struct {
+	binding.Runs
+	failing bool
+}
+
+func (r *unsettlingRuns) AppendRun(ctx context.Context, record binding.RunRecord) error {
+	if r.failing && record.Action == binding.RunSettled {
+		return errors.New("the run file is read-only")
+	}
+	return r.Runs.AppendRun(ctx, record)
+}
+
+func TestAWithdrawalTheRunFileCannotRecordIsNotReportedWithdrawnAndIsNotSent(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+	defer cancel()
+	runs := binding.MemoryRuns()
+	store := &unsettlingRuns{Runs: runs}
+	hub := boundHub(t, serve.Options{Runs: store})
+	keptPrompts(t, ctx, hub, runs, "session-unsettled", binding.RunRecord{Action: binding.RunAdmitted, RunID: "run-kept"})
+	store.failing = true
+
+	_, state, err := hub.Open(ctx, "memory", base.OpenRequest{SessionID: "session-unsettled", Reopen: true, WithdrawHeld: []protocol.RunID{"run-kept"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Recovery != nil && len(state.Recovery.RedeliveredRuns) != 0 {
+		t.Fatalf("recovery = %+v, want no withdrawal reported that the run file did not record", state.Recovery)
+	}
+	if len(state.ActiveRuns) != 0 {
+		t.Fatalf("active runs = %+v, want the prompt the host withdrew left unsent", state.ActiveRuns)
+	}
+	open, err := runs.OpenRuns(ctx, "session-unsettled")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(open) != 1 || open[0].RunID != "run-kept" {
+		t.Fatalf("open runs = %+v, want run-kept still held for the next reopen", open)
+	}
+}
+
 func TestAReopenWithdrawingAnUnknownRunIsRefusedBeforeAnyPromptIsSent(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
 	defer cancel()
