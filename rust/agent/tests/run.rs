@@ -247,6 +247,44 @@ fn a_run_cancelled_before_its_first_turn_ends_once_without_asking_the_model() {
 }
 
 #[test]
+fn a_finished_run_leaves_its_callers_cancel_usable_for_the_next_run() {
+    let script = Scripted::new(vec![text_turn("one"), text_turn("two")]);
+    let cancel = Cancel::new();
+    for _ in 0..2 {
+        let run = Run::start(cancel.clone(), config(script.clone()), prompts("hi"));
+        let events = drain(&run);
+        let Event::AgentEnd(result) = terminal_of(&events) else {
+            panic!(
+                "a run that answered ends with agent_end: {}",
+                kinds(&events)
+            );
+        };
+        assert_eq!(result.termination, Termination::Clean);
+        assert!(
+            !cancel.is_cancelled(),
+            "a finished run cancelled its caller's handle"
+        );
+    }
+    assert_eq!(script.asked(), 2);
+}
+
+#[test]
+fn cancelling_the_callers_handle_mid_turn_cancels_the_run() {
+    let script = Scripted::new(vec![Turn::HoldAfterDelta("half".to_string())]);
+    let cancel = Cancel::new();
+    let run = Run::start(cancel.clone(), config(script), prompts("hi"));
+    let events = drain_acting(&run, |event| {
+        if matches!(event, Event::TextDelta(_)) {
+            cancel.cancel();
+        }
+    });
+    let Event::AgentEnd(result) = terminal_of(&events) else {
+        panic!("a cancelled run ends with agent_end: {}", kinds(&events));
+    };
+    assert_eq!(result.termination, Termination::Cancelled);
+}
+
+#[test]
 fn a_run_with_no_message_fails_rather_than_asking_the_model() {
     let script = Scripted::new(vec![text_turn("hi")]);
     let run = Run::start(Cancel::new(), config(script.clone()), Vec::new());
