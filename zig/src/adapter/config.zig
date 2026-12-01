@@ -87,9 +87,13 @@ pub const Sessions = struct {
     park_after_ns: ?u64 = null,
 };
 
+pub const RawProvider = struct {
+    specimens: bool = false,
+};
+
 pub const ServiceConfig = struct {
     agent: ?AgentService = null,
-    provider: ?union(enum) { raw_stdio, http: HttpBinding } = null,
+    provider: ?union(enum) { raw_stdio: RawProvider, http: HttpBinding } = null,
 };
 
 pub const Posture = union(enum) {
@@ -231,10 +235,16 @@ pub fn parseService(arena: std.mem.Allocator, bytes: []const u8, environ: *const
         } };
     }
     if (top.get("provider")) |value| {
-        const provider = try reader.members(value, "provider", &.{ "http", "stdio" }) orelse
+        const provider = try reader.members(value, "provider", &.{ "http", "stdio", "specimens" }) orelse
             return reader.refuse("provider: must be an object", .{});
-        config.provider = switch (try readBinding(reader, provider, "provider")) {
-            .raw_stdio => .raw_stdio,
+        const binding = try readBinding(reader, provider, "provider");
+        const specimens = if (provider.get("specimens")) |flag| specimens: {
+            if (binding != .raw_stdio) return reader.refuse("provider.specimens is only valid for stdio: raw", .{});
+            if (flag != .bool) return reader.refuse("provider: \"specimens\" must be a boolean", .{});
+            break :specimens flag.bool;
+        } else false;
+        config.provider = switch (binding) {
+            .raw_stdio => .{ .raw_stdio = .{ .specimens = specimens } },
             .http => |http| .{ .http = http },
             .multi_session_stdio => unreachable,
         };
@@ -414,7 +424,7 @@ fn validateServiceAdapter(reader: Reader, where: []const u8, name: []const u8, o
         return reader.refuse("{s}: oxap does not know adapter type \"{s}\"", .{ where, name });
     const specific: []const []const u8 = switch (kind) {
         .memory => &.{},
-        .oapx => &.{"environment"},
+        .oapx => &.{ "environment", "model" },
         .claude => &.{ "executable", "args", "environment", "working_directory", "model", "allowed_tools", "unrestricted_tools", "model_provider", "model_endpoint" },
         .codex => &.{ "executable", "args", "environment", "working_directory", "model", "approval_policy", "sandbox", "endpoint", "model_provider", "model_endpoint" },
         .pi => &.{ "executable", "args", "environment", "working_directory", "model", "model_endpoint" },

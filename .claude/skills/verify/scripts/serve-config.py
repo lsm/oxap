@@ -281,7 +281,7 @@ def main():
             result = run(document, specimen)
             assert result.returncode == 0, result
             first = json.loads(result.stdout.splitlines()[0])
-            assert first.get('control') == answer and first.get('id') == 'specimen', result.stdout
+            assert first.get('control') == answer and first.get('in_reply_to') == 'specimen', result.stdout
             print(f'{document["provider"]} answered a specimen request with {answer}, exit {result.returncode}')
 
         conflict = run({'agent': {'stdio': 'multi_session'}, 'provider': provider})
