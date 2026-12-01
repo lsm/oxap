@@ -12,6 +12,19 @@ const HEADER: &str = "This conversation was compacted.";
 const ACKNOWLEDGEMENT: &str = "Understood. I will continue from this summary and read the transcripts whenever I need a detail it leaves out.";
 const DEFAULT_MAX_OUTPUT_TOKENS: u32 = 20_000;
 const BLANK: [char; 4] = [' ', '\t', '\r', '\n'];
+const MAX_ATTEMPTS: usize = 3;
+const WINDOW_SHARE_PERCENT: u64 = 90;
+const OVERFLOW_MARKERS: [&str; 7] = [
+    "context length",
+    "context_length",
+    "context window",
+    "too long",
+    "too many tokens",
+    "maximum context",
+    "exceeds the context",
+];
+const TRANSCRIPTS: &str = "Everything that was compacted is saved as JSONL transcripts, one message per line, oldest first; each transcript after the first starts with the summary that came before it:";
+const TRANSCRIPTS_HINT: &str = "When you need a detail the summary leaves out, such as earlier file contents, exact error output or the user's exact words, search or read these files instead of guessing.";
 const INSTRUCTIONS: &str = "The conversation above is about to be compacted: everything in it will be replaced by a summary you write now. After that the summary is all that stays in context, so write it for someone who has to carry on the work without having seen the conversation. Full transcripts stay on disk for exact details.
 
 Do not call any tools; tool calls are ignored. Reply in plain text: think first inside <analysis> tags if that helps, then write the summary inside <summary> tags. Only the text inside <summary> is kept.
@@ -32,6 +45,7 @@ pub struct Summarizer {
     pub compact_at: Option<u64>,
     pub first_byte_timeout: Duration,
     pub idle_timeout: Duration,
+    pub transcripts: Vec<String>,
 }
 
 impl Compactor for Summarizer {
@@ -43,15 +57,39 @@ impl Compactor for Summarizer {
     }
 
     fn compact(&self, history: &[Message], done: Receiver<()>) -> Compaction {
-        let text = match self.request_summary(history, &done) {
-            Ok(text) => text,
-            Err(outcome) => return outcome,
+        let request = Message::User(UserContent::Text(INSTRUCTIONS.to_string()));
+        let max_output = self.max_output_tokens();
+        let mut budget = match self.model.context_window {
+            0 => None,
+            window => Some(
+                (u64::from(window) * WINDOW_SHARE_PERCENT / 100)
+                    .saturating_sub(message_tokens(&request) + u64::from(max_output)),
+            ),
+        };
+        let mut attempts = 1;
+        let (start, text) = loop {
+            let Some(start) = first_included(history, budget) else {
+                return Compaction::Failed(
+                    "the latest turn alone does not fit in the model's context window".to_string(),
+                );
+            };
+            match self.request_summary(&history[start..], &request, max_output, &done) {
+                Ok(text) => break (start, text),
+                Err(Compaction::Failed(reason))
+                    if attempts < MAX_ATTEMPTS && is_context_overflow(&reason) =>
+                {
+                    attempts += 1;
+                    let sent: u64 = history[start..].iter().map(message_tokens).sum();
+                    budget = Some(sent * 3 / 4);
+                }
+                Err(outcome) => return outcome,
+            }
         };
         let summary = extract_summary(&text);
         if summary.is_empty() {
             return Compaction::Failed("the model returned an empty summary".to_string());
         }
-        let installed = format!("{HEADER} The messages before this point were replaced by the summary below.\n\n<summary>\n{summary}\n</summary>");
+        let installed = installed_text(summary, &self.transcripts, start > 0);
         let acknowledgement = AssistantContent {
             parts: vec![ContentPart::Text(TextPart {
                 text: ACKNOWLEDGEMENT.to_string(),
@@ -72,18 +110,24 @@ impl Compactor for Summarizer {
 }
 
 impl Summarizer {
-    fn request_summary(
-        &self,
-        history: &[Message],
-        done: &Receiver<()>,
-    ) -> Result<String, Compaction> {
-        let mut messages = history.to_vec();
-        messages.push(Message::User(UserContent::Text(INSTRUCTIONS.to_string())));
-        let mut options = self.options.clone();
-        options.max_tokens = Some(match self.model.max_tokens {
+    fn max_output_tokens(&self) -> u32 {
+        match self.model.max_tokens {
             0 => DEFAULT_MAX_OUTPUT_TOKENS,
             max => max.min(DEFAULT_MAX_OUTPUT_TOKENS),
-        });
+        }
+    }
+
+    fn request_summary(
+        &self,
+        included: &[Message],
+        request: &Message,
+        max_output: u32,
+        done: &Receiver<()>,
+    ) -> Result<String, Compaction> {
+        let mut messages = included.to_vec();
+        messages.push(request.clone());
+        let mut options = self.options.clone();
+        options.max_tokens = Some(max_output);
         let request = TurnRequest {
             model: self.model.clone(),
             messages,
@@ -148,6 +192,48 @@ fn extract_summary(text: &str) -> &str {
         return body[..end].trim_matches(BLANK);
     }
     rest.trim_matches(BLANK)
+}
+
+fn installed_text(summary: &str, transcripts: &[String], head_truncated: bool) -> String {
+    let truncated = if head_truncated {
+        ", written without the earliest of them because they did not fit in one request"
+    } else {
+        ""
+    };
+    let mut text = format!("{HEADER} The messages before this point were replaced by the summary below{truncated}.\n\n<summary>\n{summary}\n</summary>");
+    if !transcripts.is_empty() {
+        text.push_str(&format!("\n\n{TRANSCRIPTS}\n"));
+        for path in transcripts {
+            text.push_str(&format!("- {path}\n"));
+        }
+        text.push_str(TRANSCRIPTS_HINT);
+    }
+    text
+}
+
+fn first_included(history: &[Message], budget: Option<u64>) -> Option<usize> {
+    let Some(limit) = budget else {
+        return Some(0);
+    };
+    let mut total: u64 = history.iter().map(message_tokens).sum();
+    let mut start = 0;
+    while start < history.len() && total > limit {
+        total -= message_tokens(&history[start]);
+        start += 1;
+    }
+    if start > 0 {
+        while start < history.len() && !matches!(history[start], Message::User(_)) {
+            start += 1;
+        }
+    }
+    (start < history.len()).then_some(start)
+}
+
+fn is_context_overflow(reason: &str) -> bool {
+    let reason = reason.to_ascii_lowercase();
+    OVERFLOW_MARKERS
+        .iter()
+        .any(|marker| reason.contains(marker))
 }
 
 fn is_compacted(history: &[Message]) -> bool {

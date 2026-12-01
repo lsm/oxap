@@ -297,6 +297,7 @@ impl Discoverer<'_> {
                 provider: target.id.clone(),
                 base_url: Some(target.base_url.clone()),
                 reasoning: found.reasoning == Some(true),
+                context_window,
                 max_tokens,
                 ..Model::default()
             },

@@ -98,6 +98,21 @@ To see these bite, change `estimate + estimate / 3` to `estimate` in
 `a_summary_the_provider_stalls_fails_with_the_stall_instead_of_waiting` must
 fail in turn.
 
-The summarizer's window budget, overflow retry and transcript list, and the
-permission flow, are not ported yet and stay unverified until their own
-journeys land.
+The same test shows the window budget and overflow retry, ported from Zig's
+`historyBudget`, `firstIncluded` and `shrunkBudget`: with a
+`Model::context_window`, a history too long for 90% of it less the
+instructions and the output cap is summarized from the latest user turn that
+fits, and the installed summary says the earliest messages did not fit; a
+window too small for the latest turn fails without asking; a refusal that
+names a context overflow is asked again with three quarters of what was sent,
+at most three requests in all, while any other refusal is not retried; and
+every path in `transcripts` is listed after the summary.
+
+To see these bite, change `0 => None` to `_ => None` in `compact`, and
+separately change `MAX_ATTEMPTS` to 4:
+`a_history_too_long_for_the_window_is_summarized_from_the_latest_user_turn_that_fits`
+and `overflow_refusals_stop_after_three_attempts_and_other_refusals_after_one`
+must fail in turn.
+
+Writing the transcripts, a manual compaction focus, and the permission flow
+are not ported yet and stay unverified until their own journeys land.
