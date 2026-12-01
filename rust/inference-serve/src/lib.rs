@@ -1,5 +1,6 @@
 mod envelope;
 mod pump;
+mod request;
 mod state;
 mod usage;
 
@@ -7,5 +8,9 @@ pub use envelope::{
     Envelope, Ids, CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL, VERSION,
 };
 pub use pump::{PumpError, CODE_ABORTED, CODE_ENDPOINT_ERROR, REASON_CANCELLED};
+pub use request::{
+    parse_model_ref, CreateRequest, ModelRef, Prepared, RequestMessage, RequestTool,
+    CODE_INVALID_REQUEST, CODE_UNSUPPORTED_FEATURE,
+};
 pub use state::{parts_of, Part, Refused, State, TerminalBlock};
 pub use usage::{failure_code, Usage, CODE_CREDENTIAL_REJECTED, CODE_RATE_LIMITED};
