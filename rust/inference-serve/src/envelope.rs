@@ -41,6 +41,24 @@ impl Ids {
     pub(crate) fn next(&self) -> String {
         format!("e{}", self.issued.fetch_add(1, Ordering::Relaxed) + 1)
     }
+
+    pub fn error(&self, in_reply_to: Option<&str>, code: &str, message: &str) -> Envelope {
+        let payload = serde_json::json!({
+            "error": {"code": code, "message": message},
+            "protocol_versions": [VERSION],
+        });
+        Envelope {
+            protocol: PROTOCOL,
+            version: VERSION,
+            profile: PROFILE,
+            kind: "error".into(),
+            id: self.next(),
+            in_reply_to: in_reply_to.map(Into::into),
+            inference_id: None,
+            sequence: None,
+            payload: serde_json::value::to_raw_value(&payload).unwrap_or_default(),
+        }
+    }
 }
 
 pub(crate) fn scoped(kind: &str) -> bool {

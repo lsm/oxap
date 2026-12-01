@@ -6,10 +6,11 @@ use std::sync::Arc;
 use oxap_binding::{FileStore, RunsFile};
 use oxap_serve::endpoint::{Endpoint, EndpointOptions};
 use oxap_serve::http::{self, HttpOptions};
+use oxap_serve::provider;
 use oxap_serve::stdio::{serve_signalled, Signals, StdioOptions};
 use oxap_serve::{tagged_ids, Hub, HubOptions, Registry, RegistryOptions};
 
-const USAGE: &str = "usage: oap-rust-hub serve [--addr=A | --stdio] [--session-history=PATH] [--config=F] serves many sessions; oap-rust-hub serve agent [--backend=B] [--config=F] [--stdio] [--session-history=PATH] serves one";
+const USAGE: &str = "usage: oap-rust-hub serve [--addr=A | --stdio] [--session-history=PATH] [--config=F] serves many sessions; oap-rust-hub serve agent [--backend=B] [--config=F] [--stdio] [--session-history=PATH] serves one; oap-rust-hub serve provider --stdio serves model-provider-core";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -18,6 +19,9 @@ fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
+    if let Some((_, rest)) = flags.split_first().filter(|(role, _)| *role == "provider") {
+        return serve_provider(rest);
+    }
     let (agent, flags) = match flags.split_first() {
         Some((role, rest)) if role == "agent" => (true, rest),
         _ => (false, flags),
@@ -137,6 +141,22 @@ fn main() -> ExitCode {
         eprintln!("oap-rust-hub: close session {}: {err}", session.as_str());
     }
     match served {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("oap-rust-hub: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn serve_provider(flags: &[String]) -> ExitCode {
+    if flags.iter().map(String::as_str).ne(["--stdio"]) {
+        eprintln!("oap-rust-hub: serve provider takes exactly --stdio\n{USAGE}");
+        return ExitCode::from(2);
+    }
+    let runner = provider::environment_runner();
+    let input = std::io::BufReader::new(std::io::stdin());
+    match provider::serve_provider(&runner, input, std::io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("oap-rust-hub: {err}");
