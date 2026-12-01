@@ -72,6 +72,10 @@ pub fn overridden_wire(id: &str) -> &'static str {
     }
 }
 
+pub fn request_url_for_base(base_url: &str, wire: &str) -> Option<String> {
+    Some(join(base_url, request_suffix(wire)?, false))
+}
+
 pub fn models_url_for_base(
     base_url: &str,
     path: &str,

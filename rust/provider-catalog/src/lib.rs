@@ -17,8 +17,8 @@ pub use baseurl::{
 pub use credential::{api_key_from_names, Credential, EnvironmentValue, Source, StoredCredential};
 pub use row::{is_responses_only_model, joins_wire, WIRES};
 pub use urls::{
-    models_url_for_base, overridden_wire, served_by_catalog_loader, MissingHeader,
-    CATALOG_LOADER_ROWS, LOADER_WIRES,
+    models_url_for_base, overridden_wire, request_url_for_base, served_by_catalog_loader,
+    MissingHeader, CATALOG_LOADER_ROWS, LOADER_WIRES,
 };
 
 const SCHEMA: &str = include_str!("../../../providers/catalog.schema.json");

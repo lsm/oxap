@@ -20,9 +20,18 @@ fn the_request_url_drops_a_trailing_slash_and_keeps_a_suffix_already_present() {
     for (base, want) in [
         ("http://localhost:11434", "http://localhost:11434/api/chat"),
         ("http://localhost:11434/", "http://localhost:11434/api/chat"),
-        ("http://localhost:11434///", "http://localhost:11434/api/chat"),
-        ("http://localhost:11434/api/chat", "http://localhost:11434/api/chat"),
-        ("http://localhost:11434/api/chat/", "http://localhost:11434/api/chat"),
+        (
+            "http://localhost:11434///",
+            "http://localhost:11434/api/chat",
+        ),
+        (
+            "http://localhost:11434/api/chat",
+            "http://localhost:11434/api/chat",
+        ),
+        (
+            "http://localhost:11434/api/chat/",
+            "http://localhost:11434/api/chat",
+        ),
     ] {
         assert_eq!(ollama_request_url(&model(Some(base)), &[]), want, "{base}");
     }
@@ -46,9 +55,10 @@ fn the_model_base_url_wins_then_the_environment_then_the_local_default() {
 
 #[test]
 fn a_text_line_carries_its_content_and_no_calls() {
-    let line =
-        parse_ollama_line(r#"{"message":{"role":"assistant","content":"Hello world"},"done":false}"#)
-            .unwrap();
+    let line = parse_ollama_line(
+        r#"{"message":{"role":"assistant","content":"Hello world"},"done":false}"#,
+    )
+    .unwrap();
     assert_eq!(line.text.as_deref(), Some("Hello world"));
     assert!(line.tool_calls.is_empty());
     assert_eq!(line.stop_reason(), None);
