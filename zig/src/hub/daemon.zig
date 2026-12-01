@@ -1440,6 +1440,28 @@ test "a resolve answers the response its request's type selects, and a second an
     try testing.expectEqualStrings("run-1", (try fixture.json(twice)).get("run_id").?.string);
 }
 
+test "a retired request with an id is refused unsupported_version in the current envelope, and one without an id falls to the schema" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.{});
+    defer fixture.deinit();
+
+    const refused = try fixture.answer("POST", "/adapters/memory/sessions", "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"session.open.request\",\"id\":\"old-1\",\"payload\":{\"session_id\":\"demo\"}}");
+    try testing.expectEqualStrings("400 Bad Request", refused.status);
+    try testing.expectEqualStrings("application/json", refused.content_type);
+    try testing.expectEqualStrings("unsupported_version", try fixture.code(refused));
+    const envelope = try fixture.json(refused);
+    try testing.expectEqualStrings("oxap", envelope.get("protocol").?.string);
+    try testing.expectEqualStrings("0.2", envelope.get("version").?.string);
+    try testing.expectEqualStrings("oxap.agent-control-core", envelope.get("profile").?.string);
+    try testing.expectEqualStrings("error.response", envelope.get("type").?.string);
+    try testing.expectEqualStrings("old-1", envelope.get("in_reply_to").?.string);
+    try testing.expect(!std.mem.eql(u8, "old-1", envelope.get("id").?.string));
+
+    const unnamed = try fixture.answer("POST", "/adapters/memory/sessions", "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"session.open.request\",\"payload\":{\"session_id\":\"demo\"}}");
+    try testing.expectEqualStrings("400 Bad Request", unnamed.status);
+    try testing.expectEqualStrings("schema_invalid", try fixture.code(unnamed));
+}
+
 test "a settings update is answered on its own route, and one naming nothing, an unadvertised setting or an absent session is refused" {
     var fixture: Fixture = undefined;
     try fixture.init(.{});

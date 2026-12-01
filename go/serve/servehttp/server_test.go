@@ -1302,3 +1302,29 @@ func TestOpenRefusesASessionTheAdapterReportsClosed(t *testing.T) {
 	status, response := postEnvelope(t, daemon, "/adapters/closed/sessions", request)
 	requireErrorResponse(t, status, http.StatusConflict, response, "session_closed")
 }
+
+func TestARetiredRequestWithAnIDIsRefusedUnsupportedVersionInTheCurrentEnvelopeAndWithoutOneFallsToTheSchema(t *testing.T) {
+	server := newMemoryServer(t, 64)
+	response, data := post(t, server, "/adapters/memory/sessions", "application/json", []byte(`{"protocol":"open-agent-protocol","version":"0.1","type":"session.open.request","id":"old-1","payload":{"session_id":"s1"}}`))
+	envelope, err := protocol.ParseEnvelope(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireErrorResponse(t, response.StatusCode, http.StatusBadRequest, envelope, "unsupported_version")
+	if got := response.Header.Get("Content-Type"); got != "application/json" {
+		t.Fatalf("content type %q, want application/json", got)
+	}
+	if envelope.Protocol != protocol.Protocol || envelope.Version != protocol.Version || envelope.Profile != protocol.Profile {
+		t.Fatalf("refusal is %s %s %s, want the current envelope", envelope.Protocol, envelope.Version, envelope.Profile)
+	}
+	if envelope.InReplyTo != "old-1" || envelope.ID == "old-1" {
+		t.Fatalf("refusal id %q in reply to %q, want a fresh id in reply to old-1", envelope.ID, envelope.InReplyTo)
+	}
+
+	response, data = post(t, server, "/adapters/memory/sessions", "application/json", []byte(`{"protocol":"open-agent-protocol","version":"0.1","type":"session.open.request","payload":{"session_id":"s1"}}`))
+	envelope, err = protocol.ParseEnvelope(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireErrorResponse(t, response.StatusCode, http.StatusBadRequest, envelope, "schema_invalid")
+}

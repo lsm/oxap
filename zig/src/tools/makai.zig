@@ -7993,6 +7993,26 @@ test "combined stdio dispatches only the provider profile to the provider handle
     try std.testing.expect(!try isProviderOapLine(allocator, "{broken"));
 }
 
+test "combined stdio dispatches a retired request naming the provider profile in either spelling to the provider handler" {
+    const allocator = std.testing.allocator;
+    try std.testing.expect(try isProviderOapLine(
+        allocator,
+        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"provider.describe.request\",\"id\":\"q1\",\"payload\":{}}",
+    ));
+    try std.testing.expect(try isProviderOapLine(
+        allocator,
+        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"oxap.model-provider-core\",\"type\":\"provider.describe.request\",\"id\":\"q2\",\"payload\":{}}",
+    ));
+    try std.testing.expect(!try isProviderOapLine(
+        allocator,
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"provider.describe.request\",\"id\":\"q3\",\"payload\":{}}",
+    ));
+    try std.testing.expect(!try isProviderOapLine(
+        allocator,
+        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q4\",\"payload\":{}}",
+    ));
+}
+
 fn diagnosedCodes(allocator: std.mem.Allocator, trace: []const u8, out: *std.ArrayList([]const u8)) !void {
     var judge = try validator.Validator.init(allocator, .{ .io = std.testing.io });
     defer judge.deinit();

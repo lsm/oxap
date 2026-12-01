@@ -230,6 +230,36 @@ fn chunk_sizes_that_overflow_their_sum_are_refused_as_too_large() {
 }
 
 #[test]
+fn a_retired_request_with_an_id_is_refused_unsupported_version_in_the_current_envelope_and_without_one_falls_to_the_schema(
+) {
+    let (_, addr) = started();
+    let refused = post(
+        addr,
+        "/sessions/s/submit",
+        "application/json",
+        r#"{"protocol":"open-agent-protocol","version":"0.1","type":"session.message.submit.request","id":"old-1","payload":{}}"#,
+    );
+    assert_eq!(refused.status, 400);
+    assert!(refused.headers.contains("application/json"), "{}", refused.headers);
+    let envelope = refused.json();
+    assert_eq!(envelope["protocol"], "oxap");
+    assert_eq!(envelope["version"], "0.2");
+    assert_eq!(envelope["profile"], "oxap.agent-control-core");
+    assert_eq!(envelope["type"], "error.response");
+    assert_ne!(envelope["id"], "old-1");
+    assert_eq!(envelope["in_reply_to"], "old-1");
+    assert_eq!(envelope["payload"]["error"]["code"], "unsupported_version");
+    let unnamed = post(
+        addr,
+        "/sessions/s/submit",
+        "application/json",
+        r#"{"protocol":"open-agent-protocol","version":"0.1","type":"session.message.submit.request","payload":{}}"#,
+    );
+    assert_eq!(unnamed.status, 400);
+    assert_eq!(unnamed.json()["payload"]["error"]["code"], "schema_invalid");
+}
+
+#[test]
 fn a_media_parameter_list_go_refuses_is_refused_415_and_one_it_accepts_is_served() {
     let (_, addr) = started();
     for media in [

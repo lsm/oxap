@@ -180,3 +180,19 @@ func TestOpenOpRefusesASessionTheAdapterReportsClosed(t *testing.T) {
 	}, "", "")))
 	requireOK(t, f.expectResponse(2))
 }
+
+func TestARetiredNestedRequestIsRefusedUnsupportedVersionOnTheOuterIDAndTheConnectionStaysOpen(t *testing.T) {
+	hub := newTestHub(t, 64, 64)
+	openSession(t, hub, "s1")
+	f := startFrontend(t, hub, Options{})
+	f.send(`{"id":7,"op":"open","adapter":"memory","request":{"protocol":"open-agent-protocol","version":"0.1","type":"session.open.request","payload":{"session_id":"s2"}}}`)
+	opened := f.expectResponse(7)
+	requireCode(t, opened, "unsupported_version")
+	if string(opened.Result) != "null" {
+		t.Fatalf("result %s, want null with no nested error envelope", opened.Result)
+	}
+	f.send(`{"id":8,"op":"submit","session_id":"s1","request":{"protocol":"open-agent-protocol","version":"0.1","profile":7,"type":"session.message.submit.request","id":"old-1","payload":{}}}`)
+	requireCode(t, f.expectResponse(8), "unsupported_version")
+	f.send(`{"id":9,"op":"sessions"}`)
+	requireOK(t, f.expectResponse(9))
+}

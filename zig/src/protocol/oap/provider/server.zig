@@ -2331,7 +2331,7 @@ test "a listing publishes its own completeness and the facts each entry learned"
     try std.testing.expectEqual(@as(?i64, 1756400000000), state.observed_at_ms);
 
     const entry = response.models[0];
-    try std.testing.expectEqualSlices(types.Modality, &.{.text, .image}, entry.input_modalities);
+    try std.testing.expectEqualSlices(types.Modality, &.{ .text, .image }, entry.input_modalities);
     try std.testing.expectEqualSlices(types.Modality, &.{.text}, entry.output_modalities);
     const cost = entry.cost orelse return error.CostUnpublished;
     try std.testing.expectEqual(@as(?f64, 0.5), cost.input);
@@ -2523,6 +2523,39 @@ test "the agent control profile is refused and the refusal names the caller's en
     defer response.deinit(allocator);
     try std.testing.expectEqual(types.ErrorCode.protocol_violation, response.payload.protocol_error.err.code);
     try std.testing.expectEqualStrings("q9", response.in_reply_to.?);
+}
+
+test "a retired 0.1 request with an id is refused unsupported_version in the current envelope whatever its profile, and one without an id is not" {
+    const allocator = std.testing.allocator;
+    var server = try testServer(allocator, .{});
+    defer server.deinit();
+
+    for ([_][]const u8{
+        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"provider.describe.request\",\"id\":\"old-1\",\"payload\":{}}",
+        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"provider.describe.request\",\"id\":\"old-1\"}",
+        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":7,\"type\":\"nonesuch\",\"id\":\"old-1\"}",
+    }) |line| {
+        try server.handleLine(line);
+        var response = try decodeOnly(allocator, &server);
+        defer response.deinit(allocator);
+        try std.testing.expectEqual(types.ErrorCode.unsupported_version, response.payload.protocol_error.err.code);
+        try std.testing.expectEqualStrings("old-1", response.in_reply_to.?);
+        try std.testing.expect(!std.mem.eql(u8, "old-1", response.id));
+        try std.testing.expectEqual(@as(usize, 1), response.payload.protocol_error.protocol_versions.len);
+        try std.testing.expectEqualStrings("0.2", response.payload.protocol_error.protocol_versions[0]);
+    }
+
+    try server.handleLine("{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"provider.describe.request\",\"payload\":{}}");
+    var unnamed = try decodeOnly(allocator, &server);
+    defer unnamed.deinit(allocator);
+    try std.testing.expectEqual(types.ErrorCode.protocol_violation, unnamed.payload.protocol_error.err.code);
+
+    const line = try makeRequest(allocator, "provider.describe.request", "{}", "q1");
+    defer allocator.free(line);
+    try server.handleLine(line);
+    var described = try decodeOnly(allocator, &server);
+    defer described.deinit(allocator);
+    try std.testing.expectEqualStrings("q1", described.in_reply_to.?);
 }
 
 test "an image part is refused with the endpoint's text-only wording, not a placement rule" {
@@ -3907,8 +3940,6 @@ test "a terminal carrying a partial argument fragment is refused on decode" {
         envelope.deserializeEnvelope(line, allocator),
     );
 }
-
-
 
 test "an out of band grant answers with a channel before it answers the grant" {
     const allocator = std.testing.allocator;

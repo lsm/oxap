@@ -314,3 +314,26 @@ fn a_reopen_of_a_session_the_adapter_never_held_is_an_unknown_session() {
         answered[0]
     );
 }
+
+#[test]
+fn a_retired_nested_request_is_refused_unsupported_version_on_the_outer_id_and_the_connection_stays_open(
+) {
+    let hub = Hub::new(Registry::default_registry());
+    let retired = r#"{"protocol":"open-agent-protocol","version":"0.1","profile":7,"type":"session.open.request","payload":{"session_id":"s"}}"#;
+    let answered = lines(
+        &hub,
+        &[
+            open_line(7, "memory", retired),
+            open_line(8, "memory", &request(&opening("s"), None)),
+        ],
+    );
+    assert_eq!(answered[0]["id"], 7, "{}", answered[0]);
+    assert_eq!(answered[0]["ok"], false, "{}", answered[0]);
+    assert_eq!(answered[0]["result"], Value::Null, "{}", answered[0]);
+    assert_eq!(
+        answered[0]["error"]["code"], "unsupported_version",
+        "{}",
+        answered[0]
+    );
+    assert_eq!(answered[1]["ok"], true, "{}", answered[1]);
+}
