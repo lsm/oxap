@@ -236,13 +236,12 @@ fn reasoning_effort_is_normalised_the_way_openai_accepts_it() {
 
 #[test]
 fn a_gpt5_named_model_without_reasoning_gets_the_juice_message() {
+    let disabled = ResponsesOptions {
+        reasoning_enabled: false,
+        ..ResponsesOptions::default()
+    };
     let juice = |model: &Model| {
-        build_responses_body(
-            model,
-            &prompted("You are helpful."),
-            &ResponsesOptions::default(),
-        )["input"][1]
-            .clone()
+        build_responses_body(model, &prompted("You are helpful."), &disabled)["input"][1].clone()
     };
     assert_eq!(
         juice(&openai("gpt-5", "gpt-5-turbo")),
@@ -257,16 +256,13 @@ fn a_gpt5_named_model_without_reasoning_gets_the_juice_message() {
         json!({"role": "system", "content": "# Juice: 0 !important"})
     );
     assert_eq!(juice(&openai("gpt-4o", "gpt-4o")), Value::Null);
-    let enabled = ResponsesOptions {
-        reasoning_enabled: true,
-        ..ResponsesOptions::default()
-    };
     let body = build_responses_body(
         &openai("gpt-5", "gpt-5-turbo"),
         &prompted("You are helpful."),
-        &enabled,
+        &ResponsesOptions::default(),
     );
     assert_eq!(body["input"].as_array().map(Vec::len), Some(1));
+    assert_eq!(effort(&body), Some("medium"));
 }
 
 #[test]
@@ -297,4 +293,18 @@ fn tools_are_strict_false_only_where_the_endpoint_honours_it() {
         ..generic("gateway")
     };
     assert_eq!(tool(&opted_in)["strict"], false);
+}
+
+#[test]
+fn a_tool_without_a_schema_is_sent_an_empty_object() {
+    let context = Context {
+        tools: vec![Tool {
+            name: "ping".into(),
+            description: "Ping".into(),
+            parameters: Value::Null,
+        }],
+        ..Context::default()
+    };
+    let body = build_responses_body(&codex(), &context, &ResponsesOptions::default());
+    assert_eq!(body["tools"][0]["parameters"], json!({}));
 }
