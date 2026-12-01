@@ -100,6 +100,8 @@ def main():
         hub.event("action.permission.requested", running)
         queued = submit("queue", "keep me")
         answer = hub.call("shutdown", request={"mode": "graceful"})
+        announced = next(value for value in hub.event("endpoint.shutdown.started", None).values()
+                         if isinstance(value, dict) and value.get("type") == "endpoint.shutdown.started")
         carrier = hub.event("run.cancelled", queued)
         cancelled = next(value for value in carrier.values()
                          if isinstance(value, dict) and value.get("type") == "run.cancelled")
@@ -120,6 +122,7 @@ def main():
     print(f"hub exit={code}, running={running}, queued={queued}")
     print(f"shutdown outcome={result.get('outcome')} held={result.get('held')} lost={result.get('lost')}")
     print(f"held run.cancelled payload={cancelled['payload']}")
+    print(f"endpoint.shutdown.started={announced}")
     print(f"submit after shutdown: {(refused.get('error') or {}).get('code')}")
     print(f"records after exit={len(after)}: {actions}")
     assert code == 0, code
@@ -127,6 +130,8 @@ def main():
     assert result.get("held") == [{"session_id": session, "run_id": queued}], answer
     assert not result.get("lost"), answer
     assert cancelled["payload"].get("settled_by") == "inferred", cancelled
+    assert announced["payload"] == {"mode": "graceful", "held": [{"session_id": session, "run_id": queued}]}, announced
+    assert "sequence" not in announced and "session_id" not in announced, announced
     assert cancelled["payload"].get("reason") == "held for the next start", cancelled
     assert (refused.get("error") or {}).get("code") == "shutting_down", refused
     assert [record["run_id"] for record in still_open] == [queued], actions
