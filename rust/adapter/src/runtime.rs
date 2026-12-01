@@ -25,6 +25,11 @@ impl Runtime {
         }
     }
 
+    pub fn with_ids(mut self, ids: impl Fn(&str) -> String + Send + Sync + 'static) -> Self {
+        self.ids = Arc::new(ids);
+        self
+    }
+
     pub fn now_ms(&self) -> i64 {
         (self.clock)()
     }

@@ -1,17 +1,24 @@
-use crate::chunk::{calculate_cost, parse_chunk};
+use std::collections::HashMap;
+
+use crate::chunk::{calculate_cost, parse_chunk, ReasoningDetail, ToolCallDelta};
 use crate::events::{AssistantBlock, AssistantMessage, Event};
-use crate::types::{Model, StopReason, TextPart, ThinkingPart, Usage};
+use crate::types::{Model, StopReason, TextPart, ThinkingPart, ToolCall, Usage};
+
+pub const LATE_ARGUMENTS_REASON: &str =
+    "the provider streamed arguments for a tool call after its part ended";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PartKind {
     Text,
     Thinking,
+    ToolCall,
 }
 
 struct Part {
     kind: PartKind,
     start: usize,
     end: usize,
+    api_index: i64,
 }
 
 pub struct OpenAiStream {
@@ -24,6 +31,7 @@ pub struct OpenAiStream {
     signature: Option<String>,
     parts: Vec<Part>,
     open: bool,
+    calls: HashMap<i64, ToolCall>,
     prev_text: usize,
     prev_thinking: usize,
 }
@@ -40,6 +48,7 @@ impl OpenAiStream {
             signature: None,
             parts: Vec::new(),
             open: false,
+            calls: HashMap::new(),
             prev_text: 0,
             prev_thinking: 0,
         }
@@ -51,7 +60,7 @@ impl OpenAiStream {
         }
     }
 
-    pub fn push(&mut self, data: &str, out: &mut Vec<Event>) {
+    pub fn push(&mut self, data: &str, out: &mut Vec<Event>) -> bool {
         let chunk = parse_chunk(data, &self.usage);
         if let Some(usage) = chunk.usage {
             self.usage = usage;
@@ -64,6 +73,7 @@ impl OpenAiStream {
         }
         self.thinking.push_str(&chunk.thinking_delta);
         self.text.push_str(&chunk.text_delta);
+        self.attach_signatures(&chunk.reasoning_details);
         if self.thinking.len() > self.prev_thinking && self.model.provider != "kimi" {
             let index = self.continue_or_begin(PartKind::Thinking, self.prev_thinking, out);
             out.push(Event::ThinkingDelta {
@@ -82,6 +92,61 @@ impl OpenAiStream {
             });
         }
         self.prev_text = self.text.len();
+        let mut late = false;
+        for call in chunk.tool_calls {
+            match call {
+                ToolCallDelta::Start {
+                    api_index,
+                    id,
+                    name,
+                } => {
+                    if self.calls.contains_key(&api_index) {
+                        continue;
+                    }
+                    self.close(out);
+                    let index = self.begin(PartKind::ToolCall, 0, api_index);
+                    self.calls.insert(
+                        api_index,
+                        ToolCall {
+                            id: id.clone(),
+                            name: name.clone(),
+                            ..ToolCall::default()
+                        },
+                    );
+                    out.push(Event::ToolCallStart {
+                        content_index: index,
+                        id,
+                        name,
+                        partial: self.partial(Vec::new()),
+                    });
+                }
+                ToolCallDelta::Arguments {
+                    api_index,
+                    arguments,
+                } => {
+                    let open = self
+                        .open_index(PartKind::ToolCall)
+                        .filter(|&index| self.parts[index].api_index == api_index);
+                    let (Some(index), Some(call)) = (open, self.calls.get_mut(&api_index)) else {
+                        late |= self.calls.contains_key(&api_index);
+                        continue;
+                    };
+                    call.arguments.push_str(&arguments);
+                    out.push(Event::ToolCallDelta {
+                        content_index: index,
+                        delta: arguments,
+                        partial: self.partial(Vec::new()),
+                    });
+                }
+            }
+        }
+        self.attach_signatures(&chunk.reasoning_details);
+        if late {
+            out.push(Event::Error {
+                reason: LATE_ARGUMENTS_REASON.to_owned(),
+            });
+        }
+        !late
     }
 
     pub fn finish(mut self, out: &mut Vec<Event>) {
@@ -125,6 +190,34 @@ impl OpenAiStream {
         }
     }
 
+    fn attach_signatures(&mut self, details: &[ReasoningDetail]) {
+        for detail in details {
+            let open_id = self
+                .open_index(PartKind::ToolCall)
+                .and_then(|index| self.calls.get(&self.parts[index].api_index))
+                .map(|call| call.id.clone());
+            if open_id.as_deref() != Some(detail.tool_call_id.as_str()) {
+                continue;
+            }
+            for call in self.calls.values_mut() {
+                if call.id == detail.tool_call_id {
+                    call.thought_signature = Some(detail.detail_json.clone());
+                }
+            }
+        }
+    }
+
+    fn begin(&mut self, kind: PartKind, start: usize, api_index: i64) -> usize {
+        self.parts.push(Part {
+            kind,
+            start,
+            end: start,
+            api_index,
+        });
+        self.open = true;
+        self.parts.len() - 1
+    }
+
     fn open_index(&self, kind: PartKind) -> Option<usize> {
         let last = self.parts.last()?;
         (self.open && last.kind == kind).then(|| self.parts.len() - 1)
@@ -135,23 +228,18 @@ impl OpenAiStream {
             return index;
         }
         self.close(out);
-        self.parts.push(Part {
-            kind,
-            start,
-            end: start,
-        });
-        self.open = true;
-        let index = self.parts.len() - 1;
+        let index = self.begin(kind, start, 0);
         let partial = self.partial(Vec::new());
-        out.push(match kind {
-            PartKind::Text => Event::TextStart {
+        out.push(if kind == PartKind::Text {
+            Event::TextStart {
                 content_index: index,
                 partial,
-            },
-            PartKind::Thinking => Event::ThinkingStart {
+            }
+        } else {
+            Event::ThinkingStart {
                 content_index: index,
                 partial,
-            },
+            }
         });
         index
     }
@@ -174,6 +262,9 @@ impl OpenAiStream {
                 thinking: self.thinking[part.start..part.end].to_owned(),
                 signature: self.signature.clone().unwrap_or_default(),
             }),
+            PartKind::ToolCall => AssistantBlock::ToolCall(
+                self.calls.get(&part.api_index).cloned().unwrap_or_default(),
+            ),
         }
     }
 
@@ -187,21 +278,30 @@ impl OpenAiStream {
         part.end = match part.kind {
             PartKind::Text => self.text.len(),
             PartKind::Thinking => self.thinking.len(),
+            PartKind::ToolCall => 0,
         };
-        let (kind, start, end) = (part.kind, part.start, part.end);
-        let blocks: Vec<AssistantBlock> = (0..=index).map(|i| self.block(i)).collect();
-        let partial = self.partial(blocks);
-        out.push(match kind {
+        let (kind, start, end, api_index) = (part.kind, part.start, part.end, part.api_index);
+        let mut blocks: Vec<AssistantBlock> = (0..=index).map(|i| self.block(i)).collect();
+        let event = match kind {
             PartKind::Text => Event::TextEnd {
                 content_index: index,
                 text: self.text[start..end].to_owned(),
-                partial,
+                partial: self.partial(blocks),
             },
             PartKind::Thinking => Event::ThinkingEnd {
                 content_index: index,
                 thinking: self.thinking[start..end].to_owned(),
-                partial,
+                partial: self.partial(blocks),
             },
-        });
+            PartKind::ToolCall => {
+                blocks.truncate(index);
+                Event::ToolCallEnd {
+                    content_index: index,
+                    tool_call: self.calls.get(&api_index).cloned().unwrap_or_default(),
+                    partial: self.partial(blocks),
+                }
+            }
+        };
+        out.push(event);
     }
 }

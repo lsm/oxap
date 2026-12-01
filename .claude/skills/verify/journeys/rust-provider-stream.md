@@ -3,13 +3,13 @@
 `oxap-provider`'s `OpenAiStream` turns OpenAI-compatible chunk data into the
 provider event stream, ported from the reducer half of
 `go/internal/provider/stream.go` (`streamState`: `emitFor`, `close`,
-`finish`). This slice assembles text and reasoning parts; tool calls and the
-read loop land in later slices.
+`finish`): text, reasoning and tool-call parts. The read loop lands in a
+later slice.
 
 Run from the repository root:
 
 ```sh
-(cd rust && cargo test -p oxap-provider --test stream)
+(cd rust && cargo test -p oxap-provider --test stream --test stream_tools)
 (cd rust && cargo clippy -p oxap-provider --all-targets --all-features -- -D warnings)
 (cd rust && cargo run -p nocomment -- --check)
 go test ./go/internal/provider
@@ -23,5 +23,13 @@ signature; Kimi reasoning held back to one delta after the text; and the
 terminal backfilling a zero total, pricing usage from the model's rates and
 keeping the finish reason.
 
-Tool calls, reasoning details, keepalive, cancellation and reading from a
-byte source are unverified until their slices land.
+The `stream_tools` test must show each tool call opening, streaming its
+arguments and ending at one content index before the next part starts, its
+end partial holding only the content before it; content indices following
+arrival while the API index keys the call, so a repeated start stays one
+part; arguments for a call that already ended failing the stream with no
+`done`; and an encrypted reasoning detail signing only the call it names
+while that call is open, on its end event and the terminal alike.
+
+Keepalive, cancellation and reading from a byte source are unverified until
+the read-loop slice lands.

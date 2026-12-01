@@ -7,7 +7,7 @@ use oxap_binding::{FileStore, RunsFile};
 use oxap_serve::endpoint::{Endpoint, EndpointOptions};
 use oxap_serve::http::{self, HttpOptions};
 use oxap_serve::stdio::{serve_signalled, Signals, StdioOptions};
-use oxap_serve::{Hub, HubOptions, Registry};
+use oxap_serve::{tagged_ids, Hub, HubOptions, Registry, RegistryOptions};
 
 const USAGE: &str = "usage: oap-rust-hub serve [--addr=A | --stdio] [--session-history=PATH] [--config=F] serves many sessions; oap-rust-hub serve agent [--backend=B] [--config=F] [--stdio] [--session-history=PATH] serves one";
 
@@ -63,7 +63,9 @@ fn main() -> ExitCode {
         report: Some(Arc::new(|line| eprintln!("oap-rust-hub: {line}"))),
         ..HubOptions::default()
     };
+    let mut registry_options = RegistryOptions::default();
     if let Some(path) = history.filter(|path| !path.is_empty()) {
+        registry_options.ids = Some(tagged_ids());
         match FileStore::open(Path::new(&path)) {
             Ok(store) => options.bindings = Some(Arc::new(store)),
             Err(err) => {
@@ -80,8 +82,12 @@ fn main() -> ExitCode {
         }
     }
     let registry = match config.filter(|path| !path.is_empty()) {
-        None => Registry::default_registry(),
-        Some(path) => match Registry::load(Path::new(&path), |name| std::env::var(name).ok()) {
+        None => Registry::default_registry_with(registry_options),
+        Some(path) => match Registry::load_with(
+            Path::new(&path),
+            |name| std::env::var(name).ok(),
+            registry_options,
+        ) {
             Ok(registry) => registry,
             Err(err) => {
                 eprintln!("oap-rust-hub: {err}");
