@@ -11,7 +11,9 @@ mod stream;
 mod types;
 
 pub use anthropic::{
-    build_anthropic_body, is_oauth_token, AnthropicOptions, CacheRetention, OAUTH_SYSTEM_TEXT,
+    anthropic_thinking_for_level, build_anthropic_body, build_anthropic_headers, is_oauth_token,
+    AnthropicOptions, CacheRetention, BETA_FLAGS_OAUTH, BETA_FLAGS_PLAIN, OAUTH_SYSTEM_TEXT,
+    OAUTH_USER_AGENT,
 };
 pub use chunk::{calculate_cost, parse_chunk, Chunk, ReasoningDetail, ToolCallDelta};
 pub use compat::{
