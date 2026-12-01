@@ -1,6 +1,7 @@
 use oxap_provider::{
-    build_openai_body, CompatOptions, ContentPart, Context, ImagePart, Message, Model,
-    StreamOptions, TextPart, Tool, ToolChoice, UserContent,
+    build_openai_body, AssistantContent, CompatOptions, ContentPart, Context, ImagePart, Message,
+    Model, StopReason, StreamOptions, TextPart, ThinkingPart, Tool, ToolCall, ToolChoice,
+    UserContent,
 };
 use serde_json::{json, Value};
 
@@ -47,6 +48,32 @@ fn image() -> ContentPart {
     ContentPart::Image(ImagePart {
         data: "aGk=".into(),
         media_type: "image/png".into(),
+    })
+}
+
+fn thinking(t: &str, signature: &str) -> ContentPart {
+    ContentPart::Thinking(ThinkingPart {
+        thinking: t.into(),
+        signature: signature.into(),
+    })
+}
+
+fn call(id: &str, signature: Option<&str>) -> ContentPart {
+    ContentPart::ToolCall(ToolCall {
+        id: id.into(),
+        name: "read".into(),
+        arguments: r#"{"path":"a"}"#.into(),
+        thought_signature: signature.map(Into::into),
+    })
+}
+
+fn assistant(parts: Vec<ContentPart>) -> Message {
+    Message::Assistant(AssistantContent {
+        parts,
+        stop_reason: StopReason::Stop,
+        api: "openai-completions".into(),
+        provider: "local".into(),
+        model: "local-model".into(),
     })
 }
 
@@ -293,4 +320,113 @@ fn only_the_last_user_message_carries_cache_control_under_openrouter_anthropic()
         messages(&other, vec![user("first"), user("second")])[1]["content"],
         "second"
     );
+}
+
+#[test]
+fn thinking_is_joined_under_reasoning_content_or_the_signature_that_came_back() {
+    let plain = messages(
+        &loopback_model(),
+        vec![assistant(vec![
+            text("answer"),
+            thinking("first", ""),
+            thinking("  ", ""),
+            thinking("second", ""),
+        ])],
+    );
+    assert_eq!(plain[0]["reasoning_content"], "first\nsecond");
+    assert_eq!(
+        plain[0]["content"],
+        json!([{"type": "text", "text": "answer"}])
+    );
+    let signed = messages(
+        &loopback_model(),
+        vec![assistant(vec![text("answer"), thinking("step", "sig-abc")])],
+    );
+    assert_eq!(signed[0]["sig-abc"], "step");
+    assert!(signed[0].get("reasoning_content").is_none());
+}
+
+#[test]
+fn a_reasoning_only_reply_keeps_its_reasoning_beside_an_empty_content() {
+    let got = messages(
+        &deepseek_model(),
+        vec![assistant(vec![thinking("plan", "")])],
+    );
+    assert_eq!(got[0]["reasoning_content"], "plan");
+    assert_eq!(got[0]["content"], "");
+}
+
+#[test]
+fn thinking_as_text_goes_first_inside_the_content_array() {
+    let model = with_compat(
+        loopback_model(),
+        CompatOptions {
+            requires_thinking_as_text: Some(true),
+            ..CompatOptions::default()
+        },
+    );
+    let both = messages(
+        &model,
+        vec![assistant(vec![thinking("step", ""), text("answer")])],
+    );
+    assert_eq!(
+        both[0]["content"],
+        json!([{"type": "text", "text": "step"}, {"type": "text", "text": "answer"}])
+    );
+    assert!(both[0].get("reasoning_content").is_none());
+    let alone = messages(&model, vec![assistant(vec![thinking("only", "")])]);
+    assert_eq!(
+        alone[0]["content"],
+        json!([{"type": "text", "text": "only"}])
+    );
+    let calls = messages(&model, vec![assistant(vec![call("c1", None)])]);
+    assert_eq!(calls[0]["content"], "");
+}
+
+#[test]
+fn an_assistant_of_only_tool_calls_has_null_content_and_copilot_joins_text_bare() {
+    let got = messages(&loopback_model(), vec![assistant(vec![call("c1", None)])]);
+    assert_eq!(got[0]["content"], Value::Null);
+    assert_eq!(
+        got[0]["tool_calls"],
+        json!([{"id": "c1", "type": "function",
+                "function": {"name": "read", "arguments": "{\"path\":\"a\"}"}}])
+    );
+    assert!(got[0].get("reasoning_details").is_none());
+    let copilot = Model {
+        provider: "github-copilot".into(),
+        ..loopback_model()
+    };
+    let joined = messages(&copilot, vec![assistant(vec![text("one"), text("two")])]);
+    assert_eq!(joined[0]["content"], "onetwo");
+}
+
+#[test]
+fn reasoning_details_ride_along_when_a_tool_call_carries_a_signature() {
+    let got = messages(
+        &loopback_model(),
+        vec![assistant(vec![
+            call("c1", Some(r#"{"k":1}"#)),
+            call("c2", None),
+        ])],
+    );
+    assert_eq!(got[0]["reasoning_details"], json!([{"k": 1}]));
+}
+
+#[test]
+fn an_empty_aborted_or_errored_assistant_is_dropped() {
+    assert!(messages(&loopback_model(), vec![assistant(vec![text(" \t")])]).is_empty());
+    for reason in [StopReason::Aborted, StopReason::Error] {
+        let message = Message::Assistant(AssistantContent {
+            parts: vec![text("partial")],
+            stop_reason: reason,
+            api: String::new(),
+            provider: String::new(),
+            model: String::new(),
+        });
+        assert!(
+            messages(&loopback_model(), vec![message]).is_empty(),
+            "{reason:?}"
+        );
+    }
 }

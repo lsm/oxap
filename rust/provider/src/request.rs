@@ -1,8 +1,9 @@
 use serde_json::{json, Map, Value};
 
 use crate::{
-    is_command_code_model, is_deepseek_model, merge_compat, ContentPart, Context, ImagePart,
-    MergedCompat, Message, Model, StreamOptions, ToolChoice, UserContent,
+    is_command_code_model, is_deepseek_model, merge_compat, AssistantContent, ContentPart, Context,
+    ImagePart, MergedCompat, Message, Model, StopReason, StreamOptions, ToolCall, ToolChoice,
+    UserContent,
 };
 
 pub fn build_openai_body(model: &Model, context: &Context, options: &StreamOptions) -> Value {
@@ -151,6 +152,114 @@ fn user_message(user: &UserContent, is_last: bool) -> Value {
     };
     json!({"role": "user", "content": content})
 }
+
+fn is_visible(text: &str) -> bool {
+    !text.trim_matches([' ', '\t', '\r', '\n']).is_empty()
+}
+
+fn visible_texts(parts: &[ContentPart]) -> Vec<&str> {
+    parts
+        .iter()
+        .filter_map(|part| match part {
+            ContentPart::Text(text) if is_visible(&text.text) => Some(text.text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn visible_thinkings(parts: &[ContentPart]) -> Vec<&str> {
+    parts
+        .iter()
+        .filter_map(|part| match part {
+            ContentPart::Thinking(t) if is_visible(&t.thinking) => Some(t.thinking.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn reasoning_field_name(parts: &[ContentPart]) -> &str {
+    match parts.iter().find_map(|part| match part {
+        ContentPart::Thinking(t) => Some(t.signature.as_str()),
+        _ => None,
+    }) {
+        Some(signature) if !signature.is_empty() => signature,
+        _ => "reasoning_content",
+    }
+}
+
+fn text_part_array(texts: &[&str]) -> Value {
+    texts.iter().map(|text| text_part(text)).collect()
+}
+
+fn assistant_content(
+    assistant: &AssistantContent,
+    model: &Model,
+    merged: &MergedCompat,
+    thinkings: &[&str],
+) -> Value {
+    let texts = visible_texts(&assistant.parts);
+    let as_text = merged.requires_thinking_as_text;
+    if !texts.is_empty() && model.provider == "github-copilot" {
+        json!(texts.concat())
+    } else if !texts.is_empty() && as_text {
+        text_part_array(&[thinkings, &texts].concat())
+    } else if !texts.is_empty() {
+        text_part_array(&texts)
+    } else if as_text && !thinkings.is_empty() {
+        text_part_array(thinkings)
+    } else if as_text || !thinkings.is_empty() {
+        json!("")
+    } else {
+        Value::Null
+    }
+}
+
+fn assistant_message(
+    assistant: &AssistantContent,
+    model: &Model,
+    merged: &MergedCompat,
+) -> Option<Value> {
+    let thinkings = visible_thinkings(&assistant.parts);
+    let calls: Vec<&ToolCall> = assistant
+        .parts
+        .iter()
+        .filter_map(|part| match part {
+            ContentPart::ToolCall(call) => Some(call),
+            _ => None,
+        })
+        .collect();
+    if visible_texts(&assistant.parts).is_empty() && thinkings.is_empty() && calls.is_empty() {
+        return None;
+    }
+    let mut out = json!({
+        "role": "assistant",
+        "content": assistant_content(assistant, model, merged, &thinkings),
+    });
+    if !thinkings.is_empty() && !merged.requires_thinking_as_text {
+        out[reasoning_field_name(&assistant.parts)] = json!(thinkings.join("\n"));
+    }
+    if !calls.is_empty() {
+        out["tool_calls"] = calls
+            .iter()
+            .map(|call| {
+                json!({"id": call.id, "type": "function",
+                       "function": {"name": call.name, "arguments": call.arguments}})
+            })
+            .collect();
+        if calls.iter().any(|call| call.thought_signature.is_some()) {
+            out["reasoning_details"] = calls
+                .iter()
+                .filter_map(|call| call.thought_signature.as_deref())
+                .filter(|signature| !signature.is_empty())
+                .map(|signature| {
+                    serde_json::from_str(signature).unwrap_or_else(|_| json!(signature))
+                })
+                .collect();
+        }
+    }
+    Some(out)
+}
+
 fn messages_value(context: &Context, model: &Model, merged: &MergedCompat) -> Vec<Value> {
     let last_user = if is_openrouter_anthropic(model) {
         context
@@ -170,8 +279,17 @@ fn messages_value(context: &Context, model: &Model, merged: &MergedCompat) -> Ve
         out.push(json!({"role": role, "content": prompt}));
     }
     for (index, message) in context.messages.iter().enumerate() {
-        if let Message::User(user) = message {
-            out.push(user_message(user, Some(index) == last_user));
+        match message {
+            Message::User(user) => out.push(user_message(user, Some(index) == last_user)),
+            Message::Assistant(assistant)
+                if !matches!(
+                    assistant.stop_reason,
+                    StopReason::Aborted | StopReason::Error
+                ) =>
+            {
+                out.extend(assistant_message(assistant, model, merged));
+            }
+            _ => {}
         }
     }
     out
