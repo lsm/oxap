@@ -20,6 +20,11 @@ lines are numbered from the start of the file, a whole file opening with a
 UTF-16 byte-order mark is decoded first, and a NUL byte in the first 4096 bytes
 refuses the file as binary. Output over 16 MiB is refused rather than cut.
 
+`write` is the core of the Write tool, held to the same file. It replaces the
+whole file through the workspace guard and reports `wrote N bytes to PATH`, or
+`ok N PATH` when compact output is asked for, with the path as the caller gave
+it. A missing parent directory is an error, not created.
+
 `text` holds the helpers the file and edit tools share. `line_hash` is the
 16-digit lowercase hex Wyhash (seed 0) of one line, the same digest Zig's
 `std.hash.Wyhash` gives, so a hash a model read from either runtime anchors an
