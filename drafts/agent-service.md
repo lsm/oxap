@@ -690,7 +690,11 @@ as `queued` from position 1, and reports the session `queued`. The hub holds
 each new run's events until the open response is written, so none reaches a
 subscriber before it. A prompt the adapter refuses stays open for the next
 reopen. Rust:
-`a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_that_starts_after_the_response`.
+`a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_that_starts_after_the_response`. Every
+harness the Rust hub builds runs as its child, so its queue dies with the hub.
+OpenCode's server-side inbox outlives the hub, so re-sending its queued
+prompts would run them twice; the Rust hub refuses the `opencode` type until
+its port lands, and that port must leave queued prompts to the harness.
 `goap` does not re-deliver yet, and neither hub takes `withdraw_held` nor holds
 queued runs at a graceful shutdown yet. An `oxap` reopen does not read these
 records yet.
