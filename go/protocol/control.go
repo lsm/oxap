@@ -386,6 +386,7 @@ type SessionOpenRequest struct {
 	SessionID             SessionID                  `json:"session_id,omitempty"`
 	Subscribe             bool                       `json:"subscribe,omitempty"`
 	Reopen                bool                       `json:"reopen,omitempty"`
+	WithdrawHeld          []RunID                    `json:"withdraw_held,omitempty"`
 	Message               *OpenMessage               `json:"message,omitempty"`
 	Metadata              map[string]json.RawMessage `json:"metadata,omitempty"`
 	ToolSources           []ToolSourceAttachment     `json:"tool_sources,omitempty"`

@@ -489,6 +489,7 @@ func (s *Server) openOp(ctx context.Context, request requestLine, stream context
 		ToolSources:           attachments,
 		Tools:                 payload.Tools,
 		Reopen:                payload.Reopen,
+		WithdrawHeld:          payload.WithdrawHeld,
 		ReasoningLevel:        payload.ReasoningLevel,
 		CompactionPolicy:      payload.CompactionPolicy,
 	}

@@ -493,6 +493,7 @@ export interface SessionOpenRequest {
   session_id?: string;
   subscribe?: boolean;
   reopen?: boolean;
+  withdraw_held?: string[];
   message?: OpenMessage;
   metadata?: Record<string, unknown>;
   tool_sources?: ToolSourceAttachment[];

@@ -11901,6 +11901,25 @@
       ]
     },
     {
+      "id": "session-reopen-withdraw-held-empty",
+      "path": "schema-invalid/session-reopen-withdraw-held-empty.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "session-reattach"
+      ],
+      "provenance": [
+        "decisions/0050-shutdown-is-graceful-forced-or-asked.md"
+      ],
+      "rules": [
+        "0050#5/5"
+      ]
+    },
+    {
       "id": "session-reopen-unknown-session-discharges-subscribe",
       "path": "valid/session-reopen-unknown-session-discharges-subscribe.json",
       "kind": "positive",

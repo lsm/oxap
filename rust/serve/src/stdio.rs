@@ -974,6 +974,7 @@ pub(crate) fn open(
         &[oxap_protocol::EnvelopeType::SESSION_OPEN_REQUEST],
     )?;
     let asked: oxap_protocol::SessionOpenRequest = payload(&envelope)?;
+    refuse_withdrawal(&asked)?;
     let attached = asked.subscribe.then(claim).transpose()?;
     if hub.registry().lookup(&request.adapter).is_none() {
         return Err(wire(
@@ -1591,6 +1592,21 @@ fn session(hub: &Hub, id: &str) -> Result<std::sync::Arc<crate::HubSession>, Wir
         message: trim(&err.to_string()),
         details: None,
     })
+}
+
+pub(crate) fn refuse_withdrawal(
+    asked: &oxap_protocol::SessionOpenRequest,
+) -> Result<(), WireError> {
+    match asked.withdraw_held.first() {
+        Some(named) => Err(wire(
+            "invalid_request",
+            format!(
+                "withdraw_held names \"{}\", and this hub cannot withdraw a held prompt yet",
+                trim(named.as_str())
+            ),
+        )),
+        None => Ok(()),
+    }
 }
 
 pub(crate) fn wire(code: &'static str, message: impl fmt::Display) -> WireError {

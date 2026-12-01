@@ -109,6 +109,8 @@ type OpenRequest struct {
 
 	Reopen bool
 
+	WithdrawHeld []protocol.RunID
+
 	NativeSessionID string
 
 	BoundModelID string

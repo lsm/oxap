@@ -29,6 +29,7 @@ class OpenCode(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         server = self.server
+        server.hits += 1
         if self.path == "/api/event":
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -53,6 +54,7 @@ class OpenCode(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         server = self.server
+        server.hits += 1
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
         if self.path == "/api/session":
             self.send_json({"data": INFO})
@@ -125,15 +127,19 @@ class Hub:
         self.frames.append(frame)
         return frame
 
-    def call(self, op, **fields):
+    def answer(self, op, **fields):
         self.next += 1
         self.process.stdin.write((json.dumps({"id": self.next, "op": op, **fields}) + "\n").encode())
         deadline = time.monotonic() + 30
         while True:
             frame = self.read(deadline)
             if frame.get("id") == self.next and "event" not in frame:
-                assert frame.get("ok"), frame
-                return frame["result"]
+                return frame
+
+    def call(self, op, **fields):
+        frame = self.answer(op, **fields)
+        assert frame.get("ok"), frame
+        return frame["result"]
 
     def envelopes(self, until):
         deadline = time.monotonic() + 30
@@ -153,7 +159,7 @@ def main():
     out = args.output_dir.resolve()
     out.mkdir(parents=True, exist_ok=True)
     with ExitStack() as cleanup, http.server.ThreadingHTTPServer(("127.0.0.1", 0), OpenCode) as server:
-        server.events, server.prompts, server.unknown, server.seq = [], [], [], 0
+        server.events, server.prompts, server.unknown, server.seq, server.hits = [], [], [], 0, 0
         server.changed, server.closing = threading.Condition(), threading.Event()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         cleanup.callback(server.closing.set)
@@ -184,6 +190,15 @@ def main():
 
         second = Hub(command, root, "second", out)
         cleanup.callback(lambda: second.process.poll() is None and second.process.kill())
+        refused = []
+        if args.hub is None:
+            for named in ("run-never-admitted", queued["run_id"]):
+                touched = server.hits
+                frame = second.answer("open", adapter="opencode", request=envelope(
+                    "session.open.request", reopen=True, withdraw_held=[named]))
+                refused.append((named, frame.get("ok"), (frame.get("error") or {}).get("code"),
+                                named in (frame.get("error") or {}).get("message", ""), runs.read_text() == before,
+                                server.hits - touched))
         reopened = second.call("open", adapter="opencode", request=envelope("session.open.request", reopen=True))["payload"]
         recovery = reopened.get("recovery") or {}
         after = runs.read_text()
@@ -200,6 +215,11 @@ def main():
     print(f"interrupted_runs={recovery.get('interrupted_runs')}")
     print(f"redelivered_runs={recovery.get('redelivered_runs')}")
     print(f"prompts the server saw={server.prompts}, hub exit={stopped}")
+    print(f"withdraw_held reopens (id, ok, code, names id, run file unchanged, server requests)={refused}")
+    for named, ok, code, names, unchanged, requests in refused:
+        assert not ok and code == "invalid_request" and names and unchanged, (
+            "a withdraw_held id the hub cannot withdraw must refuse the whole reopen", named, ok, code)
+        assert requests == 0, ("a refused reopen must not reach the harness", named, requests)
     assert killed == -9, killed
     assert queued["admission"] == "queued", queued
     assert len(before.splitlines()) == 3, before

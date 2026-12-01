@@ -137,12 +137,19 @@ func (h *Hub) openIn(ctx context.Context, adapterName, directory string, request
 	if err != nil {
 		return nil, protocol.SessionState{}, err
 	}
+	withdraw, err := withdrawals(leftOpen, request.WithdrawHeld)
+	if err != nil {
+		return nil, protocol.SessionState{}, err
+	}
 	implementation, placed, err := h.registry.Place(adapterName, directory)
 	if err != nil {
 		return nil, protocol.SessionState{}, err
 	}
 	if request.Reopen && directory != "" && placed != directory {
 		return nil, protocol.SessionState{}, ErrDirectoryMismatch
+	}
+	if owner, owned := implementation.(base.QueueOwner); owned && owner.OwnsQueuedPrompts() && len(request.WithdrawHeld) > 0 {
+		return nil, protocol.SessionState{}, &UnknownWithdrawalError{RunID: request.WithdrawHeld[0]}
 	}
 	session, err := implementation.Open(ctx, request)
 	var gone *base.UnknownSessionError
@@ -224,7 +231,7 @@ func (h *Hub) openIn(ctx context.Context, adapterName, directory string, request
 		}
 	}
 	state = h.settleInterrupted(ctx, entry.id, leftOpen, state)
-	entry.leftOpen = leftOpen
+	entry.leftOpen, entry.withdraw = leftOpen, withdraw
 	entry.startSessionEvents()
 	return entry, state, nil
 }
@@ -458,7 +465,8 @@ func (e *SessionClosedError) Error() string { return "the session is closed" }
 func (e *SessionClosedError) Unwrap() error { return base.ErrSessionClosed }
 
 func ControlRefusal(err error) (code, message string, details map[string]any, ok bool) {
-	if errors.Is(err, ErrDirectoryMismatch) {
+	var withdrawal *UnknownWithdrawalError
+	if errors.Is(err, ErrDirectoryMismatch) || errors.As(err, &withdrawal) {
 		return "invalid_request", err.Error(), nil, true
 	}
 	var unsupported *base.UnsupportedControlError

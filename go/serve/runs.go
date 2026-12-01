@@ -3,6 +3,8 @@ package serve
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 
 	base "github.com/lsm/oxap/go/adapter"
 	"github.com/lsm/oxap/go/binding"
@@ -49,6 +51,34 @@ func (h *Hub) leftOpen(ctx context.Context, request base.OpenRequest) ([]binding
 	return h.runStore.OpenRuns(ctx, string(request.SessionID))
 }
 
+type UnknownWithdrawalError struct {
+	RunID protocol.RunID
+}
+
+func (e *UnknownWithdrawalError) Error() string {
+	return fmt.Sprintf("withdraw_held names %q, which carries no prompt this hub would re-deliver", e.RunID)
+}
+func (e *UnknownWithdrawalError) Unwrap() error { return base.ErrInvalidRequest }
+
+func withdrawals(leftOpen []binding.OpenRun, named []protocol.RunID) (map[string]bool, error) {
+	withdraw := make(map[string]bool, len(named))
+	for _, id := range named {
+		index := slices.IndexFunc(leftOpen, func(run binding.OpenRun) bool {
+			return !run.Started && run.Request != "" && (run.RunID == string(id) || run.Root == string(id))
+		})
+		if index < 0 {
+			return nil, &UnknownWithdrawalError{RunID: id}
+		}
+		withdraw[leftOpen[index].RunID] = true
+	}
+	return withdraw, nil
+}
+
+func (h *Hub) settleHeld(ctx context.Context, entry *Session, runID string) error {
+	record := binding.RunRecord{Action: binding.RunSettled, TimeMS: h.now(), SessionID: string(entry.id), RunID: runID}
+	return h.runStore.AppendRun(context.WithoutCancel(ctx), record)
+}
+
 func (h *Hub) settleInterrupted(ctx context.Context, id protocol.SessionID, leftOpen []binding.OpenRun, state protocol.SessionState) protocol.SessionState {
 	var interrupted []protocol.InterruptedRun
 	for _, run := range leftOpen {
@@ -74,19 +104,27 @@ func (h *Hub) settleInterrupted(ctx context.Context, id protocol.SessionID, left
 }
 
 func (h *Hub) Redeliver(ctx context.Context, entry *Session, state protocol.SessionState, follow func() (func(protocol.RunID), error)) protocol.SessionState {
-	leftOpen := entry.leftOpen
-	entry.leftOpen = nil
+	leftOpen, withdraw := entry.leftOpen, entry.withdraw
+	entry.leftOpen, entry.withdraw = nil, nil
 	var redelivered []protocol.RedeliveredRun
+	queued := 0
 	owner, owned := entry.session.(base.QueueOwner)
 	for _, run := range leftOpen {
 		if run.Started || run.Request == "" {
 			continue
 		}
 		if owned && owner.OwnsQueuedPrompts() {
-			record := binding.RunRecord{Action: binding.RunSettled, TimeMS: h.now(), SessionID: string(entry.id), RunID: run.RunID}
-			if err := h.runStore.AppendRun(context.WithoutCancel(ctx), record); err != nil {
+			if err := h.settleHeld(ctx, entry, run.RunID); err != nil {
 				h.logger.Printf("runs: leaving %s for %s to the harness: %v", run.RunID, entry.id, err)
 			}
+			continue
+		}
+		if withdraw[run.RunID] {
+			if err := h.settleHeld(ctx, entry, run.RunID); err != nil {
+				h.logger.Printf("runs: withdrawing %s for %s, held for the next reopen: %v", run.RunID, entry.id, err)
+				continue
+			}
+			redelivered = append(redelivered, protocol.RedeliveredRun{PreviousRunID: protocol.RunID(run.RunID), RootRunID: protocol.RunID(run.Root), Withdrawn: true})
 			continue
 		}
 		var request protocol.MessageSubmitRequest
@@ -110,7 +148,8 @@ func (h *Hub) Redeliver(ctx context.Context, entry *Session, state protocol.Sess
 			h.logger.Printf("runs: re-delivering %s for %s: %v", run.RunID, entry.id, err)
 			continue
 		}
-		position := len(redelivered) + 1
+		queued++
+		position := queued
 		state.ActiveRuns = append(state.ActiveRuns, protocol.ActiveRun{RunID: admission.RunID, Status: protocol.RunQueued, Relationship: protocol.RelationshipPrimary, QueuePosition: &position})
 		redelivered = append(redelivered, protocol.RedeliveredRun{PreviousRunID: protocol.RunID(run.RunID), RunID: admission.RunID, RootRunID: protocol.RunID(run.Root)})
 	}
@@ -123,6 +162,8 @@ func (h *Hub) Redeliver(ctx context.Context, entry *Session, state protocol.Sess
 	}
 	recovery.RedeliveredRuns = append(append([]protocol.RedeliveredRun(nil), recovery.RedeliveredRuns...), redelivered...)
 	state.Recovery = &recovery
-	state.Status = protocol.SessionQueued
+	if queued > 0 {
+		state.Status = protocol.SessionQueued
+	}
 	return state
 }

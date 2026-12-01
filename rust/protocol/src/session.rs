@@ -120,6 +120,8 @@ pub struct SessionOpenRequest {
     pub subscribe: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub reopen: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub withdraw_held: Vec<RunId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<OpenMessage>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]

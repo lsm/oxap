@@ -142,6 +142,7 @@ type Session struct {
 	recordModel   func(context.Context, protocol.SessionState)
 	recordRun     func(binding.RunRecord)
 	leftOpen      []binding.OpenRun
+	withdraw      map[string]bool
 	admitMu       sync.Mutex
 
 	work workLog
