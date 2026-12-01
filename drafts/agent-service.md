@@ -660,12 +660,20 @@ cannot be written is refused and its run cancelled. Go:
 `TestTheHubRecordsARunningRunAndAQueuedPromptUntilEachSettles`; Zig: `the hub
 records a running run and a queued prompt until each settles`; Rust:
 `the_hub_records_a_running_run_and_a_queued_prompt_until_each_settles`.
-A `goap` or Rust hub reopen reads them before it opens anything, so an
+A reopen in any of the three hubs reads them before it opens anything, so an
 unreadable store refuses the reopen. A run that had started settles there, and
 the reopen response lists it once in `recovery.interrupted_runs` as `{run_id,
 cause: "restart", settled_by: "inferred"}`, never in `active_runs`. Go:
-`TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted`; Rust:
-`a_reopen_settles_the_run_a_restart_cut_off_and_reports_it_interrupted`.
+`TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted`; Zig: `a reopen
+settles the run a restart cut off and reports it interrupted` and `a reopen is
+refused when the run store cannot be read`; Rust:
+`a_reopen_settles_the_run_a_restart_cut_off_and_reports_it_interrupted`. In
+`oxap serve` the settlement is written only once the open has committed, after
+its subscription and any opening message, so a refused open leaves the run open
+for the next reopen; a settlement the store cannot write refuses the reopen
+rather than reporting a run it did not settle. Both refusals carry
+`backend_failed` there, so one code means the run store failed; `goap hub`
+answers an unreadable store with `open_failed`.
 Because a settled run id must never run again, `goap hub`,
 `goap serve agent`, `oap-rust-hub serve` and `oap-rust-hub serve agent` with a
 session history give their adapters ids carrying a
@@ -678,11 +686,14 @@ and `TestTaggedOpencodeMessageIDsMatchOpencodesMessageGrammarAndDifferAcrossStar
 Rust:
 `a_hub_with_a_session_history_tags_run_ids_per_start_and_one_without_keeps_them_plain`
 and `tagged_opencode_message_ids_match_opencodes_message_grammar_and_differ_across_starts`.
-Zig adapters still mint `<kind>-<n>` in every hub, `oapx hub` included, whose
+Zig adapters still mint `<kind>-<n>` in every hub, `oxap serve` included, whose
 session history is on by default; that gap is open until they tag ids the same
-way. A
-queued prompt stays open for re-delivery, which neither hub does yet. An `oxap`
-reopen does not read these records yet.
+way. Until then an `oxap` reopen whose opening message is admitted under the
+id of the run the restart cut off records that id admitted and then settled, so
+the run store holds the new run as settled and the response lists the id both
+in `recovery.interrupted_runs` and in `active_runs`; no order of the two
+records avoids it, because the store keys a run by its id. A queued prompt
+stays open for re-delivery, which no hub does yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
