@@ -1,0 +1,228 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use oxap_provider::{
+    allows_anonymous, AnthropicOptions, Context, ListedModel, Model, StreamOptions,
+};
+use oxap_provider_catalog::{Catalog, EnvironmentValue, StoredCredential};
+
+use crate::envelope::{Envelope, Ids, CODE_PROVIDER_UNAVAILABLE};
+use crate::request::{
+    parse_model_ref, CreateRequest, ModelRef, CODE_INVALID_REQUEST, CODE_UNSUPPORTED_FEATURE,
+};
+use crate::state::State;
+use crate::usage::CODE_CREDENTIAL_REJECTED;
+
+pub const CODE_MODEL_NOT_FOUND: &str = "model_not_found";
+pub const CODE_CREDENTIAL_MISSING: &str = "credential_missing";
+
+type StoredLookup = Box<dyn Fn(&str) -> Option<StoredCredential> + Send + Sync>;
+
+#[derive(Default)]
+pub struct Runner {
+    pub catalog: Catalog,
+    pub environment: Vec<EnvironmentValue>,
+    pub models: Vec<ListedModel>,
+    pub key_refused: Vec<String>,
+    pub stored: Option<StoredLookup>,
+    pub ids: Arc<Ids>,
+    pub new_id: Option<Box<dyn Fn() -> String + Send + Sync>>,
+}
+
+pub struct Launch {
+    pub state: State,
+    pub model: Model,
+    pub conversation: Context,
+    pub options: StreamOptions,
+    pub anthropic: AnthropicOptions,
+    pub key: String,
+    pub headers: BTreeMap<String, String>,
+}
+
+impl Runner {
+    pub fn create(
+        &self,
+        request_id: &str,
+        request: &CreateRequest,
+        emit: &mut dyn FnMut(Envelope),
+    ) -> Option<Launch> {
+        let mut refusal = State::new(self.ids.clone(), "", &request.model_ref);
+        let mut refuse = |code: &str, message: &str| {
+            if let Ok(envelope) = refusal.refused(request_id, code, message) {
+                emit(envelope);
+            }
+        };
+        let Some(reference) = parse_model_ref(&request.model_ref) else {
+            refuse(
+                CODE_INVALID_REQUEST,
+                "model_ref must be provider_id/wire@model_id",
+            );
+            return None;
+        };
+        if !matches!(
+            reference.wire.as_str(),
+            "openai-completions" | "anthropic-messages"
+        ) {
+            let message = format!(
+                "this endpoint does not serve the {} wire yet",
+                reference.wire
+            );
+            refuse(CODE_UNSUPPORTED_FEATURE, &message);
+            return None;
+        }
+        if !self.listed(|model| model.provider == reference.provider_id) {
+            let (code, message) = self.unserved_refusal(&reference.provider_id);
+            refuse(code, message);
+            return None;
+        }
+        if !self
+            .listed(|model| model.provider == reference.provider_id && model.api == reference.wire)
+        {
+            refuse(
+                CODE_INVALID_REQUEST,
+                "model_ref names a wire this provider does not speak",
+            );
+            return None;
+        }
+        if !request.credential_ref.is_empty()
+            && !self
+                .listed(|model| model.provider == reference.provider_id && allows_anonymous(model))
+        {
+            refuse(
+                CODE_CREDENTIAL_MISSING,
+                "credential_ref names no credential this implementation holds",
+            );
+            return None;
+        }
+        let prepared = match request.prepare() {
+            Ok(prepared) => prepared,
+            Err((code, message)) => {
+                refuse(code, &message);
+                return None;
+            }
+        };
+        let mut state = State::new(self.ids.clone(), &self.new_id(), &request.model_ref);
+        emit(state.accepted(request_id, "never").ok()?);
+        let mut fail = |state: &mut State, code: &str, message: &str| {
+            if let Ok(envelope) = state.failed(code, message) {
+                emit(envelope);
+            }
+        };
+        let Some(model) = self.model(&reference) else {
+            fail(
+                &mut state,
+                CODE_MODEL_NOT_FOUND,
+                "this endpoint serves no such model",
+            );
+            return None;
+        };
+        let credential = self.credential(&reference.provider_id);
+        if credential.is_none() && !allows_anonymous(&model) {
+            fail(
+                &mut state,
+                CODE_CREDENTIAL_MISSING,
+                "this provider needs a credential and none resolved",
+            );
+            return None;
+        }
+        let headers = match self
+            .catalog
+            .resolve_headers(&self.environment, &reference.provider_id)
+        {
+            Ok(headers) => headers,
+            Err(missing) => {
+                fail(&mut state, CODE_INVALID_REQUEST, &missing.to_string());
+                return None;
+            }
+        };
+        let max_tokens = (request.max_output_tokens > 0)
+            .then(|| u32::try_from(request.max_output_tokens).unwrap_or(u32::MAX));
+        Some(Launch {
+            state,
+            model,
+            conversation: prepared.conversation,
+            options: StreamOptions {
+                max_tokens,
+                temperature: request.temperature,
+                tool_choice: prepared.tool_choice.clone(),
+                ..StreamOptions::default()
+            },
+            anthropic: AnthropicOptions {
+                max_tokens,
+                temperature: request.temperature,
+                tool_choice: prepared.tool_choice,
+                ..AnthropicOptions::default()
+            },
+            key: credential
+                .map(|credential| credential.key)
+                .unwrap_or_default(),
+            headers,
+        })
+    }
+
+    fn listed(&self, wanted: impl Fn(&Model) -> bool) -> bool {
+        self.models.iter().any(|listed| wanted(&listed.model))
+    }
+
+    fn model(&self, reference: &ModelRef) -> Option<Model> {
+        self.models
+            .iter()
+            .map(|listed| &listed.model)
+            .find(|model| {
+                model.provider == reference.provider_id
+                    && model.api == reference.wire
+                    && model.id == reference.model_id
+            })
+            .cloned()
+    }
+
+    fn credential(&self, provider_id: &str) -> Option<oxap_provider_catalog::Credential> {
+        let stored = self.stored.as_ref().and_then(|stored| {
+            stored(self.catalog.credential_key(provider_id)).or_else(|| stored(provider_id))
+        });
+        self.catalog
+            .lookup_credential(&self.environment, stored.as_ref(), provider_id)
+    }
+
+    fn unserved_refusal(&self, provider_id: &str) -> (&'static str, &'static str) {
+        let awaits_credential = self.catalog.provider(provider_id).is_some_and(|row| {
+            !row.auth.iter().any(|kind| kind == "none") && !row.first_implemented_wire().is_empty()
+        });
+        if !awaits_credential {
+            return (CODE_MODEL_NOT_FOUND, "no such provider");
+        }
+        if self.credential(provider_id).is_none() {
+            return (
+                CODE_CREDENTIAL_MISSING,
+                "this provider is served once it has a credential: sign in or set its key",
+            );
+        }
+        if self
+            .key_refused
+            .iter()
+            .any(|refused| refused == provider_id)
+        {
+            return (
+                CODE_CREDENTIAL_REJECTED,
+                "the provider refused this key: sign in again or set a new key",
+            );
+        }
+        (
+            CODE_PROVIDER_UNAVAILABLE,
+            "this provider has a credential but its models are not loaded: retry after they reload",
+        )
+    }
+
+    fn new_id(&self) -> String {
+        match &self.new_id {
+            Some(new_id) => new_id(),
+            None => format!(
+                "i{}",
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |elapsed| elapsed.as_nanos())
+            ),
+        }
+    }
+}
