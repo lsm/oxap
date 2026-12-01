@@ -2,8 +2,8 @@ use crate::envelope::{scoped, Envelope, Ids, CODE_PROTOCOL_VIOLATION, PROFILE, P
 use crate::usage::Usage;
 use oxap_provider::AssistantBlock;
 use serde::Serialize;
-use serde_json::json;
 use serde_json::value::RawValue;
+use serde_json::{json, Value};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +130,8 @@ pub struct State {
     pub(crate) open: Option<(usize, &'static str)>,
     pub(crate) ended: Vec<TerminalBlock>,
     pub(crate) terminal: bool,
+    pub(crate) open_text: String,
+    pub(crate) open_call: Option<(String, String)>,
 }
 
 impl State {
@@ -143,7 +145,44 @@ impl State {
             open: None,
             ended: Vec::new(),
             terminal: false,
+            open_text: String::new(),
+            open_call: None,
         }
+    }
+
+    pub fn inference_id(&self) -> &str {
+        &self.inference_id
+    }
+
+    pub fn terminal(&self) -> bool {
+        self.terminal
+    }
+
+    pub fn snapshot(&self) -> Option<Value> {
+        if self.terminal {
+            return None;
+        }
+        let mut content: Vec<Value> = self
+            .ended
+            .iter()
+            .filter_map(TerminalBlock::wire)
+            .map(|block| json!(block))
+            .collect();
+        let text = &self.open_text;
+        content.extend(match (self.open, &self.open_call) {
+            (Some((_, "tool_call")), Some((id, name))) => Some(
+                json!({"type": "tool_call", "tool_call_id": id, "name": name, "arguments_partial": text}),
+            ),
+            (Some((_, "reasoning")), _) => Some(json!({"type": "reasoning", "reasoning": text})),
+            (Some(_), _) => Some(json!({"type": "text", "text": text})),
+            (None, _) => None,
+        });
+        let content = if content.is_empty() {
+            json!("")
+        } else {
+            json!(content)
+        };
+        Some(json!([{"role": "assistant", "content": content}]))
     }
 
     pub fn part(&mut self, part: Part, payload: &impl Serialize) -> Result<Envelope, Refused> {

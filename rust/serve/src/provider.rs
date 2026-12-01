@@ -1,9 +1,11 @@
+use std::collections::HashMap;
 use std::io::{BufRead, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use oxap_inference_serve::{
-    CreateRequest, Launch, Runner, CODE_INVALID_REQUEST, CODE_PROTOCOL_VIOLATION, PROFILE,
+    CreateRequest, Launch, Runner, State, CODE_INVALID_REQUEST, CODE_PROTOCOL_VIOLATION, PROFILE,
     PROTOCOL, VERSION,
 };
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
@@ -20,6 +22,14 @@ use crate::endpoint::{
 };
 
 const CREATE: &str = "inference.create.request";
+const CANCEL: &str = "inference.cancel.request";
+const SYNC: &str = "inference.sync.request";
+
+type Held = Mutex<HashMap<String, (Arc<Mutex<State>>, Arc<AtomicBool>)>>;
+
+fn lock<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 pub fn environment_runner() -> Runner {
     let catalog = Catalog::embedded().clone();
@@ -157,6 +167,7 @@ impl ProviderStdio {
             live: Mutex::new(0),
             settled: Condvar::new(),
         });
+        let held: Arc<Held> = Arc::default();
         loop {
             let line = match self.next.recv() {
                 Ok(Next::Line(line)) => line,
@@ -167,13 +178,19 @@ impl ProviderStdio {
             if line.iter().all(u8::is_ascii_whitespace) {
                 continue;
             }
-            if let Some(launch) = answer(&runner, &validator, &line, &|line| sink.line(line))? {
+            let out = |line: &str| sink.line(line);
+            if let Some(launch) = answer(&runner, &validator, &held, &line, &out)? {
                 sink.live(1);
-                let (runner, sink) = (runner.clone(), sink.clone());
+                let inference = lock(&launch.state).inference_id().to_owned();
+                let cancelled = Arc::new(AtomicBool::new(false));
+                lock(&held).insert(inference.clone(), (launch.state.clone(), cancelled.clone()));
+                let (runner, sink, held) = (runner.clone(), sink.clone(), held.clone());
                 std::thread::spawn(move || {
-                    runner.stream(launch, &|| false, &mut |envelope| {
+                    let cancelled = || cancelled.load(Ordering::SeqCst);
+                    runner.stream(launch, &cancelled, &mut |envelope| {
                         sink.line(&envelope.to_json())
                     });
+                    lock(&held).remove(&inference);
                     sink.live(-1);
                 });
             }
@@ -211,12 +228,14 @@ struct Inbound {
     profile: String,
     #[serde(rename = "type", default)]
     kind: String,
+    inference_id: Option<String>,
     payload: Option<Box<RawValue>>,
 }
 
 fn answer(
     runner: &Runner,
     validator: &ProviderValidator,
+    held: &Held,
     line: &[u8],
     out: &dyn Fn(&str),
 ) -> Result<Option<Launch>, EndpointError> {
@@ -266,7 +285,7 @@ fn answer(
         ))
     } else if inbound.version != VERSION {
         Some(("unsupported_version", "unsupported protocol version".into()))
-    } else if inbound.kind != CREATE {
+    } else if ![CREATE, CANCEL, SYNC].contains(&inbound.kind.as_str()) {
         Some((
             CODE_INVALID_REQUEST,
             "this envelope is not accepted by the implementation in its current state".into(),
@@ -281,6 +300,37 @@ fn answer(
     };
     if let Some((code, message)) = refusal {
         emit(runner.ids.error(Some(id), code, &message));
+        return Ok(None);
+    }
+    let scope = inbound.inference_id.as_deref();
+    let target = scope.and_then(|scope| lock(held).get(scope).cloned());
+    if inbound.kind == CANCEL {
+        let Some(scope) = scope else {
+            let message = "a cancel must name the inference it targets";
+            emit(runner.ids.error(Some(id), CODE_INVALID_REQUEST, message));
+            return Ok(None);
+        };
+        let accepted = target.is_some_and(|(state, cancelled)| {
+            cancelled.store(true, Ordering::SeqCst);
+            !lock(&state).terminal()
+        });
+        let payload = json!({ "accepted": accepted });
+        emit(
+            runner
+                .ids
+                .reply("inference.cancel.response", Some(id), Some(scope), &payload),
+        );
+        return Ok(None);
+    }
+    if inbound.kind == SYNC {
+        let snapshot = target.and_then(|(state, _)| lock(&state).snapshot());
+        let payload =
+            snapshot.map_or_else(|| json!({}), |snapshot| json!({ "snapshot": snapshot }));
+        emit(
+            runner
+                .ids
+                .reply("inference.sync.response", Some(id), scope, &payload),
+        );
         return Ok(None);
     }
     let request = inbound

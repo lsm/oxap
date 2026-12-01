@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
@@ -33,7 +33,7 @@ pub struct Runner {
 }
 
 pub struct Launch {
-    pub state: State,
+    pub state: Arc<Mutex<State>>,
     pub model: Model,
     pub conversation: Context,
     pub options: StreamOptions,
@@ -141,7 +141,7 @@ impl Runner {
         let max_tokens = (request.max_output_tokens > 0)
             .then(|| u32::try_from(request.max_output_tokens).unwrap_or(u32::MAX));
         Some(Launch {
-            state,
+            state: Arc::new(Mutex::new(state)),
             model,
             conversation: prepared.conversation,
             options: StreamOptions {

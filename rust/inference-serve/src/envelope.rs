@@ -47,16 +47,26 @@ impl Ids {
             "error": {"code": code, "message": message},
             "protocol_versions": [VERSION],
         });
+        self.reply("error", in_reply_to, None, &payload)
+    }
+
+    pub fn reply(
+        &self,
+        kind: &str,
+        in_reply_to: Option<&str>,
+        inference_id: Option<&str>,
+        payload: &serde_json::Value,
+    ) -> Envelope {
         Envelope {
             protocol: PROTOCOL,
             version: VERSION,
             profile: PROFILE,
-            kind: "error".into(),
+            kind: kind.into(),
             id: self.next(),
             in_reply_to: in_reply_to.map(Into::into),
-            inference_id: None,
+            inference_id: inference_id.map(Into::into),
             sequence: None,
-            payload: serde_json::value::to_raw_value(&payload).unwrap_or_default(),
+            payload: serde_json::value::to_raw_value(payload).unwrap_or_default(),
         }
     }
 }

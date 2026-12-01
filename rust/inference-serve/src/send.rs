@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::io::Read;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
@@ -20,6 +20,10 @@ use crate::usage::failure_code;
 const MAX_ERROR_BODY: usize = 64 * 1024;
 const ANTHROPIC_WIRE: &str = "anthropic-messages";
 
+fn held(state: &Mutex<State>) -> MutexGuard<'_, State> {
+    state.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 impl Runner {
     pub fn stream(
         &self,
@@ -28,7 +32,7 @@ impl Runner {
         emit: &mut dyn FnMut(Envelope),
     ) {
         let Launch {
-            mut state,
+            state,
             model,
             conversation,
             options,
@@ -36,8 +40,8 @@ impl Runner {
             key,
             headers: extra,
         } = launch;
-        let mut fail = |state: &mut State, code: &str, message: &str| {
-            if let Ok(envelope) = state.failed(code, message) {
+        let mut fail = |state: &Mutex<State>, code: &str, message: &str| {
+            if let Ok(envelope) = held(state).failed(code, message) {
                 emit(envelope);
             }
         };
@@ -65,7 +69,7 @@ impl Runner {
             .request_url_for_wire(&model.provider, &model.api, base_url)
         else {
             fail(
-                &mut state,
+                &state,
                 CODE_ENDPOINT_ERROR,
                 "the endpoint has no request url for this wire",
             );
@@ -73,18 +77,18 @@ impl Runner {
         };
         let aborted = "the caller cancelled this inference";
         if cancelled() {
-            fail(&mut state, CODE_ABORTED, aborted);
+            fail(&state, CODE_ABORTED, aborted);
             return;
         }
         let response = match self.send(&url, body.to_string(), &headers) {
             Ok(response) => response,
             Err(_) if cancelled() => {
-                fail(&mut state, CODE_ABORTED, aborted);
+                fail(&state, CODE_ABORTED, aborted);
                 return;
             }
             Err(error) => {
                 let message = format!("{} request failed: {error}", model.provider);
-                fail(&mut state, failure_code(&message), &message);
+                fail(&state, failure_code(&message), &message);
                 return;
             }
         };
@@ -95,13 +99,14 @@ impl Runner {
                 .take(MAX_ERROR_BODY as u64)
                 .read_to_end(&mut detail);
             let message = http_failure(&model, status, &detail);
-            fail(&mut state, failure_code(&message), &message);
+            fail(&state, failure_code(&message), &message);
             return;
         }
         let now = self.clock();
         let pump_now = now.clone();
         let mut sink = |event: Event| {
-            if let Ok(out) = state.pump(&event, pump_now()) {
+            let pumped = held(&state).pump(&event, pump_now());
+            if let Ok(out) = pumped {
                 out.into_iter().for_each(&mut *emit);
             }
         };
@@ -117,6 +122,7 @@ impl Runner {
         } else {
             stream_openai(model, &options, clock, response, cancelled, &mut sink);
         }
+        let mut state = held(&state);
         if !state.terminal {
             if let Ok(envelope) = state.failed(
                 CODE_PROVIDER_UNAVAILABLE,

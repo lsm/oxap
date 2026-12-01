@@ -4,7 +4,13 @@
 newline JSON with `oxap-inference-serve`'s runner, discovering models from the
 environment's credentials at start. It answers `inference.create.request`
 and streams each accepted inference on its own worker, so a second create is
-dispatched while the first streams. Every other request type gets a correlated
+dispatched while the first streams. `inference.sync.request` answers with the
+live inference's snapshot, the closed parts plus the open part's text so far,
+and with no snapshot once the inference has settled or for an id it never
+held. `inference.cancel.request` aborts a live inference (`accepted: true`,
+then `inference.failed` with `aborted`) and answers `accepted: false` once it
+has settled; a cancel naming no inference is an `invalid_request` error.
+Every other request type gets a correlated
 `error` envelope, and a control frame gets `<control>.error` (`specimen.error`
 with `unsupported` for a specimen request). A line that is not a JSON object, is
 over the frame limit, declares neither `protocol` nor `control`, or is an
@@ -31,9 +37,21 @@ all three trees are held to one trace.
 Setting `OAP_RUST_HUB_BIN=/bin/cat` must fail the test, which proves it reads
 the binary's output.
 
+Cancel and sync are compared with oxap rather than Go, which serves neither:
+with both binaries built,
+
+```sh
+OAP_OAPX_BIN=/abs/path/to/oxap OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+  go test ./go/internal/inferenceserve -run 'TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub' -count=1 -v
+```
+
+must report `PASS`, not `SKIP`. Its provider holds the stream after the first
+chunk, so the live sync sees `hel`; the cancel is answered before the stream is
+released.
+
 For the signal path, start the hub with stdin held open by a FIFO and no
 provider credentials in its environment, send it SIGTERM, and require exit 0
 within the window.
 
-Stored credentials, specimens, `provider.describe`, `provider.models.list`,
-cancel and sync are not served yet.
+Stored credentials, specimens, `provider.describe` and `provider.models.list`
+are not served yet.
