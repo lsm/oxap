@@ -2,9 +2,9 @@ use serde::Serialize;
 use serde_json::value::RawValue;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub const PROTOCOL: &str = "open-agent-protocol";
-pub const VERSION: &str = "0.1";
-pub const PROFILE: &str = "open-agent-protocol.model-provider-core";
+pub const PROTOCOL: &str = oxap_protocol::PROTOCOL;
+pub const VERSION: &str = oxap_protocol::VERSION;
+pub const PROFILE: &str = oxap_protocol::PROVIDER_PROFILE;
 
 pub const CODE_PROTOCOL_VIOLATION: &str = "protocol_violation";
 pub const CODE_PROVIDER_UNAVAILABLE: &str = "provider_unavailable";

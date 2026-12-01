@@ -12,9 +12,9 @@ pub const adapter_name = "codex-appserver-stdio";
 pub const endpoint_id = "codex.app-server";
 pub const endpoint_name = "Codex app-server Adapter";
 pub const execution_owner = "codex.app-server";
-pub const protocol_name = "open-agent-protocol";
-pub const protocol_version = "0.1";
-pub const profile = "open-agent-protocol.agent-control-core";
+pub const protocol_name = oap.PROTOCOL;
+pub const protocol_version = oap.VERSION;
+pub const profile = oap.PROFILE;
 pub const client_name = "open-agent-protocol";
 
 pub const Error = error{

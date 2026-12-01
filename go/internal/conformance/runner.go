@@ -672,8 +672,8 @@ func framingContract(ctx context.Context, options Options) Check {
 }
 
 func unaddressableContract(ctx context.Context, options Options) Check {
-	line := `{"protocol":"open-agent-protocol","version":"0.1",` +
-		`"profile":"open-agent-protocol.agent-control-core","type":"capabilities.request"}`
+	line := `{"protocol":"` + protocol.Protocol + `","version":"` + protocol.Version + `",` +
+		`"profile":"` + protocol.Profile + `","type":"capabilities.request"}`
 	return fatalLineContract(ctx, options,
 		"an envelope with no id ends the endpoint non-zero",
 		line,

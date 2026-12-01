@@ -14,8 +14,8 @@ import type { CreateMakaiClientOptions, MakaiAgentModelsApi, MakaiClient } from 
 
 export const OAP_PROTOCOL = "open-agent-protocol";
 export const OAP_VERSION = "0.1";
-export const OAP_AGENT_PROFILE = "open-agent-protocol.agent-control-core";
-export const OAP_PROVIDER_PROFILE = "open-agent-protocol.model-provider-core";
+export const OAP_AGENT_PROFILE = `${OAP_PROTOCOL}.agent-control-core` as const;
+export const OAP_PROVIDER_PROFILE = `${OAP_PROTOCOL}.model-provider-core` as const;
 
 export type OapEnvelope = {
   protocol: typeof OAP_PROTOCOL;

@@ -20,6 +20,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Dict, Mapping, Optional, Sequence, Type
 
+from ._protocol import AGENT, PROTOCOL, VERSION
 from .binary import BinaryResolverOptions, resolve_makai_binary
 from .errors import TIMEOUT_CODE, MakaiStreamError
 
@@ -311,15 +312,15 @@ class StdioTransport:
         initialize_id = new_ulid()
         self._initialize_id = initialize_id
         await self.send({
-            "protocol": "open-agent-protocol",
-            "version": "0.1",
-            "profile": "open-agent-protocol.agent-control-core",
+            "protocol": PROTOCOL,
+            "version": VERSION,
+            "profile": AGENT,
             "type": "protocol.initialize.request",
             "id": initialize_id,
             "payload": {
                 "participant": {"id": "sdk", "name": "OAP Python SDK"},
-                "protocol_versions": ["0.1"],
-                "profiles": ["open-agent-protocol.agent-control-core"],
+                "protocol_versions": [VERSION],
+                "profiles": [AGENT],
             },
         })
 
@@ -337,8 +338,8 @@ class StdioTransport:
         capability_id = new_ulid()
         try:
             async with self.route(request_id=capability_id) as route:
-                await self.send({"protocol": "open-agent-protocol", "version": "0.1",
-                                 "profile": "open-agent-protocol.agent-control-core",
+                await self.send({"protocol": PROTOCOL, "version": VERSION,
+                                 "profile": AGENT,
                                  "type": "capabilities.request", "id": capability_id, "payload": {}})
                 capabilities = await route.next_frame(self._handshake_timeout)
             revision = capabilities.get("capability_revision")
@@ -365,7 +366,7 @@ class StdioTransport:
         process = self._process
         if process is None or process.stdin is None or self._closed:
             raise MakaiStreamError("transport is not connected", kind="transport_error")
-        if (frame.get("profile") == "open-agent-protocol.agent-control-core"
+        if (frame.get("profile") == AGENT
                 and frame.get("type") not in ("protocol.initialize.request", "capabilities.request")
                 and self._agent_revision):
             frame["capability_revision"] = self._agent_revision

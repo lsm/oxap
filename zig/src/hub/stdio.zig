@@ -1622,9 +1622,9 @@ pub const Frontend = struct {
     fn workEnvelope(self: *Frontend, arena: std.mem.Allocator, kind: []const u8, session_id: []const u8, payload: std.json.ObjectMap) !std.json.Value {
         self.next_envelope += 1;
         var envelope = try emptyObject(arena);
-        try envelope.put(arena, "protocol", .{ .string = "open-agent-protocol" });
-        try envelope.put(arena, "version", .{ .string = "0.1" });
-        try envelope.put(arena, "profile", .{ .string = "open-agent-protocol.agent-control-core" });
+        try envelope.put(arena, "protocol", .{ .string = oap_types.PROTOCOL });
+        try envelope.put(arena, "version", .{ .string = oap_types.VERSION });
+        try envelope.put(arena, "profile", .{ .string = oap_types.PROFILE });
         try envelope.put(arena, "type", .{ .string = kind });
         try envelope.put(arena, "id", .{ .string = try std.fmt.allocPrint(arena, "work-{d}", .{self.next_envelope}) });
         if (session_id.len > 0) try envelope.put(arena, "session_id", .{ .string = session_id });

@@ -3,11 +3,17 @@ use serde_json::Value;
 
 use crate::error::{Error, Result};
 
-pub(crate) const OAP_PROTOCOL: &str = "open-agent-protocol";
+macro_rules! protocol_name {
+    () => {
+        "open-agent-protocol"
+    };
+}
+
+pub(crate) const OAP_PROTOCOL: &str = protocol_name!();
 pub(crate) const OAP_VERSION: &str = "0.1";
-pub(crate) const AGENT_PROFILE: &str = "open-agent-protocol.agent-control-core";
+pub(crate) const AGENT_PROFILE: &str = concat!(protocol_name!(), ".agent-control-core");
 pub(crate) const SDK_PARTICIPANT: &str = "rust-sdk";
-pub(crate) const PROVIDER_PROFILE: &str = "open-agent-protocol.model-provider-core";
+pub(crate) const PROVIDER_PROFILE: &str = concat!(protocol_name!(), ".model-provider-core");
 
 #[derive(Debug, Clone)]
 pub struct Frame {

@@ -1,4 +1,5 @@
 const std = @import("std");
+const oap_types = @import("oap_types");
 const harness_pins = @import("harness_pins");
 const goquote = @import("goquote");
 const gojson = @import("gojson");
@@ -6,9 +7,9 @@ const gojson = @import("gojson");
 pub const capability_revision = harness_pins.deepseek_harness_capability_revision;
 pub const endpoint_id = "deepseek.harness";
 pub const execution_owner = "deepseek-harness";
-const protocol_name = "open-agent-protocol";
-const protocol_version = "0.1";
-const profile = "open-agent-protocol.agent-control-core";
+const protocol_name = oap_types.PROTOCOL;
+const protocol_version = oap_types.VERSION;
+const profile = oap_types.PROFILE;
 
 pub const Error = error{ InvalidFrame, OutOfMemory, SessionUnusable, SessionClosed, RunActive, NoRunToOverlap, OverlapWasAccepted, UnrepresentableArguments, AlreadyInitialized };
 
