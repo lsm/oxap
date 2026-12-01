@@ -6,9 +6,9 @@ use oxap_client::{AgentServiceClient, Error, Session};
 use oxap_protocol::{
     Admission, Envelope, EnvelopeType, InputAnswer, InteractionId, Message, MessageContent,
     MessageRole, MessageSubmitRequest, MessageSubmitResponse, ModelsResponse, ParticipantId,
-    PermissionResolveRequest, PermissionResolveResponse, RequestedDeliveryMode,
-    RunCancelResponse, RunId, SessionId, SessionOpenRequest, SessionOpenResponse, SessionState,
-    ToolsListResponse, UserInputResolveRequest, UserInputResolveResponse,
+    PermissionResolveRequest, PermissionResolveResponse, RequestedDeliveryMode, RunCancelResponse,
+    RunId, SessionId, SessionOpenRequest, SessionOpenResponse, SessionState, ToolsListResponse,
+    UserInputResolveRequest, UserInputResolveResponse,
 };
 use oxap_serve::http::{serve_http, HttpOptions};
 use oxap_serve::{Hub, Registry};
