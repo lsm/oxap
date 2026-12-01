@@ -204,6 +204,24 @@ def inference_journeys(run, start, home, provider):
             assert len(upstream_type.requests) == 2, len(upstream_type.requests)
             print('Agent retained its catalog by default and used the Provider catalog and inference after explicit selection')
             print('Agent profile refused a Provider grant request')
+
+            models['providers'][0]['models'] = ['synthetic-model', 'other-model']
+            (state / 'providers.json').write_text(json.dumps(models))
+            for configured, expected in [({}, 'synthetic-model'),
+                                         ({'model': 'synthetic/openai-completions@other-model'}, 'other-model')]:
+                loop = {**direct, 'adapters': {'loop': {'type': 'oapx', **configured}}}
+                result = run({'agent': loop}, open_session, submit)
+                assert result.returncode == 0, result
+                frames = [json.loads(line) for line in result.stdout.splitlines()]
+                assert sum(frame['type'] == 'run.completed' for frame in frames) == 1, frames
+                assert upstream_type.requests[-1]['model'] == expected, upstream_type.requests[-1]
+                print(f'built-in Agent with {configured or "no model"} sent its turn to {expected}')
+            for ref, diagnostic in [('synthetic/openai-completions@missing', 'catalog does not list'),
+                                    ('other-model', 'takes a model ref')]:
+                loop = {**direct, 'adapters': {'loop': {'type': 'oapx', 'model': ref}}}
+                result = run({'agent': loop}, open_session)
+                assert result.returncode == 1 and not result.stdout and diagnostic in result.stderr, result
+                print(f'model {ref} refused with exit {result.returncode}')
         finally:
             upstream.shutdown()
             thread.join()
@@ -254,6 +272,17 @@ def main():
             assert replies['auth']['payload']['providers'], replies['auth']
             count += len(replies)
             print(f'{list(document)} built-in Agent discovered auth providers, answered {len(replies)} requests and exited {result.returncode}')
+
+        specimen = {'control': 'specimen', 'id': 'specimen'}
+        sampled = {'stdio': 'raw', 'specimens': True}
+        for document, answer in [({'provider': sampled}, 'specimen.accepted'),
+                                 ({'agent': built_in, 'provider': sampled}, 'specimen.accepted'),
+                                 ({'provider': provider}, 'specimen.error')]:
+            result = run(document, specimen)
+            assert result.returncode == 0, result
+            first = json.loads(result.stdout.splitlines()[0])
+            assert first.get('control') == answer and first.get('id') == 'specimen', result.stdout
+            print(f'{document["provider"]} answered a specimen request with {answer}, exit {result.returncode}')
 
         conflict = run({'agent': {'stdio': 'multi_session'}, 'provider': provider})
         assert conflict.returncode == 1 and not conflict.stdout, conflict
