@@ -8,7 +8,7 @@ log=$(mktemp)
 trap 'rm -- "$log"' EXIT
 go test ./go/cmd/goap -run '^TestBackendsMatchOapx$' -count=1 -v | tee "$log"
 
-fixtures=(acp codex deepseek deepseek-switch hermes memory)
+fixtures=(acp claude codex deepseek deepseek-switch hermes memory)
 compared=0
 for fixture in "${fixtures[@]}"; do
     if ! grep -Eq "^ +--- PASS: TestBackendsMatchOapx/$fixture/rust " "$log"; then

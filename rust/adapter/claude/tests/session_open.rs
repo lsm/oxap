@@ -1013,7 +1013,7 @@ fn claude_permission_gates_replay_corpus() {
         events.push(waiting);
         let state = block_on(session.state()).unwrap();
         assert_eq!(state.status.as_str(), "waiting_for_input");
-        assert_eq!(state.active_runs[0].status.as_str(), "waiting_for_input");
+        assert!(state.active_runs.is_empty());
         let mut answer = InteractionResolution {
             run_id: gate.run_id.clone(),
             responded_by: "bystander".into(),

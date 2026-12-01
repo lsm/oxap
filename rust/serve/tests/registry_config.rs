@@ -49,8 +49,12 @@ fn a_config_the_rust_hub_cannot_serve_as_written_is_refused_naming_why() {
     )
     .contains("journal_capacity -1 is negative"));
     assert!(
-        refused("harness", r#"{"adapters":{"c":{"type":"claude"}}}"#)
-            .contains("type \"claude\" is not built in the Rust tree yet")
+        refused("harness", r#"{"adapters":{"p":{"type":"pi"}}}"#)
+            .contains("type \"pi\" is not built in the Rust tree yet")
+    );
+    assert!(
+        refused("posture", r#"{"adapters":{"c":{"type":"claude"}}}"#)
+            .contains("adapter \"c\": state its tool posture")
     );
     assert!(refused("hermes", r#"{"adapters":{"h":{"type":"hermes"}}}"#)
         .contains("adapter \"h\": hermes adapter: factory or executable is required"));

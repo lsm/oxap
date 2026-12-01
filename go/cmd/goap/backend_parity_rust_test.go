@@ -44,7 +44,7 @@ func TestBackendsMatchRustHub(t *testing.T) {
 
 func rustHubServes(t *testing.T, dir string) bool {
 	t.Helper()
-	return servesOnly(t, dir, "memory", "acp", "deepseek", "codex", "copilot", "hermes")
+	return servesOnly(t, dir, "memory", "acp", "deepseek", "codex", "copilot", "hermes", "claude")
 }
 
 func servesOnly(t *testing.T, dir string, served ...string) bool {

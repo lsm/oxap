@@ -223,7 +223,7 @@ func (s *Session) requestProvided(run *runState, nativeID, name string, input js
 	s.tools[nativeID] = tool
 	requested, _ := s.emitEnvelope(run, protocol.TypeActionCallRequested, s.toolPayload(tool), false, "")
 	tool.requested = requested.ID
-	_ = s.emit(run, protocol.TypeRunStatusUpdated, protocol.RunStatusUpdatedPayload{SessionID: s.state.SessionID, RunID: run.id, Status: protocol.RunWaitingForInput, PendingUserInputID: tool.interaction, UpdatedAtMS: s.clock.Now().UnixMilli()}, false)
+	s.emitRunStatus(run, protocol.RunWaitingForInput, tool.interaction)
 }
 
 func (s *Session) cancelProvided(tool *toolState) {
@@ -238,8 +238,15 @@ func (s *Session) cancelProvided(tool *toolState) {
 	}
 }
 
+func (s *Session) emitRunStatus(run *runState, status protocol.RunStatus, pending protocol.InteractionID) {
+	s.mu.Lock()
+	s.state.Status = protocol.SessionStatus(status)
+	s.mu.Unlock()
+	_ = s.emit(run, protocol.TypeRunStatusUpdated, protocol.RunStatusUpdatedPayload{SessionID: s.state.SessionID, RunID: run.id, Status: status, PendingUserInputID: pending, UpdatedAtMS: s.clock.Now().UnixMilli()}, false)
+}
+
 func (s *Session) emitRunning(run *runState) {
-	_ = s.emit(run, protocol.TypeRunStatusUpdated, protocol.RunStatusUpdatedPayload{SessionID: s.state.SessionID, RunID: run.id, Status: protocol.RunRunning, UpdatedAtMS: s.clock.Now().UnixMilli()}, false)
+	s.emitRunStatus(run, protocol.RunRunning, "")
 }
 
 func (s *Session) holdCall(control *rpc.IncomingControl, id json.RawMessage, message json.RawMessage) {

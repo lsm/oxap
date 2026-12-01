@@ -567,6 +567,28 @@ func TestPermissionGateAllowAndDeny(t *testing.T) {
 	}
 }
 
+func TestAnOpenPermissionGateHoldsTheSessionWaitingForInputUntilItIsAnswered(t *testing.T) {
+	_, session, peer := openWire(t)
+	uuid, outcome := admit(t, session, peer)
+	peer.send(`{"type":"assistant","message":{"id":"msg_1","model":"claude-test","content":[{"type":"tool_use","id":"toolu_01","name":"Bash","input":{"command":"touch /tmp/x"}}],"stop_reason":null,"usage":{"input_tokens":7}},"parent_tool_use_id":null,"session_id":"` + peerSession + `","uuid":"a1"}`)
+	peer.send(`{"type":"control_request","request_id":"ask-1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"touch /tmp/x"},"blocked_path":"/tmp/x","tool_use_id":"toolu_01"}}`)
+	gate := openGate(t, session, uuid)
+	if state, err := session.State(context.Background()); err != nil || state.Status != protocol.SessionWaitingForInput {
+		t.Fatalf("open gate: status %q, err %v", state.Status, err)
+	}
+	if err := session.Resolve(context.Background(), base.InteractionResolution{Input: &protocol.UserInputResolveRequest{InteractionID: gate.id, SessionID: "session", Answers: []protocol.InputAnswer{{QuestionID: "decision", SelectedOptionIDs: []string{"allow"}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := session.State(context.Background()); err != nil || state.Status != protocol.SessionRunning {
+		t.Fatalf("answered gate: status %q, err %v", state.Status, err)
+	}
+	peer.send(resultFrame(uuid, "success", false, "completed", "done", 0))
+	adaptertest.Drain(t, outcome.stream, 5*time.Second)
+	if err := session.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPermissionGateDenyFailsTool(t *testing.T) {
 	_, session, peer := openWire(t)
 	uuid, outcome := admit(t, session, peer)
