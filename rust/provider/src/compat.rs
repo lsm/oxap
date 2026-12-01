@@ -88,6 +88,10 @@ fn on_domain(base_url: Option<&str>, domains: &[&str]) -> bool {
     domains.iter().any(|d| host_is_or_subdomain_of(&host, d))
 }
 
+pub fn is_anthropic_host(base_url: Option<&str>) -> bool {
+    host_of(base_url) == "api.anthropic.com"
+}
+
 fn is_bedrock(base_url: Option<&str>) -> bool {
     let host = host_of(base_url);
     let Some((label, _)) = host.split_once('.') else {

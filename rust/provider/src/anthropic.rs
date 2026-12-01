@@ -1,0 +1,222 @@
+use serde_json::{json, Map, Value};
+
+use crate::request::deepseek_effort;
+use crate::{
+    is_anthropic_host, pre_transform, ContentPart, Context, ImagePart, Message, Model, ToolChoice,
+    TransformConfig, UserContent,
+};
+
+pub const OAUTH_SYSTEM_TEXT: &str = "You are Claude Code, Anthropic's official CLI for Claude.";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CacheRetention {
+    Short,
+    Long,
+    None,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AnthropicOptions {
+    pub max_tokens: Option<u32>,
+    pub temperature: Option<f64>,
+    pub cache_retention: Option<CacheRetention>,
+    pub thinking_enabled: bool,
+    pub thinking_budget_tokens: Option<u32>,
+    pub thinking_effort: String,
+    pub thinking_level: String,
+    pub user_id: Option<String>,
+    pub tool_choice: Option<ToolChoice>,
+}
+
+pub fn is_oauth_token(key: &str) -> bool {
+    key.contains("sk-ant-oat")
+}
+
+fn supports_adaptive_thinking(model_id: &str) -> bool {
+    model_id.contains("opus-4-6") || model_id.contains("opus-4.6")
+}
+
+fn cache_control(model: &Model, retention: Option<CacheRetention>) -> Option<Value> {
+    let retention = retention.unwrap_or(CacheRetention::Short);
+    let long_ttl = model
+        .compat
+        .as_ref()
+        .and_then(|compat| compat.supports_anthropic_cache_ttl)
+        .unwrap_or(false);
+    match retention {
+        CacheRetention::None => None,
+        CacheRetention::Long if long_ttl || is_anthropic_host(model.base_url.as_deref()) => {
+            Some(json!({"type": "ephemeral", "ttl": "1h"}))
+        }
+        _ => Some(json!({"type": "ephemeral"})),
+    }
+}
+
+pub fn build_anthropic_body(
+    model: &Model,
+    context: &Context,
+    options: &AnthropicOptions,
+    api_key: &str,
+) -> (Value, bool) {
+    let is_oauth = is_oauth_token(api_key);
+    let cache = cache_control(model, options.cache_retention);
+    let messages = pre_transform(
+        &context.messages,
+        &TransformConfig {
+            target_api: model.api.clone(),
+            target_provider: model.provider.clone(),
+            target_model_id: model.id.clone(),
+            max_tool_id_len: 64,
+            insert_synthetic_result: true,
+            is_oauth,
+            tools: context.tools.clone(),
+            ..TransformConfig::default()
+        },
+    );
+    let max_tokens = options
+        .max_tokens
+        .unwrap_or((model.max_tokens / 3).min(32000));
+    let thinks = options.thinking_enabled && model.reasoning;
+    let mut body = Map::new();
+    body.insert("model".into(), json!(model.id));
+    body.insert("max_tokens".into(), json!(max_tokens));
+    body.insert("stream".into(), json!(true));
+    if let Some(temperature) = options.temperature {
+        let emits_thinking = thinks && (supports_adaptive_thinking(&model.id) || max_tokens > 1024);
+        if !emits_thinking || temperature == 1.0 {
+            body.insert("temperature".into(), json!(temperature));
+        }
+    }
+    let prompt = context.system_prompt.as_deref().filter(|p| !p.is_empty());
+    let system = match (is_oauth, prompt) {
+        (true, Some(prompt)) => Some(format!("{OAUTH_SYSTEM_TEXT}\n\n{prompt}")),
+        (true, None) => Some(OAUTH_SYSTEM_TEXT.into()),
+        (false, prompt) => prompt.map(Into::into),
+    };
+    if let Some(text) = system {
+        let mut block = json!({"type": "text", "text": text});
+        if let Some(cache) = &cache {
+            block["cache_control"] = cache.clone();
+        }
+        body.insert("system".into(), json!([block]));
+    }
+    body.insert(
+        "messages".into(),
+        Value::Array(messages_value(&messages, cache.as_ref())),
+    );
+    if !context.tools.is_empty() {
+        let tools = context
+            .tools
+            .iter()
+            .map(|tool| {
+                let schema = match &tool.parameters {
+                    Value::Null => json!({}),
+                    other => other.clone(),
+                };
+                json!({"name": tool.name, "description": tool.description, "input_schema": schema})
+            })
+            .collect();
+        body.insert("tools".into(), Value::Array(tools));
+    }
+    if let Some(choice) = &options.tool_choice {
+        let choice = match choice {
+            ToolChoice::Auto => json!({"type": "auto"}),
+            ToolChoice::None => json!({"type": "none"}),
+            ToolChoice::Required => json!({"type": "any"}),
+            ToolChoice::Function(name) => json!({"type": "tool", "name": name}),
+        };
+        body.insert("tool_choice".into(), choice);
+    }
+    if let Some(user_id) = &options.user_id {
+        body.insert("metadata".into(), json!({"user_id": user_id}));
+    }
+    if thinks {
+        insert_thinking(&mut body, model, options, max_tokens);
+    }
+    (Value::Object(body), is_oauth)
+}
+
+fn insert_thinking(
+    body: &mut Map<String, Value>,
+    model: &Model,
+    options: &AnthropicOptions,
+    max_tokens: u32,
+) {
+    let effort = if model.provider == "deepseek" {
+        body.insert("thinking".into(), json!({"type": "enabled"}));
+        if !options.thinking_level.is_empty() {
+            Some(deepseek_effort(&options.thinking_level))
+        } else {
+            ["low", "high", "max"]
+                .into_iter()
+                .find(|e| *e == options.thinking_effort)
+        }
+    } else if supports_adaptive_thinking(&model.id) {
+        body.insert("thinking".into(), json!({"type": "adaptive"}));
+        Some(options.thinking_effort.as_str()).filter(|e| !e.is_empty())
+    } else if max_tokens > 1024 {
+        let budget = options
+            .thinking_budget_tokens
+            .unwrap_or(1024)
+            .min(max_tokens - 1)
+            .max(1024);
+        body.insert(
+            "thinking".into(),
+            json!({"type": "enabled", "budget_tokens": budget}),
+        );
+        None
+    } else {
+        None
+    };
+    if let Some(effort) = effort {
+        body.insert("output_config".into(), json!({"effort": effort}));
+    }
+}
+
+fn text_block(text: &str) -> Value {
+    json!({"type": "text", "text": text})
+}
+
+fn image_block(image: &ImagePart) -> Value {
+    json!({"type": "image", "source": {
+        "type": "base64", "media_type": image.media_type, "data": image.data}})
+}
+
+fn user_content(user: &UserContent, cache: Option<&Value>) -> Value {
+    match (user, cache) {
+        (UserContent::Text(text), Some(cache)) => {
+            json!([{"type": "text", "text": text, "cache_control": cache}])
+        }
+        (UserContent::Text(text), None) => json!(text),
+        (UserContent::Parts(parts), cache) => parts
+            .iter()
+            .enumerate()
+            .filter_map(|(index, part)| match part {
+                ContentPart::Text(text) => {
+                    let mut block = text_block(&text.text);
+                    if let Some(cache) = cache.filter(|_| index == parts.len() - 1) {
+                        block["cache_control"] = cache.clone();
+                    }
+                    Some(block)
+                }
+                ContentPart::Image(image) => Some(image_block(image)),
+                _ => None,
+            })
+            .collect(),
+    }
+}
+
+fn messages_value(messages: &[Message], cache: Option<&Value>) -> Vec<Value> {
+    let last_user = messages.iter().rposition(|m| matches!(m, Message::User(_)));
+    messages
+        .iter()
+        .enumerate()
+        .filter_map(|(index, message)| match message {
+            Message::User(user) => {
+                let cache = cache.filter(|_| Some(index) == last_user);
+                Some(json!({"role": "user", "content": user_content(user, cache)}))
+            }
+            _ => None,
+        })
+        .collect()
+}
