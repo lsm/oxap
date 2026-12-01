@@ -35,6 +35,16 @@ pub enum Error {
     ExpectedSecondSurrogateHalf,
     #[error("a UTF-16 low surrogate has no high one before it")]
     UnexpectedSecondSurrogateHalf,
+    #[error("the text to find is empty")]
+    EmptyFind,
+    #[error("the text to find is not in the file")]
+    FindNotFound,
+    #[error("the line range is invalid")]
+    InvalidLineRange,
+    #[error("the line lies past the end of the file")]
+    LineOutOfBounds,
+    #[error("the line no longer has the hash given")]
+    StaleHash,
     #[error(transparent)]
     Io(#[from] io::Error),
 }

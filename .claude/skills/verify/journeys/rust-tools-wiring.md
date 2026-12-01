@@ -7,7 +7,7 @@ cargo test --manifest-path rust/Cargo.toml -p oxap-tools --test tool
 ```
 
 `tests/tool.rs` drives `oxap_tools::tool` the way the agent loop does: a
-provider `ToolCall` in, a `ToolResult` out. `tools()` names `Read` and `Write`
+provider `ToolCall` in, a `ToolResult` out. `tools()` names `Read`, `Edit` and `Write`
 with Zig's required arguments. A Write call writes the file and answers
 `wrote 5 bytes to a.txt`, or `ok 5 a.txt` when compact. A Read call answers
 with hashed lines of the widened range (a float offset is truncated, a
