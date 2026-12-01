@@ -4189,9 +4189,18 @@ fn pumpOapInferences(
     while (index < running.items.len) {
         const entry = &running.items[index];
         var settled = false;
+        var aborted = false;
 
         if (server.findInference(entry.inference_id)) |inference| {
-            if (inference.cancel_requested) entry.cancelled.store(true, .release);
+            if (inference.cancel_requested) {
+                entry.cancelled.store(true, .release);
+                if (!inference.terminal_emitted) {
+                    server.abandonOpenPart(entry.inference_id);
+                    server.settleFailed(entry.inference_id, .aborted, "the caller cancelled this inference", null) catch {};
+                    did_work = true;
+                }
+            }
+            aborted = inference.terminal_emitted;
         }
 
         if (idle_ttl_ms > 0 and compat.time.nowMillis() - entry.last_progress_ms > idle_ttl_ms) {
@@ -4203,6 +4212,8 @@ fn pumpOapInferences(
             entry.last_progress_ms = compat.time.nowMillis();
             defer entry.stream.releaseEvent(event);
             const terminal = event == .done or event == .@"error";
+            if (terminal) settled = true;
+            if (aborted) continue;
             oap_provider_runtime.pumpEvent(server, entry.inference_id, event) catch {
                 if (terminal) {
                     server.abandonOpenPart(entry.inference_id);
@@ -4214,11 +4225,10 @@ fn pumpOapInferences(
                     ) catch {};
                 }
             };
-            if (terminal) settled = true;
         }
 
         if (!settled and entry.stream.isDone()) {
-            settleOapInference(server, entry) catch {
+            if (!aborted) settleOapInference(server, entry) catch {
                 server.abandonOpenPart(entry.inference_id);
                 server.settleFailed(
                     entry.inference_id,
@@ -4248,26 +4258,13 @@ fn settleOapInference(
     entry: *const RunningOapInference,
 ) !void {
     if (entry.stream.getError()) |message| {
-        const cancelled_by_caller = if (server.findInference(entry.inference_id)) |inference|
-            inference.cancel_requested
+        const code: oap_provider_types.ErrorCode = if (std.mem.eql(u8, message, missing_credential_message))
+            .credential_missing
+        else if (std.mem.eql(u8, message, unrefreshed_credential_message))
+            .credential_expired
         else
-            false;
-        if (cancelled_by_caller) {
-            try server.settleFailed(
-                entry.inference_id,
-                .aborted,
-                "the caller cancelled this inference",
-                null,
-            );
-        } else {
-            const code: oap_provider_types.ErrorCode = if (std.mem.eql(u8, message, missing_credential_message))
-                .credential_missing
-            else if (std.mem.eql(u8, message, unrefreshed_credential_message))
-                .credential_expired
-            else
-                oap_provider_runtime.failureCode(message);
-            try server.settleFailed(entry.inference_id, code, message, null);
-        }
+            oap_provider_runtime.failureCode(message);
+        try server.settleFailed(entry.inference_id, code, message, null);
         return;
     }
 
@@ -7417,49 +7414,16 @@ fn settleTestInference(
     cancel_first: bool,
     failure: []const u8,
 ) !oap_provider_types.ErrorCode {
-    const line =
-        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
-        "\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{\"model_ref\":\"ollama/other:ollama-chat@llama3\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}}";
-    try server.handleLine(line);
-    while (server.popOutbound()) |out| allocator.free(out);
-
-    const inference_id = try allocator.dupe(u8, server.active.items[0].id);
-    defer allocator.free(inference_id);
-
+    var running = std.ArrayList(RunningOapInference).empty;
+    defer {
+        for (running.items) |*entry| entry.deinit(allocator);
+        running.deinit(allocator);
+    }
+    const stream = try runSilentTestInference(allocator, server, &running);
     if (cancel_first) server.active.items[0].cancel_requested = true;
-
-    const stream = try allocator.create(event_stream.AssistantMessageStream);
-    stream.* = event_stream.AssistantMessageStream.init(allocator);
     stream.completeWithError(failure);
 
-    const cancelled = try allocator.create(std.atomic.Value(bool));
-    cancelled.* = std.atomic.Value(bool).init(true);
-
-    var entry = RunningOapInference{
-        .inference_id = inference_id,
-        .stream = stream,
-        .context = .{ .messages = &.{} },
-        .model = .{
-            .id = "m",
-            .name = "m",
-            .api = "ollama",
-            .provider = "ollama",
-            .base_url = "",
-            .reasoning = false,
-            .input = &.{},
-            .cost = .{ .input = 0, .output = 0, .cache_read = 0, .cache_write = 0 },
-            .context_window = 1,
-            .max_tokens = 1,
-        },
-        .cancelled = cancelled,
-        .last_progress_ms = 0,
-    };
-    defer {
-        _ = stream.deinitAndDestroy();
-        allocator.destroy(cancelled);
-    }
-
-    try settleOapInference(server, &entry);
+    _ = try pumpOapInferences(allocator, server, &running, 0);
     const out = server.popOutbound() orelse return error.TestExpectedOutbound;
     defer allocator.free(out);
     var parsed = try std.json.parseFromSlice(std.json.Value, allocator, out, .{});
