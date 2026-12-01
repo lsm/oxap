@@ -28,9 +28,13 @@ The `responses` test must pass and show that:
 - a model named `gpt-5*` without reasoning enabled gets the juice message;
 - tools carry `strict: false` only on OpenAI, Codex, a transparent proxy or an
   explicit `supports_strict_mode`, and `store: false` goes to OpenAI, Codex and
-  a `supports_store` compat.
+  a `supports_store` compat;
+- `service_tier` is sent only when chosen; a session id becomes
+  `prompt_cache_key` whenever a retention other than `none` is set; and long
+  retention adds `prompt_cache_retention: "24h"` only on OpenAI or a
+  transparent OpenAI proxy.
 
-`service_tier` and the prompt cache fields, pruning images for a model
+Pruning images for a model
 without image input, the request URL and headers, the event parser and the
 stream reducer are unverified until their own journeys land. No live OpenAI
 endpoint is contacted.

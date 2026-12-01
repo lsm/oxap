@@ -59,7 +59,8 @@ pub use read_loop::{
 };
 pub use request::build_openai_body;
 pub use responses::{
-    build_responses_body, ResponsesOptions, DEFAULT_CODEX_INSTRUCTIONS, OPENAI_CODEX_RESPONSES_API,
+    build_responses_body, ResponsesOptions, ServiceTier, DEFAULT_CODEX_INSTRUCTIONS,
+    OPENAI_CODEX_RESPONSES_API,
 };
 pub use sse::{SseError, SseEvent, SseLimits, SseParser, DEFAULT_EVENT_LIMIT, DEFAULT_LINE_LIMIT};
 pub use stream::{OpenAiStream, LATE_ARGUMENTS_REASON};
