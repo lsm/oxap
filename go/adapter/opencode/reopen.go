@@ -51,4 +51,9 @@ func (s *session) restoreState() {
 	s.state.Recovery = &protocol.RecoveryMetadata{Recovered: true, Reason: reopenRecoveryReason}
 }
 
+func (s *session) OwnsQueuedPrompts() bool {
+	return true
+}
+
 var _ base.NativeSession = (*session)(nil)
+var _ base.QueueOwner = (*session)(nil)

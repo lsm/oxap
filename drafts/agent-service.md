@@ -688,7 +688,11 @@ reopen response lists each pair in `recovery.redelivered_runs` as
 `{previous_run_id, run_id, root_run_id}`, lists each new run in `active_runs`
 as `queued` from position 1, and reports the session `queued`. A prompt the
 adapter refuses stays open for the next reopen. Go:
-`TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID`. The Rust hub
+`TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID`. An adapter
+whose harness keeps queued prompts itself, as OpenCode's server-side inbox
+does and outlives the hub, is never sent one again: the reopen settles the
+record and leaves the prompt to the harness, so it never runs twice. Neither
+list in `recovery` names it. The Rust hub
 does not re-deliver yet, and `goap` neither takes `withdraw_held` nor holds
 queued runs at a graceful shutdown yet. An `oxap` reopen does not read these records
 yet.

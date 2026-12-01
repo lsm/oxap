@@ -75,8 +75,16 @@ func (h *Hub) settleInterrupted(ctx context.Context, id protocol.SessionID, left
 
 func (h *Hub) redeliver(ctx context.Context, entry *Session, leftOpen []binding.OpenRun, state protocol.SessionState) protocol.SessionState {
 	var redelivered []protocol.RedeliveredRun
+	owner, owned := entry.session.(base.QueueOwner)
 	for _, run := range leftOpen {
 		if run.Started || run.Request == "" {
+			continue
+		}
+		if owned && owner.OwnsQueuedPrompts() {
+			record := binding.RunRecord{Action: binding.RunSettled, TimeMS: h.now(), SessionID: string(entry.id), RunID: run.RunID}
+			if err := h.runStore.AppendRun(context.WithoutCancel(ctx), record); err != nil {
+				h.logger.Printf("runs: leaving %s for %s to the harness: %v", run.RunID, entry.id, err)
+			}
 			continue
 		}
 		var request protocol.MessageSubmitRequest
