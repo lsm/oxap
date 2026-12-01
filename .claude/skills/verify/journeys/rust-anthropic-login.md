@@ -14,7 +14,7 @@ a fake that prints each post and answers with a canned reply, so nothing
 contacts Anthropic or a keychain. It runs three logins: the loopback login with
 `curl` following the shown authorize URL's redirect back to the listener, the
 pasted login fed a pasted callback URL on stdin, and a refresh the fake
-refuses with `invalid_grant`.
+refuses with HTTP 400 and `invalid_grant`, as RFC 6749 section 5.2 specifies.
 
 `results.json` must show `pass: true`: the loopback redirect is
 `http://localhost:<port>/callback` and the exchange repeats that redirect and

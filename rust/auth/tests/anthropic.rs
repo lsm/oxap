@@ -257,15 +257,18 @@ fn a_token_reply_with_a_past_lifetime_falls_back_to_expires_at_or_an_hour() {
 
 #[test]
 fn a_refused_grant_names_the_oauth_error_and_never_shows_the_token_endpoint_reply() {
-    let endpoint = FakeTokenEndpoint::answering(
-        200,
-        r#"{"error":"invalid_grant","error_description":"Invalid 'code' in request."}"#,
-    );
-    let error = anthropic::refresh(&endpoint, "r-0").unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        "the token endpoint refused the grant: invalid_grant"
-    );
+    for status in [400, 200] {
+        let endpoint = FakeTokenEndpoint::answering(
+            status,
+            r#"{"error":"invalid_grant","error_description":"Invalid 'code' in request."}"#,
+        );
+        let error = anthropic::refresh(&endpoint, "r-0").unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "the token endpoint refused the grant: invalid_grant",
+            "HTTP {status}"
+        );
+    }
 }
 
 #[test]

@@ -78,14 +78,16 @@ pub(crate) fn exchange(
     body: &Value,
 ) -> Result<OAuthTokens, LoginError> {
     let (status, reply) = transport.post_json(url, &body.to_string())?;
-    if status != 200 {
-        return Err(LoginError::Status(status));
-    }
-    let Ok(Value::Object(reply)) = serde_json::from_str(&reply) else {
-        return Err(LoginError::Malformed);
+    let reply = match serde_json::from_str(&reply) {
+        Ok(Value::Object(reply)) => reply,
+        _ if status != 200 => return Err(LoginError::Status(status)),
+        _ => return Err(LoginError::Malformed),
     };
     if let Some(error) = text(&reply, "error") {
         return Err(LoginError::Refused(error.to_owned()));
+    }
+    if status != 200 {
+        return Err(LoginError::Status(status));
     }
     let access = text(&reply, "access_token")
         .or_else(|| text(&reply, "accessToken"))

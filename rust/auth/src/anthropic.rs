@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::callback::CallbackListener;
+use crate::callback::{CallbackError, CallbackListener};
 use crate::oauth::{
     exchange, percent_encode, random_state, LoginError, OAuthTokens, TokenTransport,
 };
@@ -43,7 +43,7 @@ pub fn login_loopback(
     cancelled: &dyn Fn() -> bool,
     wait: Duration,
 ) -> Result<OAuthTokens, LoginError> {
-    let listener = CallbackListener::open().map_err(LoginError::Transport)?;
+    let listener = CallbackListener::open().map_err(CallbackError::Io)?;
     let redirect = listener.redirect_uri();
     let pkce = Pkce::generate()?;
     let state = random_state()?;

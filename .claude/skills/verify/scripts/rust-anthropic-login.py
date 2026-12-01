@@ -27,12 +27,12 @@ use std::time::Duration;
 
 use oxap_auth::{anthropic, TokenTransport};
 
-struct Fake(String);
+struct Fake(u16, String);
 
 impl TokenTransport for Fake {
     fn post_json(&self, url: &str, body: &str) -> io::Result<(u16, String)> {
         println!("post {url} {body}");
-        Ok((200, self.0.clone()))
+        Ok((self.0, self.1.clone()))
     }
 }
 
@@ -43,7 +43,8 @@ fn show(url: &str) {
 
 fn main() {
     let mode = std::env::args().nth(1).unwrap();
-    let fake = Fake(std::env::args().nth(2).unwrap());
+    let status = if mode == "refresh" { 400 } else { 200 };
+    let fake = Fake(status, std::env::args().nth(2).unwrap());
     let outcome = match mode.as_str() {
         "loopback" => anthropic::login_loopback(&fake, show, &|| false, Duration::from_secs(30)),
         "pasted" => anthropic::login_pasted(&fake, |url| {
