@@ -659,7 +659,12 @@ A reopen reads them before it opens anything, so an unreadable store refuses
 the reopen. A run that had started settles there, and the reopen response
 lists it once in `recovery.interrupted_runs` as `{run_id, cause: "restart",
 settled_by: "inferred"}`, never in `active_runs`. Go:
-`TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted`. A queued
+`TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted`.
+Because a settled run id must never run again, a hub that keeps a session
+history gives its adapters ids carrying a tag drawn once per process start,
+`<kind>-<8 hex>-<n>`, so a restarted hub never reissues the id of a run the
+restart cut off. Without a history ids stay `<kind>-<n>`. Go:
+`TestTwoHubStartsWithTaggedIDsIssueDifferentRunIDsForTheSameSession`. A queued
 prompt stays open for re-delivery, which the Go hub does not do yet.
 
 `oapx serve` (Zig only) saves each
