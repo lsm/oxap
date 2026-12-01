@@ -69,7 +69,8 @@ answers once.
 `zig/src/tools/process_runner.zig`. `run` starts it in its own process group
 with stdin closed, in the given directory, filling in `HOME`, `USER` and
 `LOGNAME` from the user database when the environment lacks them and leaving
-out `OXAP_PROVIDER_SERVICE_TOKEN`, as `drafts/provider-http.md` requires. It returns
+out every variable ending `_PROVIDER_SERVICE_TOKEN`, so neither the live nor
+the retired token name reaches it, as `drafts/provider-http.md` requires. It returns
 the exit status with stdout and stderr once the leader has exited and the
 pipes have closed, or gone quiet for one 100 ms poll, so a background writer
 holding a pipe does not hold the run. A timeout, a cancel, or more than 16 MiB

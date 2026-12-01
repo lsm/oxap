@@ -135,7 +135,10 @@ fn a_command_never_sees_the_provider_service_token() {
         assert!(status.success());
         return;
     }
-    for token in ["OXAP_PROVIDER_SERVICE_TOKEN", "RETIRED_PROVIDER_SERVICE_TOKEN"] {
+    for token in [
+        "OXAP_PROVIDER_SERVICE_TOKEN",
+        "RETIRED_PROVIDER_SERVICE_TOKEN",
+    ] {
         assert_eq!(std::env::var_os(token).as_deref(), Some("secret".as_ref()));
     }
     let argv = sh("printf %s \"${OXAP_PROVIDER_SERVICE_TOKEN-unset} ${RETIRED_PROVIDER_SERVICE_TOKEN-unset}\"");

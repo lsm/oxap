@@ -50,8 +50,15 @@ pub fn run(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .process_group(0)
-        .env_remove("OXAP_PROVIDER_SERVICE_TOKEN");
+        .process_group(0);
+    for (name, _) in env::vars_os() {
+        if name
+            .as_encoded_bytes()
+            .ends_with(b"_PROVIDER_SERVICE_TOKEN")
+        {
+            command.env_remove(name);
+        }
+    }
     if let Some(dir) = cwd {
         command.current_dir(dir);
     }
