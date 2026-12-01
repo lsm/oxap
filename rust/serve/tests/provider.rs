@@ -434,3 +434,156 @@ fn an_output_stall_in_a_stream_ends_serving_while_stdin_is_still_open() {
         "{result:?}"
     );
 }
+
+fn listed(provider: &str, api: &str, id: &str, base: &str) -> ListedModel {
+    ListedModel {
+        model: Model {
+            id: id.into(),
+            api: api.into(),
+            provider: provider.into(),
+            base_url: Some(base.into()),
+            ..Model::default()
+        },
+        name: id.into(),
+        context_window: 0,
+        image_input: false,
+        discovered: true,
+    }
+}
+
+fn catalog_runner() -> Runner {
+    let mut pro = listed(
+        "deepseek",
+        "openai-completions",
+        "deepseek-v4-pro",
+        "http://deepseek.test",
+    );
+    pro.model.reasoning = true;
+    pro.model.context_window = 128_000;
+    pro.model.max_tokens = 8_192;
+    let mut flash = listed(
+        "deepseek",
+        "openai-completions",
+        "deepseek-v4-flash",
+        "http://deepseek.test",
+    );
+    flash.name = String::new();
+    flash.model.context_window = 64_000;
+    flash.model.max_tokens = 16_384;
+    flash.image_input = true;
+    Runner {
+        models: vec![
+            pro,
+            listed(
+                "deepseek",
+                "openai-responses",
+                "unserved",
+                "http://deepseek.test",
+            ),
+            flash,
+            listed(
+                "anthropic",
+                "anthropic-messages",
+                "claude-test",
+                "http://anthropic.test",
+            ),
+        ],
+        ..Runner::default()
+    }
+}
+
+fn served_by(id: &str, endpoint: &str, wire: &str) -> Value {
+    json!({"id": id, "wire": wire, "framing": "sse", "endpoint": endpoint,
+        "snapshot_policies": ["never"], "answers_sync": false, "credential_grant": "none",
+        "allows_anonymous": false, "round_trips_carry": false})
+}
+
+#[test]
+fn describe_and_models_list_publish_the_served_providers_and_their_models() {
+    let input = [
+        line("provider.describe.request", "d1", json!({})),
+        line("provider.models.list.request", "m1", json!({})),
+        line(
+            "provider.models.list.request",
+            "m2",
+            json!({"provider_id": "anthropic"}),
+        ),
+        line(
+            "provider.models.list.request",
+            "m3",
+            json!({"provider_id": "nope"}),
+        ),
+    ]
+    .join("\n");
+    let (served, answers) = run(catalog_runner(), input.as_bytes());
+    assert!(served.is_ok());
+    let kinds: Vec<_> = answers
+        .iter()
+        .map(|answer| {
+            (
+                answer["type"].as_str().unwrap(),
+                answer["in_reply_to"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![
+            ("provider.describe.response", "d1"),
+            ("provider.models.list.response", "m1"),
+            ("provider.models.list.response", "m2"),
+            ("error", "m3"),
+        ]
+    );
+    let mut deepseek = served_by(
+        "deepseek",
+        "http://deepseek.test",
+        "openai-chat-completions",
+    );
+    deepseek["context_window"] = json!(128_000);
+    deepseek["max_output_tokens"] = json!(16_384);
+    let anthropic = served_by("anthropic", "http://anthropic.test", "anthropic-messages");
+    assert_eq!(
+        answers[0]["payload"],
+        json!({
+            "providers": [deepseek, anthropic],
+            "protocol_versions": [VERSION],
+            "profile_revision": "ea5e5b9b29dc27a3e84eb6fe6a0f5055fb437988",
+        })
+    );
+    let claude = json!({"model_ref": "anthropic/anthropic-messages@claude-test",
+        "model_id": "claude-test", "display_name": "claude-test", "provider_id": "anthropic",
+        "wire": "anthropic-messages", "capabilities": ["chat", "streaming", "tools"],
+        "auth_status": "unknown", "input_modalities": ["text"], "output_modalities": ["text"]});
+    let pro = json!({"model_ref": "deepseek/openai-chat-completions@deepseek-v4-pro",
+        "model_id": "deepseek-v4-pro", "display_name": "deepseek-v4-pro", "provider_id": "deepseek",
+        "wire": "openai-chat-completions", "context_window": 128_000, "max_output_tokens": 8_192,
+        "capabilities": ["chat", "streaming", "tools", "reasoning"], "auth_status": "unknown",
+        "input_modalities": ["text"], "output_modalities": ["text"]});
+    let flash = json!({"model_ref": "deepseek/openai-chat-completions@deepseek-v4-flash",
+        "model_id": "deepseek-v4-flash", "provider_id": "deepseek",
+        "wire": "openai-chat-completions", "context_window": 64_000, "max_output_tokens": 16_384,
+        "capabilities": ["chat", "streaming", "tools", "vision"], "auth_status": "unknown",
+        "input_modalities": ["text", "image"], "output_modalities": ["text"]});
+    assert_eq!(
+        answers[1]["payload"],
+        json!({"models": [pro, flash, claude.clone()], "catalog": {"complete": false}})
+    );
+    assert_eq!(
+        answers[2]["payload"],
+        json!({"models": [claude], "catalog": {"complete": false}})
+    );
+    assert_eq!(
+        answers[3]["payload"]["error"],
+        json!({"code": "model_not_found", "message": "no such provider"})
+    );
+    let revision = answers[0]["capability_revision"].as_str().unwrap();
+    assert!(!revision.is_empty());
+    assert_eq!(answers[1]["capability_revision"], json!(revision));
+    assert_eq!(answers[2]["capability_revision"], json!(revision));
+    let mut fewer = catalog_runner();
+    fewer.models.pop();
+    let asked = line("provider.describe.request", "d2", json!({}));
+    let (_, answers) = run(fewer, asked.as_bytes());
+    assert_ne!(answers[0]["capability_revision"], json!(revision));
+}
