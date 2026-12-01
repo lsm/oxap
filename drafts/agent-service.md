@@ -686,9 +686,11 @@ and `TestTaggedOpencodeMessageIDsMatchOpencodesMessageGrammarAndDifferAcrossStar
 Rust:
 `a_hub_with_a_session_history_tags_run_ids_per_start_and_one_without_keeps_them_plain`
 and `tagged_opencode_message_ids_match_opencodes_message_grammar_and_differ_across_starts`.
-Zig adapters still mint `<kind>-<n>` in every hub, `oxap serve` included, whose
-session history is on by default; that gap is open until they tag ids the same
-way. Until then an `oxap` reopen whose opening message is admitted under the
+`oxap serve`, whose session history is on by default, tags the ids of its
+deepseek adapter the same way; Zig: `tagged ids carry the tag drawn at start
+and one counter across kinds` and `an adapter given tagged ids runs its prompt
+under a tagged run id`. Its other adapters still mint `<kind>-<n>`; that gap is
+open until they tag ids too. Until then an `oxap` reopen of one of them whose opening message is admitted under the
 id of the run the restart cut off records that id admitted and then settled, so
 the run store holds the new run as settled and the response lists the id both
 in `recovery.interrupted_runs` and in `active_runs`; no order of the two
