@@ -1016,7 +1016,10 @@ impl Control {
     }
 }
 
-pub(crate) fn read_line(input: &mut impl BufRead, limit: usize) -> Result<Option<Vec<u8>>, EndpointError> {
+pub(crate) fn read_line(
+    input: &mut impl BufRead,
+    limit: usize,
+) -> Result<Option<Vec<u8>>, EndpointError> {
     let mut line = Vec::new();
     loop {
         let buffer = input.fill_buf()?;

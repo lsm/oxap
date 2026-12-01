@@ -1,13 +1,15 @@
 use std::io::{BufRead, Write};
+use std::sync::{Mutex, PoisonError};
 
 use oxap_inference_serve::{
-    CreateRequest, Envelope, Runner, CODE_INVALID_REQUEST, CODE_PROTOCOL_VIOLATION, PROFILE,
-    PROTOCOL, VERSION,
+    CreateRequest, Envelope, Launch, Runner, CODE_INVALID_REQUEST, CODE_PROTOCOL_VIOLATION,
+    PROFILE, PROTOCOL, VERSION,
 };
 use oxap_provider::{Discoverer, DiscoveryMode, ListingCache};
 use oxap_provider_catalog::{Catalog, EnvironmentValue};
 use serde::Deserialize;
 use serde_json::value::RawValue;
+use serde_json::Value;
 
 use crate::endpoint::{read_line, EndpointError, DEFAULT_FRAME_LIMIT};
 
@@ -42,32 +44,33 @@ pub fn environment_runner() -> Runner {
 pub fn serve_provider(
     runner: &Runner,
     mut input: impl BufRead,
-    mut output: impl Write,
+    output: impl Write + Send,
 ) -> Result<(), EndpointError> {
-    loop {
-        let line = match read_line(&mut input, DEFAULT_FRAME_LIMIT) {
-            Ok(Some(line)) => line,
-            Ok(None) => return Ok(()),
-            Err(err @ EndpointError::FrameTooLarge(_)) => {
-                let refusal = runner
-                    .ids
-                    .error(None, CODE_INVALID_REQUEST, "stdio line too large");
-                write(&mut output, &refusal)?;
-                return Err(err);
-            }
-            Err(err) => return Err(err),
-        };
-        if line.iter().all(u8::is_ascii_whitespace) {
-            continue;
+    let sink = Mutex::new((output, Ok(())));
+    let emit = |envelope: Envelope| {
+        let mut sink = sink.lock().unwrap_or_else(PoisonError::into_inner);
+        if sink.1.is_ok() {
+            sink.1 = write(&mut sink.0, &envelope);
         }
-        let mut written = Ok(());
-        answer(runner, &line, &mut |envelope| {
-            if written.is_ok() {
-                written = write(&mut output, &envelope);
+    };
+    let emit = &emit;
+    std::thread::scope(|scope| -> Result<(), EndpointError> {
+        loop {
+            let Some(line) = read_line(&mut input, DEFAULT_FRAME_LIMIT)? else {
+                return Ok(());
+            };
+            if line.iter().all(u8::is_ascii_whitespace) {
+                continue;
             }
-        });
-        written?;
-    }
+            if let Some(launch) = answer(runner, &line, &mut |envelope| emit(envelope))? {
+                scope.spawn(move || {
+                    runner.stream(launch, &|| false, &mut |envelope| emit(envelope))
+                });
+            }
+            let broken = &mut sink.lock().unwrap_or_else(PoisonError::into_inner).1;
+            std::mem::replace(broken, Ok(()))?;
+        }
+    })
 }
 
 fn write(output: &mut impl Write, envelope: &Envelope) -> std::io::Result<()> {
@@ -85,20 +88,35 @@ struct Inbound {
     profile: String,
     #[serde(rename = "type", default)]
     kind: String,
-    #[serde(default)]
-    id: String,
     payload: Option<Box<RawValue>>,
 }
 
-fn answer(runner: &Runner, line: &[u8], emit: &mut dyn FnMut(Envelope)) {
+fn answer(
+    runner: &Runner,
+    line: &[u8],
+    emit: &mut dyn FnMut(Envelope),
+) -> Result<Option<Launch>, EndpointError> {
+    let malformed = |detail: &str| EndpointError::MalformedLine(detail.into());
+    let shape: Value = serde_json::from_slice(line)
+        .map_err(|err| EndpointError::MalformedLine(err.to_string()))?;
+    let Some(object) = shape.as_object() else {
+        return Err(malformed("the line is not a JSON object"));
+    };
+    if !object.contains_key("protocol") {
+        return Err(malformed("the line declares no protocol"));
+    }
+    let id = object.get("id").and_then(Value::as_str).unwrap_or_default();
+    if id.is_empty() {
+        return Err(malformed("the envelope names no id to answer"));
+    }
     let Ok(inbound) = serde_json::from_slice::<Inbound>(line) else {
-        return emit(runner.ids.error(
-            None,
-            CODE_PROTOCOL_VIOLATION,
+        emit(runner.ids.error(
+            Some(id),
+            CODE_INVALID_REQUEST,
             "envelope could not be decoded",
         ));
+        return Ok(None);
     };
-    let reply = Some(inbound.id.as_str()).filter(|id| !id.is_empty());
     let refusal = if inbound.protocol != PROTOCOL || inbound.profile != PROFILE {
         Some((
             CODE_PROTOCOL_VIOLATION,
@@ -115,20 +133,19 @@ fn answer(runner: &Runner, line: &[u8], emit: &mut dyn FnMut(Envelope)) {
         None
     };
     if let Some((code, message)) = refusal {
-        return emit(runner.ids.error(reply, code, &message));
+        emit(runner.ids.error(Some(id), code, &message));
+        return Ok(None);
     }
     let request = inbound
         .payload
-        .filter(|_| reply.is_some())
         .and_then(|payload| serde_json::from_str::<CreateRequest>(payload.get()).ok());
     let Some(request) = request else {
-        return emit(runner.ids.error(
-            reply,
+        emit(runner.ids.error(
+            Some(id),
             CODE_INVALID_REQUEST,
             "envelope could not be decoded",
         ));
+        return Ok(None);
     };
-    if let Some(launch) = runner.create(&inbound.id, &request, emit) {
-        runner.stream(launch, &|| false, emit);
-    }
+    Ok(runner.create(id, &request, emit))
 }

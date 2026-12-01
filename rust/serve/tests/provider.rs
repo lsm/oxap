@@ -1,67 +1,78 @@
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 use oxap_inference_serve::{Runner, PROFILE, PROTOCOL, VERSION};
+use oxap_provider::{ListedModel, Model};
+use oxap_provider_catalog::{Catalog, Endpoint, EnvironmentValue, Provider};
+use oxap_serve::endpoint::{EndpointError, DEFAULT_FRAME_LIMIT};
 use oxap_serve::provider::serve_provider;
 use serde_json::{json, Value};
+
+const MODEL_REF: &str = "deepseek/openai-chat-completions@deepseek-v4-pro";
 
 fn line(kind: &str, id: &str, payload: Value) -> String {
     json!({"protocol": PROTOCOL, "version": VERSION, "profile": PROFILE, "type": kind, "id": id, "payload": payload})
         .to_string()
 }
 
-fn served(input: &[String]) -> Vec<Value> {
+fn create(id: &str, model_ref: &str) -> String {
+    line(
+        "inference.create.request",
+        id,
+        json!({"model_ref": model_ref, "messages": [{"role": "user", "content": "hi"}]}),
+    )
+}
+
+fn run(runner: &Runner, input: &[u8]) -> (Result<(), EndpointError>, Vec<Value>) {
     let mut output = Vec::new();
-    let joined = input.join("\n") + "\n";
-    serve_provider(&Runner::default(), joined.as_bytes(), &mut output).unwrap();
-    String::from_utf8(output)
+    let served = serve_provider(runner, input, &mut output);
+    let answers = String::from_utf8(output)
         .unwrap()
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
-        .collect()
+        .collect();
+    (served, answers)
 }
 
 fn answer(envelope: &Value) -> (&str, &str, &str, &str) {
-    let payload = &envelope["payload"];
     (
         envelope["type"].as_str().unwrap(),
-        envelope["in_reply_to"].as_str().unwrap_or(""),
-        payload["error"]["code"].as_str().unwrap(),
+        envelope["in_reply_to"].as_str().unwrap(),
+        envelope["payload"]["error"]["code"].as_str().unwrap(),
         envelope["profile"].as_str().unwrap(),
     )
 }
 
 #[test]
-fn each_request_line_is_answered_once_in_order_and_blank_lines_are_skipped() {
-    let mut wrong_profile: Value =
-        serde_json::from_str(&line("inference.create.request", "p1", json!({}))).unwrap();
+fn each_addressable_request_line_is_answered_once_in_order_and_blank_lines_are_skipped() {
+    let mut wrong_profile: Value = serde_json::from_str(&create("p1", MODEL_REF)).unwrap();
     wrong_profile["profile"] = json!("agent-control-core");
-    let mut old_version: Value =
-        serde_json::from_str(&line("inference.create.request", "v1", json!({}))).unwrap();
+    let mut old_version: Value = serde_json::from_str(&create("v1", MODEL_REF)).unwrap();
     old_version["version"] = json!("0.0");
+    let mut untyped: Value = serde_json::from_str(&create("t1", MODEL_REF)).unwrap();
+    untyped["type"] = json!(3);
     let input = [
-        "not json".to_owned(),
         String::new(),
         wrong_profile.to_string(),
         old_version.to_string(),
+        untyped.to_string(),
         line("inference.cancel.request", "x1", json!({})),
         line("inference.create.request", "b1", json!({"messages": 3})),
-        line(
-            "inference.create.request",
-            "c1",
-            json!({"model_ref": "no-slash", "messages": [{"role": "user", "content": "hi"}]}),
-        ),
-        line(
-            "inference.create.request",
-            "",
-            json!({"model_ref": "no-slash", "messages": [{"role": "user", "content": "hi"}]}),
-        ),
-    ];
-    let answers = served(&input);
+        create("c1", "no-slash"),
+    ]
+    .join("\n");
+    let (served, answers) = run(&Runner::default(), input.as_bytes());
+    assert!(served.is_ok());
     let seen: Vec<_> = answers.iter().map(answer).collect();
     assert_eq!(
         seen,
         vec![
-            ("error", "", "protocol_violation", PROFILE),
             ("error", "p1", "protocol_violation", PROFILE),
             ("error", "v1", "unsupported_version", PROFILE),
+            ("error", "t1", "invalid_request", PROFILE),
             ("error", "x1", "invalid_request", PROFILE),
             ("error", "b1", "invalid_request", PROFILE),
             (
@@ -70,10 +81,8 @@ fn each_request_line_is_answered_once_in_order_and_blank_lines_are_skipped() {
                 "invalid_request",
                 PROFILE
             ),
-            ("error", "", "invalid_request", PROFILE),
         ]
     );
-    assert!(answers[6].get("in_reply_to").is_none());
     assert_eq!(answers[0]["payload"]["protocol_versions"], json!([VERSION]));
     assert_eq!(answers[5]["payload"]["accepted"], json!(false));
     let ids: std::collections::BTreeSet<_> = answers
@@ -84,22 +93,146 @@ fn each_request_line_is_answered_once_in_order_and_blank_lines_are_skipped() {
 }
 
 #[test]
-fn a_line_over_the_frame_limit_is_refused_and_ends_the_stream() {
-    let oversized = vec![b'a'; oxap_serve::endpoint::DEFAULT_FRAME_LIMIT + 1];
-    let mut output = Vec::new();
-    let served = serve_provider(&Runner::default(), oversized.as_slice(), &mut output);
-    assert!(matches!(
-        served,
-        Err(oxap_serve::endpoint::EndpointError::FrameTooLarge(_))
-    ));
-    let answers: Vec<Value> = String::from_utf8(output)
-        .unwrap()
+fn a_line_whose_framing_or_addressee_is_in_doubt_ends_the_stream_unanswered() {
+    let fatal = [
+        "not json".to_owned(),
+        "[1]".to_owned(),
+        json!({"type": "inference.create.request", "id": "n1"}).to_string(),
+        create("", MODEL_REF),
+        String::from_utf8(vec![b'a'; DEFAULT_FRAME_LIMIT + 1]).unwrap(),
+    ];
+    for bad in fatal {
+        let input = format!("{bad}\n{}\n", create("after", "no-slash"));
+        let (served, answers) = run(&Runner::default(), input.as_bytes());
+        assert!(
+            matches!(
+                served,
+                Err(EndpointError::MalformedLine(_) | EndpointError::FrameTooLarge(_))
+            ),
+            "{served:?}"
+        );
+        assert!(answers.is_empty(), "{answers:?}");
+    }
+}
+
+fn chunk(delta: &str, finish: &str) -> String {
+    format!(
+        "data: {{\"id\":\"x\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"deepseek-v4-pro\",\"choices\":[{{\"index\":0,\"delta\":{delta},\"finish_reason\":{finish}}}]}}\n\n"
+    )
+}
+
+fn drain(stream: &mut TcpStream) {
+    let mut data = Vec::new();
+    let mut buffer = [0; 4096];
+    while !String::from_utf8_lossy(&data).contains("\r\n\r\n") {
+        let read = stream.read(&mut buffer).unwrap_or(0);
+        if read == 0 {
+            return;
+        }
+        data.extend_from_slice(&buffer[..read]);
+    }
+    let text = String::from_utf8_lossy(&data).to_string();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap();
+    let length: usize = head
         .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
-    assert_eq!(answers.len(), 1);
-    assert_eq!(
-        answer(&answers[0]),
-        ("error", "", "invalid_request", PROFILE)
+        .find_map(|line| {
+            line.to_ascii_lowercase()
+                .strip_prefix("content-length:")
+                .map(|value| value.trim().parse().unwrap())
+        })
+        .unwrap_or(0);
+    let mut remaining = length.saturating_sub(body.len());
+    while remaining > 0 {
+        let read = stream.read(&mut buffer).unwrap_or(0);
+        if read == 0 {
+            return;
+        }
+        remaining = remaining.saturating_sub(read);
+    }
+}
+
+fn provider_answering_once_both_arrive() -> (String, std::thread::JoinHandle<bool>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    listener.set_nonblocking(true).unwrap();
+    let held = std::thread::spawn(move || {
+        let mut streams = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while streams.len() < 2 && Instant::now() < deadline {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    stream.set_nonblocking(false).unwrap();
+                    streams.push(stream);
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        let both = streams.len() == 2;
+        for mut stream in streams {
+            drain(&mut stream);
+            let body = chunk(r#"{"role":"assistant","content":"hi"}"#, "null")
+                + &chunk("{}", "\"stop\"")
+                + "data: [DONE]\n\n";
+            let head =
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(body.as_bytes());
+        }
+        both
+    });
+    (base, held)
+}
+
+#[test]
+fn a_second_create_is_dispatched_while_the_first_still_streams() {
+    let (base, held) = provider_answering_once_both_arrive();
+    let issued = Arc::new(AtomicUsize::new(0));
+    let runner = Runner {
+        catalog: Catalog {
+            providers: vec![Provider {
+                id: "deepseek".into(),
+                auth: vec!["api_key".into()],
+                credential_env: vec!["DEEPSEEK_API_KEY".into()],
+                wires: vec!["openai-completions".into()],
+                endpoints: vec![Endpoint {
+                    wire: "openai-completions".into(),
+                    base_url: base.clone(),
+                    ..Endpoint::default()
+                }],
+                ..Provider::default()
+            }],
+        },
+        environment: vec![EnvironmentValue::new("DEEPSEEK_API_KEY", "sk-oap-test")],
+        models: vec![ListedModel {
+            model: Model {
+                id: "deepseek-v4-pro".into(),
+                api: "openai-completions".into(),
+                provider: "deepseek".into(),
+                base_url: Some(base),
+                ..Model::default()
+            },
+            name: "deepseek-v4-pro".into(),
+            context_window: 0,
+            image_input: false,
+            discovered: false,
+        }],
+        new_id: Some(Box::new(move || {
+            format!("i{}", issued.fetch_add(1, Ordering::SeqCst) + 1)
+        })),
+        ..Runner::default()
+    };
+    let input = format!("{}\n{}\n", create("c1", MODEL_REF), create("c2", MODEL_REF));
+    let (served, answers) = run(&runner, input.as_bytes());
+    assert!(served.is_ok());
+    assert!(
+        held.join().unwrap(),
+        "the provider never held two requests at once"
     );
+    let mut settled: Vec<_> = answers
+        .iter()
+        .filter(|envelope| envelope["type"] == "inference.completed")
+        .map(|envelope| envelope["inference_id"].as_str().unwrap().to_owned())
+        .collect();
+    settled.sort();
+    assert_eq!(settled, vec!["i1", "i2"]);
 }
