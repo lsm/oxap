@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use oxap_provider_catalog::Catalog;
 use serde_json::{json, Map, Value};
 
 use crate::{
@@ -8,6 +9,7 @@ use crate::{
     UserContent,
 };
 
+pub const OPENAI_RESPONSES_API: &str = "openai-responses";
 pub const OPENAI_CODEX_RESPONSES_API: &str = "openai-codex-responses";
 pub const DEFAULT_CODEX_INSTRUCTIONS: &str = "You are a helpful coding assistant.";
 
@@ -246,4 +248,41 @@ fn user_item(user: &UserContent) -> Value {
             .collect(),
     };
     json!({"type": "message", "role": "user", "content": content})
+}
+
+pub fn responses_request_url(model: &Model) -> Option<String> {
+    let wire = if model.api == OPENAI_CODEX_RESPONSES_API {
+        OPENAI_CODEX_RESPONSES_API
+    } else {
+        OPENAI_RESPONSES_API
+    };
+    let base = model.base_url.as_deref().unwrap_or_default();
+    Catalog::embedded().model_request_url(&model.provider, wire, base)
+}
+
+pub fn build_responses_headers(
+    model: &Model,
+    api_key: &str,
+    conversation_id: Option<&str>,
+    model_headers: &[(String, String)],
+    client_user_agent: &str,
+) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if !api_key.is_empty() {
+        out.push(("authorization".to_owned(), format!("Bearer {api_key}")));
+    }
+    out.push(("content-type".to_owned(), "application/json".to_owned()));
+    if let Some(header) = Catalog::embedded().session_header(&model.provider, OPENAI_RESPONSES_API)
+    {
+        if let Some(id) = conversation_id {
+            out.push((header.to_owned(), id.to_owned()));
+        }
+        out.push(("user-agent".to_owned(), client_user_agent.to_owned()));
+    }
+    for (name, value) in model_headers {
+        if !out.iter().any(|(set, _)| set.eq_ignore_ascii_case(name)) {
+            out.push((name.clone(), value.clone()));
+        }
+    }
+    out
 }
