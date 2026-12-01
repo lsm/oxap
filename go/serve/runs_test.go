@@ -169,3 +169,42 @@ func TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID(t *testing.T) 
 		}
 	}
 }
+
+func TestAReopenThatSubscribesSeesItsRedeliveredRunFromRunStarted(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+	defer cancel()
+	runs := binding.MemoryRuns()
+	hub := boundHub(t, serve.Options{Runs: runs})
+	session, _, err := hub.Open(ctx, "memory", openRequestFor("session-watched"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	prompt, err := json.Marshal(protocol.MessageSubmitRequest{SessionID: "session-watched", Delivery: protocol.DeliveryQueue,
+		Messages: []protocol.Message{{Role: protocol.RoleUser, Content: protocol.TextContent("kept")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runs.AppendRun(ctx, binding.RunRecord{Action: binding.RunAdmitted, SessionID: "session-watched", RunID: "run-kept", Request: string(prompt)}); err != nil {
+		t.Fatal(err)
+	}
+
+	opened, err := serve.OpenCompound(ctx, hub, "memory", base.OpenRequest{SessionID: "session-watched", Reopen: true}, serve.CompoundOpen{Subscribe: true, Stream: ctx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer opened.Subscription.Close()
+	if opened.State.Recovery == nil || len(opened.State.Recovery.RedeliveredRuns) != 1 {
+		t.Fatalf("recovery = %+v, want one re-delivered prompt", opened.State.Recovery)
+	}
+	carrier := opened.State.Recovery.RedeliveredRuns[0].RunID
+	first, err := opened.Subscription.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Type != protocol.TypeRunStarted || first.RunID != carrier || first.Sequence == nil || *first.Sequence != 1 {
+		t.Fatalf("first envelope = %s %s seq %v, want %s's run.started at sequence 1", first.Type, first.RunID, first.Sequence, carrier)
+	}
+}
