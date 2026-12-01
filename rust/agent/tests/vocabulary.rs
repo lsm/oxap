@@ -204,6 +204,7 @@ fn classify_sorts_provider_failures_into_four_classes() {
         ("receive failed", ErrorClass::Transient),
         ("too many tokens", ErrorClass::ContextOverflow),
         ("upstream said HTTP 0429", ErrorClass::Throttled),
+        ("HTTP ٤٢٩ rate limit reached", ErrorClass::Throttled),
     ];
     for (reason, want) in cases {
         assert_eq!(classify(reason), want, "{reason}");
