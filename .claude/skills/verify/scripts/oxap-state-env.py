@@ -144,6 +144,23 @@ def legacy_only(binary, name, where):
         shutil.rmtree(root, ignore_errors=True)
 
 
+def legacy_stateless(binary):
+    root = pathlib.Path(tempfile.mkdtemp(prefix="oxap-state-env-")).resolve()
+    home, work = root / "home", root / "work"
+    trace = pathlib.Path(__file__).resolve().parents[4] / "fixtures" / "valid" / "core-completed.json"
+    try:
+        (home / ".oapx").mkdir(parents=True)
+        (work / ".oapx").mkdir(parents=True)
+        environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root)}
+        done = subprocess.run([str(binary), "validate", str(trace)], stdin=subprocess.DEVNULL, capture_output=True,
+                              env=environment, cwd=work, text=True, timeout=30)
+        untouched = not (home / ".oxap").exists() and not (work / ".oxap").exists()
+        print(f"stateless command over old state: oxap validate exit {done.returncode}, created no .oxap: {untouched}; stderr {done.stderr.strip()!r}")
+        return done.returncode == 0 and untouched
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def empty_token(binary):
     root = pathlib.Path(tempfile.mkdtemp(prefix="oxap-state-env-"))
     try:
@@ -166,6 +183,7 @@ def main():
     assert case(binary, "new home", [".oxap"])[:3] == ("run.completed", {".oxap": 1}, [".oxap"])
     assert legacy_only(binary, "old home", "home")
     assert legacy_only(binary, "old workspace", "workspace")
+    assert legacy_stateless(binary)
     assert case(binary, "both", [".oxap", ".oapx"])[:3] == ("run.completed", {".oxap": 1, ".oapx": 0}, [".oapx", ".oxap"])
     both = lambda root: {"OXAP_DEBUG_PROVIDER_PAYLOAD": str(root / "new.payload"), "OAPX_DEBUG_PROVIDER_PAYLOAD": str(root / "old.payload")}
     assert case(binary, "both env names", [".oxap"], both)[3] == ["new.payload"]

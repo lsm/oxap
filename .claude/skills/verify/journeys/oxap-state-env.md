@@ -2,7 +2,8 @@
 
 Decision 0070 ends the 0.1 compatibility window. State lives only in `~/.oxap`
 and a workspace's `.oxap/`, and only `OXAP_<name>` variables are read. When a
-home or workspace holds only the old `.oapx` directory, `oxap` exits nonzero,
+home or workspace holds only the old `.oapx` directory, a command that
+initializes runtime state exits nonzero,
 names the old and the expected path, and asks for a manual migration before it
 creates or writes anything. When both exist, `.oxap` is used and `.oapx` is
 left alone. The Keychain service stays `ai.hyperneo.oap`.
@@ -26,6 +27,9 @@ home holds afterwards, and which payload dump was written:
 - `old home` and `old workspace`: only `.oapx` exists in the home or the
   working directory; the process exits nonzero naming both paths, creates no
   `.oxap`, writes no session history and leaves `.oapx` untouched.
+- `stateless command over old state`: home and workspace hold only `.oapx`,
+  and `oxap validate` still checks a trace and exits 0, because a command that
+  initializes no runtime state is not refused.
 - `both`: `.oxap` and `.oapx` point at different models; only the `.oxap` one
   is asked.
 - `both env names`: `OXAP_DEBUG_PROVIDER_PAYLOAD` and
