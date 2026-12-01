@@ -16,11 +16,17 @@ reopens the session. Its response must list the cut-off run in
 `recovery.interrupted_runs`, list no `recovery.redelivered_runs` and no active
 run, and the OpenCode server must have received each prompt exactly once: its
 own inbox still holds the queued prompt, so sending it again would run it
-twice. The run file must be empty after the reopen, and the hub must exit 0
-when stdin closes. The script keeps the reopen state, both run-file snapshots
+twice. The run file must leave no run open after the reopen (Go rewrites it
+empty; Zig appends the settlement), and the hub must exit 0 when stdin closes. The script keeps the reopen state, both run-file snapshots
 and both hubs' stdio lines, and prints `PASS`.
 
 No Go adapter both keeps its queue in the hub and reopens across a restart, so
 re-delivery itself is pinned by
 `TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID` over the memory
 adapter, not by a real process.
+
+`--hub zig/zig-out/bin/oxap` drives a built `oxap` (`oxap serve --stdio`)
+instead of building `goap`, with every check above unchanged. The Zig memory
+adapter refuses a reopen after a restart too, so Zig's re-delivery is likewise
+pinned by `a reopen redelivers a prompt a restart left queued under a new run
+id` in `zig/src/hub/hub.zig`.

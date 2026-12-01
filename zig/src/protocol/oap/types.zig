@@ -950,6 +950,18 @@ pub const ContextUsage = struct {
     compaction_threshold_tokens: ?u64 = null,
 };
 
+pub const RedeliveredRun = struct {
+    previous_run_id: []const u8,
+    run_id: []const u8,
+    root_run_id: []const u8,
+
+    pub fn deinit(self: RedeliveredRun, allocator: std.mem.Allocator) void {
+        allocator.free(self.previous_run_id);
+        allocator.free(self.run_id);
+        allocator.free(self.root_run_id);
+    }
+};
+
 pub const SessionState = struct {
     session_id: []const u8,
     status: SessionStatus,
@@ -965,6 +977,7 @@ pub const SessionState = struct {
     recovered: bool = false,
     recovery_reason: ?[]const u8 = null,
     interrupted_run_ids: []const []const u8 = &.{},
+    redelivered_runs: []const RedeliveredRun = &.{},
     as_of: ?SessionCapture = null,
     context_usage: ?ContextUsage = null,
     reasoning_level: ?[]const u8 = null,
@@ -975,6 +988,8 @@ pub const SessionState = struct {
         if (self.recovery_reason) |value| allocator.free(value);
         for (self.interrupted_run_ids) |value| allocator.free(value);
         allocator.free(self.interrupted_run_ids);
+        for (self.redelivered_runs) |run| run.deinit(allocator);
+        allocator.free(self.redelivered_runs);
         if (self.reasoning_level) |value| allocator.free(value);
         if (self.compaction_policy_json) |value| allocator.free(value);
         if (self.active_run_id) |value| allocator.free(value);

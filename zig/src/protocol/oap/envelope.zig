@@ -231,6 +231,18 @@ fn serializeSessionState(w: *json_writer.JsonWriter, state: oap_types.SessionSta
             }
             try w.endArray();
         }
+        if (state.redelivered_runs.len > 0) {
+            try w.writeKey("redelivered_runs");
+            try w.beginArray();
+            for (state.redelivered_runs) |run| {
+                try w.beginObject();
+                try w.writeStringField("previous_run_id", run.previous_run_id);
+                try w.writeStringField("run_id", run.run_id);
+                try w.writeStringField("root_run_id", run.root_run_id);
+                try w.endObject();
+            }
+            try w.endArray();
+        }
         try w.endObject();
     }
     if (state.as_of) |capture| {
@@ -1472,6 +1484,8 @@ fn deserializeSessionState(obj: std.json.ObjectMap, allocator: std.mem.Allocator
         if (state.recovery_reason) |owned| allocator.free(owned);
         for (state.interrupted_run_ids) |owned| allocator.free(owned);
         allocator.free(state.interrupted_run_ids);
+        for (state.redelivered_runs) |run| run.deinit(allocator);
+        allocator.free(state.redelivered_runs);
     }
     state.reasoning_level = try optionalOwnedString(obj, "reasoning_level", allocator);
     state.compaction_policy_json = try optionalObjectJson(obj, "compaction_policy", allocator);
@@ -1489,6 +1503,7 @@ fn deserializeSessionState(obj: std.json.ObjectMap, allocator: std.mem.Allocator
         state.recovered = (try optionalBool(value.object, "recovered")) orelse false;
         state.recovery_reason = try optionalOwnedString(value.object, "reason", allocator);
         if (value.object.get("interrupted_runs")) |listed| state.interrupted_run_ids = try deserializeInterruptedRuns(listed, allocator);
+        if (value.object.get("redelivered_runs")) |listed| state.redelivered_runs = try deserializeRedeliveredRuns(listed, allocator);
     }
     if (obj.get("as_of")) |value| state.as_of = try deserializeSessionCapture(value, allocator);
     if (obj.get("context_usage")) |value| {
@@ -1523,6 +1538,27 @@ fn deserializeInterruptedRuns(value: std.json.Value, allocator: std.mem.Allocato
         filled += 1;
     }
     return ids;
+}
+
+fn deserializeRedeliveredRuns(value: std.json.Value, allocator: std.mem.Allocator) ![]const oap_types.RedeliveredRun {
+    if (value != .array) return DecodeError.InvalidField;
+    const runs = try allocator.alloc(oap_types.RedeliveredRun, value.array.items.len);
+    var filled: usize = 0;
+    errdefer {
+        for (runs[0..filled]) |run| run.deinit(allocator);
+        allocator.free(runs);
+    }
+    for (value.array.items) |item| {
+        if (item != .object) return DecodeError.InvalidField;
+        const previous = try requiredOwnedString(item.object, "previous_run_id", allocator);
+        errdefer allocator.free(previous);
+        const run_id = try requiredOwnedString(item.object, "run_id", allocator);
+        errdefer allocator.free(run_id);
+        const root = try requiredOwnedString(item.object, "root_run_id", allocator);
+        runs[filled] = .{ .previous_run_id = previous, .run_id = run_id, .root_run_id = root };
+        filled += 1;
+    }
+    return runs;
 }
 
 fn deserializeActiveRuns(value: std.json.Value, allocator: std.mem.Allocator) ![]oap_types.ActiveRun {
@@ -2500,7 +2536,7 @@ fn deserializeCallResolveResponse(obj: std.json.ObjectMap, allocator: std.mem.Al
     };
 }
 
-fn deserializeSubmitRequest(
+pub fn deserializeSubmitRequest(
     obj: std.json.ObjectMap,
     allocator: std.mem.Allocator,
 ) !oap_types.MessageSubmitRequest {
@@ -3685,6 +3721,27 @@ test "a reopen's interrupted runs round trip and survive every allocation failur
     try std.testing.expect(std.mem.indexOf(u8, line, "\"interrupted_runs\":[{\"run_id\":\"run-cut\",\"cause\":\"restart\",\"settled_by\":\"inferred\"}]") != null);
     try std.testing.expectError(DecodeError.InvalidField, deserializeEnvelope(interrupted_frame ++ ",\"as_of\":{\"settled\":\"invalid\"}}}", std.testing.allocator));
     try std.testing.checkAllAllocationFailures(std.heap.smp_allocator, decodeInterrupted, .{});
+}
+
+const redelivered_frame = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++ "\",\"id\":\"reopened\",\"type\":\"session.open.response\",\"payload\":{\"session_id\":\"s\",\"status\":\"queued\",\"recovery\":{\"recovered\":true,\"redelivered_runs\":[{\"previous_run_id\":\"run-held\",\"run_id\":\"run-new\",\"root_run_id\":\"run-root\"}]}}}";
+
+fn decodeRedelivered(allocator: std.mem.Allocator) !void {
+    var decoded = try deserializeEnvelope(redelivered_frame, allocator);
+    defer decoded.deinit(allocator);
+}
+
+test "a reopen's redelivered runs round trip and survive every allocation failure while decoding" {
+    var decoded = try deserializeEnvelope(redelivered_frame, std.testing.allocator);
+    defer decoded.deinit(std.testing.allocator);
+    const runs = decoded.payload.session_open_response.redelivered_runs;
+    try std.testing.expectEqual(@as(usize, 1), runs.len);
+    try std.testing.expectEqualStrings("run-held", runs[0].previous_run_id);
+    try std.testing.expectEqualStrings("run-new", runs[0].run_id);
+    try std.testing.expectEqualStrings("run-root", runs[0].root_run_id);
+    const line = try serializeEnvelope(decoded, std.testing.allocator);
+    defer std.testing.allocator.free(line);
+    try std.testing.expect(std.mem.indexOf(u8, line, "\"redelivered_runs\":[{\"previous_run_id\":\"run-held\",\"run_id\":\"run-new\",\"root_run_id\":\"run-root\"}]") != null);
+    try std.testing.checkAllAllocationFailures(std.heap.smp_allocator, decodeRedelivered, .{});
 }
 
 test "session task output request and response round trip UTF-8 offsets" {

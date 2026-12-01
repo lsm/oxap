@@ -88,6 +88,13 @@ class OpenCode(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def left_open(text):
+    records = [json.loads(line.split(" ", 1)[1]) for line in text.splitlines()]
+    closed = {record["run_id"] for record in records if record["action"] == "settled"}
+    closed |= {record["replaces"] for record in records if record.get("replaces")}
+    return sorted({record["run_id"] for record in records} - closed)
+
+
 def envelope(kind, **payload):
     return {"type": kind, "id": f"{kind}-{time.monotonic_ns()}", "protocol": "oxap",
             "version": "0.2", "profile": PROFILE, "session_id": "s1", "payload": {"session_id": "s1", **payload}}
@@ -141,6 +148,7 @@ class Hub:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--hub", type=Path)
     args = parser.parse_args()
     out = args.output_dir.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -150,14 +158,16 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         cleanup.callback(server.closing.set)
         root = Path(tempfile.mkdtemp(prefix="oap-redelivery.")).resolve()
-        goap = root / "goap"
-        built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], cwd=ROOT, capture_output=True, text=True)
-        assert built.returncode == 0, built.stderr
+        if args.hub is None:
+            goap = root / "goap"
+            built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], cwd=ROOT, capture_output=True, text=True)
+            assert built.returncode == 0, built.stderr
         (root / "hub.json").write_text(json.dumps({"adapters": {"opencode": {
             "type": "opencode", "working_directory": str(root), "endpoint": f"http://127.0.0.1:{server.server_port}"}}}))
         history = root / "history.jsonl"
         runs = Path(f"{history}.runs")
-        command = [str(goap), "hub", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(history)]
+        hub = [str(args.hub.resolve()), "serve"] if args.hub else [str(goap), "hub"]
+        command = [*hub, "--stdio", "--config", str(root / "hub.json"), "--session-history", str(history)]
 
         first = Hub(command, root, "first", out)
         cleanup.callback(lambda: first.process.poll() is None and first.process.kill())
@@ -199,7 +209,7 @@ def main():
         "the hub sent a prompt the OpenCode server's own inbox still holds", server.prompts)
     assert not recovery.get("redelivered_runs"), recovery
     assert not reopened.get("active_runs"), reopened
-    assert after == "", after
+    assert left_open(after) == [], after
     assert stopped == 0, stopped
     assert not server.unknown, server.unknown
     print("PASS")
