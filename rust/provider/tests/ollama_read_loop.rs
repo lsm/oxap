@@ -3,7 +3,7 @@ use std::io::{self, Read};
 
 use oxap_provider::{
     stream_ollama, AssistantBlock, AssistantMessage, Cost, Event, Model, StopReason, StreamOptions,
-    TextPart, ToolCall, CANCELLED_REASON, OLLAMA_READ_ERROR_REASON,
+    TextPart, ToolCall, CANCELLED_REASON, READ_FAILED_REASON,
 };
 
 fn model() -> Model {
@@ -218,9 +218,7 @@ fn a_failed_read_or_a_cancel_ends_the_stream_with_an_error_and_no_done() {
         || false,
     );
     assert_eq!(kinds(&failed), ["start", "error"]);
-    assert!(
-        matches!(failed.last(), Some(Event::Error { reason }) if reason == OLLAMA_READ_ERROR_REASON)
-    );
+    assert!(matches!(failed.last(), Some(Event::Error { reason }) if reason == READ_FAILED_REASON));
 
     let cancelled = run_with(vec![Ok(b"{}\n".to_vec())], || true);
     assert_eq!(kinds(&cancelled), ["start", "error"]);
