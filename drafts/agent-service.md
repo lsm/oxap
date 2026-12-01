@@ -686,9 +686,11 @@ order, as a new submit under a new run id. The run store records the new run's
 `admitted` with `replaces` naming the old one, which closes the old run. The
 reopen response lists each pair in `recovery.redelivered_runs` as
 `{previous_run_id, run_id, root_run_id}`, lists each new run in `active_runs`
-as `queued` from position 1, and reports the session `queued`. A prompt the
-adapter refuses stays open for the next reopen. Rust:
-`a_reopen_redelivers_a_prompt_a_restart_left_queued_under_a_new_run_id`.
+as `queued` from position 1, and reports the session `queued`. The hub holds
+each new run's events until the open response is written, so none reaches a
+subscriber before it. A prompt the adapter refuses stays open for the next
+reopen. Rust:
+`a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_that_starts_after_the_response`.
 `goap` does not re-deliver yet, and neither hub takes `withdraw_held` nor holds
 queued runs at a graceful shutdown yet. An `oxap` reopen does not read these
 records yet.

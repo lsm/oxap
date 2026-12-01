@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use futures::executor::block_on;
-use futures::StreamExt;
+use futures::{FutureExt, StreamExt};
 use oxap_adapter::memory::{Config, Memory};
 use oxap_adapter::{OpenRequest, SubmitRequest};
 use oxap_binding::{MemoryRuns, MemoryStore, RunAction, RunRecord, Runs};
@@ -146,7 +146,7 @@ fn a_reopen_settles_the_run_a_restart_cut_off_and_reports_it_interrupted() {
 }
 
 #[test]
-fn a_reopen_redelivers_a_prompt_a_restart_left_queued_under_a_new_run_id() {
+fn a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_that_starts_after_the_response() {
     let runs = Arc::new(MemoryRuns::default());
     let mut registry = Registry::new();
     registry
@@ -174,7 +174,7 @@ fn a_reopen_redelivers_a_prompt_a_restart_left_queued_under_a_new_run_id() {
     block_on(open(false).session.close()).unwrap();
     let prompt = serde_json::to_string(&MessageSubmitRequest {
         session_id: "session-kept".into(),
-        delivery: RequestedDeliveryMode::QUEUE,
+        delivery: RequestedDeliveryMode::AUTO,
         messages: vec![Message {
             role: MessageRole::USER,
             content: MessageContent::from_text("kept"),
@@ -198,7 +198,9 @@ fn a_reopen_redelivers_a_prompt_a_restart_left_queued_under_a_new_run_id() {
         .unwrap();
     }
 
-    let state = open(true).state;
+    let opened = open(true);
+    let mut watcher = hub.subscribe(opened.session.id()).unwrap();
+    let state = opened.state.clone();
     let recovery = state.recovery.unwrap();
     assert_eq!(recovery.redelivered_runs.len(), 1, "{recovery:?}");
     let carried = &recovery.redelivered_runs[0];
@@ -217,4 +219,10 @@ fn a_reopen_redelivers_a_prompt_a_restart_left_queued_under_a_new_run_id() {
         .unwrap()
         .iter()
         .all(|run| run.run_id != "run-kept" && run.run_id != "run-cut"));
+    assert!(watcher.next().now_or_never().is_none());
+    opened.held.release();
+    until(&mut watcher, |envelope| {
+        envelope.run_id.as_ref() == Some(&carrier)
+            && envelope.envelope_type == EnvelopeType::RUN_STARTED
+    });
 }

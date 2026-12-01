@@ -835,7 +835,7 @@ impl Served {
                 usize::MAX,
             );
             return match opened {
-                Ok((value, pump)) => {
+                Ok((value, pump, _held)) => {
                     if let (Some(pump), Some(id)) = (pump, value["session_id"].as_str()) {
                         self.hold(id, pump.subscription);
                     }

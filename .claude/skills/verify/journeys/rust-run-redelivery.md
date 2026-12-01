@@ -12,7 +12,9 @@ The memory adapter refuses a reopen after a restart, so the script stands in
 for the crash inside one `oap-rust-hub serve --stdio --session-history <path>`
 process. It starts a run that waits on a permission, queues a second prompt and
 snapshots `<path>.runs`, then cancels both, closes the session and writes the
-snapshot back, as if the hub had died before settling them. The reopen must
+snapshot back, as if the hub had died before settling them. It reopens with
+`subscribe: true`, and the reopen response line must come before the new run's
+`run.started` on stdout (Decision 0050 rule 5). The reopen must
 list the started run in `recovery.interrupted_runs`, pair the queued run with a
 new run id in `recovery.redelivered_runs` (its `root_run_id` the queued run's
 own id), list only that new id in `active_runs` as `queued` at position 1, and

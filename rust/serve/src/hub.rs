@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use oxap_adapter::{
     CompactRequest, Error, InteractionResolution, OpenRequest, ResumeRequest, SubmitRequest,
-    UnsupportedControl, CONTROL_UNSATISFIABLE,
+    EventStream, UnsupportedControl, CONTROL_UNSATISFIABLE,
 };
 use oxap_binding::{Action, Entry, OpenRun, Record, RunAction, RunRecord, Runs, Store};
 use oxap_protocol::{
@@ -197,6 +197,37 @@ pub struct Hub {
 pub struct Opened {
     pub session: Arc<HubSession>,
     pub state: SessionState,
+    pub held: Held,
+}
+
+struct HeldRun {
+    run: Option<RunId>,
+    serial: u64,
+    current: bool,
+    stream: EventStream,
+}
+
+pub struct Held {
+    session: Arc<HubSession>,
+    runs: Vec<HeldRun>,
+}
+
+impl Held {
+    pub fn release(self) {}
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        for held in self.runs.drain(..) {
+            live::read_run(
+                self.session.clone(),
+                held.run,
+                held.serial,
+                held.current,
+                held.stream,
+            );
+        }
+    }
 }
 
 struct Reservation<'a> {
@@ -378,8 +409,12 @@ impl Hub {
             .shared
             .options
             .settle_interrupted(&entry.id, &left_open, state);
-        let state = entry.redeliver(&left_open, state).await;
+        let (state, runs) = entry.redeliver(&left_open, state).await;
         Ok(Opened {
+            held: Held {
+                session: entry.clone(),
+                runs,
+            },
             session: entry,
             state,
         })
@@ -666,8 +701,9 @@ impl HubSession {
         self: &Arc<Self>,
         left_open: &[OpenRun],
         mut state: SessionState,
-    ) -> SessionState {
+    ) -> (SessionState, Vec<HeldRun>) {
         let mut redelivered = Vec::new();
+        let mut held = Vec::new();
         for run in left_open
             .iter()
             .filter(|run| !run.started && !run.request.is_empty())
@@ -689,7 +725,10 @@ impl HubSession {
                 ..SubmitRequest::default()
             };
             let admission = match self.submit_replacing(submit, &run.run_id).await {
-                Ok(admission) => admission,
+                Ok((admission, started)) => {
+                    held.extend(started);
+                    admission
+                }
                 Err(err) => {
                     self.report(format!(
                         "runs: re-delivering {} for {}: {err}",
@@ -714,7 +753,7 @@ impl HubSession {
             });
         }
         if redelivered.is_empty() {
-            return state;
+            return (state, held);
         }
         let recovery = state.recovery.get_or_insert_with(|| RecoveryMetadata {
             recovered: true,
@@ -722,7 +761,7 @@ impl HubSession {
         });
         recovery.redelivered_runs.extend(redelivered);
         state.status = SessionStatus::QUEUED;
-        state
+        (state, held)
     }
 
     fn report(&self, message: String) {
@@ -837,14 +876,24 @@ impl HubSession {
         self: &Arc<Self>,
         submit: SubmitRequest,
     ) -> Result<MessageSubmitResponse, HubError> {
-        self.submit_replacing(submit, "").await
+        let (admission, held) = self.submit_replacing(submit, "").await?;
+        if let Some(held) = held {
+            live::read_run(
+                self.clone(),
+                held.run,
+                held.serial,
+                held.current,
+                held.stream,
+            );
+        }
+        Ok(admission)
     }
 
     async fn submit_replacing(
         self: &Arc<Self>,
         submit: SubmitRequest,
         replaces: &str,
-    ) -> Result<MessageSubmitResponse, HubError> {
+    ) -> Result<(MessageSubmitResponse, Option<HeldRun>), HubError> {
         if submit.request.session_id != self.id {
             return Err(HubError::ScopeMismatch {
                 payload: submit.request.session_id,
@@ -871,7 +920,7 @@ impl HubSession {
                 .submitted(&request.messages, admission.run_id.clone(), at)
         });
         if admission.admission == Admission::STEERED {
-            return Ok(admission);
+            return Ok((admission, None));
         }
         if let Some(run) = &admission.run_id {
             let kept = if admission.admission == Admission::QUEUED || !replaces.is_empty() {
@@ -887,8 +936,15 @@ impl HubSession {
         let current = admission.admission != Admission::QUEUED;
         let run = admission.run_id.clone();
         let serial = self.with_live(|live| live.start(run.as_ref(), current));
-        live::read_run(self.clone(), run, serial, current, stream);
-        Ok(admission)
+        Ok((
+            admission,
+            Some(HeldRun {
+                run,
+                serial,
+                current,
+                stream,
+            }),
+        ))
     }
 
     pub async fn compact(

@@ -771,6 +771,7 @@ impl Serving {
         } else {
             None
         };
+        let mut held = None;
         let (answer, pump) = if request.op == "open" {
             match open(
                 &self.hub,
@@ -779,7 +780,10 @@ impl Serving {
                 || Attached::claim(&self.attached, self.cap),
                 self.frame_limit,
             ) {
-                Ok((answer, pump)) => (Ok(answer), pump),
+                Ok((answer, pump, opened)) => {
+                    held = Some(opened);
+                    (Ok(answer), pump)
+                }
                 Err(error) => (Err(error), None),
             }
         } else if request.op == "unsubscribe" {
@@ -831,6 +835,7 @@ impl Serving {
         if let Some(line) = fitted(request.id, answer, self.frame_limit)? {
             emit(&self.writer, &line)?;
         }
+        drop(held);
         if let Some(pump) = pump {
             self.start(pump);
         }
@@ -957,7 +962,7 @@ pub(crate) fn open(
     ids: &Ids,
     claim: impl FnOnce() -> Result<Attached, WireError>,
     limit: usize,
-) -> Result<(Value, Option<Pump>), WireError> {
+) -> Result<(Value, Option<Pump>, crate::Held), WireError> {
     request.only(&["adapter", "request"])?;
     if request.adapter.is_empty() {
         return Err(wire("invalid_request", "adapter is required"));
@@ -1106,7 +1111,7 @@ pub(crate) fn open(
             format!("the open response exceeds the frame limit; {outcome}"),
         ));
     }
-    Ok((answer, pump))
+    Ok((answer, pump, opened.held))
 }
 
 fn open_refusal(err: HubError) -> WireError {

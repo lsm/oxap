@@ -107,14 +107,15 @@ def main():
         reply = hub.call("close", session_id=session)
         assert "error" not in reply, reply
         runs.write_bytes(crashed)
-        reply = hub.call("open", adapter="memory", request=envelope("session.open.request", {"session_id": session, "reopen": True}))
+        reply = hub.call("open", adapter="memory", request=envelope("session.open.request", {"session_id": session, "reopen": True, "subscribe": True}))
         assert reply.get("result", {}).get("type") == "session.open.response", reply
         reopened = reply["result"]["payload"]
         recovery = reopened.get("recovery") or {}
         carrier = ((recovery.get("redelivered_runs") or [{}])[0]).get("run_id")
         while_redelivered = records(runs)
-        hub.call("events", session_id=session)
         hub.event("action.permission.requested", carrier)
+        answered = next(at for at, line in enumerate(hub.seen) if line is reply)
+        started = hub.seen.index(hub.event("run.started", carrier))
         reply = hub.call("cancel", session_id=session, request={**envelope("run.cancel.request", {"session_id": session, "run_id": carrier}), "run_id": carrier})
         assert "error" not in reply, reply
         hub.event("run.cancelled", carrier)
@@ -133,12 +134,14 @@ def main():
     print(f"redelivered_runs={recovery.get('redelivered_runs')}")
     print(f"records after reopen={len(while_redelivered)}: {actions}")
     print(f"records after the carrier settled={len(after)}")
+    print(f"stdout line of the reopen response={answered}, of the carrier's run.started={started}")
     assert code == 0, code
     assert recovery.get("interrupted_runs") == [
         {"run_id": running, "cause": "restart", "settled_by": "inferred"}], recovery
     assert recovery.get("redelivered_runs") == [
         {"previous_run_id": queued, "run_id": carrier, "root_run_id": queued}], recovery
     assert carrier not in (None, queued, running), carrier
+    assert answered < started, (answered, started)
     assert reopened.get("status") == "queued", reopened
     assert [(run["run_id"], run["status"], run.get("queue_position")) for run in reopened.get("active_runs") or []] == [
         (carrier, "queued", 1)], reopened
