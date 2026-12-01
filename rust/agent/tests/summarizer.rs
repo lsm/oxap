@@ -4,11 +4,10 @@ use oxap_agent::{
     COMPACTED_REQUEST,
 };
 use oxap_provider::{
-    AssistantBlock, AssistantContent, AssistantMessage, ContentPart, Event as StreamEvent,
-    Message, Model, StopReason, StreamOptions, TextPart, ToolCall, ToolResult, Usage,
-    UserContent,
+    AssistantBlock, AssistantContent, AssistantMessage, ContentPart, Event as StreamEvent, Message,
+    Model, StopReason, StreamOptions, TextPart, ToolCall, ToolResult, Usage, UserContent,
 };
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const HEADER: &str = "This conversation was compacted.";
@@ -106,7 +105,8 @@ fn history() -> Vec<Message> {
 }
 
 fn live() -> Receiver<()> {
-    Cancel::new().done()
+    static LIVE: OnceLock<Cancel> = OnceLock::new();
+    LIVE.get_or_init(Cancel::new).done()
 }
 
 fn installed(history: &[Message]) -> &str {
@@ -221,7 +221,10 @@ fn a_run_with_the_summarizer_carries_on_from_the_summary() {
     };
     let script = Scripted::new(vec![
         reply(StopReason::ToolUse, vec![AssistantBlock::ToolCall(call)]),
-        reply(StopReason::Stop, vec![text("<summary>read the file</summary>")]),
+        reply(
+            StopReason::Stop,
+            vec![text("<summary>read the file</summary>")],
+        ),
         reply(StopReason::Stop, vec![text("done")]),
     ]);
     let config = Config {
