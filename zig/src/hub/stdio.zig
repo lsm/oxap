@@ -2448,6 +2448,13 @@ pub const Frontend = struct {
                 .admitted => |admitted| answered = try withAdmittedRun(arena, answered, admitted, envelope.id),
             }
         }
+        self.hub.settleInterrupted(opened.session_id, opened.interrupted) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            if (!holding) if (opened.subscription) |subscription| subscription.close();
+            self.hub.discardSession(opened.session_id);
+            envelope.deinit(arena);
+            return .{ .refused = .{ .code = "backend_failed", .message = "the run store could not record the settlement of a run a restart cut off" } };
+        };
         self.next_envelope += 1;
         const answer_id = try std.fmt.allocPrint(arena, "oap-response-{d}", .{self.next_envelope});
         const opened_envelope = oap_types.Envelope{
@@ -3116,6 +3123,51 @@ const reference_descriptor = contract.Descriptor{
         .{ .key = contract.feature_submit, .level = .native },
     },
 };
+
+const reopening_descriptor = contract.Descriptor{
+    .endpoint = reference_descriptor.endpoint,
+    .capability_revision = reference_descriptor.capability_revision,
+    .features = &.{
+        .{ .key = contract.feature_submit, .level = .native },
+        .{ .key = contract.feature_open_reopen, .level = .native },
+    },
+};
+
+fn reopeningProbe(ptr: *anyopaque, refusal: *contract.Refusal) contract.Failure!contract.Descriptor {
+    _ = ptr;
+    _ = refusal;
+    return reopening_descriptor;
+}
+
+fn reopening() contract.Adapter {
+    return .{ .ptr = @ptrCast(@constCast(&reference_holder)), .vtable = &.{ .probe = reopeningProbe, .open = referenceOpen } };
+}
+
+const CutOffRuns = struct {
+    fn runs(self: *CutOffRuns) hubmod.run_store.Runs {
+        return .{ .ctx = self, .vtable = &.{ .append = append, .openRuns = openRuns } };
+    }
+
+    fn append(_: *anyopaque, _: hubmod.run_store.Record) anyerror!void {
+        return error.NoSpaceLeft;
+    }
+
+    fn openRuns(_: *anyopaque, arena: std.mem.Allocator, _: []const u8) anyerror![]hubmod.run_store.Open {
+        return arena.dupe(hubmod.run_store.Open, &.{.{ .run_id = "run-cut", .admitted_ms = 0, .started = true, .request = null, .root = "run-cut" }});
+    }
+};
+
+test "a reopen whose interrupted run cannot be settled is refused and rolled back" {
+    var store = CutOffRuns{};
+    const harness = try Harness.init(testing.allocator, .{ .runs = store.runs() }, .{});
+    defer harness.deinit();
+    try harness.hub.register("reopening", reopening());
+    _ = try harness.hub.open(harness.arena(), "reopening", .{ .session_id = "s1" });
+    try harness.hub.close(harness.arena(), "s1");
+    try harness.send(try openLine(harness.arena(), "reopening", "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{\"session_id\":\"s1\",\"reopen\":true}}"));
+    try testing.expectEqualStrings("backend_failed", try harness.code());
+    try testing.expect(!harness.hub.knows("s1"));
+}
 
 const Harness = struct {
     allocator: std.mem.Allocator,

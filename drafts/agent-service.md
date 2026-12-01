@@ -667,8 +667,12 @@ cause: "restart", settled_by: "inferred"}`, never in `active_runs`. Go:
 `TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted`; Zig: `a reopen
 settles the run a restart cut off and reports it interrupted` and `a reopen is
 refused when the run store cannot be read`; Rust:
-`a_reopen_settles_the_run_a_restart_cut_off_and_reports_it_interrupted`. A
-queued prompt stays open for re-delivery, which no hub does yet.
+`a_reopen_settles_the_run_a_restart_cut_off_and_reports_it_interrupted`. In
+`oxap serve` the settlement is written only once the open has committed, after
+its subscription and any opening message, so a refused open leaves the run open
+for the next reopen; a settlement the store cannot write refuses the reopen
+rather than reporting a run it did not settle. A queued prompt stays open for
+re-delivery, which no hub does yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
