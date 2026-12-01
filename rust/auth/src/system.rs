@@ -41,11 +41,11 @@ mod macos {
     static LOCK: Mutex<()> = Mutex::new(());
 
     struct Scope {
-        _guard: MutexGuard<'static, ()>,
         refused: Option<(
             bool,
             security_framework::os::macos::keychain::KeychainUserInteractionLock,
         )>,
+        _guard: MutexGuard<'static, ()>,
     }
 
     impl Scope {
@@ -64,16 +64,17 @@ mod macos {
                 }
             };
             Ok(Self {
-                _guard: guard,
                 refused,
+                _guard: guard,
             })
         }
     }
 
     impl Drop for Scope {
         fn drop(&mut self) {
-            if let Some((false, lock)) = self.refused.take() {
-                std::mem::forget(lock);
+            match self.refused.take() {
+                Some((false, lock)) => std::mem::forget(lock),
+                restored => drop(restored),
             }
         }
     }
