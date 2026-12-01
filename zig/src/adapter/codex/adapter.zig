@@ -71,6 +71,7 @@ pub const default_compact_above: usize = 256 * 1024;
 
 pub const Config = struct {
     executable: []const u8,
+    id_tag: []const u8 = "",
     args: []const []const u8 = &.{},
     environment: []const []const u8 = &.{},
     stderr_redaction: ?process.StderrRedaction = null,
@@ -581,6 +582,7 @@ pub const Session = struct {
                 .compaction_auto = settings.auto,
                 .revision = owner.routeDescriptor().capability_revision,
                 .counter = &owner.ids,
+                .id_tag = owner.config.id_tag,
                 .now_ms = wallClock,
             }),
         };
@@ -612,7 +614,7 @@ pub const Session = struct {
 
     fn mint(owner: *Adapter, allocator: std.mem.Allocator, kind: []const u8) ![]u8 {
         owner.ids += 1;
-        return std.fmt.allocPrint(allocator, "{s}-{d}", .{ kind, owner.ids });
+        return contract.mintId(allocator, owner.config.id_tag, kind, owner.ids);
     }
 
     fn handle(self: *Session) contract.Session {

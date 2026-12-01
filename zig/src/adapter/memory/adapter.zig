@@ -116,6 +116,7 @@ fn wallClock() i64 {
 pub const Adapter = struct {
     allocator: std.mem.Allocator,
     ids: u64 = 0,
+    id_tag: []const u8 = "",
     now_ms: *const fn () i64 = wallClock,
     closed: std.StringHashMapUnmanaged(Kept) = .empty,
 
@@ -191,7 +192,7 @@ pub const Adapter = struct {
 
     fn nextID(self: *Adapter, allocator: std.mem.Allocator, kind: []const u8) ![]u8 {
         self.ids += 1;
-        return std.fmt.allocPrint(allocator, "{s}-{d}", .{ kind, self.ids });
+        return contract.mintId(allocator, self.id_tag, kind, self.ids);
     }
 };
 
@@ -1962,6 +1963,16 @@ test "a busy session queues one run, refuses a third, and promotes the queued ru
     const last = probe.seen.items[probe.seen.items.len - 1];
     try testing.expectEqualStrings(queued.run_id.?, last.run_id);
     try testing.expect(std.mem.indexOf(u8, probe.seen.items[probe.seen.items.len - 4].line, "\"run.started\"") != null);
+}
+
+test "a memory adapter given an id tag mints run ids as run-<tag>-<n>" {
+    var probe: Probe = undefined;
+    try probe.init();
+    defer probe.deinit();
+    probe.adapter.id_tag = "0badf00d";
+    const admitted = try probe.submit();
+    const minted = try std.fmt.parseInt(u64, admitted.run_id.?["run-0badf00d-".len..], 10);
+    try testing.expectEqualStrings(try std.fmt.allocPrint(probe.a(), "run-0badf00d-{d}", .{minted}), admitted.run_id.?);
 }
 
 test "a queued run's gates cannot be resolved before it starts" {

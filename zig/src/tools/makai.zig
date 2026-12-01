@@ -522,6 +522,7 @@ const AgentRegistry = struct {
     provider_bridge: agent_oap_provider_bridge.InProcessOapProviderBridge = undefined,
     provider_models: ?[]ai_types.Model = null,
     saved: ?*ServedSessions = null,
+    id_tag: []const u8 = "",
     memories: std.ArrayList(*memory_adapter.Adapter) = .empty,
     builtins: std.ArrayList(*oapx_adapter.Adapter) = .empty,
     claudes: std.ArrayList(*claude_adapter.Adapter) = .empty,
@@ -573,7 +574,8 @@ const AgentRegistry = struct {
 
     fn make(self: *AgentRegistry, arena: std.mem.Allocator, entry: adapter_config.AdapterEntry) !adapter_contract.Adapter {
         if (std.mem.eql(u8, entry.kind, "claude")) {
-            const config = try claudeBackendConfig(self.surface, arena, entry, self.environ);
+            var config = try claudeBackendConfig(self.surface, arena, entry, self.environ);
+            config.id_tag = self.id_tag;
             const built = try arena.create(claude_adapter.Adapter);
             built.* = claude_adapter.Adapter.init(self.allocator, config);
             try self.claudes.append(self.allocator, built);
@@ -581,6 +583,7 @@ const AgentRegistry = struct {
         }
         if (std.mem.eql(u8, entry.kind, "codex")) {
             var config = try codexBackendConfig(self.surface, arena, entry, self.environ);
+            config.id_tag = self.id_tag;
             config.session_tool_sources = self.session_tool_sources;
             const built = try arena.create(codex_adapter.Adapter);
             built.* = codex_adapter.Adapter.init(self.allocator, config);
@@ -589,19 +592,22 @@ const AgentRegistry = struct {
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "pi")) {
-            const config = try piBackendConfig(self.surface, arena, entry, self.environ);
+            var config = try piBackendConfig(self.surface, arena, entry, self.environ);
+            config.id_tag = self.id_tag;
             const built = try arena.create(pi_adapter.Adapter);
             built.* = pi_adapter.Adapter.init(self.allocator, config);
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "acp")) {
-            const config = try acpBackendConfig(self.surface, arena, entry, self.environ);
+            var config = try acpBackendConfig(self.surface, arena, entry, self.environ);
+            config.id_tag = self.id_tag;
             const built = try arena.create(acp_adapter.Adapter);
             built.* = acp_adapter.Adapter.init(self.allocator, config);
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "deepseek")) {
-            const config = try deepseekBackendConfig(self.surface, arena, entry, self.environ);
+            var config = try deepseekBackendConfig(self.surface, arena, entry, self.environ);
+            config.id_tag = self.id_tag;
             const built = try arena.create(deepseek_adapter.Adapter);
             built.* = deepseek_adapter.Adapter.init(self.allocator, config);
             return built.adapter();
@@ -609,14 +615,16 @@ const AgentRegistry = struct {
         if (std.mem.eql(u8, entry.kind, "opencode")) {
             try self.opencode_servers.ensureUnusedCapacity(self.allocator, 1);
             var started: ?*opencode_server.Server = null;
-            const config = try opencodeBackendConfig(self.allocator, self.surface, arena, entry, self.environ, &started);
+            var config = try opencodeBackendConfig(self.allocator, self.surface, arena, entry, self.environ, &started);
+            config.id_tag = self.id_tag;
             if (started) |server| self.opencode_servers.appendAssumeCapacity(server);
             const built = try arena.create(opencode_adapter.Adapter);
             built.* = opencode_adapter.Adapter.init(self.allocator, config);
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "hermes")) {
-            const config = try hermesBackendConfig(self.surface, arena, entry, self.environ);
+            var config = try hermesBackendConfig(self.surface, arena, entry, self.environ);
+            config.id_tag = self.id_tag;
             const built = try arena.create(hermes_adapter.Adapter);
             built.* = hermes_adapter.Adapter.init(self.allocator, config);
             try self.hermeses.append(self.allocator, built);
@@ -625,6 +633,7 @@ const AgentRegistry = struct {
         if (std.mem.eql(u8, entry.kind, "memory")) {
             const built = try arena.create(memory_adapter.Adapter);
             built.* = memory_adapter.Adapter.init(self.allocator);
+            built.id_tag = self.id_tag;
             try self.memories.append(self.allocator, built);
             return built.adapter();
         }
@@ -930,15 +939,22 @@ fn runMultiSessionAgent(
     defer if (runs) |*store| store.deinit();
     var core = hub.Hub.init(allocator, wallClockNanoseconds, .{ .tool_sources = tool_sources, .session_tool_source_dir = source_dir, .park_after_ns = options.park_after_ns });
     defer core.deinit();
+    const history = options.history_path orelse if (compat.getEnvVarOwned(arena, "HOME")) |home| try std.fs.path.join(arena, &.{ home, try compat.state.nameUnder(arena, home), "sessions.jsonl" }) else |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => "",
+    };
+    var id_tag: [8]u8 = undefined;
+    if (history.len > 0) {
+        var bytes: [4]u8 = undefined;
+        compat.random.fillSecureBytes(&bytes);
+        id_tag = std.fmt.bytesToHex(bytes, .lower);
+        registry.id_tag = &id_tag;
+    }
     var load_diagnostic = adapter_config.Diagnostic{};
     core.load(arena, file, .{ .context = &registry, .make = AgentRegistry.build }, &load_diagnostic) catch |failure| {
         if (failure != error.ConfigRefused) return failure;
         try surface.refuse("{s}", .{load_diagnostic.message});
         return error.BackendRefused;
-    };
-    const history = options.history_path orelse if (compat.getEnvVarOwned(arena, "HOME")) |home| try std.fs.path.join(arena, &.{ home, try compat.state.nameUnder(arena, home), "sessions.jsonl" }) else |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => "",
     };
     if (history.len > 0) {
         bindings = hub.binding.Store.open(allocator, history) catch |err| {

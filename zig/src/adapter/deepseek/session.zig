@@ -16,11 +16,13 @@ pub const Counters = struct {
     ids: usize = 0,
     clock: i64 = 0,
     shared: ?*usize = null,
+    tag: []const u8 = "",
     now_ms: ?*const fn () i64 = null,
 
     pub fn nextID(self: *Counters, arena: std.mem.Allocator, kind: []const u8) ![]const u8 {
         if (self.shared) |counter| {
             counter.* += 1;
+            if (self.tag.len > 0) return std.fmt.allocPrint(arena, "{s}-{s}-{d}", .{ kind, self.tag, counter.* });
             return std.fmt.allocPrint(arena, "{s}-{d}", .{ kind, counter.* });
         }
         self.ids += 1;

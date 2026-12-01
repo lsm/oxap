@@ -130,6 +130,7 @@ const decision_question = contract.Question{ .id = "decision", .kind = .single_c
 
 pub const Config = struct {
     backend: backend.Config,
+    id_tag: []const u8 = "",
     initialize_timeout_ns: u64 = 60 * std.time.ns_per_s,
     admission_timeout_ns: u64 = 10 * 60 * std.time.ns_per_s,
     control_timeout_ns: u64 = 60 * std.time.ns_per_s,
@@ -210,7 +211,7 @@ pub const Adapter = struct {
 
     fn mint(self: *Adapter, allocator: std.mem.Allocator, kind: []const u8) ![]u8 {
         self.ids += 1;
-        return std.fmt.allocPrint(allocator, "{s}-{d}", .{ kind, self.ids });
+        return contract.mintId(allocator, self.config.id_tag, kind, self.ids);
     }
 
     fn probe(ptr: *anyopaque, refusal: *contract.Refusal) contract.Failure!contract.Descriptor {
@@ -352,6 +353,7 @@ pub const Session = struct {
             .endpoint = endpoint_id,
             .revision = capability_revision,
             .counter = &owner.ids,
+            .id_tag = owner.config.id_tag,
             .now_ms = wallClock,
             .turn_tag = turnTag(),
             .provided = provided_names,

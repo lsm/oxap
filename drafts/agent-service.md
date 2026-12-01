@@ -675,8 +675,8 @@ rather than reporting a run it did not settle. Both refusals carry
 `backend_failed` there, so one code means the run store failed; `goap hub`
 answers an unreadable store with `open_failed`.
 Because a settled run id must never run again, `goap hub`,
-`goap serve agent`, `oap-rust-hub serve` and `oap-rust-hub serve agent` with a
-session history give their adapters ids carrying a
+`goap serve agent`, `oap-rust-hub serve`, `oap-rust-hub serve agent` and
+`oxap serve` with a session history give their adapters ids carrying a
 tag drawn once per process start, `<kind>-<8 hex>-<n>`, so a restarted hub
 never reissues the id of a run the restart cut off. Without a history ids stay
 `<kind>-<n>`. An opencode message id keeps opencode's `msg_` prefix and
@@ -686,14 +686,13 @@ and `TestTaggedOpencodeMessageIDsMatchOpencodesMessageGrammarAndDifferAcrossStar
 Rust:
 `a_hub_with_a_session_history_tags_run_ids_per_start_and_one_without_keeps_them_plain`
 and `tagged_opencode_message_ids_match_opencodes_message_grammar_and_differ_across_starts`.
-Zig adapters still mint `<kind>-<n>` in every hub, `oxap serve` included, whose
-session history is on by default; that gap is open until they tag ids the same
-way. Until then an `oxap` reopen whose opening message is admitted under the
-id of the run the restart cut off records that id admitted and then settled, so
-the run store holds the new run as settled and the response lists the id both
-in `recovery.interrupted_runs` and in `active_runs`; no order of the two
-records avoids it, because the store keys a run by its id. A queued prompt
-stays open for re-delivery, which no hub does yet.
+`oxap serve` keeps a session history by default, so it tags ids unless
+`--session-history=` turns the history off. Zig:
+`a memory adapter given an id tag mints run ids as run-<tag>-<n>`; the
+`run-records-restart` journey checks the restarted hub's ids. An `oapx` entry's
+ids already carry a timestamp and an opencode message id a per-start nonce, so
+neither takes the tag. A queued prompt stays open for re-delivery, which no hub
+does yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under

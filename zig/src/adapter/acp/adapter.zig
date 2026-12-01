@@ -144,6 +144,7 @@ const list_pages_max: usize = 16;
 
 pub const Config = struct {
     executable: []const u8,
+    id_tag: []const u8 = "",
     args: []const []const u8 = &.{},
     environment: []const []const u8 = &.{},
     working_directory: []const u8,
@@ -449,6 +450,7 @@ pub const Session = struct {
             .responder = self.participant,
             .revision = capability_revision,
             .counter = &owner.ids,
+            .id_tag = owner.config.id_tag,
             .now_ms = wallClock,
             .id_style = .decimal,
             .reopened = request.reopen,
@@ -627,7 +629,7 @@ pub const Session = struct {
 
     fn mint(owner: *Adapter, allocator: std.mem.Allocator, kind: []const u8) ![]u8 {
         owner.ids += 1;
-        return std.fmt.allocPrint(allocator, "{s}-{d}", .{ kind, owner.ids });
+        return contract.mintId(allocator, owner.config.id_tag, kind, owner.ids);
     }
 
     fn handle(self: *Session) contract.Session {

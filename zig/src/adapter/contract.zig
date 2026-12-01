@@ -168,6 +168,11 @@ pub const Event = struct {
     sequence: u64,
 };
 
+pub fn mintId(allocator: std.mem.Allocator, tag: []const u8, kind: []const u8, n: u64) std.mem.Allocator.Error![]u8 {
+    if (tag.len == 0) return std.fmt.allocPrint(allocator, "{s}-{d}", .{ kind, n });
+    return std.fmt.allocPrint(allocator, "{s}-{s}-{d}", .{ kind, tag, n });
+}
+
 pub fn sequenceSessionEvent(allocator: std.mem.Allocator, line: []const u8, session_id: []const u8, sequence: u64) Failure![]const u8 {
     var parsed = std.json.parseFromSlice(std.json.Value, allocator, line, .{ .parse_numbers = false }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,

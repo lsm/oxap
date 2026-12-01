@@ -55,6 +55,7 @@ pub const Options = struct {
     message_prefix: []const u8 = "msg_oap",
     revision: []const u8 = capability_revision,
     counter: ?*u64 = null,
+    id_tag: []const u8 = "",
     now_ms: ?*const fn () i64 = null,
 };
 
@@ -303,6 +304,7 @@ pub const Reducer = struct {
     }
 
     fn nextID(self: *Reducer, kind: []const u8) std.mem.Allocator.Error![]const u8 {
+        if (self.options.id_tag.len > 0) return std.fmt.allocPrint(self.allocator(), "{s}-{s}-{d}", .{ kind, self.options.id_tag, self.tick() });
         return std.fmt.allocPrint(self.allocator(), "{s}-{d}", .{ kind, self.tick() });
     }
 

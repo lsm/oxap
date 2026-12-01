@@ -97,6 +97,7 @@ fn describe(model: []const u8) contract.Descriptor {
 
 pub const Config = struct {
     executable: []const u8,
+    id_tag: []const u8 = "",
     args: []const []const u8 = &.{},
     environment: []const []const u8 = &.{},
     stderr_redaction: ?process.StderrRedaction = null,
@@ -266,6 +267,7 @@ pub const Session = struct {
         reducer.native_id = native_id;
         reducer.revision = describe(config.model).capability_revision;
         reducer.counters.shared = &owner.ids;
+        reducer.counters.tag = owner.config.id_tag;
         reducer.counters.now_ms = wallClock;
         session.openSession(&reducer);
         self.* = .{
@@ -282,7 +284,7 @@ pub const Session = struct {
 
     fn mint(owner: *Adapter, allocator: std.mem.Allocator) ![]u8 {
         owner.ids += 1;
-        return std.fmt.allocPrint(allocator, "session-{d}", .{owner.ids});
+        return contract.mintId(allocator, owner.config.id_tag, "session", owner.ids);
     }
 
     fn handle(self: *Session) contract.Session {
