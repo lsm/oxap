@@ -150,7 +150,8 @@ The log is segmented. A segment is deleted once every entry in it is acked or
 expired, in this order: the acks and expiries covering it are synced, the
 current principals created at runtime (addresses, verifiers and grants) and
 each mailbox's current metadata (next and acked sequence, subscriptions,
-marker and receipt reservations, recent message IDs and tombstones) are written
+marker and receipt reservations, unacked gaps with their topics and
+direct-message flag, recent message IDs and tombstones) are written
 to the newest segment and synced, the segment is unlinked, and the directory is synced. On start, the Hub replays the log before
 accepting connections. The store lives in an owner-only directory with the
 same ownership checks as the socket directory, its files are mode `0600`, and
