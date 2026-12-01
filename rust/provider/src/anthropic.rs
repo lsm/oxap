@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{json, Map, Value};
 
@@ -9,6 +9,10 @@ use crate::{
 };
 
 pub const OAUTH_SYSTEM_TEXT: &str = "You are Claude Code, Anthropic's official CLI for Claude.";
+pub const OAUTH_USER_AGENT: &str = "claude-cli/2.1.2 (external, cli)";
+pub const BETA_FLAGS_PLAIN: &str =
+    "fine-grained-tool-streaming-2025-05-14,interleaved-thinking-2025-05-14";
+pub const BETA_FLAGS_OAUTH: &str = "claude-code-20250219,oauth-2025-04-20,fine-grained-tool-streaming-2025-05-14,interleaved-thinking-2025-05-14";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CacheRetention {
@@ -32,6 +36,65 @@ pub struct AnthropicOptions {
 
 pub fn is_oauth_token(key: &str) -> bool {
     key.contains("sk-ant-oat")
+}
+
+pub fn build_anthropic_headers(
+    api_key: &str,
+    model_headers: &[(String, String)],
+) -> Vec<(String, String)> {
+    let pairs: Vec<(&str, String)> = if api_key.is_empty() {
+        vec![("anthropic-beta", BETA_FLAGS_PLAIN.into())]
+    } else if is_oauth_token(api_key) {
+        vec![
+            ("authorization", format!("Bearer {api_key}")),
+            ("anthropic-beta", BETA_FLAGS_OAUTH.into()),
+            ("anthropic-dangerous-direct-browser-access", "true".into()),
+            ("user-agent", OAUTH_USER_AGENT.into()),
+            ("x-app", "cli".into()),
+        ]
+    } else {
+        vec![
+            ("x-api-key", api_key.into()),
+            ("anthropic-beta", BETA_FLAGS_PLAIN.into()),
+        ]
+    };
+    let mut out: Vec<(String, String)> = pairs
+        .into_iter()
+        .chain([
+            ("anthropic-version", "2023-06-01".into()),
+            ("content-type", "application/json".into()),
+        ])
+        .map(|(name, value)| (name.into(), value))
+        .collect();
+    for (name, value) in model_headers {
+        if !out.iter().any(|(set, _)| set.eq_ignore_ascii_case(name)) {
+            out.push((name.clone(), value.clone()));
+        }
+    }
+    out
+}
+
+pub fn anthropic_thinking_for_level(
+    level: &str,
+    budgets: &HashMap<String, u32>,
+) -> AnthropicOptions {
+    let (effort, fallback) = match level {
+        "" | "off" => return AnthropicOptions::default(),
+        "minimal" => ("low", 256),
+        "low" => ("low", 512),
+        "medium" => ("medium", 1024),
+        "high" => ("high", 2048),
+        "xhigh" => ("max", 4096),
+        _ => ("low", 0),
+    };
+    let budget = budgets.get(level).copied().unwrap_or(fallback);
+    AnthropicOptions {
+        thinking_enabled: true,
+        thinking_effort: effort.into(),
+        thinking_level: level.into(),
+        thinking_budget_tokens: Some(budget).filter(|b| *b > 0),
+        ..AnthropicOptions::default()
+    }
 }
 
 fn supports_adaptive_thinking(model_id: &str) -> bool {

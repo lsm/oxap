@@ -2,8 +2,8 @@
 
 `oxap-provider` builds the Anthropic Messages request body with
 `build_anthropic_body`, ported from `BuildAnthropicRequestBody` in
-`go/internal/provider/anthropic_request.go`. The request headers are a later
-slice.
+`go/internal/provider/anthropic_request.go`. The request headers are in
+`rust-provider-anthropic-headers.md`.
 
 Run from the repository root:
 
