@@ -1,14 +1,14 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use oxap_inference_serve::{Runner, PROFILE, PROTOCOL, VERSION};
 use oxap_provider::{ListedModel, Model};
 use oxap_provider_catalog::{Catalog, Endpoint, EnvironmentValue, Provider};
 use oxap_serve::endpoint::{EndpointError, DEFAULT_FRAME_LIMIT};
-use oxap_serve::provider::serve_provider;
+use oxap_serve::provider::ProviderStdio;
 use serde_json::{json, Value};
 
 const MODEL_REF: &str = "deepseek/openai-chat-completions@deepseek-v4-pro";
@@ -26,15 +26,43 @@ fn create(id: &str, model_ref: &str) -> String {
     )
 }
 
-fn run(runner: &Runner, input: &[u8]) -> (Result<(), EndpointError>, Vec<Value>) {
-    let mut output = Vec::new();
-    let served = serve_provider(runner, input, &mut output);
-    let answers = String::from_utf8(output)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
-    (served, answers)
+#[derive(Clone, Default)]
+struct Shared(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Shared {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Shared {
+    fn lines(&self) -> Vec<Value> {
+        String::from_utf8(self.0.lock().unwrap().clone())
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+}
+
+fn run_with(
+    served: ProviderStdio,
+    runner: Runner,
+    input: &[u8],
+) -> (Result<(), EndpointError>, Vec<Value>) {
+    let output = Shared::default();
+    let input = std::io::Cursor::new(input.to_vec());
+    let result = served.serve(Arc::new(runner), input, output.clone());
+    (result, output.lines())
+}
+
+fn run(runner: Runner, input: &[u8]) -> (Result<(), EndpointError>, Vec<Value>) {
+    run_with(ProviderStdio::default(), runner, input)
 }
 
 fn answer(envelope: &Value) -> (&str, &str, &str, &str) {
@@ -64,7 +92,7 @@ fn each_addressable_request_line_is_answered_once_in_order_and_blank_lines_are_s
         create("c1", "no-slash"),
     ]
     .join("\n");
-    let (served, answers) = run(&Runner::default(), input.as_bytes());
+    let (served, answers) = run(Runner::default(), input.as_bytes());
     assert!(served.is_ok());
     let seen: Vec<_> = answers.iter().map(answer).collect();
     assert_eq!(
@@ -103,7 +131,7 @@ fn a_line_whose_framing_or_addressee_is_in_doubt_ends_the_stream_unanswered() {
     ];
     for bad in fatal {
         let input = format!("{bad}\n{}\n", create("after", "no-slash"));
-        let (served, answers) = run(&Runner::default(), input.as_bytes());
+        let (served, answers) = run(Runner::default(), input.as_bytes());
         assert!(
             matches!(
                 served,
@@ -183,11 +211,9 @@ fn provider_answering_once_both_arrive() -> (String, std::thread::JoinHandle<boo
     (base, held)
 }
 
-#[test]
-fn a_second_create_is_dispatched_while_the_first_still_streams() {
-    let (base, held) = provider_answering_once_both_arrive();
+fn runner_at(base: String) -> Runner {
     let issued = Arc::new(AtomicUsize::new(0));
-    let runner = Runner {
+    Runner {
         catalog: Catalog {
             providers: vec![Provider {
                 id: "deepseek".into(),
@@ -220,9 +246,15 @@ fn a_second_create_is_dispatched_while_the_first_still_streams() {
             format!("i{}", issued.fetch_add(1, Ordering::SeqCst) + 1)
         })),
         ..Runner::default()
-    };
+    }
+}
+
+#[test]
+fn a_second_create_is_dispatched_while_the_first_still_streams() {
+    let (base, held) = provider_answering_once_both_arrive();
+    let runner = runner_at(base);
     let input = format!("{}\n{}\n", create("c1", MODEL_REF), create("c2", MODEL_REF));
-    let (served, answers) = run(&runner, input.as_bytes());
+    let (served, answers) = run(runner, input.as_bytes());
     assert!(served.is_ok());
     assert!(
         held.join().unwrap(),
@@ -235,4 +267,78 @@ fn a_second_create_is_dispatched_while_the_first_still_streams() {
         .collect();
     settled.sort();
     assert_eq!(settled, vec!["i1", "i2"]);
+}
+
+#[test]
+fn control_frames_are_answered_and_the_stream_carries_on() {
+    let input = [
+        json!({"control": "specimen", "id": "s1"}).to_string(),
+        json!({"control": "replay", "id": "r1"}).to_string(),
+        create("c1", "no-slash"),
+    ]
+    .join("\n");
+    let (served, answers) = run(Runner::default(), input.as_bytes());
+    assert!(served.is_ok());
+    let seen: Vec<_> = answers
+        .iter()
+        .map(|answer| {
+            (
+                answer["control"].as_str().unwrap_or_default(),
+                answer["id"].as_str().unwrap_or_default(),
+                answer["code"].as_str().unwrap_or_default(),
+                answer["in_reply_to"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        vec![
+            ("specimen.error", "s1", "unsupported", ""),
+            ("replay.error", "r1", "unsupported_control", ""),
+            ("", "e1", "", "c1"),
+        ]
+    );
+}
+
+struct Held(mpsc::Receiver<()>);
+
+impl Read for Held {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        let _ = self.0.recv();
+        Ok(0)
+    }
+}
+
+#[test]
+fn a_stop_ends_serving_while_stdin_is_still_open() {
+    let (_open, held) = mpsc::channel();
+    let served = ProviderStdio::default();
+    served.stopper()();
+    let output = Shared::default();
+    let result = served.serve(
+        Arc::new(Runner::default()),
+        std::io::BufReader::new(Held(held)),
+        output.clone(),
+    );
+    assert!(result.is_ok(), "{result:?}");
+    assert!(output.lines().is_empty());
+}
+
+#[test]
+fn an_inference_that_never_settles_fails_the_close_after_the_window() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let held: Vec<_> = listener.incoming().collect();
+        drop(held);
+    });
+    let mut served = ProviderStdio::default();
+    served.settle = Duration::from_millis(200);
+    let input = format!("{}\n", create("c1", MODEL_REF));
+    let (result, answers) = run_with(served, runner_at(base), input.as_bytes());
+    assert!(
+        matches!(result, Err(EndpointError::ShutdownStalled)),
+        "{result:?}"
+    );
+    assert_eq!(answers[0]["payload"]["accepted"], json!(true));
 }

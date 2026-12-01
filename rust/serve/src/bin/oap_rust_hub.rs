@@ -154,9 +154,14 @@ fn serve_provider(flags: &[String]) -> ExitCode {
         eprintln!("oap-rust-hub: serve provider takes exactly --stdio\n{USAGE}");
         return ExitCode::from(2);
     }
-    let runner = provider::environment_runner();
+    let runner = Arc::new(provider::environment_runner());
+    let served = provider::ProviderStdio::default();
+    let stop = served.stopper();
+    if let Err(err) = ctrlc::set_handler(stop) {
+        eprintln!("oap-rust-hub: signals are not relayed: {err}");
+    }
     let input = std::io::BufReader::new(std::io::stdin());
-    match provider::serve_provider(&runner, input, std::io::stdout()) {
+    match served.serve(runner, input, std::io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("oap-rust-hub: {err}");
