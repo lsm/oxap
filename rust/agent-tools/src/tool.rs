@@ -1,4 +1,4 @@
-use std::{io::ErrorKind, path::Path};
+use std::path::Path;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use oxap_provider::{ContentPart, ImagePart, TextPart, Tool, ToolCall, ToolResult};
@@ -117,13 +117,31 @@ fn name(error: Error) -> String {
         Error::TooLarge(_) => return "StreamTooLong".into(),
         other => return format!("{other:?}"),
     };
-    let named = match io.kind() {
-        ErrorKind::NotFound => "FileNotFound",
-        ErrorKind::PermissionDenied => "AccessDenied",
-        ErrorKind::AlreadyExists => "PathAlreadyExists",
-        ErrorKind::IsADirectory => "IsDir",
-        ErrorKind::NotADirectory => "NotDir",
-        _ if io.raw_os_error() == Some(Errno::LOOP.raw_os_error()) => "SymLinkLoop",
+    let Some(errno) = io.raw_os_error().map(Errno::from_raw_os_error) else {
+        return "Unexpected".into();
+    };
+    let named = match errno {
+        Errno::ACCESS => "AccessDenied",
+        Errno::AGAIN => "WouldBlock",
+        Errno::BUSY => "DeviceBusy",
+        Errno::DQUOT => "DiskQuota",
+        Errno::EXIST => "PathAlreadyExists",
+        Errno::FBIG | Errno::OVERFLOW => "FileTooBig",
+        Errno::INVAL | Errno::ILSEQ => "BadPathName",
+        Errno::IO => "InputOutput",
+        Errno::ISDIR => "IsDir",
+        Errno::LOOP => "SymLinkLoop",
+        Errno::MFILE => "ProcessFdQuotaExceeded",
+        Errno::NAMETOOLONG => "NameTooLong",
+        Errno::NFILE => "SystemFdQuotaExceeded",
+        Errno::NODEV | Errno::NXIO => "NoDevice",
+        Errno::NOENT => "FileNotFound",
+        Errno::NOMEM => "SystemResources",
+        Errno::NOSPC => "NoSpaceLeft",
+        Errno::NOTDIR => "NotDir",
+        Errno::PERM => "PermissionDenied",
+        Errno::ROFS => "ReadOnlyFileSystem",
+        Errno::TXTBSY => "FileBusy",
         _ => "Unexpected",
     };
     named.into()

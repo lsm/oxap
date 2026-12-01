@@ -29,6 +29,12 @@ pub enum Error {
     StreamTooLong,
     #[error("the image is larger than five megabytes")]
     ImageTooLarge,
+    #[error("the UTF-16 text ends inside a surrogate pair")]
+    DanglingSurrogateHalf,
+    #[error("a UTF-16 high surrogate is not followed by a low one")]
+    ExpectedSecondSurrogateHalf,
+    #[error("a UTF-16 low surrogate has no high one before it")]
+    UnexpectedSecondSurrogateHalf,
     #[error(transparent)]
     Io(#[from] io::Error),
 }

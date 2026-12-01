@@ -159,6 +159,53 @@ fn a_failed_call_answers_with_the_zig_error_name() {
 }
 
 #[test]
+fn a_utf16_file_with_a_broken_surrogate_answers_with_the_zig_surrogate_error() {
+    let (_dir, root) = root();
+    let cases: [(&[u8], &str); 3] = [
+        (b"\xff\xfeA\x00\x00\xd8", "DanglingSurrogateHalf"),
+        (b"\xff\xfe\x00\xd8A\x00", "ExpectedSecondSurrogateHalf"),
+        (b"\xfe\xff\xdc\x00\x00A", "UnexpectedSecondSurrogateHalf"),
+    ];
+    for (bytes, error) in cases {
+        std::fs::write(root.join("u.txt"), bytes).unwrap();
+        let args = json!({"workspace_root": root, "path": "u.txt"});
+        let got = execute(&call("Read", args)).unwrap();
+        let want = text("Read", &format!("Tool execution failed: {error}"), true);
+        assert_eq!(got, want, "{bytes:?}");
+    }
+}
+
+#[test]
+fn a_failed_open_answers_with_the_name_zig_gives_its_errno() {
+    let (_dir, root) = root();
+    std::fs::write(root.join("f"), "x").unwrap();
+    std::fs::create_dir(root.join("d")).unwrap();
+    let long = "n".repeat(300);
+    let cases = [
+        (
+            "Read",
+            json!({"workspace_root": root, "path": long}),
+            "NameTooLong",
+        ),
+        (
+            "Read",
+            json!({"workspace_root": root, "path": "f/x"}),
+            "NotDir",
+        ),
+        (
+            "Write",
+            json!({"workspace_root": root, "path": "d", "content": ""}),
+            "IsDir",
+        ),
+    ];
+    for (name, args, error) in cases {
+        let got = execute(&call(name, args)).unwrap();
+        let want = text(name, &format!("Tool execution failed: {error}"), true);
+        assert_eq!(got, want, "{error}");
+    }
+}
+
+#[test]
 fn a_call_to_a_tool_this_crate_does_not_hold_is_left_to_the_caller() {
     assert_eq!(execute(&call("Shell", json!({}))), None);
 }
