@@ -155,7 +155,9 @@ current principals created at runtime (addresses, verifiers and grants) and
 each mailbox's current metadata (next and acked sequence, subscriptions,
 marker and receipt reservations, unacked gaps with their topics and
 direct-message flag, recent message IDs and tombstones) are written
-to the newest segment and synced, the segment is unlinked, and the directory is synced. On start, the Hub replays the log before
+to a segment newer than every segment being deleted, rolling a new one first if
+needed, and synced; then the segments are unlinked and the directory is
+synced. The segment holding the latest checkpoint is never deleted. On start, the Hub replays the log before
 accepting connections. The store lives in an owner-only directory with the
 same ownership checks as the socket directory, its files are mode `0600`, and
 diagnostics never include message content or credentials.
@@ -269,8 +271,8 @@ while no response slot is free, continuing to watch for hang-up; it never
 blocks work on other connections. Clients read concurrently with writes.
 Requests on one connection are processed in wire order; responses and events
 interleave, and clients correlate responses by `in_reply_to`. A connection
-that has neither registered nor enrolled by the advertised registration
-deadline is closed. An enrollment waits for approval for at most a fixed
+that has neither registered nor enrolled by a fixed, schema-defined
+registration deadline is closed. An enrollment waits for approval for at most a fixed
 schema-bounded period.
 
 | Request | Payload | Successful response payload |
@@ -321,7 +323,7 @@ values are fixed in the schema and conformance suite, not by this draft.
 
 ```json
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"r1","type":"hub.register.request","payload":{"credential":"<secret read once from the inherited pipe>"}}
-{"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"s1","type":"hub.register.response","in_reply_to":"r1","payload":{"address":"session-7f3a","acked_sequence":41,"limits":{"frame_bytes":1048576,"message_bytes":65536,"mailbox_bytes":67108864,"mailbox_entries":4096,"inflight_entries":256,"message_ids":65536,"dedupe_seconds":3600,"retention_seconds":604800,"registration_ms":5000}}}
+{"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"s1","type":"hub.register.response","in_reply_to":"r1","payload":{"address":"session-7f3a","acked_sequence":41,"limits":{"frame_bytes":1048576,"message_bytes":65536,"mailbox_bytes":67108864,"mailbox_entries":4096,"inflight_entries":256,"message_ids":65536,"dedupe_seconds":3600,"retention_seconds":604800}}}
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"e1","type":"hub.message","payload":{"sequence":42,"message_id":"gh-evt-5501","sender":"github","topic":"pr/42/comments","message":{"content_type":"application/json","content":{"pr":42,"event":"commented"}}}}
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"r2","type":"hub.ack.request","payload":{"sequence":42}}
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"s2","type":"hub.ack.response","in_reply_to":"r2","payload":{"sequence":42}}
