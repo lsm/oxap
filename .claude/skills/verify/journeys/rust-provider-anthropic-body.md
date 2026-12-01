@@ -2,8 +2,8 @@
 
 `oxap-provider` builds the Anthropic Messages request body with
 `build_anthropic_body`, ported from `BuildAnthropicRequestBody` in
-`go/internal/provider/anthropic_request.go`. Assistant turns, tool results and
-the request headers are later slices.
+`go/internal/provider/anthropic_request.go`. The request headers are a later
+slice.
 
 Run from the repository root:
 
@@ -29,6 +29,15 @@ The `anthropic` test must pass and show that:
   array of text and base64 image blocks;
 - an adaptive Opus id declares adaptive thinking with its effort, other Claude
   models get a clamped `budget_tokens` above a 1024 max, and the `deepseek`
-  provider label (not its host) gets enabled thinking with its own effort.
+  provider label (not its host) gets enabled thinking with its own effort;
+- a tool call is a `tool_use` block in the assistant content with its
+  arguments as an object input (`{}` when empty), and an assistant image is
+  kept only beside a tool use;
+- a signed thinking block stays `thinking`, an unsigned one becomes text, and
+  an aborted or failed assistant turn is skipped;
+- a run of tool results is one user message of `tool_result` blocks with
+  `tool_use_id` and `is_error`, whose content is a string for one text part or
+  none and blocks otherwise, and a result whose call is not in the
+  conversation is dropped, along with a run left empty by that.
 
 No provider is contacted.

@@ -1,7 +1,7 @@
 use oxap_provider::{
-    build_anthropic_body, is_anthropic_host, AnthropicOptions, CacheRetention, CompatOptions,
-    ContentPart, Context, ImagePart, Message, Model, TextPart, Tool, ToolChoice, UserContent,
-    OAUTH_SYSTEM_TEXT,
+    build_anthropic_body, is_anthropic_host, AnthropicOptions, AssistantContent, CacheRetention,
+    CompatOptions, ContentPart, Context, ImagePart, Message, Model, StopReason, TextPart,
+    ThinkingPart, Tool, ToolCall, ToolChoice, ToolResult, UserContent, OAUTH_SYSTEM_TEXT,
 };
 use serde_json::{json, Value};
 
@@ -50,6 +50,48 @@ fn prompted(prompt: &str) -> Context {
 
 fn text(t: &str) -> ContentPart {
     ContentPart::Text(TextPart { text: t.into() })
+}
+
+fn image() -> ContentPart {
+    ContentPart::Image(ImagePart {
+        data: "aGk=".into(),
+        media_type: "image/png".into(),
+    })
+}
+
+fn call(id: &str, arguments: &str) -> ContentPart {
+    ContentPart::ToolCall(ToolCall {
+        id: id.into(),
+        name: "Read".into(),
+        arguments: arguments.into(),
+        ..ToolCall::default()
+    })
+}
+
+fn assistant(stop_reason: StopReason, parts: Vec<ContentPart>) -> Message {
+    Message::Assistant(AssistantContent {
+        parts,
+        stop_reason,
+        api: "anthropic-messages".into(),
+        provider: "anthropic".into(),
+        model: "claude-sonnet-4-5".into(),
+    })
+}
+
+fn result(id: &str, parts: Vec<ContentPart>) -> Message {
+    Message::ToolResult(ToolResult {
+        tool_call_id: id.into(),
+        parts,
+        ..ToolResult::default()
+    })
+}
+
+fn messages(list: Vec<Message>) -> Value {
+    let context = Context {
+        messages: list,
+        ..Context::default()
+    };
+    body(&claude(), &context, &AnthropicOptions::default())["messages"].clone()
 }
 
 fn thinking(level: &str, effort: &str) -> AnthropicOptions {
@@ -344,4 +386,128 @@ fn the_deepseek_branch_follows_the_provider_label_and_not_the_host() {
         with_options(&relabelled, thinking("high", ""))["thinking"],
         json!({"type": "enabled", "budget_tokens": 1024})
     );
+}
+
+#[test]
+fn a_tool_call_is_a_tool_use_block_inside_the_assistant_content() {
+    let sent = messages(vec![
+        assistant(
+            StopReason::ToolUse,
+            vec![
+                text("reading"),
+                call("toolu_1", r#"{"path":"a"}"#),
+                call("toolu_2", ""),
+            ],
+        ),
+        result("toolu_1", vec![text("contents")]),
+        result("toolu_2", vec![text("more")]),
+    ]);
+    assert_eq!(
+        sent[0],
+        json!({"role": "assistant", "content": [
+            {"type": "text", "text": "reading"},
+            {"type": "tool_use", "id": "toolu_1", "name": "Read", "input": {"path": "a"}},
+            {"type": "tool_use", "id": "toolu_2", "name": "Read", "input": {}},
+        ]})
+    );
+}
+
+#[test]
+fn a_tool_result_is_a_user_message_whose_content_is_a_string_or_blocks() {
+    let content = |parts: Vec<ContentPart>| {
+        let sent = messages(vec![
+            assistant(StopReason::ToolUse, vec![call("toolu_1", "{}")]),
+            result("toolu_1", parts),
+        ]);
+        assert_eq!(sent[1]["role"], "user");
+        assert_eq!(sent[1]["content"][0]["type"], "tool_result");
+        assert_eq!(sent[1]["content"][0]["tool_use_id"], "toolu_1");
+        assert_eq!(sent[1]["content"][0]["is_error"], false);
+        sent[1]["content"][0]["content"].clone()
+    };
+    assert_eq!(content(vec![text("ok")]), "ok");
+    assert_eq!(content(vec![]), "");
+    assert_eq!(
+        content(vec![text("one"), text("two")]),
+        json!([{"type": "text", "text": "one"}, {"type": "text", "text": "two"}])
+    );
+    assert_eq!(content(vec![image()])[0]["type"], "image");
+}
+
+#[test]
+fn a_run_of_results_is_one_user_message_without_the_orphans() {
+    let ids = |sent: &Value| -> Vec<(usize, String)> {
+        let mut out = Vec::new();
+        for (index, message) in sent.as_array().unwrap().iter().enumerate() {
+            for block in message["content"].as_array().into_iter().flatten() {
+                if block["type"] == "tool_result" {
+                    out.push((index, block["tool_use_id"].as_str().unwrap().to_owned()));
+                }
+            }
+        }
+        out
+    };
+    let mixed = messages(vec![
+        Message::User(UserContent::Text("go".into())),
+        assistant(
+            StopReason::ToolUse,
+            vec![call("toolu_1", "{}"), call("toolu_2", "{}")],
+        ),
+        result("toolu_1", vec![text("one")]),
+        result("toolu_9", vec![text("stray")]),
+        result("toolu_2", vec![text("two")]),
+    ]);
+    assert_eq!(mixed.as_array().unwrap().len(), 3);
+    assert_eq!(
+        ids(&mixed),
+        vec![(2, "toolu_1".into()), (2, "toolu_2".into())]
+    );
+    let orphans = messages(vec![
+        Message::User(UserContent::Text("go".into())),
+        assistant(StopReason::ToolUse, vec![call("toolu_1", "{}")]),
+        result("toolu_1", vec![text("one")]),
+        Message::User(UserContent::Text("carry on".into())),
+        result("toolu_8", vec![text("stray")]),
+        result("toolu_9", vec![text("stray")]),
+    ]);
+    assert_eq!(orphans.as_array().unwrap().len(), 4);
+    assert_eq!(ids(&orphans), vec![(2, "toolu_1".into())]);
+}
+
+#[test]
+fn a_signed_thinking_block_is_the_only_one_that_is_not_text() {
+    let thought = |signature: &str| {
+        messages(vec![assistant(
+            StopReason::Stop,
+            vec![ContentPart::Thinking(ThinkingPart {
+                thinking: "step".into(),
+                signature: signature.into(),
+            })],
+        )])[0]["content"][0]
+            .clone()
+    };
+    assert_eq!(thought(""), json!({"type": "text", "text": "step"}));
+    assert_eq!(
+        thought("sig-1"),
+        json!({"type": "thinking", "thinking": "step", "signature": "sig-1"})
+    );
+}
+
+#[test]
+fn an_assistant_image_survives_only_beside_a_tool_use_and_failed_turns_are_skipped() {
+    let plain = messages(vec![assistant(StopReason::Stop, vec![text("hi"), image()])]);
+    assert_eq!(plain[0]["content"], json!([{"type": "text", "text": "hi"}]));
+    let with_tool = messages(vec![assistant(
+        StopReason::ToolUse,
+        vec![call("t", "{}"), image()],
+    )]);
+    assert_eq!(with_tool[0]["content"][1]["type"], "image");
+    for stop_reason in [StopReason::Aborted, StopReason::Error] {
+        let sent = messages(vec![
+            assistant(stop_reason, vec![text("partial")]),
+            Message::User(UserContent::Text("again".into())),
+        ]);
+        assert_eq!(sent.as_array().unwrap().len(), 1);
+        assert_eq!(sent[0]["role"], "user");
+    }
 }
