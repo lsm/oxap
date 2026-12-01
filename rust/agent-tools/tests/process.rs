@@ -129,18 +129,18 @@ fn a_command_never_sees_the_provider_service_token() {
             .args(["--exact", name, "--test-threads=1"])
             .env("OXAP_TOOLS_PROCESS_TOKEN", "1")
             .env("OXAP_PROVIDER_SERVICE_TOKEN", "secret")
+            .env("RETIRED_PROVIDER_SERVICE_TOKEN", "secret")
             .status()
             .unwrap();
         assert!(status.success());
         return;
     }
-    assert_eq!(
-        std::env::var_os("OXAP_PROVIDER_SERVICE_TOKEN").as_deref(),
-        Some("secret".as_ref())
-    );
-    let argv = sh("printf %s \"${OXAP_PROVIDER_SERVICE_TOKEN-unset}\"");
+    for token in ["OXAP_PROVIDER_SERVICE_TOKEN", "RETIRED_PROVIDER_SERVICE_TOKEN"] {
+        assert_eq!(std::env::var_os(token).as_deref(), Some("secret".as_ref()));
+    }
+    let argv = sh("printf %s \"${OXAP_PROVIDER_SERVICE_TOKEN-unset} ${RETIRED_PROVIDER_SERVICE_TOKEN-unset}\"");
     let finished = run(&argv, None, Duration::from_secs(5), &never).unwrap();
-    assert_eq!(finished.stdout, b"unset");
+    assert_eq!(finished.stdout, b"unset unset");
 }
 
 #[test]
