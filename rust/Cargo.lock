@@ -1126,6 +1126,8 @@ dependencies = [
 name = "oxap-adapter-opencode"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "httparse",
  "oxap-adapter",
  "serde",
  "serde_json",
@@ -1143,6 +1145,15 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "oxap-auth"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -1243,6 +1254,7 @@ dependencies = [
  "oxap-adapter-codex-appserver",
  "oxap-adapter-copilot",
  "oxap-adapter-deepseek",
+ "oxap-adapter-hermes",
  "oxap-binding",
  "oxap-protocol",
  "oxap-validation",

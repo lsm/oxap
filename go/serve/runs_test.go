@@ -3,6 +3,7 @@ package serve_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	base "github.com/lsm/oxap/go/adapter"
@@ -69,5 +70,49 @@ func TestTheHubRecordsARunningRunAndAQueuedPromptUntilEachSettles(t *testing.T) 
 	}
 	if len(open) != 0 {
 		t.Fatalf("open runs = %+v, want none once both settled", open)
+	}
+}
+
+func TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+	defer cancel()
+	runs := binding.MemoryRuns()
+	hub := boundHub(t, serve.Options{Runs: runs})
+	session, _, err := hub.Open(ctx, "memory", openRequestFor("session-cut"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, record := range []binding.RunRecord{
+		{Action: binding.RunAdmitted, SessionID: "session-cut", RunID: "run-cut"},
+		{Action: binding.RunStarted, SessionID: "session-cut", RunID: "run-cut"},
+		{Action: binding.RunAdmitted, SessionID: "session-cut", RunID: "run-kept", Request: "{}"},
+	} {
+		if err := runs.AppendRun(ctx, record); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	_, state, err := hub.Open(ctx, "memory", base.OpenRequest{SessionID: "session-cut", Reopen: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []protocol.InterruptedRun{{RunID: "run-cut", Cause: "restart", SettledBy: "inferred"}}
+	if state.Recovery == nil || !state.Recovery.Recovered || !slices.Equal(state.Recovery.InterruptedRuns, want) {
+		t.Fatalf("recovery = %+v, want it recovered with %+v interrupted", state.Recovery, want)
+	}
+	for _, active := range state.ActiveRuns {
+		if active.RunID == "run-cut" {
+			t.Fatalf("active runs = %+v, want the interrupted run settled rather than listed", state.ActiveRuns)
+		}
+	}
+	open, err := runs.OpenRuns(ctx, "session-cut")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(open) != 1 || open[0].RunID != "run-kept" {
+		t.Fatalf("open runs = %+v, want only the queued prompt left for re-delivery", open)
 	}
 }

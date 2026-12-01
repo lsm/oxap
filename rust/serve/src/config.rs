@@ -39,9 +39,7 @@ const TOOL_SOURCE_MEMBERS: [&str; 7] = [
     "environment",
 ];
 
-const HARNESS_TYPES: [&str; 7] = [
-    "claude", "codex", "deepseek", "hermes", "opencode", "pi", "oapx",
-];
+const HARNESS_TYPES: [&str; 3] = ["claude", "opencode", "pi"];
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -226,6 +224,26 @@ impl Registry {
                     )
                     .map_err(|err| refuse(err.to_string()))?,
                 ),
+                "hermes" => {
+                    if entry.executable.is_empty() {
+                        return Err(refuse(
+                            "hermes adapter: factory or executable is required".into(),
+                        ));
+                    }
+                    Arc::new(
+                        oxap_adapter_hermes::Adapter::new(
+                            oxap_adapter_hermes::process::ProcessConfig {
+                                path: entry.executable,
+                                args: entry.args,
+                                dir: entry.working_directory.clone(),
+                                env: Some(environment),
+                                ..Default::default()
+                            },
+                            entry.model,
+                        )
+                        .with_journal_capacity(entry.journal_capacity as usize),
+                    )
+                }
                 harness if HARNESS_TYPES.contains(&harness) => {
                     return Err(refuse(format!(
                         "type {harness:?} is not built in the Rust tree yet"

@@ -17,8 +17,8 @@ use oxap_protocol::{
     FeatureSupport, MessageRole, MessageSubmitRequest, MessageSubmitResponse, ParticipantId,
     RequestedDeliveryMode, RunCancelResponse, RunId, RunStatus, SessionId,
     SessionSettingsUpdateRequest, SessionSettingsUpdateResponse, SessionState, SessionStatus,
-    SupportLevel, FEATURE_OPEN_REOPEN, FEATURE_SESSION_REASONING, MODE_SESSION_LIVE,
-    MODE_SESSION_OPEN, PROFILE, VERSION,
+    SupportLevel, FEATURE_COMPACTION_POLICY, FEATURE_OPEN_REOPEN, FEATURE_SESSION_REASONING,
+    MODE_SESSION_LIVE, MODE_SESSION_OPEN, PROFILE, VERSION,
 };
 
 use crate::{
@@ -74,30 +74,34 @@ impl Adapter {
     fn descriptor(&self) -> Descriptor {
         let pin = oxap_harness::current("hermes").expect("embedded catalog pins Hermes");
         let features = [
-            ("protocol.initialize", SupportLevel::NATIVE),
-            ("session.open", SupportLevel::NATIVE),
-            (FEATURE_OPEN_REOPEN, SupportLevel::NATIVE),
-            ("session.state", SupportLevel::DEGRADED),
-            ("session.message.submit", SupportLevel::DEGRADED),
-            ("session.message.delivery.auto", SupportLevel::DEGRADED),
-            ("session.message.delivery.queue", SupportLevel::UNAVAILABLE),
-            ("session.message.delivery.steer", SupportLevel::UNAVAILABLE),
-            ("run.streaming", SupportLevel::NATIVE),
-            ("run.cancel", SupportLevel::DEGRADED),
-            ("run.status", SupportLevel::EMULATED),
-            ("run.resume", SupportLevel::DEGRADED),
-            ("run.replay", SupportLevel::DEGRADED),
-            ("run.reconciliation", SupportLevel::DEGRADED),
-            ("user_input", SupportLevel::NATIVE),
-            ("action.tools", SupportLevel::DEGRADED),
-            ("action.permissions", SupportLevel::DEGRADED),
+            ("protocol.initialize", SupportLevel::NATIVE, "gateway.ready frame with replay epoch before any input"),
+            ("capabilities", SupportLevel::EMULATED, "conservative descriptor for the pinned gateway"),
+            ("session.open", SupportLevel::NATIVE, "session.create mints the runtime session id"),
+            (FEATURE_OPEN_REOPEN, SupportLevel::NATIVE, "session.resume reloads the bound stored session; one Hermes would auto-continue after a crash is refused and its process ended, taking the scheduled turn with it"),
+            ("session.state", SupportLevel::DEGRADED, "reducer-owned live projection corroborated by session.info"),
+            ("session.message.submit", SupportLevel::DEGRADED, "status-only result; ownership by construction via message.start"),
+            ("session.message.delivery.auto", SupportLevel::DEGRADED, "accepted only for known idle sessions"),
+            ("session.message.delivery.queue", SupportLevel::UNAVAILABLE, "busy statuses are rejected rather than guessed"),
+            ("session.message.delivery.steer", SupportLevel::UNAVAILABLE, "native session.steer not exposed in v1"),
+            ("run.streaming", SupportLevel::NATIVE, "immediate frames on stdio; post-scrubber provenance disclosed"),
+            ("run.cancel", SupportLevel::DEGRADED, "session.interrupt intent; settlement via message.complete interrupted"),
+            ("run.status", SupportLevel::EMULATED, ""),
+            ("run.resume", SupportLevel::DEGRADED, "the native recovery family is not exercised; OAP resume replays the adapter journal"),
+            ("run.replay", SupportLevel::DEGRADED, "bounded adapter journal; gaps are explicit and the native events.since ring is not consulted"),
+            ("run.reconciliation", SupportLevel::DEGRADED, "session.info running/turn_started_at corroboration"),
+            ("user_input", SupportLevel::NATIVE, "approval/clarify/sudo/secret server requests, withdrawn by request.cancel"),
+            ("action.tools", SupportLevel::DEGRADED, "tool.start/complete only; started synthesized; failures ride in result without a pinned discriminator"),
+            ("action.tools.execute", SupportLevel::UNAVAILABLE, "the gateway executes tools internally"),
+            ("action.permissions", SupportLevel::DEGRADED, "approval gates surface as input interactions"),
+            (FEATURE_COMPACTION_POLICY, SupportLevel::UNAVAILABLE, "compression is config.yaml under HERMES_HOME, which also holds the gateway's credentials, and no gateway method sets it"),
         ]
         .into_iter()
-        .map(|(feature, level)| {
+        .map(|(feature, level, reason)| {
             (
                 feature.into(),
                 FeatureSupport {
                     level,
+                    reason: reason.into(),
                     ..FeatureSupport::default()
                 },
             )
@@ -136,6 +140,7 @@ fn reasoning_support() -> FeatureSupport {
     FeatureSupport {
         level: SupportLevel::NATIVE,
         modes: vec![MODE_SESSION_OPEN.into(), MODE_SESSION_LIVE.into()],
+        reason: "session.create's reasoning_effort, then config.set reasoning scoped to the session, which validates it and sets it again between runs; off is Hermes's none".into(),
         ..FeatureSupport::default()
     }
 }
