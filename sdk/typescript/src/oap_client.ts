@@ -184,6 +184,7 @@ export class OapStdioTransport {
         decoded.payload.usage = wireUsage(decoded.payload.usage);
       }
       frame = ordinaryNumbers(decoded) as OapEnvelope;
+      if (!isRecord(frame)) throw new Error("invalid OAP envelope");
       if (frame.protocol !== OAP_PROTOCOL || frame.version !== OAP_VERSION) {
         throw new MakaiProtocolError(`OAP frame is on ${String(frame.protocol)} ${String(frame.version)}, not ${OAP_PROTOCOL} ${OAP_VERSION}`, "version_mismatch");
       }

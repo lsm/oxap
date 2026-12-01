@@ -114,7 +114,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       break;
     case `${provider}:provider.describe.request`:
       if (process.env.OAP_FIXTURE_DESCRIBE_GARBAGE) {
-        process.stdout.write("{\"broken\":\n");
+        process.stdout.write(`${process.env.OAP_FIXTURE_DESCRIBE_GARBAGE}\n`);
         break;
       }
       if (process.env.OAP_FIXTURE_DESCRIBE_FAILS) {
