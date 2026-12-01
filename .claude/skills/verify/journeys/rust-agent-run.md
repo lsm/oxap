@@ -135,7 +135,8 @@ call that would be asked for is first shown to the gate, in order; a call it
 rejects is answered for the model with `REJECTED` ("Tool execution rejected by
 user") as an error result and never reaches the caller, the other calls in
 the reply are still asked for, and the run asks the model again; a cut-off
-call is refused before the gate sees it.
+call is refused before the gate sees it; and a run cancelled after the reply
+ends but before its calls are handled never shows a call to the gate.
 
 To see these bite, change `!self.approves(call)` to `false` in
 `run_tool_calls`:

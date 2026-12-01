@@ -341,7 +341,8 @@ impl Looper {
                 format!("Tool call {id} was not run: the reply named no tool, so there is nothing to run. Call a tool by name.")
             } else if call.id.is_empty() {
                 format!("Tool call {:?} was not run: the reply gave it no id, so no answer could be matched to it. Call the tool again.", call.name)
-            } else if !live {
+            } else if !live || self.cancel.is_cancelled() {
+                live = false;
                 cancelled_reason(call)
             } else if !self.approves(call) {
                 REJECTED.to_string()
