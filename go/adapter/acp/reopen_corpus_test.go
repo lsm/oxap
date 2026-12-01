@@ -66,7 +66,7 @@ func runACPReopenCorpus(t *testing.T, frames []acpCorpusFrame, messages []rpc.Me
 	}()
 	implementation, err := New(Config{WorkingDirectory: params.Cwd, Factory: ClientFactoryFunc(func(ctx context.Context) (Client, rpc.InitializeResponse, error) {
 		var initialized rpc.InitializeResponse
-		err := client.Call(ctx, "initialize", rpc.InitializeRequest{ProtocolVersion: 1, ClientCapabilities: rpc.ClientCapabilities{}, ClientInfo: &rpc.Implementation{Name: "open-agent-protocol", Version: protocol.Version}}, &initialized)
+		err := client.Call(ctx, "initialize", rpc.InitializeRequest{ProtocolVersion: 1, ClientCapabilities: rpc.ClientCapabilities{}, ClientInfo: &rpc.Implementation{Name: "open-agent-protocol", Version: clientVersion}}, &initialized)
 		return client, initialized, err
 	})})
 	if err != nil {

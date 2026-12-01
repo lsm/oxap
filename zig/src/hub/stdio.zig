@@ -4378,10 +4378,11 @@ fn openLine(arena: std.mem.Allocator, adapter: []const u8, envelope: []const u8)
 }
 
 test "a plain open whose answer cannot be framed keeps a named session and rolls back a minted one" {
-    const minted =
-        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1\",\"payload\":{}}";
+    const head = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"o1-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"payload\":";
+    const named = head ++ "{\"session_id\":\"s1\"}}";
+    const minted = head ++ "{}}";
     const cases = [_]struct { envelope: []const u8, message: []const u8, kept: usize }{
-        .{ .envelope = open_envelope, .message = "the open response exceeds the frame limit; the session is open under the session_id the request supplied", .kept = 1 },
+        .{ .envelope = named, .message = "the open response exceeds the frame limit; the session is open under the session_id the request supplied", .kept = 1 },
         .{ .envelope = minted, .message = "the open response exceeds the frame limit; the session was rolled back", .kept = 0 },
     };
     for (cases) |case| {
