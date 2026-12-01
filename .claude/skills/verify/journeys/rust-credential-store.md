@@ -22,13 +22,15 @@ reports itself unavailable, which must fall back to the same file; both provider
 `anthropic` is `expired`, `openai` is `authenticated` and every other provider
 is unchanged. The values are synthetic; nothing calls a provider.
 
-After changing the macOS Keychain backend (`SystemKeychain`), add `--keychain`
+After changing the macOS Keychain backend (`SystemKeychain`) or
+`AuthStore::save_provider`, add `--keychain`
 and run on a Mac where the login keychain is unlocked. An SSH session cannot
 reach it (writes fail with `errSecAuthFailed`), so on a remote Mac start the
 script from the logged-in user's GUI session, for example a `.command` file
-opened with `open -a Terminal`. The Rust consumer then also writes the store
-through `SystemKeychain` into the throwaway service, with no file in a third
-home, and reads it back through `AuthStore::load_default`:
+opened with `open -a Terminal`. The Rust consumer then also writes the
+`anthropic` entry through `SystemKeychain` into the throwaway service, with no
+file in a third home, saves the `openai` key beside it with
+`AuthStore::save_provider`, and reads both back through `AuthStore::load_default`:
 `keychain_round_trip` is `true`. `keychain_home` must equal the empty home's
 statuses, and the run must not stop at a prompt: an unsigned item's access list
 names only the binary that wrote it, so `oxap`, reading with interaction

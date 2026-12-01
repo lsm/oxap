@@ -9,7 +9,7 @@ mod store;
 mod system;
 
 pub use callback::{CallbackError, CallbackListener, DEFAULT_CALLBACK_WAIT};
-pub use keychain::{Interaction, Keychain, KeychainError};
+pub use keychain::{Interaction, Keychain, KeychainError, SaveError};
 pub use oauth::{LoginError, OAuthTokens, TokenTransport};
 pub use pkce::Pkce;
 pub use store::{

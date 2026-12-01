@@ -53,9 +53,7 @@ impl Keychain for FakeKeychain {
         if let Some(failure) = self.failure {
             return Err(failure);
         }
-        self.items
-            .borrow_mut()
-            .insert(account.into(), data.into());
+        self.items.borrow_mut().insert(account.into(), data.into());
         Ok(())
     }
 
