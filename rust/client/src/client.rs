@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_protocol::{
     CapabilityDescriptor, Envelope, EnvelopeType, ErrorResponse, InteractionId,
@@ -402,6 +402,7 @@ impl AgentServiceClient {
     pub fn new(addr: &str) -> Result<Self, Error> {
         let http = Client::builder()
             .timeout(None)
+            .connect_timeout(Duration::from_secs(30))
             .no_proxy()
             .build()
             .map_err(|err| Error::Transport(format!("client: build HTTP client: {err}")))?;
