@@ -82,6 +82,12 @@ def main():
         reopened = resume.opened(second, "s1", reopen=True)
         recovery = reopened.get("recovery") or {}
         after = Path(str(history) + ".runs").read_text()
+        assert second.call("events", session_id="s1")["ok"]
+        followup = second.call("submit", session_id="s1", request=resume.envelope("session.message.submit.request", {
+            "session_id": "s1", "delivery": "auto", "messages": [{"role": "user", "content": "after the restart"}]}))
+        assert followup["ok"], followup
+        later = followup["result"]["payload"]["run_id"]
+        second.completed("s1")
         closed = second.call("close", session_id="s1")
         again = resume.opened(second, "s1", reopen=True)
         second.stop()
@@ -93,6 +99,7 @@ def main():
     print(f"first hub killed exit={killed}, run cut off={cut}")
     print(f"run records before reopen={len(before.splitlines())}, after reopen={len(after.splitlines())}")
     print(f"interrupted_runs={recovery.get('interrupted_runs')}")
+    print(f"run after the restart={later}")
     print(f"second reopen interrupted_runs={(again.get('recovery') or {}).get('interrupted_runs')}")
     assert killed == -9, killed
     assert len(before.splitlines()) == 2, before
@@ -100,6 +107,7 @@ def main():
     assert recovery.get("interrupted_runs") == [{"run_id": cut, "cause": "restart", "settled_by": "inferred"}], recovery
     assert all(run.get("run_id") != cut for run in reopened.get("active_runs") or []), reopened
     assert left_open(after) == [], after
+    assert later != cut, f"the restarted hub reused the id {cut} of the run the restart cut off"
     assert closed.get("ok"), closed
     assert not (again.get("recovery") or {}).get("interrupted_runs"), again
     print("PASS")

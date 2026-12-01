@@ -1204,6 +1204,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxap-inference-serve"
+version = "0.1.0"
+dependencies = [
+ "oxap-provider",
+ "oxap-validation",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "oxap-protocol"
 version = "0.1.0"
 dependencies = [

@@ -671,8 +671,19 @@ refused when the run store cannot be read`; Rust:
 `oxap serve` the settlement is written only once the open has committed, after
 its subscription and any opening message, so a refused open leaves the run open
 for the next reopen; a settlement the store cannot write refuses the reopen
-rather than reporting a run it did not settle. A queued prompt stays open for
-re-delivery, which no hub does yet.
+rather than reporting a run it did not settle.
+Because a settled run id must never run again, `goap hub` and
+`goap serve agent` with a session history give their adapters ids carrying a
+tag drawn once per process start, `<kind>-<8 hex>-<n>`, so a restarted hub
+never reissues the id of a run the restart cut off. Without a history ids stay
+`<kind>-<n>`. An opencode message id keeps opencode's `msg_` prefix and
+carries the same tag. Go:
+`TestAGoapHubWithASessionHistoryTagsRunIDsPerStartAndOneWithoutKeepsThemPlain`
+and `TestTaggedOpencodeMessageIDsMatchOpencodesMessageGrammarAndDifferAcrossStarts`.
+Zig and Rust adapters still mint `<kind>-<n>` in every hub, `oxap serve`
+included, whose session history is on by default; that gap is open until they
+tag ids the same way. A queued prompt stays open for re-delivery, which no hub
+does yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under

@@ -51,6 +51,7 @@ type adapterEntry struct {
 	AnyDirectory     bool     `json:"any_directory"`
 	Model            string   `json:"model"`
 	JournalCapacity  int      `json:"journal_capacity"`
+	ids              base.IDGenerator
 
 	AllowedTools      []string `json:"allowed_tools"`
 	UnrestrictedTools bool     `json:"unrestricted_tools"`
@@ -284,9 +285,17 @@ func (r *Registry) ToolSourceNames() []string {
 	return names
 }
 
+type RegistryOptions struct {
+	IDs base.IDGenerator
+}
+
 func DefaultRegistry() (*Registry, error) {
+	return DefaultRegistryWith(RegistryOptions{})
+}
+
+func DefaultRegistryWith(options RegistryOptions) (*Registry, error) {
 	registry := NewRegistry()
-	if err := registry.Register("memory", base.NewMemory(base.Config{})); err != nil {
+	if err := registry.Register("memory", base.NewMemory(base.Config{IDs: options.IDs})); err != nil {
 		return nil, err
 	}
 	return registry, nil
@@ -320,6 +329,10 @@ func (r *Registry) Names() []string {
 func (r *Registry) adaptersLen() int { return len(r.adapters) }
 
 func LoadRegistry(path string, environ func(string) (string, bool)) (*Registry, error) {
+	return LoadRegistryWith(path, environ, RegistryOptions{})
+}
+
+func LoadRegistryWith(path string, environ func(string) (string, bool), options RegistryOptions) (*Registry, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("serve: read config: %w", err)
@@ -335,7 +348,10 @@ func LoadRegistry(path string, environ func(string) (string, bool)) (*Registry, 
 	}
 	registry := NewRegistry()
 	for _, name := range sortedKeys(file.Adapters) {
-		implementation, err := buildAdapter(name, file.Adapters[name], environ)
+		entry := file.Adapters[name]
+		entry.ids = options.IDs
+		file.Adapters[name] = entry
+		implementation, err := buildAdapter(name, entry, environ)
 		if err != nil {
 			return nil, err
 		}
@@ -391,7 +407,7 @@ func buildAdapter(name string, entry adapterEntry, environ func(string) (string,
 	}
 	switch kind {
 	case "memory":
-		return base.NewMemory(base.Config{JournalCapacity: entry.JournalCapacity}), nil
+		return base.NewMemory(base.Config{JournalCapacity: entry.JournalCapacity, IDs: entry.ids}), nil
 	case "claude":
 		posture, err := claudeToolPosture(name, entry)
 		if err != nil {
@@ -399,7 +415,7 @@ func buildAdapter(name string, entry adapterEntry, environ func(string) (string,
 		}
 		implementation, err := claude.New(claude.Config{
 			Executable: entry.Executable, Args: entry.Args, Environment: environment,
-			WorkingDirectory: entry.WorkingDirectory, Model: entry.Model, JournalCapacity: entry.JournalCapacity,
+			WorkingDirectory: entry.WorkingDirectory, Model: entry.Model, JournalCapacity: entry.JournalCapacity, IDs: entry.ids,
 			Tools: posture,
 		})
 		return implementation, statePostureInConfig(name, wrapBuild(name, err))
@@ -410,44 +426,44 @@ func buildAdapter(name string, entry adapterEntry, environ func(string) (string,
 		implementation, err := appserver.New(appserver.Config{
 			Executable: entry.Executable, Args: entry.Args, Environment: environment,
 			WorkingDirectory: entry.WorkingDirectory, Model: entry.Model, ApprovalPolicy: entry.ApprovalPolicy,
-			Sandbox: entry.Sandbox, JournalCapacity: entry.JournalCapacity,
+			Sandbox: entry.Sandbox, JournalCapacity: entry.JournalCapacity, IDs: entry.ids,
 		})
 		return implementation, wrapBuild(name, err)
 	case "acp":
 		implementation, err := acp.New(acp.Config{
 			Executable: entry.Executable, Args: entry.Args, Environment: environment,
-			WorkingDirectory: entry.WorkingDirectory, JournalCapacity: entry.JournalCapacity,
+			WorkingDirectory: entry.WorkingDirectory, JournalCapacity: entry.JournalCapacity, IDs: entry.ids,
 		})
 		return implementation, wrapBuild(name, err)
 	case "opencode":
 		implementation, err := opencode.New(opencode.Config{
-			Endpoint: entry.Endpoint, Agent: entry.Agent, JournalCapacity: entry.JournalCapacity,
+			Endpoint: entry.Endpoint, Agent: entry.Agent, JournalCapacity: entry.JournalCapacity, IDs: entry.ids,
 			Username: "opencode", Password: opencodePassword(environment),
 		})
 		return implementation, wrapBuild(name, err)
 	case "pi":
 		implementation, err := pi.New(pi.Config{
 			Executable: entry.Executable, Args: entry.Args, Environment: environment,
-			WorkingDirectory: entry.WorkingDirectory, JournalCapacity: entry.JournalCapacity,
+			WorkingDirectory: entry.WorkingDirectory, JournalCapacity: entry.JournalCapacity, IDs: entry.ids,
 		})
 		return implementation, wrapBuild(name, err)
 	case "copilot":
 		implementation, err := copilot.New(copilot.Config{
 			Executable: entry.Executable, Args: entry.Args, Environment: environment,
-			WorkingDirectory: entry.WorkingDirectory, Model: entry.Model, JournalCapacity: entry.JournalCapacity,
+			WorkingDirectory: entry.WorkingDirectory, Model: entry.Model, JournalCapacity: entry.JournalCapacity, IDs: entry.ids,
 		})
 		return implementation, wrapBuild(name, err)
 	case "deepseek":
 		implementation, err := deepseek.New(deepseek.Config{
 			Executable: entry.Executable, Args: entry.Args, Environment: environment,
 			WorkingDirectory: entry.WorkingDirectory, Provider: entry.Provider, Model: entry.Model,
-			MaxTokens: entry.MaxTokens, JournalCapacity: entry.JournalCapacity,
+			MaxTokens: entry.MaxTokens, JournalCapacity: entry.JournalCapacity, IDs: entry.ids,
 		})
 		return implementation, wrapBuild(name, err)
 	case "hermes":
 		implementation, err := hermes.New(hermes.Config{
 			Executable: entry.Executable, Args: entry.Args, Environment: environment,
-			WorkingDirectory: entry.WorkingDirectory, Model: entry.Model, JournalCapacity: entry.JournalCapacity,
+			WorkingDirectory: entry.WorkingDirectory, Model: entry.Model, JournalCapacity: entry.JournalCapacity, IDs: entry.ids,
 		})
 		return implementation, wrapBuild(name, err)
 	default:
