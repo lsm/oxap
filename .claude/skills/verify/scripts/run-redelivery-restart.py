@@ -64,13 +64,6 @@ class OpenCode(http.server.BaseHTTPRequestHandler):
             if request["text"] == HOLD:
                 self.emit(("inbox.delivered", {"inboxID": request["id"]}), ("step.started", {
                     "agent": "build", "model": {"id": "fixture", "providerID": "fixture"}, "started": 1}))
-            elif server.hub == "second":
-                self.emit(("inbox.delivered", {"inboxID": request["id"]}), ("step.started", {
-                    "agent": "build", "model": {"id": "fixture", "providerID": "fixture"}, "started": 1}),
-                    ("text.ended", {"ordinal": 0, "text": "re-delivered"}),
-                    ("step.ended", {"finish": "stop", "cost": 0, "tokens": {
-                        "input": 1, "output": 1, "reasoning": 0, "cache": {"read": 0, "write": 0}}}),
-                    ("execution.succeeded", {}))
         else:
             server.unknown.append(f"POST {self.path}")
             self.send_error(404)
@@ -153,7 +146,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     with ExitStack() as cleanup, http.server.ThreadingHTTPServer(("127.0.0.1", 0), OpenCode) as server:
         server.events, server.prompts, server.unknown, server.seq = [], [], [], 0
-        server.changed, server.closing, server.hub = threading.Condition(), threading.Event(), "first"
+        server.changed, server.closing = threading.Condition(), threading.Event()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         cleanup.callback(server.closing.set)
         root = Path(tempfile.mkdtemp(prefix="oap-redelivery.")).resolve()
@@ -179,45 +172,34 @@ def main():
         killed = first.process.wait(timeout=15)
         before = runs.read_text()
 
-        server.hub = "second"
         second = Hub(command, root, "second", out)
         cleanup.callback(lambda: second.process.poll() is None and second.process.kill())
         reopened = second.call("open", adapter="opencode", request=envelope("session.open.request", reopen=True))["payload"]
-        second.call("events", session_id="s1", after=0)
         recovery = reopened.get("recovery") or {}
-        carrier = ((recovery.get("redelivered_runs") or [{}])[0]).get("run_id")
-        events = second.envelopes(lambda seen: any(e["type"] == "run.completed" for e in seen))
-        deadline = time.monotonic() + 10
-        while (settled := runs.read_text()) and time.monotonic() < deadline:
-            time.sleep(0.05)
+        after = runs.read_text()
         second.process.stdin.close()
         stopped = second.process.wait(timeout=15)
 
     (out / "reopen-state.json").write_text(json.dumps(reopened, indent=2))
     (out / "runs-before.txt").write_text(before)
-    (out / "runs-after.txt").write_text(settled)
+    (out / "runs-after.txt").write_text(after)
     print(f"first hub killed exit={killed}, running={running['run_id']} ({running['admission']}), "
           f"queued={queued['run_id']} ({queued['admission']})")
-    print(f"run records before reopen={len(before.splitlines())}, after the re-delivered run={len(settled.splitlines())}")
+    print(f"run records before reopen={len(before.splitlines())}, after reopen={len(after.splitlines())}")
     print(f"reopen status={reopened.get('status')} active_runs={reopened.get('active_runs')}")
     print(f"interrupted_runs={recovery.get('interrupted_runs')}")
     print(f"redelivered_runs={recovery.get('redelivered_runs')}")
-    print(f"prompts the server saw={server.prompts}")
-    print(f"second hub events={[(e['type'], e.get('run_id')) for e in events]}, exit={stopped}")
+    print(f"prompts the server saw={server.prompts}, hub exit={stopped}")
     assert killed == -9, killed
     assert queued["admission"] == "queued", queued
     assert len(before.splitlines()) == 3, before
     assert recovery.get("interrupted_runs") == [
         {"run_id": running["run_id"], "cause": "restart", "settled_by": "inferred"}], recovery
-    assert recovery.get("redelivered_runs") == [
-        {"previous_run_id": queued["run_id"], "run_id": carrier, "root_run_id": queued["run_id"]}], recovery
-    assert carrier not in (None, queued["run_id"], running["run_id"]), carrier
-    assert reopened.get("status") == "queued", reopened
-    assert [(run["run_id"], run["status"]) for run in reopened.get("active_runs") or []] == [(carrier, "queued")], reopened
-    assert server.prompts[-1] == {"text": QUEUED, "delivery": "queue"} and len(server.prompts) == 3, server.prompts
-    assert [e["type"] for e in events][0] == "run.started" and events[0]["run_id"] == carrier, events
-    assert events[-1]["type"] == "run.completed" and events[-1]["run_id"] == carrier, events
-    assert settled == "", settled
+    assert server.prompts == [{"text": HOLD, "delivery": "steer"}, {"text": QUEUED, "delivery": "queue"}], (
+        "the hub sent a prompt the OpenCode server's own inbox still holds", server.prompts)
+    assert not recovery.get("redelivered_runs"), recovery
+    assert not reopened.get("active_runs"), reopened
+    assert after == "", after
     assert stopped == 0, stopped
     assert not server.unknown, server.unknown
     print("PASS")
