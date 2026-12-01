@@ -7,20 +7,20 @@ import path from "node:path";
 import test from "node:test";
 import { resolveMakaiBinary } from "../src";
 
-const ENV_BINARY_PATH = "OAP_SDK_BINARY_PATH";
-const ENV_BINARY_URL = "OAP_SDK_BINARY_URL";
-const ENV_BINARY_SHA256 = "OAP_SDK_BINARY_SHA256";
-const ENV_BINARY_PATH_OXAP = "OXAP_SDK_BINARY_PATH";
-const ENV_BINARY_URL_OXAP = "OXAP_SDK_BINARY_URL";
-const ENV_BINARY_SHA256_OXAP = "OXAP_SDK_BINARY_SHA256";
+const ENV_BINARY_PATH = "OXAP_SDK_BINARY_PATH";
+const ENV_BINARY_URL = "OXAP_SDK_BINARY_URL";
+const ENV_BINARY_SHA256 = "OXAP_SDK_BINARY_SHA256";
+const RETIRED_BINARY_PATH = "OAP_SDK_BINARY_PATH";
+const RETIRED_BINARY_URL = "OAP_SDK_BINARY_URL";
+const RETIRED_BINARY_SHA256 = "OAP_SDK_BINARY_SHA256";
 
 const RESOLVER_ENV = [
-  ENV_BINARY_PATH_OXAP,
   ENV_BINARY_PATH,
-  ENV_BINARY_URL_OXAP,
+  RETIRED_BINARY_PATH,
   ENV_BINARY_URL,
-  ENV_BINARY_SHA256_OXAP,
+  RETIRED_BINARY_URL,
   ENV_BINARY_SHA256,
+  RETIRED_BINARY_SHA256,
   "PATH",
 ];
 
@@ -58,37 +58,28 @@ function rejectAllModules(specifier: string): string {
 
 const emptyPath = async (t: { after(fn: () => unknown): void }): Promise<string> => tempDir(t, "makai-empty-path-");
 
-test("resolveMakaiBinary prefers OAP_SDK_BINARY_PATH override", async (t) => {
+test("resolveMakaiBinary prefers OXAP_SDK_BINARY_PATH override", async (t) => {
   t.after(clearResolverEnv());
   const temp = await tempDir(t, "makai-bin-path-");
-  const binaryPath = path.join(temp, "oapx");
+  const binaryPath = path.join(temp, "oxap");
   await fs.writeFile(binaryPath, "fixture");
 
   process.env[ENV_BINARY_PATH] = binaryPath;
   assert.equal(await resolveMakaiBinary(), binaryPath);
 });
 
-test("resolveMakaiBinary prefers OXAP_SDK_BINARY_PATH over OAP_SDK_BINARY_PATH", async (t) => {
+test("resolveMakaiBinary ignores OAP_SDK_BINARY_PATH", async (t) => {
   t.after(clearResolverEnv());
   const temp = await tempDir(t, "makai-bin-path-");
-  const fromOxap = path.join(temp, "from-oxap");
-  const fromOap = path.join(temp, "from-oap");
-  await fs.writeFile(fromOxap, "fixture");
-  await fs.writeFile(fromOap, "fixture");
+  const retired = path.join(temp, "from-oap");
+  await fs.writeFile(retired, "fixture");
 
-  process.env[ENV_BINARY_PATH_OXAP] = fromOxap;
-  process.env[ENV_BINARY_PATH] = fromOap;
-  assert.equal(await resolveMakaiBinary(), fromOxap);
-});
-
-test("resolveMakaiBinary reads OAP_SDK_BINARY_PATH when the OXAP variable is absent", async (t) => {
-  t.after(clearResolverEnv());
-  const temp = await tempDir(t, "makai-bin-path-");
-  const legacy = path.join(temp, "from-oap");
-  await fs.writeFile(legacy, "fixture");
-
-  process.env[ENV_BINARY_PATH] = legacy;
-  assert.equal(await resolveMakaiBinary(), legacy);
+  process.env[RETIRED_BINARY_PATH] = retired;
+  process.env.PATH = await emptyPath(t);
+  assert.equal(
+    await resolveMakaiBinary({ cwd: await tempDir(t, "makai-empty-cwd-"), resolveModule: rejectAllModules }),
+    binaryName("oxap"),
+  );
 });
 
 test("resolveMakaiBinary rejects URL override without checksum", async (t) => {
@@ -97,7 +88,7 @@ test("resolveMakaiBinary rejects URL override without checksum", async (t) => {
   process.env[ENV_BINARY_URL] = "http://127.0.0.1:1/makai-test.bin";
   await assert.rejects(
     () => resolveMakaiBinary({ cacheDir }),
-    /SHA256 checksum is required when downloading oapx binary from URL/,
+    /SHA256 checksum is required when downloading oxap binary from URL/,
   );
 });
 
@@ -109,7 +100,7 @@ test("resolveMakaiBinary rejects resolver URL option without checksum", async (t
       resolveMakaiBinary({
         binaryUrl: "http://127.0.0.1:1/makai-test.bin",
       }),
-    /SHA256 checksum is required when downloading oapx binary from URL/,
+    /SHA256 checksum is required when downloading oxap binary from URL/,
   );
 });
 
@@ -173,41 +164,40 @@ test("resolveMakaiBinary leaves no temp file when the download cannot be finaliz
   }
 });
 
-test("resolveMakaiBinary prefers the oxap local build over oapx", async (t) => {
+test("resolveMakaiBinary finds the oxap local build", async (t) => {
   t.after(clearResolverEnv());
   const cwd = await tempDir(t, "makai-local-");
-  const legacy = await writeStub(path.join(cwd, "zig-out", "bin"), "oapx");
-  const preferred = await writeStub(path.join(cwd, "zig", "zig-out", "bin"), "oxap");
+  const local = await writeStub(path.join(cwd, "zig", "zig-out", "bin"), "oxap");
 
-  assert.equal(await resolveMakaiBinary({ cwd, resolveModule: rejectAllModules }), preferred);
-  assert.notEqual(preferred, legacy);
+  assert.equal(await resolveMakaiBinary({ cwd, resolveModule: rejectAllModules }), local);
 });
 
-test("resolveMakaiBinary falls back to the oapx local build", async (t) => {
+test("resolveMakaiBinary does not resolve an oapx binary anywhere", async (t) => {
   t.after(clearResolverEnv());
-  const cwd = await tempDir(t, "makai-local-");
-  const legacy = await writeStub(path.join(cwd, "zig-out", "bin"), "oapx");
+  const cwd = await tempDir(t, "makai-retired-");
+  const pathDir = await tempDir(t, "makai-retired-path-");
+  await writeStub(path.join(cwd, "zig-out", "bin"), "oapx");
+  await writeStub(path.join(cwd, "zig", "zig-out", "bin"), "oapx");
+  await writeStub(pathDir, "oapx");
+  const specifiers: string[] = [];
+  const resolveModule = (specifier: string): string => {
+    specifiers.push(specifier);
+    if (!specifier.endsWith(binaryName("oapx"))) throw new Error(`Cannot find module '${specifier}'`);
+    return path.join(path.sep, "bundled", "bin", path.basename(specifier));
+  };
 
-  assert.equal(await resolveMakaiBinary({ cwd, resolveModule: rejectAllModules }), legacy);
+  process.env.PATH = pathDir;
+  assert.equal(await resolveMakaiBinary({ cwd, resolveModule }), binaryName("oxap"));
+  assert.deepEqual(specifiers, [`@oxap/cli-${process.platform}-${process.arch}/bin/${binaryName("oxap")}`]);
 });
 
-test("resolveMakaiBinary prefers oxap on PATH", async (t) => {
+test("resolveMakaiBinary finds oxap on PATH", async (t) => {
   t.after(clearResolverEnv());
   const pathDir = await tempDir(t, "makai-path-");
-  await writeStub(pathDir, "oapx");
   const preferred = await writeStub(pathDir, "oxap");
 
   process.env.PATH = pathDir;
   assert.equal(await resolveMakaiBinary({ cwd: await tempDir(t, "makai-empty-cwd-"), resolveModule: rejectAllModules }), preferred);
-});
-
-test("resolveMakaiBinary finds oapx on PATH", async (t) => {
-  t.after(clearResolverEnv());
-  const pathDir = await tempDir(t, "makai-path-legacy-");
-  const legacy = await writeStub(pathDir, "oapx");
-
-  process.env.PATH = pathDir;
-  assert.equal(await resolveMakaiBinary({ cwd: await tempDir(t, "makai-empty-cwd-"), resolveModule: rejectAllModules }), legacy);
 });
 
 test("resolveMakaiBinary reports the oxap name when nothing is found", async (t) => {
@@ -235,23 +225,6 @@ test("resolveMakaiBinary prefers the oxap bundled binary", async (t) => {
   assert.deepEqual(specifiers, [`${bundled}/bin/${binaryName("oxap")}`]);
 });
 
-test("resolveMakaiBinary falls back to the oapx bundled binary", async (t) => {
-  t.after(clearResolverEnv());
-  const specifiers: string[] = [];
-  const bundled = `@oxap/cli-${process.platform}-${process.arch}`;
-  const resolveModule = (specifier: string): string => {
-    specifiers.push(specifier);
-    if (specifier.endsWith(binaryName("oxap"))) throw new Error(`Cannot find module '${specifier}'`);
-    return path.join(path.sep, "bundled", "bin", path.basename(specifier));
-  };
-
-  assert.equal(
-    await resolveMakaiBinary({ resolveModule }),
-    path.join(path.sep, "bundled", "bin", binaryName("oapx")),
-  );
-  assert.deepEqual(specifiers, [`${bundled}/bin/${binaryName("oxap")}`, `${bundled}/bin/${binaryName("oapx")}`]);
-});
-
 test("resolveMakaiBinary resolves the binary from the @oxap/cli platform package", async (t) => {
   t.after(clearResolverEnv());
   process.env.PATH = await emptyPath(t);
@@ -267,7 +240,7 @@ test("resolveMakaiBinary resolves the binary from the @oxap/cli platform package
   );
 });
 
-test("resolveMakaiBinary still resolves the legacy @oap-sdk/cli platform package", async (t) => {
+test("resolveMakaiBinary does not resolve the @oap-sdk/cli platform package", async (t) => {
   t.after(clearResolverEnv());
   process.env.PATH = await emptyPath(t);
   const legacyPackage = `@oap-sdk/cli-${process.platform}-${process.arch}`;
@@ -278,7 +251,7 @@ test("resolveMakaiBinary still resolves the legacy @oap-sdk/cli platform package
 
   assert.equal(
     await resolveMakaiBinary({ cwd: await tempDir(t, "makai-empty-cwd-"), resolveModule }),
-    path.join(path.sep, "legacy-cli", "bin", binaryName("oxap")),
+    binaryName("oxap"),
   );
 });
 
@@ -311,65 +284,38 @@ function urlServer(payloads: Map<string, Buffer>): Promise<{ url: string; reques
   });
 }
 
-test("resolveMakaiBinary prefers OXAP_SDK_BINARY_URL over OAP_SDK_BINARY_URL", async (t) => {
+test("resolveMakaiBinary ignores OAP_SDK_BINARY_URL and its checksum", async (t) => {
   t.after(clearResolverEnv());
-  const preferred = Buffer.from("preferred");
-  const legacy = Buffer.from("legacy");
-  const server = await urlServer(new Map([["/dist/oxap", preferred], ["/dist/oapx", legacy]]));
-  const cacheDir = await tempDir(t, "makai-url-");
+  const retired = Buffer.from("retired");
+  const server = await urlServer(new Map([["/dist/oxap", retired]]));
+  const cacheDir = await tempDir(t, "makai-url-retired-");
   try {
-    process.env[ENV_BINARY_URL_OXAP] = `${server.url}/dist/oxap`;
-    process.env[ENV_BINARY_SHA256_OXAP] = createHash("sha256").update(preferred).digest("hex");
-    process.env[ENV_BINARY_URL] = `${server.url}/dist/oapx`;
-    process.env[ENV_BINARY_SHA256] = createHash("sha256").update(legacy).digest("hex");
+    process.env[RETIRED_BINARY_URL] = `${server.url}/dist/oxap`;
+    process.env[RETIRED_BINARY_SHA256] = createHash("sha256").update(retired).digest("hex");
+    process.env.PATH = await emptyPath(t);
 
-    const resolved = await resolveMakaiBinary({ cacheDir });
-    assert.equal(path.basename(resolved), binaryName("oxap"));
-    assert.deepEqual((await fs.readFile(resolved)).toString("utf8"), preferred.toString("utf8"));
-    assert.deepEqual(server.requests, ["/dist/oxap"]);
+    const resolved = await resolveMakaiBinary({
+      cacheDir,
+      cwd: await tempDir(t, "makai-empty-cwd-"),
+      resolveModule: rejectAllModules,
+    });
+    assert.equal(resolved, binaryName("oxap"));
+    assert.deepEqual(server.requests, []);
   } finally {
     await server.close();
   }
 });
 
-test("resolveMakaiBinary reads OAP_SDK_BINARY_URL when the OXAP pair is absent", async (t) => {
+test("resolveMakaiBinary does not take OAP_SDK_BINARY_SHA256 for OXAP_SDK_BINARY_URL", async (t) => {
   t.after(clearResolverEnv());
-  const legacy = Buffer.from("legacy");
-  const server = await urlServer(new Map([["/dist/oapx", legacy]]));
-  const cacheDir = await tempDir(t, "makai-url-legacy-");
+  const payload = Buffer.from("payload");
+  const server = await urlServer(new Map([["/dist/oxap", payload]]));
+  const cacheDir = path.join(await tempDir(t, "makai-url-pair-"), "cache");
   try {
-    process.env[ENV_BINARY_URL] = `${server.url}/dist/oapx`;
-    process.env[ENV_BINARY_SHA256] = createHash("sha256").update(legacy).digest("hex");
-
-    const resolved = await resolveMakaiBinary({ cacheDir });
-    assert.equal(path.basename(resolved), binaryName("oapx"));
-    assert.deepEqual(server.requests, ["/dist/oapx"]);
-  } finally {
-    await server.close();
-  }
-});
-
-test("resolveMakaiBinary does not borrow a checksum across the OXAP and legacy pairs", async (t) => {
-  t.after(clearResolverEnv());
-  const preferred = Buffer.from("preferred");
-  const legacy = Buffer.from("legacy");
-  const server = await urlServer(new Map([["/dist/oxap", preferred], ["/dist/oapx", legacy]]));
-  const firstCache = path.join(await tempDir(t, "makai-url-pair-"), "cache");
-  const secondCache = path.join(await tempDir(t, "makai-url-pair-"), "cache");
-  try {
-    process.env[ENV_BINARY_URL_OXAP] = `${server.url}/dist/oxap`;
-    process.env[ENV_BINARY_SHA256] = createHash("sha256").update(legacy).digest("hex");
+    process.env[ENV_BINARY_URL] = `${server.url}/dist/oxap`;
+    process.env[RETIRED_BINARY_SHA256] = createHash("sha256").update(payload).digest("hex");
     await assert.rejects(
-      () => resolveMakaiBinary({ cacheDir: firstCache }),
-      /SHA256 checksum is required/,
-    );
-
-    delete process.env[ENV_BINARY_URL_OXAP];
-    process.env[ENV_BINARY_URL] = `${server.url}/dist/oapx`;
-    delete process.env[ENV_BINARY_SHA256];
-    process.env[ENV_BINARY_SHA256_OXAP] = createHash("sha256").update(preferred).digest("hex");
-    await assert.rejects(
-      () => resolveMakaiBinary({ cacheDir: secondCache }),
+      () => resolveMakaiBinary({ cacheDir }),
       /SHA256 checksum is required/,
     );
     assert.deepEqual(server.requests, []);
@@ -384,7 +330,7 @@ test("resolveMakaiBinary takes the option checksum for an environment URL", asyn
   const checksum = createHash("sha256").update(payload).digest("hex");
   const server = await urlServer(new Map([["/dist/oxap", payload]]));
   try {
-    process.env[ENV_BINARY_URL_OXAP] = `${server.url}/dist/oxap`;
+    process.env[ENV_BINARY_URL] = `${server.url}/dist/oxap`;
     const resolved = await resolveMakaiBinary({
       checksumSha256: checksum,
       cacheDir: await tempDir(t, "makai-env-option-checksum-"),
@@ -395,14 +341,14 @@ test("resolveMakaiBinary takes the option checksum for an environment URL", asyn
   }
 });
 
-test("resolveMakaiBinary takes an environment checksum for an option URL, OXAP first", async (t) => {
+test("resolveMakaiBinary takes OXAP_SDK_BINARY_SHA256 for an option URL and not OAP_SDK_BINARY_SHA256", async (t) => {
   t.after(clearResolverEnv());
   const payload = Buffer.from("option-url");
   const checksum = createHash("sha256").update(payload).digest("hex");
   const wrong = "0".repeat(64);
   const server = await urlServer(new Map([["/dist/custom", payload]]));
   try {
-    process.env[ENV_BINARY_SHA256_OXAP] = checksum;
+    process.env[ENV_BINARY_SHA256] = checksum;
     const preferred = await resolveMakaiBinary({
       binaryUrl: `${server.url}/dist/custom`,
       checksumSha256: wrong,
@@ -410,14 +356,18 @@ test("resolveMakaiBinary takes an environment checksum for an option URL, OXAP f
     });
     assert.deepEqual((await fs.readFile(preferred)).toString("utf8"), payload.toString("utf8"));
 
-    delete process.env[ENV_BINARY_SHA256_OXAP];
-    process.env[ENV_BINARY_SHA256] = checksum;
-    const legacy = await resolveMakaiBinary({
-      binaryUrl: `${server.url}/dist/custom`,
-      checksumSha256: wrong,
-      cacheDir: await tempDir(t, "makai-url-option-oap-"),
-    });
-    assert.deepEqual((await fs.readFile(legacy)).toString("utf8"), payload.toString("utf8"));
+    delete process.env[ENV_BINARY_SHA256];
+    process.env[RETIRED_BINARY_SHA256] = checksum;
+    const retiredCache = await tempDir(t, "makai-url-option-oap-");
+    await assert.rejects(
+      () =>
+        resolveMakaiBinary({
+          binaryUrl: `${server.url}/dist/custom`,
+          checksumSha256: wrong,
+          cacheDir: retiredCache,
+        }),
+      /binary checksum mismatch/,
+    );
   } finally {
     await server.close();
   }

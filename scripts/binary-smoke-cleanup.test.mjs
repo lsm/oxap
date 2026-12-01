@@ -9,7 +9,7 @@ test("real-binary smoke test removes its home when connection fails", (t) => {
   const temporary = mkdtempSync(join(tmpdir(), "smoke-cleanup-proof-"));
   t.after(() => rmSync(temporary, { recursive: true, force: true }));
   const env = { ...process.env, TMPDIR: temporary, TMP: temporary, TEMP: temporary,
-    NODE_DISABLE_COMPILE_CACHE: "1", OAP_SDK_BINARY_PATH: join(temporary, "missing-oapx") };
+    NODE_DISABLE_COMPILE_CACHE: "1", OXAP_SDK_BINARY_PATH: join(temporary, "missing-oapx") };
   delete env.NODE_TEST_CONTEXT;
   const result = spawnSync(process.execPath, ["--test",
     new URL("../dist/test/makai_binary_smoke.test.js", import.meta.url).pathname,

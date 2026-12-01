@@ -67,8 +67,6 @@ fn leaked(path: &std::path::Path) -> &'static str {
 }
 
 const STUB_SHA256: &str = "306c6ca7407560340797866e077e053627ad409277d1b9da58106fce4cf717cb";
-const OXAP_STUB_SHA256: &str = "56c24bb718ddf7067bbd57a16e43498dad3e645846bc7f4a0e5b408a425e3565";
-const OAPX_STUB_SHA256: &str = "e51e04244dfdbdee83d5eee8d540d4c0d61aa22251bc5485fb5e5f804c24cb2a";
 
 fn write_fake_binary(dir: &std::path::Path, relative: &[&str]) -> PathBuf {
     let mut path = dir.to_path_buf();
@@ -90,7 +88,7 @@ async fn an_explicit_path_wins_over_local_builds() {
     let _guard = EnvGuard::set(&[]);
     let temp = tempfile::tempdir().expect("tempdir");
     let explicit = write_fake_binary(temp.path(), &["custom", "makai"]);
-    write_fake_binary(temp.path(), &["zig-out", "bin", "oapx"]);
+    write_fake_binary(temp.path(), &["zig-out", "bin", "oxap"]);
 
     let resolved = BinaryResolver {
         binary_path: Some(explicit.clone()),
@@ -109,7 +107,7 @@ async fn the_environment_variable_outranks_the_explicit_option() {
     let from_env = write_fake_binary(temp.path(), &["env", "makai"]);
     let from_option = write_fake_binary(temp.path(), &["option", "makai"]);
     let leaked = leaked(&from_env);
-    let _guard = EnvGuard::set(&[("OAP_SDK_BINARY_PATH", Some(leaked))]);
+    let _guard = EnvGuard::set(&[("OXAP_SDK_BINARY_PATH", Some(leaked))]);
 
     let resolved = BinaryResolver {
         binary_path: Some(from_option),
@@ -143,7 +141,7 @@ async fn local_builds_are_checked_in_order() {
     let _guard = EnvGuard::set(&[]);
 
     let temp = tempfile::tempdir().expect("tempdir");
-    let nested = write_fake_binary(temp.path(), &["zig", "zig-out", "bin", "oapx"]);
+    let nested = write_fake_binary(temp.path(), &["zig", "zig-out", "bin", "oxap"]);
     let resolved = BinaryResolver {
         base_dir: Some(temp.path().to_path_buf()),
         ..Default::default()
@@ -153,7 +151,7 @@ async fn local_builds_are_checked_in_order() {
     .expect("resolves");
     assert_eq!(resolved, nested, "zig/zig-out is the second candidate");
 
-    let top = write_fake_binary(temp.path(), &["zig-out", "bin", "oapx"]);
+    let top = write_fake_binary(temp.path(), &["zig-out", "bin", "oxap"]);
     let resolved = BinaryResolver {
         base_dir: Some(temp.path().to_path_buf()),
         ..Default::default()
@@ -165,12 +163,12 @@ async fn local_builds_are_checked_in_order() {
 }
 
 #[tokio::test]
-async fn legacy_makai_does_not_shadow_oapx() {
+async fn legacy_makai_does_not_shadow_oxap() {
     let _guard = EnvGuard::set(&[]);
     let temp = tempfile::tempdir().expect("tempdir");
     write_fake_binary(temp.path(), &["zig-out", "bin", "makai"]);
     let bin = temp.path().join("zig-out").join("bin");
-    write_fake_binary(temp.path(), &["zig-out", "bin", "oapx"]);
+    write_fake_binary(temp.path(), &["zig-out", "bin", "oxap"]);
 
     let resolved = BinaryResolver {
         base_dir: Some(temp.path().to_path_buf()),
@@ -179,7 +177,7 @@ async fn legacy_makai_does_not_shadow_oapx() {
     .resolve()
     .await
     .expect("resolves");
-    assert_eq!(resolved, bin.join("oapx"));
+    assert_eq!(resolved, bin.join("oxap"));
 }
 
 #[tokio::test]
@@ -189,9 +187,9 @@ async fn a_directory_named_like_the_binary_does_not_shadow_a_usable_one() {
     let top = temp.path().join("zig-out").join("bin");
     let nested = temp.path().join("zig").join("zig-out").join("bin");
     std::fs::create_dir_all(&top).expect("create top");
-    std::fs::create_dir_all(top.join("oapx")).expect("decoy directory");
+    std::fs::create_dir_all(top.join("oxap")).expect("decoy directory");
     std::fs::create_dir_all(&nested).expect("create nested");
-    let real = write_fake_binary(temp.path(), &["zig", "zig-out", "bin", "oapx"]);
+    let real = write_fake_binary(temp.path(), &["zig", "zig-out", "bin", "oxap"]);
 
     let resolved = BinaryResolver {
         base_dir: Some(temp.path().to_path_buf()),
@@ -235,73 +233,47 @@ async fn with_nothing_to_find_the_bare_command_is_returned_for_path_lookup() {
 }
 
 #[tokio::test]
-async fn the_oxap_environment_path_outranks_the_legacy_one() {
+async fn the_retired_environment_path_is_ignored() {
     let temp = tempfile::tempdir().expect("tempdir");
-    let preferred = write_fake_binary(temp.path(), &["env", "from-oxap"]);
-    let legacy = write_fake_binary(temp.path(), &["env", "from-oap"]);
-    let _guard = EnvGuard::set(&[
-        ("OAP_SDK_BINARY_PATH", Some(leaked(&legacy))),
-        ("OXAP_SDK_BINARY_PATH", Some(leaked(&preferred))),
-    ]);
+    let retired = write_fake_binary(temp.path(), &["env", "from-oap"]);
+    let _guard = EnvGuard::set(&[("OAP_SDK_BINARY_PATH", Some(leaked(&retired)))]);
 
-    let resolved = BinaryResolver::default().resolve().await.expect("resolves");
-    assert_eq!(resolved, preferred);
+    let resolved = BinaryResolver {
+        base_dir: Some(temp.path().join("empty")),
+        ..Default::default()
+    }
+    .resolve()
+    .await
+    .expect("resolves");
+    assert_eq!(resolved, PathBuf::from(platform_name("oxap")));
 }
 
 #[tokio::test]
-async fn the_legacy_environment_path_still_resolves() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let legacy = write_fake_binary(temp.path(), &["env", "from-oap"]);
-    let _guard = EnvGuard::set(&[("OAP_SDK_BINARY_PATH", Some(leaked(&legacy)))]);
-
-    let resolved = BinaryResolver::default().resolve().await.expect("resolves");
-    assert_eq!(resolved, legacy);
-}
-
-#[tokio::test]
-async fn a_local_oxap_build_outranks_a_local_oapx_build() {
-    let _guard = EnvGuard::set(&[]);
+async fn an_oapx_binary_is_not_resolved() {
     let temp = tempfile::tempdir().expect("tempdir");
     write_fake_binary(temp.path(), &["zig-out", "bin", &platform_name("oapx")]);
-    let preferred = write_fake_binary(
+    write_fake_binary(
         temp.path(),
-        &["zig", "zig-out", "bin", &platform_name("oxap")],
+        &["zig", "zig-out", "bin", &platform_name("oapx")],
     );
-
-    let resolved = BinaryResolver {
-        base_dir: Some(temp.path().to_path_buf()),
-        ..Default::default()
-    }
-    .resolve()
-    .await
-    .expect("resolves");
-    assert_eq!(
-        resolved, preferred,
-        "a nested oxap build outranks a top-level oapx one"
-    );
-}
-
-#[tokio::test]
-async fn a_local_oapx_build_still_resolves() {
-    let _guard = EnvGuard::set(&[]);
-    let temp = tempfile::tempdir().expect("tempdir");
-    let legacy = write_fake_binary(temp.path(), &["zig-out", "bin", &platform_name("oapx")]);
-
-    let resolved = BinaryResolver {
-        base_dir: Some(temp.path().to_path_buf()),
-        ..Default::default()
-    }
-    .resolve()
-    .await
-    .expect("resolves");
-    assert_eq!(resolved, legacy);
-}
-
-#[tokio::test]
-async fn oxap_on_path_outranks_oapx_on_path() {
-    let temp = tempfile::tempdir().expect("tempdir");
     let bin = temp.path().join("bin");
     write_fake_binary(&bin, &[&platform_name("oapx")]);
+    let _guard = EnvGuard::set(&[("PATH", Some(leaked(&bin)))]);
+
+    let resolved = BinaryResolver {
+        base_dir: Some(temp.path().to_path_buf()),
+        ..Default::default()
+    }
+    .resolve()
+    .await
+    .expect("resolves");
+    assert_eq!(resolved, PathBuf::from(platform_name("oxap")));
+}
+
+#[tokio::test]
+async fn oxap_on_path_resolves() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let bin = temp.path().join("bin");
     let preferred = write_fake_binary(&bin, &[&platform_name("oxap")]);
     let _guard = EnvGuard::set(&[("PATH", Some(leaked(&bin)))]);
 
@@ -313,23 +285,6 @@ async fn oxap_on_path_outranks_oapx_on_path() {
     .await
     .expect("resolves");
     assert_eq!(resolved, preferred);
-}
-
-#[tokio::test]
-async fn oapx_on_path_still_resolves() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let bin = temp.path().join("bin");
-    let legacy = write_fake_binary(&bin, &[&platform_name("oapx")]);
-    let _guard = EnvGuard::set(&[("PATH", Some(leaked(&bin)))]);
-
-    let resolved = BinaryResolver {
-        base_dir: Some(temp.path().join("empty")),
-        ..Default::default()
-    }
-    .resolve()
-    .await
-    .expect("resolves");
-    assert_eq!(resolved, legacy);
 }
 
 #[tokio::test]
@@ -349,61 +304,29 @@ async fn a_url_without_a_checksum_is_rejected() {
 }
 
 #[tokio::test]
-async fn the_oxap_url_outranks_the_legacy_url() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let cache = temp.path().join("cache");
-    std::fs::create_dir_all(&cache).expect("mkdir");
-    let oxap = cache.join("oxap-linux-arm64");
-    let legacy = cache.join("oapx-linux-arm64");
-    std::fs::write(&oxap, b"#!/bin/sh\necho oxap\n").expect("write");
-    std::fs::write(&legacy, b"#!/bin/sh\necho oapx\n").expect("write");
-    let _guard = EnvGuard::set(&[
-        (
-            "OAP_SDK_BINARY_URL",
-            Some("https://example.invalid/releases/oapx-linux-arm64"),
-        ),
-        ("OAP_SDK_BINARY_SHA256", Some(OAPX_STUB_SHA256)),
-        (
-            "OXAP_SDK_BINARY_URL",
-            Some("https://example.invalid/releases/oxap-linux-arm64"),
-        ),
-        ("OXAP_SDK_BINARY_SHA256", Some(OXAP_STUB_SHA256)),
-    ]);
-
-    let resolved = BinaryResolver {
-        cache_dir: Some(cache),
-        ..Default::default()
-    }
-    .resolve()
-    .await
-    .expect("the OXAP pair resolves first");
-    assert_eq!(resolved, oxap);
-}
-
-#[tokio::test]
-async fn the_legacy_url_still_resolves() {
+async fn the_retired_url_is_ignored() {
     let temp = tempfile::tempdir().expect("tempdir");
     let cache = temp.path().join("cache");
     std::fs::create_dir_all(&cache).expect("mkdir");
     let bytes = b"#!/bin/sh\nexit 0\n";
-    let legacy = cache.join("oapx-linux-arm64");
-    std::fs::write(&legacy, bytes).expect("write");
+    std::fs::write(cache.join("oxap-linux-arm64"), bytes).expect("write");
     let _guard = EnvGuard::set(&[
         (
             "OAP_SDK_BINARY_URL",
-            Some("https://example.invalid/releases/oapx-linux-arm64"),
+            Some("https://example.invalid/releases/oxap-linux-arm64"),
         ),
         ("OAP_SDK_BINARY_SHA256", Some(STUB_SHA256)),
     ]);
 
     let resolved = BinaryResolver {
         cache_dir: Some(cache),
+        base_dir: Some(temp.path().join("empty")),
         ..Default::default()
     }
     .resolve()
     .await
-    .expect("the cached legacy URL entry resolves");
-    assert_eq!(resolved, legacy);
+    .expect("resolves");
+    assert_eq!(resolved, PathBuf::from(platform_name("oxap")));
 }
 
 #[tokio::test]
@@ -430,7 +353,7 @@ async fn a_checksum_is_not_borrowed_across_the_two_url_pairs() {
     .unwrap_err();
     assert!(
         error.to_string().contains("SHA-256 checksum is required"),
-        "the legacy checksum must not satisfy the OXAP URL: {error}"
+        "the retired checksum must not satisfy the OXAP URL: {error}"
     );
 }
 
@@ -458,7 +381,7 @@ async fn a_cached_download_is_used_when_its_checksum_matches() {
 
 #[tokio::test]
 async fn the_builder_command_bypasses_the_environment_override() {
-    let _guard = EnvGuard::set(&[("OAP_SDK_BINARY_PATH", Some("/definitely/not/here/makai"))]);
+    let _guard = EnvGuard::set(&[("OXAP_SDK_BINARY_PATH", Some("/definitely/not/here/makai"))]);
 
     let client = oxap_sdk::ClientBuilder::new()
         .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))

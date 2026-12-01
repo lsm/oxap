@@ -15,11 +15,8 @@ type LogEntry = { level: string; message: string; context?: Record<string, unkno
 
 const RESOLVER_ENV = [
   "OXAP_SDK_BINARY_PATH",
-  "OAP_SDK_BINARY_PATH",
   "OXAP_SDK_BINARY_URL",
-  "OAP_SDK_BINARY_URL",
   "OXAP_SDK_BINARY_SHA256",
-  "OAP_SDK_BINARY_SHA256",
 ];
 
 function clearResolverEnv(): () => void {
@@ -68,7 +65,7 @@ test("binary resolver logs resolution steps", async (t) => {
   const binaryPath = path.join(tempDir, process.platform === "win32" ? "oapx.exe" : "oapx");
   await fs.promises.writeFile(binaryPath, "fixture");
 
-  process.env.OAP_SDK_BINARY_PATH = binaryPath;
+  process.env.OXAP_SDK_BINARY_PATH = binaryPath;
   await resolveMakaiBinary({ logger });
   const resolvingLog = logger.entries.find((e) => e.message === "binary: resolving from explicit path");
   assert.ok(resolvingLog, "expected 'binary: resolving from explicit path' log");

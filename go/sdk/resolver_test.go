@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -20,9 +19,11 @@ func preferredBinaryName(t *testing.T) string {
 	return binaryNames()[0]
 }
 
-func legacyBinaryName(t *testing.T) string {
-	t.Helper()
-	return binaryNames()[1]
+func retiredBinaryName() string {
+	if runtime.GOOS == "windows" {
+		return "oapx.exe"
+	}
+	return "oapx"
 }
 
 func writeFakeBinary(t *testing.T, dir, name, content string) string {
@@ -282,44 +283,13 @@ func TestResolveBinaryFallsBackToTheNestedZigBuild(t *testing.T) {
 	}
 }
 
-func TestResolveBinaryPrefersOxapOverOapxInTheZigBuild(t *testing.T) {
-	isolateResolverEnv(t)
-	workdir := t.TempDir()
-	writeFakeBinary(t, filepath.Join(workdir, "zig-out", "bin"), legacyBinaryName(t), "#!/bin/sh\n")
-	want := resolvedPath(t, writeFakeBinary(t, filepath.Join(workdir, "zig", "zig-out", "bin"), preferredBinaryName(t), "#!/bin/sh\n"))
-
-	chdir(t, workdir)
-	resolved, err := ResolveBinary(context.Background(), &Options{})
-	if err != nil {
-		t.Fatalf("ResolveBinary: %v", err)
-	}
-	if resolved != want {
-		t.Errorf("resolved = %q, want the nested oxap build %q", resolved, want)
-	}
-}
-
-func TestResolveBinaryFallsBackToTheOapxZigBuild(t *testing.T) {
-	isolateResolverEnv(t)
-	workdir := t.TempDir()
-	want := resolvedPath(t, writeFakeBinary(t, filepath.Join(workdir, "zig-out", "bin"), legacyBinaryName(t), "#!/bin/sh\n"))
-
-	chdir(t, workdir)
-	resolved, err := ResolveBinary(context.Background(), &Options{})
-	if err != nil {
-		t.Fatalf("ResolveBinary: %v", err)
-	}
-	if resolved != want {
-		t.Errorf("resolved = %q, want the legacy name's build %q", resolved, want)
-	}
-}
-
 func TestResolveBinaryFallsBackToPath(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the PATH fallback uses a shell script stub")
 	}
 	isolateResolverEnv(t)
 	pathDir := t.TempDir()
-	onPath := writeFakeBinary(t, pathDir, legacyBinaryName(t), "#!/bin/sh\n")
+	onPath := writeFakeBinary(t, pathDir, preferredBinaryName(t), "#!/bin/sh\n")
 
 	chdir(t, t.TempDir())
 	t.Setenv("PATH", pathDir)
@@ -332,27 +302,6 @@ func TestResolveBinaryFallsBackToPath(t *testing.T) {
 	gotReal, _ := filepath.EvalSymlinks(resolved)
 	if gotReal != wantReal {
 		t.Errorf("resolved = %q, want %q", gotReal, wantReal)
-	}
-}
-
-func TestResolveBinaryPrefersOxapOnPath(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the PATH fallback uses a shell script stub")
-	}
-	isolateResolverEnv(t)
-	pathDir := t.TempDir()
-	writeFakeBinary(t, pathDir, legacyBinaryName(t), "#!/bin/sh\n")
-	onPath := writeFakeBinary(t, pathDir, preferredBinaryName(t), "#!/bin/sh\n")
-
-	chdir(t, t.TempDir())
-	t.Setenv("PATH", pathDir)
-
-	resolved, err := ResolveBinary(context.Background(), &Options{})
-	if err != nil {
-		t.Fatalf("ResolveBinary: %v", err)
-	}
-	if resolved != onPath {
-		t.Errorf("resolved = %q, want %q", resolved, onPath)
 	}
 }
 
@@ -374,108 +323,6 @@ func TestResolveBinaryReportsWhenNothingIsFound(t *testing.T) {
 	}
 }
 
-func TestResolveBinaryPrefersTheOxapEnvironmentOverTheLegacyOne(t *testing.T) {
-	isolateResolverEnv(t)
-	dir := t.TempDir()
-	preferred := writeFakeBinary(t, dir, "from-oxap-env", "#!/bin/sh\n")
-	legacy := writeFakeBinary(t, dir, "from-oap-env", "#!/bin/sh\n")
-	t.Setenv("OXAP_SDK_BINARY_PATH", preferred)
-	t.Setenv("OAP_SDK_BINARY_PATH", legacy)
-
-	resolved, err := ResolveBinary(context.Background(), &Options{})
-	if err != nil {
-		t.Fatalf("ResolveBinary: %v", err)
-	}
-	if resolved != preferred {
-		t.Errorf("resolved = %q, want OXAP_SDK_BINARY_PATH's %q", resolved, preferred)
-	}
-}
-
-func TestResolveBinaryReadsTheLegacyEnvironmentWhenTheOxapOneIsAbsent(t *testing.T) {
-	isolateResolverEnv(t)
-	legacy := writeFakeBinary(t, t.TempDir(), "from-oap-env", "#!/bin/sh\n")
-	t.Setenv("OAP_SDK_BINARY_PATH", legacy)
-
-	resolved, err := ResolveBinary(context.Background(), &Options{})
-	if err != nil {
-		t.Fatalf("ResolveBinary: %v", err)
-	}
-	if resolved != legacy {
-		t.Errorf("resolved = %q, want the legacy variable's %q", resolved, legacy)
-	}
-}
-
-func TestResolveBinaryPrefersTheOxapURLAndChecksumOverTheLegacyOnes(t *testing.T) {
-	isolateResolverEnv(t)
-	legacyPayload := []byte("#!/bin/sh\necho legacy\n")
-	preferredPayload := []byte("#!/bin/sh\necho preferred\n")
-	legacyDigest := sha256.Sum256(legacyPayload)
-	preferredDigest := sha256.Sum256(preferredPayload)
-
-	var requested []string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requested = append(requested, r.URL.Path)
-		if r.URL.Path == "/preferred/oxap" {
-			w.Write(preferredPayload)
-			return
-		}
-		w.Write(legacyPayload)
-	}))
-	defer server.Close()
-
-	t.Setenv("OXAP_SDK_BINARY_URL", server.URL+"/preferred/oxap")
-	t.Setenv("OXAP_SDK_BINARY_SHA256", hex.EncodeToString(preferredDigest[:]))
-	t.Setenv("OAP_SDK_BINARY_URL", server.URL+"/legacy/oapx")
-	t.Setenv("OAP_SDK_BINARY_SHA256", hex.EncodeToString(legacyDigest[:]))
-
-	resolved, err := ResolveBinary(context.Background(), &Options{CacheDir: t.TempDir()})
-	if err != nil {
-		t.Fatalf("ResolveBinary: %v", err)
-	}
-	if want := filepath.Join(filepath.Dir(resolved), "oxap"); resolved != want {
-		t.Errorf("resolved = %q, want the preferred URL's %q", resolved, want)
-	}
-	if !slices.Equal(requested, []string{"/preferred/oxap"}) {
-		t.Errorf("requested %q, want only the preferred URL", requested)
-	}
-	content, err := os.ReadFile(resolved)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(content) != string(preferredPayload) {
-		t.Errorf("downloaded %q, want the preferred payload", content)
-	}
-}
-
-func TestResolveBinaryPairsEachURLWithTheChecksumBesideIt(t *testing.T) {
-	isolateResolverEnv(t)
-	legacyPayload := []byte("#!/bin/sh\necho legacy\n")
-	foreignPayload := []byte("#!/bin/sh\necho foreign\n")
-	legacyDigest := sha256.Sum256(legacyPayload)
-	foreignDigest := sha256.Sum256(foreignPayload)
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write(legacyPayload)
-	}))
-	defer server.Close()
-
-	t.Setenv("OAP_SDK_BINARY_URL", server.URL+"/legacy/oapx")
-	t.Setenv("OAP_SDK_BINARY_SHA256", hex.EncodeToString(legacyDigest[:]))
-	t.Setenv("OXAP_SDK_BINARY_SHA256", hex.EncodeToString(foreignDigest[:]))
-
-	resolved, err := ResolveBinary(context.Background(), &Options{CacheDir: t.TempDir()})
-	if err != nil {
-		t.Fatalf("ResolveBinary: %v", err)
-	}
-	content, err := os.ReadFile(resolved)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(content) != string(legacyPayload) {
-		t.Errorf("downloaded %q, want the legacy URL's payload verified by its own checksum", content)
-	}
-}
-
 func TestResolveBinaryPairsAnOptionURLWithAnEnvironmentChecksum(t *testing.T) {
 	isolateResolverEnv(t)
 	payload := []byte("#!/bin/sh\necho legacy\n")
@@ -486,10 +333,10 @@ func TestResolveBinaryPairsAnOptionURLWithAnEnvironmentChecksum(t *testing.T) {
 	}))
 	defer server.Close()
 
-	t.Setenv("OAP_SDK_BINARY_SHA256", hex.EncodeToString(digest[:]))
+	t.Setenv("OXAP_SDK_BINARY_SHA256", hex.EncodeToString(digest[:]))
 
 	resolved, err := ResolveBinary(context.Background(), &Options{
-		BinaryURL: server.URL + "/legacy/oapx",
+		BinaryURL: server.URL + "/option/oxap",
 		CacheDir:  t.TempDir(),
 	})
 	if err != nil {
@@ -532,12 +379,12 @@ func resolvedPath(t *testing.T, path string) string {
 	return resolved
 }
 
-func TestLegacyMakaiDoesNotShadowOapx(t *testing.T) {
+func TestLegacyMakaiDoesNotShadowOxap(t *testing.T) {
 	isolateResolverEnv(t)
 	dir := t.TempDir()
 	binDir := filepath.Join(dir, "zig-out", "bin")
 	writeFakeBinary(t, binDir, "makai", "#!/bin/sh\n")
-	want := resolvedPath(t, writeFakeBinary(t, binDir, legacyBinaryName(t), "#!/bin/sh\n"))
+	want := resolvedPath(t, writeFakeBinary(t, binDir, preferredBinaryName(t), "#!/bin/sh\n"))
 	chdir(t, dir)
 	resolved, err := ResolveBinary(context.Background(), &Options{})
 	if err != nil {
@@ -557,5 +404,67 @@ func TestAnInstallPredatingTheRenameIsNotResolved(t *testing.T) {
 	_, err := ResolveBinary(context.Background(), &Options{})
 	if !errors.Is(err, ErrBinaryNotFound) {
 		t.Fatalf("expected ErrBinaryNotFound, got %v", err)
+	}
+}
+
+func TestResolveBinaryIgnoresTheRetiredPathVariable(t *testing.T) {
+	isolateResolverEnv(t)
+	dir := t.TempDir()
+	retired := writeFakeBinary(t, dir, "from-oap-env", "#!/bin/sh\n")
+	fromOption := writeFakeBinary(t, dir, "from-option", "#!/bin/sh\n")
+	t.Setenv("OAP_SDK_BINARY_PATH", retired)
+
+	resolved, err := ResolveBinary(context.Background(), &Options{BinaryPath: fromOption})
+	if err != nil {
+		t.Fatalf("ResolveBinary: %v", err)
+	}
+	if resolved != fromOption {
+		t.Errorf("resolved = %q, want the option's %q and not OAP_SDK_BINARY_PATH's", resolved, fromOption)
+	}
+}
+
+func TestResolveBinaryIgnoresTheRetiredURLVariables(t *testing.T) {
+	isolateResolverEnv(t)
+	payload := []byte("#!/bin/sh\necho retired\n")
+	digest := sha256.Sum256(payload)
+	var requested []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requested = append(requested, r.URL.Path)
+		w.Write(payload)
+	}))
+	defer server.Close()
+	t.Setenv("OAP_SDK_BINARY_URL", server.URL+"/retired/oxap")
+	t.Setenv("OAP_SDK_BINARY_SHA256", hex.EncodeToString(digest[:]))
+	chdir(t, t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+
+	_, err := ResolveBinary(context.Background(), &Options{CacheDir: t.TempDir()})
+	if !errors.Is(err, ErrBinaryNotFound) {
+		t.Fatalf("expected ErrBinaryNotFound, got %v", err)
+	}
+	if len(requested) != 0 {
+		t.Errorf("requested %q, want no download from OAP_SDK_BINARY_URL", requested)
+	}
+}
+
+func TestResolveBinaryDoesNotResolveTheOapxName(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the PATH fallback uses a shell script stub")
+	}
+	isolateResolverEnv(t)
+	workdir := t.TempDir()
+	pathDir := t.TempDir()
+	writeFakeBinary(t, filepath.Join(workdir, "zig-out", "bin"), retiredBinaryName(), "#!/bin/sh\n")
+	writeFakeBinary(t, filepath.Join(workdir, "zig", "zig-out", "bin"), retiredBinaryName(), "#!/bin/sh\n")
+	writeFakeBinary(t, pathDir, retiredBinaryName(), "#!/bin/sh\n")
+	chdir(t, workdir)
+	t.Setenv("PATH", pathDir)
+
+	_, err := ResolveBinary(context.Background(), &Options{})
+	if !errors.Is(err, ErrBinaryNotFound) {
+		t.Fatalf("expected ErrBinaryNotFound, got %v", err)
+	}
+	if strings.Contains(err.Error(), "oapx") {
+		t.Errorf("message = %q; it should not name oapx", err.Error())
 	}
 }

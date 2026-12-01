@@ -105,14 +105,18 @@ def main():
     empty.mkdir()
     cases = []
 
+    empty_path = output / "empty-path"
+    empty_path.mkdir()
+    bare = binary("oxap")
+
     env_dir = output / "env"
     preferred = stub(env_dir / "from-oxap")
-    legacy = stub(env_dir / "from-oap")
-    cases.append(("OXAP_SDK_BINARY_PATH over OAP_SDK_BINARY_PATH",
-                  {"OXAP_SDK_BINARY_PATH": str(preferred), "OAP_SDK_BINARY_PATH": str(legacy)},
+    retired = stub(env_dir / "from-oap")
+    cases.append(("OXAP_SDK_BINARY_PATH",
+                  {"OXAP_SDK_BINARY_PATH": str(preferred), "OAP_SDK_BINARY_PATH": str(retired)},
                   empty, str(preferred)))
-    cases.append(("legacy OAP_SDK_BINARY_PATH alone",
-                  {"OAP_SDK_BINARY_PATH": str(legacy)}, empty, str(legacy)))
+    cases.append(("retired OAP_SDK_BINARY_PATH alone is ignored",
+                  {"OAP_SDK_BINARY_PATH": str(retired), "PATH": str(empty_path)}, empty, bare))
 
     work = output / "local"
     stub(work / "zig-out" / "bin" / binary("oapx"))
@@ -120,8 +124,9 @@ def main():
     cases.append(("local builds with both names", {}, work, str(preferred)))
 
     work = output / "local-legacy"
-    legacy = stub(work / "zig-out" / "bin" / binary("oapx"))
-    cases.append(("local build with only oapx", {}, work, str(legacy)))
+    stub(work / "zig-out" / "bin" / binary("oapx"))
+    stub(work / "zig" / "zig-out" / "bin" / binary("oapx"))
+    cases.append(("local builds with only oapx are not resolved", {"PATH": str(empty_path)}, work, bare))
 
     path_dir = output / "path"
     stub(path_dir / binary("oapx"))
@@ -129,12 +134,10 @@ def main():
     cases.append(("PATH with both names", {"PATH": str(path_dir)}, empty, str(preferred)))
 
     path_dir = output / "path-legacy"
-    legacy = stub(path_dir / binary("oapx"))
-    cases.append(("PATH with only oapx", {"PATH": str(path_dir)}, empty, str(legacy)))
+    stub(path_dir / binary("oapx"))
+    cases.append(("PATH with only oapx is not resolved", {"PATH": str(path_dir)}, empty, bare))
 
-    empty_path = output / "empty-path"
-    empty_path.mkdir()
-    cases.append(("bare-name fallback", {"PATH": str(empty_path)}, empty, binary("oxap")))
+    cases.append(("bare-name fallback", {"PATH": str(empty_path)}, empty, bare))
 
     failures = 0
     for label, env, workdir, want in cases:
@@ -156,27 +159,23 @@ def main():
     base = f"http://127.0.0.1:{server.server_port}"
     digests = {
         "oxap": hashlib.sha256(b"#!/bin/sh\necho oxap\n").hexdigest(),
-        "oapx": hashlib.sha256(b"#!/bin/sh\necho oapx\n").hexdigest(),
     }
     try:
         url_cases = [
-            ("OXAP_SDK_BINARY_URL over OAP_SDK_BINARY_URL", {
+            ("OXAP_SDK_BINARY_URL", {
                 "OXAP_SDK_BINARY_URL": f"{base}/preferred/oxap",
                 "OXAP_SDK_BINARY_SHA256": digests["oxap"],
-                "OAP_SDK_BINARY_URL": f"{base}/legacy/oapx",
-                "OAP_SDK_BINARY_SHA256": digests["oapx"],
+                "OAP_SDK_BINARY_URL": f"{base}/legacy/oxap",
+                "OAP_SDK_BINARY_SHA256": digests["oxap"],
             }, ["/preferred/oxap"], binary("oxap")),
-            ("legacy OAP_SDK_BINARY_URL alone", {
-                "OAP_SDK_BINARY_URL": f"{base}/legacy/oapx",
-                "OAP_SDK_BINARY_SHA256": digests["oapx"],
-            }, ["/legacy/oapx"], binary("oapx")),
-            ("an OXAP URL does not take the legacy checksum", {
+            ("retired OAP_SDK_BINARY_URL alone is ignored", {
+                "OAP_SDK_BINARY_URL": f"{base}/legacy/oxap",
+                "OAP_SDK_BINARY_SHA256": digests["oxap"],
+                "PATH": str(empty_path),
+            }, [], bare),
+            ("an OXAP URL does not take the retired checksum", {
                 "OXAP_SDK_BINARY_URL": f"{base}/preferred/oxap",
-                "OAP_SDK_BINARY_SHA256": digests["oapx"],
-            }, [], None),
-            ("a legacy URL does not take the OXAP checksum", {
-                "OAP_SDK_BINARY_URL": f"{base}/legacy/oapx",
-                "OXAP_SDK_BINARY_SHA256": digests["oxap"],
+                "OAP_SDK_BINARY_SHA256": digests["oxap"],
             }, [], None),
         ]
         for index, (label, env, want_requests, want_name) in enumerate(url_cases):
@@ -214,24 +213,24 @@ def main():
             print(f"PASS: an option URL takes the OXAP environment checksum: {got}")
 
         payloads.requests.clear()
-        result = resolve(args.python, consumer, output, "option-url-legacy-checksum", empty, {
-            "OAP_SDK_BINARY_SHA256": digests["oapx"],
-        }, cache=output / "cache-option-oap", option_url=f"{base}/legacy/oapx",
+        result = resolve(args.python, consumer, output, "option-url-retired-checksum", empty, {
+            "OAP_SDK_BINARY_SHA256": digests["oxap"],
+        }, cache=output / "cache-option-oap", option_url=f"{base}/preferred/oxap",
             option_checksum="0" * 64)
         got = result.stdout.strip()
-        (output / "option-url-legacy-checksum.out").write_text(result.stdout)
-        if result.returncode != 0 or Path(got).name != binary("oapx"):
+        (output / "option-url-retired-checksum.out").write_text(result.stdout)
+        if result.returncode == 0 or "checksum mismatch" not in got:
             failures += 1
-            print(f"FAIL: an option URL takes the legacy environment checksum: "
+            print(f"FAIL: an option URL does not take the retired environment checksum: "
                   f"exit={result.returncode} resolved={got!r}")
         else:
-            print(f"PASS: an option URL takes the legacy environment checksum: {got}")
+            print(f"PASS: an option URL does not take the retired environment checksum: {got}")
     finally:
         server.shutdown()
 
     if failures:
         raise SystemExit(f"{failures} resolver case(s) failed; artifacts: {output}")
-    print(f"PASS: OXAP names outrank OAP names at every step; legacy names still resolve. "
+    print(f"PASS: only OXAP_SDK_BINARY_* and the oxap name resolve; OAP_SDK_BINARY_* and oapx are ignored. "
           f"Artifacts: {output}")
 
 

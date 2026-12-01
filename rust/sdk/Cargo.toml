@@ -12,7 +12,7 @@ categories = ["api-bindings", "asynchronous"]
 
 [features]
 default = []
-# Enables downloading the runtime binary from `OAP_SDK_BINARY_URL` / `binary_url`.
+# Enables downloading the runtime binary from `OXAP_SDK_BINARY_URL` / `binary_url`.
 # Without it a configured URL is only usable when the checksum-verified file is
 # already present in the cache directory.
 download = ["dep:reqwest"]
