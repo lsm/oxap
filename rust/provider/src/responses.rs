@@ -1,0 +1,218 @@
+use std::collections::HashSet;
+
+use serde_json::{json, Map, Value};
+
+use crate::{
+    is_openai_host, is_transparent_openai_proxy, pre_transform, replayable_tool_arguments,
+    ContentPart, Context, ImagePart, Message, Model, StopReason, TransformConfig, UserContent,
+};
+
+pub const OPENAI_CODEX_RESPONSES_API: &str = "openai-codex-responses";
+pub const DEFAULT_CODEX_INSTRUCTIONS: &str = "You are a helpful coding assistant.";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ResponsesOptions {
+    pub max_tokens: Option<u32>,
+    pub reasoning_enabled: bool,
+    pub reasoning_effort: Option<String>,
+    pub reasoning_summary: Option<String>,
+}
+
+impl Default for ResponsesOptions {
+    fn default() -> Self {
+        ResponsesOptions {
+            max_tokens: None,
+            reasoning_enabled: true,
+            reasoning_effort: None,
+            reasoning_summary: None,
+        }
+    }
+}
+
+fn present(value: &Option<String>) -> Option<&str> {
+    value.as_deref().filter(|value| !value.is_empty())
+}
+
+pub fn build_responses_body(model: &Model, context: &Context, options: &ResponsesOptions) -> Value {
+    let openai_host = is_openai_host(model.base_url.as_deref());
+    let proxy = is_transparent_openai_proxy(model);
+    let codex = model.api == OPENAI_CODEX_RESPONSES_API;
+    let compat = model.compat.clone().unwrap_or_default();
+    let reasoning =
+        model.reasoning && (openai_host || codex || compat.supports_reasoning_effort == Some(true));
+    let prompt_role = if reasoning { "developer" } else { "system" };
+    let messages = pre_transform(
+        &context.messages,
+        &TransformConfig {
+            target_api: model.api.clone(),
+            target_provider: model.provider.clone(),
+            target_model_id: model.id.clone(),
+            max_tool_id_len: if openai_host || proxy { 40 } else { 0 },
+            insert_synthetic_result: true,
+            tools: context.tools.clone(),
+            ..TransformConfig::default()
+        },
+    );
+    let system_prompt = present(&context.system_prompt);
+
+    let mut body = Map::new();
+    body.insert("model".into(), json!(model.id));
+    if codex {
+        let instructions = system_prompt.unwrap_or(DEFAULT_CODEX_INSTRUCTIONS);
+        body.insert("instructions".into(), json!(instructions));
+    }
+    if !context.tools.is_empty() {
+        let strict = compat
+            .supports_strict_mode
+            .unwrap_or(codex || openai_host || proxy);
+        let tools = context
+            .tools
+            .iter()
+            .map(|tool| {
+                let parameters = match &tool.parameters {
+                    Value::Null => json!({}),
+                    other => other.clone(),
+                };
+                let mut value = json!({
+                    "type": "function",
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": parameters,
+                });
+                if strict {
+                    value["strict"] = json!(false);
+                }
+                value
+            })
+            .collect();
+        body.insert("tools".into(), Value::Array(tools));
+    }
+    body.insert("stream".into(), json!(true));
+    if !codex {
+        let limit = options.max_tokens.unwrap_or(model.max_tokens);
+        body.insert("max_output_tokens".into(), json!(limit));
+    }
+    if reasoning {
+        let mut settings = Map::new();
+        if let Some(effort) = reasoning_effort(options) {
+            settings.insert("effort".into(), json!(effort));
+        }
+        let summary = present(&options.reasoning_summary).unwrap_or("auto");
+        settings.insert("summary".into(), json!(summary));
+        body.insert("reasoning".into(), Value::Object(settings));
+        body.insert("include".into(), json!(["reasoning.encrypted_content"]));
+    }
+    if openai_host || compat.supports_store == Some(true) || codex {
+        body.insert("store".into(), json!(false));
+    }
+
+    let mut input = Vec::new();
+    if let (false, Some(prompt)) = (codex, system_prompt) {
+        input.push(json!({"role": prompt_role, "content": prompt}));
+    }
+    if model.name.starts_with("gpt-5") && !options.reasoning_enabled {
+        input.push(json!({"role": prompt_role, "content": "# Juice: 0 !important"}));
+    }
+    let call_ids: HashSet<&str> = messages
+        .iter()
+        .filter_map(|message| match message {
+            Message::Assistant(assistant) => Some(&assistant.parts),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|part| match part {
+            ContentPart::ToolCall(call) => Some(call.id.as_str()),
+            _ => None,
+        })
+        .collect();
+    for message in &messages {
+        match message {
+            Message::User(user) => input.push(user_item(user)),
+            Message::Assistant(assistant)
+                if !matches!(
+                    assistant.stop_reason,
+                    StopReason::Aborted | StopReason::Error
+                ) =>
+            {
+                for part in &assistant.parts {
+                    match part {
+                        ContentPart::Text(text) => input.push(
+                            json!({"type": "message", "role": "assistant", "content": text.text}),
+                        ),
+                        ContentPart::ToolCall(call) => input.push(json!({
+                            "type": "function_call",
+                            "call_id": call.id,
+                            "name": call.name,
+                            "arguments": replayable_tool_arguments(&call.arguments),
+                        })),
+                        _ => {}
+                    }
+                }
+            }
+            Message::Assistant(_) => {}
+            Message::ToolResult(result)
+                if call_ids.is_empty()
+                    || result.tool_call_id.is_empty()
+                    || call_ids.contains(result.tool_call_id.as_str()) =>
+            {
+                let output: Vec<&str> = result
+                    .parts
+                    .iter()
+                    .filter_map(|part| match part {
+                        ContentPart::Text(text) => Some(text.text.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                input.push(json!({
+                    "type": "function_call_output",
+                    "call_id": result.tool_call_id,
+                    "output": output.join("\n"),
+                }));
+                for part in &result.parts {
+                    if let ContentPart::Image(image) = part {
+                        input.push(json!({"type": "message", "role": "user",
+                                          "content": [input_image(image)]}));
+                    }
+                }
+            }
+            Message::ToolResult(_) => {}
+        }
+    }
+    body.insert("input".into(), Value::Array(input));
+    Value::Object(body)
+}
+
+fn reasoning_effort(options: &ResponsesOptions) -> Option<&str> {
+    let effort = present(&options.reasoning_effort);
+    if effort == Some("none") {
+        return Some("none");
+    }
+    if !options.reasoning_enabled {
+        return None;
+    }
+    match effort {
+        None => Some("medium"),
+        Some("off") => None,
+        Some("minimal") => Some("low"),
+        other => other,
+    }
+}
+
+fn input_image(image: &ImagePart) -> Value {
+    json!({"type": "input_image", "image_url": image.data_url()})
+}
+
+fn user_item(user: &UserContent) -> Value {
+    let content = match user {
+        UserContent::Text(text) => json!(text),
+        UserContent::Parts(parts) => parts
+            .iter()
+            .filter_map(|part| match part {
+                ContentPart::Text(text) => Some(json!({"type": "input_text", "text": text.text})),
+                ContentPart::Image(image) => Some(input_image(image)),
+                _ => None,
+            })
+            .collect(),
+    };
+    json!({"type": "message", "role": "user", "content": content})
+}
