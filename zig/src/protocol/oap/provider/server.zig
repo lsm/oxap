@@ -3370,9 +3370,25 @@ fn emitSpecimensUnderFailure(allocator: std.mem.Allocator) !void {
     try server.emitSpecimens("s1");
 }
 
+const never_resizing_vtable = std.mem.Allocator.VTable{
+    .alloc = neverResizingAlloc,
+    .resize = std.mem.Allocator.noResize,
+    .remap = std.mem.Allocator.noRemap,
+    .free = neverResizingFree,
+};
+
+fn neverResizingAlloc(_: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+    return std.testing.allocator.rawAlloc(len, alignment, ret_addr);
+}
+
+fn neverResizingFree(_: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+    std.testing.allocator.rawFree(memory, alignment, ret_addr);
+}
+
 test "a specimen run frees nothing twice and leaks nothing under allocation failure" {
+    const never_resizing = std.mem.Allocator{ .ptr = undefined, .vtable = &never_resizing_vtable };
     try std.testing.checkAllAllocationFailures(
-        std.testing.allocator,
+        never_resizing,
         emitSpecimensUnderFailure,
         .{},
     );
