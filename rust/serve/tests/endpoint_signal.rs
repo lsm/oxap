@@ -127,7 +127,7 @@ fn a_first_signal_drains_naming_the_live_run_and_a_second_forces_the_agent_out()
     let line = agent.logged("shutting down gracefully");
     assert_eq!(
         line,
-        format!("oap-rust-hub: shutting down gracefully; still active: s/{run}; 0 queued run(s) lost; signal again to force")
+        format!("oap-rust-hub: shutting down gracefully; still active: s/{run}; 0 queued run(s) held for the next start; 0 lost; signal again to force")
     );
     agent.send(request(
         "session.open.request",
@@ -158,7 +158,7 @@ fn a_signal_with_nothing_running_stops_the_agent_at_once() {
     agent.signal("TERM");
     assert_eq!(
         agent.logged("shutting down"),
-        "oap-rust-hub: shutting down gracefully; still active: none; 0 queued run(s) lost; signal again to force"
+        "oap-rust-hub: shutting down gracefully; still active: none; 0 queued run(s) held for the next start; 0 lost; signal again to force"
     );
     assert!(agent.exits_with_input_open().success());
 }

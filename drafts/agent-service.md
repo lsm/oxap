@@ -587,8 +587,8 @@ run store; with one it lists the run under `held` instead and writes no
 re-delivers one a crash left queued — Rust:
 `a_graceful_shutdown_holds_a_queued_prompt_that_the_next_reopen_redelivers`
 and `a_graceful_shutdown_without_a_run_store_reports_a_queued_prompt_lost`. Its
-`run.cancelled` is still the adapter's own, with no `held for the next start`
-reason. And
+`run.cancelled` carries `settled_by: "inferred"` and the reason `held for the
+next start` — Rust: the same holding test. And
 `draining` lets the running runs finish; `force` answers `stopping`, and a later
 graceful never undoes it. A `mode` of `null` is no mode. Zig answers in-flight
 jobs before serving ends on graceful and not on force; Go settles admitted
@@ -628,7 +628,9 @@ wait for other requests still in flight; its caller owns that window. Neither tr
 `endpoint.shutdown.started`, which Decision 0050 requires on acceptance. In
 both trees, on stdio and HTTP alike, SIGINT and SIGTERM now map as rule 4
 says: the first starts a graceful shutdown and writes one stderr line listing
-each run still active as `session/run` and how many queued runs were lost, the
+each run still active as `session/run` and how many queued runs were lost
+(Rust also counts the ones held for the next start —
+`a_first_signal_counts_the_queued_runs_it_held_for_the_next_start`), the
 second forces it, and in Go a third ends serving outright even while an
 earlier signal is still being applied — Zig: `a first signal starts a graceful
 shutdown and says what is still running, and a second forces it`; Go:

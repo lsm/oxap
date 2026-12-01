@@ -166,6 +166,18 @@ struct Shared {
     options: HubOptions,
 }
 
+fn held_for_next_start(envelope: &mut oxap_protocol::Envelope) {
+    let Ok(mut payload) = envelope.decode_payload::<serde_json::Map<String, serde_json::Value>>()
+    else {
+        return;
+    };
+    payload.insert("settled_by".into(), "inferred".into());
+    payload.insert("reason".into(), "held for the next start".into());
+    if let Ok(raw) = serde_json::value::to_raw_value(&payload) {
+        envelope.payload = Some(raw);
+    }
+}
+
 fn held_prompt(run: &OpenRun) -> bool {
     !run.started && !run.request.is_empty()
 }
@@ -390,6 +402,7 @@ impl Hub {
             created_ms: now_ms(),
             admitting: futures_util::lock::Mutex::new(()),
             holding: Mutex::default(),
+            held: Mutex::default(),
         });
         let added = {
             let mut sessions = self.shared.sessions();
@@ -687,6 +700,7 @@ pub struct HubSession {
     created_ms: i64,
     admitting: futures_util::lock::Mutex<()>,
     holding: Mutex<Vec<RunId>>,
+    held: Mutex<Vec<RunId>>,
 }
 
 #[derive(Clone, Debug)]
@@ -881,11 +895,25 @@ impl HubSession {
         }
     }
 
-    pub(crate) fn record_run_event(&self, envelope: &oxap_protocol::Envelope) {
-        let Some(run) = &envelope.run_id else {
+    pub(crate) fn mark_held(&self, envelope: &mut oxap_protocol::Envelope) {
+        let held = envelope.envelope_type == EnvelopeType::RUN_CANCELLED
+            && envelope.run_id.as_ref().is_some_and(|run| {
+                self.held
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .contains(run)
+            });
+        if held {
+            held_for_next_start(envelope);
+        }
+    }
+
+    pub(crate) fn record_run_event(&self, envelope: &mut oxap_protocol::Envelope) {
+        self.mark_held(envelope);
+        let (Some(run), kind) = (envelope.run_id.clone(), envelope.envelope_type.clone()) else {
             return;
         };
-        let kind = &envelope.envelope_type;
+        let (run, kind) = (&run, &kind);
         let action = if *kind == EnvelopeType::RUN_STARTED {
             RunAction::Started
         } else if [
@@ -915,14 +943,19 @@ impl HubSession {
 
     pub(crate) async fn hold(&self, run: RunId) -> bool {
         if self.options.runs.is_some() {
-            self.holding
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(run.clone());
+            for list in [&self.holding, &self.held] {
+                list.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(run.clone());
+            }
         }
         let cancelled = self.cancel(run.clone()).await.is_ok();
         if !cancelled {
             self.release_hold(&run);
+            self.held
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .retain(|kept| *kept != run);
         }
         cancelled
     }
