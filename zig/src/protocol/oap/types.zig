@@ -953,6 +953,7 @@ pub const SessionState = struct {
     sources: []ToolSourceDescriptor = &.{},
     recovered: bool = false,
     recovery_reason: ?[]const u8 = null,
+    interrupted_run_ids: []const []const u8 = &.{},
     as_of: ?SessionCapture = null,
     context_usage: ?ContextUsage = null,
     reasoning_level: ?[]const u8 = null,
@@ -961,6 +962,8 @@ pub const SessionState = struct {
     pub fn deinit(self: *SessionState, allocator: std.mem.Allocator) void {
         allocator.free(self.session_id);
         if (self.recovery_reason) |value| allocator.free(value);
+        for (self.interrupted_run_ids) |value| allocator.free(value);
+        allocator.free(self.interrupted_run_ids);
         if (self.reasoning_level) |value| allocator.free(value);
         if (self.compaction_policy_json) |value| allocator.free(value);
         if (self.active_run_id) |value| allocator.free(value);
