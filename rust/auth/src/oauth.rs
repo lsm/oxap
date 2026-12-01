@@ -139,7 +139,7 @@ fn seconds(reply: &Map<String, Value>, key: &str) -> Option<i64> {
         .or_else(|| value.as_f64().map(|float| float as i64))
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
