@@ -1084,6 +1084,7 @@ pub const Hub = struct {
             return session_tool_sources.refuse(&refused.reason, bound_sources.credential_ids[0]);
         }
         if (session_exists) return error.SessionExists;
+        const left_open = try self.leftOpen(arena, request, &refused.reason);
         const placed = try self.placedIn(registered, directory);
         if (request.reopen and directory.len > 0 and !std.mem.eql(u8, directory, placed.directory)) return error.DirectoryMismatch;
         adapter_request.native_session_id = native_session_id;
@@ -1117,7 +1118,7 @@ pub const Hub = struct {
         self.keepBound(record);
         kept = true;
         self.recordBinding(if (request.reopen) .reopened else .opened, entry.session_id, opened_state.updated_at_ms orelse @intCast(self.clock() / std.time.ns_per_ms));
-        var opened = Opened{ .session_id = entry.session_id, .state = opened_state, .revision = registered.revision };
+        var opened = Opened{ .session_id = entry.session_id, .state = try self.settleInterrupted(arena, entry, left_open, opened_state), .revision = registered.revision };
         if (request.subscribe) {
             opened.subscription = self.subscribe(arena, opened.session_id, .{}) catch |err| {
                 self.recordBinding(.closed, entry.session_id, @intCast(self.clock() / std.time.ns_per_ms));
@@ -2490,6 +2491,30 @@ pub const Hub = struct {
         defer scratch.deinit();
         const head = std.json.parseFromSliceLeaky(struct { type: []const u8 = "" }, scratch.allocator(), event.line, .{ .ignore_unknown_fields = true }) catch return;
         if (std.mem.eql(u8, head.type, "run.started")) self.recordRun(entry, .started, event.run_id, null) catch {};
+    }
+
+    fn leftOpen(self: *Hub, arena: std.mem.Allocator, request: OpenRequest, refusal: *contract.Refusal) Failure![]const run_store.Open {
+        if (!request.reopen) return &.{};
+        const runs = self.runs orelse return &.{};
+        return runs.openRuns(arena, request.session_id) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            return refusal.fail(error.BackendFailed, "the run store could not be read, so the runs a restart cut off cannot be settled");
+        };
+    }
+
+    fn settleInterrupted(self: *Hub, arena: std.mem.Allocator, entry: *const Entry, left_open: []const run_store.Open, opened: oap_types.SessionState) !oap_types.SessionState {
+        var interrupted: std.ArrayList([]const u8) = .empty;
+        try interrupted.appendSlice(arena, opened.interrupted_run_ids);
+        for (left_open) |run| {
+            if (!run.started) continue;
+            self.recordRun(entry, .settled, run.run_id, null) catch {};
+            try interrupted.append(arena, run.run_id);
+        }
+        if (interrupted.items.len == opened.interrupted_run_ids.len) return opened;
+        var settled = opened;
+        settled.recovered = true;
+        settled.interrupted_run_ids = interrupted.items;
+        return settled;
     }
 
     fn recordBinding(self: *Hub, action: binding.Action, session_id: []const u8, time_ms: i64) void {
@@ -5441,6 +5466,63 @@ test "a submit whose admission cannot be recorded is refused and its run cancell
     }
     try testing.expect(cancelled);
 }
+
+test "a reopen settles the run a restart cut off and reports it interrupted" {
+    var adapter = memory.Adapter.init(testing.allocator);
+    defer adapter.deinit();
+    var records = run_store.Memory.init(testing.allocator);
+    defer records.deinit();
+    var hub = Hub.init(testing.allocator, testClock, .{ .runs = records.runs() });
+    defer hub.deinit();
+    try hub.register("memory", adapter.adapter());
+    var scratch = std.heap.ArenaAllocator.init(testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    _ = try hub.open(arena, "memory", .{ .session_id = "session-cut" });
+    try hub.close(arena, "session-cut");
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-cut", .run_id = "run-cut" });
+    try records.runs().append(.{ .action = .started, .time_ms = 0, .session_id = "session-cut", .run_id = "run-cut" });
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-cut", .run_id = "run-kept", .request = "{}" });
+
+    const reopened = try hub.open(arena, "memory", .{ .session_id = "session-cut", .reopen = true });
+    try testing.expect(reopened.state.recovered);
+    try testing.expectEqual(@as(usize, 1), reopened.state.interrupted_run_ids.len);
+    try testing.expectEqualStrings("run-cut", reopened.state.interrupted_run_ids[0]);
+    for (reopened.state.active_runs) |active| try testing.expect(!std.mem.eql(u8, active.run_id, "run-cut"));
+    const line = try oap_envelope.serializePayloadAlloc(.{ .session_open_response = reopened.state }, arena);
+    try testing.expect(std.mem.indexOf(u8, line, "\"interrupted_runs\":[{\"run_id\":\"run-cut\",\"cause\":\"restart\",\"settled_by\":\"inferred\"}]") != null);
+    const open = try records.runs().openRuns(arena, "session-cut");
+    try testing.expectEqual(@as(usize, 1), open.len);
+    try testing.expectEqualStrings("run-kept", open[0].run_id);
+}
+
+test "a reopen is refused when the run store cannot be read" {
+    var adapter = memory.Adapter.init(testing.allocator);
+    defer adapter.deinit();
+    var unreadable = UnreadableRuns{};
+    var hub = Hub.init(testing.allocator, testClock, .{ .runs = unreadable.runs() });
+    defer hub.deinit();
+    try hub.register("memory", adapter.adapter());
+    var scratch = std.heap.ArenaAllocator.init(testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    _ = try hub.open(arena, "memory", .{ .session_id = "session-unread" });
+    try hub.close(arena, "session-unread");
+    try testing.expectError(error.BackendFailed, hub.open(arena, "memory", .{ .session_id = "session-unread", .reopen = true }));
+    try testing.expectEqual(@as(usize, 0), hub.sessionCount());
+}
+
+const UnreadableRuns = struct {
+    fn runs(self: *UnreadableRuns) run_store.Runs {
+        return .{ .ctx = self, .vtable = &.{ .append = append, .openRuns = openRuns } };
+    }
+
+    fn append(_: *anyopaque, _: run_store.Record) anyerror!void {}
+
+    fn openRuns(_: *anyopaque, _: std.mem.Allocator, _: []const u8) anyerror![]run_store.Open {
+        return error.TornRecord;
+    }
+};
 
 test "closeSessions settles every session" {
     var adapter = memory.Adapter.init(testing.allocator);

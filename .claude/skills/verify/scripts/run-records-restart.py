@@ -31,9 +31,16 @@ def started_calls(hub, count):
             seen.append(line["envelope"]["type"])
 
 
+def left_open(text):
+    records = [json.loads(line.split(" ", 1)[1]) for line in text.splitlines()]
+    settled = {record["run_id"] for record in records if record["action"] == "settled"}
+    return sorted({record["run_id"] for record in records} - settled)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--oxap", type=Path, help="test this Zig oxap binary instead of building goap")
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     with ExitStack() as cleanup:
@@ -41,9 +48,13 @@ def main():
         (root / "home").mkdir()
         store = root / "store"
         store.mkdir()
-        goap = root / "goap"
-        built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], capture_output=True, text=True)
-        assert built.returncode == 0, built.stderr
+        if args.oxap:
+            hub_command = [str(args.oxap.resolve()), "serve", "--stdio"]
+        else:
+            goap = root / "goap"
+            built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], capture_output=True, text=True)
+            assert built.returncode == 0, built.stderr
+            hub_command = [str(goap), "hub", "--stdio"]
         launcher = root / "dsh"
         launcher.write_text(f"#!/bin/sh\nexec {sys.executable} -I {FIXTURE} --runtime {store}\n")
         launcher.chmod(0o700)
@@ -51,7 +62,7 @@ def main():
             "type": "deepseek", "executable": str(launcher), "working_directory": str(root),
             "provider": "fixture-provider", "model": resume.PRO, "environment": ["PATH"]}}}))
         history = root / "history.jsonl"
-        command = [str(goap), "hub", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(history)]
+        command = [*hub_command, "--config", str(root / "hub.json"), "--session-history", str(history)]
 
         first = resume.Hub(command, root, "first")
         cleanup.callback(first.cleanup)
@@ -90,7 +101,7 @@ def main():
     assert recovery.get("recovered") is True, recovery
     assert recovery.get("interrupted_runs") == [{"run_id": cut, "cause": "restart", "settled_by": "inferred"}], recovery
     assert all(run.get("run_id") != cut for run in reopened.get("active_runs") or []), reopened
-    assert after == "", after
+    assert left_open(after) == [], after
     assert closed.get("ok"), closed
     assert not (again.get("recovery") or {}).get("interrupted_runs"), again
     print("PASS")

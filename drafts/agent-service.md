@@ -659,13 +659,14 @@ settlement, so the next start still finds it, and a submit whose admission
 cannot be written is refused and its run cancelled. Go:
 `TestTheHubRecordsARunningRunAndAQueuedPromptUntilEachSettles`; Zig: `the hub
 records a running run and a queued prompt until each settles`.
-A `goap` reopen reads them before it opens anything, so an unreadable store
-refuses the reopen. A run that had started settles there, and the reopen
-response lists it once in `recovery.interrupted_runs` as `{run_id, cause:
-"restart", settled_by: "inferred"}`, never in `active_runs`. Go:
-`TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted`. A queued
-prompt stays open for re-delivery, which the Go hub does not do yet. An `oxap`
-reopen does not read these records yet.
+A reopen reads them before it opens anything, so an unreadable store refuses
+the reopen. A run that had started settles there, and the reopen response
+lists it once in `recovery.interrupted_runs` as `{run_id, cause: "restart",
+settled_by: "inferred"}`, never in `active_runs`. Go:
+`TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted`; Zig: `a reopen
+settles the run a restart cut off and reports it interrupted` and `a reopen is
+refused when the run store cannot be read`. A queued prompt stays open for
+re-delivery, which neither hub does yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
