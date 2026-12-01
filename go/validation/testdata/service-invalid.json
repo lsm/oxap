@@ -58,5 +58,50 @@
     "name": "cohosted selection without HTTP",
     "config": {"agent":{"http":"127.0.0.1:0","provider":"cohosted"},"provider":{"stdio":"raw"}},
     "diagnostic": "cohosted requires provider.http"
+  },
+  {
+    "name": "session history on raw stdio",
+    "config": {"agent":{"stdio":"raw","adapter":"m","adapters":{"m":{"type":"memory"}},"session_history":"h.jsonl"}},
+    "diagnostic": "only valid for a multi-session binding"
+  },
+  {
+    "name": "park after on raw stdio",
+    "config": {"agent":{"stdio":"raw","adapter":"m","adapters":{"m":{"type":"memory"}},"park_after":1}},
+    "diagnostic": "only valid for a multi-session binding"
+  },
+  {
+    "name": "save sessions on raw stdio",
+    "config": {"agent":{"stdio":"raw","adapter":"m","adapters":{"m":{"type":"memory"}},"save_sessions":false}},
+    "diagnostic": "only valid for a multi-session binding"
+  },
+  {
+    "name": "session tool sources over http",
+    "config": {"agent":{"http":"localhost:0","session_tool_sources":"grants"}},
+    "diagnostic": "only valid for stdio: multi_session"
+  },
+  {
+    "name": "empty session tool sources",
+    "config": {"agent":{"stdio":"multi_session","session_tool_sources":""}},
+    "diagnostic": "session_tool_sources must name a directory"
+  },
+  {
+    "name": "negative park after",
+    "config": {"agent":{"stdio":"multi_session","park_after":-1}},
+    "diagnostic": "park_after must be a whole number of seconds"
+  },
+  {
+    "name": "fractional park after",
+    "config": {"agent":{"stdio":"multi_session","park_after":1.5}},
+    "diagnostic": "park_after must be a whole number of seconds"
+  },
+  {
+    "name": "session history not a string",
+    "config": {"agent":{"stdio":"multi_session","session_history":3}},
+    "diagnostic": "\"session_history\" must be a string"
+  },
+  {
+    "name": "save sessions not a boolean",
+    "config": {"agent":{"http":"localhost:0","save_sessions":"no"}},
+    "diagnostic": "\"save_sessions\" must be a boolean"
   }
 ]

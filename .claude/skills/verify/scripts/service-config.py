@@ -143,6 +143,22 @@ def main():
         assert methods.count('thread/start') == 1, result
         print(f'multi-session opened {len(requests)} sessions and exited {result.returncode}')
 
+        history = root / 'history' / 'sessions.jsonl'
+        history.parent.mkdir()
+        quiet_home = root / 'quiet-home'
+        quiet_home.mkdir()
+        env['HOME'] = str(quiet_home)
+        persisted = {'agent': {'stdio': 'multi_session', 'adapters': {'scripted': adapters['scripted']},
+                               'session_history': str(history), 'save_sessions': False, 'park_after': 0}}
+        result = run(persisted, [requests[0]])
+        env['HOME'] = str(home)
+        assert result.returncode == 0, result
+        replies = {frame['id']: frame for line in result.stdout.splitlines() if 'id' in (frame := json.loads(line))}
+        helpers['opened'](replies[requests[0]['id']], 'scripted')
+        assert '"scripted"' in history.read_text(), history.read_text()
+        assert not list(quiet_home.iterdir()), list(quiet_home.iterdir())
+        print(f'session_history wrote {history.name}, save_sessions: false left HOME empty, exit {result.returncode}')
+
         config.write_text('agent:\n  http: localhost:0\n  ' + yaml_adapters)
         with subprocess.Popen([args.binary, 'serve', '--config', config], cwd=root, env=env, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True) as process:
