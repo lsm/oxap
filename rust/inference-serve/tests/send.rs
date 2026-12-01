@@ -235,23 +235,51 @@ fn a_streamed_reply_settles_completed_with_its_text() {
 }
 
 #[test]
-fn a_refused_request_fails_with_the_providers_status() {
+fn a_refused_request_fails_with_the_providers_status_and_error() {
     let completions = "openai-completions";
     let anthropic = "anthropic-messages";
     let cases = [
         (
             completions,
             401,
-            "",
-            "deepseek request failed: HTTP 401",
+            r#"{"error":{"message":"bad key","type":"authentication_error"}}"#,
+            "deepseek request failed: HTTP 401 (authentication_error: bad key)",
+            CODE_CREDENTIAL_REJECTED,
+        ),
+        (
+            completions,
+            401,
+            r#"{"error":{"type":"overloaded"}}"#,
+            "deepseek request failed: HTTP 401 (overloaded)",
             CODE_CREDENTIAL_REJECTED,
         ),
         (
             completions,
             429,
-            "",
-            "deepseek request failed: HTTP 429",
+            r#"{"error":"plain"}"#,
+            "deepseek request failed: HTTP 429 (plain)",
             CODE_RATE_LIMITED,
+        ),
+        (
+            completions,
+            500,
+            r#"{"error":null,"detail":"ignored"}"#,
+            "deepseek request failed: HTTP 500",
+            CODE_PROVIDER_UNAVAILABLE,
+        ),
+        (
+            completions,
+            500,
+            r#"{"detail":"from detail"}"#,
+            "deepseek request failed: HTTP 500 (from detail)",
+            CODE_PROVIDER_UNAVAILABLE,
+        ),
+        (
+            completions,
+            500,
+            r#"{"message":"from message"}"#,
+            "deepseek request failed: HTTP 500 (from message)",
+            CODE_PROVIDER_UNAVAILABLE,
         ),
         (
             completions,
@@ -263,15 +291,22 @@ fn a_refused_request_fails_with_the_providers_status() {
         (
             anthropic,
             401,
-            "",
+            r#"{"error":{"message":"bad key","type":"authentication_error"}}"#,
+            "anthropic request failed: HTTP 401 (check ANTHROPIC_API_KEY is valid) (authentication_error: bad key)",
+            CODE_CREDENTIAL_REJECTED,
+        ),
+        (
+            anthropic,
+            401,
+            r#"{"error":{"type":"overloaded"}}"#,
             "anthropic request failed: HTTP 401 (check ANTHROPIC_API_KEY is valid)",
             CODE_CREDENTIAL_REJECTED,
         ),
         (
             anthropic,
             529,
-            "",
-            "anthropic request failed: HTTP 529",
+            r#"{"error":{"message":"Overloaded"}}"#,
+            "anthropic request failed: HTTP 529 (Overloaded)",
             CODE_PROVIDER_UNAVAILABLE,
         ),
     ];
