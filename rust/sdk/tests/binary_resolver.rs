@@ -330,7 +330,7 @@ async fn the_retired_url_is_ignored() {
 }
 
 #[tokio::test]
-async fn a_checksum_is_not_borrowed_across_the_two_url_pairs() {
+async fn the_retired_checksum_does_not_satisfy_the_oxap_url() {
     let temp = tempfile::tempdir().expect("tempdir");
     let cache = temp.path().join("cache");
     std::fs::create_dir_all(&cache).expect("mkdir");

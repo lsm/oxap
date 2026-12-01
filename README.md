@@ -1,7 +1,7 @@
 # OXAP
 
-**OXAP** is the new name of Open Agent Protocol (OAP). The command is `oxap`,
-and `oapx` still works as an alias of it. [docs/install.md](docs/install.md)
+**OXAP** is the new name of Open Agent Protocol (OAP). The command is `oxap`;
+from 0.2 the old `oapx` alias is gone. [docs/install.md](docs/install.md)
 lists the new package names and how to move from the old ones, and
 [Decision 0067](decisions/0067-the-project-is-named-oxap.md) records them.
 The wire is now version 0.2: envelopes carry the protocol value `oxap` and
