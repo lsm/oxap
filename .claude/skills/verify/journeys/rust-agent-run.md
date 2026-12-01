@@ -1,8 +1,9 @@
 # Rust agent run
 
-`oxap_agent::Run` runs one turn of the native Rust agent loop, ported from
-`go/internal/agent/run.go`: it announces the prompts, streams one reply from a
-`Streamer`, and ends with exactly one `agent_end` or `run_failed`. A `Cancel`
+`oxap_agent::Run` runs the native Rust agent loop, ported from
+`go/internal/agent/run.go`: it announces the prompts, streams replies from a
+`Streamer`, asks the caller to answer each tool call through `resolve_tool`,
+and ends with exactly one `agent_end` or `run_failed`. A `Cancel`
 plays the part of Go's context: each run takes a child of the caller's handle,
 so cancelling the caller cancels the run, and a finished run leaves the
 caller's handle usable for the next one.
@@ -29,5 +30,19 @@ To see that last check bite, change `EVENT_BUFFER - 1` to `EVENT_BUFFER` in
 must fail. Restore the file afterwards. After a build on another host, touch
 the source before rerunning, or Cargo may reuse the mutated build.
 
-Tool calls, the turn limit, retries and stream timeouts are not in this slice
-and stay unverified until their own journeys land.
+The same test shows the tool loop: an answered call becomes a tool result
+message carrying the loop's own call id and name, and the run asks the model
+again; every call in a reply is asked for in order; an answer nobody waits on
+is refused by its id; a cut-off, nameless or id-less call is answered with an
+error result for the model and never reaches the caller; a cancel while a call
+waits announces that call `tool_call_cancelled`, asks for no later call, and
+still leaves an error result for every call; and `max_iterations` ends a run
+that keeps calling tools with `max_turns`, while zero means no limit.
+
+To see the tool checks bite, make the cut-off branch `if false` in
+`run_tool_calls`, and separately change `turns < self.config.max_iterations`
+to `<=`: `a_cut_off_call_is_answered_for_the_model_and_never_asked_for` and
+`a_turn_limit_stops_a_run_that_keeps_calling_tools` must fail in turn.
+
+Retries, stream timeouts, compaction and the permission flow are not ported
+yet and stay unverified until their own journeys land.

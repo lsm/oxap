@@ -1,9 +1,10 @@
-use crate::{Event, RunResult, Termination};
+use crate::{turn_outcome, Event, Outcome, RunResult, Termination};
 use crossbeam_channel::{bounded, select, Receiver, Sender};
 use oxap_provider::{
     AssistantBlock, AssistantContent, AssistantMessage, ContentPart, Event as StreamEvent, Message,
-    Model, StopReason, StreamOptions, TextPart,
+    Model, StopReason, StreamOptions, TextPart, ToolCall, ToolResult,
 };
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -76,12 +77,14 @@ pub struct Config {
     pub model: Model,
     pub streamer: Arc<dyn Streamer>,
     pub options: StreamOptions,
+    pub max_iterations: usize,
 }
 
 #[derive(Default)]
 struct State {
     result: Option<RunResult>,
     err: Option<String>,
+    pending: HashMap<String, (ToolCall, Sender<ToolResult>)>,
 }
 
 struct Looper {
@@ -144,6 +147,19 @@ impl Run {
     pub fn cancel(&self) {
         self.cancel.cancel();
     }
+
+    pub fn resolve_tool(&self, tool_call_id: &str, mut result: ToolResult) -> Result<(), String> {
+        let found = self.state.lock().unwrap().pending.remove(tool_call_id);
+        let Some((call, waiter)) = found else {
+            return Err(format!(
+                "agent: no tool call {tool_call_id:?} is waiting for a result"
+            ));
+        };
+        result.tool_call_id = call.id;
+        result.tool_name = call.name;
+        let _ = waiter.send(result);
+        Ok(())
+    }
 }
 
 impl Looper {
@@ -180,32 +196,132 @@ impl Looper {
             return self.fail("a run needs at least one message to answer");
         }
         self.emit(Event::AgentStart);
-        if self.cancel.is_cancelled() {
-            return self.settle(RunResult {
-                final_message: self.content(StopReason::Stop, ""),
-                messages: history,
-                turns: 0,
-                termination: Termination::Cancelled,
-            });
-        }
-        self.emit(Event::TurnStart);
-        let (assistant, closed_without) = self.stream_once(&history);
-        history.push(Message::Assistant(assistant.clone()));
-        self.emit(Event::TurnEnd(assistant.clone()));
-        let cancelled = self.cancel.is_cancelled();
-        if let (Some(reason), false) = (closed_without, cancelled) {
-            return self.fail(reason);
-        }
-        self.settle(RunResult {
-            messages: history,
-            final_message: assistant,
-            turns: 1,
-            termination: if cancelled {
-                Termination::Cancelled
+        let mut turns = 0;
+        let mut cut_off_tool_turns = 0;
+        let mut ended = false;
+        while self.config.max_iterations == 0 || turns < self.config.max_iterations {
+            if self.cancel.is_cancelled() {
+                ended = true;
+                break;
+            }
+            self.emit(Event::TurnStart);
+            let (assistant, closed_without) = self.stream_once(&history);
+            turns += 1;
+            history.push(Message::Assistant(assistant.clone()));
+            if let Some(reason) = closed_without {
+                self.emit(Event::TurnEnd(assistant));
+                if !self.cancel.is_cancelled() {
+                    return self.fail(reason);
+                }
+                break;
+            }
+            let outcome = turn_outcome(&assistant, cut_off_tool_turns);
+            if outcome == Outcome::CalledTools && assistant.stop_reason == StopReason::Length {
+                cut_off_tool_turns += 1;
             } else {
-                Termination::Clean
-            },
+                cut_off_tool_turns = 0;
+            }
+            if outcome != Outcome::CalledTools {
+                self.emit(Event::TurnEnd(assistant));
+                ended = true;
+                break;
+            }
+            let (results, live) = self.run_tool_calls(&assistant);
+            self.emit(Event::TurnEnd(assistant));
+            for result in results {
+                let message = Message::ToolResult(result);
+                self.emit(Event::MessageStart(message.clone()));
+                history.push(message.clone());
+                self.emit(Event::MessageEnd(message));
+            }
+            if !live {
+                break;
+            }
+        }
+        let termination = if self.cancel.is_cancelled() {
+            Termination::Cancelled
+        } else if ended {
+            Termination::Clean
+        } else {
+            Termination::MaxTurns
+        };
+        self.settle(RunResult {
+            final_message: self.last_assistant(&history),
+            messages: history,
+            turns,
+            termination,
         });
+    }
+
+    fn last_assistant(&self, history: &[Message]) -> AssistantContent {
+        history
+            .iter()
+            .rev()
+            .find_map(|message| match message {
+                Message::Assistant(content) => Some(content.clone()),
+                _ => None,
+            })
+            .unwrap_or_else(|| self.content(StopReason::Stop, ""))
+    }
+
+    fn run_tool_calls(&self, assistant: &AssistantContent) -> (Vec<ToolResult>, bool) {
+        let mut results = Vec::new();
+        let mut live = true;
+        for part in &assistant.parts {
+            let ContentPart::ToolCall(call) = part else {
+                continue;
+            };
+            let refusal = if assistant.stop_reason == StopReason::Length {
+                format!("Tool call {:?} was not run: the reply hit the output token limit, so its arguments may be cut off. Call the tool again with complete arguments.", call.name)
+            } else if call.name.is_empty() {
+                let id = match call.id.as_str() {
+                    "" => "with no id".to_string(),
+                    id => format!("{id:?}"),
+                };
+                format!("Tool call {id} was not run: the reply named no tool, so there is nothing to run. Call a tool by name.")
+            } else if call.id.is_empty() {
+                format!("Tool call {:?} was not run: the reply gave it no id, so no answer could be matched to it. Call the tool again.", call.name)
+            } else if !live {
+                cancelled_reason(call)
+            } else {
+                let (result, answered) = self.await_tool_result(call);
+                live = answered;
+                results.push(result);
+                continue;
+            };
+            results.push(error_result(call, refusal));
+        }
+        (results, live)
+    }
+
+    fn await_tool_result(&self, call: &ToolCall) -> (ToolResult, bool) {
+        if self.cancel.is_cancelled() {
+            return (error_result(call, cancelled_reason(call)), false);
+        }
+        let (waiter, answer) = bounded(1);
+        self.state
+            .lock()
+            .unwrap()
+            .pending
+            .insert(call.id.clone(), (call.clone(), waiter));
+        self.emit(Event::ToolCallRequested(call.clone()));
+        select! {
+            recv(answer) -> result => {
+                if let (Ok(result), false) = (result, self.cancel.is_cancelled()) {
+                    self.emit(Event::ToolCallResolved { call: call.clone(), result: result.clone() });
+                    return (result, true);
+                }
+            }
+            recv(self.cancel.done) -> _ => {
+                self.state.lock().unwrap().pending.remove(&call.id);
+            }
+        }
+        let result = error_result(call, cancelled_reason(call));
+        self.emit(Event::ToolCallCancelled {
+            call: call.clone(),
+            result: result.clone(),
+        });
+        (result, false)
     }
 
     fn content(&self, stop_reason: StopReason, text: &str) -> AssistantContent {
@@ -254,6 +370,22 @@ impl Looper {
         }
         let closed = self.content(StopReason::Error, CLOSED_WITHOUT_TERMINAL);
         (closed, Some(CLOSED_WITHOUT_TERMINAL))
+    }
+}
+
+fn cancelled_reason(call: &ToolCall) -> String {
+    format!(
+        "Tool call {:?} was not run: the run was cancelled while it waited for a result.",
+        call.name
+    )
+}
+
+fn error_result(call: &ToolCall, reason: String) -> ToolResult {
+    ToolResult {
+        tool_call_id: call.id.clone(),
+        tool_name: call.name.clone(),
+        parts: vec![ContentPart::Text(TextPart { text: reason })],
+        is_error: true,
     }
 }
 
