@@ -49,11 +49,11 @@ must report `PASS`, not `SKIP`. Its provider holds the stream after the first
 chunk, so the live sync sees `hel`; the cancel is answered before the stream is
 released with an SSE comment.
 
-The release is there for oxap, not the hub. The hub reads the provider body on
-its own thread and polls the abort flag while it waits, so a cancel settles
-even when the provider has gone silent; the Rust hub test
-`a_live_inference_syncs_its_partial_text_and_a_cancel_aborts_it_while_the_provider_is_silent`
-never releases its provider. oxap only sees the flag between reads, so against
+The release is there for oxap, not the hub. The hub waits for the provider's
+next chunk and the abort flag together, so a cancel settles and closes the
+provider connection even when the provider has gone silent; the Rust hub test
+`a_live_sync_returns_partial_text_and_a_cancel_closes_a_silent_provider`
+never releases its provider and requires it to see the hang-up. oxap only sees the flag between reads, so against
 a silent provider its cancelled inference never settles. That is a known
 divergence on the oxap side.
 

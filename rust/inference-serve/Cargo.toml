@@ -11,7 +11,8 @@ publish = false
 oxap-protocol = { path = "../protocol" }
 oxap-provider = { path = "../provider" }
 oxap-provider-catalog = { path = "../provider-catalog" }
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+tokio = { version = "1", features = ["macros", "rt", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 

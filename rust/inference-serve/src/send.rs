@@ -1,15 +1,17 @@
 use std::cell::RefCell;
+use std::future::Future;
 use std::io::Read;
 use std::rc::Rc;
-use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     bearer_value, build_anthropic_body, build_anthropic_headers, build_openai_body,
     stream_anthropic, stream_openai, Event, Model,
 };
-use reqwest::blocking::{Client, Response};
+use reqwest::{Client, Response};
 use serde_json::{Map, Value};
+use tokio::runtime::{Builder, Runtime};
 
 use crate::envelope::{Envelope, CODE_PROVIDER_UNAVAILABLE};
 use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR, REASON_CANCELLED};
@@ -81,22 +83,44 @@ impl Runner {
             fail(&state, CODE_ABORTED, aborted);
             return;
         }
-        let response = match self.send(&url, body.to_string(), &headers) {
-            Ok(response) => response,
-            Err(_) if cancelled() => {
+        let Ok(runtime) = Builder::new_current_thread().enable_all().build() else {
+            fail(
+                &state,
+                CODE_ENDPOINT_ERROR,
+                "the endpoint could not start its http client",
+            );
+            return;
+        };
+        let sent = runtime.block_on(unless_cancelled(
+            send(&url, body.to_string(), &headers),
+            cancelled,
+        ));
+        let response = match sent {
+            Some(Ok(response)) => response,
+            None => {
                 fail(&state, CODE_ABORTED, aborted);
                 return;
             }
-            Err(error) => {
+            Some(Err(_)) if cancelled() => {
+                fail(&state, CODE_ABORTED, aborted);
+                return;
+            }
+            Some(Err(error)) => {
                 let message = format!("{} request failed: {error}", model.provider);
                 fail(&state, failure_code(&message), &message);
                 return;
             }
         };
         let status = response.status().as_u16();
+        let mut response = Body {
+            response,
+            runtime,
+            cancelled,
+            pending: Vec::new(),
+        };
         if !(200..300).contains(&status) {
             let mut detail = Vec::new();
-            let _ = response
+            let _ = (&mut response)
                 .take(MAX_ERROR_BODY as u64)
                 .read_to_end(&mut detail);
             let message = http_failure(&model, status, &detail);
@@ -118,7 +142,6 @@ impl Runner {
             }
         };
         let clock = move || now();
-        let response = Interruptible::new(response, cancelled);
         if anthropic_wire {
             let seen = Rc::new(RefCell::new(Vec::new()));
             let body = Recorded {
@@ -141,23 +164,6 @@ impl Runner {
         }
     }
 
-    fn send(
-        &self,
-        url: &str,
-        body: String,
-        headers: &[(String, String)],
-    ) -> reqwest::Result<Response> {
-        let client = match &self.client {
-            Some(client) => client.clone(),
-            None => Client::builder().timeout(None).build()?,
-        };
-        let mut request = client.post(url).body(body);
-        for (name, value) in headers {
-            request = request.header(name, value);
-        }
-        request.send()
-    }
-
     fn clock(&self) -> Arc<dyn Fn() -> i64 + Send + Sync> {
         self.now.clone().unwrap_or_else(|| {
             Arc::new(|| {
@@ -167,6 +173,14 @@ impl Runner {
             })
         })
     }
+}
+
+async fn send(url: &str, body: String, headers: &[(String, String)]) -> reqwest::Result<Response> {
+    let mut request = Client::builder().build()?.post(url).body(body);
+    for (name, value) in headers {
+        request = request.header(name, value);
+    }
+    request.send().await
 }
 
 fn set(headers: &mut Vec<(String, String)>, name: String, value: String, replace: bool) {
@@ -180,55 +194,45 @@ fn set(headers: &mut Vec<(String, String)>, name: String, value: String, replace
     }
 }
 
-struct Interruptible<'a> {
-    chunks: mpsc::Receiver<std::io::Result<Vec<u8>>>,
-    pending: Vec<u8>,
+struct Body<'a> {
+    response: Response,
+    runtime: Runtime,
     cancelled: &'a dyn Fn() -> bool,
+    pending: Vec<u8>,
 }
 
-impl<'a> Interruptible<'a> {
-    fn new(mut body: Response, cancelled: &'a dyn Fn() -> bool) -> Self {
-        let (sender, chunks) = mpsc::sync_channel(1);
-        std::thread::spawn(move || {
-            let mut buffer = vec![0; 16 * 1024];
-            loop {
-                let read = body.read(&mut buffer);
-                let more = matches!(read, Ok(count) if count > 0);
-                if sender
-                    .send(read.map(|count| buffer[..count].to_vec()))
-                    .is_err()
-                    || !more
-                {
-                    return;
-                }
-            }
-        });
-        Interruptible {
-            chunks,
-            pending: Vec::new(),
-            cancelled,
-        }
-    }
-}
-
-impl Read for Interruptible<'_> {
+impl Read for Body<'_> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         while self.pending.is_empty() {
-            if (self.cancelled)() {
-                return Err(std::io::Error::other(REASON_CANCELLED));
-            }
-            match self.chunks.recv_timeout(CANCEL_POLL) {
-                Ok(Ok(chunk)) if chunk.is_empty() => return Ok(0),
-                Ok(Ok(chunk)) => self.pending = chunk,
-                Ok(Err(error)) => return Err(error),
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
-                Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(0),
+            let next = self
+                .runtime
+                .block_on(unless_cancelled(self.response.chunk(), self.cancelled));
+            match next {
+                None => return Err(std::io::Error::other(REASON_CANCELLED)),
+                Some(Ok(None)) => return Ok(0),
+                Some(Ok(Some(chunk))) => self.pending = chunk.to_vec(),
+                Some(Err(error)) => return Err(std::io::Error::other(error)),
             }
         }
         let count = buffer.len().min(self.pending.len());
         buffer[..count].copy_from_slice(&self.pending[..count]);
         self.pending.drain(..count);
         Ok(count)
+    }
+}
+
+async fn unless_cancelled<T>(
+    future: impl Future<Output = T>,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<T> {
+    tokio::pin!(future);
+    loop {
+        tokio::select! {
+            done = &mut future => return Some(done),
+            _ = tokio::time::sleep(CANCEL_POLL) => if cancelled() {
+                return None;
+            },
+        }
     }
 }
 
