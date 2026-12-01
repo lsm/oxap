@@ -1,7 +1,7 @@
 use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
-    Cancel, Compaction, Compactor, Config, Event, Run, Streamer, Termination, TurnRequest,
-    COMPACTED_REQUEST,
+    Cancel, Compaction, Compactor, Config, Event, Gate, Run, Streamer, Termination, TurnRequest,
+    COMPACTED_REQUEST, REJECTED,
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
@@ -17,6 +17,7 @@ enum Turn {
     HoldAfterDelta(String),
     Hold(Vec<StreamEvent>),
     RefuseOnCancel(String),
+    CancelAfter(Vec<StreamEvent>, Cancel),
 }
 
 #[derive(Default)]
@@ -67,6 +68,13 @@ impl Streamer for Scripted {
             Turn::RefuseOnCancel(reason) => {
                 let _ = done.recv();
                 let _ = out.send(StreamEvent::Error { reason });
+            }
+            Turn::CancelAfter(events, cancel) => {
+                for event in events {
+                    let _ = out.send(event);
+                }
+                cancel.cancel();
+                let _ = done.recv();
             }
         });
         events
@@ -119,6 +127,7 @@ fn config(streamer: Arc<Scripted>) -> Config {
         first_byte_timeout: Duration::ZERO,
         idle_timeout: Duration::ZERO,
         compactor: None,
+        gate: None,
     }
 }
 
@@ -527,8 +536,14 @@ fn resolving_a_call_no_one_is_waiting_on_is_refused_by_name() {
 }
 
 fn assert_answered_for_the_model(turn: Turn, said: &str) {
+    assert_gated_for_the_model(turn, None, said);
+}
+
+fn assert_gated_for_the_model(turn: Turn, gate: Option<Arc<dyn Gate>>, said: &str) {
     let script = Scripted::new(vec![turn, text_turn("done")]);
-    let run = Run::start(Cancel::new(), config(script.clone()), prompts("go"));
+    let mut config = config(script.clone());
+    config.gate = gate;
+    let run = Run::start(Cancel::new(), config, prompts("go"));
     let events = drain(&run);
     assert!(
         !events
@@ -969,4 +984,99 @@ fn a_cancel_during_compaction_settles_cancelled_without_asking_again() {
         panic!("a cancelled run ends with agent_end: {}", kinds(&events));
     };
     assert_eq!(result.termination, Termination::Cancelled);
+}
+
+struct Refusing {
+    names: Vec<&'static str>,
+    seen: Mutex<Vec<String>>,
+}
+
+impl Refusing {
+    fn new(names: &[&'static str]) -> Arc<Refusing> {
+        Arc::new(Refusing {
+            names: names.to_vec(),
+            seen: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn seen(&self) -> Vec<String> {
+        self.seen.lock().unwrap().clone()
+    }
+}
+
+impl Gate for Refusing {
+    fn approves(&self, call: &ToolCall) -> bool {
+        self.seen.lock().unwrap().push(call.id.clone());
+        !self.names.contains(&call.name.as_str())
+    }
+}
+
+#[test]
+fn a_call_the_gate_rejects_is_answered_for_the_model_and_never_asked_for() {
+    let gate = Refusing::new(&["write"]);
+    assert_gated_for_the_model(tool_turn("call_1", "write"), Some(gate.clone()), REJECTED);
+    assert_eq!(gate.seen(), vec!["call_1"]);
+}
+
+#[test]
+fn only_the_calls_the_gate_rejects_are_kept_from_the_caller() {
+    let both = calls_turn(
+        StopReason::ToolUse,
+        &[call("call_1", "write"), call("call_2", "read")],
+    );
+    let script = Scripted::new(vec![both, text_turn("done")]);
+    let gate = Refusing::new(&["write"]);
+    let mut config = config(script.clone());
+    config.gate = Some(gate.clone());
+    let run = Run::start(Cancel::new(), config, prompts("go"));
+    let events = answering(&run, "read it");
+    assert_eq!(gate.seen(), vec!["call_1", "call_2"]);
+    assert_eq!(asked_ids(&events), vec!["call_2"]);
+    let results = results_of(&run);
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].tool_call_id, "call_1");
+    assert!(results[0].is_error);
+    assert_eq!(result_text(&results[0]), REJECTED);
+    assert_eq!(result_text(&results[1]), "read it");
+    assert!(!results[1].is_error);
+    assert_eq!(script.asked(), 2, "a rejection does not end the run");
+}
+
+#[test]
+fn a_cut_off_call_is_refused_before_the_gate_is_asked() {
+    let gate = Refusing::new(&[]);
+    assert_gated_for_the_model(
+        calls_turn(StopReason::Length, &[call("call_1", "write")]),
+        Some(gate.clone()),
+        "output token limit",
+    );
+    assert!(gate.seen().is_empty(), "{:?}", gate.seen());
+}
+
+#[test]
+fn a_run_cancelled_before_its_calls_are_handled_never_asks_the_gate() {
+    let parent = Cancel::new();
+    let Turn::Events(reply) = tool_turn("call_1", "write") else {
+        unreachable!()
+    };
+    let script = Scripted::new(vec![Turn::CancelAfter(reply, parent.clone())]);
+    let gate = Refusing::new(&[]);
+    let mut config = config(script.clone());
+    config.gate = Some(gate.clone());
+    let run = Run::start(parent, config, prompts("go"));
+    let events = drain(&run);
+    assert!(gate.seen().is_empty(), "{:?}", gate.seen());
+    assert!(asked_ids(&events).is_empty(), "{}", kinds(&events));
+    let Event::AgentEnd(result) = terminal_of(&events) else {
+        panic!("a cancelled run ends with agent_end: {}", kinds(&events));
+    };
+    assert_eq!(result.termination, Termination::Cancelled);
+    let results = results_of(&run);
+    assert_eq!(results.len(), 1);
+    assert!(results[0].is_error);
+    assert!(
+        result_text(&results[0]).contains("cancelled"),
+        "{}",
+        result_text(&results[0])
+    );
 }

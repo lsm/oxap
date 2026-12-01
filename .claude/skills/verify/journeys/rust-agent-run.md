@@ -129,5 +129,19 @@ delete `*focus = None;` in `due`:
 `each_compaction_saves_the_history_it_replaces_and_lists_every_saved_transcript`
 and `a_request_on_an_already_compacted_history_is_dropped` must fail in turn.
 
-The permission flow is not ported yet and stays unverified until its own
-journey lands.
+The same `run` test shows the approval gate, ported from the Zig loop's
+permission check before a tool runs: with a `Gate` in `Config.gate`, every
+call that would be asked for is first shown to the gate, in order; a call it
+rejects is answered for the model with `REJECTED` ("Tool execution rejected by
+user") as an error result and never reaches the caller, the other calls in
+the reply are still asked for, and the run asks the model again; a cut-off
+call is refused before the gate sees it; and a run cancelled after the reply
+ends but before its calls are handled never shows a call to the gate.
+
+To see these bite, change `!self.approves(call)` to `false` in
+`run_tool_calls`:
+`a_call_the_gate_rejects_is_answered_for_the_model_and_never_asked_for` and
+`only_the_calls_the_gate_rejects_are_kept_from_the_caller` must fail.
+
+The `oxap-tools` permission engine is not wired to the gate yet and stays
+unverified until its own journey lands.
