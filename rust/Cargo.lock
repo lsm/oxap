@@ -1265,6 +1265,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxap-tools"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "oxap-validation"
 version = "0.1.0"
 dependencies = [
