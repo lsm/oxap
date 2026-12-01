@@ -1,10 +1,13 @@
 use std::collections::HashMap;
+use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, SystemTime};
 
-use oxap_provider::{Discoverer, Discovery};
+use oxap_provider::{Discoverer, Discovery, DiscoveryMode, ListingCache};
 use oxap_provider_catalog::{Catalog, EnvironmentValue, StoredCredential};
 
 #[derive(Default)]
@@ -71,6 +74,10 @@ impl Server {
             }
         });
         Self { url, state }
+    }
+
+    fn answer(&self, id: &str, answer: (u16, String)) {
+        self.state.lock().unwrap().answers.insert(id.into(), answer);
     }
 
     fn hits(&self, id: &str) -> usize {
@@ -164,13 +171,44 @@ fn stored_key(_: &str) -> Option<StoredCredential> {
     })
 }
 
-fn discover(catalog: &Catalog, environment: &[EnvironmentValue]) -> Discovery {
+fn cache(dir: &Path) -> ListingCache {
+    ListingCache {
+        dir: Some(dir.to_path_buf()),
+    }
+}
+
+fn age(path: &Path) {
+    let old = SystemTime::now() - Duration::from_secs(48 * 60 * 60);
+    fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+}
+
+fn discover_with(
+    catalog: &Catalog,
+    environment: &[EnvironmentValue],
+    cache: ListingCache,
+    mode: DiscoveryMode,
+) -> Discovery {
     Discoverer {
         catalog,
         environment,
         stored: &no_store,
+        cache,
     }
-    .discover()
+    .discover(mode)
+}
+
+fn discover(catalog: &Catalog, environment: &[EnvironmentValue]) -> Discovery {
+    discover_with(
+        catalog,
+        environment,
+        ListingCache::default(),
+        DiscoveryMode::AllowCache,
+    )
 }
 
 const XIAOMI_ROWS: [&str; 4] = [
@@ -255,15 +293,16 @@ fn one_stored_opencode_credential_lists_both_offerings_and_removing_it_lists_nei
         catalog: &catalog,
         environment: &[],
         stored: &stored,
+        cache: ListingCache::default(),
     };
-    let mut listed = keys(&discoverer.discover());
+    let mut listed = keys(&discoverer.discover(DiscoveryMode::ForceFetch));
     listed.sort();
     assert_eq!(
         listed,
         ["opencode-go/glm-5.3", "opencode-zen/deepseek-v4.1-flash"]
     );
     *held.lock().unwrap() = false;
-    assert!(keys(&discoverer.discover()).is_empty());
+    assert!(keys(&discoverer.discover(DiscoveryMode::ForceFetch)).is_empty());
 }
 
 #[test]
@@ -330,8 +369,9 @@ fn command_code_discovers_only_chat_completion_models() {
         catalog: &server.catalog(&["command-code"]),
         environment: &[],
         stored: &stored_key,
+        cache: ListingCache::default(),
     }
-    .discover();
+    .discover(DiscoveryMode::ForceFetch);
     assert_eq!(keys(&found), ["command-code/chat"]);
 }
 
@@ -366,4 +406,181 @@ fn the_kimi_listing_follows_its_region() {
         (server.hits("kimi-global"), server.hits("kimi-china")),
         (1, 0)
     );
+}
+
+#[test]
+fn an_outage_keeps_the_plan_on_its_stale_cached_list() {
+    let server = Server::new(&[
+        ("xiaomi-token-plan-cn", status(502)),
+        ("xiaomi-token-plan-sgp", status(401)),
+        ("xiaomi-token-plan-ams", status(401)),
+        ("xiaomi", listing_of(&["mimo-v2"])),
+    ]);
+    let dir = tempfile::tempdir().unwrap();
+    let stale = dir.path().join("catalog-xiaomi-token-plan-cn.json");
+    fs::write(&stale, listing_of(&["mimo-cached"]).1).unwrap();
+    age(&stale);
+    let found = discover_with(
+        &server.catalog(&XIAOMI_ROWS),
+        &env(&[("XIAOMI_API_KEY", "sk-oap-shared")]),
+        cache(dir.path()),
+        DiscoveryMode::AllowCache,
+    );
+    assert_eq!(
+        keys(&found),
+        ["xiaomi-token-plan-cn/mimo-cached", "xiaomi/mimo-v2"]
+    );
+    assert_eq!(server.hits("xiaomi-token-plan-cn"), 1);
+}
+
+#[test]
+fn a_refused_pay_as_you_go_row_falls_back_to_its_cached_list() {
+    let server = Server::new(&[("deepseek", status(401))]);
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("catalog-deepseek.json"),
+        listing_of(&["deepseek-v4-pro"]).1,
+    )
+    .unwrap();
+    let found = discover_with(
+        &server.catalog(&["deepseek"]),
+        &env(&[("DEEPSEEK_API_KEY", "sk-oap-deepseek")]),
+        cache(dir.path()),
+        DiscoveryMode::ForceFetch,
+    );
+    assert_eq!(keys(&found), ["deepseek/deepseek-v4-pro"]);
+    assert_eq!(found.key_refused, ["deepseek"]);
+}
+
+#[test]
+fn a_fresh_listing_is_served_without_a_fetch_until_a_forced_refresh() {
+    let server = Server::new(&[("deepseek", listing_of(&["deepseek-v4-flash"]))]);
+    let dir = tempfile::tempdir().unwrap();
+    let catalog = server.catalog(&["deepseek"]);
+    let environment = env(&[("DEEPSEEK_API_KEY", "sk-oap-deepseek")]);
+    let first = discover_with(
+        &catalog,
+        &environment,
+        cache(dir.path()),
+        DiscoveryMode::AllowCache,
+    );
+    server.answer("deepseek", listing_of(&["deepseek-v4-pro"]));
+    let second = discover_with(
+        &catalog,
+        &environment,
+        cache(dir.path()),
+        DiscoveryMode::AllowCache,
+    );
+    assert_eq!((server.hits("deepseek"), keys(&second)), (1, keys(&first)));
+    let forced = discover_with(
+        &catalog,
+        &environment,
+        cache(dir.path()),
+        DiscoveryMode::ForceFetch,
+    );
+    assert_eq!(
+        (server.hits("deepseek"), keys(&forced)),
+        (2, vec!["deepseek/deepseek-v4-pro".to_owned()])
+    );
+}
+
+#[test]
+fn a_stored_key_refusal_is_remembered_until_a_forced_refresh_succeeds() {
+    let server = Server::new(&[("minimax-coding-plan", status(401))]);
+    let catalog = server.catalog(&["minimax-coding-plan"]);
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("catalog-minimax-coding-plan.refused");
+    let discoverer = Discoverer {
+        catalog: &catalog,
+        environment: &[],
+        stored: &stored_key,
+        cache: cache(dir.path()),
+    };
+    let first = discoverer.discover(DiscoveryMode::AllowCache);
+    assert!(first.models.is_empty());
+    assert_eq!(first.key_refused, ["minimax-coding-plan"]);
+    assert_eq!(fs::read_to_string(&marker).unwrap(), "key");
+    server.answer("minimax-coding-plan", listing_of(&["MiniMax-M3"]));
+    assert_eq!(discoverer.discover(DiscoveryMode::AllowCache), first);
+    assert_eq!(server.hits("minimax-coding-plan"), 1);
+    let forced = discoverer.discover(DiscoveryMode::ForceFetch);
+    assert_eq!(keys(&forced), ["minimax-coding-plan/MiniMax-M3"]);
+    assert!(!marker.exists());
+}
+
+#[test]
+fn an_environment_key_refusal_is_not_remembered() {
+    let server = Server::new(&[("minimax-coding-plan", status(401))]);
+    let catalog = server.catalog(&["minimax-coding-plan"]);
+    let environment = env(&[("MINIMAX_API_KEY", "sk-oap-env")]);
+    let dir = tempfile::tempdir().unwrap();
+    discover_with(
+        &catalog,
+        &environment,
+        cache(dir.path()),
+        DiscoveryMode::AllowCache,
+    );
+    discover_with(
+        &catalog,
+        &environment,
+        cache(dir.path()),
+        DiscoveryMode::AllowCache,
+    );
+    assert_eq!(server.hits("minimax-coding-plan"), 2);
+    assert!(!dir
+        .path()
+        .join("catalog-minimax-coding-plan.refused")
+        .exists());
+}
+
+#[test]
+fn an_environment_key_probes_past_a_stored_keys_refusal() {
+    let server = Server::new(&[("minimax-coding-plan", listing_of(&["MiniMax-M3"]))]);
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("catalog-minimax-coding-plan.refused"),
+        "key",
+    )
+    .unwrap();
+    let found = discover_with(
+        &server.catalog(&["minimax-coding-plan"]),
+        &env(&[("MINIMAX_API_KEY", "sk-oap-env")]),
+        cache(dir.path()),
+        DiscoveryMode::AllowCache,
+    );
+    assert_eq!(keys(&found), ["minimax-coding-plan/MiniMax-M3"]);
+    assert!(found.key_refused.is_empty());
+}
+
+#[test]
+fn a_stale_stored_refusal_stays_dropped_when_the_reprobe_fails() {
+    let server = Server::new(&[("kimi-china", status(500))]);
+    let catalog = server.catalog(&["kimi"]);
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("catalog-kimi-china.refused");
+    fs::write(&marker, "key").unwrap();
+    age(&marker);
+    let found = Discoverer {
+        catalog: &catalog,
+        environment: &[],
+        stored: &stored_key,
+        cache: cache(dir.path()),
+    }
+    .discover(DiscoveryMode::AllowCache);
+    assert_eq!(server.hits("kimi-china"), 1);
+    assert!(found.models.is_empty());
+}
+
+#[test]
+fn a_regional_listing_is_cached_under_its_region() {
+    let server = Server::new(&[("kimi-global", listing_of(&["kimi-k2.7"]))]);
+    let dir = tempfile::tempdir().unwrap();
+    let environment = env(&[("KIMI_API_KEY", "sk-oap-kimi"), ("KIMI_REGION", "moonshot")]);
+    discover_with(
+        &server.catalog(&["kimi"]),
+        &environment,
+        cache(dir.path()),
+        DiscoveryMode::AllowCache,
+    );
+    assert!(dir.path().join("catalog-kimi-global.json").is_file());
 }
