@@ -1,6 +1,6 @@
 use crate::watchdog::{or_default, Watchdog};
 use crate::{
-    retryable, turn_outcome, Compaction, Compactor, Event, Outcome, RunResult, Termination,
+    retryable, turn_outcome, Compaction, Compactor, Event, Gate, Outcome, RunResult, Termination,
     COMPACTED_REQUEST,
 };
 use crossbeam_channel::{bounded, select, Receiver, Sender};
@@ -107,6 +107,7 @@ pub struct Config {
     pub first_byte_timeout: Duration,
     pub idle_timeout: Duration,
     pub compactor: Option<Arc<dyn Compactor>>,
+    pub gate: Option<Arc<dyn Gate>>,
 }
 
 #[derive(Default)]

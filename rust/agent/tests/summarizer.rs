@@ -288,6 +288,7 @@ fn a_run_with_the_summarizer_carries_on_from_the_summary() {
         first_byte_timeout: Duration::ZERO,
         idle_timeout: Duration::ZERO,
         compactor: Some(Arc::new(summarizer(script.clone(), Some(1)))),
+        gate: None,
     };
     let run = Run::start(Cancel::new(), config, vec![user("hi")]);
     let deadline = Instant::now() + Duration::from_secs(5);
