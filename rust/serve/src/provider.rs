@@ -7,6 +7,7 @@ use oxap_inference_serve::{
     PROTOCOL, VERSION,
 };
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
+use oxap_validation::ProviderValidator;
 use oxap_provider::{Discoverer, DiscoveryMode, ListingCache};
 use oxap_provider_catalog::{Catalog, EnvironmentValue};
 use serde::Deserialize;
@@ -136,6 +137,8 @@ impl ProviderStdio {
         std::thread::spawn(move || {
             let _ = written.send(write_lines(output, &lines));
         });
+        let validator = ProviderValidator::new()
+            .map_err(|err| std::io::Error::other(err.to_string()))?;
         let sink = Arc::new(Sink {
             out: Mutex::new(Some(Out {
                 sender,
@@ -155,7 +158,7 @@ impl ProviderStdio {
             if line.iter().all(u8::is_ascii_whitespace) {
                 continue;
             }
-            if let Some(launch) = answer(&runner, &line, &|line| sink.line(line))? {
+            if let Some(launch) = answer(&runner, &validator, &line, &|line| sink.line(line))? {
                 sink.live(1);
                 let (runner, sink) = (runner.clone(), sink.clone());
                 std::thread::spawn(move || {
@@ -204,6 +207,7 @@ struct Inbound {
 
 fn answer(
     runner: &Runner,
+    validator: &ProviderValidator,
     line: &[u8],
     out: &dyn Fn(&str),
 ) -> Result<Option<Launch>, EndpointError> {
@@ -259,7 +263,12 @@ fn answer(
             "this envelope is not accepted by the implementation in its current state".into(),
         ))
     } else {
-        None
+        let checked = validator.validate(line, "");
+        checked
+            .diagnostics
+            .into_iter()
+            .next()
+            .map(|diagnostic| (CODE_INVALID_REQUEST, diagnostic.message))
     };
     if let Some((code, message)) = refusal {
         emit(runner.ids.error(Some(id), code, &message));

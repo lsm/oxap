@@ -93,6 +93,13 @@ fn each_addressable_request_line_is_answered_once_in_order_and_blank_lines_are_s
         untyped.to_string(),
         line("inference.cancel.request", "x1", json!({})),
         line("inference.create.request", "b1", json!({"messages": 3})),
+        line(
+            "inference.create.request",
+            "u1",
+            json!({"model_ref": MODEL_REF, "messages": [{"role": "user", "content": "hi"}], "unknown": 1}),
+        ),
+        line("inference.create.request", "m1", json!({"model_ref": MODEL_REF})),
+        create("d1", MODEL_REF).replacen("\"model_ref\":", "\"model_ref\":\"x\",\"model_ref\":", 1),
         create("c1", "no-slash"),
     ]
     .join("\n");
@@ -108,6 +115,9 @@ fn each_addressable_request_line_is_answered_once_in_order_and_blank_lines_are_s
             ("error", "t1", "invalid_request", PROFILE),
             ("error", "x1", "invalid_request", PROFILE),
             ("error", "b1", "invalid_request", PROFILE),
+            ("error", "u1", "invalid_request", PROFILE),
+            ("error", "m1", "invalid_request", PROFILE),
+            ("error", "d1", "invalid_request", PROFILE),
             (
                 "inference.create.response",
                 "c1",
@@ -117,7 +127,7 @@ fn each_addressable_request_line_is_answered_once_in_order_and_blank_lines_are_s
         ]
     );
     assert_eq!(answers[0]["payload"]["protocol_versions"], json!([VERSION]));
-    assert_eq!(answers[6]["payload"]["accepted"], json!(false));
+    assert_eq!(answers.last().unwrap()["payload"]["accepted"], json!(false));
     let ids: std::collections::BTreeSet<_> = answers
         .iter()
         .map(|envelope| envelope["id"].as_str().unwrap())
