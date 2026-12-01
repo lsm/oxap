@@ -460,10 +460,10 @@ fn scoped(kind: &str, id: &str, inference_id: &str) -> String {
         .to_string()
 }
 
-fn provider_silent_after_first_chunk() -> (String, mpsc::Sender<()>) {
+fn provider_silent_after_first_chunk() -> (String, mpsc::Receiver<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let (release, released) = mpsc::channel();
+    let (hung_up, closed) = mpsc::channel();
     std::thread::spawn(move || {
         let Ok((mut stream, _)) = listener.accept() else {
             return;
@@ -474,9 +474,10 @@ fn provider_silent_after_first_chunk() -> (String, mpsc::Sender<()>) {
         let _ = stream.write_all(head.as_bytes());
         let first = chunk(r#"{"role":"assistant","content":"hel"}"#, "null");
         let _ = stream.write_all(first.as_bytes());
-        let _ = released.recv();
+        while matches!(stream.read(&mut [0; 64]), Ok(read) if read > 0) {}
+        let _ = hung_up.send(());
     });
-    (base, release)
+    (base, closed)
 }
 
 fn first_matching(output: &Shared, wanted: impl Fn(&Value) -> bool) -> Value {
@@ -499,8 +500,8 @@ fn seen(output: &Shared, kind: &str) -> Value {
 }
 
 #[test]
-fn a_live_inference_syncs_its_partial_text_and_a_cancel_aborts_it_while_the_provider_is_silent() {
-    let (base, _silent) = provider_silent_after_first_chunk();
+fn a_live_sync_returns_partial_text_and_a_cancel_closes_a_silent_provider() {
+    let (base, closed) = provider_silent_after_first_chunk();
     let (send, next) = mpsc::channel();
     let output = Shared::default();
     let sink = output.clone();
@@ -543,6 +544,10 @@ fn a_live_inference_syncs_its_partial_text_and_a_cancel_aborts_it_while_the_prov
         )
     );
     let failed = seen(&output, "inference.failed");
+    assert!(
+        closed.recv_timeout(Duration::from_secs(5)).is_ok(),
+        "the hub kept the cancelled provider connection open"
+    );
     assert_eq!(failed["payload"]["error"]["code"], json!("aborted"));
 
     send.send(scoped("inference.sync.request", "s2", "i1"))
