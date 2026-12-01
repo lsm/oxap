@@ -25,5 +25,5 @@ allows anonymous use; a stored key launching as an environment one does; a
 missing header failing `invalid_request`; and both wires launching with the
 requested token cap, temperature and tool choice.
 
-Sending the request and streaming the reply are unverified until their slice
-lands.
+Sending the request and streaming the reply are covered by
+`rust-inference-serve-send.md`.

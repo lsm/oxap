@@ -1,0 +1,355 @@
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
+use oxap_inference_serve::{
+    CreateRequest, Envelope, Runner, CODE_ABORTED, CODE_CREDENTIAL_REJECTED,
+    CODE_PROVIDER_UNAVAILABLE, CODE_RATE_LIMITED,
+};
+use oxap_provider::{ListedModel, Model};
+use oxap_provider_catalog::{Catalog, Endpoint, EnvironmentValue, HeaderValue, Provider};
+use serde_json::Value;
+
+const KEY: &str = "sk-oap-test";
+
+struct Seen {
+    head: String,
+    body: String,
+}
+
+struct Reply {
+    status: u16,
+    body: String,
+    hold: Option<mpsc::Receiver<()>>,
+}
+
+fn reply(status: u16, body: &str) -> Reply {
+    Reply {
+        status,
+        body: body.into(),
+        hold: None,
+    }
+}
+
+fn read_request(stream: &mut TcpStream) -> Seen {
+    let mut data = Vec::new();
+    let mut buffer = [0; 4096];
+    loop {
+        let read = stream.read(&mut buffer).unwrap_or(0);
+        data.extend_from_slice(&buffer[..read]);
+        let text = String::from_utf8_lossy(&data).to_string();
+        if let Some((head, body)) = text.split_once("\r\n\r\n") {
+            let length = head
+                .lines()
+                .find_map(|line| {
+                    line.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|value| value.trim().parse::<usize>().unwrap())
+                })
+                .unwrap_or(0);
+            if body.len() >= length || read == 0 {
+                return Seen {
+                    head: head.into(),
+                    body: body.into(),
+                };
+            }
+        } else if read == 0 {
+            return Seen {
+                head: text,
+                body: String::new(),
+            };
+        }
+    }
+}
+
+fn serve(reply: Reply) -> (String, mpsc::Receiver<Seen>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else {
+            return;
+        };
+        let seen = read_request(&mut stream);
+        let _ = sender.send(seen);
+        let head = format!(
+            "HTTP/1.1 {} X\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n",
+            reply.status
+        );
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(reply.body.as_bytes());
+        let _ = stream.flush();
+        if let Some(hold) = reply.hold {
+            let _ = hold.recv_timeout(Duration::from_secs(5));
+        }
+    });
+    (base, receiver)
+}
+
+fn runner_at(base: &str, wire: &str) -> Runner {
+    Runner {
+        catalog: Catalog {
+            providers: vec![Provider {
+                id: "deepseek".into(),
+                auth: vec!["api_key".into()],
+                credential_env: vec!["DEEPSEEK_API_KEY".into()],
+                wires: vec![wire.into()],
+                endpoints: vec![Endpoint {
+                    wire: wire.into(),
+                    base_url: base.into(),
+                    ..Endpoint::default()
+                }],
+                headers: BTreeMap::from([(
+                    "x-oap-tenant".to_owned(),
+                    HeaderValue::Literal("t1".into()),
+                )]),
+                ..Provider::default()
+            }],
+        },
+        environment: vec![EnvironmentValue::new("DEEPSEEK_API_KEY", KEY)],
+        models: vec![ListedModel {
+            model: Model {
+                id: "deepseek-v4-pro".into(),
+                api: wire.into(),
+                provider: "deepseek".into(),
+                base_url: Some(base.into()),
+                ..Model::default()
+            },
+            name: "deepseek-v4-pro".into(),
+            context_window: 0,
+            image_input: false,
+            discovered: false,
+        }],
+        new_id: Some(Box::new(|| "i1".into())),
+        now: Some(std::sync::Arc::new(|| 1)),
+        ..Runner::default()
+    }
+}
+
+fn oap_wire(wire: &str) -> &str {
+    if wire == "openai-completions" {
+        "openai-chat-completions"
+    } else {
+        wire
+    }
+}
+
+fn run(runner: &Runner, payload: &str, cancelled: &dyn Fn() -> bool) -> Vec<Envelope> {
+    let request: CreateRequest = serde_json::from_str(payload).unwrap();
+    let mut out = Vec::new();
+    let launch = runner
+        .create("c0", &request, &mut |envelope| out.push(envelope))
+        .expect("the create launches");
+    runner.stream(launch, cancelled, &mut |envelope| out.push(envelope));
+    out
+}
+
+fn hello(wire: &str) -> String {
+    format!(
+        r#"{{"model_ref":"deepseek/{}@deepseek-v4-pro","messages":[{{"role":"user","content":"hi"}}]}}"#,
+        oap_wire(wire)
+    )
+}
+
+fn payload(envelope: &Envelope) -> Value {
+    serde_json::from_str(envelope.payload.get()).unwrap()
+}
+
+fn settled(out: &[Envelope]) -> (String, Value) {
+    let last = out.last().unwrap();
+    (last.kind.clone(), payload(last))
+}
+
+fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+    head.lines().find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.eq_ignore_ascii_case(name).then(|| value.trim())
+    })
+}
+
+#[test]
+fn both_wires_post_the_built_body_with_their_credential_and_the_catalog_headers() {
+    for (wire, path, auth, value) in [
+        (
+            "openai-completions",
+            "/v1/chat/completions",
+            "authorization",
+            "Bearer sk-oap-test",
+        ),
+        ("anthropic-messages", "/v1/messages", "x-api-key", KEY),
+    ] {
+        let (base, seen) = serve(reply(500, ""));
+        let runner = runner_at(&base, wire);
+        let payload = format!(
+            r#"{{"model_ref":"deepseek/{}@deepseek-v4-pro","messages":[{{"role":"user","content":"hi"}}],"max_output_tokens":100,"temperature":0.25,"tool_choice":{{"function":"read"}},"tools":[{{"name":"read","input_schema":{{"type":"object"}}}}]}}"#,
+            oap_wire(wire)
+        );
+        run(&runner, &payload, &|| false);
+        let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(
+            seen.head.starts_with(&format!("POST {path} ")),
+            "{wire}: {}",
+            seen.head
+        );
+        assert_eq!(header(&seen.head, auth), Some(value), "{wire}");
+        assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"), "{wire}");
+        assert_eq!(
+            header(&seen.head, "accept"),
+            Some("text/event-stream"),
+            "{wire}"
+        );
+        assert_eq!(
+            header(&seen.head, "content-type"),
+            Some("application/json"),
+            "{wire}"
+        );
+        let body: Value = serde_json::from_str(&seen.body).unwrap();
+        let tokens = body
+            .get("max_tokens")
+            .or_else(|| body.get("max_completion_tokens"));
+        assert_eq!(tokens, Some(&Value::from(100)), "{wire}: {body}");
+        assert_eq!(body["temperature"], 0.25, "{wire}");
+        assert!(
+            body["tool_choice"].to_string().contains(r#""read""#),
+            "{wire}"
+        );
+    }
+}
+
+#[test]
+fn a_streamed_reply_settles_completed_with_its_text() {
+    let (base, _seen) = serve(reply(
+        200,
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+    ));
+    let runner = runner_at(&base, "openai-completions");
+    let out = run(&runner, &hello("openai-completions"), &|| false);
+    let (kind, held) = settled(&out);
+    assert_eq!(kind, "inference.completed", "{held}");
+    assert!(held.to_string().contains("hello"), "{held}");
+    assert_eq!(out[0].kind, "inference.create.response");
+}
+
+#[test]
+fn a_refused_request_fails_with_the_providers_status() {
+    let completions = "openai-completions";
+    let anthropic = "anthropic-messages";
+    let cases = [
+        (
+            completions,
+            401,
+            "",
+            "deepseek request failed: HTTP 401",
+            CODE_CREDENTIAL_REJECTED,
+        ),
+        (
+            completions,
+            429,
+            "",
+            "deepseek request failed: HTTP 429",
+            CODE_RATE_LIMITED,
+        ),
+        (
+            completions,
+            500,
+            "not json",
+            "deepseek request failed: HTTP 500",
+            CODE_PROVIDER_UNAVAILABLE,
+        ),
+        (
+            anthropic,
+            401,
+            "",
+            "anthropic request failed: HTTP 401 (check ANTHROPIC_API_KEY is valid)",
+            CODE_CREDENTIAL_REJECTED,
+        ),
+        (
+            anthropic,
+            529,
+            "",
+            "anthropic request failed: HTTP 529",
+            CODE_PROVIDER_UNAVAILABLE,
+        ),
+    ];
+    for (wire, status, body, message, code) in cases {
+        let (base, _seen) = serve(reply(status, body));
+        let out = run(&runner_at(&base, wire), &hello(wire), &|| false);
+        let (kind, held) = settled(&out);
+        assert_eq!(kind, "inference.failed", "{body}");
+        assert_eq!(held["error"]["message"], message, "{body}");
+        assert_eq!(held["error"]["code"], code, "{body}");
+    }
+}
+
+#[test]
+fn an_anthropic_reply_with_no_events_fails_with_the_error_its_body_carries() {
+    let (base, _seen) = serve(reply(
+        200,
+        r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#,
+    ));
+    let wire = "anthropic-messages";
+    let out = run(&runner_at(&base, wire), &hello(wire), &|| false);
+    let (kind, held) = settled(&out);
+    assert_eq!(kind, "inference.failed");
+    assert_eq!(held["error"]["message"], "Overloaded");
+}
+
+#[test]
+fn an_unreachable_provider_fails_naming_the_provider() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+    let wire = "openai-completions";
+    let out = run(&runner_at(&base, wire), &hello(wire), &|| false);
+    let (kind, held) = settled(&out);
+    assert_eq!(kind, "inference.failed");
+    assert_eq!(held["error"]["code"], CODE_PROVIDER_UNAVAILABLE);
+    assert!(
+        held["error"]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("deepseek request failed: "),
+        "{held}"
+    );
+}
+
+#[test]
+fn a_cancelled_create_settles_aborted() {
+    for mid_stream in [false, true] {
+        let (release, hold) = mpsc::channel();
+        let (base, seen) = serve(Reply {
+            status: 200,
+            body: "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"par\"}}]}\n\n".into(),
+            hold: Some(hold),
+        });
+        let runner = runner_at(&base, "openai-completions");
+        let request: CreateRequest = serde_json::from_str(&hello("openai-completions")).unwrap();
+        let mut out = Vec::new();
+        let launch = runner
+            .create("c0", &request, &mut |envelope| out.push(envelope))
+            .unwrap();
+        let cancelled = Cell::new(!mid_stream);
+        runner.stream(launch, &|| cancelled.get(), &mut |envelope| {
+            if envelope.kind == "inference.part.delta" {
+                cancelled.set(true);
+            }
+            out.push(envelope);
+        });
+        let _ = release.send(());
+        let (kind, held) = settled(&out);
+        assert_eq!(kind, "inference.failed", "mid_stream={mid_stream}");
+        assert_eq!(
+            held["error"]["code"], CODE_ABORTED,
+            "mid_stream={mid_stream}"
+        );
+        let reached = seen.recv_timeout(Duration::from_millis(200)).is_ok();
+        assert_eq!(
+            reached, mid_stream,
+            "a create cancelled first sends nothing"
+        );
+    }
+}
