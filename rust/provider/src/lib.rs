@@ -15,6 +15,7 @@ mod pretransform;
 mod read_loop;
 mod request;
 mod responses;
+mod responses_event;
 mod sse;
 mod stream;
 mod types;
@@ -61,6 +62,9 @@ pub use request::build_openai_body;
 pub use responses::{
     build_responses_body, build_responses_headers, responses_request_url, ResponsesOptions,
     ServiceTier, DEFAULT_CODEX_INSTRUCTIONS, OPENAI_CODEX_RESPONSES_API, OPENAI_RESPONSES_API,
+};
+pub use responses_event::{
+    parse_responses_event, ResponsesEvent, ResponsesEventKind, ResponsesItem,
 };
 pub use sse::{SseError, SseEvent, SseLimits, SseParser, DEFAULT_EVENT_LIMIT, DEFAULT_LINE_LIMIT};
 pub use stream::{OpenAiStream, LATE_ARGUMENTS_REASON};
