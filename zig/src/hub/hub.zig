@@ -171,6 +171,7 @@ pub const Opened = struct {
     revision: []const u8,
     subscription: ?*Subscription = null,
     interrupted: []const []const u8 = &.{},
+    left_open: []const run_store.Open = &.{},
 };
 
 pub const Catalog = struct {
@@ -554,6 +555,7 @@ fn keepState(allocator: std.mem.Allocator, state: oap_types.SessionState) !oap_t
     kept.compaction_policy_json = try keepOptional(allocator, state.compaction_policy_json);
     kept.as_of = null;
     kept.interrupted_run_ids = &.{};
+    kept.redelivered_runs = &.{};
     const sources = try allocator.alloc(oap_types.ToolSourceDescriptor, state.sources.len);
     for (state.sources, sources) |source, *copy| {
         const id = try allocator.dupe(u8, source.id);
@@ -1122,7 +1124,7 @@ pub const Hub = struct {
         kept = true;
         self.recordBinding(if (request.reopen) .reopened else .opened, entry.session_id, opened_state.updated_at_ms orelse @intCast(self.clock() / std.time.ns_per_ms));
         const interrupted = try interruptedRuns(arena, left_open);
-        var opened = Opened{ .session_id = entry.session_id, .state = try withInterrupted(arena, opened_state, interrupted), .revision = registered.revision, .interrupted = interrupted };
+        var opened = Opened{ .session_id = entry.session_id, .state = try withInterrupted(arena, opened_state, interrupted), .revision = registered.revision, .interrupted = interrupted, .left_open = left_open };
         if (request.subscribe) {
             opened.subscription = self.subscribe(arena, opened.session_id, .{}) catch |err| {
                 self.recordBinding(.closed, entry.session_id, @intCast(self.clock() / std.time.ns_per_ms));
@@ -1237,6 +1239,10 @@ pub const Hub = struct {
     }
 
     pub fn submitReporting(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) Failure!oap_types.MessageSubmitResponse {
+        return self.submitReplacing(arena, session_id, request, envelope_id, refusal, null);
+    }
+
+    fn submitReplacing(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal, replaces: ?[]const u8) Failure!oap_types.MessageSubmitResponse {
         const entry = try self.awake(arena, session_id);
         if (!std.mem.eql(u8, request.session_id, session_id)) return error.ScopeMismatch;
         const prompt = if (self.runs == null) null else oap_envelope.serializePayloadAlloc(.{ .message_submit_request = request.* }, arena) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidSubmission;
@@ -1248,7 +1254,7 @@ pub const Hub = struct {
             else => |failure| return failure,
         };
         try self.recordTurn(entry, .user, try userText(self.allocator, request), admission.run_id orelse "", "");
-        self.recordAdmitted(entry, admission, prompt) catch {
+        self.recordAdmitted(entry, admission, prompt, replaces) catch {
             const noted = try self.admitted(entry, admission);
             var ignored = contract.Refusal{};
             _ = entry.session.cancel(arena, noted.run_id.?, &ignored) catch {};
@@ -2449,10 +2455,12 @@ pub const Hub = struct {
         try runs.append(.{ .action = action, .time_ms = @intCast(self.clock() / std.time.ns_per_ms), .session_id = entry.session_id, .run_id = run_id, .request = request });
     }
 
-    fn recordAdmitted(self: *Hub, entry: *const Entry, admission: oap_types.MessageSubmitResponse, prompt: ?[]const u8) !void {
-        if (self.runs == null or admission.admission == .steered) return;
+    fn recordAdmitted(self: *Hub, entry: *const Entry, admission: oap_types.MessageSubmitResponse, prompt: ?[]const u8, replaces: ?[]const u8) !void {
+        const runs = self.runs orelse return;
+        if (admission.admission == .steered) return;
         const run_id = admission.run_id orelse return;
-        try self.recordRun(entry, .admitted, run_id, if (admission.admission == .queued) prompt else null);
+        const kept = if (admission.admission == .queued or replaces != null) prompt else null;
+        try runs.append(.{ .action = .admitted, .time_ms = @intCast(self.clock() / std.time.ns_per_ms), .session_id = entry.session_id, .run_id = run_id, .request = kept, .replaces = replaces });
     }
 
     fn isHeld(self: *const Hub, session_id: []const u8, run_id: []const u8) bool {
@@ -2526,6 +2534,47 @@ pub const Hub = struct {
         if (interrupted.len == 0) return;
         const entry = self.findSession(session_id) orelse return error.UnknownSession;
         for (interrupted) |run_id| try self.recordRun(entry, .settled, run_id, null);
+    }
+
+    pub fn redeliver(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, left_open: []const run_store.Open, reported: oap_types.SessionState) Failure!oap_types.SessionState {
+        const entry = self.findSession(session_id) orelse return error.UnknownSession;
+        var redelivered: std.ArrayList(oap_types.RedeliveredRun) = .empty;
+        var carriers: std.ArrayList(oap_types.ActiveRun) = .empty;
+        try carriers.appendSlice(arena, reported.active_runs);
+        for (left_open) |run| {
+            if (run.started) continue;
+            const prompt = run.request orelse continue;
+            if (entry.session.ownsQueuedPrompts()) {
+                self.recordRun(entry, .settled, run.run_id, null) catch {};
+                continue;
+            }
+            var request = readPrompt(arena, prompt) catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
+                continue;
+            };
+            request.session_id = session_id;
+            var refusal = contract.Refusal{};
+            const admission = self.submitReplacing(arena, session_id, &request, "", &refusal, run.run_id) catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
+                continue;
+            };
+            const run_id = admission.run_id orelse continue;
+            try carriers.append(arena, .{ .run_id = run_id, .status = .queued, .relationship = "primary", .queue_position = redelivered.items.len + 1 });
+            try redelivered.append(arena, .{ .previous_run_id = run.run_id, .run_id = run_id, .root_run_id = run.root });
+        }
+        if (redelivered.items.len == 0) return reported;
+        var carried = reported;
+        carried.recovered = true;
+        carried.active_runs = carriers.items;
+        carried.redelivered_runs = try std.mem.concat(arena, oap_types.RedeliveredRun, &.{ reported.redelivered_runs, redelivered.items });
+        carried.status = .queued;
+        return carried;
+    }
+
+    fn readPrompt(arena: std.mem.Allocator, prompt: []const u8) !oap_types.MessageSubmitRequest {
+        const parsed = try std.json.parseFromSliceLeaky(std.json.Value, arena, prompt, .{});
+        if (parsed != .object) return error.InvalidSubmission;
+        return oap_envelope.deserializeSubmitRequest(parsed.object, arena);
     }
 
     fn recordBinding(self: *Hub, action: binding.Action, session_id: []const u8, time_ms: i64) void {
@@ -5522,6 +5571,122 @@ test "a reopen settles the run a restart cut off and reports it interrupted" {
     const open = try records.runs().openRuns(arena, "session-cut");
     try testing.expectEqual(@as(usize, 1), open.len);
     try testing.expectEqualStrings("run-kept", open[0].run_id);
+}
+
+fn queuedPrompt(arena: std.mem.Allocator, session_id: []const u8) ![]const u8 {
+    return oap_envelope.serializePayloadAlloc(.{ .message_submit_request = try submitFor(arena, session_id) }, arena);
+}
+
+test "a reopen redelivers a prompt a restart left queued under a new run id" {
+    var adapter = memory.Adapter.init(testing.allocator);
+    defer adapter.deinit();
+    var records = run_store.Memory.init(testing.allocator);
+    defer records.deinit();
+    var hub = Hub.init(testing.allocator, testClock, .{ .runs = records.runs() });
+    defer hub.deinit();
+    try hub.register("memory", adapter.adapter());
+    var scratch = std.heap.ArenaAllocator.init(testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    _ = try hub.open(arena, "memory", .{ .session_id = "session-q" });
+    try hub.close(arena, "session-q");
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-q", .run_id = "run-cut" });
+    try records.runs().append(.{ .action = .started, .time_ms = 0, .session_id = "session-q", .run_id = "run-cut" });
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-q", .run_id = "run-queued", .request = try queuedPrompt(arena, "session-q") });
+
+    const reopened = try hub.open(arena, "memory", .{ .session_id = "session-q", .reopen = true });
+    try hub.settleInterrupted(reopened.session_id, reopened.interrupted);
+    const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.state);
+    try testing.expectEqual(oap_types.SessionStatus.queued, state.status);
+    try testing.expectEqual(@as(usize, 1), state.redelivered_runs.len);
+    const carried = state.redelivered_runs[0];
+    try testing.expectEqualStrings("run-queued", carried.previous_run_id);
+    try testing.expectEqualStrings("run-queued", carried.root_run_id);
+    try testing.expect(!std.mem.eql(u8, carried.run_id, "run-queued"));
+    const active = state.active_runs[state.active_runs.len - 1];
+    try testing.expectEqualStrings(carried.run_id, active.run_id);
+    try testing.expectEqual(oap_types.RunStatus.queued, active.status);
+    try testing.expectEqual(@as(?u64, 1), active.queue_position);
+    const line = try oap_envelope.serializePayloadAlloc(.{ .session_open_response = state }, arena);
+    const listed = try std.fmt.allocPrint(arena, "\"redelivered_runs\":[{{\"previous_run_id\":\"run-queued\",\"run_id\":\"{s}\",\"root_run_id\":\"run-queued\"}}]", .{carried.run_id});
+    try testing.expect(std.mem.indexOf(u8, line, listed) != null);
+
+    const open = try records.runs().openRuns(arena, "session-q");
+    try testing.expectEqual(@as(usize, 1), open.len);
+    try testing.expectEqualStrings(carried.run_id, open[0].run_id);
+    try testing.expectEqualStrings("run-queued", open[0].root);
+    try testing.expect(open[0].request != null);
+}
+
+test "a reopen that subscribes sees its redelivered run from run.started" {
+    var adapter = memory.Adapter.init(testing.allocator);
+    defer adapter.deinit();
+    var records = run_store.Memory.init(testing.allocator);
+    defer records.deinit();
+    var hub = Hub.init(testing.allocator, testClock, .{ .runs = records.runs() });
+    defer hub.deinit();
+    try hub.register("memory", adapter.adapter());
+    var scratch = std.heap.ArenaAllocator.init(testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    _ = try hub.open(arena, "memory", .{ .session_id = "session-s" });
+    try hub.close(arena, "session-s");
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-s", .run_id = "run-queued", .request = try queuedPrompt(arena, "session-s") });
+
+    const reopened = try hub.open(arena, "memory", .{ .session_id = "session-s", .reopen = true, .subscribe = true });
+    const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.state);
+    const carrier = state.redelivered_runs[0].run_id;
+    try hub.pump(testing.allocator, 0);
+    var first = reopened.subscription.?.next().?;
+    while (!std.mem.eql(u8, first.run_id, carrier)) first = reopened.subscription.?.next().?;
+    try testing.expectEqual(@as(u64, 1), first.sequence);
+    try testing.expect(std.mem.indexOf(u8, first.line, "\"type\":\"run.started\"") != null);
+}
+
+const QueueOwning = struct {
+    inner: contract.Adapter,
+    session_vtable: contract.Session.VTable = undefined,
+
+    fn adapter(self: *QueueOwning) contract.Adapter {
+        return .{ .ptr = self, .vtable = &.{ .probe = probe, .open = open } };
+    }
+
+    fn probe(ptr: *anyopaque, refusal: *contract.Refusal) contract.Failure!contract.Descriptor {
+        const self: *QueueOwning = @ptrCast(@alignCast(ptr));
+        return self.inner.probe(refusal);
+    }
+
+    fn open(ptr: *anyopaque, arena: std.mem.Allocator, request: contract.OpenRequest, refusal: *contract.Refusal) contract.Failure!contract.Session {
+        const self: *QueueOwning = @ptrCast(@alignCast(ptr));
+        var session = try self.inner.vtable.open(self.inner.ptr, arena, request, refusal);
+        self.session_vtable = session.vtable.*;
+        self.session_vtable.owns_queued_prompts = true;
+        session.vtable = &self.session_vtable;
+        return session;
+    }
+};
+
+test "a reopen leaves a prompt to a harness that keeps its own queue and closes its record" {
+    var memory_adapter = memory.Adapter.init(testing.allocator);
+    defer memory_adapter.deinit();
+    var owning = QueueOwning{ .inner = memory_adapter.adapter() };
+    var records = run_store.Memory.init(testing.allocator);
+    defer records.deinit();
+    var hub = Hub.init(testing.allocator, testClock, .{ .runs = records.runs() });
+    defer hub.deinit();
+    try hub.register("memory", owning.adapter());
+    var scratch = std.heap.ArenaAllocator.init(testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    _ = try hub.open(arena, "memory", .{ .session_id = "session-o" });
+    try hub.close(arena, "session-o");
+    try records.runs().append(.{ .action = .admitted, .time_ms = 0, .session_id = "session-o", .run_id = "run-queued", .request = try queuedPrompt(arena, "session-o") });
+
+    const reopened = try hub.open(arena, "memory", .{ .session_id = "session-o", .reopen = true });
+    const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.state);
+    try testing.expectEqual(@as(usize, 0), state.redelivered_runs.len);
+    try testing.expectEqual(@as(usize, 0), state.active_runs.len);
+    try testing.expectEqual(@as(usize, 0), (try records.runs().openRuns(arena, "session-o")).len);
 }
 
 test "a settlement the run store cannot write is an error rather than a report" {

@@ -283,10 +283,15 @@ pub const Session = struct {
         stream_failure: ?*const fn (ptr: *anyopaque) ?StreamFailure = null,
         live_work: ?*const fn (ptr: *anyopaque) bool = null,
         retained_tasks: ?*const fn (ptr: *anyopaque) bool = null,
+        owns_queued_prompts: bool = false,
     };
 
     pub fn id(self: Session) []const u8 {
         return self.vtable.id(self.ptr);
+    }
+
+    pub fn ownsQueuedPrompts(self: Session) bool {
+        return self.vtable.owns_queued_prompts;
     }
 
     pub fn setReady(self: Session, ready: ?Ready) bool {

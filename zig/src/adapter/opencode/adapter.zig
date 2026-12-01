@@ -371,6 +371,7 @@ pub const Session = struct {
         .close = close,
         .models = models,
         .update_settings = updateSettings,
+        .owns_queued_prompts = true,
     };
 
     fn switchLevel(self: *Session, arena: std.mem.Allocator, level: []const u8, refusal: *contract.Refusal) contract.Failure!void {

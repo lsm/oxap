@@ -1719,6 +1719,7 @@ pub const Frontend = struct {
             self.hub.discardSession(opened.session_id);
             return .{ .refused = interrupted_unsettled };
         };
+        _ = try self.hub.redeliver(arena, opened.session_id, opened.left_open, opened.state);
         if (workText(params, "title")) |title| try self.hub.setTitle(opened.session_id, title);
         return self.workSend(arena, opened.session_id, params);
     }
@@ -2441,7 +2442,7 @@ pub const Frontend = struct {
                 };
             }
         }
-        var answered = opened.state;
+        var answered = try self.hub.redeliver(arena, opened.session_id, opened.left_open, opened.state);
         if (open.message_json != null) {
             const admission = self.admitOpeningMessage(arena, request, envelope.id, opened.state.session_id) catch |err| {
                 if (!holding) if (opened.subscription) |subscription| subscription.close();
