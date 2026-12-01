@@ -50,6 +50,7 @@ pub const Options = struct {
     id_width: usize = 0,
     revision: []const u8 = capability_revision,
     counter: ?*usize = null,
+    id_tag: []const u8 = "",
     now_ms: ?*const fn () i64 = null,
 };
 
@@ -390,6 +391,7 @@ pub const Reducer = struct {
     fn nextID(self: *Reducer, kind: []const u8) ![]const u8 {
         const counter = self.options.counter orelse &self.ids;
         counter.* += 1;
+        if (self.options.id_tag.len > 0) return std.fmt.allocPrint(self.allocator(), "{s}-{s}-{d}", .{ kind, self.options.id_tag, counter.* });
         const digits = try std.fmt.allocPrint(self.allocator(), "{d}", .{counter.*});
         const padding = self.options.id_width -| digits.len;
         const id = try self.allocator().alloc(u8, kind.len + 1 + padding + digits.len);

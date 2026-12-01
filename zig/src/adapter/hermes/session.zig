@@ -21,6 +21,7 @@ pub const Options = struct {
     endpoint: []const u8 = endpoint_id,
     revision: []const u8 = capability_revision,
     counter: ?*usize = null,
+    id_tag: []const u8 = "",
     now_ms: ?*const fn () i64 = null,
 };
 
@@ -129,6 +130,7 @@ pub const Reducer = struct {
     fn nextID(self: *Reducer, kind: []const u8) ![]const u8 {
         if (self.options.counter) |counter| {
             counter.* += 1;
+            if (self.options.id_tag.len > 0) return std.fmt.allocPrint(self.allocator(), "{s}-{s}-{d}", .{ kind, self.options.id_tag, counter.* });
             return std.fmt.allocPrint(self.allocator(), "{s}-{d}", .{ kind, counter.* });
         }
         self.ids += 1;

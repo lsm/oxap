@@ -522,6 +522,7 @@ const AgentRegistry = struct {
     provider_bridge: agent_oap_provider_bridge.InProcessOapProviderBridge = undefined,
     provider_models: ?[]ai_types.Model = null,
     saved: ?*ServedSessions = null,
+    id_tag: []const u8 = "",
     memories: std.ArrayList(*memory_adapter.Adapter) = .empty,
     builtins: std.ArrayList(*oapx_adapter.Adapter) = .empty,
     claudes: std.ArrayList(*claude_adapter.Adapter) = .empty,
@@ -576,6 +577,7 @@ const AgentRegistry = struct {
             const config = try claudeBackendConfig(self.surface, arena, entry, self.environ);
             const built = try arena.create(claude_adapter.Adapter);
             built.* = claude_adapter.Adapter.init(self.allocator, config);
+            built.id_tag = self.id_tag;
             try self.claudes.append(self.allocator, built);
             return built.adapter();
         }
@@ -584,6 +586,7 @@ const AgentRegistry = struct {
             config.session_tool_sources = self.session_tool_sources;
             const built = try arena.create(codex_adapter.Adapter);
             built.* = codex_adapter.Adapter.init(self.allocator, config);
+            built.id_tag = self.id_tag;
             try self.codexes.append(self.allocator, built);
             try built.discoverModels(arena);
             return built.adapter();
@@ -592,18 +595,21 @@ const AgentRegistry = struct {
             const config = try piBackendConfig(self.surface, arena, entry, self.environ);
             const built = try arena.create(pi_adapter.Adapter);
             built.* = pi_adapter.Adapter.init(self.allocator, config);
+            built.id_tag = self.id_tag;
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "acp")) {
             const config = try acpBackendConfig(self.surface, arena, entry, self.environ);
             const built = try arena.create(acp_adapter.Adapter);
             built.* = acp_adapter.Adapter.init(self.allocator, config);
+            built.id_tag = self.id_tag;
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "deepseek")) {
             const config = try deepseekBackendConfig(self.surface, arena, entry, self.environ);
             const built = try arena.create(deepseek_adapter.Adapter);
             built.* = deepseek_adapter.Adapter.init(self.allocator, config);
+            built.id_tag = self.id_tag;
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "opencode")) {
@@ -613,18 +619,21 @@ const AgentRegistry = struct {
             if (started) |server| self.opencode_servers.appendAssumeCapacity(server);
             const built = try arena.create(opencode_adapter.Adapter);
             built.* = opencode_adapter.Adapter.init(self.allocator, config);
+            built.id_tag = self.id_tag;
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "hermes")) {
             const config = try hermesBackendConfig(self.surface, arena, entry, self.environ);
             const built = try arena.create(hermes_adapter.Adapter);
             built.* = hermes_adapter.Adapter.init(self.allocator, config);
+            built.id_tag = self.id_tag;
             try self.hermeses.append(self.allocator, built);
             return built.adapter();
         }
         if (std.mem.eql(u8, entry.kind, "memory")) {
             const built = try arena.create(memory_adapter.Adapter);
             built.* = memory_adapter.Adapter.init(self.allocator);
+            built.id_tag = self.id_tag;
             try self.memories.append(self.allocator, built);
             return built.adapter();
         }
@@ -652,6 +661,14 @@ const AgentRegistry = struct {
         return error.BackendRefused;
     }
 };
+
+fn runIdTag(buffer: *[8]u8, history: []const u8) []const u8 {
+    if (history.len == 0) return "";
+    var bytes: [4]u8 = undefined;
+    compat.random.fillSecureBytes(&bytes);
+    buffer.* = std.fmt.bytesToHex(bytes, .lower);
+    return buffer;
+}
 
 fn configuredSources(
     arena: std.mem.Allocator,
@@ -908,7 +925,12 @@ fn runMultiSessionAgent(
         null;
     defer if (source_dir) |dir| dir.close(compat.fs.defaultIo());
     const tool_sources = try configuredSources(arena, file.tool_sources);
-    var registry = AgentRegistry{ .allocator = allocator, .environ = environ, .surface = surface, .configured_sources = tool_sources, .session_tool_sources = source_dir != null, .provider_service = options.provider_service };
+    const history = options.history_path orelse if (compat.getEnvVarOwned(arena, "HOME")) |home| try std.fs.path.join(arena, &.{ home, try compat.state.nameUnder(arena, home), "sessions.jsonl" }) else |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => "",
+    };
+    var tag: [8]u8 = undefined;
+    var registry = AgentRegistry{ .allocator = allocator, .environ = environ, .surface = surface, .configured_sources = tool_sources, .session_tool_sources = source_dir != null, .provider_service = options.provider_service, .id_tag = runIdTag(&tag, history) };
     defer registry.deinit();
     var saved: ?ServedSessions = null;
     defer if (saved) |*held| held.deinit();
@@ -935,10 +957,6 @@ fn runMultiSessionAgent(
         if (failure != error.ConfigRefused) return failure;
         try surface.refuse("{s}", .{load_diagnostic.message});
         return error.BackendRefused;
-    };
-    const history = options.history_path orelse if (compat.getEnvVarOwned(arena, "HOME")) |home| try std.fs.path.join(arena, &.{ home, try compat.state.nameUnder(arena, home), "sessions.jsonl" }) else |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => "",
     };
     if (history.len > 0) {
         bindings = hub.binding.Store.open(allocator, history) catch |err| {
@@ -6979,6 +6997,55 @@ test "the hub's registry builds every entry a document names, and a child inheri
     const memory = try AgentRegistry.build(&registry, arena, file.adapter("memory").?);
     const memory_descriptor = try memory.probe(&refusal);
     try std.testing.expectEqualStrings("reference.memory", memory_descriptor.endpoint.id);
+}
+
+fn firstRunId(arena: std.mem.Allocator, history: []const u8) ![]const u8 {
+    const allocator = std.testing.allocator;
+    var environ = std.process.Environ.Map.init(arena);
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var complained_on = try tmp.dir.createFile(std.testing.io, "stderr", .{});
+    defer complained_on.close(std.testing.io);
+    var tag: [8]u8 = undefined;
+    var registry = AgentRegistry{ .allocator = allocator, .environ = &environ, .surface = withSurface(hub_config_surface, arena, complained_on), .id_tag = runIdTag(&tag, history) };
+    defer registry.deinit();
+    const served = try AgentRegistry.build(&registry, arena, .{ .name = "memory", .kind = "memory" });
+    var core = hub.Hub.init(allocator, wallClockNanoseconds, .{});
+    defer core.deinit();
+    try core.register("memory", served);
+    _ = try core.open(arena, "memory", .{ .session_id = "s" });
+    const messages = try arena.dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "x" } }});
+    const request = oap_types.MessageSubmitRequest{ .session_id = "s", .messages = messages, .delivery = .auto };
+    const admitted = try core.submit(arena, "s", &request, "");
+    const run_id = try arena.dupe(u8, admitted.run_id.?);
+    const sweep = core.closeSessions();
+    try std.testing.expectEqual(@as(usize, 1), sweep.closed);
+    return run_id;
+}
+
+fn isRunId(id: []const u8, tagged: bool) bool {
+    var parts = std.mem.splitScalar(u8, id, '-');
+    if (!std.mem.eql(u8, parts.next() orelse return false, "run")) return false;
+    if (tagged) {
+        const tag = parts.next() orelse return false;
+        if (tag.len != 8) return false;
+        for (tag) |char| if (!std.ascii.isDigit(char) and !(char >= 'a' and char <= 'f')) return false;
+    }
+    const number = parts.next() orelse return false;
+    _ = std.fmt.parseInt(u64, number, 10) catch return false;
+    return parts.next() == null;
+}
+
+test "a hub with a session history tags run ids per start and one without keeps them plain" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const before = try firstRunId(arena, "sessions.jsonl");
+    const after = try firstRunId(arena, "sessions.jsonl");
+    try std.testing.expect(isRunId(before, true));
+    try std.testing.expect(isRunId(after, true));
+    try std.testing.expect(!std.mem.eql(u8, before, after));
+    try std.testing.expect(isRunId(try firstRunId(arena, ""), false));
 }
 
 test "the hub's registry refuses an entry of a type it does not know, naming the entry and the type" {

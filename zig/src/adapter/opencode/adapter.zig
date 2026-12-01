@@ -132,6 +132,7 @@ pub const Adapter = struct {
     allocator: std.mem.Allocator,
     config: Config,
     ids: u64 = 0,
+    id_tag: []const u8 = "",
     message_prefix: [23]u8,
 
     pub fn init(allocator: std.mem.Allocator, config: Config) Adapter {
@@ -309,6 +310,7 @@ pub const Session = struct {
             .model = try session.normalizeModel(own, info.model),
             .revision = capability_revision,
             .counter = &owner.ids,
+            .id_tag = owner.id_tag,
             .message_prefix = &owner.message_prefix,
             .now_ms = wallClock,
         }, .{ .context = self, .prompt = prompt, .interrupt = interrupt, .cancel_inbox = cancelInbox, .reply_permission = replyPermission });
@@ -347,6 +349,7 @@ pub const Session = struct {
 
     fn mint(owner: *Adapter, allocator: std.mem.Allocator) ![]u8 {
         owner.ids += 1;
+        if (owner.id_tag.len > 0) return std.fmt.allocPrint(allocator, "session-{s}-{d}", .{ owner.id_tag, owner.ids });
         return std.fmt.allocPrint(allocator, "session-{d}", .{owner.ids});
     }
 

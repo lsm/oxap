@@ -156,6 +156,7 @@ pub const Adapter = struct {
     allocator: std.mem.Allocator,
     config: Config,
     ids: usize = 0,
+    id_tag: []const u8 = "",
     links: ?std.heap.ArenaAllocator = null,
     link_records: std.StringHashMapUnmanaged([]const u8) = .empty,
     links_read_at: u64 = 0,
@@ -210,6 +211,7 @@ pub const Adapter = struct {
 
     fn mint(self: *Adapter, allocator: std.mem.Allocator, kind: []const u8) ![]u8 {
         self.ids += 1;
+        if (self.id_tag.len > 0) return std.fmt.allocPrint(allocator, "{s}-{s}-{d}", .{ kind, self.id_tag, self.ids });
         return std.fmt.allocPrint(allocator, "{s}-{d}", .{ kind, self.ids });
     }
 
@@ -352,6 +354,7 @@ pub const Session = struct {
             .endpoint = endpoint_id,
             .revision = capability_revision,
             .counter = &owner.ids,
+            .id_tag = owner.id_tag,
             .now_ms = wallClock,
             .turn_tag = turnTag(),
             .provided = provided_names,

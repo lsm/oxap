@@ -165,6 +165,7 @@ pub const Adapter = struct {
     allocator: std.mem.Allocator,
     config: Config,
     ids: usize = 0,
+    id_tag: []const u8 = "",
 
     pub fn init(allocator: std.mem.Allocator, config: Config) Adapter {
         return .{ .allocator = allocator, .config = config };
@@ -449,6 +450,7 @@ pub const Session = struct {
             .responder = self.participant,
             .revision = capability_revision,
             .counter = &owner.ids,
+            .id_tag = owner.id_tag,
             .now_ms = wallClock,
             .id_style = .decimal,
             .reopened = request.reopen,
@@ -627,6 +629,7 @@ pub const Session = struct {
 
     fn mint(owner: *Adapter, allocator: std.mem.Allocator, kind: []const u8) ![]u8 {
         owner.ids += 1;
+        if (owner.id_tag.len > 0) return std.fmt.allocPrint(allocator, "{s}-{s}-{d}", .{ kind, owner.id_tag, owner.ids });
         return std.fmt.allocPrint(allocator, "{s}-{d}", .{ kind, owner.ids });
     }
 

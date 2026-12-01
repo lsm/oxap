@@ -132,6 +132,7 @@ pub const Adapter = struct {
     allocator: std.mem.Allocator,
     config: Config,
     ids: usize = 0,
+    id_tag: []const u8 = "",
 
     pub fn init(allocator: std.mem.Allocator, config: Config) Adapter {
         return .{ .allocator = allocator, .config = config };
@@ -266,6 +267,7 @@ pub const Session = struct {
         reducer.native_id = native_id;
         reducer.revision = describe(config.model).capability_revision;
         reducer.counters.shared = &owner.ids;
+        reducer.counters.id_tag = owner.id_tag;
         reducer.counters.now_ms = wallClock;
         session.openSession(&reducer);
         self.* = .{
@@ -282,6 +284,7 @@ pub const Session = struct {
 
     fn mint(owner: *Adapter, allocator: std.mem.Allocator) ![]u8 {
         owner.ids += 1;
+        if (owner.id_tag.len > 0) return std.fmt.allocPrint(allocator, "session-{s}-{d}", .{ owner.id_tag, owner.ids });
         return std.fmt.allocPrint(allocator, "session-{d}", .{owner.ids});
     }
 
