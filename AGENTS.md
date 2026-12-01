@@ -196,7 +196,9 @@ one it serves. They share the base envelope and vocabulary but not
 an argument rather than a flag (decision 0019). State lives under `~/.oxap`, and a
 workspace's under `.oxap/`; while only the old `~/.oapx` or `.oapx/` exists, that
 one is still read and written, and nothing is moved. A non-empty `OXAP_*` variable wins
-over its `OAPX_*` spelling, which is still read. On macOS credentials are
+over its `OAPX_*` spelling, which is still read. Those fallbacks are Zig's and Go's
+until #1929; Rust already follows Decision 0070 and reads only `~/.oxap`,
+`.oxap/` and `OXAP_*`. On macOS credentials are
 Keychain-first under `ai.hyperneo.oap`, falling back to `auth.json` in that state
 directory, so clearing that file alone leaves live credentials behind.
 
