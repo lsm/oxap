@@ -276,11 +276,11 @@ fn a_refused_request_without_a_usable_api_message_names_only_the_status() {
         vec![Ok(br#"{"error":""}"#.to_vec())],
         vec![Ok(br#"{"error":{"message":"nested"}}"#.to_vec())],
         vec![
-            Ok(br#"{"error":"cut"#.to_vec()),
+            Ok(br#"{"error":"cut"}"#.to_vec()),
             Err(io::Error::other("reset")),
         ],
         vec![Ok(
-            format!(r#"{{"error":"{}"}}"#, "x".repeat(9000)).into_bytes()
+            format!(r#"{{"error":"padded"}}{}"#, " ".repeat(9000)).into_bytes()
         )],
     ];
     for body in bodies {
