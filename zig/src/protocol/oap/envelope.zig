@@ -237,8 +237,9 @@ fn serializeSessionState(w: *json_writer.JsonWriter, state: oap_types.SessionSta
             for (state.redelivered_runs) |run| {
                 try w.beginObject();
                 try w.writeStringField("previous_run_id", run.previous_run_id);
-                try w.writeStringField("run_id", run.run_id);
+                if (run.run_id) |run_id| try w.writeStringField("run_id", run_id);
                 try w.writeStringField("root_run_id", run.root_run_id);
+                if (run.withdrawn) try w.writeBoolField("withdrawn", true);
                 try w.endObject();
             }
             try w.endArray();
@@ -605,6 +606,7 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: oap_types.Payload) !voi
             if (value.session_id) |session_id| try w.writeStringField("session_id", session_id);
             if (value.subscribe) try w.writeBoolField("subscribe", true);
             if (value.reopen) try w.writeBoolField("reopen", true);
+            if (value.withdraw_held.len > 0) try serializeStringArray(w, "withdraw_held", value.withdraw_held);
             if (value.message_json) |message| {
                 try w.writeKey("message");
                 try writeJsonValueOrString(w, message);
@@ -1552,10 +1554,11 @@ fn deserializeRedeliveredRuns(value: std.json.Value, allocator: std.mem.Allocato
         if (item != .object) return DecodeError.InvalidField;
         const previous = try requiredOwnedString(item.object, "previous_run_id", allocator);
         errdefer allocator.free(previous);
-        const run_id = try requiredOwnedString(item.object, "run_id", allocator);
-        errdefer allocator.free(run_id);
+        const run_id = try optionalOwnedString(item.object, "run_id", allocator);
+        errdefer if (run_id) |owned| allocator.free(owned);
+        const withdrawn = (try optionalBool(item.object, "withdrawn")) orelse false;
         const root = try requiredOwnedString(item.object, "root_run_id", allocator);
-        runs[filled] = .{ .previous_run_id = previous, .run_id = run_id, .root_run_id = root };
+        runs[filled] = .{ .previous_run_id = previous, .run_id = run_id, .root_run_id = root, .withdrawn = withdrawn };
         filled += 1;
     }
     return runs;
@@ -2196,6 +2199,11 @@ fn deserializeSessionOpen(obj: std.json.ObjectMap, allocator: std.mem.Allocator)
     errdefer if (reasoning_level) |owned| allocator.free(owned);
     const compaction_policy_json = try optionalObjectJson(obj, "compaction_policy", allocator);
     errdefer if (compaction_policy_json) |owned| allocator.free(owned);
+    const withdraw_held: []const []const u8 = if (obj.get("withdraw_held") != null)
+        try deserializeStringArray(obj, "withdraw_held", allocator)
+    else
+        &.{};
+    errdefer oap_types.freeStringList(allocator, withdraw_held);
     const allow_degraded: []const []const u8 = if (obj.get("allow_degraded_features") != null)
         try deserializeStringArray(obj, "allow_degraded_features", allocator)
     else
@@ -2204,6 +2212,7 @@ fn deserializeSessionOpen(obj: std.json.ObjectMap, allocator: std.mem.Allocator)
         .session_id = session_id,
         .subscribe = subscribe,
         .reopen = reopen,
+        .withdraw_held = withdraw_held,
         .reasoning_level = reasoning_level,
         .compaction_policy_json = compaction_policy_json,
         .message_json = message_json,
@@ -3736,7 +3745,7 @@ test "a reopen's redelivered runs round trip and survive every allocation failur
     const runs = decoded.payload.session_open_response.redelivered_runs;
     try std.testing.expectEqual(@as(usize, 1), runs.len);
     try std.testing.expectEqualStrings("run-held", runs[0].previous_run_id);
-    try std.testing.expectEqualStrings("run-new", runs[0].run_id);
+    try std.testing.expectEqualStrings("run-new", runs[0].run_id.?);
     try std.testing.expectEqualStrings("run-root", runs[0].root_run_id);
     const line = try serializeEnvelope(decoded, std.testing.allocator);
     defer std.testing.allocator.free(line);

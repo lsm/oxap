@@ -431,6 +431,7 @@ pub const Adapter = struct {
         native_read: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: NativeReadRequest, refusal: *Refusal) Failure![]const NativeTurn = null,
         native_search: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: NativeSearchRequest, refusal: *Refusal) Failure![]const NativeSession = null,
         transcript_load: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: TranscriptRequest, refusal: *Refusal) Failure!TranscriptPage = null,
+        owns_queued_prompts: bool = false,
     };
 
     pub fn transcriptLoad(self: Adapter, arena: std.mem.Allocator, request: TranscriptRequest, refusal: *Refusal) ?Failure!TranscriptPage {

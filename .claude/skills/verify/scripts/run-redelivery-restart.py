@@ -191,14 +191,13 @@ def main():
         second = Hub(command, root, "second", out)
         cleanup.callback(lambda: second.process.poll() is None and second.process.kill())
         refused = []
-        if args.hub is None:
-            for named in ("run-never-admitted", queued["run_id"]):
-                touched = server.hits
-                frame = second.answer("open", adapter="opencode", request=envelope(
-                    "session.open.request", reopen=True, withdraw_held=[named]))
-                refused.append((named, frame.get("ok"), (frame.get("error") or {}).get("code"),
-                                named in (frame.get("error") or {}).get("message", ""), runs.read_text() == before,
-                                server.hits - touched))
+        for named in ("run-never-admitted", queued["run_id"]):
+            touched = server.hits
+            frame = second.answer("open", adapter="opencode", request=envelope(
+                "session.open.request", reopen=True, withdraw_held=[named]))
+            refused.append((named, frame.get("ok"), (frame.get("error") or {}).get("code"),
+                            named in (frame.get("error") or {}).get("message", ""), runs.read_text() == before,
+                            server.hits - touched))
         reopened = second.call("open", adapter="opencode", request=envelope("session.open.request", reopen=True))["payload"]
         recovery = reopened.get("recovery") or {}
         after = runs.read_text()
