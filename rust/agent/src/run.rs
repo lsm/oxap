@@ -1,7 +1,7 @@
 use crate::watchdog::{or_default, Watchdog};
 use crate::{
     retryable, turn_outcome, Compaction, Compactor, Event, Gate, Outcome, RunResult, Termination,
-    COMPACTED_REQUEST,
+    COMPACTED_REQUEST, REJECTED,
 };
 use crossbeam_channel::{bounded, select, Receiver, Sender};
 use oxap_provider::{
@@ -343,6 +343,8 @@ impl Looper {
                 format!("Tool call {:?} was not run: the reply gave it no id, so no answer could be matched to it. Call the tool again.", call.name)
             } else if !live {
                 cancelled_reason(call)
+            } else if !self.approves(call) {
+                REJECTED.to_string()
             } else {
                 let (result, answered) = self.await_tool_result(call);
                 live = answered;
@@ -352,6 +354,13 @@ impl Looper {
             results.push(error_result(call, refusal));
         }
         (results, live)
+    }
+
+    fn approves(&self, call: &ToolCall) -> bool {
+        self.config
+            .gate
+            .as_ref()
+            .is_none_or(|gate| gate.approves(call))
     }
 
     fn await_tool_result(&self, call: &ToolCall) -> (ToolResult, bool) {
