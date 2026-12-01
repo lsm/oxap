@@ -146,7 +146,8 @@ fn a_reopen_settles_the_run_a_restart_cut_off_and_reports_it_interrupted() {
 }
 
 #[test]
-fn a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_that_starts_after_the_response() {
+fn a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_recorded_started_but_published_after_the_response(
+) {
     let runs = Arc::new(MemoryRuns::default());
     let mut registry = Registry::new();
     registry
@@ -219,6 +220,19 @@ fn a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_that_starts_after_the_
         .unwrap()
         .iter()
         .all(|run| run.run_id != "run-kept" && run.run_id != "run-cut"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !runs
+        .open_runs("session-kept")
+        .unwrap()
+        .iter()
+        .any(|run| run.run_id == carrier.as_str() && run.started)
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the held run was never recorded started"
+        );
+        std::thread::yield_now();
+    }
     assert!(watcher.next().now_or_never().is_none());
     opened.held.release();
     until(&mut watcher, |envelope| {

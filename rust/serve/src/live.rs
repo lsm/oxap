@@ -346,19 +346,34 @@ pub(crate) fn read_run(
     serial: u64,
     current: bool,
     mut stream: EventStream,
+    gate: Option<std::sync::mpsc::Receiver<()>>,
 ) {
+    let (read, items) = std::sync::mpsc::channel();
+    let recorder = entry.clone();
     thread::spawn(move || {
-        let mut end = None;
         while let Some(item) = block_on(std::future::poll_fn(|context| {
             stream.as_mut().poll_next(context)
         })) {
+            if let Ok(envelope) = &item {
+                recorder.record_run_event(envelope);
+            }
+            if read.send(item).is_err() {
+                break;
+            }
+        }
+    });
+    thread::spawn(move || {
+        if let Some(gate) = gate {
+            let _ = gate.recv();
+        }
+        let mut end = None;
+        for item in items {
             match item {
                 Ok(envelope) => {
                     if let (None, Some(bound)) = (&run, &envelope.run_id) {
                         run = Some(bound.clone());
                         entry.with_live(|live| live.bind(bound, serial, current));
                     }
-                    entry.record_run_event(&envelope);
                     let capacity = entry.stream_queue();
                     entry.with_live(|live| live.publish(&envelope, capacity));
                 }

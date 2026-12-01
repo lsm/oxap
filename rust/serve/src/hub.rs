@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use oxap_adapter::{
-    CompactRequest, Error, EventStream, InteractionResolution, OpenRequest, ResumeRequest,
-    SubmitRequest, UnsupportedControl, CONTROL_UNSATISFIABLE,
+    CompactRequest, Error, InteractionResolution, OpenRequest, ResumeRequest, SubmitRequest,
+    UnsupportedControl, CONTROL_UNSATISFIABLE,
 };
 use oxap_binding::{Action, Entry, OpenRun, Record, RunAction, RunRecord, Runs, Store};
 use oxap_protocol::{
@@ -200,34 +200,12 @@ pub struct Opened {
     pub held: Held,
 }
 
-struct HeldRun {
-    run: Option<RunId>,
-    serial: u64,
-    current: bool,
-    stream: EventStream,
-}
-
 pub struct Held {
-    session: Arc<HubSession>,
-    runs: Vec<HeldRun>,
+    _gates: Vec<std::sync::mpsc::Sender<()>>,
 }
 
 impl Held {
     pub fn release(self) {}
-}
-
-impl Drop for Held {
-    fn drop(&mut self) {
-        for held in self.runs.drain(..) {
-            live::read_run(
-                self.session.clone(),
-                held.run,
-                held.serial,
-                held.current,
-                held.stream,
-            );
-        }
-    }
 }
 
 struct Reservation<'a> {
@@ -411,10 +389,7 @@ impl Hub {
             .settle_interrupted(&entry.id, &left_open, state);
         let (state, runs) = entry.redeliver(&left_open, state).await;
         Ok(Opened {
-            held: Held {
-                session: entry.clone(),
-                runs,
-            },
+            held: Held { _gates: runs },
             session: entry,
             state,
         })
@@ -701,7 +676,7 @@ impl HubSession {
         self: &Arc<Self>,
         left_open: &[OpenRun],
         mut state: SessionState,
-    ) -> (SessionState, Vec<HeldRun>) {
+    ) -> (SessionState, Vec<std::sync::mpsc::Sender<()>>) {
         let mut redelivered = Vec::new();
         let mut held = Vec::new();
         for run in left_open
@@ -876,24 +851,14 @@ impl HubSession {
         self: &Arc<Self>,
         submit: SubmitRequest,
     ) -> Result<MessageSubmitResponse, HubError> {
-        let (admission, held) = self.submit_replacing(submit, "").await?;
-        if let Some(held) = held {
-            live::read_run(
-                self.clone(),
-                held.run,
-                held.serial,
-                held.current,
-                held.stream,
-            );
-        }
-        Ok(admission)
+        Ok(self.submit_replacing(submit, "").await?.0)
     }
 
     async fn submit_replacing(
         self: &Arc<Self>,
         submit: SubmitRequest,
         replaces: &str,
-    ) -> Result<(MessageSubmitResponse, Option<HeldRun>), HubError> {
+    ) -> Result<(MessageSubmitResponse, Option<std::sync::mpsc::Sender<()>>), HubError> {
         if submit.request.session_id != self.id {
             return Err(HubError::ScopeMismatch {
                 payload: submit.request.session_id,
@@ -936,15 +901,14 @@ impl HubSession {
         let current = admission.admission != Admission::QUEUED;
         let run = admission.run_id.clone();
         let serial = self.with_live(|live| live.start(run.as_ref(), current));
-        Ok((
-            admission,
-            Some(HeldRun {
-                run,
-                serial,
-                current,
-                stream,
-            }),
-        ))
+        let (gate, held) = if replaces.is_empty() {
+            (None, None)
+        } else {
+            let (held, gate) = std::sync::mpsc::channel();
+            (Some(gate), Some(held))
+        };
+        live::read_run(self.clone(), run, serial, current, stream, gate);
+        Ok((admission, held))
     }
 
     pub async fn compact(
@@ -978,7 +942,7 @@ impl HubSession {
         let current = admission.admission != Admission::QUEUED;
         let run = admission.run_id.clone();
         let serial = self.with_live(|live| live.start(run.as_ref(), current));
-        live::read_run(self.clone(), run, serial, current, stream);
+        live::read_run(self.clone(), run, serial, current, stream, None);
         Ok(admission)
     }
 
