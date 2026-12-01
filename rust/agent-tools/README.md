@@ -64,3 +64,15 @@ is remembered and saved to the file `Engine::open` loaded, in Zig's
 consulted after the destructive and `workspace_root` checks and before the
 default policy. An always answer with no scope, or one that cannot be saved,
 answers once.
+
+`process` runs one command for the shell tool, held to
+`zig/src/tools/process_runner.zig`. `run` starts it in its own process group
+with stdin closed, in the given directory, filling in `HOME`, `USER` and
+`LOGNAME` from the user database when the environment lacks them. It returns
+the exit status with stdout and stderr once the leader has exited and the
+pipes have closed, or gone quiet for one 100 ms poll, so a background writer
+holding a pipe does not hold the run. A timeout, a cancel, or more than 16 MiB
+on either stream is an error. However the run ends, the whole group gets
+`SIGTERM`, and `SIGKILL` 50 ms later if any of it is still there. Handing a
+long command over at a budget, as Zig's `runWithBudget` does, is not ported
+yet.

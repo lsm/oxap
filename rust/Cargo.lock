@@ -1327,6 +1327,7 @@ name = "oxap-tools"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "nix",
  "oxap-provider",
  "rustix",
  "serde",

@@ -100,7 +100,21 @@ fn a_command_runs_in_the_directory_it_is_given() {
 }
 
 #[test]
-fn a_command_sees_home_user_logname_and_path() {
+fn a_command_started_without_home_user_or_logname_gets_them_from_the_user_database() {
+    let name = "a_command_started_without_home_user_or_logname_gets_them_from_the_user_database";
+    if std::env::var_os("OXAP_TOOLS_PROCESS_UNSET").is_none() {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--test-threads=1"])
+            .env("OXAP_TOOLS_PROCESS_UNSET", "1")
+            .env_remove("HOME")
+            .env("USER", "")
+            .env_remove("LOGNAME")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    assert!(std::env::var_os("HOME").is_none());
     let argv = sh("test -n \"$HOME\" && test -n \"$USER\" && test -n \"$LOGNAME\" && test -n \"$PATH\" && printf '%s\\n%s\\n%s\\n%s\\n' \"$HOME\" \"$USER\" \"$LOGNAME\" \"$PATH\"");
     let finished = run(&argv, None, Duration::from_secs(5), &never).unwrap();
     assert_eq!(finished.status.code(), Some(0));
@@ -146,6 +160,11 @@ fn the_timeout_holds_after_the_pipes_close() {
 
 #[test]
 fn a_missing_program_is_an_io_error() {
-    let outcome = run(&["/nonexistent/program"], None, Duration::from_secs(1), &never);
+    let outcome = run(
+        &["/nonexistent/program"],
+        None,
+        Duration::from_secs(1),
+        &never,
+    );
     assert!(matches!(outcome, Err(Error::Io(_))), "{outcome:?}");
 }
