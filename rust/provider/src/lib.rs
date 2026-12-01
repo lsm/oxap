@@ -1,4 +1,5 @@
 mod chunk;
+mod compat;
 mod events;
 mod ollama;
 mod read_loop;
@@ -7,6 +8,11 @@ mod stream;
 mod types;
 
 pub use chunk::{calculate_cost, parse_chunk, Chunk, ReasoningDetail, ToolCallDelta};
+pub use compat::{
+    detect_provider_type, is_command_code_model, is_deepseek_model, is_openai_host,
+    is_transparent_openai_proxy, merge_compat, MergedCompat, ProviderType, MAX_TOKENS_COMPLETION,
+    MAX_TOKENS_PLAIN,
+};
 pub use events::{AssistantBlock, AssistantMessage, Event, EventKind};
 pub use ollama::{build_ollama_body, replayable_tool_arguments};
 pub use read_loop::{stream_openai, CANCELLED_REASON, READ_ERROR_REASON};
