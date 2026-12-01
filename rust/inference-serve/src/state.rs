@@ -1,0 +1,246 @@
+use crate::envelope::{scoped, Envelope, Ids, CODE_PROTOCOL_VIOLATION, PROFILE, PROTOCOL, VERSION};
+use oxap_provider::AssistantBlock;
+use serde::Serialize;
+use serde_json::value::RawValue;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Refused;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Started,
+    Delta,
+    Ended,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TerminalBlock {
+    Text(String),
+    Reasoning {
+        reasoning: String,
+        carry: String,
+    },
+    ToolCall {
+        tool_call_id: String,
+        name: String,
+        arguments_json: String,
+        carry: String,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum WireBlock<'a> {
+    Text {
+        text: &'a str,
+    },
+    Reasoning {
+        reasoning: &'a str,
+        #[serde(skip_serializing_if = "str::is_empty")]
+        carry: &'a str,
+    },
+    ToolCall {
+        tool_call_id: &'a str,
+        name: &'a str,
+        arguments_json: &'a RawValue,
+        #[serde(skip_serializing_if = "str::is_empty")]
+        carry: &'a str,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum WireContent<'a> {
+    Empty(&'a str),
+    Blocks(Vec<WireBlock<'a>>),
+}
+
+#[derive(Serialize)]
+struct WireMessage<'a> {
+    role: &'a str,
+    content: WireContent<'a>,
+}
+
+#[derive(Serialize)]
+struct WireCompleted<'a> {
+    stop_reason: &'a str,
+    message: WireMessage<'a>,
+}
+
+impl TerminalBlock {
+    fn wire(&self) -> Option<WireBlock<'_>> {
+        Some(match self {
+            TerminalBlock::Text(text) => WireBlock::Text { text },
+            TerminalBlock::Reasoning { reasoning, carry } => {
+                WireBlock::Reasoning { reasoning, carry }
+            }
+            TerminalBlock::ToolCall {
+                tool_call_id,
+                name,
+                arguments_json,
+                carry,
+            } => WireBlock::ToolCall {
+                tool_call_id,
+                name,
+                arguments_json: serde_json::from_str(arguments_json).ok()?,
+                carry,
+            },
+        })
+    }
+}
+
+pub fn parts_of(blocks: &[AssistantBlock]) -> Vec<TerminalBlock> {
+    blocks
+        .iter()
+        .map(|block| match block {
+            AssistantBlock::Text(part) => TerminalBlock::Text(part.text.clone()),
+            AssistantBlock::Thinking(part) => TerminalBlock::Reasoning {
+                reasoning: part.thinking.clone(),
+                carry: part.signature.clone(),
+            },
+            AssistantBlock::ToolCall(call) => TerminalBlock::ToolCall {
+                tool_call_id: call.id.clone(),
+                name: call.name.clone(),
+                arguments_json: if call.arguments.is_empty() {
+                    "{}".into()
+                } else {
+                    call.arguments.clone()
+                },
+                carry: call.thought_signature.clone().unwrap_or_default(),
+            },
+        })
+        .collect()
+}
+
+fn raw(payload: &impl Serialize) -> Box<RawValue> {
+    serde_json::value::to_raw_value(payload).unwrap_or_default()
+}
+
+pub struct State {
+    ids: Arc<Ids>,
+    inference_id: String,
+    model_ref: String,
+    sequence: u64,
+    refused: bool,
+}
+
+impl State {
+    pub fn new(ids: Arc<Ids>, inference_id: &str, model_ref: &str) -> Self {
+        State {
+            ids,
+            inference_id: inference_id.into(),
+            model_ref: model_ref.into(),
+            sequence: 0,
+            refused: false,
+        }
+    }
+
+    pub fn part(&mut self, part: Part, payload: &Value) -> Result<Envelope, Refused> {
+        let kind = match part {
+            Part::Started => "inference.part.started",
+            Part::Delta => "inference.part.delta",
+            Part::Ended => "inference.part.ended",
+        };
+        self.emit(kind, None, raw(payload), true)
+    }
+
+    fn emit(
+        &mut self,
+        kind: &str,
+        in_reply_to: Option<&str>,
+        payload: Box<RawValue>,
+        allocated: bool,
+    ) -> Result<Envelope, Refused> {
+        if self.refused && allocated {
+            return Err(Refused);
+        }
+        let sequence = scoped(kind).then(|| {
+            self.sequence += 1;
+            self.sequence
+        });
+        Ok(Envelope {
+            protocol: PROTOCOL,
+            version: VERSION,
+            profile: PROFILE,
+            kind: kind.into(),
+            id: self.ids.next(),
+            in_reply_to: in_reply_to.map(Into::into),
+            inference_id: allocated.then(|| self.inference_id.clone()),
+            sequence,
+            payload,
+        })
+    }
+
+    pub fn started(&mut self, now_millis: i64) -> Result<Envelope, Refused> {
+        let payload = json!({"model_ref": self.model_ref, "started_at_ms": now_millis});
+        self.emit("inference.started", None, raw(&payload), true)
+    }
+
+    pub fn accepted(
+        &mut self,
+        request_id: &str,
+        include_snapshot: &str,
+    ) -> Result<Envelope, Refused> {
+        let payload = json!({"accepted": true, "honoured": {"include_snapshot": include_snapshot}});
+        self.emit(
+            "inference.create.response",
+            Some(request_id),
+            raw(&payload),
+            true,
+        )
+    }
+
+    pub fn refused(
+        &mut self,
+        request_id: &str,
+        code: &str,
+        message: &str,
+    ) -> Result<Envelope, Refused> {
+        let payload = json!({"accepted": false, "error": {"code": code, "message": message}});
+        let envelope = self.emit(
+            "inference.create.response",
+            Some(request_id),
+            raw(&payload),
+            false,
+        )?;
+        self.refused = true;
+        Ok(envelope)
+    }
+
+    pub fn completed(
+        &mut self,
+        stop_reason: &str,
+        content: &[TerminalBlock],
+    ) -> Result<Envelope, Refused> {
+        let Some(blocks) = content
+            .iter()
+            .map(TerminalBlock::wire)
+            .collect::<Option<Vec<_>>>()
+        else {
+            return self.failed(
+                CODE_PROTOCOL_VIOLATION,
+                "the provider streamed a tool call whose arguments_json is not json",
+            );
+        };
+        let content = if blocks.is_empty() {
+            WireContent::Empty("")
+        } else {
+            WireContent::Blocks(blocks)
+        };
+        let payload = WireCompleted {
+            stop_reason,
+            message: WireMessage {
+                role: "assistant",
+                content,
+            },
+        };
+        self.emit("inference.completed", None, raw(&payload), true)
+    }
+
+    pub fn failed(&mut self, code: &str, message: &str) -> Result<Envelope, Refused> {
+        let payload = json!({"error": {"code": code, "message": message}});
+        self.emit("inference.failed", None, raw(&payload), true)
+    }
+}
