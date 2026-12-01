@@ -12,17 +12,20 @@ use oxap_protocol::{
     UserInputResolveRequest, UserInputResolveResponse,
 };
 use oxap_validation::Validator;
-use reqwest::blocking::Client;
+use reqwest::blocking::{Client, RequestBuilder};
 use reqwest::Method;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
+
+use crate::events::StreamError;
 
 #[derive(Debug)]
 pub enum Error {
     Server(Box<ServerError>),
     Transport(String),
     Protocol(String),
+    Stream(StreamError),
 }
 
 impl Error {
@@ -48,6 +51,7 @@ impl fmt::Display for Error {
                 server.code, server.status, server.message
             ),
             Self::Transport(text) | Self::Protocol(text) => f.write_str(text),
+            Self::Stream(err) => err.fmt(f),
         }
     }
 }
@@ -115,6 +119,10 @@ impl Session {
 
     pub fn adapter(&self) -> &str {
         &self.adapter
+    }
+
+    pub(crate) fn client(&self) -> &AgentServiceClient {
+        &self.client
     }
 
     pub fn submit(
@@ -358,7 +366,7 @@ impl Session {
         Ok(())
     }
 
-    fn path(&self, suffix: &str) -> String {
+    pub(crate) fn path(&self, suffix: &str) -> String {
         format!("/sessions/{}{suffix}", path_escape(self.id.as_str()))
     }
 }
@@ -515,7 +523,7 @@ impl AgentServiceClient {
         accept: Option<&str>,
         body: Option<Vec<u8>>,
     ) -> Result<(u16, Vec<u8>), Error> {
-        let mut request = self.http.request(method, self.url(path));
+        let mut request = self.request(method, path);
         if let Some(accept) = accept {
             request = request.header("Accept", accept);
         }
@@ -579,7 +587,7 @@ impl AgentServiceClient {
         Ok(envelope)
     }
 
-    fn failure_error(&self, status: u16, body: &[u8]) -> Result<(), Error> {
+    pub(crate) fn failure_error(&self, status: u16, body: &[u8]) -> Result<(), Error> {
         let err = match status_error(status, body) {
             Ok(()) => return Ok(()),
             Err(err) => err,
@@ -592,7 +600,11 @@ impl AgentServiceClient {
         Err(err)
     }
 
-    fn check_envelope(&self, envelope_type: &EnvelopeType, raw: &[u8]) -> Result<(), Error> {
+    pub(crate) fn check_envelope(
+        &self,
+        envelope_type: &EnvelopeType,
+        raw: &[u8],
+    ) -> Result<(), Error> {
         let Some(validator) = &self.validator else {
             return Ok(());
         };
@@ -608,6 +620,10 @@ impl AgentServiceClient {
                 diagnostic.code, diagnostic.pointer, diagnostic.message
             ))),
         }
+    }
+
+    pub(crate) fn request(&self, method: Method, path: &str) -> RequestBuilder {
+        self.http.request(method, self.url(path))
     }
 
     fn url(&self, path: &str) -> String {
