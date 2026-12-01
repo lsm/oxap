@@ -86,8 +86,8 @@ func TestHubAddrAnswersACompleteTransportFailureWhenTheBodyStopsShort(t *testing
 	if envelope.InReply != "oap-request-1" || envelope.ID != "oap-error-1" {
 		t.Fatalf("the answer was correlated as %q replying to %q, want oap-error-1 replying to oap-request-1", envelope.ID, envelope.InReply)
 	}
-	if envelope.Protocol != "open-agent-protocol" || envelope.Version != "0.1" || envelope.Profile != "open-agent-protocol.agent-control-core" {
-		t.Fatalf("the answer was %s %s %s, want open-agent-protocol 0.1 open-agent-protocol.agent-control-core", envelope.Protocol, envelope.Version, envelope.Profile)
+	if envelope.Protocol != "oxap" || envelope.Version != "0.2" || envelope.Profile != "oxap.agent-control-core" {
+		t.Fatalf("the answer was %s %s %s, want oxap 0.2 oxap.agent-control-core", envelope.Protocol, envelope.Version, envelope.Profile)
 	}
 	t.Logf("declared %d, sent %d then stopped, and the daemon answered a complete %d-byte %s / %s from %s %s, correlated as %s replying to %s, without waiting for the rest", declared, sent, len(body), envelope.Type, envelope.Payload.Error.Code, envelope.Protocol, envelope.Version, envelope.ID, envelope.InReply)
 }

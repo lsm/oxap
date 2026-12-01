@@ -1,6 +1,6 @@
 [
-  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","id":"capq","payload":{}},
-  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"user_input":{"level":"native"}}}},
+  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request","id":"capq","payload":{}},
+  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"capr","in_reply_to":"capq","capability_revision":"v1","payload":{"endpoint":{"id":"agent"},"features":{"user_input":{"level":"native"}}}},
   {
     "id": "req1",
     "payload": {
@@ -13,11 +13,11 @@
       ],
       "session_id": "s1"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "session_id": "s1",
     "type": "session.message.submit.request",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "resp1",
@@ -32,11 +32,11 @@
       "status": "running",
       "submission_id": "sub1"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "session_id": "s1",
     "type": "session.message.submit.response",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "ev-start",
@@ -45,13 +45,13 @@
       "session_id": "s1",
       "status": "running"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "run_id": "r1",
     "sequence": 1,
     "session_id": "s1",
     "type": "run.started",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "input1",
@@ -70,14 +70,14 @@
       "session_id": "s1",
       "title": "Question"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "run_id": "r1",
     "sequence": 2,
     "session_id": "s1",
     "capability_revision": "v1",
     "type": "user.input.requested",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "ev-done",
@@ -90,12 +90,12 @@
       "session_id": "s1",
       "stop_reason": "end_turn"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "run_id": "r1",
     "sequence": 3,
     "session_id": "s1",
     "type": "run.completed",
-    "version": "0.1"
+    "version": "0.2"
   }
 ]

@@ -20,8 +20,8 @@ against its pin is listed under *Where it lands*.
 [Decision 0068](../decisions/0068-a-slow-shell-command-becomes-a-background-job.md)
 reports a job's end as a triggered run, so `oapx` adopts it first.
 
-Base protocol: `open-agent-protocol` version `0.1`
-Profile: `open-agent-protocol.agent-control-core`
+Base protocol: `oxap` version `0.2`
+Profile: `oxap.agent-control-core`
 
 A harness can start a turn because something inside it fired, not because the
 host submitted a message. Several kinds of trigger do this:

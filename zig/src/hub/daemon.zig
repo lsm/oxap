@@ -1220,7 +1220,7 @@ fn testClock() u64 {
     return test_now_ns;
 }
 
-const envelope_head = "\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\"";
+const envelope_head = "\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\"";
 const open_demo = "{" ++ envelope_head ++ ",\"type\":\"session.open.request\",\"id\":\"open-1\",\"payload\":{\"session_id\":\"demo\"}}";
 const open_held = "{" ++ envelope_head ++ ",\"type\":\"session.open.request\",\"id\":\"open-2\",\"payload\":{\"session_id\":\"held\",\"subscribe\":true}}";
 const submit_demo = "{" ++ envelope_head ++ ",\"type\":\"session.message.submit.request\",\"id\":\"submit-1\",\"session_id\":\"demo\",\"payload\":{\"session_id\":\"demo\",\"delivery\":\"auto\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"run\"}]}]}}";

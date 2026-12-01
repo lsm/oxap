@@ -1,8 +1,8 @@
 # OAP Endpoint Binding: Envelopes Over stdio
 
 Status: proposed design
-Protocol: `open-agent-protocol` version `0.1`
-Profile: `open-agent-protocol.agent-control-core`
+Protocol: `oxap` version `0.2`
+Profile: `oxap.agent-control-core`
 Reference implementation: `goap serve agent`
 Conformance runner: `goap conformance`
 
@@ -10,7 +10,7 @@ Start the product binding with `oxap serve --config server.json`, selecting
 `agent.stdio: raw` and an adapter from `agent.adapters`.
 
 This profile may also share one stdio connection with
-`open-agent-protocol.model-provider-core`. In that composed mode the host
+`oxap.model-provider-core`. In that composed mode the host
 routes on the envelope's `profile` before decoding either profile's payload;
 the two retain independent correlation, scope, and sequence domains. See
 [Decision 0027](../decisions/0027-composed-stdio-profiles.md). The agent-only

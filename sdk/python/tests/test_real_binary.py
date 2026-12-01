@@ -85,8 +85,8 @@ async def test_handshake_against_the_real_host(real_binary: str) -> None:
         assert transport.pid is not None
         async with transport.route(request_id="describe") as route:
             await transport.send({
-                "protocol": "open-agent-protocol", "version": "0.1",
-                "profile": "open-agent-protocol.model-provider-core",
+                "protocol": "oxap", "version": "0.2",
+                "profile": "oxap.model-provider-core",
                 "type": "provider.describe.request", "id": "describe", "payload": {},
             })
             assert (await route.next_frame(5.0))["type"] == "provider.describe.response"
@@ -168,8 +168,8 @@ async def test_an_unknown_envelope_type_is_refused_by_name(real_binary: str) -> 
     try:
         async with transport.route(request_id="01ARZ3NDEKTSV4RRFFQ69G5FAV") as route:
             await transport.send({
-                "protocol": "open-agent-protocol", "version": "0.1",
-                "profile": "open-agent-protocol.agent-control-core",
+                "protocol": "oxap", "version": "0.2",
+                "profile": "oxap.agent-control-core",
                 "type": "definitely_not_a_real_envelope", "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "payload": {},
             })
             reply = await route.next_frame(5.0)

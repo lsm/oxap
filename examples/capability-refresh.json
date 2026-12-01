@@ -1,8 +1,8 @@
 [
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "session.message.submit.request",
     "id": "01J7CAPREQUEST000000000001",
     "capability_revision": "cap-example-agent-0001",
@@ -21,9 +21,9 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "error.response",
     "id": "01J7CAPERROR0000000000001",
     "in_reply_to": "01J7CAPREQUEST000000000001",
@@ -42,17 +42,17 @@
     }
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "capabilities.request",
     "id": "01J7CAPQUERY0000000000001",
     "payload": {}
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "capabilities.response",
     "id": "01J7CAPRESPONSE00000000001",
     "in_reply_to": "01J7CAPQUERY0000000000001",
@@ -63,7 +63,7 @@
         "name": "Example Agent"
       },
       "protocol_versions": [
-        "0.1"
+        "0.2"
       ],
       "bindings": [
         {

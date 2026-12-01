@@ -1,8 +1,8 @@
 [
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.model-provider-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.model-provider-core",
     "type": "provider.models.list.response",
     "id": "m1",
     "in_reply_to": "m0",

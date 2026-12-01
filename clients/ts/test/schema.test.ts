@@ -89,20 +89,20 @@ const samples: PayloadSample[] = [
     session_id: 's1', provider_id: 'local-provider',
   }),
   sample<protocol.InitializeRequest>('InitializeRequest', 'capabilities.schema.json', 'initializeRequest', {
-    protocol_versions: ['0.1'],
-    profiles: ['open-agent-protocol.agent-control-core'],
+    protocol_versions: ['0.2'],
+    profiles: ['oxap.agent-control-core'],
     participant: { id: 'user', name: 'User', version: '1' },
   }),
   sample<protocol.InitializeResponse>('InitializeResponse', 'capabilities.schema.json', 'initializeResponse', {
-    protocol_version: '0.1',
-    profile: 'open-agent-protocol.agent-control-core',
+    protocol_version: '0.2',
+    profile: 'oxap.agent-control-core',
     endpoint: { id: 'reference.memory', name: 'Memory', version: '0.1', adapter: 'memory' },
   }),
   sample<protocol.CapabilitiesRequest>('CapabilitiesRequest', 'capabilities.schema.json', 'capabilitiesRequest', {}),
   sample<protocol.CapabilityDescriptor>('CapabilityDescriptor', 'capabilities.schema.json', 'capabilitiesResponse', {
     endpoint: { id: 'reference.memory', name: 'Memory', version: '0.1', adapter: 'memory' },
-    protocol_versions: ['0.1'],
-    profiles: ['open-agent-protocol.agent-control-core'],
+    protocol_versions: ['0.2'],
+    profiles: ['oxap.agent-control-core'],
     bindings: [{ kind: 'stdio', serialization: 'jsonrpc' }],
     features: {
       'session.open': { level: 'native', reason: 'because', scope: 'run' },
@@ -810,7 +810,7 @@ test('the schema exclusivity rules are compile-time errors', () => {
   // @ts-expect-error every other reason carries no details
   const refusedWithDetails: protocol.ActionCallResolveResponse = { interaction_id: 'i-1', session_id: 's-1', run_id: 'r-1', tool_call_id: 't-1', accepted: false, reason: 'wrong_responder', details: { settlement_id: 'env-9' } };
   // @ts-expect-error an initialize request needs at least one version
-  const noVersions: protocol.InitializeRequest = { protocol_versions: [], profiles: ['open-agent-protocol.agent-control-core'] };
+  const noVersions: protocol.InitializeRequest = { protocol_versions: [], profiles: ['oxap.agent-control-core'] };
   // @ts-expect-error a capability snapshot needs at least one profile when present
   const noProfiles: protocol.CapabilityDescriptor = { endpoint: { id: 'e-1' }, profiles: [] };
   // @ts-expect-error a layer needs at least one delivery mode when present

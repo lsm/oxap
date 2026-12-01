@@ -408,15 +408,15 @@ test "a run initializes, opens, submits the prompt with its system text, and pri
     const arena = arena_state.allocator();
     var driver = Driver.init(arena, .{ .system = "be brief", .backend = "claude", .model = "sonnet" }, "say hi");
     try testing.expectEqualStrings(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"protocol.initialize.request\",\"id\":\"oxap-run-1\",\"payload\":{\"protocol_versions\":[\"0.1\"],\"profiles\":[\"open-agent-protocol.agent-control-core\"]}}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"protocol.initialize.request\",\"id\":\"oxap-run-1\",\"payload\":{\"protocol_versions\":[\"0.2\"],\"profiles\":[\"oxap.agent-control-core\"]}}",
         try driver.start(),
     );
     try testing.expectEqualStrings(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"oxap-run-2\",\"payload\":{}}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.open.request\",\"id\":\"oxap-run-2\",\"payload\":{}}",
         (try drive(arena, &driver, init_reply)).send.?,
     );
     try testing.expectEqualStrings(
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.message.submit.request\",\"id\":\"oxap-run-3\",\"session_id\":\"s-1\",\"capability_revision\":\"rev-7\",\"payload\":{\"session_id\":\"s-1\",\"delivery\":\"auto\",\"messages\":[{\"role\":\"user\",\"content\":\"say hi\"}],\"model_id\":\"sonnet\",\"instructions\":\"be brief\"}}",
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.message.submit.request\",\"id\":\"oxap-run-3\",\"session_id\":\"s-1\",\"capability_revision\":\"rev-7\",\"payload\":{\"session_id\":\"s-1\",\"delivery\":\"auto\",\"messages\":[{\"role\":\"user\",\"content\":\"say hi\"}],\"model_id\":\"sonnet\",\"instructions\":\"be brief\"}}",
         (try drive(arena, &driver, open_reply)).send.?,
     );
     const admitted = try drive(arena, &driver, submit_reply);
@@ -476,7 +476,7 @@ test "a permission is denied unless --approve, and names a choice only when the 
         else
             "\"payload\":{\"interaction_id\":\"p-1\",\"requested_by\":\"agent\",\"responded_by\":\"user\",\"session_id\":\"s-1\",\"run_id\":\"r-1\",\"granted\":false,\"choice_id\":\"deny\"}}";
         try testing.expect(std.mem.endsWith(u8, answer, expected));
-        try testing.expect(std.mem.startsWith(u8, answer, "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"action.permission.resolve.request\",\"id\":\"oxap-run-4\",\"session_id\":\"s-1\",\"run_id\":\"r-1\",\"capability_revision\":\"rev-7\","));
+        try testing.expect(std.mem.startsWith(u8, answer, "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"action.permission.resolve.request\",\"id\":\"oxap-run-4\",\"session_id\":\"s-1\",\"run_id\":\"r-1\",\"capability_revision\":\"rev-7\","));
     }
 }
 

@@ -995,18 +995,18 @@ test "a malformed tool_choice is worded as goap's decoder words it, first defect
 }
 
 fn checkSessionEventAllocation(allocator: std.mem.Allocator) !void {
-    const line = try sequenceSessionEvent(allocator, "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.started\",\"session_id\":\"s\",\"payload\":{}}", "s", 3);
+    const line = try sequenceSessionEvent(allocator, "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.started\",\"session_id\":\"s\",\"payload\":{}}", "s", 3);
     defer allocator.free(line);
     try std.testing.expect(std.mem.indexOf(u8, line, "\"sequence\":3") != null);
 }
 
 test "session event sequencing checks scope and releases failed allocations" {
     try std.testing.checkAllAllocationFailures(std.testing.allocator, checkSessionEventAllocation, .{});
-    const exact = try sequenceSessionEvent(std.testing.allocator, "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.started\",\"session_id\":\"s\",\"payload\":{\"number\":18446744073709551615,\"fraction\":1.234567890123456789}}", "s", 1);
+    const exact = try sequenceSessionEvent(std.testing.allocator, "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.started\",\"session_id\":\"s\",\"payload\":{\"number\":18446744073709551615,\"fraction\":1.234567890123456789}}", "s", 1);
     defer std.testing.allocator.free(exact);
     try std.testing.expect(std.mem.indexOf(u8, exact, "18446744073709551615") != null);
     try std.testing.expect(std.mem.indexOf(u8, exact, "1.234567890123456789") != null);
-    const maxed = try sequenceSessionEvent(std.testing.allocator, "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.started\",\"session_id\":\"s\",\"payload\":{}}", "s", std.math.maxInt(u64));
+    const maxed = try sequenceSessionEvent(std.testing.allocator, "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.started\",\"session_id\":\"s\",\"payload\":{}}", "s", std.math.maxInt(u64));
     defer std.testing.allocator.free(maxed);
     try std.testing.expect(std.mem.indexOf(u8, maxed, "\"sequence\":18446744073709551615") != null);
     try std.testing.expectError(error.BackendFailed, sequenceSessionEvent(std.testing.allocator, "{\"session_id\":\"other\"}", "s", 1));

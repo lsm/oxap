@@ -21,7 +21,7 @@ fn main() {
     let mut process = Process::spawn(&mut endpoint).unwrap();
         let mut transcript = Transcript::default();
         for (kind, id, payload, expected) in [
-            ("protocol.initialize.request", "init", json!({"protocol_versions":["0.1"],"profiles":["open-agent-protocol.agent-control-core"]}), "protocol.initialize.response"),
+            ("protocol.initialize.request", "init", json!({"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}), "protocol.initialize.response"),
             ("capabilities.request", "caps", json!({}), "capabilities.response"),
         ] {
             let request = Envelope::new(EnvelopeType::from(kind), id, &payload).unwrap();
@@ -84,7 +84,7 @@ sys.stdin.readline()
 end=time.monotonic()+3
 i=0
 while time.monotonic()<end:
- print(json.dumps({'protocol':'open-agent-protocol','type':'run.started','id':str(i),'payload':{}}),flush=True)
+ print(json.dumps({'protocol':'oxap','type':'run.started','id':str(i),'payload':{}}),flush=True)
  i+=1
  time.sleep(.005)
 "#]);
@@ -104,7 +104,7 @@ while time.monotonic()<end:
  print(json.dumps({'control':'replay.accepted','id':'unrelated'}),flush=True)
  time.sleep(.005)
 sys.stdin.readline()
-print(json.dumps({'protocol':'open-agent-protocol','type':'capabilities.response','id':'answer','in_reply_to':'resume','payload':{}}),flush=True)
+print(json.dumps({'protocol':'oxap','type':'capabilities.response','id':'answer','in_reply_to':'resume','payload':{}}),flush=True)
 "#]);
         let mut client = Client::spawn(&mut command, Duration::from_millis(500)).unwrap();
         client.send_control(ControlFrame { control: "replay".into(), id: "missing".into(), ..ControlFrame::default() }).unwrap();
@@ -132,7 +132,7 @@ print(json.dumps({'protocol':'open-agent-protocol','type':'capabilities.response
         command.args(["-u", "-c", r#"import json,sys
 for line in sys.stdin:
  request=json.loads(line)
- print(json.dumps({'protocol':'open-agent-protocol','type':'protocol.initialize.response','id':'bad','in_reply_to':request['id'],'payload':['synthetic-private-sentinel']}),flush=True)
+ print(json.dumps({'protocol':'oxap','type':'protocol.initialize.response','id':'bad','in_reply_to':request['id'],'payload':['synthetic-private-sentinel']}),flush=True)
 "#]);
         let mut client = Client::spawn(&mut command, Duration::from_secs(2)).unwrap();
         let mut runner = Runner::new(&mut client, "bootstrap");
@@ -213,7 +213,7 @@ for line in sys.stdin:
  try: request=json.loads(line)
  except ValueError: sys.exit(7)
  if 'id' not in request: sys.exit(7)
- print(json.dumps({'protocol':'open-agent-protocol','type':'error.response','id':'refusal-'+request['id'],'in_reply_to':request['id'],'payload':{'error':{'code':'fixture_refusal','message':'synthetic refusal'}}}),flush=True)
+ print(json.dumps({'protocol':'oxap','type':'error.response','id':'refusal-'+request['id'],'in_reply_to':request['id'],'payload':{'error':{'code':'fixture_refusal','message':'synthetic refusal'}}}),flush=True)
 '''
 
 

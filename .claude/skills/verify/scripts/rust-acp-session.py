@@ -123,15 +123,15 @@ if {mode!r} == 'close-timeout':
                     request['open'] = False
                     probe = json.loads(run([str(binary)], case / 'probe.json', json.dumps(request)))
             print(f'PASS {mode}: public state/catalog/error and child reap observed')
-    common = {'protocol': 'open-agent-protocol', 'version': '0.1',
-              'profile': 'open-agent-protocol.agent-control-core'}
+    common = {'protocol': 'oxap', 'version': '0.2',
+              'profile': 'oxap.agent-control-core'}
     revision = observed['revision']
     session_id = observed['state']['session_id']
     trace = [
         dict(common, id='init', type='protocol.initialize.request', payload={
-            'protocol_versions':['0.1'], 'profiles':[common['profile']], 'participant':{'id':'synthetic-user'}}),
+            'protocol_versions':['0.2'], 'profiles':[common['profile']], 'participant':{'id':'synthetic-user'}}),
         dict(common, id='initialized', type='protocol.initialize.response', in_reply_to='init', payload={
-            'protocol_version':'0.1', 'profile':common['profile'], 'endpoint':probe['descriptor']['endpoint']}),
+            'protocol_version':'0.2', 'profile':common['profile'], 'endpoint':probe['descriptor']['endpoint']}),
         dict(common, id='caps', type='capabilities.request', payload={}),
         dict(common, id='capabilities', type='capabilities.response', in_reply_to='caps',
              capability_revision=revision, payload=probe['descriptor']),

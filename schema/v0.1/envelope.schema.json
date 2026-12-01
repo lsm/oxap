@@ -5,9 +5,9 @@
   "type": "object",
   "required": ["protocol", "version", "profile", "type", "id", "payload"],
   "properties": {
-    "protocol": { "const": "open-agent-protocol" },
-    "version": { "const": "0.1" },
-    "profile": { "const": "open-agent-protocol.agent-control-core" },
+    "protocol": { "const": "oxap" },
+    "version": { "const": "0.2" },
+    "profile": { "const": "oxap.agent-control-core" },
     "type": { "type": "string" },
     "id": { "$ref": "common.schema.json#/$defs/opaqueID" },
     "payload": { "type": "object" },

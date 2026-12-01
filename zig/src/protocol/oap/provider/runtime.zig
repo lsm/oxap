@@ -269,7 +269,7 @@ fn scriptedServer(allocator: std.mem.Allocator) !Server {
 fn acceptInference(allocator: std.mem.Allocator, server: *Server) ![]const u8 {
     const line = try std.fmt.allocPrint(
         allocator,
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{{\"model_ref\":\"acme/anthropic-messages@m\",\"messages\":[]}}}}",
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{{\"model_ref\":\"acme/anthropic-messages@m\",\"messages\":[]}}}}",
         .{types.PROFILE},
     );
     defer allocator.free(line);
@@ -490,7 +490,7 @@ test "a text part cannot carry an opaque value at either end of the wire" {
     );
 
     const line =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.part.ended\",\"id\":\"m1\",\"inference_id\":\"i1\",\"sequence\":1," ++
         "\"payload\":{\"part_index\":0,\"part_kind\":\"text\",\"text\":\"hi\",\"carry\":\"sig\"}}";
     try std.testing.expectError(

@@ -30,7 +30,7 @@ for line in sys.stdin:
   assert request['run_id']=='r' and request['payload']['run_id']=='r' and request['payload']['session_id']=='s'
   error={'code':'wrong' if mode=='no-cancel-wrong-code' else 'unsupported_feature'} if mode.startswith('no-cancel') else {'code':'run_already_terminal'}
   if mode in ['accepted-cancel','wrong-cancel','no-cancel-answered']: error=None
- response={'protocol':'open-agent-protocol','type':kind.replace('.request','.response'),'id':'answer-'+request['id'],'in_reply_to':request['id'],'payload':payload,'capability_revision':'rev'}
+ response={'protocol':'oxap','type':kind.replace('.request','.response'),'id':'answer-'+request['id'],'in_reply_to':request['id'],'payload':payload,'capability_revision':'rev'}
  if error:
   response['type']='error.response'
   response['payload']=[] if mode=='malformed-refusal' else {'error':error}

@@ -1,8 +1,8 @@
 [
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.started",
     "id": "event-3",
     "payload": {
@@ -17,9 +17,9 @@
     "capability_revision": "copilot-cli-1.0.114-oap-v1"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.requested",
     "id": "event-5",
     "payload": {
@@ -41,9 +41,9 @@
     "tool_call_id": "tool-call-4"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.started",
     "id": "event-6",
     "payload": {
@@ -63,9 +63,9 @@
     "tool_call_id": "tool-call-4"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.progress",
     "id": "event-7",
     "payload": {
@@ -86,9 +86,9 @@
     "tool_call_id": "tool-call-4"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "action.call.completed",
     "id": "event-8",
     "payload": {
@@ -111,9 +111,9 @@
     "tool_call_id": "tool-call-4"
   },
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.agent-control-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
     "type": "run.failed",
     "id": "event-9",
     "payload": {

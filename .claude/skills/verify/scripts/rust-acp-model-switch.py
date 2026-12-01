@@ -235,14 +235,14 @@ for index, line in enumerate(sys.stdin):
             print(f'PASS {mode}: public Go/Rust results and native wire agree; children reaped')
     assert observed['state']['current_model_id'] == 'luna'
     assert observed['state']['reasoning_level'] == 'high'
-    common = {'protocol':'open-agent-protocol', 'version':'0.1',
-              'profile':'open-agent-protocol.agent-control-core'}
+    common = {'protocol':'oxap', 'version':'0.2',
+              'profile':'oxap.agent-control-core'}
     revision = observed['revision']
     session = observed['state']['session_id']
     state = observed['initialState']
     trace = [
-        dict(common, id='init', type='protocol.initialize.request', payload={'protocol_versions':['0.1'], 'profiles':[common['profile']], 'participant':{'id':'synthetic-user'}}),
-        dict(common, id='ready', type='protocol.initialize.response', in_reply_to='init', payload={'protocol_version':'0.1', 'profile':common['profile'], 'endpoint':probe['descriptor']['endpoint']}),
+        dict(common, id='init', type='protocol.initialize.request', payload={'protocol_versions':['0.2'], 'profiles':[common['profile']], 'participant':{'id':'synthetic-user'}}),
+        dict(common, id='ready', type='protocol.initialize.response', in_reply_to='init', payload={'protocol_version':'0.2', 'profile':common['profile'], 'endpoint':probe['descriptor']['endpoint']}),
         dict(common, id='caps', type='capabilities.request', payload={}),
         dict(common, id='capabilities', type='capabilities.response', in_reply_to='caps', capability_revision=revision, payload=probe['descriptor']),
         dict(common, id='open', type='session.open.request', capability_revision=revision, payload={'session_id':session}),

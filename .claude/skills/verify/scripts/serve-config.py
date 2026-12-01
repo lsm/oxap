@@ -14,12 +14,12 @@ import threading
 import time
 
 
-AGENT = 'open-agent-protocol.agent-control-core'
-PROVIDER = 'open-agent-protocol.model-provider-core'
+AGENT = 'oxap.agent-control-core'
+PROVIDER = 'oxap.model-provider-core'
 
 
 def envelope(profile, kind, ident='same', payload=None):
-    return {'protocol': 'open-agent-protocol', 'version': '0.1', 'profile': profile,
+    return {'protocol': 'oxap', 'version': '0.2', 'profile': profile,
             'type': kind, 'id': ident, 'payload': payload or {}}
 
 

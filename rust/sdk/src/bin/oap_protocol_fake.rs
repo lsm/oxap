@@ -2,12 +2,12 @@ use std::io::{self, BufRead, Write};
 
 use serde_json::{json, Value};
 
-const AGENT: &str = "open-agent-protocol.agent-control-core";
-const PROVIDER: &str = "open-agent-protocol.model-provider-core";
+const AGENT: &str = "oxap.agent-control-core";
+const PROVIDER: &str = "oxap.model-provider-core";
 
 fn emit(profile: &str, kind: &str, reply: Option<&str>, payload: Value, scope: Value) {
     let mut frame = json!({
-        "protocol": "open-agent-protocol", "version": "0.1", "profile": profile,
+        "protocol": "oxap", "version": "0.2", "profile": profile,
         "type": kind, "id": format!("fixture-{kind}"), "payload": payload,
     });
     if let Some(reply) = reply {
@@ -70,7 +70,7 @@ fn main() {
         let Some(id) = request.get("id").and_then(Value::as_str) else {
             break;
         };
-        if request.get("protocol").and_then(Value::as_str) != Some("open-agent-protocol") {
+        if request.get("protocol").and_then(Value::as_str) != Some("oxap") {
             break;
         }
         if profile == AGENT
@@ -108,7 +108,7 @@ fn main() {
                         "protocol.initialize.response",
                         Some(id),
                         json!({
-                            "protocol_version": if scenario == "bad_version" { "99" } else { "0.1" },
+                            "protocol_version": if scenario == "bad_version" { "99" } else { "0.2" },
                             "profile": AGENT, "endpoint": { "id": "fixture" }
                         }),
                         json!({}),
@@ -220,7 +220,7 @@ fn main() {
                     "provider.describe.response",
                     Some(id),
                     json!({
-                        "providers": [], "protocol_versions": ["0.1"]
+                        "providers": [], "protocol_versions": ["0.2"]
                     }),
                     json!({}),
                 ),

@@ -2897,7 +2897,7 @@ const SignallingMemory = struct {
             const self = cast(ptr);
             try self.inner.drain(allocator, out);
             if (!self.event_ready) return;
-            const line = try std.fmt.allocPrint(allocator, "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.task.ended\",\"id\":\"close-event\",\"session_id\":\"{s}\",\"payload\":{{\"task_id\":\"job\",\"status\":\"cancelled\",\"cause\":\"session_closed\"}}}}", .{self.name});
+            const line = try std.fmt.allocPrint(allocator, "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.task.ended\",\"id\":\"close-event\",\"session_id\":\"{s}\",\"payload\":{{\"task_id\":\"job\",\"status\":\"cancelled\",\"cause\":\"session_closed\"}}}}", .{self.name});
             errdefer allocator.free(line);
             const run_id = try allocator.dupe(u8, "");
             errdefer allocator.free(run_id);
@@ -3427,8 +3427,8 @@ fn twoRunFixture(flaky: *Flaky, hub: *Hub, arena: std.mem.Allocator) !struct { r
     const opened = try hub.open(arena, "flaky", .{ .session_id = "scoped" });
     const reading_newer = try hub.subscribe(arena, opened.session_id, .{});
     const behind = try hub.subscribe(arena, opened.session_id, .{});
-    flaky.script[0] = .{ .run = "run-a", .sequence = 1, .line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"content.delta\",\"id\":\"a1\"}" };
-    flaky.script[1] = .{ .run = "run-b", .sequence = 1, .line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"content.delta\",\"id\":\"b1\"}" };
+    flaky.script[0] = .{ .run = "run-a", .sequence = 1, .line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"content.delta\",\"id\":\"a1\"}" };
+    flaky.script[1] = .{ .run = "run-b", .sequence = 1, .line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"content.delta\",\"id\":\"b1\"}" };
     flaky.script_len = 2;
     try hub.pump(testing.allocator, 0);
     _ = reading_newer.next().?;
@@ -3451,7 +3451,7 @@ test "session events follow a subscription without changing or replaying its run
     _ = try hub.open(arena, "flaky", .{ .session_id = "s" });
     const subscription = try hub.subscribe(arena, "s", .{});
     flaky.script[0] = .{ .run = "r", .sequence = 1, .line = "{\"type\":\"run.started\",\"run_id\":\"r\"}" };
-    flaky.script[1] = .{ .run = "", .sequence = 0, .line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.started\",\"session_id\":\"s\",\"payload\":{}}" };
+    flaky.script[1] = .{ .run = "", .sequence = 0, .line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.started\",\"session_id\":\"s\",\"payload\":{}}" };
     flaky.script[2] = .{ .run = "r", .sequence = 2, .line = "{\"type\":\"content.delta\",\"run_id\":\"r\"}" };
     flaky.script_len = 3;
     try hub.pump(testing.allocator, 0);
@@ -3688,16 +3688,16 @@ test "a loss on a settled run names the live current run, which is what Go's can
     const subscription = try hub.subscribe(arena, opened.session_id, .{});
     try testing.expectEqual(Ending.open, subscription.ending);
 
-    flaky.script[0] = .{ .run = "run-a", .sequence = 1, .line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"content.delta\",\"id\":\"a1\"}" };
-    flaky.script[1] = .{ .run = "run-a", .sequence = 2, .line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"run.completed\",\"id\":\"a2\"}" };
+    flaky.script[0] = .{ .run = "run-a", .sequence = 1, .line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"content.delta\",\"id\":\"a1\"}" };
+    flaky.script[1] = .{ .run = "run-a", .sequence = 2, .line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"run.completed\",\"id\":\"a2\"}" };
     flaky.script_len = 2;
     try hub.pump(testing.allocator, 0);
     try testing.expectEqualStrings("run-a", hub.entries.items[0].run_id);
     try testing.expectEqual(Ending.open, subscription.ending);
 
-    flaky.script[0] = .{ .run = "run-b", .sequence = 1, .line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"content.delta\",\"id\":\"b1\"}" };
-    flaky.script[1] = .{ .run = "run-b", .sequence = 2, .line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"content.delta\",\"id\":\"b2\"}" };
-    flaky.script[2] = .{ .run = "run-a", .sequence = 3, .line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"content.delta\",\"id\":\"a3\"}" };
+    flaky.script[0] = .{ .run = "run-b", .sequence = 1, .line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"content.delta\",\"id\":\"b1\"}" };
+    flaky.script[1] = .{ .run = "run-b", .sequence = 2, .line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"content.delta\",\"id\":\"b2\"}" };
+    flaky.script[2] = .{ .run = "run-a", .sequence = 3, .line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"content.delta\",\"id\":\"a3\"}" };
     flaky.script_len = 3;
     try hub.pump(testing.allocator, 0);
 
@@ -3849,14 +3849,14 @@ test "a nested type member in a tool result is not mistaken for an envelope type
 
     const opened = try hub.open(arena, "flaky", .{ .session_id = "nested" });
     const subscription = try hub.subscribe(arena, opened.session_id, .{});
-    flaky.emit_line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"action.call.completed\",\"id\":\"e1\",\"payload\":{\"result\":{\"type\":\"run.cancelled\"}}}";
+    flaky.emit_line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"action.call.completed\",\"id\":\"e1\",\"payload\":{\"result\":{\"type\":\"run.cancelled\"}}}";
     try hub.pump(testing.allocator, 0);
     const nested = subscription.next().?;
     try testing.expect(std.mem.indexOf(u8, nested.line, "action.call.completed") != null);
     try testing.expectEqual(Ending.open, subscription.ending);
     try testing.expect(subscription.next() == null);
 
-    flaky.emit_line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"run.completed\",\"id\":\"e2\"}";
+    flaky.emit_line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"run.completed\",\"id\":\"e2\"}";
     try hub.pump(testing.allocator, 0);
     _ = subscription.next().?;
     try testing.expectEqual(Ending.open, subscription.ending);
@@ -3875,8 +3875,8 @@ test "a stream carries on past a run's terminal into a later run" {
 
     const opened = try hub.open(arena, "flaky", .{ .session_id = "spanning-runs" });
     const subscription = try hub.subscribe(arena, opened.session_id, .{});
-    flaky.script[0] = .{ .run = "run-a", .sequence = 2, .line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"run.completed\",\"id\":\"a2\"}" };
-    flaky.script[1] = .{ .run = "run-b", .sequence = 9, .line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"run.cancelled\",\"id\":\"b9\"}" };
+    flaky.script[0] = .{ .run = "run-a", .sequence = 2, .line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"run.completed\",\"id\":\"a2\"}" };
+    flaky.script[1] = .{ .run = "run-b", .sequence = 9, .line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"run.cancelled\",\"id\":\"b9\"}" };
     flaky.script_len = 2;
     try hub.pump(testing.allocator, 0);
 
@@ -5910,7 +5910,7 @@ fn flakyPump(ptr: *anyopaque, wait_ns: u64) contract.Failure!bool {
     const child = self.child orelse return false;
     const arrived = if (child.poll(wait_ns)) |polled| polled != .quiet else |_| true;
     if (arrived and self.emit_line == null) {
-        self.emit_line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"content.delta\",\"id\":\"a1\"}";
+        self.emit_line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"content.delta\",\"id\":\"a1\"}";
         self.child = null;
     }
     return arrived;
@@ -6297,7 +6297,7 @@ test "one silent child does not hold back another session's events" {
     _ = try hub.open(arena, "quiet", .{ .session_id = "waiting" });
     const opened = try hub.open(arena, "busy", .{ .session_id = "talking" });
     const subscription = try hub.subscribe(arena, opened.session_id, .{});
-    busy.script[0] = .{ .run = "run-1", .sequence = 1, .line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"content.delta\",\"id\":\"a1\"}" };
+    busy.script[0] = .{ .run = "run-1", .sequence = 1, .line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"type\":\"content.delta\",\"id\":\"a1\"}" };
     busy.script_len = 1;
     try compat.stdio.writeAll(busy_ends[1], "x");
 

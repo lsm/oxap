@@ -106,7 +106,7 @@ def step(options, **extra):
 
 
 def trace(observed):
-    common = dict(protocol='open-agent-protocol', version='0.1', profile='open-agent-protocol.agent-control-core')
+    common = dict(protocol='oxap', version='0.2', profile='oxap.agent-control-core')
     revision = observed['revision']
     frames = [dict(common, id='caps-request', type='capabilities.request', payload={}),
               dict(common, id='caps-response', type='capabilities.response', in_reply_to='caps-request',

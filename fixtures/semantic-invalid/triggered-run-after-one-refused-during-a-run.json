@@ -2,10 +2,10 @@
   {
     "id": "capq",
     "payload": {},
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "type": "capabilities.request",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "capability_revision": "cap-v1",
@@ -17,10 +17,10 @@
       },
       "features": {}
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "type": "capabilities.response",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "capability_revision": "cap-v1",
@@ -35,11 +35,11 @@
       ],
       "session_id": "s1"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "session_id": "s1",
     "type": "session.message.submit.request",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "capability_revision": "cap-v1",
@@ -55,11 +55,11 @@
       "status": "running",
       "submission_id": "sub-adm1"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "session_id": "s1",
     "type": "session.message.submit.response",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "ev1",
@@ -68,13 +68,13 @@
       "session_id": "s1",
       "status": "running"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "run_id": "r1",
     "sequence": 1,
     "session_id": "s1",
     "type": "run.started",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "started-t1",
@@ -87,13 +87,13 @@
         "task_id": "job-1"
       }
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "run_id": "t1",
     "sequence": 1,
     "session_id": "s1",
     "type": "run.started",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "done-t1",
@@ -106,13 +106,13 @@
       "session_id": "s1",
       "stop_reason": "end_turn"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "run_id": "t1",
     "sequence": 2,
     "session_id": "s1",
     "type": "run.completed",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "started-t2",
@@ -125,13 +125,13 @@
         "task_id": "job-1"
       }
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "run_id": "t2",
     "sequence": 1,
     "session_id": "s1",
     "type": "run.started",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "done-t2",
@@ -144,13 +144,13 @@
       "session_id": "s1",
       "stop_reason": "end_turn"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "run_id": "t2",
     "sequence": 2,
     "session_id": "s1",
     "type": "run.completed",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "ev2",
@@ -164,12 +164,12 @@
       "session_id": "s1",
       "stop_reason": "end_turn"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "run_id": "r1",
     "sequence": 2,
     "session_id": "s1",
     "type": "run.completed",
-    "version": "0.1"
+    "version": "0.2"
   }
 ]

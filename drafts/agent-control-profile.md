@@ -1,8 +1,8 @@
 # Open Agent Protocol Agent Control Profile
 
 Status: draft
-Profile ID: `open-agent-protocol.agent-control`
-Base protocol: `open-agent-protocol` version `0.1`
+Profile ID: `oxap.agent-control`
+Base protocol: `oxap` version `0.2`
 License: CC0-1.0 public domain dedication, or the nearest legally valid equivalent in jurisdictions that do not recognize public domain dedication.
 Scope: the shared protocol boundary between a control/orchestration layer and
 an agent loop or agent-control endpoint.
@@ -157,8 +157,8 @@ Every agent-control profile event uses the base protocol envelope:
 
 Required fields:
 
-- `protocol`: fixed string `open-agent-protocol`.
-- `version`: protocol version, currently `0.1`.
+- `protocol`: fixed string `oxap`.
+- `version`: protocol version, currently `0.2`.
 - `type`: envelope type.
 - `id`: opaque envelope ID.
 - `scope`: primary scope for ordering and lifecycle.

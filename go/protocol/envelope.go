@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	Protocol = "open-agent-protocol"
-	Version  = "0.1"
+	Protocol = "oxap"
+	Version  = "0.2"
 	Profile  = Protocol + ".agent-control-core"
 )
 

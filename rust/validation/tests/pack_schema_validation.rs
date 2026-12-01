@@ -59,7 +59,7 @@ fn schema_checks_leave_the_callers_value_unchanged_and_redact_auth_answers() {
     let compiled = PackLoader::load(&[root]).unwrap();
     let value = serde_json::json!({
         "protocol":"SENSITIVE_TEST_CODE", "version":"0.1",
-        "profile":"open-agent-protocol.agent-control-core",
+        "profile":"oxap.agent-control-core",
         "type":"auth.login.reply.request", "id":"reply",
         "payload":{"flow_id":"flow", "prompt_id":"prompt", "answer":"SENSITIVE_TEST_CODE"}
     });

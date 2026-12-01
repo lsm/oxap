@@ -1,6 +1,6 @@
 macro_rules! protocol_name {
     () => {
-        "open-agent-protocol"
+        "oxap"
     };
 }
 
@@ -43,5 +43,5 @@ pub use submit::*;
 pub use transcript::*;
 
 pub const PROTOCOL: &str = protocol_name!();
-pub const VERSION: &str = "0.1";
+pub const VERSION: &str = "0.2";
 pub const PROFILE: &str = concat!(protocol_name!(), ".agent-control-core");

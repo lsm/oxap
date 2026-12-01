@@ -748,9 +748,9 @@ func envelope(typ protocol.EnvelopeType, sequence int, payload any) protocol.Env
 	}
 	value := uint64(sequence)
 	return protocol.Envelope{
-		Protocol:  "open-agent-protocol",
-		Version:   "0.1",
-		Profile:   "open-agent-protocol.agent-control-core",
+		Protocol:  "oxap",
+		Version:   "0.2",
+		Profile:   "oxap.agent-control-core",
 		Type:      typ,
 		ID:        protocol.EnvelopeID("event"),
 		Payload:   raw,

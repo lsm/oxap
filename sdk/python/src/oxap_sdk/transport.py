@@ -31,7 +31,7 @@ Frame = Dict[str, Any]
 logger = logging.getLogger("oxap_sdk.transport")
 
 DEFAULT_HANDSHAKE_TIMEOUT_S = 5.0
-DEFAULT_PROTOCOL_VERSION = "0.1"
+DEFAULT_PROTOCOL_VERSION = VERSION
 _EXIT_GRACE_S = 0.5
 _TERMINATE_GRACE_S = 1.0
 _MAX_LINE_BYTES = 64 * 1024 * 1024

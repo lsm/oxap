@@ -733,7 +733,7 @@ fn replayConversation(arena: *std.heap.ArenaAllocator, conversation: Conversatio
     const a = arena.allocator();
     var server = Server{ .frames = conversation.server };
     var sent = std.ArrayList([]const u8).empty;
-    try sent.append(a, try rpc.encode(a, .{ .request = .{ .id = 0, .method = native.method_initialize, .params = try native.initializeParams(a, session.client_name, session.protocol_version) } }));
+    try sent.append(a, try rpc.encode(a, .{ .request = .{ .id = 0, .method = native.method_initialize, .params = try native.initializeParams(a, session.client_name, session.client_version) } }));
     const initialized = try server.next(a);
     if (initialized.kind != .response or !initialized.id.?.eql(.{ .integer = 0 }) or !native.decodes(initialized.result.?, native.initialize_response)) return error.HandshakeRefused;
     try sent.append(a, try rpc.encode(a, .{ .notification = .{ .method = native.method_initialized } }));

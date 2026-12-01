@@ -2,10 +2,10 @@
   {
     "id": "caps-req",
     "payload": {},
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "type": "capabilities.request",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "capability_revision": "tools-v1",
@@ -42,10 +42,10 @@
         }
       ]
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "type": "capabilities.response",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "capability_revision": "tools-v1",
@@ -55,19 +55,19 @@
         "action.tools.list"
       ]
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "type": "action.tools.list.request",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "capability_revision": "tools-v1",
     "id": "second",
     "payload": {},
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "type": "action.tools.list.request",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "capability_revision": "tools-v1",
@@ -82,10 +82,10 @@
         "message": "fixture refusal"
       }
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "type": "error.response",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "capability_revision": "tools-v1",
@@ -110,9 +110,9 @@
         }
       ]
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "type": "action.tools.list.response",
-    "version": "0.1"
+    "version": "0.2"
   }
 ]

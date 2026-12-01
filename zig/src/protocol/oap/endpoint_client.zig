@@ -367,7 +367,7 @@ fn followedByColon(line: []const u8, from: usize) bool {
 }
 
 test "a line carrying protocol is an envelope and one carrying control is not" {
-    const envelope = try classify("{\"protocol\":\"open-agent-protocol\",\"id\":\"q1\"}");
+    const envelope = try classify("{\"protocol\":\"oxap\",\"id\":\"q1\"}");
     try std.testing.expect(envelope == .envelope);
     const control = try classify("{\"control\":\"replay\",\"cursor\":\"7\"}");
     try std.testing.expect(control == .control);
@@ -394,7 +394,7 @@ test "a line written to an endpoint comes back framed, and the buffer is the cli
     defer client.deinit();
     defer stopChild(&client);
 
-    const sent = "{\"protocol\":\"open-agent-protocol\",\"id\":\"q1\",\"type\":\"capabilities.request\"}";
+    const sent = "{\"protocol\":\"oxap\",\"id\":\"q1\",\"type\":\"capabilities.request\"}";
     try client.write(sent);
 
     const deadline: std.Io.Timeout = .{ .duration = .{ .raw = std.Io.Duration.fromMilliseconds(5000), .clock = .awake } };
@@ -477,7 +477,7 @@ test "the client drives a real endpoint binary when the operator names one" {
     defer client.deinit();
     defer stopChild(&client);
 
-    try client.write("{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}");
+    try client.write("{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}");
 
     const deadline: std.Io.Timeout = .{ .duration = .{ .raw = std.Io.Duration.fromMilliseconds(10000), .clock = .awake } };
     var attempts: usize = 0;
@@ -647,7 +647,7 @@ test "none, duration and deadline each read the same frame from one child" {
     defer client.deinit();
     defer stopChild(&client);
     const io = client.io();
-    const sent = "{\"protocol\":\"open-agent-protocol\",\"id\":\"q1\"}";
+    const sent = "{\"protocol\":\"oxap\",\"id\":\"q1\"}";
 
     const shapes = [_]Budget{
         Budget.unbounded(),
@@ -683,7 +683,7 @@ test "none, duration and deadline each read the same frame from one child" {
 test "a complete frame already buffered is returned even when the budget is spent" {
     var client = Client.init(std.testing.allocator);
     defer client.deinit();
-    const sent = "{\"protocol\":\"open-agent-protocol\",\"id\":\"q1\"}";
+    const sent = "{\"protocol\":\"oxap\",\"id\":\"q1\"}";
     try client.pending.appendSlice(std.testing.allocator, sent);
     try client.pending.append(std.testing.allocator, '\n');
 

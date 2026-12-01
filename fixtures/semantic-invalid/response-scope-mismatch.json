@@ -4,11 +4,11 @@
     "payload": {
       "session_id": "s1"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "session_id": "s1",
     "type": "session.state.request",
-    "version": "0.1"
+    "version": "0.2"
   },
   {
     "id": "stresp",
@@ -17,10 +17,10 @@
       "session_id": "s2",
       "status": "idle"
     },
-    "profile": "open-agent-protocol.agent-control-core",
-    "protocol": "open-agent-protocol",
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
     "session_id": "s2",
     "type": "session.state.response",
-    "version": "0.1"
+    "version": "0.2"
   }
 ]

@@ -2,9 +2,9 @@ use oxap_validation::{codes, Validator};
 use serde_json::{json, Value};
 
 fn envelope(mut value: Value) -> Value {
-    value["protocol"] = json!("open-agent-protocol");
-    value["version"] = json!("0.1");
-    value["profile"] = json!("open-agent-protocol.agent-control-core");
+    value["protocol"] = json!("oxap");
+    value["version"] = json!("0.2");
+    value["profile"] = json!("oxap.agent-control-core");
     value
 }
 

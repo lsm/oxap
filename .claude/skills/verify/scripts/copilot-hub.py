@@ -13,11 +13,11 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[4]
-PROFILE = "open-agent-protocol.agent-control-core"
+PROFILE = "oxap.agent-control-core"
 
 
 def envelope(kind, identifier, payload, session=None, revision=None):
-    value = dict(protocol="open-agent-protocol", version="0.1", profile=PROFILE,
+    value = dict(protocol="oxap", version="0.2", profile=PROFILE,
                  type=kind, id=identifier, payload=payload)
     if session:
         value["session_id"] = session

@@ -12,12 +12,12 @@ from oxap_sdk import MakaiStreamError, connect
 
 SLOW_HOST = r'''
 import json, os, sys, time
-A = "open-agent-protocol.agent-control-core"
-P = "open-agent-protocol.model-provider-core"
+A = "oxap.agent-control-core"
+P = "oxap.model-provider-core"
 PAUSE = float(os.environ["SLOW_HOST_PAUSE"])
 LOG = os.environ["SLOW_HOST_LOG"]
 def emit(profile, kind, reply=None, scope=None, payload=None):
-    message = {"protocol":"open-agent-protocol", "version":"0.1", "profile":profile,
+    message = {"protocol":"oxap", "version":"0.2", "profile":profile,
                "type":kind, "id":"host-"+kind, "payload":payload or {}}
     if reply: message["in_reply_to"] = reply
     if scope: message.update(scope)
@@ -28,9 +28,9 @@ for line in sys.stdin:
     with open(LOG, "a") as log:
         log.write(kind + "\n")
     if kind == "protocol.initialize.request":
-        emit(A, "protocol.initialize.response", rid, payload={"protocol_version":"0.1", "profile":A, "endpoint":{"id":"fixture"}})
+        emit(A, "protocol.initialize.response", rid, payload={"protocol_version":"0.2", "profile":A, "endpoint":{"id":"fixture"}})
     elif kind == "capabilities.request":
-        message = {"protocol":"open-agent-protocol", "version":"0.1", "profile":A, "type":"capabilities.response",
+        message = {"protocol":"oxap", "version":"0.2", "profile":A, "type":"capabilities.response",
                    "id":"host-capabilities", "in_reply_to":rid, "capability_revision":"fixture-rev-1",
                    "payload":{"endpoint":{"id":"oapx.agent"}, "features":{}}}
         print(json.dumps(message), flush=True)

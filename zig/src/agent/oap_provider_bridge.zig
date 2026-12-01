@@ -601,17 +601,17 @@ test "bridge sends OAP inference and yields streamed provider events" {
         next: usize = 0,
 
         const lines = [_][]const u8{
-            \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.create.response","id":"response","in_reply_to":"bridge.create","inference_id":"inf-1","payload":{"accepted":true}}
+            \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.create.response","id":"response","in_reply_to":"bridge.create","inference_id":"inf-1","payload":{"accepted":true}}
             ,
-            \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.started","id":"event-1","inference_id":"inf-1","sequence":1,"payload":{"model_ref":"openai/openai-responses@test-model","started_at_ms":1}}
+            \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.started","id":"event-1","inference_id":"inf-1","sequence":1,"payload":{"model_ref":"openai/openai-responses@test-model","started_at_ms":1}}
             ,
-            \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.part.started","id":"event-2","inference_id":"inf-1","sequence":2,"payload":{"part_index":0,"part_kind":"text"}}
+            \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.part.started","id":"event-2","inference_id":"inf-1","sequence":2,"payload":{"part_index":0,"part_kind":"text"}}
             ,
-            \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.part.delta","id":"event-3","inference_id":"inf-1","sequence":3,"payload":{"part_index":0,"delta":"hello"}}
+            \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"event-3","inference_id":"inf-1","sequence":3,"payload":{"part_index":0,"delta":"hello"}}
             ,
-            \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.part.ended","id":"event-4","inference_id":"inf-1","sequence":4,"payload":{"part_index":0,"part_kind":"text","text":"hello"}}
+            \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.part.ended","id":"event-4","inference_id":"inf-1","sequence":4,"payload":{"part_index":0,"part_kind":"text","text":"hello"}}
             ,
-            \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.completed","id":"event-5","inference_id":"inf-1","sequence":5,"payload":{"message":{"role":"assistant","content":"hello"},"stop_reason":"stop","usage":{"input_tokens":3,"output_tokens":1}}}
+            \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.completed","id":"event-5","inference_id":"inf-1","sequence":5,"payload":{"message":{"role":"assistant","content":"hello"},"stop_reason":"stop","usage":{"input_tokens":3,"output_tokens":1}}}
             ,
         };
 
@@ -737,7 +737,7 @@ test "bridge sends provider cancellation when its stream completes early" {
             const self: *@This() = @ptrCast(@alignCast(raw));
             if (!self.saw_create.load(.acquire) or self.response_sent) return null;
             self.response_sent = true;
-            const line = try allocator.dupe(u8, "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.model-provider-core\",\"type\":\"inference.create.response\",\"id\":\"response\",\"in_reply_to\":\"bridge.create\",\"inference_id\":\"inf-1\",\"payload\":{\"accepted\":true}}");
+            const line = try allocator.dupe(u8, "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"inference.create.response\",\"id\":\"response\",\"in_reply_to\":\"bridge.create\",\"inference_id\":\"inf-1\",\"payload\":{\"accepted\":true}}");
             return @as(?[]u8, line);
         }
 

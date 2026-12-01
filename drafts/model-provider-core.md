@@ -1,8 +1,8 @@
 # Open Agent Protocol Model Provider Core
 
 Status: draft
-Profile ID: `open-agent-protocol.model-provider-core`
-Base protocol: `open-agent-protocol` version `0.1`
+Profile ID: `oxap.model-provider-core`
+Base protocol: `oxap` version `0.2`
 License: CC0-1.0 public domain dedication, or the nearest legally valid equivalent in jurisdictions that do not recognize public domain dedication.
 Scope: the boundary between an agent loop and a model provider — one inference
 call, in both directions.
@@ -218,7 +218,7 @@ and two of the three values.
 ## Envelope
 
 The base envelope of the protocol, with `profile` set to
-`open-agent-protocol.model-provider-core`.
+`oxap.model-provider-core`.
 
 Required: `protocol`, `version`, `profile`, `type`, `id`, `payload`.
 
@@ -1867,7 +1867,7 @@ rather than after.
 
 ## Minimum Conformance
 
-An implementation claiming `open-agent-protocol.model-provider-core`:
+An implementation claiming `oxap.model-provider-core`:
 
 1. Answers `provider.describe.request`, naming each described provider's
    `wire` and `framing`. An implementation that serves a provider only once it

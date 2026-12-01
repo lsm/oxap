@@ -4,8 +4,8 @@ import json
 import sys
 from typing import Any
 
-AGENT = "open-agent-protocol.agent-control-core"
-PROVIDER = "open-agent-protocol.model-provider-core"
+AGENT = "oxap.agent-control-core"
+PROVIDER = "oxap.model-provider-core"
 raw = sys.argv[1]
 site = sys.argv[2] if len(sys.argv) > 2 else "completed"
 usage = {} if raw in ("absent", "ordinary-negative-zero") else {"usage": "RAW_USAGE_COUNT_OBJECT"}
@@ -15,7 +15,7 @@ serial = 0
 def emit(profile: str, kind: str, reply: str | None = None, **fields: Any) -> None:
     global serial
     serial += 1
-    frame = {"protocol": "open-agent-protocol", "version": "0.1", "profile": profile,
+    frame = {"protocol": "oxap", "version": "0.2", "profile": profile,
              "type": kind, "id": f"fixture-{serial}", **fields}
     if reply is not None:
         frame["in_reply_to"] = reply
@@ -28,7 +28,7 @@ for line in sys.stdin:
     kind, rid = request["type"], request["id"]
     if kind == "protocol.initialize.request":
         emit(AGENT, "protocol.initialize.response", rid, payload={
-            "protocol_version": "0.1", "profile": AGENT, "endpoint": {"id": "fixture"}})
+            "protocol_version": "0.2", "profile": AGENT, "endpoint": {"id": "fixture"}})
     elif kind == "capabilities.request":
         emit(AGENT, "capabilities.response", rid, capability_revision="usage-1", payload={
             "endpoint": {"id": "fixture"}, "features": {}})

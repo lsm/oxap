@@ -1,15 +1,15 @@
 [
   {
-    "protocol": "open-agent-protocol",
-    "version": "0.1",
-    "profile": "open-agent-protocol.model-provider-core",
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.model-provider-core",
     "type": "provider.describe.response",
     "id": "d1",
     "in_reply_to": "d0",
     "capability_revision": "r1",
     "payload": {
       "protocol_versions": [
-        "0.1"
+        "0.2"
       ],
       "providers": [
         {

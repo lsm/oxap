@@ -46,7 +46,7 @@ func runOAPHost(scenario string) {
 				fakeEmit(oapFakeReply(request, "error.response", map[string]any{"error": map[string]any{"code": "startup_failed", "message": "runtime could not start"}}))
 				continue
 			}
-			version := "0.1"
+			version := "0.2"
 			if scenario == scenarioBadVersion {
 				version = "9.9"
 			}

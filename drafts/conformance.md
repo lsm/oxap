@@ -1,7 +1,7 @@
 # Open Agent Protocol Conformance Draft
 
 Status: draft
-Base protocol: `open-agent-protocol` version `0.1`
+Base protocol: `oxap` version `0.2`
 License: CC0-1.0 public domain dedication, or the nearest legally valid equivalent in jurisdictions that do not recognize public domain dedication.
 Scope: profile and conformance-unit claims for Open Agent Protocol implementations.
 
@@ -11,10 +11,10 @@ conformance units they support.
 
 The first conformance target is:
 
-- `open-agent-protocol.agent-control-core`
+- `oxap.agent-control-core`
 
 Its implemented subset is exercised by the claim
-`open-agent-protocol.agent-control-core/0.1-executable` and frozen in
+`oxap.agent-control-core/0.1-executable` and frozen in
 [Decision 0001](../decisions/0001-agent-control-v0.1-executable-core.md). The
 claim proves the flat envelope, one foreground run per session, `auto -> start`,
 correlated requests and reverse interactions, bounded adapter-journal recovery,
@@ -45,10 +45,10 @@ Conformance units are additive:
 
 Example claims:
 
-- `open-agent-protocol.agent-control-core`
-- `open-agent-protocol.agent-control-core+tools+permissions`
-- `open-agent-protocol.agent-control-core+run-controls`
-- `open-agent-protocol.agent-control-core+tools+permissions+user-input+models+steer`
+- `oxap.agent-control-core`
+- `oxap.agent-control-core+tools+permissions`
+- `oxap.agent-control-core+run-controls`
+- `oxap.agent-control-core+tools+permissions+user-input+models+steer`
 
 Conformance units are testable units of behavior, not transport names and not
 implementation brands. A control layer should still gate controls from
@@ -60,7 +60,7 @@ plans.
 
 An implementation may also claim one term per extension pack it implements,
 written `+ext:<pack id>/<pack version>` — for example
-`open-agent-protocol.agent-control-core+tools+ext:com.example.storage/1.0.0`.
+`oxap.agent-control-core+tools+ext:com.example.storage/1.0.0`.
 See "Extension Packs" below.
 
 ## Profiles And Units
@@ -101,7 +101,7 @@ request responses.
 
 ## Core Profile Requirements
 
-An implementation conforms to `open-agent-protocol.agent-control-core` if it
+An implementation conforms to `oxap.agent-control-core` if it
 satisfies all of the following:
 
 1. Emits and accepts valid core envelopes.

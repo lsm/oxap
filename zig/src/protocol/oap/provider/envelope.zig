@@ -1324,7 +1324,7 @@ fn expectRoundTrip(allocator: std.mem.Allocator, env: types.Envelope) !types.Env
 test "a provider error carries retriable in both directions, as the shared shape does" {
     const allocator = std.testing.allocator;
 
-    const line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+    const line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"provider.credential.grant.response\",\"id\":\"g4\",\"payload\":{\"accepted\":false," ++
         "\"error\":{\"code\":\"credential_rejected\",\"message\":\"no\",\"retriable\":true}}}";
 
@@ -1342,7 +1342,7 @@ test "a provider error carries retriable in both directions, as the shared shape
 test "a member the provider error does not declare is refused rather than dropped" {
     const allocator = std.testing.allocator;
 
-    const line = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+    const line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"provider.credential.grant.response\",\"id\":\"g5\",\"payload\":{\"accepted\":false," ++
         "\"error\":{\"code\":\"credential_rejected\",\"message\":\"no\",\"retryable\":true}}}";
 
@@ -1362,7 +1362,7 @@ test "a grant response cannot grant and refuse at the same time" {
     for (cases) |case| {
         const line = try std.fmt.allocPrint(
             allocator,
-            "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"provider.credential.grant.response\",\"id\":\"g3\",\"payload\":{s}}}",
+            "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"provider.credential.grant.response\",\"id\":\"g3\",\"payload\":{s}}}",
             .{ types.PROFILE, case.payload },
         );
         defer allocator.free(line);
@@ -1391,7 +1391,7 @@ test "a create response cannot accept and refuse at the same time, and a refusal
     for (cases) |case| {
         const line = try std.fmt.allocPrint(
             allocator,
-            "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\"," ++
+            "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\"," ++
                 "\"type\":\"inference.create.response\",\"id\":\"c1\",\"in_reply_to\":\"q1\"{s}," ++
                 "\"payload\":{s}}}",
             .{ types.PROFILE, case.scope, case.payload },
@@ -1401,7 +1401,7 @@ test "a create response cannot accept and refuse at the same time, and a refusal
     }
 
     const coherent =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.create.response\",\"id\":\"c1\",\"in_reply_to\":\"q1\"," ++
         "\"inference_id\":\"0123456789abcdef0123456789abcdef\"," ++
         "\"payload\":{\"accepted\":true,\"honoured\":{\"include_snapshot\":\"on_part_end\"}}}";
@@ -1453,13 +1453,13 @@ test "a tool call part start carries identity and a text part start refuses it" 
     try std.testing.expectEqualStrings("search", started.name.?);
 
     const missing_identity =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.part.started\",\"id\":\"m2\",\"inference_id\":\"inf1\",\"sequence\":1," ++
         "\"payload\":{\"part_index\":0,\"part_kind\":\"tool_call\"}}";
     try std.testing.expectError(DecodeError.MissingField, deserializeEnvelope(missing_identity, allocator));
 
     const text_with_identity =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.part.started\",\"id\":\"m3\",\"inference_id\":\"inf1\",\"sequence\":1," ++
         "\"payload\":{\"part_index\":0,\"part_kind\":\"text\",\"tool_call_id\":\"x\",\"name\":\"y\"}}";
     try std.testing.expectError(DecodeError.InvalidField, deserializeEnvelope(text_with_identity, allocator));
@@ -1513,19 +1513,19 @@ test "a scoped event without a contiguous sequence or an inference id is refused
     const allocator = std.testing.allocator;
 
     const no_sequence =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.started\",\"id\":\"m1\",\"inference_id\":\"inf1\"," ++
         "\"payload\":{\"model_ref\":\"p/openai-responses@m\",\"started_at_ms\":1}}";
     try std.testing.expectError(DecodeError.InvalidField, deserializeEnvelope(no_sequence, allocator));
 
     const zero_sequence =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.started\",\"id\":\"m1\",\"inference_id\":\"inf1\",\"sequence\":0," ++
         "\"payload\":{\"model_ref\":\"p/openai-responses@m\",\"started_at_ms\":1}}";
     try std.testing.expectError(DecodeError.InvalidField, deserializeEnvelope(zero_sequence, allocator));
 
     const no_inference_id =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.started\",\"id\":\"m1\",\"sequence\":1," ++
         "\"payload\":{\"model_ref\":\"p/openai-responses@m\",\"started_at_ms\":1}}";
     try std.testing.expectError(DecodeError.MissingField, deserializeEnvelope(no_inference_id, allocator));
@@ -1535,7 +1535,7 @@ test "a credential in call headers is refused and a tenancy header is not" {
     const allocator = std.testing.allocator;
 
     const prefix =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.create.request\",\"id\":\"m1\",\"payload\":{\"model_ref\":\"p/ollama@m\",\"messages\":[],\"headers\":";
 
     const named = prefix ++ "{\"Authorization\":\"whatever\"}}}";
@@ -1556,7 +1556,7 @@ test "a descriptor carries its ordinary headers through a decode" {
     const allocator = std.testing.allocator;
 
     const line =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"provider.describe.response\",\"id\":\"m1\",\"capability_revision\":\"r1\",\"payload\":{" ++
         "\"providers\":[{\"id\":\"gw\",\"wire\":\"openai-chat-completions\",\"framing\":\"sse\"," ++
         "\"endpoint\":\"https://gw.test\",\"headers\":{\"X-Tenant\":\"acme\"}}]}}";
@@ -1572,7 +1572,7 @@ test "a descriptor may not publish a credential in its headers" {
     const allocator = std.testing.allocator;
 
     const prefix =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"provider.describe.response\",\"id\":\"m1\",\"capability_revision\":\"r1\",\"payload\":{" ++
         "\"providers\":[{\"id\":\"gw\",\"wire\":\"openai-chat-completions\",\"framing\":\"sse\"," ++
         "\"endpoint\":\"https://gw.test\",\"headers\":";
@@ -1596,7 +1596,7 @@ test "the decoder refuses a foreign protocol, version and envelope shape" {
     try std.testing.expectError(DecodeError.ProtocolMismatch, deserializeEnvelope(foreign_protocol, allocator));
 
     const foreign_version =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"9.9\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"9.9\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.started\",\"id\":\"m1\",\"inference_id\":\"inf1\",\"sequence\":1,\"payload\":{}}";
     try std.testing.expectError(DecodeError.VersionMismatch, deserializeEnvelope(foreign_version, allocator));
 }
@@ -1605,7 +1605,7 @@ test "a wire id rides only with the unnamed wire" {
     const allocator = std.testing.allocator;
 
     const head =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"provider.describe.response\",\"id\":\"m\",\"capability_revision\":\"r1\",\"payload\":{" ++
         "\"providers\":[{\"id\":\"g\",\"framing\":\"sse\",\"endpoint\":\"https://g.test\",";
 
@@ -1624,7 +1624,7 @@ test "a payload member the profile does not define is refused" {
     const allocator = std.testing.allocator;
 
     const head =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++ "\",";
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++ "\",";
 
     const create_with_endpoint = head ++
         "\"type\":\"inference.create.request\",\"id\":\"m\",\"payload\":{\"model_ref\":\"p/ollama@m\"," ++
@@ -1661,7 +1661,7 @@ const Refusal = struct { line: []const u8, want: DecodeError };
 
 test "every required member and closed vocabulary is refused when it is absent or wrong" {
     const allocator = std.testing.allocator;
-    const h = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++ "\",";
+    const h = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++ "\",";
     const scope = "\"inference_id\":\"i\",\"sequence\":1,";
 
     const cases = [_]Refusal{
@@ -1739,17 +1739,17 @@ fn expectNoLeakUnderAllocationFailure(line: []const u8) !void {
 }
 
 const DESCRIBE_RESPONSE_LINE =
-    "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+    "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
     "\",\"type\":\"provider.describe.response\",\"id\":\"m1\",\"capability_revision\":\"r1\",\"payload\":{" ++
     "\"providers\":[{\"id\":\"gw\",\"display_name\":\"Gateway\",\"wire\":\"other\",\"wire_id\":\"ollama-chat\"," ++
     "\"framing\":\"ndjson\",\"endpoint\":\"https://gw.test\",\"headers\":{\"X-Tenant\":\"acme\"}," ++
     "\"snapshot_policies\":[\"never\",\"on_part_end\",\"every_delta\"],\"answers_sync\":true," ++
     "\"credential_grant\":\"out_of_band\",\"grant_kinds\":[\"static\",\"refreshable\"]," ++
     "\"allows_anonymous\":false,\"context_window\":128000,\"max_output_tokens\":8192}]," ++
-    "\"protocol_versions\":[\"0.1\"]}}";
+    "\"protocol_versions\":[\"0.2\"]}}";
 
 const MODELS_LIST_RESPONSE_LINE =
-    "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+    "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
     "\",\"type\":\"provider.models.list.response\",\"id\":\"m1\",\"payload\":{\"models\":[{" ++
     "\"model_ref\":\"gw/other:ollama-chat@llama3\",\"model_id\":\"llama3\",\"display_name\":\"Llama 3\"," ++
     "\"provider_id\":\"gw\",\"wire\":\"other\",\"context_window\":128000,\"max_output_tokens\":8192," ++
@@ -1769,7 +1769,7 @@ test "a models list decode leaks nothing when an allocation fails" {
 }
 
 fn modelsListLine(allocator: std.mem.Allocator, payload: []const u8) ![]u8 {
-    return std.fmt.allocPrint(allocator, "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"provider.models.list.response\",\"id\":\"m\",\"payload\":{s}}}", .{ types.PROFILE, payload });
+    return std.fmt.allocPrint(allocator, "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"provider.models.list.response\",\"id\":\"m\",\"payload\":{s}}}", .{ types.PROFILE, payload });
 }
 
 fn expectModelsListRoundTrip(allocator: std.mem.Allocator, line: []const u8) !types.Envelope {
@@ -2053,7 +2053,7 @@ test "a field of the wrong json type is refused rather than reached into" {
     const allocator = std.testing.allocator;
 
     const head =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++ "\",";
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++ "\",";
 
     const cases = [_][]const u8{
         head ++ "\"type\":\"inference.started\",\"id\":\"m\",\"inference_id\":\"i\",\"sequence\":1,\"payload\":\"x\"}",
@@ -2137,7 +2137,7 @@ test "all twelve compatibility facts survive a round trip" {
 test "the agent control profile is refused on this wire" {
     const allocator = std.testing.allocator;
     const line =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ oap_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
         "\",\"type\":\"provider.describe.request\",\"id\":\"m1\",\"payload\":{}}";
     try std.testing.expectError(DecodeError.ProfileMismatch, deserializeEnvelope(line, allocator));
 }
@@ -2184,7 +2184,7 @@ test "a malformed grant response frees what it decoded before refusing" {
     const allocator = std.testing.allocator;
 
     const accepted_without_reference =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"provider.credential.grant.response\",\"id\":\"m1\",\"in_reply_to\":\"q1\"," ++
         "\"payload\":{\"accepted\":true,\"error\":{\"code\":\"credential_rejected\",\"message\":\"a message long enough to allocate\"}}}";
     try std.testing.expectError(
@@ -2193,7 +2193,7 @@ test "a malformed grant response frees what it decoded before refusing" {
     );
 
     const refusal_with_reference =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"provider.credential.grant.response\",\"id\":\"m1\",\"in_reply_to\":\"q1\"," ++
         "\"payload\":{\"accepted\":false,\"credential_ref\":\"grant:x:0\"," ++
         "\"error\":{\"code\":\"credential_rejected\",\"message\":\"a message long enough to allocate\"," ++

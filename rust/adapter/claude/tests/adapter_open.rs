@@ -195,7 +195,7 @@ fn a_probe_describes_the_pinned_endpoint_the_features_and_the_process_memory_jou
     assert_eq!(described.capabilities.protocol_versions, ["0.1"]);
     assert_eq!(
         described.capabilities.profiles,
-        ["open-agent-protocol.agent-control-core"]
+        ["oxap.agent-control-core"]
     );
     assert_eq!(described.max_active_runs_per_session, 1);
     assert!(described.interactive_gates);

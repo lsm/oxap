@@ -500,7 +500,7 @@ test "OAP auth adapter fails a manual prompt without carrying an answer" {
     adapter.setCapabilityRevision("current-revision");
 
     const start_line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.request","id":"start-1","capability_revision":"current-revision","payload":{"provider_id":"test-fixture"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.request","id":"start-1","capability_revision":"current-revision","payload":{"provider_id":"test-fixture"}}
     ;
     try std.testing.expect(try adapter.handleLine(start_line));
 
@@ -546,7 +546,7 @@ test "OAP auth adapter fails a manual prompt without carrying an answer" {
     try std.testing.expect(completed);
     try std.testing.expect(progress_seen);
     const forbidden =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.reply.request","id":"reply-1","payload":{"flow_id":"f","prompt_id":"p","answer":"SENSITIVE_TEST_CODE"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.reply.request","id":"reply-1","payload":{"flow_id":"f","prompt_id":"p","answer":"SENSITIVE_TEST_CODE"}}
     ;
     try std.testing.expect(!try adapter.handleLine(forbidden));
 }
@@ -583,7 +583,7 @@ const FakeClaudeAuth = struct {
     }
 
     fn startLogin(adapter: *Adapter, id: []const u8) ![]u8 {
-        const line = try std.fmt.allocPrint(std.testing.allocator, "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"auth.login.start.request\",\"id\":\"{s}\",\"payload\":{{\"provider_id\":\"anthropic\"}}}}", .{id});
+        const line = try std.fmt.allocPrint(std.testing.allocator, "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"auth.login.start.request\",\"id\":\"{s}\",\"payload\":{{\"provider_id\":\"anthropic\"}}}}", .{id});
         defer std.testing.allocator.free(line);
         try std.testing.expect(try adapter.handleLine(line));
         const response = adapter.popOutbound() orelse return error.MissingStartResponse;
@@ -667,7 +667,7 @@ test "OAP auth adapter cancels a Claude login that is still waiting for the brow
     defer std.testing.allocator.free(flow_id);
     const url = try FakeClaudeAuth.awaitUrl(&adapter);
     defer std.testing.allocator.free(url);
-    const cancel_line = try std.fmt.allocPrint(std.testing.allocator, "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"auth.login.cancel.request\",\"id\":\"cancel-claude\",\"payload\":{{\"flow_id\":\"{s}\"}}}}", .{flow_id});
+    const cancel_line = try std.fmt.allocPrint(std.testing.allocator, "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"auth.login.cancel.request\",\"id\":\"cancel-claude\",\"payload\":{{\"flow_id\":\"{s}\"}}}}", .{flow_id});
     defer std.testing.allocator.free(cancel_line);
     try std.testing.expect(try adapter.handleLine(cancel_line));
     const status = try FakeClaudeAuth.awaitStatus(&adapter);
@@ -736,7 +736,7 @@ test "OAP auth adapter logs into Codex with a device code it shows as a URL and 
     defer adapter.deinit();
 
     const start_line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.request","id":"start-codex","payload":{"provider_id":"openai-codex"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.request","id":"start-codex","payload":{"provider_id":"openai-codex"}}
     ;
     try std.testing.expect(try adapter.handleLine(start_line));
     const response = adapter.popOutbound() orelse return error.MissingStartResponse;
@@ -786,7 +786,7 @@ test "OAP auth adapter cancels a Codex device login that is still waiting for ap
     defer adapter.deinit();
 
     const start_line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.request","id":"start-codex-cancel","payload":{"provider_id":"openai-codex"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.request","id":"start-codex-cancel","payload":{"provider_id":"openai-codex"}}
     ;
     try std.testing.expect(try adapter.handleLine(start_line));
     const response = adapter.popOutbound() orelse return error.MissingStartResponse;
@@ -815,7 +815,7 @@ test "OAP auth adapter cancels a Codex device login that is still waiting for ap
         if (url_arrived and !cancel_sent) {
             const cancel_line = try std.fmt.allocPrint(
                 allocator,
-                "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"auth.login.cancel.request\",\"id\":\"cancel-codex\",\"payload\":{{\"flow_id\":\"{s}\"}}}}",
+                "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"auth.login.cancel.request\",\"id\":\"cancel-codex\",\"payload\":{{\"flow_id\":\"{s}\"}}}}",
                 .{flow_id},
             );
             defer allocator.free(cancel_line);
@@ -846,7 +846,7 @@ test "auth server shutdown stops a Codex device login that is still waiting for 
     defer adapter.deinit();
 
     const start_line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.request","id":"start-codex-shutdown","payload":{"provider_id":"openai-codex"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.request","id":"start-codex-shutdown","payload":{"provider_id":"openai-codex"}}
     ;
     try std.testing.expect(try adapter.handleLine(start_line));
     var url_arrived = false;
@@ -882,7 +882,7 @@ test "OAP auth adapter takes the default for a question that allows an empty ans
     defer adapter.deinit();
 
     const start_line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.request","id":"start-default","payload":{"provider_id":"test-fixture"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.request","id":"start-default","payload":{"provider_id":"test-fixture"}}
     ;
     try std.testing.expect(try adapter.handleLine(start_line));
     const response = adapter.popOutbound() orelse return error.MissingStartResponse;
@@ -954,7 +954,7 @@ const FakeCopilotAuth = struct {
     }
 
     fn startAndAwaitUrl(adapter: *Adapter, id: []const u8) ![]u8 {
-        const line = try std.fmt.allocPrint(std.testing.allocator, "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"auth.login.start.request\",\"id\":\"{s}\",\"payload\":{{\"provider_id\":\"github-copilot\"}}}}", .{id});
+        const line = try std.fmt.allocPrint(std.testing.allocator, "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"auth.login.start.request\",\"id\":\"{s}\",\"payload\":{{\"provider_id\":\"github-copilot\"}}}}", .{id});
         defer std.testing.allocator.free(line);
         try std.testing.expect(try adapter.handleLine(line));
         const response = adapter.popOutbound() orelse return error.MissingStartResponse;
@@ -986,7 +986,7 @@ test "OAP auth adapter cancels a Copilot device login that is still waiting for 
 
     const flow_id = try FakeCopilotAuth.startAndAwaitUrl(&adapter, "start-copilot-cancel");
     defer std.testing.allocator.free(flow_id);
-    const cancel_line = try std.fmt.allocPrint(std.testing.allocator, "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"auth.login.cancel.request\",\"id\":\"cancel-copilot\",\"payload\":{{\"flow_id\":\"{s}\"}}}}", .{flow_id});
+    const cancel_line = try std.fmt.allocPrint(std.testing.allocator, "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"auth.login.cancel.request\",\"id\":\"cancel-copilot\",\"payload\":{{\"flow_id\":\"{s}\"}}}}", .{flow_id});
     defer std.testing.allocator.free(cancel_line);
     try std.testing.expect(try adapter.handleLine(cancel_line));
     compat.time.sleepMs(300);
@@ -1004,7 +1004,7 @@ test "OAP auth adapter completes an approved Copilot device login through the in
     defer adapter.deinit();
 
     const line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.request","id":"start-copilot-granted","payload":{"provider_id":"github-copilot"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.request","id":"start-copilot-granted","payload":{"provider_id":"github-copilot"}}
     ;
     try std.testing.expect(try adapter.handleLine(line));
     var status: ?[]u8 = null;
@@ -1058,7 +1058,7 @@ test "auth adapter repeats the admitted revision on providers and cancel respons
     adapter.setCapabilityRevision("current-revision");
 
     const providers_line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.providers.request","id":"providers-1","capability_revision":"current-revision","payload":{}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.providers.request","id":"providers-1","capability_revision":"current-revision","payload":{}}
     ;
     try std.testing.expect(try adapter.handleLine(providers_line));
     const providers_response = adapter.popOutbound() orelse return error.MissingProvidersResponse;
@@ -1071,7 +1071,7 @@ test "auth adapter repeats the admitted revision on providers and cancel respons
     try std.testing.expectEqualStrings("current-revision", try requiredString(providers, "capability_revision"));
 
     const start_line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.request","id":"start-2","capability_revision":"current-revision","payload":{"provider_id":"test-fixture"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.request","id":"start-2","capability_revision":"current-revision","payload":{"provider_id":"test-fixture"}}
     ;
     try std.testing.expect(try adapter.handleLine(start_line));
     const start_response = adapter.popOutbound() orelse return error.MissingStartResponse;
@@ -1084,7 +1084,7 @@ test "auth adapter repeats the admitted revision on providers and cancel respons
     const flow_id = try requiredString((start.get("payload") orelse return error.MissingPayload).object, "flow_id");
     const cancel_line = try std.fmt.allocPrint(
         allocator,
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"auth.login.cancel.request\",\"id\":\"cancel-1\",\"capability_revision\":\"current-revision\",\"payload\":{{\"flow_id\":\"{s}\"}}}}",
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"auth.login.cancel.request\",\"id\":\"cancel-1\",\"capability_revision\":\"current-revision\",\"payload\":{{\"flow_id\":\"{s}\"}}}}",
         .{flow_id},
     );
     defer allocator.free(cancel_line);
@@ -1116,7 +1116,7 @@ test "auth adapter rejects undeclared secret fields without reflecting them" {
     defer adapter.deinit();
 
     const line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.request","id":"start-secret","payload":{"provider_id":"test-fixture","api_key":"must-not-echo"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.request","id":"start-secret","payload":{"provider_id":"test-fixture","api_key":"must-not-echo"}}
     ;
     try std.testing.expect(try adapter.handleLine(line));
     const response = adapter.popOutbound() orelse return error.MissingErrorResponse;
@@ -1144,13 +1144,13 @@ test "auth adapter cancels local login on disconnect and ignores other profiles"
     defer adapter.deinit();
 
     const wrong_profile =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"auth.login.start.request","id":"foreign","payload":{"provider_id":"test-fixture"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"auth.login.start.request","id":"foreign","payload":{"provider_id":"test-fixture"}}
     ;
     try std.testing.expect(!(try adapter.handleLine(wrong_profile)));
     try std.testing.expect(adapter.popOutbound() == null);
 
     const start_line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.request","id":"start-disconnect","payload":{"provider_id":"test-fixture"}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.request","id":"start-disconnect","payload":{"provider_id":"test-fixture"}}
     ;
     try std.testing.expect(try adapter.handleLine(start_line));
     try adapter.cancelAllOnDisconnect();
@@ -1189,7 +1189,7 @@ test "auth adapter rejects stale revisions and requests after disconnect" {
     adapter.setCapabilityRevision("current-revision");
 
     const stale =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.providers.request","id":"stale-request","capability_revision":"old-revision","payload":{}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.providers.request","id":"stale-request","capability_revision":"old-revision","payload":{}}
     ;
     try std.testing.expect(try adapter.handleLine(stale));
     const stale_response = adapter.popOutbound() orelse return error.MissingErrorResponse;
@@ -1204,7 +1204,7 @@ test "auth adapter rejects stale revisions and requests after disconnect" {
 
     try adapter.cancelAllOnDisconnect();
     const closed =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.providers.request","id":"closed-request","capability_revision":"current-revision","payload":{}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.providers.request","id":"closed-request","capability_revision":"current-revision","payload":{}}
     ;
     try std.testing.expect(try adapter.handleLine(closed));
     const closed_response = adapter.popOutbound() orelse return error.MissingErrorResponse;
@@ -1227,7 +1227,7 @@ fn authProvidersAllocationProbe(allocator: std.mem.Allocator) !void {
     adapter.setCapabilityRevision("current-revision");
 
     const line =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.providers.request","id":"providers-oom","capability_revision":"current-revision","payload":{}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.providers.request","id":"providers-oom","capability_revision":"current-revision","payload":{}}
     ;
     try std.testing.expect(try adapter.handleLine(line));
     while (adapter.popOutbound()) |outbound| allocator.free(outbound);
@@ -1248,7 +1248,7 @@ const AuthProbeOutcome = struct {
 fn submitAuthProbeLogin(adapter: *Adapter, request_id: []const u8) !void {
     const line = try std.fmt.allocPrint(
         std.testing.allocator,
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"auth.login.start.request\",\"id\":\"{s}\",\"capability_revision\":\"current-revision\",\"payload\":{{\"provider_id\":\"test-fixture\"}}}}",
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"auth.login.start.request\",\"id\":\"{s}\",\"capability_revision\":\"current-revision\",\"payload\":{{\"provider_id\":\"test-fixture\"}}}}",
         .{request_id},
     );
     defer std.testing.allocator.free(line);
@@ -1258,7 +1258,7 @@ fn submitAuthProbeLogin(adapter: *Adapter, request_id: []const u8) !void {
 fn submitAuthProbeCancel(adapter: *Adapter, request_id: []const u8, flow_id: []const u8) !void {
     const line = try std.fmt.allocPrint(
         std.testing.allocator,
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"auth.login.cancel.request\",\"id\":\"{s}\",\"capability_revision\":\"current-revision\",\"payload\":{{\"flow_id\":\"{s}\"}}}}",
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"auth.login.cancel.request\",\"id\":\"{s}\",\"capability_revision\":\"current-revision\",\"payload\":{{\"flow_id\":\"{s}\"}}}}",
         .{ request_id, flow_id },
     );
     defer std.testing.allocator.free(line);

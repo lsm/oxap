@@ -880,7 +880,7 @@ test "every payload tag round-trips through its wire name" {
 }
 
 test "the profile names the model provider core and not agent control" {
-    try std.testing.expectEqualStrings("open-agent-protocol.model-provider-core", PROFILE);
+    try std.testing.expectEqualStrings("oxap.model-provider-core", PROFILE);
     try std.testing.expect(!std.mem.eql(u8, PROFILE, oap_types.PROFILE));
 }
 

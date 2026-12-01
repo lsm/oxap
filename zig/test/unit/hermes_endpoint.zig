@@ -36,7 +36,7 @@ const Conversation = struct {
     fn envelope(self: *Conversation, kind: []const u8, scope: []const u8, payload: []const u8) ![]const u8 {
         self.requests += 1;
         return std.fmt.allocPrint(self.arena.allocator(),
-            \\{{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"{s}","id":"host-{d}"{s},"payload":{s}}}
+            \\{{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"{s}","id":"host-{d}"{s},"payload":{s}}}
         , .{ kind, self.requests, scope, payload });
     }
 
@@ -93,7 +93,7 @@ const Conversation = struct {
 
     fn open(self: *Conversation) !void {
         const initialized = try self.send(try self.envelope("protocol.initialize.request", "",
-            \\{"participant":{"id":"conformance","name":"OAP conformance runner"},"protocol_versions":["0.1"],"profiles":["open-agent-protocol.agent-control-core"]}
+            \\{"participant":{"id":"conformance","name":"OAP conformance runner"},"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}
         ));
         try testing.expectEqualStrings("protocol.initialize.response", typeOf(initialized[0]));
         const described = try self.send(try self.envelope("capabilities.request", "", "{}"));

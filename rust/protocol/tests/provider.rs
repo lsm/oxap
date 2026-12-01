@@ -39,7 +39,7 @@ fn every_positive_provider_fixture_decodes_and_reencodes_to_the_same_json() {
 #[test]
 fn a_provider_envelope_reads_an_integral_sequence_in_any_spelling_and_keeps_an_unknown_member() {
     let envelope = ProviderEnvelope::parse(
-        br#"{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.model-provider-core","type":"inference.started","id":"e1","inference_id":"i1","sequence":1.0,"future":true,"payload":{}}"#,
+        br#"{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"inference.started","id":"e1","inference_id":"i1","sequence":1.0,"future":true,"payload":{}}"#,
     )
     .unwrap();
     assert_eq!(envelope.sequence, Some(1));

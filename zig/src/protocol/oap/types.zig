@@ -1,7 +1,7 @@
 const std = @import("std");
 
-pub const PROTOCOL = "open-agent-protocol";
-pub const VERSION = "0.1";
+pub const PROTOCOL = "oxap";
+pub const VERSION = "0.2";
 pub const PROFILE = PROTOCOL ++ ".agent-control-core";
 
 pub const Role = enum {
@@ -62,6 +62,7 @@ pub const Admission = enum {
 
 pub const EmittedErrorCode = enum {
     invalid_request,
+    unsupported_version,
     unsupported_feature,
     capability_degraded,
     stale_capabilities,

@@ -3,8 +3,8 @@
 Status: proposed design (companion to
 [Decision 0003](../decisions/0003-staged-unit-graduation.md))
 Date: 2026-09-13
-Base protocol: `open-agent-protocol` version `0.1`
-Profile: `open-agent-protocol.agent-control-core`
+Base protocol: `oxap` version `0.2`
+Profile: `oxap.agent-control-core`
 Prompt: [issue #13](https://github.com/lsm/open-agent-protocol/issues/13)
 
 This document is the per-unit design behind Decision 0003. For each staged
@@ -582,7 +582,7 @@ and `ext-pack-restates-core-member` (load refusal).
 ### Conformance
 
 The executable claim is unchanged for core and gains an independent term
-per pack: `open-agent-protocol.agent-control-core/0.1-executable` plus
+per pack: `oxap.agent-control-core/0.1-executable` plus
 graduated units, plus `+ext:<pack id>/<pack version>` for each pack an
 endpoint implements. A pack ships its fixtures in the existing manifest
 format and they run under the same runner, so "conformant to Cloudflare's
@@ -5370,7 +5370,7 @@ unit list gains `+run-controls` (the control discipline for all four
 controls plus execution of each control the endpoint advertises, per
 T1's scope), `+tool-sources`, and `+control-tools`
 beside the existing `+models`, `+queue`, and `+steer`; the executable claim
-becomes `open-agent-protocol.agent-control-core/0.1-executable` plus the
+becomes `oxap.agent-control-core/0.1-executable` plus the
 graduated units, and gains an independent `+ext:<pack id>/<version>` term
 per loaded extension pack (T0), which never widens the core claim. The
 `extensions` unit above and an `ext:` term are not the same thing and do

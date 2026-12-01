@@ -8,7 +8,7 @@ import (
 	"github.com/lsm/oxap/go/protocol"
 )
 
-const controlsCore = `"profile":"open-agent-protocol.agent-control-core","protocol":"open-agent-protocol","version":"0.1"`
+const controlsCore = `"profile":"oxap.agent-control-core","protocol":"oxap","version":"0.2"`
 
 func controlsTrace(features, controls, response string) []byte {
 	catalog := `,"tools":[{"name":"scripted_tool","input_schema":{"type":"object"},"execution_owner":"agent"}]`

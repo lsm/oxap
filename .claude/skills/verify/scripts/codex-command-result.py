@@ -86,15 +86,15 @@ def replay(binary, output):
         trace = []
         try:
             for index, (kind, payload) in enumerate([
-                ("protocol.initialize.request", {"protocol_versions": ["0.1"],
-                 "profiles": ["open-agent-protocol.agent-control-core"],
+                ("protocol.initialize.request", {"protocol_versions": ["0.2"],
+                 "profiles": ["oxap.agent-control-core"],
                  "participant": {"id": "user"}}),
                 ("capabilities.request", {}),
                 ("session.open.request", {"session_id": "s1"}),
                 ("session.message.submit.request", {"session_id": "s1", "delivery": "auto",
                  "messages": [{"role": "user", "content": "read the code"}]})]):
-                request = {"protocol": "open-agent-protocol", "version": "0.1",
-                           "profile": "open-agent-protocol.agent-control-core", "type": kind,
+                request = {"protocol": "oxap", "version": "0.2",
+                           "profile": "oxap.agent-control-core", "type": kind,
                            "id": f"req-{index}", "payload": payload}
                 if index == 3:
                     request["session_id"] = "s1"

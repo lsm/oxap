@@ -83,8 +83,8 @@ def verify(binary, output):
         return response
 
     try:
-        call("protocol.initialize.request", {"protocol_versions": ["0.1"],
-                                              "profiles": ["open-agent-protocol.agent-control-core"],
+        call("protocol.initialize.request", {"protocol_versions": ["0.2"],
+                                              "profiles": ["oxap.agent-control-core"],
                                               "participant": {"id": "user"}})
         revision = call("capabilities.request", {})["capability_revision"]
         call("session.open.request", {})

@@ -11,7 +11,7 @@ import json,sys
 mode=sys.argv[1]
 session='custom' if mode=='preferred' else 's'
 current='a'
-events=[{'protocol':'open-agent-protocol','type':kind,'id':str(i),'session_id':session,'run_id':'r','sequence':i,'payload':{}} for i,kind in enumerate(['run.started','run.completed'],1)]
+events=[{'protocol':'oxap','type':kind,'id':str(i),'session_id':session,'run_id':'r','sequence':i,'payload':{}} for i,kind in enumerate(['run.started','run.completed'],1)]
 def emit(value): print(json.dumps(value),flush=True)
 for line in sys.stdin:
  try: request=json.loads(line)
@@ -38,7 +38,7 @@ for line in sys.stdin:
   if model.startswith('conformance-no-such-model-'): error={'code':'model_not_found','details':{'model_id':model}}
   else:
    payload={'session_id':session,'model_id':model,'previous_model_id':current}
-   if model!=current: follow=[{'protocol':'open-agent-protocol','type':'session.state.updated','id':'model-state','session_id':session,'payload':{'session_id':session,'current_model_id':model}}]
+   if model!=current: follow=[{'protocol':'oxap','type':'session.state.updated','id':'model-state','session_id':session,'payload':{'session_id':session,'current_model_id':model}}]
    current=model
  elif kind=='session.state.request': payload={'session_id':session,'current_model_id':current}
  elif kind=='session.message.submit.request':
@@ -47,7 +47,7 @@ for line in sys.stdin:
   follow=events
  elif kind=='run.cancel.request': error={'code':'run_already_terminal'}
  else: error={'code':'invalid_envelope'}
- answer={'protocol':'open-agent-protocol','type':kind.replace('.request','.response'),'id':'answer-'+request['id'],'in_reply_to':request['id'],'session_id':session,'capability_revision':'rev','payload':payload}
+ answer={'protocol':'oxap','type':kind.replace('.request','.response'),'id':'answer-'+request['id'],'in_reply_to':request['id'],'session_id':session,'capability_revision':'rev','payload':payload}
  if error: answer.update(type='error.response',payload={'error':error})
  emit(answer)
  for event in follow: emit(event)

@@ -762,7 +762,7 @@ pub const Session = struct {
     }
 
     fn handshake(self: *Session, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!void {
-        const params = try native.initializeParams(self.owned(), session.client_name, session.protocol_version);
+        const params = try native.initializeParams(self.owned(), session.client_name, session.client_version);
         const request = rpc.encode(self.owned(), .{ .request = .{ .id = 0, .method = native.method_initialize, .params = params } }) catch |err| return lift(err);
         try self.write(arena, request, native.method_initialize, refusal);
         const started = monotonic();

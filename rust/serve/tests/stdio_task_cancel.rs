@@ -17,7 +17,7 @@ use serde_json::Value;
 
 fn request(task: &str) -> String {
     format!(
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"session.task.cancel.request\",\"id\":\"req-1\",\"session_id\":\"s\",\"capability_revision\":\"rev-cited\",\"payload\":{{\"session_id\":\"s\",\"task_id\":\"{task}\"}}}}"
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"session.task.cancel.request\",\"id\":\"req-1\",\"session_id\":\"s\",\"capability_revision\":\"rev-cited\",\"payload\":{{\"session_id\":\"s\",\"task_id\":\"{task}\"}}}}"
     )
 }
 

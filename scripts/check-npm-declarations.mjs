@@ -152,7 +152,7 @@ try {
 
 const messages: ChatMessage[] = [{ role: "user", content: "hello" }];
 const usage: UsageSummary = { input: 1, output: 2 };
-const frame: OapEnvelope = { protocol: "open-agent-protocol", version: "0.1", profile: "open-agent-protocol.agent-control-core", type: "ping", id: "1", payload: {} };
+const frame: OapEnvelope = { protocol: "oxap", version: "0.2", profile: "oxap.agent-control-core", type: "ping", id: "1", payload: {} };
 
 function describeEvent(event: ProviderStreamEvent): string {
   return event.type;

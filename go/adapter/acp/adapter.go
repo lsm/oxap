@@ -31,6 +31,7 @@ const nativeLinkPrefix = "acp://sessions/"
 const (
 	endpointID             = "acp.v1"
 	ACPVersion             = 1
+	clientVersion          = "0.1"
 	defaultJournalCapacity = 256
 )
 
@@ -116,7 +117,7 @@ func New(config Config) (*Adapter, error) {
 		config.JournalCapacity = defaultJournalCapacity
 	}
 	if config.Factory == nil {
-		pc := rpc.ProcessConfig{Path: config.Executable, Args: config.Args, Env: config.Environment, Dir: config.WorkingDirectory, FrameLimit: config.FrameLimit, QueueCapacity: config.QueueCapacity, ShutdownTimeout: config.ShutdownTimeout, ProtocolVersion: ACPVersion, ClientCapabilities: rpc.ClientCapabilities{}, ClientInfo: &rpc.Implementation{Name: "open-agent-protocol", Version: protocol.Version}}
+		pc := rpc.ProcessConfig{Path: config.Executable, Args: config.Args, Env: config.Environment, Dir: config.WorkingDirectory, FrameLimit: config.FrameLimit, QueueCapacity: config.QueueCapacity, ShutdownTimeout: config.ShutdownTimeout, ProtocolVersion: ACPVersion, ClientCapabilities: rpc.ClientCapabilities{}, ClientInfo: &rpc.Implementation{Name: "open-agent-protocol", Version: clientVersion}}
 		config.Factory = ClientFactoryFunc(func(ctx context.Context) (Client, rpc.InitializeResponse, error) {
 			p, err := rpc.Start(ctx, pc)
 			if err != nil {

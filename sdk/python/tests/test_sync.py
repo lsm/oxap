@@ -18,7 +18,7 @@ from oxap_sdk.sync import SyncMakaiClient, connect_sync
 from oxap_sdk.types import MessageEnd, TextDelta
 
 MODEL_REF = "anthropic/anthropic-messages@claude-sonnet-4-5"
-PROVIDER = "open-agent-protocol.model-provider-core"
+PROVIDER = "oxap.model-provider-core"
 
 MODEL = {
     "model_ref": MODEL_REF,

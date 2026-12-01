@@ -128,7 +128,7 @@ def main():
             assert 'finished' in json.dumps(transcript), transcript
             hub.stop(); hub = None
             assert (root / 'closed').read_text() == 'closed', 'server did not exit on stdin EOF'
-            initialize = base.envelope('protocol.initialize.request', {'protocol_versions':['0.1'], 'profiles':['open-agent-protocol.agent-control-core'], 'participant':{'id':'user'}})
+            initialize = base.envelope('protocol.initialize.request', {'protocol_versions':['0.2'], 'profiles':['oxap.agent-control-core'], 'participant':{'id':'user'}})
             opens = [base.envelope('session.open.request', {'session_id':'duplicate-proof'}),
                      base.envelope('session.open.request', {'session_id':'duplicate-proof', 'tool_sources':[{'id':'remote-example','kind':'remote'}]}),
                      base.envelope('session.open.request', {'session_id':'duplicate-proof', 'tool_sources':[{'id':'blocked','kind':'process','command':'/bin/true'}]}),

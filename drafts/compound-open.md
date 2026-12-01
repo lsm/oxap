@@ -2,8 +2,8 @@
 
 Status: settled by [Decision 0009](../decisions/0009-compound-open.md)
 Date: 2026-09-16
-Base protocol: `open-agent-protocol` version `0.1`
-Profile: `open-agent-protocol.agent-control-core`
+Base protocol: `oxap` version `0.2`
+Profile: `oxap.agent-control-core`
 Prompt: the ordering conflict found while re-cutting
 [issue #19](https://github.com/lsm/open-agent-protocol/issues/19)
 

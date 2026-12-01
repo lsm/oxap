@@ -4,7 +4,7 @@ use oxap_adapter::{Error, UnsupportedControl, CONTROL_UNSATISFIABLE};
 use oxap_protocol::{
     FeatureSupport, ParticipantId, SessionId, SupportLevel, ToolDefinition, ToolSourceDescriptor,
     ToolsListResponse, FEATURE_TOOLS_PROVIDE, TOOL_SOURCE_MCP, TOOL_SOURCE_NATIVE,
-    TOOL_SOURCE_PROCESS, VERSION,
+    TOOL_SOURCE_PROCESS,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -150,6 +150,7 @@ fn server_matches(rest: &str, server: &str) -> bool {
 }
 
 pub(crate) const SDK_SERVER: &str = "oap";
+const SDK_SERVER_VERSION: &str = "0.1";
 pub(crate) const SDK_PREFIX: &str = "mcp__oap__";
 const MAX_TOOLS: usize = 64;
 const NAME_LIMIT: usize = 64 - SDK_PREFIX.len();
@@ -246,7 +247,7 @@ pub(crate) fn discover(tools: &[ToolDefinition], message: Message) -> Result<Raw
             "protocolVersion": message.params["protocolVersion"].as_str()
                 .filter(|version| !version.is_empty()).unwrap_or("2025-11-25"),
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": SDK_SERVER, "version": VERSION}
+            "serverInfo": {"name": SDK_SERVER, "version": SDK_SERVER_VERSION}
         })),
         "ping" => to_raw_value(&json!({})),
         "tools/list" => {

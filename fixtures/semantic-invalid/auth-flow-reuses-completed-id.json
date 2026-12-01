@@ -1,7 +1,7 @@
 [
-  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.request","id":"start-req","payload":{"provider_id":"example"}},
-  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.response","id":"start-resp","in_reply_to":"start-req","payload":{"flow_id":"flow-1"}},
-  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.completed","id":"completed","sequence":1,"payload":{"flow_id":"flow-1","provider_id":"example","status":"success"}},
-  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.request","id":"start-2","payload":{"provider_id":"example"}},
-  {"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.start.response","id":"started-2","in_reply_to":"start-2","payload":{"flow_id":"flow-1"}}
+  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.request","id":"start-req","payload":{"provider_id":"example"}},
+  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.response","id":"start-resp","in_reply_to":"start-req","payload":{"flow_id":"flow-1"}},
+  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.completed","id":"completed","sequence":1,"payload":{"flow_id":"flow-1","provider_id":"example","status":"success"}},
+  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.request","id":"start-2","payload":{"provider_id":"example"}},
+  {"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.start.response","id":"started-2","in_reply_to":"start-2","payload":{"flow_id":"flow-1"}}
 ]

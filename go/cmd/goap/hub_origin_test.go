@@ -80,8 +80,8 @@ func TestHubAddrRefusesAnOriginHeaderBeforeItLooksAtTheHostOrTheMediaType(t *tes
 			if envelope.Type != "error.response" || envelope.Payload.Error.Code != "cross_origin_request" {
 				t.Fatalf("a request carrying %s was refused %s / %s, want 403 error.response / cross_origin_request", c.name, envelope.Type, envelope.Payload.Error.Code)
 			}
-			if envelope.Protocol != "open-agent-protocol" || envelope.Version != "0.1" || envelope.Profile != "open-agent-protocol.agent-control-core" {
-				t.Fatalf("the answer was %s %s %s, want open-agent-protocol 0.1 open-agent-protocol.agent-control-core", envelope.Protocol, envelope.Version, envelope.Profile)
+			if envelope.Protocol != "oxap" || envelope.Version != "0.2" || envelope.Profile != "oxap.agent-control-core" {
+				t.Fatalf("the answer was %s %s %s, want oxap 0.2 oxap.agent-control-core", envelope.Protocol, envelope.Version, envelope.Profile)
 			}
 			got := oapSyntheticID.FindStringSubmatch(envelope.ID)
 			want := oapSyntheticID.FindStringSubmatch(envelope.InReply)
@@ -153,8 +153,8 @@ func TestHubAddrRefusesTheSameTwoRequestsDifferentlyOnceNoOriginHeaderIsPresent(
 			if envelope.Type != "error.response" || envelope.Payload.Error.Code != c.code {
 				t.Fatalf("%s was refused %s / %s, want error.response / %s", c.name, envelope.Type, envelope.Payload.Error.Code, c.code)
 			}
-			if envelope.Protocol != "open-agent-protocol" || envelope.Version != "0.1" || envelope.Profile != "open-agent-protocol.agent-control-core" {
-				t.Fatalf("the answer was %s %s %s, want open-agent-protocol 0.1 open-agent-protocol.agent-control-core", envelope.Protocol, envelope.Version, envelope.Profile)
+			if envelope.Protocol != "oxap" || envelope.Version != "0.2" || envelope.Profile != "oxap.agent-control-core" {
+				t.Fatalf("the answer was %s %s %s, want oxap 0.2 oxap.agent-control-core", envelope.Protocol, envelope.Version, envelope.Profile)
 			}
 			got := oapSyntheticID.FindStringSubmatch(envelope.ID)
 			want := oapSyntheticID.FindStringSubmatch(envelope.InReply)

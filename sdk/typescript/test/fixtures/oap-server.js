@@ -8,8 +8,8 @@ let participant;
 let submittedModel = "";
 const openSessions = new Set();
 const switchedSessions = new Set();
-const agent = "open-agent-protocol.agent-control-core";
-const provider = "open-agent-protocol.model-provider-core";
+const agent = "oxap.agent-control-core";
+const provider = "oxap.model-provider-core";
 function send(request, type, payload, scope = {}) {
   let encodedPayload = JSON.stringify(payload);
   const usage = process.env.OAP_FIXTURE_USAGE;
@@ -18,7 +18,7 @@ function send(request, type, payload, scope = {}) {
     if (usage !== "absent") encodedPayload = encodedPayload.slice(0, -1) + ',"usage":' + usage + '}';
   }
   const encoded = JSON.stringify({
-    protocol: "open-agent-protocol", version: "0.1", profile: request.profile,
+    protocol: "oxap", version: "0.2", profile: request.profile,
     type, id: `server-${++id}`,
     ...(request.id ? { in_reply_to: request.id } : {}), ...scope,
   });
@@ -80,14 +80,14 @@ function fixtureModel() {
 }
 createInterface({ input: process.stdin }).on("line", (line) => {
   const request = JSON.parse(line);
-  if (request.protocol !== "open-agent-protocol" || request.version !== "0.1" || !request.id) {
+  if (request.protocol !== "oxap" || request.version !== "0.2" || !request.id) {
     process.exitCode = 2;
     return;
   }
   switch (`${request.profile}:${request.type}`) {
     case `${agent}:protocol.initialize.request`:
       participant = request.payload.participant?.id;
-      send(request, "protocol.initialize.response", { protocol_version: "0.1", profile: agent, endpoint: { id: "fixture" } });
+      send(request, "protocol.initialize.response", { protocol_version: "0.2", profile: agent, endpoint: { id: "fixture" } });
       break;
     case `${agent}:capabilities.request`:
       send(request, "capabilities.response", process.env.OAP_FIXTURE_BARE
@@ -125,7 +125,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         send(request, "error.response", { error: { code: "invalid_request", message: "envelope profile is not the agent-control core" } });
         break;
       }
-      send(request, "provider.describe.response", { providers: [], protocol_versions: ["0.1"] });
+      send(request, "provider.describe.response", { providers: [], protocol_versions: ["0.2"] });
       break;
     case `${provider}:provider.models.list.request`:
       send(request, "provider.models.list.response", {
@@ -135,7 +135,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       break;
     case `${provider}:inference.create.request`:
       if (request.payload.model_ref.endsWith("@accepted-then-malformed")) {
-        process.stdout.write(JSON.stringify({ protocol: "open-agent-protocol", version: "0.1", profile: request.profile, type: "inference.create.response", id: `server-${++id}`, in_reply_to: request.id, inference_id: "inf-1", payload: { accepted: true } }) + "\n{\"broken\":\n");
+        process.stdout.write(JSON.stringify({ protocol: "oxap", version: "0.2", profile: request.profile, type: "inference.create.response", id: `server-${++id}`, in_reply_to: request.id, inference_id: "inf-1", payload: { accepted: true } }) + "\n{\"broken\":\n");
         break;
       }
       if (request.payload.model_ref.endsWith("@malformed-frame")) {

@@ -1,7 +1,7 @@
 # Open Agent Protocol Layered Draft
 
 Status: draft
-Protocol ID: `open-agent-protocol`
+Protocol ID: `oxap`
 License: CC0-1.0 public domain dedication, or the nearest legally valid equivalent in jurisdictions that do not recognize public domain dedication.
 Scope: a shared semantic protocol for agent software layers, agent loops,
 model providers, tool executors, execution resources, and independent agent
@@ -434,8 +434,8 @@ names are normative for the JSON binding.
 
 Required fields:
 
-- `protocol`: fixed string `open-agent-protocol`.
-- `version`: protocol version, currently `0.1`.
+- `protocol`: fixed string `oxap`.
+- `version`: protocol version, currently `0.2`.
 - `type`: envelope type.
 - `id`: opaque envelope ID.
 - `scope`: primary scope for ordering and lifecycle.

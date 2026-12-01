@@ -1,14 +1,14 @@
 # OAP Provider Binding: Inference Envelopes over HTTP and SSE
 
 Status: draft
-Profile: `open-agent-protocol.model-provider-core`
-Base protocol: `open-agent-protocol` version `0.1`
+Profile: `oxap.model-provider-core`
+Base protocol: `oxap` version `0.2`
 Decision: [0030](../decisions/0030-remote-provider-http-binding.md)
 
 This binding is for an operator-configured model-provider service. It does not
 change the provider profile's envelope schema or turn a provider into an agent.
 All envelopes on this binding carry
-`profile: "open-agent-protocol.model-provider-core"`.
+`profile: "oxap.model-provider-core"`.
 
 `oapx serve provider --http 127.0.0.1:<port>` implements the server side on a
 literal loopback address. For Kubernetes cross-Pod traffic, place an

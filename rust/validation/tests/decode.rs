@@ -1,6 +1,6 @@
 use oxap_validation::{codes, duplicate_key, Phase, Validator};
 
-const ONE: &str = r#"{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"capabilities.request","id":"c1","payload":{}}"#;
+const ONE: &str = r#"{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.request","id":"c1","payload":{}}"#;
 
 #[test]
 fn a_duplicate_key_is_found_at_any_depth_and_named() {
@@ -27,7 +27,7 @@ fn a_jsonl_trace_reports_the_line_that_does_not_parse() {
 #[test]
 fn each_envelope_is_judged_on_its_own_and_reports_its_index() {
     let validator = Validator::new().unwrap();
-    let bad = ONE.replace(r#""version":"0.1""#, r#""version":"9""#);
+    let bad = ONE.replace(r#""version":"0.2""#, r#""version":"9""#);
     let result = validator.validate(format!("[{ONE},{bad},{ONE}]").as_bytes(), "t");
     assert_eq!(result.diagnostics.len(), 1);
     assert_eq!(result.diagnostics[0].code, codes::SCHEMA_INVALID);
@@ -35,7 +35,7 @@ fn each_envelope_is_judged_on_its_own_and_reports_its_index() {
     assert!(validator.validate(b"  ", "t").valid());
 }
 
-const REPLY: &str = r#"{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"auth.login.reply.request","id":"r1","payload":{"flow_id":"f","prompt_id":"p","answer":"SENSITIVE_TEST_CODE"}}"#;
+const REPLY: &str = r#"{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"auth.login.reply.request","id":"r1","payload":{"flow_id":"f","prompt_id":"p","answer":"SENSITIVE_TEST_CODE"}}"#;
 
 fn assert_redacted(trace: &str, code: &str, message: &str) {
     let result = Validator::new().unwrap().validate(trace.as_bytes(), "t");

@@ -2106,7 +2106,7 @@ fn decodeOnly(allocator: std.mem.Allocator, server: *Server) !types.Envelope {
 fn makeRequest(allocator: std.mem.Allocator, type_name: []const u8, payload: []const u8, id: []const u8) ![]u8 {
     return std.fmt.allocPrint(
         allocator,
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"{s}\",\"id\":\"{s}\",\"payload\":{s}}}",
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"{s}\",\"id\":\"{s}\",\"payload\":{s}}}",
         .{ types.PROFILE, type_name, id, payload },
     );
 }
@@ -2291,7 +2291,7 @@ test "describe answers with the configured providers and the versions it speaks"
     try std.testing.expectEqual(types.Framing.ndjson, payload.providers[0].framing);
     try std.testing.expect(payload.providers[0].allows_anonymous);
     try std.testing.expectEqual(@as(usize, 1), payload.protocol_versions.len);
-    try std.testing.expectEqualStrings("0.1", payload.protocol_versions[0]);
+    try std.testing.expectEqualStrings("0.2", payload.protocol_versions[0]);
 }
 
 fn modelsListUnderFailure(allocator: std.mem.Allocator) !void {
@@ -2513,7 +2513,7 @@ test "the agent control profile is refused and the refusal names the caller's en
 
     const line = try std.fmt.allocPrint(
         allocator,
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"capabilities.request\",\"id\":\"q9\",\"payload\":{{}}}}",
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"capabilities.request\",\"id\":\"q9\",\"payload\":{{}}}}",
         .{oap_types.PROFILE},
     );
     defer allocator.free(line);
@@ -2992,7 +2992,7 @@ test "acceptance is discriminated by the scope field, never by a payload copy" {
     const allocator = std.testing.allocator;
 
     const refusal_with_scope =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.create.response\",\"id\":\"m1\",\"inference_id\":\"inf1\"," ++
         "\"payload\":{\"accepted\":false,\"error\":{\"code\":\"invalid_request\",\"message\":\"no\"}}}";
     try std.testing.expectError(
@@ -3001,7 +3001,7 @@ test "acceptance is discriminated by the scope field, never by a payload copy" {
     );
 
     const acceptance_without_scope =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.create.response\",\"id\":\"m1\",\"payload\":{\"accepted\":true}}";
     try std.testing.expectError(
         envelope.DecodeError.AcceptanceScopeMismatch,
@@ -3009,7 +3009,7 @@ test "acceptance is discriminated by the scope field, never by a payload copy" {
     );
 
     const scope_repeated_in_payload =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.create.response\",\"id\":\"m1\",\"inference_id\":\"inf1\"," ++
         "\"payload\":{\"accepted\":true,\"inference_id\":\"inf1\"}}";
     try std.testing.expectError(
@@ -3595,7 +3595,7 @@ test "sync answers with the running snapshot and with nothing once it has settle
 
     const sync_line = try std.fmt.allocPrint(
         allocator,
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"inference.sync.request\",\"id\":\"s1\",\"inference_id\":\"{s}\",\"payload\":{{}}}}",
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.sync.request\",\"id\":\"s1\",\"inference_id\":\"{s}\",\"payload\":{{}}}}",
         .{ types.PROFILE, inference_id },
     );
     defer allocator.free(sync_line);
@@ -3627,7 +3627,7 @@ test "cancellation is intent and the terminal is the settlement" {
 
     const cancel_line = try std.fmt.allocPrint(
         allocator,
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"inference.cancel.request\",\"id\":\"c1\",\"inference_id\":\"{s}\",\"payload\":{{}}}}",
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.cancel.request\",\"id\":\"c1\",\"inference_id\":\"{s}\",\"payload\":{{}}}}",
         .{ types.PROFILE, inference_id },
     );
     defer allocator.free(cancel_line);
@@ -3748,7 +3748,7 @@ test "describe advertises the carry round trip a provider is configured with" {
 }
 
 test "an emission path frees each allocation exactly once when one fails" {
-    const head = "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++ "\",";
+    const head = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++ "\",";
     const lines = [_][]const u8{
         head ++ "\"type\":\"provider.describe.request\",\"id\":\"q1\",\"payload\":{}}",
         head ++ "\"type\":\"provider.models.list.request\",\"id\":\"q2\",\"payload\":{}}",
@@ -3827,7 +3827,7 @@ test "a snapshot taken mid tool call carries the fragment and never valid argume
 
     const sync_line = try std.fmt.allocPrint(
         allocator,
-        "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"{s}\",\"type\":\"inference.sync.request\",\"id\":\"s1\",\"inference_id\":\"{s}\",\"payload\":{{}}}}",
+        "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.sync.request\",\"id\":\"s1\",\"inference_id\":\"{s}\",\"payload\":{{}}}}",
         .{ types.PROFILE, inference_id },
     );
     defer allocator.free(sync_line);
@@ -3881,7 +3881,7 @@ test "a terminal carrying a partial argument fragment is refused on decode" {
     const allocator = std.testing.allocator;
 
     const line =
-        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"" ++ types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ types.PROFILE ++
         "\",\"type\":\"inference.completed\",\"id\":\"m1\",\"inference_id\":\"i1\",\"sequence\":9," ++
         "\"payload\":{\"stop_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":[" ++
         "{\"type\":\"tool_call\",\"tool_call_id\":\"c1\",\"name\":\"search\",\"arguments_partial\":\"{\\\"q\\\":\"}]}}}";

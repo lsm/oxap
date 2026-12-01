@@ -70,8 +70,8 @@ class Client:
 
     def call(self, kind, expected_error=None, **payload):
         self.serial += 1
-        request = dict(protocol='open-agent-protocol', version='0.1',
-                       profile='open-agent-protocol.agent-control-core',
+        request = dict(protocol='oxap', version='0.2',
+                       profile='oxap.agent-control-core',
                        type=kind, id=str(self.serial), payload=payload)
         for key in ['session_id', 'run_id']:
             if key in payload:
@@ -139,8 +139,8 @@ def main():
             working_directory=str(workspace))))))
         client = Client(str(args.binary.resolve()), root, config, output)
         try:
-            initialized = client.call('protocol.initialize.request', protocol_versions=['0.1'],
-                                      profiles=['open-agent-protocol.agent-control-core'],
+            initialized = client.call('protocol.initialize.request', protocol_versions=['0.2'],
+                                      profiles=['oxap.agent-control-core'],
                                       participant=dict(id='synthetic-user'))
             descriptor = client.call('capabilities.request')
             client.revision = descriptor['capability_revision']

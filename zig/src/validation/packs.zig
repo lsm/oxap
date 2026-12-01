@@ -1098,9 +1098,9 @@ test "a loaded pack's schemas are registered under keys its own refs resolve" {
         defer read.deinit();
         try std.testing.expectEqual(@as(usize, 1), read.branches.len);
 
-        const complete = try std.fmt.allocPrint(allocator, "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"{s}\",\"id\":\"e1\",\"session_id\":\"s\",\"payload\":{{}}}}", .{case.declared});
+        const complete = try std.fmt.allocPrint(allocator, "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"{s}\",\"id\":\"e1\",\"session_id\":\"s\",\"payload\":{{}}}}", .{case.declared});
         defer allocator.free(complete);
-        const short = try std.fmt.allocPrint(allocator, "{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"{s}\",\"id\":\"e1\",\"payload\":{{}}}}", .{case.declared});
+        const short = try std.fmt.allocPrint(allocator, "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"{s}\",\"id\":\"e1\",\"payload\":{{}}}}", .{case.declared});
         defer allocator.free(short);
 
         try std.testing.expect(try judgesAsAccepted(allocator, &registry, read.branches, complete));
@@ -1232,7 +1232,7 @@ test "a schema ref that resolves to nothing is refused, and the same ref made to
             const key = try std.fmt.allocPrint(allocator, "{s}{s}/{s}/{s}", .{ pack_base_uri, "com.example.ref", "1.0.0", "note.schema.json" });
             defer allocator.free(key);
             const envelope =
-                \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"com.example.ref.thing","id":"e1","session_id":"s","payload":{}}
+                \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"com.example.ref.thing","id":"e1","session_id":"s","payload":{}}
             ;
             const line = try std.fmt.allocPrint(allocator, "{s}", .{read.branches[0].ref});
             defer allocator.free(line);
@@ -1334,7 +1334,7 @@ test "a cited name is cleaned and its pointer unescaped, so the ref matches the 
     try std.testing.expect(std.mem.startsWith(u8, read.branches[0].ref, key));
     try std.testing.expect(registry.root(key) != null);
     const envelope =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"com.example.escape.thing","id":"e1","session_id":"s","payload":{}}
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"com.example.escape.thing","id":"e1","session_id":"s","payload":{}}
     ;
     try std.testing.expect(try judgesAsAccepted(allocator, &registry, read.branches, envelope));
 }
@@ -1530,12 +1530,12 @@ test "a pack may only declare names inside its own namespace, and the set is pre
     try std.testing.expectEqual(@as(usize, 0), well_formed.refusals.len);
 
     const complete =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core",
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core",
         \\"type":"com.example.storage.objects.read","id":"e1","session_id":"s",
         \\"payload":{"session_id":"s","bucket":"b","key":"k"}}
     ;
     const short =
-        \\{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core",
+        \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core",
         \\"type":"com.example.storage.objects.read","id":"e1","session_id":"s",
         \\"payload":{"session_id":"s","key":"k"}}
     ;

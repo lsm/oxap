@@ -12,8 +12,8 @@ import { MakaiAuthRequiredError, MakaiStreamError, type AgentRunRequest, type Ag
 import { MakaiProtocolError, type ListModelsRequest, type ListModelsResponse, type MakaiModelsApi, type ModelDescriptor, type ModelCost, type ModelLifecycle, type ModelSource, type ResolveModelRequest, type ResolveModelResponse } from "./models_types";
 import type { CreateMakaiClientOptions, MakaiAgentModelsApi, MakaiClient } from "./execution_client";
 
-export const OAP_PROTOCOL = "open-agent-protocol";
-export const OAP_VERSION = "0.1";
+export const OAP_PROTOCOL = "oxap";
+export const OAP_VERSION = "0.2";
 export const OAP_AGENT_PROFILE = `${OAP_PROTOCOL}.agent-control-core` as const;
 export const OAP_PROVIDER_PROFILE = `${OAP_PROTOCOL}.model-provider-core` as const;
 

@@ -52,8 +52,8 @@ def missing_header_inference(binary, environment, root):
     reader = threading.Thread(target=read, daemon=True)
     reader.start()
     def send(kind, identifier, payload):
-        frame = {'protocol': 'open-agent-protocol', 'version': '0.1',
-                 'profile': 'open-agent-protocol.model-provider-core',
+        frame = {'protocol': 'oxap', 'version': '0.2',
+                 'profile': 'oxap.model-provider-core',
                  'type': kind, 'id': identifier, 'payload': payload}
         process.stdin.write(json.dumps(frame) + '\n')
         process.stdin.flush()

@@ -160,7 +160,7 @@ def main():
         trace[6]["in_reply_to"] = "read1"
         trace[6]["payload"]["error"]["code"] = "com.example.storage.object_not_found"
         mutations.append(("captured-gate-" + str(advertised).lower(), trace, [] if advertised else ["unavailable_capability"]))
-    header = {"protocol":"open-agent-protocol", "version":"0.1", "profile":"open-agent-protocol.agent-control-core"}
+    header = {"protocol":"oxap", "version":"0.2", "profile":"oxap.agent-control-core"}
     def envelope(kind, identity, payload, **fields):
         return dict(header, type=kind, id=identity, payload=payload, **fields)
     run_trace = deepcopy(base[:2]) + [

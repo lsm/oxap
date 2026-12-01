@@ -1,6 +1,6 @@
 {
-  "protocol": "open-agent-protocol",
-  "version": "0.1",
+  "protocol": "oxap",
+  "version": "0.2",
   "type": "capabilities.response",
   "id": "01J7RUNTIME00000000000001",
   "capability_revision": "cap-example-agent-0001",
@@ -18,7 +18,7 @@
       "adapter": "native"
     },
     "protocol_versions": [
-      "0.1"
+      "0.2"
     ],
     "bindings": [
       {

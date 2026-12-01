@@ -69,9 +69,9 @@ impl Serving {
 
 fn request(kind: &str, id: &str, payload: Value) -> Value {
     json!({
-        "protocol": "oap",
-        "version": "0.1",
-        "profile": "open-agent-protocol.agent-control-core",
+        "protocol": "oxap",
+        "version": "0.2",
+        "profile": "oxap.agent-control-core",
         "type": kind,
         "id": id,
         "session_id": "s",

@@ -14,11 +14,11 @@ import (
 	"time"
 )
 
-const openEnvelopeFields = `"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.open.request",`
+const openEnvelopeFields = `"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.open.request",`
 
-const taskCancelEnvelopeFields = `"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.task.cancel.request",`
+const taskCancelEnvelopeFields = `"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.task.cancel.request",`
 
-const taskOutputEnvelopeFields = `"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"session.task.output.request",`
+const taskOutputEnvelopeFields = `"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.task.output.request",`
 
 var hubParityScenarios = map[string][]string{
 	"the work verbs refuse what they cannot serve and list an empty hub": {
@@ -104,7 +104,7 @@ var hubParityScenarios = map[string][]string{
 		`{"id":3,"op":"task_output","session_id":"absent","adapter":"memory","request":{}}`,
 		`{"id":4,"op":"task_output","session_id":"absent","request":{` + taskOutputEnvelopeFields + `"id":"t4","session_id":"absent","payload":{"session_id":"absent","task_id":""}}}`,
 		`{"id":5,"op":"task_output","session_id":"absent","request":{` + taskOutputEnvelopeFields + `"id":"t5","session_id":"absent","payload":{"session_id":"absent","task_id":7}}}`,
-		`{"id":6,"op":"task_output","session_id":"absent","request":{"protocol":"open-agent-protocol","version":"0.1","profile":"open-agent-protocol.agent-control-core","type":"run.cancel.request","id":"t6","session_id":"absent","run_id":"r","payload":{"session_id":"absent","run_id":"r"}}}`,
+		`{"id":6,"op":"task_output","session_id":"absent","request":{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.cancel.request","id":"t6","session_id":"absent","run_id":"r","payload":{"session_id":"absent","run_id":"r"}}}`,
 		`{"id":7,"op":"task_output","request":{` + taskOutputEnvelopeFields + `"id":"t7","session_id":"s1","payload":{"session_id":"s1","task_id":"task-1"}}}`,
 	},
 	"the cancel op refuses a task cancel the same ways": {

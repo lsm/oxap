@@ -42,7 +42,7 @@ impl Default for ClientBuilder {
             cwd: None,
             env: BTreeMap::new(),
             env_clear: false,
-            expected_protocol_version: "0.1".to_owned(),
+            expected_protocol_version: "0.2".to_owned(),
             handshake_timeout: DEFAULT_HANDSHAKE_TIMEOUT,
             response_timeout: DEFAULT_RESPONSE_TIMEOUT,
             frame_timeout: DEFAULT_FRAME_TIMEOUT,

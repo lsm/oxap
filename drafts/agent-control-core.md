@@ -1,8 +1,8 @@
 # Open Agent Protocol Agent Control Core
 
 Status: draft
-Profile ID: `open-agent-protocol.agent-control-core`
-Base protocol: `open-agent-protocol` version `0.1`
+Profile ID: `oxap.agent-control-core`
+Base protocol: `oxap` version `0.2`
 License: CC0-1.0 public domain dedication, or the nearest legally valid equivalent in jurisdictions that do not recognize public domain dedication.
 Scope: the 80/20 agent-control boundary between a control layer and an agent
 loop or agent-control endpoint.
@@ -63,10 +63,10 @@ need directly on the event instead of requiring a separate trace object.
 
 Required fields:
 
-- `protocol`: fixed string `open-agent-protocol`.
-- `version`: protocol version, currently `0.1`.
+- `protocol`: fixed string `oxap`.
+- `version`: protocol version, currently `0.2`.
 - `profile`: profile identifier, normally
-  `open-agent-protocol.agent-control-core`.
+  `oxap.agent-control-core`.
 - `type`: envelope type such as `session.message.submit.request`.
 - `id`: opaque envelope ID.
 - `payload`: type-specific payload object.
@@ -149,7 +149,7 @@ thing whose lifecycle there is anything to normalize.
 This is a statement about this profile's wire, not about the layers, and not
 about OAP. The provider boundary gets a protocol of its own:
 [Decision 0016](../decisions/0016-model-provider-profile.md) proposes
-`open-agent-protocol.model-provider-core` for the agent loop's downward
+`oxap.model-provider-core` for the agent loop's downward
 boundary, which is where an inference call belongs. The model provider is
 one of OAP's own layers, named as such in this repository's README beside the
 control layer, the agent loop and the tool executor, and that README says those
@@ -298,6 +298,9 @@ A successful command or query request must receive exactly one correlated
 `*.response` envelope. A negative acknowledgement must receive exactly one
 correlated `error.response` envelope carrying a typed `ProtocolError`. In both
 cases, the response envelope sets `in_reply_to` to the original request ID.
+A request at a version the endpoint does not serve is refused with code
+`unsupported_version`; the retired 0.1 wire is refused that way as each
+binding specifies.
 
 Those response envelopes may be delivered by a direct in-process return value,
 on the same JSONL or WebSocket stream as other envelopes, through HTTP response

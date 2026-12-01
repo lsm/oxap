@@ -295,7 +295,7 @@ pub const Endpoint = struct {
                 return self.deny("unsupported_request", message, &.{});
             },
             oap_envelope.DecodeError.ProtocolMismatch => return self.deny("invalid_request", "envelope protocol is not " ++ oap_types.PROTOCOL, &.{}),
-            oap_envelope.DecodeError.VersionMismatch => return self.deny("invalid_request", "envelope version is not 0.1", &.{}),
+            oap_envelope.DecodeError.VersionMismatch => return self.deny("unsupported_version", "envelope version is not " ++ oap_types.VERSION, &.{}),
             oap_envelope.DecodeError.ProfileMismatch => return self.deny("invalid_request", "envelope profile is not the agent-control core", &.{}),
             else => return self.deny("invalid_payload", "the payload does not decode as this request type", &.{}),
         };
@@ -1536,7 +1536,7 @@ const FakeSession = struct {
         if (!self.active) return error.RunNotFound;
         if (self.fake.oversized_session_event_on_cancel) {
             const text: [1024]u8 = @splat('x');
-            try self.queue("{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.ended\",\"session_id\":\"s1\",\"payload\":{{\"summary\":\"{s}\"}}}}", .{&text});
+            try self.queue("{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.ended\",\"session_id\":\"s1\",\"payload\":{{\"summary\":\"{s}\"}}}}", .{&text});
         }
         self.active = false;
         try self.queue("{{\"type\":\"run.cancelled\",\"run_id\":\"{s}\",\"sequence\":2}}", .{run_id});
@@ -1604,7 +1604,7 @@ const FakeSession = struct {
         }
         if (self.fake.oversized_session_event_on_switch) {
             const text: [1024]u8 = @splat('x');
-            try self.queue("{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.started\",\"session_id\":\"s1\",\"payload\":{{\"label\":\"{s}\"}}}}", .{&text});
+            try self.queue("{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.started\",\"session_id\":\"s1\",\"payload\":{{\"label\":\"{s}\"}}}}", .{&text});
         }
         if (self.active) {
             self.active = false;
@@ -1697,7 +1697,7 @@ const Harness = struct {
 };
 
 fn framed(comptime kind: []const u8, comptime id: []const u8, comptime scope: []const u8, comptime payload: []const u8) []const u8 {
-    return "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\"," ++
+    return "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\"," ++
         "\"type\":\"" ++ kind ++ "\",\"id\":\"" ++ id ++ "\"" ++ scope ++ ",\"payload\":" ++ payload ++ "}";
 }
 
@@ -1825,9 +1825,9 @@ test "an envelope carrying no id is unaddressable, whatever else it says" {
     harness.init(testing.allocator, .{});
     defer harness.deinit();
 
-    try testing.expectError(Error.UnaddressableEnvelope, harness.endpoint.handleLine("{\"protocol\":\"open-agent-protocol\",\"type\":\"capabilities.request\"}"));
-    try testing.expectError(Error.UnaddressableEnvelope, harness.endpoint.handleLine("{\"protocol\":\"open-agent-protocol\",\"id\":\"\"}"));
-    try testing.expectError(Error.UnaddressableEnvelope, harness.endpoint.handleLine("{\"protocol\":\"open-agent-protocol\",\"id\":4}"));
+    try testing.expectError(Error.UnaddressableEnvelope, harness.endpoint.handleLine("{\"protocol\":\"oxap\",\"type\":\"capabilities.request\"}"));
+    try testing.expectError(Error.UnaddressableEnvelope, harness.endpoint.handleLine("{\"protocol\":\"oxap\",\"id\":\"\"}"));
+    try testing.expectError(Error.UnaddressableEnvelope, harness.endpoint.handleLine("{\"protocol\":\"oxap\",\"id\":4}"));
 }
 
 test "a line over the frame limit is refused before it is parsed" {
@@ -1901,7 +1901,7 @@ test "an envelope missing a base member draws a correlated invalid_request namin
     harness.init(testing.allocator, .{});
     defer harness.deinit();
 
-    const answered = try harness.send("{\"protocol\":\"open-agent-protocol\",\"id\":\"bare-1\",\"type\":\"capabilities.request\"}");
+    const answered = try harness.send("{\"protocol\":\"oxap\",\"id\":\"bare-1\",\"type\":\"capabilities.request\"}");
     try testing.expectEqualStrings("error.response", field(answered[0], &.{"type"}));
     try testing.expectEqualStrings("bare-1", field(answered[0], &.{"in_reply_to"}));
     try testing.expectEqualStrings("invalid_request", field(answered[0], &.{ "payload", "error", "code" }));
@@ -1940,7 +1940,7 @@ test "initialize declares the backend's endpoint and revision, and names the con
     harness.init(testing.allocator, .{});
     defer harness.deinit();
 
-    const initialized = try harness.send(framed("protocol.initialize.request", "init-1", "", "{\"protocol_versions\":[\"0.1\"],\"profiles\":[\"open-agent-protocol.agent-control-core\"],\"participant\":{\"id\":\"operator\"}}"));
+    const initialized = try harness.send(framed("protocol.initialize.request", "init-1", "", "{\"protocol_versions\":[\"0.2\"],\"profiles\":[\"oxap.agent-control-core\"],\"participant\":{\"id\":\"operator\"}}"));
     try testing.expectEqualStrings("protocol.initialize.response", field(initialized[0], &.{"type"}));
     try testing.expectEqualStrings("fake.endpoint", field(initialized[0], &.{ "payload", "endpoint", "id" }));
     try testing.expectEqualStrings("fake-v1", field(initialized[0], &.{"capability_revision"}));
@@ -1980,7 +1980,7 @@ test "initialize refuses a peer offering no version or profile this endpoint ser
     harness.init(testing.allocator, .{});
     defer harness.deinit();
 
-    const refused = try harness.send(framed("protocol.initialize.request", "init-1", "", "{\"protocol_versions\":[\"9.9\"],\"profiles\":[\"open-agent-protocol.agent-control-core\"]}"));
+    const refused = try harness.send(framed("protocol.initialize.request", "init-1", "", "{\"protocol_versions\":[\"9.9\"],\"profiles\":[\"oxap.agent-control-core\"]}"));
     try testing.expectEqualStrings("unsupported_feature", field(refused[0], &.{ "payload", "error", "code" }));
     try testing.expectEqualStrings("protocol.initialize", field(refused[0], &.{ "payload", "error", "details", "feature" }));
 }
@@ -2265,7 +2265,7 @@ test "session events and state updates share a sequence without entering the run
     try testing.expectEqual(@as(i64, 1), switched[1].object.get("sequence").?.integer);
     const entry = &harness.endpoint.entries.items[0];
     const fake = FakeSession.cast(entry.session.ptr);
-    try fake.queue("{{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.started\",\"session_id\":\"s1\",\"payload\":{{}}}}", .{});
+    try fake.queue("{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"id\":\"e\",\"type\":\"session.task.started\",\"session_id\":\"s1\",\"payload\":{{}}}}", .{});
     const state = try harness.send(framed("session.state.request", "state-1", ",\"session_id\":\"s1\"", "{\"session_id\":\"s1\"}"));
     try testing.expectEqual(@as(usize, 2), state.len);
     try testing.expectEqualStrings("session.task.started", field(state[0], &.{"type"}));
@@ -2355,7 +2355,7 @@ test "an unavailable backend answers every request unavailable, naming itself" {
     defer endpoint.deinit();
 
     const requests = [_][]const u8{
-        framed("protocol.initialize.request", "init-1", "", "{\"protocol_versions\":[\"0.1\"],\"profiles\":[\"open-agent-protocol.agent-control-core\"]}"),
+        framed("protocol.initialize.request", "init-1", "", "{\"protocol_versions\":[\"0.2\"],\"profiles\":[\"oxap.agent-control-core\"]}"),
         framed("capabilities.request", "cap-1", "", "{}"),
         open_line,
     };
@@ -2412,7 +2412,7 @@ fn driveConversation(allocator: std.mem.Allocator) !void {
     harness.init(allocator, .{});
     defer harness.deinit();
     const lines = [_][]const u8{
-        framed("protocol.initialize.request", "init-1", "", "{\"protocol_versions\":[\"0.1\"],\"profiles\":[\"open-agent-protocol.agent-control-core\"],\"participant\":{\"id\":\"operator\"}}"),
+        framed("protocol.initialize.request", "init-1", "", "{\"protocol_versions\":[\"0.2\"],\"profiles\":[\"oxap.agent-control-core\"],\"participant\":{\"id\":\"operator\"}}"),
         framed("capabilities.request", "cap-1", "", "{}"),
         open_line,
         submit_line,

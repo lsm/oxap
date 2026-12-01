@@ -15,6 +15,7 @@ import (
 
 const (
 	providedServer     = "oap"
+	providedVersion    = "0.1"
 	providedPrefix     = mcpToolPrefix + providedServer + "__"
 	maxProvidedTools   = 64
 	providedNameLimit  = 64 - len(providedPrefix)
@@ -174,7 +175,7 @@ func (s *Session) answerMCP(control *rpc.IncomingControl, request *native.MCPMes
 		s.answerRPC(control, message.ID, map[string]any{
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": struct{}{}},
-			"serverInfo":      map[string]any{"name": providedServer, "version": protocol.Version},
+			"serverInfo":      map[string]any{"name": providedServer, "version": providedVersion},
 		})
 	case "ping":
 		s.answerRPC(control, message.ID, struct{}{})
