@@ -29,5 +29,5 @@ The `request` test must pass and show that:
   empty assistant turns only where the merge asks; a result's images follow
   the run as one user turn.
 
-The pre-transform is unverified until its own slice lands. No provider is
-contacted.
+The body runs the history through the pre-transform first; its checks are in
+`rust-provider-pretransform.md`. No provider is contacted.
