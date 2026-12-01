@@ -4,8 +4,8 @@
 directory under `TMPDIR`, spawns `oxap serve --config` on it, and removes it
 when the run ends. The built-in loop is a type `oapx` entry carrying `--model`
 (or `OXAP_OAP_MODEL`). A bare `--backend` gets the entry `serve agent` gave it;
-with `--config`, the registry's `adapters` and `tool_sources` are copied into
-the `agent` section.
+with `--config`, the registry's entry of that name and its `tool_sources` are
+copied into the `agent` section.
 
 Run on the designated test host, from the repository root, after
 `zig build --build-file zig/build.zig -Doptimize=ReleaseSafe`:
@@ -20,6 +20,8 @@ Each line names the case, the exit code, stdout, the tail of stderr, and what
 
 - `memory backend` and `registry entry`: the memory script streams its text
   and stops on a question, so both exit 1 with the same stdout and stderr.
+  The registry also lists a `copilot` entry, a type only the Go tree has;
+  only the named entry is copied, so it does not stop the run.
 - `missing entry`: exit 1, naming the adapter the registry lacks.
 - `broken registry`: exit 1, the registry is not one JSON object.
 - `malformed model` and `malformed OXAP_OAP_MODEL`: exit 1 at startup,

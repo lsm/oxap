@@ -35,7 +35,7 @@ def main():
         assert memory.stdout.strip() == "I will use the scripted tool.", "memory backend did not stream its text"
         assert memory.returncode == 1 and "asked a question" in memory.stderr, "memory backend did not reach its question"
 
-        (root / "registry.json").write_text(json.dumps({"adapters": {"work": {"type": "memory"}}}))
+        (root / "registry.json").write_text(json.dumps({"adapters": {"other": {"type": "copilot"}, "work": {"type": "memory"}}}))
         entry = run("registry entry", ["--approve", "--backend", "work", "--config", "registry.json", "hello"])
         assert (entry.returncode, entry.stdout, entry.stderr) == (memory.returncode, memory.stdout, memory.stderr), \
             "registry entry answered differently"

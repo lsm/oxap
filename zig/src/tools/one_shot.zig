@@ -204,9 +204,12 @@ pub fn serveConfig(arena: std.mem.Allocator, options: Options, registry: ?[]cons
             else => return error.RegistryInvalid,
         };
         if (parsed != .object) return error.RegistryInvalid;
-        for ([_][]const u8{ "adapters", "tool_sources" }) |key| {
-            if (parsed.object.get(key)) |value| try agent.put(arena, key, value);
+        var named = std.json.ObjectMap.empty;
+        if (parsed.object.get("adapters")) |listed| {
+            if (listed == .object) if (listed.object.get(name)) |entry| try named.put(arena, name, entry);
         }
+        try agent.put(arena, "adapters", .{ .object = named });
+        if (parsed.object.get("tool_sources")) |sources| try agent.put(arena, "tool_sources", sources);
     } else {
         var entry = std.json.ObjectMap.empty;
         try entry.put(arena, "type", .{ .string = options.backend orelse "oapx" });
