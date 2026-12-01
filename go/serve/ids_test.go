@@ -2,6 +2,7 @@ package serve_test
 
 import (
 	"context"
+	"regexp"
 	"testing"
 
 	base "github.com/lsm/oxap/go/adapter"
@@ -35,5 +36,18 @@ func TestTwoHubStartsWithTaggedIDsIssueDifferentRunIDsForTheSameSession(t *testi
 	before, after := firstRun(), firstRun()
 	if before == after {
 		t.Fatalf("both starts issued %s, want a restarted hub never to reuse a run id", before)
+	}
+}
+
+func TestTaggedOpencodeMessageIDsMatchOpencodesMessageGrammarAndDifferAcrossStarts(t *testing.T) {
+	grammar := regexp.MustCompile(`^msg_[A-Za-z0-9_-]+$`)
+	before, after := serve.TaggedIDs().NewID("opencode-message"), serve.TaggedIDs().NewID("opencode-message")
+	for _, id := range []string{before, after} {
+		if !grammar.MatchString(id) {
+			t.Fatalf("opencode message id %q, want one opencode accepts as a message id", id)
+		}
+	}
+	if before == after {
+		t.Fatalf("both starts issued %s, want a restarted hub never to reuse an opencode message id", before)
 	}
 }

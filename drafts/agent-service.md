@@ -664,8 +664,10 @@ Because a settled run id must never run again, `goap hub` and
 `goap serve agent` with a session history give their adapters ids carrying a
 tag drawn once per process start, `<kind>-<8 hex>-<n>`, so a restarted hub
 never reissues the id of a run the restart cut off. Without a history ids stay
-`<kind>-<n>`. Go:
-`TestTwoHubStartsWithTaggedIDsIssueDifferentRunIDsForTheSameSession`. Zig and
+`<kind>-<n>`. An opencode message id keeps opencode's `msg_` prefix and
+carries the same tag. Go:
+`TestAGoapHubWithASessionHistoryTagsRunIDsPerStartAndOneWithoutKeepsThemPlain`
+and `TestTaggedOpencodeMessageIDsMatchOpencodesMessageGrammarAndDifferAcrossStarts`. Zig and
 Rust adapters still mint `<kind>-<n>` in every hub, `oapx hub` included,
 whose session history is on by default; that gap is open until they tag ids
 the same way. A queued

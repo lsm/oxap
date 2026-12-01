@@ -3,6 +3,7 @@ package serve
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"strconv"
 	"sync/atomic"
 
@@ -21,5 +22,9 @@ func TaggedIDs() base.IDGenerator {
 }
 
 func (g *taggedIDs) NewID(kind string) string {
-	return kind + "-" + g.tag + "-" + strconv.FormatUint(g.next.Add(1), 10)
+	n := g.next.Add(1)
+	if kind == "opencode-message" {
+		return fmt.Sprintf("msg_oap%s%016d", g.tag, n)
+	}
+	return kind + "-" + g.tag + "-" + strconv.FormatUint(n, 10)
 }
