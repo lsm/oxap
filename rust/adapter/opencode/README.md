@@ -21,3 +21,9 @@ Go writes them.
 does. It refuses a repeated key, reads an unpaired surrogate escape as U+FFFD,
 and admits a session event only with its session id, a pinned type and the
 durable position that type declares, or without one if the type is ephemeral.
+
+`client` is the HTTP client over the server's `/api` routes, written on
+`std::net` with no TLS, so it accepts only an `http` endpoint where Go's also
+takes `https`. It sends one request per connection, reads a `Content-Length`,
+chunked or close-delimited answer up to the frame limit, and refuses an
+oversized, unknown-member or repeated-key answer as Go's client does.

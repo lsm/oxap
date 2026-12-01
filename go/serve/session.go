@@ -140,6 +140,8 @@ type Session struct {
 	binding       binding.Record
 	modelSwitchMu sync.Mutex
 	recordModel   func(context.Context, protocol.SessionState)
+	recordRun     func(binding.RunRecord)
+	admitMu       sync.Mutex
 
 	work workLog
 
@@ -625,8 +627,10 @@ func (s *Session) Submit(ctx context.Context, submit base.SubmitRequest) (protoc
 	s.mu.Lock()
 	s.reservations++
 	s.mu.Unlock()
+	release := s.holdAdmission()
 	admission, stream, err := s.session.Submit(ctx, submit)
 	if err != nil {
+		release()
 		if stream != nil {
 
 			s.adoptOrphan(stream)
@@ -640,6 +644,8 @@ func (s *Session) Submit(ctx context.Context, submit base.SubmitRequest) (protoc
 		return admission, err
 	}
 	s.recordSubmitted(request, admission.RunID, time.Now().UnixMilli())
+	s.recordAdmitted(request, admission)
+	release()
 	if admission.Admission == protocol.AdmissionSteered {
 		s.releaseReservation()
 		return admission, nil
@@ -1234,6 +1240,7 @@ func (s *Session) drainGate(gate *publicationGate, stream base.EventStream) (bas
 }
 
 func (s *Session) drainInto(envelope protocol.Envelope) {
+	s.recordRunEvent(envelope)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.gate != nil && s.gate.withholds(envelope) {
@@ -1268,6 +1275,7 @@ func (s *Session) readRun(runID protocol.RunID, stream base.EventStream, reserve
 			break
 		}
 		s.promoteCurrent(runID, result.Envelope)
+		s.recordRunEvent(result.Envelope)
 		s.publish(result.Envelope)
 	}
 	s.waitGateLifted(runID)
