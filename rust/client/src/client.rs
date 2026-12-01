@@ -5,9 +5,11 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_protocol::{
-    CapabilityDescriptor, Envelope, EnvelopeType, ErrorResponse, MessageSubmitRequest,
-    MessageSubmitResponse, RunCancelRequest, RunCancelResponse, RunId, SessionId,
-    SessionOpenRequest, SessionOpenResponse, SessionState,
+    CapabilityDescriptor, Envelope, EnvelopeType, ErrorResponse, InteractionId,
+    MessageSubmitRequest, MessageSubmitResponse, ModelsResponse, ParticipantId,
+    PermissionResolveRequest, PermissionResolveResponse, RunCancelRequest, RunCancelResponse,
+    RunId, SessionId, SessionOpenRequest, SessionOpenResponse, SessionState, ToolsListResponse,
+    UserInputResolveRequest, UserInputResolveResponse,
 };
 use oxap_validation::Validator;
 use reqwest::blocking::Client;
@@ -74,6 +76,20 @@ pub struct AdapterInfo {
 pub struct Capabilities {
     pub revision: String,
     pub descriptor: CapabilityDescriptor,
+}
+
+pub const DEFAULT_PARTICIPANT: &str = "user";
+
+#[derive(Clone, Debug, Default)]
+pub struct ToolCatalog {
+    pub revision: String,
+    pub tools: ToolsListResponse,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ModelCatalog {
+    pub revision: String,
+    pub models: ModelsResponse,
 }
 
 #[derive(Clone)]
@@ -151,6 +167,56 @@ impl Session {
         Ok(ack)
     }
 
+    pub fn tools(&self, allow_degraded: &[&str]) -> Result<ToolCatalog, Error> {
+        let path = self.path("/tools");
+        let (response, revision) = self.catalog(
+            &path,
+            allow_degraded,
+            EnvelopeType::ACTION_TOOLS_LIST_RESPONSE,
+        )?;
+        let tools: ToolsListResponse = decode(&response)?;
+        let scope = tools.session_id.as_ref().map_or("", |id| id.as_str());
+        self.bind(&path, &response, scope, "")?;
+        Ok(ToolCatalog { revision, tools })
+    }
+
+    pub fn models(&self, allow_degraded: &[&str]) -> Result<ModelCatalog, Error> {
+        let path = self.path("/models");
+        let (response, revision) =
+            self.catalog(&path, allow_degraded, EnvelopeType::MODELS_RESPONSE)?;
+        let models: ModelsResponse = decode(&response)?;
+        self.bind(&path, &response, models.session_id.as_str(), "")?;
+        Ok(ModelCatalog { revision, models })
+    }
+
+    pub fn resolve_permission(&self, mut request: PermissionResolveRequest) -> Result<(), Error> {
+        self.scope(&mut request.session_id)?;
+        if request.responded_by.as_str().is_empty() {
+            request.responded_by = self.client.participant.clone();
+        }
+        let resolved: PermissionResolveResponse = self.resolve(
+            EnvelopeType::ACTION_PERMISSION_RESOLVE_REQUEST,
+            &request,
+            &request.run_id,
+            EnvelopeType::ACTION_PERMISSION_RESOLVE_RESPONSE,
+        )?;
+        self.answered(&resolved.interaction_id, &request.interaction_id)
+    }
+
+    pub fn resolve_input(&self, mut request: UserInputResolveRequest) -> Result<(), Error> {
+        self.scope(&mut request.session_id)?;
+        if request.responded_by.as_str().is_empty() {
+            request.responded_by = self.client.participant.clone();
+        }
+        let resolved: UserInputResolveResponse = self.resolve(
+            EnvelopeType::USER_INPUT_RESOLVE_REQUEST,
+            &request,
+            &request.run_id,
+            EnvelopeType::USER_INPUT_RESOLVE_RESPONSE,
+        )?;
+        self.answered(&resolved.interaction_id, &request.interaction_id)
+    }
+
     pub fn state(&self) -> Result<SessionState, Error> {
         let path = self.path("/state");
         let response = self.client.exchange(
@@ -182,6 +248,73 @@ impl Session {
             message: format!("close returned status {status}, want 204 No Content"),
             ..ServerError::default()
         })))
+    }
+
+    fn catalog(
+        &self,
+        path: &str,
+        allow_degraded: &[&str],
+        want: EnvelopeType,
+    ) -> Result<(Envelope, String), Error> {
+        let query: Vec<String> = allow_degraded
+            .iter()
+            .map(|key| format!("allow_degraded={}", query_escape(key)))
+            .collect();
+        let target = if query.is_empty() {
+            path.to_owned()
+        } else {
+            format!("{path}?{}", query.join("&"))
+        };
+        let response = self.client.exchange(Method::GET, &target, None, want)?;
+        let scoped = response.session_id.as_ref().map_or("", |id| id.as_str());
+        if scoped != self.id.as_str() {
+            return Err(Error::Protocol(format!(
+                "client: {path} response is scoped to session {scoped:?}, want {:?}",
+                self.id.as_str()
+            )));
+        }
+        match response
+            .capability_revision
+            .clone()
+            .filter(|revision| !revision.is_empty())
+        {
+            Some(revision) => Ok((response, revision)),
+            None => Err(Error::Protocol(format!(
+                "client: {path} response carries no capability revision"
+            ))),
+        }
+    }
+
+    fn resolve<T: serde::de::DeserializeOwned + Resolution>(
+        &self,
+        envelope_type: EnvelopeType,
+        payload: &impl Serialize,
+        run_id: &RunId,
+        want: EnvelopeType,
+    ) -> Result<T, Error> {
+        let mut envelope = self.client.envelope(envelope_type, payload)?;
+        envelope.session_id = Some(self.id.clone());
+        envelope.run_id = Some(run_id.clone());
+        let path = self.path("/resolve");
+        let response = self
+            .client
+            .exchange(Method::POST, &path, Some(&envelope), want)?;
+        let resolved: T = decode(&response)?;
+        let (session, run) = resolved.scope();
+        self.bind(&path, &response, session.as_str(), run.as_str())?;
+        Ok(resolved)
+    }
+
+    fn answered(&self, answered: &InteractionId, asked: &InteractionId) -> Result<(), Error> {
+        if answered == asked {
+            return Ok(());
+        }
+        Err(Error::Protocol(format!(
+            "client: {} response resolves interaction {:?}, want {:?}",
+            self.path("/resolve"),
+            answered.as_str(),
+            asked.as_str()
+        )))
     }
 
     fn bind(
@@ -230,6 +363,22 @@ impl Session {
     }
 }
 
+trait Resolution {
+    fn scope(&self) -> (&SessionId, &RunId);
+}
+
+impl Resolution for PermissionResolveResponse {
+    fn scope(&self) -> (&SessionId, &RunId) {
+        (&self.session_id, &self.run_id)
+    }
+}
+
+impl Resolution for UserInputResolveResponse {
+    fn scope(&self) -> (&SessionId, &RunId) {
+        (&self.session_id, &self.run_id)
+    }
+}
+
 #[derive(Clone)]
 pub struct AgentServiceClient {
     base: String,
@@ -237,6 +386,7 @@ pub struct AgentServiceClient {
     id_prefix: String,
     ids: Arc<AtomicU64>,
     validator: Option<Arc<Validator>>,
+    participant: ParticipantId,
 }
 
 impl AgentServiceClient {
@@ -257,7 +407,13 @@ impl AgentServiceClient {
             id_prefix: unique_prefix(),
             ids: Arc::default(),
             validator: None,
+            participant: ParticipantId::new(DEFAULT_PARTICIPANT),
         })
+    }
+
+    pub fn with_participant(mut self, participant: ParticipantId) -> Self {
+        self.participant = participant;
+        self
     }
 
     pub fn with_envelope_validation(mut self) -> Result<Self, Error> {
@@ -537,6 +693,20 @@ fn status_error(status: u16, body: &[u8]) -> Result<(), Error> {
         server.message = server.message.chars().take(300).collect::<String>() + "…";
     }
     Err(Error::Server(Box::new(server)))
+}
+
+fn query_escape(value: &str) -> String {
+    let mut escaped = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
+            escaped.push(byte as char);
+        } else if byte == b' ' {
+            escaped.push('+');
+        } else {
+            escaped.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    escaped
 }
 
 fn path_escape(segment: &str) -> String {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Submit, cancel, read state and close sessions on a live Rust Hub and a live Go hub through oxap-client."""
+"""Submit, cancel, list tools and models, resolve a permission and an input, read state and close sessions on a live Rust Hub and a live Go hub through oxap-client."""
 import argparse
 import json
 import os
@@ -38,6 +38,10 @@ EXPECTED = [
     "state\t{session}",
     "cancel-unknown\t404\trun_not_found",
     "cancelled\ttrue\ttrue",
+    "tools\ttrue\ttrue",
+    "models\ttrue\ttrue",
+    "permission-resolved\ttrue",
+    "input-resolved",
     "closed",
     "state-closed\t404\tunknown_session",
     "close-closed\t404\tunknown_session",
@@ -108,7 +112,7 @@ def main():
         expected = [line.format(session=session) for line in EXPECTED]
         assert seen == expected, f"{label}: {seen} is not {expected}"
     assert results["rust"] == results["go"], "Rust and Go hubs disagree; see rust.json and go.json"
-    print("PASS oxap-client submitted, cancelled, read state and closed sessions on the Rust and Go hubs, with and without envelope validation")
+    print("PASS oxap-client submitted, cancelled, listed tools and models, resolved a permission and an input, read state and closed sessions on the Rust and Go hubs, with and without envelope validation")
 
 
 if __name__ == "__main__":

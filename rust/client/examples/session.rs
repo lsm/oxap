@@ -1,9 +1,10 @@
 use std::process::ExitCode;
 
-use oxap_client::{AgentServiceClient, Error};
+use oxap_client::{AgentServiceClient, Error, Session};
 use oxap_protocol::{
-    Message, MessageContent, MessageRole, MessageSubmitRequest, RequestedDeliveryMode, RunId,
-    SessionId, SessionOpenRequest,
+    InputAnswer, InteractionId, Message, MessageContent, MessageRole, MessageSubmitRequest,
+    ParticipantId, PermissionResolveRequest, RequestedDeliveryMode, RunId, SessionId,
+    SessionOpenRequest, UserInputResolveRequest,
 };
 
 fn main() -> ExitCode {
@@ -48,15 +49,7 @@ fn run(addr: &str, adapter: &str, session: &str, validate: bool) -> Result<(), E
         ..SessionOpenRequest::default()
     };
     let session = client.open(adapter, request)?;
-    let admission = session.submit(MessageSubmitRequest {
-        messages: vec![Message {
-            role: MessageRole::USER,
-            content: MessageContent::from_text("hello"),
-            ..Message::default()
-        }],
-        delivery: RequestedDeliveryMode::AUTO,
-        ..MessageSubmitRequest::default()
-    })?;
+    let admission = session.submit(hello())?;
     println!(
         "submitted\t{}\t{}\t{}\t{}",
         admission.session_id,
@@ -70,6 +63,14 @@ fn run(addr: &str, adapter: &str, session: &str, validate: bool) -> Result<(), E
     let run = admission.run_id.unwrap_or_default();
     let ack = session.cancel(run.clone())?;
     println!("cancelled\t{}\t{}", ack.accepted, ack.run_id == run);
+    let gated = client.open(
+        adapter,
+        SessionOpenRequest {
+            session_id: Some(SessionId::new(format!("{}-gates", session.id()))),
+            ..SessionOpenRequest::default()
+        },
+    )?;
+    gates(&gated)?;
     let session = client.open(
         adapter,
         SessionOpenRequest {
@@ -81,4 +82,65 @@ fn run(addr: &str, adapter: &str, session: &str, validate: bool) -> Result<(), E
     println!("closed");
     refused("state-closed", session.state())?;
     refused("close-closed", session.close())
+}
+
+fn hello() -> MessageSubmitRequest {
+    MessageSubmitRequest {
+        messages: vec![Message {
+            role: MessageRole::USER,
+            content: MessageContent::from_text("hello"),
+            ..Message::default()
+        }],
+        delivery: RequestedDeliveryMode::AUTO,
+        ..MessageSubmitRequest::default()
+    }
+}
+
+fn pending(session: &Session) -> Result<InteractionId, Error> {
+    let state = session.state()?;
+    state
+        .active_runs
+        .first()
+        .and_then(|run| run.pending_interactions.first().cloned())
+        .ok_or_else(|| Error::Protocol(format!("no pending interaction in {state:?}")))
+}
+
+fn gates(session: &Session) -> Result<(), Error> {
+    let tools = session.tools(&[])?;
+    println!(
+        "tools\t{}\t{}",
+        tools.tools.session_id.as_ref() == Some(session.id()),
+        !tools.revision.is_empty()
+    );
+    let models = session.models(&[])?;
+    println!(
+        "models\t{}\t{}",
+        &models.models.session_id == session.id(),
+        models.revision == tools.revision
+    );
+    let run = session.submit(hello())?.run_id.unwrap_or_default();
+    let permission = pending(session)?;
+    session.resolve_permission(PermissionResolveRequest {
+        interaction_id: permission.clone(),
+        requested_by: ParticipantId::new("reference.memory"),
+        run_id: run.clone(),
+        choice_id: "approve".into(),
+        granted: true,
+        ..PermissionResolveRequest::default()
+    })?;
+    let input = pending(session)?;
+    println!("permission-resolved\t{}", input != permission);
+    session.resolve_input(UserInputResolveRequest {
+        interaction_id: input,
+        requested_by: ParticipantId::new("reference.memory"),
+        run_id: run,
+        answers: vec![InputAnswer {
+            question_id: "choice".into(),
+            selected_option_ids: vec!["yes".into()],
+            ..InputAnswer::default()
+        }],
+        ..UserInputResolveRequest::default()
+    })?;
+    println!("input-resolved");
+    Ok(())
 }

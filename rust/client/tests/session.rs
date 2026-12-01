@@ -4,9 +4,11 @@ use std::sync::{Arc, Mutex};
 
 use oxap_client::{AgentServiceClient, Error, Session};
 use oxap_protocol::{
-    Admission, Envelope, EnvelopeType, Message, MessageContent, MessageRole, MessageSubmitRequest,
-    MessageSubmitResponse, RequestedDeliveryMode, RunCancelResponse, RunId, SessionId,
-    SessionOpenRequest, SessionOpenResponse, SessionState,
+    Admission, Envelope, EnvelopeType, InputAnswer, InteractionId, Message, MessageContent,
+    MessageRole, MessageSubmitRequest, MessageSubmitResponse, ModelsResponse, ParticipantId,
+    PermissionResolveRequest, PermissionResolveResponse, RequestedDeliveryMode, RunCancelResponse,
+    RunId, SessionId, SessionOpenRequest, SessionOpenResponse, SessionState, ToolsListResponse,
+    UserInputResolveRequest, UserInputResolveResponse,
 };
 use oxap_serve::http::{serve_http, HttpOptions};
 use oxap_serve::{Hub, Registry};
@@ -22,6 +24,13 @@ fn hub() -> AgentServiceClient {
 }
 
 fn stub(
+    reply: impl Fn(&str, Option<&Envelope>) -> (u16, Option<Envelope>) + Send + 'static,
+) -> (Session, Seen) {
+    stub_as(None, reply)
+}
+
+fn stub_as(
+    participant: Option<&str>,
     reply: impl Fn(&str, Option<&Envelope>) -> (u16, Option<Envelope>) + Send + 'static,
 ) -> (Session, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -75,7 +84,10 @@ fn stub(
             stream.write_all(body.as_bytes()).unwrap();
         }
     });
-    let client = AgentServiceClient::new(&addr.to_string()).unwrap();
+    let mut client = AgentServiceClient::new(&addr.to_string()).unwrap();
+    if let Some(participant) = participant {
+        client = client.with_participant(ParticipantId::new(participant));
+    }
     let session = client
         .open(
             "memory",
@@ -313,4 +325,211 @@ fn a_close_answered_with_anything_but_no_content_is_an_error() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+fn pending(session: &Session) -> InteractionId {
+    let state = session.state().unwrap();
+    state.active_runs[0].pending_interactions[0].clone()
+}
+
+#[test]
+fn a_session_lists_tools_and_models_and_resolves_a_permission_and_an_input_on_a_live_hub() {
+    let client = hub();
+    let session = client
+        .open(
+            "memory",
+            SessionOpenRequest {
+                session_id: Some(SessionId::new("s-gates")),
+                ..SessionOpenRequest::default()
+            },
+        )
+        .unwrap();
+
+    let tools = session.tools(&[]).unwrap();
+    assert!(!tools.revision.is_empty());
+    assert_eq!(tools.tools.session_id, Some(SessionId::new("s-gates")));
+    assert!(!tools.tools.tools.is_empty());
+    let models = session.models(&[]).unwrap();
+    assert_eq!(models.revision, tools.revision);
+    assert_eq!(models.models.session_id.as_str(), "s-gates");
+    assert!(!models.models.models.is_empty());
+
+    let run = session.submit(hello()).unwrap().run_id.unwrap();
+    let permission = pending(&session);
+    session
+        .resolve_permission(PermissionResolveRequest {
+            interaction_id: permission.clone(),
+            requested_by: ParticipantId::new("reference.memory"),
+            run_id: run.clone(),
+            choice_id: "approve".into(),
+            granted: true,
+            ..PermissionResolveRequest::default()
+        })
+        .unwrap();
+    let input = pending(&session);
+    assert_ne!(input, permission);
+    session
+        .resolve_input(UserInputResolveRequest {
+            interaction_id: input,
+            requested_by: ParticipantId::new("reference.memory"),
+            run_id: run,
+            answers: vec![InputAnswer {
+                question_id: "choice".into(),
+                selected_option_ids: vec!["yes".into()],
+                ..InputAnswer::default()
+            }],
+            ..UserInputResolveRequest::default()
+        })
+        .unwrap();
+}
+
+#[test]
+fn catalogs_ask_for_degraded_features_and_resolutions_answer_as_the_client_participant() {
+    let (session, seen) = stub_as(Some("control"), |target, request| {
+        let (path, _) = target.split_once('?').unwrap_or((target, ""));
+        match path {
+            "GET /sessions/s-1/tools" => {
+                let payload = ToolsListResponse {
+                    session_id: Some(SessionId::new("s-1")),
+                    ..ToolsListResponse::default()
+                };
+                let mut envelope =
+                    Envelope::new(EnvelopeType::ACTION_TOOLS_LIST_RESPONSE, "t", &payload).unwrap();
+                envelope.session_id = Some(SessionId::new("s-1"));
+                envelope.capability_revision = Some("rev-1".into());
+                (200, Some(envelope))
+            }
+            "GET /sessions/s-1/models" => {
+                let payload = ModelsResponse {
+                    session_id: SessionId::new("s-1"),
+                    ..ModelsResponse::default()
+                };
+                let mut envelope =
+                    Envelope::new(EnvelopeType::MODELS_RESPONSE, "m", &payload).unwrap();
+                envelope.session_id = Some(SessionId::new("s-1"));
+                envelope.capability_revision = Some("rev-1".into());
+                (200, Some(envelope))
+            }
+            "POST /sessions/s-1/resolve" => {
+                let request = request.unwrap();
+                let payload = PermissionResolveResponse {
+                    interaction_id: InteractionId::new("i-1"),
+                    session_id: SessionId::new("s-1"),
+                    run_id: RunId::new("r-1"),
+                    accepted: true,
+                };
+                (
+                    200,
+                    Some(reply(
+                        request,
+                        EnvelopeType::ACTION_PERMISSION_RESOLVE_RESPONSE,
+                        &payload,
+                    )),
+                )
+            }
+            other => panic!("unexpected {other}"),
+        }
+    });
+
+    let tools = session.tools(&["tool calls", "a&b"]).unwrap();
+    assert_eq!(tools.revision, "rev-1");
+    let models = session.models(&["model_switch"]).unwrap();
+    assert_eq!(models.revision, "rev-1");
+    session
+        .resolve_permission(PermissionResolveRequest {
+            interaction_id: InteractionId::new("i-1"),
+            requested_by: ParticipantId::new("agent"),
+            run_id: RunId::new("r-1"),
+            choice_id: "approve".into(),
+            granted: true,
+            ..PermissionResolveRequest::default()
+        })
+        .unwrap();
+
+    let seen = seen.lock().unwrap();
+    let targets: Vec<_> = seen[1..]
+        .iter()
+        .map(|(target, _)| target.as_str())
+        .collect();
+    assert_eq!(
+        targets,
+        [
+            "GET /sessions/s-1/tools?allow_degraded=tool+calls&allow_degraded=a%26b",
+            "GET /sessions/s-1/models?allow_degraded=model_switch",
+            "POST /sessions/s-1/resolve"
+        ]
+    );
+    let resolve = seen[3].1.as_ref().unwrap();
+    assert_eq!(
+        resolve.envelope_type,
+        EnvelopeType::ACTION_PERMISSION_RESOLVE_REQUEST
+    );
+    assert_eq!(resolve.session_id, Some(SessionId::new("s-1")));
+    assert_eq!(resolve.run_id, Some(RunId::new("r-1")));
+    let resolved: PermissionResolveRequest = resolve.decode_payload().unwrap();
+    assert_eq!(resolved.responded_by.as_str(), "control");
+    assert_eq!(resolved.session_id.as_str(), "s-1");
+}
+
+#[test]
+fn a_catalog_without_a_revision_and_a_resolution_of_another_interaction_are_refused() {
+    let (session, _) = stub(|target, request| match target {
+        "GET /sessions/s-1/tools" => {
+            let payload = ToolsListResponse {
+                session_id: Some(SessionId::new("s-1")),
+                ..ToolsListResponse::default()
+            };
+            let mut envelope =
+                Envelope::new(EnvelopeType::ACTION_TOOLS_LIST_RESPONSE, "t", &payload).unwrap();
+            envelope.session_id = Some(SessionId::new("s-1"));
+            (200, Some(envelope))
+        }
+        "GET /sessions/s-1/models" => {
+            let payload = ModelsResponse {
+                session_id: SessionId::new("s-other"),
+                ..ModelsResponse::default()
+            };
+            let mut envelope = Envelope::new(EnvelopeType::MODELS_RESPONSE, "m", &payload).unwrap();
+            envelope.session_id = Some(SessionId::new("s-1"));
+            envelope.capability_revision = Some("rev-1".into());
+            (200, Some(envelope))
+        }
+        "POST /sessions/s-1/resolve" => {
+            let request = request.unwrap();
+            let payload = UserInputResolveResponse {
+                interaction_id: InteractionId::new("i-other"),
+                session_id: SessionId::new("s-1"),
+                run_id: RunId::new("r-1"),
+                accepted: true,
+            };
+            (
+                200,
+                Some(reply(
+                    request,
+                    EnvelopeType::USER_INPUT_RESOLVE_RESPONSE,
+                    &payload,
+                )),
+            )
+        }
+        other => panic!("unexpected {other}"),
+    });
+    refusal(
+        session.tools(&[]).unwrap_err(),
+        "/sessions/s-1/tools response carries no capability revision",
+    );
+    refusal(
+        session.models(&[]).unwrap_err(),
+        "/sessions/s-1/models payload names session \"s-other\", envelope \"s-1\"",
+    );
+    refusal(
+        session
+            .resolve_input(UserInputResolveRequest {
+                interaction_id: InteractionId::new("i-1"),
+                requested_by: ParticipantId::new("agent"),
+                run_id: RunId::new("r-1"),
+                ..UserInputResolveRequest::default()
+            })
+            .unwrap_err(),
+        "/sessions/s-1/resolve response resolves interaction \"i-other\", want \"i-1\"",
+    );
 }
