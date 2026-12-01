@@ -1323,6 +1323,7 @@ pub fn build(b: *std.Build) void {
     acp_session_mod.addImport("contract", adapter_contract_mod);
     opencode_session_mod.addImport("contract", adapter_contract_mod);
     hermes_session_mod.addImport("contract", adapter_contract_mod);
+    pi_corpus_mod.addImport("contract", adapter_contract_mod);
 
     const adapter_endpoint_mod = b.createModule(.{
         .root_source_file = b.path("src/adapter/endpoint.zig"),
