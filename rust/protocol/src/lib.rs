@@ -1,3 +1,9 @@
+macro_rules! protocol_name {
+    () => {
+        "open-agent-protocol"
+    };
+}
+
 mod auth;
 mod capabilities;
 mod codec;
@@ -36,6 +42,6 @@ pub use session::*;
 pub use submit::*;
 pub use transcript::*;
 
-pub const PROTOCOL: &str = "open-agent-protocol";
+pub const PROTOCOL: &str = protocol_name!();
 pub const VERSION: &str = "0.1";
-pub const PROFILE: &str = "open-agent-protocol.agent-control-core";
+pub const PROFILE: &str = concat!(protocol_name!(), ".agent-control-core");

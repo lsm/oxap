@@ -44,7 +44,7 @@ type Options struct {
 
 func (o *Options) protocolVersion() string {
 	if o == nil || o.ExpectedProtocolVersion == "" {
-		return "0.1"
+		return oapVersion
 	}
 	return o.ExpectedProtocolVersion
 }

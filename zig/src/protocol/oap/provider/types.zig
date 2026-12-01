@@ -3,7 +3,7 @@ const oap_types = @import("oap_types");
 
 pub const PROTOCOL = oap_types.PROTOCOL;
 pub const VERSION = oap_types.VERSION;
-pub const PROFILE = "open-agent-protocol.model-provider-core";
+pub const PROFILE = PROTOCOL ++ ".model-provider-core";
 
 pub const SUPPORTED_PROTOCOL_VERSIONS = [_][]const u8{VERSION};
 

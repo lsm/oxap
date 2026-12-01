@@ -16,6 +16,7 @@ from dataclasses import replace
 from typing import Any, AsyncGenerator, Dict, List, Mapping, Optional, Sequence, cast
 
 from ._ids import new_ulid
+from ._protocol import AGENT, PROTOCOL, PROVIDER, VERSION
 from .errors import MakaiAuthRequiredError, MakaiProtocolError, MakaiStreamError
 from .transport import Frame, StdioTransport
 from .types import (
@@ -26,11 +27,7 @@ from .types import (
     ThinkingDelta, ToolCall, ToolContext, ToolDefinition, ToolExecutionEnd, ToolExecutionStart, Usage,
 )
 
-PROTOCOL = "open-agent-protocol"
-VERSION = "0.1"
-AGENT = "open-agent-protocol.agent-control-core"
 SDK_PARTICIPANT = "sdk"
-PROVIDER = "open-agent-protocol.model-provider-core"
 
 
 def envelope(profile: str, kind: str, payload: Mapping[str, Any], *,

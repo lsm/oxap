@@ -14,8 +14,8 @@ import type { CreateMakaiClientOptions, MakaiAgentModelsApi, MakaiClient } from 
 
 export const OAP_PROTOCOL = "open-agent-protocol";
 export const OAP_VERSION = "0.1";
-export const OAP_AGENT_PROFILE = "open-agent-protocol.agent-control-core";
-export const OAP_PROVIDER_PROFILE = "open-agent-protocol.model-provider-core";
+export const OAP_AGENT_PROFILE = `${OAP_PROTOCOL}.agent-control-core` as const;
+export const OAP_PROVIDER_PROFILE = `${OAP_PROTOCOL}.model-provider-core` as const;
 
 export type OapEnvelope = {
   protocol: typeof OAP_PROTOCOL;
@@ -184,7 +184,7 @@ export class OapStdioTransport {
         decoded.payload.usage = wireUsage(decoded.payload.usage);
       }
       frame = ordinaryNumbers(decoded) as OapEnvelope;
-      if (frame.protocol !== OAP_PROTOCOL || frame.version !== OAP_VERSION || ![OAP_AGENT_PROFILE, OAP_PROVIDER_PROFILE].includes(frame.profile) || typeof frame.type !== "string" || typeof frame.id !== "string" || !isRecord(frame.payload)) {
+      if (frame.protocol !== OAP_PROTOCOL || frame.version !== OAP_VERSION || !([OAP_AGENT_PROFILE, OAP_PROVIDER_PROFILE] as readonly string[]).includes(frame.profile) || typeof frame.type !== "string" || typeof frame.id !== "string" || !isRecord(frame.payload)) {
         throw new Error("invalid OAP envelope");
       }
     } catch (error) { this.fail(error instanceof MakaiProtocolError ? error : new MakaiProtocolError("invalid OAP frame", "malformed_response")); return; }

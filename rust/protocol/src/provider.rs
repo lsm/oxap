@@ -8,7 +8,7 @@ use serde_json::value::RawValue;
 use crate::envelope::{counter, member};
 use crate::{EnvelopeId, EnvelopeType, Error, InferenceId, PROTOCOL, VERSION};
 
-pub const PROVIDER_PROFILE: &str = "open-agent-protocol.model-provider-core";
+pub const PROVIDER_PROFILE: &str = concat!(protocol_name!(), ".model-provider-core");
 
 const MEMBERS: [&str; 12] = [
     "protocol",

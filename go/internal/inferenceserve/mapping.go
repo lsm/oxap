@@ -6,12 +6,13 @@ import (
 	"sync"
 
 	"github.com/lsm/oxap/go/internal/provider"
+	"github.com/lsm/oxap/go/protocol"
 )
 
 const (
-	Protocol = "open-agent-protocol"
-	Version  = "0.1"
-	Profile  = "open-agent-protocol.model-provider-core"
+	Protocol = protocol.Protocol
+	Version  = protocol.Version
+	Profile  = protocol.ProviderProfile
 )
 
 type Envelope struct {

@@ -12,7 +12,7 @@ import (
 const (
 	Protocol = "open-agent-protocol"
 	Version  = "0.1"
-	Profile  = "open-agent-protocol.agent-control-core"
+	Profile  = Protocol + ".agent-control-core"
 )
 
 type EnvelopeID string

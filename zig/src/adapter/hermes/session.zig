@@ -1,12 +1,13 @@
 const std = @import("std");
+const oap_types = @import("oap_types");
 const harness_pins = @import("harness_pins");
 const rpc = @import("rpc");
 const goquote = @import("goquote");
 
 pub const capability_revision = harness_pins.hermes_capability_revision;
-pub const protocol_name = "open-agent-protocol";
-pub const protocol_version = "0.1";
-pub const profile = "open-agent-protocol.agent-control-core";
+pub const protocol_name = oap_types.PROTOCOL;
+pub const protocol_version = oap_types.VERSION;
+pub const profile = oap_types.PROFILE;
 pub const endpoint_id = "hermes.gateway";
 
 const Reduce = std.mem.Allocator.Error;

@@ -1202,7 +1202,7 @@ fn runServeProvider(
 
 const validate_read_limit = 64 * 1024 * 1024;
 
-const provider_profile = "open-agent-protocol.model-provider-core";
+const provider_profile = oap_provider_types.PROFILE;
 
 fn namesProviderProfile(trace: []std.json.Value) bool {
     for (trace) |envelope| {

@@ -12,9 +12,9 @@ pub const model_primary = "reference-model-a";
 pub const model_secondary = "reference-model-b";
 pub const journal_capacity = 64;
 
-const protocol_name = "open-agent-protocol";
-const protocol_version = "0.1";
-const profile = "open-agent-protocol.agent-control-core";
+const protocol_name = oap_types.PROTOCOL;
+const protocol_version = oap_types.VERSION;
+const profile = oap_types.PROFILE;
 const scripted_tool = "scripted_tool";
 const scripted_owner = "reference-adapter";
 const scripted_source = "reference-native";

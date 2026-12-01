@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const ProviderProfile = "open-agent-protocol.model-provider-core"
+const ProviderProfile = Protocol + ".model-provider-core"
 
 type InferenceID string
 

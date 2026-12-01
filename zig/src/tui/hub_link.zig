@@ -1,9 +1,10 @@
 const std = @import("std");
+const oap_types = @import("oap_types");
 const compat = @import("compat");
 
-const protocol_name = "open-agent-protocol";
-const protocol_version = "0.1";
-const profile = "open-agent-protocol.agent-control-core";
+const protocol_name = oap_types.PROTOCOL;
+const protocol_version = oap_types.VERSION;
+const profile = oap_types.PROFILE;
 const request_timeout_ms: u64 = 30_000;
 const pollable = @import("builtin").os.tag != .windows;
 const max_answer_bytes: usize = 16 << 20;

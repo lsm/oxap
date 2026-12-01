@@ -30,9 +30,9 @@ const max_provided_tools = 64;
 const provided_name_pattern = "^[a-zA-Z0-9_-]{1,64}$";
 const provided_dialect = "https://json-schema.org/draft/2020-12/schema";
 
-const protocol_name = "open-agent-protocol";
-const protocol_version = "0.1";
-const profile = "open-agent-protocol.agent-control-core";
+const protocol_name = oap_types.PROTOCOL;
+const protocol_version = oap_types.VERSION;
+const profile = oap_types.PROFILE;
 
 const unsaved_features = [_]contract.Feature{
     .{ .key = "protocol.initialize", .level = .native },

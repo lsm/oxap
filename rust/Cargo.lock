@@ -1207,6 +1207,7 @@ dependencies = [
 name = "oxap-inference-serve"
 version = "0.1.0"
 dependencies = [
+ "oxap-protocol",
  "oxap-provider",
  "oxap-validation",
  "serde",
