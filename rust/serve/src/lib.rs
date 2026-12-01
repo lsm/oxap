@@ -6,6 +6,7 @@ pub mod http;
 mod hub;
 mod ids;
 mod live;
+pub mod provider;
 mod registry;
 mod schema;
 mod shutdown;

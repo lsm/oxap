@@ -1,0 +1,436 @@
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use oxap_inference_serve::{Runner, PROFILE, PROTOCOL, VERSION};
+use oxap_provider::{ListedModel, Model};
+use oxap_provider_catalog::{Catalog, Endpoint, EnvironmentValue, Provider};
+use oxap_serve::endpoint::{EndpointError, DEFAULT_FRAME_LIMIT};
+use oxap_serve::provider::ProviderStdio;
+use serde_json::{json, Value};
+
+const MODEL_REF: &str = "deepseek/openai-chat-completions@deepseek-v4-pro";
+
+fn line(kind: &str, id: &str, payload: Value) -> String {
+    json!({"protocol": PROTOCOL, "version": VERSION, "profile": PROFILE, "type": kind, "id": id, "payload": payload})
+        .to_string()
+}
+
+fn create(id: &str, model_ref: &str) -> String {
+    line(
+        "inference.create.request",
+        id,
+        json!({"model_ref": model_ref, "messages": [{"role": "user", "content": "hi"}]}),
+    )
+}
+
+#[derive(Clone, Default)]
+struct Shared(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Shared {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Shared {
+    fn lines(&self) -> Vec<Value> {
+        String::from_utf8(self.0.lock().unwrap().clone())
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+}
+
+fn run_with(
+    served: ProviderStdio,
+    runner: Runner,
+    input: &[u8],
+) -> (Result<(), EndpointError>, Vec<Value>) {
+    let output = Shared::default();
+    let input = std::io::Cursor::new(input.to_vec());
+    let result = served.serve(Arc::new(runner), input, output.clone());
+    (result, output.lines())
+}
+
+fn run(runner: Runner, input: &[u8]) -> (Result<(), EndpointError>, Vec<Value>) {
+    run_with(ProviderStdio::default(), runner, input)
+}
+
+fn answer(envelope: &Value) -> (&str, &str, &str, &str) {
+    (
+        envelope["type"].as_str().unwrap(),
+        envelope["in_reply_to"].as_str().unwrap(),
+        envelope["payload"]["error"]["code"].as_str().unwrap(),
+        envelope["profile"].as_str().unwrap(),
+    )
+}
+
+#[test]
+fn each_addressable_request_line_is_answered_once_in_order_and_blank_lines_are_skipped() {
+    let mut wrong_profile: Value = serde_json::from_str(&create("p1", MODEL_REF)).unwrap();
+    wrong_profile["profile"] = json!("agent-control-core");
+    let mut old_version: Value = serde_json::from_str(&create("v1", MODEL_REF)).unwrap();
+    old_version["version"] = json!("0.0");
+    let mut retired: Value = serde_json::from_str(&create("r1", MODEL_REF)).unwrap();
+    retired["protocol"] = json!("open-agent-protocol");
+    retired["version"] = json!("0.1");
+    let mut untyped: Value = serde_json::from_str(&create("t1", MODEL_REF)).unwrap();
+    untyped["type"] = json!(3);
+    let input = [
+        String::new(),
+        wrong_profile.to_string(),
+        old_version.to_string(),
+        retired.to_string(),
+        untyped.to_string(),
+        line("inference.cancel.request", "x1", json!({})),
+        line("inference.create.request", "b1", json!({"messages": 3})),
+        line(
+            "inference.create.request",
+            "u1",
+            json!({"model_ref": MODEL_REF, "messages": [{"role": "user", "content": "hi"}], "unknown": 1}),
+        ),
+        line("inference.create.request", "m1", json!({"model_ref": MODEL_REF})),
+        create("d1", MODEL_REF).replacen("\"model_ref\":", "\"model_ref\":\"x\",\"model_ref\":", 1),
+        create("c1", "no-slash"),
+    ]
+    .join("\n");
+    let (served, answers) = run(Runner::default(), input.as_bytes());
+    assert!(served.is_ok());
+    let seen: Vec<_> = answers.iter().map(answer).collect();
+    assert_eq!(
+        seen,
+        vec![
+            ("error", "p1", "protocol_violation", PROFILE),
+            ("error", "v1", "unsupported_version", PROFILE),
+            ("error", "r1", "unsupported_version", PROFILE),
+            ("error", "t1", "invalid_request", PROFILE),
+            ("error", "x1", "invalid_request", PROFILE),
+            ("error", "b1", "invalid_request", PROFILE),
+            ("error", "u1", "invalid_request", PROFILE),
+            ("error", "m1", "invalid_request", PROFILE),
+            ("error", "d1", "invalid_request", PROFILE),
+            (
+                "inference.create.response",
+                "c1",
+                "invalid_request",
+                PROFILE
+            ),
+        ]
+    );
+    assert_eq!(answers[0]["payload"]["protocol_versions"], json!([VERSION]));
+    assert_eq!(answers.last().unwrap()["payload"]["accepted"], json!(false));
+    let ids: std::collections::BTreeSet<_> = answers
+        .iter()
+        .map(|envelope| envelope["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), answers.len());
+}
+
+#[test]
+fn a_line_whose_framing_or_addressee_is_in_doubt_ends_the_stream_unanswered() {
+    let fatal = [
+        "not json".to_owned(),
+        "[1]".to_owned(),
+        json!({"type": "inference.create.request", "id": "n1"}).to_string(),
+        create("", MODEL_REF),
+        String::from_utf8(vec![b'a'; DEFAULT_FRAME_LIMIT + 1]).unwrap(),
+    ];
+    for bad in fatal {
+        let input = format!("{bad}\n{}\n", create("after", "no-slash"));
+        let (served, answers) = run(Runner::default(), input.as_bytes());
+        assert!(
+            matches!(
+                served,
+                Err(EndpointError::MalformedLine(_) | EndpointError::FrameTooLarge(_))
+            ),
+            "{served:?}"
+        );
+        assert!(answers.is_empty(), "{answers:?}");
+    }
+}
+
+fn chunk(delta: &str, finish: &str) -> String {
+    format!(
+        "data: {{\"id\":\"x\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"deepseek-v4-pro\",\"choices\":[{{\"index\":0,\"delta\":{delta},\"finish_reason\":{finish}}}]}}\n\n"
+    )
+}
+
+fn drain(stream: &mut TcpStream) {
+    let mut data = Vec::new();
+    let mut buffer = [0; 4096];
+    while !String::from_utf8_lossy(&data).contains("\r\n\r\n") {
+        let read = stream.read(&mut buffer).unwrap_or(0);
+        if read == 0 {
+            return;
+        }
+        data.extend_from_slice(&buffer[..read]);
+    }
+    let text = String::from_utf8_lossy(&data).to_string();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap();
+    let length: usize = head
+        .lines()
+        .find_map(|line| {
+            line.to_ascii_lowercase()
+                .strip_prefix("content-length:")
+                .map(|value| value.trim().parse().unwrap())
+        })
+        .unwrap_or(0);
+    let mut remaining = length.saturating_sub(body.len());
+    while remaining > 0 {
+        let read = stream.read(&mut buffer).unwrap_or(0);
+        if read == 0 {
+            return;
+        }
+        remaining = remaining.saturating_sub(read);
+    }
+}
+
+fn provider_answering_once_both_arrive() -> (String, std::thread::JoinHandle<bool>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    listener.set_nonblocking(true).unwrap();
+    let held = std::thread::spawn(move || {
+        let mut streams = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while streams.len() < 2 && Instant::now() < deadline {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    stream.set_nonblocking(false).unwrap();
+                    streams.push(stream);
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        let both = streams.len() == 2;
+        for mut stream in streams {
+            drain(&mut stream);
+            let body = chunk(r#"{"role":"assistant","content":"hi"}"#, "null")
+                + &chunk("{}", "\"stop\"")
+                + "data: [DONE]\n\n";
+            let head =
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(body.as_bytes());
+        }
+        both
+    });
+    (base, held)
+}
+
+fn runner_at(base: String) -> Runner {
+    let issued = Arc::new(AtomicUsize::new(0));
+    Runner {
+        catalog: Catalog {
+            providers: vec![Provider {
+                id: "deepseek".into(),
+                auth: vec!["api_key".into()],
+                credential_env: vec!["DEEPSEEK_API_KEY".into()],
+                wires: vec!["openai-completions".into()],
+                endpoints: vec![Endpoint {
+                    wire: "openai-completions".into(),
+                    base_url: base.clone(),
+                    ..Endpoint::default()
+                }],
+                ..Provider::default()
+            }],
+        },
+        environment: vec![EnvironmentValue::new("DEEPSEEK_API_KEY", "sk-oap-test")],
+        models: vec![ListedModel {
+            model: Model {
+                id: "deepseek-v4-pro".into(),
+                api: "openai-completions".into(),
+                provider: "deepseek".into(),
+                base_url: Some(base),
+                ..Model::default()
+            },
+            name: "deepseek-v4-pro".into(),
+            context_window: 0,
+            image_input: false,
+            discovered: false,
+        }],
+        new_id: Some(Box::new(move || {
+            format!("i{}", issued.fetch_add(1, Ordering::SeqCst) + 1)
+        })),
+        ..Runner::default()
+    }
+}
+
+#[test]
+fn a_second_create_is_dispatched_while_the_first_still_streams() {
+    let (base, held) = provider_answering_once_both_arrive();
+    let runner = runner_at(base);
+    let input = format!("{}\n{}\n", create("c1", MODEL_REF), create("c2", MODEL_REF));
+    let (served, answers) = run(runner, input.as_bytes());
+    assert!(served.is_ok());
+    assert!(
+        held.join().unwrap(),
+        "the provider never held two requests at once"
+    );
+    let mut settled: Vec<_> = answers
+        .iter()
+        .filter(|envelope| envelope["type"] == "inference.completed")
+        .map(|envelope| envelope["inference_id"].as_str().unwrap().to_owned())
+        .collect();
+    settled.sort();
+    assert_eq!(settled, vec!["i1", "i2"]);
+}
+
+#[test]
+fn control_frames_are_answered_and_the_stream_carries_on() {
+    let input = [
+        json!({"control": "specimen", "id": "s1"}).to_string(),
+        json!({"control": "replay", "id": "r1"}).to_string(),
+        create("c1", "no-slash"),
+    ]
+    .join("\n");
+    let (served, answers) = run(Runner::default(), input.as_bytes());
+    assert!(served.is_ok());
+    let seen: Vec<_> = answers
+        .iter()
+        .map(|answer| {
+            (
+                answer["control"].as_str().unwrap_or_default(),
+                answer["id"].as_str().unwrap_or_default(),
+                answer["code"].as_str().unwrap_or_default(),
+                answer["in_reply_to"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        vec![
+            ("specimen.error", "s1", "unsupported", ""),
+            ("replay.error", "r1", "unsupported_control", ""),
+            ("", "e1", "", "c1"),
+        ]
+    );
+}
+
+struct Held(mpsc::Receiver<()>);
+
+impl Read for Held {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        let _ = self.0.recv();
+        Ok(0)
+    }
+}
+
+#[test]
+fn a_stop_ends_serving_while_stdin_is_still_open() {
+    let (_open, held) = mpsc::channel();
+    let served = ProviderStdio::default();
+    served.stopper()();
+    let output = Shared::default();
+    let result = served.serve(
+        Arc::new(Runner::default()),
+        std::io::BufReader::new(Held(held)),
+        output.clone(),
+    );
+    assert!(result.is_ok(), "{result:?}");
+    assert!(output.lines().is_empty());
+}
+
+#[test]
+fn an_inference_that_never_settles_fails_the_close_after_the_window() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let held: Vec<_> = listener.incoming().collect();
+        drop(held);
+    });
+    let mut served = ProviderStdio::default();
+    served.settle = Duration::from_millis(200);
+    let input = format!("{}\n", create("c1", MODEL_REF));
+    let (result, answers) = run_with(served, runner_at(base), input.as_bytes());
+    assert!(
+        matches!(result, Err(EndpointError::ShutdownStalled)),
+        "{result:?}"
+    );
+    assert_eq!(answers[0]["payload"]["accepted"], json!(true));
+}
+
+struct Stuck(mpsc::Receiver<()>);
+
+impl Write for Stuck {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        let _ = self.0.recv();
+        Ok(0)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_host_that_stops_reading_stdout_fails_the_close_after_the_window() {
+    let (_open, stuck) = mpsc::channel();
+    let mut served = ProviderStdio::default();
+    served.settle = Duration::from_millis(200);
+    let input = format!("{}\n", create("c1", "no-slash"));
+    let result = served.serve(
+        Arc::new(Runner::default()),
+        std::io::Cursor::new(input.into_bytes()),
+        Stuck(stuck),
+    );
+    assert!(
+        matches!(result, Err(EndpointError::ShutdownStalled)),
+        "{result:?}"
+    );
+}
+
+fn provider_streaming(deltas: usize) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else {
+            return;
+        };
+        drain(&mut stream);
+        let mut body = chunk(r#"{"role":"assistant","content":"a"}"#, "null");
+        for _ in 0..deltas {
+            body += &chunk(r#"{"content":"a"}"#, "null");
+        }
+        body += &chunk("{}", "\"stop\"");
+        body += "data: [DONE]\n\n";
+        let head =
+            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(body.as_bytes());
+    });
+    base
+}
+
+#[test]
+fn an_output_stall_in_a_stream_ends_serving_while_stdin_is_still_open() {
+    let base = provider_streaming(200);
+    let (_open_input, held) = mpsc::channel();
+    let (_open_output, stuck) = mpsc::channel();
+    let mut served = ProviderStdio::default();
+    served.write_stall = Duration::from_millis(100);
+    let input = std::io::Cursor::new(format!("{}\n", create("c1", MODEL_REF)).into_bytes())
+        .chain(Held(held));
+    let (done, finished) = mpsc::channel();
+    std::thread::spawn(move || {
+        let result = served.serve(
+            Arc::new(runner_at(base)),
+            std::io::BufReader::new(input),
+            Stuck(stuck),
+        );
+        let _ = done.send(result);
+    });
+    let result = finished.recv_timeout(Duration::from_secs(10));
+    assert!(
+        matches!(result, Ok(Err(EndpointError::ShutdownStalled))),
+        "{result:?}"
+    );
+}

@@ -286,6 +286,27 @@ func TestInferenceTracesMatchOapx(t *testing.T) {
 	}
 }
 
+func TestInferenceTracesMatchRustHub(t *testing.T) {
+	binary := os.Getenv("OAP_RUST_HUB_BIN")
+	if binary == "" {
+		t.Skip("set OAP_RUST_HUB_BIN to an oap-rust-hub binary to compare its inference traces with this layer's")
+	}
+	if !filepath.IsAbs(binary) {
+		t.Fatalf("OAP_RUST_HUB_BIN must be absolute, got %q", binary)
+	}
+	for name, frames := range parityScenarios {
+		t.Run(name, func(t *testing.T) {
+			server := parityProvider(t, frames)
+			served := oapxTrace(t, binary, server.URL)
+			want := normalizedTrace(goTrace(t, server.URL))
+			if got := normalizedTrace(served); !reflect.DeepEqual(want, got) {
+				t.Fatalf("the traces differ:\n%s", traceDifference(want, got))
+			}
+			assertValidTrace(t, served)
+		})
+	}
+}
+
 func assertValidTrace(t *testing.T, trace []map[string]any) {
 	t.Helper()
 	envelopes := make([]Envelope, 0, len(trace))
