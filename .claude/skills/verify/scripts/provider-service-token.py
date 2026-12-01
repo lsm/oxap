@@ -161,6 +161,7 @@ def environment(home, url=None, token=None):
         env.update(OXAP_PROVIDER_SERVICE_URL=url, OXAP_PROVIDER_SERVICE_SECURITY='loopback')
     if token is not None:
         env['OXAP_PROVIDER_SERVICE_TOKEN'] = token
+        env['OAPX_PROVIDER_SERVICE_TOKEN'] = token
     return env
 
 
