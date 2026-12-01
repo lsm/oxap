@@ -1717,7 +1717,7 @@ fn printUsage(file: std.Io.File) !void {
         \\                   built-in memory adapter is served alone.
         \\  run              Run one prompt to its end and print the reply. The
         \\                   prompt is the argument, or stdin when it is absent
-        \\                   or "-". It is served by oxap serve agent: --backend
+        \\                   or "-". It is served by oxap serve --config: --backend
         \\                   and --config pick the harness, and --model the
         \\                   model (provider/api@model for the built-in loop).
         \\                   --system adds instructions, --json prints every
