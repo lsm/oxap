@@ -1,4 +1,4 @@
-use std::{fs, os::unix::fs::PermissionsExt};
+use std::{fs, path::Path};
 
 use futures::executor::block_on;
 use oxap_adapter::CONTROL_UNADVERTISED;
@@ -29,9 +29,8 @@ fn provided_discovery_exchanges_discovery_before_open_and_lists_native_echoes() 
     for mode in ["unrestricted", "allow", "empty"] {
         let directory = tempfile::tempdir().unwrap();
         let dir = directory.path().canonicalize().unwrap();
-        let peer = dir.join("peer");
-        fs::write(&peer, include_str!("provided_discovery_peer.py")).unwrap();
-        fs::set_permissions(&peer, fs::Permissions::from_mode(0o700)).unwrap();
+        let peer =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/provided_discovery_peer.py");
         let adapter = Adapter::new(Config {
             executable: Some(peer.display().to_string()),
             working_directory: Some(dir.display().to_string()),
@@ -179,9 +178,8 @@ fn provided_lifecycle_projects_and_cancels_only_permitted_calls() {
     for mode in ["native-result", "sweep", "denied"] {
         let directory = tempfile::tempdir().unwrap();
         let dir = directory.path().canonicalize().unwrap();
-        let peer = dir.join("peer");
-        fs::write(&peer, include_str!("provided_lifecycle_peer.py")).unwrap();
-        fs::set_permissions(&peer, fs::Permissions::from_mode(0o700)).unwrap();
+        let peer =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/provided_lifecycle_peer.py");
         let adapter = Adapter::new(Config {
             executable: Some(peer.display().to_string()),
             working_directory: Some(dir.display().to_string()),
@@ -317,9 +315,8 @@ fn provided_resolution_exchanges_results_in_both_orders_and_cancels_held_calls()
     for mode in ["reply-first", "held", "cancel-held"] {
         let directory = tempfile::tempdir().unwrap();
         let dir = directory.path().canonicalize().unwrap();
-        let peer = dir.join("peer");
-        fs::write(&peer, include_str!("provided_lifecycle_peer.py")).unwrap();
-        fs::set_permissions(&peer, fs::Permissions::from_mode(0o700)).unwrap();
+        let peer =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/provided_lifecycle_peer.py");
         let adapter = Adapter::new(Config {
             executable: Some(peer.display().to_string()),
             working_directory: Some(dir.display().to_string()),

@@ -52,6 +52,8 @@ fn a_config_the_rust_hub_cannot_serve_as_written_is_refused_naming_why() {
         refused("harness", r#"{"adapters":{"c":{"type":"claude"}}}"#)
             .contains("type \"claude\" is not built in the Rust tree yet")
     );
+    assert!(refused("hermes", r#"{"adapters":{"h":{"type":"hermes"}}}"#)
+        .contains("adapter \"h\": hermes adapter: factory or executable is required"));
     assert!(refused("unknown", r#"{"adapters":{"x":{}}}"#).contains("unknown type \"x\""));
     assert!(refused(
         "any",

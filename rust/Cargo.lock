@@ -1262,11 +1262,21 @@ dependencies = [
  "oxap-adapter-codex-appserver",
  "oxap-adapter-copilot",
  "oxap-adapter-deepseek",
+ "oxap-adapter-hermes",
  "oxap-binding",
  "oxap-protocol",
  "oxap-validation",
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "oxap-tools"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "tempfile",
  "thiserror",
 ]
 
