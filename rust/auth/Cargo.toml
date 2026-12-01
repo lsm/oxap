@@ -3,13 +3,16 @@ name = "oxap-auth"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.82"
-description = "The oxap credential store: the shared credential format, the OS keychain service and the read-only file fallback"
+description = "The oxap credential store and OAuth login core: the shared credential format, the OS keychain service, the read-only file fallback, PKCE and the loopback callback"
 repository = "https://github.com/lsm/oxap"
 license = "CC0-1.0"
 publish = false
 
 [dependencies]
+base64 = "0.22"
+getrandom = "0.3"
 serde_json = "1"
+sha2 = "0.10"
 thiserror = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
