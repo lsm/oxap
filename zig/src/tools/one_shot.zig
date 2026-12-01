@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const oap_types = @import("oap_types");
 const compat = @import("compat");
 const endpoint_client = @import("endpoint_client");
@@ -266,18 +267,46 @@ const ServerFile = struct {
         compat.random.fillSecureBytes(&nonce);
         const leaf = try std.fmt.allocPrint(arena, "oxap-run-{x}", .{nonce});
         const directory = try std.fs.path.join(arena, &.{ tempRoot(values), leaf });
-        try compat.fs.createPrivateDir(directory);
-        errdefer compat.fs.removeDir(directory);
         const path = try std.fs.path.join(arena, &.{ directory, "server.json" });
+        const written = ServerFile{ .directory = directory, .path = path };
+        armInterruptCleanup(written);
+        errdefer written.remove();
+        try compat.fs.createPrivateDir(directory);
         try compat.fs.writeFile(compat.fs.getCwd(), path, contents);
-        return .{ .directory = directory, .path = path };
+        return written;
     }
 
     fn remove(self: ServerFile) void {
+        interrupt_armed.store(false, .release);
         compat.fs.removeFile(self.path);
         compat.fs.removeDir(self.directory);
     }
 };
+
+const interrupt_cleanup = builtin.os.tag != .windows;
+var interrupt_armed = std.atomic.Value(bool).init(false);
+var interrupt_file: [std.fs.max_path_bytes:0]u8 = undefined;
+var interrupt_directory: [std.fs.max_path_bytes:0]u8 = undefined;
+
+fn armInterruptCleanup(file: ServerFile) void {
+    if (comptime !interrupt_cleanup) return;
+    if (file.path.len >= interrupt_file.len or file.directory.len >= interrupt_directory.len) return;
+    @memcpy(interrupt_file[0..file.path.len], file.path);
+    interrupt_file[file.path.len] = 0;
+    @memcpy(interrupt_directory[0..file.directory.len], file.directory);
+    interrupt_directory[file.directory.len] = 0;
+    interrupt_armed.store(true, .release);
+    const action = std.posix.Sigaction{ .handler = .{ .handler = onInterrupt }, .mask = std.posix.sigemptyset(), .flags = std.posix.SA.RESETHAND };
+    for ([_]std.posix.SIG{ std.posix.SIG.INT, std.posix.SIG.TERM, std.posix.SIG.HUP }) |signal| std.posix.sigaction(signal, &action, null);
+}
+
+fn onInterrupt(signal: std.posix.SIG) callconv(.c) void {
+    if (interrupt_armed.swap(false, .acq_rel)) {
+        _ = std.posix.system.unlinkat(std.posix.AT.FDCWD, &interrupt_file, 0);
+        _ = std.posix.system.unlinkat(std.posix.AT.FDCWD, &interrupt_directory, std.posix.AT.REMOVEDIR);
+    }
+    std.posix.raise(signal) catch {};
+}
 
 pub const Outcome = union(enum) {
     completed,
