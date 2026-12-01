@@ -4,8 +4,8 @@ use std::io::{self, Read};
 use std::rc::Rc;
 
 use oxap_provider::{
-    stream_openai, AssistantBlock, Event, EventKind, Model, StreamOptions, TextPart,
-    CANCELLED_REASON, LATE_ARGUMENTS_REASON, READ_ERROR_REASON,
+    stream_openai, AssistantBlock, Event, Model, StreamOptions, TextPart, CANCELLED_REASON,
+    LATE_ARGUMENTS_REASON, READ_ERROR_REASON,
 };
 
 fn model() -> Model {
@@ -184,7 +184,7 @@ fn late_arguments_end_the_stream_and_nothing_more_is_read() {
     assert_eq!(reads.get(), 3);
 }
 
-fn keepalives(ping_millis: i64) -> usize {
+fn ticking(ping_millis: i64) -> Vec<&'static str> {
     let clock = Rc::new(Cell::new(0));
     let mut body = Body::new(vec![Ok(text("a")), Ok(text("b"))]);
     let ticks = clock.clone();
@@ -203,16 +203,25 @@ fn keepalives(ping_millis: i64) -> usize {
         || false,
         |event| events.push(event),
     );
-    assert_eq!(events.last().map(Event::kind), Some(EventKind::Done));
-    events
-        .iter()
-        .filter(|event| event.kind() == EventKind::Keepalive)
-        .count()
+    kinds(&events)
 }
 
 #[test]
 fn a_keepalive_goes_out_before_a_read_once_the_ping_interval_has_passed_since_the_last() {
-    assert_eq!(keepalives(0), 0);
-    assert_eq!(keepalives(10), 2);
-    assert_eq!(keepalives(15), 1);
+    assert_eq!(
+        ticking(10),
+        [
+            "start",
+            "text_start",
+            "text_delta",
+            "keepalive",
+            "text_delta",
+            "keepalive",
+            "text_end",
+            "done"
+        ]
+    );
+    let count = |kinds: Vec<&str>| kinds.iter().filter(|kind| **kind == "keepalive").count();
+    assert_eq!(count(ticking(15)), 1);
+    assert_eq!(count(ticking(0)), 0);
 }
