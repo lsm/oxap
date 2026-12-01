@@ -674,18 +674,21 @@ for the next reopen; a settlement the store cannot write refuses the reopen
 rather than reporting a run it did not settle. Both refusals carry
 `backend_failed` there, so one code means the run store failed; `goap hub`
 answers an unreadable store with `open_failed`.
-Because a settled run id must never run again, `goap hub` and
-`goap serve agent` with a session history give their adapters ids carrying a
+Because a settled run id must never run again, `goap hub`,
+`goap serve agent`, `oap-rust-hub serve` and `oap-rust-hub serve agent` with a
+session history give their adapters ids carrying a
 tag drawn once per process start, `<kind>-<8 hex>-<n>`, so a restarted hub
 never reissues the id of a run the restart cut off. Without a history ids stay
 `<kind>-<n>`. An opencode message id keeps opencode's `msg_` prefix and
 carries the same tag. Go:
 `TestAGoapHubWithASessionHistoryTagsRunIDsPerStartAndOneWithoutKeepsThemPlain`
-and `TestTaggedOpencodeMessageIDsMatchOpencodesMessageGrammarAndDifferAcrossStarts`.
-Zig and Rust adapters still mint `<kind>-<n>` in every hub, `oxap serve`
-included, whose session history is on by default; that gap is open until they
-tag ids the same way. A queued prompt stays open for re-delivery, which no hub
-does yet.
+and `TestTaggedOpencodeMessageIDsMatchOpencodesMessageGrammarAndDifferAcrossStarts`;
+Rust:
+`a_hub_with_a_session_history_tags_run_ids_per_start_and_one_without_keeps_them_plain`
+and `tagged_opencode_message_ids_match_opencodes_message_grammar_and_differ_across_starts`.
+Zig adapters still mint `<kind>-<n>` in every hub, `oxap serve` included, whose
+session history is on by default; that gap is open until they tag ids the same
+way. A queued prompt stays open for re-delivery, which no hub does yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under

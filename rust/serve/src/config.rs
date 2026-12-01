@@ -3,10 +3,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use oxap_adapter::memory::{Config, Memory};
+use oxap_adapter::runtime::Runtime;
 use oxap_protocol::ToolSourceAttachment;
 use serde_json::Value;
 
-use crate::{Registry, RegistryError};
+use crate::{Registry, RegistryError, RegistryOptions};
 
 const ADAPTER_MEMBERS: [&str; 18] = [
     "type",
@@ -93,6 +94,18 @@ impl Registry {
         path: &Path,
         environ: impl Fn(&str) -> Option<String>,
     ) -> Result<Self, ConfigError> {
+        Self::load_with(path, environ, RegistryOptions::default())
+    }
+
+    pub fn load_with(
+        path: &Path,
+        environ: impl Fn(&str) -> Option<String>,
+        options: RegistryOptions,
+    ) -> Result<Self, ConfigError> {
+        let runtime = match options.ids.clone() {
+            Some(ids) => Runtime::default().with_ids(move |kind| ids.new_id(kind)),
+            None => Runtime::default(),
+        };
         let data = std::fs::read_to_string(path)?;
         let parse = |reason: String| ConfigError::Parse {
             path: path.display().to_string(),
@@ -143,6 +156,7 @@ impl Registry {
             let built: Arc<dyn oxap_adapter::Adapter> = match kind.as_str() {
                 "memory" => Arc::new(Memory::new(Config {
                     journal_capacity: entry.journal_capacity as usize,
+                    ids: options.ids.clone(),
                     ..Config::default()
                 })),
                 "acp" => {
@@ -161,6 +175,7 @@ impl Registry {
                                 env: Some(environment),
                                 ..Default::default()
                             },
+                            runtime: Some(runtime.clone()),
                             ..Default::default()
                         })
                         .map_err(|err| refuse(err.to_string()))?,
@@ -180,6 +195,7 @@ impl Registry {
                             model: entry.model,
                             max_tokens: entry.max_tokens,
                             journal_capacity: entry.journal_capacity as usize,
+                            runtime: runtime.clone(),
                             ..Default::default()
                         },
                     )
@@ -206,6 +222,7 @@ impl Registry {
                                 approval_policy: entry.approval_policy,
                                 sandbox: entry.sandbox,
                                 journal_capacity: entry.journal_capacity as usize,
+                                runtime: runtime.clone(),
                                 ..Default::default()
                             },
                         )
@@ -221,6 +238,7 @@ impl Registry {
                             working_directory: entry.working_directory.clone(),
                             model: entry.model,
                             journal_capacity: entry.journal_capacity as usize,
+                            ids: options.ids.clone(),
                             ..Default::default()
                         },
                     )
@@ -243,7 +261,8 @@ impl Registry {
                             },
                             entry.model,
                         )
-                        .with_journal_capacity(entry.journal_capacity as usize),
+                        .with_journal_capacity(entry.journal_capacity as usize)
+                        .with_runtime(runtime.clone()),
                     )
                 }
                 "claude" => {
@@ -270,7 +289,8 @@ impl Registry {
                             journal_capacity: entry.journal_capacity as usize,
                             ..Default::default()
                         })
-                        .map_err(|err| refuse(err.to_string()))?,
+                        .map_err(|err| refuse(err.to_string()))?
+                        .with_runtime(runtime.clone()),
                     )
                 }
                 harness if HARNESS_TYPES.contains(&harness) => {

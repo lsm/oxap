@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use oxap_adapter::memory::{Config, Memory};
+use oxap_adapter::memory::{Config, IdGenerator, Memory};
 use oxap_adapter::{duplicate_environment_name, Adapter};
 use oxap_protocol::{is_tool_source_kind, ToolSourceAttachment, TOOL_SOURCE_PROCESS};
 
@@ -19,6 +19,11 @@ pub enum RegistryError {
     ToolSource { id: String, reason: String },
 }
 
+#[derive(Clone, Default)]
+pub struct RegistryOptions {
+    pub ids: Option<Arc<dyn IdGenerator>>,
+}
+
 #[derive(Default)]
 pub struct Registry {
     adapters: BTreeMap<String, Arc<dyn Adapter>>,
@@ -32,10 +37,18 @@ impl Registry {
     }
 
     pub fn default_registry() -> Self {
+        Self::default_registry_with(RegistryOptions::default())
+    }
+
+    pub fn default_registry_with(options: RegistryOptions) -> Self {
         let mut registry = Self::new();
-        registry
-            .adapters
-            .insert("memory".into(), Arc::new(Memory::new(Config::default())));
+        registry.adapters.insert(
+            "memory".into(),
+            Arc::new(Memory::new(Config {
+                ids: options.ids,
+                ..Config::default()
+            })),
+        );
         registry
     }
 
