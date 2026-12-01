@@ -121,7 +121,8 @@ func (h *Hub) Redeliver(ctx context.Context, entry *Session, state protocol.Sess
 		}
 		if withdraw[run.RunID] {
 			if err := h.settleHeld(ctx, entry, run.RunID); err != nil {
-				h.logger.Printf("runs: withdrawing %s for %s: %v", run.RunID, entry.id, err)
+				h.logger.Printf("runs: withdrawing %s for %s, held for the next reopen: %v", run.RunID, entry.id, err)
+				continue
 			}
 			redelivered = append(redelivered, protocol.RedeliveredRun{PreviousRunID: protocol.RunID(run.RunID), RootRunID: protocol.RunID(run.Root), Withdrawn: true})
 			continue

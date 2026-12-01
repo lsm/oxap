@@ -757,8 +757,15 @@ withdrawn: true}` in its original place among the re-delivered pairs. An id
 naming no prompt the reopen would re-deliver refuses the whole reopen
 `invalid_request`, naming the id, before the session opens or any prompt is
 sent. Go: `TestAReopenWithdrawsAHeldPromptByItsCurrentOrRootIDAndSendsTheRest`
-and `TestAReopenWithdrawingAnUnknownRunIsRefusedBeforeAnyPromptIsSent`. Neither
-the Rust hub nor `oxap` takes `withdraw_held` yet.
+and `TestAReopenWithdrawingAnUnknownRunIsRefusedBeforeAnyPromptIsSent`. A
+withdrawal the run file fails to record is neither reported nor sent; the
+prompt stays held for the next reopen. Go:
+`TestAWithdrawalTheRunFileCannotRecordIsNotReportedWithdrawnAndIsNotSent`.
+
+Divergence: the Rust hub and `oxap` validate a request against the same
+schema, so both accept `withdraw_held` but do not read it, and re-deliver the
+prompt the host named. Until each implements withdrawal or refuses a reopen
+carrying the member, a host must not rely on it there.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
