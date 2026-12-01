@@ -880,14 +880,6 @@ fn compacting_run(summarizer: Arc<Summarizer>) -> (Arc<Scripted>, Run) {
     (script, run)
 }
 
-fn answering(run: &Run) -> Vec<Event> {
-    drain_acting(run, |event| {
-        if let Event::ToolCallRequested(call) = event {
-            run.resolve_tool(&call.id, answer("contents")).unwrap();
-        }
-    })
-}
-
 #[test]
 fn a_due_compaction_replaces_the_history_between_turns_and_asks_the_model_to_carry_on() {
     let summarizer = Summarizer::new(
@@ -898,7 +890,7 @@ fn a_due_compaction_replaces_the_history_between_turns_and_asks_the_model_to_car
         },
     );
     let (script, run) = compacting_run(summarizer.clone());
-    let events = answering(&run);
+    let events = answering(&run, "contents");
     assert_eq!(
         kinds(&events),
         "message_start message_end agent_start turn_start tool_call_requested tool_call_resolved turn_end message_start message_end compaction_start compaction_end message_start message_end turn_start text_delta turn_end agent_end"
@@ -912,7 +904,11 @@ fn a_due_compaction_replaces_the_history_between_turns_and_asks_the_model_to_car
     )));
     assert_eq!(script.asked.lock().unwrap()[1], carried);
     let result = run.wait().unwrap();
-    assert_eq!(result.messages.len(), 4, "the summary, its reply, the request and the answer");
+    assert_eq!(
+        result.messages.len(),
+        4,
+        "the summary, its reply, the request and the answer"
+    );
     assert_eq!(text_of(&result.final_message), "done");
 }
 
@@ -932,7 +928,7 @@ fn compaction_is_not_tried_before_the_first_turn() {
 fn a_compaction_that_is_not_due_is_neither_run_nor_announced() {
     let summarizer = Summarizer::new(false, Compaction::Cancelled);
     let (script, run) = compacting_run(summarizer.clone());
-    let events = answering(&run);
+    let events = answering(&run, "contents");
     assert!(!kinds(&events).contains("compaction"), "{}", kinds(&events));
     assert!(summarizer.seen.lock().unwrap().is_empty());
     assert_eq!(script.asked.lock().unwrap()[1].len(), 3);
@@ -942,7 +938,7 @@ fn a_compaction_that_is_not_due_is_neither_run_nor_announced() {
 fn a_failed_compaction_is_announced_and_keeps_the_history() {
     let summarizer = Summarizer::new(true, Compaction::Failed("too long".to_string()));
     let (script, run) = compacting_run(summarizer);
-    let events = answering(&run);
+    let events = answering(&run, "contents");
     assert!(events.contains(&Event::CompactionEnd(Compaction::Failed(
         "too long".to_string()
     ))));

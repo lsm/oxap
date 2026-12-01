@@ -1,6 +1,6 @@
 use oxap_agent::{
-    classify, retryable, turn_outcome, Compaction, ErrorClass, Event, Outcome, RunResult, Termination,
-    MAX_CUT_OFF_TOOL_TURNS,
+    classify, retryable, turn_outcome, Compaction, ErrorClass, Event, Outcome, RunResult,
+    Termination, MAX_CUT_OFF_TOOL_TURNS,
 };
 use oxap_provider::{AssistantContent, ContentPart, StopReason, TextPart, ToolCall, ToolResult};
 

@@ -1,8 +1,11 @@
-use crate::{retryable, turn_outcome, Event, Outcome, RunResult, Termination};
+use crate::{
+    retryable, turn_outcome, Compaction, Compactor, Event, Outcome, RunResult, Termination,
+    COMPACTED_REQUEST,
+};
 use crossbeam_channel::{bounded, select, Receiver, Sender};
 use oxap_provider::{
     AssistantBlock, AssistantContent, AssistantMessage, ContentPart, Event as StreamEvent, Message,
-    Model, StopReason, StreamOptions, TextPart, ToolCall, ToolResult,
+    Model, StopReason, StreamOptions, TextPart, ToolCall, ToolResult, UserContent,
 };
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -96,6 +99,7 @@ pub struct Config {
     pub retry_delay: Duration,
     pub first_byte_timeout: Duration,
     pub idle_timeout: Duration,
+    pub compactor: Option<Arc<dyn Compactor>>,
 }
 
 #[derive(Default)]
@@ -222,6 +226,12 @@ impl Looper {
                 ended = true;
                 break;
             }
+            if turns > 0 {
+                self.compact_between_turns(&mut history);
+                if self.cancel.is_cancelled() {
+                    break;
+                }
+            }
             self.emit(Event::TurnStart);
             let (assistant, closed_without) = self.stream_turn(&history);
             turns += 1;
@@ -269,6 +279,30 @@ impl Looper {
             turns,
             termination,
         });
+    }
+
+    fn compact_between_turns(&self, history: &mut Vec<Message>) {
+        let Some(compactor) = &self.config.compactor else {
+            return;
+        };
+        if !compactor.due(history) {
+            return;
+        }
+        self.emit(Event::CompactionStart);
+        let compaction = compactor.compact(history, self.cancel.done());
+        self.emit(Event::CompactionEnd(compaction.clone()));
+        let Compaction::Completed {
+            history: replacement,
+            ..
+        } = compaction
+        else {
+            return;
+        };
+        *history = replacement;
+        let request = Message::User(UserContent::Text(COMPACTED_REQUEST.to_string()));
+        self.emit(Event::MessageStart(request.clone()));
+        history.push(request.clone());
+        self.emit(Event::MessageEnd(request));
     }
 
     fn last_assistant(&self, history: &[Message]) -> AssistantContent {

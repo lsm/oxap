@@ -60,5 +60,19 @@ separately drop `| StreamEvent::Keepalive` from the start match in
 `a_stream_whose_only_events_are_its_start_and_keepalives_still_times_out`
 must fail in turn.
 
-Compaction and the permission flow are not ported yet and stay unverified
-until their own journeys land.
+The same test shows compaction between turns, ported from the Zig loop's
+`compact_between_turns_fn`: before every turn but the first, a `Compactor`
+that says it is due is run between `compaction_start` and `compaction_end`; a
+completed one replaces the history and the loop adds the carry-on request
+`COMPACTED_REQUEST` before the next turn; a failed one keeps the history; one
+not due emits nothing; and a cancel during it asks the model nothing more and
+settles `cancelled`.
+
+To see these bite, change `if turns > 0` to `if turns >= 0` in `run_loop`, and
+separately drop `history.push(request.clone())` from `compact_between_turns`:
+`compaction_is_not_tried_before_the_first_turn` and
+`a_due_compaction_replaces_the_history_between_turns_and_asks_the_model_to_carry_on`
+must fail in turn.
+
+The summarizer behind a real `Compactor` and the permission flow are not
+ported yet and stay unverified until their own journeys land.
