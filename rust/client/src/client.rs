@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_protocol::{
-    CapabilityDescriptor, Envelope, EnvelopeType, ErrorResponse, SessionId, SessionOpenRequest,
-    SessionOpenResponse,
+    CapabilityDescriptor, Envelope, EnvelopeType, ErrorResponse, MessageSubmitRequest,
+    MessageSubmitResponse, RunCancelRequest, RunCancelResponse, RunId, SessionId,
+    SessionOpenRequest, SessionOpenResponse, SessionState,
 };
 use oxap_validation::Validator;
 use reqwest::blocking::Client;
@@ -74,10 +76,20 @@ pub struct Capabilities {
     pub descriptor: CapabilityDescriptor,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Session {
+    client: AgentServiceClient,
     id: SessionId,
     adapter: String,
+}
+
+impl fmt::Debug for Session {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Session")
+            .field("id", &self.id)
+            .field("adapter", &self.adapter)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Session {
@@ -88,14 +100,143 @@ impl Session {
     pub fn adapter(&self) -> &str {
         &self.adapter
     }
+
+    pub fn submit(
+        &self,
+        mut request: MessageSubmitRequest,
+    ) -> Result<MessageSubmitResponse, Error> {
+        self.scope(&mut request.session_id)?;
+        let mut envelope = self
+            .client
+            .envelope(EnvelopeType::SESSION_MESSAGE_SUBMIT_REQUEST, &request)?;
+        envelope.session_id = Some(self.id.clone());
+        let path = self.path("/submit");
+        let response = self.client.exchange(
+            Method::POST,
+            &path,
+            Some(&envelope),
+            EnvelopeType::SESSION_MESSAGE_SUBMIT_RESPONSE,
+        )?;
+        let admission: MessageSubmitResponse = decode(&response)?;
+        let run = admission.run_id.as_ref().map_or("", |id| id.as_str());
+        self.bind(&path, &response, admission.session_id.as_str(), run)?;
+        Ok(admission)
+    }
+
+    pub fn cancel(&self, run_id: RunId) -> Result<RunCancelResponse, Error> {
+        let payload = RunCancelRequest {
+            session_id: self.id.clone(),
+            run_id: run_id.clone(),
+            ..RunCancelRequest::default()
+        };
+        let mut envelope = self
+            .client
+            .envelope(EnvelopeType::RUN_CANCEL_REQUEST, &payload)?;
+        envelope.session_id = Some(self.id.clone());
+        envelope.run_id = Some(run_id);
+        let path = self.path("/cancel");
+        let response = self.client.exchange(
+            Method::POST,
+            &path,
+            Some(&envelope),
+            EnvelopeType::RUN_CANCEL_RESPONSE,
+        )?;
+        let ack: RunCancelResponse = decode(&response)?;
+        self.bind(
+            &path,
+            &response,
+            ack.session_id.as_str(),
+            ack.run_id.as_str(),
+        )?;
+        Ok(ack)
+    }
+
+    pub fn state(&self) -> Result<SessionState, Error> {
+        let path = self.path("/state");
+        let response = self.client.exchange(
+            Method::GET,
+            &path,
+            None,
+            EnvelopeType::SESSION_STATE_RESPONSE,
+        )?;
+        let state: SessionState = decode(&response)?;
+        self.bind(&path, &response, state.session_id.as_str(), "")?;
+        Ok(state)
+    }
+
+    pub fn close(&self) -> Result<(), Error> {
+        let what = format!("close session {}", self.id);
+        let (status, body) = self.client.send(
+            Method::POST,
+            &self.path("/close"),
+            &what,
+            Some("application/json"),
+            None,
+        )?;
+        if status == 204 {
+            return Ok(());
+        }
+        self.client.failure_error(status, &body)?;
+        Err(Error::Server(Box::new(ServerError {
+            status,
+            message: format!("close returned status {status}, want 204 No Content"),
+            ..ServerError::default()
+        })))
+    }
+
+    fn bind(
+        &self,
+        path: &str,
+        response: &Envelope,
+        payload_session: &str,
+        payload_run: &str,
+    ) -> Result<(), Error> {
+        let scoped = response.session_id.as_ref().map_or("", |id| id.as_str());
+        if scoped != self.id.as_str() {
+            return Err(Error::Protocol(format!(
+                "client: {path} response is scoped to session {scoped:?}, want {:?}",
+                self.id.as_str()
+            )));
+        }
+        if payload_session != scoped {
+            return Err(Error::Protocol(format!(
+                "client: {path} payload names session {payload_session:?}, envelope {scoped:?}"
+            )));
+        }
+        let run = response.run_id.as_ref().map_or("", |id| id.as_str());
+        if !payload_run.is_empty() && payload_run != run {
+            return Err(Error::Protocol(format!(
+                "client: {path} payload names run {payload_run:?}, envelope {run:?}"
+            )));
+        }
+        Ok(())
+    }
+
+    fn scope(&self, session_id: &mut SessionId) -> Result<(), Error> {
+        if session_id.as_str().is_empty() {
+            *session_id = self.id.clone();
+        } else if *session_id != self.id {
+            return Err(Error::Protocol(format!(
+                "client: request session_id {:?} does not match session {:?}",
+                session_id.as_str(),
+                self.id.as_str()
+            )));
+        }
+        Ok(())
+    }
+
+    fn path(&self, suffix: &str) -> String {
+        format!("/sessions/{}{suffix}", path_escape(self.id.as_str()))
+    }
 }
 
+#[derive(Clone)]
 pub struct AgentServiceClient {
     base: String,
     http: Client,
     id_prefix: String,
-    ids: AtomicU64,
-    validator: Option<Validator>,
+    ids: Arc<AtomicU64>,
+    validator: Option<Arc<Validator>>,
 }
 
 impl AgentServiceClient {
@@ -114,7 +255,7 @@ impl AgentServiceClient {
             base,
             http,
             id_prefix: unique_prefix(),
-            ids: AtomicU64::new(0),
+            ids: Arc::default(),
             validator: None,
         })
     }
@@ -122,7 +263,7 @@ impl AgentServiceClient {
     pub fn with_envelope_validation(mut self) -> Result<Self, Error> {
         let validator = Validator::tolerant()
             .map_err(|err| Error::Protocol(format!("client: compile OAP schema: {err}")))?;
-        self.validator = Some(validator);
+        self.validator = Some(Arc::new(validator));
         Ok(self)
     }
 
@@ -186,6 +327,7 @@ impl AgentServiceClient {
             ));
         }
         Ok(Session {
+            client: self.clone(),
             id: opened.session_id,
             adapter: adapter.to_owned(),
         })
@@ -315,6 +457,12 @@ impl AgentServiceClient {
     fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base.trim_end_matches('/'))
     }
+}
+
+fn decode<T: serde::de::DeserializeOwned>(envelope: &Envelope) -> Result<T, Error> {
+    envelope
+        .decode_payload()
+        .map_err(|err| Error::Protocol(format!("client: {err}")))
 }
 
 fn correlation_defect(
