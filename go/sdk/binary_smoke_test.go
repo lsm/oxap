@@ -19,7 +19,7 @@ const smokeProviders = `{"providers":[
 func smokeHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
-	dir := filepath.Join(home, ".oapx")
+	dir := filepath.Join(home, ".oxap")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -71,8 +71,8 @@ func newFixtureSmokeClientWithClosePolicy(t *testing.T, allowNonzeroExit bool) *
 		"HOME="+home,
 		"USERPROFILE="+home,
 		"XDG_CONFIG_HOME="+home,
-		"OAPX_KEYCHAIN_SERVICE=com.makai.go-sdk-test."+newULID(),
-		"OAPX_TEST_FIXTURE_PROVIDER=1",
+		"OXAP_KEYCHAIN_SERVICE=com.makai.go-sdk-test."+newULID(),
+		"OXAP_TEST_FIXTURE_PROVIDER=1",
 	)
 
 	client, err := New(context.Background(), &Options{
@@ -104,7 +104,7 @@ func newSmokeClientWithClosePolicy(t *testing.T, allowNonzeroExit bool) *Client 
 		"HOME="+home,
 		"USERPROFILE="+home,
 		"XDG_CONFIG_HOME="+home,
-		"OAPX_KEYCHAIN_SERVICE=com.makai.go-sdk-test."+newULID(),
+		"OXAP_KEYCHAIN_SERVICE=com.makai.go-sdk-test."+newULID(),
 	)
 
 	client, err := New(context.Background(), &Options{
@@ -465,7 +465,7 @@ func TestSmokeCloseTerminatesTheRuntime(t *testing.T) {
 		Env: append(os.Environ(),
 			"HOME="+home,
 			"USERPROFILE="+home,
-			"OAPX_KEYCHAIN_SERVICE=com.makai.go-sdk-test."+newULID(),
+			"OXAP_KEYCHAIN_SERVICE=com.makai.go-sdk-test."+newULID(),
 		),
 		HandshakeTimeout: 15 * time.Second,
 	})

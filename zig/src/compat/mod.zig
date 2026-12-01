@@ -77,28 +77,6 @@ pub fn getEnvVarOwnedFrom(environ: std.process.Environ, allocator: std.mem.Alloc
     return std.process.Environ.getAlloc(environ, allocator, name);
 }
 
-pub fn productEnvNames(comptime suffix: []const u8) [2][]const u8 {
-    return .{ "OXAP_" ++ suffix, "OAPX_" ++ suffix };
-}
-
-pub fn getProductEnvOwned(allocator: std.mem.Allocator, comptime suffix: []const u8) ![]u8 {
-    const names = comptime productEnvNames(suffix);
-    if (getEnvVarOwned(allocator, names[0])) |value| {
-        if (value.len > 0) return value;
-        allocator.free(value);
-    } else |err| if (err != error.EnvironmentVariableMissing) return err;
-    return getEnvVarOwned(allocator, names[1]);
-}
-
-pub fn getProductEnvOwnedFrom(environ: std.process.Environ, allocator: std.mem.Allocator, comptime suffix: []const u8) ![]u8 {
-    const names = comptime productEnvNames(suffix);
-    if (getEnvVarOwnedFrom(environ, allocator, names[0])) |value| {
-        if (value.len > 0) return value;
-        allocator.free(value);
-    } else |err| if (err != error.EnvironmentVariableMissing) return err;
-    return getEnvVarOwnedFrom(environ, allocator, names[1]);
-}
-
 pub fn getEnvVarOwned(allocator: std.mem.Allocator, name: []const u8) ![]u8 {
     const builtin = @import("builtin");
     if (builtin.is_test) {
@@ -146,7 +124,7 @@ fn getHomeDirFromEnviron(allocator: std.mem.Allocator, environ: std.process.Envi
 
 pub fn createEnvMap(allocator: std.mem.Allocator) !std.process.Environ.Map {
     var environment = try std.process.Environ.createMap(runtimeEnviron(), allocator);
-    for (productEnvNames("PROVIDER_SERVICE_TOKEN")) |name| _ = environment.swapRemove(name);
+    _ = environment.swapRemove("OXAP_PROVIDER_SERVICE_TOKEN");
     return environment;
 }
 

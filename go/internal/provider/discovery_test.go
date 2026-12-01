@@ -439,14 +439,14 @@ func TestAStaleStoredRefusalStaysDroppedWhenTheReprobeFails(t *testing.T) {
 	}
 }
 
-func TestTheHomeListingCacheLivesUnderOxapUnlessOnlyOapxExists(t *testing.T) {
+func TestTheHomeListingCacheLivesUnderOxapWhateverElseExists(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		layout []string
 		want   string
 	}{
 		{"no state yet", nil, ".oxap"},
-		{"only the old directory", []string{".oapx"}, ".oapx"},
+		{"only the old directory", []string{".oapx"}, ".oxap"},
 		{"both directories", []string{".oapx", ".oxap"}, ".oxap"},
 	} {
 		home := t.TempDir()
@@ -461,14 +461,14 @@ func TestTheHomeListingCacheLivesUnderOxapUnlessOnlyOapxExists(t *testing.T) {
 	}
 }
 
-func TestDiscoveryReadsTheOXAPGlobalBaseURLBeforeItsOldName(t *testing.T) {
+func TestDiscoveryReadsOnlyTheOXAPGlobalBaseURL(t *testing.T) {
 	both := Discoverer{Environment: []providercatalog.EnvironmentValue{{Name: "OAPX_BASE_URL", Value: "http://old.test"}, {Name: "OXAP_BASE_URL", Value: "http://new.test"}}}
 	if got := both.baseOverride("openrouter", "openai-completions"); !strings.Contains(got, "new.test") {
 		t.Errorf("both set: override = %q, want the OXAP value", got)
 	}
 	old := Discoverer{Environment: []providercatalog.EnvironmentValue{{Name: "OAPX_BASE_URL", Value: "http://old.test"}}}
-	if got := old.baseOverride("openrouter", "openai-completions"); !strings.Contains(got, "old.test") {
-		t.Errorf("only the old name: override = %q, want its value", got)
+	if got := old.baseOverride("openrouter", "openai-completions"); strings.Contains(got, "old.test") {
+		t.Errorf("only the old name: override = %q, want the catalog's", got)
 	}
 }
 

@@ -943,7 +943,7 @@ fn runMultiSessionAgent(
     defer if (bindings) |*store| store.deinit();
     var runs: ?hub.run_store.Store = null;
     defer if (runs) |*store| store.deinit();
-    const history = options.history_path orelse if (compat.getEnvVarOwned(arena, "HOME")) |home| try std.fs.path.join(arena, &.{ home, try compat.state.nameUnder(arena, home), "sessions.jsonl" }) else |err| switch (err) {
+    const history = options.history_path orelse if (compat.getEnvVarOwned(arena, "HOME")) |home| try std.fs.path.join(arena, &.{ home, compat.state.dir_name, "sessions.jsonl" }) else |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => "",
     };
@@ -2149,6 +2149,17 @@ test "handleAuth login surfaces typed error for unknown provider via CLI wrapper
     try std.testing.expect(std.mem.find(u8, stderr_bytes, "auth login failed") != null);
 }
 
+fn refuseUnmigratedState(arena: std.mem.Allocator, stderr: compat.stdio.File) !bool {
+    const workspace = try std.process.currentPathAlloc(backendIo(), arena);
+    const home = compat.getEnvVarOwned(arena, "HOME") catch null;
+    for ([_]?[]const u8{ home, workspace }) |base| {
+        const found = try compat.state.unmigratedUnder(arena, base orelse continue) orelse continue;
+        try compat.stdio.writeAll(stderr, try std.fmt.allocPrint(arena, "oxap: {s} holds state from before 0.2 and needs a manual migration: move it to {s} (oxap moves and deletes nothing), then run oxap again\n", .{ found.legacy, found.expected }));
+        return true;
+    }
+    return false;
+}
+
 pub fn main(init: std.process.Init) !void {
     const allocator = if (builtin.link_libc and builtin.os.tag != .linux) std.heap.c_allocator else init.gpa;
 
@@ -2161,6 +2172,9 @@ pub fn main(init: std.process.Init) !void {
     if (args.len > 0 and invokedAsLegacyName(args[0])) {
         compat.stdio.writeAll(stderr, legacy_invocation_note) catch {};
     }
+
+    const informational = args.len > 1 and (std.mem.eql(u8, args[1], "--help") or std.mem.eql(u8, args[1], "-h") or std.mem.eql(u8, args[1], "--version"));
+    if (!informational and try refuseUnmigratedState(init.arena.allocator(), stderr)) std.process.exit(1);
 
     if (args.len <= 1) {
         runTuiOverOap(allocator, init.io, &.{}, stderr) catch |err| switch (err) {
@@ -2798,10 +2812,10 @@ test "serve provider waits for a renewal another request holds the lock for, and
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".oapx");
+    try tmp.dir.createDirPath(std.testing.io, ".oxap");
     const stale = try std.fmt.allocPrint(allocator, "{{\"anthropic\":{{\"refresh\":\"vendor-refresh\",\"access\":\"sk-ant-oat-stale\",\"expires\":{d}}}}}", .{compat.time.nowMillis() - std.time.ms_per_hour});
     defer allocator.free(stale);
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".oapx/auth.json", .data = stale });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".oxap/auth.json", .data = stale });
     const home = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
     defer allocator.free(home);
     try compat.setTestEnv(allocator, "HOME", home);
@@ -2827,7 +2841,7 @@ test "serve provider waits for a renewal another request holds the lock for, and
     }
     const renewed = try std.fmt.allocPrint(allocator, "{{\"anthropic\":{{\"refresh\":\"vendor-refresh\",\"access\":\"sk-ant-oat-elsewhere\",\"expires\":{d}}}}}", .{compat.time.nowMillis() + std.time.ms_per_hour});
     defer allocator.free(renewed);
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".oapx/auth.json", .data = renewed });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".oxap/auth.json", .data = renewed });
     protocol_server.process_refresh_lock.complete("anthropic", null, held, null);
     thread.join();
 
@@ -2853,10 +2867,10 @@ fn keyRecordingStream(model: ai_types.Model, context: ai_types.Context, options:
 }
 
 fn writeExpiredCopilotStore(allocator: std.mem.Allocator, tmp: *std.testing.TmpDir) ![:0]u8 {
-    try tmp.dir.createDirPath(std.testing.io, ".oapx");
+    try tmp.dir.createDirPath(std.testing.io, ".oxap");
     const stored = try std.fmt.allocPrint(allocator, "{{\"github-copilot\":{{\"refresh\":\"gho-stored\",\"access\":\"tid=stale\",\"expires\":{d}}}}}", .{compat.time.nowMillis() - 25 * std.time.ms_per_hour});
     defer allocator.free(stored);
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".oapx/auth.json", .data = stored });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".oxap/auth.json", .data = stored });
     return tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
 }
 
@@ -2979,10 +2993,10 @@ test "serve provider renews a Copilot token a day past its expiry from the store
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".oapx");
+    try tmp.dir.createDirPath(std.testing.io, ".oxap");
     const stored = try std.fmt.allocPrint(allocator, "{{\"github-copilot\":{{\"refresh\":\"gho-stored\",\"access\":\"tid=stale\",\"expires\":{d}}}}}", .{compat.time.nowMillis() - 25 * std.time.ms_per_hour});
     defer allocator.free(stored);
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".oapx/auth.json", .data = stored });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".oxap/auth.json", .data = stored });
     const home = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
     defer allocator.free(home);
     try compat.setTestEnv(allocator, "HOME", home);
@@ -3002,10 +3016,10 @@ test "serve provider renews an expired OAuth token once through the refresh its 
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".oapx");
+    try tmp.dir.createDirPath(std.testing.io, ".oxap");
     const stored = try std.fmt.allocPrint(allocator, "{{\"anthropic\":{{\"refresh\":\"vendor-refresh\",\"access\":\"sk-ant-oat-stale\",\"expires\":{d}}},\"kimi\":{{\"refresh\":\"kimi-refresh\",\"access\":\"sk-kimi\",\"expires\":{d}}}}}", .{ compat.time.nowMillis() - std.time.ms_per_hour, compat.time.nowMillis() - std.time.ms_per_hour });
     defer allocator.free(stored);
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".oapx/auth.json", .data = stored });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".oxap/auth.json", .data = stored });
     const home = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
     defer allocator.free(home);
     try compat.setTestEnv(allocator, "HOME", home);
@@ -3066,8 +3080,8 @@ test "an unserved catalog provider that needs a credential is refused as credent
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(std.testing.io, ".oapx");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".oapx/auth.json", .data = "{\"deepseek\":{\"api_key\":\"sk-stored\"}}" });
+    try tmp.dir.createDirPath(std.testing.io, ".oxap");
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = ".oxap/auth.json", .data = "{\"deepseek\":{\"api_key\":\"sk-stored\"}}" });
     const home = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
     defer allocator.free(home);
     try compat.setTestEnv(allocator, "HOME", home);
@@ -3779,7 +3793,7 @@ const oap_test_served_models = [_]ai_types.Model{
 const OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS: i64 = 600_000;
 
 fn oapProviderStreamIdleTtlMs(allocator: std.mem.Allocator) i64 {
-    const raw = provider_base_url.productEnvOwnedOrNull(allocator, "OAP_PROVIDER_STREAM_IDLE_TTL_MS") catch
+    const raw = provider_base_url.envOwnedOrNull(allocator, "OXAP_OAP_PROVIDER_STREAM_IDLE_TTL_MS") catch
         return OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
     const value = raw orelse return OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
     defer allocator.free(value);
@@ -5355,30 +5369,25 @@ fn runOapMode(
         return runBackendMode(allocator, name, parsed.config_path, stdin, stdout, stderr);
     }
 
-    const env_model = try provider_base_url.productEnvOwnedOrNull(allocator, "OAP_MODEL");
+    const env_model = try provider_base_url.envOwnedOrNull(allocator, "OXAP_OAP_MODEL");
     defer if (env_model) |value| allocator.free(value);
     const default_model_id: ?[]const u8 = parsed.default_model_id orelse env_model;
 
-    const remote_url = try provider_base_url.productEnvOwnedOrNull(allocator, "PROVIDER_SERVICE_URL");
+    const remote_url = try provider_base_url.envOwnedOrNull(allocator, "OXAP_PROVIDER_SERVICE_URL");
     defer if (remote_url) |value| allocator.free(value);
-    const remote_security_text = try provider_base_url.productEnvOwnedOrNull(allocator, "PROVIDER_SERVICE_SECURITY");
+    const remote_security_text = try provider_base_url.envOwnedOrNull(allocator, "OXAP_PROVIDER_SERVICE_SECURITY");
     defer if (remote_security_text) |value| allocator.free(value);
-    const token_names = comptime compat.productEnvNames("PROVIDER_SERVICE_TOKEN");
-    const remote_token = compat.getEnvVarOwned(allocator, token_names[0]) catch |first| switch (first) {
-        error.EnvironmentVariableMissing => compat.getEnvVarOwned(allocator, token_names[1]) catch |err| switch (err) {
-            error.EnvironmentVariableMissing => null,
-            else => return err,
-        },
-        else => return first,
+    const token_name = "OXAP_PROVIDER_SERVICE_TOKEN";
+    const remote_token = compat.getEnvVarOwned(allocator, token_name) catch |err| switch (err) {
+        error.EnvironmentVariableMissing => null,
+        else => return err,
     };
     if (comptime @hasField(std.process.Environ.Block, "slice")) {
         for (compat.runtimeEnviron().block.view().slice) |entry| {
             const text = std.mem.span(entry);
-            inline for (comptime compat.productEnvNames("PROVIDER_SERVICE_TOKEN")) |name| {
-                const prefix = name ++ "=";
-                if (std.mem.startsWith(u8, text, prefix)) {
-                    std.crypto.secureZero(u8, @constCast(text[prefix.len..]));
-                }
+            const prefix = token_name ++ "=";
+            if (std.mem.startsWith(u8, text, prefix)) {
+                std.crypto.secureZero(u8, @constCast(text[prefix.len..]));
             }
         }
     }
@@ -6024,7 +6033,7 @@ fn piRouteDirectory(
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(rendered, &digest, .{});
     const hash = std.fmt.bytesToHex(digest, .lower);
-    const directory = try std.fs.path.join(arena, &.{ home, try compat.state.nameUnder(arena, home), "pi", &hash });
+    const directory = try std.fs.path.join(arena, &.{ home, compat.state.dir_name, "pi", &hash });
     const path = try std.fs.path.join(arena, &.{ directory, "models.json" });
     writePiRoute(path, rendered) catch |err| {
         try surface.refuse("{s} \"{s}\" could not write Pi model_endpoint models.json: {s}", .{ surface.noun, entry.name, @errorName(err) });
@@ -6136,7 +6145,7 @@ fn hermesBackendConfig(
 }
 
 fn hermesRouteHome(arena: std.mem.Allocator, home: []const u8) ![]const u8 {
-    const base = try std.fs.path.join(arena, &.{ home, try compat.state.nameUnder(arena, home), "hermes" });
+    const base = try std.fs.path.join(arena, &.{ home, compat.state.dir_name, "hermes" });
     try compat.fs.createDir(compat.fs.getCwd(), base);
     var random: [16]u8 = undefined;
     compat.random.fillSecureBytes(&random);
@@ -6359,7 +6368,7 @@ fn opencodeBackendConfig(
         .executable = executable,
         .environment = environment,
         .working_directory = entry.working_directory,
-        .log_path = try std.fs.path.join(arena, &.{ home, try compat.state.nameUnder(arena, home), "opencode", try std.fmt.allocPrint(arena, "{s}.log", .{entry.name}) }),
+        .log_path = try std.fs.path.join(arena, &.{ home, compat.state.dir_name, "opencode", try std.fmt.allocPrint(arena, "{s}.log", .{entry.name}) }),
     }, &why) catch |err| {
         if (err != error.ServerRefused) return err;
         try surface.refuse("{s} \"{s}\": {s}", .{ surface.noun, entry.name, why });
@@ -6911,7 +6920,7 @@ test "a codex entry naming a catalog provider points the child at that row's Res
         "-c",
         "model_providers.oapx-openai.base_url=\"https://api.openai.com/v1\"",
         "-c",
-        "model_providers.oapx-openai.env_key=\"OAPX_PROVIDER_API_KEY\"",
+        "model_providers.oapx-openai.env_key=\"OXAP_PROVIDER_API_KEY\"",
         "-c",
         "model_providers.oapx-openai.wire_api=\"responses\"",
     };
@@ -6919,7 +6928,7 @@ test "a codex entry naming a catalog provider points the child at that row's Res
     for (want_args, config.args) |want, got| try std.testing.expectEqualStrings(want, got);
     try std.testing.expectEqual(@as(usize, 2), config.environment.len);
     try std.testing.expectEqualStrings("HOME=/home/me", config.environment[0]);
-    try std.testing.expectEqualStrings("OAPX_PROVIDER_API_KEY=sk-env", config.environment[1]);
+    try std.testing.expectEqualStrings("OXAP_PROVIDER_API_KEY=sk-env", config.environment[1]);
     try std.testing.expectEqualStrings("gpt-6.1-sol", config.model);
 
     const unrouted = try codexBackendConfig(surface, arena, .{ .name = "plain", .kind = "codex", .executable = "/bin/echo", .environment = &.{"HOME=/home/me"} }, &environ);
@@ -6942,7 +6951,7 @@ test "a codex entry naming a provider it cannot route to is refused by name befo
 
     try std.testing.expectError(error.BackendRefused, routedCodex(surface, arena, .{ .name = "a", .kind = "codex", .model_provider = "deepseek" }, &environ, noStoredCredential));
     try std.testing.expectError(error.BackendRefused, routedCodex(surface, arena, .{ .name = "b", .kind = "codex", .model_provider = "azure" }, &environ, noStoredCredential));
-    try std.testing.expectError(error.BackendRefused, routedCodex(surface, arena, .{ .name = "c", .kind = "codex", .environment = &.{"OAPX_PROVIDER_API_KEY=other"}, .model_provider = "openai" }, &environ, noStoredCredential));
+    try std.testing.expectError(error.BackendRefused, routedCodex(surface, arena, .{ .name = "c", .kind = "codex", .environment = &.{"OXAP_PROVIDER_API_KEY=other"}, .model_provider = "openai" }, &environ, noStoredCredential));
     try std.testing.expectError(error.BackendRefused, routedCodex(surface, arena, .{ .name = "d", .kind = "codex", .model_provider = "openai" }, &environ, noStoredCredential));
     try std.testing.expectError(error.BackendRefused, codexBackendConfig(surface, arena, .{ .name = "e", .kind = "codex", .endpoint = "unix:///tmp/codex.sock", .model_provider = "openai" }, &environ));
     compat.stdio.close(stderr_pipe[1]);
@@ -6952,7 +6961,7 @@ test "a codex entry naming a provider it cannot route to is refused by name befo
     try std.testing.expectEqualStrings(
         "oxap serve: adapter \"a\" names model_provider \"deepseek\", which serves no openai-responses endpoint at a fixed address, the only wire Codex's provider settings reach\n" ++
             "oxap serve: adapter \"b\" names model_provider \"azure\", which serves no openai-responses endpoint at a fixed address, the only wire Codex's provider settings reach\n" ++
-            "oxap serve: adapter \"c\" sets OAPX_PROVIDER_API_KEY in \"environment\", which model_provider sets; drop one\n" ++
+            "oxap serve: adapter \"c\" sets OXAP_PROVIDER_API_KEY in \"environment\", which model_provider sets; drop one\n" ++
             "oxap serve: adapter \"d\" names model_provider \"openai\", which has no credential; set OPENAI_API_KEY or sign in with oxap\n" ++
             "oxap serve: adapter \"e\" names an endpoint and a model_provider; a running app-server chose its provider when it started, so route the executable oxap spawns instead\n",
         complained,

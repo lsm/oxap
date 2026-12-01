@@ -2,25 +2,54 @@ const std = @import("std");
 const fs = @import("fs.zig");
 
 pub const dir_name = ".oxap";
-pub const legacy_dir_name = ".oapx";
+const legacy_dir_name = ".oapx";
 
-pub fn nameIn(dir: std.Io.Dir) []const u8 {
-    if (fs.fileKind(dir, dir_name) == .absent and fs.fileKind(dir, legacy_dir_name) == .directory) return legacy_dir_name;
-    return dir_name;
+pub const Unmigrated = struct {
+    legacy: []const u8,
+    expected: []const u8,
+};
+
+pub fn unmigratedUnder(allocator: std.mem.Allocator, base: []const u8) !?Unmigrated {
+    const expected = try std.fs.path.join(allocator, &.{ base, dir_name });
+    errdefer allocator.free(expected);
+    const legacy = try std.fs.path.join(allocator, &.{ base, legacy_dir_name });
+    errdefer allocator.free(legacy);
+    if (fs.fileKind(fs.getCwd(), expected) == .absent and fs.fileKind(fs.getCwd(), legacy) == .directory) {
+        return .{ .legacy = legacy, .expected = expected };
+    }
+    allocator.free(legacy);
+    allocator.free(expected);
+    return null;
 }
 
-pub fn nameUnder(allocator: std.mem.Allocator, base: []const u8) ![]const u8 {
-    const fresh = try std.fs.path.join(allocator, &.{ base, dir_name });
-    defer allocator.free(fresh);
-    if (fs.fileKind(fs.getCwd(), fresh) != .absent) return dir_name;
-    const legacy = try std.fs.path.join(allocator, &.{ base, legacy_dir_name });
-    defer allocator.free(legacy);
-    return if (fs.fileKind(fs.getCwd(), legacy) == .directory) legacy_dir_name else dir_name;
+fn expectUnmigrated(layout: []const []const u8, kind: enum { file, directory }, want: bool) !void {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    for (layout) |name| switch (kind) {
+        .directory => try tmp.dir.createDirPath(std.testing.io, name),
+        .file => try tmp.dir.writeFile(std.testing.io, .{ .sub_path = name, .data = "" }),
+    };
+    const base = try tmp.dir.realPathFileAlloc(std.testing.io, ".", std.testing.allocator);
+    defer std.testing.allocator.free(base);
+    const found = try unmigratedUnder(std.testing.allocator, base);
+    try std.testing.expectEqual(want, found != null);
+    if (found) |paths| {
+        defer std.testing.allocator.free(paths.legacy);
+        defer std.testing.allocator.free(paths.expected);
+        try std.testing.expect(std.mem.endsWith(u8, paths.legacy, "/.oapx"));
+        try std.testing.expect(std.mem.endsWith(u8, paths.expected, "/.oxap"));
+    }
+}
+
+test "only a legacy state directory needs migration" {
+    try expectUnmigrated(&.{legacy_dir_name}, .directory, true);
+}
+
+test "a base with no state or with both directories needs no migration" {
+    try expectUnmigrated(&.{}, .directory, false);
+    try expectUnmigrated(&.{ legacy_dir_name, dir_name }, .directory, false);
 }
 
 test "a legacy name that is a file, not a directory, is not taken as state" {
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = legacy_dir_name, .data = "" });
-    try std.testing.expectEqualStrings(dir_name, nameIn(tmp.dir));
+    try expectUnmigrated(&.{legacy_dir_name}, .file, false);
 }

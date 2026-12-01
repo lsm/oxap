@@ -64,8 +64,8 @@ CATALOG_CREDENTIALS = catalog_credential_names()
 def smoke_env() -> dict[str, str]:
     home = tempfile.mkdtemp(prefix="oxap-sdk-py-home-")
     atexit.register(shutil.rmtree, home, ignore_errors=True)
-    os.makedirs(os.path.join(home, ".oapx"), mode=0o700)
-    with open(os.path.join(home, ".oapx", "providers.json"), "w") as handle:
+    os.makedirs(os.path.join(home, ".oxap"), mode=0o700)
+    with open(os.path.join(home, ".oxap", "providers.json"), "w") as handle:
         json.dump(SMOKE_PROVIDERS, handle)
     inherited = {name: value for name, value in os.environ.items() if name not in CATALOG_CREDENTIALS}
     return {**inherited, "HOME": home, "USERPROFILE": home, "XDG_CONFIG_HOME": home}

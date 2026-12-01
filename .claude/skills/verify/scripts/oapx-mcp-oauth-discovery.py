@@ -55,7 +55,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='oap-mcp-oauth-') as temporary:
         root = Path(temporary).resolve()
         home = root / 'home'
-        data = home / '.oapx'
+        data = home / '.oxap'
         data.mkdir(parents=True)
         binary = root / 'oxap'
         shutil.copy2(base.ROOT / 'zig/zig-out/bin/oxap', binary)
@@ -66,7 +66,7 @@ def main():
         (data / 'config.json').write_text(json.dumps({'model': 'synthetic-model', 'provider': 'synthetic', 'api': 'openai-completions', 'workspace': str(root)}))
         (data / 'providers.json').write_text(json.dumps({'providers': [{'id': 'synthetic', 'api': 'openai-completions', 'base_url': server.origin, 'auth': 'none', 'models': ['synthetic-model']}]}))
         (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oapx'}}, 'tool_sources': {'demo': {'kind': 'remote', 'protocol': 'mcp', 'endpoint': server.origin + '/mcp'}}}))
-        environment = {'PATH': '/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(root), 'NODE_ENV': 'test', 'OAPX_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())}
+        environment = {'PATH': '/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(root), 'NODE_ENV': 'test', 'OXAP_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())}
         command = [str(binary)]
         if sys.platform == 'darwin':
             profile = root / 'isolation.sb'

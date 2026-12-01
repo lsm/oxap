@@ -3,7 +3,7 @@
 #
 # Serves static streamed replies for the three wire formats the TUI's real
 # provider path speaks, so the PTY harness can exercise the bridge, provider
-# registry, HTTP client and SSE parsing without OAPX_TUI_FIXTURE and without
+# registry, HTTP client and SSE parsing without OXAP_TUI_FIXTURE and without
 # network access or credentials:
 #
 #   POST .../messages          anthropic-messages SSE

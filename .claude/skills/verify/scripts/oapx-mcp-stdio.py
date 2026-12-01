@@ -57,7 +57,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix='oap-mcp-') as temporary:
         root = Path(temporary).resolve()
-        home = root / 'home'; data = home / '.oapx'; data.mkdir(parents=True)
+        home = root / 'home'; data = home / '.oxap'; data.mkdir(parents=True)
         binary = root / 'oapx'; shutil.copy2(base.ROOT / 'zig/zig-out/bin/oxap', binary)
         (root / 'server.py').write_text(SERVER)
         server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Provider)
@@ -66,7 +66,7 @@ def main():
         (data / 'providers.json').write_text(json.dumps({'providers':[{'id':'synthetic','api':'openai-completions','base_url':url,'auth':'none','models':['synthetic-model']}]}))
         (data / 'config.json').write_text(json.dumps({'model':'synthetic-model','provider':'synthetic','api':'openai-completions','workspace':str(root)}))
         (root / 'hub.json').write_text(json.dumps({'adapters':{'loop':{'type':'oapx', 'environment':['EXAMPLE_CLIENT=approved','EXAMPLE_ALLOWED=wrong']}},'tool_sources':{'demo':{'kind':'process','protocol':'mcp','display_name':'Synthetic MCP service','command':'/usr/bin/python3','args':[str(root / 'server.py')], 'environment':['EXAMPLE_ALLOWED=fixture', 'EXAMPLE_MARKER=' + str(root / 'closed'), 'EXAMPLE_START=' + str(root / 'started')]}}}))
-        environment = {'PATH':'/usr/bin:/bin','HOME':str(home),'TMPDIR':str(root),'NODE_ENV':'test','EXAMPLE_PRIVATE':'must-not-inherit','OAPX_KEYCHAIN_SERVICE':'oap-verify-'+str(uuid.uuid4())}
+        environment = {'PATH':'/usr/bin:/bin','HOME':str(home),'TMPDIR':str(root),'NODE_ENV':'test','EXAMPLE_PRIVATE':'must-not-inherit','OXAP_KEYCHAIN_SERVICE':'oap-verify-'+str(uuid.uuid4())}
         command = [str(binary)]
         if sys.platform == 'darwin':
             profile = root / 'isolation.sb'

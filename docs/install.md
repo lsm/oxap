@@ -87,20 +87,14 @@ name would collide with the unrelated PyPI package. Class names such as
 
 ## Environment variables
 
-The runtime's own settings read an `OXAP_*` name first and fall back to the
-old `OAPX_*` name when the new one is unset or empty: for example
-`OXAP_BASE_URL`, `OXAP_PROVIDER_SERVICE_URL`, `OXAP_PROVIDER_SERVICE_SECURITY`
-and `OXAP_KEYCHAIN_SERVICE`. `OXAP_PROVIDER_SERVICE_TOKEN` is the exception:
-once it is set it wins even when empty, and an empty token is refused. The SDKs read
-`OXAP_SDK_BINARY_PATH`, `OXAP_SDK_BINARY_URL` and `OXAP_SDK_BINARY_SHA256`
-first, and fall back to the old `OAP_SDK_BINARY_*` names. The old names are
-still read, so nothing breaks today; move to the new ones when convenient.
-
-One old name has no new spelling yet: `OAPX_PROVIDER_API_KEY` is not a
-setting, `oxap` sets it in the environment of a Codex child it starts. The
-Rust provider catalog library already follows Decision 0070 and reads only
-`OXAP_BASE_URL`, with no `OAPX_BASE_URL` fallback, like the Rust credential
-store and listing cache.
+From 0.2 the runtime reads only `OXAP_*` names, for example `OXAP_BASE_URL`,
+`OXAP_PROVIDER_SERVICE_URL`, `OXAP_PROVIDER_SERVICE_SECURITY`,
+`OXAP_PROVIDER_SERVICE_TOKEN` and `OXAP_KEYCHAIN_SERVICE`; an old `OAPX_*`
+variable is ignored, so rename any you still set. An empty
+`OXAP_PROVIDER_SERVICE_TOKEN` is refused. `OXAP_PROVIDER_API_KEY` is not a
+setting: `oxap` sets it in the environment of a Codex child it starts. The SDKs
+read `OXAP_SDK_BINARY_PATH`, `OXAP_SDK_BINARY_URL` and `OXAP_SDK_BINARY_SHA256`
+first, and fall back to the old `OAP_SDK_BINARY_*` names.
 
 When an SDK looks for the binary on its own, it tries the name `oxap` before
 `oapx`. The TypeScript SDK also finds it in the installed
@@ -108,10 +102,11 @@ When an SDK looks for the binary on its own, it tries the name `oxap` before
 
 ## Where state lives
 
-New state goes to `~/.oxap`, and a workspace's state to `.oxap/` in that
-workspace. If only the old `~/.oapx` (or `.oapx/`) exists, OXAP keeps reading
-and writing it there. Nothing is moved or deleted for you. To switch, move the
-directory yourself while no `oxap` process is running:
+State lives in `~/.oxap`, and a workspace's state in `.oxap/` in that
+workspace. From 0.2, when only the old `~/.oapx` (or a workspace's `.oapx/`)
+exists, `oxap` exits before it reads or writes anything, naming the old and the
+new path. Nothing is moved or deleted for you. Move the directory yourself
+while no `oxap` process is running:
 
 ```sh
 mv ~/.oapx ~/.oxap

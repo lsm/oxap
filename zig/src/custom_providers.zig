@@ -176,7 +176,7 @@ pub fn deinitProviders(allocator: std.mem.Allocator, providers: []CustomProvider
 pub fn configPath(allocator: std.mem.Allocator) ![]u8 {
     const home = try compat_mod.getEnvVarOwned(allocator, "HOME");
     defer allocator.free(home);
-    return std.fs.path.join(allocator, &.{ home, try compat_mod.state.nameUnder(allocator, home), config_file_name });
+    return std.fs.path.join(allocator, &.{ home, compat_mod.state.dir_name, config_file_name });
 }
 
 pub fn load(allocator: std.mem.Allocator, max_bytes: usize) ![]CustomProvider {
@@ -1339,10 +1339,6 @@ fn expectConfigPathIn(layout: []const []const u8, want_dir: []const u8) !void {
 
 test "a home with no state keeps its provider config under .oxap" {
     try expectConfigPathIn(&.{}, ".oxap");
-}
-
-test "a home holding only .oapx keeps reading its provider config there" {
-    try expectConfigPathIn(&.{".oapx"}, ".oapx");
 }
 
 test "a home holding both state directories reads .oxap" {

@@ -207,7 +207,7 @@ use oxap_sdk::Client;
 # async fn run() -> oxap_sdk::Result<()> {
 let client = Client::builder()
     .binary_path("/opt/oapx/bin/oapx")
-    .env("OAPX_LOG", "info")
+    .env("OXAP_LOG", "info")
     .handshake_timeout(Duration::from_secs(2))
     .response_timeout(Duration::from_secs(30))
     .frame_timeout(Duration::from_secs(30))

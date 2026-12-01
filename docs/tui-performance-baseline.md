@@ -9,7 +9,7 @@ baseline, the same way `zig build bench` guards the streaming core (see
 ## Deterministic fixture provider
 
 The scenario must not depend on API keys or network access. When the
-`OAPX_TUI_FIXTURE` environment variable is set to a non-empty value, the TUI
+`OXAP_TUI_FIXTURE` environment variable is set to a non-empty value, the TUI
 entry point (`zig/src/tui/app.zig` `run()`) swaps the production provider
 protocol client for the fixture provider in `zig/src/tui/fixture_provider.zig`:
 every submitted turn streams the env value back as the assistant reply. The
@@ -93,7 +93,7 @@ canned-reply value: `|`-separated steps `text:<body>`, `tool:<name>` or
 cancelled — for steer/abort coverage), and `error:<message>`. A literal `|`
 or `\` inside a step payload (common in shell tool arguments) is escaped as
 `\|` / `\\`. A value whose first segment carries no step prefix stays a single
-text reply, so existing `OAPX_TUI_FIXTURE` usage is unchanged.
+text reply, so existing `OXAP_TUI_FIXTURE` usage is unchanged.
 
 ## Metric definitions
 

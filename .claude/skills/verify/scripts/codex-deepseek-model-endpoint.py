@@ -22,12 +22,12 @@ VARIABLE = "ROUTE_FIXTURE_VALUE"
 def upstream(kind, fixture, args):
     assert VARIABLE not in os.environ
     if kind == "codex":
-        key = os.environ["OAPX_PROVIDER_API_KEY"]
+        key = os.environ["OXAP_PROVIDER_API_KEY"]
         settings = dict(value.split("=", 1) for flag, value in zip(args, args[1:]) if flag == "-c")
         assert args[0] == "--fixture-option"
         assert settings["model_provider"] == '"oapx-custom"'
         prefix = "model_providers.oapx-custom."
-        assert settings[prefix + "env_key"] == '"OAPX_PROVIDER_API_KEY"'
+        assert settings[prefix + "env_key"] == '"OXAP_PROVIDER_API_KEY"'
         assert settings[prefix + "wire_api"] == '"responses"'
         base = json.loads(settings[prefix + "base_url"])
         path = "responses"
@@ -52,8 +52,8 @@ def verify(binary, root, base, kind, key):
     child = root / "native.sh"
     script = (fixture / "child.sh").read_text()
     if kind == "codex":
-        script = script.replace('"delta":"fixture-"', '''"delta":"'"$OAPX_PROVIDER_API_KEY"'"''', 1)
-        wire, destination = "openai-responses", "OAPX_PROVIDER_API_KEY"
+        script = script.replace('"delta":"fixture-"', '''"delta":"'"$OXAP_PROVIDER_API_KEY"'"''', 1)
+        wire, destination = "openai-responses", "OXAP_PROVIDER_API_KEY"
     else:
         script = script.replace('"text":"Hel"', '''"text":"'"$DEEPSEEK_API_KEY"'"''', 1)
         wire, destination = "anthropic-messages", "DEEPSEEK_BASE_URL"

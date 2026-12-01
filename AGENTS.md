@@ -194,10 +194,9 @@ provider` serves `model-provider-core` over stdio or loopback HTTP+SSE
 one it serves. They share the base envelope and vocabulary but not
 `ProtocolError` — the code sets are disjoint. A role is a noun, so `serve` takes
 an argument rather than a flag (decision 0019). State lives under `~/.oxap`, and a
-workspace's under `.oxap/`; while only the old `~/.oapx` or `.oapx/` exists, that
-one is still read and written, and nothing is moved. A non-empty `OXAP_*` variable wins
-over its `OAPX_*` spelling, which is still read. Rust's credential store and listing
-cache already follow Decision 0070 and use only `~/.oxap`. On macOS credentials are
+workspace's under `.oxap/`; when only the old `~/.oapx` or `.oapx/` exists, `oxap`
+exits naming both paths and asks for a manual move (Decision 0070). Only `OXAP_*`
+variables are read. On macOS credentials are
 Keychain-first under `ai.hyperneo.oap`, falling back to `auth.json` in that state
 directory, so clearing that file alone leaves live credentials behind.
 
@@ -209,7 +208,7 @@ a non-interactive shell never surfaces the prompt and the write **blocks**
 rather than failing: bound any invocation that may persist credentials with an
 external timeout, so a hang is visible instead of silent.
 
-`OXAP_KEYCHAIN_SERVICE` (or `OAPX_KEYCHAIN_SERVICE`) redirects the whole store — every read and write, not
+`OXAP_KEYCHAIN_SERVICE` redirects the whole store — every read and write, not
 one item — so a local run can use a throwaway service. Use a genuinely unique
 name per run (`makai-test-$(uuidgen)`; `$(date +%s)-$$` collides between
 subshells). It is not isolation on its own, and the four gaps are why:
@@ -223,7 +222,7 @@ subshells). It is not isolation on its own, and the four gaps are why:
 3. A unique service accumulates items. Anything persisting a credential writes
    one — including an ordinary request that refreshes an expired token — and
    nothing deletes them. Clean up on every exit path with
-   `security delete-generic-password -s "$OAPX_KEYCHAIN_SERVICE"`.
+   `security delete-generic-password -s "$OXAP_KEYCHAIN_SERVICE"`.
 4. The real-binary SDK tests cannot pass on macOS as written: `loadDefault`
    attaches the Keychain save callback when the service has no item, so login
    writes miss the temporary `HOME` and the assertions fail on `ENOENT`.

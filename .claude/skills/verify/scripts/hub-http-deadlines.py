@@ -65,7 +65,7 @@ def main():
         home.mkdir()
         work.mkdir()
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
-                       "OAPX_KEYCHAIN_SERVICE": "oap-http-deadlines-" + uuid.uuid4().hex}
+                       "OXAP_KEYCHAIN_SERVICE": "oap-http-deadlines-" + uuid.uuid4().hex}
         with (output / "provider.log").open("w") as provider_log, (output / "server.log").open("w") as server_log:
             provider = subprocess.Popen([sys.executable, "-I", __file__, "--provider"], env=environment,
                                         stdout=subprocess.PIPE, stderr=provider_log, text=True, start_new_session=True)
@@ -74,7 +74,7 @@ def main():
             try:
                 assert select.select([provider.stdout], [], [], 15)[0], "provider did not announce a port"
                 provider_port = int(provider.stdout.readline())
-                settings = home / ".oapx"
+                settings = home / ".oxap"
                 settings.mkdir()
                 (settings / "providers.json").write_text(json.dumps({"providers": [{"id": "bench", "api": "openai-completions",
                     "base_url": f"http://127.0.0.1:{provider_port}/v1", "auth": "none", "models": ["synthetic-model"]}]}))

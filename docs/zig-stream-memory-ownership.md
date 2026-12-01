@@ -217,7 +217,7 @@ exactly the borrowed configuration, and an owned stream both removed it and stop
 the provider holding every delta string until the stream ends.
 
 The TUI fixture provider (`zig/src/tui/fixture_provider.zig`, reachable through
-`OAPX_TUI_FIXTURE`) is owned as well. It pushes a terminal *event* **and** calls
+`OXAP_TUI_FIXTURE`) is owned as well. It pushes a terminal *event* **and** calls
 `stream.complete()`, and because those are two separately allocated messages the
 event clone and the stream result are each released once. A consumer still
 branches on `stream.ownership.isOwned()`, because the generic `EventStream`

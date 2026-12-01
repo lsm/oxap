@@ -147,10 +147,10 @@ A codex entry is routed through Codex's own `-c` settings, recorded in the
 provider `oapx-<row>`, whose `base_url` is the row's catalogued
 `openai-responses` request address without its `/responses`, whose `wire_api` is
 `responses`, the only value Codex takes, and whose `env_key` is
-`OAPX_PROVIDER_API_KEY`, the one variable added to the child's environment,
+`OXAP_PROVIDER_API_KEY`, the one variable added to the child's environment,
 holding the row's key. The settings follow the entry's own `args`. A row with no
 `openai-responses` endpoint at a fixed address is refused, as are an
-`environment` that sets `OAPX_PROVIDER_API_KEY` and a codex `endpoint`, whose
+`environment` that sets `OXAP_PROVIDER_API_KEY` and a codex `endpoint`, whose
 running app-server chose its provider when it started.
 
 A deepseek entry passes the row's catalogued `anthropic-messages` endpoint
@@ -175,7 +175,7 @@ the member as unknown.
 - Claude uses `anthropic-messages`. Its optional `auth` selects `api-key`
   by default or `bearer`.
 - Codex uses `openai-responses` and selects `oapx-custom` through its own
-  `-c` settings. The key goes to `OAPX_PROVIDER_API_KEY`. A running
+  `-c` settings. The key goes to `OXAP_PROVIDER_API_KEY`. A running
   app-server selected its provider at launch, so `endpoint` is refused.
 - DeepSeek uses `anthropic-messages` and receives `DEEPSEEK_BASE_URL` and
   `DEEPSEEK_API_KEY`. Startup refuses `--patch` or a `.credentials.yaml`

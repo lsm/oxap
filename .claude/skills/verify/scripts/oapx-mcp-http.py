@@ -75,7 +75,7 @@ class Unconfigured(Mcp):
 def main():
     output = Path(sys.argv[1]).resolve(); output.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix='oap-mcp-http-') as temporary:
-        root = Path(temporary).resolve(); home = root / 'home'; data = home / '.oapx'; data.mkdir(parents=True)
+        root = Path(temporary).resolve(); home = root / 'home'; data = home / '.oxap'; data.mkdir(parents=True)
         binary = root / 'oxap'; shutil.copy2(base.ROOT / 'zig/zig-out/bin/oxap', binary)
         provider = http.server.ThreadingHTTPServer(('127.0.0.1', 0), stdio.Provider)
         mcp = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Mcp)
@@ -92,7 +92,7 @@ def main():
         (data / 'providers.json').write_text(json.dumps({'providers':[{'id':'synthetic','api':'openai-completions','base_url':url,'auth':'none','models':['synthetic-model']}]}))
         (data / 'config.json').write_text(json.dumps({'model':'synthetic-model','provider':'synthetic','api':'openai-completions','workspace':str(root)}))
         (root / 'hub.json').write_text(json.dumps({'adapters':{'loop':{'type':'oapx'}},'tool_sources':{'demo':{'kind':'remote','protocol':'mcp','endpoint':f'{scheme}://127.0.0.1:{mcp.server_port}/mcp'}}}))
-        environment = {'PATH':'/usr/bin:/bin','HOME':str(home),'TMPDIR':str(root),'NODE_ENV':'test','OAPX_KEYCHAIN_SERVICE':'oap-verify-'+str(uuid.uuid4())}
+        environment = {'PATH':'/usr/bin:/bin','HOME':str(home),'TMPDIR':str(root),'NODE_ENV':'test','OXAP_KEYCHAIN_SERVICE':'oap-verify-'+str(uuid.uuid4())}
         command = [str(binary)]
         if sys.platform == 'darwin':
             profile = root / 'isolation.sb'

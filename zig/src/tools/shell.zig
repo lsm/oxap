@@ -194,7 +194,7 @@ pub const Jobs = struct {
         };
         var dir = try common.openWorkspace(workspace_root, false);
         defer dir.close(common.defaultIo());
-        const jobs_dir = try std.fs.path.join(self.allocator, &.{ compat.state.nameIn(dir), "jobs" });
+        const jobs_dir = try std.fs.path.join(self.allocator, &.{ compat.state.dir_name, "jobs" });
         defer self.allocator.free(jobs_dir);
         try dir.createDirPath(common.defaultIo(), jobs_dir);
         self.reap();

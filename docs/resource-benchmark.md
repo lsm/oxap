@@ -65,7 +65,7 @@ runs `true`.
 
 Every hub runs with `--session-history` in a fresh temporary directory, with
 `HOME` there, an empty environment apart from `PATH`, a throwaway
-`OAPX_KEYCHAIN_SERVICE`, and on macOS a sandbox that denies reads under the
+`OXAP_KEYCHAIN_SERVICE`, and on macOS a sandbox that denies reads under the
 real home, Security services and any network but loopback. No model key is
 read or needed.
 

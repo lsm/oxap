@@ -624,9 +624,9 @@ fn appendJsonString(buffer: *std.ArrayList(u8), allocator: std.mem.Allocator, va
 fn defaultPersistencePath(allocator: std.mem.Allocator) ![]u8 {
     if (compat.getEnvVarOwned(allocator, "HOME")) |home| {
         defer allocator.free(home);
-        return std.fs.path.join(allocator, &.{ home, try compat.state.nameUnder(allocator, home), "permissions.json" });
+        return std.fs.path.join(allocator, &.{ home, compat.state.dir_name, "permissions.json" });
     } else |_| {
-        return std.fs.path.join(allocator, &.{ compat.state.nameIn(compat.fs.getCwd()), "permissions.json" });
+        return std.fs.path.join(allocator, &.{ compat.state.dir_name, "permissions.json" });
     }
 }
 

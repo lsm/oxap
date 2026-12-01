@@ -716,7 +716,7 @@ def run_case(target, binary, scenario, n, scratch, timeout, cap, options):
     for directory in (home, work, data):
         directory.mkdir()
     environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
-                   "OAPX_KEYCHAIN_SERVICE": "oap-bench-" + uuid.uuid4().hex}
+                   "OXAP_KEYCHAIN_SERVICE": "oap-bench-" + uuid.uuid4().hex}
     adapter, metadata, provider = "memory", None, None
     config = {"adapters": {"memory": {"type": "memory"}}}
     flight = scenario in FLIGHTS
@@ -724,7 +724,7 @@ def run_case(target, binary, scenario, n, scratch, timeout, cap, options):
         command = ["flight", "--directory", str(root), "--workers", str(options.model_workers)] if flight else ["provider", "--workspace", str(work)]
         provider = subprocess.Popen([sys.executable, "-I", __file__, *command], stdout=subprocess.PIPE, text=True, start_new_session=True)
         port, *model_pids = map(int, provider.stdout.readline().split())
-        oapx = home / ".oapx"
+        oapx = home / ".oxap"
         oapx.mkdir()
         (oapx / "providers.json").write_text(json.dumps({"providers": [{"id": "bench", "api": "openai-completions",
             "base_url": f"http://127.0.0.1:{port}/v1", "auth": "none", "models": ["bench-model"]}]}))

@@ -129,7 +129,7 @@ pub const Store = struct {
             else => return err,
         };
         defer allocator.free(home);
-        const base = try std.fs.path.join(allocator, &.{ home, try compat.state.nameUnder(allocator, home) });
+        const base = try std.fs.path.join(allocator, &.{ home, compat.state.dir_name });
         defer allocator.free(base);
         return init(allocator, base);
     }

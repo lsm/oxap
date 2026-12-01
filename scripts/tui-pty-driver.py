@@ -2,7 +2,7 @@
 # PTY driver for the oapx TUI (#259): launches bare `oapx` inside a
 # pseudo-terminal, replays scripted scenarios, captures every rendered byte
 # stream with timestamps, and reports a performance baseline. Determinism
-# comes from OAPX_TUI_FIXTURE (see zig/src/tui/fixture_provider.zig): the
+# comes from OXAP_TUI_FIXTURE (see zig/src/tui/fixture_provider.zig): the
 # env value is the canned assistant reply, so no API keys or network access
 # are involved.
 #
@@ -17,8 +17,8 @@
 # A tool step's `$WORKSPACE_ROOT` becomes the workspace root the agent's system
 # prompt names when the step is streamed, as a model would read it there.
 #
-# The provider-* scenarios unset OAPX_TUI_FIXTURE and register
-# scripts/tui-fake-provider.py as a custom provider in $HOME/.oapx/providers.json,
+# The provider-* scenarios unset OXAP_TUI_FIXTURE and register
+# scripts/tui-fake-provider.py as a custom provider in $HOME/.oxap/providers.json,
 # one per wire format plus an env-keyed variant, and assert the streamed reply
 # renders and the session log records its assembled message_end.
 # provider-https needs --tls-dir (a gen-certs directory whose ca.pem the system
@@ -74,7 +74,7 @@ import termios
 import time
 import unicodedata
 
-FIXTURE_ENV_VAR = "OAPX_TUI_FIXTURE"
+FIXTURE_ENV_VAR = "OXAP_TUI_FIXTURE"
 WELCOME_MARKER = b"Makai TUI"
 MODEL_PICKER_MARKER = b"Select model"
 SESSION_PICKER_MARKER = b"Sessions"
@@ -1268,7 +1268,7 @@ def scenario_approval_allow(args):
 def scenario_tool_loss_reconcile(args):
     home = tempfile.mkdtemp(prefix="makai-pty-home-tool-loss-")
     try:
-        sessions_dir = os.path.join(home, ".oapx", "sessions")
+        sessions_dir = os.path.join(home, ".oxap", "sessions")
         os.makedirs(sessions_dir, exist_ok=True)
         meta = {
             "session_id": "tool-loss-reconcile",
@@ -1340,7 +1340,7 @@ def scenario_tool_loss_reconcile(args):
 def scenario_tool_loss_flush_release(args):
     home = tempfile.mkdtemp(prefix="makai-pty-home-flush-release-")
     try:
-        sessions_dir = os.path.join(home, ".oapx", "sessions")
+        sessions_dir = os.path.join(home, ".oxap", "sessions")
         os.makedirs(sessions_dir, exist_ok=True)
         meta = {
             "session_id": "tool-loss-flush-release",
@@ -1492,8 +1492,8 @@ def scenario_auto_worktree(args):
     home = tempfile.mkdtemp(prefix="makai-pty-home-worktree-")
     repo = tempfile.mkdtemp(prefix="makai-pty-repo-")
     try:
-        os.makedirs(os.path.join(home, ".oapx"))
-        with open(os.path.join(home, ".oapx", "config.json"), "w") as handle:
+        os.makedirs(os.path.join(home, ".oxap"))
+        with open(os.path.join(home, ".oxap", "config.json"), "w") as handle:
             json.dump({"mode": {"auto_worktree": True}}, handle)
         git_env = dict(os.environ, HOME=home, GIT_AUTHOR_NAME="pty", GIT_AUTHOR_EMAIL="pty@example.invalid", GIT_COMMITTER_NAME="pty", GIT_COMMITTER_EMAIL="pty@example.invalid")
         for command in (["git", "init", "-q", "-b", "main"], ["git", "commit", "-q", "--allow-empty", "-m", "start"]):
@@ -1509,7 +1509,7 @@ def scenario_auto_worktree(args):
             run.settle(0.5)
             run.frame("worktree-turn")
             run.quit()
-            worktrees = os.path.join(home, ".oapx", "worktrees") + "/"
+            worktrees = os.path.join(home, ".oxap", "worktrees") + "/"
             results = [event for event in session_events(home) if event.get("type") == "message_end" and event.get("role") == "tool_result"]
             if not results or results[-1].get("is_error"):
                 raise ScenarioError(f"auto-worktree: the shell call left no successful result in the session: {results!r}")
@@ -1529,7 +1529,7 @@ def scenario_auto_worktree(args):
 FAKE_PROVIDER_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tui-fake-provider.py")
 FAKE_PROVIDER_MODEL = "pty-fake-model"
 FAKE_PROVIDER_DELTAS = 5
-FAKE_PROVIDER_KEY_ENV = "OAPX_PTY_FAKE_PROVIDER_KEY"
+FAKE_PROVIDER_KEY_ENV = "OXAP_PTY_FAKE_PROVIDER_KEY"
 
 
 class FakeProvider:
@@ -1562,7 +1562,7 @@ class FakeProvider:
 
 
 def session_events(home):
-    sessions = os.path.join(home, ".oapx", "sessions")
+    sessions = os.path.join(home, ".oxap", "sessions")
     events = []
     try:
         names = sorted(os.listdir(sessions))
@@ -1588,7 +1588,7 @@ def run_fake_provider_scenario(args, name, api, keyed=False, tls=False):
     provider = None
     try:
         provider = FakeProvider(os.path.join(home, "fake-provider.jsonl"), require_key=key, tls_dir=args.tls_dir if tls else None)
-        os.makedirs(os.path.join(home, ".oapx"))
+        os.makedirs(os.path.join(home, ".oxap"))
         entry = {
             "id": "pty-fake",
             "api": api,
@@ -1596,7 +1596,7 @@ def run_fake_provider_scenario(args, name, api, keyed=False, tls=False):
             "auth": {"env": FAKE_PROVIDER_KEY_ENV} if keyed else "none",
             "models": [FAKE_PROVIDER_MODEL],
         }
-        with open(os.path.join(home, ".oapx", "providers.json"), "w") as handle:
+        with open(os.path.join(home, ".oxap", "providers.json"), "w") as handle:
             json.dump({"providers": [entry]}, handle)
         extra_env = {FAKE_PROVIDER_KEY_ENV: key} if keyed else {}
         run = SweepRun(args, name, "", home=home, use_fixture=False, extra_env=extra_env)
@@ -1629,7 +1629,7 @@ def run_fake_provider_scenario(args, name, api, keyed=False, tls=False):
             run.note(f"{api} over {scheme}{' with an env key' if keyed else ''}: {len(posts)} POST(s)")
         except ScenarioError as err:
             run.error = str(err)
-            log = os.path.join(home, ".oapx", "tui-stderr.log")
+            log = os.path.join(home, ".oxap", "tui-stderr.log")
             if os.path.exists(log):
                 with open(log, errors="replace") as handle:
                     run.note("tui-stderr.log tail: " + handle.read()[-1500:])
@@ -1755,7 +1755,7 @@ def command_coverage(repo_root):
 
 def validate_core_loop_args(parser, args):
     if not args.fixture_text:
-        parser.error("--fixture-text must be non-empty: an empty OAPX_TUI_FIXTURE disables fixture mode in the TUI and would let a submit reach real providers")
+        parser.error("--fixture-text must be non-empty: an empty OXAP_TUI_FIXTURE disables fixture mode in the TUI and would let a submit reach real providers")
     if args.fixture_text.startswith(("text:", "tool:", "error:")) or args.fixture_text == "hold":
         parser.error("--fixture-text must be a plain reply, not the scenario step encoding (text:/tool:/hold/error:): core-loop asserts the literal value, which a parsed step never emits verbatim")
     if any(ord(char) < 32 or 0x7F <= ord(char) <= 0x9F for char in args.prompt):
