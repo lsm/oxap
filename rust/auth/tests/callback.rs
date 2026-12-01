@@ -103,16 +103,19 @@ fn listener_tells_a_browser_that_arrives_just_after_a_cancel_that_sign_in_failed
     let listener = CallbackListener::open().unwrap();
     let stream = TcpStream::connect(("127.0.0.1", listener.port())).unwrap();
     let browser = thread::spawn(move || send(stream, "/callback?code=late&state=s-5"));
-    let last_check = Cell::new(None::<Instant>);
-    let cancelled = || {
-        let now = Instant::now();
-        last_check
-            .replace(Some(now))
-            .is_some_and(|last| now - last < Duration::from_millis(50))
-    };
-    let outcome = listener.wait_for_code("s-5", &cancelled, Duration::from_secs(5));
+    for _ in 0..50 {
+        let checks = Cell::new(0);
+        let cancelled = || {
+            checks.set(checks.get() + 1);
+            checks.get() >= 2
+        };
+        let outcome = listener.wait_for_code("s-5", &cancelled, Duration::from_secs(5));
+        assert!(matches!(outcome, Err(CallbackError::Cancelled)));
+        if browser.is_finished() {
+            break;
+        }
+    }
     let response = browser.join().unwrap();
-    assert!(matches!(outcome, Err(CallbackError::Cancelled)));
     assert_eq!(status(&response), "HTTP/1.1 409 Conflict");
 }
 
