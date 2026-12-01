@@ -112,7 +112,8 @@ class AuthApi:
         return await self._oap_login(provider_id, handlers)
 
     async def _oap_list_providers(self) -> List[ProviderAuthInfo]:
-        from ._oap import AGENT, envelope
+        from ._oap import envelope
+        from ._protocol import AGENT
 
         request = envelope(AGENT, "auth.providers.request", {})
         async with self._transport.route(request_id=request["id"]) as route:
@@ -141,7 +142,8 @@ class AuthApi:
         return result
 
     async def _oap_login(self, provider_id: str, handlers: Optional[AuthFlowHandlers]) -> None:
-        from ._oap import AGENT, envelope
+        from ._oap import envelope
+        from ._protocol import AGENT
 
         if not provider_id:
             raise MakaiAuthError("login requires a provider id", kind="provider_error", code="invalid_request")
