@@ -134,6 +134,12 @@ pub const Endpoint = struct {
         if (id.len == 0) return Error.UnaddressableEnvelope;
 
         try self.drainAll();
+        if (isRetired(root)) {
+            return self.writeError(root, id, .{
+                .code = "unsupported_version",
+                .message = oap_types.RETIRED_PROTOCOL ++ " " ++ oap_types.RETIRED_VERSION ++ " is retired; this endpoint speaks " ++ oap_types.PROTOCOL ++ " " ++ oap_types.VERSION,
+            });
+        }
         if (composed) {
             const profile = root.get("profile");
             if (profile == null or profile.? != .string or !std.mem.eql(u8, profile.?.string, oap_types.PROFILE)) {
@@ -1362,6 +1368,13 @@ fn listed(values: []const []const u8, wanted: []const u8) bool {
     return false;
 }
 
+fn isRetired(root: std.json.ObjectMap) bool {
+    const protocol = root.get("protocol") orelse return false;
+    const version = root.get("version") orelse return false;
+    return protocol == .string and std.mem.eql(u8, protocol.string, oap_types.RETIRED_PROTOCOL) and
+        version == .string and std.mem.eql(u8, version.string, oap_types.RETIRED_VERSION);
+}
+
 fn declaredString(root: std.json.ObjectMap, key: []const u8) Error!?[]const u8 {
     const value = root.get(key) orelse return null;
     return switch (value) {
@@ -1847,6 +1860,28 @@ test "a control this endpoint does not serve is answered, and the stream carries
     try testing.expectEqualStrings("replay.error", field(answered[0], &.{"control"}));
     try testing.expectEqualStrings("c1", field(answered[0], &.{"id"}));
     try testing.expectEqualStrings("unsupported_control", field(answered[0], &.{"code"}));
+
+    const capabilities = try harness.send(framed("capabilities.request", "cap-1", "", "{}"));
+    try testing.expectEqualStrings("capabilities.response", field(capabilities[0], &.{"type"}));
+}
+
+test "a retired 0.1 request is refused with unsupported_version whatever its profile, and the stream carries on" {
+    var harness: Harness = undefined;
+    harness.init(testing.allocator, .{});
+    defer harness.deinit();
+
+    for ([_][]const u8{
+        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"profile\":\"open-agent-protocol.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"old-1\",\"payload\":{}}",
+        "{\"protocol\":\"open-agent-protocol\",\"version\":\"0.1\",\"type\":\"capabilities.request\",\"id\":\"old-1\"}",
+    }) |line| {
+        const answered = try harness.send(line);
+        try testing.expectEqual(@as(usize, 1), answered.len);
+        try testing.expectEqualStrings("oxap", field(answered[0], &.{"protocol"}));
+        try testing.expectEqualStrings("0.2", field(answered[0], &.{"version"}));
+        try testing.expectEqualStrings("error.response", field(answered[0], &.{"type"}));
+        try testing.expectEqualStrings("old-1", field(answered[0], &.{"in_reply_to"}));
+        try testing.expectEqualStrings("unsupported_version", field(answered[0], &.{ "payload", "error", "code" }));
+    }
 
     const capabilities = try harness.send(framed("capabilities.request", "cap-1", "", "{}"));
     try testing.expectEqualStrings("capabilities.response", field(capabilities[0], &.{"type"}));

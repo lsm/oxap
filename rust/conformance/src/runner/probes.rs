@@ -1,6 +1,7 @@
 use oxap_protocol::{
-    CapabilityDescriptor, Envelope, EnvelopeType, ErrorResponse, ProtocolError, RunCancelRequest,
-    RunId, SessionId, SessionOpenRequest, SessionStateRequest, SupportLevel, FEATURE_OPEN_REOPEN,
+    CapabilitiesRequest, CapabilityDescriptor, Envelope, EnvelopeType, ErrorResponse,
+    ProtocolError, RunCancelRequest, RunId, SessionId, SessionOpenRequest, SessionStateRequest,
+    SupportLevel, FEATURE_OPEN_REOPEN, PROTOCOL, RETIRED_PROTOCOL, RETIRED_VERSION, VERSION,
 };
 
 use super::{decode_payload, supports, Check, Runner};
@@ -102,6 +103,34 @@ impl Runner<'_> {
                             "the endpoint stopped answering after a recoverable protocol error: {error}"
                         )
                     })?;
+                Ok(answer)
+            });
+        self.record(NAME, result);
+    }
+
+    pub fn refuse_retired_request(&mut self) {
+        const NAME: &str =
+            "a retired 0.1 request is refused with unsupported_version in the current envelope";
+        let result = self
+            .envelope(EnvelopeType::CAPABILITIES_REQUEST, &CapabilitiesRequest {})
+            .and_then(|mut envelope| {
+                envelope.protocol = RETIRED_PROTOCOL.into();
+                envelope.version = RETIRED_VERSION.into();
+                envelope.profile = format!("{RETIRED_PROTOCOL}.agent-control-core");
+                let answer = self.probe(envelope)?;
+                let failure = refusal(&answer)?;
+                if answer.protocol != PROTOCOL || answer.version != VERSION {
+                    return Err(format!(
+                        "the refusal is {} {}, want {PROTOCOL} {VERSION}",
+                        answer.protocol, answer.version
+                    ));
+                }
+                if failure.code != "unsupported_version" {
+                    return Err(format!(
+                        "refused {:?}, want unsupported_version",
+                        failure.code
+                    ));
+                }
                 Ok(answer)
             });
         self.record(NAME, result);

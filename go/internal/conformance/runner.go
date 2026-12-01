@@ -260,6 +260,7 @@ func (r *runner) drive() {
 	r.refuseStaleRevision()
 	r.answerCancel()
 	r.refuseAddressableEnvelope()
+	r.refuseRetiredRequest()
 	r.refuseUnknownReopen()
 }
 
@@ -411,6 +412,38 @@ func (r *runner) refuseAddressableEnvelope() {
 		return
 	}
 	r.pass(name)
+}
+
+func (r *runner) refuseRetiredRequest() {
+	const name = "a retired 0.1 request is refused with unsupported_version in the current envelope"
+	envelope, err := protocol.NewEnvelope(protocol.TypeCapabilitiesRequest, r.next("request"), protocol.CapabilitiesRequest{})
+	if err != nil {
+		r.fail(name, err.Error())
+		return
+	}
+	envelope.Protocol = protocol.RetiredProtocol
+	envelope.Version = protocol.RetiredVersion
+	envelope.Profile = protocol.RetiredProtocol + ".agent-control-core"
+	if err := r.client.Probe(envelope); err != nil {
+		r.fail(name, err.Error())
+		return
+	}
+	answer, err := r.client.Response(envelope.ID)
+	if err != nil {
+		r.fail(name, err.Error())
+		return
+	}
+	var failure protocol.ErrorResponse
+	switch {
+	case answer.Type != protocol.TypeErrorResponse:
+		r.fail(name, fmt.Sprintf("a retired request was answered %s", answer.Type))
+	case answer.Protocol != protocol.Protocol || answer.Version != protocol.Version:
+		r.fail(name, fmt.Sprintf("the refusal is %s %s, want %s %s", answer.Protocol, answer.Version, protocol.Protocol, protocol.Version))
+	case answer.DecodePayload(&failure) != nil || failure.Error.Code != "unsupported_version":
+		r.fail(name, fmt.Sprintf("refused %q, want %q", failure.Error.Code, "unsupported_version"))
+	default:
+		r.pass(name)
+	}
 }
 
 func (r *runner) refuseStaleRevision() {

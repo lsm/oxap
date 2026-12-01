@@ -26,7 +26,8 @@ for line in sys.stdin:
  error=None
  follow=[]
  payload={}
- if request.get('capability_revision','').endswith('-stale'): error={'code':'stale_capabilities'}
+ if request['protocol']=='open-agent-protocol': error={'code':'unsupported_version'}
+ elif request.get('capability_revision','').endswith('-stale'): error={'code':'stale_capabilities'}
  elif kind=='protocol.initialize.request': payload={}
  elif kind=='capabilities.request': payload={'features':{'session.model.switch':{'level':'native'},'run.cancel':{'level':'native'}}}
  elif kind=='session.open.request':
@@ -49,6 +50,7 @@ for line in sys.stdin:
  else: error={'code':'invalid_envelope'}
  answer={'protocol':'oxap','type':kind.replace('.request','.response'),'id':'answer-'+request['id'],'in_reply_to':request['id'],'session_id':session,'capability_revision':'rev','payload':payload}
  if error: answer.update(type='error.response',payload={'error':error})
+ if request['protocol']=='open-agent-protocol': answer['version']='0.2'
  emit(answer)
  for event in follow: emit(event)
 "#;

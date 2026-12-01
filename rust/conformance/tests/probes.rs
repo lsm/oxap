@@ -14,7 +14,11 @@ for line in sys.stdin:
  kind=request['type']
  payload={}
  error=None
- if kind=='capabilities.request':
+ if request['protocol']=='open-agent-protocol':
+  error={'code':'unsupported_version'}
+  if mode=='accepted-retired': error=None
+  if mode=='wrong-retired': error={'code':'unsupported_profile'}
+ elif kind=='capabilities.request':
   payload={'features':{'session.model.switch':{'level':'native'},'session.open.reopen':{'level':'unavailable' if mode.startswith('no-reopen') else 'degraded' if mode=='degraded' else 'native'},'run.cancel':{'level':'unavailable' if mode.startswith('no-cancel') else 'native'}}}
  elif request.get('capability_revision')=='rev-stale':
   error={'code':'wrong' if mode=='wrong-stale' else 'stale_capabilities'}
@@ -31,6 +35,7 @@ for line in sys.stdin:
   error={'code':'wrong' if mode=='no-cancel-wrong-code' else 'unsupported_feature'} if mode.startswith('no-cancel') else {'code':'run_already_terminal'}
   if mode in ['accepted-cancel','wrong-cancel','no-cancel-answered']: error=None
  response={'protocol':'oxap','type':kind.replace('.request','.response'),'id':'answer-'+request['id'],'in_reply_to':request['id'],'payload':payload,'capability_revision':'rev'}
+ if request['protocol']=='open-agent-protocol': response.update(protocol='open-agent-protocol' if mode=='echoed-retired' else 'oxap',version='0.1' if mode=='echoed-retired' else '0.2')
  if error:
   response['type']='error.response'
   response['payload']=[] if mode=='malformed-refusal' else {'error':error}
@@ -61,8 +66,9 @@ fn typed_refusals_leave_the_endpoint_usable_and_stay_out_of_the_trace() {
         runner.refuse_stale_revision();
         runner.answer_cancel(&descriptor, Some(&"r".into()));
         runner.refuse_addressable_envelope();
+        runner.refuse_retired_request();
         runner.refuse_unknown_reopen(&descriptor);
-        assert_eq!(runner.checks().len(), 8);
+        assert_eq!(runner.checks().len(), 9);
         assert!(
             runner.checks().iter().all(|check| check.passed),
             "{mode}: {:?}",
@@ -80,6 +86,17 @@ fn typed_refusals_leave_the_endpoint_usable_and_stay_out_of_the_trace() {
         .contains(&envelope.envelope_type)));
         client.close_input();
         assert!(client.wait().unwrap().success());
+    }
+}
+
+#[test]
+fn a_retired_request_requires_unsupported_version_in_the_current_envelope() {
+    for mode in ["accepted-retired", "wrong-retired", "echoed-retired"] {
+        let mut client = client(mode);
+        let mut runner = Runner::new(&mut client, "s");
+        runner.capabilities().unwrap();
+        runner.refuse_retired_request();
+        assert!(!runner.checks().last().unwrap().passed, "{mode}");
     }
 }
 
