@@ -4,10 +4,11 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
-use crate::oauth::{now_ms, percent_encode, text, LoginError, TokenTransport};
+use crate::oauth::{now_ms, percent_encode, text, LoginError};
 use crate::store::ProviderAuth;
 
-pub trait CopilotTransport: TokenTransport {
+pub trait CopilotTransport {
+    fn post(&self, url: &str, headers: &[(&str, &str)], body: &str) -> io::Result<(u16, String)>;
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> io::Result<(u16, String)>;
 }
 
@@ -15,7 +16,10 @@ const CLIENT_ID: &str = "Iv1.b507a08c87ecfe98";
 const GITHUB: &str = "github.com";
 const COPILOT_TOKEN_URL: &str = "https://api.github.com/copilot_internal/v2/token";
 const DEFAULT_BASE_URL: &str = "https://api.individual.githubcopilot.com";
-const FORM: &str = "application/x-www-form-urlencoded";
+const POST_HEADERS: [(&str, &str); 2] = [
+    ("accept", "application/json"),
+    ("content-type", "application/x-www-form-urlencoded"),
+];
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const SLOW_DOWN_STEP: Duration = Duration::from_secs(5);
 const CANCEL_CHECK: Duration = Duration::from_millis(100);
@@ -32,7 +36,11 @@ pub fn login_device(
         "client_id={CLIENT_ID}&scope={}",
         percent_encode("user:email")
     );
-    let device = reply(transport.post(&domain_url(domain, "/login/device/code"), FORM, &body)?)?;
+    let device = reply(transport.post(
+        &domain_url(domain, "/login/device/code"),
+        &POST_HEADERS,
+        &body,
+    )?)?;
     let device_code = text(&device, "device_code").ok_or(LoginError::Malformed)?;
     let user_code = text(&device, "user_code").ok_or(LoginError::Malformed)?;
     let page = text(&device, "verification_uri").ok_or(LoginError::Malformed)?;
@@ -60,7 +68,7 @@ pub fn login_device(
             thread::sleep(CANCEL_CHECK.min(next_poll.min(deadline) - now));
             continue;
         }
-        let granted = reply(transport.post(&token_url, FORM, &poll)?)?;
+        let granted = reply(transport.post(&token_url, &POST_HEADERS, &poll)?)?;
         if let Some(github_token) = text(&granted, "access_token") {
             let (access, expires) = copilot_token(transport, domain, github_token)?;
             let mut data = Map::new();

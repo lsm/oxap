@@ -1,13 +1,14 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_auth::copilot::{self, CopilotTransport};
-use oxap_auth::{LoginError, ProviderAuth, TokenTransport};
+use oxap_auth::{LoginError, ProviderAuth};
 use serde_json::{json, Value};
 
 const CLIENT_ID: &str = "Iv1.b507a08c87ecfe98";
-const FORM: &str = "application/x-www-form-urlencoded";
+const POST_HEADERS: &str =
+    "accept: application/json, content-type: application/x-www-form-urlencoded";
 const EXPIRES_AT: i64 = 2_000_000_000;
 const MARGIN_MS: i64 = 5 * 60 * 1000;
 
@@ -18,6 +19,7 @@ struct FakeGitHub {
     polls: Vec<&'static str>,
     token: (u16, String),
     cancel_at_poll: Option<usize>,
+    cancel_after_checks: Option<usize>,
     posts: RefCell<Vec<(String, String, String)>>,
     gets: RefCell<Vec<Get>>,
 }
@@ -36,6 +38,7 @@ impl FakeGitHub {
             polls,
             token: (200, token.to_owned()),
             cancel_at_poll: None,
+            cancel_after_checks: None,
             posts: RefCell::new(Vec::new()),
             gets: RefCell::new(Vec::new()),
         }
@@ -47,9 +50,14 @@ impl FakeGitHub {
 
     fn login(&self, domain: &str) -> (Result<ProviderAuth, LoginError>, Vec<(String, String)>) {
         let shown = RefCell::new(Vec::new());
+        let checks = Cell::new(0);
         let cancelled = || {
+            if self.poll_count() >= 1 {
+                checks.set(checks.get() + 1);
+            }
             self.cancel_at_poll
                 .is_some_and(|at| self.poll_count() >= at)
+                || self.cancel_after_checks.is_some_and(|at| checks.get() > at)
         };
         let result = copilot::login_device(
             self,
@@ -65,21 +73,24 @@ impl FakeGitHub {
     }
 }
 
-impl TokenTransport for FakeGitHub {
-    fn post(&self, url: &str, content_type: &str, body: &str) -> io::Result<(u16, String)> {
+impl CopilotTransport for FakeGitHub {
+    fn post(&self, url: &str, headers: &[(&str, &str)], body: &str) -> io::Result<(u16, String)> {
         let first = self.posts.borrow().is_empty();
+        let headers = headers
+            .iter()
+            .map(|(name, value)| format!("{name}: {value}"))
+            .collect::<Vec<_>>()
+            .join(", ");
         self.posts
             .borrow_mut()
-            .push((url.to_owned(), content_type.to_owned(), body.to_owned()));
+            .push((url.to_owned(), headers, body.to_owned()));
         if first {
             return Ok((200, self.device.clone()));
         }
         let index = (self.poll_count() - 1).min(self.polls.len() - 1);
         Ok((200, self.polls[index].to_owned()))
     }
-}
 
-impl CopilotTransport for FakeGitHub {
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> io::Result<(u16, String)> {
         let headers = headers
             .iter()
@@ -141,12 +152,12 @@ fn device_login_on_github_com_polls_until_granted_and_trades_the_github_token_fo
         [
             (
                 "https://github.com/login/device/code".to_owned(),
-                FORM.to_owned(),
+                POST_HEADERS.to_owned(),
                 format!("client_id={CLIENT_ID}&scope=user%3Aemail")
             ),
-            (token_url.clone(), FORM.to_owned(), poll.clone()),
-            (token_url.clone(), FORM.to_owned(), poll.clone()),
-            (token_url, FORM.to_owned(), poll),
+            (token_url.clone(), POST_HEADERS.to_owned(), poll.clone()),
+            (token_url.clone(), POST_HEADERS.to_owned(), poll.clone()),
+            (token_url, POST_HEADERS.to_owned(), poll),
         ]
     );
     let gets = github.gets.borrow();
@@ -242,12 +253,13 @@ fn device_login_cancelled_while_pending_stops_polling() {
 }
 
 #[test]
-fn device_login_told_to_slow_down_keeps_polling_until_granted() {
-    let github = FakeGitHub::new(vec![r#"{"error":"slow_down"}"#, GRANTED], &proxied_token());
+fn device_login_told_to_slow_down_waits_before_polling_again() {
+    let mut github = FakeGitHub::new(vec![r#"{"error":"slow_down"}"#, GRANTED], &proxied_token());
+    github.cancel_after_checks = Some(3);
     let (result, _) = github.login("");
 
-    assert_eq!(oauth(result.unwrap()).1, "gho_user");
-    assert_eq!(github.poll_count(), 2);
+    assert!(matches!(result, Err(LoginError::Cancelled)));
+    assert_eq!(github.poll_count(), 1);
 }
 
 #[test]

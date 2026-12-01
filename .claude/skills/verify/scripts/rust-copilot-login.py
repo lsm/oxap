@@ -23,13 +23,14 @@ CONSUMER = r'''use std::cell::Cell;
 use std::io;
 
 use oxap_auth::copilot::{self, CopilotTransport};
-use oxap_auth::{ProviderAuth, TokenTransport};
+use oxap_auth::ProviderAuth;
 
 struct Fake(Cell<u32>, String);
 
-impl TokenTransport for Fake {
-    fn post(&self, url: &str, content_type: &str, body: &str) -> io::Result<(u16, String)> {
-        println!("post {url} {content_type} {body}");
+impl CopilotTransport for Fake {
+    fn post(&self, url: &str, headers: &[(&str, &str)], body: &str) -> io::Result<(u16, String)> {
+        let headers: Vec<String> = headers.iter().map(|h| format!("{}={}", h.0, h.1)).collect();
+        println!("post {url} {} {body}", headers.join(","));
         if url.ends_with("/login/device/code") {
             return Ok((200, r#"{"device_code":"dev-verify","user_code":"VRFY-0001","verification_uri":"https://github.com/login/device","expires_in":60,"interval":0}"#.into()));
         }
@@ -39,9 +40,7 @@ impl TokenTransport for Fake {
             _ => Ok((200, r#"{"access_token":"gho_verify"}"#.into())),
         }
     }
-}
 
-impl CopilotTransport for Fake {
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> io::Result<(u16, String)> {
         let auth = headers.iter().find(|h| h.0 == "authorization").map_or("", |h| h.1);
         println!("get {url} {auth}");
@@ -104,7 +103,7 @@ def main():
     github = run(binary, "github", PROXIED)
     enterprise = run(binary, "enterprise", RAW)
     refreshed = run(binary, "refresh", PROXIED)
-    form = "application/x-www-form-urlencoded"
+    form = "accept=application/json,content-type=application/x-www-form-urlencoded"
     poll = f"post https://github.com/login/oauth/access_token {form} client_id=Iv1.b507a08c87ecfe98&device_code=dev-verify&grant_type={GRANT}"
     checks = {
         "github_shows_code_on_device_page": "show https://github.com/login/device Enter code: VRFY-0001" in github,
