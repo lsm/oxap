@@ -1,6 +1,7 @@
+use std::cell::Cell;
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -102,8 +103,13 @@ fn listener_tells_a_browser_that_arrives_just_after_a_cancel_that_sign_in_failed
     let listener = CallbackListener::open().unwrap();
     let stream = TcpStream::connect(("127.0.0.1", listener.port())).unwrap();
     let browser = thread::spawn(move || send(stream, "/callback?code=late&state=s-5"));
-    let checks = AtomicUsize::new(0);
-    let cancelled = || checks.fetch_add(1, Ordering::SeqCst) >= 1;
+    let last_check = Cell::new(None::<Instant>);
+    let cancelled = || {
+        let now = Instant::now();
+        last_check
+            .replace(Some(now))
+            .is_some_and(|last| now - last < Duration::from_millis(50))
+    };
     let outcome = listener.wait_for_code("s-5", &cancelled, Duration::from_secs(5));
     let response = browser.join().unwrap();
     assert!(matches!(outcome, Err(CallbackError::Cancelled)));

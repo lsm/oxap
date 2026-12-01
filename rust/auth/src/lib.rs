@@ -1,8 +1,12 @@
+mod callback;
 mod keychain;
+mod pkce;
 mod store;
 mod system;
 
+pub use callback::{CallbackError, CallbackListener, DEFAULT_CALLBACK_WAIT};
 pub use keychain::{Interaction, Keychain, KeychainError};
+pub use pkce::Pkce;
 pub use store::{
     auth_file, keychain_service, keychain_service_in, state_dir, AuthStore, ProviderAuth,
     StoreError, KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_ACCOUNT,

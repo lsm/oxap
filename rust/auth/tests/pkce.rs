@@ -8,7 +8,10 @@ fn pkce_from_the_rfc_7636_octets_matches_its_appendix_b_pair() {
     ];
     let pkce = Pkce::from_octets(&octets);
     assert_eq!(pkce.verifier, "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");
-    assert_eq!(pkce.challenge, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+    assert_eq!(
+        pkce.challenge,
+        "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+    );
 }
 
 #[test]
@@ -16,7 +19,10 @@ fn pkce_from_counting_octets_matches_the_zig_test_seam() {
     let octets: [u8; 32] = std::array::from_fn(|index| index as u8);
     let pkce = Pkce::from_octets(&octets);
     assert_eq!(pkce.verifier, "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8");
-    assert_eq!(pkce.challenge, "6oZqdX5MOLq_qBJ8vppAnT4fk6AP8UiP9zX8-Rev_9A");
+    assert_eq!(
+        pkce.challenge,
+        "6oZqdX5MOLq_qBJ8vppAnT4fk6AP8UiP9zX8-Rev_9A"
+    );
 }
 
 #[test]
