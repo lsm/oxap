@@ -3,6 +3,8 @@ const std = @import("std");
 pub const PROTOCOL = "oxap";
 pub const VERSION = "0.2";
 pub const PROFILE = PROTOCOL ++ ".agent-control-core";
+pub const RETIRED_PROTOCOL = "open-agent-protocol";
+pub const RETIRED_VERSION = "0.1";
 
 pub const Role = enum {
     system,

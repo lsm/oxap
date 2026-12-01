@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use oxap_protocol::{Envelope, EnvelopeType};
+use oxap_protocol::{Envelope, EnvelopeType, PROTOCOL, RETIRED_PROTOCOL, RETIRED_VERSION, VERSION};
 use serde_json::Value;
 
 use crate::live::block_on;
@@ -250,17 +250,21 @@ impl Endpoint {
         if named.is_empty() {
             return Err(malformed("an envelope needs an id to be answerable".into()));
         }
+        let asked = || Envelope {
+            id: named.into(),
+            session_id: shape["session_id"].as_str().map(Into::into),
+            run_id: shape["run_id"].as_str().map(Into::into),
+            ..Envelope::default()
+        };
+        if protocol == RETIRED_PROTOCOL && shape["version"] == RETIRED_VERSION {
+            let message = format!(
+                "{RETIRED_PROTOCOL} {RETIRED_VERSION} is retired; this endpoint speaks {PROTOCOL} {VERSION}"
+            );
+            return self.encode(self.refused(&asked(), wire("unsupported_version", message)));
+        }
         let envelope = match decoded {
             Ok(envelope) => envelope,
-            Err(err) => {
-                let mut asked = Envelope {
-                    id: named.into(),
-                    ..Envelope::default()
-                };
-                asked.session_id = shape["session_id"].as_str().map(Into::into);
-                asked.run_id = shape["run_id"].as_str().map(Into::into);
-                return self.encode(self.refused(&asked, wire("invalid_request", err)));
-            }
+            Err(err) => return self.encode(self.refused(&asked(), wire("invalid_request", err))),
         };
         let missing: Vec<&str> = BASE_MEMBERS
             .into_iter()

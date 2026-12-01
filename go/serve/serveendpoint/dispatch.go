@@ -42,6 +42,11 @@ func (s *Server) handle(ctx context.Context, streams context.Context, line []byt
 
 		return fmt.Errorf("%w: an envelope needs an id to be answerable", ErrMalformedLine)
 	}
+	if envelope.Protocol == protocol.RetiredProtocol && envelope.Version == protocol.RetiredVersion {
+		return s.write(ctx, s.errorEnvelope(envelope, &refusal{
+			code: "unsupported_version", message: retiredMessage,
+		}))
+	}
 	if decodeErr != nil {
 
 		return s.write(ctx, s.errorEnvelope(envelope, &refusal{
@@ -68,6 +73,8 @@ func (s *Server) handle(ctx context.Context, streams context.Context, line []byt
 	}
 	return nil
 }
+
+const retiredMessage = protocol.RetiredProtocol + " " + protocol.RetiredVersion + " is retired; this endpoint speaks " + protocol.Protocol + " " + protocol.Version
 
 var baseMembers = []string{"protocol", "version", "profile", "type", "id", "payload"}
 

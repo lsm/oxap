@@ -13,6 +13,9 @@ const (
 	Protocol = "oxap"
 	Version  = "0.2"
 	Profile  = Protocol + ".agent-control-core"
+
+	RetiredProtocol = "open-agent-protocol"
+	RetiredVersion  = "0.1"
 )
 
 type EnvelopeID string

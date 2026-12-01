@@ -103,6 +103,7 @@ impl<'a> Runner<'a> {
         self.refuse_stale_revision();
         self.answer_cancel(&descriptor, Some(&run));
         self.refuse_addressable_envelope();
+        self.refuse_retired_request();
         self.refuse_unknown_reopen(&descriptor);
     }
 

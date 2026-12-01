@@ -414,10 +414,11 @@ Failing it would put a requirement in the harness that is in no document.
 What the runner drives, and what it does not. It walks discovery
 (`protocol.initialize` and `capabilities`), a session, an admitted run with
 both scripted gates answered from the stream, a terminal, a cursor replay,
-reconciliation, the stale-revision rule, the cancellation disjunction, and the
-exit contract. Two of those are driven with deliberately wrong requests — a
-revision the endpoint never issued, and a cancel for a run that has already
-settled — and those exchanges are kept out of the assembled trace, because the
+reconciliation, the stale-revision rule, the cancellation disjunction, the
+[retired 0.1 refusal](#retired-01-requests-in-oxap-02), and the exit contract.
+Three of those are driven with deliberately wrong requests — a revision the
+endpoint never issued, a cancel for a run that has already settled, and a
+request in the retired 0.1 envelope — and those exchanges are kept out of the assembled trace, because the
 endpoint's answer is what is under test and the request is a fault the runner
 committed on purpose.
 

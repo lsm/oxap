@@ -104,6 +104,19 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !Report {
     return runner.report;
 }
 
+const Identity = struct {
+    protocol: []const u8,
+    version: []const u8,
+    profile: []const u8,
+};
+
+const current_identity: Identity = .{ .protocol = oap_types.PROTOCOL, .version = oap_types.VERSION, .profile = oap_types.PROFILE };
+const retired_identity: Identity = .{
+    .protocol = oap_types.RETIRED_PROTOCOL,
+    .version = oap_types.RETIRED_VERSION,
+    .profile = oap_types.RETIRED_PROTOCOL ++ ".agent-control-core",
+};
+
 fn lineBudget(line_deadline_ms: i64) std.Io.Timeout {
     return .{ .duration = .{ .raw = std.Io.Duration.fromMilliseconds(line_deadline_ms), .clock = .boot } };
 }
@@ -477,16 +490,16 @@ const Runner = struct {
         return id;
     }
 
-    fn rawProbe(self: *Runner, envelope_type: []const u8, revision: []const u8) ![]const u8 {
+    fn rawProbe(self: *Runner, envelope_type: []const u8, revision: []const u8, identity: Identity) ![]const u8 {
         const id = try self.nextId("request");
         errdefer self.allocator.free(id);
         var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
         var writer = json_writer.JsonWriter.init(&buffer, self.allocator);
         try writer.beginObject();
-        try writer.writeStringField("protocol", oap_types.PROTOCOL);
-        try writer.writeStringField("version", oap_types.VERSION);
-        try writer.writeStringField("profile", oap_types.PROFILE);
+        try writer.writeStringField("protocol", identity.protocol);
+        try writer.writeStringField("version", identity.version);
+        try writer.writeStringField("profile", identity.profile);
         try writer.writeStringField("type", envelope_type);
         try writer.writeStringField("id", id);
         try writer.writeStringField("session_id", self.session);
@@ -663,6 +676,7 @@ const Runner = struct {
         try self.refuseStaleRevision(self.probeDeadline());
         try self.answerCancel(self.probeDeadline());
         try self.refuseAddressableEnvelope(self.probeDeadline());
+        try self.refuseRetiredRequest(self.probeDeadline());
         try self.refuseUnknownReopen(self.probeDeadline());
     }
 
@@ -885,7 +899,7 @@ const Runner = struct {
 
     fn refuseAddressableEnvelope(self: *Runner, deadline: Deadline) !void {
         const name = "an addressable envelope that is wrong draws a correlated refusal";
-        const id = try self.rawProbe("conformance.not.a.real.request", self.revision);
+        const id = try self.rawProbe("conformance.not.a.real.request", self.revision, current_identity);
         defer self.allocator.free(id);
 
         var answered = self.answer(id, deadline) catch |err| {
@@ -932,6 +946,35 @@ const Runner = struct {
             return;
         };
         defer recovered.deinit(self.allocator);
+        try self.pass(name);
+    }
+
+    fn refuseRetiredRequest(self: *Runner, deadline: Deadline) !void {
+        const name = "a retired 0.1 request is refused with unsupported_version in the current envelope";
+        const id = try self.rawProbe("capabilities.request", "", retired_identity);
+        defer self.allocator.free(id);
+
+        var answered = self.answer(id, deadline) catch |err| {
+            try self.failReason(name, err);
+            return;
+        };
+        defer answered.deinit(self.allocator);
+
+        if (answered.payload != .error_response) {
+            try self.failOwned(
+                name,
+                try std.fmt.allocPrint(self.allocator, "a retired request was answered {s}", .{answered.payload.typeName()}),
+            );
+            return;
+        }
+        const failure = answered.payload.error_response;
+        if (!std.mem.eql(u8, failure.code, "unsupported_version")) {
+            try self.failOwned(
+                name,
+                try std.fmt.allocPrint(self.allocator, "refused \"{s}\", want \"unsupported_version\"", .{failure.code}),
+            );
+            return;
+        }
         try self.pass(name);
     }
 
@@ -1184,6 +1227,7 @@ test "events that arrive ahead of the answer are read in the order they were wri
     const script =
         \\while read -r line; do
         \\  case "$line" in
+        \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
         \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
         \\  *capabilities.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"a2","in_reply_to":"conformance-request-2","capability_revision":"rev-1","payload":{"endpoint":{"id":"fake"},"features":{}}}' ;;
         \\  *'"reopen":true'*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"reopen-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_feature","message":"no reopen","details":{"feature":"session.open.reopen","reason":"unadvertised"}}}}\n' "$rid" ;;
@@ -1216,6 +1260,7 @@ test "events that arrive ahead of the answer are read in the order they were wri
 const fixture_script =
     \\while read -r line; do
     \\  case "$line" in
+    \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
     \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
     \\  *capabilities.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"a2","in_reply_to":"conformance-request-2","capability_revision":"rev-1","payload":{"endpoint":{"id":"fake"},"features":{}}}' ;;
     \\  *'"reopen":true'*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"reopen-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_feature","message":"no reopen","details":{"feature":"session.open.reopen","reason":"unadvertised"}}}}\n' "$rid" ;;
@@ -1274,6 +1319,7 @@ test "a frame the endpoint writes after the terminal event is recorded, not swal
     const script =
         \\while read -r line; do
         \\  case "$line" in
+        \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
         \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
         \\  esac
         \\done
@@ -1311,6 +1357,7 @@ test "a line with neither protocol nor control is judged, not skipped" {
     const script =
         \\while read -r line; do
         \\  case "$line" in
+        \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
         \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
         \\  esac
         \\done
@@ -1335,6 +1382,7 @@ test "a control frame is answered, never judged" {
     const script =
         \\while read -r line; do
         \\  case "$line" in
+        \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
         \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
         \\  esac
         \\done
@@ -1374,6 +1422,7 @@ test "an endpoint that ignores stdin EOF is reported under goap's check name" {
 const cancel_script =
     \\while read -r line; do
     \\  case "$line" in
+    \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
     \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
     \\  *capabilities.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"a2","in_reply_to":"conformance-request-2","capability_revision":"rev-1","payload":{"endpoint":{"id":"fake"},"features":{"run.cancel":{"key":"run.cancel","level":"native"}}}}' ;;
     \\  *'"reopen":true'*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"reopen-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_feature","message":"no reopen","details":{"feature":"session.open.reopen","reason":"unadvertised"}}}}\n' "$rid" ;;
@@ -1391,6 +1440,7 @@ const cancel_script =
 const cancelling_script =
     \\while read -r line; do
     \\  case "$line" in
+    \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
     \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
     \\  *capabilities.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"a2","in_reply_to":"conformance-request-2","capability_revision":"rev-1","payload":{"endpoint":{"id":"fake"},"features":{"run.cancel":{"key":"run.cancel","level":"native"}}}}' ;;
     \\  *'"reopen":true'*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"reopen-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_feature","message":"no reopen","details":{"feature":"session.open.reopen","reason":"unadvertised"}}}}\n' "$rid" ;;
@@ -1439,6 +1489,7 @@ test "an endpoint declaring run.cancel supported must not answer it with another
 const stale_refusing_script =
     \\while read -r line; do
     \\  case "$line" in
+    \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
     \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
     \\  *capabilities.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"a2","in_reply_to":"conformance-request-2","capability_revision":"rev-1","payload":{"endpoint":{"id":"fake"},"features":{}}}' ;;
     \\  *'"reopen":true'*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"reopen-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_feature","message":"no reopen","details":{"feature":"session.open.reopen","reason":"unadvertised"}}}}\n' "$rid" ;;
@@ -1486,6 +1537,7 @@ test "a recovery failure is reported under the check it belongs to" {
     const script =
         \\while read -r line; do
         \\  case "$line" in
+        \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
         \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
         \\  *capabilities.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"a2","in_reply_to":"conformance-request-2","capability_revision":"rev-1","payload":{"endpoint":{"id":"fake"},"features":{}}}' ;;
         \\  *'"reopen":true'*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"reopen-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_feature","message":"no reopen","details":{"feature":"session.open.reopen","reason":"unadvertised"}}}}\n' "$rid" ;;
@@ -1602,6 +1654,7 @@ fn withReplayBody(allocator: std.mem.Allocator, body: []const u8) ![]u8 {
 const replay_case_script =
         \\while read -r line; do
         \\  case "$line" in
+        \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
         \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
         \\  *capabilities.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"a2","in_reply_to":"conformance-request-2","capability_revision":"rev-1","payload":{"endpoint":{"id":"fake"},"features":{}}}' ;;
         \\  *'"reopen":true'*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"reopen-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_feature","message":"no reopen","details":{"feature":"session.open.reopen","reason":"unadvertised"}}}}\n' "$rid" ;;
@@ -1701,6 +1754,7 @@ const backlog_while_driven =
 const scripted_session =
     \\while read -r line; do
     \\  case "$line" in
+    \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
     \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
     \\  *capabilities.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"a2","in_reply_to":"conformance-request-2","capability_revision":"rev-1","payload":{"endpoint":{"id":"fake"},"features":{}}}' ;;
     \\  *'"reopen":true'*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"reopen-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_feature","message":"no reopen","details":{"feature":"session.open.reopen","reason":"unadvertised"}}}}\n' "$rid" ;;
@@ -1740,6 +1794,7 @@ test "a child that writes unrelated frames forever cannot outlive the probe budg
 const no_terminal_script =
     \\while read -r line; do
     \\  case "$line" in
+    \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
     \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
     \\  *capabilities.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"a2","in_reply_to":"conformance-request-2","capability_revision":"rev-1","payload":{"endpoint":{"id":"fake"},"features":{}}}' ;;
     \\  *'"reopen":true'*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"reopen-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_feature","message":"no reopen","details":{"feature":"session.open.reopen","reason":"unadvertised"}}}}\n' "$rid" ;;
@@ -1801,6 +1856,7 @@ test "a replay that renames an envelope fails the check, through the public runn
 const spam_after_eof_script =
     \\while read -r line; do
     \\  case "$line" in
+    \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
     \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
     \\  *capabilities.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"a2","in_reply_to":"conformance-request-2","capability_revision":"rev-1","payload":{"endpoint":{"id":"fake"},"features":{}}}' ;;
     \\  *'"reopen":true'*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"reopen-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_feature","message":"no reopen","details":{"feature":"session.open.reopen","reason":"unadvertised"}}}}\n' "$rid" ;;
@@ -2041,6 +2097,7 @@ test "an endpoint that answers a reopen with a fresh session fails the reopen ch
     const script =
         \\while read -r line; do
         \\  case "$line" in
+        \\  *open-agent-protocol*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"error.response","id":"retired-answer","in_reply_to":"%s","payload":{"error":{"code":"unsupported_version","message":"retired"}}}\n' "$rid" ;;
         \\  *protocol.initialize.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"protocol.initialize.response","id":"a1","in_reply_to":"conformance-request-1","payload":{"protocol_version":"0.2","profile":"oxap.agent-control-core","endpoint":{"id":"fake"}}}' ;;
         \\  *capabilities.request*) printf '%s\n' '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"capabilities.response","id":"a2","in_reply_to":"conformance-request-2","capability_revision":"rev-1","payload":{"endpoint":{"id":"fake"},"features":{}}}' ;;
         \\  *'"reopen":true'*) rid=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p'); printf '{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"session.open.response","id":"reopen-answer","in_reply_to":"%s","payload":{"session_id":"fresh","status":"idle"}}\n' "$rid" ;;
