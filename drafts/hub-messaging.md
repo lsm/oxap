@@ -70,7 +70,8 @@ Configured principals change only through the configuration.
 
 Replacing a principal with a new verifier rotates its credential: the Hub
 closes any connection registered with the old one, which no longer
-authenticates, and keeps the address's mailbox and subscriptions.
+authenticates, and keeps the address's mailbox. Replacing grants removes, in
+the same log record, every subscription the new grants no longer cover.
 
 Removing a principal is durable: the Hub closes its connection, logs the
 removal, and settles every pending receipt for a message in its mailbox as
@@ -94,8 +95,9 @@ one-time code of at least 40 random bits, shows it to the user, and sends
 `hub.enroll.request` with the code and the address it asks for. The user
 approves the code with a local `oxap hub approve` command, which holds the
 administer grant, shows the requested address and sets the grants. Only then
-does the Hub answer the request, with a fresh credential for that address, and
-the connection is registered as that address; refusal, expiry or a configured
+does the Hub answer the request, with a fresh credential and the same
+`acked_sequence` and `limits` a registration returns, and the connection is
+registered as that address; refusal, expiry or a configured
 address answers `unauthorized`. A client that restarts enrolls again with the same address, and
 approval rotates the credential while keeping the mailbox. The administrator
 credential that command uses lives in the Hub's protected state directory.
@@ -179,8 +181,9 @@ Hub keeps each sender's recent message IDs, with the result it returned, for
 an advertised dedupe window much shorter than retention, and evicts the oldest
 once a sender holds the advertised `message_ids` count. A send or publish
 repeating a held ID returns that original result and stores and reserves
-nothing, so a retry inside the window never creates a second entry or receipt.
-After the window or an eviction, a repeat is a new message to the Hub.
+nothing, so a retry never creates a second entry or receipt while its ID is
+held. An ID is held only until the window ends or the count evicts it, which
+can be sooner; after that, a repeat is a new message to the Hub.
 
 Redelivery after a reconnect repeats the same entry, so the pair of `sender`
 and `message_id` is also the recipient's idempotency key. Recipients dedupe on
@@ -263,7 +266,7 @@ schema-bounded period.
 | Request | Payload | Successful response payload |
 | --- | --- | --- |
 | `hub.register.request` | `credential` | `address`, `acked_sequence`, `limits` |
-| `hub.enroll.request` | `address`, `code` | `address`, `credential`, answered on approval |
+| `hub.enroll.request` | `address`, `code` | `address`, `credential`, `acked_sequence`, `limits`, answered on approval |
 | `hub.enroll.approve.request` | `code`, `grants` | `address` |
 | `hub.principal.put.request` | `address`, `verifier`, `grants` | `address` |
 | `hub.principal.remove.request` | `address` | `address` |
@@ -321,7 +324,7 @@ conformance cases must be specified and checked against this draft. Tests must
 cover restart with pending entries, a crash during a publication or segment
 deletion, resume from an acked sequence, principal removal and restore, expiry gap
 notices and expired receipts, duplicate delivery after reconnect, a retried send or publish inside and after the dedupe window, enrollment
-approval, refusal and re-enrollment, credential rotation, prefix grants, quota
+approval, refusal and re-enrollment, credential rotation, prefix grants, grants narrowed under a subscription, quota
 refusals, drop markers under interleaved topics, unauthorized publish, subscribe and send, a held
 address, direct routing, exact topic matching, self-publication, zero
 subscribers, subscription barriers, backpressure, malformed frames, peer
