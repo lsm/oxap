@@ -268,8 +268,11 @@ fn device_login_on_an_enterprise_domain_uses_its_endpoints_and_records_it_with_t
     assert_eq!(access, "tid=9;exp=2000000000");
     assert_eq!(expires, EXPIRES_AT * 1000 - MARGIN_MS);
     assert_eq!(github.policies.borrow().len(), MODELS.len());
-    assert!(github.policies.borrow().iter().all(|(url, _, _)| url
-        .starts_with("https://api.individual.githubcopilot.com/models/")));
+    assert!(github
+        .policies
+        .borrow()
+        .iter()
+        .all(|(url, _, _)| url.starts_with("https://api.individual.githubcopilot.com/models/")));
     assert_eq!(
         provider_data,
         Some(json!({
