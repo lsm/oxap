@@ -57,39 +57,59 @@ path.
 Peer credentials only prove the same operating-system user, which includes
 every agent's tool code. Hub authorization is therefore per principal.
 
-The Hub configuration lists principals. Each has a stable address, a verifier
-for its credential, and grants: whether it may send direct messages, the topics
-it may publish to, and the topics it may subscribe to. An address is a
-nonempty, case-sensitive string, such as a session ID. Topics in grants are
-exact strings. The Hub loads principals at startup and on configuration
-reload.
+A principal has a stable address, a verifier for its credential, and grants:
+whether it may send direct messages, list addresses or administer principals,
+the topics it may publish to, and the topics it may subscribe to. An address is
+a nonempty, case-sensitive string, such as a session ID. A topic grant names a
+topic exactly or a topic prefix, such as the prefix `pr/` covering
+`pr/42/comments`; subscriptions and publication matching stay exact. The Hub
+loads principals from its configuration at startup and on reload. A principal
+with the administer grant, such as the Agent Service, creates, replaces and
+removes the others at runtime; those changes are logged like any write.
+Configured principals change only through the configuration.
+
+Replacing a principal with a new verifier rotates its credential: the Hub
+closes any connection registered with the old one, which no longer
+authenticates, and keeps the address's mailbox and subscriptions.
 
 Removing a principal is durable: the Hub closes its connection, logs the
 removal, and settles every pending receipt for a message in its mailbox as
 `expired`. It keeps a tombstone of the address's next and acked sequence. If
-the address is configured again, its mailbox resumes after the tombstone, and
+the address is created again, its mailbox resumes after the tombstone, and
 its first registration receives `hub.gap` for the deleted range.
 
 A credential is a secret of at least 256 random bits. The configuration stores
 only its SHA-256 verifier, and the Hub compares in constant time. The process
 that starts a client, such as the Agent Service or an integration's service
-manager, generates the secret, adds the principal's verifier to the Hub
-configuration, and passes the secret on an inherited anonymous pipe. The
+manager, generates the secret, adds the principal's verifier through the
+configuration or `hub.principal.put`, and passes the secret on an inherited anonymous pipe. The
 client, whatever its language, reads the secret once at startup, closes the
 descriptor and keeps the secret only in memory. It never comes from a file, an
 environment variable or a command-line argument, and no descriptor carrying it
 is inherited by a child.
 
+A session that no such process started, for example one opened by a desktop
+app, an IDE or the user's own terminal, enrolls instead. Its client generates a
+one-time code of at least 40 random bits, shows it to the user, and sends
+`hub.enroll.request` with the code and the address it asks for. The user
+approves the code with a local `oxap hub approve` command, which holds the
+administer grant, shows the requested address and sets the grants. Only then
+does the Hub answer the request, with a fresh credential for that address, and
+the connection is registered as that address; refusal, expiry or a configured
+address answers `unauthorized`. A client that restarts enrolls again with the same address, and
+approval rotates the credential while keeping the mailbox. The administrator
+credential that command uses lives in the Hub's protected state directory.
+
 Same-user code that is not sandboxed can still rewrite the Hub configuration or
 read another process's memory, so it is inside this boundary. Containing an
 agent's tool code requires running it in a sandbox, or as another user, that
-denies it the Hub configuration, the store and debugging access to its
+denies it the Hub configuration, its state directory and debugging access to its
 ancestors; on Linux, Yama `ptrace_scope` of at least 1 provides the last.
 Grants then bound what each principal may do. A principal can still ask
 another to act, and recipients decide for themselves what a message justifies.
 
-Each connection registers exactly once, presenting a credential, before any
-other operation. A wrong or unknown credential receives `unauthorized` and the
+Each connection registers exactly once, presenting a credential, or enrolls,
+before any other operation. A wrong or unknown credential receives `unauthorized` and the
 connection closes. There is no anonymous access. At most one connection holds
 an address; a second registration for a held address receives
 `address_in_use`. Reconnecting resumes the same address, mailbox and
@@ -137,7 +157,10 @@ diagnostics never include message content or credentials.
 
 An unacknowledged entry is kept for the configured retention period, for
 example seven days, and then deleted. Expiry is never silent: in place of the
-expired range, the Hub emits `hub.gap` naming its first and last sequence. A
+expired range, the Hub emits `hub.gap` naming its first and last sequence, the
+distinct topics of the expired publications, and whether any direct message
+expired, so the recipient knows which sources to reconcile. A range whose
+topics do not fit one frame is reported as several gaps. A
 gap is acked like the entries it replaces, and until an ack covers its last
 sequence the notice is repeated after every registration. If the expired
 entry was a direct message whose sender asked for a receipt, that sender
@@ -151,12 +174,13 @@ meaning and further validation belong to the clients, and the Hub never
 rewrites it.
 
 The sender supplies a `message_id`, a nonempty string unique among its own
-messages, and keeps it when retrying after an unknown outcome. The Hub keeps
-each sender's message IDs, with the result it returned, for the retention
-period. A send or publish repeating one returns that original result and
-stores and reserves nothing, so a retry never creates a second entry or
-receipt. The IDs a sender holds count toward its advertised `message_ids`
-limit; a send or publish beyond it fails with `resource_exhausted`.
+messages, and retries promptly after an unknown outcome, keeping the ID. The
+Hub keeps each sender's recent message IDs, with the result it returned, for
+an advertised dedupe window much shorter than retention, and evicts the oldest
+once a sender holds the advertised `message_ids` count. A send or publish
+repeating a held ID returns that original result and stores and reserves
+nothing, so a retry inside the window never creates a second entry or receipt.
+After the window or an eviction, a repeat is a new message to the Hub.
 
 Redelivery after a reconnect repeats the same entry, so the pair of `sender`
 and `message_id` is also the recipient's idempotency key. Recipients dedupe on
@@ -232,11 +256,18 @@ while no response slot is free, continuing to watch for hang-up; it never
 blocks work on other connections. Clients read concurrently with writes.
 Requests on one connection are processed in wire order; responses and events
 interleave, and clients correlate responses by `in_reply_to`. A connection
-that has not registered by the advertised registration deadline is closed.
+that has neither registered nor enrolled by the advertised registration
+deadline is closed. An enrollment waits for approval for at most a fixed
+schema-bounded period.
 
 | Request | Payload | Successful response payload |
 | --- | --- | --- |
 | `hub.register.request` | `credential` | `address`, `acked_sequence`, `limits` |
+| `hub.enroll.request` | `address`, `code` | `address`, `credential`, answered on approval |
+| `hub.enroll.approve.request` | `code`, `grants` | `address` |
+| `hub.principal.put.request` | `address`, `verifier`, `grants` | `address` |
+| `hub.principal.remove.request` | `address` | `address` |
+| `hub.addresses.list.request` | empty object | `addresses`: `address`, `online` entries |
 | `hub.subscribe.request` | `topic` | `topic` |
 | `hub.unsubscribe.request` | `topic` | `topic` |
 | `hub.send.request` | `recipient`, `message_id`, `message`, optional `receipt: true` | `message_id` |
@@ -248,7 +279,7 @@ that has not registered by the advertised registration deadline is closed.
 | `hub.message` | `sequence`, `message_id`, `sender`, exactly one of `recipient` or `topic`, `message` |
 | `hub.deliveries.dropped` | `sequence`, `topic`, `count` |
 | `hub.receipt` | `sequence`, `message_id`, `recipient`, `status` (`acked` or `expired`) |
-| `hub.gap` | `first_sequence`, `last_sequence` |
+| `hub.gap` | `first_sequence`, `last_sequence`, `topics`, `direct` |
 
 Acking a sequence beyond the last one delivered or reported in a gap is
 `invalid_request`. A failed operation returns `error.response` with
@@ -267,14 +298,15 @@ The protocol schema will fix upper bounds for frames, messages, IDs,
 addresses, topics, connections and subscriptions. The frame limit covers the
 complete encoded line, and the Hub reserves enough overhead for the largest
 delivery it accepts. The Hub advertises its actual limits, including mailbox
-bytes and entries, entries in flight, message IDs and retention, at registration. The exact
+bytes and entries, entries in flight, message IDs, the dedupe window and
+retention, at registration. The exact
 values are fixed in the schema and conformance suite, not by this draft.
 
 ## Example
 
 ```json
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"r1","type":"hub.register.request","payload":{"credential":"<secret read once from the inherited pipe>"}}
-{"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"s1","type":"hub.register.response","in_reply_to":"r1","payload":{"address":"session-7f3a","acked_sequence":41,"limits":{"frame_bytes":1048576,"message_bytes":65536,"mailbox_bytes":67108864,"mailbox_entries":4096,"inflight_entries":256,"message_ids":65536,"retention_seconds":604800,"registration_ms":5000}}}
+{"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"s1","type":"hub.register.response","in_reply_to":"r1","payload":{"address":"session-7f3a","acked_sequence":41,"limits":{"frame_bytes":1048576,"message_bytes":65536,"mailbox_bytes":67108864,"mailbox_entries":4096,"inflight_entries":256,"message_ids":65536,"dedupe_seconds":3600,"retention_seconds":604800,"registration_ms":5000}}}
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"e1","type":"hub.message","payload":{"sequence":42,"message_id":"gh-evt-5501","sender":"github","topic":"pr/42/comments","message":{"content_type":"application/json","content":{"pr":42,"event":"commented"}}}}
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"r2","type":"hub.ack.request","payload":{"sequence":42}}
 {"protocol":"oxap","version":"0.2","profile":"oxap.hub-messaging","id":"s2","type":"hub.ack.response","in_reply_to":"r2","payload":{"sequence":42}}
@@ -288,7 +320,8 @@ Before an implementation claims this profile, its wire schema, limits and
 conformance cases must be specified and checked against this draft. Tests must
 cover restart with pending entries, a crash during a publication or segment
 deletion, resume from an acked sequence, principal removal and restore, expiry gap
-notices and expired receipts, duplicate delivery after reconnect, a retried send or publish, quota
+notices and expired receipts, duplicate delivery after reconnect, a retried send or publish inside and after the dedupe window, enrollment
+approval, refusal and re-enrollment, credential rotation, prefix grants, quota
 refusals, drop markers under interleaved topics, unauthorized publish, subscribe and send, a held
 address, direct routing, exact topic matching, self-publication, zero
 subscribers, subscription barriers, backpressure, malformed frames, peer
