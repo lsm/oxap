@@ -122,6 +122,28 @@ fn a_command_started_without_home_user_or_logname_gets_them_from_the_user_databa
 }
 
 #[test]
+fn a_command_never_sees_the_provider_service_token() {
+    let name = "a_command_never_sees_the_provider_service_token";
+    if std::env::var_os("OXAP_TOOLS_PROCESS_TOKEN").is_none() {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--test-threads=1"])
+            .env("OXAP_TOOLS_PROCESS_TOKEN", "1")
+            .env("OXAP_PROVIDER_SERVICE_TOKEN", "secret")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    assert_eq!(
+        std::env::var_os("OXAP_PROVIDER_SERVICE_TOKEN").as_deref(),
+        Some("secret".as_ref())
+    );
+    let argv = sh("printf %s \"${OXAP_PROVIDER_SERVICE_TOKEN-unset}\"");
+    let finished = run(&argv, None, Duration::from_secs(5), &never).unwrap();
+    assert_eq!(finished.stdout, b"unset");
+}
+
+#[test]
 fn stdout_and_stderr_are_captured_beyond_one_pipe_buffer() {
     let argv = sh("head -c 70000 /dev/zero; head -c 70001 /dev/zero >&2; exit 4");
     let finished = run(&argv, None, Duration::from_secs(5), &never).unwrap();
