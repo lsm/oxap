@@ -43,6 +43,8 @@ pub enum HubError {
         payload: SessionId,
         addressed: SessionId,
     },
+    #[error("withdraw_held names {:?}, which carries no prompt this hub would re-deliver", .0.as_str())]
+    UnknownWithdrawal(RunId),
     #[error("the session has no run to replay")]
     NoRunToResume,
     #[error("the open cites a capability revision that is no longer current")]
@@ -164,6 +166,25 @@ struct Shared {
     options: HubOptions,
 }
 
+fn held_prompt(run: &OpenRun) -> bool {
+    !run.started && !run.request.is_empty()
+}
+
+fn withdrawals(left_open: &[OpenRun], named: &[RunId]) -> Result<BTreeSet<String>, HubError> {
+    named
+        .iter()
+        .map(|id| {
+            left_open
+                .iter()
+                .find(|run| {
+                    held_prompt(run) && (run.run_id == id.as_str() || run.root == id.as_str())
+                })
+                .map(|run| run.run_id.clone())
+                .ok_or_else(|| HubError::UnknownWithdrawal(id.clone()))
+        })
+        .collect()
+}
+
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -276,6 +297,7 @@ impl Hub {
             (Some(runs), true) => runs.open_runs(request.session_id.as_str())?,
             _ => Vec::new(),
         };
+        let withdraw = withdrawals(&left_open, &request.withdraw_held)?;
         let asked = request.clone();
         let reloads = asked.reopen && (self.shared.options.bindings.is_some() || adopting);
         let session = match implementation.open(request).await {
@@ -387,7 +409,7 @@ impl Hub {
             .shared
             .options
             .settle_interrupted(&entry.id, &left_open, state);
-        let (state, runs) = entry.redeliver(&left_open, state).await;
+        let (state, runs) = entry.redeliver(&left_open, &withdraw, state).await;
         Ok(Opened {
             held: Held { _gates: runs },
             session: entry,
@@ -675,14 +697,30 @@ impl HubSession {
     async fn redeliver(
         self: &Arc<Self>,
         left_open: &[OpenRun],
+        withdraw: &BTreeSet<String>,
         mut state: SessionState,
     ) -> (SessionState, Vec<std::sync::mpsc::Sender<()>>) {
         let mut redelivered = Vec::new();
         let mut held = Vec::new();
-        for run in left_open
-            .iter()
-            .filter(|run| !run.started && !run.request.is_empty())
-        {
+        let mut queued = 0;
+        for run in left_open.iter().filter(|run| held_prompt(run)) {
+            if withdraw.contains(&run.run_id) {
+                if let Err(err) = self.settle_held(&run.run_id) {
+                    self.report(format!(
+                        "runs: withdrawing {} for {}, held for the next reopen: {err}",
+                        run.run_id,
+                        self.id.as_str()
+                    ));
+                    continue;
+                }
+                redelivered.push(RedeliveredRun {
+                    previous_run_id: run.run_id.as_str().into(),
+                    run_id: None,
+                    root_run_id: run.root.as_str().into(),
+                    withdrawn: true,
+                });
+                continue;
+            }
             let mut request: MessageSubmitRequest = match serde_json::from_str(&run.request) {
                 Ok(request) => request,
                 Err(err) => {
@@ -713,11 +751,12 @@ impl HubSession {
                     continue;
                 }
             };
+            queued += 1;
             state.active_runs.push(ActiveRun {
                 run_id: admission.run_id.clone().unwrap_or_default(),
                 status: RunStatus::QUEUED,
                 relationship: RELATIONSHIP_PRIMARY.into(),
-                queue_position: Some(redelivered.len() as i64 + 1),
+                queue_position: Some(queued),
                 ..ActiveRun::default()
             });
             redelivered.push(RedeliveredRun {
@@ -735,8 +774,23 @@ impl HubSession {
             ..RecoveryMetadata::default()
         });
         recovery.redelivered_runs.extend(redelivered);
-        state.status = SessionStatus::QUEUED;
+        if queued > 0 {
+            state.status = SessionStatus::QUEUED;
+        }
         (state, held)
+    }
+
+    fn settle_held(&self, run_id: &str) -> Result<(), oxap_binding::Error> {
+        let Some(runs) = &self.options.runs else {
+            return Ok(());
+        };
+        runs.append_run(RunRecord {
+            action: RunAction::Settled,
+            time_ms: now_ms(),
+            session_id: self.id.as_str().into(),
+            run_id: run_id.into(),
+            ..RunRecord::default()
+        })
     }
 
     fn report(&self, message: String) {

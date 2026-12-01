@@ -936,6 +936,7 @@ pub(crate) fn refusal(err: &HubError) -> Option<WireError> {
             }
             Some(detailed("unsupported_feature", err, details))
         }
+        HubError::UnknownWithdrawal(_) => Some(wire("invalid_request", err)),
         HubError::Adapter(Error::InvalidSubmissionDetail(detail)) => {
             Some(wire("invalid_submission", detail))
         }
@@ -974,7 +975,6 @@ pub(crate) fn open(
         &[oxap_protocol::EnvelopeType::SESSION_OPEN_REQUEST],
     )?;
     let asked: oxap_protocol::SessionOpenRequest = payload(&envelope)?;
-    refuse_withdrawal(&asked)?;
     let attached = asked.subscribe.then(claim).transpose()?;
     if hub.registry().lookup(&request.adapter).is_none() {
         return Err(wire(
@@ -1026,6 +1026,7 @@ pub(crate) fn open(
         tools: asked.tools.clone(),
         allow_degraded_features: asked.allow_degraded_features.clone(),
         reopen: asked.reopen,
+        withdraw_held: asked.withdraw_held.clone(),
         reasoning_level: asked.reasoning_level.clone(),
         compaction_policy: asked.compaction_policy.clone(),
         ..oxap_adapter::OpenRequest::default()
@@ -1592,21 +1593,6 @@ fn session(hub: &Hub, id: &str) -> Result<std::sync::Arc<crate::HubSession>, Wir
         message: trim(&err.to_string()),
         details: None,
     })
-}
-
-pub(crate) fn refuse_withdrawal(
-    asked: &oxap_protocol::SessionOpenRequest,
-) -> Result<(), WireError> {
-    match asked.withdraw_held.first() {
-        Some(named) => Err(wire(
-            "invalid_request",
-            format!(
-                "withdraw_held names \"{}\", and this hub cannot withdraw a held prompt yet",
-                trim(named.as_str())
-            ),
-        )),
-        None => Ok(()),
-    }
 }
 
 pub(crate) fn wire(code: &'static str, message: impl fmt::Display) -> WireError {
