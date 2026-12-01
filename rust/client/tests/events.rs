@@ -1,5 +1,6 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
+use std::sync::{Arc, Mutex};
 
 use oxap_client::{AgentServiceClient, Error, Session, StreamError};
 use oxap_protocol::{
@@ -17,24 +18,34 @@ fn hub() -> AgentServiceClient {
     AgentServiceClient::new(&addr.to_string()).unwrap()
 }
 
-fn stub(status: &'static str, content_type: &'static str, body: String) -> Session {
+type Reply = (&'static str, &'static str, String);
+
+fn script(replies: Vec<Reply>, strict: bool) -> (Session, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let log = asked.clone();
     std::thread::spawn(move || {
+        let mut gets = 0;
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut line = String::new();
             reader.read_line(&mut line).unwrap();
             let mut length = 0;
+            let mut cursor = String::new();
             loop {
                 let mut header = String::new();
                 reader.read_line(&mut header).unwrap();
                 if header.trim().is_empty() {
                     break;
                 }
-                if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                let lower = header.to_ascii_lowercase();
+                if let Some(value) = lower.strip_prefix("content-length:") {
                     length = value.trim().parse().unwrap();
+                }
+                if lower.starts_with("last-event-id:") {
+                    cursor = header[14..].trim().to_owned();
                 }
             }
             let (status, content_type, reply) = if line.starts_with("POST ") {
@@ -55,7 +66,12 @@ fn stub(status: &'static str, content_type: &'static str, body: String) -> Sessi
                     serde_json::to_string(&opened).unwrap(),
                 )
             } else {
-                (status, content_type, body.clone())
+                let path = line.split(' ').nth(1).unwrap_or("").to_owned();
+                log.lock()
+                    .unwrap()
+                    .push(format!("{path} {cursor}").trim().to_owned());
+                gets += 1;
+                replies[(gets - 1).min(replies.len() - 1)].clone()
             };
             let head = format!(
                 "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -65,11 +81,21 @@ fn stub(status: &'static str, content_type: &'static str, body: String) -> Sessi
             stream.write_all(reply.as_bytes()).unwrap();
         }
     });
-    AgentServiceClient::new(&addr.to_string())
-        .unwrap()
+    let mut client = AgentServiceClient::new(&addr.to_string()).unwrap();
+    if strict {
+        client = client.with_strict_resume();
+    }
+    let session = client
         .open("memory", SessionOpenRequest::default())
-        .unwrap()
+        .unwrap();
+    (session, asked)
 }
+
+fn stub(status: &'static str, content_type: &'static str, body: String) -> Session {
+    script(vec![(status, content_type, body)], true).0
+}
+
+const SSE: &str = "text/event-stream; charset=utf-8";
 
 fn event(kind: &str, run: &str, sequence: u64, payload: &str) -> String {
     let mut envelope = Envelope::new(
@@ -85,11 +111,7 @@ fn event(kind: &str, run: &str, sequence: u64, payload: &str) -> String {
 }
 
 fn sse(frames: &[String]) -> Session {
-    stub(
-        "200 OK",
-        "text/event-stream; charset=utf-8",
-        frames.concat(),
-    )
+    stub("200 OK", SSE, frames.concat())
 }
 
 fn drain(session: &Session) -> (Vec<(String, u64)>, Option<Error>) {
@@ -220,10 +242,10 @@ fn a_frame_disagreeing_with_its_envelope_is_malformed() {
 }
 
 #[test]
-fn a_connection_lost_before_the_terminal_ends_the_stream_with_a_disconnect() {
-    let lost = sse(&[event("run.started", "r-1", 1, "{}")]);
-    let (seen, err) = drain(&lost);
+fn a_strict_stream_ends_a_dropped_connection_with_a_disconnect_at_its_cursor() {
+    let (seen, err, asked) = served(vec![ok(&[event("run.started", "r-1", 1, "{}")])], true);
     assert_eq!(seen.len(), 1);
+    assert_eq!(asked.len(), 1);
     match err {
         Some(Error::Stream(StreamError::Disconnect {
             run_id,
@@ -379,4 +401,229 @@ fn a_signal_whose_payload_does_not_decode_is_malformed() {
             other => panic!("want malformed for {name}, got {other:?}"),
         }
     }
+}
+
+type Served = (Vec<(String, u64)>, Option<Error>, Vec<String>);
+
+fn served(replies: Vec<Reply>, strict: bool) -> Served {
+    let (session, asked) = script(replies, strict);
+    let (seen, err) = drain(&session);
+    let asked = asked.lock().unwrap().clone();
+    (seen, err, asked)
+}
+
+fn ok(frames: &[String]) -> Reply {
+    ("200 OK", SSE, frames.concat())
+}
+
+#[test]
+fn a_dropped_stream_reconnects_after_its_last_sequence_and_yields_the_run_once() {
+    let (seen, err, asked) = served(
+        vec![
+            ok(&[
+                event("run.started", "r-1", 1, "{}"),
+                event("run.progress", "r-1", 2, "{}"),
+            ]),
+            ok(&[
+                event("run.progress", "r-1", 3, "{}"),
+                event("run.completed", "r-1", 4, "{}"),
+            ]),
+        ],
+        false,
+    );
+    assert!(err.is_none(), "{err:?}");
+    let sequences: Vec<u64> = seen.iter().map(|(_, sequence)| *sequence).collect();
+    assert_eq!(sequences, vec![1, 2, 3, 4]);
+    assert_eq!(
+        asked,
+        vec![
+            "/sessions/s-1/events",
+            "/sessions/s-1/events?after=2&run_id=r-1 2"
+        ]
+    );
+}
+
+#[test]
+fn reconnecting_three_times_without_an_event_ends_the_stream_with_a_disconnect() {
+    let (seen, err, asked) = served(
+        vec![ok(&[event("run.started", "r-1", 1, "{}")]), ok(&[])],
+        false,
+    );
+    assert_eq!(seen.len(), 1);
+    assert_eq!(asked.len(), 4);
+    assert!(
+        asked[1..]
+            .iter()
+            .all(|ask| ask.ends_with("?after=1&run_id=r-1 1")),
+        "{asked:?}"
+    );
+    match err {
+        Some(Error::Stream(StreamError::Disconnect {
+            last_sequence: 1,
+            cause,
+            ..
+        })) => assert!(
+            cause.contains("3 times without receiving an event"),
+            "{cause}"
+        ),
+        other => panic!("want a disconnect, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_reconnect_before_any_run_tries_cursor_zero_and_falls_back_when_no_run_resumes() {
+    let refused = Envelope::new(
+        EnvelopeType::ERROR_RESPONSE,
+        "e-refused",
+        &serde_json::json!({"error": {"code": "no_run_to_resume", "message": "no run"}}),
+    )
+    .unwrap();
+    let (seen, err, asked) = served(
+        vec![
+            ok(&[event("session.state.updated", "", 1, "{}")]),
+            (
+                "409 Conflict",
+                "application/json",
+                serde_json::to_string(&refused).unwrap(),
+            ),
+            ok(&[
+                event("run.started", "r-1", 1, "{}"),
+                event("run.completed", "r-1", 2, "{}"),
+            ]),
+        ],
+        false,
+    );
+    assert!(err.is_none(), "{err:?}");
+    assert_eq!(seen.len(), 3);
+    assert_eq!(
+        asked,
+        vec![
+            "/sessions/s-1/events",
+            "/sessions/s-1/events?after=0 0",
+            "/sessions/s-1/events"
+        ]
+    );
+}
+
+fn after(run: &str, cursor: u64, frames: &[String]) -> Served {
+    let (session, asked) = script(vec![ok(frames)], true);
+    let mut seen = Vec::new();
+    let mut failure = None;
+    for item in session.events_after(RunId::new(run), cursor).unwrap() {
+        match item {
+            Ok(envelope) => seen.push((
+                envelope.envelope_type.as_str().to_owned(),
+                envelope.sequence.unwrap(),
+            )),
+            Err(err) => {
+                failure = Some(err);
+                break;
+            }
+        }
+    }
+    let asked = asked.lock().unwrap().clone();
+    (seen, failure, asked)
+}
+
+#[test]
+fn events_after_a_cursor_asks_for_the_suffix_and_yields_it_to_the_terminal() {
+    let (seen, err, asked) = after(
+        "r-1",
+        9,
+        &[
+            event("run.progress", "r-1", 10, "{}"),
+            event("run.completed", "r-1", 11, "{}"),
+        ],
+    );
+    assert!(err.is_none(), "{err:?}");
+    assert_eq!(
+        seen,
+        vec![("run.progress".into(), 10), ("run.completed".into(), 11)]
+    );
+    assert_eq!(asked, vec!["/sessions/s-1/events?after=9&run_id=r-1 9"]);
+}
+
+#[test]
+fn a_resumed_stream_continuing_another_run_or_skipping_past_the_cursor_is_refused() {
+    let (_, err, _) = after(
+        "bound-run",
+        4,
+        &[event("run.progress", "other-run", 5, "{}")],
+    );
+    let Some(Error::Stream(err)) = err else {
+        panic!("want a resume mismatch, got {err:?}");
+    };
+    assert_eq!(
+        err.to_string(),
+        "client: replay after sequence 4 continued run other-run at sequence 5, want run bound-run at 5"
+    );
+    assert!(matches!(
+        err,
+        StreamError::ResumeMismatch {
+            after_sequence: 4,
+            observed_sequence: 5,
+            ..
+        }
+    ));
+    for (cursor, observed) in [(4, 9), (0, 2)] {
+        let (_, err, _) = after(
+            "r-1",
+            cursor,
+            &[event("run.progress", "r-1", observed, "{}")],
+        );
+        match err {
+            Some(Error::Stream(StreamError::SequenceGap {
+                expected,
+                observed: seen,
+                ..
+            })) => assert_eq!((expected, seen), (cursor + 1, observed)),
+            other => panic!("want a gap after {cursor}, got {other:?}"),
+        }
+    }
+}
+
+fn cancelled_run(session: &Session) -> (RunId, Vec<u64>) {
+    let events = session.events().unwrap();
+    let run = session
+        .submit(MessageSubmitRequest {
+            messages: vec![Message {
+                role: MessageRole::USER,
+                content: MessageContent::from_text("hello"),
+                ..Message::default()
+            }],
+            delivery: RequestedDeliveryMode::AUTO,
+            ..MessageSubmitRequest::default()
+        })
+        .unwrap()
+        .run_id
+        .unwrap();
+    session.cancel(run.clone()).unwrap();
+    let whole: Vec<u64> = events
+        .map(Result::unwrap)
+        .filter(|envelope| envelope.run_id.as_ref() == Some(&run))
+        .map(|envelope| envelope.sequence.unwrap())
+        .collect();
+    (run, whole)
+}
+
+#[test]
+fn events_after_an_earlier_cancelled_run_replays_that_run_on_a_live_hub() {
+    let session = hub().open("memory", SessionOpenRequest::default()).unwrap();
+    let (first, whole) = cancelled_run(&session);
+    let (second, _) = cancelled_run(&session);
+    assert_ne!(first, second);
+    let suffix: Vec<(RunId, u64)> = session
+        .events_after(first.clone(), 1)
+        .unwrap()
+        .map(|envelope| {
+            let envelope = envelope.unwrap();
+            (envelope.run_id.unwrap(), envelope.sequence.unwrap())
+        })
+        .collect();
+    assert!(whole.len() > 1, "{whole:?}");
+    let want: Vec<(RunId, u64)> = whole[1..]
+        .iter()
+        .map(|sequence| (first.clone(), *sequence))
+        .collect();
+    assert_eq!(suffix, want);
 }

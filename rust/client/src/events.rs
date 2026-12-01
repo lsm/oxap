@@ -1,5 +1,6 @@
 use std::fmt;
 use std::io::BufReader;
+use std::time::Duration;
 
 use oxap_protocol::{Envelope, EnvelopeType, RunId};
 use reqwest::blocking::Response;
@@ -7,7 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::client::{Error, ServerError, Session};
+use crate::client::{query_escape, Error, ServerError, Session};
 use crate::sse::{Frame, Frames};
 
 #[derive(Debug)]
@@ -39,6 +40,12 @@ pub enum StreamError {
         latest_available: u64,
         message: String,
     },
+    ResumeMismatch {
+        after_sequence: u64,
+        expected_run_id: RunId,
+        observed_run_id: RunId,
+        observed_sequence: u64,
+    },
 }
 
 impl fmt::Display for StreamError {
@@ -50,6 +57,7 @@ impl fmt::Display for StreamError {
             Self::SequenceGap { run_id, expected, observed } => write!(f, "client: run {run_id} skipped from sequence {expected} to {observed}"),
             Self::Overflow { run_id, last_sequence, .. } => write!(f, "client: event stream overflowed behind sequence {last_sequence} (run {run_id}); resume with a cursor after it"),
             Self::ReplayGap { requested_after, oldest_available, latest_available, .. } => write!(f, "client: replay cursor {requested_after} expired (retained {oldest_available} through {latest_available}); resume at or after {}", oldest_available.saturating_sub(1)),
+            Self::ResumeMismatch { after_sequence, expected_run_id, observed_run_id, observed_sequence } => write!(f, "client: replay after sequence {after_sequence} continued run {observed_run_id} at sequence {observed_sequence}, want run {expected_run_id} at {}", after_sequence + 1),
         }
     }
 }
@@ -60,6 +68,12 @@ pub struct EventStream {
     run_id: RunId,
     last_seq: u64,
     terminal: bool,
+    start_after: Option<u64>,
+    connected: bool,
+    speculated: bool,
+    resumed: bool,
+    delivered: usize,
+    empty_cycles: u32,
 }
 
 impl fmt::Debug for EventStream {
@@ -74,11 +88,30 @@ impl fmt::Debug for EventStream {
 
 impl Session {
     pub fn events(&self) -> Result<EventStream, Error> {
+        EventStream::open(self, RunId::default(), None)
+    }
+
+    pub fn events_after(&self, run_id: RunId, after: u64) -> Result<EventStream, Error> {
+        EventStream::open(self, run_id, Some(after))
+    }
+
+    fn event_response(&self, after: Option<u64>, run: &RunId) -> Result<Response, Error> {
         let what = format!("stream session {} events", self.id());
-        let response = self
+        let mut path = self.path("/events");
+        if let Some(after) = after {
+            path.push_str(&format!("?after={after}"));
+            if !run.as_str().is_empty() {
+                path.push_str(&format!("&run_id={}", query_escape(run.as_str())));
+            }
+        }
+        let mut request = self
             .client()
-            .request(reqwest::Method::GET, &self.path("/events"))
-            .header("Accept", "text/event-stream")
+            .request(reqwest::Method::GET, &path)
+            .header("Accept", "text/event-stream");
+        if let Some(after) = after {
+            request = request.header("Last-Event-ID", after.to_string());
+        }
+        let response = request
             .send()
             .map_err(|err| Error::Transport(format!("client: {what}: {err}")))?;
         let status = response.status().as_u16();
@@ -108,15 +141,90 @@ impl Session {
                 "event stream content type {content_type:?}, want text/event-stream"
             ));
         }
-        Ok(EventStream {
-            session: self.clone(),
-            frames: Some(Frames::new(BufReader::new(response))),
-            run_id: RunId::default(),
-            last_seq: 0,
-            terminal: false,
-        })
+        Ok(response)
     }
 }
+
+const MAX_EMPTY_CYCLES: u32 = 3;
+
+impl EventStream {
+    fn open(session: &Session, run_id: RunId, start_after: Option<u64>) -> Result<Self, Error> {
+        let mut stream = Self {
+            session: session.clone(),
+            frames: None,
+            run_id,
+            last_seq: start_after.unwrap_or(0),
+            terminal: false,
+            start_after,
+            connected: false,
+            speculated: false,
+            resumed: false,
+            delivered: 0,
+            empty_cycles: 0,
+        };
+        stream.connect()?;
+        Ok(stream)
+    }
+
+    fn cursor(&self) -> (Option<u64>, bool) {
+        match self.start_after {
+            _ if self.connected && !self.run_id.as_str().is_empty() => (Some(self.last_seq), false),
+            Some(after) => (Some(after), false),
+            None if self.connected && !self.speculated => (Some(0), true),
+            None => (None, false),
+        }
+    }
+
+    fn connect(&mut self) -> Result<(), Error> {
+        let mut backoff = Duration::ZERO;
+        loop {
+            let (after, speculative) = self.cursor();
+            match self.session.event_response(after, &self.run_id) {
+                Ok(response) => {
+                    self.frames = Some(Frames::new(BufReader::new(response)));
+                    self.connected = true;
+                    self.resumed = after.is_some();
+                    self.delivered = 0;
+                    return Ok(());
+                }
+                Err(Error::Server(server)) if speculative && server.code == "no_run_to_resume" => {
+                    self.speculated = true;
+                }
+                Err(Error::Transport(cause)) if self.connected => {
+                    self.empty_cycles += 1;
+                    if self.empty_cycles >= MAX_EMPTY_CYCLES {
+                        return Err(self.lost(&cause));
+                    }
+                    backoff = (backoff * 2).clamp(INITIAL_BACKOFF, MAX_BACKOFF);
+                    std::thread::sleep(backoff);
+                }
+                Err(err) => return Err(err),
+            }
+        }
+    }
+
+    fn resume(&mut self, cause: &str) -> Result<(), Error> {
+        self.frames = None;
+        if self.session.client().strict_resume {
+            return Err(self.lost(cause));
+        }
+        self.empty_cycles = if self.delivered == 0 {
+            self.empty_cycles + 1
+        } else {
+            0
+        };
+        if self.empty_cycles >= MAX_EMPTY_CYCLES {
+            return Err(self.lost(&format!(
+                "reconnected {} times without receiving an event",
+                self.empty_cycles
+            )));
+        }
+        self.connect()
+    }
+}
+
+const INITIAL_BACKOFF: Duration = Duration::from_millis(100);
+const MAX_BACKOFF: Duration = Duration::from_secs(1);
 
 impl Iterator for EventStream {
     type Item = Result<Envelope, Error>;
@@ -139,8 +247,14 @@ impl EventStream {
         loop {
             let frame = match self.frames.as_mut().map(Frames::next_frame) {
                 Some(Ok(Some(frame))) => frame,
-                Some(Ok(None)) | None => return Err(self.lost("the server ended the stream")),
-                Some(Err(err)) => return Err(self.lost(&err.to_string())),
+                Some(Ok(None)) | None => {
+                    self.resume("the server ended the stream")?;
+                    continue;
+                }
+                Some(Err(err)) => {
+                    self.resume(&err.to_string())?;
+                    continue;
+                }
             };
             let stream = |err: StreamError| Error::Stream(err);
             match frame.event.as_slice() {
@@ -227,7 +341,24 @@ impl EventStream {
             }
         }
         if run.as_str().is_empty() && envelope.envelope_type.as_str().starts_with("session.") {
+            self.delivered += 1;
             return Ok(());
+        }
+        let resumed = std::mem::take(&mut self.resumed);
+        if resumed && !self.run_id.as_str().is_empty() && run != self.run_id {
+            return Err(StreamError::ResumeMismatch {
+                after_sequence: self.last_seq,
+                expected_run_id: self.run_id.clone(),
+                observed_run_id: run,
+                observed_sequence: sequence,
+            });
+        }
+        if resumed && sequence != self.last_seq + 1 {
+            return Err(StreamError::SequenceGap {
+                run_id: run,
+                expected: self.last_seq + 1,
+                observed: sequence,
+            });
         }
         let terminal = [
             EnvelopeType::RUN_COMPLETED,
@@ -235,7 +366,7 @@ impl EventStream {
             EnvelopeType::RUN_CANCELLED,
         ]
         .contains(&envelope.envelope_type);
-        if run != self.run_id {
+        if run != self.run_id && !resumed {
             if !self.run_id.as_str().is_empty() && sequence != 1 {
                 return Err(StreamError::SequenceGap {
                     run_id: run,
@@ -243,9 +374,9 @@ impl EventStream {
                     observed: sequence,
                 });
             }
-            self.run_id = run.clone();
             self.last_seq = 0;
         }
+        self.run_id = run.clone();
         self.terminal |= terminal;
         if self.last_seq > 0 && sequence <= self.last_seq {
             return Err(StreamError::DuplicateSequence {
@@ -261,6 +392,7 @@ impl EventStream {
             });
         }
         self.last_seq = sequence;
+        self.delivered += 1;
         Ok(())
     }
 }
