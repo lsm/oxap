@@ -156,6 +156,26 @@ fn stdout_and_stderr_are_captured_beyond_one_pipe_buffer() {
 }
 
 #[test]
+fn a_command_is_killed_by_sigpipe_as_it_would_be_from_a_shell() {
+    let finished = run(
+        &sh("kill -PIPE $$; echo survived"),
+        None,
+        Duration::from_secs(5),
+        &never,
+    )
+    .unwrap();
+    assert_eq!(finished.status.signal(), Some(13));
+    let piped = run(
+        &sh("while true; do echo x; done | head -1"),
+        None,
+        Duration::from_secs(5),
+        &never,
+    )
+    .unwrap();
+    assert_eq!(piped.stdout, b"x\n");
+}
+
+#[test]
 fn output_past_the_cap_is_refused() {
     let script = format!("head -c {} /dev/zero", OUTPUT_BYTES + 1);
     let outcome = run(&sh(&script), None, Duration::from_secs(30), &never);
