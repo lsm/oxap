@@ -342,7 +342,19 @@ impl Transport {
                             continue;
                         }
                         match Frame::parse(trimmed) {
-                            Ok(frame) => reader_router.dispatch(frame),
+                            Ok(frame) => {
+                                let protocol = frame.raw.get("protocol").and_then(Value::as_str);
+                                let version = frame.raw.get("version").and_then(Value::as_str);
+                                if protocol != Some(OAP_PROTOCOL) || version != Some(OAP_VERSION) {
+                                    reader_router.close(format!(
+                                        "OAP frame is on {} {}, not {OAP_PROTOCOL} {OAP_VERSION}",
+                                        protocol.unwrap_or("no protocol"),
+                                        version.unwrap_or("no version")
+                                    ));
+                                    return;
+                                }
+                                reader_router.dispatch(frame);
+                            }
                             Err(err) => {
                                 tracing::warn!(error = %err, "discarding unparseable frame");
                             }
@@ -549,14 +561,6 @@ impl Transport {
         let mut subscription = self.subscribe_reply(&id);
         self.send_oap(profile, kind, &id, payload, scope)?;
         let response = subscription.next_within(timeout, kind).await?;
-        if response.raw.get("protocol").and_then(Value::as_str) != Some(OAP_PROTOCOL)
-            || response.raw.get("version").and_then(Value::as_str) != Some(OAP_VERSION)
-        {
-            return Err(Error::protocol(
-                "response is not on the requested OAP profile and version",
-                Some("protocol_mismatch"),
-            ));
-        }
         let refusal = response.kind == "error.response" || response.kind == "protocol.error";
         if !refusal && response.profile.as_deref() != Some(profile) {
             return Err(Error::protocol(

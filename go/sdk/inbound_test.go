@@ -162,17 +162,17 @@ func TestAnAgentRequestAnsweredOutsideTheAgentProfileIsAProtocolError(t *testing
 }
 
 func TestAnOAPLineOutsideBothProfilesIsBrokenAndStillRoutable(t *testing.T) {
-	for name, line := range map[string]string{
-		"a misspelled profile": `{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`,
-		"no profile":           `{"protocol":"oxap","version":"0.2","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`,
-		"another protocol":     `{"protocol":"other","version":"0.1","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`,
-		"another version":      `{"protocol":"oxap","version":"0.1","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`,
+	for name, c := range map[string]struct{ line, reason string }{
+		"a misspelled profile": {`{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`, `profile "oxap.model-provider" is not an oxap 0.2 profile`},
+		"no profile":           {`{"protocol":"oxap","version":"0.2","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`, `profile "" is not an oxap 0.2 profile`},
+		"another protocol":     {`{"protocol":"other","version":"0.1","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`, "OAP frame is on other 0.1, not oxap 0.2"},
+		"another version":      {`{"protocol":"oxap","version":"0.1","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`, "OAP frame is on oxap 0.1, not oxap 0.2"},
 	} {
-		in := readLine(t, line)
+		in := readLine(t, c.line)
 		if in.broken == nil || in.agent != nil || in.provider != nil {
 			t.Fatalf("%s was read as %+v, want a broken line", name, in)
 		}
-		if in.inference() != "inf-1" || in.replyTo() != "r0" || !strings.Contains(in.broken.Error(), "not an oxap 0.2 profile") {
+		if in.inference() != "inf-1" || in.replyTo() != "r0" || !strings.Contains(in.broken.Error(), c.reason) {
 			t.Fatalf("%s lost its routing or its reason: %+v, %v", name, in.header, in.broken)
 		}
 	}
