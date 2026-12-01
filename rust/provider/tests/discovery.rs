@@ -584,3 +584,35 @@ fn a_regional_listing_is_cached_under_its_region() {
     );
     assert!(dir.path().join("catalog-kimi-global.json").is_file());
 }
+
+#[test]
+fn a_deepseek_base_override_moves_the_listing_to_the_completions_wire() {
+    let server = Server::new(&[("relay", listing_of(&["deepseek-v4-pro"]))]);
+    let environment = env(&[
+        ("DEEPSEEK_API_KEY", "sk-oap-deepseek"),
+        ("DEEPSEEK_BASE_URL", &format!("{}/relay/v1/", server.url)),
+    ]);
+    let found = discover(&server.catalog(&["deepseek"]), &environment);
+    assert_eq!(server.path("relay"), "/relay/v1/models");
+    assert_eq!(keys(&found), ["deepseek/deepseek-v4-pro"]);
+    assert_eq!(found.models[0].model.api, "openai-completions");
+    assert_eq!(
+        found.models[0].model.base_url.as_deref(),
+        Some(format!("{}/relay", server.url).as_str())
+    );
+}
+
+#[test]
+fn the_oxap_global_base_url_moves_every_listing() {
+    let server = Server::new(&[("global", listing_of(&["openrouter/auto"]))]);
+    let environment = env(&[
+        ("OPENROUTER_API_KEY", "sk-oap-router"),
+        ("OXAP_BASE_URL", &format!("{}/global/", server.url)),
+    ]);
+    let found = discover(&server.catalog(&["openrouter"]), &environment);
+    assert_eq!(server.path("global"), "/global/v1/models");
+    assert_eq!(
+        found.models[0].model.base_url.as_deref(),
+        Some(format!("{}/global", server.url).as_str())
+    );
+}

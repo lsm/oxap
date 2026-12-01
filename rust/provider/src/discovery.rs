@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::time::Duration;
 
-use oxap_provider_catalog::{Catalog, EnvironmentValue, Source, StoredCredential, LOADER_WIRES};
+use oxap_provider_catalog::{
+    global_base_url, models_url_for_base, normalize_versioned_base_url, overridden_wire,
+    uses_versioned_route, Catalog, EnvironmentValue, Source, StoredCredential, LOADER_WIRES,
+};
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCEPT_ENCODING};
 
@@ -128,7 +131,41 @@ impl Discoverer<'_> {
 
     fn target(&self, id: &str) -> Option<ListingTarget> {
         let region = self.catalog.resolve_region(self.environment, id);
-        catalog_target(self.catalog, id, &region)
+        let mut target = catalog_target(self.catalog, id, &region, "")?;
+        let mut base = self.base_override(id, &target.wire);
+        if base.is_empty() || base == target.base_url {
+            return Some(target);
+        }
+        let moved = overridden_wire(id);
+        if !moved.is_empty() && moved != target.wire {
+            if let Some(retargeted) = catalog_target(self.catalog, id, &region, moved) {
+                target = retargeted;
+                base = self.base_override(id, &target.wire);
+            }
+        }
+        let carries = self.catalog.carries_version(id, &target.base_url);
+        target.models_url =
+            models_url_for_base(&base, self.catalog.models_endpoint(id), carries, true);
+        target.base_url = base;
+        Some(target)
+    }
+
+    fn base_override(&self, id: &str, wire: &str) -> String {
+        let mut given = global_base_url(self.environment);
+        if given.is_empty() {
+            let name = self.catalog.first_base_url_env(id);
+            if let Some(held) = self
+                .environment
+                .iter()
+                .find(|held| !name.is_empty() && held.name == name)
+            {
+                given.clone_from(&held.value);
+            }
+        }
+        if given.is_empty() || !uses_versioned_route(id, wire) {
+            return given.trim_end_matches('/').to_owned();
+        }
+        normalize_versioned_base_url(&given).to_owned()
     }
 
     fn discover_target(
@@ -271,9 +308,16 @@ impl Discoverer<'_> {
     }
 }
 
-fn catalog_target(catalog: &Catalog, id: &str, region: &str) -> Option<ListingTarget> {
+fn catalog_target(
+    catalog: &Catalog,
+    id: &str,
+    region: &str,
+    wanted: &str,
+) -> Option<ListingTarget> {
     let wire = catalog.wires(id).iter().find(|wire| {
-        LOADER_WIRES.contains(&wire.as_str()) && catalog.request_url(id, wire, region).is_some()
+        (wanted.is_empty() || *wire == wanted)
+            && LOADER_WIRES.contains(&wire.as_str())
+            && catalog.request_url(id, wire, region).is_some()
     })?;
     Some(ListingTarget {
         id: id.to_owned(),
