@@ -12,6 +12,29 @@ const POST_HEADERS: &str =
 const EXPIRES_AT: i64 = 2_000_000_000;
 const MARGIN_MS: i64 = 5 * 60 * 1000;
 
+const MODELS: [&str; 19] = [
+    "gpt-4o",
+    "gpt-4.1",
+    "gpt-5",
+    "gpt-5-mini",
+    "gpt-5.1",
+    "gpt-5.1-codex",
+    "gpt-5.1-codex-max",
+    "gpt-5.1-codex-mini",
+    "gpt-5.2",
+    "gpt-5.2-codex",
+    "claude-haiku-4.5",
+    "claude-opus-4.5",
+    "claude-opus-4.6",
+    "claude-sonnet-4",
+    "claude-sonnet-4.5",
+    "gemini-2.5-pro",
+    "gemini-3-flash-preview",
+    "gemini-3-pro-preview",
+    "grok-code-fast-1",
+];
+const POLICY_HEADERS: &str = "authorization: Bearer tid=1;exp=1;proxy-ep=proxy.business.githubcopilot.com;sku=x, content-type: application/json, openai-intent: chat-policy, x-interaction-type: chat-policy, x-github-api-version: 2026-08-01";
+
 type Get = (String, Vec<(String, String)>);
 
 struct FakeGitHub {
@@ -20,7 +43,9 @@ struct FakeGitHub {
     token: (u16, String),
     cancel_at_poll: Option<usize>,
     cancel_after_checks: Option<usize>,
+    refused: Vec<&'static str>,
     posts: RefCell<Vec<(String, String, String)>>,
+    policies: RefCell<Vec<(String, String, String)>>,
     gets: RefCell<Vec<Get>>,
 }
 
@@ -39,7 +64,9 @@ impl FakeGitHub {
             token: (200, token.to_owned()),
             cancel_at_poll: None,
             cancel_after_checks: None,
+            refused: Vec::new(),
             posts: RefCell::new(Vec::new()),
+            policies: RefCell::new(Vec::new()),
             gets: RefCell::new(Vec::new()),
         }
     }
@@ -81,6 +108,20 @@ impl CopilotTransport for FakeGitHub {
             .map(|(name, value)| format!("{name}: {value}"))
             .collect::<Vec<_>>()
             .join(", ");
+        if let Some((_, model)) = url
+            .strip_suffix("/policy")
+            .and_then(|rest| rest.rsplit_once("/models/"))
+        {
+            self.policies
+                .borrow_mut()
+                .push((url.to_owned(), headers, body.to_owned()));
+            let status = if self.refused.contains(&model) {
+                403
+            } else {
+                200
+            };
+            return Ok((status, "{}".to_owned()));
+        }
         self.posts
             .borrow_mut()
             .push((url.to_owned(), headers, body.to_owned()));
@@ -188,8 +229,22 @@ fn device_login_on_github_com_polls_until_granted_and_trades_the_github_token_fo
     assert_eq!(refresh, "gho_user");
     assert_eq!(expires, EXPIRES_AT * 1000 - MARGIN_MS);
     assert_eq!(
+        *github.policies.borrow(),
+        MODELS
+            .iter()
+            .map(|model| (
+                format!("https://api.business.githubcopilot.com/models/{model}/policy"),
+                POLICY_HEADERS.to_owned(),
+                r#"{"state": "enabled"}"#.to_owned()
+            ))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
         provider_data,
-        Some(json!({"baseUrl": "https://api.business.githubcopilot.com"}))
+        Some(json!({
+            "baseUrl": "https://api.business.githubcopilot.com",
+            "models": MODELS,
+        }))
     );
 }
 
@@ -212,12 +267,46 @@ fn device_login_on_an_enterprise_domain_uses_its_endpoints_and_records_it_with_t
     );
     assert_eq!(access, "tid=9;exp=2000000000");
     assert_eq!(expires, EXPIRES_AT * 1000 - MARGIN_MS);
+    assert_eq!(github.policies.borrow().len(), MODELS.len());
+    assert!(github.policies.borrow().iter().all(|(url, _, _)| url
+        .starts_with("https://api.individual.githubcopilot.com/models/")));
     assert_eq!(
         provider_data,
         Some(json!({
             "enterpriseUrl": "https://ghe.example.com",
             "baseUrl": "https://api.individual.githubcopilot.com",
+            "models": MODELS,
         }))
+    );
+}
+
+#[test]
+fn device_login_records_only_the_models_whose_policy_copilot_enabled() {
+    let mut github = FakeGitHub::new(vec![GRANTED], &proxied_token());
+    github.refused = MODELS[1..].to_vec();
+    let (result, _) = github.login("");
+    let (_, _, _, provider_data) = oauth(result.unwrap());
+
+    assert_eq!(github.policies.borrow().len(), MODELS.len());
+    assert_eq!(
+        provider_data,
+        Some(json!({
+            "baseUrl": "https://api.business.githubcopilot.com",
+            "models": ["gpt-4o"],
+        }))
+    );
+}
+
+#[test]
+fn device_login_whose_every_model_policy_is_refused_records_no_models() {
+    let mut github = FakeGitHub::new(vec![GRANTED], &proxied_token());
+    github.refused = MODELS.to_vec();
+    let (result, _) = github.login("");
+    let (_, _, _, provider_data) = oauth(result.unwrap());
+
+    assert_eq!(
+        provider_data,
+        Some(json!({"baseUrl": "https://api.business.githubcopilot.com"}))
     );
 }
 
