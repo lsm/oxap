@@ -41,6 +41,7 @@ fn an_ollama_host_is_loopback_on_11434_and_nothing_else() {
         "http://ollama.internal:11434",
         "http://example.com:11434/ollama",
         "http://127.0.0.2:11434",
+        "http://[::1]11434",
         "not a url at all",
     ] {
         assert_ne!(
@@ -58,6 +59,7 @@ fn an_openai_host_ends_in_openai_dot_com_on_a_label_boundary() {
         "https://openai.com",
         "https://API.OPENAI.COM",
         "https://user:pass@api.openai.com/v1",
+        "//api.openai.com/v1",
     ] {
         assert!(is_openai_host(Some(url)), "{url}");
         assert_eq!(detect_provider_type(Some(url)), ProviderType::OpenAiNative);

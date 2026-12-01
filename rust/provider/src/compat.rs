@@ -36,20 +36,30 @@ struct Authority {
 }
 
 fn authority(base_url: Option<&str>) -> Option<Authority> {
-    let (scheme, rest) = base_url?.split_once("://")?;
-    let mut chars = scheme.chars();
-    if !chars.next()?.is_ascii_alphabetic()
-        || !chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
-    {
-        return None;
-    }
+    let url = base_url?;
+    let rest = match url.strip_prefix("//") {
+        Some(rest) => rest,
+        None => {
+            let (scheme, rest) = url.split_once("://")?;
+            let mut chars = scheme.chars();
+            if !chars.next()?.is_ascii_alphabetic()
+                || !chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+            {
+                return None;
+            }
+            rest
+        }
+    };
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let hostport = rest[..end]
         .rsplit_once('@')
         .map_or(&rest[..end], |(_, h)| h);
     let (host, port) = if let Some(bracketed) = hostport.strip_prefix('[') {
         let (host, after) = bracketed.split_once(']')?;
-        (host, after.strip_prefix(':').unwrap_or(after))
+        match after {
+            "" => (host, ""),
+            _ => (host, after.strip_prefix(':')?),
+        }
     } else {
         hostport.rsplit_once(':').unwrap_or((hostport, ""))
     };
