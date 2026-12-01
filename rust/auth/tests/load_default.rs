@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use oxap_auth::{
-    AuthStore, Keychain, KeychainError, ProviderAuth, KEYCHAIN_ACCOUNT, LEGACY_KEYCHAIN_ACCOUNT,
+    AuthStore, Interaction, Keychain, KeychainError, ProviderAuth, KEYCHAIN_ACCOUNT, LEGACY_KEYCHAIN_ACCOUNT,
 };
 
 const SERVICE: &str = "throwaway-service";
@@ -14,6 +14,7 @@ struct FakeKeychain {
     items: RefCell<BTreeMap<(String, String), String>>,
     failure: Option<KeychainError>,
     refuse_writes: bool,
+    interactions: RefCell<Vec<Interaction>>,
 }
 
 impl FakeKeychain {
@@ -49,7 +50,14 @@ impl Keychain for FakeKeychain {
             .cloned())
     }
 
-    fn write(&self, service: &str, account: &str, data: &str) -> Result<(), KeychainError> {
+    fn write(
+        &self,
+        service: &str,
+        account: &str,
+        data: &str,
+        interaction: Interaction,
+    ) -> Result<(), KeychainError> {
+        self.interactions.borrow_mut().push(interaction);
         if self.refuse_writes {
             return Err(KeychainError::Unavailable);
         }
@@ -59,7 +67,13 @@ impl Keychain for FakeKeychain {
         Ok(())
     }
 
-    fn delete(&self, service: &str, account: &str) -> Result<(), KeychainError> {
+    fn delete(
+        &self,
+        service: &str,
+        account: &str,
+        interaction: Interaction,
+    ) -> Result<(), KeychainError> {
+        self.interactions.borrow_mut().push(interaction);
         self.items
             .borrow_mut()
             .remove(&(service.into(), account.into()));
@@ -102,7 +116,7 @@ fn shared_keychain_account_wins_over_the_file() {
 }
 
 #[test]
-fn legacy_keychain_account_is_read_and_moved_to_the_shared_account() {
+fn legacy_keychain_account_is_read_and_moved_to_the_shared_account_without_a_prompt() {
     let home = home_with_file(&store_with("file", "synthetic-file"));
     let legacy = store_with("legacy", "synthetic-legacy");
     let keychain = FakeKeychain::with(&[(LEGACY_KEYCHAIN_ACCOUNT, &legacy.to_json())]);
@@ -111,6 +125,10 @@ fn legacy_keychain_account_is_read_and_moved_to_the_shared_account() {
         legacy
     );
     assert_eq!(keychain.accounts(), vec![KEYCHAIN_ACCOUNT.to_owned()]);
+    assert_eq!(
+        keychain.interactions.borrow().as_slice(),
+        [Interaction::Refused, Interaction::Refused]
+    );
     assert_eq!(
         AuthStore::load_default(home.path(), &keychain, SERVICE).unwrap(),
         legacy
