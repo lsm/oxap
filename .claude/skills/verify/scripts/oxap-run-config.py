@@ -45,7 +45,11 @@ def main():
 
         (root / "broken.json").write_text("[1]")
         broken = run("broken registry", ["--backend", "work", "--config", "broken.json", "hello"])
-        assert broken.returncode == 1 and "is not one JSON object" in broken.stderr
+        assert broken.returncode == 1 and "is not a registry" in broken.stderr
+
+        (root / "typo.json").write_text(json.dumps({"adapters": {"work": {"type": "memory"}}, "tool_source": {}}))
+        typo = run("registry member typo", ["--backend", "work", "--config", "typo.json", "hello"])
+        assert typo.returncode == 1 and "is not a registry" in typo.stderr
 
         model = run("malformed model", ["--model", "not-a-ref", "hello"])
         assert model.returncode == 1 and "model takes a model ref" in model.stderr
@@ -56,6 +60,11 @@ def main():
         remote = run("remote provider security", ["hello"],
                      {"OXAP_PROVIDER_SERVICE_URL": "http://127.0.0.1:9", "OXAP_PROVIDER_SERVICE_SECURITY": "bogus"})
         assert remote.returncode == 1 and "InvalidProviderServiceSecurity" in remote.stderr
+
+        harness = run("remote provider ignored by a harness", ["--approve", "--backend", "memory", "hello"],
+                      {"OXAP_PROVIDER_SERVICE_URL": "http://127.0.0.1:9", "OXAP_PROVIDER_SERVICE_SECURITY": "bogus"})
+        assert (harness.returncode, harness.stdout, harness.stderr) == (memory.returncode, memory.stdout, memory.stderr), \
+            "a harness backend read the remote-provider settings"
 
         (root / "server.json").write_text(json.dumps(
             {"agent": {"stdio": "raw", "adapter": "oxap", "adapters": {"oxap": {"type": "oapx"}}}}))

@@ -23,11 +23,16 @@ Each line names the case, the exit code, stdout, the tail of stderr, and what
   The registry also lists a `copilot` entry, a type only the Go tree has;
   only the named entry is copied, so it does not stop the run.
 - `missing entry`: exit 1, naming the adapter the registry lacks.
-- `broken registry`: exit 1, the registry is not one JSON object.
+- `broken registry` and `registry member typo`: exit 1, `is not a registry`,
+  for a file that is not one object and for one with a member other than
+  `adapters` and `tool_sources`.
 - `malformed model` and `malformed OXAP_OAP_MODEL`: exit 1 at startup,
   `model takes a model ref`.
 - `remote provider security`: exit 1 with `InvalidProviderServiceSecurity`,
   so the configured endpoint still reads the remote-provider settings.
+- `remote provider ignored by a harness`: the same settings beside
+  `--backend memory` change nothing, because only the built-in loop reads
+  them, as under `serve agent`.
 - `serve --config token without URL`: `oxap serve --config` with one raw agent
   and only `OXAP_PROVIDER_SERVICE_TOKEN` set exits 1 with
   `ProviderServiceUrlRequired`. This one runs `serve` directly, because a

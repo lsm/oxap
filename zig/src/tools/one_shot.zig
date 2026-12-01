@@ -46,7 +46,7 @@ pub fn run(allocator: std.mem.Allocator, self_path: []const u8, args: []const []
     if (served.backend == null and served.model == null) served.model = compat.getEnvVarOwned(arena, "OXAP_OAP_MODEL") catch null;
     const contents = serveConfig(arena, served, registry) catch |err| switch (err) {
         error.RegistryInvalid => {
-            const said = std.fmt.bufPrint(&message, "oxap run: --config {s} is not one JSON object", .{options.config.?}) catch "oxap run: --config is not one JSON object";
+            const said = std.fmt.bufPrint(&message, "oxap run: --config {s} is not a registry: one JSON object holding only adapters and tool_sources", .{options.config.?}) catch "oxap run: --config is not a registry";
             try compat.stdio.writeLine(stderr, said);
             return 1;
         },
@@ -204,6 +204,9 @@ pub fn serveConfig(arena: std.mem.Allocator, options: Options, registry: ?[]cons
             else => return error.RegistryInvalid,
         };
         if (parsed != .object) return error.RegistryInvalid;
+        for (parsed.object.keys()) |key| {
+            if (!std.mem.eql(u8, key, "adapters") and !std.mem.eql(u8, key, "tool_sources")) return error.RegistryInvalid;
+        }
         var named = std.json.ObjectMap.empty;
         if (parsed.object.get("adapters")) |listed| {
             if (listed == .object) if (listed.object.get(name)) |entry| try named.put(arena, name, entry);
@@ -237,15 +240,27 @@ fn isBuiltinHarness(backend: []const u8) bool {
     return false;
 }
 
+const temp_variables = [_][]const u8{ "TMPDIR", "TEMP", "TMP" };
+
+fn tempRoot(values: [temp_variables.len]?[]const u8) []const u8 {
+    for (values) |value| {
+        const trimmed = std.mem.trimEnd(u8, value orelse continue, "/\\");
+        if (trimmed.len > 0 and (std.fs.path.isAbsolutePosix(trimmed) or std.fs.path.isAbsoluteWindows(trimmed))) return trimmed;
+    }
+    return "/tmp";
+}
+
 const ServerFile = struct {
     directory: []const u8,
     path: []const u8,
 
     fn write(arena: std.mem.Allocator, contents: []const u8) !ServerFile {
-        const base = compat.getEnvVarOwned(arena, "TMPDIR") catch "/tmp";
+        var values: [temp_variables.len]?[]const u8 = undefined;
+        for (temp_variables, &values) |variable, *value| value.* = compat.getEnvVarOwned(arena, variable) catch null;
         var nonce: [8]u8 = undefined;
         compat.random.fillSecureBytes(&nonce);
-        const directory = try std.fmt.allocPrint(arena, "{s}/oxap-run-{x}", .{ std.mem.trimEnd(u8, base, "/"), nonce });
+        const leaf = try std.fmt.allocPrint(arena, "oxap-run-{x}", .{nonce});
+        const directory = try std.fs.path.join(arena, &.{ tempRoot(values), leaf });
         try compat.fs.createPrivateDir(directory);
         errdefer compat.fs.removeDir(directory);
         const path = try std.fs.path.join(arena, &.{ directory, "server.json" });

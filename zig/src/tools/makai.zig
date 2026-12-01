@@ -1070,7 +1070,8 @@ const ConfiguredServer = struct {
     fn run(self: *ConfiguredServer) !void {
         try endpoint_signals.install();
         const provider = self.config.provider orelse {
-            if (self.config.agent.?.binding != .raw_stdio) return self.runAgent(null, null, self.stdout);
+            const binding = self.config.agent.?.binding;
+            if (binding != .raw_stdio or !std.mem.eql(u8, binding.raw_stdio.kind, "oapx")) return self.runAgent(null, null, self.stdout);
             const remote = try remoteProviderFromEnv(self.arena);
             return self.runAgent(if (remote) |*config| config else null, null, self.stdout);
         };
