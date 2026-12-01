@@ -510,6 +510,12 @@ class StdioTransport:
                 if not isinstance(frame, dict):
                     self._on_invalid_line(len(line), "non_object_json")
                     continue
+                if frame.get("protocol") != PROTOCOL or frame.get("version") != VERSION:
+                    self._abandon(MakaiStreamError(
+                        f"OAP frame is on {frame.get('protocol')} {frame.get('version')}, "
+                        f"not {PROTOCOL} {VERSION}",
+                        kind="transport_error", code="version_mismatch"))
+                    return
                 self._dispatch(frame)
         except asyncio.CancelledError:
             raise

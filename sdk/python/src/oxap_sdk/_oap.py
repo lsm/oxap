@@ -1,7 +1,7 @@
 """OAP agent-control and model-provider client projections.
 
 The public convenience APIs remain small; all bytes written to the child are
-profiled OAP 0.1 envelopes. A response is correlated by ``in_reply_to`` and
+profiled OXAP 0.2 envelopes. A response is correlated by ``in_reply_to`` and
 events by ``session_id`` or ``inference_id``.
 """
 

@@ -37,8 +37,11 @@ func decodeInbound(line []byte) (*inbound, error) {
 	if err := json.Unmarshal(line, &head); err != nil {
 		return nil, errMalformedFrame
 	}
-	if head.Protocol != protocol.Protocol || head.Version != protocol.Version || (head.Profile != protocol.Profile && head.Profile != protocol.ProviderProfile) {
-		return &inbound{broken: transportErrorf(nil, "malformed OAP envelope %s: protocol %q, version %v and profile %q are not an OAP 0.1 profile", head.Type, head.Protocol, head.Version, head.Profile), header: head.routing}, nil
+	if head.Protocol != protocol.Protocol || head.Version != protocol.Version {
+		return &inbound{broken: transportErrorf(nil, "malformed OAP envelope %s: OAP frame is on %s %v, not %s %s", head.Type, head.Protocol, head.Version, protocol.Protocol, protocol.Version), header: head.routing}, nil
+	}
+	if head.Profile != protocol.Profile && head.Profile != protocol.ProviderProfile {
+		return &inbound{broken: transportErrorf(nil, "malformed OAP envelope %s: profile %q is not an %s %s profile", head.Type, head.Profile, protocol.Protocol, protocol.Version), header: head.routing}, nil
 	}
 	if head.Profile == protocol.ProviderProfile {
 		envelope, err := protocol.ParseProviderEnvelope(line)
