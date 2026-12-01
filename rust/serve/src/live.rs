@@ -350,10 +350,10 @@ pub(crate) fn read_run(
 ) {
     let recorder = entry.clone();
     let mut next = move || {
-        let item = block_on(std::future::poll_fn(|context| {
+        let mut item = block_on(std::future::poll_fn(|context| {
             stream.as_mut().poll_next(context)
         }));
-        if let Some(Ok(envelope)) = &item {
+        if let Some(Ok(envelope)) = &mut item {
             recorder.record_run_event(envelope);
         }
         item

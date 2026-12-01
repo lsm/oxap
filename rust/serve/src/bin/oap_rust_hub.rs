@@ -213,7 +213,8 @@ fn signal_line(count: usize, answer: &oxap_protocol::EndpointShutdownResponse) -
     };
     if count == 1 {
         format!(
-            "oap-rust-hub: shutting down gracefully; still active: {listed}; {} queued run(s) lost; signal again to force",
+            "oap-rust-hub: shutting down gracefully; still active: {listed}; {} queued run(s) held for the next start; {} lost; signal again to force",
+            answer.held.len(),
             answer.lost.len()
         )
     } else {

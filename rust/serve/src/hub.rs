@@ -166,6 +166,18 @@ struct Shared {
     options: HubOptions,
 }
 
+fn held_for_next_start(envelope: &mut oxap_protocol::Envelope) {
+    let Ok(mut payload) = envelope.decode_payload::<serde_json::Map<String, serde_json::Value>>()
+    else {
+        return;
+    };
+    payload.insert("settled_by".into(), "inferred".into());
+    payload.insert("reason".into(), "held for the next start".into());
+    if let Ok(raw) = serde_json::value::to_raw_value(&payload) {
+        envelope.payload = Some(raw);
+    }
+}
+
 fn held_prompt(run: &OpenRun) -> bool {
     !run.started && !run.request.is_empty()
 }
@@ -881,11 +893,11 @@ impl HubSession {
         }
     }
 
-    pub(crate) fn record_run_event(&self, envelope: &oxap_protocol::Envelope) {
-        let Some(run) = &envelope.run_id else {
+    pub(crate) fn record_run_event(&self, envelope: &mut oxap_protocol::Envelope) {
+        let (Some(run), kind) = (envelope.run_id.clone(), envelope.envelope_type.clone()) else {
             return;
         };
-        let kind = &envelope.envelope_type;
+        let (run, kind) = (&run, &kind);
         let action = if *kind == EnvelopeType::RUN_STARTED {
             RunAction::Started
         } else if [
@@ -900,6 +912,9 @@ impl HubSession {
             return;
         };
         if action == RunAction::Settled && self.release_hold(run) {
+            if *kind == EnvelopeType::RUN_CANCELLED {
+                held_for_next_start(envelope);
+            }
             return;
         }
         self.options

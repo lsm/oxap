@@ -100,7 +100,9 @@ def main():
         hub.event("action.permission.requested", running)
         queued = submit("queue", "keep me")
         answer = hub.call("shutdown", request={"mode": "graceful"})
-        hub.event("run.cancelled", queued)
+        carrier = hub.event("run.cancelled", queued)
+        cancelled = next(value for value in carrier.values()
+                         if isinstance(value, dict) and value.get("type") == "run.cancelled")
         refused = hub.call("submit", session_id=session, request=envelope("session.message.submit.request", {
             "session_id": session, "delivery": "queue", "messages": [{"role": "user", "content": "too late"}]}))
         reply = hub.call("cancel", session_id=session, request={**envelope("run.cancel.request", {"session_id": session, "run_id": running}), "run_id": running})
@@ -117,12 +119,15 @@ def main():
     still_open = [record for record in after if record["action"] == "admitted" and record["run_id"] not in settled]
     print(f"hub exit={code}, running={running}, queued={queued}")
     print(f"shutdown outcome={result.get('outcome')} held={result.get('held')} lost={result.get('lost')}")
+    print(f"held run.cancelled payload={cancelled['payload']}")
     print(f"submit after shutdown: {(refused.get('error') or {}).get('code')}")
     print(f"records after exit={len(after)}: {actions}")
     assert code == 0, code
     assert result.get("outcome") == "draining", answer
     assert result.get("held") == [{"session_id": session, "run_id": queued}], answer
     assert not result.get("lost"), answer
+    assert cancelled["payload"].get("settled_by") == "inferred", cancelled
+    assert cancelled["payload"].get("reason") == "held for the next start", cancelled
     assert (refused.get("error") or {}).get("code") == "shutting_down", refused
     assert [record["run_id"] for record in still_open] == [queued], actions
     kept = json.loads(still_open[0]["request"])

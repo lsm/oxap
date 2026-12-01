@@ -262,7 +262,10 @@ fn a_graceful_shutdown_holds_a_queued_prompt_that_the_next_reopen_redelivers() {
     assert!(draining.get("lost").is_none(), "{draining}");
     let cancelled = settled(&watched, &queued);
     assert_eq!(cancelled["type"], "run.cancelled", "{cancelled}");
-    assert_eq!(cancelled["payload"]["settled_by"], "inferred", "{cancelled}");
+    assert_eq!(
+        cancelled["payload"]["settled_by"], "inferred",
+        "{cancelled}"
+    );
     assert_eq!(
         cancelled["payload"]["reason"], "held for the next start",
         "{cancelled}"
