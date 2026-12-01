@@ -127,7 +127,10 @@ fn legacy_account_stays_when_the_move_is_refused() {
         AuthStore::load_default(home.path(), &keychain, SERVICE).unwrap(),
         legacy
     );
-    assert_eq!(keychain.accounts(), vec![LEGACY_KEYCHAIN_ACCOUNT.to_owned()]);
+    assert_eq!(
+        keychain.accounts(),
+        vec![LEGACY_KEYCHAIN_ACCOUNT.to_owned()]
+    );
 }
 
 #[test]
