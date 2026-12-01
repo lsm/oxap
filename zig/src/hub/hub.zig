@@ -8,6 +8,7 @@ const contract = @import("contract");
 const memory = @import("memory");
 const compat = @import("compat");
 const process = @import("process");
+const oap_envelope = @import("oap_envelope");
 pub const binding = @import("binding.zig");
 pub const run_store = @import("run_store.zig");
 const ready = @import("ready.zig");
@@ -55,6 +56,7 @@ pub const Options = struct {
     tool_sources: []const contract.ConfiguredSource = &.{},
     session_tool_source_dir: ?std.Io.Dir = null,
     bindings: ?binding.Bindings = null,
+    runs: ?run_store.Runs = null,
     park_after_ns: u64 = 0,
 };
 
@@ -562,6 +564,11 @@ fn keepState(allocator: std.mem.Allocator, state: oap_types.SessionState) !oap_t
     return kept;
 }
 
+const HeldRun = struct {
+    session_id: []u8,
+    run_id: []u8,
+};
+
 const Entry = struct {
     adapter_name: []u8,
     session_id: []u8,
@@ -646,6 +653,8 @@ pub const Hub = struct {
     reclaim_head: ?*Subscription = null,
     bound: std.ArrayList(Bound) = .empty,
     bindings: ?binding.Bindings = null,
+    runs: ?run_store.Runs = null,
+    held_runs: std.ArrayList(HeldRun) = .empty,
     shutting_down: bool = false,
     fallbacks: std.ArrayList(usize) = .empty,
     next_fallback: usize = 0,
@@ -666,6 +675,7 @@ pub const Hub = struct {
             .tool_sources = options.tool_sources,
             .session_tool_source_dir = options.session_tool_source_dir,
             .bindings = options.bindings,
+            .runs = options.runs,
         };
     }
 
@@ -681,6 +691,11 @@ pub const Hub = struct {
         for (self.entries.items) |*entry| entry.deinit(self.allocator);
         self.entries.deinit(self.allocator);
         self.fallbacks.deinit(self.allocator);
+        for (self.held_runs.items) |held| {
+            self.allocator.free(held.session_id);
+            self.allocator.free(held.run_id);
+        }
+        self.held_runs.deinit(self.allocator);
         if (self.wake_token) |token| {
             token.queue.remove(token);
             self.allocator.destroy(token);
@@ -1219,6 +1234,7 @@ pub const Hub = struct {
     pub fn submitReporting(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) Failure!oap_types.MessageSubmitResponse {
         const entry = try self.awake(arena, session_id);
         if (!std.mem.eql(u8, request.session_id, session_id)) return error.ScopeMismatch;
+        const prompt = if (self.runs == null) null else oap_envelope.serializePayloadAlloc(.{ .message_submit_request = request.* }, arena) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidSubmission;
         const admission = entry.session.submit(arena, request, envelope_id, refusal) catch |err| switch (err) {
             error.SessionClosed => {
                 self.releaseSession(entry);
@@ -1227,6 +1243,12 @@ pub const Hub = struct {
             else => |failure| return failure,
         };
         try self.recordTurn(entry, .user, try userText(self.allocator, request), admission.run_id orelse "", "");
+        self.recordAdmitted(entry, admission, prompt) catch {
+            const noted = try self.admitted(entry, admission);
+            var ignored = contract.Refusal{};
+            _ = entry.session.cancel(arena, noted.run_id.?, &ignored) catch {};
+            return error.Unavailable;
+        };
         return self.admitted(entry, admission);
     }
 
@@ -1922,6 +1944,7 @@ pub const Hub = struct {
                 self.endSubscriptions(entry, .stream_failed);
                 return err;
             };
+            self.recordRunEvent(entry, event, settled);
             self.remember(entry, event, settled) catch |err| {
                 self.endSubscriptions(entry, .stream_failed);
                 return err;
@@ -2414,6 +2437,59 @@ pub const Hub = struct {
         errdefer self.allocator.free(owned_level);
         const owned_policy = try self.allocator.dupe(u8, compaction_policy);
         return .{ .session_id = session_id, .adapter_name = owned_adapter, .native_id = native_id, .version = owned_version, .model = owned_model, .directory = owned_directory, .reasoning_level = owned_level, .compaction_policy = owned_policy };
+    }
+
+    fn recordRun(self: *Hub, entry: *const Entry, action: run_store.Action, run_id: []const u8, request: ?[]const u8) !void {
+        const runs = self.runs orelse return;
+        try runs.append(.{ .action = action, .time_ms = @intCast(self.clock() / std.time.ns_per_ms), .session_id = entry.session_id, .run_id = run_id, .request = request });
+    }
+
+    fn recordAdmitted(self: *Hub, entry: *const Entry, admission: oap_types.MessageSubmitResponse, prompt: ?[]const u8) !void {
+        if (self.runs == null or admission.admission == .steered) return;
+        const run_id = admission.run_id orelse return;
+        try self.recordRun(entry, .admitted, run_id, if (admission.admission == .queued) prompt else null);
+    }
+
+    fn isHeld(self: *const Hub, session_id: []const u8, run_id: []const u8) bool {
+        for (self.held_runs.items) |held| {
+            if (std.mem.eql(u8, held.session_id, session_id) and std.mem.eql(u8, held.run_id, run_id)) return true;
+        }
+        return false;
+    }
+
+    pub fn holdQueued(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, run_id: []const u8) Failure!oap_types.RunCancelResponse {
+        const added = !self.isHeld(session_id, run_id);
+        if (added) {
+            const owned_session = try self.allocator.dupe(u8, session_id);
+            errdefer self.allocator.free(owned_session);
+            const owned_run = try self.allocator.dupe(u8, run_id);
+            errdefer self.allocator.free(owned_run);
+            try self.held_runs.append(self.allocator, .{ .session_id = owned_session, .run_id = owned_run });
+        }
+        return self.cancel(arena, session_id, run_id) catch |err| {
+            if (added) {
+                const dropped = self.held_runs.pop().?;
+                self.allocator.free(dropped.session_id);
+                self.allocator.free(dropped.run_id);
+            }
+            return err;
+        };
+    }
+
+    fn heldBack(self: *Hub, entry: *const Entry, run_id: []const u8) bool {
+        return self.shutting_down or self.isHeld(entry.session_id, run_id);
+    }
+
+    fn recordRunEvent(self: *Hub, entry: *const Entry, event: contract.Event, settled: bool) void {
+        if (self.runs == null) return;
+        if (settled) {
+            if (self.heldBack(entry, event.run_id)) return;
+            return self.recordRun(entry, .settled, event.run_id, null) catch {};
+        }
+        var scratch = std.heap.ArenaAllocator.init(self.allocator);
+        defer scratch.deinit();
+        const head = std.json.parseFromSliceLeaky(struct { type: []const u8 = "" }, scratch.allocator(), event.line, .{ .ignore_unknown_fields = true }) catch return;
+        if (std.mem.eql(u8, head.type, "run.started")) self.recordRun(entry, .started, event.run_id, null) catch {};
     }
 
     fn recordBinding(self: *Hub, action: binding.Action, session_id: []const u8, time_ms: i64) void {
@@ -5259,6 +5335,111 @@ test "a shutdown leaves the history naming its sessions live, so a restarted hub
     defer store.deinit();
     try testing.expectEqual(binding.Action.opened, (try store.latest(arena, "kept")).?.action);
     try testing.expectEqual(binding.Action.closed, (try store.latest(arena, "dropped")).?.action);
+}
+
+test "the hub records a running run and a queued prompt until each settles" {
+    var adapter = memory.Adapter.init(testing.allocator);
+    defer adapter.deinit();
+    var records = run_store.Memory.init(testing.allocator);
+    defer records.deinit();
+    var hub = Hub.init(testing.allocator, testClock, .{ .runs = records.runs() });
+    defer hub.deinit();
+    try hub.register("memory", adapter.adapter());
+    var scratch = std.heap.ArenaAllocator.init(testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const opened = try hub.open(arena, "memory", .{ .session_id = "session-runs", .subscribe = true });
+    const first = try submitFor(arena, opened.session_id);
+    const running = (try hub.submit(arena, opened.session_id, &first, "runs-first")).run_id.?;
+    for (0..8) |_| try hub.pump(testing.allocator, 0);
+    var second = try submitFor(arena, opened.session_id);
+    second.delivery = .queue;
+    second.messages = try arena.dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "second" } }});
+    const queued = (try hub.submit(arena, opened.session_id, &second, "runs-second")).run_id.?;
+
+    const open = try records.runs().openRuns(arena, "session-runs");
+    try testing.expectEqual(@as(usize, 2), open.len);
+    try testing.expectEqualStrings(running, open[0].run_id);
+    try testing.expect(open[0].started and open[0].request == null);
+    try testing.expectEqualStrings(queued, open[1].run_id);
+    try testing.expect(!open[1].started);
+    const kept = try std.json.parseFromSliceLeaky(struct { delivery: []const u8, messages: []const struct { content: []const u8 } }, arena, open[1].request.?, .{ .ignore_unknown_fields = true });
+    try testing.expectEqualStrings("queue", kept.delivery);
+    try testing.expectEqualStrings("second", kept.messages[0].content);
+
+    _ = try hub.cancel(arena, opened.session_id, queued);
+    _ = try hub.cancel(arena, opened.session_id, running);
+    for (0..8) |_| try hub.pump(testing.allocator, 0);
+    try testing.expectEqual(@as(usize, 0), (try records.runs().openRuns(arena, "session-runs")).len);
+}
+
+test "a shutdown leaves the runs it ends open in the run records" {
+    var inner = memory.Adapter.init(testing.allocator);
+    defer inner.deinit();
+    var adapter = SignallingMemory{ .inner = &inner };
+    defer adapter.deinit();
+    var records = run_store.Memory.init(testing.allocator);
+    defer records.deinit();
+    var hub = Hub.init(testing.allocator, testClock, .{ .runs = records.runs() });
+    defer hub.deinit();
+    try hub.register("signalling", adapter.adapter());
+    var scratch = std.heap.ArenaAllocator.init(testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const long_session = try arena.alloc(u8, 600);
+    @memset(long_session, 'h');
+    const opened = try hub.open(arena, "signalling", .{ .session_id = long_session, .subscribe = true });
+    const first = try submitFor(arena, opened.session_id);
+    const running = try arena.dupe(u8, (try hub.submit(arena, opened.session_id, &first, "held-first")).run_id.?);
+    for (0..8) |_| try hub.pump(testing.allocator, 0);
+    var second = try submitFor(arena, opened.session_id);
+    second.delivery = .queue;
+    const queued = try arena.dupe(u8, (try hub.submit(arena, opened.session_id, &second, "held-second")).run_id.?);
+
+    _ = try hub.holdQueued(arena, opened.session_id, queued);
+    for (0..8) |_| try hub.pump(testing.allocator, 0);
+    _ = hub.closeSessions();
+
+    const open = try records.runs().openRuns(arena, long_session);
+    try testing.expectEqual(@as(usize, 2), open.len);
+    try testing.expectEqualStrings(running, open[0].run_id);
+    try testing.expectEqualStrings(queued, open[1].run_id);
+    try testing.expect(open[1].request != null);
+}
+
+const RefusingRuns = struct {
+    fn runs(self: *RefusingRuns) run_store.Runs {
+        return .{ .ctx = self, .vtable = &.{ .append = append, .openRuns = openRuns } };
+    }
+
+    fn append(_: *anyopaque, _: run_store.Record) anyerror!void {
+        return error.NoSpaceLeft;
+    }
+
+    fn openRuns(_: *anyopaque, _: std.mem.Allocator, _: []const u8) anyerror![]run_store.Open {
+        return &.{};
+    }
+};
+
+test "a submit whose admission cannot be recorded is refused and its run cancelled" {
+    var adapter = memory.Adapter.init(testing.allocator);
+    defer adapter.deinit();
+    var refusing = RefusingRuns{};
+    var hub = Hub.init(testing.allocator, testClock, .{ .runs = refusing.runs() });
+    defer hub.deinit();
+    try hub.register("memory", adapter.adapter());
+    var scratch = std.heap.ArenaAllocator.init(testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const opened = try hub.open(arena, "memory", .{ .session_id = "session-unrecorded", .subscribe = true });
+    const request = try submitFor(arena, opened.session_id);
+    try testing.expectError(error.Unavailable, hub.submit(arena, opened.session_id, &request, "unrecorded"));
+    for (0..8) |_| try hub.pump(testing.allocator, 0);
+    var cancelled = false;
+    while (opened.subscription.?.next()) |event| {
+        if (std.mem.indexOf(u8, event.line, "\"run.cancelled\"") != null) cancelled = true;
+    }
+    try testing.expect(cancelled);
 }
 
 test "closeSessions settles every session" {

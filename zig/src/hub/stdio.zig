@@ -1132,7 +1132,7 @@ pub const Frontend = struct {
             var kept: std.ArrayList(Nonterminal) = .empty;
             for (runs) |entry| {
                 if (entry.run.status == .queued) {
-                    if (self.hub.cancel(arena, entry.session_id, entry.run.run_id)) |_| {
+                    if (self.hub.holdQueued(arena, entry.session_id, entry.run.run_id)) |_| {
                         try lost.append(arena, entry);
                         continue;
                     } else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
@@ -1180,7 +1180,7 @@ pub const Frontend = struct {
         const runs = try self.nonterminalRuns(arena);
         for (runs) |entry| {
             if (entry.run.status != .queued) continue;
-            if (self.hub.cancel(arena, entry.session_id, entry.run.run_id)) |_| {} else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
+            if (self.hub.holdQueued(arena, entry.session_id, entry.run.run_id)) |_| {} else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
         }
         return runs.len == 0;
     }

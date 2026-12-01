@@ -47,6 +47,14 @@ pub fn serializeEnvelope(env: oap_types.Envelope, allocator: std.mem.Allocator) 
     return out;
 }
 
+pub fn serializePayloadAlloc(payload: oap_types.Payload, allocator: std.mem.Allocator) ![]u8 {
+    var buffer = std.ArrayList(u8).empty;
+    defer buffer.deinit(allocator);
+    var w = json_writer.JsonWriter.init(&buffer, allocator);
+    try serializePayload(&w, payload);
+    return allocator.dupe(u8, buffer.items);
+}
+
 pub fn writeJsonValueOrString(w: *json_writer.JsonWriter, raw: []const u8) !void {
     if (isWellFormedJson(raw)) {
         try w.writeRawJson(raw);

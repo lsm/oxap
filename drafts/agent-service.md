@@ -647,20 +647,25 @@ closes`; Go: `TestASecondHubOnOneSessionHistoryIsRefusedWhileTheFirstHoldsIt`;
 across the trees: `TestHubRefusesASessionHistoryAGoapHubHolds`, which holds
 goap's lock and starts `oapx hub` on the same path.
 
-Beside the session history, `goap hub` and `goap serve agent` keep the run
-records Decision 0050's restart rules read, in `<path>.runs`
-(`docs/storage.md`, "Runs"): each run a message submit admits, in the order
-the adapter admitted them, with the submit request kept for a queued one so
-the next start can deliver it again; each run's start; and each run's
-settlement. A compaction run is recorded from its start only, so a queued
+Beside the session history, `goap hub`, `goap serve agent` and `oxap serve`
+keep the run records Decision 0050's restart rules read, in `<path>.runs`
+(`docs/storage.md`, "Runs"), in one format: each run a message submit admits,
+in the order the adapter admitted them, with the submit request kept for a
+queued one so the next start can deliver it again; each run's start; and each
+run's settlement. A compaction run is recorded from its start only, so a queued
 compaction leaves no record. A start or a settlement is written before its
-envelope reaches a subscriber. Go: `TestTheHubRecordsARunningRunAndAQueuedPromptUntilEachSettles`.
-A reopen reads them before it opens anything, so an unreadable store refuses
-the reopen. A run that had started settles there, and the reopen response
-lists it once in `recovery.interrupted_runs` as `{run_id, cause: "restart",
-settled_by: "inferred"}`, never in `active_runs`. Go:
+envelope reaches a subscriber. In `oxap serve`, a run a shutdown ends keeps no
+settlement, so the next start still finds it, and a submit whose admission
+cannot be written is refused and its run cancelled. Go:
+`TestTheHubRecordsARunningRunAndAQueuedPromptUntilEachSettles`; Zig: `the hub
+records a running run and a queued prompt until each settles`.
+A `goap` reopen reads them before it opens anything, so an unreadable store
+refuses the reopen. A run that had started settles there, and the reopen
+response lists it once in `recovery.interrupted_runs` as `{run_id, cause:
+"restart", settled_by: "inferred"}`, never in `active_runs`. Go:
 `TestAReopenSettlesTheRunARestartCutOffAndReportsItInterrupted`. A queued
-prompt stays open for re-delivery, which the Go hub does not do yet.
+prompt stays open for re-delivery, which the Go hub does not do yet. An `oxap`
+reopen does not read these records yet.
 
 `oapx serve` (Zig only) saves each
 session of an `oapx` entry by default the way the terminal UI saves its own, under
