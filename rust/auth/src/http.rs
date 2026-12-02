@@ -15,8 +15,12 @@ pub struct HttpTransport {
 
 impl HttpTransport {
     pub fn new() -> io::Result<Self> {
+        Self::with_deadline(REQUEST_TIMEOUT)
+    }
+
+    fn with_deadline(deadline: Duration) -> io::Result<Self> {
         let client = Client::builder()
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(deadline)
             .build()
             .map_err(io::Error::other)?;
         Ok(Self { client })
@@ -64,5 +68,41 @@ impl CopilotTransport for HttpTransport {
 
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> io::Result<(u16, String)> {
         self.send(with_headers(self.client.get(url), headers))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::thread;
+    use std::time::Duration;
+
+    use super::HttpTransport;
+    use crate::oauth::TokenTransport;
+
+    #[test]
+    fn a_reply_trickled_past_the_deadline_fails_even_when_each_byte_arrives_in_time() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/token", listener.local_addr().unwrap());
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap() > 2 {
+                line.clear();
+            }
+            write!(stream, "HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\n").unwrap();
+            for _ in 0..10 {
+                thread::sleep(Duration::from_millis(100));
+                if stream.write_all(b"x").is_err() {
+                    return;
+                }
+            }
+        });
+        let transport = HttpTransport::with_deadline(Duration::from_millis(300)).unwrap();
+        let reply = transport.post(&url, "application/json", "");
+        server.join().unwrap();
+        assert!(reply.is_err(), "{reply:?}");
     }
 }
