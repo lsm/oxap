@@ -2,6 +2,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -240,4 +242,90 @@ fn a_job_killed_before_its_limit_keeps_the_kill_as_its_only_reason() {
     let ended = report(&jobs, &root, &path, false);
     assert_eq!(ended["status"], "killed");
     assert_eq!(ended["reason"], Value::Null);
+}
+
+fn noticed(jobs: &Jobs) -> oxap_tools::jobs::Notice {
+    let by = Instant::now() + Duration::from_secs(5);
+    while !jobs.notice_waiting() && Instant::now() < by {
+        sleep(Duration::from_millis(5));
+    }
+    jobs.take_notice().expect("no notice was owed")
+}
+
+fn id_of(path: &str) -> &str {
+    path.trim_start_matches(".oxap/jobs/")
+        .trim_end_matches(".log")
+}
+
+#[test]
+fn a_finished_job_is_noticed_once_with_how_it_ended_and_the_end_of_its_output() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let path = start(&jobs, &root, "echo early; echo late; exit 3");
+    let notice = noticed(&jobs);
+    let id = id_of(&path);
+    assert_eq!(notice.task_id, id);
+    assert_eq!(
+        notice.text,
+        format!("[SYSTEM NOTIFICATION - NOT USER INPUT]\nBackground job {id} exited with code 3. Its output is in {path}; the end of it:\nearly\nlate\n")
+    );
+    assert!(!jobs.notice_waiting());
+    assert!(jobs.take_notice().is_none());
+}
+
+#[test]
+fn a_job_ended_at_its_limit_is_noticed_with_the_limit_in_whole_seconds() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    start_with(&jobs, &root, "sleep 30", json!({"timeout_ms": 300}));
+    let notice = noticed(&jobs);
+    assert!(notice.text.contains(" was ended because it reached its time limit of 1 seconds; no command may run longer than 1 hour. "), "{}", notice.text);
+}
+
+#[test]
+fn a_job_the_model_killed_owes_no_notice() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let path = start(&jobs, &root, TICKING);
+    assert_eq!(report(&jobs, &root, &path, true)["status"], "killed");
+    assert!(!jobs.notice_waiting());
+    assert!(jobs.take_notice().is_none());
+}
+
+#[test]
+fn every_job_ended_since_the_last_take_shares_one_notice_and_each_end_calls_ready() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = calls.clone();
+    jobs.set_ready(Some(Arc::new(move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+    })));
+    let first = start(&jobs, &root, "echo one");
+    let second = start(&jobs, &root, "echo two");
+    settled(&jobs, &root, &first);
+    settled(&jobs, &root, &second);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    let notice = jobs.take_notice().unwrap();
+    assert_eq!(notice.task_id, id_of(&first));
+    let parts: Vec<&str> = notice.text.split("\n\n[SYSTEM NOTIFICATION").collect();
+    assert_eq!(parts.len(), 2, "{}", notice.text);
+    assert!(parts[0].contains(id_of(&first)) && parts[0].ends_with("one\n"));
+    assert!(parts[1].contains(id_of(&second)) && parts[1].ends_with("two\n"));
+}
+
+#[test]
+fn a_notice_whose_tail_starts_inside_a_character_is_still_text() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    start(
+        &jobs,
+        &root,
+        "i=0; while [ $i -lt 1500 ]; do printf '\u{e9}'; i=$((i+1)); done; printf x",
+    );
+    let notice = noticed(&jobs);
+    assert!(!notice.text.contains("(not text)"));
+    assert!(notice.text.ends_with("\u{e9}\u{e9}x"));
+    let tail = notice.text.rsplit_once(":\n").unwrap().1;
+    assert_eq!(tail.len(), 2047);
 }
