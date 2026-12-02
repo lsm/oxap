@@ -18,7 +18,7 @@ const EVENT_BUFFER: usize = 64;
 const CLOSED_WITHOUT_TERMINAL: &str = "the provider stream closed without a terminal event";
 const MAX_TURN_RETRIES: u32 = 2;
 const DEFAULT_RETRY_DELAY: Duration = Duration::from_secs(1);
-const DEFAULT_MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
+pub(crate) const DEFAULT_MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
 pub const SKIPPED_FOR_STEERING: &str = "Skipped due to queued user message.";
 pub const CONTINUE_REQUEST: &str =
     "Your last reply was cut off at the output limit. Continue from exactly where it stopped.";
