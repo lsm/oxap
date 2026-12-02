@@ -3748,6 +3748,47 @@ test "a graceful shutdown drains and refuses new work, and force stops it" {
     try testing.expectEqual(@as(?ShutdownMode, .force), harness.frontend.shutdown);
 }
 
+test "every subscription hears once which shutdown began, unsequenced and with no session id" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const harness = try Harness.init(testing.allocator, .{}, .{});
+    defer harness.deinit();
+    _ = try harness.hub.open(arena, "reference", .{ .session_id = "busy" });
+    try harness.send("{\"id\":2,\"op\":\"events\",\"session_id\":\"busy\"}");
+    try harness.send("{\"id\":3,\"op\":\"events\",\"session_id\":\"busy\"}");
+    const request = oap_types.MessageSubmitRequest{ .session_id = "busy", .messages = &.{}, .delivery = .auto };
+    _ = try harness.hub.submit(arena, "busy", &request, "");
+    const shutdowns = [_][]const u8{
+        "{\"id\":4,\"op\":\"shutdown\",\"request\":{\"mode\":\"graceful\"}}",
+        "{\"id\":5,\"op\":\"shutdown\",\"request\":{\"mode\":\"graceful\"}}",
+        "{\"id\":6,\"op\":\"shutdown\"}",
+        "{\"id\":7,\"op\":\"shutdown\",\"request\":{\"mode\":\"force\"}}",
+        "{\"id\":8,\"op\":\"shutdown\",\"request\":{\"mode\":\"graceful\"}}",
+    };
+    const before = harness.recorder.lines.items.len;
+    for (shutdowns) |line| try harness.send(line);
+    var heard: std.ArrayList(std.json.Value) = .empty;
+    for (harness.recorder.lines.items[before..]) |line| {
+        const value = try std.json.parseFromSliceLeaky(std.json.Value, arena, line, .{});
+        const envelope = value.object.get("envelope") orelse continue;
+        if (!std.mem.eql(u8, envelope.object.get("type").?.string, "endpoint.shutdown.started")) continue;
+        try testing.expectEqualStrings("envelope", value.object.get("event").?.string);
+        try testing.expect(value.object.get("sequence") == null);
+        try testing.expect(envelope.object.get("sequence") == null);
+        try testing.expect(envelope.object.get("session_id") == null);
+        try testing.expect(envelope.object.get("run_id") == null);
+        try heard.append(arena, value);
+    }
+    try testing.expectEqual(@as(usize, 4), heard.items.len);
+    for (heard.items, [_]i64{ 2, 3, 2, 3 }, [_][]const u8{ "graceful", "graceful", "force", "force" }) |value, id, mode| {
+        try testing.expectEqual(id, value.object.get("id").?.integer);
+        const payload = value.object.get("envelope").?.object.get("payload").?.object;
+        try testing.expectEqualStrings(mode, payload.get("mode").?.string);
+        try testing.expectEqual(@as(usize, 1), payload.count());
+    }
+}
+
 test "a signal during a graceful shutdown a host already asked for still says what is running" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
