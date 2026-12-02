@@ -15,7 +15,7 @@ pub use gate::Permission;
 pub use gate::{Gate, REJECTED};
 pub use outcome::{turn_outcome, Outcome, MAX_CUT_OFF_TOOL_TURNS};
 pub use run::{
-    Cancel, Config, NextModel, Notice, OutputMiddleware, Queue, Rewrite, Run, Streamer,
-    TurnRequest, CONTINUE_REQUEST, SKIPPED_FOR_STEERING,
+    ArgsRewrite, Cancel, Config, NextModel, Notice, OutputMiddleware, Queue, Rewrite, Run,
+    Streamer, TurnRequest, CONTINUE_REQUEST, SKIPPED_FOR_STEERING,
 };
 pub use summarizer::Summarizer;
