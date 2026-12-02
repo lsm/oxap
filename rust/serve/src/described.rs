@@ -51,7 +51,7 @@ fn providers(runner: &Runner) -> Vec<Value> {
             });
         let mut descriptor = json!({"id": model.provider, "wire": wire, "framing": "sse",
             "endpoint": model.base_url.clone().unwrap_or_default(),
-            "snapshot_policies": ["never"], "answers_sync": false, "credential_grant": "none",
+            "snapshot_policies": ["never"], "answers_sync": true, "credential_grant": "none",
             "allows_anonymous": model.allows_anonymous, "round_trips_carry": false});
         set_positive(&mut descriptor, "context_window", context);
         set_positive(&mut descriptor, "max_output_tokens", output);

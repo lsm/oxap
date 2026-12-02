@@ -198,6 +198,12 @@ impl Live {
         }
     }
 
+    pub(crate) fn announce(&self, envelope: &Envelope) {
+        for sub in &self.subs {
+            sub.offer(envelope, u64::MAX, usize::MAX);
+        }
+    }
+
     fn loss_run(&self, sub: &Subscriber, dropped: &RunId) -> RunId {
         let serial = |run: &RunId| self.serials.get(run).copied().unwrap_or(0);
         let spent = |run: &RunId| self.current.as_ref() != Some(run) && self.ended.contains(run);
@@ -634,7 +640,9 @@ impl Stream for Subscription {
             } else {
                 let mut mailbox = lock(&self.sub.mailbox);
                 if let Some(envelope) = mailbox.queue.pop_front() {
-                    mailbox.last_read = envelope.run_id.clone();
+                    if envelope.run_id.is_some() {
+                        mailbox.last_read = envelope.run_id.clone();
+                    }
                     Polled::Item(Box::new(envelope))
                 } else if mailbox.stopped {
                     match mailbox.terminal.take() {

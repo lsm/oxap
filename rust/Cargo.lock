@@ -1169,6 +1169,7 @@ version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
  "oxap-provider",
+ "oxap-tools",
  "regex",
  "serde_json",
  "tempfile",
@@ -1247,6 +1248,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

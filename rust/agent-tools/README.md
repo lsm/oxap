@@ -75,6 +75,13 @@ the exit status with stdout and stderr once the leader has exited and the
 pipes have closed, or gone quiet for one 100 ms poll, so a background writer
 holding a pipe does not hold the run. A timeout, a cancel, or more than 16 MiB
 on either stream is an error. However the run ends, the whole group gets
-`SIGTERM`, and `SIGKILL` 50 ms later if any of it is still there. Handing a
-long command over at a budget, as Zig's `runWithBudget` does, is not ported
-yet.
+`SIGTERM`, and `SIGKILL` 50 ms later if any of it is still there.
+
+`run_with_budget` is that run with a foreground budget, as Zig's
+`runWithBudget` does. Once the budget passes it checks the leader once more:
+a leader that has exited is `Outcome::Finished` with whatever its pipes yield
+in one more 100 ms drain, and one still running is `Outcome::Moved`, carrying
+the leader, both pipes and the output read so far, with its group left
+running. The caller owns it from there; `Moved::end_group` sends the group
+the same `SIGTERM` and `SIGKILL`. A budget of zero hands over without that
+last check. `run` is `run_with_budget` with no budget.

@@ -1,24 +1,31 @@
 use std::cell::RefCell;
+use std::future::Future;
 use std::io::Read;
 use std::rc::Rc;
-use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     bearer_value, build_anthropic_body, build_anthropic_headers, build_openai_body,
     stream_anthropic, stream_openai, Event, Model,
 };
-use reqwest::blocking::{Client, Response};
+use reqwest::{Client, Response};
 use serde_json::{Map, Value};
+use tokio::runtime::{Builder, Runtime};
 
 use crate::envelope::{Envelope, CODE_PROVIDER_UNAVAILABLE};
-use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR};
+use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR, REASON_CANCELLED};
 use crate::runner::{Launch, Runner};
 use crate::state::State;
 use crate::usage::failure_code;
 
 const MAX_ERROR_BODY: usize = 64 * 1024;
 const ANTHROPIC_WIRE: &str = "anthropic-messages";
+const CANCEL_POLL: Duration = Duration::from_millis(20);
+
+fn held(state: &Mutex<State>) -> MutexGuard<'_, State> {
+    state.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 impl Runner {
     pub fn stream(
@@ -28,7 +35,7 @@ impl Runner {
         emit: &mut dyn FnMut(Envelope),
     ) {
         let Launch {
-            mut state,
+            state,
             model,
             conversation,
             options,
@@ -36,8 +43,8 @@ impl Runner {
             key,
             headers: extra,
         } = launch;
-        let mut fail = |state: &mut State, code: &str, message: &str| {
-            if let Ok(envelope) = state.failed(code, message) {
+        let mut fail = |state: &Mutex<State>, code: &str, message: &str| {
+            if let Ok(envelope) = held(state).failed(code, message) {
                 emit(envelope);
             }
         };
@@ -65,7 +72,7 @@ impl Runner {
             .request_url_for_wire(&model.provider, &model.api, base_url)
         else {
             fail(
-                &mut state,
+                &state,
                 CODE_ENDPOINT_ERROR,
                 "the endpoint has no request url for this wire",
             );
@@ -73,35 +80,64 @@ impl Runner {
         };
         let aborted = "the caller cancelled this inference";
         if cancelled() {
-            fail(&mut state, CODE_ABORTED, aborted);
+            fail(&state, CODE_ABORTED, aborted);
             return;
         }
-        let response = match self.send(&url, body.to_string(), &headers) {
-            Ok(response) => response,
-            Err(_) if cancelled() => {
-                fail(&mut state, CODE_ABORTED, aborted);
+        let Ok(runtime) = Builder::new_current_thread().enable_all().build() else {
+            fail(
+                &state,
+                CODE_ENDPOINT_ERROR,
+                "the endpoint could not start its http client",
+            );
+            return;
+        };
+        let sent = runtime.block_on(unless_cancelled(
+            send(&url, body.to_string(), &headers),
+            cancelled,
+        ));
+        let response = match sent {
+            Some(Ok(response)) => response,
+            None => {
+                fail(&state, CODE_ABORTED, aborted);
                 return;
             }
-            Err(error) => {
+            Some(Err(_)) if cancelled() => {
+                fail(&state, CODE_ABORTED, aborted);
+                return;
+            }
+            Some(Err(error)) => {
                 let message = format!("{} request failed: {error}", model.provider);
-                fail(&mut state, failure_code(&message), &message);
+                fail(&state, failure_code(&message), &message);
                 return;
             }
         };
         let status = response.status().as_u16();
+        let mut response = Body {
+            response,
+            runtime,
+            cancelled,
+            pending: Vec::new(),
+        };
         if !(200..300).contains(&status) {
             let mut detail = Vec::new();
-            let _ = response
+            let _ = (&mut response)
                 .take(MAX_ERROR_BODY as u64)
                 .read_to_end(&mut detail);
             let message = http_failure(&model, status, &detail);
-            fail(&mut state, failure_code(&message), &message);
+            fail(&state, failure_code(&message), &message);
             return;
         }
         let now = self.clock();
         let pump_now = now.clone();
         let mut sink = |event: Event| {
-            if let Ok(out) = state.pump(&event, pump_now()) {
+            let event = match event {
+                Event::Error { .. } if cancelled() => Event::Error {
+                    reason: REASON_CANCELLED.into(),
+                },
+                event => event,
+            };
+            let pumped = held(&state).pump(&event, pump_now());
+            if let Ok(out) = pumped {
                 out.into_iter().for_each(&mut *emit);
             }
         };
@@ -117,6 +153,7 @@ impl Runner {
         } else {
             stream_openai(model, &options, clock, response, cancelled, &mut sink);
         }
+        let mut state = held(&state);
         if !state.terminal {
             if let Ok(envelope) = state.failed(
                 CODE_PROVIDER_UNAVAILABLE,
@@ -125,23 +162,6 @@ impl Runner {
                 emit(envelope);
             }
         }
-    }
-
-    fn send(
-        &self,
-        url: &str,
-        body: String,
-        headers: &[(String, String)],
-    ) -> reqwest::Result<Response> {
-        let client = match &self.client {
-            Some(client) => client.clone(),
-            None => Client::builder().timeout(None).build()?,
-        };
-        let mut request = client.post(url).body(body);
-        for (name, value) in headers {
-            request = request.header(name, value);
-        }
-        request.send()
     }
 
     fn clock(&self) -> Arc<dyn Fn() -> i64 + Send + Sync> {
@@ -155,6 +175,14 @@ impl Runner {
     }
 }
 
+async fn send(url: &str, body: String, headers: &[(String, String)]) -> reqwest::Result<Response> {
+    let mut request = Client::builder().build()?.post(url).body(body);
+    for (name, value) in headers {
+        request = request.header(name, value);
+    }
+    request.send().await
+}
+
 fn set(headers: &mut Vec<(String, String)>, name: String, value: String, replace: bool) {
     match headers
         .iter_mut()
@@ -166,12 +194,54 @@ fn set(headers: &mut Vec<(String, String)>, name: String, value: String, replace
     }
 }
 
-struct Recorded {
+struct Body<'a> {
     response: Response,
+    runtime: Runtime,
+    cancelled: &'a dyn Fn() -> bool,
+    pending: Vec<u8>,
+}
+
+impl Read for Body<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        while self.pending.is_empty() {
+            let next = self
+                .runtime
+                .block_on(unless_cancelled(self.response.chunk(), self.cancelled));
+            match next {
+                None => return Err(std::io::Error::other(REASON_CANCELLED)),
+                Some(Ok(None)) => return Ok(0),
+                Some(Ok(Some(chunk))) => self.pending = chunk.to_vec(),
+                Some(Err(error)) => return Err(std::io::Error::other(error)),
+            }
+        }
+        let count = buffer.len().min(self.pending.len());
+        buffer[..count].copy_from_slice(&self.pending[..count]);
+        self.pending.drain(..count);
+        Ok(count)
+    }
+}
+
+async fn unless_cancelled<T>(
+    future: impl Future<Output = T>,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<T> {
+    tokio::pin!(future);
+    loop {
+        tokio::select! {
+            done = &mut future => return Some(done),
+            _ = tokio::time::sleep(CANCEL_POLL) => if cancelled() {
+                return None;
+            },
+        }
+    }
+}
+
+struct Recorded<R> {
+    response: R,
     seen: Rc<RefCell<Vec<u8>>>,
 }
 
-impl Read for Recorded {
+impl<R: Read> Read for Recorded<R> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let read = self.response.read(buffer)?;
         let mut seen = self.seen.borrow_mut();

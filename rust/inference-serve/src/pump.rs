@@ -82,6 +82,7 @@ impl State {
                 ..
             } => {
                 self.check_open(*content_index)?;
+                self.open_text.push_str(delta);
                 self.part(
                     Part::Delta,
                     &json!({"part_index": content_index, "delta": delta}),
@@ -141,6 +142,8 @@ impl State {
             payload["name"] = json!(name);
         }
         self.open = Some((index, kind));
+        self.open_text.clear();
+        self.open_call = identity.map(|(id, name)| (id.clone(), name.clone()));
         Ok(self.part(Part::Started, &payload)?)
     }
 

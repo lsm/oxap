@@ -140,6 +140,31 @@ fn a_graceful_shutdown_asks_then_drains_refusing_new_work_until_its_run_ends() {
 }
 
 #[test]
+fn a_graceful_shutdown_is_announced_once_on_the_endpoint_output() {
+    let mut serving = Serving::start();
+    let run = running(&mut serving);
+    serving.send(shutdown("g", json!({"mode": "graceful"})));
+    assert_eq!(serving.answer("g")["payload"]["outcome"], "draining");
+    let started = serving.wait_for(|line| line["type"] == "endpoint.shutdown.started");
+    assert_eq!(started["payload"], json!({"mode": "graceful"}), "{started}");
+    assert!(started.get("sequence").is_none(), "{started}");
+    assert!(started.get("session_id").is_none(), "{started}");
+    serving.send(request(
+        "run.cancel.request",
+        "c",
+        json!({"session_id": "s", "run_id": run}),
+    ));
+    serving.ends_with_input_open();
+    let announced = serving
+        .out
+        .values()
+        .into_iter()
+        .filter(|line| line["type"] == "endpoint.shutdown.started")
+        .count();
+    assert_eq!(announced, 1, "{:?}", serving.out.values());
+}
+
+#[test]
 fn a_settled_runs_stream_ends_at_its_terminal_and_holds_no_shutdown_open() {
     let mut serving = Serving::within(Duration::from_secs(30));
     let run = running(&mut serving);

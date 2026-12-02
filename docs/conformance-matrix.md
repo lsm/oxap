@@ -32,7 +32,7 @@ records where each tree stands against it. Rule-level validator coverage is in
 | `transcript.load` (Decision 0051) | done | partial: hub route pending | partial: the stdio op and the HTTP route; no Rust adapter has a reader yet |
 | Shutdown (Decision 0050) | partial: signals and restart recovery pending | partial: same | partial: the stdio op, `POST /shutdown`, the endpoint's request and its signals, the stdio and HTTP hubs' signals; restart recovery pending |
 | Client SDK | n/a (oapx is the runtime) | done | done (delegates to oapx) |
-| Agent loop and provider runtime | done | done | partial: `oap-rust-hub serve provider --stdio` serves `inference.create` through `oxap-inference-serve`, held to the Go runner's traces in CI, and `provider.describe` and `provider.models.list` over environment and stored credentials, held to oxap's answers by `TestRustHubCatalogMatchesOapx`; the agent loop, cancel, sync and credential grants pending |
+| Agent loop and provider runtime | done | done | partial: `oap-rust-hub serve provider --stdio` serves `inference.create` through `oxap-inference-serve`, held to the Go runner's traces in CI, `provider.describe` and `provider.models.list` over environment and stored credentials, held to oxap's answers by `TestRustHubCatalogMatchesOapx`, and `inference.cancel` and `inference.sync`, held to oxap's by `TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub`; the agent loop and credential grants pending |
 
 Totals over the 19 rows that apply to all three trees (the SDK row does not
 apply to Zig): Zig 14 done, 5 partial, 0 missing; Go 16 done, 3 partial, 0

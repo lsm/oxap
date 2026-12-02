@@ -390,7 +390,7 @@ jobs:
         env:
           OAP_OAPX_BIN: /tmp/oapx-parity/bin/oxap
           OAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oap-rust-hub
-        run: go test ./go/internal/inferenceserve/ -run 'TestInferenceTracesMatch(Oapx|RustHub)|TestRustHubCatalogMatchesOapx' -v
+        run: go test ./go/internal/inferenceserve/ -run 'TestInferenceTracesMatch(Oapx|RustHub)|TestRustHubCatalogMatchesOapx|TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub' -v
 
   pi-parity-repeat:
     name: Parity - the pi scenario twenty times over
@@ -481,6 +481,7 @@ jobs:
         run: |
           python3 .claude/skills/verify/scripts/service-config.py /tmp/oapx-hub/bin/oxap
           python3 .claude/skills/verify/scripts/serve-config.py /tmp/oapx-hub/bin/oxap
+          python3 .claude/skills/verify/scripts/oxap-run-config.py /tmp/oapx-hub/bin/oxap
 
       - name: Verify OXAP-only state and settings, and the legacy-state refusal
         env:

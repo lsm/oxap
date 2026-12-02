@@ -1080,3 +1080,98 @@ fn a_run_cancelled_before_its_calls_are_handled_never_asks_the_gate() {
         result_text(&results[0])
     );
 }
+
+#[cfg(unix)]
+mod permission {
+    use super::*;
+    use oxap_tools::permission::{Approval, Engine};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn asking(engine: Engine, answer: Approval) -> (Engine, Arc<AtomicUsize>) {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counter = asked.clone();
+        let engine = engine.with_approver(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            answer
+        });
+        (engine, asked)
+    }
+
+    fn file_call(name: &str, path: &str) -> ToolCall {
+        ToolCall {
+            arguments: format!(r#"{{"workspace_root":"/workspace","path":"{path}"}}"#),
+            ..call("call_1", name)
+        }
+    }
+
+    fn through(engine: Engine, call: ToolCall) -> (Vec<String>, ToolResult) {
+        let script = Scripted::new(vec![
+            calls_turn(StopReason::ToolUse, &[call]),
+            text_turn("done"),
+        ]);
+        let mut config = config(script);
+        config.gate = Some(Arc::new(Mutex::new(engine)));
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = answering(&run, "ran");
+        let mut results = results_of(&run);
+        assert_eq!(results.len(), 1);
+        (asked_ids(&events), results.remove(0))
+    }
+
+    #[test]
+    fn a_call_the_policy_denies_is_rejected_without_asking_the_approver() {
+        let (engine, asked) = asking(Engine::new("/workspace"), Approval::Approve);
+        let (ran, result) = through(engine, file_call("write", "/etc/hosts"));
+        assert!(ran.is_empty(), "{ran:?}");
+        assert_eq!(result_text(&result), REJECTED);
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_call_the_policy_allows_runs_without_asking_the_approver() {
+        let (engine, asked) = asking(Engine::new("/workspace"), Approval::Reject);
+        let (ran, result) = through(engine, file_call("read", "a.txt"));
+        assert_eq!(ran, vec!["call_1"]);
+        assert_eq!(result_text(&result), "ran");
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_call_the_policy_prompts_for_runs_only_when_the_approver_approves() {
+        for (answer, runs) in [(Approval::Approve, true), (Approval::Reject, false)] {
+            let (engine, asked) = asking(Engine::new("/workspace"), answer);
+            let (ran, result) = through(engine, file_call("write", "a.txt"));
+            assert_eq!(!ran.is_empty(), runs, "{answer:?}");
+            assert_eq!(result_text(&result) == REJECTED, !runs, "{answer:?}");
+            assert_eq!(asked.load(Ordering::SeqCst), 1, "{answer:?}");
+        }
+    }
+
+    #[test]
+    fn a_prompted_call_with_no_approver_is_rejected() {
+        let (ran, result) = through(Engine::new("/workspace"), file_call("write", "a.txt"));
+        assert!(ran.is_empty(), "{ran:?}");
+        assert_eq!(result_text(&result), REJECTED);
+    }
+
+    #[test]
+    fn an_always_answer_is_remembered_by_the_next_engine_opened_on_the_store() {
+        for (answer, runs) in [
+            (Approval::ApproveAlways, true),
+            (Approval::RejectAlways, false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = dir.path().join("permissions.json");
+            let (engine, asked) = asking(Engine::open("/workspace", &store).unwrap(), answer);
+            let (ran, _) = through(engine, file_call("write", "a.txt"));
+            assert_eq!(!ran.is_empty(), runs, "{answer:?}");
+            assert_eq!(asked.load(Ordering::SeqCst), 1, "{answer:?}");
+            let reopened = Engine::open("/workspace", &store).unwrap();
+            let (engine, asked) = asking(reopened, Approval::Reject);
+            let (ran, result) = through(engine, file_call("write", "a.txt"));
+            assert_eq!(!ran.is_empty(), runs, "{answer:?}");
+            assert_eq!(result_text(&result) == REJECTED, !runs, "{answer:?}");
+            assert_eq!(asked.load(Ordering::SeqCst), 0, "{answer:?}");
+        }
+    }
+}

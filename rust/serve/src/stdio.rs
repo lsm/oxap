@@ -402,6 +402,7 @@ pub(crate) const DRAIN_POLL: std::time::Duration = std::time::Duration::from_mil
 pub(crate) struct Stopping {
     pub(crate) mode: Option<oxap_protocol::ShutdownMode>,
     pub(crate) draining: bool,
+    pub(crate) announced: Option<oxap_protocol::Envelope>,
 }
 
 impl Stopping {
@@ -446,8 +447,9 @@ pub(crate) fn shutdown(hub: &Hub, request: &Request, stopping: &mut Stopping) ->
         }
         None => ShutdownMode::GRACEFUL,
     };
-    if stopping.mode != Some(ShutdownMode::FORCE) {
-        stopping.mode = Some(mode);
+    let began = stopping.mode != Some(ShutdownMode::FORCE) && stopping.mode.as_ref() != Some(&mode);
+    if began {
+        stopping.mode = Some(mode.clone());
     }
     let mut stopped = Vec::new();
     if stopping.graceful() {
@@ -475,6 +477,13 @@ pub(crate) fn shutdown(hub: &Hub, request: &Request, stopping: &mut Stopping) ->
     } else {
         (Vec::new(), stopped)
     };
+    if began {
+        stopping.announced = hub.announce_shutdown(&oxap_protocol::EndpointShutdownStarted {
+            mode,
+            held: held.clone(),
+            lost: lost.clone(),
+        });
+    }
     let answer = EndpointShutdownResponse {
         outcome,
         active_runs: runs,
