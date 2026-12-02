@@ -11,7 +11,8 @@ zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
 cargo build --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
 cargo build --manifest-path rust/Cargo.toml -p oxap-conformance --example endpoint_conformance
 go build -o /tmp/goap ./go/cmd/goap
-for endpoint in "/tmp/goap serve agent" "$PWD/rust/target/debug/oap-rust-hub serve agent" "$PWD/zig/zig-out/bin/oxap serve agent --backend memory"; do
+echo '{"agent":{"stdio":"raw","adapter":"memory","adapters":{"memory":{"type":"memory"}}}}' > /tmp/memory.json
+for endpoint in "/tmp/goap serve agent" "$PWD/rust/target/debug/oap-rust-hub serve agent" "$PWD/zig/zig-out/bin/oxap serve --config /tmp/memory.json"; do
   /tmp/goap conformance --command "$endpoint"; echo "go runner exit=$?"
   rust/target/debug/examples/endpoint_conformance $endpoint; echo "rust runner exit=$?"
   zig/zig-out/bin/oxap conformance --command $endpoint; echo "zig runner exit=$?"
