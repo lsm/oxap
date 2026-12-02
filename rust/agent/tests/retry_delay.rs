@@ -37,3 +37,12 @@ fn text_naming_no_delay_asks_for_none() {
     assert_eq!(asked("Please retry in 0s"), None);
     assert_eq!(retry_delay("Please retry in later"), None::<Duration>);
 }
+
+#[test]
+fn a_delay_too_long_to_count_is_asked_for_as_the_longest_wait() {
+    assert_eq!(asked("Please retry in 20000000000000000s"), Some(u64::MAX));
+    assert_eq!(
+        asked("reset after 9999999999999999h9999999999999999h"),
+        Some(u64::MAX)
+    );
+}
