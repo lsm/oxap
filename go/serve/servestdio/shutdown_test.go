@@ -299,31 +299,42 @@ func TestEverySubscriptionHearsWhichShutdownBeganAndWhatItLost(t *testing.T) {
 	if err := json.Unmarshal(f.expectResponse(2).Result, &queued); err != nil {
 		t.Fatal(err)
 	}
+	heard := map[int64][]protocol.Envelope{}
+	answered := map[int64]bool{}
+	readUntil := func(done func() bool) {
+		for !done() {
+			line := f.line()
+			var shape struct {
+				ID       int64             `json:"id"`
+				Event    string            `json:"event"`
+				Sequence *uint64           `json:"sequence"`
+				Envelope protocol.Envelope `json:"envelope"`
+			}
+			if err := json.Unmarshal([]byte(line), &shape); err != nil {
+				t.Fatalf("line %q: %v", line, err)
+			}
+			if shape.Event == "" {
+				answered[shape.ID] = true
+				continue
+			}
+			if shape.Event != signalEnvelope || shape.Envelope.Type != protocol.TypeEndpointShutdownStarted {
+				continue
+			}
+			if shape.Sequence != nil || shape.Envelope.Sequence != nil || shape.Envelope.SessionID != "" || shape.Envelope.RunID != "" {
+				t.Fatalf("announcement %q carries a sequence, session or run", line)
+			}
+			heard[shape.ID] = append(heard[shape.ID], shape.Envelope)
+		}
+	}
 	f.send(`{"id":3,"op":"events","session_id":"busy"}`)
 	f.send(`{"id":4,"op":"events","session_id":"watch"}`)
-	f.send(`{"id":5,"op":"shutdown","request":{"mode":"graceful"}}`)
-	f.send(`{"id":6,"op":"shutdown","request":{"mode":"graceful"}}`)
-	f.send(`{"id":7,"op":"shutdown","request":{"mode":"force"}}`)
-	heard := map[int64][]protocol.Envelope{}
-	for len(heard[3]) < 2 || len(heard[4]) < 2 {
-		line := f.line()
-		var shape struct {
-			ID       int64             `json:"id"`
-			Event    string            `json:"event"`
-			Sequence *uint64           `json:"sequence"`
-			Envelope protocol.Envelope `json:"envelope"`
-		}
-		if err := json.Unmarshal([]byte(line), &shape); err != nil {
-			t.Fatalf("line %q: %v", line, err)
-		}
-		if shape.Event != signalEnvelope || shape.Envelope.Type != protocol.TypeEndpointShutdownStarted {
-			continue
-		}
-		if shape.Sequence != nil || shape.Envelope.Sequence != nil || shape.Envelope.SessionID != "" || shape.Envelope.RunID != "" {
-			t.Fatalf("announcement %q carries a sequence, session or run", line)
-		}
-		heard[shape.ID] = append(heard[shape.ID], shape.Envelope)
+	readUntil(func() bool { return answered[3] && answered[4] })
+	for _, id := range []int64{5, 6} {
+		f.send(fmt.Sprintf(`{"id":%d,"op":"shutdown","request":{"mode":"graceful"}}`, id))
+		readUntil(func() bool { return answered[id] })
 	}
+	f.send(`{"id":7,"op":"shutdown","request":{"mode":"force"}}`)
+	readUntil(func() bool { return len(heard[3]) >= 2 && len(heard[4]) >= 2 })
 	want := []protocol.EndpointShutdownStarted{
 		{Mode: protocol.ShutdownGraceful, Lost: []protocol.ShutdownQueuedRun{{SessionID: "busy", RunID: queued.RunID}}},
 		{Mode: protocol.ShutdownForce},
