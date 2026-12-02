@@ -1886,6 +1886,21 @@ mod compact_tool_output {
     }
 
     #[test]
+    fn arguments_nested_past_the_parsers_default_depth_are_still_asked_for_compact_output() {
+        let nested = format!("{}1{}", "[".repeat(400), "]".repeat(400));
+        let arguments: &'static str =
+            Box::leak(format!(r#"{{"command":"ls","nested":{nested}}}"#).into_boxed_str());
+        let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
+        let config = compacting(script, true, arguments);
+        assert_eq!(
+            requested(config),
+            vec![format!(
+                r#"{{"command":"ls","nested":{nested},"compact_output":true}}"#
+            )]
+        );
+    }
+
+    #[test]
     fn a_compact_output_the_model_chose_is_kept() {
         let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
         let config = compacting(script, true, r#"{"compact_output":false}"#);
