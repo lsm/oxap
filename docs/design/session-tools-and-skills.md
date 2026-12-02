@@ -1,17 +1,7 @@
 # Design: list and choose a session's tools and skills
 
-## 摘要
-
-让 oxap 会话支持最常用的两件事：列出会话能用的工具和技能，并关掉不想要的。
-工具不需要新协议：`action.tools.list` 和 `tool_choice` 早已定稿，只是 Codex 适配器没有实现。
-但 Codex 只能按会话关掉 MCP 工具，内置工具（shell、改文件等）既列不出来，也关不全。
-所以 Codex 的工具列表和工具选择都只能报 `degraded`，而且只接受 `disallowed`（关掉某些），不接受 `allowed`（只用某些）。
-技能需要一个很小的新单元：`skills.list` 用来列出，`skill_choice.disallowed` 用来关掉。
-HyperNeo 端读这些能力时必须显式声明接受 degraded，然后复用现有的工具面板和 `session.tools.setChoice`。
-PR 按树和功能拆小，顺序见文末。
-
-Status: design, not implemented. Written 2026-12-02, revised the same day
-after review.
+Status: design, not implemented. Written 2026-12-02, revised twice the same
+day after review.
 
 ## Problem
 
@@ -77,14 +67,22 @@ That is three independent implementations, past Decision 0003's bar.
 
 ## What Codex can and cannot restrict
 
-| | Listed | Can be turned off per session |
-| --- | --- | --- |
-| MCP tools | yes | yes, by name |
-| Built-in tools | no | no (only a version-dependent few, by feature flag; not used here) |
-| Skills | yes | yes, by name |
+The adapter already names every call it reports: an MCP call is
+`mcp.<server>.<tool>`, a command is `codex.command`, and a file change is
+`codex.file_change`.
 
-So an allowlist ("only these tools") cannot be honored: every built-in tool
-stays available. A denylist of MCP tools can be honored.
+| | Listed | Can be turned off per session | A `disallowed` name for it is |
+| --- | --- | --- | --- |
+| MCP tool of a listed server | yes | yes, by name | accepted and enforced |
+| `codex.command`, `codex.file_change`, any other `codex.*` | no | no switch this design maps | refused `unsatisfiable` |
+| Name in neither namespace, or an unlisted server | no | nothing to turn off | accepted; it matches nothing (Decision 0023) |
+| Skill | yes | yes, by name | accepted and enforced |
+
+So an allowlist ("only these tools") cannot be honored, because the built-in
+tools stay available. A denylist can be honored only for MCP tools. Some
+built-ins do have a switch (`features.shell_tool`, `tools.web_search`), but
+none is proven to remove the tool the adapter reports, so none is mapped here.
+A later change may map one after a ledger probe shows it works.
 
 ## Design
 
@@ -102,16 +100,28 @@ The Codex adapter:
    available". It accepts `disallowed` only:
    - `allowed`, including `allowed: []`, is refused `unsatisfiable`, because
      the built-in tools would stay callable.
-   - A `disallowed` name that is a listed MCP tool goes into that server's
-     `disabled_tools` in the `config` the adapter already sends.
-   - Any other `disallowed` name is accepted, per Decision 0023, and has no
-     effect. The degraded reason is what tells the caller.
+   - A `disallowed` name `mcp.<server>.<tool>` for a listed server puts
+     `<tool>` into that server's `disabled_tools`, in the `config` the
+     adapter already sends.
+   - A `disallowed` name in the `codex.*` namespace is refused
+     `unsatisfiable` with the offending entry, because that tool stays
+     callable.
+   - Any other `disallowed` name matches no tool this endpoint can call, so
+     it is accepted with no effect, per Decision 0023.
    - A changed filter is applied by `thread/resume` with the new `config`
      before the next `turn/start`.
 
 Because both keys are `degraded`, a caller only gets them by naming them in
-`allow_degraded_features`. That opt-in is the caller acknowledging the
-reasons above.
+`allow_degraded_features`. The opt-in admits a narrower catalog. It never
+admits a filter the endpoint does not enforce.
+
+This needs one rule written down, in a decision amending Decisions 0005,
+0022 and 0023: **an endpoint refuses `unsatisfiable` a `disallowed` name that
+matches a tool the session can call but the endpoint cannot exclude.** Decision
+0023's tolerance covers only names that match nothing. The same decision
+records the Codex adapter's ledger evidence, which is what Decision 0005
+requires before `tool_choice` becomes executable on a harness. The validator
+gains no rule: only the endpoint knows what it can exclude.
 
 ### Skills: one small unit, `+skills`
 
@@ -126,7 +136,9 @@ reasons above.
   needs and all a harness has to prove. Gate rules follow `tool_choice`:
   `unsupported_feature` when the key is not advertised, `capability_degraded`
   when it is degraded and not opted into. As with a tool denylist, a
-  `disallowed` name that is not listed is never a defect.
+  `disallowed` name that matches no skill is accepted with no effect, and a
+  name that matches a skill the endpoint cannot disable is refused
+  `unsatisfiable`.
 
 The Codex adapter answers `skills.list` from `skills/list {cwds: [session
 directory]}`, with `enabled` adjusted by the session's policy. It advertises
@@ -167,7 +179,8 @@ re-split if one grows past about 200.
 oxap:
 
 1. Probe, ledger only: on the pinned binary, show that `thread/resume` with a
-   new `config` changes the next turn's MCP tools and skills. This gates PRs
+   new `config` changes the next turn's MCP tools and skills, and that
+   `skills.config` disables a `system`-scope skill by name. This gates PRs
    6 and 7. If it fails, revise this design first: selection would apply only
    at open and reopen, and HyperNeo would report `restart_required`.
 2. Decision for `+skills`, the schema, Go `protocol/` and validator, fixtures
@@ -176,8 +189,8 @@ oxap:
 4. Zig `protocol` and validator for `+skills` (about 150).
 5. Zig Codex adapter: degraded `action.tools.list` from `mcpServerStatus/list`,
    with a ledger entry and corpus (about 120).
-6. Zig Codex adapter: degraded `run.tool_selection`, `disallowed` only
-   (about 100).
+6. The decision for the `disallowed` rule above, and the Zig Codex adapter's
+   degraded `run.tool_selection`, `disallowed` only (about 100).
 7. Zig Codex adapter and hub: `skills.list`, the `skills` op and
    `run.skill_selection` (about 150).
 8. Go Codex adapter: PRs 5 to 7, one PR each.
@@ -196,4 +209,6 @@ HyperNeo:
 
 The probe confirmed that Codex accepts the per-thread `config` overrides. It
 did not confirm that they change what a resumed thread's next turn sees,
-because that needs a model call. PR 1 is that check.
+because that needs a model call. It also did not check which skill scopes
+`skills.config` can disable. PR 1 is that check. Line counts are estimates,
+not measured diffs.
