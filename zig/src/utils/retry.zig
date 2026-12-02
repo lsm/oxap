@@ -784,3 +784,32 @@ test "retryAfter reads the first Retry-After header of a response head" {
     const none = try std.http.Client.Response.Head.parse("HTTP/1.1 429 Too Many Requests\r\nContent-Type: text/plain\r\n\r\n");
     try std.testing.expectEqual(@as(?[]const u8, null), retryAfter(&none));
 }
+
+fn httpDate(buffer: []u8, unix_seconds: u64) ![]const u8 {
+    const names = [_][]const u8{ "Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed" };
+    const months = [_][]const u8{ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    const epoch_seconds = std.time.epoch.EpochSeconds{ .secs = unix_seconds };
+    const epoch_day = epoch_seconds.getEpochDay();
+    const year_day = epoch_day.calculateYearDay();
+    const month_day = year_day.calculateMonthDay();
+    const day_seconds = epoch_seconds.getDaySeconds();
+    return std.fmt.bufPrint(buffer, "{s}, {d:0>2} {s} {d} {d:0>2}:{d:0>2}:{d:0>2} GMT", .{
+        names[epoch_day.day % 7],
+        month_day.day_index + 1,
+        months[month_day.month.numeric() - 1],
+        year_day.year,
+        day_seconds.getHoursIntoDay(),
+        day_seconds.getMinutesIntoHour(),
+        day_seconds.getSecondsIntoMinute(),
+    });
+}
+
+test "Attempts waits until a Retry-After date a few seconds ahead and backs off for one already past" {
+    var buffer: [64]u8 = undefined;
+    const now: u64 = @intCast(compat.time.nowSeconds());
+    var ahead = Attempts.init(null, null);
+    const delay = ahead.afterStatus(503, try httpDate(&buffer, now + 5)).?;
+    try std.testing.expect(delay > 3000 and delay <= 5000);
+    var past = Attempts.init(null, null);
+    try std.testing.expectEqual(@as(?u64, 1000), past.afterStatus(503, try httpDate(&buffer, now - 5)));
+}
