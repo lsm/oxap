@@ -230,3 +230,20 @@ To see these bite, drop `let result = self.shaped(call, result);` from
 `an_answered_result_reaches_the_caller_and_the_model_as_the_middleware_shaped_it`
 and `a_call_skipped_for_steering_is_answered_without_the_middleware` must fail
 in turn.
+
+The `run` and `retry_delay` tests show the retry wait, ported from the Zig
+loop's `max_retry_delay_ms` and `extractRetryDelayFromBody`: a retried turn
+waits at least as long as its refusal asks, read from `reset after <h/m/s>`,
+`please retry in <n>s|ms` or a JSON `retryDelay`, plus a second; both that and
+the doubling backoff are capped at `Config.max_retry_delay`, 60 seconds when
+zero. Check the parser with:
+
+```sh
+(cd rust && cargo test -p oxap-agent --test retry_delay)
+```
+
+To see these bite, drop `.max(asked.unwrap_or_default().min(limit))` from
+`stream_turn`, and separately drop its `.min(limit)`:
+`a_retry_waits_as_long_as_the_provider_asks` and
+`the_wait_before_a_retry_never_exceeds_the_retry_delay_limit` must fail in
+turn.
