@@ -626,13 +626,16 @@ daemon`; Go: `TestAShutdownPostedWithNothingRunningStopsAtOnce`,
 `a_shutdown_body_is_gated_by_media_then_json_then_its_members`. `goap serve`
 then shuts its HTTP server down as on a signal. Rust's `serve_http` returns
 once the answer that ends serving is written or the drain ends, and does not
-wait for other requests still in flight; its caller owns that window. Rust
-sends `endpoint.shutdown.started`, unsequenced and with no `session_id`, when a
+wait for other requests still in flight; its caller owns that window. Rust and Go
+send `endpoint.shutdown.started`, unsequenced and with no `session_id`, when a
 graceful shutdown is accepted and again when force escalates it, carrying that
 mode and the queued runs it held or lost: to every stdio hub subscription, and
 once on `serve agent`'s output — Rust:
 `every_subscriber_hears_which_shutdown_began_and_what_it_held`,
-`a_graceful_shutdown_is_announced_once_on_the_endpoint_output`. Its HTTP
+`a_graceful_shutdown_is_announced_once_on_the_endpoint_output`; Go:
+`TestEverySubscriptionHearsWhichShutdownBeganAndWhatItLost`,
+`TestAShutdownIsAnnouncedOnceWhenGracefulIsAcceptedAndAgainWhenASignalForcesIt`.
+Go lists only lost runs, since it holds none yet. Rust's HTTP
 event streams do not carry it yet — Rust:
 `a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end` —
 though every hub client now delivers it there as the SSE framing below says.
@@ -642,8 +645,7 @@ queued runs it cancelled under the answer's `held` or `lost`, and drops that
 list from a subscription's copy, or the whole line, rather than exceed the
 frame limit — Zig: `every subscription hears once which shutdown began,
 unsequenced and with no session id`, `a shutdown announcement never writes a
-subscription line past the frame limit`. Go does not send it
-yet, though Decision 0050 requires it on acceptance. In
+subscription line past the frame limit`. In
 both trees, on stdio and HTTP alike, SIGINT and SIGTERM now map as rule 4
 says: the first starts a graceful shutdown and writes one stderr line listing
 each run still active as `session/run` and how many queued runs were lost

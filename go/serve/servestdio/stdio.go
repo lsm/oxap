@@ -200,12 +200,20 @@ func (r *runState) release(size int) {
 }
 
 func (r *runState) awaitPumps(window time.Duration) {
+	r.awaitNone(window, func() int { return r.attached })
+}
+
+func (r *runState) awaitOps(window time.Duration) {
+	r.awaitNone(window, func() int { return r.ops })
+}
+
+func (r *runState) awaitNone(window time.Duration, count func() int) {
 	deadline := time.Now().Add(window)
 	for time.Now().Before(deadline) {
 		r.mu.Lock()
-		attached := r.attached
+		left := count()
 		r.mu.Unlock()
-		if attached == 0 {
+		if left == 0 {
 			return
 		}
 		time.Sleep(drainPoll)
@@ -335,7 +343,8 @@ func (s *Server) Run(ctx context.Context, in io.Reader, out io.Writer) error {
 		}
 	}
 
-	if stopping.drained() {
+	run.awaitOps(s.shutdown)
+	if stopping.endsSubscriptions() {
 		s.hub.EndSubscriptions()
 		run.awaitPumps(s.shutdown)
 	}

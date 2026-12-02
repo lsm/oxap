@@ -114,6 +114,8 @@ reading:
 			break reading
 		case <-s.stopping.done:
 			break reading
+		case <-s.stopping.wake:
+			s.announce(ctx)
 		case result, open := <-frames:
 			if !open {
 				break reading
@@ -131,8 +133,10 @@ reading:
 				runErr = err
 				break reading
 			}
+			s.announce(ctx)
 		}
 	}
+	s.announce(ctx)
 
 	s.streamFailureMu.Lock()
 	if runErr == nil {
