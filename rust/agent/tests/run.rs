@@ -1,7 +1,8 @@
 use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
-    Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice, OutputMiddleware, Queue, Rewrite, Run,
-    Streamer, Termination, TurnRequest, COMPACTED_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
+    Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice, OutputMiddleware, Queue,
+    Rewrite, Run, Streamer, Termination, TurnRequest, COMPACTED_REQUEST, REJECTED,
+    SKIPPED_FOR_STEERING,
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
@@ -1481,11 +1482,12 @@ mod output_middleware {
     fn shaping() -> (Option<OutputMiddleware>, Arc<Mutex<Vec<String>>>) {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let record = seen.clone();
-        let middleware: OutputMiddleware = Arc::new(move |call: &ToolCall, result: &mut ToolResult| {
-            record.lock().unwrap().push(call.id.clone());
-            let text = format!("shaped {}", result_text(result));
-            result.parts = vec![ContentPart::Text(TextPart { text })];
-        });
+        let middleware: OutputMiddleware =
+            Arc::new(move |call: &ToolCall, result: &mut ToolResult| {
+                record.lock().unwrap().push(call.id.clone());
+                let text = format!("shaped {}", result_text(result));
+                result.parts = vec![ContentPart::Text(TextPart { text })];
+            });
         (Some(middleware), seen)
     }
 
@@ -1541,10 +1543,17 @@ mod output_middleware {
         let mut config = config(script);
         let (middleware, seen) = shaping();
         config.tool_output_middleware = middleware;
-        let steered = Mutex::new(vec![vec![], vec![Message::User(UserContent::Text("stop".to_string()))]]);
+        let steered = Mutex::new(vec![
+            vec![],
+            vec![Message::User(UserContent::Text("stop".to_string()))],
+        ]);
         config.steering_messages = Some(Arc::new(move || {
             let mut steered = steered.lock().unwrap();
-            if steered.is_empty() { Vec::new() } else { steered.remove(0) }
+            if steered.is_empty() {
+                Vec::new()
+            } else {
+                steered.remove(0)
+            }
         }));
         let run = Run::start(Cancel::new(), config, prompts("go"));
         answering(&run, "ran");
