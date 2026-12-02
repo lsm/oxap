@@ -62,7 +62,10 @@ fn nothing_arriving_by_the_deadline_is_refused() {
     let deadline = started + Duration::from_millis(100);
     assert_eq!(channel.receive("n1", deadline, &|| false), None);
     let _held = UnixStream::connect(channel.path()).unwrap();
-    assert_eq!(channel.receive("n1", Instant::now() + Duration::from_millis(100), &|| false), None);
+    assert_eq!(
+        channel.receive("n1", Instant::now() + Duration::from_millis(100), &|| false),
+        None
+    );
 }
 
 #[test]
