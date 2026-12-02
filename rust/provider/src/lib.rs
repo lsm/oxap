@@ -9,6 +9,7 @@ mod credential;
 mod discovery;
 mod events;
 mod evidence;
+mod google;
 mod listing;
 mod ollama;
 mod ollama_stream;
@@ -51,6 +52,9 @@ pub use credential::{
 pub use discovery::{Discoverer, Discovery, DiscoveryMode, ListedModel, LISTING_FETCH_TIMEOUT};
 pub use events::{AssistantBlock, AssistantMessage, Event, EventKind};
 pub use evidence::{run_evidence, EvidenceResult};
+pub use google::{
+    build_google_body, build_google_headers, google_request_url, GOOGLE_GENERATIVE_API,
+};
 pub use listing::{parse_model_listing, DiscoveredModel, InvalidListing};
 pub use ollama::{build_ollama_body, replayable_tool_arguments};
 pub use ollama_stream::{
