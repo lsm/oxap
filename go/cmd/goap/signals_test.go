@@ -40,10 +40,11 @@ func TestAThirdSignalEndsServingEvenWhileAnEarlierOneIsParked(t *testing.T) {
 func TestTheSignalLineListsEachActiveRunAndSaysWhatTheNextSignalDoes(t *testing.T) {
 	answer := protocol.EndpointShutdownResponse{
 		ActiveRuns: []protocol.ShutdownRun{{SessionID: "s1", RunID: "r1"}, {SessionID: "s2", RunID: "r2"}},
+		Held:       []protocol.ShutdownQueuedRun{{SessionID: "s1", RunID: "r4"}, {SessionID: "s2", RunID: "r5"}},
 		Lost:       []protocol.ShutdownQueuedRun{{SessionID: "s1", RunID: "r3"}},
 	}
 	graceful := signalLine(1, answer)
-	if !strings.Contains(graceful, "still active: s1/r1, s2/r2") || !strings.Contains(graceful, "1 queued run(s) lost") || !strings.Contains(graceful, "signal again to force") {
+	if !strings.Contains(graceful, "still active: s1/r1, s2/r2") || !strings.Contains(graceful, "2 queued run(s) held for the next start; 1 lost") || !strings.Contains(graceful, "signal again to force") {
 		t.Fatalf("the graceful line is %q", graceful)
 	}
 	if forced := signalLine(2, answer); !strings.Contains(forced, "forced shutdown; cut off: s1/r1, s2/r2") {

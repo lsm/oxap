@@ -104,22 +104,23 @@ func (s *Server) acceptShutdown(ctx context.Context, asked protocol.ShutdownMode
 	}
 	answer := protocol.EndpointShutdownResponse{Outcome: protocol.ShutdownStopping, ActiveRuns: runs}
 	if st.mode == protocol.ShutdownGraceful {
-		kept := []protocol.ShutdownRun{}
+		kept, stopped := []protocol.ShutdownRun{}, []protocol.ShutdownQueuedRun{}
 		for _, run := range runs {
 			if st.withdrawn[run.RunID] {
 				continue
 			}
 			if run.Status == protocol.RunQueued && s.hub.CancelQueued(ctx, run) {
 				st.withdrawn[run.RunID] = true
-				answer.Lost = append(answer.Lost, protocol.ShutdownQueuedRun{SessionID: run.SessionID, RunID: run.RunID})
+				stopped = append(stopped, protocol.ShutdownQueuedRun{SessionID: run.SessionID, RunID: run.RunID})
 				continue
 			}
 			kept = append(kept, run)
 		}
 		answer.ActiveRuns = kept
+		answer.Held, answer.Lost = s.hub.Stopped(stopped)
 	}
 	if began {
-		if started, err := serve.ShutdownStarted(protocol.EndpointShutdownStarted{Mode: mode, Lost: answer.Lost}); err == nil {
+		if started, err := serve.ShutdownStarted(protocol.EndpointShutdownStarted{Mode: mode, Held: answer.Held, Lost: answer.Lost}); err == nil {
 			st.announced = append(st.announced, started)
 			select {
 			case st.wake <- struct{}{}:
