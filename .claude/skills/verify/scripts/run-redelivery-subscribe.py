@@ -36,7 +36,7 @@ def main():
     (root / "hub.json").write_text(json.dumps({"adapters": {"memory": {"type": "memory"}}}))
     history = root / "history.jsonl"
     runs = Path(f"{history}.runs")
-    hub = subprocess.Popen([str(goap), "hub", "--stdio", "--config", str(root / "hub.json"),
+    hub = subprocess.Popen([str(goap), "serve", "--stdio", "--config", str(root / "hub.json"),
                             "--session-history", str(history)], cwd=root, stdin=subprocess.PIPE,
                            stdout=subprocess.PIPE, stderr=(out / "hub.stderr").open("wb"), bufsize=0,
                            env={"HOME": str(root), "TMPDIR": str(root), "PATH": os.defpath, "NODE_ENV": "test"})

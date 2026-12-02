@@ -10,6 +10,7 @@ mod discovery;
 mod events;
 mod evidence;
 mod google;
+mod google_event;
 mod listing;
 mod ollama;
 mod ollama_stream;
@@ -56,6 +57,7 @@ pub use google::{
     build_google_body, build_google_headers, google_request_url, google_thinking_config,
     GOOGLE_GENERATIVE_API,
 };
+pub use google_event::{parse_google_event, GoogleEvent, GooglePart};
 pub use listing::{parse_model_listing, DiscoveredModel, InvalidListing};
 pub use ollama::{build_ollama_body, replayable_tool_arguments};
 pub use ollama_stream::{

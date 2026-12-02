@@ -724,3 +724,79 @@ fn describe_and_models_list_publish_the_served_providers_and_their_models() {
     let (_, answers) = run(fewer, asked.as_bytes());
     assert_ne!(answers[0]["capability_revision"], json!(revision));
 }
+
+const SPECIMENS: [&str; 12] = [
+    "provider.describe.response",
+    "provider.models.list.response",
+    "inference.create.response",
+    "inference.started",
+    "inference.part.started",
+    "inference.part.delta",
+    "inference.part.ended",
+    "inference.completed",
+    "inference.failed",
+    "inference.cancel.response",
+    "inference.sync.response",
+    "error",
+];
+
+#[test]
+fn a_specimen_request_draws_one_frame_of_each_announced_type_and_allocates_nothing() {
+    let input = [
+        json!({"control": "specimen", "id": "s1"}).to_string(),
+        scoped("inference.sync.request", "y1", "specimen-inference"),
+    ]
+    .join("\n");
+    let mut served = ProviderStdio::default();
+    served.specimens = true;
+    let (result, answers) = run_with(served, catalog_runner(), input.as_bytes());
+    assert!(result.is_ok());
+    assert_eq!(
+        answers[0],
+        json!({"control": "specimen.accepted", "id": "s1", "types": SPECIMENS, "excluded": []})
+    );
+    assert_eq!(answers.len(), SPECIMENS.len() + 2);
+    let specimens = &answers[1..=SPECIMENS.len()];
+    let kinds: Vec<_> = specimens.iter().map(|envelope| &envelope["type"]).collect();
+    let announced: Vec<_> = SPECIMENS.iter().map(|kind| json!(kind)).collect();
+    assert_eq!(kinds, announced.iter().collect::<Vec<_>>());
+    let trace: Vec<_> = specimens.iter().map(Value::to_string).collect();
+    let checked = oxap_validation::ProviderValidator::new()
+        .unwrap()
+        .validate(trace.join("\n").as_bytes(), "");
+    let found: Vec<_> = checked
+        .diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.code.as_str(), diagnostic.envelope_type.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        vec![
+            ("event_after_terminal", "inference.failed"),
+            ("schema_invalid", "error")
+        ]
+    );
+    let sequences: Vec<_> = specimens
+        .iter()
+        .filter_map(|envelope| envelope["sequence"].as_u64())
+        .collect();
+    assert_eq!(sequences, vec![1, 2, 3, 4, 5, 6]);
+    let late = &answers[SPECIMENS.len() + 1];
+    assert_eq!(
+        (&late["in_reply_to"], &late["payload"]),
+        (&json!("y1"), &json!({}))
+    );
+}
+
+#[test]
+fn a_hub_not_started_for_specimens_refuses_the_request() {
+    let input = json!({"control": "specimen", "id": "s1"}).to_string();
+    let (result, answers) = run(catalog_runner(), input.as_bytes());
+    assert!(result.is_ok());
+    assert_eq!(
+        answers,
+        vec![
+            json!({"control": "specimen.error", "id": "s1", "code": "unsupported", "message": "this endpoint was not started with --specimens"})
+        ]
+    );
+}

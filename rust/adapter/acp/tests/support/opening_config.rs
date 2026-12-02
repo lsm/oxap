@@ -86,7 +86,6 @@ pub fn run(input: &Value) -> Value {
     if input["cancel"].as_bool().unwrap_or(false) {
         let limit = Instant::now() + Duration::from_secs(5);
         while !directory.join("reverse-answered").exists() {
-            let began = Instant::now();
             if let Poll::Ready(result) = opening
                 .as_mut()
                 .poll(&mut Context::from_waker(&noop_waker()))
@@ -99,10 +98,13 @@ pub fn run(input: &Value) -> Value {
                     }
                 };
             }
-            assert!(began.elapsed() < Duration::from_millis(50));
             assert!(Instant::now() < limit, "native setting was not observed");
             std::thread::sleep(Duration::from_millis(1));
         }
+        assert!(opening
+            .as_mut()
+            .poll(&mut Context::from_waker(&noop_waker()))
+            .is_pending());
         let began = Instant::now();
         drop(opening);
         assert!(began.elapsed() < Duration::from_secs(3));

@@ -22,7 +22,8 @@ then `inference.failed` with `aborted`) and answers `accepted: false` once it
 has settled; a cancel naming no inference is an `invalid_request` error.
 Every other request type gets a correlated
 `error` envelope, and a control frame gets `<control>.error` (`specimen.error`
-with `unsupported` for a specimen request). A line that is not a JSON object, is
+with `unsupported` for a specimen request unless the hub was started with
+`--specimens`). A line that is not a JSON object, is
 over the frame limit, declares neither `protocol` nor `control`, or is an
 envelope with no `id` ends the process non-zero, as `drafts/provider-stdio.md`
 classifies it. stdin EOF, SIGINT and SIGTERM all stop reading and wait up to
@@ -102,7 +103,37 @@ create refused `provider_unavailable`, and must print `failures=0` and exit 0.
 A hub that discovers before reading stdin gives no answer within three seconds
 and exits 1.
 
-Specimens, credential grants, the Codex CLI credential import and refreshing an
+Started with `--specimens`, the hub answers `{"control":"specimen","id":"s1"}`
+as `drafts/provider-stdio.md` specifies: one `specimen.accepted` carrying the
+same `id`, the twelve `types` it emits and an empty `excluded` (it serves no
+credential grants, so it withholds nothing), then one envelope of each type in
+that order, each from the emitter that sends it in earnest, under the inference
+id `specimen-inference`, which holds nothing afterwards. To see it, run
+
+```sh
+python3 .claude/skills/verify/scripts/rust-hub-specimens.py "$PWD/rust/target/debug/oap-rust-hub"
+```
+
+It starts the hub twice with a throwaway `HOME` and keychain service and no
+provider credentials: with `--specimens` it requires the accepted frame, the
+twelve specimens in the announced order and an empty sync answer for
+`specimen-inference`; without the flag it requires `specimen.error` with
+`unsupported`. It must print `failures=0` and exit 0.
+
+Run through `goap validate -provider`, the twelve specimens draw exactly two
+diagnostics, and the Rust test pins both: `event_after_terminal`, because one
+inference id carries both `inference.completed` and `inference.failed`, and
+`schema_invalid` on the `error` specimen, because
+`schema/v0.1/provider-envelope.schema.json` defines no `error` envelope
+although every tree emits one for a request it cannot address.
+
+oxap answers the same request differently, and the draft decides: its control
+frames name the request in `in_reply_to` and a refusal in `reason`, it closes
+the run with a `specimen.complete` the draft does not define, it lists the two
+grant answers in `excluded`, and it refuses specimens while an inference is
+live, where the Rust hub emits them between the live inference's frames.
+
+Credential grants, the Codex CLI credential import and refreshing an
 expired stored OAuth token are not served yet; neither are `compatibility`,
 `cost`, `family`, `release_date` and `lifecycle`, which oxap publishes from data
 the Rust discovery does not carry.

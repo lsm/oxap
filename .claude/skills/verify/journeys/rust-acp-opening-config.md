@@ -38,6 +38,14 @@ snapshot preparation is measured separately and can exceed 50 ms; this journey
 does not claim that CPU preparation bound. Retain the first failing setup-time
 measurement and the corrected waiting-boundary evidence.
 
+The cargo test holds no per-poll time bound: once the quiet agent has answered
+the reverse request, one more poll must still be pending, then the drop must
+reap it. To check a timing flake, run the whole binary under contention:
+`sh .claude/skills/verify/scripts/rust-test-contention.sh oxap-adapter-acp
+opening_config dropping_a_quiet_opening_setting_future_reaps_the_native_agent 18 20`
+must print `failed=0`. With workers well past the core count, every test in the
+binary hits its 5 s hang guard, which is overload, not this flake.
+
 Run existing reload/deadline ownership, live-config, model-switch, session,
 submit, permission and cancellation journeys, the full baseline and Rust
 all-features under the same mutex. Read the baseline's actual PTY reply and

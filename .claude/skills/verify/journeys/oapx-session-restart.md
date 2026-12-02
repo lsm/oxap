@@ -9,8 +9,8 @@ python3 .claude/skills/verify/scripts/oapx-session-restart.py --partial-write-re
 python3 .claude/skills/verify/scripts/oapx-session-restart.py --compaction-offset --output-dir /tmp/oap-session-compaction-offset-<unique-name>
 ```
 
-First it checks that `--no-save-oapx-sessions` omits reopen support and writes
-no transcript after a completed synthetic turn. Then it starts the real `oapx serve --stdio` with an oapx adapter and default
+First it checks that `save_sessions: false` omits reopen support and writes
+no transcript after a completed synthetic turn. Then it starts the real `oxap serve --config` with an oapx adapter and default
 session saving, submits a synthetic prompt to a loopback HTTP provider, and
 observes both prompt and reply through `work.read`. It exits the hub, starts
 a fresh process with the same temporary HOME, reads the stored turns before

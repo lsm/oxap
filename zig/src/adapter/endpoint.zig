@@ -386,17 +386,37 @@ pub const Endpoint = struct {
         errdefer self.allocator.free(line);
         if (line.len + 1 > self.frame_limit) return error.FrameTooLarge;
         try self.outbound.append(self.allocator, line);
+        if (applied.began) try self.announceShutdown(arena, applied);
     }
 
-    const Applied = struct { outcome: []const u8, runs: []const Nonterminal, lost: []const Nonterminal };
+    fn announceShutdown(self: *Endpoint, arena: std.mem.Allocator, applied: Applied) Served!void {
+        var payload = try std.json.ObjectMap.init(arena, &.{}, &.{});
+        try payload.put(arena, "mode", .{ .string = @tagName(self.shutdown.?) });
+        if (applied.lost.len > 0) try payload.put(arena, "lost", try shutdownRuns(arena, applied.lost, false));
+        var envelope = try std.json.ObjectMap.init(arena, &.{}, &.{});
+        try envelope.put(arena, "protocol", .{ .string = oap_types.PROTOCOL });
+        try envelope.put(arena, "version", .{ .string = oap_types.VERSION });
+        try envelope.put(arena, "profile", .{ .string = oap_types.PROFILE });
+        try envelope.put(arena, "type", .{ .string = "endpoint.shutdown.started" });
+        try envelope.put(arena, "id", .{ .string = try self.nextId(arena, "shutdown") });
+        try envelope.put(arena, "payload", .{ .object = payload });
+        const line = try json_encode.valueAlloc(self.allocator, .{ .object = envelope });
+        errdefer self.allocator.free(line);
+        if (line.len + 1 > self.frame_limit) return error.FrameTooLarge;
+        try self.outbound.append(self.allocator, line);
+    }
+
+    const Applied = struct { outcome: []const u8, runs: []const Nonterminal, lost: []const Nonterminal, began: bool = false };
 
     fn applyShutdown(self: *Endpoint, arena: std.mem.Allocator, asked: ?ShutdownMode) Served!Applied {
         var runs = try self.nonterminalRuns(arena);
         var outcome: []const u8 = "stopping";
         var lost: std.ArrayList(Nonterminal) = .empty;
+        var began = false;
         const mode = asked orelse self.shutdown orelse if (runs.len > 0) null else ShutdownMode.graceful;
         if (mode) |chosen| {
-            if (self.shutdown != .force) self.shutdown = chosen;
+            began = self.shutdown != .force and self.shutdown != chosen;
+            if (began) self.shutdown = chosen;
             if (self.shutdown == .graceful) {
                 var kept: std.ArrayList(Nonterminal) = .empty;
                 for (runs) |entry| {
@@ -416,7 +436,7 @@ pub const Endpoint = struct {
                 if (runs.len > 0) outcome = "draining";
             }
         } else outcome = "choose";
-        return .{ .outcome = outcome, .runs = runs, .lost = lost.items };
+        return .{ .outcome = outcome, .runs = runs, .lost = lost.items, .began = began };
     }
 
     pub const Notice = struct {
@@ -432,6 +452,7 @@ pub const Endpoint = struct {
         const arena = scratch.allocator();
         const applied = try self.applyShutdown(arena, wanted);
         self.signals_seen = seen;
+        if (applied.began) try self.announceShutdown(arena, applied);
         const notice = self.notices orelse return;
         var active: std.ArrayList(u8) = .empty;
         for (applied.runs, 0..) |entry, index| {
@@ -1754,6 +1775,37 @@ test "an endpoint shutdown asks while a run is active, then graceful drains and 
     const forced = try harness.send(shutdown_force);
     try testing.expectEqualStrings("stopping", field(forced[0], &.{ "payload", "outcome" }));
     try testing.expect(try harness.endpoint.shutdownComplete());
+}
+
+test "an endpoint shutdown is announced once after the answer that began it, and again when a signal forces it" {
+    var harness: Harness = undefined;
+    harness.init(testing.allocator, .{});
+    defer harness.deinit();
+    _ = try harness.send(open_line);
+    _ = try harness.send(submit_line);
+
+    const graceful = try harness.send(shutdown_graceful);
+    try testing.expectEqual(@as(usize, 2), graceful.len);
+    try testing.expectEqualStrings("endpoint.shutdown.response", field(graceful[0], &.{"type"}));
+    try testing.expectEqualStrings("endpoint.shutdown.started", field(graceful[1], &.{"type"}));
+    try testing.expectEqualStrings("graceful", field(graceful[1], &.{ "payload", "mode" }));
+
+    try testing.expectEqual(@as(usize, 1), (try harness.send(shutdown_graceful)).len);
+    try testing.expectEqual(@as(usize, 1), (try harness.send(shutdown_asked)).len);
+
+    try harness.endpoint.takeSignals(2);
+    const signalled = try harness.collect();
+    try testing.expectEqual(@as(usize, 1), signalled.len);
+    try testing.expectEqualStrings("endpoint.shutdown.started", field(signalled[0], &.{"type"}));
+    try testing.expectEqualStrings("force", field(signalled[0], &.{ "payload", "mode" }));
+
+    try testing.expectEqual(@as(usize, 1), (try harness.send(shutdown_force)).len);
+    for ([_]std.json.Value{ graceful[1], signalled[0] }) |started| {
+        try testing.expect(started.object.get("session_id") == null);
+        try testing.expect(started.object.get("run_id") == null);
+        try testing.expect(started.object.get("sequence") == null);
+        try testing.expectEqual(@as(usize, 1), started.object.get("payload").?.object.count());
+    }
 }
 
 test "an endpoint shutdown answer repeats the request's capability revision" {

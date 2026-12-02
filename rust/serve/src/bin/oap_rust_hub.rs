@@ -10,7 +10,7 @@ use oxap_serve::provider;
 use oxap_serve::stdio::{serve_signalled, Signals, StdioOptions};
 use oxap_serve::{tagged_ids, Hub, HubOptions, Registry, RegistryOptions};
 
-const USAGE: &str = "usage: oap-rust-hub serve [--addr=A | --stdio] [--session-history=PATH] [--config=F] serves many sessions; oap-rust-hub serve agent [--backend=B] [--config=F] [--stdio] [--session-history=PATH] serves one; oap-rust-hub serve provider --stdio serves model-provider-core";
+const USAGE: &str = "usage: oap-rust-hub serve [--addr=A | --stdio] [--session-history=PATH] [--config=F] serves many sessions; oap-rust-hub serve agent [--backend=B] [--config=F] [--stdio] [--session-history=PATH] serves one; oap-rust-hub serve provider --stdio [--specimens] serves model-provider-core";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -150,11 +150,15 @@ fn main() -> ExitCode {
 }
 
 fn serve_provider(flags: &[String]) -> ExitCode {
-    if flags.iter().map(String::as_str).ne(["--stdio"]) {
-        eprintln!("oap-rust-hub: serve provider takes exactly --stdio\n{USAGE}");
+    let mut given: Vec<&str> = flags.iter().map(String::as_str).collect();
+    given.sort_unstable();
+    let specimens = given == ["--specimens", "--stdio"];
+    if !specimens && given != ["--stdio"] {
+        eprintln!("oap-rust-hub: serve provider takes --stdio and optionally --specimens\n{USAGE}");
         return ExitCode::from(2);
     }
-    let served = provider::ProviderStdio::default();
+    let mut served = provider::ProviderStdio::default();
+    served.specimens = specimens;
     let stop = served.stopper();
     if let Err(err) = ctrlc::set_handler(stop) {
         eprintln!("oap-rust-hub: signals are not relayed: {err}");

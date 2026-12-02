@@ -1,7 +1,7 @@
 ## Queued prompt after a hub restart journey
 
 After changing how a reopen handles queued prompts (Decision 0050 rule 1),
-kill a real `goap hub --stdio --session-history <path>` with a prompt queued and
+kill a real `goap serve --stdio --session-history <path>` with a prompt queued and
 reopen the session on a fresh one:
 
 ```sh
@@ -35,7 +35,7 @@ re-delivery itself is pinned by
 `TestAReopenRedeliversAPromptARestartLeftQueuedUnderANewRunID` over the memory
 adapter, not by a real process.
 
-`--hub zig/zig-out/bin/oxap` drives a built `oxap` (`oxap serve --stdio`)
+`--hub zig/zig-out/bin/oxap` drives a built `oxap` (`oxap serve --config`)
 instead of building `goap`, with every check above unchanged. The Zig memory
 adapter refuses a reopen after a restart too, so Zig's re-delivery is likewise
 pinned by `a reopen redelivers a prompt a restart left queued under a new run

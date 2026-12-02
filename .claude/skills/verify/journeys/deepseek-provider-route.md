@@ -8,7 +8,7 @@ zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$E
 python3 .claude/skills/verify/scripts/deepseek-provider-route.py --binary "$EVIDENCE/oxap/bin/oxap"
 ```
 
-The probe opens a DeepSeek session through `oxap serve --stdio` with
+The probe opens a DeepSeek session through `oxap serve --config` with
 `model_provider: "opencode-go"` and a local fixture in place of dsh. The fixture
 checks the child receives the catalog endpoint, the translated credential, and
 the entry's own environment. The hub must exit 0 after one dsh initialize for

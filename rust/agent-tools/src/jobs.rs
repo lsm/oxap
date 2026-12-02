@@ -4,9 +4,9 @@ use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::fs::{open, Mode, OFlags};
@@ -54,21 +54,30 @@ struct State {
     ended: bool,
     status: Option<ExitStatus>,
     killed: bool,
+    limited: bool,
 }
+
+type Shared = Arc<(Mutex<State>, Condvar)>;
 
 struct Job {
     id: String,
     output: String,
     root: PathBuf,
     leader: u32,
-    state: Arc<Mutex<State>>,
+    state: Shared,
     watcher: Option<JoinHandle<()>>,
 }
 
-#[derive(Default)]
 pub struct Jobs {
     next: AtomicU64,
     list: Mutex<Vec<Job>>,
+    limit: Duration,
+}
+
+impl Default for Jobs {
+    fn default() -> Jobs {
+        Jobs::with_limit(LIMIT)
+    }
 }
 
 impl Jobs {
@@ -76,7 +85,19 @@ impl Jobs {
         Jobs::default()
     }
 
-    pub fn start(&self, root: &Path, command: &str) -> Result<Started, Error> {
+    pub fn with_limit(limit: Duration) -> Jobs {
+        Jobs {
+            next: AtomicU64::new(0),
+            list: Mutex::new(Vec::new()),
+            limit,
+        }
+    }
+
+    pub fn limit_for(&self, timeout: Option<Duration>) -> Duration {
+        timeout.map_or(self.limit, |timeout| timeout.min(self.limit))
+    }
+
+    pub fn start(&self, root: &Path, command: &str, limit: Duration) -> Result<Started, Error> {
         if !root.is_absolute() {
             return Err(Error::WorkspaceRootMustBeAbsolute);
         }
@@ -89,12 +110,13 @@ impl Jobs {
         let hex: String = entropy.iter().map(|byte| format!("{byte:02x}")).collect();
         let id = format!("job-{number}-{hex}");
         let output = format!("{JOBS_DIR}/{id}.log");
+        let deadline = Instant::now() + limit;
         fs::create_dir_all(root.join(JOBS_DIR))?;
         let mut file = File::create(root.join(&output))?;
         let argv = ["/bin/sh", "-c", command];
         let never = || false;
         let outcome =
-            process::run_with_budget(&argv, Some(root), LIMIT, Some(Duration::ZERO), &never);
+            process::run_with_budget(&argv, Some(root), limit, Some(Duration::ZERO), &never);
         let Outcome::Moved(moved) = outcome.map_err(Error::Run)? else {
             unreachable!()
         };
@@ -106,17 +128,21 @@ impl Jobs {
         let stop = stopping.clone();
         let pipes = [moved.stdout, moved.stderr];
         let copier = thread::spawn(move || copy(pipes, file, &stop));
-        let state = Arc::new(Mutex::new(State::default()));
+        let state: Shared = Arc::default();
         let settled = state.clone();
+        let limited = state.clone();
         let watcher = thread::spawn(move || {
             let status = leader.wait().ok();
             end_group(pid);
             stopping.store(true, Ordering::SeqCst);
             let _ = copier.join();
-            let mut state = settled.lock().unwrap();
+            let (lock, ended) = &*settled;
+            let mut state = lock.lock().unwrap();
             state.ended = true;
             state.status = status;
+            ended.notify_all();
         });
+        thread::spawn(move || expire(&limited, pid, deadline));
         self.list.lock().unwrap().push(Job {
             id: id.clone(),
             output: output.clone(),
@@ -140,11 +166,15 @@ impl Jobs {
         if kill {
             job.end();
         }
-        let state = job.state.lock().unwrap();
+        let state = job.state.0.lock().unwrap();
         let status = state.status;
         Ok(Report {
             task_id: job.id.clone(),
-            status: match (state.ended, state.killed, status.and_then(|s| s.code())) {
+            status: match (
+                state.ended,
+                state.killed || state.limited,
+                status.and_then(|s| s.code()),
+            ) {
                 (false, _, _) => "running",
                 (true, true, _) => "killed",
                 (true, false, Some(_)) => "exited",
@@ -152,7 +182,7 @@ impl Jobs {
             },
             exit_code: status.and_then(|status| status.code()),
             signal: status.and_then(|status| status.signal()),
-            reason: None,
+            reason: state.limited.then_some("time_limit"),
             wake_rule_set: None,
             bytes: fs::metadata(job.root.join(&job.output)).map_or(0, |meta| meta.len()),
             output_path: job.output.clone(),
@@ -163,12 +193,14 @@ impl Jobs {
 impl Job {
     fn end(&mut self) {
         {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.state.0.lock().unwrap();
             if state.ended {
                 return;
             }
-            state.killed = true;
-            end_group(self.leader);
+            if !state.limited {
+                state.killed = true;
+                end_group(self.leader);
+            }
         }
         if let Some(watcher) = self.watcher.take() {
             let _ = watcher.join();
@@ -181,6 +213,22 @@ impl Drop for Jobs {
         for job in self.list.get_mut().unwrap().iter_mut() {
             job.end();
         }
+    }
+}
+
+fn expire(shared: &Shared, leader: u32, deadline: Instant) {
+    let (lock, ended) = &**shared;
+    let mut state = lock.lock().unwrap();
+    while !state.ended {
+        let now = Instant::now();
+        if now >= deadline {
+            if !state.killed {
+                state.limited = true;
+                end_group(leader);
+            }
+            return;
+        }
+        state = ended.wait_timeout(state, deadline - now).unwrap().0;
     }
 }
 

@@ -168,12 +168,16 @@ def main():
             goap = root / "goap"
             built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], cwd=ROOT, capture_output=True, text=True)
             assert built.returncode == 0, built.stderr
-        (root / "hub.json").write_text(json.dumps({"adapters": {"opencode": {
-            "type": "opencode", "working_directory": str(root), "endpoint": f"http://127.0.0.1:{server.server_port}"}}}))
+        registry = {"adapters": {"opencode": {
+            "type": "opencode", "working_directory": str(root), "endpoint": f"http://127.0.0.1:{server.server_port}"}}}
         history = root / "history.jsonl"
         runs = Path(f"{history}.runs")
-        hub = [str(args.hub.resolve()), "serve"] if args.hub else [str(goap), "hub"]
-        command = [*hub, "--stdio", "--config", str(root / "hub.json"), "--session-history", str(history)]
+        if args.hub:
+            registry = {"agent": {"stdio": "multi_session", "session_history": str(history), **registry}}
+            command = [str(args.hub.resolve()), "serve", "--config", str(root / "hub.json")]
+        else:
+            command = [str(goap), "serve", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(history)]
+        (root / "hub.json").write_text(json.dumps(registry))
 
         first = Hub(command, root, "first", out)
         cleanup.callback(lambda: first.process.poll() is None and first.process.kill())

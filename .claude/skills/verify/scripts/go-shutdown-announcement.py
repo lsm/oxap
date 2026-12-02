@@ -110,7 +110,7 @@ def hub_journey(goap, root):
 
 
 def agent_journey(goap, root):
-    agent = Process([goap, "serve", "agent", "--backend", "memory"], root, "agent")
+    agent = Process([goap, "serve", "agent", "--backend", "memory"], root, f"{Path(goap).name}-agent")
 
     def ask(kind, payload, session=None):
         request = envelope(kind, payload, session)
@@ -229,6 +229,7 @@ def main():
         (output / "http-frames.json").write_text(json.dumps(http_journey(goap, root), indent=2))
     if args.oxap:
         oxap = str(Path(args.oxap).resolve())
+        (output / "oxap-agent-lines.json").write_text(json.dumps(agent_journey(oxap, root), indent=2))
         (output / "oxap-http-frames.json").write_text(json.dumps(http_journey(oxap, root), indent=2))
     print("PASS")
 

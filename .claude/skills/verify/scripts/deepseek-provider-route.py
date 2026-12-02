@@ -41,9 +41,13 @@ fail() { printf '%s\n' "$1" > route-failure; exit 1; }
         registry = root / "registry.json"
         env = {"PATH": os.defpath, "HOME": str(home), "NODE_ENV": "test",
                "OXAP_KEYCHAIN_SERVICE": f"oxap-verify-{uuid.uuid4()}"}
-        cmd = [str(binary), "serve", "--stdio", "--no-save-oapx-sessions", "--config", str(registry)]
+        cmd = [str(binary), "serve", "--config", str(registry)]
 
-        registry.write_text(json.dumps({"adapters": {"routed": entry}}))
+        def configure(adapter):
+            registry.write_text(json.dumps({"agent": {"stdio": "multi_session", "save_sessions": False,
+                                                      "adapters": {"routed": adapter}}}))
+
+        configure(entry)
         stderr_path = root / "stderr"
         with stderr_path.open("w") as stderr, subprocess.Popen(
             cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
@@ -85,7 +89,7 @@ fail() { printf '%s\n' "$1" > route-failure; exit 1; }
             ({"environment": ["DEEPSEEK_API_KEY="]}, 'sets DEEPSEEK_API_KEY in "environment"'),
         ]
         for override, diagnostic in refusals:
-            registry.write_text(json.dumps({"adapters": {"routed": {**entry, **override}}}))
+            configure({**entry, **override})
             result = subprocess.run(cmd, input="", capture_output=True, text=True, env=env, timeout=15)
             assert result.returncode != 0 and not result.stdout, result
             assert '"routed"' in result.stderr and diagnostic in result.stderr, result.stderr

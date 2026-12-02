@@ -202,3 +202,15 @@ To see these bite, delete the `append_notice` call before `TurnStart` in
 `a_notice_before_a_turn_reaches_the_model_in_that_turn_as_an_ordinary_message`
 and `the_request_is_transformed_then_converted_without_changing_the_history`
 must fail in turn.
+
+The same `run` test shows the next-model hook, ported from the Zig loop's
+`next_model_fn`: before every turn but the first, `Config.next_model` may
+return a model, which answers that turn and every later one until another is
+returned, and which names the run's final message; a requested
+`max_tokens` above the new model's nonzero limit is lowered to that limit.
+
+To see these bite, drop `self.config.model = model;` from `switch_model`, and
+separately drop the line that lowers `max_tokens` there:
+`a_next_model_answers_every_turn_after_the_first_until_another_is_chosen` and
+`a_switched_model_caps_the_requested_output_at_its_own_limit` must fail in
+turn.
