@@ -36,7 +36,7 @@ fn text(name: &str, body: &str, is_error: bool) -> ToolResult {
 #[test]
 fn the_read_and_write_definitions_carry_the_zig_names_and_required_arguments() {
     let names: Vec<_> = tools().into_iter().map(|tool| tool.name).collect();
-    assert_eq!(names, ["Read", "Edit", "Write"]);
+    assert_eq!(names, ["Read", "Edit", "Write", "Shell"]);
     assert_eq!(
         read_tool().parameters["required"],
         json!(["description", "workspace_root", "path"])
@@ -212,5 +212,5 @@ fn a_failed_open_answers_with_the_name_zig_gives_its_errno() {
 
 #[test]
 fn a_call_to_a_tool_this_crate_does_not_hold_is_left_to_the_caller() {
-    assert_eq!(execute(&call("Shell", json!({}))), None);
+    assert_eq!(execute(&call("ShellJob", json!({}))), None);
 }
