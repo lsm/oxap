@@ -11,7 +11,7 @@ use oxap_inference_serve::{
 };
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
 use oxap_provider::{Discoverer, DiscoveryMode, ListingCache};
-use oxap_provider_catalog::{Catalog, EnvironmentValue, StoredCredential};
+use oxap_provider_catalog::{api_key_from_names, Catalog, EnvironmentValue, StoredCredential};
 use oxap_validation::ProviderValidator;
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -63,16 +63,48 @@ fn stored_credential(store: &AuthStore, id: &str) -> Option<StoredCredential> {
     })
 }
 
+fn stored_region(store: &AuthStore, id: &str) -> Option<String> {
+    match store.providers.get(id)? {
+        ProviderAuth::ApiKey { region, .. } => region.clone(),
+        ProviderAuth::OAuth { provider_data, .. } => provider_data
+            .as_deref()?
+            .strip_prefix("region:")
+            .map(str::to_owned),
+    }
+}
+
 pub fn stored_environment(
-    _catalog: &Catalog,
-    environment: Vec<EnvironmentValue>,
-    _store: &AuthStore,
+    catalog: &Catalog,
+    mut environment: Vec<EnvironmentValue>,
+    store: &AuthStore,
 ) -> Vec<EnvironmentValue> {
+    for id in store.providers.keys() {
+        let name = catalog.region_env(id).to_owned();
+        let named = environment
+            .iter()
+            .find(|held| held.name == name)
+            .is_some_and(|held| !catalog.region_from_value(id, &held.value).is_empty());
+        if name.is_empty()
+            || named
+            || api_key_from_names(&environment, catalog.credential_env(id)).is_some()
+        {
+            continue;
+        }
+        let Some(region) = stored_region(store, id)
+            .map(|region| catalog.region_from_value(id, &region))
+            .filter(|region| !region.is_empty())
+        else {
+            continue;
+        };
+        environment.retain(|held| held.name != name);
+        environment.push(EnvironmentValue::new(name, region));
+    }
     environment
 }
 
 pub fn stored_runner(environment: Vec<EnvironmentValue>, store: AuthStore) -> Runner {
     let catalog = Catalog::embedded().clone();
+    let environment = stored_environment(&catalog, environment, &store);
     let found = Discoverer {
         catalog: &catalog,
         environment: &environment,
