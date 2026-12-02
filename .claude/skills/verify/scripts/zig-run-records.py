@@ -105,6 +105,10 @@ def main():
         if arguments.shutdown:
             reply = hub.call("shutdown", request={"mode": "graceful"})
             assert reply.get("result", {}).get("outcome") == "draining", reply
+            announced = hub.until(lambda line: (line.get("envelope") or {}).get("type") == "endpoint.shutdown.started")["envelope"]
+            print(f"endpoint.shutdown.started={announced}")
+            assert announced["payload"] == {"mode": "graceful", "lost": [{"session_id": session, "run_id": queued}]}, announced
+            assert "sequence" not in announced and "session_id" not in announced, announced
             hub.event("run.cancelled", queued)
         else:
             for run in (queued, running):

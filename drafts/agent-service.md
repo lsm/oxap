@@ -634,8 +634,11 @@ once on `serve agent`'s output — Rust:
 event streams do not carry it, because every hub client (Rust, Go,
 TypeScript) ends a stream on an unsequenced frame as malformed — Rust:
 `a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end`.
-Go and Zig do not send it yet, though Decision 0050 requires it on
-acceptance. In
+Zig sends it the same way to every stdio hub subscription, after the
+subscription's pending envelopes and before the shutdown answer, with the
+queued runs it cancelled under `lost` — Zig: `every subscription hears once
+which shutdown began, unsequenced and with no session id`. Go does not send it
+yet, though Decision 0050 requires it on acceptance. In
 both trees, on stdio and HTTP alike, SIGINT and SIGTERM now map as rule 4
 says: the first starts a graceful shutdown and writes one stderr line listing
 each run still active as `session/run` and how many queued runs were lost

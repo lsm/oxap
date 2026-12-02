@@ -1127,7 +1127,8 @@ pub const Frontend = struct {
             return .{ .answer = try shutdownAnswer(arena, "choose", runs, &.{}) }
         else
             ShutdownMode.graceful;
-        if (self.shutdown != .force) self.shutdown = mode;
+        const began = if (self.shutdown) |current| current == .graceful and mode == .force else true;
+        if (began) self.shutdown = mode;
         var lost: std.ArrayList(Nonterminal) = .empty;
         if (self.shutdown == .graceful) {
             var kept: std.ArrayList(Nonterminal) = .empty;
@@ -1143,7 +1144,30 @@ pub const Frontend = struct {
             runs = kept.items;
         }
         const outcome = if (self.shutdown == .graceful and runs.len > 0) "draining" else "stopping";
-        return .{ .answer = try shutdownAnswer(arena, outcome, runs, lost.items) };
+        const answered = try shutdownAnswer(arena, outcome, runs, lost.items);
+        if (began) try self.announceShutdown(arena, mode, answered.object.get("lost"));
+        return .{ .answer = answered };
+    }
+
+    fn announceShutdown(self: *Frontend, arena: std.mem.Allocator, mode: ShutdownMode, lost: ?std.json.Value) Error!void {
+        try self.pumpStreams();
+        if (self.streams.items.len == 0) return;
+        var payload = try emptyObject(arena);
+        try payload.put(arena, "mode", .{ .string = @tagName(mode) });
+        if (lost) |listed| try payload.put(arena, "lost", listed);
+        self.next_envelope += 1;
+        var envelope = try emptyObject(arena);
+        try envelope.put(arena, "protocol", .{ .string = oap_types.PROTOCOL });
+        try envelope.put(arena, "version", .{ .string = oap_types.VERSION });
+        try envelope.put(arena, "profile", .{ .string = oap_types.PROFILE });
+        try envelope.put(arena, "type", .{ .string = "endpoint.shutdown.started" });
+        try envelope.put(arena, "id", .{ .string = try std.fmt.allocPrint(arena, "shutdown-{d}", .{self.next_envelope}) });
+        try envelope.put(arena, "payload", .{ .object = payload });
+        const body = try std.json.Stringify.valueAlloc(arena, std.json.Value{ .object = envelope }, .{});
+        for (self.streams.items) |watched| {
+            const session_json = try std.json.Stringify.valueAlloc(arena, watched.subscription.session_id, .{});
+            try self.write(try std.fmt.allocPrint(arena, "{{\"event\":\"envelope\",\"id\":{d},\"session_id\":{s},\"envelope\":{s}}}", .{ watched.id, session_json, body }));
+        }
     }
 
     pub fn takeSignals(self: *Frontend, seen: u32) Error!void {
