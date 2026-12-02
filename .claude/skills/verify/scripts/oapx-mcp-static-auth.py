@@ -118,7 +118,8 @@ def main():
             stdio.Provider.requests = []
             hub = None
             try:
-                hub = base.Hub(command, env, root, output, mode, flags=('--no-save-oapx-sessions',))
+                hub = base.Hub(command, env, root, output, mode, flags=('--no-save-oapx-sessions',),
+                               settings=None if mode in ('literal', 'null') else {'save_sessions': False})
                 request = base.envelope('session.open.request', {'session_id': 'static-proof', 'tool_sources': [{'id': 'demo', 'kind': 'remote'}], 'metadata': {'oapx': {'permission_mode': 'bypass'}}})
                 if mode.startswith(('missing-', 'empty-')) or mode in ('invalid-value', 'auth-conflict'):
                     try:

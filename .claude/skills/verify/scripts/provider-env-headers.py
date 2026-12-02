@@ -53,7 +53,7 @@ def main():
             command = ['/usr/bin/sandbox-exec','-f',str(profile),str(binary)]
         hub = None
         try:
-            hub = base.Hub(command, environment, root, output, 'headers', flags=('--no-save-oapx-sessions',))
+            hub = base.Hub(command, environment, root, output, 'headers', settings={'save_sessions': False})
             base.open_session(hub, 'headers-proof')
             base.submit(hub, 'headers-proof', 'synthetic header turn')
             transcript = hub.call('work.read', session_id='headers-proof')
@@ -66,7 +66,7 @@ def main():
             count = len(Provider.observed)
             config['providers'][0]['headers']['X-Example']['env'] = 'OXAP_TEST_HEADER_ABSENT_1849'
             (data / 'providers.json').write_text(json.dumps(config))
-            hub = base.Hub(command, environment, root, output, 'missing', flags=('--no-save-oapx-sessions',))
+            hub = base.Hub(command, environment, root, output, 'missing', settings={'save_sessions': False})
             try:
                 base.open_session(hub, 'missing-header')
                 base.submit(hub, 'missing-header', 'synthetic missing header turn')
