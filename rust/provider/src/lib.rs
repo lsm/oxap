@@ -10,6 +10,8 @@ mod discovery;
 mod events;
 mod evidence;
 mod google;
+mod google_event;
+mod google_stream;
 mod listing;
 mod ollama;
 mod ollama_stream;
@@ -56,6 +58,8 @@ pub use google::{
     build_google_body, build_google_headers, google_request_url, google_thinking_config,
     GOOGLE_GENERATIVE_API,
 };
+pub use google_event::{parse_google_event, GoogleEvent, GooglePart};
+pub use google_stream::GoogleStream;
 pub use listing::{parse_model_listing, DiscoveredModel, InvalidListing};
 pub use ollama::{build_ollama_body, replayable_tool_arguments};
 pub use ollama_stream::{
@@ -66,8 +70,8 @@ pub use pretransform::{
     from_claude_code_name, mistral_tool_id, normalize_tool_id, pre_transform, TransformConfig,
 };
 pub use read_loop::{
-    stream_anthropic, stream_ollama, stream_openai, stream_responses, CANCELLED_REASON,
-    READ_ERROR_REASON, READ_FAILED_REASON,
+    stream_anthropic, stream_google, stream_ollama, stream_openai, stream_responses,
+    CANCELLED_REASON, READ_ERROR_REASON, READ_FAILED_REASON,
 };
 pub use request::build_openai_body;
 pub use responses::{

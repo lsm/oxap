@@ -1,7 +1,8 @@
 use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
-    Cancel, Compaction, Compactor, Config, Event, Gate, Notice, Queue, Rewrite, Run, Streamer,
-    Termination, TurnRequest, COMPACTED_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
+    ArgsRewrite, Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice,
+    OutputMiddleware, Queue, Rewrite, Run, Streamer, Termination, TurnRequest, COMPACTED_REQUEST,
+    CONTINUE_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
@@ -24,6 +25,7 @@ enum Turn {
 struct Scripted {
     turns: Mutex<Vec<Turn>>,
     asked: Mutex<Vec<Vec<Message>>>,
+    requests: Mutex<Vec<(String, Option<u32>)>>,
 }
 
 impl Scripted {
@@ -31,6 +33,7 @@ impl Scripted {
         Arc::new(Scripted {
             turns: Mutex::new(turns),
             asked: Mutex::new(Vec::new()),
+            requests: Mutex::new(Vec::new()),
         })
     }
 
@@ -41,6 +44,10 @@ impl Scripted {
 
 impl Streamer for Scripted {
     fn stream(&self, request: TurnRequest, done: Receiver<()>) -> Receiver<StreamEvent> {
+        self.requests
+            .lock()
+            .unwrap()
+            .push((request.model.id.clone(), request.options.max_tokens));
         self.asked.lock().unwrap().push(request.messages);
         let mut turns = self.turns.lock().unwrap();
         let turn = if turns.is_empty() {
@@ -134,6 +141,10 @@ fn config(streamer: Arc<Scripted>) -> Config {
         notice: None,
         transform_context: None,
         convert_to_llm: None,
+        next_model: None,
+        tool_output_middleware: None,
+        rewrite_tool_args: None,
+        raise_max_tokens_on_cut_off: false,
     }
 }
 
@@ -1033,7 +1044,7 @@ fn only_the_calls_the_gate_rejects_are_kept_from_the_caller() {
     let script = Scripted::new(vec![both, text_turn("done")]);
     let gate = Refusing::new(&["write"]);
     let mut config = config(script.clone());
-    config.gate = Some(gate.clone());
+    config.gate = Some(gate.clone() as Arc<dyn Gate>);
     let run = Run::start(Cancel::new(), config, prompts("go"));
     let events = answering(&run, "read it");
     assert_eq!(gate.seen(), vec!["call_1", "call_2"]);
@@ -1068,7 +1079,7 @@ fn a_run_cancelled_before_its_calls_are_handled_never_asks_the_gate() {
     let script = Scripted::new(vec![Turn::CancelAfter(reply, parent.clone())]);
     let gate = Refusing::new(&[]);
     let mut config = config(script.clone());
-    config.gate = Some(gate.clone());
+    config.gate = Some(gate.clone() as Arc<dyn Gate>);
     let run = Run::start(parent, config, prompts("go"));
     let events = drain(&run);
     assert!(gate.seen().is_empty(), "{:?}", gate.seen());
@@ -1407,5 +1418,345 @@ mod hooks {
         let history = run.result().unwrap().messages;
         assert_eq!(history.len(), 2);
         assert_eq!(history[0], user("go"));
+    }
+}
+
+mod next_model {
+    use super::*;
+    use std::collections::VecDeque;
+
+    fn model(id: &str, max_tokens: u32) -> Model {
+        Model {
+            id: id.to_string(),
+            api: "openai-completions".to_string(),
+            provider: "local".to_string(),
+            max_tokens,
+            ..Model::default()
+        }
+    }
+
+    fn switching(models: Vec<Option<Model>>) -> Option<NextModel> {
+        let models = Mutex::new(VecDeque::from(models));
+        Some(Arc::new(move || {
+            models.lock().unwrap().pop_front().flatten()
+        }))
+    }
+
+    fn requests(script: &Scripted) -> Vec<(String, Option<u32>)> {
+        script.requests.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn a_next_model_answers_every_turn_after_the_first_until_another_is_chosen() {
+        let script = Scripted::new(vec![
+            tool_turn("call_1", "read"),
+            tool_turn("call_2", "read"),
+            refusal("provider said no"),
+        ]);
+        let mut config = config(script.clone());
+        config.next_model = switching(vec![Some(model("other-model", 0)), None]);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        answering(&run, "ran");
+        let asked: Vec<String> = requests(&script).into_iter().map(|(id, _)| id).collect();
+        assert_eq!(asked, vec!["local-model", "other-model", "other-model"]);
+        assert_eq!(run.result().unwrap().final_message.model, "other-model");
+    }
+
+    #[test]
+    fn a_switched_model_caps_the_requested_output_at_its_own_limit() {
+        for (limit, sent) in [(500, Some(500)), (4000, Some(1000)), (0, Some(1000))] {
+            let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+            let mut config = config(script.clone());
+            config.options.max_tokens = Some(1000);
+            config.next_model = switching(vec![Some(model("other-model", limit))]);
+            let run = Run::start(Cancel::new(), config, prompts("go"));
+            answering(&run, "ran");
+            let caps: Vec<Option<u32>> =
+                requests(&script).into_iter().map(|(_, cap)| cap).collect();
+            assert_eq!(caps, vec![Some(1000), sent], "limit {limit}");
+        }
+    }
+}
+
+mod output_middleware {
+    use super::*;
+
+    fn shaping() -> (Option<OutputMiddleware>, Arc<Mutex<Vec<String>>>) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = seen.clone();
+        let middleware: OutputMiddleware =
+            Arc::new(move |call: &ToolCall, result: &mut ToolResult| {
+                record.lock().unwrap().push(call.id.clone());
+                let text = format!("shaped {}", result_text(result));
+                result.parts = vec![ContentPart::Text(TextPart { text })];
+            });
+        (Some(middleware), seen)
+    }
+
+    #[test]
+    fn an_answered_result_reaches_the_caller_and_the_model_as_the_middleware_shaped_it() {
+        let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+        let mut config = config(script.clone());
+        let (middleware, seen) = shaping();
+        config.tool_output_middleware = middleware;
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = answering(&run, "raw");
+        let resolved: Vec<String> = events
+            .iter()
+            .filter_map(|event| match event {
+                Event::ToolCallResolved { result, .. } => Some(result_text(result).to_string()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(resolved, vec!["shaped raw"]);
+        assert_eq!(result_text(&results_of(&run)[0]), "shaped raw");
+        let sent = script.asked.lock().unwrap()[1].last().unwrap().clone();
+        let Message::ToolResult(sent) = sent else {
+            panic!("the second request ends with {sent:?}, want the tool result");
+        };
+        assert_eq!(result_text(&sent), "shaped raw");
+        assert_eq!(*seen.lock().unwrap(), vec!["call_1"]);
+    }
+
+    #[test]
+    fn a_result_the_loop_writes_for_a_refused_call_is_shaped_too() {
+        let script = Scripted::new(vec![
+            calls_turn(StopReason::Length, &[call("call_1", "read")]),
+            text_turn("done"),
+        ]);
+        let mut config = config(script);
+        let (middleware, seen) = shaping();
+        config.tool_output_middleware = middleware;
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        drain(&run);
+        assert!(result_text(&results_of(&run)[0]).starts_with("shaped Tool call"));
+        assert_eq!(*seen.lock().unwrap(), vec!["call_1"]);
+    }
+
+    #[test]
+    fn a_call_skipped_for_steering_is_answered_without_the_middleware() {
+        let script = Scripted::new(vec![
+            calls_turn(
+                StopReason::ToolUse,
+                &[call("call_1", "read"), call("call_2", "read")],
+            ),
+            text_turn("done"),
+        ]);
+        let mut config = config(script);
+        let (middleware, seen) = shaping();
+        config.tool_output_middleware = middleware;
+        let steered = Mutex::new(vec![
+            vec![],
+            vec![Message::User(UserContent::Text("stop".to_string()))],
+        ]);
+        config.steering_messages = Some(Arc::new(move || {
+            let mut steered = steered.lock().unwrap();
+            if steered.is_empty() {
+                Vec::new()
+            } else {
+                steered.remove(0)
+            }
+        }));
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        answering(&run, "ran");
+        let results = results_of(&run);
+        assert_eq!(result_text(&results[0]), "shaped ran");
+        assert_eq!(result_text(&results[1]), SKIPPED_FOR_STEERING);
+        assert_eq!(*seen.lock().unwrap(), vec!["call_1"]);
+    }
+}
+
+mod rewrite_tool_args {
+    use super::*;
+
+    struct Seeing(Mutex<Vec<String>>);
+
+    impl Gate for Seeing {
+        fn approves(&self, call: &ToolCall) -> bool {
+            self.0.lock().unwrap().push(call.arguments.clone());
+            true
+        }
+    }
+
+    type Asked = Arc<Mutex<Vec<(String, String)>>>;
+
+    fn rewriting(to: Option<&'static str>) -> (Option<ArgsRewrite>, Asked) {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let record = asked.clone();
+        let rewrite: ArgsRewrite = Arc::new(move |name: &str, arguments: &str| {
+            record
+                .lock()
+                .unwrap()
+                .push((name.to_string(), arguments.to_string()));
+            to.map(str::to_string)
+        });
+        (Some(rewrite), asked)
+    }
+
+    fn requested_arguments(events: &[Event]) -> Vec<String> {
+        events
+            .iter()
+            .filter_map(|event| match event {
+                Event::ToolCallRequested(call) => Some(call.arguments.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn rewritten_arguments_reach_the_gate_and_the_caller_while_the_history_keeps_the_models() {
+        let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+        let mut config = config(script);
+        let (rewrite, asked) = rewriting(Some(r#"{"path":"b"}"#));
+        config.rewrite_tool_args = rewrite;
+        let gate = Arc::new(Seeing(Mutex::new(Vec::new())));
+        config.gate = Some(gate.clone() as Arc<dyn Gate>);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = answering(&run, "ran");
+        assert_eq!(
+            *asked.lock().unwrap(),
+            vec![("read".to_string(), "{}".to_string())]
+        );
+        assert_eq!(*gate.0.lock().unwrap(), vec![r#"{"path":"b"}"#]);
+        assert_eq!(requested_arguments(&events), vec![r#"{"path":"b"}"#]);
+        let messages = run.result().unwrap().messages;
+        let Message::Assistant(reply) = &messages[1] else {
+            panic!(
+                "the history's second message is {:?}, want the reply",
+                messages[1]
+            );
+        };
+        let ContentPart::ToolCall(kept) = &reply.parts[0] else {
+            panic!(
+                "the reply's first part is {:?}, want the call",
+                reply.parts[0]
+            );
+        };
+        assert_eq!(kept.arguments, "{}");
+        assert_eq!(results_of(&run)[0].tool_call_id, "call_1");
+    }
+
+    #[test]
+    fn a_call_the_gate_rejects_reaches_the_output_middleware_with_its_rewritten_arguments() {
+        let script = Scripted::new(vec![tool_turn("call_1", "write"), text_turn("done")]);
+        let mut config = config(script);
+        let (rewrite, _) = rewriting(Some(r#"{"path":"b"}"#));
+        config.rewrite_tool_args = rewrite;
+        config.gate = Some(Refusing::new(&["write"]));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = seen.clone();
+        let middleware: OutputMiddleware = Arc::new(move |call: &ToolCall, _: &mut ToolResult| {
+            record.lock().unwrap().push(call.arguments.clone());
+        });
+        config.tool_output_middleware = Some(middleware);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        drain(&run);
+        assert_eq!(result_text(&results_of(&run)[0]), REJECTED);
+        assert_eq!(*seen.lock().unwrap(), vec![r#"{"path":"b"}"#]);
+    }
+
+    #[test]
+    fn a_rewrite_that_returns_nothing_keeps_the_models_arguments() {
+        let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+        let mut config = config(script);
+        let (rewrite, asked) = rewriting(None);
+        config.rewrite_tool_args = rewrite;
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = answering(&run, "ran");
+        assert_eq!(asked.lock().unwrap().len(), 1);
+        assert_eq!(requested_arguments(&events), vec!["{}"]);
+    }
+
+    #[test]
+    fn a_cut_off_call_is_refused_without_being_rewritten() {
+        let script = Scripted::new(vec![
+            calls_turn(StopReason::Length, &[call("call_1", "read")]),
+            text_turn("done"),
+        ]);
+        let mut config = config(script);
+        let (rewrite, asked) = rewriting(Some("{}"));
+        config.rewrite_tool_args = rewrite;
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        drain(&run);
+        assert!(asked.lock().unwrap().is_empty());
+        assert!(results_of(&run)[0].is_error);
+    }
+}
+
+mod raise_max_tokens_on_cut_off {
+    use super::*;
+
+    fn cut_off_turn(body: &str) -> Turn {
+        Turn::Events(vec![StreamEvent::Done {
+            message: message(StopReason::Length, body),
+        }])
+    }
+
+    fn raising(script: Arc<Scripted>, raise: bool, requested: Option<u32>) -> Config {
+        let mut config = config(script);
+        config.model.max_tokens = 8000;
+        config.options.max_tokens = requested;
+        config.raise_max_tokens_on_cut_off = raise;
+        config
+    }
+
+    fn caps(script: &Scripted) -> Vec<Option<u32>> {
+        script
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, cap)| *cap)
+            .collect()
+    }
+
+    #[test]
+    fn a_cut_off_answer_is_asked_to_continue_with_the_models_full_output_limit() {
+        let script = Scripted::new(vec![cut_off_turn("partial"), text_turn("rest")]);
+        let run = Run::start(
+            Cancel::new(),
+            raising(script.clone(), true, Some(1000)),
+            prompts("go"),
+        );
+        drain(&run);
+        assert_eq!(caps(&script), vec![Some(1000), Some(8000)]);
+        let second = script.asked.lock().unwrap()[1].clone();
+        assert_eq!(
+            second.last().unwrap(),
+            &Message::User(UserContent::Text(CONTINUE_REQUEST.to_string()))
+        );
+        assert_eq!(final_text(&run), "rest");
+    }
+
+    #[test]
+    fn a_cut_off_answer_ends_the_run_unless_the_setting_can_raise_the_limit() {
+        for (raise, requested) in [(false, Some(1000)), (true, Some(8000)), (true, None)] {
+            let script = Scripted::new(vec![cut_off_turn("partial"), text_turn("rest")]);
+            let run = Run::start(
+                Cancel::new(),
+                raising(script.clone(), raise, requested),
+                prompts("go"),
+            );
+            drain(&run);
+            assert_eq!(script.asked(), 1, "raise {raise} requested {requested:?}");
+            assert_eq!(final_text(&run), "partial");
+        }
+    }
+
+    #[test]
+    fn a_cut_off_tool_call_raises_the_limit_for_the_next_turn_without_a_continue_request() {
+        let script = Scripted::new(vec![
+            calls_turn(StopReason::Length, &[call("call_1", "read")]),
+            text_turn("done"),
+        ]);
+        let run = Run::start(
+            Cancel::new(),
+            raising(script.clone(), true, Some(1000)),
+            prompts("go"),
+        );
+        drain(&run);
+        assert_eq!(caps(&script), vec![Some(1000), Some(8000)]);
+        let second = script.asked.lock().unwrap()[1].clone();
+        assert!(matches!(second.last().unwrap(), Message::ToolResult(_)));
     }
 }

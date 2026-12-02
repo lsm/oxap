@@ -142,6 +142,27 @@ cancelled in flight sends `notifications/cancelled` naming its id. Dropping
 the session closes stdin and gives the server 100 ms to exit, then `SIGTERM`,
 then after another 100 ms `SIGKILL`.
 
+`mcp::bridge` is the discovery half of the same Zig bridge. `Bridge` takes a
+config that is an array of servers or an object holding one under
+`mcp_servers` (an object without it adds nothing); each server needs a string
+`name` and `command`, and its optional `args` and `env` must hold strings. One
+malformed server refuses the whole config with `InvalidConfig`. `discover`
+sends each server Zig's `initialize` (protocol `2024-11-05`, client `makai`),
+then `notifications/initialized`, then `tools/list` until no `nextCursor`
+comes back, giving each call 5 seconds. Like Zig, it stops after 100 pages, so
+a server that never stops paging cannot hold discovery forever. An `error`
+answer is `ServerError`; a missing `result`, a tool that is not an object or
+has no string `name`, a cursor that is not a string, or a 101st page is
+`InvalidResponse`. Each tool becomes an
+`McpTool` named `mcp_<server>_<tool>`, every byte that is not an ASCII letter
+or digit turned into `_`, with `_2`, `_3`… appended when the name is taken. It
+is `Destructive` only when the server sets `destructiveHint: true`, in
+`annotations` or at the top level, and `External` otherwise. A missing
+description is `MCP tool` and a missing `inputSchema` is `{"type":"object"}`.
+Servers reached over HTTP are not ported yet, so a server carrying an
+`endpoint` refuses the config with `InvalidConfig` rather than running its
+`command`.
+
 `mcp_http` is the HTTP transport of the MCP bridge, held to
 `zig/src/tools/mcp_http.zig`. `call` sends one POST or DELETE with `Accept:
 application/json, text/event-stream`, the session's `Mcp-Session-Id`,

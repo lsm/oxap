@@ -635,19 +635,23 @@ once on `serve agent`'s output — Rust:
 `a_graceful_shutdown_is_announced_once_on_the_endpoint_output`; Go:
 `TestEverySubscriptionHearsWhichShutdownBeganAndWhatItLost`,
 `TestAShutdownIsAnnouncedOnceWhenGracefulIsAcceptedAndAgainWhenASignalForcesIt`.
-Go also sends it to every HTTP event stream, without an SSE `id` — Go:
-`TestEveryEventStreamHearsWhichShutdownBeganAndWhatItLost`.
-Go lists only lost runs, since it holds none yet. Rust's HTTP
-event streams do not carry it yet — Rust:
-`a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end` —
-though every hub client now delivers it there as the SSE framing below says.
+Both also send it to every HTTP event stream, without an SSE `id` — Rust:
+`a_stream_carries_the_unsequenced_shutdown_announcement_on_graceful_accept_and_on_force`;
+Go: `TestEveryEventStreamHearsWhichShutdownBeganAndWhatItLost`.
+Go lists only lost runs, since it holds none yet.
 Zig sends it the same way to every stdio hub subscription, after the
 subscription's pending envelopes and before the shutdown answer, with the
 queued runs it cancelled under the answer's `held` or `lost`, and drops that
 list from a subscription's copy, or the whole line, rather than exceed the
 frame limit — Zig: `every subscription hears once which shutdown began,
 unsequenced and with no session id`, `a shutdown announcement never writes a
-subscription line past the frame limit`. In
+subscription line past the frame limit`. Zig's HTTP daemon sends it to every
+event stream open when the shutdown began, after that stream's pending
+envelopes and without an SSE `id` — Zig: `every event stream hears once which
+shutdown began, unsequenced, with no SSE id and no session id`. Zig's `serve
+agent` writes it once on its output, after the shutdown answer that began it or
+when a signal begins or forces it — Zig: `an endpoint shutdown is announced once
+after the answer that began it, and again when a signal forces it`. In
 both trees, on stdio and HTTP alike, SIGINT and SIGTERM now map as rule 4
 says: the first starts a graceful shutdown and writes one stderr line listing
 each run still active as `session/run` and how many queued runs were lost
