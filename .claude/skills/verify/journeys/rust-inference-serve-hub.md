@@ -77,9 +77,13 @@ never releases its provider and requires it to see the hang-up. oxap only sees t
 a silent provider its cancelled inference never settles. That is a known
 divergence on the oxap side.
 
-For the signal path, start the hub with stdin held open by a FIFO and no
-provider credentials in its environment, send it SIGTERM, and require exit 0
-within the window.
+For the signal path, start the hub with stdin held open by a FIFO, no
+provider credentials in its environment, `HOME` set to a throwaway directory
+and `OXAP_KEYCHAIN_SERVICE` set to a unique name, so it reads no real
+credential store and probes no stored provider before serving. Send it
+SIGTERM and require exit 0 within the window. Discovery runs before stdin is
+served, and a provider that does not answer holds it for up to the listing
+timeout, so a signal sent during discovery is honoured only once it ends.
 
 Specimens, credential grants, the Codex CLI credential import and refreshing an
 expired stored OAuth token are not served yet; neither are `compatibility`,
