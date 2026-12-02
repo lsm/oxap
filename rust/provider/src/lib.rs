@@ -53,7 +53,8 @@ pub use discovery::{Discoverer, Discovery, DiscoveryMode, ListedModel, LISTING_F
 pub use events::{AssistantBlock, AssistantMessage, Event, EventKind};
 pub use evidence::{run_evidence, EvidenceResult};
 pub use google::{
-    build_google_body, build_google_headers, google_request_url, GOOGLE_GENERATIVE_API,
+    build_google_body, build_google_headers, google_request_url, google_thinking_config,
+    GOOGLE_GENERATIVE_API,
 };
 pub use listing::{parse_model_listing, DiscoveredModel, InvalidListing};
 pub use ollama::{build_ollama_body, replayable_tool_arguments};

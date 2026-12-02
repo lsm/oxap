@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use oxap_provider::{
-    build_google_body, google_thinking_config, Context, Message, Model, StreamOptions,
-    UserContent, GOOGLE_GENERATIVE_API,
+    build_google_body, google_thinking_config, Context, Message, Model, StreamOptions, UserContent,
+    GOOGLE_GENERATIVE_API,
 };
 use serde_json::{json, Value};
 
@@ -55,7 +55,10 @@ fn a_gemini_2_5_model_sends_its_default_budget_for_the_level() {
         pro,
         [128, 2048, 8192, 32768, 32768, 32768].map(|b| json!(b))
     );
-    let flash: Vec<_> = levels.iter().map(|l| budget("gemini-2.5-flash", l)).collect();
+    let flash: Vec<_> = levels
+        .iter()
+        .map(|l| budget("gemini-2.5-flash", l))
+        .collect();
     assert_eq!(
         flash,
         [128, 2048, 8192, 24576, 24576, 24576].map(|b| json!(b))
@@ -73,7 +76,8 @@ fn a_gemini_2_5_model_sends_its_default_budget_for_the_level() {
 #[test]
 fn caller_budgets_replace_the_defaults_and_a_level_they_omit_sends_none() {
     let budgets = HashMap::from([("low".to_owned(), 777)]);
-    let config = |level: &str| google_thinking_config(&model("gemini-2.5-pro", true), level, Some(&budgets));
+    let config =
+        |level: &str| google_thinking_config(&model("gemini-2.5-pro", true), level, Some(&budgets));
     assert_eq!(
         config("low"),
         Some(json!({"includeThoughts": true, "thinkingBudget": 777}))

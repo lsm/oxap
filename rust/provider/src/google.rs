@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use oxap_provider_catalog::{Catalog, EnvironmentValue};
 use serde_json::{json, Map, Value};
 
@@ -45,6 +47,13 @@ pub fn build_google_body(model: &Model, context: &Context, options: &StreamOptio
     if let Some(temperature) = options.temperature {
         generation.insert("temperature".into(), json!(temperature));
     }
+    if let Some(config) = options
+        .reasoning_effort
+        .as_deref()
+        .and_then(|level| google_thinking_config(model, level, None))
+    {
+        generation.insert("thinkingConfig".into(), config);
+    }
     body.insert("generationConfig".into(), Value::Object(generation));
     if !context.tools.is_empty() {
         let declarations: Vec<Value> = context
@@ -78,6 +87,45 @@ pub fn build_google_body(model: &Model, context: &Context, options: &StreamOptio
         }
     }
     Value::Object(body)
+}
+
+pub fn google_thinking_config(
+    model: &Model,
+    level: &str,
+    budgets: Option<&HashMap<String, u32>>,
+) -> Option<Value> {
+    const LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+    let rank = LEVELS.iter().position(|known| *known == level)?;
+    if !model.reasoning {
+        return None;
+    }
+    let id = model.id.as_str();
+    let mut config = json!({"includeThoughts": true});
+    if id.contains("3-pro") || id.contains("3-flash") {
+        let names = if id.contains("3-pro") {
+            ["NONE", "LOW", "LOW", "HIGH", "HIGH", "HIGH", "HIGH"]
+        } else {
+            ["NONE", "MINIMAL", "LOW", "MEDIUM", "HIGH", "HIGH", "HIGH"]
+        };
+        config["thinkingLevel"] = json!(names[rank]);
+        return Some(config);
+    }
+    let defaults = if id.contains("2.5-pro") {
+        Some(32768)
+    } else if id.contains("2.5-flash") {
+        Some(24576)
+    } else {
+        None
+    };
+    let budget = match budgets {
+        _ if rank == 0 => None,
+        Some(budgets) => budgets.get(level).copied(),
+        None => defaults.map(|top| [0, 128, 2048, 8192, top, top, top][rank]),
+    };
+    if let Some(budget) = budget.filter(|b| *b > 0) {
+        config["thinkingBudget"] = json!(budget);
+    }
+    Some(config)
 }
 
 fn inline_data(image: &ImagePart) -> Value {
