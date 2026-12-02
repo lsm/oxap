@@ -85,7 +85,7 @@ pub fn execute(call: &ToolCall) -> Option<ToolResult> {
         "Shell" => run_shell(&call.arguments),
         _ => return None,
     };
-    Some(respond(call, outcome))
+    Some(answer(call, outcome))
 }
 
 pub fn execute_in(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
@@ -94,10 +94,10 @@ pub fn execute_in(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
         "ShellJob" => run_job(jobs, &call.arguments),
         _ => return execute(call),
     };
-    Some(respond(call, outcome))
+    Some(answer(call, outcome))
 }
 
-fn respond(call: &ToolCall, outcome: Result<Vec<ContentPart>, String>) -> ToolResult {
+pub(crate) fn answer(call: &ToolCall, outcome: Result<Vec<ContentPart>, String>) -> ToolResult {
     let (parts, is_error) = match outcome {
         Ok(parts) => (parts, false),
         Err(name) => (vec![text(format!("Tool execution failed: {name}"))], true),
@@ -110,7 +110,7 @@ fn respond(call: &ToolCall, outcome: Result<Vec<ContentPart>, String>) -> ToolRe
     }
 }
 
-fn run_read(arguments: &str) -> Result<Vec<ContentPart>, String> {
+pub(crate) fn run_read(arguments: &str) -> Result<Vec<ContentPart>, String> {
     let args = parse(arguments)?;
     let root = required(&args, "workspace_root")?;
     let path = required(&args, "path")?;
@@ -129,7 +129,7 @@ fn run_read(arguments: &str) -> Result<Vec<ContentPart>, String> {
     })
 }
 
-fn run_write(arguments: &str) -> Result<Vec<ContentPart>, String> {
+pub(crate) fn run_write(arguments: &str) -> Result<Vec<ContentPart>, String> {
     let args = parse(arguments)?;
     let root = required(&args, "workspace_root")?;
     let path = required(&args, "path")?;
@@ -145,7 +145,7 @@ fn run_write(arguments: &str) -> Result<Vec<ContentPart>, String> {
     Ok(vec![text(output.text)])
 }
 
-fn run_edit(arguments: &str) -> Result<Vec<ContentPart>, String> {
+pub(crate) fn run_edit(arguments: &str) -> Result<Vec<ContentPart>, String> {
     let args = parse(arguments)?;
     let (root, path) = (required(&args, "workspace_root")?, required(&args, "path")?);
     let operation = required(&args, "operation")?;
@@ -202,7 +202,7 @@ fn run_edit(arguments: &str) -> Result<Vec<ContentPart>, String> {
     ))])
 }
 
-fn run_shell(arguments: &str) -> Result<Vec<ContentPart>, String> {
+pub(crate) fn run_shell(arguments: &str) -> Result<Vec<ContentPart>, String> {
     let args = parse(arguments)?;
     if args.get("run_in_background").and_then(Value::as_bool) == Some(true) {
         return Err("BackgroundJobsUnavailable".into());

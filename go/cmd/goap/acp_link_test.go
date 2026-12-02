@@ -31,10 +31,15 @@ func TestHubStdioACPWorkStatusLink(t *testing.T) {
 				t.Fatal(err)
 			}
 			config := filepath.Join(work, "registry.json")
-			if err := os.WriteFile(config, []byte(strings.ReplaceAll(string(registry), "@DIR@", work)), 0o600); err != nil {
+			resolved := strings.ReplaceAll(string(registry), "@DIR@", work)
+			if err := os.WriteFile(config, []byte(resolved), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			c := spawnBinary(t, binary, "--config", config, "--session-history=")
+			args := hubFlags("--config", config)
+			if backend == "zig" {
+				args = oxapHubArgs(t, resolved)
+			}
+			c := spawnBinary(t, binary, args)
 			c.send(`{"id":1,"op":"open","adapter":"acp","request":{` + openEnvelopeFields + `"id":"o1","payload":{"session_id":"s1"}}}`)
 			c.response(1)
 			for id := int64(2); id <= 3; id++ {

@@ -207,21 +207,28 @@ def inference_journeys(run, start, home, provider):
 
             models['providers'][0]['models'] = ['synthetic-model', 'other-model']
             (state / 'providers.json').write_text(json.dumps(models))
-            for configured, expected in [({}, 'synthetic-model'),
-                                         ({'model': 'synthetic/openai-completions@other-model'}, 'other-model')]:
+            other = 'synthetic/openai-completions@other-model'
+            first = 'synthetic/openai-completions@synthetic-model'
+            for configured, extra, expected in [({}, {}, 'synthetic-model'),
+                                                ({'model': other}, {}, 'other-model'),
+                                                ({}, {'OXAP_OAP_MODEL': other}, 'other-model'),
+                                                ({'model': first}, {'OXAP_OAP_MODEL': other}, 'synthetic-model')]:
                 loop = {**direct, 'adapters': {'loop': {'type': 'oapx', **configured}}}
-                result = run({'agent': loop}, open_session, submit)
+                result = run({'agent': loop}, open_session, submit, extra=extra)
                 assert result.returncode == 0, result
                 frames = [json.loads(line) for line in result.stdout.splitlines()]
                 assert sum(frame['type'] == 'run.completed' for frame in frames) == 1, frames
                 assert upstream_type.requests[-1]['model'] == expected, upstream_type.requests[-1]
-                print(f'built-in Agent with {configured or "no model"} sent its turn to {expected}')
-            for ref, diagnostic in [('synthetic/openai-completions@missing', 'catalog does not list'),
-                                    ('other-model', 'takes a model ref')]:
-                loop = {**direct, 'adapters': {'loop': {'type': 'oapx', 'model': ref}}}
-                result = run({'agent': loop}, open_session)
+                print(f'built-in Agent with {configured or "no model"} and {extra or "no env"} sent its turn to {expected}')
+            for configured, extra, diagnostic in [
+                ({'model': 'synthetic/openai-completions@missing'}, {}, 'catalog does not list'),
+                ({'model': 'other-model'}, {}, 'takes a model ref'),
+                ({}, {'OXAP_OAP_MODEL': 'other-model'}, 'takes a model ref'),
+            ]:
+                loop = {**direct, 'adapters': {'loop': {'type': 'oapx', **configured}}}
+                result = run({'agent': loop}, open_session, extra=extra)
                 assert result.returncode == 1 and not result.stdout and diagnostic in result.stderr, result
-                print(f'model {ref} refused with exit {result.returncode}')
+                print(f'{configured or extra} refused with exit {result.returncode}')
         finally:
             upstream.shutdown()
             thread.join()
@@ -242,10 +249,10 @@ def main():
         env = {'HOME': str(home), 'PATH': os.defpath, 'NODE_ENV': 'test',
                'XDG_DATA_HOME': str(root / 'data'), 'XDG_CONFIG_HOME': str(root / 'config')}
 
-        def run(document, *requests):
+        def run(document, *requests, extra=None):
             config.write_text(json.dumps(document))
             return subprocess.run(
-                [*command, config], cwd=root, env=env,
+                [*command, config], cwd=root, env={**env, **(extra or {})},
                 input=''.join(json.dumps(frame) + '\n' for frame in requests),
                 text=True, capture_output=True, timeout=20,
             )

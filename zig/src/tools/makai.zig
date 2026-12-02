@@ -1069,6 +1069,12 @@ const ConfiguredServer = struct {
 
     fn run(self: *ConfiguredServer) !void {
         try endpoint_signals.install();
+        if (self.config.agent) |*agent| switch (agent.binding) {
+            .raw_stdio => |*entry| if (std.mem.eql(u8, entry.kind, "oapx") and entry.model.len == 0) {
+                entry.model = self.environ.get("OXAP_OAP_MODEL") orelse "";
+            },
+            else => {},
+        };
         const provider = self.config.provider orelse {
             const binding = self.config.agent.?.binding;
             if (binding != .raw_stdio or !std.mem.eql(u8, binding.raw_stdio.kind, "oapx")) return self.runAgent(null, null, self.stdout);

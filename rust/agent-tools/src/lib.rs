@@ -11,6 +11,8 @@ pub mod process;
 #[cfg(unix)]
 pub mod read;
 #[cfg(unix)]
+pub mod registry;
+#[cfg(unix)]
 pub mod shell;
 pub mod text;
 #[cfg(unix)]
