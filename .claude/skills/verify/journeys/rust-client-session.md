@@ -14,14 +14,19 @@ envelope each call sends, the `allow_degraded` query, the client participant
 answering a resolution, a request naming another session refused before
 anything is sent, a reply whose payload names another session or run than its
 envelope, a catalog with no capability revision, a resolution of another
-interaction, and a close answered with anything but 204.
+interaction, a close answered with anything but 204, a submit sent under the
+envelope id its caller chose (`submit_with_envelope_id`), `final_text` reading
+only a `run.completed`, and requests going through a caller-built HTTP client
+(`with_http_client`).
 
 The script builds `oap-rust-hub`, the `session` example and `goap`, starts each
 hub with a memory adapter, and runs the example with and without `validate`.
-Require exit 0 and the PASS line. Each run submits one message (accepted,
+Require exit 0 and the PASS line. The example talks to the hub through a
+caller-built `reqwest` client. Each run submits one message (accepted,
 `started`, with a run id), reads state, has an unknown run's cancel refused,
 cancels the real run, lists tools and models on a third session (each scoped
-to it, with the same capability revision), submits there, resolves the
-permission and then the input the memory adapter asks for, closes a fourth idle
+to it, with the same capability revision), submits there under the envelope id
+`req-gates`, resolves the permission and then the input the memory adapter asks
+for, prints the run's `final_text` from its event stream, closes a fourth idle
 session, and has state and a second close on it refused. `rust.json` and `go.json` must be equal, as must the two
 `-validated` files.
