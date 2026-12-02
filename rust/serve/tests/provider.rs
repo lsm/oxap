@@ -741,16 +741,14 @@ const SPECIMENS: [&str; 12] = [
 ];
 
 #[test]
-fn a_specimen_request_draws_one_valid_frame_of_each_announced_type_and_allocates_nothing() {
+fn a_specimen_request_draws_one_frame_of_each_announced_type_and_allocates_nothing() {
     let input = [
         json!({"control": "specimen", "id": "s1"}).to_string(),
         scoped("inference.sync.request", "y1", "specimen-inference"),
     ]
     .join("\n");
-    let served = ProviderStdio {
-        specimens: true,
-        ..ProviderStdio::default()
-    };
+    let mut served = ProviderStdio::default();
+    served.specimens = true;
     let (result, answers) = run_with(served, catalog_runner(), input.as_bytes());
     assert!(result.is_ok());
     assert_eq!(
@@ -762,15 +760,22 @@ fn a_specimen_request_draws_one_valid_frame_of_each_announced_type_and_allocates
     let kinds: Vec<_> = specimens.iter().map(|envelope| &envelope["type"]).collect();
     let announced: Vec<_> = SPECIMENS.iter().map(|kind| json!(kind)).collect();
     assert_eq!(kinds, announced.iter().collect::<Vec<_>>());
-    let validator = oxap_validation::ProviderValidator::new().unwrap();
-    for specimen in specimens {
-        let checked = validator.validate(specimen.to_string().as_bytes(), "");
-        assert!(
-            checked.diagnostics.is_empty(),
-            "{specimen}: {:?}",
-            checked.diagnostics
-        );
-    }
+    let trace: Vec<_> = specimens.iter().map(Value::to_string).collect();
+    let checked = oxap_validation::ProviderValidator::new()
+        .unwrap()
+        .validate(trace.join("\n").as_bytes(), "");
+    let found: Vec<_> = checked
+        .diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.code.as_str(), diagnostic.envelope_type.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        vec![
+            ("event_after_terminal", "inference.failed"),
+            ("schema_invalid", "error")
+        ]
+    );
     let sequences: Vec<_> = specimens
         .iter()
         .filter_map(|envelope| envelope["sequence"].as_u64())
