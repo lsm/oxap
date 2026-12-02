@@ -103,7 +103,8 @@ fn the_socket_and_its_directory_are_owner_only_and_removed_with_the_channel() {
     let channel = Channel::open().unwrap();
     let socket = channel.path().to_owned();
     let directory = socket.parent().unwrap().to_owned();
-    let mode = |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let mode =
+        |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&directory), 0o700);
     assert_eq!(mode(&socket), 0o600);
     let other = Channel::open().unwrap();

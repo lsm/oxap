@@ -3,11 +3,14 @@
 `oxap_serve::grant::Channel` is the per-grant socket `drafts/provider-stdio.md`
 makes tier 1 on the provider stdio binding. `Channel::open` creates a directory
 only the owner may traverse (mode `0700`) under the temporary directory, with a
-random name, and binds a unix socket in it. `receive` accepts one connection and
-reads `<nonce>\n<value>` to the close. It returns the value only when the first
-line is the nonce and the value is non-empty and at most 64 KiB, and only if it
-arrived by the deadline and the grant was not cancelled. Dropping the channel
-removes the socket and its directory.
+random name, and binds an owner-only (`0600`) unix socket in it. `receive`
+consumes the channel, so a settled grant can never accept a second connection:
+it accepts one connection, reads `<nonce>\n<value>` to the close, and returns
+the value only when the first line is the nonce and the value is non-empty and
+at most 64 KiB. Otherwise it names why: `Late` past the deadline, `Cancelled`
+when the grant was cancelled, `Rejected` for anything else. Either way the
+socket and its directory are gone when it returns, and dropping an unused
+channel removes them too.
 
 The hub does not use the channel yet: the descriptor still says
 `credential_grant: none`, and a grant request is still refused.
@@ -19,6 +22,7 @@ Run from the repository root:
 ```
 
 Require all seven tests to pass. Each test opens a real socket, writes to it as a
-caller would, and checks what `receive` returns. One test checks the directory's
-mode and that both the socket and the directory are gone once the channel is
-dropped.
+caller would, and checks what `receive` returns. One test checks both modes and that
+the socket and the directory are gone once the channel is dropped, and the
+first checks they are gone, and the socket refuses connections, once a grant
+has been received.
