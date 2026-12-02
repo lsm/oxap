@@ -3,6 +3,8 @@
 #[cfg(unix)]
 pub mod edit;
 #[cfg(unix)]
+pub mod mcp;
+#[cfg(unix)]
 pub mod permission;
 #[cfg(unix)]
 pub mod process;
