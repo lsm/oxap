@@ -157,4 +157,6 @@ or digit turned into `_`, with `_2`, `_3`… appended when the name is taken. It
 is `Destructive` only when the server sets `destructiveHint: true`, in
 `annotations` or at the top level, and `External` otherwise. A missing
 description is `MCP tool` and a missing `inputSchema` is `{"type":"object"}`.
-Servers reached over HTTP (`endpoint`) are not ported yet.
+Servers reached over HTTP are not ported yet, so a server carrying an
+`endpoint` refuses the config with `InvalidConfig` rather than running its
+`command`.

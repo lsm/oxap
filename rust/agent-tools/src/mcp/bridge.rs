@@ -153,6 +153,9 @@ impl Bridge {
 
 fn server_config(value: &Value) -> Option<ServerConfig> {
     let object = value.as_object()?;
+    if object.contains_key("endpoint") {
+        return None;
+    }
     let text = |value: &Value| value.as_str().map(str::to_string);
     let args = match object.get("args") {
         None => Vec::new(),
