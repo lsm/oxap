@@ -95,7 +95,7 @@ The Codex adapter:
    `mcpServerStatus/list {threadId}`. Each tool keeps the name the adapter
    already puts on `action.call.*` for that MCP tool. Its `source` is the
    server's id, and every server appears in `sources`.
-2. Advertises `run.tool_selection` at `degraded`, `scope: "session"`, with the
+2. Advertises `run.tool_selection` at `degraded`, `scope: "run"`, with the
    reason "only listed MCP tools can be excluded; built-in tools stay
    available". It accepts `disallowed` only:
    - `allowed`, including `allowed: []`, is refused `unsatisfiable`, because
@@ -108,8 +108,22 @@ The Codex adapter:
      callable.
    - Any other `disallowed` name matches no tool this endpoint can call, so
      it is accepted with no effect, per Decision 0023.
-   - A changed filter is applied by `thread/resume` with the new `config`
-     before the next `turn/start`.
+
+Selection is run-scoped, so nothing is retained and session state gains no
+field. Decision 0021 already defines this as the only behaviour of a tool
+policy with no retained state: it applies to the run that carried it.
+Session scope stays deferred, as Decision 0022 left it. Timing:
+
+- The policy applies to the run its submission starts or queues. A queued
+  run gets its policy when it is dequeued, not when it is submitted.
+- A submission with no `tool_choice` runs with nothing excluded.
+- When a run starts, the adapter compares its policy with the `config` the
+  native thread was last attached with. If they differ, it calls
+  `thread/resume` with the new `config` before `turn/start`. A session has
+  at most one nonterminal run, so no turn is in flight at that point.
+- A steer joins a run that is already going, so it cannot change that run's
+  tools. A steer whose `tool_choice` differs from the running run's is
+  refused `unsatisfiable`. A steer with none, or an equal one, is admitted.
 
 Because both keys are `degraded`, a caller only gets them by naming them in
 `allow_degraded_features`. The opt-in admits a narrower catalog. It never
@@ -131,7 +145,8 @@ gains no rule: only the endpoint knows what it can exclude.
   session. `enabled` is the effective value after the session's skill policy.
   No path, scope or file content goes on the wire.
 - **`skill_choice` on `session.message.submit.request`**, gated by
-  `run.skill_selection`, with a `scope` of `run` or `session`. It carries
+  `run.skill_selection`, with `scope: "run"` only, timed exactly as the tool
+  filter above. It carries
   `disallowed` only, because turning skills off is all the control layer
   needs and all a harness has to prove. Gate rules follow `tool_choice`:
   `unsupported_feature` when the key is not advertised, `capability_degraded`
@@ -142,9 +157,14 @@ gains no rule: only the endpoint knows what it can exclude.
 
 The Codex adapter answers `skills.list` from `skills/list {cwds: [session
 directory]}`, with `enabled` adjusted by the session's policy. It advertises
-`run.skill_selection` at `native`, `scope: "session"`, and applies it as
+`run.skill_selection` at `native`, `scope: "run"`, and applies it as
 `skills.config` entries with `enabled: false`, in the same `config` and the
-same `thread/resume` as the tool filter. The hub gains one stdio op, `skills`,
+same `thread/resume` as the tool filter.
+
+The memory reference adapter executes the unit, as Decision 0003 requires
+before anything else: it lists a fixed set of scripted skills, reports
+`enabled` after the run's policy, and applies `skill_choice.disallowed`
+deterministically, with the refusals above. The hub gains one stdio op, `skills`,
 which forwards the list request the way `tools` does.
 
 Not included: allowlists for skills, skill installation, skill content,
@@ -165,10 +185,12 @@ them.
 - When `run.tool_selection` or `run.skill_selection` is advertised, stop
   refusing oxap choices with `harness_unsupported`, but only for turning
   things off. For an oxap session, `mcp:<id>` names a source id from the tool
-  listing, and `skill:<name>` names a skill from `skills.list`. On the next
+  listing, and `skill:<name>` names a skill from `skills.list`. On every
   submit, send `tool_choice.disallowed` with the listed tools of every source
   turned off, and `skill_choice.disallowed` with every skill turned off, with
-  each degraded key in `allow_degraded_features`. The choice reports
+  each degraded key in `allow_degraded_features`. HyperNeo already stores
+  the choices, so repeating them per run costs nothing. On a steer, send the
+  same values the running run started with. The choice reports
   `next_query`, a value HyperNeo already has. Built-in tools show no toggle.
 
 ## Pull requests, in order
@@ -183,26 +205,32 @@ oxap:
    `skills.config` disables a `system`-scope skill by name. This gates PRs
    6 and 7. If it fails, revise this design first: selection would apply only
    at open and reopen, and HyperNeo would report `restart_required`.
-2. Decision for `+skills`, the schema, Go `protocol/` and validator, fixtures
-   for each refusal, and `clients/ts` (about 150).
-3. Rust `protocol` and validator for `+skills` (about 120).
-4. Zig `protocol` and validator for `+skills` (about 150).
+2. `+skills` steps 1 and 2 of Decision 0003, landing together: the schema,
+   Go `protocol/` types, the Go memory adapter's execution with
+   `adaptertest` coverage, the validator, fixtures for each refusal, and
+   `clients/ts` (about 200). No decision yet.
+3. Rust `protocol`, memory adapter and validator for `+skills` (about 150).
+4. Zig `protocol`, memory adapter and validator for `+skills` (about 180).
 5. Zig Codex adapter: degraded `action.tools.list` from `mcpServerStatus/list`,
    with a ledger entry and corpus (about 120).
-6. The decision for the `disallowed` rule above, and the Zig Codex adapter's
-   degraded `run.tool_selection`, `disallowed` only (about 100).
+6. Zig Codex adapter: degraded run-scoped `run.tool_selection`, `disallowed`
+   only, with corpus cases, plus the decision amending Decisions 0005, 0022
+   and 0023 for the `disallowed` rule above, citing those cases (about 100).
 7. Zig Codex adapter and hub: `skills.list`, the `skills` op and
-   `run.skill_selection` (about 150).
-8. Go Codex adapter: PRs 5 to 7, one PR each.
-9. Rust Codex adapter: PRs 5 to 7, one PR each.
+   `run.skill_selection`, with corpus cases (about 150). This is `+skills`
+   step 3.
+8. The decision graduating `+skills`, citing PR 2's fixtures and PR 7's
+   corpus. This is step 4, and it lands last.
+9. Go Codex adapter: PRs 5 to 7, one PR each.
+10. Rust Codex adapter: PRs 5 to 7, one PR each.
 
 HyperNeo:
 
-10. List MCP sources by `protocol`. This fixes a bug visible today and does
+11. List MCP sources by `protocol`. This fixes a bug visible today and does
     not wait on oxap.
-11. Read tools with the degraded opt-in (after an oxap release with PR 5).
-12. Read `skills` into the inventory (after a release with PR 7).
-13. Send `tool_choice.disallowed` and `skill_choice.disallowed` from session
+12. Read tools with the degraded opt-in (after an oxap release with PR 5).
+13. Read `skills` into the inventory (after a release with PR 7).
+14. Send `tool_choice.disallowed` and `skill_choice.disallowed` from session
     choices (after a release with PRs 6 and 7).
 
 ## Not verified
