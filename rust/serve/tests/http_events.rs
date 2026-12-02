@@ -113,6 +113,37 @@ fn a_subscriber_receives_the_runs_envelopes_as_sse_events_keyed_by_run_and_seque
     assert_eq!(id.as_deref(), Some(keyed.as_str()));
 }
 
+#[test]
+fn a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end() {
+    let (hub, addr) = started();
+    let mut reader = open_stream(addr, "/sessions/s/events");
+    status_and_headers(&mut reader);
+    std::thread::sleep(Duration::from_millis(100));
+    submit(&hub);
+    let (_, _, first) = next_event(&mut reader);
+    let run: oxap_protocol::RunId = first["run_id"].as_str().unwrap().into();
+    let body = r#"{"mode":"graceful"}"#;
+    let mut posted = TcpStream::connect(addr).unwrap();
+    posted
+        .write_all(
+            format!(
+                "POST /shutdown HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+    posted.read_exact(&mut [0; 12]).unwrap();
+    block_on(hub.session(&"s".into()).unwrap().cancel(run.clone())).unwrap();
+    loop {
+        let (_, _, data) = next_event(&mut reader);
+        assert!(data["sequence"].as_u64().is_some(), "{data}");
+        if data["type"] == "run.cancelled" && data["run_id"] == run.as_str() {
+            break;
+        }
+    }
+}
+
 fn open_with_last_event_id(addr: SocketAddr, id: &str) -> BufReader<TcpStream> {
     let mut stream = TcpStream::connect(addr).unwrap();
     stream

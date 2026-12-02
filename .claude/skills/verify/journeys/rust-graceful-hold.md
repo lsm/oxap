@@ -11,6 +11,8 @@ python3 .claude/skills/verify/scripts/rust-graceful-hold.py --hub rust/target/de
 One `oap-rust-hub serve --stdio --session-history <path>` process holds a run
 waiting on a permission and one queued prompt. A graceful `shutdown` must
 answer `draining` with the queued run under `held` and nothing under `lost`,
+the `events` subscription must receive `endpoint.shutdown.started` with mode
+`graceful`, the same `held`, and no `sequence` or `session_id` (rule 3),
 the queued run's `run.cancelled` must carry `settled_by: "inferred"` and the
 reason `held for the next start`, a later submit must be refused `shutting_down`, and once the running run is
 cancelled the hub must exit 0. The run file left behind must still hold the
