@@ -58,7 +58,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
 
 
 class Hub:
-    def __init__(self, command, environment, root, output, label, settings=None, file_limit=None):
+    def __init__(self, command, environment, root, output, label, flags=(), settings=None, file_limit=None):
         if file_limit:
             setup = ("import os, resource, signal, sys\n"
                      "limit = int(sys.argv[1])\n"
@@ -68,10 +68,13 @@ class Hub:
             command = [sys.executable, "-I", "-c", setup, str(file_limit), *command]
         self.log = (output / (label + ".jsonl")).open("w")
         self.errors = (output / (label + "-stderr.txt")).open("w")
-        config = root / (label + ".json")
-        config.write_text(json.dumps({"agent": {"stdio": "multi_session", **(settings or {}),
-                                                "adapters": {"loop": {"type": "oapx"}}}}))
-        self.process = subprocess.Popen(command + ["serve", "--config", str(config)],
+        arguments = ["serve", "--stdio", "--config", str(root / "hub.json"), *flags]
+        if settings is not None:
+            registry = json.loads((root / "hub.json").read_text())
+            config = root / (label + ".json")
+            config.write_text(json.dumps({"agent": {"stdio": "multi_session", **settings, **registry}}))
+            arguments = ["serve", "--config", str(config)]
+        self.process = subprocess.Popen(command + arguments,
                                         cwd=root, env=environment, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=self.errors, text=True)
         self.lines = queue.Queue()
@@ -180,6 +183,7 @@ def main():
             "models": ["synthetic-model"]}]}))
         (data / "config.json").write_text(json.dumps({"model": "synthetic-model",
             "provider": "synthetic", "api": "openai-completions", "workspace": str(root)}))
+        (root / "hub.json").write_text(json.dumps({"adapters": {"loop": {"type": "oapx"}}}))
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
                        "OXAP_KEYCHAIN_SERVICE": "oap-verify-" + str(uuid.uuid4())}
         command = [str(binary)]
@@ -201,7 +205,7 @@ def main():
             hub = None
             assert not any(p.is_file() for p in (data / "sessions").rglob("*")), "opt-out saved transcript"
             hub = Hub(command, environment, root, output, "before",
-                      settings={"park_after": 1} if args.auto_park else None,
+                      settings={"park_after": 1} if args.auto_park else {},
                       file_limit=128 * 1024 if args.partial_write_recovery else None)
             capabilities = hub.call("capabilities", adapter="loop")
             assert "session.open.reopen" in json.dumps(capabilities), capabilities
@@ -261,7 +265,7 @@ def main():
             hub = None
             saved = list((data / "sessions").rglob("*"))
             assert any(p.is_file() for p in saved), "no saved session files"
-            hub = Hub(command, environment, root, output, "after")
+            hub = Hub(command, environment, root, output, "after", settings={})
             restored = hub.call("work.read", session_id="restart-proof")
             assert PROMPT in json.dumps(restored) and REPLY in json.dumps(restored), restored
             assert [(t["role"], t["text"]) for t in restored["turns"]] == [(t["role"], t["text"]) for t in before["turns"]], restored
