@@ -76,8 +76,13 @@ def verify(binary, root, base, kind, key):
         entry["args"] = ["--fixture-option"]
     environment = {"PATH": os.defpath, "HOME": str(home), "NODE_ENV": "test", VARIABLE: key}
     config = root / "hub.json"
-    config.write_text(json.dumps({"adapters": {"routed": entry}}))
-    command = [str(binary), "serve", "--stdio", "--no-save-oapx-sessions", "--config", str(config)]
+
+    def configure(adapter):
+        config.write_text(json.dumps({"agent": {"stdio": "multi_session", "save_sessions": False,
+                                                "adapters": {"routed": adapter}}}))
+
+    configure(entry)
+    command = [str(binary), "serve", "--config", str(config)]
     frames = [json.loads(line) for line in (fixture / "scenario.jsonl").read_text().splitlines()]
     open_request, submit = frames[2], frames[5 if kind == "codex" else 4]
     with tempfile.TemporaryFile() as stderr, subprocess.Popen(
@@ -133,7 +138,7 @@ def verify(binary, root, base, kind, key):
         (managed / ".credentials.yaml").touch()
         refused.append(({"working_directory": str(alias), "environment": ["DSH_HOME=../managed"]}, ".credentials.yaml"))
     for override, diagnostic in refused:
-        config.write_text(json.dumps({"adapters": {"routed": {**entry, **override}}}))
+        configure({**entry, **override})
         result = subprocess.run(command, env=environment, input=b"", capture_output=True, timeout=10)
         assert key.encode() not in result.stderr + result.stdout, "sentinel escaped in startup refusal"
         assert result.returncode != 0 and b'"routed"' in result.stderr, f"{kind} expected a named startup refusal"

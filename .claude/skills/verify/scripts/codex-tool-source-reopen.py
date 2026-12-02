@@ -54,16 +54,15 @@ def verify(binary, codex, root, server, stack):
     codex_config = codex_home / "config.toml"
     codex_config.write_text('model = "fixture"\n' + codex_config.read_text())
     config = root / "hub.json"
-    settings = {"adapters": {"codex": {
+    bindings = root / "bindings.jsonl"
+    settings = {"stdio": "multi_session", "save_sessions": False, "park_after": 2,
+                "session_tool_sources": str(grants), "session_history": str(bindings), "adapters": {"codex": {
         "type": "codex", "executable": str(codex), "model": "fixture",
         "working_directory": str(root), "approval_policy": "never", "sandbox": "read-only",
         "environment": [f"HOME={home}", f"CODEX_HOME={codex_home}", "PATH=/usr/bin:/bin", "NODE_ENV=test"],
     }}}
-    config.write_text(json.dumps(settings))
-    bindings = root / "bindings.jsonl"
-    command = [str(binary), "serve", "--stdio", f"--config={config}", "--park-after", "2",
-               "--session-tool-sources", str(grants), "--session-history", str(bindings),
-               "--no-save-oapx-sessions"]
+    config.write_text(json.dumps({"agent": settings}))
+    command = [str(binary), "serve", f"--config={config}"]
     canaries = []
 
     def start(label):
@@ -121,7 +120,7 @@ def verify(binary, codex, root, server, stack):
 
     settings["tool_sources"] = {"tools": {"kind": "remote", "protocol": "mcp",
                                           "endpoint": f"http://127.0.0.1:{server.server_port}/registry"}}
-    config.write_text(json.dumps(settings))
+    config.write_text(json.dumps({"agent": settings}))
     second = start("after")
     fresh = grant("rotated")
     other_source = {**SOURCE, "id": "other"}
