@@ -120,7 +120,7 @@ def main():
             try:
                 hub = base.Hub(command, env, root, output, mode, settings={'save_sessions': False})
                 request = base.envelope('session.open.request', {'session_id': 'static-proof', 'tool_sources': [{'id': 'demo', 'kind': 'remote'}], 'metadata': {'oapx': {'permission_mode': 'bypass'}}})
-                if mode.startswith(('missing-', 'empty-')) or mode in ('invalid-value', 'auth-conflict', 'literal'):
+                if mode.startswith(('missing-', 'empty-')) or mode in ('invalid-value', 'auth-conflict', 'literal', 'null'):
                     try:
                         hub.call('open', adapter='loop', request=request)
                     except AssertionError:
@@ -128,7 +128,7 @@ def main():
                     else:
                         raise AssertionError('missing environment variable was accepted')
                     assert hub.process.wait(timeout=5) != 0
-                    expected_name = {'invalid-value': 'invalid header value', 'auth-conflict': 'conflicts with the authorization header', 'literal': 'auth must name an environment variable'}.get(mode, 'MCP_HEADER_VALUE' if mode.endswith('-header') else 'MCP_TOKEN_VALUE')
+                    expected_name = {'invalid-value': 'invalid header value', 'auth-conflict': 'conflicts with the authorization header', 'literal': 'auth must name an environment variable', 'null': 'auth must name an environment variable'}.get(mode, 'MCP_HEADER_VALUE' if mode.endswith('-header') else 'MCP_TOKEN_VALUE')
                     assert expected_name in (output / (mode + '-stderr.txt')).read_text()
                     assert Server.requests == 0, f'requests={Server.requests}'
                     print(f'PASS: {mode} refused; requests=0')
@@ -158,7 +158,7 @@ def main():
                         try:
                             hub.stop()
                         except AssertionError:
-                            if not (mode.startswith(('missing-', 'empty-')) or mode in ('invalid-value', 'auth-conflict', 'literal')): raise
+                            if not (mode.startswith(('missing-', 'empty-')) or mode in ('invalid-value', 'auth-conflict', 'literal', 'null')): raise
                 finally:
                     for server in (provider, mcp): server.shutdown(); server.server_close()
                     for thread in threads: thread.join()

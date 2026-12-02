@@ -680,8 +680,9 @@ on every exit, including the failures below, so a child is never orphaned by
 one.
 
 `--session-history <path>` names the session history: a file the hub appends
-one binding record to per open, reopen and close. `oapx hub` keeps it at
-`~/.oxap/sessions.jsonl` when the flag is absent, beside the rest of its state,
+one binding record to per open, reopen and close; `oxap` takes it as the
+service document's `session_history`. `oxap` keeps it at
+`~/.oxap/sessions.jsonl` when the setting is absent, beside the rest of its state,
 and an empty `--session-history=` turns it off. Both hubs hold an exclusive
 lock on `<path>.lock` while they run, so a second hub pointed at the same
 history, of either tree, is refused and told to name its own, rather than both
@@ -689,7 +690,7 @@ rewriting the file and dropping each other's records — Zig: `a second store on
 one session history is refused while the first holds it, and taken once it
 closes`; Go: `TestASecondHubOnOneSessionHistoryIsRefusedWhileTheFirstHoldsIt`;
 across the trees: `TestHubRefusesASessionHistoryAGoapHubHolds`, which holds
-goap's lock and starts `oapx hub` on the same path.
+goap's lock and starts `oxap serve --config` on the same path.
 
 Beside the session history, `goap hub`, `goap serve agent`, `oxap serve` and
 the Rust hub keep the run records Decision 0050's restart rules read, in
