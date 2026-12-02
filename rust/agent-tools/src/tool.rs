@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     edit::{self, Edited},
+    permission::Operation,
     read::{self, Content},
     text::is_binary,
     workspace::{self, Error},
@@ -43,6 +44,10 @@ pub fn write_tool() -> Tool {
 
 pub fn tools() -> Vec<Tool> {
     vec![read_tool(), edit_tool(), write_tool()]
+}
+
+pub fn operation(_name: &str) -> Option<Operation> {
+    None
 }
 
 pub fn execute(call: &ToolCall) -> Option<ToolResult> {

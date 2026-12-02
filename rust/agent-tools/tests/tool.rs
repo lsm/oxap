@@ -4,8 +4,9 @@ use std::path::PathBuf;
 
 use oxap_provider::{ContentPart, ImagePart, TextPart, ToolCall, ToolResult};
 use oxap_tools::{
+    permission::Operation,
     text::line_hash,
-    tool::{execute, read_tool, tools, write_tool},
+    tool::{execute, operation, read_tool, tools, write_tool},
 };
 use serde_json::{json, Value};
 
@@ -213,4 +214,21 @@ fn a_failed_open_answers_with_the_name_zig_gives_its_errno() {
 #[test]
 fn a_call_to_a_tool_this_crate_does_not_hold_is_left_to_the_caller() {
     assert_eq!(execute(&call("Shell", json!({}))), None);
+}
+
+#[test]
+fn every_shipped_tool_declares_the_operation_the_permission_gate_judges_it_by() {
+    let declared: Vec<_> = tools()
+        .iter()
+        .map(|tool| (tool.name.clone(), operation(&tool.name)))
+        .collect();
+    assert_eq!(
+        declared,
+        vec![
+            ("Read".to_string(), Some(Operation::Read)),
+            ("Edit".to_string(), Some(Operation::Write)),
+            ("Write".to_string(), Some(Operation::Write)),
+        ]
+    );
+    assert_eq!(operation("read"), None);
 }
