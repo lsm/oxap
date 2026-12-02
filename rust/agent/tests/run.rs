@@ -1,7 +1,7 @@
 use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
-    Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice, Queue, Rewrite, Run, Streamer,
-    Termination, TurnRequest, COMPACTED_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
+    Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice, Queue, Rewrite, Run,
+    Streamer, Termination, TurnRequest, COMPACTED_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
@@ -1433,7 +1433,9 @@ mod next_model {
 
     fn switching(models: Vec<Option<Model>>) -> Option<NextModel> {
         let models = Mutex::new(VecDeque::from(models));
-        Some(Arc::new(move || models.lock().unwrap().pop_front().flatten()))
+        Some(Arc::new(move || {
+            models.lock().unwrap().pop_front().flatten()
+        }))
     }
 
     fn requests(script: &Scripted) -> Vec<(String, Option<u32>)> {
@@ -1465,7 +1467,8 @@ mod next_model {
             config.next_model = switching(vec![Some(model("other-model", limit))]);
             let run = Run::start(Cancel::new(), config, prompts("go"));
             answering(&run, "ran");
-            let caps: Vec<Option<u32>> = requests(&script).into_iter().map(|(_, cap)| cap).collect();
+            let caps: Vec<Option<u32>> =
+                requests(&script).into_iter().map(|(_, cap)| cap).collect();
             assert_eq!(caps, vec![Some(1000), sent], "limit {limit}");
         }
     }
