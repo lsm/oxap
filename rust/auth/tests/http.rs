@@ -94,7 +94,7 @@ fn an_error_status_is_returned_with_its_body_rather_than_failing_the_request() {
 }
 
 #[test]
-fn copilot_post_and_get_send_exactly_the_given_headers() {
+fn copilot_post_and_get_carry_every_given_header() {
     let (base, server) = stub(200, "{}".to_string());
     let transport = HttpTransport::new().unwrap();
     CopilotTransport::post(
