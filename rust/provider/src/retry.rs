@@ -70,7 +70,7 @@ impl Attempts {
 
     fn backoff(&self, used: u32) -> u64 {
         BASE_DELAY_MS
-            .wrapping_mul(1 << used.min(63))
+            .saturating_mul(1 << used.min(63))
             .min(self.max_delay_ms)
     }
 }

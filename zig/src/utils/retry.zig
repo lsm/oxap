@@ -91,7 +91,7 @@ pub const Attempts = struct {
 
     fn backoff(self: *const Attempts, used: u32) u64 {
         const shift: u6 = @intCast(@min(used, 63));
-        return @min(self.config.base_delay_ms *% (@as(u64, 1) << shift), self.config.max_delay_ms);
+        return @min(self.config.base_delay_ms *| (@as(u64, 1) << shift), self.config.max_delay_ms);
     }
 };
 
@@ -758,6 +758,17 @@ test "Attempts keeps 429 retries from spending the 5xx budget and the reverse" {
     try std.testing.expectEqual(@as(?u64, 2000), attempts.afterStatus(429, null));
     try std.testing.expectEqual(@as(?u64, null), attempts.afterStatus(429, null));
     try std.testing.expectEqual(@as(?u64, 2000), attempts.afterStatus(503, null));
+}
+
+test "Attempts keeps waiting the cap through a long 429 budget and never drops to zero" {
+    var attempts = Attempts.init(null, 100);
+    attempts.config.jitter_factor = 0;
+    var i: u32 = 0;
+    while (i < 100) : (i += 1) {
+        const delay = attempts.afterStatus(429, null).?;
+        if (i >= 6) try std.testing.expectEqual(@as(u64, 60000), delay);
+    }
+    try std.testing.expectEqual(@as(?u64, null), attempts.afterStatus(429, null));
 }
 
 test "Attempts jitters a 429 wait within 20 percent and never past the cap" {
