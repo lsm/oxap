@@ -4,6 +4,12 @@
 ported from `parseGoogleEventExtended` and `mapFinishReason` in
 `zig/src/providers/google_generative_api.zig`.
 
+Function call arguments are the wire bytes of `args` with whitespace outside
+strings removed. Zig instead re-serialises a parsed value, so it rewrites
+string escapes and number spellings (`1.50` becomes `1.5`) and writes control
+characters other than `\n`, `\r` and `\t` unescaped. Both trees keep member
+order; the Rust text is always the JSON the provider sent.
+
 Run from the repository root:
 
 ```sh
