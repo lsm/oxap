@@ -292,6 +292,8 @@ fn a_run_with_the_summarizer_carries_on_from_the_summary() {
         model: model(0),
         streamer: script.clone(),
         options: StreamOptions::default(),
+        tools: Vec::new(),
+        compact_tool_output: false,
         max_iterations: 0,
         retry_delay: Duration::from_millis(1),
         max_retry_delay: Duration::ZERO,

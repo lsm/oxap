@@ -6,8 +6,9 @@ use oxap_agent::{
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
-    StopReason, StreamOptions, TextPart, ToolCall, ToolResult, Usage, UserContent,
+    StopReason, StreamOptions, TextPart, Tool, ToolCall, ToolResult, Usage, UserContent,
 };
+use serde_json::json;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -26,6 +27,7 @@ struct Scripted {
     turns: Mutex<Vec<Turn>>,
     asked: Mutex<Vec<Vec<Message>>>,
     requests: Mutex<Vec<(String, Option<u32>)>>,
+    tools: Mutex<Vec<Vec<String>>>,
 }
 
 impl Scripted {
@@ -34,6 +36,7 @@ impl Scripted {
             turns: Mutex::new(turns),
             asked: Mutex::new(Vec::new()),
             requests: Mutex::new(Vec::new()),
+            tools: Mutex::new(Vec::new()),
         })
     }
 
@@ -48,6 +51,10 @@ impl Streamer for Scripted {
             .lock()
             .unwrap()
             .push((request.model.id.clone(), request.options.max_tokens));
+        self.tools
+            .lock()
+            .unwrap()
+            .push(request.tools.iter().map(|tool| tool.name.clone()).collect());
         self.asked.lock().unwrap().push(request.messages);
         let mut turns = self.turns.lock().unwrap();
         let turn = if turns.is_empty() {
@@ -129,6 +136,8 @@ fn config(streamer: Arc<Scripted>) -> Config {
         },
         streamer,
         options: StreamOptions::default(),
+        tools: Vec::new(),
+        compact_tool_output: false,
         max_iterations: 0,
         retry_delay: Duration::from_millis(1),
         max_retry_delay: Duration::ZERO,
@@ -1795,5 +1804,122 @@ mod retry_delay {
         assert!(began.elapsed() < Duration::from_secs(5));
         assert_eq!(script.asked(), 3);
         assert_eq!(final_text(&run), "recovered");
+    }
+}
+
+mod compact_tool_output {
+    use super::*;
+
+    struct Seeing(Mutex<Vec<String>>);
+
+    impl Gate for Seeing {
+        fn approves(&self, call: &ToolCall) -> bool {
+            self.0.lock().unwrap().push(call.arguments.clone());
+            true
+        }
+    }
+
+    fn tool(name: &str, parameters: serde_json::Value) -> Tool {
+        Tool {
+            name: name.to_string(),
+            description: String::new(),
+            parameters,
+        }
+    }
+
+    fn compacting(script: Arc<Scripted>, compact: bool, to: &'static str) -> Config {
+        let mut config = config(script);
+        config.tools = vec![
+            tool(
+                "shell",
+                json!({"type": "object", "properties": {"compact_output": {"type": "boolean"}}}),
+            ),
+            tool(
+                "nested",
+                json!({"type": "object", "properties": {"options": {"type": "object", "properties": {"compact_output": {"type": "boolean"}}}}}),
+            ),
+        ];
+        config.compact_tool_output = compact;
+        let rewrite: ArgsRewrite = Arc::new(move |_: &str, _: &str| Some(to.to_string()));
+        config.rewrite_tool_args = Some(rewrite);
+        config
+    }
+
+    fn requested(config: Config) -> Vec<String> {
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        answering(&run, "ran")
+            .iter()
+            .filter_map(|event| match event {
+                Event::ToolCallRequested(call) => Some(call.arguments.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_configured_tools_reach_the_model_every_turn() {
+        let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
+        let config = compacting(script.clone(), false, "{}");
+        requested(config);
+        let names = vec!["shell".to_string(), "nested".to_string()];
+        assert_eq!(*script.tools.lock().unwrap(), vec![names.clone(), names]);
+    }
+
+    #[test]
+    fn a_call_to_a_tool_taking_compact_output_runs_asking_for_it_after_the_gate_sees_the_args() {
+        let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
+        let mut config = compacting(script, true, r#"{"command":"ls","b":1}"#);
+        let gate = Arc::new(Seeing(Mutex::new(Vec::new())));
+        config.gate = Some(gate.clone() as Arc<dyn Gate>);
+        assert_eq!(
+            requested(config),
+            vec![r#"{"command":"ls","b":1,"compact_output":true}"#]
+        );
+        assert_eq!(*gate.0.lock().unwrap(), vec![r#"{"command":"ls","b":1}"#]);
+    }
+
+    #[test]
+    fn an_empty_argument_object_is_asked_for_compact_output_alone() {
+        let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
+        let config = compacting(script, true, "{}");
+        assert_eq!(requested(config), vec![r#"{"compact_output":true}"#]);
+    }
+
+    #[test]
+    fn a_compact_output_the_model_chose_is_kept() {
+        let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
+        let config = compacting(script, true, r#"{"compact_output":false}"#);
+        assert_eq!(requested(config), vec![r#"{"compact_output":false}"#]);
+    }
+
+    #[test]
+    fn a_tool_naming_compact_output_only_below_its_root_is_run_as_asked() {
+        let script = Scripted::new(vec![tool_turn("call_1", "nested"), text_turn("done")]);
+        let config = compacting(script, true, r#"{"command":"ls"}"#);
+        assert_eq!(requested(config), vec![r#"{"command":"ls"}"#]);
+    }
+
+    #[test]
+    fn a_call_is_run_as_asked_unless_the_config_turns_compact_output_on() {
+        let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
+        let config = compacting(script, false, r#"{"command":"ls"}"#);
+        assert_eq!(requested(config), vec![r#"{"command":"ls"}"#]);
+    }
+
+    #[test]
+    fn a_call_the_gate_rejects_reaches_the_output_middleware_asking_for_compact_output() {
+        let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
+        let mut config = compacting(script, true, "{}");
+        config.gate = Some(Refusing::new(&["shell"]));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = seen.clone();
+        let middleware: OutputMiddleware = Arc::new(move |call: &ToolCall, _: &mut ToolResult| {
+            record.lock().unwrap().push(call.arguments.clone());
+        });
+        config.tool_output_middleware = Some(middleware);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        drain(&run);
+        assert_eq!(result_text(&results_of(&run)[0]), REJECTED);
+        assert_eq!(*seen.lock().unwrap(), vec![r#"{"compact_output":true}"#]);
     }
 }
