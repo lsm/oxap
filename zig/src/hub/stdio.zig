@@ -3813,6 +3813,22 @@ test "every subscription hears once which shutdown began, unsequenced and with n
     }
 }
 
+test "a shutdown announcement never writes a subscription line past the frame limit" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const harness = try Harness.init(testing.allocator, .{}, .{ .frame_limit = minimum_frame_limit });
+    defer harness.deinit();
+    const session = "a-session-whose-name-is-long-enough-to-push-the-frame-past-the-limit";
+    _ = try harness.hub.open(arena, "reference", .{ .session_id = session });
+    try harness.send("{\"id\":2,\"op\":\"events\",\"session_id\":\"" ++ session ++ "\"}");
+    const before = harness.recorder.lines.items.len;
+    try harness.send("{\"id\":3,\"op\":\"shutdown\",\"request\":{\"mode\":\"graceful\"}}");
+    const written = harness.recorder.lines.items[before..];
+    try testing.expect(written.len > 0);
+    for (written) |line| try testing.expect(line.len <= minimum_frame_limit);
+}
+
 test "a signal during a graceful shutdown a host already asked for still says what is running" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
