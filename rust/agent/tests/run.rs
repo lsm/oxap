@@ -1,6 +1,6 @@
 use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
-    Cancel, Compaction, Compactor, Config, Event, Gate, Notice, Queue, Rewrite, Run, Streamer,
+    Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice, Queue, Rewrite, Run, Streamer,
     Termination, TurnRequest, COMPACTED_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
 };
 use oxap_provider::{
@@ -24,6 +24,7 @@ enum Turn {
 struct Scripted {
     turns: Mutex<Vec<Turn>>,
     asked: Mutex<Vec<Vec<Message>>>,
+    requests: Mutex<Vec<(String, Option<u32>)>>,
 }
 
 impl Scripted {
@@ -31,6 +32,7 @@ impl Scripted {
         Arc::new(Scripted {
             turns: Mutex::new(turns),
             asked: Mutex::new(Vec::new()),
+            requests: Mutex::new(Vec::new()),
         })
     }
 
@@ -41,6 +43,10 @@ impl Scripted {
 
 impl Streamer for Scripted {
     fn stream(&self, request: TurnRequest, done: Receiver<()>) -> Receiver<StreamEvent> {
+        self.requests
+            .lock()
+            .unwrap()
+            .push((request.model.id.clone(), request.options.max_tokens));
         self.asked.lock().unwrap().push(request.messages);
         let mut turns = self.turns.lock().unwrap();
         let turn = if turns.is_empty() {
@@ -134,6 +140,7 @@ fn config(streamer: Arc<Scripted>) -> Config {
         notice: None,
         transform_context: None,
         convert_to_llm: None,
+        next_model: None,
     }
 }
 
@@ -1407,5 +1414,59 @@ mod hooks {
         let history = run.result().unwrap().messages;
         assert_eq!(history.len(), 2);
         assert_eq!(history[0], user("go"));
+    }
+}
+
+mod next_model {
+    use super::*;
+    use std::collections::VecDeque;
+
+    fn model(id: &str, max_tokens: u32) -> Model {
+        Model {
+            id: id.to_string(),
+            api: "openai-completions".to_string(),
+            provider: "local".to_string(),
+            max_tokens,
+            ..Model::default()
+        }
+    }
+
+    fn switching(models: Vec<Option<Model>>) -> Option<NextModel> {
+        let models = Mutex::new(VecDeque::from(models));
+        Some(Arc::new(move || models.lock().unwrap().pop_front().flatten()))
+    }
+
+    fn requests(script: &Scripted) -> Vec<(String, Option<u32>)> {
+        script.requests.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn a_next_model_answers_every_turn_after_the_first_until_another_is_chosen() {
+        let script = Scripted::new(vec![
+            tool_turn("call_1", "read"),
+            tool_turn("call_2", "read"),
+            refusal("provider said no"),
+        ]);
+        let mut config = config(script.clone());
+        config.next_model = switching(vec![Some(model("other-model", 0)), None]);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        answering(&run, "ran");
+        let asked: Vec<String> = requests(&script).into_iter().map(|(id, _)| id).collect();
+        assert_eq!(asked, vec!["local-model", "other-model", "other-model"]);
+        assert_eq!(run.result().unwrap().final_message.model, "other-model");
+    }
+
+    #[test]
+    fn a_switched_model_caps_the_requested_output_at_its_own_limit() {
+        for (limit, sent) in [(500, Some(500)), (4000, Some(1000)), (0, Some(1000))] {
+            let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+            let mut config = config(script.clone());
+            config.options.max_tokens = Some(1000);
+            config.next_model = switching(vec![Some(model("other-model", limit))]);
+            let run = Run::start(Cancel::new(), config, prompts("go"));
+            answering(&run, "ran");
+            let caps: Vec<Option<u32>> = requests(&script).into_iter().map(|(_, cap)| cap).collect();
+            assert_eq!(caps, vec![Some(1000), sent], "limit {limit}");
+        }
     }
 }
