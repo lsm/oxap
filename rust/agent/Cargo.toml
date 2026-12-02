@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 oxap-provider = { path = "../provider" }
+oxap-tools = { path = "../agent-tools" }
 crossbeam-channel = "0.5"
 regex = "1"
 serde_json = "1"

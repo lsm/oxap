@@ -143,5 +143,17 @@ To see these bite, change `!self.approves(call)` to `false` in
 `a_call_the_gate_rejects_is_answered_for_the_model_and_never_asked_for` and
 `only_the_calls_the_gate_rejects_are_kept_from_the_caller` must fail.
 
-The `oxap-tools` permission engine is not wired to the gate yet and stays
-unverified until its own journey lands.
+On Unix, a `Mutex<oxap_tools::permission::Engine>` is a `Gate`, ported from
+the Zig loop's `permission_engine` check: the same `run` test drives real runs
+through it and shows that a call the policy denies is rejected without asking
+the approver, one it allows runs without asking, one it prompts for runs only
+when the approver approves and is rejected when there is no approver, and an
+`ApproveAlways` or `RejectAlways` answer is saved to the permissions file so
+an engine reopened on it answers the next run without asking. Unlike Zig, a
+prompted call with no approver is refused rather than run, because the Rust
+loop has no separate per-tool approval to fall back on.
+
+To see this bite, change `Approval::Approve | Approval::ApproveAlways` to
+`Approval::Approve` in `rust/agent/src/gate.rs`:
+`an_always_answer_is_remembered_by_the_next_engine_opened_on_the_store` must
+fail.
