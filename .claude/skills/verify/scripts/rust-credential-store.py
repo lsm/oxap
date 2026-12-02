@@ -52,7 +52,10 @@ fn main() {
     });
     if let Some(service) = std::env::args().nth(2) {
         let keychain = oxap_auth::SystemKeychain;
-        keychain.write(&service, oxap_auth::KEYCHAIN_ACCOUNT, &store.to_json(), Interaction::Refused).unwrap();
+        let mut first = store.clone();
+        let openai = first.providers.remove("openai").unwrap();
+        keychain.write(&service, oxap_auth::KEYCHAIN_ACCOUNT, &first.to_json(), Interaction::Refused).unwrap();
+        AuthStore::save_provider(&home, &keychain, &service, "openai", openai).unwrap();
         let loaded = AuthStore::load_default(&home, &keychain, &service).unwrap();
         println!("{}", loaded == store && !auth_file(&home).exists());
         return;

@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use crate::store::{AuthStore, StoreError, KEYCHAIN_ACCOUNT, LEGACY_KEYCHAIN_ACCOUNT};
+use crate::store::{
+    AuthStore, ProviderAuth, StoreError, KEYCHAIN_ACCOUNT, LEGACY_KEYCHAIN_ACCOUNT,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum KeychainError {
@@ -45,6 +47,37 @@ impl AuthStore {
             Ok(Some(content)) => Self::parse(&content).or_else(|_| Self::load_file(home)),
             Ok(None) | Err(_) => Self::load_file(home),
         }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SaveError {
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error(transparent)]
+    Keychain(#[from] KeychainError),
+}
+
+impl AuthStore {
+    pub fn save_provider(
+        home: &Path,
+        keychain: &dyn Keychain,
+        service: &str,
+        id: &str,
+        auth: ProviderAuth,
+    ) -> Result<(), SaveError> {
+        let mut store = match read_keychain(keychain, service)? {
+            Some(content) => Self::parse(&content)?,
+            None => Self::load_file(home)?,
+        };
+        store.providers.insert(id.to_owned(), auth);
+        keychain.write(
+            service,
+            KEYCHAIN_ACCOUNT,
+            &store.to_json(),
+            Interaction::Allowed,
+        )?;
+        Ok(())
     }
 }
 
