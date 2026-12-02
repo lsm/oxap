@@ -70,6 +70,19 @@ fn a_429_and_a_5xx_never_spend_each_others_budget() {
 }
 
 #[test]
+fn a_long_429_budget_keeps_waiting_the_cap_and_never_drops_to_zero() {
+    let mut attempts = Attempts::new(None, Some(100));
+    let delays: Vec<_> = (0..100)
+        .map(|_| attempts.after_status(429, None, EVEN))
+        .collect();
+    assert!(
+        delays[6..].iter().all(|&delay| delay == Some(60000)),
+        "{delays:?}"
+    );
+    assert_eq!(attempts.after_status(429, None, EVEN), None);
+}
+
+#[test]
 fn a_429_wait_is_jittered_within_twenty_percent_and_never_past_the_cap() {
     let mut low = Attempts::new(Some(10000), None);
     let mut high = Attempts::new(Some(10000), None);
