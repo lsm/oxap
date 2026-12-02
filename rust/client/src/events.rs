@@ -109,7 +109,8 @@ impl Session {
         let mut request = self
             .client()
             .request(reqwest::Method::GET, &path)
-            .header("Accept", "text/event-stream");
+            .header("Accept", "text/event-stream")
+            .timeout(Duration::from_secs(u32::MAX.into()));
         if let Some(after) = after {
             request = request.header("Last-Event-ID", after.to_string());
         }

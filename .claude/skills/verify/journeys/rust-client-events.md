@@ -21,7 +21,8 @@ with `?after=` and `Last-Event-ID` at its last sequence, a strict client
 reconnects without an event ending the stream, the speculative cursor 0 falling
 back when the hub answers `no_run_to_resume`, `events_after` replaying a suffix,
 and a resume that continues another run (`ResumeMismatch`) or skips past the
-cursor (`SequenceGap`).
+cursor (`SequenceGap`). A caller-built HTTP client (`with_http_client`) with a short
+overall timeout must not cut an idle stream, as Go's events client has none.
 
 The script builds `oap-rust-hub`, the `events` example and `goap`, starts each
 hub with a memory adapter, and runs the example with and without `validate`.
