@@ -46,8 +46,12 @@ pub fn tools() -> Vec<Tool> {
     vec![read_tool(), edit_tool(), write_tool()]
 }
 
-pub fn operation(_name: &str) -> Option<Operation> {
-    None
+pub fn operation(name: &str) -> Option<Operation> {
+    match name {
+        "Read" => Some(Operation::Read),
+        "Edit" | "Write" => Some(Operation::Write),
+        _ => None,
+    }
 }
 
 pub fn execute(call: &ToolCall) -> Option<ToolResult> {
