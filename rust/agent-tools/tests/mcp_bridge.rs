@@ -256,6 +256,23 @@ fn a_malformed_tools_list_fails_discovery() {
 }
 
 #[test]
+fn discovery_stops_a_server_whose_tools_list_never_ends() {
+    let mut bridge = bridge(
+        "endless",
+        "for line in sys.stdin:
+ m=json.loads(line)
+ if m.get('method')=='initialize': answer(m, {})
+ elif m.get('method')=='tools/list':
+  page=int(m['params'].get('cursor','0'))
+  answer(m, {'tools':[{'name':'t%d' % page}],'nextCursor':str(page+1)})
+",
+    );
+    let failure = bridge.discover().unwrap_err();
+    assert!(matches!(failure, Error::InvalidResponse), "{failure:?}");
+    assert_eq!(bridge.tools().len(), 100);
+}
+
+#[test]
 fn discovery_gives_up_on_a_server_that_never_answers() {
     let mut bridge = bridge("mock", "import time; time.sleep(10)");
     assert!(matches!(bridge.discover().unwrap_err(), Error::Timeout));
