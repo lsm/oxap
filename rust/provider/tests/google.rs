@@ -168,6 +168,84 @@ fn each_tool_choice_becomes_a_function_calling_mode() {
     }
 }
 
+fn reasoning_model() -> Model {
+    Model {
+        reasoning: true,
+        ..model(None)
+    }
+}
+
+fn thinking(effort: Option<&str>, budget: Option<u32>) -> StreamOptions {
+    StreamOptions {
+        thinking_enabled: true,
+        thinking_effort: effort.map(Into::into),
+        thinking_budget_tokens: budget,
+        ..StreamOptions::default()
+    }
+}
+
+#[test]
+fn a_thinking_level_wins_over_a_budget_inside_the_generation_config() {
+    let body = build_google_body(
+        &reasoning_model(),
+        &Context::default(),
+        &thinking(Some("HIGH"), Some(2048)),
+    );
+    assert_eq!(
+        body["generationConfig"],
+        json!({
+            "maxOutputTokens": 16,
+            "thinkingConfig": {"includeThoughts": true, "thinkingLevel": "HIGH"},
+        })
+    );
+    assert!(body.get("thinkingConfig").is_none());
+}
+
+#[test]
+fn a_budget_is_sent_when_no_level_is_set() {
+    for effort in [None, Some("")] {
+        let body = build_google_body(
+            &reasoning_model(),
+            &Context::default(),
+            &thinking(effort, Some(2048)),
+        );
+        assert_eq!(
+            body["generationConfig"]["thinkingConfig"],
+            json!({"includeThoughts": true, "thinkingBudget": 2048})
+        );
+    }
+    let bare = build_google_body(
+        &reasoning_model(),
+        &Context::default(),
+        &thinking(None, None),
+    );
+    assert_eq!(
+        bare["generationConfig"]["thinkingConfig"],
+        json!({"includeThoughts": true})
+    );
+}
+
+#[test]
+fn no_thinking_config_is_sent_unless_enabled_for_a_reasoning_model() {
+    let plain_model = build_google_body(
+        &model(None),
+        &Context::default(),
+        &thinking(Some("HIGH"), Some(2048)),
+    );
+    let disabled = build_google_body(
+        &reasoning_model(),
+        &Context::default(),
+        &StreamOptions {
+            thinking_enabled: false,
+            ..thinking(Some("HIGH"), Some(2048))
+        },
+    );
+    for body in [plain_model, disabled] {
+        assert_eq!(body["generationConfig"], json!({"maxOutputTokens": 16}));
+        assert!(body.get("thinkingConfig").is_none());
+    }
+}
+
 #[test]
 fn the_url_base_is_the_model_then_the_environment_then_the_catalog() {
     let env = vec![EnvironmentValue::new(
