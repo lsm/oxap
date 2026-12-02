@@ -160,7 +160,7 @@ fail.
 
 Like Zig's `AgentTool.operation`, the gate judges a call by the operation its
 tool declares, not by its name: `Permission::declare` names one, the shipped
-`Read`, `Edit` and `Write` tools declare theirs through
+`Read`, `Edit`, `Write` and `Shell` tools declare theirs through
 `oxap_tools::tool::operation`, and only an undeclared tool falls back to the
 name. The `run` test shows a tool declared `Read` runs without asking whatever
 its name, one declared `Destructive` is rejected without asking, and one named
