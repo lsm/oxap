@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"sync/atomic"
 
 	"github.com/lsm/oxap/go/protocol"
 )
@@ -58,4 +60,20 @@ func (h *Hub) CancelQueued(ctx context.Context, run protocol.ShutdownRun) bool {
 	}
 	_, err = entry.Cancel(ctx, run.RunID)
 	return err == nil
+}
+
+var announcements atomic.Uint64
+
+func ShutdownStarted(started protocol.EndpointShutdownStarted) (protocol.Envelope, error) {
+	return protocol.NewEnvelope(protocol.TypeEndpointShutdownStarted, protocol.EnvelopeID(fmt.Sprintf("oap-shutdown-%d", announcements.Add(1))), started)
+}
+
+func (h *Hub) AnnounceShutdown(started protocol.EndpointShutdownStarted) {
+	envelope, err := ShutdownStarted(started)
+	if err != nil {
+		return
+	}
+	for _, entry := range h.sessions.list() {
+		entry.publish(envelope)
+	}
 }

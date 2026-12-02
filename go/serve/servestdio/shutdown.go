@@ -78,7 +78,8 @@ func (s *Server) shutdownOp(ctx context.Context, request requestLine) (json.RawM
 		}
 		mode = protocol.ShutdownGraceful
 	}
-	if st.mode != protocol.ShutdownForce {
+	began := st.mode != protocol.ShutdownForce && st.mode != mode
+	if began {
 		st.mode = mode
 	}
 	var lost []protocol.ShutdownQueuedRun
@@ -92,6 +93,9 @@ func (s *Server) shutdownOp(ctx context.Context, request requestLine) (json.RawM
 			kept = append(kept, run)
 		}
 		runs = kept
+	}
+	if began {
+		s.hub.AnnounceShutdown(protocol.EndpointShutdownStarted{Mode: mode, Lost: lost})
 	}
 	outcome := protocol.ShutdownStopping
 	if st.mode == protocol.ShutdownGraceful && len(runs) > 0 {

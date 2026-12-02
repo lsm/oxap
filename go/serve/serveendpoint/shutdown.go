@@ -18,6 +18,7 @@ type stopState struct {
 	watching    bool
 	finished    bool
 	withdrawn   map[protocol.RunID]bool
+	announced   *protocol.Envelope
 	done        chan struct{}
 	signalsSeen int
 }
@@ -53,18 +54,30 @@ func admitsWork(t protocol.EnvelopeType) bool {
 	return false
 }
 
-func (s *Server) shutdownRequest(ctx context.Context, e protocol.Envelope) (protocol.Envelope, error) {
+func (s *Server) shutdownRequest(ctx context.Context, e protocol.Envelope) (protocol.Envelope, func(), error) {
 	asked, ok := serve.AskedShutdown(e.Payload)
 	if !ok {
-		return protocol.Envelope{}, &refusal{code: "invalid_payload", message: "endpoint.shutdown.request carries only mode, graceful or force"}
+		return protocol.Envelope{}, nil, &refusal{code: "invalid_payload", message: "endpoint.shutdown.request carries only mode, graceful or force"}
 	}
 	envelope, err := protocol.NewEnvelope(protocol.TypeEndpointShutdownResponse, s.nextID("response"), s.acceptShutdown(ctx, asked))
 	if err != nil {
-		return protocol.Envelope{}, err
+		return protocol.Envelope{}, nil, err
 	}
 	envelope.InReplyTo = e.ID
 	envelope.CapabilityRevision = e.CapabilityRevision
-	return envelope, nil
+	return envelope, func() { s.announce(ctx) }, nil
+}
+
+func (s *Server) announce(ctx context.Context) {
+	s.stopping.mu.Lock()
+	started := s.stopping.announced
+	s.stopping.announced = nil
+	s.stopping.mu.Unlock()
+	if started != nil {
+		if err := s.write(ctx, *started); err != nil {
+			s.logger.Printf("serveendpoint: shutdown announcement: %v", err)
+		}
+	}
 }
 
 func (s *Server) acceptShutdown(ctx context.Context, asked protocol.ShutdownMode) protocol.EndpointShutdownResponse {
@@ -84,7 +97,8 @@ func (s *Server) acceptShutdown(ctx context.Context, asked protocol.ShutdownMode
 	if mode == "" {
 		mode = protocol.ShutdownGraceful
 	}
-	if st.mode != protocol.ShutdownForce {
+	began := st.mode != protocol.ShutdownForce && st.mode != mode
+	if began {
 		st.mode = mode
 	}
 	answer := protocol.EndpointShutdownResponse{Outcome: protocol.ShutdownStopping, ActiveRuns: runs}
@@ -102,6 +116,11 @@ func (s *Server) acceptShutdown(ctx context.Context, asked protocol.ShutdownMode
 			kept = append(kept, run)
 		}
 		answer.ActiveRuns = kept
+	}
+	if began {
+		if started, err := serve.ShutdownStarted(protocol.EndpointShutdownStarted{Mode: mode, Lost: answer.Lost}); err == nil {
+			st.announced = &started
+		}
 	}
 	if st.mode == protocol.ShutdownGraceful && len(answer.ActiveRuns) > 0 {
 		answer.Outcome = protocol.ShutdownDraining
@@ -135,6 +154,7 @@ func (s *Server) Signal(ctx context.Context, count int) (protocol.EndpointShutdo
 		return protocol.EndpointShutdownResponse{}, false
 	}
 	answer := s.acceptShutdown(ctx, wanted)
+	s.announce(ctx)
 	s.stopping.mu.Lock()
 	overtaken := s.stopping.mode != wanted
 	s.stopping.mu.Unlock()
