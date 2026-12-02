@@ -627,3 +627,37 @@ fn events_after_an_earlier_cancelled_run_replays_that_run_on_a_live_hub() {
         .collect();
     assert_eq!(suffix, want);
 }
+
+#[test]
+fn the_unsequenced_shutdown_announcement_arrives_between_sequences_without_moving_the_cursor() {
+    let held = serde_json::json!({"mode": "graceful", "held": [{"session_id": "s-1", "run_id": "queued"}]});
+    let announcement =
+        Envelope::new(EnvelopeType::ENDPOINT_SHUTDOWN_STARTED, "shutdown-1", &held).unwrap();
+    let session = sse(&[
+        format!("id: r-1:1\n{}", event("run.started", "r-1", 1, "{}")),
+        format!(
+            "data: {}\n\n",
+            serde_json::to_string(&announcement).unwrap()
+        ),
+        format!("id: r-1:2\n{}", event("run.completed", "r-1", 2, "{}")),
+    ]);
+    let mut seen = Vec::new();
+    for item in session.events().unwrap() {
+        let envelope = item.unwrap();
+        let payload: serde_json::Value =
+            serde_json::from_str(envelope.payload.as_ref().unwrap().get()).unwrap();
+        seen.push((
+            envelope.envelope_type.as_str().to_owned(),
+            envelope.sequence,
+            payload,
+        ));
+    }
+    assert_eq!(
+        seen,
+        vec![
+            ("run.started".into(), Some(1), serde_json::json!({})),
+            ("endpoint.shutdown.started".into(), None, held),
+            ("run.completed".into(), Some(2), serde_json::json!({})),
+        ]
+    );
+}
