@@ -1,7 +1,8 @@
 use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
-    ArgsRewrite, Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice, Queue, Rewrite, Run,
-    Streamer, Termination, TurnRequest, COMPACTED_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
+    ArgsRewrite, Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice, Queue,
+    Rewrite, Run, Streamer, Termination, TurnRequest, COMPACTED_REQUEST, REJECTED,
+    SKIPPED_FOR_STEERING,
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
@@ -1487,11 +1488,16 @@ mod rewrite_tool_args {
         }
     }
 
-    fn rewriting(to: Option<&'static str>) -> (Option<ArgsRewrite>, Arc<Mutex<Vec<(String, String)>>>) {
+    type Asked = Arc<Mutex<Vec<(String, String)>>>;
+
+    fn rewriting(to: Option<&'static str>) -> (Option<ArgsRewrite>, Asked) {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let record = asked.clone();
         let rewrite: ArgsRewrite = Arc::new(move |name: &str, arguments: &str| {
-            record.lock().unwrap().push((name.to_string(), arguments.to_string()));
+            record
+                .lock()
+                .unwrap()
+                .push((name.to_string(), arguments.to_string()));
             to.map(str::to_string)
         });
         (Some(rewrite), asked)
@@ -1517,15 +1523,24 @@ mod rewrite_tool_args {
         config.gate = Some(gate.clone() as Arc<dyn Gate>);
         let run = Run::start(Cancel::new(), config, prompts("go"));
         let events = answering(&run, "ran");
-        assert_eq!(*asked.lock().unwrap(), vec![("read".to_string(), "{}".to_string())]);
+        assert_eq!(
+            *asked.lock().unwrap(),
+            vec![("read".to_string(), "{}".to_string())]
+        );
         assert_eq!(*gate.0.lock().unwrap(), vec![r#"{"path":"b"}"#]);
         assert_eq!(requested_arguments(&events), vec![r#"{"path":"b"}"#]);
         let messages = run.result().unwrap().messages;
         let Message::Assistant(reply) = &messages[1] else {
-            panic!("the history's second message is {:?}, want the reply", messages[1]);
+            panic!(
+                "the history's second message is {:?}, want the reply",
+                messages[1]
+            );
         };
         let ContentPart::ToolCall(kept) = &reply.parts[0] else {
-            panic!("the reply's first part is {:?}, want the call", reply.parts[0]);
+            panic!(
+                "the reply's first part is {:?}, want the call",
+                reply.parts[0]
+            );
         };
         assert_eq!(kept.arguments, "{}");
         assert_eq!(results_of(&run)[0].tool_call_id, "call_1");

@@ -214,3 +214,17 @@ separately drop the line that lowers `max_tokens` there:
 `a_next_model_answers_every_turn_after_the_first_until_another_is_chosen` and
 `a_switched_model_caps_the_requested_output_at_its_own_limit` must fail in
 turn.
+
+The same `run` test shows the tool argument rewrite, ported from the Zig
+loop's `rewrite_tool_args_fn`: for each call the loop would run,
+`Config.rewrite_tool_args` gets the tool name and the model's arguments and
+may return replacements, which the gate judges and the caller is asked to run,
+while the reply in the history keeps what the model sent and the result keeps
+the call's id; returning nothing keeps the model's arguments; a call refused
+before it could run, such as a cut-off one, is never rewritten. Unlike Zig,
+which rewrites only a call naming a tool it holds, the Rust loop has no tool
+list and offers every runnable call.
+
+To see this bite, drop `call.arguments = arguments;` from `rewritten`:
+`rewritten_arguments_reach_the_gate_and_the_caller_while_the_history_keeps_the_models`
+must fail.
