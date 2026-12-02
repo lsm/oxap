@@ -165,7 +165,8 @@ optional session settings. Raw Agent stdio refuses them.
 
 A type `oapx` adapter entry takes an optional `model`, a model ref
 `provider/api@model` its catalog lists, as the session's starting model; a
-session may still choose another at open. Raw Provider stdio takes an optional
+session may still choose another at open. When the entry is the raw-stdio
+`agent` and names no `model`, `OXAP_OAP_MODEL` supplies it. Raw Provider stdio takes an optional
 `specimens: true`, which answers specimen requests per
 [provider-stdio](provider-stdio.md); Provider HTTP refuses it.
 
