@@ -85,7 +85,10 @@ def main():
     root = Path(tempfile.mkdtemp(prefix="oap-run-records."))
     history = root / "sessions.jsonl"
     runs = Path(str(history) + ".runs")
-    hub = Hub([str(Path(arguments.oxap).resolve()), "serve", "--stdio", "--session-history", str(history)], root)
+    config = root / "server.json"
+    config.write_text(json.dumps({"agent": {"stdio": "multi_session", "session_history": str(history),
+                                            "adapters": {"memory": {"type": "memory"}}}}))
+    hub = Hub([str(Path(arguments.oxap).resolve()), "serve", "--config", str(config)], root)
     session = "run-records"
     try:
         reply = hub.call("open", adapter="memory", request=envelope("session.open.request", {"session_id": session}))

@@ -245,10 +245,15 @@ def verify(name, command, root, cleanup):
     launcher = root / "dsh"
     launcher.write_text(f"#!/bin/sh\nexec {sys.executable} -I {Path(__file__).resolve()} --runtime {store}\n")
     launcher.chmod(0o700)
-    (root / "hub.json").write_text(json.dumps({"adapters": {"deepseek": {
+    registry = {"adapters": {"deepseek": {
         "type": "deepseek", "executable": str(launcher), "working_directory": str(root),
-        "provider": "fixture-provider", "model": PRO, "environment": ["PATH"]}}}))
-    command = [*command, "--config", str(root / "hub.json"), "--session-history", str(root / "history.jsonl")]
+        "provider": "fixture-provider", "model": PRO, "environment": ["PATH"]}}}
+    if name == "zig":
+        registry = {"agent": {"stdio": "multi_session", "session_history": str(root / "history.jsonl"), **registry}}
+        command = [*command, "--config", str(root / "hub.json")]
+    else:
+        command = [*command, "--stdio", "--config", str(root / "hub.json"), "--session-history", str(root / "history.jsonl")]
+    (root / "hub.json").write_text(json.dumps(registry))
 
     first = Hub(command, root, "first")
     cleanup.callback(first.cleanup)
@@ -330,11 +335,11 @@ def main():
     args = parser.parse_args()
     hubs = []
     if args.binary:
-        hubs.append(("zig", [str(args.binary.resolve()), "serve", "--stdio"]))
+        hubs.append(("zig", [str(args.binary.resolve()), "serve"]))
     if args.goap:
-        hubs.append(("go", [str(args.goap.resolve()), "hub", "--stdio"]))
+        hubs.append(("go", [str(args.goap.resolve()), "hub"]))
     if args.rust_hub:
-        hubs.append(("rust", [str(args.rust_hub.resolve()), "serve", "--stdio"]))
+        hubs.append(("rust", [str(args.rust_hub.resolve()), "serve"]))
     assert hubs, "name at least one hub binary"
     with tempfile.TemporaryDirectory(prefix="oxap-deepseek-resume-") as directory:
         for name, command in hubs:

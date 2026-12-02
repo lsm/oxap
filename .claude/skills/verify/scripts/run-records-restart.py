@@ -41,6 +41,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--hub", type=Path)
+    parser.add_argument("--rust-hub", type=Path)
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     with ExitStack() as cleanup:
@@ -48,19 +49,24 @@ def main():
         (root / "home").mkdir()
         store = root / "store"
         store.mkdir()
-        if args.hub is None:
+        if args.hub is None and args.rust_hub is None:
             goap = root / "goap"
             built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], capture_output=True, text=True)
             assert built.returncode == 0, built.stderr
         launcher = root / "dsh"
         launcher.write_text(f"#!/bin/sh\nexec {sys.executable} -I {FIXTURE} --runtime {store}\n")
         launcher.chmod(0o700)
-        (root / "hub.json").write_text(json.dumps({"adapters": {"deepseek": {
+        registry = {"adapters": {"deepseek": {
             "type": "deepseek", "executable": str(launcher), "working_directory": str(root),
-            "provider": "fixture-provider", "model": resume.PRO, "environment": ["PATH"]}}}))
+            "provider": "fixture-provider", "model": resume.PRO, "environment": ["PATH"]}}}
         history = root / "history.jsonl"
-        hub = [str(args.hub.resolve()), "serve"] if args.hub else [str(goap), "hub"]
-        command = [*hub, "--stdio", "--config", str(root / "hub.json"), "--session-history", str(history)]
+        if args.hub:
+            registry = {"agent": {"stdio": "multi_session", "session_history": str(history), **registry}}
+            command = [str(args.hub.resolve()), "serve", "--config", str(root / "hub.json")]
+        else:
+            hub = [str(args.rust_hub.resolve())] if args.rust_hub else [str(goap)]
+            command = [*hub, "serve", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(history)]
+        (root / "hub.json").write_text(json.dumps(registry))
 
         first = resume.Hub(command, root, "first")
         cleanup.callback(first.cleanup)

@@ -85,7 +85,7 @@ def main():
     goap = root / "goap"
     built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], capture_output=True, text=True)
     assert built.returncode == 0, built.stderr
-    hub = Hub([str(goap), "hub", "--stdio", "--session-history", str(history)], root)
+    hub = Hub([str(goap), "serve", "--stdio", "--session-history", str(history)], root)
     session = "run-records"
     try:
         reply = hub.call("open", adapter="memory", request=envelope("session.open.request", {"session_id": session}))

@@ -10,7 +10,7 @@ python3 .claude/skills/verify/scripts/zig-run-records.py --oxap zig/zig-out/bin/
 python3 .claude/skills/verify/scripts/zig-run-records.py --oxap zig/zig-out/bin/oxap --shutdown --output-dir /tmp/oap-zig-run-records-shutdown-<unique-name>
 ```
 
-The script runs `oxap serve --stdio --session-history <path>` with a temporary
+The script runs `oxap serve --config` with a `session_history` path and a temporary
 HOME, opens a session, starts a run that waits on a permission, queues a second
 prompt, then reads `<path>.runs` and checks its CRC framing. It must hold
 `admitted` and `started` for the running run and `admitted` with the submit

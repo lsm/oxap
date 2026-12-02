@@ -13,7 +13,10 @@ spec.loader.exec_module(resume)
 
 
 def first_run(binary, root, label, history):
-    hub = resume.Hub([str(binary), "serve", "--stdio", "--config", str(root / "hub.json"), f"--session-history={history}"], root, label)
+    config = root / f"{label}.json"
+    config.write_text(json.dumps({"agent": {"stdio": "multi_session", "session_history": str(history),
+                                            "adapters": {"memory": {"type": "memory"}}}}))
+    hub = resume.Hub([str(binary), "serve", "--config", str(config)], root, label)
     try:
         opened = hub.call("open", adapter="memory", request=resume.envelope("session.open.request", {"session_id": "s1"}))
         assert "error" not in opened, opened
@@ -32,7 +35,6 @@ def main():
     args = parser.parse_args()
     root = Path(tempfile.mkdtemp(prefix="oap-tagged-ids."))
     (root / "home").mkdir()
-    (root / "hub.json").write_text(json.dumps({"adapters": {"memory": {"type": "memory"}}}))
     history = root / "history.jsonl"
     binary = args.hub.resolve()
     runs = [first_run(binary, root, label, history) for label in ("first", "second")]

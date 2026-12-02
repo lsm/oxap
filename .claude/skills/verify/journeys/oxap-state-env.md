@@ -16,7 +16,7 @@ python3 .claude/skills/verify/scripts/oxap-state-env.py zig/zig-out/bin/oxap; ec
 python3 .claude/skills/verify/scripts/shell-job-wake.py zig/zig-out/bin/oxap; echo "exit=$?"
 ```
 
-The first script runs one turn through `oxap serve --stdio` against a local
+The first script runs one turn through `oxap serve --config` against a local
 scripted model, with `HOME` and the keychain service pointed at throwaway
 values and no provider key. Each line names the case, how the run settled,
 which state directory's provider config the request came through, what the
