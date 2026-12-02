@@ -35,13 +35,28 @@ replaces every non-overlapping match of a find string or a range of whole
 lines, and the hash operations first refuse with `StaleHash` a line whose
 hash no longer matches what the model read, before anything is written.
 
-`tool` wires `read`, `edit` and `write` into the agent loop's types. `tools()`
-gives the `Read`, `Edit` and `Write` definitions with Zig's names, descriptions and argument
+`tool` wires `read`, `edit`, `write` and `shell` into the agent loop's types. `tools()`
+gives the `Read`, `Edit`, `Write` and `Shell` definitions with Zig's names, descriptions and argument
 schemas, and `execute` runs one `ToolCall` into the `ToolResult` the loop
 resolves it with. A failure is an error result reading `Tool execution failed:
 NAME`, NAME being the error Zig names for the same failure, and a call to any
 other tool is `None`, left to the caller. Output too large to inline is not yet
 spilled to an artifact as Zig does.
+
+`shell` is the foreground half of the Shell tool, held to
+`zig/src/tools/shell.zig`. `run` checks the workspace root is an absolute
+directory, then runs the command through `process::run` with `/bin/sh -c`,
+inside Zig's wrapper script: the command is `eval`ed with no positional
+parameters, and the shell's logical `pwd` is written afterwards to a marker
+file in a fresh `0700` `oap-cwd-*` directory under `TMPDIR` (or `/tmp`), which
+is removed once read. That directory is the reported working directory when
+the shell exited normally and wrote it; otherwise the start directory is
+reported, unobserved. A Shell call times out after `timeout_ms`, 30 seconds by
+default, and answers `stdout:` and `stderr:` sections; a timeout, overflow or
+spawn failure answers `shell command failed: NAME` as text. Background jobs,
+`ShellJob`, the foreground budget and the result's details JSON are not
+ported yet, so `run_in_background` is refused with `BackgroundJobsUnavailable`
+as Zig refuses it outside a session.
 
 `permission` is the permission engine, held to
 `zig/src/tools/permission.zig`. `Engine::evaluate` answers `Allow`, `Deny` or

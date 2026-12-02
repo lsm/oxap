@@ -173,7 +173,7 @@ fn parts(path: &Path) -> impl Iterator<Item = &[u8]> {
         .filter(|part| !part.is_empty())
 }
 
-fn normalize(path: &Path) -> PathBuf {
+pub(crate) fn normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for component in path.components() {
         match component {
