@@ -18,6 +18,8 @@ const CLOSED_WITHOUT_TERMINAL: &str = "the provider stream closed without a term
 const MAX_TURN_RETRIES: u32 = 2;
 const DEFAULT_RETRY_DELAY: Duration = Duration::from_secs(1);
 pub const SKIPPED_FOR_STEERING: &str = "Skipped due to queued user message.";
+pub const CONTINUE_REQUEST: &str =
+    "Your last reply was cut off at the output limit. Continue from exactly where it stopped.";
 
 pub type Queue = Arc<dyn Fn() -> Vec<Message> + Send + Sync>;
 pub type Notice = Arc<dyn Fn() -> Option<Message> + Send + Sync>;
@@ -121,6 +123,7 @@ pub struct Config {
     pub transform_context: Option<Rewrite>,
     pub convert_to_llm: Option<Rewrite>,
     pub next_model: Option<NextModel>,
+    pub raise_max_tokens_on_cut_off: bool,
 }
 
 #[derive(Default)]
@@ -264,6 +267,7 @@ impl Looper {
                 }
                 break;
             }
+            let raised = self.raise_output(&assistant);
             let outcome = turn_outcome(&assistant, cut_off_tool_turns);
             if outcome == Outcome::CalledTools && assistant.stop_reason == StopReason::Length {
                 cut_off_tool_turns += 1;
@@ -272,6 +276,11 @@ impl Looper {
             }
             if outcome != Outcome::CalledTools {
                 self.emit(Event::TurnEnd(assistant));
+                if outcome == Outcome::Answered && raised {
+                    let request = Message::User(UserContent::Text(CONTINUE_REQUEST.to_string()));
+                    self.append(&mut history, vec![request], false);
+                    continue;
+                }
                 if outcome == Outcome::Answered && self.queued(&mut history) {
                     continue;
                 }
@@ -303,6 +312,20 @@ impl Looper {
             turns,
             termination,
         });
+    }
+
+    fn raise_output(&mut self, assistant: &AssistantContent) -> bool {
+        if !self.config.raise_max_tokens_on_cut_off || assistant.stop_reason != StopReason::Length {
+            return false;
+        }
+        let limit = self.config.model.max_tokens;
+        match self.config.options.max_tokens {
+            Some(requested) if requested < limit => {
+                self.config.options.max_tokens = Some(limit);
+                true
+            }
+            _ => false,
+        }
     }
 
     fn switch_model(&mut self) {
