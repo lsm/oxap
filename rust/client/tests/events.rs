@@ -170,6 +170,52 @@ fn a_stream_opened_before_submit_yields_the_whole_run_and_ends_at_its_terminal_o
 }
 
 #[test]
+fn a_caller_http_client_timeout_does_not_cut_an_idle_event_stream_on_a_live_hub() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let hub = Hub::new(Registry::default_registry());
+    std::thread::spawn(move || serve_http(&hub, listener, &HttpOptions::default()));
+    let http = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_millis(200))
+        .no_proxy()
+        .build()
+        .unwrap();
+    let session = AgentServiceClient::new(&addr.to_string())
+        .unwrap()
+        .with_http_client(http)
+        .with_strict_resume()
+        .open("memory", SessionOpenRequest::default())
+        .unwrap();
+    let events = session.events().unwrap();
+    let run = session
+        .submit(MessageSubmitRequest {
+            messages: vec![Message {
+                role: MessageRole::USER,
+                content: MessageContent::from_text("hello"),
+                ..Message::default()
+            }],
+            delivery: RequestedDeliveryMode::AUTO,
+            ..MessageSubmitRequest::default()
+        })
+        .unwrap()
+        .run_id
+        .unwrap();
+    let scoped = run.clone();
+    let reader = std::thread::spawn(move || {
+        events
+            .map(|envelope| envelope.unwrap())
+            .filter(|envelope| envelope.run_id.as_ref() == Some(&scoped))
+            .map(|envelope| envelope.envelope_type.as_str().to_owned())
+            .collect::<Vec<_>>()
+    });
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    session.cancel(run).unwrap();
+    let types = reader.join().unwrap();
+    assert_eq!(types.first().map(String::as_str), Some("run.started"));
+    assert_eq!(types.last().map(String::as_str), Some("run.cancelled"));
+}
+
+#[test]
 fn session_events_pass_unknown_frames_are_skipped_a_run_joins_mid_way_and_its_terminal_ends_it() {
     let session = sse(&[
         event("session.state.updated", "", 7, "{}"),
