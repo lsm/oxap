@@ -20,6 +20,8 @@ const DEFAULT_RETRY_DELAY: Duration = Duration::from_secs(1);
 pub const SKIPPED_FOR_STEERING: &str = "Skipped due to queued user message.";
 
 pub type Queue = Arc<dyn Fn() -> Vec<Message> + Send + Sync>;
+pub type Notice = Arc<dyn Fn() -> Option<Message> + Send + Sync>;
+pub type Rewrite = Arc<dyn Fn(Vec<Message>) -> Vec<Message> + Send + Sync>;
 
 struct Attempt {
     assistant: AssistantContent,
@@ -114,6 +116,9 @@ pub struct Config {
     pub steering_messages: Option<Queue>,
     pub follow_up_messages: Option<Queue>,
     pub prompts_are_steering: bool,
+    pub notice: Option<Notice>,
+    pub transform_context: Option<Rewrite>,
+    pub convert_to_llm: Option<Rewrite>,
 }
 
 #[derive(Default)]
@@ -244,6 +249,7 @@ impl Looper {
             }
             let steering = self.take(&self.config.steering_messages);
             self.append(&mut history, steering, true);
+            self.append_notice(&mut history);
             self.emit(Event::TurnStart);
             let (assistant, closed_without) = self.stream_turn(&history);
             turns += 1;
@@ -336,10 +342,32 @@ impl Looper {
             self.append(history, steering, true);
             return true;
         }
+        if self.append_notice(history) {
+            return true;
+        }
         let follow_ups = self.take(&self.config.follow_up_messages);
         let any = !follow_ups.is_empty();
         self.append(history, follow_ups, false);
         any
+    }
+
+    fn append_notice(&self, history: &mut Vec<Message>) -> bool {
+        let Some(notice) = self.config.notice.as_ref().and_then(|notice| notice()) else {
+            return false;
+        };
+        self.append(history, vec![notice], false);
+        true
+    }
+
+    fn request(&self, history: &[Message]) -> Vec<Message> {
+        let mut messages = history.to_vec();
+        for rewrite in [&self.config.transform_context, &self.config.convert_to_llm]
+            .into_iter()
+            .flatten()
+        {
+            messages = rewrite(messages);
+        }
+        messages
     }
 
     fn last_assistant(&self, history: &[Message]) -> AssistantContent {
@@ -473,7 +501,7 @@ impl Looper {
         let turn = self.config.streamer.stream(
             TurnRequest {
                 model: self.config.model.clone(),
-                messages: history.to_vec(),
+                messages: self.request(history),
                 options: self.config.options.clone(),
             },
             watch.done(),

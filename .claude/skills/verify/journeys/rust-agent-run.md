@@ -188,3 +188,17 @@ To see these bite, delete the `SKIPPED_FOR_STEERING` branch in
 `a_message_steered_in_after_a_tool_call_skips_the_rest_of_the_reply` and
 `a_follow_up_after_an_answer_asks_the_model_again_as_an_ordinary_message`
 must fail in turn.
+
+The same `run` test shows notices and request rewrites, ported from the Zig
+loop's `get_notice_fn`, `transform_context_fn` and `convert_to_llm_fn`:
+`Config.notice` is polled before every turn, after any steering, and again
+after an answer, between steering and follow-ups; a notice it returns joins the
+history as an ordinary message, and one returned after an answer asks the
+model again. `Config.transform_context` and then `Config.convert_to_llm`
+rewrite only the messages sent to the model, never the history.
+
+To see these bite, delete the `append_notice` call before `TurnStart` in
+`run_loop`, and separately swap the two rewrites in `request`:
+`a_notice_before_a_turn_reaches_the_model_in_that_turn_as_an_ordinary_message`
+and `the_request_is_transformed_then_converted_without_changing_the_history`
+must fail in turn.
