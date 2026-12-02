@@ -17,6 +17,7 @@ type liveEndpoint struct {
 	t      *testing.T
 	server *Server
 	stdin  *io.PipeWriter
+	out    *io.PipeWriter
 	answer *bufio.Reader
 	done   chan error
 	seen   []protocol.Envelope
@@ -37,7 +38,7 @@ func startLiveEndpoint(t *testing.T) *liveEndpoint {
 	done := make(chan error, 1)
 	go func() { done <- server.Run(context.Background(), inReader, outWriter) }()
 	t.Cleanup(func() { _ = inWriter.Close(); _ = outReader.Close() })
-	return &liveEndpoint{t: t, server: server, stdin: inWriter, answer: bufio.NewReader(outReader), done: done}
+	return &liveEndpoint{t: t, server: server, stdin: inWriter, out: outWriter, answer: bufio.NewReader(outReader), done: done}
 }
 
 func (l *liveEndpoint) ask(line string, inReplyTo protocol.EnvelopeID) protocol.Envelope {
@@ -72,6 +73,35 @@ func (l *liveEndpoint) next() protocol.Envelope {
 		l.t.Fatalf("line %q: %v", text, err)
 	}
 	return envelope
+}
+
+func (l *liveEndpoint) rest() []protocol.Envelope {
+	l.t.Helper()
+	read := make(chan []protocol.Envelope, 1)
+	go func() {
+		var envelopes []protocol.Envelope
+		for {
+			text, err := l.answer.ReadString('\n')
+			if err != nil {
+				read <- envelopes
+				return
+			}
+			var envelope protocol.Envelope
+			if json.Unmarshal([]byte(text), &envelope) == nil {
+				envelopes = append(envelopes, envelope)
+			}
+		}
+	}()
+	select {
+	case err := <-l.done:
+		if err != nil {
+			l.t.Fatalf("Run returned %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		l.t.Fatal("the endpoint kept serving after the shutdown completed")
+	}
+	_ = l.out.Close()
+	return <-read
 }
 
 func (l *liveEndpoint) announcements(count int) []protocol.Envelope {
@@ -241,7 +271,11 @@ func TestAShutdownIsAnnouncedOnceWhenGracefulIsAcceptedAndAgainWhenASignalForces
 			t.Fatalf("announcement %d is %+v carrying %+v, want mode %s with no sequence, session or run", index, started[index], payload, mode)
 		}
 	}
-	live.stops()
+	for _, envelope := range live.rest() {
+		if envelope.Type == protocol.TypeEndpointShutdownStarted {
+			t.Fatalf("the endpoint announced again after graceful and force: %+v", envelope)
+		}
+	}
 }
 
 func TestTwoSignalsBeforeTheServingLoopWakesAnnounceGracefulThenForce(t *testing.T) {
