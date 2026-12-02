@@ -9,7 +9,6 @@ use oxap_provider::{
     AssistantBlock, AssistantContent, AssistantMessage, ContentPart, Event as StreamEvent, Message,
     Model, StopReason, StreamOptions, TextPart, Tool, ToolCall, ToolResult, UserContent,
 };
-use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -684,15 +683,40 @@ fn content_of(message: AssistantMessage) -> AssistantContent {
 }
 
 fn with_compact_output(arguments: &str) -> Option<String> {
-    let mut reader = serde_json::Deserializer::from_str(arguments);
-    reader.disable_recursion_limit();
-    let parsed = Value::deserialize(&mut reader).ok()?;
-    reader.end().ok()?;
-    let object = parsed.as_object()?;
-    if object.contains_key("compact_output") {
+    let body = arguments.trim_end().strip_suffix('}')?;
+    let inner = body.trim_start().strip_prefix('{')?;
+    let (mut depth, mut members) = (0usize, 0usize);
+    let (mut in_string, mut escaped, mut expect_key, mut start) = (false, false, true, 0);
+    for (at, byte) in inner.bytes().enumerate() {
+        if in_string {
+            match byte {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = true,
+                b'"' => {
+                    in_string = false;
+                    if expect_key {
+                        if &inner[start..at] == "compact_output" {
+                            return None;
+                        }
+                        expect_key = false;
+                        members += 1;
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        match byte {
+            b'"' => (in_string, start) = (true, at + 1),
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth = depth.checked_sub(1)?,
+            b',' if depth == 0 => expect_key = true,
+            _ => {}
+        }
+    }
+    if in_string || depth != 0 {
         return None;
     }
-    let body = arguments.trim_end().strip_suffix('}')?;
-    let separator = if object.is_empty() { "" } else { "," };
+    let separator = if members == 0 { "" } else { "," };
     Some(format!("{body}{separator}\"compact_output\":true}}"))
 }

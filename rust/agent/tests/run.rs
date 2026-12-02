@@ -1919,11 +1919,13 @@ mod compact_tool_output {
         let config = compacting(
             script,
             true,
-            r#"{"options":{"compact_output":false},"note":"\"compact_output\""}"#,
+            r#"{"options":{"verbose":true,"compact_output":false},"note":"\"compact_output\""}"#,
         );
         assert_eq!(
             requested(config),
-            vec![r#"{"options":{"compact_output":false},"note":"\"compact_output\"","compact_output":true}"#]
+            vec![
+                r#"{"options":{"verbose":true,"compact_output":false},"note":"\"compact_output\"","compact_output":true}"#
+            ]
         );
     }
 
