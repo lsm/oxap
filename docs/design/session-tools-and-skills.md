@@ -119,11 +119,12 @@ Session scope stays deferred, as Decision 0022 left it. Timing:
 - A submission with no `tool_choice` runs with nothing excluded.
 - When a run starts, the adapter compares its policy with the `config` the
   native thread was last attached with. If they differ, it calls
-  `thread/resume` with the new `config` before `turn/start`. A session has
-  at most one nonterminal run, so no turn is in flight at that point.
-- A steer joins a run that is already going, so it cannot change that run's
-  tools. A steer whose `tool_choice` differs from the running run's is
-  refused `unsatisfiable`. A steer with none, or an equal one, is admitted.
+  `thread/resume` with the new `config` before `turn/start`. Queued runs may
+  wait behind it (Decision 0007), but at most one run is started at a time,
+  so no turn is in flight at that point.
+- A steer carries no run controls (Decision 0013): one carrying
+  `tool_choice` is refused before admission, and the running run keeps the
+  policy it was admitted with.
 
 Because both keys are `degraded`, a caller only gets them by naming them in
 `allow_degraded_features`. The opt-in admits a narrower catalog. It never
@@ -146,7 +147,8 @@ gains no rule: only the endpoint knows what it can exclude.
   No path, scope or file content goes on the wire.
 - **`skill_choice` on `session.message.submit.request`**, gated by
   `run.skill_selection`, with `scope: "run"` only, timed exactly as the tool
-  filter above. It carries
+  filter above. Like every run control, it is refused on a steer before
+  admission. It carries
   `disallowed` only, because turning skills off is all the control layer
   needs and all a harness has to prove. Gate rules follow `tool_choice`:
   `unsupported_feature` when the key is not advertised, `capability_degraded`
@@ -189,8 +191,8 @@ them.
   submit, send `tool_choice.disallowed` with the listed tools of every source
   turned off, and `skill_choice.disallowed` with every skill turned off, with
   each degraded key in `allow_degraded_features`. HyperNeo already stores
-  the choices, so repeating them per run costs nothing. On a steer, send the
-  same values the running run started with. The choice reports
+  the choices, so repeating them per run costs nothing. A steer carries
+  neither. The choice reports
   `next_query`, a value HyperNeo already has. Built-in tools show no toggle.
 
 ## Pull requests, in order
