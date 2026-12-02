@@ -1756,6 +1756,37 @@ test "an endpoint shutdown asks while a run is active, then graceful drains and 
     try testing.expect(try harness.endpoint.shutdownComplete());
 }
 
+test "an endpoint shutdown is announced once after the answer that began it, and again when a signal forces it" {
+    var harness: Harness = undefined;
+    harness.init(testing.allocator, .{});
+    defer harness.deinit();
+    _ = try harness.send(open_line);
+    _ = try harness.send(submit_line);
+
+    const graceful = try harness.send(shutdown_graceful);
+    try testing.expectEqual(@as(usize, 2), graceful.len);
+    try testing.expectEqualStrings("endpoint.shutdown.response", field(graceful[0], &.{"type"}));
+    try testing.expectEqualStrings("endpoint.shutdown.started", field(graceful[1], &.{"type"}));
+    try testing.expectEqualStrings("graceful", field(graceful[1], &.{ "payload", "mode" }));
+
+    try testing.expectEqual(@as(usize, 1), (try harness.send(shutdown_graceful)).len);
+    try testing.expectEqual(@as(usize, 1), (try harness.send(shutdown_asked)).len);
+
+    try harness.endpoint.takeSignals(2);
+    const signalled = try harness.collect();
+    try testing.expectEqual(@as(usize, 1), signalled.len);
+    try testing.expectEqualStrings("endpoint.shutdown.started", field(signalled[0], &.{"type"}));
+    try testing.expectEqualStrings("force", field(signalled[0], &.{ "payload", "mode" }));
+
+    try testing.expectEqual(@as(usize, 1), (try harness.send(shutdown_force)).len);
+    for ([_]std.json.Value{ graceful[1], signalled[0] }) |started| {
+        try testing.expect(started.object.get("session_id") == null);
+        try testing.expect(started.object.get("run_id") == null);
+        try testing.expect(started.object.get("sequence") == null);
+        try testing.expectEqual(@as(usize, 1), started.object.get("payload").?.object.count());
+    }
+}
+
 test "an endpoint shutdown answer repeats the request's capability revision" {
     var harness: Harness = undefined;
     harness.init(testing.allocator, .{});
