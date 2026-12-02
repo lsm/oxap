@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     bearer_value, build_anthropic_body, build_anthropic_headers, build_openai_body,
-    stream_anthropic, stream_openai, Event, Model,
+    conversation_id, stream_anthropic, stream_openai, Event, Model,
 };
 use reqwest::{Client, Response};
 use serde_json::{Map, Value};
@@ -65,6 +65,10 @@ impl Runner {
         }
         for (name, value) in extra {
             set(&mut headers, name, value, false);
+        }
+        if let Some(name) = self.catalog.session_header(&model.provider, &model.api) {
+            let id = conversation_id(None, &conversation);
+            set(&mut headers, name.to_owned(), id, true);
         }
         let base_url = model.base_url.as_deref().unwrap_or_default();
         let Some(url) = self
