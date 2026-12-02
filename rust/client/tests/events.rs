@@ -176,7 +176,7 @@ fn a_caller_http_client_timeout_does_not_cut_an_idle_event_stream_on_a_live_hub(
     let hub = Hub::new(Registry::default_registry());
     std::thread::spawn(move || serve_http(&hub, listener, &HttpOptions::default()));
     let http = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_millis(200))
+        .timeout(std::time::Duration::from_millis(5))
         .no_proxy()
         .build()
         .unwrap();
