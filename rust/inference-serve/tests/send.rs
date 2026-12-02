@@ -472,6 +472,7 @@ fn a_cancelled_create_settles_aborted() {
             status: 200,
             body: "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"par\"}}]}\n\n".into(),
             hold: Some(hold),
+            retry_after: None,
         });
         let runner = runner_at(&base, "openai-completions");
         let request: CreateRequest = serde_json::from_str(&hello("openai-completions")).unwrap();
