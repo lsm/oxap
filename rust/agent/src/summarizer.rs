@@ -189,6 +189,7 @@ impl Summarizer {
         let request = TurnRequest {
             model: self.model.clone(),
             messages,
+            tools: Vec::new(),
             options,
         };
         let mut watch = Watchdog::start(

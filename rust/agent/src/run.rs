@@ -7,8 +7,9 @@ use crate::{
 use crossbeam_channel::{bounded, select, Receiver, Sender};
 use oxap_provider::{
     AssistantBlock, AssistantContent, AssistantMessage, ContentPart, Event as StreamEvent, Message,
-    Model, StopReason, StreamOptions, TextPart, ToolCall, ToolResult, UserContent,
+    Model, StopReason, StreamOptions, TextPart, Tool, ToolCall, ToolResult, UserContent,
 };
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -102,6 +103,7 @@ impl Default for Cancel {
 pub struct TurnRequest {
     pub model: Model,
     pub messages: Vec<Message>,
+    pub tools: Vec<Tool>,
     pub options: StreamOptions,
 }
 
@@ -114,6 +116,8 @@ pub struct Config {
     pub model: Model,
     pub streamer: Arc<dyn Streamer>,
     pub options: StreamOptions,
+    pub tools: Vec<Tool>,
+    pub compact_tool_output: bool,
     pub max_iterations: usize,
     pub retry_delay: Duration,
     pub max_retry_delay: Duration,
@@ -455,7 +459,9 @@ impl Looper {
                 cancelled_reason(call)
             } else {
                 let call = self.rewritten(call);
-                if self.approves(&call) {
+                let approved = self.approves(&call);
+                let call = self.compacted(call);
+                if approved {
                     let (result, answered) = self.await_tool_result(&call);
                     live = answered;
                     results.push(result);
@@ -481,6 +487,25 @@ impl Looper {
         let mut call = call.clone();
         let rewrite = self.config.rewrite_tool_args.as_ref();
         if let Some(arguments) = rewrite.and_then(|rewrite| rewrite(&call.name, &call.arguments)) {
+            call.arguments = arguments;
+        }
+        call
+    }
+
+    fn compacted(&self, mut call: ToolCall) -> ToolCall {
+        let compacts = self.config.compact_tool_output
+            && self.config.tools.iter().any(|tool| {
+                tool.name == call.name
+                    && tool
+                        .parameters
+                        .get("properties")
+                        .and_then(Value::as_object)
+                        .is_some_and(|properties| properties.contains_key("compact_output"))
+            });
+        if let Some(arguments) = compacts
+            .then(|| with_compact_output(&call.arguments))
+            .flatten()
+        {
             call.arguments = arguments;
         }
         call
@@ -579,6 +604,7 @@ impl Looper {
             TurnRequest {
                 model: self.config.model.clone(),
                 messages: self.request(history),
+                tools: self.config.tools.clone(),
                 options: self.config.options.clone(),
             },
             watch.done(),
@@ -654,4 +680,15 @@ fn content_of(message: AssistantMessage) -> AssistantContent {
         provider: message.provider,
         model: message.model,
     }
+}
+
+fn with_compact_output(arguments: &str) -> Option<String> {
+    let parsed: Value = serde_json::from_str(arguments).ok()?;
+    let object = parsed.as_object()?;
+    if object.contains_key("compact_output") {
+        return None;
+    }
+    let body = arguments.trim_end().strip_suffix('}')?;
+    let separator = if object.is_empty() { "" } else { "," };
+    Some(format!("{body}{separator}\"compact_output\":true}}"))
 }

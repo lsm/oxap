@@ -277,3 +277,18 @@ To see these bite, drop `.max(asked.unwrap_or_default().min(limit))` from
 `a_retry_waits_as_long_as_the_provider_asks` and
 `the_wait_before_a_retry_never_exceeds_the_retry_delay_limit` must fail in
 turn.
+
+The `compact_tool_output` tests show the loop's tool list and compact output,
+ported from the Zig loop's `tools` and `compact_tool_output`: `Config.tools`
+reaches the model on every turn, and with `Config.compact_tool_output` on, a
+call to a tool whose schema has a root `compact_output` property runs with
+`"compact_output":true` appended to its arguments, unless the model already
+chose one. The gate judges the arguments without it; the caller and the output
+middleware see them with it. Run them with:
+
+```sh
+(cd rust && cargo test -p oxap-agent --test run compact_tool_output)
+```
+
+To see these bite, drop `let call = self.compacted(call);` from
+`run_tool_calls`: every test that expects `"compact_output":true` must fail.
