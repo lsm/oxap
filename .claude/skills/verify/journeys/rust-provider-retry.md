@@ -22,6 +22,8 @@ The `retry` test must pass and show that:
 - 429 has its own budget, eight by default, doubling to the cap, jittered
   within 20 percent and never past the cap, and neither budget spends the
   other;
+- a long configured 429 budget keeps waiting the cap on every later try and
+  never drops to a zero wait;
 - a server delay within the maximum replaces the computed wait, and one
   beyond it is ignored;
 - `Retry-After` reads whole seconds, refusing anything that overflows, and an
