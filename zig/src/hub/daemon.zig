@@ -402,7 +402,7 @@ pub const Daemon = struct {
 
     pub const Fill = enum { open, ended };
 
-    pub fn fill(self: *Daemon, out: *std.ArrayList(u8), subscription: *hubmod.Subscription, budget: usize) !Fill {
+    pub fn fill(self: *Daemon, out: *std.ArrayList(u8), subscription: *hubmod.Subscription, heard: *usize, budget: usize) !Fill {
         while (out.items.len < budget) {
             const delivered = subscription.next() orelse break;
             var scratch = std.heap.ArenaAllocator.init(self.allocator);
@@ -412,6 +412,10 @@ pub const Daemon = struct {
             try appendEnvelope(self.allocator, out, filtered);
         }
         if (out.items.len >= budget) return .open;
+        const announced = self.frontend.announced.items;
+        while (heard.* < announced.len) : (heard.* += 1) {
+            try appendEnvelope(self.allocator, out, .{ .line = announced[heard.*], .run_id = "", .sequence = 0 });
+        }
         switch (subscription.ending) {
             .open => return .open,
             .overflow => {
@@ -643,6 +647,7 @@ pub const Connection = struct {
     drain_started_ms: u64 = 0,
     peer_closed: bool = false,
     subscription: ?*hubmod.Subscription = null,
+    heard: usize = 0,
     stream_ended: bool = false,
     needs_feed: bool = false,
     awaiting: ?Deferred = null,
@@ -925,6 +930,7 @@ pub const Connection = struct {
                     return;
                 }
                 self.subscription = subscription;
+                self.heard = self.daemon.frontend.announced.items.len;
                 self.phase = .streaming;
                 if (self.daemon.joinedSignal(arena, subscription) catch null) |joined| self.queue(joined);
             },
@@ -936,7 +942,7 @@ pub const Connection = struct {
         const subscription = self.subscription orelse return;
         if (self.out.items.len - self.sent >= stream_buffer_bytes) return;
         self.compact();
-        const filled = self.daemon.fill(&self.out, subscription, self.sent + stream_buffer_bytes) catch {
+        const filled = self.daemon.fill(&self.out, subscription, &self.heard, self.sent + stream_buffer_bytes) catch {
             self.phase = .done;
             return;
         };
@@ -1720,7 +1726,8 @@ test "an event's id names its run and sequence, and Last-Event-ID reads that for
     const replay = try fixture.daemon.respond(arena, request);
     var out = std.ArrayList(u8).empty;
     defer out.deinit(testing.allocator);
-    _ = try fixture.daemon.fill(&out, replay.stream, 1);
+    var heard: usize = 0;
+    _ = try fixture.daemon.fill(&out, replay.stream, &heard, 1);
     const run = try arena.dupe(u8, replay.stream.run_id);
     fixture.daemon.leave(replay.stream);
     const written = try std.fmt.allocPrint(arena, "id: {s}:1\ndata: {{", .{run});
