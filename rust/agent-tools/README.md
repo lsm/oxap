@@ -177,3 +177,20 @@ result that is not an object `InvalidResponse`. Both pieces of JSON the bridge
 writes, the re-encoded `tools/call` arguments and that fallback text, list
 object keys in sorted order, where Zig keeps the order the model or server
 sent.
+
+`mcp_http` is the HTTP transport of the MCP bridge, held to
+`zig/src/tools/mcp_http.zig`. `call` sends one POST or DELETE with `Accept:
+application/json, text/event-stream`, the session's `Mcp-Session-Id`,
+`MCP-Protocol-Version: 2025-03-26` once the session is initialized, the
+configured headers and, given access, `Authorization: Bearer`; with either of
+the last two, redirects are not followed. A 2xx reply's `Mcp-Session-Id` is
+returned as the session, and its JSON body, read up to 4 MiB, must carry the
+request's id. A 401 comes back `unauthorized` with its `WWW-Authenticate`
+challenge when it has one or access was sent, and is otherwise `HttpFailure`
+like any non-2xx. The exchange runs on its own thread over one shared client,
+checked every 50 ms, and a timeout or cancel returns at once. The thread holds
+the call's timeout too, so a timed-out call closes its connection by the same
+deadline; a cancelled call with no timeout keeps its thread and connection until
+the server answers or closes, where Zig cancels the request. Not ported yet:
+event-stream replies, background notifications, the session's use of the
+transport, OAuth credentials and the closing DELETE.

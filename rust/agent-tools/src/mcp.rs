@@ -32,6 +32,8 @@ pub enum Error {
     Closed,
     #[error("the MCP server sent a malformed message")]
     InvalidResponse,
+    #[error("the MCP server answered with a failing HTTP status")]
+    HttpFailure,
     #[error("the MCP server answered with an error")]
     ServerError,
     #[error("the MCP configuration is malformed")]
