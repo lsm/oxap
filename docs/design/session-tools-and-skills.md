@@ -46,8 +46,10 @@ schema, its source at the release tag, and by driving it with a throwaway
   its tools (`name`, `description`, `inputSchema`).
 - No method lists Codex's built-in tools. The only client request naming a
   tool is `mcpServer/tool/call`.
-- `thread/start` and `thread/resume` take a free `config` override, which the
-  adapter already uses for `mcp_servers`. The override is parsed strictly:
+- `thread/start` and `thread/resume` take a free `config` override. The Zig
+  adapter already sends `mcp_servers` in it. The Go adapter sends only
+  reasoning and compaction settings, and the Rust adapter sends no
+  `mcp_servers`. The override is parsed strictly:
   `skills.config: [{name, enabled: false}]` and
   `mcp_servers.<name>.enabled_tools` were accepted, and `skills.config: "nope"`
   was refused with `invalid type ... in skills.config`.
@@ -74,12 +76,13 @@ The adapter already names every call it reports: an MCP call is
 | | Listed | Can be turned off per session | A `disallowed` name for it is |
 | --- | --- | --- | --- |
 | MCP tool of a listed server | yes | yes, by name | accepted and enforced |
-| `codex.command`, `codex.file_change`, any other `codex.*` | no | no switch this design maps | refused `unsatisfiable` |
-| Name in neither namespace, or an unlisted server | no | nothing to turn off | accepted; it matches nothing (Decision 0023) |
+| `codex.command`, `codex.file_change` | no | no switch this design maps | refused `unsatisfiable` |
+| Any other name, or an unlisted server | no | nothing to turn off | accepted; it matches nothing (Decision 0023) |
 | Skill | yes | yes, by name | accepted and enforced |
 
-So an allowlist ("only these tools") cannot be honored, because the built-in
-tools stay available. A denylist can be honored only for MCP tools. Some
+So an allowlist ("only these tools") can be honored only if it keeps both
+built-ins, which stay callable either way. A denylist can be honored only for
+MCP tools. Some
 built-ins do have a switch (`features.shell_tool`, `tools.web_search`), but
 none is proven to remove the tool the adapter reports, so none is mapped here.
 A later change may map one after a ledger probe shows it works.
@@ -95,17 +98,14 @@ The Codex adapter:
    `mcpServerStatus/list {threadId}`. Each tool keeps the name the adapter
    already puts on `action.call.*` for that MCP tool. Its `source` is the
    server's id, and every server appears in `sources`.
-2. Advertises `run.tool_selection` at `degraded`, `scope: "run"`, with the
-   reason "only listed MCP tools can be excluded; built-in tools stay
-   available". It accepts `disallowed` only:
-   - `allowed`, including `allowed: []`, is refused `unsatisfiable`, because
-     the built-in tools would stay callable.
-   - A `disallowed` name `mcp.<server>.<tool>` for a listed server puts
-     `<tool>` into that server's `disabled_tools`, in the `config` the
-     adapter already sends.
-   - A `disallowed` name in the `codex.*` namespace is refused
-     `unsatisfiable` with the offending entry, because that tool stays
-     callable.
+2. Advertises `run.tool_selection` at `degraded`, `scope: "run"`, with
+   `constraints: { "unexcludable": ["codex.command", "codex.file_change"] }`
+   (see the rule below):
+   - A listed MCP tool `mcp.<server>.<tool>` that the policy excludes goes
+     into that server's `disabled_tools`, in the `config` the Zig adapter
+     already sends.
+   - A `disallowed` name in `unexcludable`, or an `allowed` list missing
+     one, is refused `unsatisfiable` with the offending entry.
    - Any other `disallowed` name matches no tool this endpoint can call, so
      it is accepted with no effect, per Decision 0023.
 
@@ -130,13 +130,24 @@ Because both keys are `degraded`, a caller only gets them by naming them in
 `allow_degraded_features`. The opt-in admits a narrower catalog. It never
 admits a filter the endpoint does not enforce.
 
-This needs one rule written down, in a decision amending Decisions 0005,
-0022 and 0023: **an endpoint refuses `unsatisfiable` a `disallowed` name that
-matches a tool the session can call but the endpoint cannot exclude.** Decision
-0023's tolerance covers only names that match nothing. The same decision
-records the Codex adapter's ledger evidence, which is what Decision 0005
-requires before `tool_choice` becomes executable on a harness. The validator
-gains no rule: only the endpoint knows what it can exclude.
+This needs one rule, in a decision amending Decisions 0005, 0022 and 0023.
+Decision 0005 requires an endpoint's limits to be machine-readable, so the
+refusal is checkable in both directions, as `fixed_result` already is:
+
+- `FeatureSupport.constraints` gains `unexcludable`: the names of tools the
+  session can call but the endpoint cannot exclude. It may be advertised on
+  `run.tool_selection` and on `run.skill_selection`.
+- A policy is unsatisfiable when `disallowed` names an `unexcludable` entry,
+  or when `allowed` omits one. Decision 0023's tolerance still covers names
+  that match nothing.
+- All three validators (Go, Rust, Zig) read the member and extend their
+  satisfiability check with it. Without that, their
+  `unsatisfiable_control` diagnostic would flag the endpoint's correct
+  refusal. A refusal of a policy that violates no constraint is still that
+  diagnostic.
+
+The same decision records the Codex adapter's ledger evidence, which Decision
+0005 requires before `tool_choice` becomes executable on a harness.
 
 ### Skills: one small unit, `+skills`
 
@@ -154,8 +165,7 @@ gains no rule: only the endpoint knows what it can exclude.
   `unsupported_feature` when the key is not advertised, `capability_degraded`
   when it is degraded and not opted into. As with a tool denylist, a
   `disallowed` name that matches no skill is accepted with no effect, and a
-  name that matches a skill the endpoint cannot disable is refused
-  `unsatisfiable`.
+  name in the key's `constraints.unexcludable` is refused `unsatisfiable`.
 
 The Codex adapter answers `skills.list` from `skills/list {cwds: [session
 directory]}`, with `enabled` adjusted by the session's policy. It advertises
@@ -166,8 +176,13 @@ same `thread/resume` as the tool filter.
 The memory reference adapter executes the unit, as Decision 0003 requires
 before anything else: it lists a fixed set of scripted skills, reports
 `enabled` after the run's policy, and applies `skill_choice.disallowed`
-deterministically, with the refusals above. The hub gains one stdio op, `skills`,
-which forwards the list request the way `tools` does.
+deterministically, with the refusals above.
+
+Every hub surface that carries `tools` also carries `skills`, since Decision
+0003 does not count a unit finished while a surface cannot express it:
+a stdio op `skills`, an HTTP route `GET /sessions/{id}/skills` in each hub
+tree, `Session.Skills` in `go/client`, `skills()` in `clients/ts`, and rows
+in `drafts/agent-service.md` naming the pinning tests.
 
 Not included: allowlists for skills, skill installation, skill content,
 per-run skill invocation, built-in tool switches, and skills for other
@@ -205,7 +220,7 @@ oxap:
 1. Probe, ledger only: on the pinned binary, show that `thread/resume` with a
    new `config` changes the next turn's MCP tools and skills, and that
    `skills.config` disables a `system`-scope skill by name. This gates PRs
-   6 and 7. If it fails, revise this design first: selection would apply only
+   7 and 8. If it fails, revise this design first: selection would apply only
    at open and reopen, and HyperNeo would report `restart_required`.
 2. `+skills` steps 1 and 2 of Decision 0003, landing together: the schema,
    Go `protocol/` types, the Go memory adapter's execution with
@@ -215,25 +230,33 @@ oxap:
 4. Zig `protocol`, memory adapter and validator for `+skills` (about 180).
 5. Zig Codex adapter: degraded `action.tools.list` from `mcpServerStatus/list`,
    with a ledger entry and corpus (about 120).
-6. Zig Codex adapter: degraded run-scoped `run.tool_selection`, `disallowed`
-   only, with corpus cases, plus the decision amending Decisions 0005, 0022
-   and 0023 for the `disallowed` rule above, citing those cases (about 100).
-7. Zig Codex adapter and hub: `skills.list`, the `skills` op and
-   `run.skill_selection`, with corpus cases (about 150). This is `+skills`
-   step 3.
-8. The decision graduating `+skills`, citing PR 2's fixtures and PR 7's
-   corpus. This is step 4, and it lands last.
-9. Go Codex adapter: PRs 5 to 7, one PR each.
-10. Rust Codex adapter: PRs 5 to 7, one PR each.
+6. `constraints.unexcludable`: the schema member, the Go validator rule and
+   fixtures (about 80). PRs 6a and 6b do the Rust and Zig validators (about
+   60 each).
+7. Zig Codex adapter: degraded run-scoped `run.tool_selection` with
+   `unexcludable`, with corpus cases, plus the decision amending Decisions
+   0005, 0022 and 0023, citing those cases (about 100).
+8. Zig Codex adapter and hub: `skills.list`, `run.skill_selection`, the
+   `skills` stdio op and HTTP route, with corpus cases (about 150). This is
+   `+skills` step 3 for the Zig tree.
+9. Go hub and clients: the `skills` stdio op and HTTP route, `Session.Skills`,
+   `clients/ts` `skills()`, and the `drafts/agent-service.md` rows (about
+   150). Rust hub: the same, in PR 9b.
+10. The decision graduating `+skills`, citing PR 2's fixtures and PR 8's
+    corpus. This is step 4, and it lands last.
+11. Go Codex adapter: first send `mcp_servers` in its `config`, which it does
+    not do today (about 80); then PRs 5, 7 and 8, one PR each.
+12. Rust Codex adapter: the same `config` plumbing first, then PRs 5, 7 and
+    8, one PR each.
 
 HyperNeo:
 
-11. List MCP sources by `protocol`. This fixes a bug visible today and does
+13. List MCP sources by `protocol`. This fixes a bug visible today and does
     not wait on oxap.
-12. Read tools with the degraded opt-in (after an oxap release with PR 5).
-13. Read `skills` into the inventory (after a release with PR 7).
-14. Send `tool_choice.disallowed` and `skill_choice.disallowed` from session
-    choices (after a release with PRs 6 and 7).
+14. Read tools with the degraded opt-in (after an oxap release with PR 5).
+15. Read `skills` into the inventory (after a release with PR 8).
+16. Send `tool_choice.disallowed` and `skill_choice.disallowed` from session
+    choices (after a release with PRs 7 and 8).
 
 ## Not verified
 
