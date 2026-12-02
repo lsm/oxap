@@ -2,6 +2,7 @@ package serveendpoint
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -241,4 +242,41 @@ func TestAShutdownIsAnnouncedOnceWhenGracefulIsAcceptedAndAgainWhenASignalForces
 		}
 	}
 	live.stops()
+}
+
+func TestTwoSignalsBeforeTheServingLoopWakesAnnounceGracefulThenForce(t *testing.T) {
+	registry, err := serve.DefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := New(serve.New(registry, serve.Options{}), Options{Adapter: "memory", Shutdown: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for count := 1; count <= 2; count++ {
+		if _, took := server.Signal(context.Background(), count); !took {
+			t.Fatalf("signal %d did not take", count)
+		}
+	}
+	in, hold := io.Pipe()
+	defer hold.Close()
+	var out bytes.Buffer
+	if err := server.Run(context.Background(), in, &out); err != nil {
+		t.Fatalf("Run returned %v", err)
+	}
+	var modes []protocol.ShutdownMode
+	for _, line := range bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n")) {
+		var envelope protocol.Envelope
+		if err := json.Unmarshal(line, &envelope); err != nil {
+			t.Fatalf("line %q: %v", line, err)
+		}
+		var payload protocol.EndpointShutdownStarted
+		if err := envelope.DecodePayload(&payload); err != nil || envelope.Type != protocol.TypeEndpointShutdownStarted {
+			t.Fatalf("wrote %q, want only shutdown announcements", line)
+		}
+		modes = append(modes, payload.Mode)
+	}
+	if len(modes) != 2 || modes[0] != protocol.ShutdownGraceful || modes[1] != protocol.ShutdownForce {
+		t.Fatalf("announced %v, want graceful then force", modes)
+	}
 }
