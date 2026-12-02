@@ -4,13 +4,17 @@ use crate::anthropic_event::{parse_anthropic_event, AnthropicEvent};
 use crate::anthropic_stream::AnthropicStream;
 use crate::events::Event;
 use crate::ollama_stream::OllamaStream;
+use crate::responses::ServiceTier;
+use crate::responses_stream::ResponsesStream;
 use crate::sse::SseParser;
 use crate::stream::OpenAiStream;
 use crate::types::{Model, StreamOptions};
 
 pub const CANCELLED_REASON: &str = "request cancelled";
 pub const READ_ERROR_REASON: &str = "read error";
-pub const OLLAMA_READ_ERROR_REASON: &str = "read failed";
+pub const READ_FAILED_REASON: &str = "read failed";
+
+const OLLAMA_ERROR_BODY_BYTES: u64 = 8192;
 
 const READ_BUFFER_BYTES: usize = 16 * 1024;
 
@@ -25,11 +29,19 @@ pub fn stream_openai(
     let mut stream = OpenAiStream::new(model, now.clone());
     emit(stream.start());
     let mut out = Vec::new();
-    let pumped = pump_sse(options, &now, body, &cancelled, &mut emit, |data, emit| {
-        let alive = stream.push(data, &mut out);
-        out.drain(..).for_each(emit);
-        alive
-    });
+    let pumped = pump_sse(
+        options,
+        &now,
+        body,
+        &cancelled,
+        READ_ERROR_REASON,
+        &mut emit,
+        |data, emit| {
+            let alive = stream.push(data, &mut out);
+            out.drain(..).for_each(emit);
+            alive
+        },
+    );
     if pumped.is_none() {
         return;
     }
@@ -41,15 +53,20 @@ pub fn stream_ollama(
     model: Model,
     options: &StreamOptions,
     now: impl Fn() -> i64 + Clone + 'static,
+    status: u16,
     body: impl Read,
     cancelled: impl Fn() -> bool,
     mut emit: impl FnMut(Event),
 ) {
+    if status != 200 {
+        emit(error(&ollama_failure(status, body)));
+        return;
+    }
     let mut stream = OllamaStream::new(model, now.clone());
     emit(stream.start());
     let mut line = Vec::new();
     let mut out = Vec::new();
-    let reason = OLLAMA_READ_ERROR_REASON;
+    let reason = READ_FAILED_REASON;
     let pumped = pump(
         options,
         &now,
@@ -78,6 +95,54 @@ pub fn stream_ollama(
     out.into_iter().for_each(emit);
 }
 
+fn ollama_failure(status: u16, body: impl Read) -> String {
+    let mut text = Vec::new();
+    let detail = body
+        .take(OLLAMA_ERROR_BODY_BYTES + 1)
+        .read_to_end(&mut text)
+        .ok()
+        .filter(|&read| read as u64 <= OLLAMA_ERROR_BODY_BYTES)
+        .and_then(|_| serde_json::from_slice::<serde_json::Value>(&text).ok())
+        .and_then(|value| value.get("error")?.as_str().map(str::to_owned))
+        .filter(|message| !message.is_empty())
+        .map(|message| format!(" ({message})"))
+        .unwrap_or_default();
+    format!("ollama request failed: HTTP {status}{detail}")
+}
+
+pub fn stream_responses(
+    model: Model,
+    options: &StreamOptions,
+    tier: Option<ServiceTier>,
+    now: impl Fn() -> i64 + Clone + 'static,
+    body: impl Read,
+    cancelled: impl Fn() -> bool,
+    mut emit: impl FnMut(Event),
+) {
+    let mut stream = ResponsesStream::new(model, tier, now.clone());
+    emit(stream.start());
+    let mut out = Vec::new();
+    let reason = READ_FAILED_REASON;
+    let pumped = pump_sse(
+        options,
+        &now,
+        body,
+        &cancelled,
+        reason,
+        &mut emit,
+        |data, emit| {
+            stream.push(data, &mut out);
+            out.drain(..).for_each(emit);
+            true
+        },
+    );
+    if pumped.is_none() {
+        return;
+    }
+    stream.finish(&mut out);
+    out.into_iter().for_each(emit);
+}
+
 pub fn stream_anthropic(
     model: Model,
     options: &StreamOptions,
@@ -90,11 +155,19 @@ pub fn stream_anthropic(
     let mut stream = AnthropicStream::new(model, now.clone());
     emit(stream.start());
     let mut out = Vec::new();
-    let pumped = pump_sse(options, &now, body, &cancelled, &mut emit, |data, emit| {
-        let alive = stream.push(data, &mut out);
-        out.drain(..).for_each(emit);
-        alive
-    });
+    let pumped = pump_sse(
+        options,
+        &now,
+        body,
+        &cancelled,
+        READ_ERROR_REASON,
+        &mut emit,
+        |data, emit| {
+            let alive = stream.push(data, &mut out);
+            out.drain(..).for_each(emit);
+            alive
+        },
+    );
     let Some(mut parser) = pumped else {
         return;
     };
@@ -120,17 +193,17 @@ fn pump_sse<E: FnMut(Event)>(
     now: &impl Fn() -> i64,
     body: impl Read,
     cancelled: &impl Fn() -> bool,
+    read_error: &str,
     emit: &mut E,
     mut push: impl FnMut(&str, &mut E) -> bool,
 ) -> Option<SseParser> {
     let mut parser = SseParser::new();
-    let reason = READ_ERROR_REASON;
     let pumped = pump(
         options,
         now,
         body,
         cancelled,
-        reason,
+        read_error,
         emit,
         |bytes, emit| {
             let events = match parser.feed(bytes) {

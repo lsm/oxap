@@ -16,6 +16,7 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{json, Value};
 
+use crate::described::{self, DESCRIBE, MODELS};
 use crate::endpoint::{
     read_line, write_lines, EndpointError, Out, DEFAULT_FRAME_LIMIT, DEFAULT_SHUTDOWN,
     DEFAULT_WRITE_STALL, WRITE_QUEUE,
@@ -285,7 +286,7 @@ fn answer(
         ))
     } else if inbound.version != VERSION {
         Some(("unsupported_version", "unsupported protocol version".into()))
-    } else if ![CREATE, CANCEL, SYNC].contains(&inbound.kind.as_str()) {
+    } else if ![CREATE, CANCEL, SYNC, DESCRIBE, MODELS].contains(&inbound.kind.as_str()) {
         Some((
             CODE_INVALID_REQUEST,
             "this envelope is not accepted by the implementation in its current state".into(),
@@ -333,6 +334,11 @@ fn answer(
                 .ids
                 .reply("inference.sync.response", Some(id), scope, &payload),
         );
+        return Ok(None);
+    }
+    if inbound.kind == DESCRIBE || inbound.kind == MODELS {
+        let payload = object.get("payload").cloned().unwrap_or_default();
+        out(&described::answer(runner, id, &inbound.kind, &payload));
         return Ok(None);
     }
     let request = inbound

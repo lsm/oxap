@@ -3,7 +3,7 @@ use std::io::{self, Read};
 
 use oxap_provider::{
     stream_ollama, AssistantBlock, AssistantMessage, Cost, Event, Model, StopReason, StreamOptions,
-    TextPart, ToolCall, CANCELLED_REASON, OLLAMA_READ_ERROR_REASON,
+    TextPart, ToolCall, CANCELLED_REASON, READ_FAILED_REASON,
 };
 
 fn model() -> Model {
@@ -27,18 +27,31 @@ impl Read for Body {
         let Some(chunk) = self.0.pop_front() else {
             return Ok(0);
         };
-        let chunk = chunk?;
-        buffer[..chunk.len()].copy_from_slice(&chunk);
-        Ok(chunk.len())
+        let mut chunk = chunk?;
+        let read = chunk.len().min(buffer.len());
+        buffer[..read].copy_from_slice(&chunk[..read]);
+        if read < chunk.len() {
+            self.0.push_front(Ok(chunk.split_off(read)));
+        }
+        Ok(read)
     }
 }
 
 fn run_with(chunks: Vec<io::Result<Vec<u8>>>, cancelled: impl Fn() -> bool) -> Vec<Event> {
+    run_status(200, chunks, cancelled)
+}
+
+fn run_status(
+    status: u16,
+    chunks: Vec<io::Result<Vec<u8>>>,
+    cancelled: impl Fn() -> bool,
+) -> Vec<Event> {
     let mut events = Vec::new();
     stream_ollama(
         model(),
         &StreamOptions::default(),
         || 7,
+        status,
         Body(chunks.into()),
         cancelled,
         |event| events.push(event),
@@ -218,13 +231,60 @@ fn a_failed_read_or_a_cancel_ends_the_stream_with_an_error_and_no_done() {
         || false,
     );
     assert_eq!(kinds(&failed), ["start", "error"]);
-    assert!(
-        matches!(failed.last(), Some(Event::Error { reason }) if reason == OLLAMA_READ_ERROR_REASON)
-    );
+    assert!(matches!(failed.last(), Some(Event::Error { reason }) if reason == READ_FAILED_REASON));
 
     let cancelled = run_with(vec![Ok(b"{}\n".to_vec())], || true);
     assert_eq!(kinds(&cancelled), ["start", "error"]);
     assert!(
         matches!(cancelled.last(), Some(Event::Error { reason }) if reason == CANCELLED_REASON)
     );
+}
+
+fn failure(status: u16, chunks: Vec<io::Result<Vec<u8>>>) -> Vec<Event> {
+    run_status(status, chunks, || false)
+}
+
+fn reason(events: &[Event]) -> &str {
+    assert_eq!(kinds(events), ["error"]);
+    match &events[0] {
+        Event::Error { reason } => reason,
+        other => panic!("expected an error, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_refused_request_is_one_error_naming_the_status_and_the_api_message() {
+    let events = failure(
+        404,
+        vec![
+            Ok(br#"{"error":"model 'llama3' not found, "#.to_vec()),
+            Ok(br#"try pulling it first"}"#.to_vec()),
+        ],
+    );
+    assert_eq!(
+        reason(&events),
+        "ollama request failed: HTTP 404 (model 'llama3' not found, try pulling it first)"
+    );
+}
+
+#[test]
+fn a_refused_request_without_a_usable_api_message_names_only_the_status() {
+    let bodies: [Vec<io::Result<Vec<u8>>>; 5] = [
+        vec![Ok(b"<html>oops</html>".to_vec())],
+        vec![Ok(br#"{"error":""}"#.to_vec())],
+        vec![Ok(br#"{"error":{"message":"nested"}}"#.to_vec())],
+        vec![
+            Ok(br#"{"error":"cut"}"#.to_vec()),
+            Err(io::Error::other("reset")),
+        ],
+        vec![Ok(
+            format!(r#"{{"error":"padded"}}{}"#, " ".repeat(9000)).into_bytes()
+        )],
+    ];
+    for body in bodies {
+        assert_eq!(
+            reason(&failure(500, body)),
+            "ollama request failed: HTTP 500"
+        );
+    }
 }

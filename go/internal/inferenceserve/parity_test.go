@@ -110,6 +110,86 @@ func uniqueService(t *testing.T) string {
 
 func oapxTrace(t *testing.T, binary, baseURL string) []map[string]any {
 	t.Helper()
+	stdin, lines := startServed(t, binary, baseURL)
+	deadline := time.After(30 * time.Second)
+	for attempt := 0; ; attempt++ {
+		request := parityCreate("c0")
+		encoded, _ := json.Marshal(request)
+		if _, err := stdin.Write(append(encoded, '\n')); err != nil {
+			t.Fatal(err)
+		}
+		trace := []map[string]any{request}
+		for {
+			var envelope map[string]any
+			select {
+			case held, open := <-lines:
+				if !open {
+					t.Fatalf("oapx closed its output after %v", trace)
+				}
+				envelope = held
+			case <-deadline:
+				t.Fatalf("oapx settled nothing in 30s; saw %v", trace)
+			}
+			trace = append(trace, envelope)
+			typ, _ := envelope["type"].(string)
+			if typ == "inference.create.response" {
+				payload, _ := envelope["payload"].(map[string]any)
+				if accepted, _ := payload["accepted"].(bool); !accepted {
+					message, _ := payload["error"].(map[string]any)["message"].(string)
+					if strings.Contains(message, "not loaded") {
+						break
+					}
+					return trace
+				}
+			}
+			if typ == "inference.completed" || typ == "inference.failed" {
+				return trace
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+func servedCatalog(t *testing.T, binary, baseURL string) []map[string]any {
+	t.Helper()
+	stdin, lines := startServed(t, binary, baseURL)
+	deadline := time.After(30 * time.Second)
+	ask := func(typ, id string, payload map[string]any) map[string]any {
+		encoded, _ := json.Marshal(map[string]any{
+			"protocol": Protocol, "version": Version, "profile": Profile,
+			"type": typ, "id": id, "payload": payload,
+		})
+		if _, err := stdin.Write(append(encoded, '\n')); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case answer, open := <-lines:
+			if !open {
+				t.Fatalf("%s closed its output before answering %s", binary, id)
+			}
+			return answer
+		case <-deadline:
+			t.Fatalf("%s answered nothing to %s in 30s", binary, id)
+		}
+		return nil
+	}
+	for {
+		described := ask("provider.describe.request", "d1", map[string]any{})
+		payload, _ := described["payload"].(map[string]any)
+		if providers, _ := payload["providers"].([]any); len(providers) > 0 {
+			return []map[string]any{
+				described,
+				ask("provider.models.list.request", "m1", map[string]any{}),
+				ask("provider.models.list.request", "m2", map[string]any{"provider_id": "deepseek"}),
+				ask("provider.models.list.request", "m3", map[string]any{"provider_id": "nope"}),
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+func startServed(t *testing.T, binary, baseURL string) (io.Writer, <-chan map[string]any) {
+	t.Helper()
 	home := t.TempDir()
 	service := uniqueService(t)
 	t.Cleanup(func() {
@@ -155,43 +235,7 @@ func oapxTrace(t *testing.T, binary, baseURL string) []map[string]any {
 		}
 		close(lines)
 	}()
-	deadline := time.After(30 * time.Second)
-	for attempt := 0; ; attempt++ {
-		request := parityCreate("c0")
-		encoded, _ := json.Marshal(request)
-		if _, err := stdin.Write(append(encoded, '\n')); err != nil {
-			t.Fatal(err)
-		}
-		trace := []map[string]any{request}
-		for {
-			var envelope map[string]any
-			select {
-			case held, open := <-lines:
-				if !open {
-					t.Fatalf("oapx closed its output after %v", trace)
-				}
-				envelope = held
-			case <-deadline:
-				t.Fatalf("oapx settled nothing in 30s; saw %v", trace)
-			}
-			trace = append(trace, envelope)
-			typ, _ := envelope["type"].(string)
-			if typ == "inference.create.response" {
-				payload, _ := envelope["payload"].(map[string]any)
-				if accepted, _ := payload["accepted"].(bool); !accepted {
-					message, _ := payload["error"].(map[string]any)["message"].(string)
-					if strings.Contains(message, "not loaded") {
-						break
-					}
-					return trace
-				}
-			}
-			if typ == "inference.completed" || typ == "inference.failed" {
-				return trace
-			}
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+	return stdin, lines
 }
 
 func goTrace(t *testing.T, baseURL string) []map[string]any {
@@ -305,6 +349,56 @@ func TestInferenceTracesMatchRustHub(t *testing.T) {
 			assertValidTrace(t, served)
 		})
 	}
+}
+
+func TestRustHubCatalogMatchesOapx(t *testing.T) {
+	oapx, hub := os.Getenv("OAP_OAPX_BIN"), os.Getenv("OAP_RUST_HUB_BIN")
+	if oapx == "" || hub == "" {
+		t.Skip("set OAP_OAPX_BIN and OAP_RUST_HUB_BIN to compare the catalogs both publish")
+	}
+	if !filepath.IsAbs(oapx) || !filepath.IsAbs(hub) {
+		t.Fatalf("OAP_OAPX_BIN and OAP_RUST_HUB_BIN must be absolute, got %q and %q", oapx, hub)
+	}
+	server := parityProvider(t, nil)
+	want := comparableCatalog(t, servedCatalog(t, oapx, server.URL))
+	for _, descriptor := range want[0]["payload"].(map[string]any)["providers"].([]any) {
+		asRustHubPublishes(descriptor.(map[string]any))
+	}
+	got := comparableCatalog(t, servedCatalog(t, hub, server.URL))
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("the catalogs differ:\n%s", traceDifference(want, got))
+	}
+}
+
+func asRustHubPublishes(descriptor map[string]any) {
+	descriptor["snapshot_policies"] = []any{"never"}
+	descriptor["answers_sync"] = false
+	descriptor["credential_grant"] = "none"
+	delete(descriptor, "grant_kinds")
+}
+
+func comparableCatalog(t *testing.T, answers []map[string]any) []map[string]any {
+	t.Helper()
+	revision, _ := answers[0]["capability_revision"].(string)
+	if revision == "" {
+		t.Fatalf("the describe response carries no capability_revision: %v", answers[0])
+	}
+	for _, answer := range answers[1:3] {
+		if answer["capability_revision"] != revision {
+			t.Fatalf("models.list cites %v, describe %q", answer["capability_revision"], revision)
+		}
+	}
+	out := make([]map[string]any, 0, len(answers))
+	for _, answer := range answers {
+		held := map[string]any{}
+		for key, value := range answer {
+			if key != "id" && key != "capability_revision" {
+				held[key] = value
+			}
+		}
+		out = append(out, held)
+	}
+	return out
 }
 
 func assertValidTrace(t *testing.T, trace []map[string]any) {

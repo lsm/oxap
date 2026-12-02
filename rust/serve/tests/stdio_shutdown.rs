@@ -205,6 +205,35 @@ fn cancel_line(id: i64, run: &oxap_protocol::RunId) -> String {
     )
 }
 
+fn watched(hub: &Hub) -> mpsc::Receiver<Value> {
+    watching(hub.subscribe(&"s".into()).unwrap())
+}
+
+fn watching(mut subscription: oxap_serve::Subscription) -> mpsc::Receiver<Value> {
+    let (seen, watched) = mpsc::channel();
+    std::thread::spawn(move || {
+        while let Some(Ok(envelope)) = block_on(futures::StreamExt::next(&mut subscription)) {
+            if seen.send(serde_json::to_value(&envelope).unwrap()).is_err() {
+                return;
+            }
+        }
+    });
+    watched
+}
+
+fn settled(watched: &mpsc::Receiver<Value>, run: &oxap_protocol::RunId) -> Value {
+    loop {
+        let envelope = watched
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the run never settled");
+        let terminal = ["run.completed", "run.failed", "run.cancelled"]
+            .contains(&envelope["type"].as_str().unwrap_or_default());
+        if terminal && envelope["run_id"] == run.as_str() {
+            return envelope;
+        }
+    }
+}
+
 #[test]
 fn a_graceful_shutdown_holds_a_queued_prompt_that_the_next_reopen_redelivers() {
     let runs = Arc::new(oxap_binding::MemoryRuns::default());
@@ -217,6 +246,7 @@ fn a_graceful_shutdown_holds_a_queued_prompt_that_the_next_reopen_redelivers() {
         },
     ));
     let queued = submitted(&hub.session(&"s".into()).unwrap(), "kept");
+    let watched = watched(&hub);
     let answered = served_within(
         hub.clone(),
         held_open(&[
@@ -233,6 +263,20 @@ fn a_graceful_shutdown_holds_a_queued_prompt_that_the_next_reopen_redelivers() {
         "{draining}"
     );
     assert!(draining.get("lost").is_none(), "{draining}");
+    let replayed =
+        watching(block_on(hub.subscribe_after(&"s".into(), Some(running.clone()), 0)).unwrap());
+    for watched in [&watched, &replayed] {
+        let cancelled = settled(watched, &queued);
+        assert_eq!(cancelled["type"], "run.cancelled", "{cancelled}");
+        assert_eq!(
+            cancelled["payload"]["settled_by"], "inferred",
+            "{cancelled}"
+        );
+        assert_eq!(
+            cancelled["payload"]["reason"], "held for the next start",
+            "{cancelled}"
+        );
+    }
 
     block_on(hub.session(&"s".into()).unwrap().close()).unwrap();
     let reopened = block_on(hub.open(

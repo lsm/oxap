@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_protocol::{
     CapabilityDescriptor, Envelope, EnvelopeType, ErrorResponse, InteractionId,
@@ -395,12 +395,14 @@ pub struct AgentServiceClient {
     ids: Arc<AtomicU64>,
     validator: Option<Arc<Validator>>,
     participant: ParticipantId,
+    pub(crate) strict_resume: bool,
 }
 
 impl AgentServiceClient {
     pub fn new(addr: &str) -> Result<Self, Error> {
         let http = Client::builder()
             .timeout(None)
+            .connect_timeout(Duration::from_secs(30))
             .no_proxy()
             .build()
             .map_err(|err| Error::Transport(format!("client: build HTTP client: {err}")))?;
@@ -416,11 +418,17 @@ impl AgentServiceClient {
             ids: Arc::default(),
             validator: None,
             participant: ParticipantId::new(DEFAULT_PARTICIPANT),
+            strict_resume: false,
         })
     }
 
     pub fn with_participant(mut self, participant: ParticipantId) -> Self {
         self.participant = participant;
+        self
+    }
+
+    pub fn with_strict_resume(mut self) -> Self {
+        self.strict_resume = true;
         self
     }
 
@@ -711,7 +719,7 @@ fn status_error(status: u16, body: &[u8]) -> Result<(), Error> {
     Err(Error::Server(Box::new(server)))
 }
 
-fn query_escape(value: &str) -> String {
+pub(crate) fn query_escape(value: &str) -> String {
     let mut escaped = String::new();
     for byte in value.bytes() {
         if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {

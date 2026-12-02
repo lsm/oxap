@@ -38,7 +38,7 @@ pub struct Ids {
 }
 
 impl Ids {
-    pub(crate) fn next(&self) -> String {
+    pub fn next(&self) -> String {
         format!("e{}", self.issued.fetch_add(1, Ordering::Relaxed) + 1)
     }
 

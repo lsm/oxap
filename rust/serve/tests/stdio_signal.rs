@@ -19,8 +19,13 @@ struct Daemon {
 
 impl Daemon {
     fn start() -> Self {
+        Self::start_with(&[])
+    }
+
+    fn start_with(flags: &[&str]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_oap-rust-hub"))
             .args(["serve", "--stdio"])
+            .args(flags)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -116,6 +121,10 @@ fn open(id: i64, session: &str) -> String {
 fn running(daemon: &mut Daemon) -> String {
     daemon.send(&open(1, "s"));
     assert_eq!(daemon.answer(1)["ok"], true);
+    submit(daemon, 2)
+}
+
+fn submit(daemon: &mut Daemon, id: i64) -> String {
     let mut request = Envelope::new(
         EnvelopeType::SESSION_MESSAGE_SUBMIT_REQUEST,
         "req",
@@ -134,9 +143,9 @@ fn running(daemon: &mut Daemon) -> String {
     request.session_id = Some("s".into());
     let request = serde_json::to_string(&request).unwrap();
     daemon.send(&format!(
-        r#"{{"id":2,"op":"submit","session_id":"s","request":{request}}}"#
+        r#"{{"id":{id},"op":"submit","session_id":"s","request":{request}}}"#
     ));
-    daemon.answer(2)["result"]["run_id"]
+    daemon.answer(id)["result"]["run_id"]
         .as_str()
         .unwrap()
         .to_owned()
@@ -149,7 +158,7 @@ fn a_first_signal_drains_naming_the_live_run_and_a_second_forces_the_hub_out() {
     daemon.signal("INT");
     assert_eq!(
         daemon.logged("shutting down gracefully"),
-        format!("oap-rust-hub: shutting down gracefully; still active: s/{run}; 0 queued run(s) lost; signal again to force")
+        format!("oap-rust-hub: shutting down gracefully; still active: s/{run}; 0 queued run(s) held for the next start; 0 lost; signal again to force")
     );
     daemon.send(&open(3, "t"));
     assert_eq!(daemon.answer(3)["error"]["code"], "shutting_down");
@@ -162,6 +171,32 @@ fn a_first_signal_drains_naming_the_live_run_and_a_second_forces_the_hub_out() {
 }
 
 #[test]
+fn a_first_signal_counts_the_queued_runs_it_held_for_the_next_start() {
+    let history = std::env::temp_dir().join(format!(
+        "oap-rust-hub-signal-held-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let mut daemon = Daemon::start_with(&["--session-history", history.to_str().unwrap()]);
+    let run = running(&mut daemon);
+    submit(&mut daemon, 3);
+    daemon.signal("INT");
+    let logged = daemon.logged("shutting down gracefully");
+    daemon.signal("TERM");
+    let exited = daemon.exits_with_input_open();
+    let _ = std::fs::remove_file(&history);
+    let _ = std::fs::remove_file(format!("{}.runs", history.display()));
+    assert_eq!(
+        logged,
+        format!("oap-rust-hub: shutting down gracefully; still active: s/{run}; 1 queued run(s) held for the next start; 0 lost; signal again to force")
+    );
+    assert!(exited.success());
+}
+
+#[test]
 fn a_signal_with_nothing_running_stops_the_hub_at_once() {
     let mut daemon = Daemon::start();
     daemon.send(&open(1, "s"));
@@ -169,7 +204,7 @@ fn a_signal_with_nothing_running_stops_the_hub_at_once() {
     daemon.signal("TERM");
     assert_eq!(
         daemon.logged("shutting down"),
-        "oap-rust-hub: shutting down gracefully; still active: none; 0 queued run(s) lost; signal again to force"
+        "oap-rust-hub: shutting down gracefully; still active: none; 0 queued run(s) held for the next start; 0 lost; signal again to force"
     );
     assert!(daemon.exits_with_input_open().success());
 }

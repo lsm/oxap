@@ -14,16 +14,23 @@ frames skipped, a run joined mid sequence, a repeated and a skipped sequence, a
 frame whose id or session disagrees with its envelope, a body
 that is not an envelope, a payload naming another session, run or tool call
 than its envelope, the hub's `oxap-overflow` and `oxap-replay-gap` signals and
-a signal whose payload does not decode, a connection lost before the
-terminal, and a stream refused or served with another content type.
+a signal whose payload does not decode, and a stream refused or served with
+another content type. They also cover resume: a dropped stream reconnecting
+with `?after=` and `Last-Event-ID` at its last sequence, a strict client
+(`with_strict_resume`) ending a drop with `StreamError::Disconnect`, three
+reconnects without an event ending the stream, the speculative cursor 0 falling
+back when the hub answers `no_run_to_resume`, `events_after` replaying a suffix,
+and a resume that continues another run (`ResumeMismatch`) or skips past the
+cursor (`SequenceGap`).
 
 The script builds `oap-rust-hub`, the `events` example and `goap`, starts each
 hub with a memory adapter, and runs the example with and without `validate`.
 Require exit 0 and the PASS line. Each run opens a session, opens its event
 stream, submits one message, cancels the run, and prints every envelope until
 the stream ends. The run's events must start at `run.started` sequence 1, run
-contiguously to `run.cancelled`, and nothing may follow it. `rust.json` and
-`go.json` must be equal, as must the two `-validated` files.
+contiguously to `run.cancelled`, and nothing may follow it. The example then
+calls `events_after(run, 1)`, whose `after` lines must be the same run's events
+from sequence 2 to the terminal. `rust.json` and `go.json` must be equal, as
+must the two `-validated` files.
 
-Reconnection, replay after a cursor and steer holding are not ported yet; a
-dropped connection ends the stream with `StreamError::Disconnect`.
+Steer holding is not ported yet.

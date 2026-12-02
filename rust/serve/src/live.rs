@@ -350,10 +350,10 @@ pub(crate) fn read_run(
 ) {
     let recorder = entry.clone();
     let mut next = move || {
-        let item = block_on(std::future::poll_fn(|context| {
+        let mut item = block_on(std::future::poll_fn(|context| {
             stream.as_mut().poll_next(context)
         }));
-        if let Some(Ok(envelope)) = &item {
+        if let Some(Ok(envelope)) = &mut item {
             recorder.record_run_event(envelope);
         }
         item
@@ -601,6 +601,7 @@ impl Stream for Subscription {
             return Poll::Ready(None);
         }
         let cancel = self.cancel.clone();
+        let session = self.session.clone();
         loop {
             let polled = if let Some((run, stream)) = self.replays.front_mut() {
                 match stream.as_mut().poll_next(context) {
@@ -619,7 +620,10 @@ impl Stream for Subscription {
                         self.replays.pop_front();
                         continue;
                     }
-                    Poll::Ready(Some(Ok(envelope))) => Polled::Item(Box::new(envelope)),
+                    Poll::Ready(Some(Ok(mut envelope))) => {
+                        session.mark_held(&mut envelope);
+                        Polled::Item(Box::new(envelope))
+                    }
                     Poll::Ready(Some(Err(Error::EventStreamOverflow))) => {
                         Polled::Overflow(run.clone())
                     }
