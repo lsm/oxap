@@ -7,7 +7,7 @@ use crate::{
 use crossbeam_channel::{bounded, select, Receiver, Sender};
 use oxap_provider::{
     AssistantBlock, AssistantContent, AssistantMessage, ContentPart, Event as StreamEvent, Message,
-    Model, StopReason, StreamOptions, TextPart, ToolCall, ToolResult, UserContent,
+    Model, StopReason, StreamOptions, TextPart, Tool, ToolCall, ToolResult, UserContent,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -131,6 +131,8 @@ pub struct Config {
     pub tool_output_middleware: Option<OutputMiddleware>,
     pub rewrite_tool_args: Option<ArgsRewrite>,
     pub raise_max_tokens_on_cut_off: bool,
+    pub tools: Vec<Tool>,
+    pub compact_tool_output: bool,
 }
 
 #[derive(Default)]
@@ -455,7 +457,9 @@ impl Looper {
                 cancelled_reason(call)
             } else {
                 let call = self.rewritten(call);
-                if self.approves(&call) {
+                let approved = self.approves(&call);
+                let call = self.compacted(call);
+                if approved {
                     let (result, answered) = self.await_tool_result(&call);
                     live = answered;
                     results.push(result);
@@ -482,6 +486,30 @@ impl Looper {
         let rewrite = self.config.rewrite_tool_args.as_ref();
         if let Some(arguments) = rewrite.and_then(|rewrite| rewrite(&call.name, &call.arguments)) {
             call.arguments = arguments;
+        }
+        call
+    }
+
+    fn compacted(&self, mut call: ToolCall) -> ToolCall {
+        let declared = self.config.compact_tool_output
+            && self.config.tools.iter().any(|tool| {
+                tool.name == call.name
+                    && tool
+                        .parameters
+                        .get("properties")
+                        .and_then(serde_json::Value::as_object)
+                        .is_some_and(|properties| properties.contains_key("compact_output"))
+            });
+        if !declared {
+            return call;
+        }
+        if let Ok(serde_json::Value::Object(mut arguments)) =
+            serde_json::from_str::<serde_json::Value>(&call.arguments)
+        {
+            if !arguments.contains_key("compact_output") {
+                arguments.insert("compact_output".to_string(), serde_json::Value::Bool(true));
+                call.arguments = serde_json::Value::Object(arguments).to_string();
+            }
         }
         call
     }
