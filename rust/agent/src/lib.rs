@@ -14,5 +14,7 @@ pub use event::{Event, RunResult, Termination};
 pub use gate::Permission;
 pub use gate::{Gate, REJECTED};
 pub use outcome::{turn_outcome, Outcome, MAX_CUT_OFF_TOOL_TURNS};
-pub use run::{Cancel, Config, Queue, Run, Streamer, TurnRequest, SKIPPED_FOR_STEERING};
+pub use run::{
+    Cancel, Config, Notice, Queue, Rewrite, Run, Streamer, TurnRequest, SKIPPED_FOR_STEERING,
+};
 pub use summarizer::Summarizer;

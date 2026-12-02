@@ -1353,7 +1353,9 @@ mod hooks {
     fn notices(bodies: Vec<Option<&str>>) -> Option<Notice> {
         let bodies: VecDeque<Option<Message>> = bodies.into_iter().map(|b| b.map(user)).collect();
         let bodies = Mutex::new(bodies);
-        Some(Arc::new(move || bodies.lock().unwrap().pop_front().flatten()))
+        Some(Arc::new(move || {
+            bodies.lock().unwrap().pop_front().flatten()
+        }))
     }
 
     fn asked(script: &Scripted, request: usize) -> Vec<Message> {
@@ -1395,7 +1397,8 @@ mod hooks {
             messages.push(user("transformed"));
             messages
         });
-        let convert: Rewrite = Arc::new(|messages: Vec<Message>| messages.into_iter().skip(1).collect());
+        let convert: Rewrite =
+            Arc::new(|messages: Vec<Message>| messages.into_iter().rev().take(1).collect());
         config.transform_context = Some(transform);
         config.convert_to_llm = Some(convert);
         let run = Run::start(Cancel::new(), config, prompts("go"));
