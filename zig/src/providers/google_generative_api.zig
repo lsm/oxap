@@ -390,6 +390,18 @@ fn buildBody(context: ai_types.Context, options: ai_types.StreamOptions, model: 
         try w.writeKey("temperature");
         try w.writeFloat(t);
     }
+    if (options.thinking_enabled and model.reasoning) {
+        try w.writeKey("thinkingConfig");
+        try w.beginObject();
+        try w.writeBoolField("includeThoughts", true);
+
+        if (options.getThinkingEffort()) |effort| {
+            try w.writeStringField("thinkingLevel", effort);
+        } else if (options.thinking_budget_tokens) |budget| {
+            try w.writeIntField("thinkingBudget", budget);
+        }
+        try w.endObject();
+    }
     try w.endObject();
 
     if (context.tools) |tools| {
@@ -432,19 +444,6 @@ fn buildBody(context: ai_types.Context, options: ai_types.StreamOptions, model: 
                 try w.endObject();
             }
         }
-    }
-
-    if (options.thinking_enabled and model.reasoning) {
-        try w.writeKey("thinkingConfig");
-        try w.beginObject();
-        try w.writeBoolField("includeThoughts", true);
-
-        if (options.getThinkingEffort()) |effort| {
-            try w.writeStringField("thinkingLevel", effort);
-        } else if (options.thinking_budget_tokens) |budget| {
-            try w.writeIntField("thinkingBudget", budget);
-        }
-        try w.endObject();
     }
 
     try w.endObject();
