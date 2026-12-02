@@ -156,10 +156,12 @@ impl Session {
             Err(errno) => return Err(Error::Io(errno.into())),
         }
         let mut chunk = [0u8; 64 * 1024];
-        let read = running.stdout.read(&mut chunk)?;
-        if read == 0 {
-            return Err(Error::Closed);
-        }
+        let read = match running.stdout.read(&mut chunk) {
+            Ok(0) => return Err(Error::Closed),
+            Ok(read) => read,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => return Ok(()),
+            Err(error) => return Err(error.into()),
+        };
         self.pending.extend_from_slice(&chunk[..read]);
         Ok(())
     }
