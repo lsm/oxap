@@ -230,3 +230,17 @@ To see these bite, drop `let result = self.shaped(call, result);` from
 `an_answered_result_reaches_the_caller_and_the_model_as_the_middleware_shaped_it`
 and `a_call_skipped_for_steering_is_answered_without_the_middleware` must fail
 in turn.
+
+The same `run` test shows the tool argument rewrite, ported from the Zig
+loop's `rewrite_tool_args_fn`: for each call the loop would run,
+`Config.rewrite_tool_args` gets the tool name and the model's arguments and
+may return replacements, which the gate judges and the caller is asked to run,
+while the reply in the history keeps what the model sent and the result keeps
+the call's id; returning nothing keeps the model's arguments; a call refused
+before it could run, such as a cut-off one, is never rewritten. Unlike Zig,
+which rewrites only a call naming a tool it holds, the Rust loop has no tool
+list and offers every runnable call.
+
+To see this bite, drop `call.arguments = arguments;` from `rewritten`:
+`rewritten_arguments_reach_the_gate_and_the_caller_while_the_history_keeps_the_models`
+must fail.
