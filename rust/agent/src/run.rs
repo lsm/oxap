@@ -695,7 +695,8 @@ fn with_compact_output(arguments: &str) -> Option<String> {
                 b'"' => {
                     in_string = false;
                     if expect_key {
-                        if &inner[start..at] == "compact_output" {
+                        let key: String = serde_json::from_str(&inner[start - 1..=at]).ok()?;
+                        if key == "compact_output" {
                             return None;
                         }
                         expect_key = false;
