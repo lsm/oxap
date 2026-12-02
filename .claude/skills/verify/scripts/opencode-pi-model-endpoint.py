@@ -176,6 +176,12 @@ def child(kind, wire, base, fixture, args):
     os.execv("/bin/sh", ["/bin/sh", fixture])
 
 
+def configure(config, entry, registry=False):
+    adapters = {"adapters": {"routed": entry}}
+    config.write_text(json.dumps(adapters if registry else {
+        "agent": {"stdio": "multi_session", "save_sessions": False, **adapters}}))
+
+
 def verify_refusals(command, config, entry, env, kind, sentinel):
     route = entry["model_endpoint"]
     routes = [
@@ -201,7 +207,7 @@ def verify_refusals(command, config, entry, env, kind, sentinel):
             ({"args": ["--api-key=argv-marker"]}, "--api-key"),
         ])
     for override, diagnostic in routes:
-        config.write_text(json.dumps({"adapters": {"routed": {**entry, **override}}}))
+        configure(config, {**entry, **override})
         refused = subprocess.run(command, env=env, input=b"", capture_output=True, timeout=10)
         assert sentinel.encode() not in refused.stdout + refused.stderr
         assert b"argv-marker" not in refused.stdout + refused.stderr
@@ -246,10 +252,10 @@ def verify(binary, goap, directory, kind, wire, base, sentinel):
         entry["args"] = ["serve", "acp", str(yaml)]
         entry["environment"].extend([VARIABLE, "LIST_ME=from-adapter"])
         env[VARIABLE] = sentinel
-    config.write_text(json.dumps({"adapters": {"routed": entry}}))
-    command = [str(binary), "serve", "--stdio", "--no-save-oapx-sessions", "--config", str(config)]
+    command = [str(binary), "serve", "--config", str(config)]
     if kind == "copilot":
         command = [str(goap), "hub", "--stdio", "--config", str(config)]
+    configure(config, entry, kind == "copilot")
     frames = [json.loads(line) for line in (fixture / "scenario.jsonl").read_bytes().split(b"\n") if line]
     opening, submit = frames[3 if kind == "acp" else 2], next(
         f for f in frames if f["type"] == "session.message.submit.request")

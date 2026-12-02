@@ -63,13 +63,13 @@ tee -a {shlex.quote(str(wire))} | {shlex.quote(str(codex))} "$@" | tee -a {shlex
 """)
     launcher.chmod(0o700)
     config = root / "hub.json"
-    config.write_text(json.dumps({"adapters": {"codex": {
+    config.write_text(json.dumps({"agent": {
+        "stdio": "multi_session", "save_sessions": False, "session_history": str(root / "sessions.jsonl"),
+        "adapters": {"codex": {
         "type": "codex", "executable": str(launcher), "working_directory": str(root),
         "sandbox": "read-only", "approval_policy": "never", "environment": ["HOME", "PATH"],
-    }}}))
-    hub = HUB["Hub"]([str(binary), "serve", "--stdio", "--config", str(config),
-                      "--session-history", str(root / "sessions.jsonl"), "--no-save-oapx-sessions"],
-                     root, "hub")
+    }}}}))
+    hub = HUB["Hub"]([str(binary), "serve", "--config", str(config)], root, "hub")
 
     def submit(delivery, content, **fields):
         request = HUB["envelope"]("session.message.submit.request", {

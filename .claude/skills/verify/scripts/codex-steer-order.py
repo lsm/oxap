@@ -51,13 +51,12 @@ def verify(binary, output):
     output.mkdir()
     (output / "home").mkdir()
     config = output / "registry.json"
-    config.write_text(json.dumps({"adapters": {"codex": {
+    config.write_text(json.dumps({"agent": {"stdio": "raw", "adapter": "codex", "adapters": {"codex": {
         "type": "codex", "executable": str(Path(sys.executable).resolve()),
         "args": [str(Path(__file__).resolve()), "--fixture"], "working_directory": str(output),
         "model": "fixture-model", "environment": ["HOME", "PATH"],
-    }}}))
-    endpoint = HUB["Hub"]([str(binary), "serve", "agent", "--backend", "codex",
-                           "--config", str(config)], output, "endpoint")
+    }}}}))
+    endpoint = HUB["Hub"]([str(binary), "serve", "--config", str(config)], output, "endpoint")
     revision = None
 
     def read_until(predicate):

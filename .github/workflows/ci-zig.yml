@@ -443,8 +443,10 @@ jobs:
       - name: Build oapx
         run: zig build --build-file zig/build.zig install --prefix /tmp/oapx-memory
 
-      - name: Run goap conformance against oapx serve agent --backend memory
-        run: go run ./go/cmd/goap conformance --command "/tmp/oapx-memory/bin/oxap serve agent --backend memory"
+      - name: Run goap conformance against oapx serving the memory adapter from a server config
+        run: |
+          echo '{"agent":{"stdio":"raw","adapter":"memory","adapters":{"memory":{"type":"memory"}}}}' > "$RUNNER_TEMP/memory.json"
+          go run ./go/cmd/goap conformance --command "/tmp/oapx-memory/bin/oxap serve --config $RUNNER_TEMP/memory.json"
 
       - name: Require oapx's memory backend to answer exactly as goap's
         env:
