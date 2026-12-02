@@ -1901,6 +1901,33 @@ mod compact_tool_output {
     }
 
     #[test]
+    fn arguments_nested_deeper_than_the_loops_stack_could_recurse_are_asked_for_compact_output() {
+        let nested = format!("{}1{}", "[".repeat(100_000), "]".repeat(100_000));
+        let arguments: &'static str =
+            Box::leak(format!(r#"{{"nested":{nested}}}"#).into_boxed_str());
+        let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
+        let config = compacting(script, true, arguments);
+        assert_eq!(
+            requested(config),
+            vec![format!(r#"{{"nested":{nested},"compact_output":true}}"#)]
+        );
+    }
+
+    #[test]
+    fn a_compact_output_key_inside_a_nested_value_does_not_count_as_the_models_choice() {
+        let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
+        let config = compacting(
+            script,
+            true,
+            r#"{"options":{"compact_output":false},"note":"\"compact_output\""}"#,
+        );
+        assert_eq!(
+            requested(config),
+            vec![r#"{"options":{"compact_output":false},"note":"\"compact_output\"","compact_output":true}"#]
+        );
+    }
+
+    #[test]
     fn a_compact_output_the_model_chose_is_kept() {
         let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
         let config = compacting(script, true, r#"{"compact_output":false}"#);

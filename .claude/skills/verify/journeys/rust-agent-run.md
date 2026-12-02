@@ -220,9 +220,7 @@ loop's `tool_output_middleware_fn`: `Config.tool_output_middleware` sees every
 tool result before the model or a `tool_call_resolved` or
 `tool_call_cancelled` event does, including the error results the loop writes
 for refused calls, and may rewrite it; a call skipped for steering is answered
-without it, as Zig's `skipToolCall` is. Zig's `compact_tool_output` is not
-ported yet: it reads each tool's parameter schema, and the Rust `Config` has no
-tool list.
+without it, as Zig's `skipToolCall` is.
 
 To see these bite, drop `let result = self.shaped(call, result);` from
 `await_tool_result`, and separately change `if skipped` to `if false` in
