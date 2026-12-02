@@ -304,6 +304,8 @@ fn a_run_with_the_summarizer_carries_on_from_the_summary() {
         notice: None,
         transform_context: None,
         convert_to_llm: None,
+        next_model: None,
+        tool_output_middleware: None,
     };
     let run = Run::start(Cancel::new(), config, vec![user("hi")]);
     let deadline = Instant::now() + Duration::from_secs(5);

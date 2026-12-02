@@ -202,3 +202,31 @@ To see these bite, delete the `append_notice` call before `TurnStart` in
 `a_notice_before_a_turn_reaches_the_model_in_that_turn_as_an_ordinary_message`
 and `the_request_is_transformed_then_converted_without_changing_the_history`
 must fail in turn.
+
+The same `run` test shows the next-model hook, ported from the Zig loop's
+`next_model_fn`: before every turn but the first, `Config.next_model` may
+return a model, which answers that turn and every later one until another is
+returned, and which names the run's final message; a requested
+`max_tokens` above the new model's nonzero limit is lowered to that limit.
+
+To see these bite, drop `self.config.model = model;` from `switch_model`, and
+separately drop the line that lowers `max_tokens` there:
+`a_next_model_answers_every_turn_after_the_first_until_another_is_chosen` and
+`a_switched_model_caps_the_requested_output_at_its_own_limit` must fail in
+turn.
+
+The same `run` test shows the tool output middleware, ported from the Zig
+loop's `tool_output_middleware_fn`: `Config.tool_output_middleware` sees every
+tool result before the model or a `tool_call_resolved` or
+`tool_call_cancelled` event does, including the error results the loop writes
+for refused calls, and may rewrite it; a call skipped for steering is answered
+without it, as Zig's `skipToolCall` is. Zig's `compact_tool_output` is not
+ported yet: it reads each tool's parameter schema, and the Rust `Config` has no
+tool list.
+
+To see these bite, drop `let result = self.shaped(call, result);` from
+`await_tool_result`, and separately change `if skipped` to `if false` in
+`run_tool_calls`:
+`an_answered_result_reaches_the_caller_and_the_model_as_the_middleware_shaped_it`
+and `a_call_skipped_for_steering_is_answered_without_the_middleware` must fail
+in turn.

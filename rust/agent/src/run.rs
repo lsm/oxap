@@ -22,6 +22,8 @@ pub const SKIPPED_FOR_STEERING: &str = "Skipped due to queued user message.";
 pub type Queue = Arc<dyn Fn() -> Vec<Message> + Send + Sync>;
 pub type Notice = Arc<dyn Fn() -> Option<Message> + Send + Sync>;
 pub type Rewrite = Arc<dyn Fn(Vec<Message>) -> Vec<Message> + Send + Sync>;
+pub type NextModel = Arc<dyn Fn() -> Option<Model> + Send + Sync>;
+pub type OutputMiddleware = Arc<dyn Fn(&ToolCall, &mut ToolResult) + Send + Sync>;
 
 struct Attempt {
     assistant: AssistantContent,
@@ -119,6 +121,8 @@ pub struct Config {
     pub notice: Option<Notice>,
     pub transform_context: Option<Rewrite>,
     pub convert_to_llm: Option<Rewrite>,
+    pub next_model: Option<NextModel>,
+    pub tool_output_middleware: Option<OutputMiddleware>,
 }
 
 #[derive(Default)]
@@ -149,7 +153,7 @@ impl Run {
         let (sender, events) = bounded(EVENT_BUFFER);
         let (finished_sender, finished) = bounded(0);
         let state = Arc::new(Mutex::new(State::default()));
-        let looper = Looper {
+        let mut looper = Looper {
             config,
             cancel: cancel.clone(),
             events: sender,
@@ -226,7 +230,7 @@ impl Looper {
         self.emit(Event::RunFailed(reason.to_string()));
     }
 
-    fn run_loop(&self, prompts: Vec<Message>) {
+    fn run_loop(&mut self, prompts: Vec<Message>) {
         let mut history = Vec::new();
         self.append(&mut history, prompts, self.config.prompts_are_steering);
         if history.is_empty() {
@@ -242,6 +246,7 @@ impl Looper {
                 break;
             }
             if turns > 0 {
+                self.switch_model();
                 self.compact_between_turns(&mut history);
                 if self.cancel.is_cancelled() {
                     break;
@@ -300,6 +305,18 @@ impl Looper {
             turns,
             termination,
         });
+    }
+
+    fn switch_model(&mut self) {
+        let Some(model) = self.config.next_model.as_ref().and_then(|next| next()) else {
+            return;
+        };
+        if let Some(requested) = self.config.options.max_tokens {
+            if model.max_tokens > 0 && requested > model.max_tokens {
+                self.config.options.max_tokens = Some(model.max_tokens);
+            }
+        }
+        self.config.model = model;
     }
 
     fn compact_between_turns(&self, history: &mut Vec<Message>) {
@@ -392,7 +409,8 @@ impl Looper {
             let ContentPart::ToolCall(call) = part else {
                 continue;
             };
-            let refusal = if !steering.is_empty() {
+            let skipped = !steering.is_empty();
+            let refusal = if skipped {
                 SKIPPED_FOR_STEERING.to_string()
             } else if assistant.stop_reason == StopReason::Length {
                 format!("Tool call {:?} was not run: the reply hit the output token limit, so its arguments may be cut off. Call the tool again with complete arguments.", call.name)
@@ -418,7 +436,12 @@ impl Looper {
                 }
                 continue;
             };
-            results.push(error_result(call, refusal));
+            let result = error_result(call, refusal);
+            results.push(if skipped {
+                result
+            } else {
+                self.shaped(call, result)
+            });
         }
         (results, steering, live)
     }
@@ -430,9 +453,19 @@ impl Looper {
             .is_none_or(|gate| gate.approves(call))
     }
 
+    fn shaped(&self, call: &ToolCall, mut result: ToolResult) -> ToolResult {
+        if let Some(middleware) = &self.config.tool_output_middleware {
+            middleware(call, &mut result);
+        }
+        result
+    }
+
     fn await_tool_result(&self, call: &ToolCall) -> (ToolResult, bool) {
         if self.cancel.is_cancelled() {
-            return (error_result(call, cancelled_reason(call)), false);
+            return (
+                self.shaped(call, error_result(call, cancelled_reason(call))),
+                false,
+            );
         }
         let (waiter, answer) = bounded(1);
         self.state
@@ -444,6 +477,7 @@ impl Looper {
         select! {
             recv(answer) -> result => {
                 if let (Ok(result), false) = (result, self.cancel.is_cancelled()) {
+                    let result = self.shaped(call, result);
                     self.emit(Event::ToolCallResolved { call: call.clone(), result: result.clone() });
                     return (result, true);
                 }
@@ -452,7 +486,7 @@ impl Looper {
                 self.state.lock().unwrap().pending.remove(&call.id);
             }
         }
-        let result = error_result(call, cancelled_reason(call));
+        let result = self.shaped(call, error_result(call, cancelled_reason(call)));
         self.emit(Event::ToolCallCancelled {
             call: call.clone(),
             result: result.clone(),
