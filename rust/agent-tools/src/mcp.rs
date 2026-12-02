@@ -186,12 +186,15 @@ impl Session {
         let (Some(method), Some(id)) = (message["method"].as_str(), message.get("id")) else {
             return Ok(());
         };
-        let reply = if method == "ping" {
-            json!({"jsonrpc": "2.0", "id": id, "result": {}})
-        } else {
-            json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Method not found"}})
-        };
-        self.write(&reply)
+        self.write(&inbound_reply(id, method))
+    }
+}
+
+pub(crate) fn inbound_reply(id: &Value, method: &str) -> Value {
+    if method == "ping" {
+        json!({"jsonrpc": "2.0", "id": id, "result": {}})
+    } else {
+        json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Method not found"}})
     }
 }
 

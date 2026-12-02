@@ -8,7 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use oxap_tools::mcp::Error;
-use oxap_tools::mcp_http::{call, Call, Method, Reply};
+use oxap_tools::mcp_http::{call, notify, Call, Method, Reply};
 use serde_json::{json, Value};
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -334,9 +334,12 @@ fn a_call_already_cancelled_sends_nothing() {
 fn a_streamed_reply_answers_the_servers_requests_and_returns_only_its_own_response() {
     let (answered, answers) = mpsc::channel::<()>();
     let answers = Mutex::new(answers);
+    let (returned, returns) = mpsc::channel();
+    let returns = Mutex::new(returns);
     let (url, seen) = serve(move |sent, stream| {
         if sent.body.contains("tools/list") {
             stream_head(stream, "Mcp-Session-Id: s-9\r\n");
+            write!(stream, ": keepalive\r\n\r\n").unwrap();
             event(
                 stream,
                 &json!({"jsonrpc": "2.0", "id": 7, "result": {"other": true}}),
@@ -356,12 +359,23 @@ fn a_streamed_reply_answers_the_servers_requests_and_returns_only_its_own_respon
                 stream,
                 &json!({"jsonrpc": "2.0", "id": 3, "result": {"done": true}}),
             );
+            returns.lock().unwrap().recv_timeout(WAIT * 2).unwrap();
         } else {
             respond(stream, "202 Accepted", "", "");
             answered.send(()).unwrap();
         }
     });
-    let reply = call(request(&url, 3), Some(WAIT), &never).unwrap();
+    let reply = call(
+        Call {
+            initialized: true,
+            headers: vec![("X-Stream".into(), "fixture".into())],
+            ..request(&url, 3)
+        },
+        Some(WAIT),
+        &never,
+    );
+    returned.send(()).unwrap();
+    let reply = reply.unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&reply.body).unwrap(),
         json!({"jsonrpc": "2.0", "id": 3, "result": {"done": true}})
@@ -377,6 +391,12 @@ fn a_streamed_reply_answers_the_servers_requests_and_returns_only_its_own_respon
             })
             .unwrap_or_else(|| panic!("no answer to {id}"));
         assert!(found.has("mcp-session-id: s-9"), "{}", found.head);
+        assert!(
+            found.has("mcp-protocol-version: 2025-03-26"),
+            "{}",
+            found.head
+        );
+        assert!(found.has("x-stream: fixture"), "{}", found.head);
         serde_json::from_str::<Value>(&found.body).unwrap()
     };
     assert_eq!(
@@ -400,8 +420,33 @@ fn a_stream_that_ends_before_answering_is_reported_closed() {
 }
 
 #[test]
+fn notify_returns_before_the_server_responds() {
+    let (returned, returns) = mpsc::channel();
+    let returns = Mutex::new(returns);
+    let (url, seen) = serve(move |_, stream| {
+        returns.lock().unwrap().recv_timeout(WAIT).unwrap();
+        respond(stream, "202 Accepted", "", "");
+    });
+    let started = Instant::now();
+    notify(Call {
+        url,
+        body: Some(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string()),
+        ..Call::default()
+    });
+    returned.send(()).unwrap();
+    assert!(started.elapsed() < WAIT);
+    let sent = seen.recv_timeout(WAIT).unwrap();
+    assert!(sent.has("post /mcp http/1.1"), "{}", sent.head);
+    assert_eq!(
+        serde_json::from_str::<Value>(&sent.body).unwrap(),
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    );
+}
+
+#[test]
 fn a_cancelled_stream_answers_nothing_more_and_closes() {
     let (written, writes) = mpsc::channel();
+    let (ready, reading) = mpsc::channel();
     let (go, goes) = mpsc::channel::<()>();
     let goes = Mutex::new(goes);
     let (url, seen) = serve(move |sent, stream| {
@@ -410,8 +455,12 @@ fn a_cancelled_stream_answers_nothing_more_and_closes() {
             return;
         }
         stream_head(stream, "");
+        ready.send(()).unwrap();
         goes.lock().unwrap().recv_timeout(WAIT).unwrap();
-        event(stream, &json!({"jsonrpc": "2.0", "id": 99, "method": "ping"}));
+        event(
+            stream,
+            &json!({"jsonrpc": "2.0", "id": 99, "method": "ping"}),
+        );
         stream.set_read_timeout(Some(WAIT)).unwrap();
         let mut byte = [0u8; 1];
         let _ = written.send(stream.read(&mut byte).map_err(|error| error.kind()));
@@ -421,7 +470,7 @@ fn a_cancelled_stream_answers_nothing_more_and_closes() {
         let cancelled = cancelled.clone();
         thread::spawn(move || {
             seen.recv_timeout(WAIT).unwrap();
-            thread::sleep(Duration::from_millis(200));
+            reading.recv_timeout(WAIT).unwrap();
             cancelled.store(true, Ordering::SeqCst);
             seen
         })
