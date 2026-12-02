@@ -5,19 +5,7 @@ use serde_json::{json, Map, Value};
 use crate::{ContentPart, Context, Message, Model, StopReason, StreamOptions, UserContent};
 
 pub fn build_ollama_body(model: &Model, context: &Context, options: &StreamOptions) -> Value {
-    let call_ids: HashSet<&str> = context
-        .messages
-        .iter()
-        .filter_map(|message| match message {
-            Message::Assistant(assistant) => Some(assistant.parts.iter()),
-            _ => None,
-        })
-        .flatten()
-        .filter_map(|part| match part {
-            ContentPart::ToolCall(call) => Some(call.id.as_str()),
-            _ => None,
-        })
-        .collect();
+    let call_ids = tool_call_ids(&context.messages);
 
     let mut messages = Vec::new();
     if let Some(prompt) = &context.system_prompt {
@@ -63,6 +51,21 @@ pub fn build_ollama_body(model: &Model, context: &Context, options: &StreamOptio
     Value::Object(body)
 }
 
+pub(crate) fn tool_call_ids(messages: &[Message]) -> HashSet<&str> {
+    messages
+        .iter()
+        .filter_map(|message| match message {
+            Message::Assistant(assistant) => Some(assistant.parts.iter()),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|part| match part {
+            ContentPart::ToolCall(call) => Some(call.id.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
 pub fn replayable_tool_arguments(arguments: &str) -> &str {
     let trimmed = arguments.trim_matches([' ', '\t', '\r', '\n']);
     if !trimmed.starts_with('{') || serde_json::from_str::<Value>(trimmed).is_err() {
@@ -71,7 +74,7 @@ pub fn replayable_tool_arguments(arguments: &str) -> &str {
     arguments
 }
 
-fn skips(message: &Message, call_ids: &HashSet<&str>) -> bool {
+pub(crate) fn skips(message: &Message, call_ids: &HashSet<&str>) -> bool {
     match message {
         Message::Assistant(assistant) => {
             matches!(
