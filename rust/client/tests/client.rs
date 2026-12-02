@@ -114,3 +114,37 @@ fn an_adapter_name_is_escaped_as_one_path_segment() {
     let refused = client.capabilities("memory?x").unwrap_err();
     assert_eq!(refused.code(), Some("unknown_adapter"), "{refused}");
 }
+
+#[test]
+fn requests_go_through_the_http_client_the_caller_supplied() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap() == 1 {
+            head.push(byte[0]);
+        }
+        let body = r#"{"adapters":[]}"#;
+        let reply = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(reply.as_bytes()).unwrap();
+        String::from_utf8(head).unwrap().to_ascii_lowercase()
+    });
+    let http = reqwest::blocking::Client::builder()
+        .user_agent("caller-built/1")
+        .no_proxy()
+        .build()
+        .unwrap();
+    let client = AgentServiceClient::new(&addr.to_string())
+        .unwrap()
+        .with_http_client(http);
+    assert!(client.adapters().unwrap().is_empty());
+    assert!(server
+        .join()
+        .unwrap()
+        .contains("user-agent: caller-built/1"));
+}

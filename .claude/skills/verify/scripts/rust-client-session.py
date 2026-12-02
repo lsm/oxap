@@ -42,6 +42,7 @@ EXPECTED = [
     "models\ttrue\ttrue",
     "permission-resolved\ttrue",
     "input-resolved",
+    "final\tThe golden script completed.",
     "closed",
     "state-closed\t404\tunknown_session",
     "close-closed\t404\tunknown_session",

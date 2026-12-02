@@ -4,13 +4,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use oxap_auth::{keychain_service, AuthStore, ProviderAuth, SystemKeychain};
 use oxap_inference_serve::{
     CreateRequest, Launch, Runner, State, CODE_INVALID_REQUEST, CODE_PROTOCOL_VIOLATION, PROFILE,
     PROTOCOL, VERSION,
 };
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
 use oxap_provider::{Discoverer, DiscoveryMode, ListingCache};
-use oxap_provider_catalog::{Catalog, EnvironmentValue};
+use oxap_provider_catalog::{api_key_from_names, Catalog, EnvironmentValue, StoredCredential};
 use oxap_validation::ProviderValidator;
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -33,7 +34,6 @@ fn lock<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 pub fn environment_runner() -> Runner {
-    let catalog = Catalog::embedded().clone();
     let environment: Vec<EnvironmentValue> = std::env::vars_os()
         .filter_map(|(name, value)| {
             Some(EnvironmentValue::new(
@@ -42,10 +42,73 @@ pub fn environment_runner() -> Runner {
             ))
         })
         .collect();
+    let store = std::env::var_os("HOME")
+        .and_then(|home| {
+            AuthStore::load_default(home.as_ref(), &SystemKeychain, &keychain_service()).ok()
+        })
+        .unwrap_or_default();
+    stored_runner(environment, store)
+}
+
+fn stored_credential(store: &AuthStore, id: &str) -> Option<StoredCredential> {
+    Some(match store.providers.get(id)? {
+        ProviderAuth::ApiKey { key, .. } => StoredCredential {
+            api_key: Some(key.clone()),
+            oauth_access: None,
+        },
+        ProviderAuth::OAuth { access, .. } => StoredCredential {
+            api_key: None,
+            oauth_access: Some(access.clone()),
+        },
+    })
+}
+
+fn stored_region(store: &AuthStore, id: &str) -> Option<String> {
+    match store.providers.get(id)? {
+        ProviderAuth::ApiKey { region, .. } => region.clone(),
+        ProviderAuth::OAuth { provider_data, .. } => provider_data
+            .as_deref()?
+            .strip_prefix("region:")
+            .map(str::to_owned),
+    }
+}
+
+pub fn stored_environment(
+    catalog: &Catalog,
+    mut environment: Vec<EnvironmentValue>,
+    store: &AuthStore,
+) -> Vec<EnvironmentValue> {
+    for id in store.providers.keys() {
+        let name = catalog.region_env(id).to_owned();
+        let named = environment
+            .iter()
+            .find(|held| held.name == name)
+            .is_some_and(|held| !catalog.region_from_value(id, &held.value).is_empty());
+        if name.is_empty()
+            || named
+            || api_key_from_names(&environment, catalog.credential_env(id)).is_some()
+        {
+            continue;
+        }
+        let Some(region) = stored_region(store, id)
+            .map(|region| catalog.region_from_value(id, &region))
+            .filter(|region| !region.is_empty())
+        else {
+            continue;
+        };
+        environment.retain(|held| held.name != name);
+        environment.push(EnvironmentValue::new(name, region));
+    }
+    environment
+}
+
+pub fn stored_runner(environment: Vec<EnvironmentValue>, store: AuthStore) -> Runner {
+    let catalog = Catalog::embedded().clone();
+    let environment = stored_environment(&catalog, environment, &store);
     let found = Discoverer {
         catalog: &catalog,
         environment: &environment,
-        stored: &|_| None,
+        stored: &|id| stored_credential(&store, id),
         cache: ListingCache { dir: None },
     }
     .discover(DiscoveryMode::ForceFetch);
@@ -54,6 +117,7 @@ pub fn environment_runner() -> Runner {
         environment,
         models: found.models,
         key_refused: found.key_refused,
+        stored: Some(Box::new(move |id| stored_credential(&store, id))),
         ..Runner::default()
     }
 }

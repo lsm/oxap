@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 use crate::{
     edit::{self, Edited},
     jobs::{self, Jobs},
+    permission::Operation,
     process,
     read::{self, Content},
     shell,
@@ -65,6 +66,15 @@ pub fn shell_job_tool() -> Tool {
 
 pub fn tools() -> Vec<Tool> {
     vec![read_tool(), edit_tool(), write_tool(), shell_tool()]
+}
+
+pub fn operation(name: &str) -> Option<Operation> {
+    match name {
+        "Read" => Some(Operation::Read),
+        "Edit" | "Write" => Some(Operation::Write),
+        "Shell" => Some(Operation::Shell),
+        _ => None,
+    }
 }
 
 pub fn execute(call: &ToolCall) -> Option<ToolResult> {

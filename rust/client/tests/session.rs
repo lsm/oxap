@@ -2,13 +2,13 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
-use oxap_client::{AgentServiceClient, Error, Session};
+use oxap_client::{final_text, AgentServiceClient, Error, Session};
 use oxap_protocol::{
-    Admission, Envelope, EnvelopeType, InputAnswer, InteractionId, Message, MessageContent,
-    MessageRole, MessageSubmitRequest, MessageSubmitResponse, ModelsResponse, ParticipantId,
-    PermissionResolveRequest, PermissionResolveResponse, RequestedDeliveryMode, RunCancelResponse,
-    RunId, SessionId, SessionOpenRequest, SessionOpenResponse, SessionState, ToolsListResponse,
-    UserInputResolveRequest, UserInputResolveResponse,
+    Admission, Envelope, EnvelopeId, EnvelopeType, InputAnswer, InteractionId, Message,
+    MessageContent, MessageRole, MessageSubmitRequest, MessageSubmitResponse, ModelsResponse,
+    ParticipantId, PermissionResolveRequest, PermissionResolveResponse, RequestedDeliveryMode,
+    RunCancelResponse, RunId, SessionId, SessionOpenRequest, SessionOpenResponse, SessionState,
+    ToolsListResponse, UserInputResolveRequest, UserInputResolveResponse,
 };
 use oxap_serve::http::{serve_http, HttpOptions};
 use oxap_serve::{Hub, Registry};
@@ -531,5 +531,86 @@ fn a_catalog_without_a_revision_and_a_resolution_of_another_interaction_are_refu
             })
             .unwrap_err(),
         "/sessions/s-1/resolve response resolves interaction \"i-other\", want \"i-1\"",
+    );
+}
+
+#[test]
+fn a_submit_carries_the_envelope_id_its_caller_chose() {
+    let (session, seen) = stub(|_, request| {
+        let request = request.unwrap();
+        let payload = MessageSubmitResponse {
+            session_id: SessionId::new("s-1"),
+            accepted: true,
+            ..MessageSubmitResponse::default()
+        };
+        (
+            200,
+            Some(reply(
+                request,
+                EnvelopeType::SESSION_MESSAGE_SUBMIT_RESPONSE,
+                &payload,
+            )),
+        )
+    });
+    let admission = session
+        .submit_with_envelope_id(hello(), EnvelopeId::new("req-chosen"))
+        .unwrap();
+    assert!(admission.accepted);
+    let seen = seen.lock().unwrap();
+    let submit = seen[1].1.as_ref().unwrap();
+    assert_eq!(submit.id.as_str(), "req-chosen");
+    assert_eq!(submit.session_id, Some(SessionId::new("s-1")));
+}
+
+#[test]
+fn final_text_reads_a_completed_run_from_a_live_hub_and_nothing_else() {
+    let client = hub();
+    let session = client
+        .open(
+            "memory",
+            SessionOpenRequest {
+                session_id: Some(SessionId::new("s-final")),
+                ..SessionOpenRequest::default()
+            },
+        )
+        .unwrap();
+    let events = session.events().unwrap();
+    let run = session.submit(hello()).unwrap().run_id.unwrap();
+    session
+        .resolve_permission(PermissionResolveRequest {
+            interaction_id: pending(&session),
+            requested_by: ParticipantId::new("reference.memory"),
+            run_id: run.clone(),
+            choice_id: "approve".into(),
+            granted: true,
+            ..PermissionResolveRequest::default()
+        })
+        .unwrap();
+    session
+        .resolve_input(UserInputResolveRequest {
+            interaction_id: pending(&session),
+            requested_by: ParticipantId::new("reference.memory"),
+            run_id: run,
+            answers: vec![InputAnswer {
+                question_id: "choice".into(),
+                selected_option_ids: vec!["yes".into()],
+                ..InputAnswer::default()
+            }],
+            ..UserInputResolveRequest::default()
+        })
+        .unwrap();
+    let texts: Vec<_> = events
+        .map(|envelope| {
+            let envelope = envelope.unwrap();
+            (envelope.envelope_type.clone(), final_text(&envelope))
+        })
+        .filter(|(_, text)| text.is_some())
+        .collect();
+    assert_eq!(
+        texts,
+        [(
+            EnvelopeType::RUN_COMPLETED,
+            Some("The golden script completed.".to_owned())
+        )]
     );
 }
