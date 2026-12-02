@@ -295,6 +295,7 @@ zig/src/protocol/provider/types.zig|    return generateUlidWithRandom(compat.ran
 zig/src/tools/makai.zig|    compat.random.fillSecureBytes(&random);
 zig/src/tools/makai.zig|    compat.random.fillSecureBytes(&entropy);
 zig/src/tools/mcp_oauth_login.zig|    compat.random.fillSecureBytes(&state_bytes);
+zig/src/tools/one_shot.zig|        compat.random.fillSecureBytes(&nonce);
 zig/src/transports/websocket.zig|        compat.random.fillSecureBytes(&mask);
 zig/src/transports/websocket.zig|    compat.random.fillSecureBytes(&nonce);
 zig/src/tui/app.zig|    compat.random.fillSecureBytes(&random_bytes);

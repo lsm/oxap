@@ -481,6 +481,7 @@ jobs:
         run: |
           python3 .claude/skills/verify/scripts/service-config.py /tmp/oapx-hub/bin/oxap
           python3 .claude/skills/verify/scripts/serve-config.py /tmp/oapx-hub/bin/oxap
+          python3 .claude/skills/verify/scripts/oxap-run-config.py /tmp/oapx-hub/bin/oxap
 
       - name: Verify OXAP-only state and settings, and the legacy-state refusal
         env:

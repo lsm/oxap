@@ -40,6 +40,14 @@ one pipe under [Decision 0027](../decisions/0027-composed-stdio-profiles.md).
 An Agent `stdio: multi_session` uses the pipe exclusively. The Agent HTTP
 listener writes its address to stderr when the Provider owns stdio.
 
+`oxap run` reaches its endpoint through `serve --config`. With
+`--backend X --config F`, it copies registry `F`'s entry `X` and its
+`tool_sources` into a generated service document. That entry is checked as a
+service-config entry: a field the entry's type does not take, such as
+`unrestricted_tools` on `codex`, and a tool-source `auth` other than
+`{env: NAME}` are refused. `serve agent --backend X --config F` and `oxap tui` still read the
+registry leniently.
+
 Use `hub --config F` for a legacy adapter-registry file. For compatibility,
 `serve` still accepts the legacy hub flags. With a hub flag such as
 `--stdio` or `--addr`, its `--config F` names an adapter-registry file. With
@@ -59,7 +67,8 @@ Each record has only the label, a process-wide attempt number and a fixed
 outcome. See
 [HTTP transport and audit](../docs/http-connect.md).
 
-For the built-in `oapx serve agent` loop, `OXAP_PROVIDER_SERVICE_URL` selects a
+For the built-in `oapx serve agent` loop, and for a `serve --config` file whose
+only service is a raw-stdio `agent` naming a type `oapx` entry, `OXAP_PROVIDER_SERVICE_URL` selects a
 remote provider service and `OXAP_PROVIDER_SERVICE_SECURITY` selects `loopback`,
 `tls` or `mesh_proxy`. Optional `OXAP_PROVIDER_SERVICE_TOKEN` supplies its bearer
 header on every service request. A token requires a URL and an RFC 6750
