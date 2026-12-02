@@ -361,6 +361,9 @@ func parseFrameID(id string) (protocol.RunID, uint64, error) {
 }
 
 func (es *EventStream) deliver(envelope protocol.Envelope, f frame) error {
+	if envelope.Type == protocol.TypeEndpointShutdownStarted && envelope.SessionID == "" && envelope.RunID == "" && envelope.Sequence == nil {
+		return nil
+	}
 
 	if envelope.SessionID != es.session.id {
 		return &MalformedFrameError{Detail: fmt.Sprintf("envelope for session %q on the %q stream", envelope.SessionID, es.session.id)}

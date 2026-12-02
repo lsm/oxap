@@ -631,9 +631,9 @@ mode and the queued runs it held or lost: to every stdio hub subscription, and
 once on `serve agent`'s output — Rust:
 `every_subscriber_hears_which_shutdown_began_and_what_it_held`,
 `a_graceful_shutdown_is_announced_once_on_the_endpoint_output`. Its HTTP
-event streams do not carry it, because every hub client (Rust, Go,
-TypeScript) ends a stream on an unsequenced frame as malformed — Rust:
-`a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end`.
+event streams do not carry it yet — Rust:
+`a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end` —
+though every hub client now delivers it there as the SSE framing below says.
 Go and Zig do not send it yet, though Decision 0050 requires it on
 acceptance. In
 both trees, on stdio and HTTP alike, SIGINT and SIGTERM now map as rule 4
@@ -1040,7 +1040,13 @@ frame. An envelope is written `id: <run_id>:<sequence>\ndata: <envelope>\n\n`, s
 client may reconnect with `Last-Event-ID` and land on the same cursor; the id
 splits at its last colon, and a bare sequence is still read as the current run's.
 A session-scoped envelope has no SSE `id`: it does not change the last run
-cursor and is not replayed. A run id holding CR, LF or NUL cannot sit on the line, so that envelope is written
+cursor and is not replayed. Nor does `endpoint.shutdown.started`, which
+carries no `session_id`, `run_id` or `sequence`: a client delivers it between
+the run's envelopes and the next one must still follow the last sequence
+(Decision 0050, rule 3) — Go:
+`TestAStreamDeliversTheUnsequencedShutdownAnnouncementWithoutMovingItsCursor`;
+Rust and TypeScript: `the unsequenced shutdown announcement arrives between
+sequences without moving the cursor`. A run id holding CR, LF or NUL cannot sit on the line, so that envelope is written
 with no `id`: a reconnect then resumes from the last id it saw, which can repeat
 events but never lands on another run. A named signal is written `event: <name>\ndata: {...}\n\n` with no
 `id`, because a signal is not a position in the stream.

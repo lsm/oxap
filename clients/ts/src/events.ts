@@ -366,6 +366,14 @@ export class EventStream implements AsyncIterable<Envelope> {
   }
 
   private deliver(envelope: Envelope, frame: SSEFrame): void {
+    if (
+      envelope.type === EnvelopeType.EndpointShutdownStarted &&
+      envelope.session_id === undefined &&
+      envelope.run_id === undefined &&
+      envelope.sequence === undefined
+    ) {
+      return;
+    }
     if (envelope.session_id !== this.session.id) {
       throw new MalformedFrameError(
         `envelope for session "${envelope.session_id ?? ''}" on the "${this.session.id}" stream`,
