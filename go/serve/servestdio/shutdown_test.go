@@ -347,5 +347,6 @@ func TestEverySubscriptionHearsWhichShutdownBeganAndWhatItLost(t *testing.T) {
 			}
 		}
 	}
+	go func() { _, _ = io.Copy(io.Discard, f.reader) }()
 	f.stopsServing()
 }
