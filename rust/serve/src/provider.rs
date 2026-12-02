@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use oxap_auth::{keychain_service, AuthStore, ProviderAuth, SystemKeychain};
 use oxap_inference_serve::{
-    CreateRequest, Launch, Runner, State, CODE_INVALID_REQUEST, CODE_PROTOCOL_VIOLATION, PROFILE,
-    PROTOCOL, VERSION,
+    CreateRequest, Launch, Part, Runner, State, TerminalBlock, CODE_INVALID_REQUEST,
+    CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL, VERSION,
 };
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
 use oxap_provider::{Discoverer, Discovery, DiscoveryMode, ListingCache};
@@ -28,6 +28,21 @@ const CANCEL: &str = "inference.cancel.request";
 const SYNC: &str = "inference.sync.request";
 const STARTUP_WAIT: Duration = Duration::from_secs(2);
 const STALE_RELOAD: Duration = Duration::from_secs(30);
+const SPECIMEN_INFERENCE: &str = "specimen-inference";
+const SPECIMENS: [&str; 12] = [
+    "provider.describe.response",
+    "provider.models.list.response",
+    "inference.create.response",
+    "inference.started",
+    "inference.part.started",
+    "inference.part.delta",
+    "inference.part.ended",
+    "inference.completed",
+    "inference.failed",
+    "inference.cancel.response",
+    "inference.sync.response",
+    "error",
+];
 
 type Held = Mutex<HashMap<String, (Arc<Mutex<State>>, Arc<AtomicBool>)>>;
 
@@ -284,6 +299,7 @@ impl Sink {
 pub struct ProviderStdio {
     pub settle: Duration,
     pub write_stall: Duration,
+    pub specimens: bool,
     sender: mpsc::Sender<Next>,
     next: mpsc::Receiver<Next>,
 }
@@ -294,6 +310,7 @@ impl Default for ProviderStdio {
         ProviderStdio {
             settle: DEFAULT_SHUTDOWN,
             write_stall: DEFAULT_WRITE_STALL,
+            specimens: false,
             sender,
             next,
         }
@@ -366,7 +383,8 @@ impl ProviderStdio {
             }
             let out = |line: &str| sink.line(line);
             let runner = served.runner();
-            if let Some(launch) = answer(&runner, &validator, &held, &line, &out)? {
+            let specimens = self.specimens;
+            if let Some(launch) = answer(&runner, &validator, &held, specimens, &line, &out)? {
                 sink.live(1);
                 let inference = lock(&launch.state).inference_id().to_owned();
                 let cancelled = Arc::new(AtomicBool::new(false));
@@ -405,6 +423,46 @@ impl ProviderStdio {
     }
 }
 
+fn emit_specimens(runner: &Runner, id: &str, out: &dyn Fn(&str)) {
+    let accepted =
+        json!({"control": "specimen.accepted", "id": id, "types": SPECIMENS, "excluded": []});
+    out(&accepted.to_string());
+    out(&described::answer(runner, id, DESCRIBE, &Value::Null));
+    out(&described::answer(runner, id, MODELS, &Value::Null));
+    let model_ref = "specimen/anthropic-messages@specimen-model";
+    let mut state = State::new(runner.ids.clone(), SPECIMEN_INFERENCE, model_ref);
+    let failure = "a specimen instance of this envelope, not a real failure";
+    let ended = json!({"part_index": 0, "part_kind": "text", "text": "specimen"});
+    let inference = [
+        state.accepted(id, "never"),
+        state.started(runner.clock()()),
+        state.part(
+            Part::Started,
+            &json!({"part_index": 0, "part_kind": "text"}),
+        ),
+        state.part(Part::Delta, &json!({"part_index": 0, "delta": "spec"})),
+        state.part(Part::Ended, &ended),
+        state.completed("stop", &[TerminalBlock::Text("specimen".into())]),
+        state.failed(CODE_PROVIDER_UNAVAILABLE, failure),
+    ];
+    let scope = Some(SPECIMEN_INFERENCE);
+    let cancelled = json!({"accepted": true});
+    let replies = [
+        runner
+            .ids
+            .reply("inference.cancel.response", Some(id), scope, &cancelled),
+        runner
+            .ids
+            .reply("inference.sync.response", Some(id), scope, &json!({})),
+        runner
+            .ids
+            .error(Some(id), CODE_PROVIDER_UNAVAILABLE, failure),
+    ];
+    for envelope in inference.into_iter().flatten().chain(replies) {
+        out(&envelope.to_json());
+    }
+}
+
 #[derive(Deserialize)]
 struct Inbound {
     #[serde(default)]
@@ -423,6 +481,7 @@ fn answer(
     runner: &Runner,
     validator: &ProviderValidator,
     held: &Held,
+    specimens: bool,
     line: &[u8],
     out: &dyn Fn(&str),
 ) -> Result<Option<Launch>, EndpointError> {
@@ -437,8 +496,15 @@ fn answer(
         let Some(control) = object.get("control").and_then(Value::as_str) else {
             return Err(malformed("the line declares neither protocol nor control"));
         };
+        if control == "specimen" && specimens {
+            emit_specimens(runner, id, out);
+            return Ok(None);
+        }
         let (code, message) = match control {
-            "specimen" => ("unsupported", "this endpoint emits no specimens"),
+            "specimen" => (
+                "unsupported",
+                "this endpoint was not started with --specimens",
+            ),
             _ => (
                 "unsupported_control",
                 "this endpoint serves no such control",

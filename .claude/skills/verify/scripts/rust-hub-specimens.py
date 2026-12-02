@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Ask oap-rust-hub serve provider --stdio for specimens, with and without
+--specimens, and require the frames drafts/provider-stdio.md specifies.
+
+Usage: rust-hub-specimens.py /absolute/path/to/oap-rust-hub
+"""
+import json
+import subprocess
+import sys
+import tempfile
+import uuid
+
+TYPES = [
+    "provider.describe.response",
+    "provider.models.list.response",
+    "inference.create.response",
+    "inference.started",
+    "inference.part.started",
+    "inference.part.delta",
+    "inference.part.ended",
+    "inference.completed",
+    "inference.failed",
+    "inference.cancel.response",
+    "inference.sync.response",
+    "error",
+]
+
+
+def ask(binary, flags):
+    home = tempfile.mkdtemp(prefix="rust-hub-specimens.")
+    env = {"PATH": "/usr/bin:/bin", "HOME": home,
+           "OXAP_KEYCHAIN_SERVICE": f"rust-hub-specimens-{uuid.uuid4()}"}
+    request = json.dumps({"control": "specimen", "id": "s1"}) + "\n"
+    sync = json.dumps({"protocol": "oxap", "version": "0.2",
+                       "profile": "oxap.model-provider-core",
+                       "type": "inference.sync.request", "id": "y1",
+                       "inference_id": "specimen-inference", "payload": {}}) + "\n"
+    done = subprocess.run([binary, "serve", "provider", "--stdio", *flags],
+                          env=env, input=(request + sync).encode(),
+                          capture_output=True, timeout=20)
+    lines = [json.loads(line) for line in done.stdout.decode().splitlines() if line]
+    return done.returncode, lines
+
+
+def main():
+    binary = sys.argv[1]
+    failures = 0
+
+    code, lines = ask(binary, ["--specimens"])
+    accepted = lines[0] if lines else {}
+    kinds = [line.get("type") for line in lines[1:1 + len(TYPES)]]
+    late = lines[1 + len(TYPES)] if len(lines) > len(TYPES) + 1 else {}
+    print(f"with --specimens: exit={code} lines={len(lines)} "
+          f"accepted={accepted.get('control')} id={accepted.get('id')} "
+          f"types_announced={accepted.get('types') == TYPES} "
+          f"excluded={accepted.get('excluded')}")
+    print(f"  specimens in announced order={kinds == TYPES} "
+          f"sync after={late.get('in_reply_to')} payload={late.get('payload')}")
+    failures += code != 0
+    failures += accepted != {"control": "specimen.accepted", "id": "s1",
+                             "types": TYPES, "excluded": []}
+    failures += kinds != TYPES
+    failures += late.get("in_reply_to") != "y1" or late.get("payload") != {}
+    failures += len(lines) != len(TYPES) + 2
+
+    code, lines = ask(binary, [])
+    refused = lines[0] if lines else {}
+    print(f"without --specimens: exit={code} lines={len(lines)} "
+          f"control={refused.get('control')} code={refused.get('code')}")
+    failures += code != 0
+    failures += refused.get("control") != "specimen.error"
+    failures += refused.get("code") != "unsupported"
+
+    print(f"failures={failures}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

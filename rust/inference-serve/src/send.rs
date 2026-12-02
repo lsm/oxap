@@ -164,7 +164,7 @@ impl Runner {
         }
     }
 
-    fn clock(&self) -> Arc<dyn Fn() -> i64 + Send + Sync> {
+    pub fn clock(&self) -> Arc<dyn Fn() -> i64 + Send + Sync> {
         self.now.clone().unwrap_or_else(|| {
             Arc::new(|| {
                 SystemTime::now()
