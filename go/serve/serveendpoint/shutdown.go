@@ -19,12 +19,13 @@ type stopState struct {
 	finished    bool
 	withdrawn   map[protocol.RunID]bool
 	announced   *protocol.Envelope
+	wake        chan struct{}
 	done        chan struct{}
 	signalsSeen int
 }
 
 func newStopState() *stopState {
-	return &stopState{done: make(chan struct{}), withdrawn: map[protocol.RunID]bool{}}
+	return &stopState{done: make(chan struct{}), wake: make(chan struct{}, 1), withdrawn: map[protocol.RunID]bool{}}
 }
 
 func (st *stopState) accepted() bool {
@@ -54,18 +55,18 @@ func admitsWork(t protocol.EnvelopeType) bool {
 	return false
 }
 
-func (s *Server) shutdownRequest(ctx context.Context, e protocol.Envelope) (protocol.Envelope, func(), error) {
+func (s *Server) shutdownRequest(ctx context.Context, e protocol.Envelope) (protocol.Envelope, error) {
 	asked, ok := serve.AskedShutdown(e.Payload)
 	if !ok {
-		return protocol.Envelope{}, nil, &refusal{code: "invalid_payload", message: "endpoint.shutdown.request carries only mode, graceful or force"}
+		return protocol.Envelope{}, &refusal{code: "invalid_payload", message: "endpoint.shutdown.request carries only mode, graceful or force"}
 	}
 	envelope, err := protocol.NewEnvelope(protocol.TypeEndpointShutdownResponse, s.nextID("response"), s.acceptShutdown(ctx, asked))
 	if err != nil {
-		return protocol.Envelope{}, nil, err
+		return protocol.Envelope{}, err
 	}
 	envelope.InReplyTo = e.ID
 	envelope.CapabilityRevision = e.CapabilityRevision
-	return envelope, func() { s.announce(ctx) }, nil
+	return envelope, nil
 }
 
 func (s *Server) announce(ctx context.Context) {
@@ -120,6 +121,10 @@ func (s *Server) acceptShutdown(ctx context.Context, asked protocol.ShutdownMode
 	if began {
 		if started, err := serve.ShutdownStarted(protocol.EndpointShutdownStarted{Mode: mode, Lost: answer.Lost}); err == nil {
 			st.announced = &started
+			select {
+			case st.wake <- struct{}{}:
+			default:
+			}
 		}
 	}
 	if st.mode == protocol.ShutdownGraceful && len(answer.ActiveRuns) > 0 {
@@ -154,7 +159,6 @@ func (s *Server) Signal(ctx context.Context, count int) (protocol.EndpointShutdo
 		return protocol.EndpointShutdownResponse{}, false
 	}
 	answer := s.acceptShutdown(ctx, wanted)
-	s.announce(ctx)
 	s.stopping.mu.Lock()
 	overtaken := s.stopping.mode != wanted
 	s.stopping.mu.Unlock()

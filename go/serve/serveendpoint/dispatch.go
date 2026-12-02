@@ -107,7 +107,7 @@ func (s *Server) serve(ctx context.Context, streams context.Context, e protocol.
 	}
 	switch e.Type {
 	case protocol.TypeEndpointShutdownRequest:
-		return s.shutdownRequest(ctx, e)
+		return plain(s.shutdownRequest(ctx, e))
 	case protocol.TypeProtocolInitializeRequest:
 		return plain(s.initialize(ctx, e))
 	case protocol.TypeCapabilitiesRequest:
