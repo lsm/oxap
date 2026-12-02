@@ -25,6 +25,7 @@ pub type Queue = Arc<dyn Fn() -> Vec<Message> + Send + Sync>;
 pub type Notice = Arc<dyn Fn() -> Option<Message> + Send + Sync>;
 pub type Rewrite = Arc<dyn Fn(Vec<Message>) -> Vec<Message> + Send + Sync>;
 pub type NextModel = Arc<dyn Fn() -> Option<Model> + Send + Sync>;
+pub type ArgsRewrite = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
 pub type OutputMiddleware = Arc<dyn Fn(&ToolCall, &mut ToolResult) + Send + Sync>;
 
 struct Attempt {
@@ -126,6 +127,7 @@ pub struct Config {
     pub convert_to_llm: Option<Rewrite>,
     pub next_model: Option<NextModel>,
     pub tool_output_middleware: Option<OutputMiddleware>,
+    pub rewrite_tool_args: Option<ArgsRewrite>,
 }
 
 #[derive(Default)]
@@ -428,14 +430,17 @@ impl Looper {
             } else if !live || self.cancel.is_cancelled() {
                 live = false;
                 cancelled_reason(call)
-            } else if !self.approves(call) {
-                REJECTED.to_string()
             } else {
-                let (result, answered) = self.await_tool_result(call);
-                live = answered;
-                results.push(result);
-                if live {
-                    steering = self.take(&self.config.steering_messages);
+                let call = self.rewritten(call);
+                if self.approves(&call) {
+                    let (result, answered) = self.await_tool_result(&call);
+                    live = answered;
+                    results.push(result);
+                    if live {
+                        steering = self.take(&self.config.steering_messages);
+                    }
+                } else {
+                    results.push(self.shaped(&call, error_result(&call, REJECTED.to_string())));
                 }
                 continue;
             };
@@ -447,6 +452,15 @@ impl Looper {
             });
         }
         (results, steering, live)
+    }
+
+    fn rewritten(&self, call: &ToolCall) -> ToolCall {
+        let mut call = call.clone();
+        let rewrite = self.config.rewrite_tool_args.as_ref();
+        if let Some(arguments) = rewrite.and_then(|rewrite| rewrite(&call.name, &call.arguments)) {
+            call.arguments = arguments;
+        }
+        call
     }
 
     fn approves(&self, call: &ToolCall) -> bool {

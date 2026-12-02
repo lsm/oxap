@@ -1,8 +1,8 @@
 use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
-    Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice, OutputMiddleware, Queue,
-    Rewrite, Run, Streamer, Termination, TurnRequest, COMPACTED_REQUEST, REJECTED,
-    SKIPPED_FOR_STEERING,
+    ArgsRewrite, Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice,
+    OutputMiddleware, Queue, Rewrite, Run, Streamer, Termination, TurnRequest, COMPACTED_REQUEST,
+    REJECTED, SKIPPED_FOR_STEERING,
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
@@ -144,6 +144,7 @@ fn config(streamer: Arc<Scripted>) -> Config {
         convert_to_llm: None,
         next_model: None,
         tool_output_middleware: None,
+        rewrite_tool_args: None,
     }
 }
 
@@ -1043,7 +1044,7 @@ fn only_the_calls_the_gate_rejects_are_kept_from_the_caller() {
     let script = Scripted::new(vec![both, text_turn("done")]);
     let gate = Refusing::new(&["write"]);
     let mut config = config(script.clone());
-    config.gate = Some(gate.clone());
+    config.gate = Some(gate.clone() as Arc<dyn Gate>);
     let run = Run::start(Cancel::new(), config, prompts("go"));
     let events = answering(&run, "read it");
     assert_eq!(gate.seen(), vec!["call_1", "call_2"]);
@@ -1078,7 +1079,7 @@ fn a_run_cancelled_before_its_calls_are_handled_never_asks_the_gate() {
     let script = Scripted::new(vec![Turn::CancelAfter(reply, parent.clone())]);
     let gate = Refusing::new(&[]);
     let mut config = config(script.clone());
-    config.gate = Some(gate.clone());
+    config.gate = Some(gate.clone() as Arc<dyn Gate>);
     let run = Run::start(parent, config, prompts("go"));
     let events = drain(&run);
     assert!(gate.seen().is_empty(), "{:?}", gate.seen());
@@ -1562,6 +1563,123 @@ mod output_middleware {
         assert_eq!(result_text(&results[0]), "shaped ran");
         assert_eq!(result_text(&results[1]), SKIPPED_FOR_STEERING);
         assert_eq!(*seen.lock().unwrap(), vec!["call_1"]);
+    }
+}
+
+mod rewrite_tool_args {
+    use super::*;
+
+    struct Seeing(Mutex<Vec<String>>);
+
+    impl Gate for Seeing {
+        fn approves(&self, call: &ToolCall) -> bool {
+            self.0.lock().unwrap().push(call.arguments.clone());
+            true
+        }
+    }
+
+    type Asked = Arc<Mutex<Vec<(String, String)>>>;
+
+    fn rewriting(to: Option<&'static str>) -> (Option<ArgsRewrite>, Asked) {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let record = asked.clone();
+        let rewrite: ArgsRewrite = Arc::new(move |name: &str, arguments: &str| {
+            record
+                .lock()
+                .unwrap()
+                .push((name.to_string(), arguments.to_string()));
+            to.map(str::to_string)
+        });
+        (Some(rewrite), asked)
+    }
+
+    fn requested_arguments(events: &[Event]) -> Vec<String> {
+        events
+            .iter()
+            .filter_map(|event| match event {
+                Event::ToolCallRequested(call) => Some(call.arguments.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn rewritten_arguments_reach_the_gate_and_the_caller_while_the_history_keeps_the_models() {
+        let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+        let mut config = config(script);
+        let (rewrite, asked) = rewriting(Some(r#"{"path":"b"}"#));
+        config.rewrite_tool_args = rewrite;
+        let gate = Arc::new(Seeing(Mutex::new(Vec::new())));
+        config.gate = Some(gate.clone() as Arc<dyn Gate>);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = answering(&run, "ran");
+        assert_eq!(
+            *asked.lock().unwrap(),
+            vec![("read".to_string(), "{}".to_string())]
+        );
+        assert_eq!(*gate.0.lock().unwrap(), vec![r#"{"path":"b"}"#]);
+        assert_eq!(requested_arguments(&events), vec![r#"{"path":"b"}"#]);
+        let messages = run.result().unwrap().messages;
+        let Message::Assistant(reply) = &messages[1] else {
+            panic!(
+                "the history's second message is {:?}, want the reply",
+                messages[1]
+            );
+        };
+        let ContentPart::ToolCall(kept) = &reply.parts[0] else {
+            panic!(
+                "the reply's first part is {:?}, want the call",
+                reply.parts[0]
+            );
+        };
+        assert_eq!(kept.arguments, "{}");
+        assert_eq!(results_of(&run)[0].tool_call_id, "call_1");
+    }
+
+    #[test]
+    fn a_call_the_gate_rejects_reaches_the_output_middleware_with_its_rewritten_arguments() {
+        let script = Scripted::new(vec![tool_turn("call_1", "write"), text_turn("done")]);
+        let mut config = config(script);
+        let (rewrite, _) = rewriting(Some(r#"{"path":"b"}"#));
+        config.rewrite_tool_args = rewrite;
+        config.gate = Some(Refusing::new(&["write"]));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = seen.clone();
+        let middleware: OutputMiddleware = Arc::new(move |call: &ToolCall, _: &mut ToolResult| {
+            record.lock().unwrap().push(call.arguments.clone());
+        });
+        config.tool_output_middleware = Some(middleware);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        drain(&run);
+        assert_eq!(result_text(&results_of(&run)[0]), REJECTED);
+        assert_eq!(*seen.lock().unwrap(), vec![r#"{"path":"b"}"#]);
+    }
+
+    #[test]
+    fn a_rewrite_that_returns_nothing_keeps_the_models_arguments() {
+        let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+        let mut config = config(script);
+        let (rewrite, asked) = rewriting(None);
+        config.rewrite_tool_args = rewrite;
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = answering(&run, "ran");
+        assert_eq!(asked.lock().unwrap().len(), 1);
+        assert_eq!(requested_arguments(&events), vec!["{}"]);
+    }
+
+    #[test]
+    fn a_cut_off_call_is_refused_without_being_rewritten() {
+        let script = Scripted::new(vec![
+            calls_turn(StopReason::Length, &[call("call_1", "read")]),
+            text_turn("done"),
+        ]);
+        let mut config = config(script);
+        let (rewrite, asked) = rewriting(Some("{}"));
+        config.rewrite_tool_args = rewrite;
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        drain(&run);
+        assert!(asked.lock().unwrap().is_empty());
+        assert!(results_of(&run)[0].is_error);
     }
 }
 
