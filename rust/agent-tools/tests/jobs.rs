@@ -42,11 +42,17 @@ fn body(result: &ToolResult) -> &str {
 }
 
 fn start(jobs: &Jobs, root: &Path, command: &str) -> String {
-    let started = call(
-        jobs,
-        "Shell",
-        json!({"workspace_root": root, "command": command, "run_in_background": true}),
-    );
+    start_with(jobs, root, command, json!({}))
+}
+
+fn start_with(jobs: &Jobs, root: &Path, command: &str, extra: Value) -> String {
+    let mut arguments =
+        json!({"workspace_root": root, "command": command, "run_in_background": true});
+    arguments
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let started = call(jobs, "Shell", arguments);
     assert!(!started.is_error, "{started:?}");
     let text = body(&started);
     let id = text
@@ -196,4 +202,42 @@ fn the_shell_job_definition_carries_the_zig_name_and_required_arguments() {
     );
     assert!(tool.description.starts_with("Report a background job"));
     assert_eq!(operation("ShellJob"), Some(Operation::Read));
+}
+
+#[test]
+fn a_background_job_is_ended_at_its_timeout_and_reported_as_reaching_its_time_limit() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let path = start_with(&jobs, &root, TICKING, json!({"timeout_ms": 300}));
+    wait_for(&root, &path, "tick 1");
+    let ended = settled(&jobs, &root, &path);
+    assert_eq!(ended["status"], "killed");
+    assert_eq!(ended["reason"], "time_limit");
+    assert_eq!(ended["exit_code"], Value::Null);
+    assert!(quiet(&root, &path));
+}
+
+#[test]
+fn a_timeout_above_the_session_limit_and_no_timeout_are_both_held_to_the_limit() {
+    let (_dir, root) = root();
+    let jobs = Jobs::with_limit(Duration::from_millis(300));
+    let above = start_with(&jobs, &root, TICKING, json!({"timeout_ms": 7_200_000}));
+    let unset = start(&jobs, &root, TICKING);
+    for path in [above, unset] {
+        let ended = settled(&jobs, &root, &path);
+        assert_eq!(ended["status"], "killed");
+        assert_eq!(ended["reason"], "time_limit");
+    }
+}
+
+#[test]
+fn a_job_killed_before_its_limit_keeps_the_kill_as_its_only_reason() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let path = start_with(&jobs, &root, TICKING, json!({"timeout_ms": 300}));
+    assert_eq!(report(&jobs, &root, &path, true)["status"], "killed");
+    sleep(Duration::from_millis(500));
+    let ended = report(&jobs, &root, &path, false);
+    assert_eq!(ended["status"], "killed");
+    assert_eq!(ended["reason"], Value::Null);
 }

@@ -67,8 +67,11 @@ for the command, then ends its process group, so what it left running ends
 with it. A `ShellJob` call answers Zig's report as JSON: `status` is
 `running`, `exited`, `signalled` or `killed`, with the exit code or signal and
 the bytes in the output file, and `kill: true` ends the job's group. Dropping
-`Jobs` ends every job still running. Not ported yet: the one-hour time limit
-and `timeout_ms` for a job, `wake_on`, the end-of-job notice, the task
+`Jobs` ends every job still running. A job ends at its time limit, its
+`timeout_ms` held to the session's limit of one hour (`Jobs::with_limit` sets
+another); ShellJob then reports it `killed` with `reason: "time_limit"`, and a
+job the model killed first keeps no reason. Not ported yet: `wake_on`, the
+end-of-job notice, the task
 snapshots, a run's cancel, the foreground budget that moves a long command
 into a job, and the result's details JSON.
 
