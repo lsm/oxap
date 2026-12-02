@@ -1,6 +1,7 @@
 package servestdio
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -348,6 +349,46 @@ func TestEverySubscriptionHearsWhichShutdownBeganAndWhatItLost(t *testing.T) {
 			if fmt.Sprint(payload) != fmt.Sprint(want[index]) {
 				t.Fatalf("subscription %d heard %+v as announcement %d, want %+v", id, payload, index, want[index])
 			}
+		}
+	}
+	go func() { _, _ = io.Copy(io.Discard, f.reader) }()
+	f.stopsServing()
+}
+
+func TestAShutdownStillRunningWhenTheHostClosesInputIsStillAnnounced(t *testing.T) {
+	hub := newTestHub(t, 64, 64)
+	openSession(t, hub, "watch")
+	server, err := New(hub, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdinReader, stdinWriter := io.Pipe()
+	stdoutReader, stdoutWriter := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- server.Run(context.Background(), stdinReader, stdoutWriter) }()
+	f := &frontend{t: t, stdin: stdinWriter, reader: bufio.NewReader(stdoutReader), done: done}
+	f.send(`{"id":1,"op":"events","session_id":"watch"}`)
+	requireOK(t, f.expectResponse(1))
+	held := server.stopState()
+	held.admission.RLock()
+	f.send(`{"id":2,"op":"shutdown"}`)
+	if err := stdinWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	held.admission.RUnlock()
+	for {
+		var shape struct {
+			ID       int64             `json:"id"`
+			Event    string            `json:"event"`
+			Envelope protocol.Envelope `json:"envelope"`
+		}
+		line := f.line()
+		if err := json.Unmarshal([]byte(line), &shape); err != nil {
+			t.Fatalf("line %q: %v", line, err)
+		}
+		if shape.ID == 1 && shape.Event == signalEnvelope && shape.Envelope.Type == protocol.TypeEndpointShutdownStarted {
+			break
 		}
 	}
 	go func() { _, _ = io.Copy(io.Discard, f.reader) }()
