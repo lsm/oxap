@@ -645,10 +645,13 @@ queued runs it cancelled under the answer's `held` or `lost`, and drops that
 list from a subscription's copy, or the whole line, rather than exceed the
 frame limit — Zig: `every subscription hears once which shutdown began,
 unsequenced and with no session id`, `a shutdown announcement never writes a
-subscription line past the frame limit`. Zig's `serve agent` writes it once
-on its output, after the shutdown answer that began it or when a signal begins
-or forces it — Zig: `an endpoint shutdown is announced once after the answer
-that began it, and again when a signal forces it`. In
+subscription line past the frame limit`. Zig's HTTP daemon sends it to every
+event stream open when the shutdown began, after that stream's pending
+envelopes and without an SSE `id` — Zig: `every event stream hears once which
+shutdown began, unsequenced, with no SSE id and no session id`. Zig's `serve
+agent` writes it once on its output, after the shutdown answer that began it or
+when a signal begins or forces it — Zig: `an endpoint shutdown is announced once
+after the answer that began it, and again when a signal forces it`. In
 both trees, on stdio and HTTP alike, SIGINT and SIGTERM now map as rule 4
 says: the first starts a graceful shutdown and writes one stderr line listing
 each run still active as `session/run` and how many queued runs were lost

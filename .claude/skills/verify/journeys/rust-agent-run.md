@@ -245,6 +245,22 @@ To see this bite, drop `call.arguments = arguments;` from `rewritten`:
 `rewritten_arguments_reach_the_gate_and_the_caller_while_the_history_keeps_the_models`
 must fail.
 
+The same `run` test shows raising the output limit on a cut-off reply, ported
+from the Zig loop's `raise_max_tokens_on_cut_off`: with
+`Config.raise_max_tokens_on_cut_off`, a reply cut off at a requested
+`max_tokens` below the model's own limit raises the request to that limit for
+every later turn; a cut-off answer is then asked to continue with
+`CONTINUE_REQUEST` instead of ending the run, while a cut-off tool call only
+raises the limit. Without the setting, with no requested limit, or with one
+already at the model's limit, a cut-off answer ends the run.
+
+To see these bite, add `&& false` to `if outcome == Outcome::Answered && raised`
+in `run_loop`, and separately drop the line that raises `max_tokens` in
+`raise_output`:
+`a_cut_off_answer_is_asked_to_continue_with_the_models_full_output_limit` and
+`a_cut_off_tool_call_raises_the_limit_for_the_next_turn_without_a_continue_request`
+must fail in turn.
+
 The `run` and `retry_delay` tests show the retry wait, ported from the Zig
 loop's `max_retry_delay_ms` and `extractRetryDelayFromBody`: a retried turn
 waits at least as long as its refusal asks, read from `reset after <h/m/s>`,

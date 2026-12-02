@@ -18,6 +18,6 @@ pub use outcome::{turn_outcome, Outcome, MAX_CUT_OFF_TOOL_TURNS};
 pub use retry_delay::retry_delay;
 pub use run::{
     ArgsRewrite, Cancel, Config, NextModel, Notice, OutputMiddleware, Queue, Rewrite, Run,
-    Streamer, TurnRequest, SKIPPED_FOR_STEERING,
+    Streamer, TurnRequest, CONTINUE_REQUEST, SKIPPED_FOR_STEERING,
 };
 pub use summarizer::Summarizer;
