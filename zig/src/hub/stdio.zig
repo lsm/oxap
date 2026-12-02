@@ -1124,18 +1124,18 @@ pub const Frontend = struct {
         const asked = askedShutdown(payload) orelse return .{ .refused = .{ .code = "invalid_request", .message = "request is an object whose only member is mode, graceful or force" } };
         var runs = try self.nonterminalRuns(arena);
         const mode = asked orelse self.shutdown orelse if (runs.len > 0)
-            return .{ .answer = try shutdownAnswer(arena, "choose", runs, &.{}) }
+            return .{ .answer = try shutdownAnswer(arena, "choose", runs, &.{}, "lost") }
         else
             ShutdownMode.graceful;
         const began = if (self.shutdown) |current| current == .graceful and mode == .force else true;
         if (began) self.shutdown = mode;
-        var lost: std.ArrayList(Nonterminal) = .empty;
+        var stopped: std.ArrayList(Nonterminal) = .empty;
         if (self.shutdown == .graceful) {
             var kept: std.ArrayList(Nonterminal) = .empty;
             for (runs) |entry| {
                 if (entry.run.status == .queued) {
                     if (self.hub.holdQueued(arena, entry.session_id, entry.run.run_id)) |_| {
-                        try lost.append(arena, entry);
+                        try stopped.append(arena, entry);
                         continue;
                     } else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
                 }
@@ -1144,18 +1144,18 @@ pub const Frontend = struct {
             runs = kept.items;
         }
         const outcome = if (self.shutdown == .graceful and runs.len > 0) "draining" else "stopping";
-        const answered = try shutdownAnswer(arena, outcome, runs, lost.items);
-        if (began) try self.announceShutdown(arena, mode, answered.object.get("lost"));
+        const kept_for = if (self.hub.holdsQueued()) "held" else "lost";
+        const answered = try shutdownAnswer(arena, outcome, runs, stopped.items, kept_for);
+        if (began) try self.announceShutdown(arena, mode, kept_for, answered.object.get(kept_for));
         return .{ .answer = answered };
     }
 
-    fn announceShutdown(self: *Frontend, arena: std.mem.Allocator, mode: ShutdownMode, lost: ?std.json.Value) Error!void {
+    fn announceShutdown(self: *Frontend, arena: std.mem.Allocator, mode: ShutdownMode, kept_for: []const u8, stopped: ?std.json.Value) Error!void {
         try self.pumpStreams();
         if (self.streams.items.len == 0) return;
+        self.next_envelope += 1;
         var payload = try emptyObject(arena);
         try payload.put(arena, "mode", .{ .string = @tagName(mode) });
-        if (lost) |listed| try payload.put(arena, "lost", listed);
-        self.next_envelope += 1;
         var envelope = try emptyObject(arena);
         try envelope.put(arena, "protocol", .{ .string = oap_types.PROTOCOL });
         try envelope.put(arena, "version", .{ .string = oap_types.VERSION });
@@ -1163,10 +1163,17 @@ pub const Frontend = struct {
         try envelope.put(arena, "type", .{ .string = "endpoint.shutdown.started" });
         try envelope.put(arena, "id", .{ .string = try std.fmt.allocPrint(arena, "shutdown-{d}", .{self.next_envelope}) });
         try envelope.put(arena, "payload", .{ .object = payload });
-        const body = try std.json.Stringify.valueAlloc(arena, std.json.Value{ .object = envelope }, .{});
+        const bare = try std.json.Stringify.valueAlloc(arena, std.json.Value{ .object = envelope }, .{});
+        if (stopped) |listed| try envelope.getPtr("payload").?.object.put(arena, kept_for, listed);
+        const full = try std.json.Stringify.valueAlloc(arena, std.json.Value{ .object = envelope }, .{});
         for (self.streams.items) |watched| {
             const session_json = try std.json.Stringify.valueAlloc(arena, watched.subscription.session_id, .{});
-            try self.write(try std.fmt.allocPrint(arena, "{{\"event\":\"envelope\",\"id\":{d},\"session_id\":{s},\"envelope\":{s}}}", .{ watched.id, session_json, body }));
+            for ([_][]const u8{ full, bare }) |body| {
+                const line = try std.fmt.allocPrint(arena, "{{\"event\":\"envelope\",\"id\":{d},\"session_id\":{s},\"envelope\":{s}}}", .{ watched.id, session_json, body });
+                if (line.len > self.frame_limit) continue;
+                try self.write(line);
+                break;
+            }
         }
     }
 
@@ -2985,7 +2992,7 @@ fn askedShutdown(payload: ?std.json.Value) ??ShutdownMode {
     return std.meta.stringToEnum(ShutdownMode, mode.string) orelse return null;
 }
 
-fn shutdownAnswer(arena: std.mem.Allocator, outcome: []const u8, runs: anytype, lost: anytype) Error!std.json.Value {
+fn shutdownAnswer(arena: std.mem.Allocator, outcome: []const u8, runs: anytype, lost: anytype, kept_for: []const u8) Error!std.json.Value {
     var object = try emptyObject(arena);
     try object.put(arena, "outcome", .{ .string = outcome });
     const active = try arena.alloc(std.json.Value, runs.len);
@@ -3010,7 +3017,7 @@ fn shutdownAnswer(arena: std.mem.Allocator, outcome: []const u8, runs: anytype, 
             try run.put(arena, "run_id", .{ .string = entry.run.run_id });
             slot.* = .{ .object = run };
         }
-        try object.put(arena, "lost", try jsonArray(arena, listed));
+        try object.put(arena, kept_for, try jsonArray(arena, listed));
     }
     return .{ .object = object };
 }
