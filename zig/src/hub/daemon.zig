@@ -1589,6 +1589,32 @@ test "a shutdown asks while a run is active, then graceful drains, refuses new w
     try testing.expect(!fixture.daemon.going().yes());
 }
 
+test "a graceful shutdown lists a queued run held when a run store keeps its prompt, and lost when none does" {
+    const submit_queued = "{" ++ envelope_head ++ ",\"type\":\"session.message.submit.request\",\"id\":\"submit-4\",\"session_id\":\"demo\",\"payload\":{\"session_id\":\"demo\",\"delivery\":\"queue\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"later\"}]}]}}";
+    for ([_]bool{ true, false }) |stored| {
+        var records = hubmod.run_store.Memory.init(testing.allocator);
+        defer records.deinit();
+        var fixture: Fixture = undefined;
+        try fixture.init(if (stored) .{ .runs = records.runs() } else .{});
+        defer fixture.deinit();
+        _ = try fixture.answer("POST", "/adapters/memory/sessions", open_demo);
+        _ = try fixture.answer("POST", "/sessions/demo/submit", submit_demo);
+        for (0..8) |_| try fixture.pump();
+        const queued = try fixture.json(try fixture.answer("POST", "/sessions/demo/submit", submit_queued));
+        const run_id = queued.get("payload").?.object.get("run_id").?.string;
+
+        const graceful = try fixture.json(try fixture.answer("POST", "/shutdown", "{\"mode\":\"graceful\"}"));
+        const kept = if (stored) "held" else "lost";
+        const other = if (stored) "lost" else "held";
+        try testing.expect(graceful.get(kept) != null);
+        const listed = graceful.get(kept).?.array.items;
+        try testing.expectEqual(@as(usize, 1), listed.len);
+        try testing.expectEqualStrings("demo", listed[0].object.get("session_id").?.string);
+        try testing.expectEqualStrings(run_id, listed[0].object.get("run_id").?.string);
+        try testing.expect(graceful.get(other) == null);
+    }
+}
+
 test "a known path asked with the wrong method is 405 naming the method it takes, and an unknown path is a plain 404" {
     var fixture: Fixture = undefined;
     try fixture.init(.{});
