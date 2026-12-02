@@ -536,6 +536,9 @@ jobs:
           OAP_OAPX_BIN: /tmp/oapx-hub/bin/oxap
         run: go test ./go/cmd/goap/ -run 'TestHub(Stdio|Refuses|Addr)' -v
 
+      - name: Require oxap to refuse the retired hub launch forms
+        run: python3 .claude/skills/verify/scripts/retired-hub-forms.py /tmp/oapx-hub/bin/oxap
+
       - name: Require oapx serve to refuse what it does not carry
         run: |
           set -euo pipefail
@@ -544,11 +547,13 @@ jobs:
             exit 1
           fi
 
-      - name: Require oapx serve --addr to bind a loopback address and end on an interrupt
+      - name: Require an oxap HTTP Agent Service to bind a loopback address and end on an interrupt
         run: |
           set -euo pipefail
           bound=/tmp/oapx-hub-addr.out
-          /tmp/oapx-hub/bin/oxap serve --addr=127.0.0.1:0 </dev/null >"$bound" 2>&1 &
+          config=/tmp/oapx-hub-addr.json
+          printf '{"agent":{"http":"127.0.0.1:0","adapters":{"memory":{"type":"memory"}}}}' >"$config"
+          /tmp/oapx-hub/bin/oxap serve --config "$config" </dev/null >"$bound" 2>&1 &
           hub=$!
           for _ in $(seq 1 40); do
             grep -q '^listening on http://' "$bound" && break
@@ -556,7 +561,7 @@ jobs:
             sleep 0.5
           done
           if ! grep -q '^listening on http://' "$bound"; then
-            echo "oapx serve --addr never reported a bound address:"
+            echo "oxap serve --config never reported a bound address:"
             cat "$bound"
             kill -9 "$hub" 2>/dev/null || true
             exit 1
@@ -567,12 +572,12 @@ jobs:
             sleep 0.5
           done
           if kill -0 "$hub" 2>/dev/null; then
-            echo "oapx serve --addr ignored an interrupt:"
+            echo "oxap serve --config ignored an interrupt:"
             cat "$bound"
             kill -9 "$hub" 2>/dev/null || true
             exit 1
           fi
-          wait "$hub" || { echo "oapx serve --addr did not end cleanly on an interrupt"; cat "$bound"; exit 1; }
+          wait "$hub" || { echo "oxap serve --config did not end cleanly on an interrupt"; cat "$bound"; exit 1; }
 
   # =============================================================================
   hub-clients-ts:
