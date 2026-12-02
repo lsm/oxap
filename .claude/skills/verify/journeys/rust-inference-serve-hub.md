@@ -6,7 +6,14 @@ environment's credentials at start. It answers `provider.describe.request`
 and `provider.models.list.request` with the providers and models it serves (an
 unknown `provider_id` draws `model_not_found`). It answers
 `inference.create.request` and streams each accepted inference on its own
-worker, so a second create is dispatched while the first streams. Every other request type gets a correlated
+worker, so a second create is dispatched while the first streams.
+`inference.sync.request` answers with the
+live inference's snapshot, the closed parts plus the open part's text so far,
+and with no snapshot once the inference has settled or for an id it never
+held. `inference.cancel.request` aborts a live inference (`accepted: true`,
+then `inference.failed` with `aborted`) and answers `accepted: false` once it
+has settled; a cancel naming no inference is an `invalid_request` error.
+Every other request type gets a correlated
 `error` envelope, and a control frame gets `<control>.error` (`specimen.error`
 with `unsupported` for a specimen request). A line that is not a JSON object, is
 over the frame limit, declares neither `protocol` nor `control`, or is an
@@ -35,20 +42,40 @@ all three trees are held to one trace.
 `TestRustHubCatalogMatchesOapx` must report `PASS`, not `SKIP`. It asks both
 binaries to describe and list models against the same loopback provider and
 requires equal answers apart from ids and `capability_revision`, which must
-be present and the same across a tree's describe and list answers. Four
+be present and the same across a tree's describe and list answers. Three
 descriptor members differ on purpose, because the Rust hub does not serve them
 yet, and the test pins the Rust values: `snapshot_policies` is `["never"]`,
-`answers_sync` is `false`, `credential_grant` is `none`, and there are no
-`grant_kinds`.
+`credential_grant` is `none`, and there are no `grant_kinds`. `answers_sync`
+is `true` in both, since the hub answers `inference.sync.request`.
 
 Setting `OAP_RUST_HUB_BIN=/bin/cat` must fail the test, which proves it reads
 the binary's output.
+
+Cancel and sync are compared with oxap rather than Go, which serves neither:
+with both binaries built,
+
+```sh
+OAP_OAPX_BIN=/abs/path/to/oxap OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+  go test ./go/internal/inferenceserve -run 'TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub' -count=1 -v
+```
+
+must report `PASS`, not `SKIP`. Its provider holds the stream after the first
+chunk, so the live sync sees `hel`; the cancel is answered before the stream is
+released with an SSE comment.
+
+The release is there for oxap, not the hub. The hub waits for the provider's
+next chunk and the abort flag together, so a cancel settles and closes the
+provider connection even when the provider has gone silent; the Rust hub test
+`a_live_sync_returns_partial_text_and_a_cancel_closes_a_silent_provider`
+never releases its provider and requires it to see the hang-up. oxap only sees the flag between reads, so against
+a silent provider its cancelled inference never settles. That is a known
+divergence on the oxap side.
 
 For the signal path, start the hub with stdin held open by a FIFO and no
 provider credentials in its environment, send it SIGTERM, and require exit 0
 within the window.
 
-Stored credentials, specimens, cancel, sync, credential grants and providers
+Stored credentials, specimens, credential grants and providers
 still awaiting a credential are not served yet; neither are `compatibility`,
 `cost`, `family`, `release_date` and `lifecycle`, which oxap publishes from data
 the Rust discovery does not carry.

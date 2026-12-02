@@ -739,6 +739,14 @@ An aborted call ends as `inference.completed` with `stop_reason: aborted` — ca
 third terminal, because the vendor reports it that way and inventing a terminal
 would put the profile's arbitration above the provider's own.
 
+**Divergence, recorded rather than resolved.** No implementation does this
+yet. The Go runner, oxap and the Rust hub all settle a caller's
+`inference.cancel.request` as `inference.failed` with the error code `aborted`,
+the code the error table below files under Accept, and the cancel parity test
+(`TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub`) holds the Zig and Rust
+trees to that shared trace. Until a decision picks one, a caller should accept
+either terminal as a cancellation.
+
 ### Cancellation
 
 | Type | Direction | Carries |

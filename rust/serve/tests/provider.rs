@@ -435,6 +435,143 @@ fn an_output_stall_in_a_stream_ends_serving_while_stdin_is_still_open() {
     );
 }
 
+struct Lines {
+    next: mpsc::Receiver<String>,
+    pending: Vec<u8>,
+}
+
+impl Read for Lines {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.pending.is_empty() {
+            match self.next.recv() {
+                Ok(line) => self.pending = format!("{line}\n").into_bytes(),
+                Err(_) => return Ok(0),
+            }
+        }
+        let count = buffer.len().min(self.pending.len());
+        buffer[..count].copy_from_slice(&self.pending[..count]);
+        self.pending.drain(..count);
+        Ok(count)
+    }
+}
+
+fn scoped(kind: &str, id: &str, inference_id: &str) -> String {
+    json!({"protocol": PROTOCOL, "version": VERSION, "profile": PROFILE, "type": kind, "id": id, "inference_id": inference_id, "payload": {}})
+        .to_string()
+}
+
+fn provider_silent_after_first_chunk() -> (String, mpsc::Receiver<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let (hung_up, closed) = mpsc::channel();
+    std::thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else {
+            return;
+        };
+        drain(&mut stream);
+        let head =
+            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+        let _ = stream.write_all(head.as_bytes());
+        let first = chunk(r#"{"role":"assistant","content":"hel"}"#, "null");
+        let _ = stream.write_all(first.as_bytes());
+        while matches!(stream.read(&mut [0; 64]), Ok(read) if read > 0) {}
+        let _ = hung_up.send(());
+    });
+    (base, closed)
+}
+
+fn first_matching(output: &Shared, wanted: impl Fn(&Value) -> bool) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(envelope) = output.lines().into_iter().find(&wanted) {
+            return envelope;
+        }
+        assert!(Instant::now() < deadline, "{:?}", output.lines());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn answered(output: &Shared, request: &str) -> Value {
+    first_matching(output, |envelope| envelope["in_reply_to"] == request)
+}
+
+fn seen(output: &Shared, kind: &str) -> Value {
+    first_matching(output, |envelope| envelope["type"] == kind)
+}
+
+#[test]
+fn a_live_sync_returns_partial_text_and_a_cancel_closes_a_silent_provider() {
+    let (base, closed) = provider_silent_after_first_chunk();
+    let (send, next) = mpsc::channel();
+    let output = Shared::default();
+    let sink = output.clone();
+    let served = std::thread::spawn(move || {
+        let input = std::io::BufReader::new(Lines {
+            next,
+            pending: Vec::new(),
+        });
+        ProviderStdio::default().serve(Arc::new(runner_at(base)), input, sink)
+    });
+    send.send(create("c1", MODEL_REF)).unwrap();
+    seen(&output, "inference.part.delta");
+
+    send.send(scoped("inference.sync.request", "s1", "i1"))
+        .unwrap();
+    let synced = answered(&output, "s1");
+    let snapshot = json!([{"role": "assistant", "content": [{"type": "text", "text": "hel"}]}]);
+    assert_eq!(
+        (&synced["type"], &synced["inference_id"], &synced["payload"]),
+        (
+            &json!("inference.sync.response"),
+            &json!("i1"),
+            &json!({ "snapshot": snapshot })
+        )
+    );
+
+    send.send(scoped("inference.cancel.request", "x1", "i1"))
+        .unwrap();
+    let cancelled = answered(&output, "x1");
+    assert_eq!(
+        (
+            &cancelled["type"],
+            &cancelled["inference_id"],
+            &cancelled["payload"]
+        ),
+        (
+            &json!("inference.cancel.response"),
+            &json!("i1"),
+            &json!({"accepted": true})
+        )
+    );
+    let failed = seen(&output, "inference.failed");
+    assert!(
+        closed.recv_timeout(Duration::from_secs(5)).is_ok(),
+        "the hub kept the cancelled provider connection open"
+    );
+    assert_eq!(failed["payload"]["error"]["code"], json!("aborted"));
+
+    send.send(scoped("inference.sync.request", "s2", "i1"))
+        .unwrap();
+    send.send(scoped("inference.cancel.request", "x2", "i1"))
+        .unwrap();
+    send.send(line("inference.cancel.request", "x3", json!({})))
+        .unwrap();
+    let late_sync = answered(&output, "s2");
+    let late_cancel = answered(&output, "x2");
+    let unscoped = answered(&output, "x3");
+    drop(send);
+    assert!(served.join().unwrap().is_ok());
+    assert_eq!(
+        (&late_sync["type"], &late_sync["payload"]),
+        (&json!("inference.sync.response"), &json!({}))
+    );
+    assert_eq!(late_cancel["payload"], json!({"accepted": false}));
+    assert_eq!(
+        (&unscoped["type"], &unscoped["payload"]["error"]["code"]),
+        (&json!("error"), &json!("invalid_request"))
+    );
+}
+
 fn listed(provider: &str, api: &str, id: &str, base: &str) -> ListedModel {
     ListedModel {
         model: Model {
@@ -494,7 +631,7 @@ fn catalog_runner() -> Runner {
 
 fn served_by(id: &str, endpoint: &str, wire: &str) -> Value {
     json!({"id": id, "wire": wire, "framing": "sse", "endpoint": endpoint,
-        "snapshot_policies": ["never"], "answers_sync": false, "credential_grant": "none",
+        "snapshot_policies": ["never"], "answers_sync": true, "credential_grant": "none",
         "allows_anonymous": false, "round_trips_carry": false})
 }
 
