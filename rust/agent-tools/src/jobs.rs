@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
@@ -18,6 +18,9 @@ const JOBS_DIR: &str = ".oxap/jobs";
 const LIMIT: Duration = Duration::from_secs(60 * 60);
 const POLL: Duration = Duration::from_millis(100);
 const STOP_DRAIN_BYTES: usize = 1024 * 1024;
+const NOTICE_TAIL_BYTES: u64 = 2048;
+
+pub type Ready = Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -49,12 +52,25 @@ pub struct Report {
     pub output_path: String,
 }
 
+#[derive(Debug)]
+pub struct Notice {
+    pub task_id: String,
+    pub text: String,
+}
+
 #[derive(Default)]
 struct State {
     ended: bool,
     status: Option<ExitStatus>,
     killed: bool,
     limited: bool,
+    noticed: bool,
+}
+
+impl State {
+    fn owes_notice(&self) -> bool {
+        self.ended && !self.killed && !self.noticed
+    }
 }
 
 type Shared = Arc<(Mutex<State>, Condvar)>;
@@ -64,6 +80,7 @@ struct Job {
     output: String,
     root: PathBuf,
     leader: u32,
+    limit: Duration,
     state: Shared,
     watcher: Option<JoinHandle<()>>,
 }
@@ -72,6 +89,7 @@ pub struct Jobs {
     next: AtomicU64,
     list: Mutex<Vec<Job>>,
     limit: Duration,
+    ready: Arc<Mutex<Option<Ready>>>,
 }
 
 impl Default for Jobs {
@@ -90,6 +108,7 @@ impl Jobs {
             next: AtomicU64::new(0),
             list: Mutex::new(Vec::new()),
             limit,
+            ready: Arc::default(),
         }
     }
 
@@ -131,6 +150,7 @@ impl Jobs {
         let state: Shared = Arc::default();
         let settled = state.clone();
         let limited = state.clone();
+        let ready = self.ready.clone();
         let watcher = thread::spawn(move || {
             let status = leader.wait().ok();
             end_group(pid);
@@ -141,6 +161,9 @@ impl Jobs {
             state.ended = true;
             state.status = status;
             ended.notify_all();
+            if let Some(ready) = ready.lock().unwrap().as_ref() {
+                ready();
+            }
         });
         thread::spawn(move || expire(&limited, pid, deadline));
         self.list.lock().unwrap().push(Job {
@@ -148,6 +171,7 @@ impl Jobs {
             output: output.clone(),
             root: root.to_path_buf(),
             leader: pid,
+            limit,
             state,
             watcher: Some(watcher),
         });
@@ -155,6 +179,42 @@ impl Jobs {
             task_id: id,
             output_path: output,
         })
+    }
+
+    pub fn set_ready(&self, ready: Option<Ready>) {
+        *self.ready.lock().unwrap() = ready;
+    }
+
+    pub fn notice_waiting(&self) -> bool {
+        let list = self.list.lock().unwrap();
+        list.iter()
+            .any(|job| job.state.0.lock().unwrap().owes_notice())
+    }
+
+    pub fn take_notice(&self) -> Option<Notice> {
+        let list = self.list.lock().unwrap();
+        let mut notice: Option<Notice> = None;
+        for job in list.iter() {
+            let mut state = job.state.0.lock().unwrap();
+            if !state.owes_notice() {
+                continue;
+            }
+            state.noticed = true;
+            let text = job.notice(&state);
+            match &mut notice {
+                Some(notice) => {
+                    notice.text.push_str("\n\n");
+                    notice.text.push_str(&text);
+                }
+                None => {
+                    notice = Some(Notice {
+                        task_id: job.id.clone(),
+                        text,
+                    })
+                }
+            }
+        }
+        notice
     }
 
     pub fn report(&self, output_path: &str, kill: bool) -> Result<Report, Error> {
@@ -191,6 +251,37 @@ impl Jobs {
 }
 
 impl Job {
+    fn notice(&self, state: &State) -> String {
+        let status = state.status;
+        let ended = if state.limited {
+            format!("was ended because it reached its time limit of {} seconds; no command may run longer than 1 hour", self.limit.as_millis().div_ceil(1000))
+        } else if let Some(code) = status.and_then(|status| status.code()) {
+            format!("exited with code {code}")
+        } else if let Some(signal) = status.and_then(|status| status.signal()) {
+            format!("ended by signal {signal}")
+        } else {
+            "ended".to_owned()
+        };
+        format!(
+            "[SYSTEM NOTIFICATION - NOT USER INPUT]\nBackground job {} {ended}. Its output is in {}; the end of it:\n{}",
+            self.id,
+            self.output,
+            self.tail()
+        )
+    }
+
+    fn tail(&self) -> String {
+        let mut tail = Vec::new();
+        if let Ok(mut file) = File::open(self.root.join(&self.output)) {
+            let size = file.metadata().map_or(0, |meta| meta.len());
+            let from = size.saturating_sub(NOTICE_TAIL_BYTES);
+            if file.seek(SeekFrom::Start(from)).is_ok() {
+                let _ = file.take(NOTICE_TAIL_BYTES).read_to_end(&mut tail);
+            }
+        }
+        whole_characters(&tail)
+    }
+
     fn end(&mut self) {
         {
             let mut state = self.state.0.lock().unwrap();
@@ -213,6 +304,37 @@ impl Drop for Jobs {
         for job in self.list.get_mut().unwrap().iter_mut() {
             job.end();
         }
+    }
+}
+
+fn whole_characters(bytes: &[u8]) -> String {
+    let first = bytes
+        .iter()
+        .take(3)
+        .take_while(|&&byte| byte & 0xC0 == 0x80)
+        .count();
+    let mut end = bytes.len();
+    let mut last = end;
+    while last > first && end - last < 4 {
+        last -= 1;
+        if bytes[last] & 0xC0 == 0x80 {
+            continue;
+        }
+        let length = match bytes[last] {
+            0x00..=0x7F => 1,
+            0xC0..=0xDF => 2,
+            0xE0..=0xEF => 3,
+            0xF0..=0xF7 => 4,
+            _ => break,
+        };
+        if length > end - last {
+            end = last;
+        }
+        break;
+    }
+    match std::str::from_utf8(&bytes[first..end]) {
+        Ok(text) => text.to_owned(),
+        Err(_) => "(not text)".to_owned(),
     }
 }
 
