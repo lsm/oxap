@@ -61,17 +61,19 @@ fn stub(status: u16, reply: String) -> (String, JoinHandle<Seen>) {
     (base, handle)
 }
 
+fn token_post(url: &str, content_type: &str, body: &str) -> std::io::Result<(u16, String)> {
+    TokenTransport::post(&HttpTransport::new()?, url, content_type, body)
+}
+
 #[test]
 fn token_post_sends_the_body_with_its_content_type_and_returns_the_reply() {
     let (base, server) = stub(200, r#"{"access_token":"a"}"#.to_string());
-    let transport = HttpTransport::new().unwrap();
-    let reply = transport
-        .post(
-            &format!("{base}/oauth/token"),
-            "application/x-www-form-urlencoded",
-            "grant_type=refresh_token&refresh_token=r",
-        )
-        .unwrap();
+    let reply = token_post(
+        &format!("{base}/oauth/token"),
+        "application/x-www-form-urlencoded",
+        "grant_type=refresh_token&refresh_token=r",
+    )
+    .unwrap();
     let seen = server.join().unwrap();
     assert_eq!(reply, (200, r#"{"access_token":"a"}"#.to_string()));
     assert_eq!(seen.request_line, "POST /oauth/token HTTP/1.1");
@@ -86,10 +88,7 @@ fn token_post_sends_the_body_with_its_content_type_and_returns_the_reply() {
 #[test]
 fn an_error_status_is_returned_with_its_body_rather_than_failing_the_request() {
     let (base, server) = stub(400, r#"{"error":"invalid_grant"}"#.to_string());
-    let reply = HttpTransport::new()
-        .unwrap()
-        .post(&format!("{base}/token"), "application/json", "{}")
-        .unwrap();
+    let reply = token_post(&format!("{base}/token"), "application/json", "{}").unwrap();
     server.join().unwrap();
     assert_eq!(reply, (400, r#"{"error":"invalid_grant"}"#.to_string()));
 }
@@ -136,10 +135,7 @@ fn copilot_post_and_get_send_exactly_the_given_headers() {
 #[test]
 fn a_reply_larger_than_eight_kib_is_refused() {
     let (base, server) = stub(200, "x".repeat(8193));
-    let error = HttpTransport::new()
-        .unwrap()
-        .post(&format!("{base}/token"), "application/json", "{}")
-        .unwrap_err();
+    let error = token_post(&format!("{base}/token"), "application/json", "{}").unwrap_err();
     server.join().unwrap();
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
 }
@@ -149,8 +145,5 @@ fn an_unreachable_endpoint_is_a_transport_error() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     drop(listener);
-    assert!(HttpTransport::new()
-        .unwrap()
-        .post(&format!("{base}/token"), "application/json", "{}")
-        .is_err());
+    assert!(token_post(&format!("{base}/token"), "application/json", "{}").is_err());
 }
