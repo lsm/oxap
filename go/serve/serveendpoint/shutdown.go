@@ -18,12 +18,14 @@ type stopState struct {
 	watching    bool
 	finished    bool
 	withdrawn   map[protocol.RunID]bool
+	announced   []protocol.Envelope
+	wake        chan struct{}
 	done        chan struct{}
 	signalsSeen int
 }
 
 func newStopState() *stopState {
-	return &stopState{done: make(chan struct{}), withdrawn: map[protocol.RunID]bool{}}
+	return &stopState{done: make(chan struct{}), wake: make(chan struct{}, 1), withdrawn: map[protocol.RunID]bool{}}
 }
 
 func (st *stopState) accepted() bool {
@@ -67,6 +69,18 @@ func (s *Server) shutdownRequest(ctx context.Context, e protocol.Envelope) (prot
 	return envelope, nil
 }
 
+func (s *Server) announce(ctx context.Context) {
+	s.stopping.mu.Lock()
+	pending := s.stopping.announced
+	s.stopping.announced = nil
+	s.stopping.mu.Unlock()
+	for _, started := range pending {
+		if err := s.write(ctx, started); err != nil {
+			s.logger.Printf("serveendpoint: shutdown announcement: %v", err)
+		}
+	}
+}
+
 func (s *Server) acceptShutdown(ctx context.Context, asked protocol.ShutdownMode) protocol.EndpointShutdownResponse {
 	st := s.stopping
 	st.admission.Lock()
@@ -84,7 +98,8 @@ func (s *Server) acceptShutdown(ctx context.Context, asked protocol.ShutdownMode
 	if mode == "" {
 		mode = protocol.ShutdownGraceful
 	}
-	if st.mode != protocol.ShutdownForce {
+	began := st.mode != protocol.ShutdownForce && st.mode != mode
+	if began {
 		st.mode = mode
 	}
 	answer := protocol.EndpointShutdownResponse{Outcome: protocol.ShutdownStopping, ActiveRuns: runs}
@@ -102,6 +117,15 @@ func (s *Server) acceptShutdown(ctx context.Context, asked protocol.ShutdownMode
 			kept = append(kept, run)
 		}
 		answer.ActiveRuns = kept
+	}
+	if began {
+		if started, err := serve.ShutdownStarted(protocol.EndpointShutdownStarted{Mode: mode, Lost: answer.Lost}); err == nil {
+			st.announced = append(st.announced, started)
+			select {
+			case st.wake <- struct{}{}:
+			default:
+			}
+		}
 	}
 	if st.mode == protocol.ShutdownGraceful && len(answer.ActiveRuns) > 0 {
 		answer.Outcome = protocol.ShutdownDraining

@@ -50,8 +50,8 @@ func TestHubStdioBudgetsTheRawRequestMember(t *testing.T) {
 					if op == "open" {
 						line = strings.Replace(line, `"op":"open"`, `"op":"open","adapter":"memory"`, 1)
 					}
-					for _, binary := range []string{oapBinary(t), oapx} {
-						c := spawnBinary(t, binary, "--session-history=")
+					for binary, args := range map[string][]string{oapBinary(t): hubFlags(), oapx: oxapHubArgs(t, memoryRegistry)} {
+						c := spawnBinary(t, binary, args)
 						c.send("%s", line)
 						received, ok := c.next()
 						if !ok {

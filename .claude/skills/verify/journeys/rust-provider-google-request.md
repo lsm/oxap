@@ -4,7 +4,8 @@
 `build_google_body`, `google_request_url` and `build_google_headers`, ported
 from `buildBody`, `buildStreamGenerateContentUrl`, `runThread` and
 `streamGoogleGenerativeAI` in `zig/src/providers/google_generative_api.zig`.
-Thinking configuration and the response stream are later slices.
+Thinking configuration has its own journey,
+`rust-provider-google-thinking.md`; the response stream is a later slice.
 
 Run from the repository root:
 

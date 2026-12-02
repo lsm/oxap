@@ -211,8 +211,8 @@ func TestHubStdioAnswersGoapAndOapxTheSame(t *testing.T) {
 
 	for name, lines := range hubParityScenarios {
 		t.Run(name, func(t *testing.T) {
-			goAnswers := runHubScript(t, oapBinary(t), lines)
-			zigAnswers := runHubScript(t, oapx, lines)
+			goAnswers := runHubScript(t, oapBinary(t), hubFlags(), lines)
+			zigAnswers := runHubScript(t, oapx, oxapHubArgs(t, memoryRegistry), lines)
 			assertSameHubAnswers(t, name, lines, goAnswers, zigAnswers)
 		})
 	}
@@ -222,8 +222,8 @@ func TestHubStdioAnswersGoapAndOapxTheSame(t *testing.T) {
 			if err := os.WriteFile(config, []byte(scenario.config), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			goAnswers := runHubScript(t, oapBinary(t), scenario.lines, "--config", config)
-			zigAnswers := runHubScript(t, oapx, scenario.lines, "--config", config)
+			goAnswers := runHubScript(t, oapBinary(t), hubFlags("--config", config), scenario.lines)
+			zigAnswers := runHubScript(t, oapx, oxapHubArgs(t, scenario.config), scenario.lines)
 			assertSameHubAnswers(t, name, scenario.lines, goAnswers, zigAnswers)
 			scenario.check(t, goAnswers)
 			scenario.check(t, zigAnswers)
@@ -240,11 +240,11 @@ func TestHubRefusesAConfigItCannotReadAndNamesTheFile(t *testing.T) {
 		argument string
 		wants    string
 	}{
-		{argument: "--config=missing.json", wants: "missing.json"},
+		{argument: "missing.json", wants: "missing.json"},
 	}
 	for _, each := range cases {
 		t.Run(each.argument, func(t *testing.T) {
-			command := exec.Command(oapx, "serve", each.argument, "--session-history=")
+			command := exec.Command(oapx, "serve", "--config", each.argument)
 			command.Stdin = strings.NewReader("")
 			output, err := command.CombinedOutput()
 			if err == nil {
@@ -265,7 +265,7 @@ func TestHubStdioEndsCleanlyWhenTheHostClosesThePipe(t *testing.T) {
 	if oapx == "" {
 		t.Skip("set OAP_OAPX_BIN to an oapx binary to check it ends cleanly")
 	}
-	command := exec.Command(oapx, "serve", "--stdio", "--session-history=")
+	command := exec.Command(oapx, oxapHubArgs(t, memoryRegistry)...)
 	command.Stdin = strings.NewReader("")
 	command.Stderr = os.Stderr
 	if err := command.Run(); err != nil {
@@ -280,7 +280,7 @@ func TestHubAddrBindsLoopbackAndEndsOnAnInterrupt(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, oapx, "serve", "--addr=127.0.0.1:0", "--session-history=")
+	command := exec.CommandContext(ctx, oapx, oxapServeConfig(t, memoryRegistry, map[string]any{"http": "127.0.0.1:0", "session_history": ""})...)
 	command.Stdin = strings.NewReader("")
 	var stderr strings.Builder
 	command.Stderr = &stderr
@@ -331,15 +331,9 @@ func TestHubAddrBindsLoopbackAndEndsOnAnInterrupt(t *testing.T) {
 	}
 }
 
-func hubCommand(t *testing.T, binary string, extra ...string) *exec.Cmd {
+func runHubScript(t *testing.T, binary string, args []string, lines []string) map[string]map[string]any {
 	t.Helper()
-	command := exec.Command(binary, append([]string{"serve", "--stdio", "--session-history="}, extra...)...)
-	return command
-}
-
-func runHubScript(t *testing.T, binary string, lines []string, extra ...string) map[string]map[string]any {
-	t.Helper()
-	command := hubCommand(t, binary, extra...)
+	command := exec.Command(binary, args...)
 	command.Stdin = strings.NewReader(strings.Join(lines, "\n") + "\n")
 	var stderr strings.Builder
 	command.Stderr = &stderr

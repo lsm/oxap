@@ -1,11 +1,15 @@
 # Rust hub serves the provider profile
 
 `oap-rust-hub serve provider --stdio` serves `model-provider-core` over
-newline JSON with `oxap-inference-serve`'s runner, discovering models at start
-from the environment's credentials and from the credential store (the keychain
-service, falling back to `$HOME/.oxap/auth.json`). A create for a provider
-still awaiting a credential is refused `credential_missing`, or
-`provider_unavailable` once a key is stored but its models are not loaded. It answers `provider.describe.request`
+newline JSON with `oxap-inference-serve`'s runner, discovering models on a
+background worker from the environment's credentials and from the credential
+store (the keychain service, falling back to `$HOME/.oxap/auth.json`), as oxap
+does. It waits up to two seconds for that discovery at start, then reads stdin
+whether or not it has finished; a provider whose models have not loaded is not
+described yet. A create for a provider still awaiting a credential is refused
+`credential_missing`, or `provider_unavailable` once a key is stored but its
+models are not loaded, and that refusal reloads the models in the background,
+at most once every thirty seconds. It answers `provider.describe.request`
 and `provider.models.list.request` with the providers and models it serves (an
 unknown `provider_id` draws `model_not_found`). It answers
 `inference.create.request` and streams each accepted inference on its own
@@ -28,7 +32,7 @@ exits non-zero.
 Run from the repository root:
 
 ```sh
-(cd rust && cargo test -p oxap-serve --test provider --test provider_stored)
+(cd rust && cargo test -p oxap-serve --test provider --test provider_stored --test provider_reload)
 (cd rust && cargo build --locked -p oxap-serve --bin oap-rust-hub)
 OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
   go test ./go/internal/inferenceserve -run 'TestInferenceTracesMatchRustHub' -count=1 -v
@@ -81,9 +85,22 @@ For the signal path, start the hub with stdin held open by a FIFO, no
 provider credentials in its environment, `HOME` set to a throwaway directory
 and `OXAP_KEYCHAIN_SERVICE` set to a unique name, so it reads no real
 credential store and probes no stored provider before serving. Send it
-SIGTERM and require exit 0 within the window. Discovery runs before stdin is
-served, and a provider that does not answer holds it for up to the listing
-timeout, so a signal sent during discovery is honoured only once it ends.
+SIGTERM and require exit 0 within the window. A signal sent during the
+two-second startup wait is honoured once the wait ends.
+
+To see that a silent provider no longer holds startup, run
+
+```sh
+python3 .claude/skills/verify/scripts/rust-hub-silent-provider.py "$PWD/rust/target/debug/oap-rust-hub"
+```
+
+It starts the hub with a throwaway `HOME` and keychain service,
+`DEEPSEEK_API_KEY` set to a placeholder and `DEEPSEEK_BASE_URL` pointing at a
+loopback listener that accepts and never answers. It requires a describe
+answered within three seconds with no `deepseek` descriptor, then a DeepSeek
+create refused `provider_unavailable`, and must print `failures=0` and exit 0.
+A hub that discovers before reading stdin gives no answer within three seconds
+and exits 1.
 
 Specimens, credential grants, the Codex CLI credential import and refreshing an
 expired stored OAuth token are not served yet; neither are `compatibility`,

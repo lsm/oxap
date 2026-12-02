@@ -26,6 +26,7 @@ pub struct Runner {
     pub models: Vec<ListedModel>,
     pub key_refused: Vec<String>,
     pub stored: Option<StoredLookup>,
+    pub reload: Option<Box<dyn Fn() + Send + Sync>>,
     pub ids: Arc<Ids>,
     pub new_id: Option<Box<dyn Fn() -> String + Send + Sync>>,
     pub now: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
@@ -208,6 +209,9 @@ impl Runner {
                 CODE_CREDENTIAL_REJECTED,
                 "the provider refused this key: sign in again or set a new key",
             );
+        }
+        if let Some(reload) = &self.reload {
+            reload();
         }
         (
             CODE_PROVIDER_UNAVAILABLE,
