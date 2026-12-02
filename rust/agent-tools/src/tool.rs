@@ -70,7 +70,7 @@ pub fn tools() -> Vec<Tool> {
 
 pub fn operation(name: &str) -> Option<Operation> {
     match name {
-        "Read" => Some(Operation::Read),
+        "Read" | "ShellJob" => Some(Operation::Read),
         "Edit" | "Write" => Some(Operation::Write),
         "Shell" => Some(Operation::Shell),
         _ => None,

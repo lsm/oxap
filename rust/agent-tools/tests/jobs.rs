@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use oxap_provider::{ContentPart, ToolCall, ToolResult};
 use oxap_tools::{
     jobs::Jobs,
-    tool::{execute, execute_in, shell_job_tool},
+    permission::Operation,
+    tool::{execute, execute_in, operation, shell_job_tool},
 };
 use serde_json::{json, Value};
 
@@ -194,4 +195,5 @@ fn the_shell_job_definition_carries_the_zig_name_and_required_arguments() {
         json!(["description", "workspace_root", "path"])
     );
     assert!(tool.description.starts_with("Report a background job"));
+    assert_eq!(operation("ShellJob"), Some(Operation::Read));
 }
