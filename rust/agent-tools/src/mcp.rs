@@ -36,6 +36,10 @@ pub enum Error {
     ServerError,
     #[error("the MCP configuration is malformed")]
     InvalidConfig,
+    #[error("the MCP tool arguments are not JSON")]
+    InvalidArguments,
+    #[error("no MCP server offers this tool")]
+    UnknownTool,
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
