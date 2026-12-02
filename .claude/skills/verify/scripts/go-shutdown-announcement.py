@@ -134,10 +134,10 @@ def agent_journey(goap, root):
     return agent.seen
 
 
-def http_journey(goap, root):
-    errors = (root / "http-stderr.txt").open("w")
+def http_journey(binary, root):
+    errors = (root / f"{Path(binary).name}-http-stderr.txt").open("w")
     env = {"PATH": os.environ["PATH"], "HOME": str(root / "home"), "NODE_ENV": "test"}
-    hub = subprocess.Popen([goap, "hub", "--addr", "127.0.0.1:0"], env=env, stdin=subprocess.DEVNULL,
+    hub = subprocess.Popen([binary, "hub", "--addr", "127.0.0.1:0"], env=env, stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=errors, text=True)
     address = hub.stdout.readline().strip().removeprefix("listening on http://")
     host, port = address.rsplit(":", 1)
@@ -196,11 +196,13 @@ def http_journey(goap, root):
     errors.close()
     print(f"http exit={code} running={running} queued={queued}")
     print(f"http graceful={graceful} force outcome={forced['outcome']}")
+    kept_for = "held" if "held" in graceful else "lost"
+    assert graceful[kept_for] == [{"session_id": "busy", "run_id": queued}], graceful
     for session, seen in frames.items():
         started = [frame for frame in seen if json.loads(frame.get("data", "{}")).get("type") == STARTED]
         print(f"http stream {session} heard {[json.loads(frame['data'])['payload'] for frame in started]}")
         assert [json.loads(frame["data"])["payload"] for frame in started] == [
-            {"mode": "graceful", "lost": [{"session_id": "busy", "run_id": queued}]},
+            {"mode": "graceful", kept_for: [{"session_id": "busy", "run_id": queued}]},
             {"mode": "force"}], (session, started)
         for frame in started:
             value = json.loads(frame["data"])
@@ -228,6 +230,7 @@ def main():
     if args.oxap:
         oxap = str(Path(args.oxap).resolve())
         (output / "oxap-agent-lines.json").write_text(json.dumps(agent_journey(oxap, root), indent=2))
+        (output / "oxap-http-frames.json").write_text(json.dumps(http_journey(oxap, root), indent=2))
     print("PASS")
 
 

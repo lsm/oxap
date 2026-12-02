@@ -590,6 +590,7 @@ pub const Frontend = struct {
     streams: std.ArrayList(Watched) = .empty,
     stopped: bool = false,
     shutdown: ?ShutdownMode = null,
+    announced: std.ArrayList([]const u8) = .empty,
     notices: ?Sink = null,
     signals_seen: u32 = 0,
     jobs: std.ArrayList(*Job) = .empty,
@@ -767,6 +768,8 @@ pub const Frontend = struct {
             watched.run.deinit(self.allocator);
         }
         self.streams.deinit(self.allocator);
+        for (self.announced.items) |body| self.allocator.free(body);
+        self.announced.deinit(self.allocator);
         self.* = undefined;
     }
 
@@ -1152,7 +1155,6 @@ pub const Frontend = struct {
 
     fn announceShutdown(self: *Frontend, arena: std.mem.Allocator, mode: ShutdownMode, kept_for: []const u8, stopped: ?std.json.Value) Error!void {
         try self.pumpStreams();
-        if (self.streams.items.len == 0) return;
         self.next_envelope += 1;
         var payload = try emptyObject(arena);
         try payload.put(arena, "mode", .{ .string = @tagName(mode) });
@@ -1166,6 +1168,8 @@ pub const Frontend = struct {
         const bare = try std.json.Stringify.valueAlloc(arena, std.json.Value{ .object = envelope }, .{});
         if (stopped) |listed| try envelope.getPtr("payload").?.object.put(arena, kept_for, listed);
         const full = try std.json.Stringify.valueAlloc(arena, std.json.Value{ .object = envelope }, .{});
+        try self.announced.ensureUnusedCapacity(self.allocator, 1);
+        self.announced.appendAssumeCapacity(try self.allocator.dupe(u8, full));
         for (self.streams.items) |watched| {
             const session_json = try std.json.Stringify.valueAlloc(arena, watched.subscription.session_id, .{});
             for ([_][]const u8{ full, bare }) |body| {
