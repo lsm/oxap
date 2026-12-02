@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
-    bearer_value, build_anthropic_body, build_anthropic_headers, build_openai_body,
-    stream_anthropic, stream_openai, Event, Model,
+    bearer_value, build_anthropic_body, build_anthropic_headers, build_openai_body, error_detail,
+    stream_anthropic, stream_openai, with_output_limit_hint, Event, Model,
 };
 use reqwest::{Client, Response};
 use serde_json::{Map, Value};
@@ -260,7 +260,7 @@ fn http_failure(model: &Model, status: u16, body: &[u8]) -> String {
         };
         return format!(
             "anthropic request failed: HTTP {status}{hint}{}",
-            anthropic_error_detail(body)
+            with_output_limit_hint(anthropic_error_detail(body))
         );
     }
     format!(
@@ -274,29 +274,6 @@ fn text<'a>(object: &'a Map<String, Value>, key: &str) -> &'a str {
     object.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn wrapped(kind: &str, message: &str) -> String {
-    match (kind.is_empty(), message.is_empty()) {
-        (false, false) => format!(" ({kind}: {message})"),
-        (true, false) => format!(" ({message})"),
-        (false, true) => format!(" ({kind})"),
-        (true, true) => String::new(),
-    }
-}
-
-fn error_detail(body: &[u8]) -> String {
-    let Ok(Value::Object(root)) = serde_json::from_slice(body) else {
-        return String::new();
-    };
-    match root.get("error") {
-        Some(Value::Object(error)) => wrapped(text(error, "type"), text(error, "message")),
-        Some(error) => wrapped("", error.as_str().unwrap_or_default()),
-        None => match text(&root, "detail") {
-            "" => wrapped("", text(&root, "message")),
-            detail => wrapped("", detail),
-        },
-    }
-}
-
 fn anthropic_error_detail(body: &[u8]) -> String {
     let Ok(Value::Object(root)) = serde_json::from_slice(body) else {
         return String::new();
@@ -304,8 +281,9 @@ fn anthropic_error_detail(body: &[u8]) -> String {
     let Some(Value::Object(error)) = root.get("error") else {
         return String::new();
     };
-    match text(error, "message") {
-        "" => String::new(),
-        message => wrapped(text(error, "type"), message),
+    match (text(error, "type"), text(error, "message")) {
+        (_, "") => String::new(),
+        ("", message) => format!(" ({message})"),
+        (kind, message) => format!(" ({kind}: {message})"),
     }
 }

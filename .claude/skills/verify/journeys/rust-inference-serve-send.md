@@ -21,6 +21,10 @@ Both suites must pass. The Rust test must show:
 - A streamed reply settles `inference.completed` with its text.
 - A non-2xx reply fails naming the provider and status, with Go's code for
   that status.
+- A refusal whose error names `max_tokens`, `max_completion_tokens`,
+  `max_output_tokens` or `maxOutputTokens` ends with
+  `; set this model's max_tokens in providers.json`, on both wires, as
+  `zig/src/providers/error_detail.zig` does. Go's runner has no such hint.
 - An Anthropic body with no events fails with the error it carries.
 - An unreachable provider fails `provider_unavailable`, naming the provider.
 - A create cancelled before the reply settles `aborted` and sends nothing, and
