@@ -309,6 +309,8 @@ fn a_run_with_the_summarizer_carries_on_from_the_summary() {
         tool_output_middleware: None,
         rewrite_tool_args: None,
         raise_max_tokens_on_cut_off: false,
+        tools: Vec::new(),
+        compact_tool_output: false,
     };
     let run = Run::start(Cancel::new(), config, vec![user("hi")]);
     let deadline = Instant::now() + Duration::from_secs(5);

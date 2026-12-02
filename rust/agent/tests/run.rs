@@ -6,7 +6,7 @@ use oxap_agent::{
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
-    StopReason, StreamOptions, TextPart, ToolCall, ToolResult, Usage, UserContent,
+    StopReason, StreamOptions, TextPart, Tool, ToolCall, ToolResult, Usage, UserContent,
 };
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -146,6 +146,8 @@ fn config(streamer: Arc<Scripted>) -> Config {
         tool_output_middleware: None,
         rewrite_tool_args: None,
         raise_max_tokens_on_cut_off: false,
+        tools: Vec::new(),
+        compact_tool_output: false,
     }
 }
 
@@ -1795,5 +1797,101 @@ mod retry_delay {
         assert!(began.elapsed() < Duration::from_secs(5));
         assert_eq!(script.asked(), 3);
         assert_eq!(final_text(&run), "recovered");
+    }
+}
+
+mod compact_tool_output {
+    use super::*;
+
+    struct Seeing(Mutex<Vec<String>>);
+
+    impl Gate for Seeing {
+        fn approves(&self, call: &ToolCall) -> bool {
+            self.0.lock().unwrap().push(call.arguments.clone());
+            true
+        }
+    }
+
+    fn tool(name: &str, parameters: &str) -> Tool {
+        Tool {
+            name: name.to_string(),
+            description: String::new(),
+            parameters: serde_json::from_str(parameters).unwrap(),
+        }
+    }
+
+    const ROOT: &str = r#"{"type":"object","properties":{"command":{"type":"string"},"compact_output":{"type":"boolean"}}}"#;
+    const NESTED: &str = r#"{"type":"object","properties":{"options":{"type":"object","properties":{"compact_output":{"type":"boolean"}}}}}"#;
+
+    fn requested(
+        compact: bool,
+        tools: Vec<Tool>,
+        arguments: &str,
+    ) -> (Vec<serde_json::Value>, Vec<String>) {
+        let mut sent = call("call_1", "bash");
+        sent.arguments = arguments.to_string();
+        let script = Scripted::new(vec![
+            calls_turn(StopReason::ToolUse, &[sent]),
+            text_turn("done"),
+        ]);
+        let mut config = config(script);
+        config.compact_tool_output = compact;
+        config.tools = tools;
+        let gate = Arc::new(Seeing(Mutex::new(Vec::new())));
+        config.gate = Some(gate.clone() as Arc<dyn Gate>);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = answering(&run, "ran");
+        let asked = events
+            .iter()
+            .filter_map(|event| match event {
+                Event::ToolCallRequested(call) => {
+                    Some(serde_json::from_str(&call.arguments).unwrap())
+                }
+                _ => None,
+            })
+            .collect();
+        let seen = gate.0.lock().unwrap().clone();
+        (asked, seen)
+    }
+
+    #[test]
+    fn a_tool_declaring_compact_output_is_asked_for_it_while_the_gate_sees_the_models_arguments() {
+        let (asked, seen) = requested(true, vec![tool("bash", ROOT)], r#"{"command":"ls"}"#);
+        assert_eq!(
+            asked,
+            vec![serde_json::json!({"command": "ls", "compact_output": true})]
+        );
+        assert_eq!(seen, vec![r#"{"command":"ls"}"#]);
+    }
+
+    #[test]
+    fn a_compact_output_the_model_chose_is_kept() {
+        let (asked, _) = requested(
+            true,
+            vec![tool("bash", ROOT)],
+            r#"{"command":"ls","compact_output":false}"#,
+        );
+        assert_eq!(
+            asked,
+            vec![serde_json::json!({"command": "ls", "compact_output": false})]
+        );
+    }
+
+    #[test]
+    fn a_tool_declaring_compact_output_only_below_its_root_keeps_its_arguments() {
+        let (asked, _) = requested(true, vec![tool("bash", NESTED)], r#"{"command":"ls"}"#);
+        assert_eq!(asked, vec![serde_json::json!({"command": "ls"})]);
+    }
+
+    #[test]
+    fn a_tool_the_config_does_not_list_keeps_its_arguments() {
+        let (asked, _) = requested(true, vec![tool("read", ROOT)], r#"{"command":"ls"}"#);
+        assert_eq!(asked, vec![serde_json::json!({"command": "ls"})]);
+    }
+
+    #[test]
+    fn arguments_stay_as_the_model_sent_them_when_the_setting_is_off() {
+        let (asked, _) = requested(false, vec![tool("bash", ROOT)], r#"{"command":"ls"}"#);
+        assert_eq!(asked, vec![serde_json::json!({"command": "ls"})]);
     }
 }
