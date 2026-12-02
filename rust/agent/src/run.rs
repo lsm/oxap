@@ -24,6 +24,7 @@ pub type Notice = Arc<dyn Fn() -> Option<Message> + Send + Sync>;
 pub type Rewrite = Arc<dyn Fn(Vec<Message>) -> Vec<Message> + Send + Sync>;
 pub type NextModel = Arc<dyn Fn() -> Option<Model> + Send + Sync>;
 pub type ArgsRewrite = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
+pub type OutputMiddleware = Arc<dyn Fn(&ToolCall, &mut ToolResult) + Send + Sync>;
 
 struct Attempt {
     assistant: AssistantContent,
@@ -122,6 +123,7 @@ pub struct Config {
     pub transform_context: Option<Rewrite>,
     pub convert_to_llm: Option<Rewrite>,
     pub next_model: Option<NextModel>,
+    pub tool_output_middleware: Option<OutputMiddleware>,
     pub rewrite_tool_args: Option<ArgsRewrite>,
 }
 
@@ -409,7 +411,8 @@ impl Looper {
             let ContentPart::ToolCall(call) = part else {
                 continue;
             };
-            let refusal = if !steering.is_empty() {
+            let skipped = !steering.is_empty();
+            let refusal = if skipped {
                 SKIPPED_FOR_STEERING.to_string()
             } else if assistant.stop_reason == StopReason::Length {
                 format!("Tool call {:?} was not run: the reply hit the output token limit, so its arguments may be cut off. Call the tool again with complete arguments.", call.name)
@@ -426,19 +429,24 @@ impl Looper {
                 cancelled_reason(call)
             } else {
                 let call = self.rewritten(call);
-                if !self.approves(&call) {
-                    REJECTED.to_string()
-                } else {
+                if self.approves(&call) {
                     let (result, answered) = self.await_tool_result(&call);
                     live = answered;
                     results.push(result);
                     if live {
                         steering = self.take(&self.config.steering_messages);
                     }
-                    continue;
+                } else {
+                    results.push(self.shaped(&call, error_result(&call, REJECTED.to_string())));
                 }
+                continue;
             };
-            results.push(error_result(call, refusal));
+            let result = error_result(call, refusal);
+            results.push(if skipped {
+                result
+            } else {
+                self.shaped(call, result)
+            });
         }
         (results, steering, live)
     }
@@ -459,9 +467,19 @@ impl Looper {
             .is_none_or(|gate| gate.approves(call))
     }
 
+    fn shaped(&self, call: &ToolCall, mut result: ToolResult) -> ToolResult {
+        if let Some(middleware) = &self.config.tool_output_middleware {
+            middleware(call, &mut result);
+        }
+        result
+    }
+
     fn await_tool_result(&self, call: &ToolCall) -> (ToolResult, bool) {
         if self.cancel.is_cancelled() {
-            return (error_result(call, cancelled_reason(call)), false);
+            return (
+                self.shaped(call, error_result(call, cancelled_reason(call))),
+                false,
+            );
         }
         let (waiter, answer) = bounded(1);
         self.state
@@ -473,6 +491,7 @@ impl Looper {
         select! {
             recv(answer) -> result => {
                 if let (Ok(result), false) = (result, self.cancel.is_cancelled()) {
+                    let result = self.shaped(call, result);
                     self.emit(Event::ToolCallResolved { call: call.clone(), result: result.clone() });
                     return (result, true);
                 }
@@ -481,7 +500,7 @@ impl Looper {
                 self.state.lock().unwrap().pending.remove(&call.id);
             }
         }
-        let result = error_result(call, cancelled_reason(call));
+        let result = self.shaped(call, error_result(call, cancelled_reason(call)));
         self.emit(Event::ToolCallCancelled {
             call: call.clone(),
             result: result.clone(),
