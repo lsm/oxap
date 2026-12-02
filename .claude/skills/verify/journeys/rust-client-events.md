@@ -10,7 +10,10 @@ python3 .claude/skills/verify/scripts/rust-client-events.py --output-dir /tmp/oa
 The tests drive `Session::events` on the Rust Hub in process and against a stub
 server serving canned SSE. They cover a stream opened before submit yielding the
 whole run and ending at its terminal, session events passed through, unknown
-frames skipped, a run joined mid sequence, a repeated and a skipped sequence, a
+frames skipped, an unsequenced `endpoint.shutdown.started` delivered between
+two sequences without moving the cursor (the Go and TypeScript clients pin
+the same in `go/client/shutdown_test.go` and `clients/ts/test/events.test.ts`),
+a run joined mid sequence, a repeated and a skipped sequence, a
 frame whose id or session disagrees with its envelope, a body
 that is not an envelope, a payload naming another session, run or tool call
 than its envelope, the hub's `oxap-overflow` and `oxap-replay-gap` signals and
