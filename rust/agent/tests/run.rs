@@ -1,6 +1,6 @@
 use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
-    Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice, Queue, Rewrite, Run,
+    Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice, OutputMiddleware, Queue, Rewrite, Run,
     Streamer, Termination, TurnRequest, COMPACTED_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
 };
 use oxap_provider::{
@@ -141,6 +141,7 @@ fn config(streamer: Arc<Scripted>) -> Config {
         transform_context: None,
         convert_to_llm: None,
         next_model: None,
+        tool_output_middleware: None,
     }
 }
 
@@ -1471,5 +1472,85 @@ mod next_model {
                 requests(&script).into_iter().map(|(_, cap)| cap).collect();
             assert_eq!(caps, vec![Some(1000), sent], "limit {limit}");
         }
+    }
+}
+
+mod output_middleware {
+    use super::*;
+
+    fn shaping() -> (Option<OutputMiddleware>, Arc<Mutex<Vec<String>>>) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = seen.clone();
+        let middleware: OutputMiddleware = Arc::new(move |call: &ToolCall, result: &mut ToolResult| {
+            record.lock().unwrap().push(call.id.clone());
+            let text = format!("shaped {}", result_text(result));
+            result.parts = vec![ContentPart::Text(TextPart { text })];
+        });
+        (Some(middleware), seen)
+    }
+
+    #[test]
+    fn an_answered_result_reaches_the_caller_and_the_model_as_the_middleware_shaped_it() {
+        let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+        let mut config = config(script.clone());
+        let (middleware, seen) = shaping();
+        config.tool_output_middleware = middleware;
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = answering(&run, "raw");
+        let resolved: Vec<String> = events
+            .iter()
+            .filter_map(|event| match event {
+                Event::ToolCallResolved { result, .. } => Some(result_text(result).to_string()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(resolved, vec!["shaped raw"]);
+        assert_eq!(result_text(&results_of(&run)[0]), "shaped raw");
+        let sent = script.asked.lock().unwrap()[1].last().unwrap().clone();
+        let Message::ToolResult(sent) = sent else {
+            panic!("the second request ends with {sent:?}, want the tool result");
+        };
+        assert_eq!(result_text(&sent), "shaped raw");
+        assert_eq!(*seen.lock().unwrap(), vec!["call_1"]);
+    }
+
+    #[test]
+    fn a_result_the_loop_writes_for_a_refused_call_is_shaped_too() {
+        let script = Scripted::new(vec![
+            calls_turn(StopReason::Length, &[call("call_1", "read")]),
+            text_turn("done"),
+        ]);
+        let mut config = config(script);
+        let (middleware, seen) = shaping();
+        config.tool_output_middleware = middleware;
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        drain(&run);
+        assert!(result_text(&results_of(&run)[0]).starts_with("shaped Tool call"));
+        assert_eq!(*seen.lock().unwrap(), vec!["call_1"]);
+    }
+
+    #[test]
+    fn a_call_skipped_for_steering_is_answered_without_the_middleware() {
+        let script = Scripted::new(vec![
+            calls_turn(
+                StopReason::ToolUse,
+                &[call("call_1", "read"), call("call_2", "read")],
+            ),
+            text_turn("done"),
+        ]);
+        let mut config = config(script);
+        let (middleware, seen) = shaping();
+        config.tool_output_middleware = middleware;
+        let steered = Mutex::new(vec![vec![], vec![Message::User(UserContent::Text("stop".to_string()))]]);
+        config.steering_messages = Some(Arc::new(move || {
+            let mut steered = steered.lock().unwrap();
+            if steered.is_empty() { Vec::new() } else { steered.remove(0) }
+        }));
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        answering(&run, "ran");
+        let results = results_of(&run);
+        assert_eq!(result_text(&results[0]), "shaped ran");
+        assert_eq!(result_text(&results[1]), SKIPPED_FOR_STEERING);
+        assert_eq!(*seen.lock().unwrap(), vec!["call_1"]);
     }
 }
