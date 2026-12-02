@@ -3,7 +3,7 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -81,6 +81,19 @@ fn respond(stream: &mut TcpStream, status: &str, headers: &str, body: &str) {
         "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
+}
+
+fn stream_head(stream: &mut TcpStream, headers: &str) {
+    let _ = write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n{headers}Connection: close\r\n\r\n"
+    );
+    let _ = stream.flush();
+}
+
+fn event(stream: &mut TcpStream, data: &Value) {
+    let _ = write!(stream, "data: {data}\n\n");
+    let _ = stream.flush();
 }
 
 fn request(url: &str, id: u64) -> Call {
@@ -314,5 +327,109 @@ fn a_call_already_cancelled_sends_nothing() {
     let (url, seen) = serve(|_, stream| respond(stream, "200 OK", "", ""));
     let failure = call(request(&url, 3), Some(WAIT), &|| true).unwrap_err();
     assert!(matches!(failure, Error::Cancelled), "{failure:?}");
+    assert!(seen.recv_timeout(Duration::from_millis(300)).is_err());
+}
+
+#[test]
+fn a_streamed_reply_answers_the_servers_requests_and_returns_only_its_own_response() {
+    let (answered, answers) = mpsc::channel::<()>();
+    let answers = Mutex::new(answers);
+    let (url, seen) = serve(move |sent, stream| {
+        if sent.body.contains("tools/list") {
+            stream_head(stream, "Mcp-Session-Id: s-9\r\n");
+            event(
+                stream,
+                &json!({"jsonrpc": "2.0", "id": 7, "result": {"other": true}}),
+            );
+            event(
+                stream,
+                &json!({"jsonrpc": "2.0", "id": 99, "method": "ping"}),
+            );
+            event(
+                stream,
+                &json!({"jsonrpc": "2.0", "id": 100, "method": "roots/list"}),
+            );
+            let answers = answers.lock().unwrap();
+            answers.recv_timeout(WAIT).unwrap();
+            answers.recv_timeout(WAIT).unwrap();
+            event(
+                stream,
+                &json!({"jsonrpc": "2.0", "id": 3, "result": {"done": true}}),
+            );
+        } else {
+            respond(stream, "202 Accepted", "", "");
+            answered.send(()).unwrap();
+        }
+    });
+    let reply = call(request(&url, 3), Some(WAIT), &never).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&reply.body).unwrap(),
+        json!({"jsonrpc": "2.0", "id": 3, "result": {"done": true}})
+    );
+    assert_eq!(reply.session.as_deref(), Some("s-9"));
+    let sent: Vec<Seen> = (0..3).map(|_| seen.recv_timeout(WAIT).unwrap()).collect();
+    let answer = |id: u64| {
+        let found = sent
+            .iter()
+            .find(|seen| {
+                serde_json::from_str::<Value>(&seen.body)
+                    .is_ok_and(|body| body["id"] == id && body.get("method").is_none())
+            })
+            .unwrap_or_else(|| panic!("no answer to {id}"));
+        assert!(found.has("mcp-session-id: s-9"), "{}", found.head);
+        serde_json::from_str::<Value>(&found.body).unwrap()
+    };
+    assert_eq!(
+        answer(99),
+        json!({"jsonrpc": "2.0", "id": 99, "result": {}})
+    );
+    assert_eq!(
+        answer(100),
+        json!({"jsonrpc": "2.0", "id": 100, "error": {"code": -32601, "message": "Method not found"}})
+    );
+}
+
+#[test]
+fn a_stream_that_ends_before_answering_is_reported_closed() {
+    let (url, _seen) = serve(|_, stream| {
+        stream_head(stream, "");
+        event(stream, &json!({"jsonrpc": "2.0", "id": 7, "result": {}}));
+    });
+    let failure = call(request(&url, 3), Some(WAIT), &never).unwrap_err();
+    assert!(matches!(failure, Error::Closed), "{failure:?}");
+}
+
+#[test]
+fn a_cancelled_stream_answers_nothing_more_and_closes() {
+    let (written, writes) = mpsc::channel();
+    let (go, goes) = mpsc::channel::<()>();
+    let goes = Mutex::new(goes);
+    let (url, seen) = serve(move |sent, stream| {
+        if !sent.body.contains("tools/list") {
+            respond(stream, "202 Accepted", "", "");
+            return;
+        }
+        stream_head(stream, "");
+        goes.lock().unwrap().recv_timeout(WAIT).unwrap();
+        event(stream, &json!({"jsonrpc": "2.0", "id": 99, "method": "ping"}));
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        let mut byte = [0u8; 1];
+        let _ = written.send(stream.read(&mut byte).map_err(|error| error.kind()));
+    });
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let canceller = {
+        let cancelled = cancelled.clone();
+        thread::spawn(move || {
+            seen.recv_timeout(WAIT).unwrap();
+            thread::sleep(Duration::from_millis(200));
+            cancelled.store(true, Ordering::SeqCst);
+            seen
+        })
+    };
+    let failure = call(request(&url, 3), None, &|| cancelled.load(Ordering::SeqCst)).unwrap_err();
+    assert!(matches!(failure, Error::Cancelled), "{failure:?}");
+    let seen = canceller.join().unwrap();
+    go.send(()).unwrap();
+    assert_eq!(writes.recv_timeout(WAIT * 2).unwrap(), Ok(0));
     assert!(seen.recv_timeout(Duration::from_millis(300)).is_err());
 }
