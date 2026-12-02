@@ -45,7 +45,7 @@ fn file(root: &Path) -> String {
 #[test]
 fn edit_sits_between_read_and_write_with_the_zig_schema() {
     let names: Vec<_> = tools().into_iter().map(|tool| tool.name).collect();
-    assert_eq!(names, ["Read", "Edit", "Write"]);
+    assert_eq!(names, ["Read", "Edit", "Write", "Shell"]);
     let tool = edit_tool();
     assert_eq!(
         tool.parameters["required"],
