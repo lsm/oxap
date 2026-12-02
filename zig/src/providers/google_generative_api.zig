@@ -429,6 +429,7 @@ fn buildBody(context: ai_types.Context, options: ai_types.StreamOptions, model: 
                     },
                 }
                 try w.endObject();
+                try w.endObject();
             }
         }
     }
