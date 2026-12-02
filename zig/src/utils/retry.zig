@@ -109,7 +109,7 @@ pub fn extractRetryDelayFromHeader(header_value: ?[]const u8) ?u64 {
     const trimmed = std.mem.trim(u8, value, " \t\r\n");
 
     if (std.fmt.parseInt(u64, trimmed, 10)) |seconds| {
-        return seconds * 1000;
+        return std.math.mul(u64, seconds, 1000) catch null;
     } else |_| {}
 
     if (parseHttpDate(trimmed)) |timestamp_ms| {
@@ -680,6 +680,7 @@ test "retry_time_integer_overflow_edges_do_not_wrap_to_retryable_delay" {
     try std.testing.expectEqual(@as(u64, std.math.maxInt(u32)), wrapped);
 
     try std.testing.expectEqual(@as(?u64, null), extractRetryDelayFromHeader("18446744073709551616"));
+    try std.testing.expectEqual(@as(?u64, null), extractRetryDelayFromHeader("18446744073709552"));
 }
 
 test "retry_budget_exhaustion_edge_cases" {
