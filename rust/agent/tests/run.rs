@@ -1930,6 +1930,13 @@ mod compact_tool_output {
     }
 
     #[test]
+    fn a_compact_output_the_model_chose_with_an_escaped_key_is_kept() {
+        let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
+        let config = compacting(script, true, r#"{"compact\u005foutput":false}"#);
+        assert_eq!(requested(config), vec![r#"{"compact\u005foutput":false}"#]);
+    }
+
+    #[test]
     fn a_compact_output_the_model_chose_is_kept() {
         let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);
         let config = compacting(script, true, r#"{"compact_output":false}"#);
