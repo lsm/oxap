@@ -11,6 +11,7 @@ const MAX_REPLY_BYTES: u64 = 8192;
 
 pub struct HttpTransport {
     client: Client,
+    deadline: Duration,
 }
 
 impl HttpTransport {
@@ -19,15 +20,15 @@ impl HttpTransport {
     }
 
     fn with_deadline(deadline: Duration) -> io::Result<Self> {
-        let client = Client::builder()
-            .timeout(deadline)
-            .build()
-            .map_err(io::Error::other)?;
-        Ok(Self { client })
+        let client = Client::builder().build().map_err(io::Error::other)?;
+        Ok(Self { client, deadline })
     }
 
     fn send(&self, request: RequestBuilder) -> io::Result<(u16, String)> {
-        let response = request.send().map_err(io::Error::other)?;
+        let response = request
+            .timeout(self.deadline)
+            .send()
+            .map_err(io::Error::other)?;
         let status = response.status().as_u16();
         let mut body = Vec::new();
         response.take(MAX_REPLY_BYTES + 1).read_to_end(&mut body)?;
