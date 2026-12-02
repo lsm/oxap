@@ -2176,6 +2176,59 @@ test "stopping the daemon ends an open stream rather than waiting it out" {
     try testing.expect(took < 1000);
 }
 
+test "every event stream hears once which shutdown began, unsequenced, with no SSE id and no session id" {
+    var served: Served = undefined;
+    try served.prepare();
+    _ = try served.fixture.answer("POST", "/adapters/memory/sessions", open_demo);
+    _ = try served.fixture.answer("POST", "/sessions/demo/submit", submit_demo);
+    try served.serve();
+    defer served.stop();
+
+    var streams: [2]compat.net.Stream = undefined;
+    var streamed: [2]std.ArrayList(u8) = .{ .empty, .empty };
+    defer for (&streamed) |*bytes| bytes.deinit(testing.allocator);
+    for (&streams, &streamed) |*stream, *bytes| {
+        stream.* = try served.dial();
+        try stream.writeAll("GET /sessions/demo/events HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        try testing.expect(try readFor(stream, bytes, "text/event-stream", 2000));
+    }
+    defer for (&streams) |*stream| stream.close();
+    try testing.expect(waitForStreams(&served, 2, 2000));
+
+    for ([_][]const u8{ "{\"mode\":\"graceful\"}", "{\"mode\":\"graceful\"}", "", "{\"mode\":\"force\"}" }) |body| {
+        var asker = try served.dial();
+        defer asker.close();
+        const request = try post("/shutdown", body);
+        defer testing.allocator.free(request);
+        try asker.writeAll(request);
+        var answered = std.ArrayList(u8).empty;
+        defer answered.deinit(testing.allocator);
+        try testing.expect(try readFor(&asker, &answered, "\"outcome\"", 2000));
+    }
+
+    for (&streams, &streamed) |*stream, *bytes| {
+        try testing.expect(try readFor(stream, bytes, "\"mode\":\"force\"", 2000));
+        var modes: std.ArrayList([]const u8) = .empty;
+        defer modes.deinit(testing.allocator);
+        var frames = std.mem.splitSequence(u8, bytes.items, "\n\n");
+        while (frames.next()) |frame| {
+            if (std.mem.indexOf(u8, frame, "endpoint.shutdown.started") == null) continue;
+            try testing.expect(std.mem.startsWith(u8, frame, "data: "));
+            try testing.expect(std.mem.indexOfScalar(u8, frame, '\n') == null);
+            const value = try std.json.parseFromSlice(std.json.Value, testing.allocator, frame["data: ".len..], .{});
+            defer value.deinit();
+            try testing.expect(value.value.object.get("session_id") == null);
+            try testing.expect(value.value.object.get("run_id") == null);
+            try testing.expect(value.value.object.get("sequence") == null);
+            const mode = value.value.object.get("payload").?.object.get("mode").?.string;
+            try modes.append(testing.allocator, if (std.mem.eql(u8, mode, "graceful")) "graceful" else if (std.mem.eql(u8, mode, "force")) "force" else "other");
+        }
+        try testing.expectEqual(@as(usize, 2), modes.items.len);
+        try testing.expectEqualStrings("graceful", modes.items[0]);
+        try testing.expectEqualStrings("force", modes.items[1]);
+    }
+}
+
 test "the connection bound is the number the draft's G13 row records" {
     try testing.expectEqual(@as(usize, 64), max_connections);
 }
