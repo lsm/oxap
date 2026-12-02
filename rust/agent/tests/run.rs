@@ -131,6 +131,7 @@ fn config(streamer: Arc<Scripted>) -> Config {
         options: StreamOptions::default(),
         max_iterations: 0,
         retry_delay: Duration::from_millis(1),
+        max_retry_delay: Duration::ZERO,
         first_byte_timeout: Duration::ZERO,
         idle_timeout: Duration::ZERO,
         compactor: None,
@@ -1561,5 +1562,41 @@ mod output_middleware {
         assert_eq!(result_text(&results[0]), "shaped ran");
         assert_eq!(result_text(&results[1]), SKIPPED_FOR_STEERING);
         assert_eq!(*seen.lock().unwrap(), vec!["call_1"]);
+    }
+}
+
+mod retry_delay {
+    use super::*;
+
+    #[test]
+    fn a_retry_waits_as_long_as_the_provider_asks() {
+        let script = Scripted::new(vec![
+            refusal("Rate limit exceeded. Please retry in 0.2s"),
+            text_turn("recovered"),
+        ]);
+        let began = Instant::now();
+        let run = Run::start(Cancel::new(), config(script.clone()), prompts("hi"));
+        drain(&run);
+        assert!(began.elapsed() >= Duration::from_millis(1200));
+        assert_eq!(script.asked(), 2);
+        assert_eq!(final_text(&run), "recovered");
+    }
+
+    #[test]
+    fn the_wait_before_a_retry_never_exceeds_the_retry_delay_limit() {
+        let script = Scripted::new(vec![
+            refusal("Rate limit exceeded. Please retry in 30s"),
+            refusal("Rate limit exceeded. Please retry in 30s"),
+            text_turn("recovered"),
+        ]);
+        let mut config = config(script.clone());
+        config.retry_delay = Duration::from_secs(10);
+        config.max_retry_delay = Duration::from_millis(50);
+        let began = Instant::now();
+        let run = Run::start(Cancel::new(), config, prompts("hi"));
+        drain(&run);
+        assert!(began.elapsed() < Duration::from_secs(5));
+        assert_eq!(script.asked(), 3);
+        assert_eq!(final_text(&run), "recovered");
     }
 }
