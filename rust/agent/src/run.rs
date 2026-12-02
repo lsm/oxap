@@ -1,3 +1,4 @@
+use crate::retry_delay::retry_delay;
 use crate::watchdog::{or_default, Watchdog};
 use crate::{
     retryable, turn_outcome, Compaction, Compactor, Event, Gate, Outcome, RunResult, Termination,
@@ -17,6 +18,7 @@ const EVENT_BUFFER: usize = 64;
 const CLOSED_WITHOUT_TERMINAL: &str = "the provider stream closed without a terminal event";
 const MAX_TURN_RETRIES: u32 = 2;
 const DEFAULT_RETRY_DELAY: Duration = Duration::from_secs(1);
+const DEFAULT_MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
 pub const SKIPPED_FOR_STEERING: &str = "Skipped due to queued user message.";
 pub const CONTINUE_REQUEST: &str =
     "Your last reply was cut off at the output limit. Continue from exactly where it stopped.";
@@ -114,6 +116,7 @@ pub struct Config {
     pub options: StreamOptions,
     pub max_iterations: usize,
     pub retry_delay: Duration,
+    pub max_retry_delay: Duration,
     pub first_byte_timeout: Duration,
     pub idle_timeout: Duration,
     pub compactor: Option<Arc<dyn Compactor>>,
@@ -553,7 +556,10 @@ impl Looper {
             if !retry {
                 return (outcome.assistant, outcome.closed_without);
             }
-            let delay = or_default(self.config.retry_delay, DEFAULT_RETRY_DELAY) * (1 << attempt);
+            let limit = or_default(self.config.max_retry_delay, DEFAULT_MAX_RETRY_DELAY);
+            let backoff = or_default(self.config.retry_delay, DEFAULT_RETRY_DELAY) * (1 << attempt);
+            let asked = outcome.refusal.as_deref().and_then(retry_delay);
+            let delay = backoff.min(limit).max(asked.unwrap_or_default().min(limit));
             select! {
                 recv(self.cancel.done) -> _ => {
                     return (self.content(StopReason::Error, "the run was cancelled"), None);
