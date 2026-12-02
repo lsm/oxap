@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use oxap_auth::{AuthStore, ProviderAuth};
 use oxap_inference_serve::{PROFILE, PROTOCOL, VERSION};
-use oxap_provider_catalog::EnvironmentValue;
-use oxap_serve::provider::{stored_runner, ProviderStdio};
+use oxap_provider_catalog::{Catalog, EnvironmentValue};
+use oxap_serve::provider::{stored_environment, stored_runner, ProviderStdio};
 use serde_json::{json, Value};
 
 const LISTING: &str = r#"{"object":"list","data":[{"id":"deepseek-v4-pro","object":"model","context_length":128000,"max_output_tokens":8192}]}"#;
@@ -125,4 +125,61 @@ fn a_create_for_a_provider_awaiting_its_models_names_whether_a_key_is_stored() {
         refusal(store("anthropic", "sk-stored")),
         "provider_unavailable"
     );
+}
+
+fn kimi_endpoint(environment: &[(&str, &str)], stored: Option<ProviderAuth>) -> String {
+    let catalog = Catalog::embedded();
+    let environment = environment
+        .iter()
+        .map(|(name, value)| EnvironmentValue::new(*name, *value))
+        .collect();
+    let mut store = AuthStore::default();
+    if let Some(auth) = stored {
+        store.providers.insert("kimi".into(), auth);
+    }
+    let environment = stored_environment(catalog, environment, &store);
+    let region = catalog.resolve_region(&environment, "kimi");
+    catalog
+        .base_url("kimi", "openai-completions", &region)
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn a_stored_kimi_region_picks_the_endpoint_unless_the_environment_names_a_key_or_a_region() {
+    let key = |region: Option<&str>| {
+        Some(ProviderAuth::ApiKey {
+            key: "sk-stored".into(),
+            region: region.map(str::to_owned),
+        })
+    };
+    let login = |data: &str| {
+        Some(ProviderAuth::OAuth {
+            refresh: String::new(),
+            access: "sk-stored".into(),
+            expires: i64::MAX,
+            provider_data: Some(data.into()),
+        })
+    };
+    let china = "https://api.kimi.com/coding";
+    let global = "https://api.moonshot.ai";
+    let cases = [
+        (vec![], key(Some("global")), global),
+        (vec![], login("region:global"), global),
+        (vec![], key(None), china),
+        (vec![], None, china),
+        (vec![("KIMI_API_KEY", "sk-env")], key(Some("global")), china),
+        (vec![("KIMI_REGION", "china")], key(Some("global")), china),
+        (vec![("KIMI_REGION", "global")], key(Some("china")), global),
+        (vec![("KIMI_REGION", "mars")], key(Some("global")), global),
+        (
+            vec![("KIMI_API_KEY", "sk-env"), ("KIMI_REGION", "mars")],
+            key(Some("global")),
+            china,
+        ),
+    ];
+    for (environment, stored, want) in cases {
+        let described = format!("{environment:?} {stored:?}");
+        assert_eq!(kimi_endpoint(&environment, stored), want, "{described}");
+    }
 }

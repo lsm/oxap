@@ -63,6 +63,14 @@ fn stored_credential(store: &AuthStore, id: &str) -> Option<StoredCredential> {
     })
 }
 
+pub fn stored_environment(
+    _catalog: &Catalog,
+    environment: Vec<EnvironmentValue>,
+    _store: &AuthStore,
+) -> Vec<EnvironmentValue> {
+    environment
+}
+
 pub fn stored_runner(environment: Vec<EnvironmentValue>, store: AuthStore) -> Runner {
     let catalog = Catalog::embedded().clone();
     let found = Discoverer {
