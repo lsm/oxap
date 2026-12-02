@@ -13,7 +13,7 @@ import (
 func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	args := []string{"serve", "agent", "--backend", "codex", "--config", os.Args[2]}
+	args := os.Args[2:]
 	model := "fixture/openai-responses@glm-test"
 	other := os.Args[2] == "--non-codex"
 	if other {

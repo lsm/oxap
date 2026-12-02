@@ -65,7 +65,9 @@ def main():
         url = f'http://127.0.0.1:{server.server_port}/v1'
         (data / 'providers.json').write_text(json.dumps({'providers':[{'id':'synthetic','api':'openai-completions','base_url':url,'auth':'none','models':['synthetic-model']}]}))
         (data / 'config.json').write_text(json.dumps({'model':'synthetic-model','provider':'synthetic','api':'openai-completions','workspace':str(root)}))
-        (root / 'hub.json').write_text(json.dumps({'adapters':{'loop':{'type':'oapx', 'environment':['EXAMPLE_CLIENT=approved','EXAMPLE_ALLOWED=wrong']}},'tool_sources':{'demo':{'kind':'process','protocol':'mcp','display_name':'Synthetic MCP service','command':'/usr/bin/python3','args':[str(root / 'server.py')], 'environment':['EXAMPLE_ALLOWED=fixture', 'EXAMPLE_MARKER=' + str(root / 'closed'), 'EXAMPLE_START=' + str(root / 'started')]}}}))
+        services = {'adapters':{'loop':{'type':'oapx', 'environment':['EXAMPLE_CLIENT=approved','EXAMPLE_ALLOWED=wrong']}},'tool_sources':{'demo':{'kind':'process','protocol':'mcp','display_name':'Synthetic MCP service','command':'/usr/bin/python3','args':[str(root / 'server.py')], 'environment':['EXAMPLE_ALLOWED=fixture', 'EXAMPLE_MARKER=' + str(root / 'closed'), 'EXAMPLE_START=' + str(root / 'started')]}}}
+        (root / 'hub.json').write_text(json.dumps(services))
+        (root / 'server.json').write_text(json.dumps({'agent':{'stdio':'raw','adapter':'loop',**services}}))
         environment = {'PATH':'/usr/bin:/bin','HOME':str(home),'TMPDIR':str(root),'NODE_ENV':'test','EXAMPLE_PRIVATE':'must-not-inherit','OXAP_KEYCHAIN_SERVICE':'oap-verify-'+str(uuid.uuid4())}
         command = [str(binary)]
         if sys.platform == 'darwin':
@@ -133,7 +135,7 @@ def main():
                      base.envelope('session.open.request', {'session_id':'duplicate-proof', 'tool_sources':[{'id':'remote-example','kind':'remote'}]}),
                      base.envelope('session.open.request', {'session_id':'duplicate-proof', 'tool_sources':[{'id':'blocked','kind':'process','command':'/bin/true'}]}),
                      base.envelope('session.open.request', {'session_id':'direct-env', 'tool_sources':[{'id':'demo','kind':'process','environment':['EXAMPLE_CLIENT']}]})]
-            direct = subprocess.run(command + ['serve', 'agent', '--backend', 'loop', '--config', str(root / 'hub.json'), '--stdio'], input=''.join(json.dumps(x) + '\n' for x in [initialize, *opens]), text=True, cwd=root, env=environment, capture_output=True, timeout=30)
+            direct = subprocess.run(command + ['serve', '--config', str(root / 'server.json')], input=''.join(json.dumps(x) + '\n' for x in [initialize, *opens]), text=True, cwd=root, env=environment, capture_output=True, timeout=30)
             (output / 'direct.jsonl').write_text(direct.stdout)
             frames = [json.loads(line) for line in direct.stdout.splitlines()]
             assert direct.returncode == 0 and any(x.get('payload', {}).get('error', {}).get('code') == 'session_exists' for x in frames), (direct.returncode, frames, direct.stderr)
