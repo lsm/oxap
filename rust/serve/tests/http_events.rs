@@ -114,7 +114,7 @@ fn a_subscriber_receives_the_runs_envelopes_as_sse_events_keyed_by_run_and_seque
 }
 
 #[test]
-fn a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end() {
+fn a_graceful_drain_announces_its_shutdown_once_with_no_id_between_the_runs_sequences() {
     let (hub, addr) = started();
     let mut reader = open_stream(addr, "/sessions/s/events");
     status_and_headers(&mut reader);
@@ -135,12 +135,29 @@ fn a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_run
         .unwrap();
     posted.read_exact(&mut [0; 12]).unwrap();
     block_on(hub.session(&"s".into()).unwrap().cancel(run.clone())).unwrap();
+    let mut announced = Vec::new();
+    let mut last = first["sequence"].as_u64().unwrap();
     loop {
-        let (_, _, data) = next_event(&mut reader);
-        assert!(data["sequence"].as_u64().is_some(), "{data}");
-        if data["type"] == "run.cancelled" && data["run_id"] == run.as_str() {
+        let (id, event, data) = next_event(&mut reader);
+        assert_eq!(event, None, "{data}");
+        if data["type"] == "endpoint.shutdown.started" {
+            assert_eq!(id, None, "{data}");
+            announced.push(data);
+            continue;
+        }
+        let sequence = data["sequence"].as_u64().unwrap();
+        assert_eq!(sequence, last + 1, "{data}");
+        assert_eq!(id, Some(format!("{}:{sequence}", run.as_str())));
+        last = sequence;
+        if data["type"] == "run.cancelled" {
             break;
         }
+    }
+    assert_eq!(announced.len(), 1, "{announced:?}");
+    let shutdown = &announced[0];
+    assert_eq!(shutdown["payload"]["mode"], "graceful", "{shutdown}");
+    for absent in ["session_id", "run_id", "sequence"] {
+        assert!(shutdown.get(absent).is_none(), "{shutdown}");
     }
 }
 
