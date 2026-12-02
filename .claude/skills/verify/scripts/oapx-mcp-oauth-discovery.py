@@ -74,7 +74,7 @@ def main():
             command = ['/usr/bin/sandbox-exec', '-f', str(profile), str(binary)]
         hub = None
         try:
-            hub = base.Hub(command, environment, root, output, 'oauth', flags=('--no-save-oapx-sessions',))
+            hub = base.Hub(command, environment, root, output, 'oauth', settings={'save_sessions': False})
             request = base.envelope('session.open.request', {'session_id': 'oauth-proof', 'tool_sources': [{'id': 'demo', 'kind': 'remote'}]})
             try:
                 hub.call('open', adapter='loop', request=request)

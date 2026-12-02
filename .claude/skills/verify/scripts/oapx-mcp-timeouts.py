@@ -61,7 +61,7 @@ def main():
             command = ['/usr/bin/sandbox-exec','-f',str(profile),str(binary)]
         hub = None
         try:
-            hub = base.Hub(command, environment, root, output, 'timeouts', flags=('--no-save-oapx-sessions',))
+            hub = base.Hub(command, environment, root, output, 'timeouts', settings={'save_sessions': False})
             before = None
             for number in range(5):
                 request = base.envelope('session.open.request', {'session_id':f'timeout-{number}','tool_sources':[{'id':'hang','kind':'remote'}]})

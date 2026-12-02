@@ -63,7 +63,7 @@ def main():
             command = ['/usr/bin/sandbox-exec', '-f', str(profile), str(binary)]
         hub = None
         try:
-            hub = base.Hub(command, environment, root, output, 'command-code', flags=('--no-save-oapx-sessions',))
+            hub = base.Hub(command, environment, root, output, 'command-code', settings={'save_sessions': False})
             base.open_session(hub, 'command-code-proof')
             listed = json.dumps(hub.call('models', session_id='command-code-proof', allow_degraded_features=['models.list']))
             assert 'synthetic-model' in listed and 'messages-only' not in listed and 'unknown-endpoint' not in listed, listed

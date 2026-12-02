@@ -8,7 +8,7 @@ go build -o "$EVIDENCE/goap" ./go/cmd/goap
 cargo build --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
 python3 .claude/skills/verify/scripts/deepseek-inline-images.py "$EVIDENCE/oxap/bin/oxap"
 python3 .claude/skills/verify/scripts/deepseek-inline-images.py "$EVIDENCE/goap" --verb hub
-python3 .claude/skills/verify/scripts/deepseek-inline-images.py rust/target/debug/oap-rust-hub
+python3 .claude/skills/verify/scripts/deepseek-inline-images.py rust/target/debug/oap-rust-hub --verb serve
 ```
 
 The hub opens a session and uses a local dsh fixture to inspect the

@@ -732,11 +732,15 @@ def run_case(target, binary, scenario, n, scratch, timeout, cap, options):
             "api": "openai-completions", "workspace": str(work)}))
         adapter, metadata = "loop", {"workspace_root": str(work)}
         config = {"adapters": {"loop": {"type": "oapx"}}}
-    (root / "hub.json").write_text(json.dumps(config))
     park_after = options.park_after or (PARK_SECONDS if scenario in PARK_ONLY else 0)
-    park = ["--park-after", str(park_after or NEVER_PARK_SECONDS)] if target.startswith("zig") else []
-    command = sandboxed([str(binary), "serve", "--stdio", "--config", str(root / "hub.json"),
-                         "--session-history", str(data / "sessions.jsonl"), *park], root)
+    if target.startswith("zig"):
+        config = {"agent": {"stdio": "multi_session", "session_history": str(data / "sessions.jsonl"),
+                            "park_after": park_after or NEVER_PARK_SECONDS, **config}}
+        arguments = ["serve", "--config", str(root / "hub.json")]
+    else:
+        arguments = ["serve", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(data / "sessions.jsonl")]
+    (root / "hub.json").write_text(json.dumps(config))
+    command = sandboxed([str(binary), *arguments], root)
     stderr = (root / "hub-stderr.txt").open("w")
     hub = Hub(command, environment, work, stderr)
     result = {"target": target, "scenario": scenario, "n": n, "status": "ok"}
