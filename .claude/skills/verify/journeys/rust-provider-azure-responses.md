@@ -23,7 +23,9 @@ The `azure` test must pass and show that:
   is dropped;
 - `max_output_tokens` is the caller's limit, else the model's;
 - the URL base is the model's, then `AZURE_OPENAI_BASE_URL`, then
-  `https://<AZURE_RESOURCE_NAME>.openai.azure.com`, with none giving no URL;
+  `https://<AZURE_RESOURCE_NAME>.openai.azure.com`, with none giving no URL,
+  and a trailing slash or an `/openai`, `/openai/v1` or full suffix already
+  on the base is not repeated;
 - the key goes out as `api-key`, never `authorization`, and a model header is
   added only when no header of that name (any case) is set.
 

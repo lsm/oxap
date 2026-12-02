@@ -104,7 +104,12 @@ pub fn azure_request_url(model: &Model, env: &[EnvironmentValue]) -> Option<Stri
             lookup(&[AZURE_RESOURCE_NAME_ENV])
                 .map(|resource| format!("https://{resource}.openai.azure.com"))
         })?;
-    Some(format!("{base}/openai/v1/responses"))
+    let base = base.trim_end_matches('/');
+    let root = ["/openai/v1/responses", "/openai/v1", "/openai"]
+        .iter()
+        .find_map(|suffix| base.strip_suffix(suffix))
+        .unwrap_or(base);
+    Some(format!("{root}/openai/v1/responses"))
 }
 
 pub fn build_azure_headers(

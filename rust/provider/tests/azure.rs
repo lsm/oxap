@@ -175,6 +175,26 @@ fn the_azure_url_prefers_the_model_base_then_the_base_env_then_the_resource_name
 }
 
 #[test]
+fn the_azure_url_drops_trailing_slashes_and_keeps_a_suffix_already_present() {
+    let want = "https://model.example/openai/v1/responses";
+    for base in [
+        "https://model.example/",
+        "https://model.example///",
+        "https://model.example/openai",
+        "https://model.example/openai/v1",
+        "https://model.example/openai/v1/",
+        "https://model.example/openai/v1/responses",
+        "https://model.example/openai/v1/responses/",
+    ] {
+        assert_eq!(
+            azure_request_url(&model(Some(base)), &[]).as_deref(),
+            Some(want),
+            "{base}"
+        );
+    }
+}
+
+#[test]
 fn azure_headers_send_the_key_as_api_key_and_add_a_model_header_only_once() {
     let headers = build_azure_headers(
         "secret",
