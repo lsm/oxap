@@ -2277,6 +2277,79 @@ test "every event stream hears once which shutdown began, unsequenced, with no S
     }
 }
 
+var test_signals: std.atomic.Value(u32) = .init(0);
+
+fn takenSignals() u32 {
+    return test_signals.load(.acquire);
+}
+
+const Notices = struct {
+    lines: std.ArrayList([]u8) = .empty,
+    heard: std.atomic.Value(usize) = .init(0),
+
+    fn write(context: *anyopaque, line: []const u8) anyerror!void {
+        const self: *Notices = @ptrCast(@alignCast(context));
+        const copy = try testing.allocator.dupe(u8, line);
+        errdefer testing.allocator.free(copy);
+        try self.lines.append(testing.allocator, copy);
+        _ = self.heard.fetchAdd(1, .release);
+    }
+
+    fn waitFor(self: *Notices, wanted: usize, budget_ms: i64) bool {
+        const until = compat.time.nowMillis() + budget_ms;
+        while (compat.time.nowMillis() < until) {
+            if (self.heard.load(.acquire) >= wanted) return true;
+            compat.time.sleepMs(5);
+        }
+        return self.heard.load(.acquire) >= wanted;
+    }
+
+    fn deinit(self: *Notices) void {
+        for (self.lines.items) |line| testing.allocator.free(line);
+        self.lines.deinit(testing.allocator);
+    }
+};
+
+test "a first signal drains the HTTP daemon naming its active run and refuses new work 503, and a second forces it out" {
+    var notices: Notices = .{};
+    defer notices.deinit();
+    var served: Served = undefined;
+    try served.prepare();
+    test_signals.store(0, .release);
+    served.fixture.daemon.signals = takenSignals;
+    served.fixture.daemon.frontend.notices = .{ .context = &notices, .write = Notices.write };
+    _ = try served.fixture.answer("POST", "/adapters/memory/sessions", open_demo);
+    _ = try served.fixture.answer("POST", "/sessions/demo/submit", submit_demo);
+    try served.serve();
+    var stopped = false;
+    defer if (!stopped) served.stop();
+
+    test_signals.store(1, .release);
+    try testing.expect(notices.waitFor(1, 2000));
+    try testing.expect(std.mem.indexOf(u8, notices.lines.items[0], "shutting down gracefully; still active: demo/run-1;") != null);
+    {
+        var asker = try served.dial();
+        defer asker.close();
+        const request = try post("/sessions/demo/submit", submit_demo);
+        defer testing.allocator.free(request);
+        try asker.writeAll(request);
+        var answered = std.ArrayList(u8).empty;
+        defer answered.deinit(testing.allocator);
+        try testing.expect(try readFor(&asker, &answered, "shutting_down", 2000));
+        try testing.expect(std.mem.startsWith(u8, answered.items, "HTTP/1.1 503 Service Unavailable"));
+    }
+    try testing.expect(served.fixture.daemon.going().yes());
+
+    test_signals.store(2, .release);
+    const until = compat.time.nowMillis() + 2000;
+    while (served.fixture.daemon.going().yes() and compat.time.nowMillis() < until) compat.time.sleepMs(5);
+    try testing.expect(!served.fixture.daemon.going().yes());
+    served.stop();
+    stopped = true;
+    try testing.expectEqual(@as(usize, 2), notices.lines.items.len);
+    try testing.expect(std.mem.indexOf(u8, notices.lines.items[1], "forced shutdown; cut off: demo/run-1") != null);
+}
+
 test "the connection bound is the number the draft's G13 row records" {
     try testing.expectEqual(@as(usize, 64), max_connections);
 }

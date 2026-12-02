@@ -163,6 +163,21 @@ Servers reached over HTTP are not ported yet, so a server carrying an
 `endpoint` refuses the config with `InvalidConfig` rather than running its
 `command`.
 
+`Bridge::call` runs a discovered tool by its `mcp_…` name: it sends
+`tools/call` with the server's own tool name and the arguments re-encoded as
+compact JSON, and waits without a timeout, honouring the cancel check. A
+JSON-RPC error carrying a message comes back as an error result holding that
+message. Otherwise the result's `content` becomes one text part, items joined
+by newlines, a text item contributing its `text` and anything else
+`[non-text MCP content]`; when that is empty, the text is the
+`structuredContent` as JSON, or failing that the whole result. `isError: true`
+marks the result an error. An unknown name is `UnknownTool`, arguments that
+are not JSON `InvalidArguments`, an error with no message `ServerError`, and a
+result that is not an object `InvalidResponse`. Both pieces of JSON the bridge
+writes, the re-encoded `tools/call` arguments and that fallback text, list
+object keys in sorted order, where Zig keeps the order the model or server
+sent.
+
 `mcp_http` is the HTTP transport of the MCP bridge, held to
 `zig/src/tools/mcp_http.zig`. `call` sends one POST or DELETE with `Accept:
 application/json, text/event-stream`, the session's `Mcp-Session-Id`,
@@ -176,5 +191,6 @@ like any non-2xx. The exchange runs on its own thread over one shared client,
 checked every 50 ms, and a timeout or cancel returns at once. The thread holds
 the call's timeout too, so a timed-out call closes its connection by the same
 deadline; a cancelled call with no timeout keeps its thread and connection until
-the server answers or closes, where Zig cancels the request. Not ported yet: event-stream replies, background notifications, the
-session's use of the transport, OAuth credentials and the closing DELETE.
+the server answers or closes, where Zig cancels the request. Not ported yet:
+event-stream replies, background notifications, the session's use of the
+transport, OAuth credentials and the closing DELETE.

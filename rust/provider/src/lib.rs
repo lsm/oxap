@@ -5,6 +5,7 @@ mod azure;
 mod cache;
 mod chunk;
 mod compat;
+mod conversation;
 mod credential;
 mod discovery;
 mod events;
@@ -47,6 +48,7 @@ pub use compat::{
     is_openai_host, is_transparent_openai_proxy, merge_compat, MergedCompat, ProviderType,
     MAX_TOKENS_COMPLETION, MAX_TOKENS_PLAIN,
 };
+pub use conversation::conversation_id;
 pub use credential::{
     allows_anonymous, bearer_value, resolve_api_key, CredentialEnv, MissingApiKey,
     OPENAI_ANONYMOUS_BLOCKED,
@@ -70,7 +72,7 @@ pub use pretransform::{
     from_claude_code_name, mistral_tool_id, normalize_tool_id, pre_transform, TransformConfig,
 };
 pub use read_loop::{
-    stream_anthropic, stream_google, stream_ollama, stream_openai, stream_responses,
+    stream_anthropic, stream_azure, stream_google, stream_ollama, stream_openai, stream_responses,
     CANCELLED_REASON, READ_ERROR_REASON, READ_FAILED_REASON,
 };
 pub use request::build_openai_body;

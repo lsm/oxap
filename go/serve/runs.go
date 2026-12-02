@@ -32,6 +32,9 @@ func (s *Session) recordRunEvent(envelope protocol.Envelope) {
 	case protocol.TypeRunStarted:
 		s.recordRun(binding.RunRecord{Action: binding.RunStarted, RunID: string(envelope.RunID)})
 	case protocol.TypeRunCompleted, protocol.TypeRunFailed, protocol.TypeRunCancelled:
+		if _, held := s.holding.LoadAndDelete(envelope.RunID); held {
+			return
+		}
 		s.recordRun(binding.RunRecord{Action: binding.RunSettled, RunID: string(envelope.RunID)})
 	}
 }
