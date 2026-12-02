@@ -294,6 +294,7 @@ fn a_run_with_the_summarizer_carries_on_from_the_summary() {
         options: StreamOptions::default(),
         max_iterations: 0,
         retry_delay: Duration::from_millis(1),
+        max_retry_delay: Duration::ZERO,
         first_byte_timeout: Duration::ZERO,
         idle_timeout: Duration::ZERO,
         compactor: Some(Arc::new(summarizer(script.clone(), Some(1)))),

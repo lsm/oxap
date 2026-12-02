@@ -9,6 +9,8 @@ use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::process::{kill_process, Pid, Signal};
 use serde_json::{json, Value};
 
+pub mod bridge;
+
 const POLL: Duration = Duration::from_millis(100);
 const EXIT_GRACE: Duration = Duration::from_millis(100);
 
@@ -28,8 +30,12 @@ pub enum Error {
     Timeout,
     #[error("the MCP server closed its output")]
     Closed,
-    #[error("the MCP server wrote a line that is not a JSON-RPC object")]
+    #[error("the MCP server sent a malformed message")]
     InvalidResponse,
+    #[error("the MCP server answered with an error")]
+    ServerError,
+    #[error("the MCP configuration is malformed")]
+    InvalidConfig,
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
@@ -55,6 +61,10 @@ impl Session {
             next_id: 1,
             pending: Vec::new(),
         }
+    }
+
+    pub fn config(&self) -> &ServerConfig {
+        &self.config
     }
 
     pub fn request(

@@ -62,6 +62,10 @@ impl OpenAiStream {
 
     pub fn push(&mut self, data: &str, out: &mut Vec<Event>) -> bool {
         let chunk = parse_chunk(data, &self.usage);
+        if let Some(reason) = chunk.error {
+            out.push(Event::Error { reason });
+            return false;
+        }
         if let Some(usage) = chunk.usage {
             self.usage = usage;
         }

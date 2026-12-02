@@ -184,6 +184,63 @@ fn late_arguments_end_the_stream_and_nothing_more_is_read() {
     assert_eq!(reads.get(), 3);
 }
 
+fn reported(payload: &str) -> Vec<Event> {
+    let body = Body::new(vec![Ok(text("a") + &frame(payload)), Ok(text("never"))]);
+    run(&StreamOptions::default(), body, || false)
+}
+
+#[test]
+fn an_error_the_provider_reports_mid_stream_ends_it_with_that_message() {
+    let events = reported(
+        r#"{"error":{"message":"Rate limit exceeded","code":429},"choices":[{"delta":{"content":"lost"}}]}"#,
+    );
+    assert_eq!(
+        kinds(&events),
+        ["start", "text_start", "text_delta", "error"]
+    );
+    assert_eq!(
+        failure(&events),
+        "provider stream error: Rate limit exceeded"
+    );
+    assert_eq!(
+        failure(&reported(r#"{"error":"upstream timed out"}"#)),
+        "provider stream error: upstream timed out"
+    );
+}
+
+#[test]
+fn a_reported_error_without_a_message_is_spelled_as_its_json() {
+    assert_eq!(
+        failure(&reported(r#"{"error":{"code":500}}"#)),
+        r#"provider stream error: {"code":500}"#
+    );
+    assert_eq!(
+        failure(&reported(r#"{"error":{"message":7}}"#)),
+        r#"provider stream error: {"message":7}"#
+    );
+    assert_eq!(
+        failure(&reported(r#"{"error":""}"#)),
+        r#"provider stream error: """#
+    );
+}
+
+#[test]
+fn a_null_error_and_a_chunk_that_is_not_json_are_skipped() {
+    for payload in [
+        r#"{"error":null,"choices":[{"delta":{"content":"b"}}]}"#,
+        "not json",
+    ] {
+        let events = reported(payload);
+        let Some(Event::Done { message }) = events.last() else {
+            panic!("{payload} ended with {:?}, want done", events.last());
+        };
+        assert!(matches!(
+            message.content.as_slice(),
+            [AssistantBlock::Text(TextPart { text })] if text.starts_with('a') && text.ends_with("never")
+        ));
+    }
+}
+
 fn ticking(ping_millis: i64) -> Vec<&'static str> {
     let clock = Rc::new(Cell::new(0));
     let mut body = Body::new(vec![Ok(text("a")), Ok(text("b"))]);

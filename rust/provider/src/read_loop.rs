@@ -210,6 +210,27 @@ pub fn stream_google(
     out.into_iter().for_each(emit);
 }
 
+pub fn stream_azure(
+    model: Model,
+    options: &StreamOptions,
+    now: impl Fn() -> i64 + Clone + 'static,
+    status: u16,
+    body: impl Read,
+    cancelled: impl Fn() -> bool,
+    mut emit: impl FnMut(Event),
+) {
+    if status != 200 {
+        emit(error(&refusal("azure", status, body)));
+        return;
+    }
+    stream_responses(model, options, None, now, status, body, cancelled, emit);
+}
+
+fn refusal(label: &str, status: u16, body: impl Read) -> String {
+    let detail = error_body(body).map(describe).unwrap_or_default();
+    format!("{label} request failed: HTTP {status}{detail}")
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn stream_responses(
     model: Model,
@@ -222,11 +243,7 @@ pub fn stream_responses(
     mut emit: impl FnMut(Event),
 ) {
     if status != 200 {
-        let detail = error_body(body).map(describe).unwrap_or_default();
-        let provider = &model.provider;
-        emit(error(&format!(
-            "{provider} request failed: HTTP {status}{detail}"
-        )));
+        emit(error(&refusal(&model.provider, status, body)));
         return;
     }
     let mut stream = ResponsesStream::new(model, tier, now.clone());
