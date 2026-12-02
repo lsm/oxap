@@ -1,6 +1,7 @@
 mod anthropic;
 mod anthropic_event;
 mod anthropic_stream;
+mod azure;
 mod cache;
 mod chunk;
 mod compat;
@@ -32,6 +33,10 @@ pub use anthropic_event::{
     AnthropicEvent, API_ERROR_REASON, EMPTY_RESPONSE_REASON,
 };
 pub use anthropic_stream::AnthropicStream;
+pub use azure::{
+    azure_request_url, build_azure_body, build_azure_headers, AZURE_OPENAI_RESPONSES_API,
+    AZURE_RESOURCE_NAME_ENV,
+};
 pub use cache::{home_listing_cache, ListingCache, LISTING_MAX_AGE, MAX_LISTING_BYTES};
 pub use chunk::{calculate_cost, parse_chunk, Chunk, ReasoningDetail, ToolCallDelta};
 pub use compat::{

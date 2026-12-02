@@ -45,14 +45,14 @@ def native():
 def verify(binary, root):
     (root / "home").mkdir()
     config = root / "hub.json"
-    config.write_text(json.dumps({"adapters": {"codex": {
+    config.write_text(json.dumps({"agent": {
+        "stdio": "multi_session", "save_sessions": False, "session_history": str(root / "sessions.jsonl"),
+        "adapters": {"codex": {
         "type": "codex", "executable": str(Path(sys.executable).resolve()),
         "args": [str(Path(__file__).resolve()), "--native"],
         "model": MODEL, "working_directory": str(root), "environment": ["HOME", "PATH"],
-    }}}))
-    hub = HUB["Hub"]([str(binary), "serve", "--stdio", "--config", str(config),
-                      "--no-save-oapx-sessions", "--session-history", str(root / "sessions.jsonl")],
-                     root, "hub")
+    }}}}))
+    hub = HUB["Hub"]([str(binary), "serve", "--config", str(config)], root, "hub")
 
     def request(op, kind, session, **payload):
         envelope = HUB["envelope"](kind + ".request", {"session_id": session, **payload})

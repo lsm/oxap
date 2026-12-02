@@ -1,5 +1,7 @@
+use std::collections::HashSet;
 use std::fmt;
 use std::io::BufReader;
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use oxap_protocol::{Envelope, EnvelopeType, RunId};
@@ -268,6 +270,7 @@ impl EventStream {
                         .client()
                         .check_envelope(&envelope.envelope_type, &frame.data)?;
                     self.deliver(&envelope, &frame).map_err(stream)?;
+                    self.session.steers.hold(&envelope);
                     return Ok(envelope);
                 }
                 b"oxap-overflow" => {
@@ -453,4 +456,56 @@ fn payload_scope(envelope: &Envelope, session: &str, run: &str) -> Result<(), St
     Err(StreamError::Malformed(format!(
         "payload names {what} {value:?}, envelope {scoped:?}"
     )))
+}
+
+#[derive(Default)]
+pub(crate) struct Steers {
+    outstanding: Mutex<HashSet<String>>,
+    settled: Condvar,
+}
+
+impl Steers {
+    pub(crate) fn begin(&self, request: &str) {
+        let mut outstanding = self
+            .outstanding
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        outstanding.insert(request.to_owned());
+    }
+
+    pub(crate) fn end(&self, request: &str) {
+        let mut outstanding = self
+            .outstanding
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        outstanding.remove(request);
+        self.settled.notify_all();
+    }
+
+    fn hold(&self, envelope: &Envelope) {
+        let settles = [
+            EnvelopeType::RUN_STEER_APPLIED,
+            EnvelopeType::RUN_STEER_DROPPED,
+        ];
+        if !settles.contains(&envelope.envelope_type) {
+            return;
+        }
+        let Some(request) = envelope
+            .payload
+            .as_ref()
+            .and_then(|raw| serde_json::from_str::<Map<String, Value>>(raw.get()).ok())
+            .and_then(|payload| payload.get("request_id")?.as_str().map(str::to_owned))
+        else {
+            return;
+        };
+        let outstanding = self
+            .outstanding
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        drop(
+            self.settled
+                .wait_while(outstanding, |outstanding| outstanding.contains(&request))
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+    }
 }

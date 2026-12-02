@@ -579,9 +579,11 @@ A host can also ask: the `shutdown` op, whose optional `request` is
 no mode and a nonterminal run answers `choose`, listing the runs, and changes
 nothing; once one is accepted, a request with no mode reports that shutdown's
 progress (`draining` or `stopping`) instead of asking again. `graceful` cancels every queued
-run. Go and Zig list it under `lost` because nothing holds it for the next start yet
-(pinned in Go by `TestGracefulShutdownLosesQueuedRunsRefusesNewWorkAndForceStopsIt`;
-in Zig by **none**, [G14](#known-gaps)). The Rust hub does the same without a
+run. Go lists it under `lost` because nothing holds it for the next start yet
+(pinned by `TestGracefulShutdownLosesQueuedRunsRefusesNewWorkAndForceStopsIt`).
+Zig lists it under `lost` without a run store and under `held` with one — Zig:
+`a graceful shutdown lists a queued run held when a run store keeps its prompt,
+and lost when none does`. The Rust hub does the same without a
 run store; with one it lists the run under `held` instead and writes no
 `settled` record for it, so the next reopen re-delivers the prompt as it
 re-delivers one a crash left queued — Rust:
@@ -634,8 +636,14 @@ once on `serve agent`'s output — Rust:
 event streams do not carry it yet — Rust:
 `a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end` —
 though every hub client now delivers it there as the SSE framing below says.
-Go and Zig do not send it yet, though Decision 0050 requires it on
-acceptance. In
+Zig sends it the same way to every stdio hub subscription, after the
+subscription's pending envelopes and before the shutdown answer, with the
+queued runs it cancelled under the answer's `held` or `lost`, and drops that
+list from a subscription's copy, or the whole line, rather than exceed the
+frame limit — Zig: `every subscription hears once which shutdown began,
+unsequenced and with no session id`, `a shutdown announcement never writes a
+subscription line past the frame limit`. Go does not send it
+yet, though Decision 0050 requires it on acceptance. In
 both trees, on stdio and HTTP alike, SIGINT and SIGTERM now map as rule 4
 says: the first starts a graceful shutdown and writes one stderr line listing
 each run still active as `session/run` and how many queued runs were lost
@@ -2625,10 +2633,7 @@ here; each was a place a differential test would otherwise not see.
   without holding the daemon by `an open event stream does not hold the daemon:
   another connection is answered while it streams`.
 
-- **G14 — open.** Two `shutdown` rules lack a Zig test. Zig's reference
-  adapter starts every run, so nothing queues one, and graceful's cancel of a
-  queued run and its `lost` entry are unpinned there; Go pins them with its
-  memory adapter. And force skips
+- **G14 — open.** A `shutdown` rule lacks a Zig test. Force skips
   answering in-flight jobs, but the frontend's teardown still joins a job's
   thread, so a wedged native read holds a force exit as it already holds an
   EOF exit. A graceful exit waits on that job to answer it; a second signal

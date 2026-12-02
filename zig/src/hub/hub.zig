@@ -2475,6 +2475,10 @@ pub const Hub = struct {
         return false;
     }
 
+    pub fn holdsQueued(self: *const Hub) bool {
+        return self.runs != null;
+    }
+
     pub fn holdQueued(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, run_id: []const u8) Failure!oap_types.RunCancelResponse {
         const added = !self.isHeld(session_id, run_id);
         if (added) {

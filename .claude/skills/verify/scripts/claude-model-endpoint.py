@@ -81,7 +81,6 @@ def exchange(process, messages, last):
 
 
 def verify_http(command, environment, opening, submit, key):
-    command = [item if item != "--stdio" else "--addr=127.0.0.1:0" for item in command]
     with tempfile.TemporaryFile() as stderr, subprocess.Popen(
         command, env=environment, stdout=subprocess.PIPE, stderr=stderr, stdin=subprocess.DEVNULL, bufsize=0,
     ) as hub:
@@ -143,10 +142,15 @@ def verify(binary, root, endpoint, key, auth):
     launcher.chmod(0o700)
     entry["executable"] = str(launcher)
     registry = root / "hub.json"
-    registry.write_text(json.dumps({"adapters": {"routed": entry}}))
+
+    def configure(adapter, binding=("stdio", "multi_session")):
+        registry.write_text(json.dumps({"agent": {binding[0]: binding[1], "save_sessions": False,
+                                                  "adapters": {"routed": adapter}}}))
+
+    configure(entry)
     environment = {"PATH": os.defpath, "HOME": str(root), "TMPDIR": str(root),
                    "OXAP_KEYCHAIN_SERVICE": f"oxap-verify-{uuid.uuid4()}", "NODE_ENV": "test", VARIABLE: key}
-    command = [str(binary), "serve", "--stdio", "--no-save-oapx-sessions", "--config", str(registry)]
+    command = [str(binary), "serve", "--config", str(registry)]
     fixture = ROOT / "go/cmd/goap/testdata/parity/claude/scenario.jsonl"
     frames = [json.loads(line) for line in fixture.read_text().splitlines()]
     opening = frames[2]
@@ -181,6 +185,7 @@ def verify(binary, root, endpoint, key, auth):
         print(f"{auth}: hub exit={hub.returncode}, one completed turn, one failed turn, three redacted surfaces")
 
     if auth == "bearer":
+        configure(entry, ("http", "127.0.0.1:0"))
         verify_http(command, environment, opening, submit, key)
 
     refused = [
@@ -188,7 +193,7 @@ def verify(binary, root, endpoint, key, auth):
         ({"environment": [VARIABLE]}, VARIABLE),
         ({"environment": ["ANTHROPIC_AUTH_TOKEN="]}, "ANTHROPIC_AUTH_TOKEN"),
         ({"environment": ["ANTHROPIC_API_KEY"]}, "ANTHROPIC_API_KEY"),
-        ({"type": "memory"}, "has no custom endpoint translation"),
+        ({"type": "memory"}, 'for type "memory"'),
         ({"model_endpoint": None}, "must be an object"),
         ({"model_endpoint": {**route, "wire": "openai-responses"}}, "anthropic-messages"),
         ({"model_endpoint": {**route, "base_url": endpoint + "?"}}, "base_url"),
@@ -202,12 +207,12 @@ def verify(binary, root, endpoint, key, auth):
         ({"model_endpoint": {**route, "auth": "invalid"}}, "auth"),
     ]
     for override, diagnostic in refused:
-        registry.write_text(json.dumps({"adapters": {"routed": {**entry, **override}}}))
+        configure({**entry, **override})
         result = subprocess.run(command, env=environment, input=b"", capture_output=True, timeout=10)
         assert key.encode() not in result.stderr + result.stdout, "sentinel escaped in a startup refusal"
         assert result.returncode != 0 and b'"routed"' in result.stderr, "expected a named startup refusal"
         assert diagnostic.encode() in result.stderr, f"refusal lacks {diagnostic}"
-    registry.write_text(json.dumps({"adapters": {"routed": entry}}))
+    configure(entry)
     short_key = key[:-1]
     result = subprocess.run(command, env={**environment, VARIABLE: short_key},
                             input=b"", capture_output=True, timeout=10)

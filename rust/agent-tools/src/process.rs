@@ -34,12 +34,48 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
+#[derive(Debug)]
+pub struct Moved {
+    pub leader: Child,
+    pub stdout: Option<File>,
+    pub stderr: Option<File>,
+    pub stdout_head: Vec<u8>,
+    pub stderr_head: Vec<u8>,
+}
+
+impl Moved {
+    pub fn end_group(&self) {
+        if let Some(group) = Pid::from_raw(self.leader.id() as i32) {
+            signal_group(group);
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum Outcome {
+    Finished(Finished),
+    Moved(Moved),
+}
+
 pub fn run(
     argv: &[&str],
     cwd: Option<&Path>,
     timeout: Duration,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Finished, Error> {
+    match run_with_budget(argv, cwd, timeout, None, cancelled)? {
+        Outcome::Finished(finished) => Ok(finished),
+        Outcome::Moved(_) => unreachable!(),
+    }
+}
+
+pub fn run_with_budget(
+    argv: &[&str],
+    cwd: Option<&Path>,
+    timeout: Duration,
+    budget: Option<Duration>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Outcome, Error> {
     if cancelled() {
         return Err(Error::Cancelled);
     }
@@ -71,17 +107,27 @@ pub fn run(
         if cancelled() {
             return Err(Error::Cancelled);
         }
+        if let Some(budget) = budget.filter(|&budget| start.elapsed() >= budget) {
+            if status.is_none() && !budget.is_zero() {
+                status = running.child().try_wait()?;
+            }
+            if let Some(status) = status {
+                running.drain()?;
+                return Ok(Outcome::Finished(running.finish(status)));
+            }
+            return Ok(Outcome::Moved(running.hand_over()));
+        }
         if start.elapsed() >= timeout {
             return Err(Error::Timeout);
         }
         if status.is_none() {
-            status = running.child.try_wait()?;
+            status = running.child().try_wait()?;
         }
         if !pipes_closed {
             match running.fill()? {
                 Fill::Idle => {
                     if let Some(status) = status {
-                        return Ok(running.finish(status));
+                        return Ok(Outcome::Finished(running.finish(status)));
                     }
                 }
                 Fill::Ended => pipes_closed = true,
@@ -95,7 +141,7 @@ pub fn run(
             reap_wait = (reap_wait * 2).min(POLL);
         }
         if let (Some(status), true) = (status, pipes_closed) {
-            return Ok(running.finish(status));
+            return Ok(Outcome::Finished(running.finish(status)));
         }
     }
 }
@@ -107,7 +153,7 @@ enum Fill {
 }
 
 struct Running {
-    child: Child,
+    child: Option<Child>,
     group: Option<Pid>,
     pipes: [Option<File>; 2],
     output: [Vec<u8>; 2],
@@ -122,7 +168,7 @@ impl Running {
         ];
         Ok(Running {
             group: Pid::from_raw(child.id() as i32),
-            child,
+            child: Some(child),
             pipes,
             output: [Vec::new(), Vec::new()],
         })
@@ -164,6 +210,37 @@ impl Running {
         })
     }
 
+    fn child(&mut self) -> &mut Child {
+        self.child.as_mut().unwrap()
+    }
+
+    fn drain(&mut self) -> Result<(), Error> {
+        let start = Instant::now();
+        while start.elapsed() < POLL {
+            let fill = self.fill()?;
+            if self.output.iter().any(|out| out.len() > OUTPUT_BYTES) {
+                return Err(Error::StreamTooLong);
+            }
+            if !matches!(fill, Fill::Read) {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn hand_over(mut self) -> Moved {
+        self.group = None;
+        let [stdout, stderr] = std::mem::take(&mut self.pipes);
+        let [stdout_head, stderr_head] = std::mem::take(&mut self.output);
+        Moved {
+            leader: self.child.take().unwrap(),
+            stdout,
+            stderr,
+            stdout_head,
+            stderr_head,
+        }
+    }
+
     fn finish(&mut self, status: ExitStatus) -> Finished {
         let [stdout, stderr] = std::mem::take(&mut self.output);
         Finished {
@@ -177,14 +254,20 @@ impl Running {
 impl Drop for Running {
     fn drop(&mut self) {
         if let Some(group) = self.group {
-            let _ = kill_process_group(group, Signal::TERM);
-            if test_kill_process_group(group).is_ok() {
-                sleep(KILL_GRACE);
-                let _ = kill_process_group(group, Signal::KILL);
-            }
+            signal_group(group);
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(child) = self.child.as_mut() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+fn signal_group(group: Pid) {
+    let _ = kill_process_group(group, Signal::TERM);
+    if test_kill_process_group(group).is_ok() {
+        sleep(KILL_GRACE);
+        let _ = kill_process_group(group, Signal::KILL);
     }
 }
 

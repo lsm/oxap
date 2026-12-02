@@ -17,6 +17,9 @@ const EVENT_BUFFER: usize = 64;
 const CLOSED_WITHOUT_TERMINAL: &str = "the provider stream closed without a terminal event";
 const MAX_TURN_RETRIES: u32 = 2;
 const DEFAULT_RETRY_DELAY: Duration = Duration::from_secs(1);
+pub const SKIPPED_FOR_STEERING: &str = "Skipped due to queued user message.";
+
+pub type Queue = Arc<dyn Fn() -> Vec<Message> + Send + Sync>;
 
 struct Attempt {
     assistant: AssistantContent,
@@ -108,6 +111,9 @@ pub struct Config {
     pub idle_timeout: Duration,
     pub compactor: Option<Arc<dyn Compactor>>,
     pub gate: Option<Arc<dyn Gate>>,
+    pub steering_messages: Option<Queue>,
+    pub follow_up_messages: Option<Queue>,
+    pub prompts_are_steering: bool,
 }
 
 #[derive(Default)]
@@ -217,11 +223,7 @@ impl Looper {
 
     fn run_loop(&self, prompts: Vec<Message>) {
         let mut history = Vec::new();
-        for prompt in prompts {
-            self.emit(Event::MessageStart(prompt.clone()));
-            history.push(prompt.clone());
-            self.emit(Event::MessageEnd(prompt));
-        }
+        self.append(&mut history, prompts, self.config.prompts_are_steering);
         if history.is_empty() {
             return self.fail("a run needs at least one message to answer");
         }
@@ -240,6 +242,8 @@ impl Looper {
                     break;
                 }
             }
+            let steering = self.take(&self.config.steering_messages);
+            self.append(&mut history, steering, true);
             self.emit(Event::TurnStart);
             let (assistant, closed_without) = self.stream_turn(&history);
             turns += 1;
@@ -259,17 +263,20 @@ impl Looper {
             }
             if outcome != Outcome::CalledTools {
                 self.emit(Event::TurnEnd(assistant));
+                if outcome == Outcome::Answered && self.queued(&mut history) {
+                    continue;
+                }
                 ended = true;
                 break;
             }
-            let (results, live) = self.run_tool_calls(&assistant);
+            let (results, steering, live) = self.run_tool_calls(&assistant);
             self.emit(Event::TurnEnd(assistant));
-            for result in results {
-                let message = Message::ToolResult(result);
-                self.emit(Event::MessageStart(message.clone()));
-                history.push(message.clone());
-                self.emit(Event::MessageEnd(message));
-            }
+            self.append(
+                &mut history,
+                results.into_iter().map(Message::ToolResult).collect(),
+                false,
+            );
+            self.append(&mut history, steering, true);
             if !live {
                 break;
             }
@@ -308,9 +315,31 @@ impl Looper {
         };
         *history = replacement;
         let request = Message::User(UserContent::Text(COMPACTED_REQUEST.to_string()));
-        self.emit(Event::MessageStart(request.clone()));
-        history.push(request.clone());
-        self.emit(Event::MessageEnd(request));
+        self.append(history, vec![request], false);
+    }
+
+    fn append(&self, history: &mut Vec<Message>, messages: Vec<Message>, steering: bool) {
+        for message in messages {
+            self.emit(Event::MessageStart(message.clone()));
+            history.push(message.clone());
+            self.emit(Event::MessageEnd { message, steering });
+        }
+    }
+
+    fn take(&self, queue: &Option<Queue>) -> Vec<Message> {
+        queue.as_ref().map(|queue| queue()).unwrap_or_default()
+    }
+
+    fn queued(&self, history: &mut Vec<Message>) -> bool {
+        let steering = self.take(&self.config.steering_messages);
+        if !steering.is_empty() {
+            self.append(history, steering, true);
+            return true;
+        }
+        let follow_ups = self.take(&self.config.follow_up_messages);
+        let any = !follow_ups.is_empty();
+        self.append(history, follow_ups, false);
+        any
     }
 
     fn last_assistant(&self, history: &[Message]) -> AssistantContent {
@@ -324,14 +353,20 @@ impl Looper {
             .unwrap_or_else(|| self.content(StopReason::Stop, ""))
     }
 
-    fn run_tool_calls(&self, assistant: &AssistantContent) -> (Vec<ToolResult>, bool) {
+    fn run_tool_calls(
+        &self,
+        assistant: &AssistantContent,
+    ) -> (Vec<ToolResult>, Vec<Message>, bool) {
         let mut results = Vec::new();
+        let mut steering = Vec::new();
         let mut live = true;
         for part in &assistant.parts {
             let ContentPart::ToolCall(call) = part else {
                 continue;
             };
-            let refusal = if assistant.stop_reason == StopReason::Length {
+            let refusal = if !steering.is_empty() {
+                SKIPPED_FOR_STEERING.to_string()
+            } else if assistant.stop_reason == StopReason::Length {
                 format!("Tool call {:?} was not run: the reply hit the output token limit, so its arguments may be cut off. Call the tool again with complete arguments.", call.name)
             } else if call.name.is_empty() {
                 let id = match call.id.as_str() {
@@ -350,11 +385,14 @@ impl Looper {
                 let (result, answered) = self.await_tool_result(call);
                 live = answered;
                 results.push(result);
+                if live {
+                    steering = self.take(&self.config.steering_messages);
+                }
                 continue;
             };
             results.push(error_result(call, refusal));
         }
-        (results, live)
+        (results, steering, live)
     }
 
     fn approves(&self, call: &ToolCall) -> bool {

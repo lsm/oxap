@@ -134,7 +134,7 @@ def verify(binary, root, real, decoy):
     launcher.write_text("#!/bin/sh\nexec " + shlex.join([sys.executable, str(Path(__file__).resolve()), "--child"]) + "\n")
     launcher.chmod(0o700)
     config = root / "hub.json"
-    command = [str(binary), "serve", "--stdio", "--no-save-oapx-sessions", "--config", str(config)]
+    command = [str(binary), "serve", "--config", str(config)]
     sentinel = uuid.uuid4().hex
     env = {"PATH": os.defpath, "HOME": str(root), "TMPDIR": str(root), "NODE_ENV": "test",
            "HERMES_HOME": str(default_home), "HERMES_INFERENCE_PROVIDER": "decoy-provider",
@@ -145,7 +145,8 @@ def verify(binary, root, real, decoy):
              "model_endpoint": route}
 
     def configure(overrides):
-        config.write_text(json.dumps({"adapters": {"routed": {**entry, **overrides}}}))
+        config.write_text(json.dumps({"agent": {"stdio": "multi_session", "save_sessions": False,
+                                                "adapters": {"routed": {**entry, **overrides}}}}))
 
     configure({})
     verify_turns(command, env, sentinel, other, VARIABLE)

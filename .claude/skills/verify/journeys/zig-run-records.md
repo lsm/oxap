@@ -17,7 +17,10 @@ prompt, then reads `<path>.runs` and checks its CRC framing. It must hold
 request for the queued one, in that order, as `goap hub` writes them. After
 both runs are cancelled no run may be open; the Zig store compacts by appending,
 so the file can still hold the settled records. With `--shutdown` it asks for a graceful
-shutdown instead, which cancels the queued run, then closes stdin, which forces
+shutdown instead, which cancels the queued run, must list it under `held` in
+the answer, and must send the `events` subscription `endpoint.shutdown.started`
+with mode `graceful`, the same `held`, and no `sequence` or `session_id`, then
+closes stdin, which forces
 the running one; both runs must still be open in the file, because a run a
 shutdown ends keeps no `settled` record. The hub must exit 0 when stdin closes.
 It retains both snapshots as JSON in the output directory and prints `PASS`.

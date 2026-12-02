@@ -36,4 +36,4 @@ calls `events_after(run, 1)`, whose `after` lines must be the same run's events
 from sequence 2 to the terminal. `rust.json` and `go.json` must be equal, as
 must the two `-validated` files.
 
-Steer holding is not ported yet.
+Steer holding is in `rust-client-steer.md`.

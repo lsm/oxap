@@ -93,12 +93,12 @@ def await_file(path):
 def verify(binary, root, cleanup):
     (root / "home").mkdir()
     config = root / "hub.json"
-    config.write_text(json.dumps({"adapters": {"codex": {"type": "codex",
+    config.write_text(json.dumps({"agent": {"stdio": "multi_session", "save_sessions": False,
+        "session_history": str(root / "sessions.jsonl"), "adapters": {"codex": {"type": "codex",
         "executable": sys.executable, "args": [str(Path(__file__).resolve()), "--native"],
         "working_directory": str(root), "sandbox": "read-only", "approval_policy": "never",
-        "environment": ["HOME", "PATH"]}}}))
-    command = [str(binary), "serve", "--stdio", "--config", str(config),
-               "--no-save-oapx-sessions", "--session-history", str(root / "sessions.jsonl")]
+        "environment": ["HOME", "PATH"]}}}}))
+    command = [str(binary), "serve", "--config", str(config)]
 
     def connect(label):
         hub = HUB["Hub"](command, root, label)
