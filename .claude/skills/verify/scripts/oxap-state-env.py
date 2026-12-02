@@ -169,7 +169,9 @@ def empty_token(binary):
                        "OXAP_KEYCHAIN_SERVICE": "oxap-probe-" + uuid.uuid4().hex,
                        "OXAP_PROVIDER_SERVICE_URL": "http://127.0.0.1:9", "OXAP_PROVIDER_SERVICE_SECURITY": "loopback",
                        "OXAP_PROVIDER_SERVICE_TOKEN": "", "OAPX_PROVIDER_SERVICE_TOKEN": "probe-token"}
-        done = subprocess.run([str(binary), "serve", "agent", "--stdio"], stdin=subprocess.DEVNULL, capture_output=True,
+        config = root / "server.json"
+        config.write_text(json.dumps({"agent": {"stdio": "raw", "adapter": "loop", "adapters": {"loop": {"type": "oapx"}}}}))
+        done = subprocess.run([str(binary), "serve", "--config", str(config)], stdin=subprocess.DEVNULL, capture_output=True,
                               env=environment, cwd=root, text=True, timeout=30)
         refused = "InvalidProviderServiceToken" in done.stderr
         print(f"empty new token: exit {done.returncode}, refused as invalid: {refused}")

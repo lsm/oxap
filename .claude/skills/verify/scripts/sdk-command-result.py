@@ -59,11 +59,14 @@ console.log('clients/ts preserved every payload, including numeric and null exit
     with tempfile.TemporaryDirectory(prefix="oap-sdk-command-") as temporary:
         work = Path(temporary)
         registry = work / "registry.json"
-        registry.write_text(json.dumps({"adapters": {"codex": {
+        server = work / "server.json"
+        adapters = {"adapters": {"codex": {
             "type": "codex", "executable": sys.executable,
             "args": [str(ROOT / ".claude/skills/verify/scripts/codex-command-result.py"), "--native"],
             "working_directory": temporary, "model": "glm-test", "approval_policy": "never",
-            "sandbox": "read-only", "environment": []}}}))
+            "sandbox": "read-only", "environment": []}}}
+        registry.write_text(json.dumps(adapters))
+        server.write_text(json.dumps({"agent": {"stdio": "raw", "adapter": "codex", **adapters}}))
         environment = {"HOME": temporary, "CODEX_HOME": temporary, "PATH": os.defpath}
         consumers = {
             "python": [args.python_sdk, "sdk/python/examples/command_result.py"],
@@ -80,10 +83,11 @@ console.log('clients/ts preserved every payload, including numeric and null exit
             result = event.get("result", event.get("Result"))
             assert result == {"command": "git diff HEAD~1", "cwd": "/workspace/repo", "output": "read completed"}, (sdk, event)
             print(f"{sdk}: non-Codex Bash without exitCode retains its completed outcome", flush=True)
-        for source, binary in (("go", output / "wire/goap"), ("zig", args.oapx.resolve())):
+        for source, launch in (("go", [str(output / "wire/goap"), "serve", "agent", "--backend", "codex", "--config", str(registry)]),
+                               ("zig", [str(args.oapx.resolve()), "serve", "--config", str(server)])):
             observed = []
             for sdk, command in consumers.items():
-                raw = run(f"{source}-{sdk}", command + [str(binary), str(registry)], environment)
+                raw = run(f"{source}-{sdk}", command + launch, environment)
                 events = json.loads(raw)
                 normalized = [{"is_error": event.get("is_error", event.get("IsError")),
                                "result": event.get("result", event.get("Result"))} for event in events]

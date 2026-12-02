@@ -1,4 +1,5 @@
 import argparse
+import http.client
 import json
 import os
 from pathlib import Path
@@ -133,6 +134,82 @@ def agent_journey(goap, root):
     return agent.seen
 
 
+def http_journey(goap, root):
+    errors = (root / "http-stderr.txt").open("w")
+    env = {"PATH": os.environ["PATH"], "HOME": str(root / "home"), "NODE_ENV": "test"}
+    hub = subprocess.Popen([goap, "hub", "--addr", "127.0.0.1:0"], env=env, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=errors, text=True)
+    address = hub.stdout.readline().strip().removeprefix("listening on http://")
+    host, port = address.rsplit(":", 1)
+
+    def post(path, value):
+        connection = http.client.HTTPConnection(host, int(port), timeout=30)
+        connection.request("POST", path, json.dumps(value), {"Content-Type": "application/json"})
+        response = connection.getresponse()
+        body = json.loads(response.read())
+        connection.close()
+        assert response.status == 200, (path, response.status, body)
+        return body
+
+    def submit(session, delivery):
+        reply = post(f"/sessions/{session}/submit", envelope("session.message.submit.request", {
+            "session_id": session, "delivery": delivery, "messages": [{"role": "user", "content": "run"}]}, session))
+        return reply["payload"]["run_id"]
+
+    frames = {}
+    readers = []
+
+    def read(session, connected):
+        connection = http.client.HTTPConnection(host, int(port), timeout=60)
+        connection.request("GET", f"/sessions/{session}/events")
+        response = connection.getresponse()
+        assert response.status == 200, response.status
+        connected.set()
+        frame = {}
+        for raw in response:
+            line = raw.decode().rstrip("\n")
+            if line == "":
+                if frame:
+                    frames[session].append(frame)
+                frame = {}
+            elif ": " in line and not line.startswith(":"):
+                field, value = line.split(": ", 1)
+                frame[field] = value
+
+    for session in ("busy", "watch"):
+        reply = post("/adapters/memory/sessions", envelope("session.open.request", {"session_id": session}, session))
+        assert reply.get("type") == "session.open.response", reply
+        frames[session] = []
+        connected = threading.Event()
+        reader = threading.Thread(target=read, args=(session, connected), daemon=True)
+        reader.start()
+        assert connected.wait(30), session
+        readers.append(reader)
+    running = submit("busy", "auto")
+    queued = submit("busy", "queue")
+    graceful = post("/shutdown", {"mode": "graceful"})
+    post("/shutdown", {"mode": "graceful"})
+    forced = post("/shutdown", {"mode": "force"})
+    code = hub.wait(timeout=30)
+    for reader in readers:
+        reader.join(30)
+    errors.close()
+    print(f"http exit={code} running={running} queued={queued}")
+    print(f"http graceful={graceful} force outcome={forced['outcome']}")
+    for session, seen in frames.items():
+        started = [frame for frame in seen if json.loads(frame.get("data", "{}")).get("type") == STARTED]
+        print(f"http stream {session} heard {[json.loads(frame['data'])['payload'] for frame in started]}")
+        assert [json.loads(frame["data"])["payload"] for frame in started] == [
+            {"mode": "graceful", "lost": [{"session_id": "busy", "run_id": queued}]},
+            {"mode": "force"}], (session, started)
+        for frame in started:
+            value = json.loads(frame["data"])
+            assert "id" not in frame and "event" not in frame, frame
+            assert "sequence" not in value and "session_id" not in value and "run_id" not in value, value
+    assert code == 0, code
+    return frames
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--goap", required=True)
@@ -144,6 +221,7 @@ def main():
     goap = str(Path(args.goap).resolve())
     (output / "hub-lines.json").write_text(json.dumps(hub_journey(goap, root), indent=2))
     (output / "agent-lines.json").write_text(json.dumps(agent_journey(goap, root), indent=2))
+    (output / "http-frames.json").write_text(json.dumps(http_journey(goap, root), indent=2))
     print("PASS")
 
 

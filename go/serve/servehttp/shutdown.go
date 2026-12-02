@@ -128,7 +128,8 @@ func (s *Server) acceptShutdown(ctx context.Context, asked protocol.ShutdownMode
 	if mode == "" {
 		mode = protocol.ShutdownGraceful
 	}
-	if st.mode != protocol.ShutdownForce {
+	began := st.mode != protocol.ShutdownForce && st.mode != mode
+	if began {
 		st.mode = mode
 	}
 	answer := protocol.EndpointShutdownResponse{Outcome: protocol.ShutdownStopping, ActiveRuns: runs}
@@ -146,6 +147,9 @@ func (s *Server) acceptShutdown(ctx context.Context, asked protocol.ShutdownMode
 			kept = append(kept, run)
 		}
 		answer.ActiveRuns = kept
+	}
+	if began {
+		s.hub.AnnounceShutdown(protocol.EndpointShutdownStarted{Mode: mode, Lost: answer.Lost})
 	}
 	if st.mode == protocol.ShutdownGraceful && len(answer.ActiveRuns) > 0 {
 		answer.Outcome = protocol.ShutdownDraining

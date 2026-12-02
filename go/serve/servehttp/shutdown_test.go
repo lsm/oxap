@@ -2,6 +2,7 @@ package servehttp
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -111,5 +112,50 @@ func TestAFirstSignalOnAnIdleDaemonStopsItGracefullyAndASecondForcesIt(t *testin
 	}
 	if _, took := daemon.Signal(t.Context(), 2); !took || !daemon.Forced() {
 		t.Fatal("a second signal did not force the shutdown")
+	}
+}
+
+func TestEveryEventStreamHearsWhichShutdownBeganAndWhatItLost(t *testing.T) {
+	_, server := newShutdownServer(t)
+	openSession(t, server, "memory", "busy")
+	openSession(t, server, "memory", "watch")
+	submitRun(t, server, "busy", "submit-1")
+	_, queued := submitRun(t, server, "busy", "submit-2")
+	if queued.Status != protocol.RunQueued {
+		t.Fatalf("the second submit was admitted %s, want queued", queued.Status)
+	}
+	streams := []*sseStream{
+		connectSSE(t, server, "/sessions/busy/events", ""),
+		connectSSE(t, server, "/sessions/watch/events", ""),
+	}
+	for _, body := range []string{`{"mode":"graceful"}`, `{"mode":"graceful"}`, `{"mode":"force"}`} {
+		if status, _ := postShutdown(t, server, body); status != http.StatusOK {
+			t.Fatalf("shutdown %s answered %d", body, status)
+		}
+	}
+	want := []protocol.EndpointShutdownStarted{
+		{Mode: protocol.ShutdownGraceful, Lost: []protocol.ShutdownQueuedRun{{SessionID: "busy", RunID: queued.RunID}}},
+		{Mode: protocol.ShutdownForce},
+	}
+	for index, stream := range streams {
+		var heard []protocol.EndpointShutdownStarted
+		for len(heard) < len(want) {
+			event := stream.next()
+			envelope, err := protocol.ParseEnvelope([]byte(event.data))
+			if event.name != "" || err != nil || envelope.Type != protocol.TypeEndpointShutdownStarted {
+				continue
+			}
+			if event.id != "" || envelope.Sequence != nil || envelope.SessionID != "" || envelope.RunID != "" {
+				t.Fatalf("stream %d announcement %q carries an id, sequence, session or run", index, event.data)
+			}
+			var payload protocol.EndpointShutdownStarted
+			if err := envelope.DecodePayload(&payload); err != nil {
+				t.Fatal(err)
+			}
+			heard = append(heard, payload)
+		}
+		if fmt.Sprint(heard) != fmt.Sprint(want) {
+			t.Fatalf("stream %d heard %+v, want %+v", index, heard, want)
+		}
 	}
 }

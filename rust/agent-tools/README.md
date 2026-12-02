@@ -53,10 +53,24 @@ is removed once read. That directory is the reported working directory when
 the shell exited normally and wrote it; otherwise the start directory is
 reported, unobserved. A Shell call times out after `timeout_ms`, 30 seconds by
 default, and answers `stdout:` and `stderr:` sections; a timeout, overflow or
-spawn failure answers `shell command failed: NAME` as text. Background jobs,
-`ShellJob`, the foreground budget and the result's details JSON are not
-ported yet, so `run_in_background` is refused with `BackgroundJobsUnavailable`
-as Zig refuses it outside a session.
+spawn failure answers `shell command failed: NAME` as text. Outside a session
+`execute` refuses `run_in_background` with `BackgroundJobsUnavailable`, as Zig
+does.
+
+`jobs` is a session's background jobs, held to Zig's `Jobs` in the same file.
+`tool::execute_in` runs one call with a session's `Jobs`: a Shell call with
+`run_in_background` starts `/bin/sh -c` in the workspace through
+`process::run_with_budget` with a zero budget, and answers with its task id
+`job-N-HEX` and output path `.oxap/jobs/<id>.log`, relative to the workspace.
+One thread copies the command's stdout and stderr to that file; another waits
+for the command, then ends its process group, so what it left running ends
+with it. A `ShellJob` call answers Zig's report as JSON: `status` is
+`running`, `exited`, `signalled` or `killed`, with the exit code or signal and
+the bytes in the output file, and `kill: true` ends the job's group. Dropping
+`Jobs` ends every job still running. Not ported yet: the one-hour time limit
+and `timeout_ms` for a job, `wake_on`, the end-of-job notice, the task
+snapshots, a run's cancel, the foreground budget that moves a long command
+into a job, and the result's details JSON.
 
 `permission` is the permission engine, held to
 `zig/src/tools/permission.zig`. `Engine::evaluate` answers `Allow`, `Deny` or
