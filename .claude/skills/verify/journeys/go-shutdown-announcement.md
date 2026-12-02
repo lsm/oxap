@@ -19,6 +19,12 @@ Then one `goap serve agent --backend memory` process gets the same three
 requests with a run active. Its output must carry the same two announcements,
 once each, and it must exit 0.
 
-Prints `PASS`, and writes every line each process sent to `hub-lines.json` and
-`agent-lines.json`. A `goap` built before the announcement fails the first
-assertion, because the subscriptions hear nothing.
+Last, one `goap hub --addr 127.0.0.1:0` process repeats the hub journey over
+HTTP: both sessions' `GET /sessions/{id}/events` streams must carry the same two
+announcements as SSE frames with no `id` or `event` line, and the hub must exit 0.
+
+Prints `PASS`, and writes what each process sent to `hub-lines.json`,
+`agent-lines.json` and `http-frames.json`. A `goap` built before the
+announcement fails the first assertion, because the subscriptions hear nothing;
+one built before the HTTP announcement fails the last, because the event
+streams hear nothing.

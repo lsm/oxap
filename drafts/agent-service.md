@@ -635,6 +635,8 @@ once on `serve agent`'s output — Rust:
 `a_graceful_shutdown_is_announced_once_on_the_endpoint_output`; Go:
 `TestEverySubscriptionHearsWhichShutdownBeganAndWhatItLost`,
 `TestAShutdownIsAnnouncedOnceWhenGracefulIsAcceptedAndAgainWhenASignalForcesIt`.
+Go also sends it to every HTTP event stream, without an SSE `id` — Go:
+`TestEveryEventStreamHearsWhichShutdownBeganAndWhatItLost`.
 Go lists only lost runs, since it holds none yet. Rust's HTTP
 event streams do not carry it yet — Rust:
 `a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end` —
