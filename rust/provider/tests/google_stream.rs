@@ -192,7 +192,12 @@ fn a_stream_without_readable_parts_ends_in_done_with_one_empty_text() {
     assert_eq!(message.content, [text("")]);
     assert_eq!(message.stop_reason, StopReason::Stop);
     assert_eq!(
-        (message.api.as_str(), message.provider.as_str(), message.model.as_str(), message.timestamp),
+        (
+            message.api.as_str(),
+            message.provider.as_str(),
+            message.model.as_str(),
+            message.timestamp
+        ),
         ("google-generative-ai", "google", "gemini-2.5-pro", 7)
     );
 }
