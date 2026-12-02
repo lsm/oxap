@@ -16,7 +16,7 @@ pub fn retry_delay(text: &str) -> Option<Duration> {
         .or_else(retry_in)
         .or_else(field)
         .filter(|millis| *millis > 0)
-        .map(|millis| Duration::from_millis(millis + 1000))
+        .map(|millis| Duration::from_millis(millis.saturating_add(1000)))
 }
 
 fn after<'a>(text: &'a str, key: &str) -> Option<&'a str> {
@@ -52,7 +52,7 @@ fn parse_retry_in(text: &str) -> Option<u64> {
 }
 
 fn parse_duration(text: &str) -> Option<u64> {
-    let mut total = 0;
+    let mut total: u64 = 0;
     let mut rest = text;
     loop {
         rest = rest.trim_start_matches([' ', '\t']);
@@ -67,7 +67,7 @@ fn parse_duration(text: &str) -> Option<u64> {
             Some(b's') => (1000.0, &unit[1..]),
             Some(_) => return None,
         };
-        total += (value * millis) as u64;
+        total = total.saturating_add((value * millis) as u64);
         rest = after;
     }
     (total > 0).then_some(total)
