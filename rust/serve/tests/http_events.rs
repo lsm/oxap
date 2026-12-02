@@ -113,16 +113,8 @@ fn a_subscriber_receives_the_runs_envelopes_as_sse_events_keyed_by_run_and_seque
     assert_eq!(id.as_deref(), Some(keyed.as_str()));
 }
 
-#[test]
-fn a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end() {
-    let (hub, addr) = started();
-    let mut reader = open_stream(addr, "/sessions/s/events");
-    status_and_headers(&mut reader);
-    std::thread::sleep(Duration::from_millis(100));
-    submit(&hub);
-    let (_, _, first) = next_event(&mut reader);
-    let run: oxap_protocol::RunId = first["run_id"].as_str().unwrap().into();
-    let body = r#"{"mode":"graceful"}"#;
+fn post_shutdown(addr: SocketAddr, mode: &str) {
+    let body = format!(r#"{{"mode":"{mode}"}}"#);
     let mut posted = TcpStream::connect(addr).unwrap();
     posted
         .write_all(
@@ -134,13 +126,41 @@ fn a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_run
         )
         .unwrap();
     posted.read_exact(&mut [0; 12]).unwrap();
-    block_on(hub.session(&"s".into()).unwrap().cancel(run.clone())).unwrap();
+}
+
+fn next_announcement(reader: &mut BufReader<TcpStream>) -> (Option<String>, Value) {
     loop {
-        let (_, _, data) = next_event(&mut reader);
-        assert!(data["sequence"].as_u64().is_some(), "{data}");
-        if data["type"] == "run.cancelled" && data["run_id"] == run.as_str() {
-            break;
+        let (id, event, data) = next_event(reader);
+        assert_eq!(event, None, "{data}");
+        assert!(!data.is_null(), "the stream ended before the announcement");
+        if data["type"] == "endpoint.shutdown.started" {
+            return (id, data);
         }
+        assert!(data["sequence"].as_u64().is_some(), "{data}");
+    }
+}
+
+#[test]
+fn a_stream_carries_the_unsequenced_shutdown_announcement_on_graceful_accept_and_on_force() {
+    let (hub, addr) = started();
+    let mut reader = open_stream(addr, "/sessions/s/events");
+    status_and_headers(&mut reader);
+    std::thread::sleep(Duration::from_millis(100));
+    submit(&hub);
+    let (_, _, first) = next_event(&mut reader);
+    assert_eq!(first["type"], "run.started", "{first}");
+    post_shutdown(addr, "graceful");
+    let (id, graceful) = next_announcement(&mut reader);
+    assert_eq!(id, None, "{graceful}");
+    assert_eq!(graceful["payload"], serde_json::json!({"mode": "graceful"}));
+    post_shutdown(addr, "force");
+    let (id, force) = next_announcement(&mut reader);
+    assert_eq!(id, None, "{force}");
+    assert_eq!(force["payload"], serde_json::json!({"mode": "force"}));
+    for announced in [graceful, force] {
+        assert!(announced.get("sequence").is_none(), "{announced}");
+        assert!(announced.get("session_id").is_none(), "{announced}");
+        assert!(announced.get("run_id").is_none(), "{announced}");
     }
 }
 

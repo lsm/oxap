@@ -635,12 +635,10 @@ once on `serve agent`'s output — Rust:
 `a_graceful_shutdown_is_announced_once_on_the_endpoint_output`; Go:
 `TestEverySubscriptionHearsWhichShutdownBeganAndWhatItLost`,
 `TestAShutdownIsAnnouncedOnceWhenGracefulIsAcceptedAndAgainWhenASignalForcesIt`.
-Go also sends it to every HTTP event stream, without an SSE `id` — Go:
-`TestEveryEventStreamHearsWhichShutdownBeganAndWhatItLost`.
-Go lists only lost runs, since it holds none yet. Rust's HTTP
-event streams do not carry it yet — Rust:
-`a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end` —
-though every hub client now delivers it there as the SSE framing below says.
+Both also send it to every HTTP event stream, without an SSE `id` — Rust:
+`a_stream_carries_the_unsequenced_shutdown_announcement_on_graceful_accept_and_on_force`;
+Go: `TestEveryEventStreamHearsWhichShutdownBeganAndWhatItLost`.
+Go lists only lost runs, since it holds none yet.
 Zig sends it the same way to every stdio hub subscription, after the
 subscription's pending envelopes and before the shutdown answer, with the
 queued runs it cancelled under the answer's `held` or `lost`, and drops that
