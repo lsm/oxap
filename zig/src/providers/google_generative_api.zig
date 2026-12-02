@@ -1844,3 +1844,28 @@ test "a forced tool choice reaches Gemini as a valid body naming that one functi
     try std.testing.expectEqualStrings("ANY", calling.get("mode").?.string);
     try std.testing.expectEqualStrings("Read", calling.get("allowed_function_names").?.array.items[0].string);
 }
+
+test "a thinking budget reaches Gemini inside generationConfig" {
+    const allocator = std.testing.allocator;
+    const model: ai_types.Model = .{
+        .id = "gemini-test",
+        .name = "Gemini Test",
+        .api = "google-generative-ai",
+        .provider = "google",
+        .base_url = "https://example.invalid",
+        .reasoning = true,
+        .input = &.{"text"},
+        .cost = .{ .input = 0, .output = 0, .cache_read = 0, .cache_write = 0 },
+        .context_window = 128000,
+        .max_tokens = 8192,
+    };
+    const messages = [_]ai_types.Message{.{ .user = .{ .content = .{ .text = "think" }, .timestamp = 0 } }};
+    const body = try buildBody(.{ .messages = &messages }, .{ .thinking_enabled = true, .thinking_budget_tokens = 1024 }, model, allocator);
+    defer allocator.free(body);
+    var parsed = try std.json.parseFromSlice(std.json.Value, allocator, body, .{});
+    defer parsed.deinit();
+    try std.testing.expect(parsed.value.object.get("thinkingConfig") == null);
+    const thinking = parsed.value.object.get("generationConfig").?.object.get("thinkingConfig").?.object;
+    try std.testing.expect(thinking.get("includeThoughts").?.bool);
+    try std.testing.expectEqual(@as(i64, 1024), thinking.get("thinkingBudget").?.integer);
+}
