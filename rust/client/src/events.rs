@@ -109,7 +109,8 @@ impl Session {
         let mut request = self
             .client()
             .request(reqwest::Method::GET, &path)
-            .header("Accept", "text/event-stream");
+            .header("Accept", "text/event-stream")
+            .timeout(Duration::from_secs(u32::MAX.into()));
         if let Some(after) = after {
             request = request.header("Last-Event-ID", after.to_string());
         }
@@ -305,6 +306,13 @@ impl EventStream {
     }
 
     fn deliver(&mut self, envelope: &Envelope, frame: &Frame) -> Result<(), StreamError> {
+        if envelope.envelope_type == EnvelopeType::ENDPOINT_SHUTDOWN_STARTED
+            && envelope.session_id.is_none()
+            && envelope.run_id.is_none()
+            && envelope.sequence.is_none()
+        {
+            return Ok(());
+        }
         let malformed = |detail: String| Err(StreamError::Malformed(detail));
         let session = envelope.session_id.as_ref().map_or("", |id| id.as_str());
         if session != self.session.id().as_str() {

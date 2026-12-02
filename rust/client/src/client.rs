@@ -5,11 +5,11 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_protocol::{
-    CapabilityDescriptor, Envelope, EnvelopeType, ErrorResponse, InteractionId,
+    CapabilityDescriptor, Envelope, EnvelopeId, EnvelopeType, ErrorResponse, InteractionId,
     MessageSubmitRequest, MessageSubmitResponse, ModelsResponse, ParticipantId,
     PermissionResolveRequest, PermissionResolveResponse, RunCancelRequest, RunCancelResponse,
-    RunId, SessionId, SessionOpenRequest, SessionOpenResponse, SessionState, ToolsListResponse,
-    UserInputResolveRequest, UserInputResolveResponse,
+    RunCompletedPayload, RunId, SessionId, SessionOpenRequest, SessionOpenResponse, SessionState,
+    ToolsListResponse, UserInputResolveRequest, UserInputResolveResponse,
 };
 use oxap_validation::Validator;
 use reqwest::blocking::{Client, RequestBuilder};
@@ -126,14 +126,30 @@ impl Session {
         &self.client
     }
 
-    pub fn submit(
+    pub fn submit(&self, request: MessageSubmitRequest) -> Result<MessageSubmitResponse, Error> {
+        self.submit_as(request, None)
+    }
+
+    pub fn submit_with_envelope_id(
+        &self,
+        request: MessageSubmitRequest,
+        id: EnvelopeId,
+    ) -> Result<MessageSubmitResponse, Error> {
+        self.submit_as(request, Some(id))
+    }
+
+    fn submit_as(
         &self,
         mut request: MessageSubmitRequest,
+        id: Option<EnvelopeId>,
     ) -> Result<MessageSubmitResponse, Error> {
         self.scope(&mut request.session_id)?;
         let mut envelope = self
             .client
             .envelope(EnvelopeType::SESSION_MESSAGE_SUBMIT_REQUEST, &request)?;
+        if let Some(id) = id {
+            envelope.id = id;
+        }
         envelope.session_id = Some(self.id.clone());
         self.steers.begin(envelope.id.as_str());
         let admitted = self.admit(&envelope);
@@ -435,6 +451,11 @@ impl AgentServiceClient {
         self
     }
 
+    pub fn with_http_client(mut self, http: Client) -> Self {
+        self.http = http;
+        self
+    }
+
     pub fn with_strict_resume(mut self) -> Self {
         self.strict_resume = true;
         self
@@ -646,6 +667,14 @@ impl AgentServiceClient {
     fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base.trim_end_matches('/'))
     }
+}
+
+pub fn final_text(envelope: &Envelope) -> Option<String> {
+    if envelope.envelope_type != EnvelopeType::RUN_COMPLETED {
+        return None;
+    }
+    let payload: RunCompletedPayload = envelope.decode_payload().ok()?;
+    payload.final_response.content.text()
 }
 
 fn decode<T: serde::de::DeserializeOwned>(envelope: &Envelope) -> Result<T, Error> {

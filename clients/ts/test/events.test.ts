@@ -60,6 +60,24 @@ test('a live run delivers in order and ends cleanly at its terminal event', { ti
   assert.equal(envelopes[11].type, EnvelopeType.RunCompleted);
 });
 
+test('the unsequenced shutdown announcement arrives between sequences without moving the cursor', { timeout: 10000 }, async () => {
+  const announcement = eventFrame(
+    testEnvelope({
+      type: EnvelopeType.EndpointShutdownStarted,
+      payload: { mode: 'graceful', held: [{ session_id: SESSION, run_id: 'queued-run' }] },
+    }),
+  );
+  const frames = goldenFrames(SESSION, RUN, 1, 12);
+  const { session } = sessionWith([{ match: LIVE, chunks: [...frames.slice(0, 2), announcement, ...frames.slice(2)] }]);
+  const envelopes = await collect(session.events());
+  assert.equal(envelopes.length, 13);
+  const announced = envelopes[2];
+  assert.equal(announced.type, EnvelopeType.EndpointShutdownStarted);
+  assert.equal(announced.sequence, undefined);
+  assert.deepEqual(announced.payload, { mode: 'graceful', held: [{ session_id: SESSION, run_id: 'queued-run' }] });
+  assert.deepEqual(sequences(envelopes.filter((envelope) => envelope !== announced)), Array.from({ length: 12 }, (_, i) => BigInt(i + 1)));
+});
+
 test('iteration ends at the terminal event of a stream that stays open', { timeout: 3000 }, async () => {
   const { session } = sessionWith([{ match: LIVE, chunks: goldenFrames(SESSION, RUN, 1, 12), holdOpen: true }]);
   const envelopes = await collect(session.events());

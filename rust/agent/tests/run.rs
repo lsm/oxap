@@ -1087,7 +1087,8 @@ fn a_run_cancelled_before_its_calls_are_handled_never_asks_the_gate() {
 #[cfg(unix)]
 mod permission {
     use super::*;
-    use oxap_tools::permission::{Approval, Engine};
+    use oxap_agent::Permission;
+    use oxap_tools::permission::{Approval, Engine, Operation};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn asking(engine: Engine, answer: Approval) -> (Engine, Arc<AtomicUsize>) {
@@ -1108,12 +1109,16 @@ mod permission {
     }
 
     fn through(engine: Engine, call: ToolCall) -> (Vec<String>, ToolResult) {
+        gated(Permission::new(engine), call)
+    }
+
+    fn gated(permission: Permission, call: ToolCall) -> (Vec<String>, ToolResult) {
         let script = Scripted::new(vec![
             calls_turn(StopReason::ToolUse, &[call]),
             text_turn("done"),
         ]);
         let mut config = config(script);
-        config.gate = Some(Arc::new(Mutex::new(engine)));
+        config.gate = Some(Arc::new(permission));
         let run = Run::start(Cancel::new(), config, prompts("go"));
         let events = answering(&run, "ran");
         let mut results = results_of(&run);
@@ -1148,6 +1153,36 @@ mod permission {
             assert_eq!(result_text(&result) == REJECTED, !runs, "{answer:?}");
             assert_eq!(asked.load(Ordering::SeqCst), 1, "{answer:?}");
         }
+    }
+
+    #[test]
+    fn a_tool_declared_read_runs_without_asking_whatever_its_name_says() {
+        let (engine, asked) = asking(Engine::new("/workspace"), Approval::Reject);
+        let permission = Permission::new(engine).declare("frobnicate", Operation::Read);
+        let (ran, result) = gated(permission, file_call("frobnicate", "a.txt"));
+        assert_eq!(ran, vec!["call_1"]);
+        assert_eq!(result_text(&result), "ran");
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_tool_declared_destructive_is_rejected_without_asking_whatever_its_name_says() {
+        let (engine, asked) = asking(Engine::new("/workspace"), Approval::Approve);
+        let permission = Permission::new(engine).declare("list_rows", Operation::Destructive);
+        let (ran, result) = gated(permission, file_call("list_rows", "a.txt"));
+        assert!(ran.is_empty(), "{ran:?}");
+        assert_eq!(result_text(&result), REJECTED);
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_tool_declared_write_asks_the_approver_even_when_its_name_reads() {
+        let (engine, asked) = asking(Engine::new("/workspace"), Approval::Reject);
+        let permission = Permission::new(engine).declare("read_receipt", Operation::Write);
+        let (ran, result) = gated(permission, file_call("read_receipt", "a.txt"));
+        assert!(ran.is_empty(), "{ran:?}");
+        assert_eq!(result_text(&result), REJECTED);
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
     }
 
     #[test]
