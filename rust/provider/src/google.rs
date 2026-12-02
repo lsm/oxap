@@ -45,6 +45,21 @@ pub fn build_google_body(model: &Model, context: &Context, options: &StreamOptio
     if let Some(temperature) = options.temperature {
         generation.insert("temperature".into(), json!(temperature));
     }
+    if options.thinking_enabled && model.reasoning {
+        let mut thinking = Map::new();
+        thinking.insert("includeThoughts".into(), json!(true));
+        match options.thinking_effort.as_deref().filter(|e| !e.is_empty()) {
+            Some(level) => {
+                thinking.insert("thinkingLevel".into(), json!(level));
+            }
+            None => {
+                if let Some(budget) = options.thinking_budget_tokens {
+                    thinking.insert("thinkingBudget".into(), json!(budget));
+                }
+            }
+        }
+        generation.insert("thinkingConfig".into(), Value::Object(thinking));
+    }
     body.insert("generationConfig".into(), Value::Object(generation));
     if !context.tools.is_empty() {
         let declarations: Vec<Value> = context

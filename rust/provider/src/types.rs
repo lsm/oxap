@@ -141,6 +141,9 @@ pub struct StreamOptions {
     pub max_tokens: Option<u32>,
     pub temperature: Option<f64>,
     pub reasoning_effort: Option<String>,
+    pub thinking_enabled: bool,
+    pub thinking_budget_tokens: Option<u32>,
+    pub thinking_effort: Option<String>,
     pub tool_choice: Option<ToolChoice>,
 }
 

@@ -4,7 +4,8 @@
 `build_google_body`, `google_request_url` and `build_google_headers`, ported
 from `buildBody`, `buildStreamGenerateContentUrl`, `runThread` and
 `streamGoogleGenerativeAI` in `zig/src/providers/google_generative_api.zig`.
-Thinking configuration and the response stream are later slices.
+Choosing a thinking level or budget from a reasoning level, and the response
+stream, are later slices.
 
 Run from the repository root:
 
@@ -27,6 +28,10 @@ The `google` test must pass and show that:
 - a non-empty system prompt becomes `systemInstruction`, tools become one
   `functionDeclarations` group, and `generationConfig` carries the caller's
   limit (else the model's) and any temperature;
+- thinking enabled on a reasoning model adds `generationConfig.thinkingConfig`
+  with `includeThoughts: true` and the non-empty `thinkingLevel`, else the
+  `thinkingBudget`; there is no `thinkingConfig` otherwise, and never at the
+  top level, where Zig writes it but the API does not read it;
 - a tool choice becomes `tool_config.function_calling_config` (`AUTO`, `NONE`,
   `ANY`, or `ANY` with `allowed_function_names`) only when tools are sent;
 - the URL base is the model's, then `GOOGLE_BASE_URL`, then the catalog's,
