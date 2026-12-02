@@ -337,7 +337,7 @@ def main():
     if args.binary:
         hubs.append(("zig", [str(args.binary.resolve()), "serve"]))
     if args.goap:
-        hubs.append(("go", [str(args.goap.resolve()), "hub"]))
+        hubs.append(("go", [str(args.goap.resolve()), "serve"]))
     if args.rust_hub:
         hubs.append(("rust", [str(args.rust_hub.resolve()), "serve"]))
     assert hubs, "name at least one hub binary"

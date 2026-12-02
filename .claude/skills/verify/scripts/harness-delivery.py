@@ -169,7 +169,7 @@ def fake_http():
 
 
 def configuration(root, kind, url):
-    entry = {"type": kind} if kind == "memory" else {"type": kind, "working_directory": str(root)}
+    entry = {"type": kind} if kind in ("memory", "oapx") else {"type": kind, "working_directory": str(root)}
     if kind == "opencode":
         entry["endpoint"] = url
     elif kind == "oapx":
