@@ -49,7 +49,7 @@ def main():
     code, lines = ask(binary, ["--specimens"])
     accepted = lines[0] if lines else {}
     kinds = [line.get("type") for line in lines[1:1 + len(TYPES)]]
-    late = lines[1 + len(TYPES)] if len(lines) > len(TYPES) else {}
+    late = lines[1 + len(TYPES)] if len(lines) > len(TYPES) + 1 else {}
     print(f"with --specimens: exit={code} lines={len(lines)} "
           f"accepted={accepted.get('control')} id={accepted.get('id')} "
           f"types_announced={accepted.get('types') == TYPES} "
