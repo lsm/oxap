@@ -10,7 +10,7 @@ use oxap_inference_serve::{
     CreateRequest, Envelope, Runner, CODE_ABORTED, CODE_CREDENTIAL_REJECTED,
     CODE_PROVIDER_UNAVAILABLE, CODE_RATE_LIMITED,
 };
-use oxap_provider::{ListedModel, Model};
+use oxap_provider::{conversation_id, Context, ListedModel, Message, Model, UserContent};
 use oxap_provider_catalog::{Catalog, Endpoint, EnvironmentValue, HeaderValue, Provider};
 use serde_json::Value;
 
@@ -217,6 +217,33 @@ fn both_wires_post_the_built_body_with_their_credential_and_the_catalog_headers(
             body["tool_choice"].to_string().contains(r#""read""#),
             "{wire}"
         );
+    }
+}
+
+#[test]
+fn an_endpoint_asking_for_a_session_header_gets_the_conversation_id_on_both_wires() {
+    let opening = Context {
+        messages: vec![Message::User(UserContent::Text("hi".into()))],
+        ..Context::default()
+    };
+    let expected = conversation_id(None, &opening);
+    for wire in ["openai-completions", "anthropic-messages"] {
+        let (base, seen) = serve(reply(500, ""));
+        let mut runner = runner_at(&base, wire);
+        runner.catalog.providers[0].endpoints[0].session_header = "x-opencode-session".into();
+        run(&runner, &hello(wire), &|| false);
+        let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            header(&seen.head, "x-opencode-session"),
+            Some(expected.as_str()),
+            "{wire}: {}",
+            seen.head
+        );
+
+        let (base, seen) = serve(reply(500, ""));
+        run(&runner_at(&base, wire), &hello(wire), &|| false);
+        let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(header(&seen.head, "x-opencode-session"), None, "{wire}");
     }
 }
 

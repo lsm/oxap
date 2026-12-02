@@ -18,6 +18,9 @@ Both suites must pass. The Rust test must show:
 
 - Both wires post to the catalog's request path with JSON content type, an SSE
   accept, their own credential header and the catalog's extra header.
+- An endpoint whose catalog entry names a session header gets the
+  conversation id under it on both wires, as Zig's completions and Anthropic
+  providers send it, and an endpoint naming none gets no such header.
 - A streamed reply settles `inference.completed` with its text.
 - A non-2xx reply fails naming the provider and status, with Go's code for
   that status.
