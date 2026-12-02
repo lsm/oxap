@@ -1,6 +1,7 @@
 package servestdio
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -173,28 +174,20 @@ func TestADrainedShutdownWaitsForAttachedPumpsBeforeTeardown(t *testing.T) {
 	}
 }
 
-func TestOnlyAGracefulShutdownThatDrainedRunsWaitsOnPumps(t *testing.T) {
-	st := newShutdownState()
-	st.mode = protocol.ShutdownGraceful
-	if st.drained() {
-		t.Fatal("an unfinished graceful shutdown counted as drained")
+func TestEveryAcceptedShutdownEndsSubscriptionsOnceItFinishes(t *testing.T) {
+	for _, mode := range []protocol.ShutdownMode{protocol.ShutdownGraceful, protocol.ShutdownForce} {
+		st := newShutdownState()
+		st.mode = mode
+		if st.endsSubscriptions() {
+			t.Fatalf("an unfinished %s shutdown ended subscriptions", mode)
+		}
+		st.finishLocked()
+		if !st.endsSubscriptions() {
+			t.Fatalf("a finished %s shutdown left its subscriptions to be cut off undelivered", mode)
+		}
 	}
-	idle := newShutdownState()
-	idle.mode = protocol.ShutdownGraceful
-	idle.finishLocked()
-	if idle.drained() {
-		t.Fatal("a graceful shutdown with nothing to drain counted as drained, so it would wait on idle pumps")
-	}
-	st.flushed = true
-	st.finishLocked()
-	if !st.drained() {
-		t.Fatal("a graceful shutdown that drained runs did not count as drained")
-	}
-	forced := newShutdownState()
-	forced.mode = protocol.ShutdownForce
-	forced.finishLocked()
-	if forced.drained() {
-		t.Fatal("a force shutdown counted as drained, so its pumps would be waited on")
+	if newShutdownState().endsSubscriptions() {
+		t.Fatal("serving with no shutdown accepted ended subscriptions")
 	}
 }
 
@@ -210,8 +203,8 @@ func TestAProgressProbeThatSeesTheDrainEndStillWaitsOnPumps(t *testing.T) {
 	if _, werr := server.shutdownOp(context.Background(), requestLine{Op: opShutdown}); werr != nil {
 		t.Fatalf("progress probe refused: %+v", werr)
 	}
-	if !server.stopping.drained() {
-		t.Fatal("a probe that finished a watched drain did not count as drained, so teardown would drop the pumps' terminals")
+	if !server.stopping.endsSubscriptions() {
+		t.Fatal("a probe that finished a watched drain left its subscriptions to be cut off, so teardown would drop the pumps' terminals")
 	}
 }
 
@@ -293,4 +286,111 @@ func TestASignalDuringAGracefulShutdownTheHostAskedForStillReports(t *testing.T)
 	if !took || answer.Outcome != protocol.ShutdownDraining || len(answer.ActiveRuns) != 1 {
 		t.Fatalf("a signal during the host's graceful shutdown answered %+v (%v), want a draining report", answer, took)
 	}
+}
+
+func TestEverySubscriptionHearsWhichShutdownBeganAndWhatItLost(t *testing.T) {
+	hub := newTestHub(t, 64, 64)
+	openSession(t, hub, "busy")
+	openSession(t, hub, "watch")
+	f := startFrontend(t, hub, Options{})
+	f.send(submitLine(t, 1, "busy"))
+	requireOK(t, f.expectResponse(1))
+	f.send(submitLine(t, 2, "busy"))
+	var queued protocol.MessageSubmitResponse
+	if err := json.Unmarshal(f.expectResponse(2).Result, &queued); err != nil {
+		t.Fatal(err)
+	}
+	heard := map[int64][]protocol.Envelope{}
+	answered := map[int64]bool{}
+	readUntil := func(done func() bool) {
+		for !done() {
+			line := f.line()
+			var shape struct {
+				ID       int64             `json:"id"`
+				Event    string            `json:"event"`
+				Sequence *uint64           `json:"sequence"`
+				Envelope protocol.Envelope `json:"envelope"`
+			}
+			if err := json.Unmarshal([]byte(line), &shape); err != nil {
+				t.Fatalf("line %q: %v", line, err)
+			}
+			if shape.Event == "" {
+				answered[shape.ID] = true
+				continue
+			}
+			if shape.Event != signalEnvelope || shape.Envelope.Type != protocol.TypeEndpointShutdownStarted {
+				continue
+			}
+			if shape.Sequence != nil || shape.Envelope.Sequence != nil || shape.Envelope.SessionID != "" || shape.Envelope.RunID != "" {
+				t.Fatalf("announcement %q carries a sequence, session or run", line)
+			}
+			heard[shape.ID] = append(heard[shape.ID], shape.Envelope)
+		}
+	}
+	f.send(`{"id":3,"op":"events","session_id":"busy"}`)
+	f.send(`{"id":4,"op":"events","session_id":"watch"}`)
+	readUntil(func() bool { return answered[3] && answered[4] })
+	for _, id := range []int64{5, 6} {
+		f.send(fmt.Sprintf(`{"id":%d,"op":"shutdown","request":{"mode":"graceful"}}`, id))
+		readUntil(func() bool { return answered[id] })
+	}
+	f.send(`{"id":7,"op":"shutdown","request":{"mode":"force"}}`)
+	readUntil(func() bool { return len(heard[3]) >= 2 && len(heard[4]) >= 2 })
+	want := []protocol.EndpointShutdownStarted{
+		{Mode: protocol.ShutdownGraceful, Lost: []protocol.ShutdownQueuedRun{{SessionID: "busy", RunID: queued.RunID}}},
+		{Mode: protocol.ShutdownForce},
+	}
+	for _, id := range []int64{3, 4} {
+		for index, envelope := range heard[id] {
+			var payload protocol.EndpointShutdownStarted
+			if err := envelope.DecodePayload(&payload); err != nil {
+				t.Fatal(err)
+			}
+			if fmt.Sprint(payload) != fmt.Sprint(want[index]) {
+				t.Fatalf("subscription %d heard %+v as announcement %d, want %+v", id, payload, index, want[index])
+			}
+		}
+	}
+	go func() { _, _ = io.Copy(io.Discard, f.reader) }()
+	f.stopsServing()
+}
+
+func TestAShutdownStillRunningWhenTheHostClosesInputIsStillAnnounced(t *testing.T) {
+	hub := newTestHub(t, 64, 64)
+	openSession(t, hub, "watch")
+	server, err := New(hub, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdinReader, stdinWriter := io.Pipe()
+	stdoutReader, stdoutWriter := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- server.Run(context.Background(), stdinReader, stdoutWriter) }()
+	f := &frontend{t: t, stdin: stdinWriter, reader: bufio.NewReader(stdoutReader), done: done}
+	f.send(`{"id":1,"op":"events","session_id":"watch"}`)
+	requireOK(t, f.expectResponse(1))
+	held := server.stopState()
+	held.admission.RLock()
+	f.send(`{"id":2,"op":"shutdown"}`)
+	if err := stdinWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	held.admission.RUnlock()
+	for {
+		var shape struct {
+			ID       int64             `json:"id"`
+			Event    string            `json:"event"`
+			Envelope protocol.Envelope `json:"envelope"`
+		}
+		line := f.line()
+		if err := json.Unmarshal([]byte(line), &shape); err != nil {
+			t.Fatalf("line %q: %v", line, err)
+		}
+		if shape.ID == 1 && shape.Event == signalEnvelope && shape.Envelope.Type == protocol.TypeEndpointShutdownStarted {
+			break
+		}
+	}
+	go func() { _, _ = io.Copy(io.Discard, f.reader) }()
+	f.stopsServing()
 }

@@ -2,6 +2,7 @@ package serveendpoint
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -16,8 +17,10 @@ type liveEndpoint struct {
 	t      *testing.T
 	server *Server
 	stdin  *io.PipeWriter
+	out    *io.PipeWriter
 	answer *bufio.Reader
 	done   chan error
+	seen   []protocol.Envelope
 }
 
 func startLiveEndpoint(t *testing.T) *liveEndpoint {
@@ -35,7 +38,7 @@ func startLiveEndpoint(t *testing.T) *liveEndpoint {
 	done := make(chan error, 1)
 	go func() { done <- server.Run(context.Background(), inReader, outWriter) }()
 	t.Cleanup(func() { _ = inWriter.Close(); _ = outReader.Close() })
-	return &liveEndpoint{t: t, server: server, stdin: inWriter, answer: bufio.NewReader(outReader), done: done}
+	return &liveEndpoint{t: t, server: server, stdin: inWriter, out: outWriter, answer: bufio.NewReader(outReader), done: done}
 }
 
 func (l *liveEndpoint) ask(line string, inReplyTo protocol.EnvelopeID) protocol.Envelope {
@@ -44,25 +47,77 @@ func (l *liveEndpoint) ask(line string, inReplyTo protocol.EnvelopeID) protocol.
 		l.t.Fatal(err)
 	}
 	for {
-		read := make(chan string, 1)
-		go func() {
-			text, _ := l.answer.ReadString('\n')
-			read <- text
-		}()
-		var text string
-		select {
-		case text = <-read:
-		case <-time.After(10 * time.Second):
-			l.t.Fatalf("no answer to %s", inReplyTo)
-		}
-		var envelope protocol.Envelope
-		if err := json.Unmarshal([]byte(text), &envelope); err != nil {
-			l.t.Fatalf("line %q: %v", text, err)
-		}
+		envelope := l.next()
 		if envelope.InReplyTo == inReplyTo {
 			return envelope
 		}
+		l.seen = append(l.seen, envelope)
 	}
+}
+
+func (l *liveEndpoint) next() protocol.Envelope {
+	l.t.Helper()
+	read := make(chan string, 1)
+	go func() {
+		text, _ := l.answer.ReadString('\n')
+		read <- text
+	}()
+	var text string
+	select {
+	case text = <-read:
+	case <-time.After(10 * time.Second):
+		l.t.Fatal("the endpoint wrote nothing more")
+	}
+	var envelope protocol.Envelope
+	if err := json.Unmarshal([]byte(text), &envelope); err != nil {
+		l.t.Fatalf("line %q: %v", text, err)
+	}
+	return envelope
+}
+
+func (l *liveEndpoint) rest() []protocol.Envelope {
+	l.t.Helper()
+	read := make(chan []protocol.Envelope, 1)
+	go func() {
+		var envelopes []protocol.Envelope
+		for {
+			text, err := l.answer.ReadString('\n')
+			if err != nil {
+				read <- envelopes
+				return
+			}
+			var envelope protocol.Envelope
+			if json.Unmarshal([]byte(text), &envelope) == nil {
+				envelopes = append(envelopes, envelope)
+			}
+		}
+	}()
+	select {
+	case err := <-l.done:
+		if err != nil {
+			l.t.Fatalf("Run returned %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		l.t.Fatal("the endpoint kept serving after the shutdown completed")
+	}
+	_ = l.out.Close()
+	return <-read
+}
+
+func (l *liveEndpoint) announcements(count int) []protocol.Envelope {
+	l.t.Helper()
+	var started []protocol.Envelope
+	for _, envelope := range l.seen {
+		if envelope.Type == protocol.TypeEndpointShutdownStarted {
+			started = append(started, envelope)
+		}
+	}
+	for len(started) < count {
+		if envelope := l.next(); envelope.Type == protocol.TypeEndpointShutdownStarted {
+			started = append(started, envelope)
+		}
+	}
+	return started
 }
 
 func (l *liveEndpoint) stops() {
@@ -188,4 +243,74 @@ func TestAFirstSignalDrainsWhileStillReadingTheHostAndASecondForcesTheEndpointTo
 		t.Fatalf("the second signal answered %+v (%v), want stopping", second, took)
 	}
 	live.stops()
+}
+
+func TestAShutdownIsAnnouncedOnceWhenGracefulIsAcceptedAndAgainWhenASignalForcesIt(t *testing.T) {
+	live := startLiveEndpoint(t)
+	live.ask(requestLine(t, protocol.TypeSessionOpenRequest, "open-1", protocol.SessionOpenRequest{SessionID: "busy"}, "busy"), "open-1")
+	live.ask(requestLine(t, protocol.TypeSessionMessageSubmitRequest, "submit-1", protocol.MessageSubmitRequest{
+		SessionID: "busy", Delivery: protocol.DeliveryAuto,
+		Messages: []protocol.Message{{Role: protocol.RoleUser, Content: protocol.TextContent("go")}},
+	}, "busy"), "submit-1")
+
+	for _, id := range []string{"sd-1", "sd-2"} {
+		if answer := shutdownOutcome(t, live.ask(requestLine(t, protocol.TypeEndpointShutdownRequest, id, protocol.EndpointShutdownRequest{Mode: protocol.ShutdownGraceful}, ""), protocol.EnvelopeID(id))); answer.Outcome != protocol.ShutdownDraining {
+			t.Fatalf("graceful %s answered %s, want draining", id, answer.Outcome)
+		}
+	}
+	if _, took := live.server.Signal(context.Background(), 2); !took {
+		t.Fatal("the forcing signal did not take")
+	}
+	started := live.announcements(2)
+	for index, mode := range []protocol.ShutdownMode{protocol.ShutdownGraceful, protocol.ShutdownForce} {
+		var payload protocol.EndpointShutdownStarted
+		if err := started[index].DecodePayload(&payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.Mode != mode || started[index].Sequence != nil || started[index].SessionID != "" || started[index].RunID != "" {
+			t.Fatalf("announcement %d is %+v carrying %+v, want mode %s with no sequence, session or run", index, started[index], payload, mode)
+		}
+	}
+	for _, envelope := range live.rest() {
+		if envelope.Type == protocol.TypeEndpointShutdownStarted {
+			t.Fatalf("the endpoint announced again after graceful and force: %+v", envelope)
+		}
+	}
+}
+
+func TestTwoSignalsBeforeTheServingLoopWakesAnnounceGracefulThenForce(t *testing.T) {
+	registry, err := serve.DefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := New(serve.New(registry, serve.Options{}), Options{Adapter: "memory", Shutdown: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for count := 1; count <= 2; count++ {
+		if _, took := server.Signal(context.Background(), count); !took {
+			t.Fatalf("signal %d did not take", count)
+		}
+	}
+	in, hold := io.Pipe()
+	defer hold.Close()
+	var out bytes.Buffer
+	if err := server.Run(context.Background(), in, &out); err != nil {
+		t.Fatalf("Run returned %v", err)
+	}
+	var modes []protocol.ShutdownMode
+	for _, line := range bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n")) {
+		var envelope protocol.Envelope
+		if err := json.Unmarshal(line, &envelope); err != nil {
+			t.Fatalf("line %q: %v", line, err)
+		}
+		var payload protocol.EndpointShutdownStarted
+		if err := envelope.DecodePayload(&payload); err != nil || envelope.Type != protocol.TypeEndpointShutdownStarted {
+			t.Fatalf("wrote %q, want only shutdown announcements", line)
+		}
+		modes = append(modes, payload.Mode)
+	}
+	if len(modes) != 2 || modes[0] != protocol.ShutdownGraceful || modes[1] != protocol.ShutdownForce {
+		t.Fatalf("announced %v, want graceful then force", modes)
+	}
 }

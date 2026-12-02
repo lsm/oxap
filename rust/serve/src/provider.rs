@@ -10,7 +10,7 @@ use oxap_inference_serve::{
     PROTOCOL, VERSION,
 };
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
-use oxap_provider::{Discoverer, DiscoveryMode, ListingCache};
+use oxap_provider::{Discoverer, Discovery, DiscoveryMode, ListingCache};
 use oxap_provider_catalog::{api_key_from_names, Catalog, EnvironmentValue, StoredCredential};
 use oxap_validation::ProviderValidator;
 use serde::Deserialize;
@@ -26,6 +26,8 @@ use crate::endpoint::{
 const CREATE: &str = "inference.create.request";
 const CANCEL: &str = "inference.cancel.request";
 const SYNC: &str = "inference.sync.request";
+const STARTUP_WAIT: Duration = Duration::from_secs(2);
+const STALE_RELOAD: Duration = Duration::from_secs(30);
 
 type Held = Mutex<HashMap<String, (Arc<Mutex<State>>, Arc<AtomicBool>)>>;
 
@@ -33,7 +35,95 @@ fn lock<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     held.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub fn environment_runner() -> Runner {
+type Load = Box<dyn Fn() -> Runner + Send + Sync>;
+
+pub struct Served {
+    runner: Mutex<Arc<Runner>>,
+    generation: Mutex<u64>,
+    loaded: Condvar,
+    reloading: AtomicBool,
+    again: AtomicBool,
+    claimed: Mutex<Option<Instant>>,
+    load: Option<Load>,
+}
+
+impl Served {
+    fn new(runner: Arc<Runner>, load: Option<Load>) -> Arc<Served> {
+        Arc::new(Served {
+            runner: Mutex::new(runner),
+            generation: Mutex::new(0),
+            loaded: Condvar::new(),
+            reloading: AtomicBool::new(false),
+            again: AtomicBool::new(false),
+            claimed: Mutex::new(None),
+            load,
+        })
+    }
+
+    pub fn runner(&self) -> Arc<Runner> {
+        lock(&self.runner).clone()
+    }
+
+    pub fn wait(&self, past: u64, timeout: Duration) -> u64 {
+        let generation = lock(&self.generation);
+        let (generation, _) = self
+            .loaded
+            .wait_timeout_while(generation, timeout, |generation| *generation <= past)
+            .unwrap_or_else(PoisonError::into_inner);
+        *generation
+    }
+
+    fn install(self: &Arc<Self>, mut runner: Runner) {
+        runner.ids = self.runner().ids.clone();
+        let served = Arc::downgrade(self);
+        runner.reload = Some(Box::new(move || {
+            if let Some(served) = served.upgrade() {
+                served.stale();
+            }
+        }));
+        *lock(&self.runner) = Arc::new(runner);
+    }
+
+    fn stale(self: &Arc<Self>) {
+        let mut claimed = lock(&self.claimed);
+        if claimed.is_some_and(|at| at.elapsed() < STALE_RELOAD) {
+            return;
+        }
+        *claimed = Some(Instant::now());
+        drop(claimed);
+        self.reload();
+    }
+
+    fn reload(self: &Arc<Self>) {
+        self.again.store(true, Ordering::SeqCst);
+        if self.reloading.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let served = self.clone();
+        std::thread::spawn(move || served.reloads());
+    }
+
+    fn reloads(self: &Arc<Self>) {
+        let Some(load) = &self.load else {
+            return;
+        };
+        loop {
+            self.again.store(false, Ordering::SeqCst);
+            self.install(load());
+            *lock(&self.generation) += 1;
+            self.loaded.notify_all();
+            if self.again.load(Ordering::SeqCst) {
+                continue;
+            }
+            self.reloading.store(false, Ordering::SeqCst);
+            if !self.again.load(Ordering::SeqCst) || self.reloading.swap(true, Ordering::SeqCst) {
+                return;
+            }
+        }
+    }
+}
+
+pub fn environment_served() -> Arc<Served> {
     let environment: Vec<EnvironmentValue> = std::env::vars_os()
         .filter_map(|(name, value)| {
             Some(EnvironmentValue::new(
@@ -42,12 +132,27 @@ pub fn environment_runner() -> Runner {
             ))
         })
         .collect();
-    let store = std::env::var_os("HOME")
-        .and_then(|home| {
-            AuthStore::load_default(home.as_ref(), &SystemKeychain, &keychain_service()).ok()
-        })
-        .unwrap_or_default();
-    stored_runner(environment, store)
+    let served = stored_served(environment, || {
+        std::env::var_os("HOME")
+            .and_then(|home| {
+                AuthStore::load_default(home.as_ref(), &SystemKeychain, &keychain_service()).ok()
+            })
+            .unwrap_or_default()
+    });
+    served.wait(0, STARTUP_WAIT);
+    served
+}
+
+pub fn stored_served(
+    environment: Vec<EnvironmentValue>,
+    store: impl Fn() -> AuthStore + Send + Sync + 'static,
+) -> Arc<Served> {
+    let awaiting = runner(environment.clone(), store(), false);
+    let load = move || runner(environment.clone(), store(), true);
+    let served = Served::new(Arc::default(), Some(Box::new(load)));
+    served.install(awaiting);
+    served.reload();
+    served
 }
 
 fn stored_credential(store: &AuthStore, id: &str) -> Option<StoredCredential> {
@@ -103,15 +208,22 @@ pub fn stored_environment(
 }
 
 pub fn stored_runner(environment: Vec<EnvironmentValue>, store: AuthStore) -> Runner {
+    runner(environment, store, true)
+}
+
+fn runner(environment: Vec<EnvironmentValue>, store: AuthStore, discover: bool) -> Runner {
     let catalog = Catalog::embedded().clone();
     let environment = stored_environment(&catalog, environment, &store);
-    let found = Discoverer {
-        catalog: &catalog,
-        environment: &environment,
-        stored: &|id| stored_credential(&store, id),
-        cache: ListingCache { dir: None },
-    }
-    .discover(DiscoveryMode::ForceFetch);
+    let found = match discover {
+        true => Discoverer {
+            catalog: &catalog,
+            environment: &environment,
+            stored: &|id| stored_credential(&store, id),
+            cache: ListingCache { dir: None },
+        }
+        .discover(DiscoveryMode::ForceFetch),
+        false => Discovery::default(),
+    };
     Runner {
         catalog,
         environment,
@@ -199,6 +311,15 @@ impl ProviderStdio {
     pub fn serve(
         self,
         runner: Arc<Runner>,
+        input: impl BufRead + Send + 'static,
+        output: impl Write + Send + 'static,
+    ) -> Result<(), EndpointError> {
+        self.serve_reloading(Served::new(runner, None), input, output)
+    }
+
+    pub fn serve_reloading(
+        self,
+        served: Arc<Served>,
         mut input: impl BufRead + Send + 'static,
         output: impl Write + Send + 'static,
     ) -> Result<(), EndpointError> {
@@ -244,6 +365,7 @@ impl ProviderStdio {
                 continue;
             }
             let out = |line: &str| sink.line(line);
+            let runner = served.runner();
             if let Some(launch) = answer(&runner, &validator, &held, &line, &out)? {
                 sink.live(1);
                 let inference = lock(&launch.state).inference_id().to_owned();
