@@ -171,11 +171,11 @@ fn dateTimeToTimestamp(year: u32, month: u32, day: u32, hour: u32, minute: u32, 
         y -= 1;
         m += 12;
     }
-    const era = (y - 1) / 400;
-    const yoe = @as(u64, y - 1) % 400;
+    const era = y / 400;
+    const yoe = @as(u64, y) % 400;
     const doy = (153 * @as(u64, m - 3) + 2) / 5 + d - 1;
     const doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    const days_since_epoch = era * 146097 + doe;
+    const days_since_epoch = std.math.sub(u64, era * 146097 + doe, 719468) catch return 0;
 
     const timestamp_s = days_since_epoch * 86400 + @as(u64, hour) * 3600 + @as(u64, minute) * 60 + @as(u64, second);
     return timestamp_s * 1000;
