@@ -124,3 +124,17 @@ and `list` keeps registration order. `default_tools` gives Zig's `Shell`,
 `Read`, `Edit` and `Write`, declared `Shell`, `Read`, `Write` and `Write`.
 `to_tool` is the definition the model sees: the short description when there
 is one, as Zig's `toTool` sends it, and `run` answers a call as `execute` does.
+
+`mcp` is the stdio transport of the MCP bridge, held to
+`zig/src/tools/mcp_bridge.zig`. A `Session` launches its server on the first
+request or notification, with only the environment its `ServerConfig` lists
+and stderr discarded, and speaks newline-delimited JSON-RPC over its stdin and
+stdout. `request` numbers requests from 1 and returns the first response that
+carries its id, after answering every complete line read with it: a `ping`
+gets an empty result, any other request from the server gets `-32601 Method
+not found`, and a partial line waits for the next request. A line that is not
+a JSON object is `InvalidResponse`, a closed stdout `Closed`, and a timeout,
+when one is given, `Timeout`. A request already cancelled starts nothing; one
+cancelled in flight sends `notifications/cancelled` naming its id. Dropping
+the session closes stdin and gives the server 100 ms to exit, then `SIGTERM`,
+then after another 100 ms `SIGKILL`.
