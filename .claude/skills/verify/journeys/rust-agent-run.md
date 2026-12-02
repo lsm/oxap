@@ -143,8 +143,8 @@ To see these bite, change `!self.approves(call)` to `false` in
 `a_call_the_gate_rejects_is_answered_for_the_model_and_never_asked_for` and
 `only_the_calls_the_gate_rejects_are_kept_from_the_caller` must fail.
 
-On Unix, a `Mutex<oxap_tools::permission::Engine>` is a `Gate`, ported from
-the Zig loop's `permission_engine` check: the same `run` test drives real runs
+On Unix, `oxap_agent::Permission` wraps an `oxap_tools::permission::Engine`
+as a `Gate`, ported from the Zig loop's `permission_engine` check: the same `run` test drives real runs
 through it and shows that a call the policy denies is rejected without asking
 the approver, one it allows runs without asking, one it prompts for runs only
 when the approver approves and is rejected when there is no approver, and an
@@ -157,6 +157,19 @@ To see this bite, change `Approval::Approve | Approval::ApproveAlways` to
 `Approval::Approve` in `rust/agent/src/gate.rs`:
 `an_always_answer_is_remembered_by_the_next_engine_opened_on_the_store` must
 fail.
+
+Like Zig's `AgentTool.operation`, the gate judges a call by the operation its
+tool declares, not by its name: `Permission::declare` names one, the shipped
+`Read`, `Edit`, `Write` and `Shell` tools declare theirs through
+`oxap_tools::tool::operation`, and only an undeclared tool falls back to the
+name. The `run` test shows a tool declared `Read` runs without asking whatever
+its name, one declared `Destructive` is rejected without asking, and one named
+`read_receipt` but declared `Write` asks the approver; `cargo test -p
+oxap-tools --test tool` shows each shipped tool's declaration.
+
+To see this bite, pass `Operation::Unknown` instead of `operation` to
+`approve_tool` in `rust/agent/src/gate.rs`: the three `a_tool_declared_*`
+tests must fail.
 
 The same `run` test shows steering and follow-ups, ported from the Zig loop's
 `get_steering_messages_fn`, `get_follow_up_messages_fn` and
