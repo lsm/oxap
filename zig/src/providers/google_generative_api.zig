@@ -1816,3 +1816,30 @@ test "a tool result's image reaches a Gemini vision model as inline data beside 
     try std.testing.expectEqualStrings("aGk=", inline_data.get("data").?.string);
     try std.testing.expect(contents[0].object.get("parts").?.array.items[1].object.get("inlineData") != null);
 }
+
+test "a forced tool choice reaches Gemini as a valid body naming that one function" {
+    const allocator = std.testing.allocator;
+    const model: ai_types.Model = .{
+        .id = "gemini-test",
+        .name = "Gemini Test",
+        .api = "google-generative-ai",
+        .provider = "google",
+        .base_url = "https://example.invalid",
+        .reasoning = false,
+        .input = &.{"text"},
+        .cost = .{ .input = 0, .output = 0, .cache_read = 0, .cache_write = 0 },
+        .context_window = 128000,
+        .max_tokens = 8192,
+    };
+    const tools = [_]ai_types.Tool{.{ .name = "Read", .description = "Read a file", .parameters_schema_json = "{\"type\":\"object\"}" }};
+    const messages = [_]ai_types.Message{.{ .user = .{ .content = .{ .text = "read it" }, .timestamp = 0 } }};
+    const body = try buildBody(.{ .messages = &messages, .tools = &tools }, .{ .tool_choice = .{ .function = "Read" } }, model, allocator);
+    defer allocator.free(body);
+    var parsed = try std.json.parseFromSlice(std.json.Value, allocator, body, .{});
+    defer parsed.deinit();
+    const tool_config = parsed.value.object.get("tool_config").?.object;
+    try std.testing.expectEqual(@as(usize, 1), tool_config.count());
+    const calling = tool_config.get("function_calling_config").?.object;
+    try std.testing.expectEqualStrings("ANY", calling.get("mode").?.string);
+    try std.testing.expectEqualStrings("Read", calling.get("allowed_function_names").?.array.items[0].string);
+}
