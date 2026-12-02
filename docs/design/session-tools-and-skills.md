@@ -70,13 +70,18 @@ That is three independent implementations, past Decision 0003's bar.
 ## What Codex can and cannot restrict
 
 The adapter already names every call it reports: an MCP call is
-`mcp.<server>.<tool>`, a command is `codex.command`, and a file change is
-`codex.file_change`.
+`mcp.<server>.<tool>`, a command is `codex.command`, a file change is
+`codex.file_change`, a sub-agent's activity is `codex.subagent.activity`, and
+a collaboration call is `codex.collab.<tool>`. At this pin `<tool>` is one of
+the nine values of Codex's `CollabAgentTool` enum (`spawnAgent`, `sendInput`,
+`resumeAgent`, `wait`, `closeAgent`, `sendMessage`, `followupTask`,
+`interruptAgent`, `listAgents`). Every name outside `mcp.*` is a built-in
+below.
 
 | | Listed | Can be turned off per session | A `disallowed` name for it is |
 | --- | --- | --- | --- |
 | MCP tool of a listed server | yes | yes, by name | accepted and enforced |
-| `codex.command`, `codex.file_change` | no | no switch this design maps | refused `unsatisfiable` |
+| Built-in: `codex.command`, `codex.file_change`, `codex.subagent.activity`, the nine `codex.collab.*` | no | no switch this design maps | refused `unsatisfiable` |
 | Any other name, or an unlisted server | no | nothing to turn off | accepted; it matches nothing (Decision 0023) |
 | Skill | yes | yes, by name | accepted and enforced |
 
@@ -97,10 +102,14 @@ The Codex adapter:
    only; built-in tools are not listed". It answers from
    `mcpServerStatus/list {threadId}`. Each tool keeps the name the adapter
    already puts on `action.call.*` for that MCP tool. Its `source` is the
-   server's id, and every server appears in `sources`.
+   server's id, and every server appears in `sources`. Every MCP
+   `action.call.*` payload then carries that same `source`. Neither Codex
+   adapter sets one today, and once a served catalog attributes the tool,
+   the validators raise `unattributed_call` on a call without it (rule
+   0008/10).
 2. Advertises `run.tool_selection` at `degraded`, `scope: "run"`, with
-   `constraints: { "unexcludable": ["codex.command", "codex.file_change"] }`
-   (see the rule below):
+   `constraints.unexcludable` naming all twelve built-ins above (see the rule
+   below):
    - A listed MCP tool `mcp.<server>.<tool>` that the policy excludes goes
      into that server's `disabled_tools`, in the `config` the Zig adapter
      already sends.
@@ -162,8 +171,10 @@ The same decision records the Codex adapter's ledger evidence, which Decision
 - **`skills.list.request` / `skills.list.response`**, gated by capability key
   `skills.list`. The request carries `session_id`. The response carries
   `skills: [{ name, description, enabled }]`. `name` is unique within a
-  session. `enabled` is the effective value after the session's skill policy.
-  No path, scope or file content goes on the wire.
+  session. `enabled` is the harness's own value when no run is started. While
+  a run is started, it is that value with the run's `skill_choice` applied.
+  Nothing is retained between runs. No path, scope or file content goes on
+  the wire.
 - **`skill_choice` on `session.message.submit.request`**, gated by
   `run.skill_selection`, with `scope: "run"` only, timed exactly as the tool
   filter above. Like every run control, it is refused on a steer before
@@ -183,7 +194,7 @@ same `thread/resume` as the tool filter.
 
 The memory reference adapter executes the unit, as Decision 0003 requires
 before anything else: it lists a fixed set of scripted skills, reports
-`enabled` after the run's policy, and applies `skill_choice.disallowed`
+`enabled` by the same rule, and applies `skill_choice.disallowed`
 deterministically, with the refusals above.
 
 Every hub surface that carries `tools` also carries `skills`, since Decision
@@ -237,7 +248,8 @@ oxap:
 3. Rust `protocol`, memory adapter and validator for `+skills` (about 150).
 4. Zig `protocol`, memory adapter and validator for `+skills` (about 180).
 5. Zig Codex adapter: degraded `action.tools.list` from `mcpServerStatus/list`,
-   with a ledger entry and corpus (about 120).
+   and `source` on every MCP call payload, with a ledger entry and corpus
+   cases for both (about 140).
 6. `constraints.unexcludable`: the schema member, the Go validator rule and
    fixtures (about 80). PRs 6a and 6b do the Rust and Zig validators (about
    60 each).
