@@ -1621,6 +1621,45 @@ test "a graceful shutdown lists a queued run held when a run store keeps its pro
     }
 }
 
+test "an event stream's shutdown announcement passes through the redaction filter the stream's envelopes do" {
+    const submit_queued = "{" ++ envelope_head ++ ",\"type\":\"session.message.submit.request\",\"id\":\"submit-4\",\"session_id\":\"demo\",\"payload\":{\"session_id\":\"demo\",\"delivery\":\"queue\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"later\"}]}]}}";
+    const masking = struct {
+        fn redact(_: *const anyopaque, arena: std.mem.Allocator, bytes: []const u8) std.mem.Allocator.Error![]const u8 {
+            return std.mem.replaceOwned(u8, arena, bytes, "\"demo\"", "\"[redacted]\"");
+        }
+    };
+    var fixture: Fixture = undefined;
+    try fixture.init(.{});
+    defer fixture.deinit();
+    fixture.daemon.redact_json = masking.redact;
+    fixture.daemon.redaction_context = &fixture;
+    _ = try fixture.answer("POST", "/adapters/memory/sessions", open_demo);
+    _ = try fixture.answer("POST", "/sessions/demo/submit", submit_demo);
+    for (0..8) |_| try fixture.pump();
+    _ = try fixture.answer("POST", "/sessions/demo/submit", submit_queued);
+
+    const arena = fixture.scratch.allocator();
+    const request = hub_http.Request{ .method = "GET", .split = try hub_http.splitTarget(arena, "/sessions/demo/events"), .last_event_id = null };
+    const stream = (try fixture.daemon.respond(arena, request)).stream;
+    defer fixture.daemon.leave(stream);
+    const graceful = try fixture.answer("POST", "/shutdown", "{\"mode\":\"graceful\"}");
+    try testing.expect(std.mem.indexOf(u8, graceful.body, "\"demo\"") != null);
+
+    var out = std.ArrayList(u8).empty;
+    defer out.deinit(testing.allocator);
+    var heard: usize = 0;
+    _ = try fixture.daemon.fill(&out, stream, &heard, 1 << 20);
+    var frames = std.mem.splitSequence(u8, out.items, "\n\n");
+    var announced = false;
+    while (frames.next()) |frame| {
+        if (std.mem.indexOf(u8, frame, "endpoint.shutdown.started") == null) continue;
+        announced = true;
+        try testing.expect(std.mem.indexOf(u8, frame, "\"[redacted]\"") != null);
+        try testing.expect(std.mem.indexOf(u8, frame, "\"demo\"") == null);
+    }
+    try testing.expect(announced);
+}
+
 test "a known path asked with the wrong method is 405 naming the method it takes, and an unknown path is a plain 404" {
     var fixture: Fixture = undefined;
     try fixture.init(.{});
