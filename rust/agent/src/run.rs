@@ -9,6 +9,7 @@ use oxap_provider::{
     AssistantBlock, AssistantContent, AssistantMessage, ContentPart, Event as StreamEvent, Message,
     Model, StopReason, StreamOptions, TextPart, Tool, ToolCall, ToolResult, UserContent,
 };
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -683,7 +684,10 @@ fn content_of(message: AssistantMessage) -> AssistantContent {
 }
 
 fn with_compact_output(arguments: &str) -> Option<String> {
-    let parsed: Value = serde_json::from_str(arguments).ok()?;
+    let mut reader = serde_json::Deserializer::from_str(arguments);
+    reader.disable_recursion_limit();
+    let parsed = Value::deserialize(&mut reader).ok()?;
+    reader.end().ok()?;
     let object = parsed.as_object()?;
     if object.contains_key("compact_output") {
         return None;

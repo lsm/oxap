@@ -1171,6 +1171,7 @@ dependencies = [
  "oxap-provider",
  "oxap-tools",
  "regex",
+ "serde",
  "serde_json",
  "tempfile",
 ]
