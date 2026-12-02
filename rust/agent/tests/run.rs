@@ -2,7 +2,7 @@ use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
     ArgsRewrite, Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice,
     OutputMiddleware, Queue, Rewrite, Run, Streamer, Termination, TurnRequest, COMPACTED_REQUEST,
-    REJECTED, SKIPPED_FOR_STEERING,
+    CONTINUE_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
@@ -144,6 +144,7 @@ fn config(streamer: Arc<Scripted>) -> Config {
         next_model: None,
         tool_output_middleware: None,
         rewrite_tool_args: None,
+        raise_max_tokens_on_cut_off: false,
     }
 }
 
@@ -1679,5 +1680,83 @@ mod rewrite_tool_args {
         drain(&run);
         assert!(asked.lock().unwrap().is_empty());
         assert!(results_of(&run)[0].is_error);
+    }
+}
+
+mod raise_max_tokens_on_cut_off {
+    use super::*;
+
+    fn cut_off_turn(body: &str) -> Turn {
+        Turn::Events(vec![StreamEvent::Done {
+            message: message(StopReason::Length, body),
+        }])
+    }
+
+    fn raising(script: Arc<Scripted>, raise: bool, requested: Option<u32>) -> Config {
+        let mut config = config(script);
+        config.model.max_tokens = 8000;
+        config.options.max_tokens = requested;
+        config.raise_max_tokens_on_cut_off = raise;
+        config
+    }
+
+    fn caps(script: &Scripted) -> Vec<Option<u32>> {
+        script
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, cap)| *cap)
+            .collect()
+    }
+
+    #[test]
+    fn a_cut_off_answer_is_asked_to_continue_with_the_models_full_output_limit() {
+        let script = Scripted::new(vec![cut_off_turn("partial"), text_turn("rest")]);
+        let run = Run::start(
+            Cancel::new(),
+            raising(script.clone(), true, Some(1000)),
+            prompts("go"),
+        );
+        drain(&run);
+        assert_eq!(caps(&script), vec![Some(1000), Some(8000)]);
+        let second = script.asked.lock().unwrap()[1].clone();
+        assert_eq!(
+            second.last().unwrap(),
+            &Message::User(UserContent::Text(CONTINUE_REQUEST.to_string()))
+        );
+        assert_eq!(final_text(&run), "rest");
+    }
+
+    #[test]
+    fn a_cut_off_answer_ends_the_run_unless_the_setting_can_raise_the_limit() {
+        for (raise, requested) in [(false, Some(1000)), (true, Some(8000)), (true, None)] {
+            let script = Scripted::new(vec![cut_off_turn("partial"), text_turn("rest")]);
+            let run = Run::start(
+                Cancel::new(),
+                raising(script.clone(), raise, requested),
+                prompts("go"),
+            );
+            drain(&run);
+            assert_eq!(script.asked(), 1, "raise {raise} requested {requested:?}");
+            assert_eq!(final_text(&run), "partial");
+        }
+    }
+
+    #[test]
+    fn a_cut_off_tool_call_raises_the_limit_for_the_next_turn_without_a_continue_request() {
+        let script = Scripted::new(vec![
+            calls_turn(StopReason::Length, &[call("call_1", "read")]),
+            text_turn("done"),
+        ]);
+        let run = Run::start(
+            Cancel::new(),
+            raising(script.clone(), true, Some(1000)),
+            prompts("go"),
+        );
+        drain(&run);
+        assert_eq!(caps(&script), vec![Some(1000), Some(8000)]);
+        let second = script.asked.lock().unwrap()[1].clone();
+        assert!(matches!(second.last().unwrap(), Message::ToolResult(_)));
     }
 }
