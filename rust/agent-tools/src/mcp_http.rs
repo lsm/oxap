@@ -1,5 +1,5 @@
 use std::io::Read;
-use std::sync::mpsc;
+use std::sync::{mpsc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -49,11 +49,14 @@ pub fn call(
     }
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
-        let _ = sender.send(send(&call));
+        let _ = sender.send(send(&call, timeout));
     });
     let start = Instant::now();
     loop {
         match receiver.recv_timeout(POLL) {
+            Ok(Err(_)) if timeout.is_some_and(|limit| start.elapsed() >= limit) => {
+                return Err(Error::Timeout)
+            }
             Ok(outcome) => return outcome,
             Err(mpsc::RecvTimeoutError::Disconnected) => return Err(Error::Closed),
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -67,17 +70,24 @@ pub fn call(
     }
 }
 
-fn send(call: &Call) -> Result<Reply, Error> {
-    let redirect = if call.access.is_some() || !call.headers.is_empty() {
-        Policy::none()
+fn send(call: &Call, timeout: Option<Duration>) -> Result<Reply, Error> {
+    static FOLLOWING: OnceLock<Result<Client, String>> = OnceLock::new();
+    static PINNED: OnceLock<Result<Client, String>> = OnceLock::new();
+    let (shared, redirect) = if call.access.is_some() || !call.headers.is_empty() {
+        (&PINNED, Policy::none())
     } else {
-        Policy::default()
+        (&FOLLOWING, Policy::default())
     };
-    let client = Client::builder()
-        .redirect(redirect)
-        .timeout(None)
-        .build()
-        .map_err(transport)?;
+    let client = shared
+        .get_or_init(|| {
+            Client::builder()
+                .redirect(redirect)
+                .timeout(None)
+                .build()
+                .map_err(|error| error.to_string())
+        })
+        .as_ref()
+        .map_err(|error| Error::Io(std::io::Error::other(error.clone())))?;
     let mut request = match call.method {
         Method::Post => client.post(&call.url),
         Method::Delete => client.delete(&call.url),
@@ -95,6 +105,9 @@ fn send(call: &Call) -> Result<Reply, Error> {
     }
     if let Some(access) = &call.access {
         request = request.header("Authorization", format!("Bearer {access}"));
+    }
+    if let Some(limit) = timeout {
+        request = request.timeout(limit);
     }
     if let Some(body) = &call.body {
         request = request.body(body.clone());

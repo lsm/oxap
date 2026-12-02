@@ -172,7 +172,9 @@ the last two, redirects are not followed. A 2xx reply's `Mcp-Session-Id` is
 returned as the session, and its JSON body, read up to 4 MiB, must carry the
 request's id. A 401 comes back `unauthorized` with its `WWW-Authenticate`
 challenge when it has one or access was sent, and is otherwise `HttpFailure`
-like any non-2xx. The exchange runs on its own thread, checked every 50 ms: a
-timeout or cancel returns at once and leaves its connection to close on its
-own. Not ported yet: event-stream replies, background notifications, the
+like any non-2xx. The exchange runs on its own thread over one shared client,
+checked every 50 ms, and a timeout or cancel returns at once. The thread holds
+the call's timeout too, so a timed-out call closes its connection by the same
+deadline; a cancelled call with no timeout keeps its thread and connection until
+the server answers or closes, where Zig cancels the request. Not ported yet: event-stream replies, background notifications, the
 session's use of the transport, OAuth credentials and the closing DELETE.
