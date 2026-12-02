@@ -1,7 +1,7 @@
 ## Interrupted run after a hub restart journey
 
 After changing how a reopen reads the run store (Decision 0050 rule 1),
-kill a real `goap hub --stdio --session-history <path>` mid-run and reopen the
+kill a real `goap serve --stdio --session-history <path>` mid-run and reopen the
 session on a fresh one:
 
 ```sh
@@ -9,7 +9,7 @@ python3 .claude/skills/verify/scripts/run-records-restart.py --output-dir /tmp/o
 python3 .claude/skills/verify/scripts/run-records-restart.py --hub zig/zig-out/bin/oxap --output-dir /tmp/oap-run-restart-zig-<unique-name>
 ```
 
-`--hub` drives a built `oxap` (or any hub that takes `serve --stdio`) instead of building `goap`.
+`--hub` drives a built `oxap` through `serve --config` instead of building `goap`.
 
 The script builds `goap` and reuses the fake DeepSeek runtime from
 `deepseek-native-resume.py`. The first hub starts a turn of three tool calls
@@ -25,6 +25,6 @@ and a second reopen on the same hub must list no interrupted run. The script
 keeps both reopen states and both run-file snapshots, and prints `PASS`.
 
 For the Rust hub, build `oap-rust-hub` (`cargo build -p oxap-serve --bin
-oap-rust-hub` in `rust/`) and pass it with `--hub rust/target/debug/oap-rust-hub`;
+oap-rust-hub` in `rust/`) and pass it with `--rust-hub rust/target/debug/oap-rust-hub`;
 the script then runs `oap-rust-hub serve --stdio` instead of building `goap`,
 and every check above applies unchanged.

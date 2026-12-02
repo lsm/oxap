@@ -25,11 +25,11 @@ def run_case(binary, output, gated):
         copied = root / "oapx"
         shutil.copy2(binary, copied)
         config = root / "hub.json"
-        config.write_text(json.dumps({"adapters": {"memory": {"type": "memory"}}}))
+        config.write_text(json.dumps({"agent": {"stdio": "multi_session", "save_sessions": False,
+                                                "adapters": {"memory": {"type": "memory"}}}}))
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
                        "OXAP_KEYCHAIN_SERVICE": "oap-idle-waits-" + uuid.uuid4().hex}
-        command = bench.sandboxed([str(copied), "serve", "--stdio", "--config", str(config),
-                                   "--no-save-oapx-sessions"], root)
+        command = bench.sandboxed([str(copied), "serve", "--config", str(config)], root)
         log_path = output / (label + "-stderr.txt")
         with log_path.open("w") as errors:
             hub = bench.Hub(command, environment, root, errors)

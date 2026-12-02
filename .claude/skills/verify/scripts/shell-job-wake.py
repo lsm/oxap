@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drives a real `oapx serve --stdio` against a scripted model and reports when a
+"""Drives a real `oxap serve --config` against a scripted model and reports when a
 job's result reaches the session. Usage: shell-job-wake.py <oapx binary>."""
 import http.server
 import json
@@ -66,7 +66,7 @@ def envelope(kind, payload, **head):
 
 class Hub:
     def __init__(self, binary, root, environment, work):
-        command = [str(binary), "serve", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(root / "sessions.jsonl")]
+        command = [str(binary), "serve", "--config", str(root / "hub.json")]
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                         env=environment, cwd=work, text=True, bufsize=1)
         self.replies, self.events, self.number = queue.Queue(), queue.Queue(), 0
@@ -172,7 +172,8 @@ def main():
     (home / ".oxap" / "providers.json").write_text(json.dumps({"providers": [{"id": "probe", "api": "openai-completions",
         "base_url": f"http://127.0.0.1:{port}/v1", "auth": "none", "models": ["probe-model"]}]}))
     (home / ".oxap" / "config.json").write_text(json.dumps({"model": "probe-model", "provider": "probe", "api": "openai-completions", "workspace": str(work)}))
-    (root / "hub.json").write_text(json.dumps({"adapters": {"loop": {"type": "oapx"}}}))
+    (root / "hub.json").write_text(json.dumps({"agent": {"stdio": "multi_session", "session_history": str(root / "sessions.jsonl"),
+                                                      "adapters": {"loop": {"type": "oapx"}}}}))
     environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root), "OXAP_KEYCHAIN_SERVICE": "oap-probe-" + uuid.uuid4().hex}
     hub = Hub(binary, root, environment, work)
     try:

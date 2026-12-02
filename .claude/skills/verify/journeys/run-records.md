@@ -1,7 +1,7 @@
 ## Hub run records journey
 
 After changing what a hub writes to its run store (Decision 0050's restart
-records), drive a real `goap hub --stdio --session-history <path>` over the
+records), drive a real `goap serve --stdio --session-history <path>` over the
 built-in memory adapter:
 
 ```sh

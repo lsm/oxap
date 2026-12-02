@@ -37,12 +37,12 @@ def main():
         binary = root / "oapx"
         shutil.copy2(args.binary, binary)
         config = root / "hub.json"
-        config.write_text(json.dumps({"adapters": {"memory": {"type": "memory"}}}))
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
-        command = bench.sandboxed([str(binary), "serve", "--addr", f"127.0.0.1:{port}",
-                                   "--config", str(config), "--no-save-oapx-sessions"], root)
+        config.write_text(json.dumps({"agent": {"http": f"127.0.0.1:{port}", "save_sessions": False,
+                                                "adapters": {"memory": {"type": "memory"}}}}))
+        command = bench.sandboxed([str(binary), "serve", "--config", str(config)], root)
         profile = root / "isolation.sb"
         if profile.exists():
             with profile.open("a") as rules:

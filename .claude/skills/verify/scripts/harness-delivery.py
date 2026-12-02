@@ -169,7 +169,7 @@ def fake_http():
 
 
 def configuration(root, kind, url):
-    entry = {"type": kind, "working_directory": str(root)}
+    entry = {"type": kind} if kind in ("memory", "oapx") else {"type": kind, "working_directory": str(root)}
     if kind == "opencode":
         entry["endpoint"] = url
     elif kind == "oapx":
@@ -348,13 +348,16 @@ def verify(kind, case, binary, slow, output, runtime):
     with tempfile.TemporaryDirectory(prefix="harness-delivery-") as work, endpoint as url:
         root = Path(work).resolve()
         config = root / "registry.json"
-        config.write_text(json.dumps(configuration(root, kind, url)))
+        registry = configuration(root, kind, url)
+        if runtime == "zig":
+            registry = {"agent": {"stdio": "multi_session", "save_sessions": False, **registry}}
+        config.write_text(json.dumps(registry))
         env = {"HOME": str(root), "TMPDIR": str(root), "PATH": os.defpath, "NODE_ENV": "test",
                "OXAP_STATE_DIR": str(root / ".oxap"),
                "OXAP_KEYCHAIN_SERVICE": root.name}
-        command = [str(binary), "serve", "--stdio", f"--config={config}"]
-        if runtime == "zig":
-            command.append("--no-save-oapx-sessions")
+        command = [str(binary), "serve", f"--config={config}"]
+        if runtime != "zig":
+            command.insert(2, "--stdio")
         with (output / f"{label}.jsonl").open("wb") as evidence, (output / f"{label}.stderr").open("wb") as stderr:
             with subprocess.Popen(command, cwd=root, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=stderr, bufsize=0) as hub:

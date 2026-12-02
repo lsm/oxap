@@ -81,13 +81,13 @@ def main():
                 (settings / "config.json").write_text(json.dumps({"model": "synthetic-model", "provider": "bench",
                     "api": "openai-completions", "workspace": str(work)}))
                 config = root / "hub.json"
-                config.write_text(json.dumps({"adapters": {"loop": {"type": "oapx"}}}))
                 copied = root / "oapx"
                 shutil.copy2(args.binary, copied)
                 with socket.socket() as reservation:
                     reservation.bind(("127.0.0.1", 0))
                     port = reservation.getsockname()[1]
-                command = bench.sandboxed([str(copied), "serve", "--addr", f"127.0.0.1:{port}", "--config", str(config)], root)
+                config.write_text(json.dumps({"agent": {"http": f"127.0.0.1:{port}", "adapters": {"loop": {"type": "oapx"}}}}))
+                command = bench.sandboxed([str(copied), "serve", "--config", str(config)], root)
                 profile = root / "isolation.sb"
                 if profile.exists():
                     with profile.open("a") as rules:

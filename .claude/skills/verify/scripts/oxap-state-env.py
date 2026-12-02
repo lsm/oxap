@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drives a real `oxap serve --stdio` to show that it reads only the .oxap state
+"""Drives a real `oxap serve --config` to show that it reads only the .oxap state
 directory and OXAP_* settings, and refuses to start over legacy-only state.
 Usage: oxap-state-env.py <oxap binary>."""
 import http.server
@@ -58,10 +58,11 @@ def write_state(directory, server, work):
 
 
 def one_turn(binary, root, home, work, extra, settings):
-    (root / "hub.json").write_text(json.dumps({"adapters": {"loop": {"type": "oapx"}}}))
+    (root / "hub.json").write_text(json.dumps({"agent": {"stdio": "multi_session", "session_history": str(root / "sessions.jsonl"),
+                                                          "adapters": {"loop": {"type": "oapx"}}}}))
     environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
                    "OXAP_KEYCHAIN_SERVICE": "oxap-probe-" + uuid.uuid4().hex, **extra}
-    command = [str(binary), "serve", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(root / "sessions.jsonl")]
+    command = [str(binary), "serve", "--config", str(root / "hub.json")]
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                env=environment, cwd=work, text=True, bufsize=1)
     replies, events, number = queue.Queue(), queue.Queue(), [0]
@@ -130,10 +131,11 @@ def legacy_only(binary, name, where):
         work.mkdir()
         legacy = (home if where == "home" else work) / ".oapx"
         legacy.mkdir()
-        (root / "hub.json").write_text(json.dumps({"adapters": {"loop": {"type": "oapx"}}}))
+        (root / "hub.json").write_text(json.dumps({"agent": {"stdio": "multi_session", "session_history": str(root / "sessions.jsonl"),
+                                                          "adapters": {"loop": {"type": "oapx"}}}}))
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
                        "OXAP_KEYCHAIN_SERVICE": "oxap-probe-" + uuid.uuid4().hex}
-        command = [str(binary), "serve", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(root / "sessions.jsonl")]
+        command = [str(binary), "serve", "--config", str(root / "hub.json")]
         done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, env=environment, cwd=work, text=True, timeout=30)
         expected = legacy.parent / ".oxap"
         named = str(legacy) in done.stderr and str(expected) in done.stderr and "migrat" in done.stderr
