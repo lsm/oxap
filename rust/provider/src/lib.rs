@@ -21,6 +21,7 @@ mod request;
 mod responses;
 mod responses_event;
 mod responses_stream;
+mod retry;
 mod sse;
 mod stream;
 mod types;
@@ -82,6 +83,7 @@ pub use responses_event::{
     parse_responses_event, ResponsesEvent, ResponsesEventKind, ResponsesItem,
 };
 pub use responses_stream::ResponsesStream;
+pub use retry::{retry_after_millis, Attempts};
 pub use sse::{SseError, SseEvent, SseLimits, SseParser, DEFAULT_EVENT_LIMIT, DEFAULT_LINE_LIMIT};
 pub use stream::{OpenAiStream, LATE_ARGUMENTS_REASON};
 pub use types::{
