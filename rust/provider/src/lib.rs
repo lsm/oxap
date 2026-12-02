@@ -70,7 +70,7 @@ pub use pretransform::{
     from_claude_code_name, mistral_tool_id, normalize_tool_id, pre_transform, TransformConfig,
 };
 pub use read_loop::{
-    stream_anthropic, stream_google, stream_ollama, stream_openai, stream_responses,
+    stream_anthropic, stream_azure, stream_google, stream_ollama, stream_openai, stream_responses,
     CANCELLED_REASON, READ_ERROR_REASON, READ_FAILED_REASON,
 };
 pub use request::build_openai_body;
