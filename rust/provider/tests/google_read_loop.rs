@@ -2,8 +2,8 @@ use std::collections::VecDeque;
 use std::io::{self, Read};
 
 use oxap_provider::{
-    stream_google, AssistantBlock, AssistantMessage, Cost, Event, Model, StopReason,
-    StreamOptions, TextPart, ThinkingPart, ToolCall, CANCELLED_REASON, READ_FAILED_REASON,
+    stream_google, AssistantBlock, AssistantMessage, Cost, Event, Model, StopReason, StreamOptions,
+    TextPart, ThinkingPart, ToolCall, CANCELLED_REASON, READ_FAILED_REASON,
 };
 
 fn model() -> Model {
@@ -187,7 +187,9 @@ fn a_refused_request_is_one_error_naming_the_status_and_the_api_status_and_messa
     );
     let bare = run_status(
         400,
-        vec![Ok(br#"{"error":{"code":400,"message":"bad","status":""}}"#.to_vec())],
+        vec![Ok(
+            br#"{"error":{"code":400,"message":"bad","status":""}}"#.to_vec()
+        )],
         || false,
     );
     assert_eq!(reason(&bare), "google request failed: HTTP 400 (bad)");

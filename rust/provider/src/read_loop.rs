@@ -3,6 +3,7 @@ use std::io::Read;
 use crate::anthropic_event::{parse_anthropic_event, AnthropicEvent};
 use crate::anthropic_stream::AnthropicStream;
 use crate::events::Event;
+use crate::google_stream::GoogleStream;
 use crate::ollama_stream::OllamaStream;
 use crate::responses::ServiceTier;
 use crate::responses_stream::ResponsesStream;
@@ -14,7 +15,7 @@ pub const CANCELLED_REASON: &str = "request cancelled";
 pub const READ_ERROR_REASON: &str = "read error";
 pub const READ_FAILED_REASON: &str = "read failed";
 
-const OLLAMA_ERROR_BODY_BYTES: u64 = 8192;
+const ERROR_BODY_BYTES: u64 = 8192;
 
 const READ_BUFFER_BYTES: usize = 16 * 1024;
 
@@ -95,19 +96,72 @@ pub fn stream_ollama(
     out.into_iter().for_each(emit);
 }
 
-fn ollama_failure(status: u16, body: impl Read) -> String {
+fn error_body(body: impl Read) -> Option<serde_json::Value> {
     let mut text = Vec::new();
-    let detail = body
-        .take(OLLAMA_ERROR_BODY_BYTES + 1)
+    body.take(ERROR_BODY_BYTES + 1)
         .read_to_end(&mut text)
         .ok()
-        .filter(|&read| read as u64 <= OLLAMA_ERROR_BODY_BYTES)
-        .and_then(|_| serde_json::from_slice::<serde_json::Value>(&text).ok())
+        .filter(|&read| read as u64 <= ERROR_BODY_BYTES)
+        .and_then(|_| serde_json::from_slice(&text).ok())
+}
+
+fn ollama_failure(status: u16, body: impl Read) -> String {
+    let detail = error_body(body)
         .and_then(|value| value.get("error")?.as_str().map(str::to_owned))
         .filter(|message| !message.is_empty())
         .map(|message| format!(" ({message})"))
         .unwrap_or_default();
     format!("ollama request failed: HTTP {status}{detail}")
+}
+
+fn google_failure(status: u16, body: impl Read) -> String {
+    let detail = error_body(body)
+        .and_then(|value| {
+            let error = value.get("error")?;
+            let message = error.get("message")?.as_str().filter(|m| !m.is_empty())?;
+            Some(match error.get("status").and_then(|s| s.as_str()) {
+                Some(code) if !code.is_empty() => format!(" ({code}: {message})"),
+                _ => format!(" ({message})"),
+            })
+        })
+        .unwrap_or_default();
+    format!("google request failed: HTTP {status}{detail}")
+}
+
+pub fn stream_google(
+    model: Model,
+    options: &StreamOptions,
+    now: impl Fn() -> i64 + Clone + 'static,
+    status: u16,
+    body: impl Read,
+    cancelled: impl Fn() -> bool,
+    mut emit: impl FnMut(Event),
+) {
+    if status != 200 {
+        emit(error(&google_failure(status, body)));
+        return;
+    }
+    let mut stream = GoogleStream::new(model, now.clone());
+    emit(stream.start());
+    let mut out = Vec::new();
+    let pumped = pump_sse(
+        options,
+        &now,
+        body,
+        &cancelled,
+        READ_FAILED_REASON,
+        &mut emit,
+        |data, emit| {
+            stream.push(data, &mut out);
+            out.drain(..).for_each(emit);
+            true
+        },
+    );
+    if pumped.is_none() {
+        return;
+    }
+    stream.finish(&mut out);
+    out.into_iter().for_each(emit);
 }
 
 pub fn stream_responses(
