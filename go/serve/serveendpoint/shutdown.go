@@ -18,7 +18,7 @@ type stopState struct {
 	watching    bool
 	finished    bool
 	withdrawn   map[protocol.RunID]bool
-	announced   *protocol.Envelope
+	announced   []protocol.Envelope
 	wake        chan struct{}
 	done        chan struct{}
 	signalsSeen int
@@ -71,11 +71,11 @@ func (s *Server) shutdownRequest(ctx context.Context, e protocol.Envelope) (prot
 
 func (s *Server) announce(ctx context.Context) {
 	s.stopping.mu.Lock()
-	started := s.stopping.announced
+	pending := s.stopping.announced
 	s.stopping.announced = nil
 	s.stopping.mu.Unlock()
-	if started != nil {
-		if err := s.write(ctx, *started); err != nil {
+	for _, started := range pending {
+		if err := s.write(ctx, started); err != nil {
 			s.logger.Printf("serveendpoint: shutdown announcement: %v", err)
 		}
 	}
@@ -120,7 +120,7 @@ func (s *Server) acceptShutdown(ctx context.Context, asked protocol.ShutdownMode
 	}
 	if began {
 		if started, err := serve.ShutdownStarted(protocol.EndpointShutdownStarted{Mode: mode, Lost: answer.Lost}); err == nil {
-			st.announced = &started
+			st.announced = append(st.announced, started)
 			select {
 			case st.wake <- struct{}{}:
 			default:
