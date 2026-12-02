@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     edit::{self, Edited},
+    jobs::{self, Jobs},
     process,
     read::{self, Content},
     shell,
@@ -19,6 +20,7 @@ use crate::{
 const SCHEMA_READ: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string"},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":0}},"required":["description","workspace_root","path"],"additionalProperties":false}"#;
 const SCHEMA_EDIT: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string"},"operation":{"type":"string","enum":["find_replace","line_replace","insert","delete","hash_replace","hash_range_replace"]},"find":{"type":"string"},"replace":{"type":"string"},"start_line":{"type":"integer","minimum":1},"end_line":{"type":"integer","minimum":1},"line_hash":{"type":"string"},"start_hash":{"type":"string"},"end_hash":{"type":"string"},"content":{"type":"string"}},"required":["description","workspace_root","path","operation"],"additionalProperties":false}"#;
 const SCHEMA_SHELL: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"command":{"type":"string"},"timeout_ms":{"type":"integer","minimum":1},"run_in_background":{"type":"boolean","description":"Start the command as a background job that outlives this call. It ends when the session closes or at its time limit: timeout_ms, at most 1 hour. Returns task_id and output_path at once; read output_path with Read and check or stop the job with ShellJob."}},"required":["description","workspace_root","command"],"additionalProperties":false}"#;
+const SCHEMA_JOB: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string","description":"The output_path the background Shell call returned."},"kill":{"type":"boolean"}},"required":["description","workspace_root","path"],"additionalProperties":false}"#;
 const SCHEMA_WRITE: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string"},"content":{"type":"string"},"compact_output":{"type":"boolean"}},"required":["description","workspace_root","path","content"],"additionalProperties":false}"#;
 
 pub fn read_tool() -> Tool {
@@ -53,6 +55,14 @@ pub fn shell_tool() -> Tool {
     }
 }
 
+pub fn shell_job_tool() -> Tool {
+    Tool {
+        name: "ShellJob".into(),
+        description: "Report a background job, named by the output_path its Shell call returned: running, or its exit code or signal, with the bytes written to its output file. kill: true ends the job and everything it started.".into(),
+        parameters: serde_json::from_str(SCHEMA_JOB).unwrap(),
+    }
+}
+
 pub fn tools() -> Vec<Tool> {
     vec![read_tool(), edit_tool(), write_tool(), shell_tool()]
 }
@@ -65,16 +75,29 @@ pub fn execute(call: &ToolCall) -> Option<ToolResult> {
         "Shell" => run_shell(&call.arguments),
         _ => return None,
     };
+    Some(respond(call, outcome))
+}
+
+pub fn execute_in(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
+    let outcome = match call.name.as_str() {
+        "Shell" if in_background(&call.arguments) => run_background(jobs, &call.arguments),
+        "ShellJob" => run_job(jobs, &call.arguments),
+        _ => return execute(call),
+    };
+    Some(respond(call, outcome))
+}
+
+fn respond(call: &ToolCall, outcome: Result<Vec<ContentPart>, String>) -> ToolResult {
     let (parts, is_error) = match outcome {
         Ok(parts) => (parts, false),
         Err(name) => (vec![text(format!("Tool execution failed: {name}"))], true),
     };
-    Some(ToolResult {
+    ToolResult {
         tool_call_id: call.id.clone(),
         tool_name: call.name.clone(),
         parts,
         is_error,
-    })
+    }
 }
 
 fn run_read(arguments: &str) -> Result<Vec<ContentPart>, String> {
@@ -196,6 +219,37 @@ fn run_shell(arguments: &str) -> Result<Vec<ContentPart>, String> {
         Err(shell::Error::Run(other)) => format!("{other:?}"),
     };
     Ok(vec![text(format!("shell command failed: {failed}"))])
+}
+
+fn in_background(arguments: &str) -> bool {
+    parse(arguments).is_ok_and(|args| args.get("run_in_background") == Some(&Value::Bool(true)))
+}
+
+fn run_background(jobs: &Jobs, arguments: &str) -> Result<Vec<ContentPart>, String> {
+    let args = parse(arguments)?;
+    let root = required(&args, "workspace_root")?;
+    let command = required(&args, "command")?;
+    let started = jobs.start(Path::new(root), command).map_err(job_error)?;
+    Ok(vec![text(format!(
+        "started background job {}; its stdout and stderr go to {}. Read that file for output, and pass its path to ShellJob to check or stop the job. It ends when the session closes or at its time limit of at most 1 hour.",
+        started.task_id, started.output_path
+    ))])
+}
+
+fn run_job(jobs: &Jobs, arguments: &str) -> Result<Vec<ContentPart>, String> {
+    let args = parse(arguments)?;
+    let path = required(&args, "path")?;
+    let kill = args.get("kill") == Some(&Value::Bool(true));
+    let report = jobs.report(path, kill).map_err(job_error)?;
+    Ok(vec![text(serde_json::to_string(&report).unwrap())])
+}
+
+fn job_error(error: jobs::Error) -> String {
+    match error {
+        jobs::Error::Io(io) | jobs::Error::Run(process::Error::Io(io)) => name(Error::Io(io)),
+        jobs::Error::Run(other) => format!("{other:?}"),
+        other => format!("{other:?}"),
+    }
 }
 
 fn text(text: String) -> ContentPart {
