@@ -13,7 +13,8 @@ The script opens `busy` and `watch`, follows both with
 `GET /sessions/{id}/events`, starts a run on `busy` and queues a second, then
 posts graceful twice and force once to `/shutdown`. Each stream must carry
 exactly two `endpoint.shutdown.started` frames, in order: `graceful` with the
-queued run under `lost`, then `force`. Neither frame may have an `id` or `event`
+queued run under `held`, since `oxap hub` keeps a run store by default, then
+`force`. Neither frame may have an `id` or `event`
 line, nor a `sequence`, `session_id` or `run_id`, and the hub must exit 0.
 
 Prints `PASS` and writes the frames each stream received to
