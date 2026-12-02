@@ -168,6 +168,14 @@ fn the_summary_request_carries_the_history_then_the_instructions_within_the_outp
 }
 
 #[test]
+fn the_summary_request_sends_the_sixty_second_retry_limit() {
+    let script = Scripted::new(vec![reply(StopReason::Stop, vec![text("done")])]);
+    summarizer(script.clone(), None).compact(&history(), live());
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked[0].max_retry_delay, Duration::from_secs(60));
+}
+
+#[test]
 fn a_reply_with_no_summary_text_fails_and_keeps_nothing() {
     let script = Scripted::new(vec![reply(
         StopReason::Stop,
