@@ -186,7 +186,7 @@ func signalLine(count int, answer protocol.EndpointShutdownResponse) string {
 		listed = strings.Join(active, ", ")
 	}
 	if count == 1 {
-		return fmt.Sprintf("goap: shutting down gracefully; still active: %s; %d queued run(s) lost; signal again to force", listed, len(answer.Lost))
+		return fmt.Sprintf("goap: shutting down gracefully; still active: %s; %d queued run(s) held for the next start; %d lost; signal again to force", listed, len(answer.Held), len(answer.Lost))
 	}
 	return "goap: forced shutdown; cut off: " + listed
 }

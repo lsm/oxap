@@ -58,8 +58,21 @@ func (h *Hub) CancelQueued(ctx context.Context, run protocol.ShutdownRun) bool {
 	if err != nil {
 		return false
 	}
-	_, err = entry.Cancel(ctx, run.RunID)
-	return err == nil
+	if h.runStore != nil {
+		entry.holding.Store(run.RunID, true)
+	}
+	if _, err = entry.Cancel(ctx, run.RunID); err != nil {
+		entry.holding.Delete(run.RunID)
+		return false
+	}
+	return true
+}
+
+func (h *Hub) Stopped(stopped []protocol.ShutdownQueuedRun) (held, lost []protocol.ShutdownQueuedRun) {
+	if h.runStore != nil {
+		return stopped, nil
+	}
+	return nil, stopped
 }
 
 var announcements atomic.Uint64

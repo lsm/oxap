@@ -81,20 +81,21 @@ func (s *Server) shutdownOp(ctx context.Context, request requestLine) (json.RawM
 	if began {
 		st.mode = mode
 	}
-	var lost []protocol.ShutdownQueuedRun
+	var held, lost []protocol.ShutdownQueuedRun
 	if st.mode == protocol.ShutdownGraceful {
-		kept := []protocol.ShutdownRun{}
+		kept, stopped := []protocol.ShutdownRun{}, []protocol.ShutdownQueuedRun{}
 		for _, run := range runs {
 			if run.Status == protocol.RunQueued && s.hub.CancelQueued(ctx, run) {
-				lost = append(lost, protocol.ShutdownQueuedRun{SessionID: run.SessionID, RunID: run.RunID})
+				stopped = append(stopped, protocol.ShutdownQueuedRun{SessionID: run.SessionID, RunID: run.RunID})
 				continue
 			}
 			kept = append(kept, run)
 		}
 		runs = kept
+		held, lost = s.hub.Stopped(stopped)
 	}
 	if began {
-		s.hub.AnnounceShutdown(protocol.EndpointShutdownStarted{Mode: mode, Lost: lost})
+		s.hub.AnnounceShutdown(protocol.EndpointShutdownStarted{Mode: mode, Held: held, Lost: lost})
 	}
 	outcome := protocol.ShutdownStopping
 	if st.mode == protocol.ShutdownGraceful && len(runs) > 0 {
@@ -106,7 +107,7 @@ func (s *Server) shutdownOp(ctx context.Context, request requestLine) (json.RawM
 	} else {
 		st.finishLocked()
 	}
-	return marshalResult(protocol.EndpointShutdownResponse{Outcome: outcome, ActiveRuns: runs, Lost: lost})
+	return marshalResult(protocol.EndpointShutdownResponse{Outcome: outcome, ActiveRuns: runs, Held: held, Lost: lost})
 }
 
 func (s *Server) awaitDrained(ctx context.Context, st *shutdownState) {
