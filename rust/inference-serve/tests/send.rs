@@ -309,6 +309,27 @@ fn a_refused_request_fails_with_the_providers_status_and_error() {
             "anthropic request failed: HTTP 529 (Overloaded)",
             CODE_PROVIDER_UNAVAILABLE,
         ),
+        (
+            completions,
+            400,
+            r#"{"error":{"type":"invalid_request_error","message":"max_tokens is too large: 32768"}}"#,
+            "deepseek request failed: HTTP 400 (invalid_request_error: max_tokens is too large: 32768); set this model's max_tokens in providers.json",
+            CODE_PROVIDER_UNAVAILABLE,
+        ),
+        (
+            completions,
+            400,
+            r#"{"detail":"'max_completion_tokens' is too large"}"#,
+            "deepseek request failed: HTTP 400 ('max_completion_tokens' is too large); set this model's max_tokens in providers.json",
+            CODE_PROVIDER_UNAVAILABLE,
+        ),
+        (
+            anthropic,
+            400,
+            r#"{"error":{"type":"invalid_request_error","message":"max_tokens: 64000 > 32000, which is the maximum allowed"}}"#,
+            "anthropic request failed: HTTP 400 (invalid_request_error: max_tokens: 64000 > 32000, which is the maximum allowed); set this model's max_tokens in providers.json",
+            CODE_PROVIDER_UNAVAILABLE,
+        ),
     ];
     for (wire, status, body, message, code) in cases {
         let (base, _seen) = serve(reply(status, body));
