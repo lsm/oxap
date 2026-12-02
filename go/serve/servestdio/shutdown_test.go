@@ -294,3 +294,58 @@ func TestASignalDuringAGracefulShutdownTheHostAskedForStillReports(t *testing.T)
 		t.Fatalf("a signal during the host's graceful shutdown answered %+v (%v), want a draining report", answer, took)
 	}
 }
+
+func TestEverySubscriptionHearsWhichShutdownBeganAndWhatItLost(t *testing.T) {
+	hub := newTestHub(t, 64, 64)
+	openSession(t, hub, "busy")
+	openSession(t, hub, "watch")
+	f := startFrontend(t, hub, Options{})
+	f.send(submitLine(t, 1, "busy"))
+	requireOK(t, f.expectResponse(1))
+	f.send(submitLine(t, 2, "busy"))
+	var queued protocol.MessageSubmitResponse
+	if err := json.Unmarshal(f.expectResponse(2).Result, &queued); err != nil {
+		t.Fatal(err)
+	}
+	f.send(`{"id":3,"op":"events","session_id":"busy"}`)
+	f.send(`{"id":4,"op":"events","session_id":"watch"}`)
+	f.send(`{"id":5,"op":"shutdown","request":{"mode":"graceful"}}`)
+	f.send(`{"id":6,"op":"shutdown","request":{"mode":"graceful"}}`)
+	f.send(`{"id":7,"op":"shutdown","request":{"mode":"force"}}`)
+	heard := map[int64][]protocol.Envelope{}
+	for len(heard[3]) < 2 || len(heard[4]) < 2 {
+		line := f.line()
+		var shape struct {
+			ID       int64             `json:"id"`
+			Event    string            `json:"event"`
+			Sequence *uint64           `json:"sequence"`
+			Envelope protocol.Envelope `json:"envelope"`
+		}
+		if err := json.Unmarshal([]byte(line), &shape); err != nil {
+			t.Fatalf("line %q: %v", line, err)
+		}
+		if shape.Event != signalEnvelope || shape.Envelope.Type != protocol.TypeEndpointShutdownStarted {
+			continue
+		}
+		if shape.Sequence != nil || shape.Envelope.Sequence != nil || shape.Envelope.SessionID != "" || shape.Envelope.RunID != "" {
+			t.Fatalf("announcement %q carries a sequence, session or run", line)
+		}
+		heard[shape.ID] = append(heard[shape.ID], shape.Envelope)
+	}
+	want := []protocol.EndpointShutdownStarted{
+		{Mode: protocol.ShutdownGraceful, Lost: []protocol.ShutdownQueuedRun{{SessionID: "busy", RunID: queued.RunID}}},
+		{Mode: protocol.ShutdownForce},
+	}
+	for _, id := range []int64{3, 4} {
+		for index, envelope := range heard[id] {
+			var payload protocol.EndpointShutdownStarted
+			if err := envelope.DecodePayload(&payload); err != nil {
+				t.Fatal(err)
+			}
+			if fmt.Sprint(payload) != fmt.Sprint(want[index]) {
+				t.Fatalf("subscription %d heard %+v as announcement %d, want %+v", id, payload, index, want[index])
+			}
+		}
+	}
+	f.stopsServing()
+}
