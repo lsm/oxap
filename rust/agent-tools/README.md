@@ -170,9 +170,10 @@ JSON-RPC error carrying a message comes back as an error result holding that
 message. Otherwise the result's `content` becomes one text part, items joined
 by newlines, a text item contributing its `text` and anything else
 `[non-text MCP content]`; when that is empty, the text is the
-`structuredContent` as JSON, or failing that the whole result; that JSON
-lists object keys in sorted order, where Zig keeps the server's order.
-`isError: true`
+`structuredContent` as JSON, or failing that the whole result. `isError: true`
 marks the result an error. An unknown name is `UnknownTool`, arguments that
 are not JSON `InvalidArguments`, an error with no message `ServerError`, and a
-result that is not an object `InvalidResponse`.
+result that is not an object `InvalidResponse`. Both pieces of JSON the bridge
+writes, the re-encoded `tools/call` arguments and that fallback text, list
+object keys in sorted order, where Zig keeps the order the model or server
+sent.
