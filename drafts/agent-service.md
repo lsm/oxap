@@ -584,7 +584,11 @@ run. Go lists it under `lost` without a run store
 `held` with one, writing no `settled` record for it, so the next reopen
 re-delivers its prompt — Go:
 `TestGracefulShutdownWithARunStoreHoldsTheQueuedRunAndTheNextStartRedeliversIt`;
-its `run.cancelled` carries the adapter's payload unchanged.
+its `run.cancelled` carries the adapter's payload unchanged. A harness that
+keeps its own queue, as OpenCode does, deletes the prompt when the cancel
+reaches it and a reopen would not re-deliver it, so Go lists that run under
+`lost` even with a run store — Go:
+`TestGracefulShutdownListsAQueuedRunLostWhenTheHarnessOwnsTheQueueEvenWithARunStore`.
 Zig lists it under `lost` without a run store and under `held` with one — Zig:
 `a graceful shutdown lists a queued run held when a run store keeps its prompt,
 and lost when none does`. The Rust hub does the same without a
