@@ -26,6 +26,9 @@ back when the hub answers `no_run_to_resume`, `events_after` replaying a suffix,
 and a resume that continues another run (`ResumeMismatch`) or skips past the
 cursor (`SequenceGap`). A caller-built HTTP client (`with_http_client`) with a short
 overall timeout must not cut an idle stream, as Go's events client has none.
+That test opens one session through an unbounded client first: a hub's first
+open compiles the envelope schema, and on a loaded runner that alone outlasted
+the short timeout and failed the test at `open`.
 
 The script builds `oap-rust-hub`, the `events` example and `goap`, starts each
 hub with a memory adapter, and runs the example with and without `validate`.
