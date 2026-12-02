@@ -36,5 +36,8 @@ into one `done`; a cancel before the first read reading nothing, and a cancel
 between two frames of one read stopping before the second, each ending with
 `request cancelled` and no `done`; a failed read ending with `read error`; an
 oversized line ending with `sse line too large`; late tool arguments stopping
-further reads; and a keepalive emitted before a read once the ping interval
+further reads; a chunk carrying a non-null `error` ending the stream with
+`provider stream error: <message>`, or the error's JSON when it has no message,
+as `runThread` in `zig/src/providers/openai_completions_api.zig` does, while a
+null error or a chunk that is not JSON is skipped; and a keepalive emitted before a read once the ping interval
 has passed since the last one, never when the interval is zero.
