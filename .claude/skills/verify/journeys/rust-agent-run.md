@@ -157,3 +157,21 @@ To see this bite, change `Approval::Approve | Approval::ApproveAlways` to
 `Approval::Approve` in `rust/agent/src/gate.rs`:
 `an_always_answer_is_remembered_by_the_next_engine_opened_on_the_store` must
 fail.
+
+The same `run` test shows steering and follow-ups, ported from the Zig loop's
+`get_steering_messages_fn`, `get_follow_up_messages_fn` and
+`prompts_are_steering`: `Config.steering_messages` is polled before every
+turn, after every call the caller answers, and after an answer, and what it
+returns joins the history with `message_end` marked `steering`; one returned
+after an answer asks the model again, ahead of any follow-up; one returned
+after a call skips the rest of that reply's calls with
+`SKIPPED_FOR_STEERING` as an error result; `Config.follow_up_messages` is
+polled only after an answer with no steering waiting and asks the model again
+with ordinary messages; and `prompts_are_steering` marks the run's own
+prompts as steering.
+
+To see these bite, delete the `SKIPPED_FOR_STEERING` branch in
+`run_tool_calls`, and separately make `queued` ignore `follow_up_messages`:
+`a_message_steered_in_after_a_tool_call_skips_the_rest_of_the_reply` and
+`a_follow_up_after_an_answer_asks_the_model_again_as_an_ordinary_message`
+must fail in turn.
