@@ -214,3 +214,33 @@ separately drop the line that lowers `max_tokens` there:
 `a_next_model_answers_every_turn_after_the_first_until_another_is_chosen` and
 `a_switched_model_caps_the_requested_output_at_its_own_limit` must fail in
 turn.
+
+The same `run` test shows the tool output middleware, ported from the Zig
+loop's `tool_output_middleware_fn`: `Config.tool_output_middleware` sees every
+tool result before the model or a `tool_call_resolved` or
+`tool_call_cancelled` event does, including the error results the loop writes
+for refused calls, and may rewrite it; a call skipped for steering is answered
+without it, as Zig's `skipToolCall` is. Zig's `compact_tool_output` is not
+ported yet: it reads each tool's parameter schema, and the Rust `Config` has no
+tool list.
+
+To see these bite, drop `let result = self.shaped(call, result);` from
+`await_tool_result`, and separately change `if skipped` to `if false` in
+`run_tool_calls`:
+`an_answered_result_reaches_the_caller_and_the_model_as_the_middleware_shaped_it`
+and `a_call_skipped_for_steering_is_answered_without_the_middleware` must fail
+in turn.
+
+The same `run` test shows the tool argument rewrite, ported from the Zig
+loop's `rewrite_tool_args_fn`: for each call the loop would run,
+`Config.rewrite_tool_args` gets the tool name and the model's arguments and
+may return replacements, which the gate judges and the caller is asked to run,
+while the reply in the history keeps what the model sent and the result keeps
+the call's id; returning nothing keeps the model's arguments; a call refused
+before it could run, such as a cut-off one, is never rewritten. Unlike Zig,
+which rewrites only a call naming a tool it holds, the Rust loop has no tool
+list and offers every runnable call.
+
+To see this bite, drop `call.arguments = arguments;` from `rewritten`:
+`rewritten_arguments_reach_the_gate_and_the_caller_while_the_history_keeps_the_models`
+must fail.
