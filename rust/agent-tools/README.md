@@ -100,3 +100,13 @@ the leader, both pipes and the output read so far, with its group left
 running. The caller owns it from there; `Moved::end_group` sends the group
 the same `SIGTERM` and `SIGKILL`. A budget of zero hands over without that
 last check. `run` is `run_with_budget` with no budget.
+
+`registry` is the tool registry, held to `zig/src/tools/registry.zig`. An
+`AgentTool` carries a tool's definition, label, short description, declared
+permission `Operation` and the function that runs its arguments.
+`Registry::register` refuses a name already held with `DuplicateTool`,
+`replace_or_register` swaps a held tool in place, `resolve` finds one by name
+and `list` keeps registration order. `default_tools` gives Zig's `Shell`,
+`Read`, `Edit` and `Write`, declared `Shell`, `Read`, `Write` and `Write`.
+`to_tool` is the definition the model sees: the short description when there
+is one, as Zig's `toTool` sends it, and `run` answers a call as `execute` does.

@@ -38,7 +38,10 @@ fn registering_a_taken_name_is_refused_and_replacing_it_keeps_one_entry() {
         ..shell
     };
     registry.replace_or_register(replacement);
-    assert_eq!(registry.resolve("Shell").unwrap().label, "Replacement Shell");
+    assert_eq!(
+        registry.resolve("Shell").unwrap().label,
+        "Replacement Shell"
+    );
     assert_eq!(registry.list().len(), 4);
 }
 
@@ -92,8 +95,9 @@ fn a_resolved_tool_runs_its_call() {
     let call = ToolCall {
         id: "call-1".into(),
         name: "Write".into(),
-        arguments: json!({"description": "d", "workspace_root": root, "path": "a.txt", "content": "hello"})
-            .to_string(),
+        arguments:
+            json!({"description": "d", "workspace_root": root, "path": "a.txt", "content": "hello"})
+                .to_string(),
         thought_signature: None,
     };
     let result = defaults().resolve("Write").unwrap().run(&call);
