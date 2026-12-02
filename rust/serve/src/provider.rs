@@ -2,6 +2,7 @@ use std::io::{BufRead, Write};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use oxap_auth::AuthStore;
 use oxap_inference_serve::{
     CreateRequest, Launch, Runner, CODE_INVALID_REQUEST, CODE_PROTOCOL_VIOLATION, PROFILE,
     PROTOCOL, VERSION,
@@ -23,7 +24,6 @@ use crate::endpoint::{
 const CREATE: &str = "inference.create.request";
 
 pub fn environment_runner() -> Runner {
-    let catalog = Catalog::embedded().clone();
     let environment: Vec<EnvironmentValue> = std::env::vars_os()
         .filter_map(|(name, value)| {
             Some(EnvironmentValue::new(
@@ -32,6 +32,11 @@ pub fn environment_runner() -> Runner {
             ))
         })
         .collect();
+    stored_runner(environment, AuthStore::default())
+}
+
+pub fn stored_runner(environment: Vec<EnvironmentValue>, _store: AuthStore) -> Runner {
+    let catalog = Catalog::embedded().clone();
     let found = Discoverer {
         catalog: &catalog,
         environment: &environment,

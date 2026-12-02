@@ -110,7 +110,7 @@ func uniqueService(t *testing.T) string {
 
 func oapxTrace(t *testing.T, binary, baseURL string) []map[string]any {
 	t.Helper()
-	stdin, lines := startServed(t, binary, baseURL)
+	stdin, lines := startServed(t, binary, baseURL, false)
 	deadline := time.After(30 * time.Second)
 	for attempt := 0; ; attempt++ {
 		request := parityCreate("c0")
@@ -152,7 +152,7 @@ func oapxTrace(t *testing.T, binary, baseURL string) []map[string]any {
 
 func servedCatalog(t *testing.T, binary, baseURL string) []map[string]any {
 	t.Helper()
-	stdin, lines := startServed(t, binary, baseURL)
+	stdin, lines := startServed(t, binary, baseURL, true)
 	deadline := time.After(30 * time.Second)
 	ask := func(typ, id string, payload map[string]any) map[string]any {
 		encoded, _ := json.Marshal(map[string]any{
@@ -182,15 +182,34 @@ func servedCatalog(t *testing.T, binary, baseURL string) []map[string]any {
 				ask("provider.models.list.request", "m1", map[string]any{}),
 				ask("provider.models.list.request", "m2", map[string]any{"provider_id": "deepseek"}),
 				ask("provider.models.list.request", "m3", map[string]any{"provider_id": "nope"}),
+				ask("inference.create.request", "c1", map[string]any{
+					"model_ref": "anthropic/anthropic-messages@claude-sonnet-4-5",
+					"messages":  []any{map[string]any{"role": "user", "content": "hi"}},
+				}),
 			}
 		}
-		time.Sleep(200 * time.Millisecond)
+		select {
+		case <-deadline:
+			t.Fatalf("%s described no provider in 30s", binary)
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
 }
 
-func startServed(t *testing.T, binary, baseURL string) (io.Writer, <-chan map[string]any) {
+func startServed(t *testing.T, binary, baseURL string, storedKey bool) (io.Writer, <-chan map[string]any) {
 	t.Helper()
 	home := t.TempDir()
+	env := []string{"DEEPSEEK_API_KEY=sk-oap-parity"}
+	if storedKey {
+		if err := os.MkdirAll(filepath.Join(home, ".oxap"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		stored := []byte(`{"deepseek":{"api_key":"sk-oap-parity"}}`)
+		if err := os.WriteFile(filepath.Join(home, ".oxap", "auth.json"), stored, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		env = nil
+	}
 	service := uniqueService(t)
 	t.Cleanup(func() {
 		if runtime.GOOS == "darwin" {
@@ -198,10 +217,8 @@ func startServed(t *testing.T, binary, baseURL string) (io.Writer, <-chan map[st
 		}
 	})
 	cmd := exec.Command(binary, "serve", "provider", "--stdio")
-	cmd.Env = []string{
-		"HOME=" + home, "PATH=" + os.Getenv("PATH"), "OXAP_KEYCHAIN_SERVICE=" + service,
-		"DEEPSEEK_API_KEY=sk-oap-parity", "DEEPSEEK_BASE_URL=" + baseURL,
-	}
+	cmd.Env = append(env, "HOME="+home, "PATH="+os.Getenv("PATH"),
+		"OXAP_KEYCHAIN_SERVICE="+service, "DEEPSEEK_BASE_URL="+baseURL)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
