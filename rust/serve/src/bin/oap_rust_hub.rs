@@ -159,9 +159,9 @@ fn serve_provider(flags: &[String]) -> ExitCode {
     if let Err(err) = ctrlc::set_handler(stop) {
         eprintln!("oap-rust-hub: signals are not relayed: {err}");
     }
-    let runner = Arc::new(provider::environment_runner());
+    let runner = provider::environment_served();
     let input = std::io::BufReader::new(std::io::stdin());
-    match served.serve(runner, input, std::io::stdout()) {
+    match served.serve_reloading(runner, input, std::io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("oap-rust-hub: {err}");

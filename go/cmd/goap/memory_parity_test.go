@@ -134,7 +134,7 @@ func TestMemoryBackendMatchesOapx(t *testing.T) {
 	for name, lines := range memoryParityScenarios {
 		t.Run(name, func(t *testing.T) {
 			want := normalizedExchange(t, exec.Command(goap, "serve", "agent"), lines)
-			got := normalizedExchange(t, exec.Command(oapx, "serve", "agent", "--backend", "memory"), lines)
+			got := normalizedExchange(t, exec.Command(oapx, oxapServeConfig(t, memoryRegistry, map[string]any{"stdio": "raw", "adapter": "memory"})...), lines)
 			if strings.Join(want, "\n") != strings.Join(got, "\n") {
 				t.Fatalf("oapx diverges from goap\n--- goap\n%s\n--- oapx\n%s", strings.Join(want, "\n"), strings.Join(got, "\n"))
 			}

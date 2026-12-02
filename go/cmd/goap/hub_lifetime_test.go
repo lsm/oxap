@@ -119,7 +119,11 @@ func TestHubStdioHoldsASubscriptionAcrossRunsUntilItsHostEndsIt(t *testing.T) {
 	}
 	for name, binary := range binaries {
 		t.Run(name, func(t *testing.T) {
-			driveSubscriptionLifetime(t, spawnBinary(t, binary, "--session-history="))
+			args := hubFlags()
+			if name == "oapx" {
+				args = oxapHubArgs(t, memoryRegistry)
+			}
+			driveSubscriptionLifetime(t, spawnBinary(t, binary, args))
 		})
 	}
 }
