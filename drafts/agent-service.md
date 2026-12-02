@@ -629,13 +629,11 @@ once the answer that ends serving is written or the drain ends, and does not
 wait for other requests still in flight; its caller owns that window. Rust
 sends `endpoint.shutdown.started`, unsequenced and with no `session_id`, when a
 graceful shutdown is accepted and again when force escalates it, carrying that
-mode and the queued runs it held or lost: to every stdio hub subscription, and
-once on `serve agent`'s output — Rust:
+mode and the queued runs it held or lost: to every stdio hub subscription and
+HTTP event stream, and once on `serve agent`'s output — Rust:
 `every_subscriber_hears_which_shutdown_began_and_what_it_held`,
-`a_graceful_shutdown_is_announced_once_on_the_endpoint_output`. Its HTTP
-event streams do not carry it yet — Rust:
-`a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end` —
-though every hub client now delivers it there as the SSE framing below says.
+`a_stream_carries_the_unsequenced_shutdown_announcement_on_graceful_accept_and_on_force`,
+`a_graceful_shutdown_is_announced_once_on_the_endpoint_output`.
 Zig sends it the same way to every stdio hub subscription, after the
 subscription's pending envelopes and before the shutdown answer, with the
 queued runs it cancelled under the answer's `held` or `lost`, and drops that

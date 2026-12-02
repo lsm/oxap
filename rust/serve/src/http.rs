@@ -1377,9 +1377,6 @@ fn stream_events(
             continue;
         };
         match next {
-            Some(Ok(envelope))
-                if envelope.envelope_type
-                    == oxap_protocol::EnvelopeType::ENDPOINT_SHUTDOWN_STARTED => {}
             Some(Ok(envelope)) => {
                 let mut frame = String::new();
                 let id = envelope
