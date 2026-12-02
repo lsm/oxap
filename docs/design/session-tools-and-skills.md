@@ -80,8 +80,8 @@ The adapter already names every call it reports: an MCP call is
 | Any other name, or an unlisted server | no | nothing to turn off | accepted; it matches nothing (Decision 0023) |
 | Skill | yes | yes, by name | accepted and enforced |
 
-So an allowlist ("only these tools") can be honored only if it keeps both
-built-ins, which stay callable either way. A denylist can be honored only for
+So an allowlist ("only these tools") cannot be honored, because the built-in
+tools stay callable whatever it says. A denylist can be honored only for
 MCP tools. Some
 built-ins do have a switch (`features.shell_tool`, `tools.web_search`), but
 none is proven to remove the tool the adapter reports, so none is mapped here.
@@ -104,8 +104,8 @@ The Codex adapter:
    - A listed MCP tool `mcp.<server>.<tool>` that the policy excludes goes
      into that server's `disabled_tools`, in the `config` the Zig adapter
      already sends.
-   - A `disallowed` name in `unexcludable`, or an `allowed` list missing
-     one, is refused `unsatisfiable` with the offending entry.
+   - Any `allowed` list, and a `disallowed` name in `unexcludable`, is
+     refused `unsatisfiable` with the offending entry.
    - Any other `disallowed` name matches no tool this endpoint can call, so
      it is accepted with no effect, per Decision 0023.
 
@@ -137,9 +137,17 @@ refusal is checkable in both directions, as `fixed_result` already is:
 - `FeatureSupport.constraints` gains `unexcludable`: the names of tools the
   session can call but the endpoint cannot exclude. It may be advertised on
   `run.tool_selection` and on `run.skill_selection`.
-- A policy is unsatisfiable when `disallowed` names an `unexcludable` entry,
-  or when `allowed` omits one. Decision 0023's tolerance still covers names
-  that match nothing.
+- While `unexcludable` is non-empty, any `allowed` list is unsatisfiable,
+  because the tools it names stay callable whatever the list says. A
+  `disallowed` name that is in `unexcludable` is unsatisfiable. Decision
+  0023's tolerance still covers names that match nothing.
+
+This does not contradict Decision 0023. Its catalog check applies to names
+a client puts in a policy, judged against the tools the endpoint lists.
+`unexcludable` names are never requested of the client: the endpoint
+advertises them in its capability, so no client has to name an unlisted tool
+to satisfy any rule. A client that writes no `allowed` list and no
+unexcludable name is never refused.
 - All three validators (Go, Rust, Zig) read the member and extend their
   satisfiability check with it. Without that, their
   `unsatisfiable_control` diagnostic would flag the endpoint's correct
