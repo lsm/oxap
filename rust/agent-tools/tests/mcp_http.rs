@@ -272,6 +272,23 @@ fn a_server_that_never_answers_times_out() {
 }
 
 #[test]
+fn a_timed_out_call_closes_its_connection_by_its_deadline() {
+    let (closed, closes) = mpsc::channel();
+    let (url, _seen) = serve(move |_, stream| {
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        let started = Instant::now();
+        let mut byte = [0u8; 1];
+        let read = stream.read(&mut byte);
+        let _ = closed.send((read.map_err(|error| error.kind()), started.elapsed()));
+    });
+    let failure = call(request(&url, 3), Some(Duration::from_millis(300)), &never).unwrap_err();
+    assert!(matches!(failure, Error::Timeout), "{failure:?}");
+    let (read, waited) = closes.recv_timeout(WAIT * 2).unwrap();
+    assert_eq!(read, Ok(0));
+    assert!(waited < WAIT, "{waited:?}");
+}
+
+#[test]
 fn cancelling_a_call_in_flight_returns_cancelled() {
     let (url, seen) = serve(|_, _| thread::sleep(WAIT));
     let cancelled = Arc::new(AtomicBool::new(false));
