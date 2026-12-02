@@ -114,6 +114,44 @@ fn ollama_failure(status: u16, body: impl Read) -> String {
     format!("ollama request failed: HTTP {status}{detail}")
 }
 
+fn describe(value: serde_json::Value) -> String {
+    let field = |object: &serde_json::Value, key: &str| {
+        object
+            .get(key)
+            .and_then(|found| found.as_str())
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
+    };
+    let summary = match value.get("error") {
+        Some(error @ serde_json::Value::Object(_)) => {
+            match (field(error, "type"), field(error, "message")) {
+                (Some(kind), Some(message)) => Some(format!("{kind}: {message}")),
+                (kind, message) => message.or(kind),
+            }
+        }
+        Some(error) => error
+            .as_str()
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned),
+        None => field(&value, "detail").or_else(|| field(&value, "message")),
+    };
+    let Some(summary) = summary else {
+        return String::new();
+    };
+    let limits = [
+        "max_tokens",
+        "max_completion_tokens",
+        "max_output_tokens",
+        "maxOutputTokens",
+    ];
+    let hint = if limits.iter().any(|limit| summary.contains(limit)) {
+        "; set this model's max_tokens in providers.json"
+    } else {
+        ""
+    };
+    format!(" ({summary}){hint}")
+}
+
 fn google_failure(status: u16, body: impl Read) -> String {
     let detail = error_body(body)
         .and_then(|value| {
@@ -164,15 +202,25 @@ pub fn stream_google(
     out.into_iter().for_each(emit);
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn stream_responses(
     model: Model,
     options: &StreamOptions,
     tier: Option<ServiceTier>,
     now: impl Fn() -> i64 + Clone + 'static,
+    status: u16,
     body: impl Read,
     cancelled: impl Fn() -> bool,
     mut emit: impl FnMut(Event),
 ) {
+    if status != 200 {
+        let detail = error_body(body).map(describe).unwrap_or_default();
+        let provider = &model.provider;
+        emit(error(&format!(
+            "{provider} request failed: HTTP {status}{detail}"
+        )));
+        return;
+    }
     let mut stream = ResponsesStream::new(model, tier, now.clone());
     emit(stream.start());
     let mut out = Vec::new();
