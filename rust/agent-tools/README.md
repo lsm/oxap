@@ -162,3 +162,15 @@ description is `MCP tool` and a missing `inputSchema` is `{"type":"object"}`.
 Servers reached over HTTP are not ported yet, so a server carrying an
 `endpoint` refuses the config with `InvalidConfig` rather than running its
 `command`.
+
+`Bridge::call` runs a discovered tool by its `mcp_…` name: it sends
+`tools/call` with the server's own tool name and the arguments re-encoded as
+compact JSON, and waits without a timeout, honouring the cancel check. A
+JSON-RPC error carrying a message comes back as an error result holding that
+message. Otherwise the result's `content` becomes one text part, items joined
+by newlines, a text item contributing its `text` and anything else
+`[non-text MCP content]`; when that is empty, the text is the
+`structuredContent` as JSON, or failing that the whole result. `isError: true`
+marks the result an error. An unknown name is `UnknownTool`, arguments that
+are not JSON `InvalidArguments`, an error with no message `ServerError`, and a
+result that is not an object `InvalidResponse`.
