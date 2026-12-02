@@ -64,20 +64,23 @@ def native():
               "turn": {"id": "turn-1", "status": "completed"}}})
 
 
-def replay(binary, output):
+def replay(binary, output, zig):
     with tempfile.TemporaryDirectory(prefix="oap-codex-command-") as temporary:
         work = Path(temporary)
         registry = work / "registry.json"
-        registry.write_text(json.dumps({"adapters": {"codex": {
+        adapters = {"adapters": {"codex": {
             "type": "codex", "executable": sys.executable,
             "args": [str(Path(__file__).resolve()), "--native"],
             "working_directory": temporary, "model": "glm-test",
             "approval_policy": "never", "sandbox": "read-only",
-            "environment": []}}}))
+            "environment": []}}}
+        registry.write_text(json.dumps({"agent": {"stdio": "raw", "adapter": "codex", **adapters}} if zig else adapters))
+        command = ["serve", "--config", str(registry)]
+        if not zig:
+            command[1:1] = ["agent", "--backend", "codex"]
         environment = {"HOME": temporary, "PATH": "/usr/bin:/bin",
                        "CODEX_HOME": temporary}
-        child = subprocess.Popen([str(binary), "serve", "agent", "--backend", "codex",
-                                  "--config", str(registry)], cwd=work, env=environment,
+        child = subprocess.Popen([str(binary), *command], cwd=work, env=environment,
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, start_new_session=True)
         selector = selectors.DefaultSelector()
@@ -159,7 +162,7 @@ def main():
     for label, binary in [("go", goap), ("zig", args.oapx.resolve())]:
         destination = output / label
         destination.mkdir()
-        replay(binary, destination)
+        replay(binary, destination, label == "zig")
     commands = {
         "go": [str(goap), "validate", "--format", "json"],
         "zig": [str(args.oapx.resolve()), "validate", "--format", "json"],

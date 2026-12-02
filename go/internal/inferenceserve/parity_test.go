@@ -372,7 +372,6 @@ func TestRustHubCatalogMatchesOapx(t *testing.T) {
 
 func asRustHubPublishes(descriptor map[string]any) {
 	descriptor["snapshot_policies"] = []any{"never"}
-	descriptor["answers_sync"] = false
 	descriptor["credential_grant"] = "none"
 	delete(descriptor, "grant_kinds")
 }

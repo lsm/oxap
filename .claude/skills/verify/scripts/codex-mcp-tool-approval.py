@@ -90,11 +90,13 @@ def verify(binary, codex, root, server):
     codex_home = root / "codex-home"
     CREATE["native_config"](codex_home, server.server_port)
     config = root / "hub.json"
-    config.write_text(json.dumps({"adapters": {"codex": {
+    config.write_text(json.dumps({"agent": {
+        "stdio": "multi_session", "save_sessions": False, "session_tool_sources": str(grants),
+        "session_history": str(root / "bindings.jsonl"), "adapters": {"codex": {
         "type": "codex", "executable": str(codex), "model": "fixture",
         "working_directory": str(root), "approval_policy": "on-request", "sandbox": "read-only",
         "environment": [f"HOME={home}", f"CODEX_HOME={codex_home}", "PATH=/usr/bin:/bin", "NODE_ENV=test"],
-    }}}))
+    }}}}))
     canaries = []
 
     def grant(session):
@@ -109,9 +111,7 @@ def verify(binary, codex, root, server):
                                     "headers": {"Authorization": "Bearer " + bearer}}))
         return reference
 
-    hub = HUB["Hub"]([str(binary), "serve", "--stdio", f"--config={config}",
-                      "--session-tool-sources", str(grants), "--session-history", str(root / "bindings.jsonl"),
-                      "--no-save-oapx-sessions"], root, "hub")
+    hub = HUB["Hub"]([str(binary), "serve", f"--config={config}"], root, "hub")
     try:
         revision = hub.call("capabilities", adapter="codex")["result"]["capability_revision"]
         expected = {"allowed": ("accept", True, CALLS), "remembered": ("acceptForSession", True, 1),

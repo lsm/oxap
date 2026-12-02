@@ -1,11 +1,12 @@
 #![cfg(unix)]
 
+use std::io::Read;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use oxap_tools::process::{run, Error, OUTPUT_BYTES};
+use oxap_tools::process::{run, run_with_budget, Error, Outcome, OUTPUT_BYTES};
 
 fn never() -> bool {
     false
@@ -212,4 +213,103 @@ fn a_missing_program_is_an_io_error() {
         &never,
     );
     assert!(matches!(outcome, Err(Error::Io(_))), "{outcome:?}");
+}
+
+#[test]
+fn a_budget_of_zero_hands_over_a_command_whose_timeout_has_already_passed() {
+    let outcome = run_with_budget(
+        &sh("sleep 30"),
+        None,
+        Duration::ZERO,
+        Some(Duration::ZERO),
+        &never,
+    );
+    let Ok(Outcome::Moved(mut moved)) = outcome else {
+        panic!("{outcome:?}");
+    };
+    let leader = moved.leader.id() as i32;
+    assert!(alive(leader));
+    moved.end_group();
+    assert_eq!(moved.leader.wait().unwrap().signal(), Some(15));
+}
+
+#[test]
+fn a_handed_over_command_keeps_running_and_writing_to_its_pipes() {
+    let argv = sh("echo before; sleep 0.5; echo after; exit 6");
+    let outcome = run_with_budget(
+        &argv,
+        None,
+        Duration::from_secs(10),
+        Some(Duration::from_millis(200)),
+        &never,
+    );
+    let Ok(Outcome::Moved(mut moved)) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(moved.stdout_head, b"before\n");
+    let mut rest = Vec::new();
+    moved.stdout.take().unwrap().read_to_end(&mut rest).unwrap();
+    assert_eq!(rest, b"after\n");
+    assert_eq!(moved.leader.wait().unwrap().code(), Some(6));
+}
+
+#[test]
+fn a_budget_ends_the_wait_on_a_command_whose_leader_left_a_writer_behind() {
+    let began = Instant::now();
+    let argv = sh("(while true; do echo x; sleep 0.01; done) & sleep 0.1");
+    let outcome = run_with_budget(
+        &argv,
+        None,
+        Duration::from_secs(10),
+        Some(Duration::from_millis(500)),
+        &never,
+    );
+    let Ok(Outcome::Finished(finished)) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert!(began.elapsed() < Duration::from_secs(8));
+    assert_eq!(finished.status.code(), Some(0));
+    assert!(finished.stdout.contains(&b'x'));
+}
+
+#[test]
+fn a_command_that_ends_after_the_last_exit_check_but_within_its_budget_is_finished_not_handed_over()
+{
+    let outcome = run_with_budget(
+        &sh("sleep 5 & exit 3"),
+        None,
+        Duration::from_secs(10),
+        Some(Duration::from_millis(90)),
+        &never,
+    );
+    let Ok(Outcome::Finished(finished)) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(finished.status.code(), Some(3));
+}
+
+#[test]
+fn a_command_that_ends_as_its_budget_passes_keeps_everything_it_wrote() {
+    let checks = std::cell::Cell::new(0);
+    let stall = || {
+        checks.set(checks.get() + 1);
+        if checks.get() == 2 {
+            sleep(Duration::from_millis(1_200));
+        }
+        false
+    };
+    let argv = sh("head -c 12000 /dev/zero");
+    let outcome = run_with_budget(
+        &argv,
+        None,
+        Duration::from_secs(10),
+        Some(Duration::from_secs(1)),
+        &stall,
+    );
+    let Ok(Outcome::Finished(finished)) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert!(checks.get() >= 2);
+    assert_eq!(finished.status.code(), Some(0));
+    assert_eq!(finished.stdout.len(), 12_000);
 }

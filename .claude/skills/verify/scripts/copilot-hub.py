@@ -112,8 +112,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix="oap-copilot-home-") as home:
         env = {"HOME": home, "PATH": os.defpath, "OAP_SYNTHETIC_LOG": str(native_log),
                "OAP_SYNTHETIC_VERSION": pin["endpoint_version"]}
-        refusal = subprocess.run([args.oapx, "hub", "--stdio", "--no-save-oapx-sessions",
-                                  "--config", str(ROOT / "examples/oap-serve-go-copilot.json")],
+        example = json.loads((ROOT / "examples/oap-serve-go-copilot.json").read_text())
+        server = output / "zig-server.json"
+        server.write_text(json.dumps({"agent": {"stdio": "multi_session", "save_sessions": False, **example}}))
+        refusal = subprocess.run([args.oapx, "serve", "--config", str(server)],
                                  cwd=ROOT, env={"HOME": home, "PATH": os.defpath},
                                  input="", capture_output=True, text=True, timeout=15)
         (output / "zig-registry-refusal.txt").write_text(refusal.stdout + refusal.stderr)

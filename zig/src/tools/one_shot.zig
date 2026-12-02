@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const oap_types = @import("oap_types");
 const compat = @import("compat");
 const endpoint_client = @import("endpoint_client");
@@ -7,6 +8,7 @@ pub const profile = oap_types.PROFILE;
 
 const envelope_overhead: usize = 4096;
 const exit_grace_ms: i64 = 5000;
+const registry_read_limit: usize = 1 << 20;
 
 pub fn run(allocator: std.mem.Allocator, self_path: []const u8, args: []const []const u8, stdin: std.Io.File, stdout: std.Io.File, stderr: std.Io.File) !u8 {
     var failure: ArgError = .none;
@@ -36,13 +38,35 @@ pub fn run(allocator: std.mem.Allocator, self_path: []const u8, args: []const []
         return 2;
     }
 
-    var client = try endpoint_client.Client.spawn(allocator, .{ .command = self_path, .args = try serveArgs(arena, options) });
+    const registry = if (options.config) |path| compat.fs.readFileAlloc(arena, compat.fs.getCwd(), path, registry_read_limit) catch |err| {
+        const said = std.fmt.bufPrint(&message, "oxap run: cannot read --config {s}: {s}", .{ path, @errorName(err) }) catch path;
+        try compat.stdio.writeLine(stderr, said);
+        return 1;
+    } else null;
+    var served = options;
+    if (served.backend == null and served.model == null) served.model = compat.getEnvVarOwned(arena, "OXAP_OAP_MODEL") catch null;
+    const contents = serveConfig(arena, served, registry) catch |err| switch (err) {
+        error.RegistryInvalid => {
+            const said = std.fmt.bufPrint(&message, "oxap run: --config {s} is not a registry: one JSON object holding only adapters and tool_sources", .{options.config.?}) catch "oxap run: --config is not a registry";
+            try compat.stdio.writeLine(stderr, said);
+            return 1;
+        },
+        else => return err,
+    };
+    const server_file = try ServerFile.write(arena, contents);
+    defer server_file.remove();
+    var client = try endpoint_client.Client.spawn(allocator, .{ .command = self_path, .args = try serveArgs(arena, server_file.path) });
     defer client.deinit();
     var driver = Driver.init(arena, options, prompt);
     try client.write(try driver.start());
 
+    var server_file_kept = true;
     const outcome: Outcome = while (true) {
         const frame = client.next(.none) catch |err| break .{ .failed = @errorName(err) };
+        if (server_file_kept and frame != null) {
+            server_file.remove();
+            server_file_kept = false;
+        }
         const line = switch (frame orelse break .{ .failed = "the endpoint exited before the run ended" }) {
             .envelope => |line| line,
             .control => continue,
@@ -171,16 +195,117 @@ pub fn describe(failure: ArgError, buffer: []u8) []const u8 {
     };
 }
 
-pub fn serveArgs(allocator: std.mem.Allocator, options: Options) ![]const []const u8 {
-    var argv = std.ArrayList([]const u8).empty;
-    errdefer argv.deinit(allocator);
-    try argv.appendSlice(allocator, &.{ "serve", "agent", "--stdio" });
-    if (options.backend) |backend| try argv.appendSlice(allocator, &.{ "--backend", backend });
-    if (options.config) |config| try argv.appendSlice(allocator, &.{ "--config", config });
-    if (options.backend == null) {
-        if (options.model) |model| try argv.appendSlice(allocator, &.{ "--model", model });
+pub fn serveArgs(allocator: std.mem.Allocator, config_path: []const u8) ![]const []const u8 {
+    return allocator.dupe([]const u8, &.{ "serve", "--config", config_path });
+}
+
+pub fn serveConfig(arena: std.mem.Allocator, options: Options, registry: ?[]const u8) ![]const u8 {
+    const name = options.backend orelse "oxap";
+    var agent = std.json.ObjectMap.empty;
+    try agent.put(arena, "stdio", .{ .string = "raw" });
+    try agent.put(arena, "adapter", .{ .string = name });
+    if (registry) |bytes| {
+        const parsed = std.json.parseFromSliceLeaky(std.json.Value, arena, bytes, .{}) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return error.RegistryInvalid,
+        };
+        if (parsed != .object) return error.RegistryInvalid;
+        for (parsed.object.keys()) |key| {
+            if (!std.mem.eql(u8, key, "adapters") and !std.mem.eql(u8, key, "tool_sources")) return error.RegistryInvalid;
+        }
+        var named = std.json.ObjectMap.empty;
+        if (parsed.object.get("adapters")) |listed| {
+            if (listed == .object) if (listed.object.get(name)) |entry| try named.put(arena, name, entry);
+        }
+        try agent.put(arena, "adapters", .{ .object = named });
+        if (parsed.object.get("tool_sources")) |sources| try agent.put(arena, "tool_sources", sources);
+    } else {
+        var entry = std.json.ObjectMap.empty;
+        try entry.put(arena, "type", .{ .string = options.backend orelse "oapx" });
+        if (options.backend) |backend| {
+            if (isBuiltinHarness(backend)) {
+                var environment = std.json.Array.init(arena);
+                try environment.appendSlice(&.{ .{ .string = "HOME" }, .{ .string = "PATH" } });
+                try entry.put(arena, "environment", .{ .array = environment });
+            }
+            if (std.mem.eql(u8, backend, "claude")) try entry.put(arena, "unrestricted_tools", .{ .bool = true });
+        } else if (options.model) |model| try entry.put(arena, "model", .{ .string = model });
+        var adapters = std.json.ObjectMap.empty;
+        try adapters.put(arena, name, .{ .object = entry });
+        try agent.put(arena, "adapters", .{ .object = adapters });
     }
-    return argv.toOwnedSlice(allocator);
+    var top = std.json.ObjectMap.empty;
+    try top.put(arena, "agent", .{ .object = agent });
+    return std.json.Stringify.valueAlloc(arena, std.json.Value{ .object = top }, .{});
+}
+
+fn isBuiltinHarness(backend: []const u8) bool {
+    for ([_][]const u8{ "claude", "codex", "pi", "opencode" }) |known| {
+        if (std.mem.eql(u8, backend, known)) return true;
+    }
+    return false;
+}
+
+const temp_variables = [_][]const u8{ "TMPDIR", "TEMP", "TMP" };
+
+fn tempRoot(values: [temp_variables.len]?[]const u8) []const u8 {
+    for (values) |value| {
+        const trimmed = std.mem.trimEnd(u8, value orelse continue, "/\\");
+        if (trimmed.len > 0 and (std.fs.path.isAbsolutePosix(trimmed) or std.fs.path.isAbsoluteWindows(trimmed))) return trimmed;
+    }
+    return "/tmp";
+}
+
+const ServerFile = struct {
+    directory: []const u8,
+    path: []const u8,
+
+    fn write(arena: std.mem.Allocator, contents: []const u8) !ServerFile {
+        var values: [temp_variables.len]?[]const u8 = undefined;
+        for (temp_variables, &values) |variable, *value| value.* = compat.getEnvVarOwned(arena, variable) catch null;
+        var nonce: [8]u8 = undefined;
+        compat.random.fillSecureBytes(&nonce);
+        const leaf = try std.fmt.allocPrint(arena, "oxap-run-{x}", .{nonce});
+        const directory = try std.fs.path.join(arena, &.{ tempRoot(values), leaf });
+        const path = try std.fs.path.join(arena, &.{ directory, "server.json" });
+        const written = ServerFile{ .directory = directory, .path = path };
+        armInterruptCleanup(written);
+        errdefer written.remove();
+        try compat.fs.createPrivateDir(directory);
+        try compat.fs.writeFile(compat.fs.getCwd(), path, contents);
+        return written;
+    }
+
+    fn remove(self: ServerFile) void {
+        compat.fs.removeFile(self.path);
+        compat.fs.removeDir(self.directory);
+        interrupt_armed.store(false, .release);
+    }
+};
+
+const interrupt_cleanup = builtin.os.tag != .windows;
+var interrupt_armed = std.atomic.Value(bool).init(false);
+var interrupt_file: [std.fs.max_path_bytes:0]u8 = undefined;
+var interrupt_directory: [std.fs.max_path_bytes:0]u8 = undefined;
+
+fn armInterruptCleanup(file: ServerFile) void {
+    if (comptime !interrupt_cleanup) return;
+    if (file.path.len >= interrupt_file.len or file.directory.len >= interrupt_directory.len) return;
+    @memcpy(interrupt_file[0..file.path.len], file.path);
+    interrupt_file[file.path.len] = 0;
+    @memcpy(interrupt_directory[0..file.directory.len], file.directory);
+    interrupt_directory[file.directory.len] = 0;
+    interrupt_armed.store(true, .release);
+    const action = std.posix.Sigaction{ .handler = .{ .handler = onInterrupt }, .mask = std.posix.sigemptyset(), .flags = std.posix.SA.RESETHAND };
+    for ([_]std.posix.SIG{ std.posix.SIG.INT, std.posix.SIG.TERM, std.posix.SIG.HUP }) |signal| std.posix.sigaction(signal, &action, null);
+}
+
+fn onInterrupt(signal: std.posix.SIG) callconv(.c) void {
+    if (interrupt_armed.swap(false, .acq_rel)) {
+        _ = std.posix.system.unlinkat(std.posix.AT.FDCWD, &interrupt_file, 0);
+        _ = std.posix.system.unlinkat(std.posix.AT.FDCWD, &interrupt_directory, std.posix.AT.REMOVEDIR);
+    }
+    std.posix.raise(signal) catch {};
 }
 
 pub const Outcome = union(enum) {
@@ -430,17 +555,65 @@ test "a run initializes, opens, submits the prompt with its system text, and pri
     try testing.expectEqualStrings("\n", driver.finalText());
 }
 
-test "the built-in loop takes its model from serve agent, and a backend from the submit" {
+test "the endpoint is spawned as serve --config with the generated server file" {
     const allocator = testing.allocator;
-    const builtin_loop = try serveArgs(allocator, .{ .model = "zai-coding-plan/anthropic-messages@glm-5" });
-    defer allocator.free(builtin_loop);
-    try testing.expectEqual(@as(usize, 5), builtin_loop.len);
-    try testing.expectEqualStrings("--model", builtin_loop[3]);
-    const harness = try serveArgs(allocator, .{ .backend = "claude", .config = "oap-serve.json", .model = "sonnet" });
-    defer allocator.free(harness);
-    try testing.expectEqual(@as(usize, 7), harness.len);
-    try testing.expectEqualStrings("claude", harness[4]);
-    try testing.expectEqualStrings("oap-serve.json", harness[6]);
+    const argv = try serveArgs(allocator, "/tmp/oxap-run-1/server.json");
+    defer allocator.free(argv);
+    try testing.expectEqual(@as(usize, 3), argv.len);
+    try testing.expectEqualStrings("serve", argv[0]);
+    try testing.expectEqualStrings("--config", argv[1]);
+    try testing.expectEqualStrings("/tmp/oxap-run-1/server.json", argv[2]);
+}
+
+test "the built-in loop is a raw oxap agent carrying the model, and a harness gets the defaults serve agent gave it" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"oxap\",\"adapters\":{\"oxap\":{\"type\":\"oapx\",\"model\":\"zai-coding-plan/anthropic-messages@glm-5\"}}}}",
+        try serveConfig(arena, .{ .model = "zai-coding-plan/anthropic-messages@glm-5" }, null),
+    );
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"oxap\",\"adapters\":{\"oxap\":{\"type\":\"oapx\"}}}}",
+        try serveConfig(arena, .{}, null),
+    );
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"claude\",\"adapters\":{\"claude\":{\"type\":\"claude\",\"environment\":[\"HOME\",\"PATH\"],\"unrestricted_tools\":true}}}}",
+        try serveConfig(arena, .{ .backend = "claude", .model = "sonnet" }, null),
+    );
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"codex\",\"adapters\":{\"codex\":{\"type\":\"codex\",\"environment\":[\"HOME\",\"PATH\"]}}}}",
+        try serveConfig(arena, .{ .backend = "codex" }, null),
+    );
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"memory\",\"adapters\":{\"memory\":{\"type\":\"memory\"}}}}",
+        try serveConfig(arena, .{ .backend = "memory" }, null),
+    );
+}
+
+test "only the named registry entry and the tool sources move into the agent section, and a registry that is not an object is refused" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const registry = "{\"adapters\":{\"other\":{\"type\":\"copilot\"},\"work\":{\"type\":\"memory\"}},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}";
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"work\",\"adapters\":{\"work\":{\"type\":\"memory\"}},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}}",
+        try serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, registry),
+    );
+    try testing.expectEqualStrings(
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"absent\",\"adapters\":{},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}}",
+        try serveConfig(arena, .{ .backend = "absent", .config = "oap-serve.json" }, registry),
+    );
+    try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "{\"adapters\":{\"work\":{\"type\":\"memory\"}},\"tool_source\":{}}"));
+    try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "[1]"));
+    try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "{"));
+}
+
+test "the server file goes under the first absolute TMPDIR, TEMP or TMP, and /tmp when none is" {
+    try testing.expectEqualStrings("/var/run", tempRoot(.{ "/var/run/", "C:\\Temp", null }));
+    try testing.expectEqualStrings("C:\\Temp", tempRoot(.{ "", "C:\\Temp\\", "D:\\Other" }));
+    try testing.expectEqualStrings("D:\\Other", tempRoot(.{ "relative", null, "D:\\Other" }));
+    try testing.expectEqualStrings("/tmp", tempRoot(.{ null, "", "relative" }));
 }
 
 test "json mode prints every line as it came, and the submit names no model for the built-in loop" {

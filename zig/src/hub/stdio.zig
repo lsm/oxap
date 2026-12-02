@@ -1124,17 +1124,18 @@ pub const Frontend = struct {
         const asked = askedShutdown(payload) orelse return .{ .refused = .{ .code = "invalid_request", .message = "request is an object whose only member is mode, graceful or force" } };
         var runs = try self.nonterminalRuns(arena);
         const mode = asked orelse self.shutdown orelse if (runs.len > 0)
-            return .{ .answer = try shutdownAnswer(arena, "choose", runs, &.{}) }
+            return .{ .answer = try shutdownAnswer(arena, "choose", runs, &.{}, "lost") }
         else
             ShutdownMode.graceful;
-        if (self.shutdown != .force) self.shutdown = mode;
-        var lost: std.ArrayList(Nonterminal) = .empty;
+        const began = if (self.shutdown) |current| current == .graceful and mode == .force else true;
+        if (began) self.shutdown = mode;
+        var stopped: std.ArrayList(Nonterminal) = .empty;
         if (self.shutdown == .graceful) {
             var kept: std.ArrayList(Nonterminal) = .empty;
             for (runs) |entry| {
                 if (entry.run.status == .queued) {
                     if (self.hub.holdQueued(arena, entry.session_id, entry.run.run_id)) |_| {
-                        try lost.append(arena, entry);
+                        try stopped.append(arena, entry);
                         continue;
                     } else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
                 }
@@ -1143,7 +1144,37 @@ pub const Frontend = struct {
             runs = kept.items;
         }
         const outcome = if (self.shutdown == .graceful and runs.len > 0) "draining" else "stopping";
-        return .{ .answer = try shutdownAnswer(arena, outcome, runs, lost.items) };
+        const kept_for = if (self.hub.holdsQueued()) "held" else "lost";
+        const answered = try shutdownAnswer(arena, outcome, runs, stopped.items, kept_for);
+        if (began) try self.announceShutdown(arena, mode, kept_for, answered.object.get(kept_for));
+        return .{ .answer = answered };
+    }
+
+    fn announceShutdown(self: *Frontend, arena: std.mem.Allocator, mode: ShutdownMode, kept_for: []const u8, stopped: ?std.json.Value) Error!void {
+        try self.pumpStreams();
+        if (self.streams.items.len == 0) return;
+        self.next_envelope += 1;
+        var payload = try emptyObject(arena);
+        try payload.put(arena, "mode", .{ .string = @tagName(mode) });
+        var envelope = try emptyObject(arena);
+        try envelope.put(arena, "protocol", .{ .string = oap_types.PROTOCOL });
+        try envelope.put(arena, "version", .{ .string = oap_types.VERSION });
+        try envelope.put(arena, "profile", .{ .string = oap_types.PROFILE });
+        try envelope.put(arena, "type", .{ .string = "endpoint.shutdown.started" });
+        try envelope.put(arena, "id", .{ .string = try std.fmt.allocPrint(arena, "shutdown-{d}", .{self.next_envelope}) });
+        try envelope.put(arena, "payload", .{ .object = payload });
+        const bare = try std.json.Stringify.valueAlloc(arena, std.json.Value{ .object = envelope }, .{});
+        if (stopped) |listed| try envelope.getPtr("payload").?.object.put(arena, kept_for, listed);
+        const full = try std.json.Stringify.valueAlloc(arena, std.json.Value{ .object = envelope }, .{});
+        for (self.streams.items) |watched| {
+            const session_json = try std.json.Stringify.valueAlloc(arena, watched.subscription.session_id, .{});
+            for ([_][]const u8{ full, bare }) |body| {
+                const line = try std.fmt.allocPrint(arena, "{{\"event\":\"envelope\",\"id\":{d},\"session_id\":{s},\"envelope\":{s}}}", .{ watched.id, session_json, body });
+                if (line.len > self.frame_limit) continue;
+                try self.write(line);
+                break;
+            }
+        }
     }
 
     pub fn takeSignals(self: *Frontend, seen: u32) Error!void {
@@ -2961,7 +2992,7 @@ fn askedShutdown(payload: ?std.json.Value) ??ShutdownMode {
     return std.meta.stringToEnum(ShutdownMode, mode.string) orelse return null;
 }
 
-fn shutdownAnswer(arena: std.mem.Allocator, outcome: []const u8, runs: anytype, lost: anytype) Error!std.json.Value {
+fn shutdownAnswer(arena: std.mem.Allocator, outcome: []const u8, runs: anytype, lost: anytype, kept_for: []const u8) Error!std.json.Value {
     var object = try emptyObject(arena);
     try object.put(arena, "outcome", .{ .string = outcome });
     const active = try arena.alloc(std.json.Value, runs.len);
@@ -2986,7 +3017,7 @@ fn shutdownAnswer(arena: std.mem.Allocator, outcome: []const u8, runs: anytype, 
             try run.put(arena, "run_id", .{ .string = entry.run.run_id });
             slot.* = .{ .object = run };
         }
-        try object.put(arena, "lost", try jsonArray(arena, listed));
+        try object.put(arena, kept_for, try jsonArray(arena, listed));
     }
     return .{ .object = object };
 }
@@ -3746,6 +3777,63 @@ test "a graceful shutdown drains and refuses new work, and force stops it" {
     try testing.expect(try harness.frontend.shutdownComplete(arena));
     try harness.send("{\"id\":4,\"op\":\"shutdown\",\"request\":{\"mode\":\"graceful\"}}");
     try testing.expectEqual(@as(?ShutdownMode, .force), harness.frontend.shutdown);
+}
+
+test "every subscription hears once which shutdown began, unsequenced and with no session id" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const harness = try Harness.init(testing.allocator, .{}, .{});
+    defer harness.deinit();
+    _ = try harness.hub.open(arena, "reference", .{ .session_id = "busy" });
+    try harness.send("{\"id\":2,\"op\":\"events\",\"session_id\":\"busy\"}");
+    try harness.send("{\"id\":3,\"op\":\"events\",\"session_id\":\"busy\"}");
+    const request = oap_types.MessageSubmitRequest{ .session_id = "busy", .messages = &.{}, .delivery = .auto };
+    _ = try harness.hub.submit(arena, "busy", &request, "");
+    const shutdowns = [_][]const u8{
+        "{\"id\":4,\"op\":\"shutdown\",\"request\":{\"mode\":\"graceful\"}}",
+        "{\"id\":5,\"op\":\"shutdown\",\"request\":{\"mode\":\"graceful\"}}",
+        "{\"id\":6,\"op\":\"shutdown\"}",
+        "{\"id\":7,\"op\":\"shutdown\",\"request\":{\"mode\":\"force\"}}",
+        "{\"id\":8,\"op\":\"shutdown\",\"request\":{\"mode\":\"graceful\"}}",
+    };
+    const before = harness.recorder.lines.items.len;
+    for (shutdowns) |line| try harness.send(line);
+    var heard: std.ArrayList(std.json.Value) = .empty;
+    for (harness.recorder.lines.items[before..]) |line| {
+        const value = try std.json.parseFromSliceLeaky(std.json.Value, arena, line, .{});
+        const envelope = value.object.get("envelope") orelse continue;
+        if (!std.mem.eql(u8, envelope.object.get("type").?.string, "endpoint.shutdown.started")) continue;
+        try testing.expectEqualStrings("envelope", value.object.get("event").?.string);
+        try testing.expect(value.object.get("sequence") == null);
+        try testing.expect(envelope.object.get("sequence") == null);
+        try testing.expect(envelope.object.get("session_id") == null);
+        try testing.expect(envelope.object.get("run_id") == null);
+        try heard.append(arena, value);
+    }
+    try testing.expectEqual(@as(usize, 4), heard.items.len);
+    for (heard.items, [_]i64{ 2, 3, 2, 3 }, [_][]const u8{ "graceful", "graceful", "force", "force" }) |value, id, mode| {
+        try testing.expectEqual(id, value.object.get("id").?.integer);
+        const payload = value.object.get("envelope").?.object.get("payload").?.object;
+        try testing.expectEqualStrings(mode, payload.get("mode").?.string);
+        try testing.expectEqual(@as(usize, 1), payload.count());
+    }
+}
+
+test "a shutdown announcement never writes a subscription line past the frame limit" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const harness = try Harness.init(testing.allocator, .{}, .{ .frame_limit = minimum_frame_limit });
+    defer harness.deinit();
+    const session = "a-session-whose-name-is-long-enough-to-push-the-frame-past-the-limit";
+    _ = try harness.hub.open(arena, "reference", .{ .session_id = session });
+    try harness.send("{\"id\":2,\"op\":\"events\",\"session_id\":\"" ++ session ++ "\"}");
+    const before = harness.recorder.lines.items.len;
+    try harness.send("{\"id\":3,\"op\":\"shutdown\",\"request\":{\"mode\":\"graceful\"}}");
+    const written = harness.recorder.lines.items[before..];
+    try testing.expect(written.len > 0);
+    for (written) |line| try testing.expect(line.len <= minimum_frame_limit);
 }
 
 test "a signal during a graceful shutdown a host already asked for still says what is running" {

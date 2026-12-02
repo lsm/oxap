@@ -50,10 +50,10 @@ fn event_kinds_match_the_go_loop_and_only_agent_end_and_run_failed_are_terminal(
             StopReason::Stop,
             Vec::new(),
         ))),
-        Event::MessageEnd(oxap_provider::Message::Assistant(reply(
-            StopReason::Stop,
-            Vec::new(),
-        ))),
+        Event::MessageEnd {
+            message: oxap_provider::Message::Assistant(reply(StopReason::Stop, Vec::new())),
+            steering: false,
+        },
         Event::ToolCallRequested(call("call_1", "read")),
         Event::ToolCallResolved {
             call: call("call_1", "read"),

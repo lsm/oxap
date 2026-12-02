@@ -1,7 +1,7 @@
 use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
-    Cancel, Compaction, Compactor, Config, Event, Gate, Run, Streamer, Termination, TurnRequest,
-    COMPACTED_REQUEST, REJECTED,
+    Cancel, Compaction, Compactor, Config, Event, Gate, Queue, Run, Streamer, Termination,
+    TurnRequest, COMPACTED_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
@@ -128,6 +128,9 @@ fn config(streamer: Arc<Scripted>) -> Config {
         idle_timeout: Duration::ZERO,
         compactor: None,
         gate: None,
+        steering_messages: None,
+        follow_up_messages: None,
+        prompts_are_steering: false,
     }
 }
 
@@ -1173,5 +1176,130 @@ mod permission {
             assert_eq!(result_text(&result) == REJECTED, !runs, "{answer:?}");
             assert_eq!(asked.load(Ordering::SeqCst), 0, "{answer:?}");
         }
+    }
+}
+
+mod steering {
+    use super::*;
+    use std::collections::VecDeque;
+
+    fn user(body: &str) -> Message {
+        Message::User(UserContent::Text(body.to_string()))
+    }
+
+    fn queue(batches: Vec<Vec<&str>>) -> Option<Queue> {
+        let batches: VecDeque<Vec<Message>> = batches
+            .into_iter()
+            .map(|batch| batch.into_iter().map(user).collect())
+            .collect();
+        let batches = Mutex::new(batches);
+        Some(Arc::new(move || {
+            batches.lock().unwrap().pop_front().unwrap_or_default()
+        }))
+    }
+
+    fn ended(events: &[Event]) -> Vec<(Message, bool)> {
+        events
+            .iter()
+            .filter_map(|event| match event {
+                Event::MessageEnd { message, steering } => Some((message.clone(), *steering)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn last_asked(script: &Scripted, request: usize) -> Message {
+        script.asked.lock().unwrap()[request]
+            .last()
+            .unwrap()
+            .clone()
+    }
+
+    #[test]
+    fn prompts_end_as_steering_only_when_the_config_says_they_are() {
+        for steering in [false, true] {
+            let mut config = config(Scripted::new(vec![text_turn("done")]));
+            config.prompts_are_steering = steering;
+            let run = Run::start(Cancel::new(), config, prompts("go"));
+            let events = drain(&run);
+            assert_eq!(ended(&events)[0], (user("go"), steering));
+        }
+    }
+
+    #[test]
+    fn a_message_steered_in_before_a_turn_reaches_the_model_in_that_turn() {
+        let script = Scripted::new(vec![text_turn("done")]);
+        let mut config = config(script.clone());
+        config.steering_messages = queue(vec![vec!["also this"]]);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = drain(&run);
+        assert!(ended(&events).contains(&(user("also this"), true)));
+        assert_eq!(script.asked(), 1);
+        assert_eq!(
+            script.asked.lock().unwrap()[0],
+            vec![user("go"), user("also this")]
+        );
+    }
+
+    #[test]
+    fn a_message_steered_in_after_an_answer_asks_the_model_again() {
+        let script = Scripted::new(vec![text_turn("first"), text_turn("second")]);
+        let mut config = config(script.clone());
+        config.steering_messages = queue(vec![vec![], vec!["one more"]]);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = drain(&run);
+        assert!(ended(&events).contains(&(user("one more"), true)));
+        assert_eq!(script.asked(), 2);
+        assert_eq!(last_asked(&script, 1), user("one more"));
+        assert_eq!(final_text(&run), "second");
+    }
+
+    #[test]
+    fn a_follow_up_after_an_answer_asks_the_model_again_as_an_ordinary_message() {
+        let script = Scripted::new(vec![text_turn("first"), text_turn("second")]);
+        let mut config = config(script.clone());
+        config.follow_up_messages = queue(vec![vec!["next"]]);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = drain(&run);
+        assert!(ended(&events).contains(&(user("next"), false)));
+        assert_eq!(script.asked(), 2);
+        assert_eq!(last_asked(&script, 1), user("next"));
+    }
+
+    #[test]
+    fn a_steered_message_takes_the_next_turn_before_a_follow_up() {
+        let script = Scripted::new(vec![text_turn("a"), text_turn("b"), text_turn("c")]);
+        let mut config = config(script.clone());
+        config.steering_messages = queue(vec![vec![], vec!["steer"]]);
+        config.follow_up_messages = queue(vec![vec!["follow"]]);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        drain(&run);
+        assert_eq!(script.asked(), 3);
+        assert_eq!(last_asked(&script, 1), user("steer"));
+        assert_eq!(last_asked(&script, 2), user("follow"));
+    }
+
+    #[test]
+    fn a_message_steered_in_after_a_tool_call_skips_the_rest_of_the_reply() {
+        let script = Scripted::new(vec![
+            calls_turn(
+                StopReason::ToolUse,
+                &[call("call_1", "read"), call("call_2", "read")],
+            ),
+            text_turn("done"),
+        ]);
+        let mut config = config(script.clone());
+        config.steering_messages = queue(vec![vec![], vec!["stop"]]);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = answering(&run, "ran");
+        assert_eq!(asked_ids(&events), vec!["call_1".to_string()]);
+        let results = results_of(&run);
+        assert_eq!(results.len(), 2);
+        assert_eq!(result_text(&results[0]), "ran");
+        assert!(results[1].is_error);
+        assert_eq!(results[1].tool_call_id, "call_2");
+        assert_eq!(result_text(&results[1]), SKIPPED_FOR_STEERING);
+        assert_eq!(script.asked(), 2);
+        assert_eq!(last_asked(&script, 1), user("stop"));
     }
 }

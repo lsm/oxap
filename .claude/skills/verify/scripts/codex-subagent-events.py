@@ -88,14 +88,17 @@ def native():
 def replay(binary, runtime, root, output):
     (root / "home").mkdir()
     config = root / "hub.json"
-    config.write_text(json.dumps({"adapters": {"codex": {
+    registry = {"adapters": {"codex": {
         "type": "codex", "executable": str(Path(sys.executable).resolve()),
         "args": [str(Path(__file__).resolve()), "--native"], "working_directory": str(root),
         "model": "fixture", "approval_policy": "never", "sandbox": "read-only",
-        "environment": []}}}))
-    command = [str(binary), "serve", "--stdio", f"--config={config}"]
+        "environment": []}}}
+    command = [str(binary), "serve", f"--config={config}"]
     if runtime == "zig":
-        command.append("--no-save-oapx-sessions")
+        registry = {"agent": {"stdio": "multi_session", "save_sessions": False, **registry}}
+    else:
+        command.insert(2, "--stdio")
+    config.write_text(json.dumps(registry))
     hub = HUB["Hub"](command, root, "hub")
     try:
         capabilities = hub.call("capabilities", adapter="codex")["result"]
