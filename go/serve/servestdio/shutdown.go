@@ -19,7 +19,6 @@ type shutdownState struct {
 	mu          sync.Mutex
 	mode        protocol.ShutdownMode
 	watching    bool
-	flushed     bool
 	finished    bool
 	served      bool
 	done        chan struct{}
@@ -36,10 +35,10 @@ func (st *shutdownState) accepted() bool {
 	return st.mode != ""
 }
 
-func (st *shutdownState) drained() bool {
+func (st *shutdownState) endsSubscriptions() bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return st.finished && st.flushed && st.mode == protocol.ShutdownGraceful
+	return st.finished && st.mode != ""
 }
 
 func (st *shutdownState) finishLocked() {
@@ -105,9 +104,6 @@ func (s *Server) shutdownOp(ctx context.Context, request requestLine) (json.RawM
 			go s.awaitDrained(ctx, st)
 		}
 	} else {
-		if st.watching {
-			st.flushed = true
-		}
 		st.finishLocked()
 	}
 	return marshalResult(protocol.EndpointShutdownResponse{Outcome: outcome, ActiveRuns: runs, Lost: lost})
@@ -127,7 +123,6 @@ func (s *Server) awaitDrained(ctx context.Context, st *shutdownState) {
 		runs := s.hub.NonterminalRuns(ctx)
 		if len(runs) == 0 {
 			st.mu.Lock()
-			st.flushed = true
 			st.finishLocked()
 			st.mu.Unlock()
 			return

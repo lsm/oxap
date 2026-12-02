@@ -335,7 +335,7 @@ func (s *Server) Run(ctx context.Context, in io.Reader, out io.Writer) error {
 		}
 	}
 
-	if stopping.drained() {
+	if stopping.endsSubscriptions() {
 		s.hub.EndSubscriptions()
 		run.awaitPumps(s.shutdown)
 	}

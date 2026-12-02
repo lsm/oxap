@@ -173,28 +173,20 @@ func TestADrainedShutdownWaitsForAttachedPumpsBeforeTeardown(t *testing.T) {
 	}
 }
 
-func TestOnlyAGracefulShutdownThatDrainedRunsWaitsOnPumps(t *testing.T) {
-	st := newShutdownState()
-	st.mode = protocol.ShutdownGraceful
-	if st.drained() {
-		t.Fatal("an unfinished graceful shutdown counted as drained")
+func TestEveryAcceptedShutdownEndsSubscriptionsOnceItFinishes(t *testing.T) {
+	for _, mode := range []protocol.ShutdownMode{protocol.ShutdownGraceful, protocol.ShutdownForce} {
+		st := newShutdownState()
+		st.mode = mode
+		if st.endsSubscriptions() {
+			t.Fatalf("an unfinished %s shutdown ended subscriptions", mode)
+		}
+		st.finishLocked()
+		if !st.endsSubscriptions() {
+			t.Fatalf("a finished %s shutdown left its subscriptions to be cut off undelivered", mode)
+		}
 	}
-	idle := newShutdownState()
-	idle.mode = protocol.ShutdownGraceful
-	idle.finishLocked()
-	if idle.drained() {
-		t.Fatal("a graceful shutdown with nothing to drain counted as drained, so it would wait on idle pumps")
-	}
-	st.flushed = true
-	st.finishLocked()
-	if !st.drained() {
-		t.Fatal("a graceful shutdown that drained runs did not count as drained")
-	}
-	forced := newShutdownState()
-	forced.mode = protocol.ShutdownForce
-	forced.finishLocked()
-	if forced.drained() {
-		t.Fatal("a force shutdown counted as drained, so its pumps would be waited on")
+	if newShutdownState().endsSubscriptions() {
+		t.Fatal("serving with no shutdown accepted ended subscriptions")
 	}
 }
 
@@ -210,8 +202,8 @@ func TestAProgressProbeThatSeesTheDrainEndStillWaitsOnPumps(t *testing.T) {
 	if _, werr := server.shutdownOp(context.Background(), requestLine{Op: opShutdown}); werr != nil {
 		t.Fatalf("progress probe refused: %+v", werr)
 	}
-	if !server.stopping.drained() {
-		t.Fatal("a probe that finished a watched drain did not count as drained, so teardown would drop the pumps' terminals")
+	if !server.stopping.endsSubscriptions() {
+		t.Fatal("a probe that finished a watched drain left its subscriptions to be cut off, so teardown would drop the pumps' terminals")
 	}
 }
 
