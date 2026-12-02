@@ -735,17 +735,13 @@ discovery-only endpoint is a real endpoint, not a stub, and it is not lying
 about anything. That lets an implementation ship the profile in stages and be
 honest at each one, which is worth more than it cost.
 
-An aborted call ends as `inference.completed` with `stop_reason: aborted` — cancellation at this boundary is a stop reason, not a
-third terminal, because the vendor reports it that way and inventing a terminal
-would put the profile's arbitration above the provider's own.
-
-**Divergence, recorded rather than resolved.** No implementation does this
-yet. The Go runner, oxap and the Rust hub all settle a caller's
-`inference.cancel.request` as `inference.failed` with the error code `aborted`,
-the code the error table below files under Accept, and the cancel parity test
+A cancelled call ends as `inference.failed` with the error code `aborted`,
+which the error table below files under Accept: a normal outcome that travels
+as a terminal, not a failure. It does not end as `inference.completed` with
+`stop_reason: aborted`. The Go runner, oxap and the Rust hub all settle a
+caller's `inference.cancel.request` this way, and the cancel parity test
 (`TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub`) holds the Zig and Rust
-trees to that shared trace. Until a decision picks one, a caller should accept
-either terminal as a cancellation.
+trees to that shared trace.
 
 ### Cancellation
 

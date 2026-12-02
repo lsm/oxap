@@ -1,10 +1,10 @@
 use std::process::ExitCode;
 
-use oxap_client::{AgentServiceClient, Error, Session};
+use oxap_client::{final_text, AgentServiceClient, Error, Session};
 use oxap_protocol::{
-    InputAnswer, InteractionId, Message, MessageContent, MessageRole, MessageSubmitRequest,
-    ParticipantId, PermissionResolveRequest, RequestedDeliveryMode, RunId, SessionId,
-    SessionOpenRequest, UserInputResolveRequest,
+    EnvelopeId, InputAnswer, InteractionId, Message, MessageContent, MessageRole,
+    MessageSubmitRequest, ParticipantId, PermissionResolveRequest, RequestedDeliveryMode, RunId,
+    SessionId, SessionOpenRequest, UserInputResolveRequest,
 };
 
 fn main() -> ExitCode {
@@ -40,7 +40,11 @@ fn refused(name: &str, result: Result<impl std::fmt::Debug, Error>) -> Result<()
 }
 
 fn run(addr: &str, adapter: &str, session: &str, validate: bool) -> Result<(), Error> {
-    let mut client = AgentServiceClient::new(addr)?;
+    let http = reqwest::blocking::Client::builder()
+        .no_proxy()
+        .build()
+        .map_err(|err| Error::Transport(err.to_string()))?;
+    let mut client = AgentServiceClient::new(addr)?.with_http_client(http);
     if validate {
         client = client.with_envelope_validation()?;
     }
@@ -118,7 +122,11 @@ fn gates(session: &Session) -> Result<(), Error> {
         &models.models.session_id == session.id(),
         models.revision == tools.revision
     );
-    let run = session.submit(hello())?.run_id.unwrap_or_default();
+    let events = session.events()?;
+    let run = session
+        .submit_with_envelope_id(hello(), EnvelopeId::new("req-gates"))?
+        .run_id
+        .unwrap_or_default();
     let permission = pending(session)?;
     session.resolve_permission(PermissionResolveRequest {
         interaction_id: permission.clone(),
@@ -142,5 +150,10 @@ fn gates(session: &Session) -> Result<(), Error> {
         ..UserInputResolveRequest::default()
     })?;
     println!("input-resolved");
+    for envelope in events {
+        if let Some(text) = final_text(&envelope?) {
+            println!("final\t{text}");
+        }
+    }
     Ok(())
 }
