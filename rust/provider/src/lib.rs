@@ -5,6 +5,7 @@ mod azure;
 mod cache;
 mod chunk;
 mod compat;
+mod conversation;
 mod credential;
 mod discovery;
 mod events;
@@ -47,6 +48,7 @@ pub use compat::{
     is_openai_host, is_transparent_openai_proxy, merge_compat, MergedCompat, ProviderType,
     MAX_TOKENS_COMPLETION, MAX_TOKENS_PLAIN,
 };
+pub use conversation::conversation_id;
 pub use credential::{
     allows_anonymous, bearer_value, resolve_api_key, CredentialEnv, MissingApiKey,
     OPENAI_ANONYMOUS_BLOCKED,
