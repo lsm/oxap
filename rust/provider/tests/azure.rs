@@ -119,6 +119,21 @@ fn an_azure_body_takes_the_caller_limit_and_omits_an_empty_prompt_and_no_tools()
     );
 }
 
+#[test]
+fn an_azure_tool_without_a_schema_is_sent_an_empty_object() {
+    let context = Context {
+        tools: vec![Tool {
+            name: "Ping".into(),
+            description: "ping".into(),
+            parameters: serde_json::Value::Null,
+        }],
+        ..Context::default()
+    };
+    let body = build_azure_body(&model(None), &context, None);
+    assert_eq!(body["tools"][0]["parameters"], json!({}));
+    assert_eq!(body["tools"][0]["strict"], json!(true));
+}
+
 fn env(pairs: &[(&str, &str)]) -> Vec<EnvironmentValue> {
     pairs
         .iter()

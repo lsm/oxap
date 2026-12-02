@@ -15,12 +15,16 @@ pub fn build_azure_body(model: &Model, context: &Context, max_tokens: Option<u32
             .tools
             .iter()
             .map(|tool| {
+                let parameters = match &tool.parameters {
+                    Value::Null => json!({}),
+                    other => other.clone(),
+                };
                 json!({
                     "type": "function",
                     "name": tool.name,
                     "description": tool.description,
                     "strict": true,
-                    "parameters": tool.parameters,
+                    "parameters": parameters,
                 })
             })
             .collect();
