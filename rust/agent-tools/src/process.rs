@@ -45,9 +45,13 @@ pub struct Moved {
 
 impl Moved {
     pub fn end_group(&self) {
-        if let Some(group) = Pid::from_raw(self.leader.id() as i32) {
-            signal_group(group);
-        }
+        end_group(self.leader.id());
+    }
+}
+
+pub fn end_group(leader: u32) {
+    if let Some(group) = Pid::from_raw(leader as i32) {
+        signal_group(group);
     }
 }
 

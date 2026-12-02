@@ -7,9 +7,9 @@ async fn main() {
     let args: Vec<String> = std::env::args().collect();
     let other = args[2] == "--non-codex";
     let arguments = if other {
-        vec!["sdk/typescript/test/fixtures/oap-server.js"]
+        vec!["sdk/typescript/test/fixtures/oap-server.js".to_string()]
     } else {
-        vec!["serve", "agent", "--backend", "codex", "--config", &args[2]]
+        args[2..].to_vec()
     };
     let model = if other {
         "fixture/openai-responses@bash-no-exit"

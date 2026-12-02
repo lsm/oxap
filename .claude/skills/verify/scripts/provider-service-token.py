@@ -165,8 +165,15 @@ def environment(home, url=None, token=None):
     return env
 
 
+def serve(binary, home, **entry):
+    config = Path(home) / 'server.json'
+    config.write_text(json.dumps({'agent': {'stdio': 'raw', 'adapter': 'loop',
+                                            'adapters': {'loop': {'type': 'oapx', **entry}}}}))
+    return [binary, 'serve', '--config', str(config)]
+
+
 def startup(binary, home, url, token):
-    return subprocess.run([binary, 'serve', 'agent', '--stdio'], input=b'',
+    return subprocess.run(serve(binary, home), input=b'',
                           env=environment(home, url, token), cwd=home,
                           capture_output=True, timeout=15)
 
@@ -176,7 +183,7 @@ def no_token(raw):
 
 
 def dialogue(binary, home, service, token, output):
-    child = subprocess.Popen([binary, 'serve', 'agent', '--stdio', '--model', MODEL],
+    child = subprocess.Popen(serve(binary, home, model=MODEL),
                              env=environment(home, service.url, token), cwd=home,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     service.agent_pid = child.pid

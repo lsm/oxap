@@ -11,7 +11,7 @@ from oxap_sdk import connect
 async def main():
     other = sys.argv[2] == "--non-codex"
     arguments = (["sdk/typescript/test/fixtures/oap-server.js"] if other else
-                 ["serve", "agent", "--backend", "codex", "--config", sys.argv[2]])
+                 sys.argv[2:])
     model = "fixture/openai-responses@bash-no-exit" if other else "fixture/openai-responses@glm-test"
     async with connect(command=sys.argv[1], args=arguments) as client:
         events = [asdict(event) async for event in client.agent.stream(
