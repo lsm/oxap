@@ -20,6 +20,28 @@ const POST_HEADERS: [(&str, &str); 2] = [
     ("accept", "application/json"),
     ("content-type", "application/x-www-form-urlencoded"),
 ];
+const API_VERSION: &str = "2026-08-01";
+const KNOWN_MODELS: [&str; 19] = [
+    "gpt-4o",
+    "gpt-4.1",
+    "gpt-5",
+    "gpt-5-mini",
+    "gpt-5.1",
+    "gpt-5.1-codex",
+    "gpt-5.1-codex-max",
+    "gpt-5.1-codex-mini",
+    "gpt-5.2",
+    "gpt-5.2-codex",
+    "claude-haiku-4.5",
+    "claude-opus-4.5",
+    "claude-opus-4.6",
+    "claude-sonnet-4",
+    "claude-sonnet-4.5",
+    "gemini-2.5-pro",
+    "gemini-3-flash-preview",
+    "gemini-3-pro-preview",
+    "grok-code-fast-1",
+];
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const SLOW_DOWN_STEP: Duration = Duration::from_secs(5);
 const CANCEL_CHECK: Duration = Duration::from_millis(100);
@@ -75,7 +97,12 @@ pub fn login_device(
             if domain != GITHUB {
                 data.insert("enterpriseUrl".into(), json!(format!("https://{domain}")));
             }
-            data.insert("baseUrl".into(), json!(base_url(&access)));
+            let base = base_url(&access);
+            let models = enable_models(transport, &access, &base);
+            data.insert("baseUrl".into(), json!(base));
+            if !models.is_empty() {
+                data.insert("models".into(), json!(models));
+            }
             return Ok(ProviderAuth::OAuth {
                 refresh: github_token.to_owned(),
                 access,
@@ -112,6 +139,27 @@ pub fn refresh(
         expires,
         provider_data: provider_data.map(str::to_owned),
     })
+}
+
+fn enable_models(transport: &dyn CopilotTransport, token: &str, base: &str) -> Vec<&'static str> {
+    let bearer = format!("Bearer {token}");
+    let headers = [
+        ("authorization", bearer.as_str()),
+        ("content-type", "application/json"),
+        ("openai-intent", "chat-policy"),
+        ("x-interaction-type", "chat-policy"),
+        ("x-github-api-version", API_VERSION),
+    ];
+    KNOWN_MODELS
+        .into_iter()
+        .filter(|model| {
+            let url = format!("{base}/models/{model}/policy");
+            matches!(
+                transport.post(&url, &headers, r#"{"state": "enabled"}"#),
+                Ok((200, _))
+            )
+        })
+        .collect()
 }
 
 fn domain_url(domain: &str, path: &str) -> String {
