@@ -147,6 +147,42 @@ func TestGracefulShutdownWithARunStoreHoldsTheQueuedRunAndTheNextStartRedelivers
 	}
 }
 
+type queueOwningAdapter struct{ base.Adapter }
+
+type queueOwningSession struct{ base.Session }
+
+func (queueOwningSession) OwnsQueuedPrompts() bool { return true }
+
+func (a queueOwningAdapter) Open(ctx context.Context, request base.OpenRequest) (base.Session, error) {
+	session, err := a.Adapter.Open(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	return queueOwningSession{session}, nil
+}
+
+func TestGracefulShutdownListsAQueuedRunLostWhenTheHarnessOwnsTheQueueEvenWithARunStore(t *testing.T) {
+	registry := serve.NewRegistry()
+	if err := registry.Register("memory", queueOwningAdapter{base.NewMemory(base.Config{Clock: &testClock{}, IDs: &testIDs{}, JournalCapacity: 64})}); err != nil {
+		t.Fatal(err)
+	}
+	hub := serve.New(registry, serve.Options{StreamQueue: 64, Runs: binding.MemoryRuns()})
+	openSession(t, hub, "busy")
+	f := startFrontend(t, hub, Options{})
+	f.send(submitLine(t, 1, "busy"))
+	requireOK(t, f.expectResponse(1))
+	f.send(submitLine(t, 2, "busy"))
+	requireOK(t, f.expectResponse(2))
+	f.send(`{"id":3,"op":"shutdown","request":{"mode":"graceful"}}`)
+	answer := shutdownAnswer(t, f.expectResponse(3))
+	if answer.Outcome != protocol.ShutdownDraining || len(answer.Held) != 0 || len(answer.Lost) != 1 {
+		t.Fatalf("graceful shutdown answered %+v, want draining with the queued run lost and none held", answer)
+	}
+	f.send(`{"id":4,"op":"shutdown","request":{"mode":"force"}}`)
+	shutdownAnswer(t, f.expectResponse(4))
+	f.stopsServing()
+}
+
 func TestShutdownRefusesAModeOtherThanGracefulOrForce(t *testing.T) {
 	f := startFrontend(t, newTestHub(t, 64, 64), Options{})
 	f.send(`{"id":1,"op":"shutdown","request":{"mode":"later"}}`)
