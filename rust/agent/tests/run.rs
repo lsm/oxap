@@ -1,7 +1,7 @@
 use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
-    Cancel, Compaction, Compactor, Config, Event, Gate, Queue, Run, Streamer, Termination,
-    TurnRequest, COMPACTED_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
+    Cancel, Compaction, Compactor, Config, Event, Gate, Notice, Queue, Rewrite, Run, Streamer,
+    Termination, TurnRequest, COMPACTED_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
@@ -131,6 +131,9 @@ fn config(streamer: Arc<Scripted>) -> Config {
         steering_messages: None,
         follow_up_messages: None,
         prompts_are_steering: false,
+        notice: None,
+        transform_context: None,
+        convert_to_llm: None,
     }
 }
 
@@ -1336,5 +1339,70 @@ mod steering {
         assert_eq!(result_text(&results[1]), SKIPPED_FOR_STEERING);
         assert_eq!(script.asked(), 2);
         assert_eq!(last_asked(&script, 1), user("stop"));
+    }
+}
+
+mod hooks {
+    use super::*;
+    use std::collections::VecDeque;
+
+    fn user(body: &str) -> Message {
+        Message::User(UserContent::Text(body.to_string()))
+    }
+
+    fn notices(bodies: Vec<Option<&str>>) -> Option<Notice> {
+        let bodies: VecDeque<Option<Message>> = bodies.into_iter().map(|b| b.map(user)).collect();
+        let bodies = Mutex::new(bodies);
+        Some(Arc::new(move || bodies.lock().unwrap().pop_front().flatten()))
+    }
+
+    fn asked(script: &Scripted, request: usize) -> Vec<Message> {
+        script.asked.lock().unwrap()[request].clone()
+    }
+
+    #[test]
+    fn a_notice_before_a_turn_reaches_the_model_in_that_turn_as_an_ordinary_message() {
+        let script = Scripted::new(vec![text_turn("done")]);
+        let mut config = config(script.clone());
+        config.notice = notices(vec![Some("heads up")]);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        let events = drain(&run);
+        assert!(events.iter().any(|event| matches!(event,
+            Event::MessageEnd { message, steering: false } if *message == user("heads up"))));
+        assert_eq!(asked(&script, 0), vec![user("go"), user("heads up")]);
+        assert_eq!(run.result().unwrap().messages[1], user("heads up"));
+    }
+
+    #[test]
+    fn a_notice_after_an_answer_asks_the_model_again_before_a_follow_up() {
+        let script = Scripted::new(vec![text_turn("a"), text_turn("b"), text_turn("c")]);
+        let mut config = config(script.clone());
+        config.notice = notices(vec![None, Some("notice")]);
+        config.follow_up_messages = Some(Arc::new(|| vec![user("follow")]));
+        config.max_iterations = 3;
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        drain(&run);
+        assert_eq!(script.asked(), 3);
+        assert_eq!(asked(&script, 1).last().unwrap(), &user("notice"));
+        assert_eq!(asked(&script, 2).last().unwrap(), &user("follow"));
+    }
+
+    #[test]
+    fn the_request_is_transformed_then_converted_without_changing_the_history() {
+        let script = Scripted::new(vec![text_turn("done")]);
+        let mut config = config(script.clone());
+        let transform: Rewrite = Arc::new(|mut messages: Vec<Message>| {
+            messages.push(user("transformed"));
+            messages
+        });
+        let convert: Rewrite = Arc::new(|messages: Vec<Message>| messages.into_iter().skip(1).collect());
+        config.transform_context = Some(transform);
+        config.convert_to_llm = Some(convert);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        drain(&run);
+        assert_eq!(asked(&script, 0), vec![user("transformed")]);
+        let history = run.result().unwrap().messages;
+        assert_eq!(history.len(), 2);
+        assert_eq!(history[0], user("go"));
     }
 }
