@@ -141,3 +141,17 @@ when one is given, `Timeout`. A request already cancelled starts nothing; one
 cancelled in flight sends `notifications/cancelled` naming its id. Dropping
 the session closes stdin and gives the server 100 ms to exit, then `SIGTERM`,
 then after another 100 ms `SIGKILL`.
+
+`mcp_http` is the HTTP transport of the MCP bridge, held to
+`zig/src/tools/mcp_http.zig`. `call` sends one POST or DELETE with `Accept:
+application/json, text/event-stream`, the session's `Mcp-Session-Id`,
+`MCP-Protocol-Version: 2025-03-26` once the session is initialized, the
+configured headers and, given access, `Authorization: Bearer`; with either of
+the last two, redirects are not followed. A 2xx reply's `Mcp-Session-Id` is
+returned as the session, and its JSON body, read up to 4 MiB, must carry the
+request's id. A 401 comes back `unauthorized` with its `WWW-Authenticate`
+challenge when it has one or access was sent, and is otherwise `HttpFailure`
+like any non-2xx. The exchange runs on its own thread, checked every 50 ms: a
+timeout or cancel returns at once and leaves its connection to close on its
+own. Not ported yet: event-stream replies, background notifications, the
+session's use of the transport, OAuth credentials and the closing DELETE.

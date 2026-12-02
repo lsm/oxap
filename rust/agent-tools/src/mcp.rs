@@ -30,6 +30,8 @@ pub enum Error {
     Closed,
     #[error("the MCP server wrote a line that is not a JSON-RPC object")]
     InvalidResponse,
+    #[error("the MCP server answered with a failing HTTP status")]
+    HttpFailure,
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
