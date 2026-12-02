@@ -236,8 +236,8 @@ may return replacements, which the gate judges and the caller is asked to run,
 while the reply in the history keeps what the model sent and the result keeps
 the call's id; returning nothing keeps the model's arguments; a call refused
 before it could run, such as a cut-off one, is never rewritten. Unlike Zig,
-which rewrites only a call naming a tool it holds, the Rust loop has no tool
-list and offers every runnable call.
+which rewrites only a call naming a tool it holds, the Rust loop offers every
+runnable call, whether or not `Config.tools` names it.
 
 To see this bite, drop `call.arguments = arguments;` from `rewritten`:
 `rewritten_arguments_reach_the_gate_and_the_caller_while_the_history_keeps_the_models`
@@ -282,7 +282,9 @@ reaches the model on every turn, and with `Config.compact_tool_output` on, a
 call to a tool whose schema has a root `compact_output` property runs with
 `"compact_output":true` appended to its arguments, unless the model already
 chose one. The gate judges the arguments without it; the caller and the output
-middleware see them with it. Run them with:
+middleware see them with it. The summarizer's request carries no tools, where
+Zig's sends the agent's list: its instructions forbid tool calls, and the
+`Summarizer` holds no tool list. Run them with:
 
 ```sh
 (cd rust && cargo test -p oxap-agent --test run compact_tool_output)
