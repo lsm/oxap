@@ -414,7 +414,9 @@ pub const Daemon = struct {
         if (out.items.len >= budget) return .open;
         const announced = self.frontend.announced.items;
         while (heard.* < announced.len) : (heard.* += 1) {
-            try appendEnvelope(self.allocator, out, .{ .line = announced[heard.*], .run_id = "", .sequence = 0 });
+            var scratch = std.heap.ArenaAllocator.init(self.allocator);
+            defer scratch.deinit();
+            try appendEnvelope(self.allocator, out, .{ .line = try self.redact(scratch.allocator(), announced[heard.*]), .run_id = "", .sequence = 0 });
         }
         switch (subscription.ending) {
             .open => return .open,
