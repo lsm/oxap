@@ -82,12 +82,12 @@ type child struct {
 
 func spawn(t *testing.T, args ...string) *child {
 	t.Helper()
-	return spawnBinary(t, oapBinary(t), args...)
+	return spawnBinary(t, oapBinary(t), append([]string{"serve", "--stdio"}, args...))
 }
 
-func spawnBinary(t *testing.T, binary string, args ...string) *child {
+func spawnBinary(t *testing.T, binary string, args []string) *child {
 	t.Helper()
-	cmd := exec.Command(binary, append([]string{"serve", "--stdio"}, args...)...)
+	cmd := exec.Command(binary, args...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -254,9 +254,9 @@ func TestHubStdioDrivesAFullSessionAsGoapDoes(t *testing.T) {
 	if !filepath.IsAbs(oapx) {
 		t.Fatalf("OAP_OAPX_BIN must be absolute, got %q", oapx)
 	}
-	goap := spawnBinary(t, oapBinary(t), "--session-history=")
+	goap := spawnBinary(t, oapBinary(t), hubFlags())
 	driveFullSession(t, goap)
-	zig := spawnBinary(t, oapx, "--session-history=")
+	zig := spawnBinary(t, oapx, oxapHubArgs(t, memoryRegistry))
 	driveFullSession(t, zig)
 
 	goLines, zigLines := normalisedTranscript(t, goap.transcript), normalisedTranscript(t, zig.transcript)

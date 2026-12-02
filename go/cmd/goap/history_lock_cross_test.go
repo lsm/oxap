@@ -21,7 +21,7 @@ func TestHubRefusesASessionHistoryAGoapHubHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer held.Close()
-	command := exec.Command(oapx, "hub", "--stdio", "--session-history="+path)
+	command := exec.Command(oapx, oxapServeConfig(t, memoryRegistry, map[string]any{"stdio": "multi_session", "session_history": path})...)
 	command.Stdin = strings.NewReader("")
 	output, err := command.CombinedOutput()
 	if err == nil {

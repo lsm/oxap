@@ -47,7 +47,7 @@ func TestBackendsMatchOapx(t *testing.T) {
 		backend := fixtureBackend(t, dir)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			scenario := readLines(t, filepath.Join(dir, "scenario.jsonl"))
-			goExchange := exchangeWithChild(t, dir, backend, scenario, goap)
+			goExchange := exchangeWithChild(t, dir, backend, scenario, goap, false)
 			if len(goExchange.envelopes) < len(scenario) {
 				t.Fatalf("goap wrote %d lines for %d requests; the fixture does not start", len(goExchange.envelopes), len(scenario))
 			}
@@ -55,10 +55,10 @@ func TestBackendsMatchOapx(t *testing.T) {
 			if filepath.Base(dir) == "codex" {
 				zigExpected.envelopes = codexSteerExpectations(t, goExchange.envelopes)
 			}
-			compareBackendExchanges(t, "oapx", zigExpected, exchangeWithChild(t, dir, backend, scenario, oapx))
+			compareBackendExchanges(t, "oapx", zigExpected, exchangeWithChild(t, dir, backend, scenario, oapx, true))
 			if rust != "" && rustHubServes(t, dir) {
 				t.Run("rust", func(t *testing.T) {
-					compareBackendExchanges(t, "oap-rust-hub", goExchange, exchangeWithChild(t, dir, backend, scenario, rust))
+					compareBackendExchanges(t, "oap-rust-hub", goExchange, exchangeWithChild(t, dir, backend, scenario, rust, false))
 				})
 			}
 		})
@@ -163,7 +163,7 @@ func readLines(t *testing.T, path string) []string {
 	return lines
 }
 
-func exchangeWithChild(t *testing.T, fixture, backend string, scenario []string, binary string) backendExchange {
+func exchangeWithChild(t *testing.T, fixture, backend string, scenario []string, binary string, configured bool) backendExchange {
 	t.Helper()
 	work := t.TempDir()
 	var server *fakeOpenCode
@@ -187,7 +187,11 @@ func exchangeWithChild(t *testing.T, fixture, backend string, scenario []string,
 	if err := os.WriteFile(filepath.Join(work, "registry.json"), []byte(resolved), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(binary, "serve", "agent", "--backend", backend, "--config", filepath.Join(work, "registry.json"))
+	args := []string{"serve", "agent", "--backend", backend, "--config", filepath.Join(work, "registry.json")}
+	if configured {
+		args = oxapServeConfig(t, resolved, map[string]any{"stdio": "raw", "adapter": backend})
+	}
+	cmd := exec.Command(binary, args...)
 	cmd.Dir = work
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"),
