@@ -106,6 +106,7 @@ const McpToolRecord = struct {
 };
 
 const mcp_discovery_timeout_ms: u64 = 5_000;
+const mcp_max_tool_pages: usize = 100;
 
 fn waitForExit(child: *std.process.Child, duration_ms: u64) bool {
     if (@import("builtin").os.tag == .windows) return false;
@@ -488,7 +489,10 @@ pub const McpBridge = struct {
             var list_params = try self.allocator.dupe(u8, "{}");
             var list_params_owned = true;
             errdefer if (list_params_owned) self.allocator.free(list_params);
+            var pages: usize = 0;
             while (true) {
+                if (pages == mcp_max_tool_pages) return error.InvalidMcpResponse;
+                pages += 1;
                 var response = try server.sendRequest(self.allocator, "tools/list", list_params, null, mcp_discovery_timeout_ms);
                 const next_cursor = try self.addToolsFromResponse(server_index, response.value);
                 if (next_cursor) |cursor| {
@@ -1019,6 +1023,16 @@ fn paginatedToolsListScript() []const u8 {
         "  elif cursor==\"page2\": print(json.dumps({\"jsonrpc\":\"2.0\",\"id\":msg[\"id\"],\"result\":{\"tools\":[{\"name\":\"second\",\"description\":\"Second\",\"inputSchema\":{\"type\":\"object\"}}]}}), flush=True)'";
 }
 
+fn endlessToolsListScript() []const u8 {
+    return "python3 -u -c 'import json,sys\n" ++
+        "for line in sys.stdin:\n" ++
+        " msg=json.loads(line); method=msg.get(\"method\")\n" ++
+        " if method==\"initialize\": print(json.dumps({\"jsonrpc\":\"2.0\",\"id\":msg[\"id\"],\"result\":{}}), flush=True)\n" ++
+        " elif method==\"tools/list\":\n" ++
+        "  page=int(msg[\"params\"].get(\"cursor\",\"0\"))\n" ++
+        "  print(json.dumps({\"jsonrpc\":\"2.0\",\"id\":msg[\"id\"],\"result\":{\"tools\":[{\"name\":\"t%d\" % page}],\"nextCursor\":str(page+1)}}), flush=True)'";
+}
+
 fn makeShellConfigJson(allocator: std.mem.Allocator, script: []const u8) ![]u8 {
     const script_json = try std.json.Stringify.valueAlloc(allocator, script, .{});
     defer allocator.free(script_json);
@@ -1278,6 +1292,18 @@ test "MCP discovery follows paginated tools list cursors" {
     try std.testing.expectEqual(@as(usize, 2), bridge.tools.items.len);
     try std.testing.expectEqualStrings("first", bridge.tools.items[0].mcp_name);
     try std.testing.expectEqualStrings("second", bridge.tools.items[1].mcp_name);
+}
+
+test "MCP discovery stops a server whose tools list never ends" {
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+    const config_json = try makeShellConfigJson(std.testing.allocator, endlessToolsListScript());
+    defer std.testing.allocator.free(config_json);
+    var bridge = McpBridge.init(std.testing.allocator);
+    bridge.bind();
+    defer bridge.deinit();
+    try bridge.loadConfigJson(config_json);
+    try std.testing.expectError(error.InvalidMcpResponse, bridge.discover());
+    try std.testing.expectEqual(@as(usize, 100), bridge.tools.items.len);
 }
 
 test "MCP sendRequest drains pending response before timeout" {

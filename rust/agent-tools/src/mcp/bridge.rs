@@ -8,6 +8,7 @@ use crate::permission::Operation;
 
 pub const TOOL_PREFIX: &str = "mcp_";
 const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_TOOL_PAGES: usize = 100;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct McpTool {
@@ -77,7 +78,10 @@ impl Bridge {
             result(&initialized)?;
             session.notify("notifications/initialized", &json!({}))?;
             let mut params = json!({});
-            loop {
+            for page in 1.. {
+                if page > MAX_TOOL_PAGES {
+                    return Err(Error::InvalidResponse);
+                }
                 let listed = self.sessions[server].request(
                     "tools/list",
                     &params,
