@@ -1,8 +1,8 @@
 use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
-    ArgsRewrite, Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice,
-    OutputMiddleware, Queue, Rewrite, Run, Streamer, Termination, TurnRequest, COMPACTED_REQUEST,
-    CONTINUE_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
+    ApiKey, ArgsRewrite, Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice,
+    OutputMiddleware, Queue, Rewrite, Run, Streamer, Termination, ThinkingBudgets, TurnRequest,
+    COMPACTED_REQUEST, CONTINUE_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,
@@ -28,7 +28,15 @@ struct Scripted {
     asked: Mutex<Vec<Vec<Message>>>,
     requests: Mutex<Vec<(String, Option<u32>)>>,
     tools: Mutex<Vec<Vec<String>>>,
+    sent: Mutex<Vec<Sent>>,
 }
+
+type Sent = (
+    Option<String>,
+    Option<String>,
+    Option<ThinkingBudgets>,
+    Duration,
+);
 
 impl Scripted {
     fn new(turns: Vec<Turn>) -> Arc<Scripted> {
@@ -37,6 +45,7 @@ impl Scripted {
             asked: Mutex::new(Vec::new()),
             requests: Mutex::new(Vec::new()),
             tools: Mutex::new(Vec::new()),
+            sent: Mutex::new(Vec::new()),
         })
     }
 
@@ -55,6 +64,12 @@ impl Streamer for Scripted {
             .lock()
             .unwrap()
             .push(request.tools.iter().map(|tool| tool.name.clone()).collect());
+        self.sent.lock().unwrap().push((
+            request.api_key.clone(),
+            request.session_id.clone(),
+            request.thinking_budgets,
+            request.max_retry_delay,
+        ));
         self.asked.lock().unwrap().push(request.messages);
         let mut turns = self.turns.lock().unwrap();
         let turn = if turns.is_empty() {
@@ -155,6 +170,10 @@ fn config(streamer: Arc<Scripted>) -> Config {
         tool_output_middleware: None,
         rewrite_tool_args: None,
         raise_max_tokens_on_cut_off: false,
+        api_key: None,
+        get_api_key: None,
+        session_id: None,
+        thinking_budgets: None,
     }
 }
 
@@ -1972,5 +1991,77 @@ mod compact_tool_output {
         drain(&run);
         assert_eq!(result_text(&results_of(&run)[0]), REJECTED);
         assert_eq!(*seen.lock().unwrap(), vec![r#"{"compact_output":true}"#]);
+    }
+}
+
+mod request_settings {
+    use super::*;
+
+    fn sent(script: &Scripted) -> Vec<Sent> {
+        script.sent.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn the_key_session_budgets_and_retry_limit_reach_every_turn() {
+        let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+        let mut config = config(script.clone());
+        let budgets = ThinkingBudgets {
+            low: Some(1024),
+            high: Some(8192),
+            ..ThinkingBudgets::default()
+        };
+        config.api_key = Some("fixed-key".to_string());
+        config.session_id = Some("session-1".to_string());
+        config.thinking_budgets = Some(budgets);
+        config.max_retry_delay = Duration::from_secs(5);
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        answering(&run, "ran");
+        let turn = (
+            Some("fixed-key".to_string()),
+            Some("session-1".to_string()),
+            Some(budgets),
+            Duration::from_secs(5),
+        );
+        assert_eq!(sent(&script), vec![turn.clone(), turn]);
+    }
+
+    #[test]
+    fn an_unset_retry_limit_is_sent_as_sixty_seconds() {
+        let script = Scripted::new(vec![text_turn("done")]);
+        let run = Run::start(Cancel::new(), config(script.clone()), prompts("go"));
+        drain(&run);
+        assert_eq!(
+            sent(&script),
+            vec![(None, None, None, Duration::from_secs(60))]
+        );
+    }
+
+    #[test]
+    fn a_key_source_answers_for_each_turns_provider_before_the_fixed_key() {
+        let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+        let mut config = config(script.clone());
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let record = asked.clone();
+        let source: ApiKey = Arc::new(move |provider: &str| {
+            record.lock().unwrap().push(provider.to_string());
+            (provider == "local").then(|| "local-key".to_string())
+        });
+        let other = Model {
+            id: "other-model".to_string(),
+            provider: "other".to_string(),
+            ..Model::default()
+        };
+        let next = Mutex::new(Some(other));
+        config.api_key = Some("fixed-key".to_string());
+        config.get_api_key = Some(source);
+        config.next_model = Some(Arc::new(move || next.lock().unwrap().take()));
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        answering(&run, "ran");
+        let keys: Vec<Option<String>> = sent(&script).into_iter().map(|turn| turn.0).collect();
+        assert_eq!(
+            keys,
+            vec![Some("local-key".to_string()), Some("fixed-key".to_string())]
+        );
+        assert_eq!(*asked.lock().unwrap(), vec!["local", "other"]);
     }
 }

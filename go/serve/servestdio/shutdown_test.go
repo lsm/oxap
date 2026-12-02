@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"testing"
 	"time"
 
 	base "github.com/lsm/oxap/go/adapter"
+	"github.com/lsm/oxap/go/binding"
 	"github.com/lsm/oxap/go/protocol"
+	"github.com/lsm/oxap/go/serve"
 )
 
 func submitLine(t *testing.T, id int, session string) string {
@@ -95,6 +98,88 @@ func TestGracefulShutdownLosesQueuedRunsRefusesNewWorkAndForceStopsIt(t *testing
 	if answer := shutdownAnswer(t, f.expectResponse(6)); answer.Outcome != protocol.ShutdownStopping {
 		t.Fatalf("force answered %+v, want stopping", answer)
 	}
+	f.stopsServing()
+}
+
+func TestGracefulShutdownWithARunStoreHoldsTheQueuedRunAndTheNextStartRedeliversIt(t *testing.T) {
+	registry := serve.NewRegistry()
+	if err := registry.Register("memory", base.NewMemory(base.Config{Clock: &testClock{}, IDs: &testIDs{}, JournalCapacity: 64})); err != nil {
+		t.Fatal(err)
+	}
+	hub := serve.New(registry, serve.Options{StreamQueue: 64, Runs: binding.MemoryRuns()})
+	openSession(t, hub, "busy")
+	f := startFrontend(t, hub, Options{})
+	admitted := func(id int) protocol.RunID {
+		f.send(submitLine(t, id, "busy"))
+		response := f.expectResponse(int64(id))
+		requireOK(t, response)
+		var admission protocol.MessageSubmitResponse
+		if err := json.Unmarshal(response.Result, &admission); err != nil {
+			t.Fatal(err)
+		}
+		return admission.RunID
+	}
+	running, queued := admitted(1), admitted(2)
+	f.send(`{"id":3,"op":"shutdown","request":{"mode":"graceful"}}`)
+	answer := shutdownAnswer(t, f.expectResponse(3))
+	want := []protocol.ShutdownQueuedRun{{SessionID: "busy", RunID: queued}}
+	if answer.Outcome != protocol.ShutdownDraining || len(answer.ActiveRuns) != 1 || !slices.Equal(answer.Held, want) || len(answer.Lost) != 0 {
+		t.Fatalf("graceful shutdown answered %+v, want draining with one running and %+v held", answer, want)
+	}
+	cancel := requestEnvelope(t, "cancel-4", protocol.TypeRunCancelRequest, protocol.RunCancelRequest{SessionID: "busy", RunID: running}, "busy", string(running))
+	f.send(fmt.Sprintf(`{"id":4,"op":"cancel","session_id":"busy","request":%s}`, cancel))
+	requireOK(t, f.expectResponse(4))
+	f.stopsServing()
+
+	entry, err := hub.Session("busy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := entry.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	_, state, err := hub.Open(context.Background(), "memory", base.OpenRequest{SessionID: "busy", Participant: protocol.Participant{ID: serve.DefaultParticipant}, Reopen: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Recovery == nil || len(state.Recovery.RedeliveredRuns) != 1 || state.Recovery.RedeliveredRuns[0].PreviousRunID != queued {
+		t.Fatalf("reopen recovery = %+v, want %s re-delivered", state.Recovery, queued)
+	}
+}
+
+type queueOwningAdapter struct{ base.Adapter }
+
+type queueOwningSession struct{ base.Session }
+
+func (queueOwningSession) OwnsQueuedPrompts() bool { return true }
+
+func (a queueOwningAdapter) Open(ctx context.Context, request base.OpenRequest) (base.Session, error) {
+	session, err := a.Adapter.Open(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	return queueOwningSession{session}, nil
+}
+
+func TestGracefulShutdownListsAQueuedRunLostWhenTheHarnessOwnsTheQueueEvenWithARunStore(t *testing.T) {
+	registry := serve.NewRegistry()
+	if err := registry.Register("memory", queueOwningAdapter{base.NewMemory(base.Config{Clock: &testClock{}, IDs: &testIDs{}, JournalCapacity: 64})}); err != nil {
+		t.Fatal(err)
+	}
+	hub := serve.New(registry, serve.Options{StreamQueue: 64, Runs: binding.MemoryRuns()})
+	openSession(t, hub, "busy")
+	f := startFrontend(t, hub, Options{})
+	f.send(submitLine(t, 1, "busy"))
+	requireOK(t, f.expectResponse(1))
+	f.send(submitLine(t, 2, "busy"))
+	requireOK(t, f.expectResponse(2))
+	f.send(`{"id":3,"op":"shutdown","request":{"mode":"graceful"}}`)
+	answer := shutdownAnswer(t, f.expectResponse(3))
+	if answer.Outcome != protocol.ShutdownDraining || len(answer.Held) != 0 || len(answer.Lost) != 1 {
+		t.Fatalf("graceful shutdown answered %+v, want draining with the queued run lost and none held", answer)
+	}
+	f.send(`{"id":4,"op":"shutdown","request":{"mode":"force"}}`)
+	shutdownAnswer(t, f.expectResponse(4))
 	f.stopsServing()
 }
 

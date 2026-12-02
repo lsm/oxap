@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use oxap_provider::Tool;
+use oxap_provider::{ContentPart, TextPart, Tool, ToolCall, ToolResult};
 use serde_json::{json, Map, Value};
 
 use super::{Error, ServerConfig, Session};
@@ -97,6 +97,42 @@ impl Bridge {
         Ok(())
     }
 
+    pub fn call(
+        &mut self,
+        call: &ToolCall,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<ToolResult, Error> {
+        let tool = self
+            .tools
+            .iter()
+            .find(|tool| tool.definition.name == call.name)
+            .ok_or(Error::UnknownTool)?;
+        let arguments: Value =
+            serde_json::from_str(&call.arguments).map_err(|_| Error::InvalidArguments)?;
+        let params = json!({"name": tool.mcp_name, "arguments": arguments});
+        let response =
+            self.sessions[tool.server].request("tools/call", &params, None, cancelled)?;
+        let answer = |text: String, is_error: bool| ToolResult {
+            tool_call_id: call.id.clone(),
+            tool_name: call.name.clone(),
+            parts: vec![ContentPart::Text(TextPart { text })],
+            is_error,
+        };
+        if let Some(message) = response["error"]["message"]
+            .as_str()
+            .filter(|m| !m.is_empty())
+        {
+            return Ok(answer(message.to_string(), true));
+        }
+        let outcome = result(&response)?
+            .as_object()
+            .ok_or(Error::InvalidResponse)?;
+        Ok(answer(
+            outcome_text(outcome),
+            outcome.get("isError") == Some(&Value::Bool(true)),
+        ))
+    }
+
     fn add_tools(&mut self, server: usize, response: &Value) -> Result<Option<String>, Error> {
         let listed = result(response)?
             .as_object()
@@ -179,6 +215,27 @@ fn server_config(value: &Value) -> Option<ServerConfig> {
         args,
         env,
     })
+}
+
+fn outcome_text(outcome: &Map<String, Value>) -> String {
+    let text = match outcome.get("content").and_then(Value::as_array) {
+        Some(items) => items
+            .iter()
+            .map(|item| match item.get("type").and_then(Value::as_str) {
+                Some("text") => item.get("text").and_then(Value::as_str).unwrap_or(""),
+                _ => "[non-text MCP content]",
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        None => String::new(),
+    };
+    if !text.is_empty() {
+        return text;
+    }
+    match outcome.get("structuredContent") {
+        Some(structured) => structured.to_string(),
+        None => Value::Object(outcome.clone()).to_string(),
+    }
 }
 
 fn result(response: &Value) -> Result<&Value, Error> {

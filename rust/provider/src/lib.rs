@@ -5,6 +5,7 @@ mod azure;
 mod cache;
 mod chunk;
 mod compat;
+mod conversation;
 mod credential;
 mod discovery;
 mod events;
@@ -21,6 +22,7 @@ mod request;
 mod responses;
 mod responses_event;
 mod responses_stream;
+mod retry;
 mod sse;
 mod stream;
 mod types;
@@ -47,6 +49,7 @@ pub use compat::{
     is_openai_host, is_transparent_openai_proxy, merge_compat, MergedCompat, ProviderType,
     MAX_TOKENS_COMPLETION, MAX_TOKENS_PLAIN,
 };
+pub use conversation::conversation_id;
 pub use credential::{
     allows_anonymous, bearer_value, resolve_api_key, CredentialEnv, MissingApiKey,
     OPENAI_ANONYMOUS_BLOCKED,
@@ -70,7 +73,7 @@ pub use pretransform::{
     from_claude_code_name, mistral_tool_id, normalize_tool_id, pre_transform, TransformConfig,
 };
 pub use read_loop::{
-    stream_anthropic, stream_google, stream_ollama, stream_openai, stream_responses,
+    stream_anthropic, stream_azure, stream_google, stream_ollama, stream_openai, stream_responses,
     CANCELLED_REASON, READ_ERROR_REASON, READ_FAILED_REASON,
 };
 pub use request::build_openai_body;
@@ -82,6 +85,7 @@ pub use responses_event::{
     parse_responses_event, ResponsesEvent, ResponsesEventKind, ResponsesItem,
 };
 pub use responses_stream::ResponsesStream;
+pub use retry::{retry_after_millis, Attempts};
 pub use sse::{SseError, SseEvent, SseLimits, SseParser, DEFAULT_EVENT_LIMIT, DEFAULT_LINE_LIMIT};
 pub use stream::{OpenAiStream, LATE_ARGUMENTS_REASON};
 pub use types::{

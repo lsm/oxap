@@ -19,7 +19,7 @@ const EVENT_BUFFER: usize = 64;
 const CLOSED_WITHOUT_TERMINAL: &str = "the provider stream closed without a terminal event";
 const MAX_TURN_RETRIES: u32 = 2;
 const DEFAULT_RETRY_DELAY: Duration = Duration::from_secs(1);
-const DEFAULT_MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
+pub(crate) const DEFAULT_MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
 pub const SKIPPED_FOR_STEERING: &str = "Skipped due to queued user message.";
 pub const CONTINUE_REQUEST: &str =
     "Your last reply was cut off at the output limit. Continue from exactly where it stopped.";
@@ -30,6 +30,17 @@ pub type Rewrite = Arc<dyn Fn(Vec<Message>) -> Vec<Message> + Send + Sync>;
 pub type NextModel = Arc<dyn Fn() -> Option<Model> + Send + Sync>;
 pub type ArgsRewrite = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
 pub type OutputMiddleware = Arc<dyn Fn(&ToolCall, &mut ToolResult) + Send + Sync>;
+pub type ApiKey = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ThinkingBudgets {
+    pub minimal: Option<u32>,
+    pub low: Option<u32>,
+    pub medium: Option<u32>,
+    pub high: Option<u32>,
+    pub xhigh: Option<u32>,
+    pub max: Option<u32>,
+}
 
 struct Attempt {
     assistant: AssistantContent,
@@ -100,11 +111,16 @@ impl Default for Cancel {
     }
 }
 
+#[derive(Default)]
 pub struct TurnRequest {
     pub model: Model,
     pub messages: Vec<Message>,
     pub tools: Vec<Tool>,
     pub options: StreamOptions,
+    pub api_key: Option<String>,
+    pub session_id: Option<String>,
+    pub thinking_budgets: Option<ThinkingBudgets>,
+    pub max_retry_delay: Duration,
 }
 
 pub trait Streamer: Send + Sync {
@@ -135,6 +151,10 @@ pub struct Config {
     pub tool_output_middleware: Option<OutputMiddleware>,
     pub rewrite_tool_args: Option<ArgsRewrite>,
     pub raise_max_tokens_on_cut_off: bool,
+    pub api_key: Option<String>,
+    pub get_api_key: Option<ApiKey>,
+    pub session_id: Option<String>,
+    pub thinking_budgets: Option<ThinkingBudgets>,
 }
 
 #[derive(Default)]
@@ -594,6 +614,13 @@ impl Looper {
         }
     }
 
+    fn api_key(&self) -> Option<String> {
+        let source = self.config.get_api_key.as_ref();
+        source
+            .and_then(|key| key(&self.config.model.provider))
+            .or_else(|| self.config.api_key.clone())
+    }
+
     fn stream_once(&self, history: &[Message]) -> Attempt {
         let mut watch = Watchdog::start(
             self.cancel.child(),
@@ -606,6 +633,10 @@ impl Looper {
                 messages: self.request(history),
                 tools: self.config.tools.clone(),
                 options: self.config.options.clone(),
+                api_key: self.api_key(),
+                session_id: self.config.session_id.clone(),
+                thinking_budgets: self.config.thinking_budgets,
+                max_retry_delay: or_default(self.config.max_retry_delay, DEFAULT_MAX_RETRY_DELAY),
             },
             watch.done(),
         );

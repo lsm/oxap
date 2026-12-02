@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	base "github.com/lsm/oxap/go/adapter"
 	"github.com/lsm/oxap/go/protocol"
 )
 
@@ -58,8 +59,30 @@ func (h *Hub) CancelQueued(ctx context.Context, run protocol.ShutdownRun) bool {
 	if err != nil {
 		return false
 	}
-	_, err = entry.Cancel(ctx, run.RunID)
-	return err == nil
+	if h.holdsQueued(entry) {
+		entry.holding.Store(run.RunID, true)
+	}
+	if _, err = entry.Cancel(ctx, run.RunID); err != nil {
+		entry.holding.Delete(run.RunID)
+		return false
+	}
+	return true
+}
+
+func (h *Hub) holdsQueued(entry *Session) bool {
+	owner, owned := entry.session.(base.QueueOwner)
+	return h.runStore != nil && !(owned && owner.OwnsQueuedPrompts())
+}
+
+func (h *Hub) Stopped(stopped []protocol.ShutdownQueuedRun) (held, lost []protocol.ShutdownQueuedRun) {
+	for _, run := range stopped {
+		if entry, err := h.Session(run.SessionID); err == nil && h.holdsQueued(entry) {
+			held = append(held, run)
+			continue
+		}
+		lost = append(lost, run)
+	}
+	return held, lost
 }
 
 var announcements atomic.Uint64

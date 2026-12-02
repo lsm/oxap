@@ -1,3 +1,4 @@
+use crate::run::DEFAULT_MAX_RETRY_DELAY;
 use crate::watchdog::Watchdog;
 use crate::{Cancel, Compaction, Compactor, Streamer, TurnRequest};
 use crossbeam_channel::{Receiver, TryRecvError};
@@ -191,6 +192,8 @@ impl Summarizer {
             messages,
             tools: Vec::new(),
             options,
+            max_retry_delay: DEFAULT_MAX_RETRY_DELAY,
+            ..TurnRequest::default()
         };
         let mut watch = Watchdog::start(
             Cancel::linked(done.clone()),

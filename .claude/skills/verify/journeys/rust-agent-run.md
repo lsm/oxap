@@ -290,3 +290,19 @@ middleware see them with it. Run them with:
 
 To see these bite, drop `let call = self.compacted(call);` from
 `run_tool_calls`: every test that expects `"compact_output":true` must fail.
+
+The same `run` test shows the request settings, ported from the Zig loop's
+`api_key`, `get_api_key_fn`, `session_id`, `thinking_budgets` and
+`max_retry_delay_ms`: every `TurnRequest` carries `Config.session_id`,
+`Config.thinking_budgets` and the retry-delay limit (60 seconds when
+`Config.max_retry_delay` is zero), and an API key. `Config.get_api_key` is asked
+for each turn's key with that turn's model provider, so a model chosen by
+`next_model` is asked for by its own provider, and `Config.api_key` is sent when
+it returns nothing. Zig declares `get_api_key_fn` but its loop never calls it;
+the Rust loop does.
+
+To see these bite, change `.or_else(|| self.config.api_key.clone())` to
+`.or(None)` in `api_key`, and separately send `self.config.max_retry_delay`
+instead of its default in `stream_once`:
+`a_key_source_answers_for_each_turns_provider_before_the_fixed_key` and
+`an_unset_retry_limit_is_sent_as_sixty_seconds` must fail in turn.

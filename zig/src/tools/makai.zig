@@ -7069,6 +7069,51 @@ test "a registry given tagged ids mints tagged run ids per start and one without
     try std.testing.expect(isRunId(try firstRunId(arena, false), false));
 }
 
+test "a stdio hub's shutdown announcement passes through the credential redaction its envelopes do" {
+    const allocator = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var written_to = try tmp.dir.createFile(std.testing.io, "stdout", .{});
+    defer written_to.close(std.testing.io);
+    var redactions: RouteRedactions = .{};
+    try redactions.keys.append(arena, .{ .variable = "OXAP_TEST_KEY", .value = "secret-session" });
+    var served = memory_adapter.Adapter.init(allocator);
+    defer served.deinit();
+    var core = hub.Hub.init(allocator, wallClockNanoseconds, .{});
+    defer core.deinit();
+    try core.register("memory", served.adapter());
+    var sink = StdoutSink{ .file = written_to, .io = std.testing.io, .redactions = &redactions, .json = true };
+    var frontend = try hub_stdio.Frontend.init(allocator, &core, .{ .context = &sink, .write = StdoutSink.write }, .{});
+    defer frontend.deinit();
+    _ = try core.open(arena, "memory", .{ .session_id = "secret-session" });
+    try frontend.handleLine("{\"id\":1,\"op\":\"events\",\"session_id\":\"secret-session\"}");
+    const messages = try arena.dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "x" } }});
+    const running = oap_types.MessageSubmitRequest{ .session_id = "secret-session", .messages = messages, .delivery = .auto };
+    _ = try core.submit(arena, "secret-session", &running, "");
+    const queued = oap_types.MessageSubmitRequest{ .session_id = "secret-session", .messages = messages, .delivery = .queue };
+    _ = try core.submit(arena, "secret-session", &queued, "");
+    try frontend.handleLine("{\"id\":2,\"op\":\"shutdown\",\"request\":{\"mode\":\"graceful\"}}");
+
+    const written = try tmp.dir.readFileAlloc(std.testing.io, "stdout", allocator, .limited(1 << 20));
+    defer allocator.free(written);
+    var announced: usize = 0;
+    var lines = std.mem.splitScalar(u8, written, '\n');
+    while (lines.next()) |line| {
+        if (std.mem.indexOf(u8, line, "endpoint.shutdown.started") == null) continue;
+        announced += 1;
+        try std.testing.expect(std.mem.indexOf(u8, line, "secret-session") == null);
+        const value = try std.json.parseFromSliceLeaky(std.json.Value, arena, line, .{});
+        try std.testing.expectEqualStrings("OXAP_TEST_KEY", value.object.get("session_id").?.string);
+        const lost = value.object.get("envelope").?.object.get("payload").?.object.get("lost").?.array.items;
+        try std.testing.expectEqual(@as(usize, 1), lost.len);
+        try std.testing.expectEqualStrings("OXAP_TEST_KEY", lost[0].object.get("session_id").?.string);
+    }
+    try std.testing.expectEqual(@as(usize, 1), announced);
+}
+
 test "the hub's registry refuses an entry of a type it does not know, naming the entry and the type" {
     const allocator = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(allocator);
