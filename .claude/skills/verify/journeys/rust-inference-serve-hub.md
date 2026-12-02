@@ -42,11 +42,11 @@ all three trees are held to one trace.
 `TestRustHubCatalogMatchesOapx` must report `PASS`, not `SKIP`. It asks both
 binaries to describe and list models against the same loopback provider and
 requires equal answers apart from ids and `capability_revision`, which must
-be present and the same across a tree's describe and list answers. Four
+be present and the same across a tree's describe and list answers. Three
 descriptor members differ on purpose, because the Rust hub does not serve them
 yet, and the test pins the Rust values: `snapshot_policies` is `["never"]`,
-`answers_sync` is `false`, `credential_grant` is `none`, and there are no
-`grant_kinds`.
+`credential_grant` is `none`, and there are no `grant_kinds`. `answers_sync`
+is `true` in both, since the hub answers `inference.sync.request`.
 
 Setting `OAP_RUST_HUB_BIN=/bin/cat` must fail the test, which proves it reads
 the binary's output.

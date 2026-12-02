@@ -631,7 +631,7 @@ fn catalog_runner() -> Runner {
 
 fn served_by(id: &str, endpoint: &str, wire: &str) -> Value {
     json!({"id": id, "wire": wire, "framing": "sse", "endpoint": endpoint,
-        "snapshot_policies": ["never"], "answers_sync": false, "credential_grant": "none",
+        "snapshot_policies": ["never"], "answers_sync": true, "credential_grant": "none",
         "allows_anonymous": false, "round_trips_carry": false})
 }
 
