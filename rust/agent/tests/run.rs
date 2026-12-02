@@ -2,8 +2,7 @@ use crossbeam_channel::{unbounded, Receiver};
 use oxap_agent::{
     ApiKey, ArgsRewrite, Cancel, Compaction, Compactor, Config, Event, Gate, NextModel, Notice,
     OutputMiddleware, Queue, Rewrite, Run, Streamer, Termination, ThinkingBudgets, TurnRequest,
-    COMPACTED_REQUEST,
-    CONTINUE_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
+    COMPACTED_REQUEST, CONTINUE_REQUEST, REJECTED, SKIPPED_FOR_STEERING,
 };
 use oxap_provider::{
     AssistantBlock, AssistantMessage, ContentPart, Event as StreamEvent, Message, Model,

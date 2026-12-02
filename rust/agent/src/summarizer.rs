@@ -190,6 +190,7 @@ impl Summarizer {
             model: self.model.clone(),
             messages,
             options,
+            ..TurnRequest::default()
         };
         let mut watch = Watchdog::start(
             Cancel::linked(done.clone()),
