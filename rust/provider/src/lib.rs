@@ -14,6 +14,7 @@ mod google;
 mod google_event;
 mod google_stream;
 mod listing;
+mod models_dev;
 mod ollama;
 mod ollama_stream;
 mod pretransform;

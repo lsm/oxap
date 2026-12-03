@@ -259,6 +259,7 @@ fn runner_at(base: String) -> Runner {
             context_window: 0,
             image_input: false,
             discovered: false,
+            published: Default::default(),
         }],
         new_id: Some(Box::new(move || {
             format!("i{}", issued.fetch_add(1, Ordering::SeqCst) + 1)
@@ -588,6 +589,7 @@ fn listed(provider: &str, api: &str, id: &str, base: &str) -> ListedModel {
         context_window: 0,
         image_input: false,
         discovered: true,
+        published: Default::default(),
     }
 }
 

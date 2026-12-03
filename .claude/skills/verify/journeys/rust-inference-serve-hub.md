@@ -131,10 +131,11 @@ although every tree emits one for a request it cannot address.
 
 oxap answers the same request differently, and the draft decides: its control
 frames name the request in `in_reply_to` and a refusal in `reason`, it closes
-the run with a `specimen.complete` the draft does not define, and it refuses specimens while an inference is
-live, where the Rust hub emits them between the live inference's frames.
+the run with a `specimen.complete` the draft does not define, and it refuses
+specimens while an inference is live, where the Rust hub emits them between
+the live inference's frames.
 
-On a platform with unix sockets the hub answers
+On builds with the secure socket backend the hub answers
 `provider.credential.grant.request` for a provider it serves, or one that
 awaits a credential at a fixed catalog endpoint, as
 `drafts/provider-stdio.md` specifies: a `provider.credential.grant.channel`
@@ -181,7 +182,8 @@ suite checks both fields. Run `rust-hub-specimens.py` with
 `--without-grant-channel` against such a binary to check that the specimen
 exclusions are empty and a grant request receives a correlated refusal.
 
-The Codex CLI credential import and refreshing an expired stored OAuth token are
-not served yet; neither are `compatibility`,
-`cost`, `family`, `release_date` and `lifecycle`, which oxap publishes from data
-the Rust discovery does not carry.
+[Model metadata from the shared cache](rust-hub-model-metadata.md) for the
+model facts the hub publishes. The
+[Codex CLI login journey](rust-codex-cli-import.md) verifies credential import.
+Refreshing an expired stored provider OAuth token and publishing descriptor
+`compatibility` remain pending.

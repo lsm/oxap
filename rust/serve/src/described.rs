@@ -106,6 +106,9 @@ fn entry(listed: &ListedModel, wire: &str) -> Value {
     }
     set_positive(&mut entry, "context_window", model.context_window);
     set_positive(&mut entry, "max_output_tokens", model.max_tokens);
+    for (key, value) in &listed.published {
+        entry[key] = value.clone();
+    }
     entry
 }
 
