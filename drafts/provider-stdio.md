@@ -379,8 +379,8 @@ compatibility, one level down.
 "which frames did the harness reach" is answered by the implementation author's
 say-so. With it, a harness answers it by construction: the implementation
 declares what it emits, the harness demands one of each, and the validator
-judges them. An implementation that can be asked is testable in a way one that
-cannot is not, and the gap is eight frames out of thirteen rather than a corner.
+judges them. That exposes the live-inference envelopes a scripted exchange
+would otherwise miss.
 
 ## Conformance
 
@@ -425,12 +425,9 @@ held a secret past the lifetime it itself published.
 
 ## Open questions
 
-**One implementation answers the specimen request** (`lsm/makai#347`), behind an
-explicit flag, so an endpoint does not answer the control frame unless it was
-started to. What stays open is whether the shape generalizes: it is specified
-here rather than left to that implementation because a harness cannot rely on an
-affordance one implementation invented, and the measurement that motivates it —
-five of thirteen — comes from one implementation and may not generalize.
+**How representative is the specimen coverage gap?** Zig and Rust both
+implement the request behind an opt-in. The counts above describe the reference
+endpoint. Other implementations may emit a different set of envelope types.
 
 **The 30-second deadline is a number nobody has measured.** It is long enough
 for a caller to read a path and connect, and short enough that a hung grant does
