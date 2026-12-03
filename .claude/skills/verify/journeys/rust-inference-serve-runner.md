@@ -25,5 +25,12 @@ allows anonymous use; a stored key launching as an environment one does; a
 missing header failing `invalid_request`; and both wires launching with the
 requested token cap, temperature and tool choice.
 
+A `credential_ref` the runner's `grants` bound for the same provider launches
+with the granted key in place of the host's own. From its expiry on, it is
+refused `credential_expired`, and stays refused even if the clock reads earlier
+again, because the key is dropped at the expiry. A reference bound for another
+provider names no credential and is refused `credential_missing`. Go has no
+grant store, so only the Rust test covers this.
+
 Sending the request and streaming the reply are covered by
 `rust-inference-serve-send.md`.
