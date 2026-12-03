@@ -91,8 +91,12 @@ harness's limits to be machine-readable, as `fixed_result` already is, so
 that a refusal is checkable in both directions. The rule, in a decision
 amending Decisions 0005, 0022 and 0023:
 
-- While `unexcludable` is non-empty, any `allowed` list is unsatisfiable,
-  because the names it leaves out would stay callable whatever it says.
+- An `allowed` list that omits an `unexcludable` name is unsatisfiable,
+  because that name would stay callable whatever the list says. One that
+  names every `unexcludable` name is honoured: on Codex, the twelve
+  built-ins alone mean "no MCP tools this run".
+- Names in `unexcludable` count as listed for the catalog check of
+  Decisions 0022 and 0023, because the endpoint advertises them.
 - A `disallowed` name that is in `unexcludable` is unsatisfiable.
 - A `disallowed` name that matches nothing is still accepted.
 - The Go, Rust and Zig validators read the member and extend their
@@ -102,10 +106,16 @@ amending Decisions 0005, 0022 and 0023:
   still that diagnostic.
 
 This does not contradict Decision 0023. Its catalog check applies to names a
-client writes, judged against the tools the endpoint lists. `unexcludable`
-names are advertised by the endpoint and never requested of a client, so no
-client has to name an unlisted tool. A client that writes no `allowed` list
-and no unexcludable name is never refused.
+client writes, judged against the tools the endpoint lists, and every
+`unexcludable` name is one the endpoint itself advertises. A client that
+writes no `allowed` list and no unexcludable name is never refused.
+
+Nor does it bring back the failure an earlier draft had. That rule let an
+`allowed` list stand only if it named every built-in, while the listing
+shows MCP tools only, so a client had to name tools the endpoint never
+listed, and Decision 0022 refused exactly those names. Counting
+`unexcludable` names as listed removes that conflict: the client copies
+names the endpoint advertised.
 
 When a harness gains a new way to list or turn something off, its adapter
 raises the key's level, shrinks `unexcludable`, or drops `degraded`. Nothing
