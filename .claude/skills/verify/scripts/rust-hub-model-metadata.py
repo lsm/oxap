@@ -63,14 +63,54 @@ def probe(binary, home, base_url):
     return 0 if all(checks.values()) else 1
 
 
+def proxy_probes(binary, home, base_url):
+    state = home / ".oxap"
+    providers = ("openai", "deepseek")
+    (state / "auth.json").write_text(json.dumps({name: {"api_key": "fixture"} for name in providers}))
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "NODE_ENV": "test",
+           "OXAP_KEYCHAIN_SERVICE": f"oap-proxy-compatibility-{uuid.uuid4()}",
+           **{f"{name.upper()}_BASE_URL": base_url for name in providers}}
+    deepseek = {"max_tokens_field": "max_tokens", "supports_strict_mode": False}
+    cases = (
+        ("ordinary override", {}, {}),
+        ("provider assertion", {"DEEPSEEK_BASE_URL_IS_PROXY": "TrUe"}, {"deepseek": deepseek}),
+        ("global override", {"OXAP_BASE_URL": base_url, "DEEPSEEK_BASE_URL_IS_PROXY": "1"}, {}),
+        ("global assertion", {"OXAP_BASE_URL": base_url, "OXAP_BASE_URL_IS_PROXY": "1"}, {
+            "deepseek": deepseek,
+            "openai": {"max_tokens_field": "max_completion_tokens", "supports_store": True,
+                       "supports_developer_role": True, "supports_reasoning_effort": True},
+        }),
+    )
+    passed = 0
+    for name, flags, expected in cases:
+        result = subprocess.run(
+            [binary, "serve", "provider", "--stdio"], env={**env, **flags}, cwd=home,
+            input=request("provider.describe.request", "describe", {}),
+            text=True, capture_output=True, timeout=15,
+        )
+        replies = [json.loads(line) for line in result.stdout.splitlines()]
+        descriptors = replies[0].get("payload", {}).get("providers", []) if replies else []
+        published = {descriptor["id"]: descriptor["compatibility"]
+                     for descriptor in descriptors if "compatibility" in descriptor}
+        matched = (result.returncode == 0 and len(replies) == 1
+                   and {descriptor["id"] for descriptor in descriptors} == set(providers)
+                   and published == expected)
+        print(f"{name}: hub_exit={result.returncode} descriptors={len(descriptors)} matched={matched}")
+        passed += matched
+    print(f"proxy_cases={passed}/{len(cases)}")
+    return 0 if passed == len(cases) else 1
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="oap-model-metadata-") as directory:
         with ThreadingHTTPServer(("127.0.0.1", 0), Listing) as server:
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
             try:
-                outcome = probe(str(Path(sys.argv[1]).resolve()), Path(directory),
-                                f"http://127.0.0.1:{server.server_port}")
+                binary = str(Path(sys.argv[1]).resolve())
+                home = Path(directory)
+                base_url = f"http://127.0.0.1:{server.server_port}"
+                outcome = probe(binary, home, base_url) | proxy_probes(binary, home, base_url)
             finally:
                 server.shutdown()
                 thread.join()

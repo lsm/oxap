@@ -2,8 +2,8 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
 use oxap_inference_serve::{Runner, CODE_MODEL_NOT_FOUND, PROFILE, PROTOCOL, VERSION};
-use oxap_provider::ListedModel;
-use serde_json::{json, Value};
+use oxap_provider::{CompatOptions, ListedModel};
+use serde_json::{json, Map, Value};
 
 pub(crate) const DESCRIBE: &str = "provider.describe.request";
 pub(crate) const MODELS: &str = "provider.models.list.request";
@@ -41,6 +41,26 @@ fn set_positive(target: &mut Value, key: &str, value: u32) {
     }
 }
 
+fn compatibility(options: &CompatOptions) -> Map<String, Value> {
+    [
+        ("max_tokens_field", json!(options.max_tokens_field)),
+        ("supports_store", json!(options.supports_store)),
+        (
+            "supports_developer_role",
+            json!(options.supports_developer_role),
+        ),
+        (
+            "supports_reasoning_effort",
+            json!(options.supports_reasoning_effort),
+        ),
+        ("supports_strict_mode", json!(options.supports_strict_mode)),
+    ]
+    .into_iter()
+    .filter(|(_, value)| !value.is_null())
+    .map(|(name, value)| (name.into(), value))
+    .collect()
+}
+
 fn providers(runner: &Runner) -> Vec<Value> {
     let mut described = Vec::new();
     let mut seen = Vec::new();
@@ -68,6 +88,12 @@ fn providers(runner: &Runner) -> Vec<Value> {
             "allows_anonymous": model.allows_anonymous, "round_trips_carry": false});
         if let Some(id) = wire_id {
             descriptor["wire_id"] = json!(id);
+        }
+        if let Some(options) = &model.compat {
+            let facts = compatibility(options);
+            if !facts.is_empty() {
+                descriptor["compatibility"] = Value::Object(facts);
+            }
         }
         set_positive(&mut descriptor, "context_window", context);
         set_positive(&mut descriptor, "max_output_tokens", output);
