@@ -130,11 +130,16 @@ The Codex adapter:
    only; built-in tools are not listed". It answers from
    `mcpServerStatus/list {threadId}`. Each tool keeps the name the adapter
    already puts on `action.call.*` for that MCP tool. Its `source` is the
-   server's id, and every server appears in `sources`. Every MCP
-   `action.call.*` payload then carries that same `source`. Neither Codex
-   adapter sets one today, and once a served catalog attributes the tool,
-   the validators raise `unattributed_call` on a call without it (rule
-   0008/10).
+   server's id, and every server appears in `sources`, including every
+   source the open attached, described exactly as the open published it.
+   An MCP `action.call.*` payload carries `source` exactly when the catalog
+   in force attributes the tool, as Decision 0008 says: after this session
+   has served a listing, the listing's attribution; before that, only a
+   source the open attached; otherwise none. A user-configured server that
+   nothing has declared gets no `source` until a listing names it. Neither
+   Codex adapter sets `source` today, so after a listing the validators
+   would raise `unattributed_call` (rule 0008/10); before one, a blanket
+   `source` would raise `unmatched_tool_source`.
 2. Advertises `run.tool_selection` at `degraded`, `scope: "run"`, with
    `constraints.unexcludable` naming all twelve built-ins above (see the rule
    below):
@@ -159,6 +164,10 @@ Session scope stays deferred, as Decision 0022 left it. Timing:
   `thread/resume` with the new `config` before `turn/start`. Queued runs may
   wait behind it (Decision 0007), but at most one run is started at a time,
   so no turn is in flight at that point.
+- If that `thread/resume` fails, the run fails before `turn/start`, so no
+  run ever executes under a weaker policy than it was admitted with. The
+  thread's last-attached `config` stays the previous one, and the next run
+  is compared against that.
 - A steer carries no run controls (Decision 0013): one carrying
   `tool_choice` is refused before admission, and the running run keeps the
   policy it was admitted with.
@@ -197,7 +206,11 @@ The same decision records the Codex adapter's ledger evidence, which Decision
 ### Skills: one small unit, `+skills`
 
 - **`skills.list.request` / `skills.list.response`**, gated by capability key
-  `skills.list`. The request carries `session_id`. The response carries
+  `skills.list`, shaped like `action.tools.list`. The request carries
+  `session_id` and `allow_degraded_features`, so a `degraded` listing can be
+  consented to. The response envelope requires `capability_revision`, like
+  `models.response` and `action.tools.list.response`, so a client can pair
+  the listing with a descriptor. Its payload carries
   `skills: [{ name, description, enabled }]`. `name` is unique within a
   session. `enabled` is the harness's own value when no run is started. While
   a run is started, it is that value with the run's `skill_choice` applied.
@@ -268,9 +281,12 @@ case byte for byte (`corpus_test.go` in Go, `tests/corpus.rs` in Rust). So a
 Codex change that alters any case's expected output lands in all three
 adapters in one PR, or no tree's CI passes. PRs 5, 7 and 8 are therefore
 three-tree PRs, and the only ones allowed past the size target. Each is kept
-to one feature to stay reviewable. A call's `source` must also name a source
-something declares (rule 0008), so `source` on calls cannot ship before the
-listing that declares it.
+to one feature to stay reviewable. Each of them also changes the Codex
+descriptor, so each bumps `capability_revision` and
+`zig_capability_revision` in `harnesses/codex-app-server.json`. It also
+updates the floor corpus (`codex-appserver-0.167.2`), which Go replays
+through the current adapter with the current revision
+(`TestCodexEvidenceFloor`).
 
 oxap:
 
@@ -290,8 +306,9 @@ oxap:
     do today (about 80). PR 4b does the same for Rust. Neither changes any
     corpus case, because no existing case attaches a source.
 5. Codex adapters in Zig, Go and Rust together: degraded `action.tools.list`
-   from `mcpServerStatus/list`, and `source` on every MCP call payload, with
-   a ledger entry and the updated and new corpus cases (about 120 per tree).
+   from `mcpServerStatus/list`, and `source` on MCP calls the catalog in
+   force attributes, with a ledger entry and the updated and new corpus
+   cases (about 120 per tree).
 6. `constraints.unexcludable`: the schema member, the Go validator rule and
    fixtures (about 80). PRs 6a and 6b do the Rust and Zig validators (about
    60 each).
