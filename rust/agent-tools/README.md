@@ -254,7 +254,10 @@ The CLI prints `authenticated` after `CredentialStore::login` saves the login
 under `mcp:<endpoint>` in the same store and entry format as Zig.
 The HTTP bridge prefers configured Authorization
 headers. Otherwise it refreshes an expired stored login before sending, or
-refreshes and retries once if the server rejects its Bearer token. Both paths
+refreshes and retries once if the server rejects its Bearer token. If no
+credentials were sent, a 401 Bearer challenge triggers metadata discovery.
+The bridge reports invalid metadata or refuses the request until sign-in.
+Both renewal paths
 persist the refreshed credentials before using them. macOS saves to the shared
 Keychain service `ai.hyperneo.oap`. Before renewing a file-backed login on
 macOS, Rust checks that the shared Keychain item is absent and saves the login
