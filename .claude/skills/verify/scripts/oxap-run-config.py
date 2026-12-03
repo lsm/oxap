@@ -121,7 +121,7 @@ def main():
         assert starting.returncode == -signal.SIGINT, "the interrupt did not end oxap run by SIGINT"
 
         (root / "server.json").write_text(json.dumps(
-            {"agent": {"stdio": "raw", "adapter": "oxap", "adapters": {"oxap": {"type": "oapx"}}}}))
+            {"agent": {"stdio": "raw", "adapter": "oxap", "adapters": {"oxap": {"type": "oxap"}}}}))
         token = subprocess.run([binary, "serve", "--config", "server.json"], cwd=root, input="",
                                env=dict(env, OXAP_PROVIDER_SERVICE_TOKEN="abc"),
                                capture_output=True, text=True, timeout=60)

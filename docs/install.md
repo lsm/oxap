@@ -121,8 +121,9 @@ v0.1 keeps them as they are:
 
 - the envelope `protocol` value `open-agent-protocol` and every profile string;
 - capability revisions, including harness pins containing `-oap-`;
-- the endpoint id `oapx.agent` and the backend name `--backend oapx`;
 - the Keychain service `ai.hyperneo.oap`.
 
-The runtime accepts session settings under `metadata.oxap` as well as
-`metadata.oapx`, and refuses an open whose two copies disagree.
+In 0.2 the built-in adapter is named `oxap` everywhere: its registry type,
+`--backend oxap`, the endpoint id `oxap.agent`, session settings under
+`metadata.oxap` and run-event `extensions.oxap`, and the Pi and OpenCode
+`model_endpoint` prefix `oxap/`. The old `oapx` spellings are not read.

@@ -47,7 +47,7 @@ Extend the `model_provider` member to `deepseek` entries, reusing the routing
 `claude` and `codex` entries already have (`zig/src/tools/makai.zig`,
 `routedRow` / `routedCredential` / `routedClaudeEnvironment`). The member
 stays `oapx`'s own: Go and Rust keep refusing it as an unknown member, so a
-document carrying it remains an `oapx` document, exactly as for claude and
+document carrying it remains an `oxap` document, exactly as for claude and
 codex today.
 
 For a `deepseek` entry naming `model_provider: "<row>"`, `oapx` translates at

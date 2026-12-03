@@ -231,12 +231,12 @@ Where the adapter can read the harness's own transcript (Codex through
 from its session file, reading the file in order, so a branch Pi left reads
 along with the one it kept, OpenCode through `GET /api/session/<id>/message`,
 an ACP agent through the replay `session/load` sends when its `initialize`
-advertises `loadSession`, in a short-lived agent process, and an `oapx` entry
+advertises `loadSession`, in a short-lived agent process, and an `oxap` entry
 from the transcript `oapx serve` saved, under the session's own id),
 `work.read` answers from it: every user message
 and the reply that followed, the conversation before `serve` held the session
 included, and still there after `serve` restarts. For a third-party harness
-`serve` writes no message text of its own to disk. An `oapx` entry is the
+`serve` writes no message text of its own to disk. An `oxap` entry is the
 exception, since its loop is the harness: `oapx serve` saves its sessions under
 `~/.oxap/sessions` by default, as the terminal UI does, and never saves a
 credential. `--no-save-oapx-sessions` turns that off. A turn there carries no `run_id` or `outcome`; its

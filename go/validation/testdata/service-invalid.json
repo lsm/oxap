@@ -118,5 +118,10 @@
     "name": "specimens with both provider bindings",
     "config": {"provider":{"http":"127.0.0.1:6271","stdio":"raw","specimens":true}},
     "diagnostic": "exactly one of http or stdio"
+  },
+  {
+    "name": "the retired oapx adapter type",
+    "config": {"agent":{"stdio":"raw","adapter":"loop","adapters":{"loop":{"type":"oapx"}}}},
+    "diagnostic": "does not know adapter type \"oapx\""
   }
 ]

@@ -91,7 +91,7 @@ def main():
         url = f'http://127.0.0.1:{provider.server_port}/v1'
         (data / 'providers.json').write_text(json.dumps({'providers':[{'id':'synthetic','api':'openai-completions','base_url':url,'auth':'none','models':['synthetic-model']}]}))
         (data / 'config.json').write_text(json.dumps({'model':'synthetic-model','provider':'synthetic','api':'openai-completions','workspace':str(root)}))
-        services = {'adapters':{'loop':{'type':'oapx'}},'tool_sources':{'demo':{'kind':'remote','protocol':'mcp','endpoint':f'{scheme}://127.0.0.1:{mcp.server_port}/mcp'}}}
+        services = {'adapters':{'loop':{'type':'oxap'}},'tool_sources':{'demo':{'kind':'remote','protocol':'mcp','endpoint':f'{scheme}://127.0.0.1:{mcp.server_port}/mcp'}}}
         (root / 'hub.json').write_text(json.dumps(services))
         (root / 'server.json').write_text(json.dumps({'agent':{'stdio':'raw','adapter':'loop',**services}}))
         environment = {'PATH':'/usr/bin:/bin','HOME':str(home),'TMPDIR':str(root),'NODE_ENV':'test','OXAP_KEYCHAIN_SERVICE':'oap-verify-'+str(uuid.uuid4())}
@@ -116,7 +116,7 @@ def main():
             assert capabilities['capability_revision'] != 'oapx-agent-v20', capabilities['capability_revision']
             feature = capabilities['payload']['features']['action.tool_sources.attach']
             assert 'remote' in feature['modes'] and 'remote' in feature['limits']['transports'], feature
-            request = base.envelope('session.open.request', {'session_id':'http-proof','tool_sources':[{'id':'demo','kind':'remote'}], 'metadata':{'oapx':{'permission_mode':'bypass'}}})
+            request = base.envelope('session.open.request', {'session_id':'http-proof','tool_sources':[{'id':'demo','kind':'remote'}], 'metadata':{'oxap':{'permission_mode':'bypass'}}})
             if os.environ.get('OAP_VERIFY_TLS_EXPECT_REFUSAL'):
                 try:
                     hub.call('open', adapter='loop', request=request)

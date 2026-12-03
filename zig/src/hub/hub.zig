@@ -4413,7 +4413,7 @@ test "a wake reopens with the tools and metadata the session opened with" {
     defer scratch.deinit();
     const arena = scratch.allocator();
 
-    const metadata = try std.json.parseFromSliceLeaky(std.json.Value, arena, "{\"oapx\":{\"output\":7}}", .{});
+    const metadata = try std.json.parseFromSliceLeaky(std.json.Value, arena, "{\"oxap\":{\"output\":7}}", .{});
     _ = try hub.open(arena, "flaky", .{ .session_id = "kept" });
     const entry = hub.findSession("kept").?;
     entry.reopenable = true;
@@ -4425,7 +4425,7 @@ test "a wake reopens with the tools and metadata the session opened with" {
     _ = try hub.models(arena, "kept", &.{ .session_id = "kept" });
     try testing.expect(flaky.saw_reopen);
     try testing.expectEqualStrings("[{\"name\":\"t\"}]", flaky.saw_tools.?);
-    try testing.expectEqual(@as(i64, 7), flaky.saw_metadata.?.object.get("oapx").?.object.get("output").?.integer);
+    try testing.expectEqual(@as(i64, 7), flaky.saw_metadata.?.object.get("oxap").?.object.get("output").?.integer);
 }
 
 test "a wake reopens with the settings the session had when it parked, not those it opened with" {

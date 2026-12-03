@@ -3,7 +3,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 
-use oxap_auth::{AuthStore, Keychain, ProviderAuth};
+use oxap_auth::{AuthStore, Keychain, KeychainError, ProviderAuth, SaveError};
 use serde::{Deserialize, Serialize};
 
 use crate::mcp_oauth::{is_loopback, safe_url};
@@ -61,6 +61,9 @@ impl CredentialStore<'_> {
         let (mut store, migrate) = match AuthStore::load_keychain(self.keychain, self.service) {
             Ok(Some(store)) => (store, Ok(false)),
             Ok(None) => (AuthStore::load_file(self.home)?, Ok(true)),
+            Err(SaveError::Keychain(KeychainError::Unavailable)) if !cfg!(target_os = "macos") => {
+                (AuthStore::load_file(self.home)?, Ok(false))
+            }
             Err(err) => (AuthStore::load_file(self.home)?, Err(err)),
         };
         let Some(held) = store.providers.remove(&id) else {
@@ -115,9 +118,14 @@ impl CredentialStore<'_> {
             keychain,
             service,
         } = self;
-        Ok(AuthStore::save_provider(
-            home, *keychain, service, id, auth,
-        )?)
+        match AuthStore::save_provider(home, *keychain, service, id, auth.clone()) {
+            Err(SaveError::Keychain(KeychainError::Unavailable)) if !cfg!(target_os = "macos") => {
+                let mut store = AuthStore::load_file(home)?;
+                store.providers.insert(id.to_owned(), auth);
+                store.save_file(home).map_err(Error::SaveFile)
+            }
+            result => Ok(result?),
+        }
     }
 }
 
