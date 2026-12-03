@@ -54,3 +54,8 @@ the `session` header carrying the bound id. Header members match
 case-insensitively, the last of a key wins, and unknown members are ignored.
 Each invalid UTF-8 byte in the header reads as U+FFFD, as in Go. Every refusal
 is an unsatisfiable `session.open.reopen`.
+
+The Rust adapter opens a fresh Pi process, checks its idle state on the native
+RPC connection and closes the process when the session ends. The descriptor
+advertises the session operations it serves. Prompting, run events, reopen and
+settings are unavailable in this slice.

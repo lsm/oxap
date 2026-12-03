@@ -29,27 +29,32 @@ fn user() -> Participant {
 }
 
 #[test]
-fn a_probe_advertises_the_capabilities_go_advertises() {
+fn a_probe_matches_go_for_the_session_capabilities_rust_serves() {
     let mut expected: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/go-descriptor.json")).unwrap();
     expected["endpoint"]["version"] = pin().endpoint_version.clone().into();
     let described = descriptor(&PiAdapter::new(config()).unwrap());
+    let capability = expected["features"].as_object_mut().unwrap();
+    capability.retain(|name, _| {
+        matches!(
+            name.as_str(),
+            "protocol.initialize" | "capabilities" | "session.open" | "session.state"
+        )
+    });
+    for support in capability.values_mut() {
+        support.as_object_mut().unwrap().remove("reason");
+    }
     assert_eq!(
         serde_json::to_value(&described.capabilities).unwrap(),
         expected
     );
-    assert_eq!(described.capability_revision, pin().capability_revision);
+    assert_ne!(described.capability_revision, pin().capability_revision);
     assert_eq!(described.journal.scope, "session");
     assert_eq!(described.journal.persistence, "process_memory");
-    assert_eq!(described.journal.replay.as_str(), "degraded");
+    assert_eq!(described.journal.replay.as_str(), "unavailable");
     assert_eq!(described.journal.capacity, 256);
-    assert_eq!(described.max_active_runs_per_session, 1);
+    assert_eq!(described.max_active_runs_per_session, 0);
     assert!(!described.interactive_gates);
-    assert_eq!(described.cancellation_target, "run");
-    assert_eq!(
-        described.cancellation_implementation,
-        "native_abort_with_agent_settled_authority"
-    );
 }
 
 #[test]

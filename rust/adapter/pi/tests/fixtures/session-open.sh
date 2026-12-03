@@ -1,7 +1,10 @@
 #!/bin/sh
 set -eu
 
-[ "$*" = '--no-extensions --mode rpc' ]
+case "$*" in
+    '--no-extensions --mode rpc'|'--mode rpc --no-extensions') ;;
+    *) exit 9 ;;
+esac
 count=0
 while IFS= read -r line; do
     printf '%s\n' "$line" >> "$PI_RPC_LOG"
@@ -10,7 +13,7 @@ while IFS= read -r line; do
     streaming=false
     case "${PI_RPC_MODE:-idle}:$count" in
         streaming:1) streaming=true ;;
-        changed:2) id=foreign-session ;;
+        changed:"${PI_RPC_CHANGED_AFTER:-2}") id=foreign-session ;;
     esac
     printf '{"type":"response","id":"req_%d","command":"get_state","success":true,"data":{"thinkingLevel":"off","isStreaming":%s,"isCompacting":false,"steeringMode":"all","followUpMode":"all","sessionId":"%s","messageCount":0,"pendingMessageCount":0,"model":{"id":"fixture-model","provider":"fixture"}}}\n' "$count" "$streaming" "$id"
 done
