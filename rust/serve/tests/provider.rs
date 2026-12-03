@@ -1,6 +1,6 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 use std::sync::atomic::AtomicI64;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -632,7 +632,7 @@ fn catalog_runner() -> Runner {
 }
 
 fn served_by(id: &str, endpoint: &str, wire: &str) -> Value {
-    let (credential_grant, grant_kinds) = if cfg!(unix) {
+    let (credential_grant, grant_kinds) = if oxap_serve::grant::SUPPORTED {
         ("out_of_band", vec!["static"])
     } else {
         ("none", vec![])
@@ -851,7 +851,7 @@ fn a_specimen_request_draws_one_frame_of_each_announced_type_and_allocates_nothi
     served.specimens = true;
     let (result, answers) = run_with(served, catalog_runner(), input.as_bytes());
     assert!(result.is_ok());
-    let excluded = if cfg!(unix) {
+    let excluded = if oxap_serve::grant::SUPPORTED {
         vec![
             "provider.credential.grant.channel",
             "provider.credential.grant.response",
@@ -919,21 +919,21 @@ fn grant(id: &str, provider: &str, nonce: &str, extra: Value) -> String {
     line("provider.credential.grant.request", id, payload)
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 fn create_with(id: &str, credential_ref: &str) -> String {
     let payload = json!({"model_ref": MODEL_REF, "credential_ref": credential_ref,
         "messages": [{"role": "user", "content": "hi"}]});
     line("inference.create.request", id, payload)
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 struct Serving {
     send: mpsc::Sender<String>,
     output: Shared,
     served: std::thread::JoinHandle<Result<(), EndpointError>>,
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 fn serving(runner: Runner) -> Serving {
     let (send, next) = mpsc::channel();
     let output = Shared::default();
@@ -952,7 +952,7 @@ fn serving(runner: Runner) -> Serving {
     }
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 impl Serving {
     fn ask(&self, line: String) {
         self.send.send(line).unwrap();
@@ -970,7 +970,7 @@ impl Serving {
     }
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 fn deliver(channel: &Value, bytes: &[u8]) -> std::path::PathBuf {
     let path = std::path::PathBuf::from(channel["payload"]["channel"].as_str().unwrap());
     let mut stream = std::os::unix::net::UnixStream::connect(&path).unwrap();
@@ -978,7 +978,7 @@ fn deliver(channel: &Value, bytes: &[u8]) -> std::path::PathBuf {
     path
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 fn provider_recording_authorization() -> (String, mpsc::Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -1010,7 +1010,7 @@ fn provider_recording_authorization() -> (String, mpsc::Receiver<String>) {
     (base, authorization)
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 #[test]
 fn a_granted_key_reaches_the_provider_in_place_of_the_hosts_own() {
     let (base, authorization) = provider_recording_authorization();
@@ -1035,7 +1035,7 @@ fn a_granted_key_reaches_the_provider_in_place_of_the_hosts_own() {
     hub.close();
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 #[test]
 fn a_grant_is_refused_for_an_unserved_provider_an_inline_value_a_nonce_in_flight_and_an_empty_channel(
 ) {
@@ -1061,7 +1061,7 @@ fn a_grant_is_refused_for_an_unserved_provider_an_inline_value_a_nonce_in_flight
     hub.close();
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 #[test]
 fn a_granted_reference_past_its_expiry_is_refused_credential_expired() {
     let clock = Arc::new(AtomicI64::new(1_000_000));
@@ -1088,7 +1088,7 @@ fn a_granted_reference_past_its_expiry_is_refused_credential_expired() {
     hub.close();
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 #[test]
 fn a_grant_with_an_unrepresentable_expiry_is_refused() {
     let hub = serving(runner_at("http://127.0.0.1:9".into()));
@@ -1105,7 +1105,7 @@ fn a_grant_with_an_unrepresentable_expiry_is_refused() {
     hub.close();
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 #[test]
 fn a_grant_is_accepted_for_a_provider_that_awaits_a_credential_at_a_fixed_endpoint() {
     let mut runner = runner_at("http://127.0.0.1:9".into());
@@ -1141,7 +1141,7 @@ fn a_grant_is_accepted_for_a_provider_that_awaits_a_credential_at_a_fixed_endpoi
     hub.close();
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 #[test]
 fn a_grant_still_awaiting_its_value_is_refused_before_the_hub_returns() {
     let hub = serving(runner_at("http://127.0.0.1:9".into()));
@@ -1161,7 +1161,7 @@ fn a_grant_still_awaiting_its_value_is_refused_before_the_hub_returns() {
     assert!(!std::path::Path::new(path).exists());
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 #[test]
 fn fatal_input_refuses_pending_grants_before_the_hub_returns() {
     for invalid in ["not json".to_owned(), "a".repeat(DEFAULT_FRAME_LIMIT + 1)] {
@@ -1192,7 +1192,7 @@ fn fatal_input_refuses_pending_grants_before_the_hub_returns() {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(not(oxap_grant_channel))]
 #[test]
 fn a_build_without_grant_channels_refuses_the_request() {
     let input = grant("g1", "deepseek", "n1", json!({}));

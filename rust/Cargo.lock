@@ -1306,6 +1306,7 @@ dependencies = [
 name = "oxap-serve"
 version = "0.1.0"
 dependencies = [
+ "autocfg",
  "base64",
  "ctrlc",
  "futures",

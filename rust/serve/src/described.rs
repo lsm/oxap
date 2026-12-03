@@ -70,7 +70,7 @@ fn providers(runner: &Runner) -> Vec<Value> {
         if let Some(id) = wire_id {
             descriptor["wire_id"] = json!(id);
         }
-        if cfg!(unix) {
+        if crate::grant::SUPPORTED {
             descriptor["credential_grant"] = json!("out_of_band");
             descriptor["grant_kinds"] = json!(["static"]);
         }

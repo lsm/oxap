@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 use std::collections::HashSet;
 use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,7 +11,7 @@ use oxap_inference_serve::{
     CreateRequest, Launch, Part, Runner, State, TerminalBlock, CODE_INVALID_REQUEST,
     CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL, VERSION,
 };
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 use oxap_inference_serve::{CODE_CREDENTIAL_REJECTED, CODE_MODEL_NOT_FOUND};
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
 use oxap_provider::{Discoverer, Discovery, DiscoveryMode, ListingCache};
@@ -32,11 +32,11 @@ const CANCEL: &str = "inference.cancel.request";
 const SYNC: &str = "inference.sync.request";
 const GRANT: &str = "provider.credential.grant.request";
 const GRANTED: &str = "provider.credential.grant.response";
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 const GRANT_TTL_MS: i64 = 300_000;
 const STARTUP_WAIT: Duration = Duration::from_secs(2);
 const STALE_RELOAD: Duration = Duration::from_secs(30);
-const EXCLUDED: &[&str] = if cfg!(unix) {
+const EXCLUDED: &[&str] = if crate::grant::SUPPORTED {
     &[
         "provider.credential.grant.channel",
         "provider.credential.grant.response",
@@ -61,10 +61,10 @@ const SPECIMENS: [&str; 12] = [
 ];
 
 type Held = Mutex<HashMap<String, (Arc<Mutex<State>>, Arc<AtomicBool>)>>;
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 type Nonces = Mutex<HashSet<String>>;
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 struct Grant {
     request: String,
     provider: String,
@@ -73,7 +73,7 @@ struct Grant {
     channel: crate::grant::Channel,
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 #[derive(Deserialize)]
 struct GrantAsked {
     provider_id: String,
@@ -428,9 +428,9 @@ impl ProviderStdio {
             settled: Condvar::new(),
         });
         let held: Arc<Held> = Arc::default();
-        #[cfg(unix)]
+        #[cfg(oxap_grant_channel)]
         let nonces: Arc<Nonces> = Arc::default();
-        #[cfg(unix)]
+        #[cfg(oxap_grant_channel)]
         let closing = Arc::new(Mutex::new(None::<Instant>));
         let (stop, deadline) = std::thread::scope(|_scope| {
             let stop = loop {
@@ -451,7 +451,7 @@ impl ProviderStdio {
                 let out = |line: &str| sink.line(line);
                 let runner = served.runner();
                 let specimens = self.specimens;
-                #[cfg(unix)]
+                #[cfg(oxap_grant_channel)]
                 let on_grant = |id: &str, payload| {
                     let Some(grant) = open_grant(&runner, &nonces, id, payload, &out) else {
                         return;
@@ -465,7 +465,7 @@ impl ProviderStdio {
                         });
                     });
                 };
-                #[cfg(not(unix))]
+                #[cfg(not(oxap_grant_channel))]
                 let on_grant = |id: &str, _| {
                     out(&refused_grant(
                         &runner,
@@ -503,7 +503,7 @@ impl ProviderStdio {
                 Stop::Input(_) => Instant::now() + self.settle,
                 Stop::Output(_) => Instant::now(),
             };
-            #[cfg(unix)]
+            #[cfg(oxap_grant_channel)]
             {
                 *lock(&closing) = Some(deadline);
             }
@@ -743,7 +743,7 @@ fn refused_grant(runner: &Runner, id: &str, code: &str, message: &str) -> String
     refused.to_json()
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 fn open_grant(
     runner: &Runner,
     nonces: &Nonces,
@@ -781,7 +781,7 @@ fn open_grant(
     })
 }
 
-#[cfg(unix)]
+#[cfg(oxap_grant_channel)]
 fn settle(
     runner: &Runner,
     grant: Grant,
