@@ -215,11 +215,15 @@ fn discover_rejects_a_server_without_s256() {
 
 #[test]
 fn discover_gives_up_on_a_server_slower_than_five_seconds() {
-    let server = serve(|origin, _| {
+    let server = serve(|origin, path| {
         thread::sleep(Duration::from_secs(6));
-        ok(resource_doc(origin))
+        match path {
+            "/resource" => ok(resource_doc(origin)),
+            _ => ok(server_doc(origin)),
+        }
     });
     assert!(matches!(run(&server), Err(Error::Metadata)));
+    assert_eq!(requests(&server), 1);
 }
 
 #[test]
