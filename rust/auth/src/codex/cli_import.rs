@@ -47,6 +47,40 @@ fn keychain_account(codex_home: &Path) -> String {
     account
 }
 
+fn read_file(codex_home: &Path) -> Option<ProviderAuth> {
+    let mut content = Vec::new();
+    File::open(codex_home.join("auth.json"))
+        .ok()?
+        .take(MAX_AUTH_BYTES + 1)
+        .read_to_end(&mut content)
+        .ok()?;
+    parse(&content)
+}
+
+fn parse(content: &[u8]) -> Option<ProviderAuth> {
+    if content.len() as u64 > MAX_AUTH_BYTES {
+        return None;
+    }
+    let value: Value = serde_json::from_slice(content).ok()?;
+    let tokens = value.get("tokens")?.as_object()?;
+    let access = text(tokens, "access_token").filter(|token| !token.is_empty())?;
+    let refresh = text(tokens, "refresh_token").filter(|token| !token.is_empty())?;
+    let expires = jwt_claims(access)
+        .and_then(|claims| seconds(claims.as_object()?, "exp"))
+        .and_then(|seconds| seconds.checked_mul(1000)?.checked_sub(EXPIRY_MARGIN_MS))
+        .unwrap_or_else(|| now_ms() + 3_600_000);
+    let mut data = json!({"source": "codex-cli"});
+    if let Some(account) = text(tokens, "account_id").filter(|id| !id.is_empty()) {
+        data["account_id"] = json!(account);
+    }
+    Some(ProviderAuth::OAuth {
+        refresh: refresh.into(),
+        access: access.into(),
+        expires,
+        provider_data: Some(data.to_string()),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -112,38 +146,4 @@ mod tests {
         );
         assert_eq!(store, before);
     }
-}
-
-fn read_file(codex_home: &Path) -> Option<ProviderAuth> {
-    let mut content = Vec::new();
-    File::open(codex_home.join("auth.json"))
-        .ok()?
-        .take(MAX_AUTH_BYTES + 1)
-        .read_to_end(&mut content)
-        .ok()?;
-    parse(&content)
-}
-
-fn parse(content: &[u8]) -> Option<ProviderAuth> {
-    if content.len() as u64 > MAX_AUTH_BYTES {
-        return None;
-    }
-    let value: Value = serde_json::from_slice(content).ok()?;
-    let tokens = value.get("tokens")?.as_object()?;
-    let access = text(tokens, "access_token").filter(|token| !token.is_empty())?;
-    let refresh = text(tokens, "refresh_token").filter(|token| !token.is_empty())?;
-    let expires = jwt_claims(access)
-        .and_then(|claims| seconds(claims.as_object()?, "exp"))
-        .and_then(|seconds| seconds.checked_mul(1000)?.checked_sub(EXPIRY_MARGIN_MS))
-        .unwrap_or_else(|| now_ms() + 3_600_000);
-    let mut data = json!({"source": "codex-cli"});
-    if let Some(account) = text(tokens, "account_id").filter(|id| !id.is_empty()) {
-        data["account_id"] = json!(account);
-    }
-    Some(ProviderAuth::OAuth {
-        refresh: refresh.into(),
-        access: access.into(),
-        expires,
-        provider_data: Some(data.to_string()),
-    })
 }
