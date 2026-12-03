@@ -34,6 +34,9 @@
               "locked"
             ]
           }
+        },
+        "action.tools": {
+          "level": "emulated"
         }
       },
       "tools": [
@@ -112,6 +115,72 @@
     "version": "0.2"
   },
   {
+    "capability_revision": "controls-v1",
+    "id": "ev-tc1-req",
+    "payload": {
+      "arguments_json": {
+        "operation": "golden"
+      },
+      "execution_owner": "agent",
+      "name": "locked",
+      "requested_by": "agent",
+      "run_id": "r1",
+      "session_id": "s1",
+      "tool_call_id": "tc1"
+    },
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
+    "run_id": "r1",
+    "sequence": 2,
+    "session_id": "s1",
+    "tool_call_id": "tc1",
+    "type": "action.call.requested",
+    "version": "0.2"
+  },
+  {
+    "capability_revision": "controls-v1",
+    "id": "ev-tc1-start",
+    "payload": {
+      "execution_owner": "agent",
+      "name": "locked",
+      "requested_by": "agent",
+      "run_id": "r1",
+      "session_id": "s1",
+      "tool_call_id": "tc1"
+    },
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
+    "run_id": "r1",
+    "sequence": 3,
+    "session_id": "s1",
+    "tool_call_id": "tc1",
+    "type": "action.call.started",
+    "version": "0.2"
+  },
+  {
+    "capability_revision": "controls-v1",
+    "id": "ev-tc1-done",
+    "payload": {
+      "execution_owner": "agent",
+      "name": "locked",
+      "requested_by": "agent",
+      "result": {
+        "ok": true
+      },
+      "run_id": "r1",
+      "session_id": "s1",
+      "tool_call_id": "tc1"
+    },
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
+    "run_id": "r1",
+    "sequence": 4,
+    "session_id": "s1",
+    "tool_call_id": "tc1",
+    "type": "action.call.completed",
+    "version": "0.2"
+  },
+  {
     "id": "ev-done",
     "payload": {
       "final_response": {
@@ -125,7 +194,7 @@
     "profile": "oxap.agent-control-core",
     "protocol": "oxap",
     "run_id": "r1",
-    "sequence": 2,
+    "sequence": 5,
     "session_id": "s1",
     "type": "run.completed",
     "version": "0.2"

@@ -3,6 +3,7 @@ package validation
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"reflect"
 	"regexp"
@@ -309,6 +310,13 @@ func (s *state) unsatisfiable(key string, p protocol.MessageSubmitRequest, pendi
 		controls.instructions = true
 		return nil, true
 	case protocol.FeatureSkillSelection:
+		unexcludable := s.featureDetail(key).Unexcludable()
+		for index, name := range p.SkillChoice.Disallowed {
+			if slices.Contains(unexcludable, name) {
+				pointer := fmt.Sprintf("/payload/skill_choice/disallowed/%d", index)
+				return unsatisfiableAs(pointer, "skill", name, "disallowed names an unexcludable skill"), false
+			}
+		}
 		controls.skillChoice = p.SkillChoice
 		return nil, true
 	case protocol.FeatureToolSelection:
@@ -323,11 +331,15 @@ func (s *state) unsatisfiable(key string, p protocol.MessageSubmitRequest, pendi
 		catalog, known := s.toolCatalog(p.SessionID, pending.provided...)
 
 		known = known && duplicateToolName(catalog) == ""
-		controls.catalog, controls.catalogKnown = catalog, known
-		controls.choice = policy
-		if defect := policy.Unsatisfiable(catalog, known); defect != nil {
+		unexcludable := s.featureDetail(key).Unexcludable()
+		if defect := policy.UnsatisfiableWithConstraints(catalog, known, unexcludable); defect != nil {
 			return unsatisfiableAs(defect.Pointer, "tool", defect.Tool, defect.Reason), false
 		}
+		if len(unexcludable) != 0 {
+			catalog = slices.Concat(catalog, unexcludable)
+		}
+		controls.catalog, controls.catalogKnown = catalog, known
+		controls.choice = policy
 
 		return nil, true
 	case protocol.FeatureStructuredOutput:

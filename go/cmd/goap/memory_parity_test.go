@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -149,7 +150,7 @@ func TestMemoryBackendMatchesOapx(t *testing.T) {
 
 const (
 	peerMemoryRevision = "reference-memory-v17"
-	goMemoryRevision   = "reference-memory-v18"
+	goMemoryRevision   = "reference-memory-v19"
 )
 
 func goMemoryRequests(lines []string) []string {
@@ -209,6 +210,21 @@ func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, isGo
 		if value, found := features[key]; found {
 			t.Fatalf("unexpected staged %s in memory wire descriptor (Go=%t): %v", key, isGo, value)
 		}
+	}
+	selection, _ := features["run.tool_selection"].(map[string]any)
+	constraints, _ := selection["constraints"].(map[string]any)
+	unexcludable, found := constraints["unexcludable"]
+	switch {
+	case isGo:
+		if !found || !reflect.DeepEqual(unexcludable, []any{"scripted_tool"}) {
+			t.Fatalf("expected Go memory to disclose scripted_tool as unexcludable, got %v", unexcludable)
+		}
+		delete(constraints, "unexcludable")
+		if len(constraints) == 0 {
+			delete(selection, "constraints")
+		}
+	case found:
+		t.Fatalf("peer memory now discloses unexcludable tools; remove the staged allowance: %v", unexcludable)
 	}
 }
 
