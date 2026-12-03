@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(prefix='oxap-alpine-') as temporary:
     hub = None
     try:
         hub = base.Hub(command, {'PATH': '/usr/bin:/bin'}, root, output, 'alpine',
-                       flags=('--no-save-oapx-sessions',))
+                       settings={'save_sessions': False})
         base.open_session(hub, 'alpine-proof')
         base.submit(hub, 'alpine-proof', 'synthetic Alpine turn')
         transcript = hub.call('work.read', session_id='alpine-proof')

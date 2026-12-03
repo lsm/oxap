@@ -127,7 +127,7 @@ def main():
             command = ['/usr/bin/sandbox-exec', '-f', str(profile), str(binary)]
         hub = None
         try:
-            hub = base.Hub(command, environment, root, output, 'headers', flags=('--no-save-oapx-sessions',))
+            hub = base.Hub(command, environment, root, output, 'headers', settings={'save_sessions': False})
             base.open_session(hub, 'headers-proof')
             base.submit(hub, 'headers-proof', 'synthetic header turn')
             transcript = hub.call('work.read', session_id='headers-proof')
@@ -146,7 +146,7 @@ def main():
             config['providers'] = [{'id': 'healthy', 'api': 'openai-completions', 'base_url': url, 'auth': 'none', 'models': ['synthetic-model']}]
             (data / 'providers.json').write_text(json.dumps(config))
             (data / 'config.json').write_text(json.dumps({'model': 'synthetic-model', 'provider': 'healthy', 'api': 'openai-completions', 'workspace': str(root)}))
-            hub = base.Hub(command, environment, root, output, 'missing', flags=('--no-save-oapx-sessions',))
+            hub = base.Hub(command, environment, root, output, 'missing', settings={'save_sessions': False})
             base.open_session(hub, 'missing-header')
             base.submit(hub, 'missing-header', 'healthy provider turn')
             transcript = hub.call('work.read', session_id='missing-header')

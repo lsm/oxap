@@ -76,7 +76,7 @@ def main():
             command = ['/usr/bin/sandbox-exec','-f',str(profile),str(binary)]
         hub = None
         try:
-            hub = base.Hub(command, environment, root, output, 'mcp', flags=('--no-save-oapx-sessions',))
+            hub = base.Hub(command, environment, root, output, 'mcp', settings={'save_sessions': False})
             bad = base.envelope('session.open.request', {'session_id':'bad-source','tool_sources':[{'id':'remote-example','kind':'remote'}]})
             try:
                 hub.call('open', adapter='loop', request=bad)

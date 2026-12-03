@@ -1,21 +1,27 @@
 # Choosing a backend
 
-`oapx serve agent --stdio` serves oapx's built-in loop. `--backend <name>`
-serves a third-party harness behind the same envelopes instead, and
-`oapx tui --backend <name>` runs the terminal UI over it. This page says what
+`oxap serve --config <file>` serves the agent its file selects: with
+`agent.stdio: raw`, `agent.adapter` names one entry of `agent.adapters`. A type
+`oapx` entry is oxap's built-in loop; any other type serves a third-party
+harness behind the same envelopes, and `oapx tui --backend <name>` runs the
+terminal UI over it. This page says what
 each backend needs before it starts. The pins come from `harnesses/*.json`,
 the only place a pin is written; what each harness cannot express in OAP is in
 the ledger linked from its row. [Two ways oxap runs a model](two-layers.md)
 says when to pick a harness over the built-in loop.
 
 ```sh
-oapx serve agent --stdio --backend claude
-oapx serve agent --stdio --backend acp --config oap-serve.json
+oxap serve --config claude.json
+```
+
+```json
+{"agent": {"stdio": "raw", "adapter": "claude",
+           "adapters": {"claude": {"type": "claude", "unrestricted_tools": true}}}}
 ```
 
 ## The backends
 
-| `--backend` | Catalog entry | Current pin | Runs without `--config` | Ledger |
+| Type | Catalog entry | Current pin | Runs from a bare entry | Ledger |
 | --- | --- | --- | --- | --- |
 | `oapx` | — | — | yes | — |
 | `memory` | — | — | yes | — |
@@ -27,9 +33,9 @@ oapx serve agent --stdio --backend acp --config oap-serve.json
 | `hermes` | `hermes` | `v0.23.3` | no: needs `executable` | [mapping](../research/hermes-v0.23.3-mapping.md) |
 | `deepseek` | `deepseek-harness` | `dsh-v0.2.2-rc.5` | no: needs `executable`, `provider` and `model` | [mapping](../research/deepseek-harness-dsh-v0.2.2-rc.5-mapping.md) |
 
-`--config <path>` takes the entry of that name from a registry shaped like
-[`examples/oap-serve.json`](../examples/oap-serve.json). Unknown members are
-refused.
+The [server schema](../schema/server.schema.json) lists the members each type
+takes, and unknown members are refused. A `claude` entry must also state its
+tool posture, with `allowed_tools` or `unrestricted_tools: true`.
 
 ## How each one authenticates
 
@@ -70,12 +76,12 @@ The rest:
 
 ## From the TypeScript SDK
 
-The SDK spawns `oapx` with the `args` it is given, so the same flag selects a
-backend there:
+The SDK spawns `oxap` with the `args` it is given, so the same server file
+selects a backend there:
 
 ```ts
 const client = await createMakaiClient({
-  args: ["serve", "agent", "--stdio", "--backend", "claude"],
+  args: ["serve", "--config", "claude.json"],
 });
 ```
 

@@ -60,7 +60,7 @@ def main():
             command = ['/usr/bin/sandbox-exec', '-f', str(profile), str(binary)]
         hub = None
         try:
-            hub = base.Hub(command, environment, root, output, 'zai-coding-plan', flags=('--no-save-oapx-sessions',))
+            hub = base.Hub(command, environment, root, output, 'zai-coding-plan', settings={'save_sessions': False})
             base.open_session(hub, 'zai-coding-plan-proof')
             listed = json.dumps(hub.call('models', session_id='zai-coding-plan-proof', allow_degraded_features=['models.list']))
             assert 'synthetic-model' in listed, listed

@@ -254,11 +254,12 @@ def served_journey(command, env, root, server):
     source = {'kind': 'remote', 'protocol': 'mcp', 'endpoint': server.origin + '/mcp'}
     if Server.custom_header: source['headers'] = {'X-Static': 'fixture-header'}
     if Server.static_auth: source['auth'] = 'static-token'
+    settings = None if Server.static_auth else {'save_sessions': False}
     (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oapx'}}, 'tool_sources': {'demo': source}}))
     output = root / 'evidence'; output.mkdir()
     hub = None
     try:
-        hub = stdio.base.Hub(command, env, root, output, 'oauth-served', flags=('--no-save-oapx-sessions',))
+        hub = stdio.base.Hub(command, env, root, output, 'oauth-served', flags=('--no-save-oapx-sessions',), settings=settings)
         request = stdio.base.envelope('session.open.request', {'session_id': 'oauth-proof', 'tool_sources': [{'id': 'demo', 'kind': 'remote'}], 'metadata': {'oapx': {'permission_mode': 'bypass'}}})
         if Server.static_auth and Server.reject_open:
             try:
@@ -290,7 +291,7 @@ def served_journey(command, env, root, server):
         hub.stop(); hub = None
         assert ('DELETE', '/mcp') in Server.requests, 'authenticated session deletion missing'
         Server.ping_answered.clear()
-        hub = stdio.base.Hub(command, env, root, output, 'oauth-restart', flags=('--no-save-oapx-sessions',))
+        hub = stdio.base.Hub(command, env, root, output, 'oauth-restart', flags=('--no-save-oapx-sessions',), settings=settings)
         request['payload']['session_id'] = 'oauth-restart'
         hub.call('open', adapter='loop', request=request)
         assert Server.refreshes == 2, f'restarted process did not use saved refresh: count={Server.refreshes}'

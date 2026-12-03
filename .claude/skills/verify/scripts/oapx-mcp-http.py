@@ -102,7 +102,7 @@ def main():
             command = ['/usr/bin/sandbox-exec','-f',str(profile),str(binary)]
         hub = None
         try:
-            hub = base.Hub(command, environment, root, output, 'http', flags=('--no-save-oapx-sessions',))
+            hub = base.Hub(command, environment, root, output, 'http', settings={'save_sessions': False})
             rejected = base.envelope('session.open.request', {'session_id':'wire-source','tool_sources':[{'id':'unconfigured','kind':'remote','endpoint':f'http://127.0.0.1:{unconfigured.server_port}/mcp'}]})
             try:
                 hub.call('open', adapter='loop', request=rejected)
