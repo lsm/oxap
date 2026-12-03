@@ -5,6 +5,9 @@ use std::thread::{self, JoinHandle};
 use oxap_auth::copilot::CopilotTransport;
 use oxap_auth::{HttpTransport, TokenTransport};
 
+#[path = "../examples/loopback/transport.rs"]
+mod loopback;
+
 struct Seen {
     request_line: String,
     headers: Vec<(String, String)>,
@@ -71,7 +74,8 @@ fn an_anthropic_login_exchanges_the_user_code_over_loopback_http() {
         200,
         r#"{"access_token":"stub-access","refresh_token":"stub-refresh"}"#.to_owned(),
     );
-    let transport = HttpTransport::new().unwrap();
+    let port = reqwest::Url::parse(&base).unwrap().port().unwrap();
+    let transport = loopback::LoopbackTransport::new(port).unwrap();
     let tokens = oxap_auth::anthropic::login_pasted(&transport, |url| {
         assert!(url.starts_with("https://claude.ai/oauth/authorize?"));
         "stub-code#stub-state".to_owned()
