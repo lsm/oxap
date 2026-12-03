@@ -300,6 +300,11 @@ enum Next {
     End(Result<(), EndpointError>),
 }
 
+enum Stop {
+    Input(Result<(), EndpointError>),
+    Output(EndpointError),
+}
+
 struct Sink {
     out: Mutex<Option<Out>>,
     failure: Mutex<Option<EndpointError>>,
@@ -310,12 +315,18 @@ struct Sink {
 
 impl Sink {
     fn line(&self, line: &str) {
+        self.line_until(line, || false);
+    }
+
+    fn line_until(&self, line: &str, finished: impl Fn() -> bool) {
         let out = self
             .out
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let sent = out.map_or(Ok(()), |out| out.send(line.as_bytes().to_vec()));
+        let sent = out.map_or(Ok(()), |out| {
+            out.send_until(line.as_bytes().to_vec(), finished)
+        });
         if let Err(err) = sent {
             let mut failure = self.failure.lock().unwrap_or_else(PoisonError::into_inner);
             if failure.is_none() {
@@ -420,14 +431,19 @@ impl ProviderStdio {
         #[cfg(unix)]
         let nonces: Arc<Nonces> = Arc::default();
         #[cfg(unix)]
-        let closing = Arc::new(AtomicBool::new(false));
-        let (input_result, deadline) = std::thread::scope(|_scope| {
-            let result = loop {
+        let closing = Arc::new(Mutex::new(None::<Instant>));
+        let (stop, deadline) = std::thread::scope(|_scope| {
+            let stop = loop {
                 let line = match self.next.recv() {
                     Ok(Next::Line(line)) => line,
-                    Ok(Next::Failed) => break sink.broken(),
-                    Ok(Next::End(Err(err))) => break Err(err),
-                    Ok(Next::End(Ok(()))) | Err(_) => break Ok(()),
+                    Ok(Next::Failed) => {
+                        if let Err(err) = sink.broken() {
+                            break Stop::Output(err);
+                        }
+                        continue;
+                    }
+                    Ok(Next::End(result)) => break Stop::Input(result),
+                    Err(_) => break Stop::Input(Ok(())),
                 };
                 if line.iter().all(u8::is_ascii_whitespace) {
                     continue;
@@ -443,7 +459,10 @@ impl ProviderStdio {
                     let (runner, sink) = (runner.clone(), sink.clone());
                     let (nonces, closing) = (nonces.clone(), closing.clone());
                     _scope.spawn(move || {
-                        sink.line(&settle(&runner, grant, &closing, &nonces));
+                        let response = settle(&runner, grant, &closing, &nonces);
+                        sink.line_until(&response, || {
+                            lock(&closing).is_some_and(|deadline| Instant::now() >= deadline)
+                        });
                     });
                 };
                 #[cfg(not(unix))]
@@ -458,7 +477,7 @@ impl ProviderStdio {
                 let accepted =
                     match answer(&runner, &validator, &held, on_grant, specimens, &line, &out) {
                         Ok(accepted) => accepted,
-                        Err(err) => break Err(err),
+                        Err(err) => break Stop::Input(Err(err)),
                     };
                 if let Some(launch) = accepted {
                     sink.live(1);
@@ -477,13 +496,23 @@ impl ProviderStdio {
                     });
                 }
                 if let Err(err) = sink.broken() {
-                    break Err(err);
+                    break Stop::Output(err);
                 }
             };
+            let deadline = match stop {
+                Stop::Input(_) => Instant::now() + self.settle,
+                Stop::Output(_) => Instant::now(),
+            };
             #[cfg(unix)]
-            closing.store(true, Ordering::SeqCst);
-            (result, Instant::now() + self.settle)
+            {
+                *lock(&closing) = Some(deadline);
+            }
+            (stop, deadline)
         });
+        let input_result = match stop {
+            Stop::Input(result) => result,
+            Stop::Output(err) => return Err(err),
+        };
         if input_result.is_ok() {
             let live = sink.live.lock().unwrap_or_else(PoisonError::into_inner);
             let (_live, waited) = sink
@@ -753,9 +782,14 @@ fn open_grant(
 }
 
 #[cfg(unix)]
-fn settle(runner: &Runner, grant: Grant, closing: &AtomicBool, nonces: &Nonces) -> String {
+fn settle(
+    runner: &Runner,
+    grant: Grant,
+    closing: &Mutex<Option<Instant>>,
+    nonces: &Nonces,
+) -> String {
     use crate::grant::{Refusal, ARRIVAL};
-    let closed = || closing.load(Ordering::SeqCst);
+    let closed = || lock(closing).is_some();
     let received = grant
         .channel
         .receive(&grant.nonce, Instant::now() + ARRIVAL, &closed);
