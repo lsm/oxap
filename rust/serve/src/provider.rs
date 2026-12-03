@@ -798,6 +798,7 @@ fn settle(
         Ok(Ok(key)) => key,
         refused => {
             let message = match refused {
+                Ok(Err(_)) => "the credential value must be valid UTF-8",
                 Err(Refusal::Late) => "no credential arrived before the deadline",
                 Err(Refusal::Cancelled) => "the connection closed before the credential arrived",
                 _ => "the credential channel closed without a value",
