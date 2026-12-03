@@ -102,13 +102,15 @@ def main():
                          mismatch.get("payload", {}).get("error", {}).get("code")) != (
                 "error", "v1", "unsupported_version")
             if args.zig:
-                errors = [lines[len(TYPES)], mismatch]
+                trace_frames = [frame for frame in lines[1:1 + len(TYPES)]
+                                if frame.get("type") != "inference.failed"]
+                trace_frames.append(mismatch)
                 with tempfile.TemporaryDirectory(prefix="provider-errors.") as work:
                     trace = Path(work) / "errors.json"
-                    trace.write_text(json.dumps(errors))
+                    trace.write_text(json.dumps(trace_frames))
                     checked = subprocess.run([args.zig, "validate", "--format=json", str(trace)],
                                              capture_output=True, text=True, timeout=20)
-                print(f"{label} schema for specimen and live errors: exit={checked.returncode}")
+                print(f"{label} validator for specimen stream and live error: exit={checked.returncode}")
                 if checked.returncode != 0:
                     print(checked.stdout, checked.stderr)
                 failures += checked.returncode != 0
