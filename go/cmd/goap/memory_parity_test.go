@@ -2,10 +2,13 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -133,12 +136,112 @@ func TestMemoryBackendMatchesOapx(t *testing.T) {
 	goap := oapBinary(t)
 	for name, lines := range memoryParityScenarios {
 		t.Run(name, func(t *testing.T) {
-			want := normalizedExchange(t, exec.Command(goap, "serve", "agent"), lines)
+			want := normalizedExchange(t, exec.Command(goap, "serve", "agent"), goMemoryRequests(lines))
 			got := normalizedExchange(t, exec.Command(oapx, oxapServeConfig(t, memoryRegistry, map[string]any{"stdio": "raw", "adapter": "memory"})...), lines)
+			want, got = stagedMemoryParity(t, want, got)
+			sort.Strings(want)
+			sort.Strings(got)
 			if strings.Join(want, "\n") != strings.Join(got, "\n") {
 				t.Fatalf("oapx diverges from goap\n--- goap\n%s\n--- oapx\n%s", strings.Join(want, "\n"), strings.Join(got, "\n"))
 			}
 		})
+	}
+}
+
+const (
+	peerMemoryRevision = "reference-memory-v17"
+	goMemoryRevision   = "reference-memory-v18"
+)
+
+func goMemoryRequests(lines []string) []string {
+	requests := slices.Clone(lines)
+	for i, line := range requests {
+		requests[i] = strings.ReplaceAll(line, `"capability_revision": "`+peerMemoryRevision+`"`, `"capability_revision": "`+goMemoryRevision+`"`)
+	}
+	return requests
+}
+
+func stagedMemoryParity(t *testing.T, goFrames, peerFrames []string) ([]string, []string) {
+	t.Helper()
+	align := func(lines []string, isGo bool) []string {
+		aligned := make([]string, 0, len(lines))
+		for _, line := range lines {
+			var frame map[string]any
+			if err := json.Unmarshal([]byte(line), &frame); err != nil {
+				t.Fatal(err)
+			}
+			if frame["type"] == "capabilities.response" {
+				payload, _ := frame["payload"].(map[string]any)
+				assertMemoryDescriptor(t, frame, payload, isGo)
+			} else if _, hasRevision := frame["capability_revision"]; hasRevision {
+				assertMemoryRevision(t, frame, isGo)
+			}
+			encoded, err := json.Marshal(frame)
+			if err != nil {
+				t.Fatal(err)
+			}
+			aligned = append(aligned, string(encoded))
+		}
+		return aligned
+	}
+	return align(goFrames, true), align(peerFrames, false)
+}
+
+func assertMemoryRevision(t *testing.T, frame map[string]any, isGo bool) {
+	t.Helper()
+	revision := peerMemoryRevision
+	if isGo {
+		revision = goMemoryRevision
+	}
+	if actual := frame["capability_revision"]; actual != revision {
+		t.Fatalf("expected memory revision %s, got %v", revision, actual)
+	}
+	frame["capability_revision"] = peerMemoryRevision
+}
+
+func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, isGo bool) {
+	t.Helper()
+	assertMemoryRevision(t, frame, isGo)
+	features, ok := descriptor["features"].(map[string]any)
+	if !ok {
+		t.Fatalf("memory descriptor has no features: %v", descriptor)
+	}
+	skillFeatures := map[string]string{
+		"skills.list":         `{"level":"emulated","reason":"the reference catalog contains two scripted skills"}`,
+		"run.skill_selection": `{"level":"emulated","reason":"the scripted skill denylist applies for one run","scope":"run"}`,
+	}
+	for _, key := range slices.Sorted(maps.Keys(skillFeatures)) {
+		value, found := features[key]
+		encoded, err := json.Marshal(value)
+		if err != nil || found != isGo || (isGo && string(encoded) != skillFeatures[key]) {
+			t.Fatalf("unexpected %s in memory descriptor (Go=%t): %s", key, isGo, encoded)
+		}
+		delete(features, key)
+	}
+}
+
+func alignMemoryHub(t *testing.T, node any, isGo bool) {
+	t.Helper()
+	switch value := node.(type) {
+	case map[string]any:
+		capabilities, _ := value["capabilities"].(map[string]any)
+		payload, _ := value["payload"].(map[string]any)
+		endpoint, _ := payload["endpoint"].(map[string]any)
+		switch {
+		case value["name"] == "memory" && capabilities != nil:
+			assertMemoryDescriptor(t, value, capabilities, isGo)
+		case value["type"] == "capabilities.response" && endpoint["adapter"] == "process-memory-script":
+			assertMemoryDescriptor(t, value, payload, isGo)
+		case value["capability_revision"] == goMemoryRevision || value["capability_revision"] == peerMemoryRevision:
+			assertMemoryRevision(t, value, isGo)
+		}
+		for _, child := range value {
+			alignMemoryHub(t, child, isGo)
+		}
+	case []any:
+		for _, child := range value {
+			alignMemoryHub(t, child, isGo)
+		}
 	}
 }
 
@@ -152,6 +255,9 @@ func normalizedExchange(t *testing.T, cmd *exec.Cmd, lines []string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	work := t.TempDir()
+	cmd.Dir = work
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + work, "TMPDIR=" + work, "NODE_ENV=test", "OXAP_KEYCHAIN_SERVICE=" + work}
 	cmd.Stderr = io.Discard
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

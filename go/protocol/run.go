@@ -147,6 +147,22 @@ type ToolSourceDescriptor struct {
 	Endpoint    string `json:"endpoint,omitempty"`
 }
 
+type SkillsListRequest struct {
+	SessionID             SessionID `json:"session_id"`
+	AllowDegradedFeatures []string  `json:"allow_degraded_features,omitempty"`
+}
+
+type SkillDescriptor struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Enabled     bool   `json:"enabled"`
+}
+
+type SkillsListResponse struct {
+	SessionID SessionID         `json:"session_id"`
+	Skills    []SkillDescriptor `json:"skills"`
+}
+
 type ToolsListRequest struct {
 	SessionID             SessionID `json:"session_id,omitempty"`
 	AllowDegradedFeatures []string  `json:"allow_degraded_features,omitempty"`

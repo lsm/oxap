@@ -21,3 +21,10 @@ For Codex, the Zig comparison expects the cataloged steer revision, the
 native feature, and an `invalid_steer_target` refusal for idle steering.
 Both comparisons still check all shared run events and native messages. Use `-run '^TestBackendsMatchOapx$/^codex$'` with
 `go test ./go/cmd/goap -count=1 -v` to isolate this fixture.
+
+During the Go skills rollout the memory comparison asserts
+`reference-memory-v18` and both `skills.list` and `run.skill_selection` on
+Go, and `reference-memory-v17` and neither key on Rust and Zig. It reconciles
+only these fields before comparing the exchanges. The separate raw endpoint,
+stdio hub and Rust HTTP hub parity checks use the same assertions. Remove each peer's
+allowance when that tree implements Go's disclosed memory skills.

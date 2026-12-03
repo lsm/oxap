@@ -135,6 +135,8 @@ const (
 	FeatureDeliveryBTW      = "session.message.delivery.btw"
 	FeatureSessionCompact   = "session.compact"
 	FeatureRunCompaction    = "run.compaction"
+	FeatureSkillSelection   = "run.skill_selection"
+	FeatureSkillsList       = "skills.list"
 	FeatureToolSelection    = "run.tool_selection"
 	FeatureStructuredOutput = "run.structured_output"
 )
@@ -403,6 +405,7 @@ type OpenMessage struct {
 	Delivery              RequestedDeliveryMode      `json:"delivery"`
 	ModelID               *string                    `json:"model_id,omitempty"`
 	Instructions          *string                    `json:"instructions,omitempty"`
+	SkillChoice           *SkillChoice               `json:"skill_choice,omitempty"`
 	ToolChoice            json.RawMessage            `json:"tool_choice,omitempty"`
 	OutputSchema          json.RawMessage            `json:"output_schema,omitempty"`
 	AllowDegradedFeatures []string                   `json:"allow_degraded_features,omitempty"`
@@ -418,6 +421,7 @@ func (m OpenMessage) Submit(session SessionID) MessageSubmitRequest {
 		ModelID:               m.ModelID,
 		Instructions:          m.Instructions,
 		ToolChoice:            m.ToolChoice,
+		SkillChoice:           m.SkillChoice,
 		OutputSchema:          m.OutputSchema,
 		AllowDegradedFeatures: m.AllowDegradedFeatures,
 		Metadata:              m.Metadata,
@@ -710,6 +714,10 @@ const (
 	EffectiveDeliveryBTW   EffectiveDeliveryMode = "btw"
 )
 
+type SkillChoice struct {
+	Disallowed []string `json:"disallowed"`
+}
+
 type ToolChoice struct {
 	Allowed    []string `json:"allowed,omitempty"`
 	Disallowed []string `json:"disallowed,omitempty"`
@@ -722,6 +730,7 @@ type MessageSubmitRequest struct {
 	Delivery              RequestedDeliveryMode      `json:"delivery"`
 	ModelID               *string                    `json:"model_id,omitempty"`
 	Instructions          *string                    `json:"instructions,omitempty"`
+	SkillChoice           *SkillChoice               `json:"skill_choice,omitempty"`
 	ToolChoice            json.RawMessage            `json:"tool_choice,omitempty"`
 	OutputSchema          json.RawMessage            `json:"output_schema,omitempty"`
 	AllowDegradedFeatures []string                   `json:"allow_degraded_features,omitempty"`

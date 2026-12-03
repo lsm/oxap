@@ -17161,6 +17161,318 @@
         "missing_response",
         "unmatched_response"
       ]
+    },
+    {
+      "id": "skills-list-ungated-refused",
+      "path": "valid/skills-list-ungated-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skills-list-ungated-refused-wrong-feature",
+      "path": "semantic-invalid/skills-list-ungated-refused-wrong-feature.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unavailable_capability"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ],
+      "covers": [
+        {
+          "capability": "skills.list",
+          "aspect": "gate"
+        }
+      ]
+    },
+    {
+      "id": "skills-list-degraded-refused",
+      "path": "valid/skills-list-degraded-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skills-list-degraded-refused-wrong-feature",
+      "path": "semantic-invalid/skills-list-degraded-refused-wrong-feature.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "degraded_without_optin"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skills-list-degraded-optin",
+      "path": "valid/skills-list-degraded-optin.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skills-list-missing-revision",
+      "path": "schema-invalid/skills-list-missing-revision.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skills-list-duplicate-name",
+      "path": "semantic-invalid/skills-list-duplicate-name.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "duplicate_skill_name"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skills-list-refused-after-optin",
+      "path": "semantic-invalid/skills-list-refused-after-optin.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unhonoured_capability"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ],
+      "covers": [
+        {
+          "capability": "skills.list",
+          "aspect": "honour"
+        }
+      ]
+    },
+    {
+      "id": "skill-choice-unadvertised-refused",
+      "path": "valid/skill-choice-unadvertised-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-unadvertised-wrong-refusal",
+      "path": "semantic-invalid/skill-choice-unadvertised-wrong-refusal.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unavailable_capability"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ],
+      "covers": [
+        {
+          "capability": "run.skill_selection",
+          "aspect": "gate"
+        }
+      ]
+    },
+    {
+      "id": "skill-choice-degraded-refused",
+      "path": "valid/skill-choice-degraded-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-degraded-wrong-refusal",
+      "path": "semantic-invalid/skill-choice-degraded-wrong-refusal.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "degraded_without_optin"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-steer-refused",
+      "path": "valid/skill-choice-steer-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-steer-wrong-refusal",
+      "path": "semantic-invalid/skill-choice-steer-wrong-refusal.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unsatisfiable_control"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-unknown-name-accepted",
+      "path": "valid/skill-choice-unknown-name-accepted.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-satisfiable-refused",
+      "path": "semantic-invalid/skill-choice-satisfiable-refused.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unsatisfiable_control"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ],
+      "covers": [
+        {
+          "capability": "run.skill_selection",
+          "aspect": "honour"
+        }
+      ]
+    },
+    {
+      "id": "skill-choice-allowlist",
+      "path": "schema-invalid/skill-choice-allowlist.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-applied",
+      "path": "valid/skill-choice-applied.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-unapplied",
+      "path": "semantic-invalid/skill-choice-unapplied.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unapplied_control"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
     }
   ]
 }
