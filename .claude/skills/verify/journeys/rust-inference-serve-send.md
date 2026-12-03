@@ -35,6 +35,13 @@ Both suites must pass. The Rust test must show:
   (`rust/inference-serve/tests/runner.rs`), because the Responses body carries
   neither and `drafts/model-provider-core.md` refuses a member rather than
   dropping it. Zig's Responses body omits both.
+- A `google-generative-ai` model, and one on its `google-gemini-cli` alias,
+  posts the generateContent body (`contents`, `generationConfig` with the
+  request's temperature) to `/v1beta/models/<id>:streamGenerateContent?alt=sse`
+  with `x-goog-api-key` and no bearer, and settles completed with the streamed
+  text. `provider.describe` publishes both as wire `other` with their
+  `wire_id`, and their model refs read `google/other:<wire_id>@<id>`. In Zig
+  the alias is the same Google stream under a second registry name.
 - A non-2xx reply fails naming the provider and status, with Go's code for
   that status.
 - A refusal whose error names `max_tokens`, `max_completion_tokens`,
