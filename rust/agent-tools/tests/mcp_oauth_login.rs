@@ -283,3 +283,13 @@ fn login_without_expires_in_never_expires() {
     assert_eq!(credentials.refresh, "");
     assert_eq!(credentials.expires, i64::MAX);
 }
+
+#[test]
+fn login_refuses_a_negative_expires_in() {
+    let token = json!({"access_token": "access-1", "token_type": "Bearer", "expires_in": -1});
+    let server = serve(public_client(), token, 401, true);
+    assert!(matches!(
+        sign_in(&server, &mut Vec::new()),
+        Err(Error::Response)
+    ));
+}
