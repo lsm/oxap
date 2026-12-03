@@ -54,11 +54,12 @@ the DeepSeek key only in a throwaway `$HOME/.oxap/auth.json` under a unique
 keychain service, then to create an inference for Anthropic, which has no
 credential, and requires equal answers apart from ids and `capability_revision`,
 which must be present and the same across a tree's describe and list answers.
-Three
-descriptor members differ on purpose, because the Rust hub does not serve them
-yet, and the test pins the Rust values: `snapshot_policies` is `["never"]`,
-`credential_grant` is `none`, and there are no `grant_kinds`. `answers_sync`
-is `true` in both, since the hub answers `inference.sync.request`.
+One
+descriptor member differs on purpose, because the Rust hub does not serve it
+yet, and the test pins the Rust value: `snapshot_policies` is `["never"]`.
+`answers_sync` is `true` in both, since the hub answers
+`inference.sync.request`, and both describe `credential_grant: out_of_band` with
+`grant_kinds: ["static"]`.
 
 Setting `OAP_RUST_HUB_BIN=/bin/cat` must fail the test, which proves it reads
 the binary's output.
@@ -106,8 +107,8 @@ and exits 1.
 
 Started with `--specimens`, the hub answers `{"control":"specimen","id":"s1"}`
 as `drafts/provider-stdio.md` specifies: one `specimen.accepted` carrying the
-same `id`, the twelve `types` it emits and an empty `excluded` (it serves no
-credential grants, so it withholds nothing), then one envelope of each type in
+same `id`, the twelve `types` it emits and, in `excluded`, the two grant
+answers it serves but withholds, then one envelope of each type in
 that order, each from the emitter that sends it in earnest, under the inference
 id `specimen-inference`, which holds nothing afterwards. To see it, run
 
@@ -130,11 +131,33 @@ although every tree emits one for a request it cannot address.
 
 oxap answers the same request differently, and the draft decides: its control
 frames name the request in `in_reply_to` and a refusal in `reason`, it closes
-the run with a `specimen.complete` the draft does not define, it lists the two
-grant answers in `excluded`, and it refuses specimens while an inference is
+the run with a `specimen.complete` the draft does not define, and it refuses specimens while an inference is
 live, where the Rust hub emits them between the live inference's frames.
 
-Credential grants, the Codex CLI credential import and refreshing an
-expired stored OAuth token are not served yet; neither are `compatibility`,
+On a platform with unix sockets the hub answers
+`provider.credential.grant.request` for a provider it serves, or one that
+awaits a credential at a fixed catalog endpoint, as
+`drafts/provider-stdio.md` specifies: a `provider.credential.grant.channel`
+naming a fresh owner-only socket, then, once `<nonce>\n<value>` arrives on it,
+a `provider.credential.grant.response` with a `credential_ref` and
+`expires_at_ms` (`ttl_ms` from the request, five minutes by default). An
+`inference.create.request` naming that reference for the same provider sends
+the granted key instead of the hub's own, and is refused `credential_expired`
+from `expires_at_ms` on. A grant is refused with `accepted: false` for a
+provider the hub neither serves nor awaits (`model_not_found`), for a value carried on the
+envelope or a nonce already in flight (`invalid_request`), and when no value
+arrives within thirty seconds or the channel closes without one
+(`credential_rejected`), including a grant still waiting when the connection
+ends, which is answered before the hub returns. The hub test
+
+```sh
+(cd rust && cargo test -p oxap-serve --test provider grant)
+```
+
+runs all of that against real sockets and a loopback provider that records the
+`Authorization` header it was sent; all five tests must pass.
+
+The Codex CLI credential import and refreshing an expired stored OAuth token are
+not served yet; neither are `compatibility`,
 `cost`, `family`, `release_date` and `lifecycle`, which oxap publishes from data
 the Rust discovery does not carry.

@@ -69,6 +69,10 @@ fn providers(runner: &Runner) -> Vec<Value> {
         if let Some(id) = wire_id {
             descriptor["wire_id"] = json!(id);
         }
+        if cfg!(unix) {
+            descriptor["credential_grant"] = json!("out_of_band");
+            descriptor["grant_kinds"] = json!(["static"]);
+        }
         set_positive(&mut descriptor, "context_window", context);
         set_positive(&mut descriptor, "max_output_tokens", output);
         described.push(descriptor);

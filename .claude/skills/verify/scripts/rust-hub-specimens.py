@@ -25,6 +25,11 @@ TYPES = [
     "error",
 ]
 
+EXCLUDED = [
+    "provider.credential.grant.channel",
+    "provider.credential.grant.response",
+]
+
 
 def ask(binary, flags):
     home = tempfile.mkdtemp(prefix="rust-hub-specimens.")
@@ -58,7 +63,7 @@ def main():
           f"sync after={late.get('in_reply_to')} payload={late.get('payload')}")
     failures += code != 0
     failures += accepted != {"control": "specimen.accepted", "id": "s1",
-                             "types": TYPES, "excluded": []}
+                             "types": TYPES, "excluded": EXCLUDED}
     failures += kinds != TYPES
     failures += late.get("in_reply_to") != "y1" or late.get("payload") != {}
     failures += len(lines) != len(TYPES) + 2

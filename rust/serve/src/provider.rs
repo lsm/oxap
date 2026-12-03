@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 
 use oxap_auth::{keychain_service, AuthStore, ProviderAuth, SystemKeychain};
 use oxap_inference_serve::{
-    CreateRequest, Launch, Part, Runner, State, TerminalBlock, CODE_INVALID_REQUEST,
-    CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL, VERSION,
+    CreateRequest, Launch, Part, Runner, State, TerminalBlock, CODE_CREDENTIAL_REJECTED,
+    CODE_INVALID_REQUEST, CODE_MODEL_NOT_FOUND, CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE,
+    PROFILE, PROTOCOL, VERSION,
 };
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
 use oxap_provider::{Discoverer, Discovery, DiscoveryMode, ListingCache};
@@ -26,8 +27,19 @@ use crate::endpoint::{
 const CREATE: &str = "inference.create.request";
 const CANCEL: &str = "inference.cancel.request";
 const SYNC: &str = "inference.sync.request";
+const GRANT: &str = "provider.credential.grant.request";
+const GRANTED: &str = "provider.credential.grant.response";
+const GRANT_TTL_MS: i64 = 300_000;
 const STARTUP_WAIT: Duration = Duration::from_secs(2);
 const STALE_RELOAD: Duration = Duration::from_secs(30);
+const EXCLUDED: &[&str] = if cfg!(unix) {
+    &[
+        "provider.credential.grant.channel",
+        "provider.credential.grant.response",
+    ]
+} else {
+    &[]
+};
 const SPECIMEN_INFERENCE: &str = "specimen-inference";
 const SPECIMENS: [&str; 12] = [
     "provider.describe.response",
@@ -45,6 +57,29 @@ const SPECIMENS: [&str; 12] = [
 ];
 
 type Held = Mutex<HashMap<String, (Arc<Mutex<State>>, Arc<AtomicBool>)>>;
+type Nonces = Mutex<HashSet<String>>;
+
+enum Accepted {
+    Inference(Launch),
+    #[cfg(unix)]
+    Grant(Grant),
+}
+
+#[cfg(unix)]
+struct Grant {
+    request: String,
+    provider: String,
+    nonce: String,
+    ttl_ms: i64,
+    channel: crate::grant::Channel,
+}
+
+#[derive(Deserialize)]
+struct GrantAsked {
+    provider_id: String,
+    nonce: String,
+    ttl_ms: Option<i64>,
+}
 
 fn lock<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     held.lock().unwrap_or_else(PoisonError::into_inner)
@@ -382,6 +417,8 @@ impl ProviderStdio {
             settled: Condvar::new(),
         });
         let held: Arc<Held> = Arc::default();
+        let nonces: Arc<Nonces> = Arc::default();
+        let closing = Arc::new(AtomicBool::new(false));
         loop {
             let line = match self.next.recv() {
                 Ok(Next::Line(line)) => line,
@@ -395,7 +432,19 @@ impl ProviderStdio {
             let out = |line: &str| sink.line(line);
             let runner = served.runner();
             let specimens = self.specimens;
-            if let Some(launch) = answer(&runner, &validator, &held, specimens, &line, &out)? {
+            let accepted = answer(&runner, &validator, &held, &nonces, specimens, &line, &out)?;
+            #[cfg(unix)]
+            if let Some(Accepted::Grant(grant)) = accepted {
+                let (runner, sink) = (runner.clone(), sink.clone());
+                let (nonces, closing) = (nonces.clone(), closing.clone());
+                sink.live(1);
+                std::thread::spawn(move || {
+                    sink.line(&settle(&runner, grant, &closing, &nonces));
+                    sink.live(-1);
+                });
+                continue;
+            }
+            if let Some(Accepted::Inference(launch)) = accepted {
                 sink.live(1);
                 let inference = lock(&launch.state).inference_id().to_owned();
                 let cancelled = Arc::new(AtomicBool::new(false));
@@ -412,6 +461,7 @@ impl ProviderStdio {
             }
             sink.broken()?;
         }
+        closing.store(true, Ordering::SeqCst);
         let deadline = Instant::now() + self.settle;
         let live = sink.live.lock().unwrap_or_else(PoisonError::into_inner);
         let (live, waited) = sink
@@ -436,7 +486,7 @@ impl ProviderStdio {
 
 fn emit_specimens(runner: &Runner, id: &str, out: &dyn Fn(&str)) {
     let accepted =
-        json!({"control": "specimen.accepted", "id": id, "types": SPECIMENS, "excluded": []});
+        json!({"control": "specimen.accepted", "id": id, "types": SPECIMENS, "excluded": EXCLUDED});
     out(&accepted.to_string());
     out(&described::answer(runner, id, DESCRIBE, &Value::Null));
     out(&described::answer(runner, id, MODELS, &Value::Null));
@@ -492,10 +542,11 @@ fn answer(
     runner: &Runner,
     validator: &ProviderValidator,
     held: &Held,
+    nonces: &Nonces,
     specimens: bool,
     line: &[u8],
     out: &dyn Fn(&str),
-) -> Result<Option<Launch>, EndpointError> {
+) -> Result<Option<Accepted>, EndpointError> {
     let malformed = |detail: &str| EndpointError::MalformedLine(detail.into());
     let shape: Value = serde_json::from_slice(line)
         .map_err(|err| EndpointError::MalformedLine(err.to_string()))?;
@@ -549,18 +600,24 @@ fn answer(
         ))
     } else if inbound.version != VERSION {
         Some(("unsupported_version", "unsupported protocol version".into()))
-    } else if ![CREATE, CANCEL, SYNC, DESCRIBE, MODELS].contains(&inbound.kind.as_str()) {
+    } else if ![CREATE, CANCEL, SYNC, DESCRIBE, MODELS, GRANT].contains(&inbound.kind.as_str()) {
         Some((
             CODE_INVALID_REQUEST,
             "this envelope is not accepted by the implementation in its current state".into(),
         ))
     } else {
         let checked = validator.validate(line, "");
-        checked
-            .diagnostics
-            .into_iter()
-            .next()
-            .map(|diagnostic| (CODE_INVALID_REQUEST, diagnostic.message))
+        let found = checked.diagnostics.into_iter().next();
+        if let Some(diagnostic) = found.as_ref().filter(|_| inbound.kind == GRANT) {
+            out(&refused_grant(
+                runner,
+                id,
+                CODE_INVALID_REQUEST,
+                &diagnostic.message,
+            ));
+            return Ok(None);
+        }
+        found.map(|diagnostic| (CODE_INVALID_REQUEST, diagnostic.message))
     };
     if let Some((code, message)) = refusal {
         emit(runner.ids.error(Some(id), code, &message));
@@ -599,6 +656,11 @@ fn answer(
         );
         return Ok(None);
     }
+    #[cfg(unix)]
+    if inbound.kind == GRANT {
+        let payload = object.get("payload").cloned().unwrap_or_default();
+        return Ok(open_grant(runner, nonces, id, payload, out));
+    }
     if inbound.kind == DESCRIBE || inbound.kind == MODELS {
         let payload = object.get("payload").cloned().unwrap_or_default();
         out(&described::answer(runner, id, &inbound.kind, &payload));
@@ -615,5 +677,79 @@ fn answer(
         ));
         return Ok(None);
     };
-    Ok(runner.create(id, &request, &mut |envelope| emit(envelope)))
+    let launched = runner.create(id, &request, &mut |envelope| emit(envelope));
+    Ok(launched.map(Accepted::Inference))
+}
+
+fn refused_grant(runner: &Runner, id: &str, code: &str, message: &str) -> String {
+    let payload = json!({"accepted": false, "error": {"code": code, "message": message}});
+    let refused = runner.ids.reply(GRANTED, Some(id), None, &payload);
+    refused.to_json()
+}
+
+#[cfg(unix)]
+fn open_grant(
+    runner: &Runner,
+    nonces: &Nonces,
+    id: &str,
+    payload: Value,
+    out: &dyn Fn(&str),
+) -> Option<Accepted> {
+    let refuse = |code: &str, message: &str| {
+        out(&refused_grant(runner, id, code, message));
+        None
+    };
+    let Ok(asked) = serde_json::from_value::<GrantAsked>(payload) else {
+        return refuse(CODE_INVALID_REQUEST, "envelope could not be decoded");
+    };
+    if !runner.grantable(&asked.provider_id) {
+        return refuse(CODE_MODEL_NOT_FOUND, "no such provider");
+    }
+    if !lock(nonces).insert(asked.nonce.clone()) {
+        return refuse(CODE_INVALID_REQUEST, "this nonce is already in flight");
+    }
+    let Ok(channel) = crate::grant::Channel::open() else {
+        lock(nonces).remove(&asked.nonce);
+        let message = "the endpoint could not open a credential channel";
+        return refuse(CODE_CREDENTIAL_REJECTED, message);
+    };
+    let announced = json!({"nonce": asked.nonce, "channel": channel.path().to_string_lossy()});
+    let kind = "provider.credential.grant.channel";
+    out(&runner.ids.reply(kind, Some(id), None, &announced).to_json());
+    Some(Accepted::Grant(Grant {
+        request: id.into(),
+        provider: asked.provider_id,
+        nonce: asked.nonce,
+        ttl_ms: asked.ttl_ms.unwrap_or(GRANT_TTL_MS),
+        channel,
+    }))
+}
+
+#[cfg(unix)]
+fn settle(runner: &Runner, grant: Grant, closing: &AtomicBool, nonces: &Nonces) -> String {
+    use crate::grant::{Refusal, ARRIVAL};
+    let closed = || closing.load(Ordering::SeqCst);
+    let received = grant
+        .channel
+        .receive(&grant.nonce, Instant::now() + ARRIVAL, &closed);
+    lock(nonces).remove(&grant.nonce);
+    let key = match received.map(String::from_utf8) {
+        Ok(Ok(key)) => key,
+        refused => {
+            let message = match refused {
+                Err(Refusal::Late) => "no credential arrived before the deadline",
+                Err(Refusal::Cancelled) => "the connection closed before the credential arrived",
+                _ => "the credential channel closed without a value",
+            };
+            return refused_grant(runner, &grant.request, CODE_CREDENTIAL_REJECTED, message);
+        }
+    };
+    let expires_at_ms = runner.clock()() + grant.ttl_ms;
+    let reference = runner.grants.bind(&grant.provider, key, expires_at_ms);
+    let payload =
+        json!({"accepted": true, "credential_ref": reference, "expires_at_ms": expires_at_ms});
+    let granted = runner
+        .ids
+        .reply(GRANTED, Some(&grant.request), None, &payload);
+    granted.to_json()
 }
