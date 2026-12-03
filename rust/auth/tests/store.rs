@@ -126,3 +126,14 @@ fn a_saved_store_reloads_unchanged_from_a_file_only_its_owner_can_read() {
         assert_eq!(mode(&home.path().join(".oxap")), 0o700);
     }
 }
+
+#[test]
+fn a_save_is_not_blocked_by_a_leftover_staged_file() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".oxap");
+    fs::create_dir_all(&dir).unwrap();
+    let leftover = dir.join(format!("auth.json.{}.tmp", std::process::id()));
+    fs::write(&leftover, "{}").unwrap();
+    expected().save_file(home.path()).unwrap();
+    assert_eq!(AuthStore::load_file(home.path()).unwrap(), expected());
+}

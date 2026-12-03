@@ -141,3 +141,15 @@ fn a_cancelled_fixture_login_says_so_when_input_ends_before_the_code() {
     assert_eq!(text(&output.stderr), "auth login cancelled\n");
     assert!(!home.path().join(".oxap").exists());
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn an_empty_answer_to_a_required_prompt_asks_again() {
+    let home = tempfile::tempdir().unwrap();
+    let output = login(home.path(), true, &["--provider", "test-fixture"], "\nok\n");
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    assert_eq!(
+        text(&output.stdout),
+        "Auth flow started.\nhttps://example.invalid/makai-test-fixture-login\nEnter code 'ok' to complete fixture login.\nEnter fixture code: Enter fixture code: Login successful.\n"
+    );
+}
