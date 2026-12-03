@@ -21,9 +21,11 @@ pub const CODE_MODEL_NOT_FOUND: &str = "model_not_found";
 pub const CODE_CREDENTIAL_MISSING: &str = "credential_missing";
 pub const CODE_CREDENTIAL_EXPIRED: &str = "credential_expired";
 pub(crate) const COPILOT: &str = "github-copilot";
+pub(crate) const ANTHROPIC: &str = "anthropic";
 
 type StoredLookup = Box<dyn Fn(&str) -> Option<StoredCredential> + Send + Sync>;
-pub type CopilotCredential = Arc<dyn Fn(Option<&str>) -> io::Result<String> + Send + Sync>;
+pub type OAuthCredential = Arc<dyn Fn(Option<&str>) -> io::Result<String> + Send + Sync>;
+pub type CopilotCredential = OAuthCredential;
 
 #[derive(Default)]
 pub struct Runner {
@@ -33,6 +35,7 @@ pub struct Runner {
     pub key_refused: Vec<String>,
     pub stored: Option<StoredLookup>,
     pub copilot_credential: Option<CopilotCredential>,
+    pub anthropic_credential: Option<OAuthCredential>,
     pub reload: Option<Box<dyn Fn() + Send + Sync>>,
     pub ids: Arc<Ids>,
     pub grants: Arc<Grants>,
@@ -49,7 +52,7 @@ pub struct Launch {
     pub options: StreamOptions,
     pub anthropic: AnthropicOptions,
     pub key: String,
-    pub(crate) stored_copilot: bool,
+    pub(crate) stored_oauth: bool,
     pub headers: BTreeMap<String, String>,
 }
 
@@ -176,15 +179,23 @@ impl Runner {
             );
             return None;
         };
-        let (key, stored_copilot) = match granted {
+        let (key, stored_oauth) = match granted {
             Granted::Live(key) => (Some(key), false),
-            _ => self
-                .credential(&reference.provider_id)
-                .map_or((None, false), |credential| {
-                    let stored_copilot =
-                        reference.provider_id == COPILOT && credential.source == Source::OAuth;
-                    (Some(credential.key), stored_copilot)
-                }),
+            _ => {
+                self.credential(&reference.provider_id)
+                    .map_or((None, false), |credential| {
+                        let oauth = credential.source == Source::OAuth;
+                        if oauth
+                            && model.provider == ANTHROPIC
+                            && !model.base_url.as_deref().is_some_and(|url| {
+                                self.catalog.matches_oauth_base_url(ANTHROPIC, url)
+                            })
+                        {
+                            return (None, false);
+                        }
+                        (Some(credential.key), oauth)
+                    })
+            }
         };
         if key.is_none() && !allows_anonymous(&model) {
             fail(
@@ -223,7 +234,7 @@ impl Runner {
                 ..AnthropicOptions::default()
             },
             key: key.unwrap_or_default(),
-            stored_copilot,
+            stored_oauth,
             headers,
         })
     }

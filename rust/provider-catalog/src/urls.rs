@@ -4,7 +4,7 @@ use crate::{
     baseurl::first_env_value, normalize_kimi_region, Catalog, EnvironmentValue, HeaderValue,
 };
 
-pub const CATALOG_LOADER_ROWS: [&str; 19] = [
+pub const CATALOG_LOADER_ROWS: [&str; 20] = [
     "deepseek",
     "openrouter",
     "opencode-zen",
@@ -19,6 +19,7 @@ pub const CATALOG_LOADER_ROWS: [&str; 19] = [
     "tencent-coding-plan",
     "volcengine-coding-plan",
     "openai",
+    "anthropic",
     "kimi",
     "xiaomi-token-plan-cn",
     "xiaomi-token-plan-sgp",
@@ -91,6 +92,11 @@ pub fn models_url_for_base(
 }
 
 impl Catalog {
+    pub fn matches_oauth_base_url(&self, id: &str, base_url: &str) -> bool {
+        self.oauth_origin(id)
+            .is_some_and(|origin| origin.exact.iter().any(|allowed| allowed == base_url))
+    }
+
     pub fn carries_version(&self, id: &str, base_url: &str) -> bool {
         let wanted = base_url.trim_end_matches('/');
         self.endpoints(id)

@@ -13,8 +13,8 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCEPT_ENCODIN
 use serde_json::{Map, Value};
 
 use crate::{
-    bearer_value, home_listing_cache, models_dev, parse_model_listing, DiscoveredModel,
-    ListingCache, Model, LISTING_MAX_AGE, MAX_LISTING_BYTES,
+    bearer_value, home_listing_cache, is_oauth_token, models_dev, parse_model_listing,
+    DiscoveredModel, ListingCache, Model, LISTING_MAX_AGE, MAX_LISTING_BYTES,
 };
 
 pub const LISTING_FETCH_TIMEOUT: Duration = Duration::from_secs(20);
@@ -115,6 +115,12 @@ impl Discoverer<'_> {
         else {
             return;
         };
+        if id == "anthropic"
+            && credential.source == Source::OAuth
+            && !self.catalog.matches_oauth_base_url(id, &target.base_url)
+        {
+            return;
+        }
         let Ok(headers) = self.catalog.resolve_headers(self.environment, id) else {
             return;
         };
@@ -413,6 +419,11 @@ fn fetch_listing(
     headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
     let credential = match target.wire.as_str() {
         _ if token.is_empty() => Vec::new(),
+        "anthropic-messages" if is_oauth_token(token) => vec![
+            ("authorization", bearer_value(token)),
+            ("anthropic-version", "2023-06-01".to_owned()),
+            ("anthropic-beta", "oauth-2025-04-20".to_owned()),
+        ],
         "anthropic-messages" => vec![
             ("x-api-key", token.to_owned()),
             ("anthropic-version", "2023-06-01".to_owned()),
