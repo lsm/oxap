@@ -129,8 +129,15 @@ impl Discoverer<'_> {
         }
     }
 
-    pub fn catalog_model(&self, id: &str, model_id: &str) -> Option<ListedModel> {
-        let wire = self.catalog.provider(id)?.first_implemented_wire();
+    pub fn catalog_model(&self, id: &str, wire: &str, model_id: &str) -> Option<ListedModel> {
+        if !self
+            .catalog
+            .wires(id)
+            .iter()
+            .any(|declared| declared == wire)
+        {
+            return None;
+        }
         let region = self.catalog.resolve_region(self.environment, id);
         let fixed = self.catalog.base_url(id, wire, &region)?;
         let given = self.base_override(id, wire);

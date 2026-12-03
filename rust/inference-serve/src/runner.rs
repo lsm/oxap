@@ -86,6 +86,13 @@ impl Runner {
                 .grants
                 .lookup(credential_ref, &reference.provider_id, now),
         };
+        if granted == Granted::Expired {
+            refuse(
+                CODE_CREDENTIAL_EXPIRED,
+                "the credential this reference names has passed the expiry it was granted with",
+            );
+            return None;
+        }
         let served = self.listed(|model| model.provider == reference.provider_id);
         let awaiting = match granted {
             Granted::Unknown => None,
@@ -107,13 +114,6 @@ impl Runner {
             refuse(
                 CODE_INVALID_REQUEST,
                 "model_ref names a wire this provider does not speak",
-            );
-            return None;
-        }
-        if granted == Granted::Expired {
-            refuse(
-                CODE_CREDENTIAL_EXPIRED,
-                "the credential this reference names has passed the expiry it was granted with",
             );
             return None;
         }
@@ -236,7 +236,7 @@ impl Runner {
             cache: ListingCache::default(),
         };
         discoverer
-            .catalog_model(&reference.provider_id, &reference.model_id)
+            .catalog_model(&reference.provider_id, &reference.wire, &reference.model_id)
             .map(|listed| listed.model)
     }
 
