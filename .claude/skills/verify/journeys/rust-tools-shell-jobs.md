@@ -21,5 +21,25 @@ dropped, and a process the command left running stops writing its own side
 file once the command exits. A foreground Shell call through `execute_in`
 still answers in the foreground and creates no `.oxap`.
 
+Run the session tool consumer on a clean workspace to check the structured
+answers while it starts, inspects and kills a real job:
+
+```sh
+probe=$(mktemp -d)
+(
+  trap 'rm -rf "$probe"' EXIT
+  mkdir "$probe/workspace"
+  env -i HOME="$HOME" PATH="$PATH" TMPDIR="$probe" NODE_ENV=test \
+    cargo run --locked --manifest-path rust/Cargo.toml -p oxap-tools \
+    --example background_shell_result -- "$(cd "$probe/workspace" && pwd -P)"
+  code=$?
+  printf 'background_shell_result exit=%s\n' "$code"
+  exit "$code"
+)
+```
+
+The consumer prints three Shell detail fields and two ShellJob reports whose
+details match their text, with statuses `running` and `killed`.
+
 Each test starts only short-lived `sh` and `sleep` processes and ends them
 before it returns. Run the shared baseline in `SKILL.md` as well.

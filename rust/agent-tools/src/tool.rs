@@ -97,7 +97,13 @@ pub fn execute_in(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
         "ShellJob" => run_job(jobs, &call.arguments),
         _ => return execute(call),
     };
-    Some(answer(call, outcome))
+    Some(match outcome {
+        Ok((body, details)) => ToolResult {
+            details: Some(details),
+            ..answer(call, Ok(vec![text(body)]))
+        },
+        Err(error) => answer(call, Err(error)),
+    })
 }
 
 pub(crate) fn answer(call: &ToolCall, outcome: Result<Vec<ContentPart>, String>) -> ToolResult {
@@ -296,7 +302,7 @@ fn run_background(
     jobs: &Jobs,
     tool_call_id: &str,
     arguments: &str,
-) -> Result<Vec<ContentPart>, String> {
+) -> Result<(String, Value), String> {
     let args = parse(arguments)?;
     let root = required(&args, "workspace_root")?;
     let command = required(&args, "command")?;
@@ -305,18 +311,23 @@ fn run_background(
     let started = jobs
         .start(Path::new(root), command, limit, tool_call_id)
         .map_err(job_error)?;
-    Ok(vec![text(format!(
+    let body = format!(
         "started background job {}; its stdout and stderr go to {}. Read that file for output, and pass its path to ShellJob to check or stop the job. It ends when the session closes or at its time limit of at most 1 hour.",
         started.task_id, started.output_path
-    ))])
+    );
+    let details =
+        json!({"ok": true, "task_id": started.task_id, "output_path": started.output_path});
+    Ok((body, details))
 }
 
-fn run_job(jobs: &Jobs, arguments: &str) -> Result<Vec<ContentPart>, String> {
+fn run_job(jobs: &Jobs, arguments: &str) -> Result<(String, Value), String> {
     let args = parse(arguments)?;
     let path = required(&args, "path")?;
     let kill = args.get("kill") == Some(&Value::Bool(true));
     let report = jobs.report(path, kill).map_err(job_error)?;
-    Ok(vec![text(serde_json::to_string(&report).unwrap())])
+    let body = serde_json::to_string(&report).unwrap();
+    let details = serde_json::to_value(report).unwrap();
+    Ok((body, details))
 }
 
 fn job_error(error: jobs::Error) -> String {
