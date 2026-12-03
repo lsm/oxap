@@ -189,5 +189,6 @@ separately.
   `serve` for the repository's own tests.
 - `goap endpoint --adapter A` becomes `goap serve agent --backend A`. `endpoint`
   stays as an alias until the conformance runner and its callers move.
-- `oxap`'s superseded flags (`-p`, `--oap`, `--oap-provider`) keep working, as
-  they do today. `--tui` was removed: it now says to run `oxap`.
+- `oxap`'s superseded flags are gone and exit 2: `--oap` and `--oap-provider`
+  name `oxap serve --config`, whose raw stdio entries serve one profile, and
+  `-p` names `oxap run`. `--tui` was removed: it now says to run `oxap`.
