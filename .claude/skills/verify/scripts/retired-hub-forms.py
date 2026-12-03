@@ -1,20 +1,26 @@
-"""Require oxap to refuse the retired hub launch forms and keep serve --config."""
+"""Require oxap to refuse the retired hub launch forms and superseded flags, and keep serve --config."""
 import json
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+SERVE_CONFIG = "oxap serve --config"
 RETIRED = [
-    ["hub"],
-    ["hub", "--stdio"],
-    ["hub", "--addr", "127.0.0.1:0"],
-    ["hub", "--stdio", "--config", "registry.json"],
-    ["serve"],
-    ["serve", "--stdio"],
-    ["serve", "--addr=127.0.0.1:0"],
-    ["serve", "--stdio", "--config", "registry.json"],
-    ["serve", "--config", "registry.json", "--session-history", "history.jsonl"],
+    (["hub"], SERVE_CONFIG),
+    (["hub", "--stdio"], SERVE_CONFIG),
+    (["hub", "--addr", "127.0.0.1:0"], SERVE_CONFIG),
+    (["hub", "--stdio", "--config", "registry.json"], SERVE_CONFIG),
+    (["serve"], SERVE_CONFIG),
+    (["serve", "--stdio"], SERVE_CONFIG),
+    (["serve", "--addr=127.0.0.1:0"], SERVE_CONFIG),
+    (["serve", "--stdio", "--config", "registry.json"], SERVE_CONFIG),
+    (["serve", "--config", "registry.json", "--session-history", "history.jsonl"], SERVE_CONFIG),
+    (["--oap"], SERVE_CONFIG),
+    (["--oap", "--backend", "memory"], SERVE_CONFIG),
+    (["--oap-provider"], SERVE_CONFIG),
+    (["--oap-provider", "--specimens"], SERVE_CONFIG),
+    (["-p", "say hello"], "oxap run"),
 ]
 
 
@@ -27,13 +33,13 @@ def main():
         (root / "registry.json").write_text(json.dumps({"adapters": {"memory": {"type": "memory"}}}))
         (root / "server.json").write_text(json.dumps({"agent": {"stdio": "multi_session", "adapters": {"memory": {"type": "memory"}}}}))
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(root / "home"), "NODE_ENV": "test"}
-        for arguments in RETIRED:
+        for arguments, hint in RETIRED:
             try:
                 done = subprocess.run([binary, *arguments], cwd=root, env=environment, stdin=subprocess.DEVNULL,
                                       capture_output=True, text=True, timeout=5)
             except subprocess.TimeoutExpired:
                 done = subprocess.CompletedProcess(arguments, "timeout", "", "still serving after 5s")
-            refused = done.returncode != 0 and done.stdout == "" and "oxap serve --config" in done.stderr
+            refused = done.returncode != 0 and done.stdout == "" and hint in done.stderr
             failures += not refused
             print(f"{'PASS' if refused else 'FAIL'}: oxap {' '.join(arguments)} exit={done.returncode} stderr={done.stderr.strip()[:160]!r}")
         request = json.dumps({"id": 1, "op": "adapters"}) + "\n"
