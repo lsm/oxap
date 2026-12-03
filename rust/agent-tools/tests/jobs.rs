@@ -564,6 +564,8 @@ fn a_bad_wake_on_is_refused_and_a_job_that_ended_takes_no_rule() {
         json!({"workspace_root": root, "path": running, "wake_on": "("}),
         json!({"workspace_root": root, "path": running, "wake_on": 1}),
         json!({"workspace_root": root, "path": running, "wake_on": "x", "kill": true}),
+        json!({"workspace_root": root, "path": running, "wake_on": "\u{e9}chec"}),
+        json!({"workspace_root": root, "path": running, "wake_on": r"\p{Greek}"}),
     ] {
         let result = call(&jobs, "ShellJob", arguments);
         assert!(result.is_error);
