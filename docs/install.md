@@ -14,16 +14,15 @@ records the names and the compatibility rules.
 | The binary through npm | `npm install -g @oxap/cli`, or `npx @oxap/cli --version`. |
 | The binary from source | Zig 0.17.0, then `make install` in a checkout. |
 | TypeScript SDK | `npm install @oxap/sdk` |
-| Go library and Go SDK | `go get github.com/lsm/oxap@v0.1.0-alpha.48` |
+| Go library and Go SDK | `go get github.com/lsm/oxap@v0.2.0` |
 | TypeScript hub client | `npm install @oxap/client` |
-| Python SDK | `pip install oxap-sdk==0.1.0a48` (or `oxap`, which installs it), then `import oxap_sdk` |
-| Rust SDK | `cargo add oxap-sdk@0.1.0-alpha.48` (or `oxap`, which re-exports it) |
+| Python SDK | `pip install oxap-sdk==0.2.0` (or `oxap`, which installs it), then `import oxap_sdk` |
+| Rust SDK | `cargo add oxap-sdk@0.2.0` (or `oxap`, which re-exports it) |
 
-Alpha releases are pre-releases. Until a stable version ships, npm publishes
-them under `latest`, so a plain install gets the newest alpha. Cargo picks a
-pre-release only when you name its version, and pip prefers final releases, so
-those commands name it. To pin npm exactly, name the version, for example
-`npm install @oxap/sdk@0.1.0-alpha.48`.
+0.2.0 is the first stable release, so npm, pip and Cargo install it by default.
+Later pre-releases go to npm's `next` dist-tag, and Cargo and pip pick one only
+when you name its version. To pin exactly, name the version, for example
+`npm install @oxap/sdk@0.2.0`.
 
 The registry packages appear with the `v0.1.0-alpha.33` release; until then,
 each SDK's README says how to use it from a checkout. Of the Rust crates only
