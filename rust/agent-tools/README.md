@@ -108,8 +108,11 @@ than 30 seconds, and one still running past the foreground budget (5 seconds,
 `with_foreground_budget`) moves into a job through `Jobs::adopt`: the call
 answers at once with the job's id, its output path and the last 4 KiB it has
 written, and the job's end is reported as a notice. A `timeout_ms` within the
-budget keeps the command in the foreground. Not ported yet: a run's cancel,
-and the details JSON of a background start.
+budget keeps the command in the foreground. `begin_run` marks a new run, and
+`end_moved` is that run's cancel: it ends every command the run moved into a
+job, and one that moves after the cancel, with no notice. Explicit background
+jobs and jobs other runs moved keep running. Not ported yet: the details JSON
+of a background start.
 
 `permission` is the permission engine, held to
 `zig/src/tools/permission.zig`. `Engine::evaluate` answers `Allow`, `Deny` or
