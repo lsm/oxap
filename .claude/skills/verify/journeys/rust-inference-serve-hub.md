@@ -175,7 +175,9 @@ sockets to be removed and the script to print `failures=0`.
 
 On builds without grant channels, the provider descriptor reports
 `credential_grant: none` and `grant_kinds: []`. The provider integration
-suite checks both fields and the correlated refusal of a grant request.
+suite checks both fields. Run `rust-hub-specimens.py` with
+`--without-grant-channel` against such a binary to check that the specimen
+exclusions are empty and a grant request receives a correlated refusal.
 
 The Codex CLI credential import and refreshing an expired stored OAuth token are
 not served yet; neither are `compatibility`,
