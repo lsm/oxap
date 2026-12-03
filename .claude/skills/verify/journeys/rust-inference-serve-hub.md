@@ -169,8 +169,9 @@ socket exchange and uses it to complete an inference. The provider checks the
 authorization it received. An unrepresentable expiry is refused with
 `invalid_request`. Closing stdin refuses an outstanding grant with
 `credential_rejected` and exits 0. Malformed input also refuses an outstanding
-grant and exits 1. Require the sockets to be removed and the script to print
-`failures=0`.
+grant and exits 1. A client that stops reading stdout with a pending grant
+still sees the hub exit nonzero within the shutdown window. Require the
+sockets to be removed and the script to print `failures=0`.
 
 On builds without grant channels, the provider descriptor reports
 `credential_grant: none` and `grant_kinds: []`. The provider integration

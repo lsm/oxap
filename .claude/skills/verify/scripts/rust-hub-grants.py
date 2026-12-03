@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import uuid
 
 
@@ -139,6 +140,28 @@ def verify_malformed(binary, provider, home):
                 hub.kill()
 
 
+def verify_stalled_output(binary, provider, home):
+    with hub_process(binary, provider, home) as hub:
+        try:
+            pending = channel(hub, "stalled")
+            send(hub, "provider.describe.request", "x" * (512 * 1024))
+            for index in range(64):
+                send(hub, "provider.describe.request", f"queued-{index}")
+            hub.stdin.close()
+            started = time.monotonic()
+            try:
+                code = hub.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                raise AssertionError("hub did not exit within 15 seconds of EOF") from None
+            removed = not pending.parent.exists()
+            print(f"stalled stdout: hub exit={code} elapsed={time.monotonic() - started:.2f}s "
+                  f"socket removed={removed}")
+            assert code == 1 and removed
+        finally:
+            if hub.poll() is None:
+                hub.kill()
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="oxg.", dir=os.path.realpath("/tmp")) as home:
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as provider:
@@ -148,7 +171,8 @@ if __name__ == "__main__":
             try:
                 verify_malformed(sys.argv[1], provider, home)
                 verify(sys.argv[1], provider, home)
-                print("grants accepted=1 refused=3 inferences completed=1 failures=0")
+                verify_stalled_output(sys.argv[1], provider, home)
+                print("grants accepted=1 refused=3 stalled shutdowns=1 inferences completed=1 failures=0")
             finally:
                 provider.shutdown()
                 thread.join()
