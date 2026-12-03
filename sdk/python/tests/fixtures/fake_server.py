@@ -1,4 +1,4 @@
-"""A configurable fake ``oapx serve agent,provider --stdio`` host.
+"""A configurable fake host for composed Agent and Provider raw stdio.
 
 One script driven by a JSON config so the matrix of scenarios does not need a
 file each. It answers ``protocol.initialize.request`` and

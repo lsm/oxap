@@ -6,7 +6,8 @@ started the multi-session Agent Service before 0.2, and the superseded flags
 `--oap` and `--oap-provider` served one raw profile. They are gone: each exits
 non-zero with nothing on stdout and a stderr line naming `oxap serve --config`,
 `-p` exits the same way naming `oxap run`, and a service document passed to
-`serve --config` still serves. Use the
+`serve --config` still serves. Positional `serve agent`, `serve provider` and
+combined roles exit 2 and point to `oxap serve --config`. Use the
 isolation in `SKILL.md`; build on a build host when the laptop has no Zig.
 
 ```sh

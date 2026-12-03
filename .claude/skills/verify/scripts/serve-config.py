@@ -264,6 +264,18 @@ def main():
 
         built_in = {'stdio': 'raw', 'adapter': 'loop', 'adapters': {'loop': {'type': 'oxap'}}}
         auth = envelope(AGENT, 'auth.providers.request', 'auth')
+
+        for binding, settings in [
+            (provider, {'OXAP_PROVIDER_SERVICE_URL': 'http://127.0.0.1:1',
+                        'OXAP_PROVIDER_SERVICE_SECURITY': 'loopback'}),
+            (provider, {'OXAP_PROVIDER_SERVICE_SECURITY': 'loopback'}),
+            ({'http': f'127.0.0.1:{free_port()}'}, {'OXAP_PROVIDER_SERVICE_SECURITY': 'loopback'}),
+        ]:
+            result = run({'agent': built_in, 'provider': binding}, auth, extra=settings)
+            assert result.returncode == 1 and not result.stdout, result
+            assert 'remote-provider settings require a standalone raw Agent' in result.stderr, result
+            assert not list(home.iterdir()) and not (root / 'data').exists()
+            print(f'remote-provider settings with a Provider binding refused before serving, exit {result.returncode}')
         count = 0
         for document, requests in [
             ({'agent': built_in, 'provider': provider}, [auth, describe]),
@@ -338,7 +350,7 @@ def main():
         assert 'cohosted requires provider.http' in invalid_selection.stderr, invalid_selection
         count += 3 + mixed(start, agent, provider, capabilities, describe)
         inference_journeys(run, start, home, provider)
-        print(f'PASS: two config refusals, {count} discovery and routing requests, two runs and one inference settled')
+        print(f'PASS: five config refusals, {count} discovery and routing requests, two runs and one inference settled')
 
 
 if __name__ == '__main__':

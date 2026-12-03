@@ -213,11 +213,9 @@ its binding records that directory so a reopen, also after a restart, runs
 there again. Native lists and every other operation use the entry as written.
 Both trees serve it: Go builds the template in `LoadRegistry` and places one adapter per directory through `Registry.Place`.
 
-An entry of type **`oxap`** serves oxap's own agent loop, built the way
-`oxap serve agent --backend oxap` builds it: the providers, credentials and
-model catalog are the ones `~/.oxap`
-holds, shared by every `oxap` entry in the document, and each session gets its
-own runtime. A session's settings come from its open's `metadata.oxap`; `metadata.oapx`
+An entry of type **`oxap`** serves oxap's own agent loop. Its providers,
+credentials and model catalog come from `~/.oxap`. All `oxap` entries in the
+document share them, and each session gets its own runtime. A session's settings come from its open's `metadata.oxap`; `metadata.oapx`
 is not read. The keys are the ones `oxap tui` sends — `thinking_level`,
 `context_window`, `output`, `permission_mode`, `workspace_root` and
 `user_input` — plus `model`, a `provider/api@id` reference as the session's
@@ -823,9 +821,9 @@ before the adapter opens`, `a withdrawal the run file cannot record is not
 reported withdrawn and is not sent` and, over stdio, `a reopen withdrawing a
 prompt the hub does not hold is refused naming it`.
 
-`oxap serve agent` holds no prompts across a restart, so it refuses any
-`withdraw_held` `invalid_request`, naming the first id, before the backend
-opens. Zig: `a reopen withdrawing a prompt the endpoint does not hold is
+The raw Agent binding of `oxap serve --config` holds no prompts across a
+restart. It refuses `withdraw_held` with `invalid_request`, naming the first
+id, before the backend opens. Zig: `a reopen withdrawing a prompt the endpoint does not hold is
 refused naming it before the backend opens`.
 
 `oapx serve` (Zig only) saves each
@@ -2793,14 +2791,14 @@ are "stamped with the revision the lister served it under", and both name
 | **Stdio controls, 2026-10-06** | `oapx serve --stdio` now serves `submit`, `resolve`, `cancel` and `settings`, each through the `Frontend` function the daemon route calls (`submitControl`, `resolveControl`, `cancelControl`, `settingsControl`), so the two transports answer one implementation. Zig: `submit, resolve and cancel answer over stdio as they do over HTTP, each correlated to its request` and `the control ops refuse as the HTTP routes do`. `events` followed in the next change (the row above). |
 | **No longer refused, 2026-10-06** | A subscribing open was refused over stdio, because the op discarded the subscription the hub registered and stdio had no `events` to drain it. It now answers, then streams that subscription on the open's own id, as Go's `serveOpen` does; it counts against the frontend's subscription ceiling and is `busy` past it, and an answer too large to frame closes the subscription and is `response_too_large`, rolling an unnamed session back. Zig: `a subscribing open answers, then streams the session's envelopes on the open's own id` and `a subscribing open past the subscription ceiling is busy, and one whose answer cannot be framed streams nothing`. |
 
-### D27 — an `oxap` registry entry is served by `oapx serve` and refused by `goap serve` — CLOSED
+### D27 — an `oxap` registry entry is served by `oxap serve --config` and refused by `goap serve` — CLOSED
 
 | | |
 | --- | --- |
 | **The draft says** | A registry entry's `type` names an adapter the hub constructs; [the registry](#the-registry) lists `oxap` as Zig's own agent loop. |
 | **Go does** | Refuses the entry: `buildAdapter` has no `oxap` case, because there is no Go adapter over oapx's loop. |
-| **Zig does** | Builds it from the same production runtime `oxap serve agent --backend oxap` uses. |
-| **Why it matters** | One document is not portable between the two hubs once it names an `oxap` entry, which is why `examples/oap-serve.json` does not name one. Closing it needs a Go adapter that spawns `oxap serve agent --backend oxap` over the endpoint binding, which is adapter work rather than hub work. |
+| **Zig does** | Builds it from the same production runtime as a raw Agent selecting an `oxap` entry. |
+| **Why it matters** | One document is not portable between the two hubs once it names an `oxap` entry, which is why `examples/oap-serve.json` does not name one. Closing it needs a Go adapter that spawns `oxap serve --config` with a raw Agent selecting an `oxap` entry, which is adapter work rather than hub work. |
 | **Now** | Not a divergence: [the registry](#the-registry) lets a hub refuse an entry it does not build, and `goap`'s refusal is that rule (owner, 2026-10-17, #1133). |
 
 ### D28 — a control that finds its session closed answered `unknown_session` in Zig — CLOSED

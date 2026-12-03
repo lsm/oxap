@@ -24,6 +24,16 @@ RETIRED = [
 ]
 
 
+POSITIONAL = [
+    ["serve", "agent"],
+    ["serve", "agent", "--backend", "memory", "--config", "registry.json"],
+    ["serve", "provider", "--stdio"],
+    ["serve", "provider", "--http", "127.0.0.1:6271"],
+    ["serve", "agent,provider", "--stdio"],
+    ["serve", "provider,agent", "--stdio"],
+]
+
+
 def main():
     binary = str(Path(sys.argv[1]).resolve())
     failures = 0
@@ -33,13 +43,14 @@ def main():
         (root / "registry.json").write_text(json.dumps({"adapters": {"memory": {"type": "memory"}}}))
         (root / "server.json").write_text(json.dumps({"agent": {"stdio": "multi_session", "adapters": {"memory": {"type": "memory"}}}}))
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(root / "home"), "NODE_ENV": "test"}
-        for arguments, hint in RETIRED:
+        for arguments, hint in RETIRED + [(args, SERVE_CONFIG) for args in POSITIONAL]:
             try:
                 done = subprocess.run([binary, *arguments], cwd=root, env=environment, stdin=subprocess.DEVNULL,
                                       capture_output=True, text=True, timeout=5)
             except subprocess.TimeoutExpired:
                 done = subprocess.CompletedProcess(arguments, "timeout", "", "still serving after 5s")
-            refused = done.returncode != 0 and done.stdout == "" and hint in done.stderr
+            expected_exit = done.returncode == 2 if arguments in POSITIONAL else done.returncode != 0
+            refused = expected_exit and done.stdout == "" and hint in done.stderr
             failures += not refused
             print(f"{'PASS' if refused else 'FAIL'}: oxap {' '.join(arguments)} exit={done.returncode} stderr={done.stderr.strip()[:160]!r}")
         request = json.dumps({"id": 1, "op": "adapters"}) + "\n"

@@ -41,7 +41,9 @@ class Provider(base.Provider):
 def missing_header_inference(binary, environment, root):
     clean = dict(environment)
     clean.pop('EXAMPLE_HEADER', None)
-    process = subprocess.Popen([str(binary), 'serve', 'provider', '--stdio'], cwd=root,
+    config = root / 'provider.json'
+    config.write_text(json.dumps({'provider': {'stdio': 'raw'}}))
+    process = subprocess.Popen([str(binary), 'serve', '--config', str(config)], cwd=root,
                                env=clean, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL, text=True)
     frames = queue.Queue()

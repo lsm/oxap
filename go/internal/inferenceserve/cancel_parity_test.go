@@ -52,7 +52,7 @@ type servedProvider struct {
 	trace []map[string]any
 }
 
-func startProvider(t *testing.T, binary, baseURL string) *servedProvider {
+func startProvider(t *testing.T, binary, baseURL string, rustHub bool) *servedProvider {
 	t.Helper()
 	service := uniqueService(t)
 	t.Cleanup(func() {
@@ -60,7 +60,7 @@ func startProvider(t *testing.T, binary, baseURL string) *servedProvider {
 			exec.Command("security", "delete-generic-password", "-s", service).Run()
 		}
 	})
-	cmd := exec.Command(binary, "serve", "provider", "--stdio")
+	cmd := providerCommand(t, binary, rustHub)
 	cmd.Env = []string{
 		"HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH"), "OXAP_KEYCHAIN_SERVICE=" + service,
 		"DEEPSEEK_API_KEY=sk-oap-parity", "DEEPSEEK_BASE_URL=" + baseURL,
@@ -136,10 +136,10 @@ func scopedRequest(typ, id, inferenceID string) map[string]any {
 	}
 }
 
-func cancelAndSyncTrace(t *testing.T, binary string) []map[string]any {
+func cancelAndSyncTrace(t *testing.T, binary string, rustHub bool) []map[string]any {
 	t.Helper()
 	server, release := heldProvider(t)
-	served := startProvider(t, binary, server.URL)
+	served := startProvider(t, binary, server.URL, rustHub)
 	var inferenceID string
 	for inferenceID == "" {
 		served.send(parityCreate("c0"))
@@ -187,8 +187,8 @@ func TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub(t *testing.T) {
 	if !filepath.IsAbs(oapx) || !filepath.IsAbs(hub) {
 		t.Fatalf("OAP_OAPX_BIN and OAP_RUST_HUB_BIN must be absolute, got %q and %q", oapx, hub)
 	}
-	served := cancelAndSyncTrace(t, hub)
-	want := normalizedTrace(cancelAndSyncTrace(t, oapx))
+	served := cancelAndSyncTrace(t, hub, true)
+	want := normalizedTrace(cancelAndSyncTrace(t, oapx, false))
 	if got := normalizedTrace(served); !reflect.DeepEqual(want, got) {
 		t.Fatalf("the traces differ:\n%s", traceDifference(want, got))
 	}
