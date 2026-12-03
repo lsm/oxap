@@ -31,6 +31,12 @@ pub struct Shelled {
     pub working_directory_observed: bool,
 }
 
+#[derive(Debug)]
+pub enum Ran {
+    Finished(Shelled),
+    Moved(process::Moved),
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("the workspace root must be an absolute path")]
@@ -47,6 +53,19 @@ pub fn run(
     timeout: Duration,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Shelled, Error> {
+    match run_with_budget(root, command, timeout, None, cancelled)? {
+        Ran::Finished(shelled) => Ok(shelled),
+        Ran::Moved(_) => unreachable!(),
+    }
+}
+
+pub fn run_with_budget(
+    root: &Path,
+    command: &str,
+    timeout: Duration,
+    budget: Option<Duration>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Ran, Error> {
     if !root.is_absolute() {
         return Err(Error::WorkspaceRootMustBeAbsolute);
     }
@@ -68,18 +87,23 @@ pub fn run(
         ],
         None => vec!["/bin/sh", "-c", command],
     };
-    let finished = process::run(&argv, Some(root), timeout, cancelled).map_err(Error::Run)?;
+    let finished = match process::run_with_budget(&argv, Some(root), timeout, budget, cancelled)
+        .map_err(Error::Run)?
+    {
+        process::Outcome::Finished(finished) => finished,
+        process::Outcome::Moved(moved) => return Ok(Ran::Moved(moved)),
+    };
     let observed = match (finished.status.code(), &marker) {
         (Some(_), Some(marker)) => marker.read(),
         _ => None,
     };
-    Ok(Shelled {
+    Ok(Ran::Finished(Shelled {
         status: finished.status,
         stdout: finished.stdout,
         stderr: finished.stderr,
         working_directory_observed: observed.is_some(),
         working_directory: observed.unwrap_or(start),
-    })
+    }))
 }
 
 struct Marker {

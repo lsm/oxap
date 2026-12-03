@@ -14,10 +14,11 @@ use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::fs::{open, Mode, OFlags};
 use serde::Serialize;
 
-use crate::process::{self, end_group, Outcome};
+use crate::process::{self, end_group, Moved, Outcome};
 
 const JOBS_DIR: &str = ".oxap/jobs";
 const LIMIT: Duration = Duration::from_secs(60 * 60);
+const FOREGROUND_BUDGET: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(100);
 const STOP_DRAIN_BYTES: usize = 1024 * 1024;
 const NOTICE_TAIL_BYTES: u64 = 2048;
@@ -45,6 +46,7 @@ pub enum Error {
 pub struct Started {
     pub task_id: String,
     pub output_path: String,
+    pub bytes: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -167,6 +169,7 @@ pub struct Jobs {
     next: AtomicU64,
     list: Mutex<Vec<Job>>,
     limit: Duration,
+    budget: Duration,
     ready: Arc<Mutex<Option<Ready>>>,
     ends: Arc<AtomicU64>,
 }
@@ -187,9 +190,19 @@ impl Jobs {
             next: AtomicU64::new(0),
             list: Mutex::new(Vec::new()),
             limit,
+            budget: FOREGROUND_BUDGET,
             ready: Arc::default(),
             ends: Arc::default(),
         }
+    }
+
+    pub fn with_foreground_budget(mut self, budget: Duration) -> Jobs {
+        self.budget = budget;
+        self
+    }
+
+    pub fn foreground_budget(&self) -> Duration {
+        self.budget
     }
 
     pub fn limit_for(&self, timeout: Option<Duration>) -> Duration {
@@ -208,16 +221,7 @@ impl Jobs {
         }
         open(root, OFlags::DIRECTORY | OFlags::RDONLY, Mode::empty())
             .map_err(|errno| Error::Io(errno.into()))?;
-        let mut entropy = [0u8; 6];
-        getrandom::fill(&mut entropy)
-            .map_err(|err| Error::Io(io::Error::other(err.to_string())))?;
-        let number = self.next.fetch_add(1, Ordering::Relaxed) + 1;
-        let hex: String = entropy.iter().map(|byte| format!("{byte:02x}")).collect();
-        let id = format!("job-{number}-{hex}");
-        let output = format!("{JOBS_DIR}/{id}.log");
-        let deadline = Instant::now() + limit;
-        fs::create_dir_all(root.join(JOBS_DIR))?;
-        let mut file = File::create(root.join(&output))?;
+        let started = Instant::now();
         let argv = ["/bin/sh", "-c", command];
         let never = || false;
         let outcome =
@@ -225,15 +229,43 @@ impl Jobs {
         let Outcome::Moved(moved) = outcome.map_err(Error::Run)? else {
             unreachable!()
         };
+        self.adopt(root, moved, limit, tool_call_id, started)
+    }
+
+    pub fn adopt(
+        &self,
+        root: &Path,
+        moved: Moved,
+        limit: Duration,
+        tool_call_id: &str,
+        started: Instant,
+    ) -> Result<Started, Error> {
+        let (id, output, mut file) = match self.output_file(root) {
+            Ok(created) => created,
+            Err(error) => {
+                moved.end_group();
+                let mut leader = moved.leader;
+                let _ = leader.wait();
+                return Err(error);
+            }
+        };
+        let deadline = started + limit;
+        let bytes = (moved.stdout_head.len() + moved.stderr_head.len()) as u64;
         let mut leader = moved.leader;
         let pid = leader.id();
-        file.write_all(&moved.stdout_head)?;
-        file.write_all(&moved.stderr_head)?;
+        if let Err(error) = file
+            .write_all(&moved.stdout_head)
+            .and_then(|()| file.write_all(&moved.stderr_head))
+        {
+            end_group(pid);
+            let _ = leader.wait();
+            return Err(error.into());
+        }
         let stopping = Arc::new(AtomicBool::new(false));
         let stop = stopping.clone();
         let pipes = [moved.stdout, moved.stderr];
         let state: Shared = Arc::default();
-        state.0.lock().unwrap().seen = (moved.stdout_head.len() + moved.stderr_head.len()) as u64;
+        state.0.lock().unwrap().seen = bytes;
         let scan = Arc::new(Scan {
             id: id.clone(),
             output: output.clone(),
@@ -284,7 +316,21 @@ impl Jobs {
         Ok(Started {
             task_id: id,
             output_path: output,
+            bytes,
         })
+    }
+
+    fn output_file(&self, root: &Path) -> Result<(String, String, File), Error> {
+        let mut entropy = [0u8; 6];
+        getrandom::fill(&mut entropy)
+            .map_err(|err| Error::Io(io::Error::other(err.to_string())))?;
+        let number = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+        let hex: String = entropy.iter().map(|byte| format!("{byte:02x}")).collect();
+        let id = format!("job-{number}-{hex}");
+        let output = format!("{JOBS_DIR}/{id}.log");
+        fs::create_dir_all(root.join(JOBS_DIR))?;
+        let file = File::create(root.join(&output))?;
+        Ok((id, output, file))
     }
 
     pub fn set_ready(&self, ready: Option<Ready>) {
@@ -515,7 +561,7 @@ impl Drop for Jobs {
     }
 }
 
-fn whole_characters(bytes: &[u8]) -> String {
+pub(crate) fn whole_characters(bytes: &[u8]) -> String {
     let first = bytes
         .iter()
         .take(3)
