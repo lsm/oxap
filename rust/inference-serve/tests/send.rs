@@ -151,6 +151,7 @@ fn oap_wire(wire: &str) -> String {
     match wire {
         "openai-completions" => "openai-chat-completions".into(),
         "google-generative-ai" | "google-gemini-cli" => format!("other:{wire}"),
+        "ollama" => "other:ollama-chat".into(),
         _ => wire.into(),
     }
 }
@@ -388,6 +389,36 @@ fn a_google_request_posts_the_generate_content_body_and_settles_completed_with_i
             "{wire}: {body}"
         );
     }
+}
+
+#[test]
+fn an_ollama_request_posts_the_chat_body_and_settles_completed_with_its_ndjson_text() {
+    let wire = "ollama";
+    let (base, seen) = serve(reply(
+        200,
+        concat!(
+            "{\"message\":{\"role\":\"assistant\",\"content\":\"hel\"},\"done\":false}\n",
+            "{\"message\":{\"role\":\"assistant\",\"content\":\"lo\"},\"done\":true,",
+            "\"done_reason\":\"stop\",\"prompt_eval_count\":3,\"eval_count\":2}\n",
+        ),
+    ));
+    let payload = hello(wire).replace(r#""messages""#, r#""temperature":0.25,"messages""#);
+    let out = run(&runner_at(&base, wire), &payload, &|| false);
+    let (kind, held) = settled(&out);
+    assert_eq!(kind, "inference.completed", "{held}");
+    assert!(held.to_string().contains("hello"), "{held}");
+    let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(seen.head.starts_with("POST /api/chat "), "{}", seen.head);
+    assert_eq!(
+        header(&seen.head, "authorization"),
+        Some("Bearer sk-oap-test")
+    );
+    assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"));
+    assert_eq!(header(&seen.head, "accept"), Some("*/*"), "{}", seen.head);
+    let body: Value = serde_json::from_str(&seen.body).unwrap();
+    assert_eq!(body["model"], "deepseek-v4-pro", "{body}");
+    assert!(body["messages"].to_string().contains("hi"), "{body}");
+    assert_eq!(body["options"]["temperature"], 0.25, "{body}");
 }
 
 #[test]

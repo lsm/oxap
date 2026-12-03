@@ -130,11 +130,6 @@ fn a_create_is_refused_before_anything_is_allocated_when_it_cannot_be_served() {
             "[]",
             CODE_UNSUPPORTED_FEATURE,
         ),
-        (
-            "ollama/other:ollama-chat@llama3",
-            "[]",
-            CODE_UNSUPPORTED_FEATURE,
-        ),
     ];
     for (reference, messages, want) in cases {
         let (out, launch) = outcome(&serving_deepseek(), reference, messages);
@@ -213,6 +208,19 @@ fn a_responses_create_carrying_temperature_or_tool_choice_is_refused_not_dropped
         assert!(launch.is_none(), "{extra}");
     }
     let (_, launch) = outcome_with(&runner, &format!("{{{base}}}"));
+    assert!(launch.is_some());
+}
+
+#[test]
+fn an_ollama_create_carrying_tool_choice_is_refused_not_dropped() {
+    let mut runner = serving_deepseek();
+    runner.models.push(listed("ollama", "ollama", "llama3"));
+    runner.models[1].model.allows_anonymous = true;
+    let base = r#""model_ref":"ollama/other:ollama-chat@llama3","messages":[{"role":"user","content":"hi"}]"#;
+    let (out, launch) = outcome_with(&runner, &format!(r#"{{{base},"tool_choice":"required"}}"#));
+    assert_eq!(refusal_code(&out), CODE_UNSUPPORTED_FEATURE);
+    assert!(launch.is_none());
+    let (_, launch) = outcome_with(&runner, &format!(r#"{{{base},"temperature":0.2}}"#));
     assert!(launch.is_some());
 }
 

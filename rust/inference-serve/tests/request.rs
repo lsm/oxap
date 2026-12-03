@@ -43,7 +43,7 @@ fn parse_model_ref_names_the_profiles_wires_and_nothing_else() {
         ),
         (
             "ollama/other:ollama-chat@llama3",
-            ("ollama", "other:ollama-chat", "llama3"),
+            ("ollama", "ollama", "llama3"),
         ),
         (
             "google/other:google-generative-ai@gemini-2.5-pro",
