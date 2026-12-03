@@ -36,7 +36,7 @@ def cases():
     yield 'agent: {stdio: raw}', 'adapter name is required'
     yield 'agent: {stdio: raw, adapter: missing}', 'no adapter named "missing"'
     yield 'agent: {stdio: raw, adapter: x, adapters: {x: {type: unknown}}}', 'does not know adapter type "unknown"'
-    yield 'agent: {stdio: raw, adapter: x, adapters: {x: {type: claude, executable: /bin/sh}}}', 'state its tool posture'
+    yield 'agent: {stdio: raw, adapter: x, adapters: {x: {type: claude, executable: /bin/sh}}}', 'oxap serve: config: adapter "x": state its tool posture'
     yield 'agent: {stdio: raw, adapter: x, adapters: {x: {type: claude, executble: /bin/sh}}}', 'unknown field "executble"'
     yield 'agent: {stdio: multi_session, adapters: {a: {type: unknown}}}', 'does not know'
     yield 'agent: {stdio: multi_session}\nprovider: {stdio: raw}', 'exclusive use of stdio'
