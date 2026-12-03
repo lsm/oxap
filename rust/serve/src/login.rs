@@ -8,11 +8,82 @@ use oxap_auth::{
     ProviderAuth, SystemKeychain, DEFAULT_CALLBACK_WAIT,
 };
 use oxap_provider_catalog::Catalog;
+use serde::Serialize;
 use serde_json::{json, Value};
 
 pub const USAGE: &str = "oap-rust-hub auth login --provider ID [--json] signs in to a provider and stores its credential";
+pub const PROVIDERS_USAGE: &str = "oap-rust-hub auth providers [--json] lists providers";
 
 const FIXTURE: &str = "test-fixture";
+
+fn fixture_requested() -> bool {
+    std::env::var("OXAP_TEST_FIXTURE_PROVIDER")
+        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+}
+
+#[derive(Serialize)]
+struct ListedProvider<'a> {
+    id: &'a str,
+    name: &'a str,
+}
+
+#[derive(Serialize)]
+struct ProviderListing<'a> {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    providers: Vec<ListedProvider<'a>>,
+}
+
+pub fn run_providers(args: &[String]) -> ExitCode {
+    let json = match args {
+        [] => false,
+        [flag] if flag == "--json" => true,
+        _ => {
+            eprintln!("usage: {PROVIDERS_USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match write_providers(&mut io::stdout().lock(), json) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("auth providers failed: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn write_providers(out: &mut impl Write, json: bool) -> io::Result<()> {
+    let mut providers: Vec<_> = Catalog::embedded()
+        .providers
+        .iter()
+        .map(|provider| ListedProvider {
+            id: &provider.id,
+            name: if provider.display_name.is_empty() {
+                &provider.id
+            } else {
+                &provider.display_name
+            },
+        })
+        .collect();
+    if fixture_requested() {
+        providers.push(ListedProvider {
+            id: FIXTURE,
+            name: "Test Fixture (CI)",
+        });
+    }
+    if json {
+        let listing = ProviderListing {
+            kind: "providers",
+            providers,
+        };
+        writeln!(out, "{}", serde_json::to_string(&listing)?)?;
+    } else {
+        for provider in providers {
+            writeln!(out, "{}", provider.id)?;
+        }
+    }
+    out.flush()
+}
 
 enum Failure {
     Cancelled,
@@ -134,13 +205,11 @@ impl Login {
     }
 
     fn provider_auth(&self) -> Result<ProviderAuth, Failure> {
-        let fixture = std::env::var("OXAP_TEST_FIXTURE_PROVIDER")
-            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"));
         let transport =
             || HttpTransport::new().map_err(|error| Failure::from(LoginError::from(error)));
         let never = || false;
         Ok(match self.provider.as_str() {
-            FIXTURE if fixture => self.fixture()?,
+            FIXTURE if fixture_requested() => self.fixture()?,
             "anthropic" => {
                 let tokens = anthropic::login_pasted(&transport()?, |url| {
                     self.show(url, "Paste the code from the URL after '#code=' below:");
