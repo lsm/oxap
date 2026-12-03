@@ -19,15 +19,14 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::envelope::{Envelope, CODE_PROVIDER_UNAVAILABLE};
 use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR, REASON_CANCELLED};
-use crate::runner::{Launch, Runner};
+use crate::runner::{Launch, Runner, CODE_CREDENTIAL_EXPIRED, COPILOT};
 use crate::state::State;
-use crate::usage::failure_code;
+use crate::usage::{failure_code, CODE_CREDENTIAL_REJECTED};
 
 const MAX_ERROR_BODY: usize = 64 * 1024;
 const ANTHROPIC_WIRE: &str = "anthropic-messages";
 const CANCEL_POLL: Duration = Duration::from_millis(20);
 const KIMI: &str = "kimi";
-const COPILOT: &str = "github-copilot";
 const GOOGLE_GEMINI_CLI_API: &str = "google-gemini-cli";
 const OLLAMA_API: &str = "ollama";
 const KIMI_USER_AGENT: &str = "claude-code/0.1.0";
@@ -135,7 +134,8 @@ impl Runner {
             conversation,
             options,
             anthropic,
-            key,
+            mut key,
+            stored_copilot,
             headers: extra,
         } = launch;
         let mut fail = |state: &Mutex<State>, code: &str, message: &str| {
@@ -144,6 +144,29 @@ impl Runner {
             }
         };
         let wire = wire_of(&model.api);
+        let aborted = "the caller cancelled this inference";
+        if cancelled() {
+            fail(&state, CODE_ABORTED, aborted);
+            return;
+        }
+        let mut renewal = self.copilot_credential.as_ref().filter(|_| stored_copilot);
+        if let Some(credential) = renewal {
+            match credential(None) {
+                _ if cancelled() => {
+                    fail(&state, CODE_ABORTED, aborted);
+                    return;
+                }
+                Ok(access) => key = access,
+                Err(_) => {
+                    fail(
+                        &state,
+                        CODE_CREDENTIAL_EXPIRED,
+                        "could not renew the stored GitHub Copilot login",
+                    );
+                    return;
+                }
+            }
+        }
         let bearer = || vec![("authorization".to_owned(), bearer_value(&key))];
         let (body, wire_headers) = match wire {
             Wire::Anthropic => {
@@ -169,7 +192,7 @@ impl Runner {
             Wire::Completions => (build_openai_body(&model, &conversation, &options), bearer()),
         };
         let session_header = self.catalog.session_header(&model.provider, &model.api);
-        let headers = request_headers(
+        let mut headers = request_headers(
             &wire,
             &model.provider,
             &conversation,
@@ -193,7 +216,6 @@ impl Runner {
             );
             return;
         };
-        let aborted = "the caller cancelled this inference";
         if cancelled() {
             fail(&state, CODE_ABORTED, aborted);
             return;
@@ -213,6 +235,38 @@ impl Runner {
                 send(&url, body.to_string(), &headers),
                 cancelled,
             ));
+            let retry_credential = match &sent {
+                Some(Ok(response)) if matches!(response.status().as_u16(), 401 | 403) => {
+                    renewal.take()
+                }
+                _ => None,
+            };
+            if let Some(credential) = retry_credential {
+                if cancelled() {
+                    break None;
+                }
+                match credential(Some(&key)) {
+                    _ if cancelled() => break None,
+                    Ok(access) if access != key => {
+                        set(
+                            &mut headers,
+                            "authorization".into(),
+                            bearer_value(&access),
+                            true,
+                        );
+                        continue;
+                    }
+                    Ok(_) => {}
+                    Err(_) => {
+                        fail(
+                            &state,
+                            CODE_CREDENTIAL_REJECTED,
+                            "could not renew the rejected GitHub Copilot login",
+                        );
+                        return;
+                    }
+                }
+            }
             let delay = match &sent {
                 Some(Ok(response)) => {
                     let retry_after = response

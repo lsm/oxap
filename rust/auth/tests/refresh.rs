@@ -196,3 +196,55 @@ fn a_failed_write_back_is_retried_once() {
         oauth("old", Some("{\"account\":\"a\"}"))
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn concurrent_refusals_reuse_the_replacement_saved_for_the_original_access() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Barrier;
+
+    let home = tempfile::tempdir().unwrap();
+    let current = ProviderAuth::OAuth {
+        refresh: "fixture-refresh".into(),
+        access: "original".into(),
+        expires: i64::MAX,
+        provider_data: None,
+    };
+    store(&[("github-copilot", current), ("openai", api_key())])
+        .save_file(home.path())
+        .unwrap();
+    let replacement = ProviderAuth::OAuth {
+        refresh: "fixture-refresh".into(),
+        access: "replacement".into(),
+        expires: i64::MAX,
+        provider_data: None,
+    };
+    let lock = RefreshLock::default();
+    let exchange_count = AtomicUsize::new(0);
+    let start = Barrier::new(2);
+    let run = || {
+        start.wait();
+        lock.access_for_inference(
+            home.path(),
+            SERVICE,
+            "github-copilot",
+            Some("original"),
+            |_, _| {
+                exchange_count.fetch_add(1, Ordering::Relaxed);
+                Ok(replacement.clone())
+            },
+        )
+        .unwrap()
+    };
+    std::thread::scope(|scope| {
+        let first = scope.spawn(run);
+        let second = scope.spawn(run);
+        assert_eq!(first.join().unwrap(), "replacement");
+        assert_eq!(second.join().unwrap(), "replacement");
+    });
+    assert_eq!(exchange_count.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        AuthStore::load_file(home.path()).unwrap(),
+        store(&[("github-copilot", replacement), ("openai", api_key())])
+    );
+}

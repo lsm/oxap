@@ -1,17 +1,22 @@
 use std::collections::HashMap;
 #[cfg(oxap_grant_channel)]
 use std::collections::HashSet;
-use std::io::{BufRead, Write};
+use std::io::{self, BufRead, Write};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use oxap_auth::{codex, keychain_service, AuthStore, ProviderAuth, SystemKeychain};
+use oxap_auth::{
+    codex, copilot, keychain_service, AuthStore, HttpTransport, ProviderAuth, RefreshLock,
+    SystemKeychain,
+};
 #[cfg(not(oxap_grant_channel))]
 use oxap_inference_serve::CODE_UNSUPPORTED_FEATURE;
 use oxap_inference_serve::{
-    CreateRequest, Launch, Part, Runner, State, TerminalBlock, CODE_INVALID_REQUEST,
-    CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL, VERSION,
+    CopilotCredential, CreateRequest, Launch, Part, Runner, State, TerminalBlock,
+    CODE_INVALID_REQUEST, CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL,
+    VERSION,
 };
 #[cfg(oxap_grant_channel)]
 use oxap_inference_serve::{CODE_CREDENTIAL_REJECTED, CODE_MODEL_NOT_FOUND};
@@ -229,28 +234,62 @@ pub fn environment_served() -> Arc<Served> {
             ))
         })
         .collect();
-    let served = stored_served(environment, || {
-        std::env::var_os("HOME")
-            .filter(|home| !home.is_empty())
-            .map(|home| {
-                let home = std::path::Path::new(&home);
-                let mut store = AuthStore::load_default(home, &SystemKeychain, &keychain_service())
-                    .unwrap_or_default();
-                codex::import_cli(&mut store, home, &SystemKeychain);
-                store
-            })
-            .unwrap_or_default()
-    });
+    let served = served_with_credential(
+        environment,
+        || {
+            std::env::var_os("HOME")
+                .filter(|home| !home.is_empty())
+                .map(|home| {
+                    let home = std::path::Path::new(&home);
+                    let mut store =
+                        AuthStore::load_default(home, &SystemKeychain, &keychain_service())
+                            .unwrap_or_default();
+                    codex::import_cli(&mut store, home, &SystemKeychain);
+                    store
+                })
+                .unwrap_or_default()
+        },
+        system_copilot_credential(),
+    );
     served.wait(0, STARTUP_WAIT);
     served
+}
+
+fn system_copilot_credential() -> Option<CopilotCredential> {
+    let home = PathBuf::from(std::env::var_os("HOME").filter(|home| !home.is_empty())?);
+    let service = keychain_service();
+    let lock = RefreshLock::default();
+    Some(Arc::new(move |rejected| {
+        lock.access_for_inference(
+            &home,
+            &service,
+            "github-copilot",
+            rejected,
+            |token, data| copilot::refresh(&HttpTransport::new()?, token, data),
+        )
+        .map_err(io::Error::other)
+    }))
 }
 
 pub fn stored_served(
     environment: Vec<EnvironmentValue>,
     store: impl Fn() -> AuthStore + Send + Sync + 'static,
 ) -> Arc<Served> {
-    let awaiting = runner(environment.clone(), store(), false);
-    let load = move || runner(environment.clone(), store(), true);
+    served_with_credential(environment, store, None)
+}
+
+fn served_with_credential(
+    environment: Vec<EnvironmentValue>,
+    store: impl Fn() -> AuthStore + Send + Sync + 'static,
+    credential: Option<CopilotCredential>,
+) -> Arc<Served> {
+    let build = move |discover| {
+        let mut runner = runner(environment.clone(), store(), discover);
+        runner.copilot_credential = credential.clone();
+        runner
+    };
+    let awaiting = build(false);
+    let load = move || build(true);
     let served = Served::new(Arc::default(), Some(Box::new(load)));
     served.install(awaiting);
     served.reload();

@@ -1888,10 +1888,13 @@ An implementation claiming `oxap.model-provider-core`:
    is present but whose models are not loaded yet as `provider_unavailable`,
    which asks for a reload. One whose key the provider refused when its models
    were listed is refused as `credential_rejected`, and no reload is asked
-   for: a refused key is terminal, and only a sign-in reloads the catalog. An inference
-   the provider refuses with HTTP 401 or 403 likewise fails
-   `credential_rejected`, never a retryable code, and one it refuses with HTTP
-   429 fails `rate_limited`. A provider is described once per wire it
+   for: a refused key is terminal, and only a sign-in reloads the catalog.
+   An implementation may renew a stored OAuth credential before forwarding
+   an inference and may renew and retry once after an upstream HTTP 401 or
+   403. If it cannot renew an expired login before forwarding, the inference
+   fails `credential_expired`. A remaining HTTP 401 or 403 fails
+   `credential_rejected`, a terminal code for that credential. An upstream
+   HTTP 429 fails `rate_limited`. A provider is described once per wire it
    serves models on, so a vendor offering two wires has two descriptors under
    one `id`, and a `model_ref` picks one by its wire (and `wire_id`). A credential grant
    also reaches a provider that awaits a credential, has a fixed endpoint, and

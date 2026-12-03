@@ -188,4 +188,5 @@ exclusions are empty and a grant request receives a correlated
 See [Model metadata from the shared cache](rust-hub-model-metadata.md) for the
 model and proxy facts the hub publishes. The
 [Codex CLI login journey](rust-codex-cli-import.md) verifies credential import.
-Refreshing an expired stored provider OAuth token remains pending.
+The [Copilot renewal journey](rust-copilot-inference-renewal.md) verifies
+renewal of a stored login during inference.

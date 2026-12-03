@@ -427,6 +427,11 @@ fn copilot_retries_an_auth_refusal_with_the_renewed_login() {
             oauth_access: Some("old-copilot-fixture".into()),
         })
     }));
+    runner.copilot_credential = Some(std::sync::Arc::new(|rejected| match rejected {
+        None => Ok("old-copilot-fixture".into()),
+        Some("old-copilot-fixture") => Ok("renewed-copilot-fixture".into()),
+        _ => panic!("only the original credential can be renewed"),
+    }));
     let out = run(
         &runner,
         &hello(wire).replace("deepseek/", "github-copilot/"),

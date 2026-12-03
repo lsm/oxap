@@ -24,11 +24,23 @@ COPILOT_HEADERS = {
 class Peer(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
+        headers = {key.lower(): value for key, value in self.headers.items()}
+        authorization = headers.pop("authorization", None)
+        credential = {
+            "Bearer fixture-credential": "original",
+            "Bearer fixture-renewed": "renewed",
+        }.get(authorization, "unknown")
         self.server.requests.append({
             "path": self.path,
-            "headers": {key.lower(): value for key, value in self.headers.items()},
+            "headers": headers,
+            "credential": credential,
             "body": json.loads(body),
         })
+        if self.server.statuses:
+            status = self.server.statuses.pop(0)
+            if status != 200:
+                self.send_error(status)
+                return
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -46,7 +58,7 @@ def build(output):
     project = output / "consumer"
     (project / "src").mkdir(parents=True)
     manifest = '[package]\nname = "copilot-wire"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\n'
-    for crate in ("inference-serve", "provider", "provider-catalog", "serve"):
+    for crate in ("auth", "inference-serve", "provider", "provider-catalog", "serve"):
         path = json.dumps(str(ROOT / "rust" / crate))
         manifest += f"oxap-{crate} = {{ path = {path} }}\n"
     (project / "Cargo.toml").write_text(manifest)
@@ -89,7 +101,7 @@ def probe(binary, peer, home, provider, role):
     path = "/chat/completions" if copilot else "/v1/chat/completions"
     passed = (
         result.returncode == 0 and completed and len(requests) == 1 and requests[0]["path"] == path
-        and headers.get("authorization") == "Bearer fixture-credential"
+        and requests[0]["credential"] == "original"
         and "copilot-vision-request" not in headers
         and all(headers.get(key) == (value if copilot else None) for key, value in expected.items())
     )
@@ -99,21 +111,64 @@ def probe(binary, peer, home, provider, role):
             "requests": requests, "replies": replies, "stderr": result.stderr}
 
 
+def probe_renewal(binary, peer, home, mode, statuses, credentials, code, exchanges, persisted):
+    home.mkdir()
+    before = len(peer.requests)
+    peer.statuses = list(statuses)
+    result = subprocess.run(
+        [str(binary), f"http://127.0.0.1:{peer.server_port}", mode],
+        input=request("github-copilot", "user"),
+        text=True, capture_output=True, timeout=15, cwd=home,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(home), "NODE_ENV": "test"},
+    )
+    replies = [json.loads(line) for line in result.stdout.splitlines()]
+    requests = peer.requests[before:]
+    last = replies[-1] if replies else {}
+    terminal = "inference.failed" if code else "inference.completed"
+    observed_code = last.get("payload", {}).get("error", {}).get("code")
+    persisted_text = str(persisted).lower()
+    passed = (
+        result.returncode == 0 and last.get("type") == terminal and observed_code == code
+        and [request["credential"] for request in requests] == list(credentials)
+        and result.stderr.strip() == f"exchanges={exchanges} persisted_renewal={persisted_text}"
+    )
+    print(f"{mode}: exit={result.returncode} requests={len(requests)} "
+          f"terminal={last.get('type')} code={observed_code} {result.stderr.strip()} pass={passed}")
+    return {"mode": mode, "pass": passed, "exit": result.returncode,
+            "requests": requests, "replies": replies, "stderr": result.stderr}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", type=Path, required=True)
-    output = parser.parse_args().output_dir.resolve()
+    parser.add_argument("--renewal", action="store_true")
+    args = parser.parse_args()
+    if args.renewal and os.uname().sysname != "Linux":
+        parser.error("run the renewal journey on Linux with an isolated file store")
+    output = args.output_dir.resolve()
     binary = build(output)
     home = output / "home"
     home.mkdir()
     with HTTPServer(("127.0.0.1", 0), Peer) as peer:
         peer.requests = []
+        peer.statuses = []
         thread = threading.Thread(target=peer.serve_forever)
         thread.start()
         try:
-            results = [probe(binary, peer, home, provider, role) for provider, role in (
-                ("github-copilot", "user"), ("github-copilot", "assistant"), ("deepseek", "user"),
-            )]
+            if args.renewal:
+                cases = (
+                    ("fresh", (200,), ("original",), None, 0, False),
+                    ("expired", (200,), ("renewed",), None, 1, True),
+                    ("refused", (401, 200), ("original", "renewed"), None, 1, True),
+                    ("refused-twice", (403, 401), ("original", "renewed"), "credential_rejected", 1, True),
+                    ("expired-failure", (), (), "credential_expired", 1, False),
+                    ("refused-failure", (401,), ("original",), "credential_rejected", 1, False),
+                )
+                results = [probe_renewal(binary, peer, home / case[0], *case) for case in cases]
+            else:
+                results = [probe(binary, peer, home, provider, role) for provider, role in (
+                    ("github-copilot", "user"), ("github-copilot", "assistant"), ("deepseek", "user"),
+                )]
         finally:
             peer.shutdown()
             thread.join()
