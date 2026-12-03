@@ -203,5 +203,15 @@ transport, OAuth credentials and the closing DELETE.
 match and S256 PKCE when methods are listed. Every URL must be https, or plain
 http on loopback when the endpoint itself is loopback; fetches follow no
 redirect, stop at 5 seconds and refuse bodies over 256 KiB. The scope is the
-challenge's, else `scopes_supported` joined by spaces. Login, the shared
-credential store and refresh are not ported yet.
+challenge's, else `scopes_supported` joined by spaces.
+
+`mcp_oauth_login` is the MCP OAuth sign-in, held to
+`zig/src/tools/mcp_oauth_login.zig`. `login` sends `initialize` and needs a 401
+challenge, discovers the metadata, registers a public client (`none` auth) for a
+loopback `/callback` redirect, shows the S256 PKCE authorization URL with a
+random state, the resource and the scope, waits for the callback, and exchanges
+the code at the token endpoint. The token must be `Bearer`; a missing refresh
+token is empty and a missing lifetime never expires. It returns the tokens and
+the issuer, client, token endpoint, resource and scope a refresh needs, and its
+`Debug` hides the tokens. Saving them to the shared credential store, status and
+refresh are not ported yet.
