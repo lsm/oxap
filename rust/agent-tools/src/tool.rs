@@ -322,7 +322,7 @@ fn moved_result(
     let mut head = moved.stdout_head.clone();
     head.extend_from_slice(&moved.stderr_head);
     let adopted = jobs
-        .adopt(root, moved, limit, &call.id, started)
+        .adopt(root, moved, limit, &call.id, started, true)
         .map_err(job_error)?;
     let shown = jobs::whole_characters(&head[head.len().saturating_sub(MOVED_TAIL_BYTES)..]);
     let message = format!(
