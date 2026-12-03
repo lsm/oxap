@@ -70,8 +70,14 @@ the bytes in the output file, and `kill: true` ends the job's group. Dropping
 `Jobs` ends every job still running. A job ends at its time limit, its
 `timeout_ms` held to the session's limit of one hour (`Jobs::with_limit` sets
 another); ShellJob then reports it `killed` with `reason: "time_limit"`, and a
-job the model killed first keeps no reason. Not ported yet: `wake_on`, the
-end-of-job notice, the task
+job the model killed first keeps no reason. A job that ends on its own or at
+its limit owes one notice, Zig's `[SYSTEM NOTIFICATION - NOT USER INPUT]` text
+naming how it ended and the last 2 KiB of its output in whole characters:
+`notice_waiting` asks, `take_notice` joins every owed notice into one and marks
+them paid, and the callback given to `set_ready` runs each time a job ends, after its end
+is visible and with no lock held, so it may call back into `Jobs`. A
+job the model or the session killed owes none. Not ported yet: `wake_on`, the
+task
 snapshots, a run's cancel, the foreground budget that moves a long command
 into a job, and the result's details JSON.
 
