@@ -47,4 +47,12 @@ impl Grants {
         }
         grant.key.clone().map_or(Granted::Expired, Granted::Live)
     }
+
+    pub fn release(&self) {
+        self.held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .1
+            .clear();
+    }
 }

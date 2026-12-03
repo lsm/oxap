@@ -10,7 +10,7 @@ mod usage;
 pub use envelope::{
     Envelope, Ids, CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL, VERSION,
 };
-pub use grants::Grants;
+pub use grants::{Granted, Grants};
 pub use pump::{PumpError, CODE_ABORTED, CODE_ENDPOINT_ERROR, REASON_CANCELLED};
 pub use request::{
     parse_model_ref, CreateRequest, ModelRef, Prepared, RequestMessage, RequestTool,
