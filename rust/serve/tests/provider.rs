@@ -514,10 +514,21 @@ fn a_live_sync_returns_partial_text_and_a_cancel_closes_a_silent_provider() {
             next,
             pending: Vec::new(),
         });
-        ProviderStdio::default().serve(Arc::new(runner_at(base)), input, sink)
+        let mut endpoint = ProviderStdio::default();
+        endpoint.specimens = true;
+        endpoint.serve(Arc::new(runner_at(base)), input, sink)
     });
     send.send(create("c1", MODEL_REF)).unwrap();
     seen(&output, "inference.part.delta");
+
+    send.send(json!({"control": "specimen", "id": "live"}).to_string())
+        .unwrap();
+    let specimen = first_matching(&output, |frame| frame.get("control").is_some());
+    assert_eq!(
+        specimen,
+        json!({"control": "specimen.error", "id": "live",
+        "code": "inference_active", "message": "specimens are answered only on a connection with no active inference"})
+    );
 
     send.send(scoped("inference.sync.request", "s1", "i1"))
         .unwrap();
@@ -881,13 +892,7 @@ fn a_specimen_request_draws_one_frame_of_each_announced_type_and_allocates_nothi
         .iter()
         .map(|diagnostic| (diagnostic.code.as_str(), diagnostic.envelope_type.as_str()))
         .collect();
-    assert_eq!(
-        found,
-        vec![
-            ("event_after_terminal", "inference.failed"),
-            ("schema_invalid", "error")
-        ]
-    );
+    assert_eq!(found, vec![("event_after_terminal", "inference.failed")]);
     let sequences: Vec<_> = specimens
         .iter()
         .filter_map(|envelope| envelope["sequence"].as_u64())

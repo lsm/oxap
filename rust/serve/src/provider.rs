@@ -732,15 +732,19 @@ fn answer(
         let Some(control) = object.get("control").and_then(Value::as_str) else {
             return Err(malformed("the line declares neither protocol nor control"));
         };
-        if control == "specimen" && specimens {
-            emit_specimens(runner, id, out);
-            return Ok(None);
-        }
         let (code, message) = match control {
-            "specimen" => (
+            "specimen" if !specimens => (
                 "unsupported",
                 "this endpoint was not started with --specimens",
             ),
+            "specimen" if !lock(held).is_empty() => (
+                "inference_active",
+                "specimens are answered only on a connection with no active inference",
+            ),
+            "specimen" => {
+                emit_specimens(runner, id, out);
+                return Ok(None);
+            }
             _ => (
                 "unsupported_control",
                 "this endpoint serves no such control",

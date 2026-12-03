@@ -6,9 +6,18 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::value::RawValue;
 
 use crate::envelope::{counter, member};
-use crate::{EnvelopeId, EnvelopeType, Error, InferenceId, PROTOCOL, VERSION};
+use crate::{EnvelopeId, EnvelopeType, Error, InferenceId, ProtocolError, PROTOCOL, VERSION};
 
 pub const PROVIDER_PROFILE: &str = concat!(protocol_name!(), ".model-provider-core");
+
+pub const TYPE_PROVIDER_ERROR: &str = "error";
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProviderErrorPayload {
+    pub error: ProtocolError,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub protocol_versions: Vec<String>,
+}
 
 const MEMBERS: [&str; 12] = [
     "protocol",

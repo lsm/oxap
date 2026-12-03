@@ -10171,6 +10171,42 @@
       ]
     },
     {
+      "id": "provider-version-refusal",
+      "path": "provider/valid/version-refusal.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": ["drafts/model-provider-core.md"],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0061#the-provider-schemas-on-main-are-normative-open-0016-7/1"
+      ]
+    },
+    {
+      "id": "provider-version-refusal-without-versions",
+      "path": "provider/schema-invalid/version-refusal-without-versions.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": ["drafts/model-provider-core.md"],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0061#the-provider-schemas-on-main-are-normative-open-0016-7/1"
+      ]
+    },
+    {
       "id": "provider-grant-naming-a-nonce",
       "path": "provider/valid/grant-naming-a-nonce.json",
       "kind": "positive",

@@ -1,0 +1,17 @@
+[
+  {
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.model-provider-core",
+    "type": "error",
+    "id": "e1",
+    "in_reply_to": "q1",
+    "payload": {
+      "error": {
+        "code": "unsupported_version",
+        "message": "unsupported protocol version"
+      },
+      "protocol_versions": ["0.2"]
+    }
+  }
+]
