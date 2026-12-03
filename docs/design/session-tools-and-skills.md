@@ -62,7 +62,7 @@ Both are run-scoped: a choice applies to the run its submission starts or
 queues, nothing is retained, and session state gains no field.
 [Decision 0021](../../decisions/0021-a-tool-policy-says-whether-it-outlives-its-run.md)
 already defines this as the behaviour of a policy with no retained state.
-Session scope stays deferred, as Decision 0022 left it. The timing rules:
+Session scope stays deferred, as Decisions 0021 and 0022 left it. The timing rules:
 
 - A queued run gets its policy when it is dequeued.
 - A submission with no choice runs with nothing excluded.
@@ -231,8 +231,9 @@ and compaction settings, and the Rust adapter sends no `mcp_servers`.
 
 Pi, Copilot CLI and Claude's skills can turn things off only when the
 process starts. This unit covers them, after the run-scoped units have
-landed. It amends Decision 0022, which deferred session-scoped tool policy
-until a retained policy and a state field to report it existed; this unit
+landed. It amends Decision 0021, which deferred session-scoped tool policy
+and a restriction at open until a retained policy and a state field to
+report it existed, and Decision 0022, which kept that deferral; this unit
 supplies both. It reuses the same filters and the same `unexcludable` rule,
 and adds nothing else:
 
@@ -322,7 +323,7 @@ The session-scoped unit, after all of the above:
     on `session.open.request`, the `session.tool_selection` and
     `session.skill_selection` keys, the state fields, validator rules,
     fixtures, and the memory adapter executing them. Go's PR carries the
-    decision amending Decision 0022's deferral.
+    decision amending the deferral in Decisions 0021 and 0022.
 
 The start-only harnesses, each after its own probe, all three trees:
 
