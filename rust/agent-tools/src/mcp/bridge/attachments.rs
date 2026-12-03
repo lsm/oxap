@@ -44,6 +44,18 @@ impl Bridge {
                     "MCP attachments do not resolve credential references",
                 ));
             }
+            let mut environment_names = HashSet::new();
+            for entry in &attachment.environment {
+                let name = entry
+                    .split_once('=')
+                    .map_or(entry.as_str(), |(name, _)| name);
+                if !environment_names.insert(name) {
+                    return Err(AttachmentRefusal {
+                        field: Some(name.into()),
+                        ..refuse("duplicate environment variable name")
+                    });
+                }
+            }
             let server = match attachment.kind.as_str() {
                 TOOL_SOURCE_REMOTE => {
                     remote_config(attachment, configured_remotes).map_err(refuse)?

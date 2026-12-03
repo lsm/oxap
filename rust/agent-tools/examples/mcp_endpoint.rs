@@ -40,10 +40,7 @@ fn attachments(
         protocol: TOOL_SOURCE_MCP.into(),
         command: python.into(),
         args: vec!["-u".into(), "-c".into(), script.into()],
-        environment: vec![
-            "MCP_ALLOWED".into(),
-            "MCP_EXPLICIT=explicit".into(),
-        ],
+        environment: vec!["MCP_ALLOWED".into(), "MCP_EXPLICIT=explicit".into()],
         ..Default::default()
     };
     let remote = ToolSourceAttachment {

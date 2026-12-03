@@ -165,7 +165,8 @@ protocol `2025-03-26`.
 `Bridge::from_attachments` prepares a fresh bridge and source descriptors from
 resolved OAP `session.open` attachments. Hosts apply their transport admission
 policy before calling it. A process starts with explicit `NAME=value` entries
-and values looked up from the host's allowlist for bare `NAME` entries. A
+and values looked up from the host's allowlist for bare `NAME` entries. An
+attachment that names an environment variable twice is refused. A
 remote must match the operator configuration by id and HTTP endpoint and uses
 the configured headers. The bridge reports the attachment id for each
 discovered tool through `source_for_tool`. The host can admit its remaining
