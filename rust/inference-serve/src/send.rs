@@ -10,8 +10,8 @@ use oxap_provider::{
     build_google_headers, build_ollama_body, build_openai_body, build_responses_body,
     conversation_id, error_detail, google_request_url, ollama_request_url, retry_after_millis,
     stream_anthropic, stream_google, stream_ollama, stream_openai, stream_responses,
-    with_output_limit_hint, Attempts, Event, Model, ResponsesOptions, GOOGLE_GENERATIVE_API,
-    OPENAI_RESPONSES_API,
+    with_output_limit_hint, Attempts, ContentPart, Context, Event, Message, Model,
+    ResponsesOptions, UserContent, GOOGLE_GENERATIVE_API, OPENAI_RESPONSES_API,
 };
 use reqwest::{Client, Response};
 use serde_json::{Map, Value};
@@ -27,6 +27,7 @@ const MAX_ERROR_BODY: usize = 64 * 1024;
 const ANTHROPIC_WIRE: &str = "anthropic-messages";
 const CANCEL_POLL: Duration = Duration::from_millis(20);
 const KIMI: &str = "kimi";
+const COPILOT: &str = "github-copilot";
 const GOOGLE_GEMINI_CLI_API: &str = "google-gemini-cli";
 const OLLAMA_API: &str = "ollama";
 const KIMI_USER_AGENT: &str = "claude-code/0.1.0";
@@ -51,6 +52,74 @@ fn wire_of(api: &str) -> Wire {
 
 fn held(state: &Mutex<State>) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn copilot_headers(messages: &[Message]) -> Vec<(&'static str, &'static str)> {
+    let initiator = match messages.last() {
+        Some(Message::Assistant(_)) => "agent",
+        _ => "user",
+    };
+    let mut headers = vec![
+        ("user-agent", "GitHubCopilotChat/0.35.0"),
+        ("editor-version", "vscode/1.107.0"),
+        ("editor-plugin-version", "copilot-chat/0.35.0"),
+        ("copilot-integration-id", "vscode-chat"),
+        ("x-github-api-version", "2026-08-01"),
+        ("openai-intent", "conversation-edits"),
+        ("x-initiator", initiator),
+    ];
+    let has_image = messages.iter().any(|message| {
+        let parts = match message {
+            Message::User(UserContent::Parts(parts)) => parts,
+            Message::ToolResult(result) => &result.parts,
+            _ => return false,
+        };
+        parts
+            .iter()
+            .any(|part| matches!(part, ContentPart::Image(_)))
+    });
+    if has_image {
+        headers.push(("copilot-vision-request", "true"));
+    }
+    headers
+}
+
+fn request_headers(
+    wire: &Wire,
+    provider: &str,
+    conversation: &Context,
+    wire_headers: Vec<(String, String)>,
+    extra: impl IntoIterator<Item = (String, String)>,
+    session_header: Option<&str>,
+) -> Vec<(String, String)> {
+    let mut headers = vec![("content-type".into(), "application/json".into())];
+    if !matches!(wire, Wire::Ollama) {
+        headers.push(("accept".into(), "text/event-stream".into()));
+    }
+    for (name, value) in wire_headers {
+        set(&mut headers, name, value, true);
+    }
+    if matches!(wire, Wire::Completions) && provider == COPILOT {
+        for (name, value) in copilot_headers(&conversation.messages) {
+            set(&mut headers, name.into(), value.into(), true);
+        }
+    }
+    for (name, value) in extra {
+        set(&mut headers, name, value, false);
+    }
+    if let Some(name) = session_header {
+        let id = conversation_id(None, conversation);
+        set(&mut headers, name.to_owned(), id, true);
+    }
+    let user_agent = if !matches!(wire, Wire::Anthropic) && provider == KIMI {
+        Some(KIMI_USER_AGENT.to_owned())
+    } else {
+        session_header.map(|_| format!("oxap/{}", env!("CARGO_PKG_VERSION")))
+    };
+    if let Some(agent) = user_agent {
+        set(&mut headers, "user-agent".into(), agent, true);
+    }
+    headers
 }
 
 impl Runner {
@@ -99,30 +168,15 @@ impl Runner {
             }
             Wire::Completions => (build_openai_body(&model, &conversation, &options), bearer()),
         };
-        let mut headers: Vec<(String, String)> =
-            vec![("content-type".into(), "application/json".into())];
-        if !matches!(wire, Wire::Ollama) {
-            headers.push(("accept".into(), "text/event-stream".into()));
-        }
-        for (name, value) in wire_headers {
-            set(&mut headers, name, value, true);
-        }
-        for (name, value) in extra {
-            set(&mut headers, name, value, false);
-        }
         let session_header = self.catalog.session_header(&model.provider, &model.api);
-        if let Some(name) = session_header {
-            let id = conversation_id(None, &conversation);
-            set(&mut headers, name.to_owned(), id, true);
-        }
-        let user_agent = if !matches!(wire, Wire::Anthropic) && model.provider == KIMI {
-            Some(KIMI_USER_AGENT.to_owned())
-        } else {
-            session_header.map(|_| format!("oxap/{}", env!("CARGO_PKG_VERSION")))
-        };
-        if let Some(agent) = user_agent {
-            set(&mut headers, "user-agent".into(), agent, true);
-        }
+        let headers = request_headers(
+            &wire,
+            &model.provider,
+            &conversation,
+            wire_headers,
+            extra,
+            session_header,
+        );
         let base_url = model.base_url.as_deref().unwrap_or_default();
         let url = match wire {
             Wire::Google => google_request_url(&model, &self.environment),
