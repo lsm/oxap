@@ -4,7 +4,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use oxap_tools::artifact::{ArtifactInput, ArtifactStore, Error, ListFilter};
+use oxap_tools::artifact::{ArtifactInput, ArtifactStore, Error, EvictionPolicy, ListFilter};
 use serde_json::{json, Value};
 
 const ABC_ID: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -261,4 +261,130 @@ fn lists_artifacts_in_index_order_with_optional_filters() {
             assert!(row.description.is_empty());
         }
     }
+}
+
+fn seed(root: &Path, artifacts: &[(&[u8], i64)]) -> Vec<String> {
+    let store = ArtifactStore::open(root).unwrap();
+    let mut rows = Vec::new();
+    let mut ids = Vec::new();
+    for (content, _) in artifacts {
+        ids.push(
+            store
+                .write(ArtifactInput::new(content))
+                .unwrap()
+                .artifact_id,
+        );
+    }
+    for (mut row, (_, accessed)) in store
+        .list(ListFilter::default())
+        .unwrap()
+        .into_iter()
+        .zip(artifacts)
+    {
+        row.last_accessed_ms = *accessed;
+        rows.push(row);
+    }
+    fs::write(root.join("index.json"), serde_json::to_vec(&rows).unwrap()).unwrap();
+    ids
+}
+
+#[test]
+fn applies_age_before_size_and_keeps_index_order() {
+    let root = tempfile::tempdir().unwrap();
+    let ids = seed(
+        root.path(),
+        &[(b"111", 20), (b"22", 19), (b"333", 20), (b"4", 40)],
+    );
+    let store = ArtifactStore::open(root.path()).unwrap();
+    store
+        .evict(EvictionPolicy {
+            older_than_ms: Some(10),
+            now_ms: Some(30),
+            max_total_bytes: Some(4),
+        })
+        .unwrap();
+    let rows = ArtifactStore::open(root.path())
+        .unwrap()
+        .list(ListFilter::default())
+        .unwrap();
+    assert_eq!(
+        [&rows[0].artifact_id, &rows[1].artifact_id],
+        [&ids[2], &ids[3]]
+    );
+    assert_eq!(rows.len(), 2);
+    for id in &ids[..2] {
+        assert!(!root.path().join(id).exists());
+        assert!(matches!(store.read(id), Err(Error::ArtifactNotFound)));
+    }
+    assert_eq!(store.read(&ids[2]).unwrap().content, b"333");
+}
+
+#[test]
+fn handles_negative_age_and_timestamp_boundaries() {
+    let root = tempfile::tempdir().unwrap();
+    let ids = seed(root.path(), &[(b"abc", i64::MIN), (b"x", i64::MAX)]);
+    let store = ArtifactStore::open(root.path()).unwrap();
+    store
+        .evict(EvictionPolicy {
+            older_than_ms: Some(-1),
+            now_ms: Some(i64::MAX),
+            ..EvictionPolicy::default()
+        })
+        .unwrap();
+    assert_eq!(store.list(ListFilter::default()).unwrap().len(), 2);
+    store
+        .evict(EvictionPolicy {
+            older_than_ms: Some(1),
+            now_ms: Some(i64::MIN),
+            ..EvictionPolicy::default()
+        })
+        .unwrap();
+    assert!(matches!(store.read(&ids[0]), Err(Error::ArtifactNotFound)));
+    assert_eq!(store.read(&ids[1]).unwrap().content, b"x");
+}
+
+#[test]
+fn failed_eviction_preserves_rows_and_blobs_until_retry() {
+    let root = tempfile::tempdir().unwrap();
+    let ids = seed(root.path(), &[(b"abc", 1), (b"x", 2)]);
+    let store = ArtifactStore::open(root.path()).unwrap();
+    let original = index(root.path());
+    let blocked = root.path().join("index.json.tmp");
+    fs::create_dir(&blocked).unwrap();
+    let policy = EvictionPolicy {
+        max_total_bytes: Some(1),
+        ..EvictionPolicy::default()
+    };
+
+    assert!(store.evict(policy).is_err());
+    assert_eq!(store.list(ListFilter::default()).unwrap().len(), 2);
+    assert_eq!(index(root.path()), original);
+    assert_eq!(fs::read(root.path().join(&ids[0])).unwrap(), b"abc");
+
+    fs::remove_dir(blocked).unwrap();
+    fs::remove_file(root.path().join(&ids[0])).unwrap();
+    store.evict(policy).unwrap();
+    assert_eq!(index(root.path()), json!([original[1]]));
+}
+
+#[test]
+fn configured_limit_applies_on_open_and_write() {
+    let root = tempfile::tempdir().unwrap();
+    let ids = seed(root.path(), &[(b"12345", 1), (b"abcde", 2)]);
+    let store = ArtifactStore::open_with_limit(root.path(), Some(5)).unwrap();
+    assert!(!root.path().join(&ids[0]).exists());
+    assert!(matches!(
+        store.write(ArtifactInput::new(b"123456")),
+        Err(Error::ArtifactTooLarge)
+    ));
+    assert_eq!(
+        store.list(ListFilter::default()).unwrap()[0].artifact_id,
+        ids[1]
+    );
+
+    let new = store.write(ArtifactInput::new(b"abc")).unwrap();
+    assert!(!root.path().join(&ids[1]).exists());
+    let reopened = ArtifactStore::open(root.path()).unwrap();
+    assert_eq!(reopened.read(&new.artifact_id).unwrap().content, b"abc");
+    assert_eq!(reopened.list(ListFilter::default()).unwrap().len(), 1);
 }

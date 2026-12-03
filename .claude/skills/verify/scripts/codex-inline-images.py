@@ -82,11 +82,14 @@ def verify(binary, root, model, codex=None, native_model=None, verb="serve", zig
         entry["model"] = model
     if not live:
         entry["args"] = [str(Path(__file__).resolve()), "--native", native_model or ""]
-    config.write_text(json.dumps({"adapters": {"codex": entry}}))
-    command = [str(binary), verb, "--stdio", "--config", str(config),
-               "--session-history", str(root / "sessions.jsonl")]
+    registry = {"adapters": {"codex": entry}}
     if zig:
-        command.append("--no-save-oapx-sessions")
+        registry = {"agent": {"stdio": "multi_session", "session_history": str(root / "sessions.jsonl"), "save_sessions": False, **registry}}
+        command = [str(binary), "serve", "--config", str(config)]
+    else:
+        command = [str(binary), verb, "--stdio", "--config", str(config),
+                   "--session-history", str(root / "sessions.jsonl")]
+    config.write_text(json.dumps(registry))
     hub = HUB["Hub"](command, root, "hub", home=Path.home() if live else None)
     colors = random.SystemRandom().sample(list(COLORS), 3) if live else ["red", "green", "blue"]
     data = png(colors)

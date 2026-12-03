@@ -4,7 +4,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use oxap_auth::{AuthStore, ProviderAuth};
-use oxap_inference_serve::{PROFILE, PROTOCOL, VERSION};
+use oxap_inference_serve::{Granted, PROFILE, PROTOCOL, VERSION};
 use oxap_provider_catalog::EnvironmentValue;
 use oxap_serve::provider::{stored_served, ProviderStdio, Served};
 use serde_json::{json, Value};
@@ -176,4 +176,43 @@ fn a_refusal_for_a_provider_whose_models_did_not_load_reloads_them() {
     assert_eq!(refused["payload"]["error"]["code"], "provider_unavailable");
     assert_eq!(served.wait(1, WAIT), 2);
     assert!(hub.described("d2").contains(&"deepseek".to_owned()));
+}
+
+#[test]
+fn a_grant_bound_before_a_reload_still_resolves_after_it() {
+    let (answer, answers) = mpsc::channel();
+    let served = stored_deepseek(answers);
+    answer.send(false).unwrap();
+    assert_eq!(served.wait(0, WAIT), 1);
+    let reference = served
+        .runner()
+        .grants
+        .bind("deepseek", "sk-granted".into(), i64::MAX);
+    let hub = Hub::start(served.clone());
+    answer.send(true).unwrap();
+    hub.ask(create("c1"), "c1");
+    assert_eq!(served.wait(1, WAIT), 2);
+    assert_eq!(
+        served.runner().grants.lookup(&reference, "deepseek", 0),
+        Granted::Live("sk-granted".into())
+    );
+}
+
+#[test]
+fn closing_the_connection_releases_its_grants() {
+    let (answer, answers) = mpsc::channel();
+    let served = stored_deepseek(answers);
+    answer.send(false).unwrap();
+    assert_eq!(served.wait(0, WAIT), 1);
+    let reference = served
+        .runner()
+        .grants
+        .bind("deepseek", "sk-granted".into(), i64::MAX);
+    ProviderStdio::default()
+        .serve_reloading(served.clone(), std::io::empty(), Vec::new())
+        .unwrap();
+    assert_eq!(
+        served.runner().grants.lookup(&reference, "deepseek", 0),
+        Granted::Unknown
+    );
 }

@@ -62,6 +62,14 @@ pub struct Served {
     load: Option<Load>,
 }
 
+struct Releasing(Arc<Served>);
+
+impl Drop for Releasing {
+    fn drop(&mut self) {
+        self.0.runner().grants.release();
+    }
+}
+
 impl Served {
     fn new(runner: Arc<Runner>, load: Option<Load>) -> Arc<Served> {
         Arc::new(Served {
@@ -89,7 +97,9 @@ impl Served {
     }
 
     fn install(self: &Arc<Self>, mut runner: Runner) {
-        runner.ids = self.runner().ids.clone();
+        let current = self.runner();
+        runner.ids = current.ids.clone();
+        runner.grants = current.grants.clone();
         let served = Arc::downgrade(self);
         runner.reload = Some(Box::new(move || {
             if let Some(served) = served.upgrade() {
@@ -340,6 +350,7 @@ impl ProviderStdio {
         mut input: impl BufRead + Send + 'static,
         output: impl Write + Send + 'static,
     ) -> Result<(), EndpointError> {
+        let _releasing = Releasing(served.clone());
         let reader = self.sender.clone();
         std::thread::spawn(move || loop {
             let next = match read_line(&mut input, DEFAULT_FRAME_LIMIT) {

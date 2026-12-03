@@ -1,33 +1,33 @@
 # OAP Command Line: One Verb Set
 
 Status: proposed design
-Governs: the `oapx` command line
+Governs: the `oxap` command line
 Follows: [Decision 0032](../decisions/0032-go-and-zig-are-peers.md)
 Amended by: [Decision 0038](../decisions/0038-one-released-binary-and-a-library-for-every-language.md),
 which is folded in here: **one released binary, and a library for every
-language.** `oapx` is the released Zig binary. The Go tree carries the same
-verb set — as `goap`, matching `oapx` — and is run from the repository with
+language.** `oxap` is the released Zig binary. The Go tree carries the same
+verb set — as `goap`, matching `oxap` — and is run from the repository with
 `go run ./go/cmd/goap`; it is not installed, and nothing a user reads should
-suggest installing it. So a rule below binds `oapx`, and where the Go tree
+suggest installing it. So a rule below binds `oxap`, and where the Go tree
 carries the verb it means the same thing there.
 
 The two trees once grew different verbs, and the same word meant different
-things: `goap serve` started a multi-session daemon, while `oapx serve agent`
+things: `goap serve` started a multi-session daemon, while `oxap serve agent`
 served one agent loop. This draft fixes one verb set. The `goap` column records
 what the repository's Go tool carries, so the two trees can be compared; it is
 not a second product.
 
 ## Verbs
 
-| verb | meaning | `oapx` (released) | `goap` (repository tool) |
+| verb | meaning | `oxap` (released) | `goap` (repository tool) |
 |---|---|---|---|
-| `tui [--context-window N]` | the terminal UI as an `agent-control-core` client: its runs go as envelopes through the in-process endpoint to the `oapx` backend; bare `oapx` starts it | yes | — |
-| `tui --attach URL [--adapter NAME]` | the same client over a running `oapx serve`'s HTTP wire: it opens a session on the named adapter (`oapx` by default), follows each run's SSE stream from its first event, and closes the session on exit. The model is chosen at open through `metadata.oapx.model`, since the hub has no switch route | experimental | — |
+| `tui [--context-window N]` | the terminal UI as an `agent-control-core` client: its runs go as envelopes through the in-process endpoint to the `oapx` backend; bare `oxap` starts it | yes | — |
+| `tui --attach URL [--adapter NAME]` | the same client over a running `oxap serve --config` Agent HTTP listener: it opens a session on the named adapter (`oapx` by default), follows each run's SSE stream from its first event, and closes the session on exit. The model is chosen at open through `metadata.oapx.model`, since the hub has no switch route | experimental | — |
 | `oxap serve --config F` | start the Agent and/or Provider selected by a JSON or strict YAML service document | yes | — |
 | `serve agent [--backend B] [--config F] [--stdio]` | one agent loop over `agent-control-core`, raw envelopes per [endpoint-stdio](endpoint-stdio.md); no `--backend` means the binary's own loop: the `oapx` adapter the terminal UI also runs (endpoint `oapx.agent`), with `auth.*` beside it; with `OXAP_PROVIDER_SERVICE_URL` set it takes its catalog and inference from that remote provider service | native loop; harness backends as they are wired | the Go adapters (today `goap endpoint --adapter`) |
 | `serve provider [--stdio \| --http ADDR] [--specimens]` | `model-provider-core` | yes | answers `unavailable` |
 | `serve agent,provider --stdio` | both profiles on one pipe (Decision 0027) | yes | answers `unavailable` |
-| `hub [--config F] [--addr ADDR \| --stdio]` | the multi-session daemon: an adapter registry, fan-out, cursor replay, HTTP+SSE or the stdio transport-object wire, per [Agent Service](agent-service.md) | yes | yes |
+| `hub [--config F] [--addr ADDR \| --stdio]` | the multi-session daemon: an adapter registry, fan-out, cursor replay, HTTP+SSE or the stdio transport-object wire, per [Agent Service](agent-service.md) | removed in 0.2: `serve --config F` with a multi-session Agent binding | yes |
 | `validate [--format human\|json] [--mode strict\|tolerant] [--pack DIR]... [--provider] TRACE...` | judge traces: decode, schema, semantic | yes (packs, modes and some semantic rules still porting) | yes |
 | `conformance [--command CMD] [--format text\|json]` | drive an endpoint and judge what crossed the pipe | yes, first slice: the handshake and one submitted run; the interaction, tool, queue, model and auth groups are still to come | yes |
 | `check` | the repository's own schemas, fixtures and reference path | not yet | yes |
@@ -48,10 +48,11 @@ service-config entry: a field the entry's type does not take, such as
 `{env: NAME}` are refused. `serve agent --backend X --config F` and `oxap tui` still read the
 registry leniently.
 
-Use `hub --config F` for a legacy adapter-registry file. For compatibility,
-`serve` still accepts the legacy hub flags. With a hub flag such as
-`--stdio` or `--addr`, its `--config F` names an adapter-registry file. With
-`--config F` alone, `serve` expects a service document.
+`oxap hub` and a `serve` without a role (`--stdio`, `--addr`,
+`--session-history`, `--park-after` and the other hub flags) were removed in
+0.2. Each exits 2 and names `serve --config`. A registry file moves under
+`agent` beside `stdio: multi_session` or `http`, and the hub flags become the
+session settings below.
 
 Set `agent.provider: cohosted` explicitly to select the configured
 `provider.http` for built-in `oapx` Agent adapters. The Agent uses the
@@ -67,7 +68,7 @@ Each record has only the label, a process-wide attempt number and a fixed
 outcome. See
 [HTTP transport and audit](../docs/http-connect.md).
 
-For the built-in `oapx serve agent` loop, and for a `serve --config` file whose
+For the built-in `oxap serve agent` loop, and for a `serve --config` file whose
 only service is a raw-stdio `agent` naming a type `oapx` entry, `OXAP_PROVIDER_SERVICE_URL` selects a
 remote provider service and `OXAP_PROVIDER_SERVICE_SECURITY` selects `loopback`,
 `tls` or `mesh_proxy`. Optional `OXAP_PROVIDER_SERVICE_TOKEN` supplies its bearer
@@ -84,16 +85,17 @@ rather than renewing it, a match already buffered is still returned, and a contr
 frame the endpoint does not implement still skips. Two things are outside that rule,
 and neither is claimed fixed: the end-of-stream drain renews per line on purpose,
 because it waits for the endpoint to stop talking rather than for an answer; and
-`oapx` still renews per line in its runner, so `oapx conformance --timeout-ms` waits
+`oxap` still renews per line in its runner, so `oxap conformance --timeout-ms` waits
 on a chatty endpoint indefinitely until Zig carries the same absolute budget.
 
-The multi-session daemon is `serve` with no role in both binaries: `goap serve`
-and `oapx serve`. A role after it (`agent`, `provider`) selects the one-session
-endpoint instead, so `serve` names serving at every level and the role says how
-much. `hub`, its old verb, still runs it.
+The multi-session daemon is `oxap serve --config F` with a multi-session Agent
+binding, and `goap serve` with no role in the Go tool. A role after `serve`
+(`agent`, `provider`) selects the one-session endpoint instead, so `serve`
+names serving at every level.
 
-Both binaries carry the registry (`--config`), the stdio transport-object wire
-and HTTP and SSE (`--addr`). A build that lacks one answers `unavailable`, naming
+Both binaries carry the registry, the stdio transport-object wire and HTTP and
+SSE: `oxap` through the service document, `goap` through `--config` and
+`--addr`. A build that lacks one answers `unavailable`, naming
 it, rather than silently falling back — a host that asked for a transport this
 build does not serve is told so rather than handed a pipe, because a pipe answers
 the requests that fit it and is silent about the rest.
@@ -112,7 +114,7 @@ the requests that fit it and is silent about the rest.
   judge (an unreadable input, a rule it has not ported that the input needs).
 - **`--format json` output is shared.** `validate` prints an array of
   `{file, valid, diagnostics}`, each diagnostic carrying at least `phase`,
-  `code` and `index`, and `line` when the input had lines. `oapx` adds
+  `code` and `index`, and `line` when the input had lines. `oxap` adds
   `"complete": false` while its semantic port is partial, and drops it once it
   is not. A differential job compares the two outputs field by field.
 
@@ -182,10 +184,10 @@ separately.
 
 ## Migration
 
-- The multi-session daemon's verb `hub` becomes bare `serve`, in both binaries
-  (Decision 0047, proposed). `hub` stays as an alias for one release; `serve`
-  with a role still selects one endpoint, so no command changes meaning.
+- `oxap hub` and a role-less `oxap serve` are gone; the multi-session daemon is
+  `oxap serve --config F` (Decision 0070). `goap` keeps `hub` and a role-less
+  `serve` for the repository's own tests.
 - `goap endpoint --adapter A` becomes `goap serve agent --backend A`. `endpoint`
   stays as an alias until the conformance runner and its callers move.
-- `oapx`'s superseded flags (`-p`, `--oap`, `--oap-provider`) keep working, as
-  they do today. `--tui` was removed: it now says to run `oapx`.
+- `oxap`'s superseded flags (`-p`, `--oap`, `--oap-provider`) keep working, as
+  they do today. `--tui` was removed: it now says to run `oxap`.

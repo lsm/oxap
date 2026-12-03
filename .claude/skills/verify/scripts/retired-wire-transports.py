@@ -103,8 +103,17 @@ def refusal(envelope, profile, kind, reply_to):
         'fresh_id': True, 'code': 'unsupported_version'}
 
 
+def hub_command(name, binary, root, binding):
+    if name != 'zig':
+        return [binary, 'serve', *binding]
+    config = root / f'zig-{binding[0].strip("-")}.json'
+    agent = {'stdio': 'multi_session'} if binding == ['--stdio'] else {'http': binding[0].split('=', 1)[1]}
+    config.write_text(json.dumps({'agent': {**agent, 'adapters': {'memory': {'type': 'memory'}}}}))
+    return [binary, 'serve', '--config', str(config)]
+
+
 def hub_stdio(name, binary, env, root):
-    hub = Lines([binary, 'serve', '--stdio'], env, root)
+    hub = Lines(hub_command(name, binary, root, ['--stdio']), env, root)
     retired = {**RETIRED, 'profile': 7, 'type': 'session.open.request', 'payload': {'session_id': 'old'}}
     answer = hub.ask({'id': 7, 'op': 'open', 'adapter': 'memory', 'request': retired},
                      lambda a: a.get('id') == 7 and 'event' not in a)
@@ -121,7 +130,7 @@ def hub_stdio(name, binary, env, root):
 
 def hub_http(name, binary, env, root):
     port = free_port()
-    hub = Listening([binary, 'serve', f'--addr=127.0.0.1:{port}'], env, root, port)
+    hub = Listening(hub_command(name, binary, root, [f'--addr=127.0.0.1:{port}']), env, root, port)
     try:
         status, media, body = hub.post('/adapters/memory/sessions', {**RETIRED, 'type': 'session.open.request',
                                                                       'id': 'old-1', 'payload': {'session_id': 'old'}})

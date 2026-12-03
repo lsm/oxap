@@ -1,27 +1,65 @@
 #[cfg(unix)]
+use oxap_auth::{keychain_service, SystemKeychain};
+#[cfg(unix)]
 use oxap_protocol::{
     ToolSourceAttachment, TOOL_SOURCE_MCP, TOOL_SOURCE_PROCESS, TOOL_SOURCE_REMOTE,
 };
 #[cfg(unix)]
 use oxap_provider::{ContentPart, ToolCall};
 #[cfg(unix)]
-use oxap_tools::mcp::bridge::Bridge;
-#[cfg(unix)]
 use oxap_tools::mcp::ServerConfig;
+#[cfg(unix)]
+use oxap_tools::{mcp::bridge::Bridge, mcp_oauth_credentials::CredentialStore};
 #[cfg(unix)]
 use serde_json::json;
 
 #[cfg(unix)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    if let [mode, endpoint, python, script] = args.as_slice() {
-        if mode == "--attachments" {
-            return attachments(endpoint, python, script);
-        }
+    let mut args = std::env::args_os().skip(1);
+    let endpoint = args
+        .next()
+        .ok_or("missing endpoint")?
+        .into_string()
+        .map_err(|_| "endpoint must be UTF-8")?;
+    if endpoint == "--attachments" {
+        let args: Vec<_> = args.collect();
+        let [endpoint, python, script] = args.as_slice() else {
+            return Err("expected an endpoint, Python executable and script".into());
+        };
+        return attachments(
+            endpoint.to_str().ok_or("endpoint must be UTF-8")?,
+            python.to_str().ok_or("Python path must be UTF-8")?,
+            script.to_str().ok_or("script must be UTF-8")?,
+        );
     }
-    let endpoint = args.first().ok_or("missing endpoint")?;
-    let mut bridge = Bridge::default();
+    let mode = args.next();
+    if mode.as_ref().is_some_and(|mode| mode == "--login") {
+        let home = std::path::PathBuf::from(args.next().ok_or("missing state home")?);
+        CredentialStore {
+            home: &home,
+            keychain: &SystemKeychain,
+            service: &keychain_service(),
+        }
+        .login(&endpoint, &mut |url| println!("{url}"))?;
+        return Ok(());
+    }
+    let repeat_discovery = mode
+        .as_ref()
+        .is_some_and(|mode| mode == "--repeat-discovery");
+    let mut bridge = match mode {
+        Some(home) if !repeat_discovery => {
+            Bridge::with_oauth_store(home.into(), keychain_service())
+        }
+        _ => Bridge::default(),
+    };
     bridge.load_config_json(&json!([{"name":"remote", "endpoint":endpoint}]).to_string())?;
+    if repeat_discovery {
+        if bridge.discover().is_ok() || bridge.discover().is_ok() {
+            return Err("expected both discoveries to fail".into());
+        }
+        println!("discovery_failures=2");
+        return Ok(());
+    }
     bridge.discover()?;
     println!("{}", call(&mut bridge, "mcp_remote_echo")?);
     Ok(())
