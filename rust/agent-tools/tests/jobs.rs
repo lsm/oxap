@@ -569,3 +569,25 @@ fn a_bad_wake_on_is_refused_and_a_job_that_ended_takes_no_rule() {
         Value::Null
     );
 }
+
+#[test]
+fn a_wake_callback_may_kill_the_job_that_woke_it() {
+    let (_dir, root) = root();
+    let jobs = Arc::new(Jobs::new());
+    let (sent, killed) = std::sync::mpsc::channel();
+    let held = Arc::downgrade(&jobs);
+    let path = start(&jobs, &root, "sleep 0.2; echo marker; sleep 30");
+    let target = path.clone();
+    jobs.set_ready(Some(Arc::new(move || {
+        let Some(jobs) = held.upgrade() else { return };
+        if jobs.notice_waiting() {
+            let _ = sent.send(jobs.report(&target, true).map(|report| report.status));
+        }
+    })));
+    wake_on(&jobs, &root, &path, "marker");
+    let status = killed
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the kill from the wake callback never returned")
+        .unwrap();
+    assert_eq!(status, "killed");
+}
