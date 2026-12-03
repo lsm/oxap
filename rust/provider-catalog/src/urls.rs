@@ -37,13 +37,14 @@ pub const LOADER_WIRES: [&str; 4] = [
 #[error("a required provider header environment variable is missing or empty")]
 pub struct MissingHeader;
 
-fn request_suffix(wire: &str) -> Option<&'static str> {
-    match wire {
-        "openai-completions" => Some("/v1/chat/completions"),
-        "openai-responses" => Some("/v1/responses"),
-        "openai-codex-responses" => Some("/responses"),
-        "anthropic-messages" => Some("/v1/messages"),
-        "ollama" => Some("/api/chat"),
+fn request_suffix(provider: &str, wire: &str) -> Option<&'static str> {
+    match (provider, wire) {
+        ("github-copilot", "openai-completions") => Some("/chat/completions"),
+        (_, "openai-completions") => Some("/v1/chat/completions"),
+        (_, "openai-responses") => Some("/v1/responses"),
+        (_, "openai-codex-responses") => Some("/responses"),
+        (_, "anthropic-messages") => Some("/v1/messages"),
+        (_, "ollama") => Some("/api/chat"),
         _ => None,
     }
 }
@@ -73,7 +74,7 @@ pub fn overridden_wire(id: &str) -> &'static str {
 }
 
 pub fn request_url_for_base(base_url: &str, wire: &str) -> Option<String> {
-    Some(join(base_url, request_suffix(wire)?, false))
+    Some(join(base_url, request_suffix("", wire)?, false))
 }
 
 pub fn models_url_for_base(
@@ -111,7 +112,7 @@ impl Catalog {
     }
 
     pub fn request_url(&self, id: &str, wire: &str, region: &str) -> Option<String> {
-        let suffix = request_suffix(wire)?;
+        let suffix = request_suffix(id, wire)?;
         let endpoint = self
             .endpoints(id)
             .iter()
@@ -120,12 +121,12 @@ impl Catalog {
     }
 
     pub fn request_url_for_wire(&self, id: &str, wire: &str, base_url: &str) -> Option<String> {
-        let suffix = request_suffix(wire)?;
+        let suffix = request_suffix(id, wire)?;
         Some(join(base_url, suffix, self.carries_version(id, base_url)))
     }
 
     pub fn model_request_url(&self, id: &str, wire: &str, base_url: &str) -> Option<String> {
-        let suffix = request_suffix(wire)?;
+        let suffix = request_suffix(id, wire)?;
         let carries =
             self.carries_version(id, base_url) || base_url.trim_end_matches('/').ends_with("/v1");
         Some(join(base_url, suffix, carries))
