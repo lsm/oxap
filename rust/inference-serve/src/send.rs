@@ -99,10 +99,11 @@ impl Runner {
             }
             Wire::Completions => (build_openai_body(&model, &conversation, &options), bearer()),
         };
-        let mut headers: Vec<(String, String)> = vec![
-            ("content-type".into(), "application/json".into()),
-            ("accept".into(), "text/event-stream".into()),
-        ];
+        let mut headers: Vec<(String, String)> =
+            vec![("content-type".into(), "application/json".into())];
+        if !matches!(wire, Wire::Ollama) {
+            headers.push(("accept".into(), "text/event-stream".into()));
+        }
         for (name, value) in wire_headers {
             set(&mut headers, name, value, true);
         }

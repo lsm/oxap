@@ -16,7 +16,7 @@ Run from the repository root:
 go test ./go/internal/inferenceserve -run 'Refused|DoesNotServe|NoCredential|CredentialRef|UnlistedModel|StoredCredential|BlocksFromAnonymous'
 ```
 
-Both suites must pass. The Rust test must show six unservable refs refused with
+Both suites must pass. The Rust test must show five unservable refs refused with
 no inference id; an unserved provider refused `credential_missing`,
 `credential_rejected`, `provider_unavailable` or `model_not_found` by its
 catalog row and credential; an unlisted model failing `model_not_found` before

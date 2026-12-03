@@ -414,6 +414,7 @@ fn an_ollama_request_posts_the_chat_body_and_settles_completed_with_its_ndjson_t
         Some("Bearer sk-oap-test")
     );
     assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"));
+    assert_eq!(header(&seen.head, "accept"), Some("*/*"), "{}", seen.head);
     let body: Value = serde_json::from_str(&seen.body).unwrap();
     assert_eq!(body["model"], "deepseek-v4-pro", "{body}");
     assert!(body["messages"].to_string().contains("hi"), "{body}");
