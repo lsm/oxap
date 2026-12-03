@@ -190,6 +190,7 @@ impl Summarizer {
         let request = TurnRequest {
             model: self.model.clone(),
             messages,
+            tools: Vec::new(),
             options,
             max_retry_delay: DEFAULT_MAX_RETRY_DELAY,
             ..TurnRequest::default()

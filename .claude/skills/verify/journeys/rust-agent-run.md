@@ -220,9 +220,7 @@ loop's `tool_output_middleware_fn`: `Config.tool_output_middleware` sees every
 tool result before the model or a `tool_call_resolved` or
 `tool_call_cancelled` event does, including the error results the loop writes
 for refused calls, and may rewrite it; a call skipped for steering is answered
-without it, as Zig's `skipToolCall` is. Zig's `compact_tool_output` is not
-ported yet: it reads each tool's parameter schema, and the Rust `Config` has no
-tool list.
+without it, as Zig's `skipToolCall` is.
 
 To see these bite, drop `let result = self.shaped(call, result);` from
 `await_tool_result`, and separately change `if skipped` to `if false` in
@@ -238,8 +236,8 @@ may return replacements, which the gate judges and the caller is asked to run,
 while the reply in the history keeps what the model sent and the result keeps
 the call's id; returning nothing keeps the model's arguments; a call refused
 before it could run, such as a cut-off one, is never rewritten. Unlike Zig,
-which rewrites only a call naming a tool it holds, the Rust loop has no tool
-list and offers every runnable call.
+which rewrites only a call naming a tool it holds, the Rust loop offers every
+runnable call, whether or not `Config.tools` names it.
 
 To see this bite, drop `call.arguments = arguments;` from `rewritten`:
 `rewritten_arguments_reach_the_gate_and_the_caller_while_the_history_keeps_the_models`
@@ -277,6 +275,23 @@ To see these bite, drop `.max(asked.unwrap_or_default().min(limit))` from
 `a_retry_waits_as_long_as_the_provider_asks` and
 `the_wait_before_a_retry_never_exceeds_the_retry_delay_limit` must fail in
 turn.
+
+The `compact_tool_output` tests show the loop's tool list and compact output,
+ported from the Zig loop's `tools` and `compact_tool_output`: `Config.tools`
+reaches the model on every turn, and with `Config.compact_tool_output` on, a
+call to a tool whose schema has a root `compact_output` property runs with
+`"compact_output":true` appended to its arguments, unless the model already
+chose one. The gate judges the arguments without it; the caller and the output
+middleware see them with it. The summarizer's request carries no tools, where
+Zig's sends the agent's list: its instructions forbid tool calls, and the
+`Summarizer` holds no tool list. Run them with:
+
+```sh
+(cd rust && cargo test -p oxap-agent --test run compact_tool_output)
+```
+
+To see these bite, drop `let call = self.compacted(call);` from
+`run_tool_calls`: every test that expects `"compact_output":true` must fail.
 
 The same `run` test shows the request settings, ported from the Zig loop's
 `api_key`, `get_api_key_fn`, `session_id`, `thinking_budgets` and
