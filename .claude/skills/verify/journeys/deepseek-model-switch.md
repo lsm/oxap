@@ -34,7 +34,7 @@ session. Run the same scenario against each binary:
 go build -o "$EVIDENCE/goap" ./go/cmd/goap
 CARGO_TARGET_DIR="$EVIDENCE/rust" cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
 python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/oapx/bin/oxap"
-python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/goap"
+python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/goap" --verb hub
 python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/rust/debug/oap-rust-hub" --verb serve
 ```
 

@@ -26,7 +26,9 @@ def main():
     stderr_path = root / "oxap-stderr.txt"
     errors = stderr_path.open("w")
     env = {"PATH": os.environ["PATH"], "HOME": str(root / "home"), "NODE_ENV": "test"}
-    hub = subprocess.Popen([args.oxap, "hub", "--addr", "127.0.0.1:0"], env=env, stdin=subprocess.DEVNULL,
+    config = root / "server.json"
+    config.write_text(json.dumps({"agent": {"http": "127.0.0.1:0", "adapters": {"memory": {"type": "memory"}}}}))
+    hub = subprocess.Popen([args.oxap, "serve", "--config", str(config)], env=env, stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=errors, text=True)
     try:
         address = hub.stdout.readline().strip().removeprefix("listening on http://")

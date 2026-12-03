@@ -134,10 +134,15 @@ def agent_journey(goap, root):
     return agent.seen
 
 
-def http_journey(binary, root):
+def http_journey(binary, root, service_config=False):
     errors = (root / f"{Path(binary).name}-http-stderr.txt").open("w")
     env = {"PATH": os.environ["PATH"], "HOME": str(root / "home"), "NODE_ENV": "test"}
-    hub = subprocess.Popen([binary, "hub", "--addr", "127.0.0.1:0"], env=env, stdin=subprocess.DEVNULL,
+    command = [binary, "hub", "--addr", "127.0.0.1:0"]
+    if service_config:
+        config = root / "oxap-http.json"
+        config.write_text(json.dumps({"agent": {"http": "127.0.0.1:0", "adapters": {"memory": {"type": "memory"}}}}))
+        command = [binary, "serve", "--config", str(config)]
+    hub = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=errors, text=True)
     address = hub.stdout.readline().strip().removeprefix("listening on http://")
     host, port = address.rsplit(":", 1)
@@ -230,7 +235,7 @@ def main():
     if args.oxap:
         oxap = str(Path(args.oxap).resolve())
         (output / "oxap-agent-lines.json").write_text(json.dumps(agent_journey(oxap, root), indent=2))
-        (output / "oxap-http-frames.json").write_text(json.dumps(http_journey(oxap, root), indent=2))
+        (output / "oxap-http-frames.json").write_text(json.dumps(http_journey(oxap, root, service_config=True), indent=2))
     print("PASS")
 
 

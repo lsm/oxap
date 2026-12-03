@@ -26,7 +26,11 @@ func TestHubOpenDirectory(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			command := exec.Command(python, script, "--binary", binary, "--output-dir", filepath.Join(t.TempDir(), "proof"))
+			args := []string{script, "--binary", binary, "--output-dir", filepath.Join(t.TempDir(), "proof")}
+			if name == "zig" {
+				args = append(args, "--service-config")
+			}
+			command := exec.Command(python, args...)
 			if output, err := command.CombinedOutput(); err != nil {
 				t.Fatalf("public hub placement failed: %v\n%s", err, output)
 			} else {

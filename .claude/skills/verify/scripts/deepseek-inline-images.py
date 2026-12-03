@@ -29,11 +29,13 @@ def verify(binary, verb, root, configured, model, advertises_images, supports_im
     child.write_text(fixture)
     child.chmod(0o700)
     config = root / "hub.json"
-    config.write_text(json.dumps({"adapters": {"deepseek": {
+    registry = {"adapters": {"deepseek": {
         "type": "deepseek", "executable": str(child), "working_directory": str(root),
         "provider": "fixture-provider", "model": configured, "environment": ["PATH"],
-    }}}))
-    hub = RESUME["Hub"]([binary, verb, "--stdio", "--config", str(config)], root, "hub")
+    }}}
+    config.write_text(json.dumps({"agent": {"stdio": "multi_session", **registry}} if verb == "config" else registry))
+    command = [binary, "serve", "--config", str(config)] if verb == "config" else [binary, verb, "--stdio", "--config", str(config)]
+    hub = RESUME["Hub"](command, root, "hub")
 
     def submit(parts):
         request = RESUME["envelope"]("session.message.submit.request", {
@@ -92,7 +94,7 @@ def verify(binary, verb, root, configured, model, advertises_images, supports_im
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--verb", choices=("hub", "serve"), default="serve")
+    parser.add_argument("--verb", choices=("config", "hub", "serve"), default="config")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="oxap-deepseek-images-") as temp:
         cases = [(FLASH, FLASH, True, True), ("deepseek-flash", "deepseek-flash", True, True),
