@@ -100,10 +100,18 @@ fn mcp_status_redacts_endpoint_and_invalid_metadata() {
         "resource": "https://example.invalid/another"
     })
     .to_string();
+    let array = json!([
+        "synthetic-client",
+        "synthetic-issuer",
+        "synthetic-token-endpoint",
+        ENDPOINT
+    ])
+    .to_string();
     for (data, error) in [
         (None, "AuthLoginFailed"),
         (Some("{}"), "InvalidOAuthResponse"),
         (Some(&wrong_resource), "InvalidOAuthResponse"),
+        (Some(&array), "InvalidOAuthResponse"),
         (Some("{"), "UnexpectedEndOfInput"),
     ] {
         store.providers.insert(
