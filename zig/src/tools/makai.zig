@@ -972,10 +972,10 @@ const ConfiguredServer = struct {
         try endpoint_signals.install();
         if (self.config.agent) |*agent| switch (agent.binding) {
             .raw_stdio => |*entry| if (std.mem.eql(u8, entry.kind, "oxap")) {
+                const remote_url: []const u8 = self.environ.get("OXAP_PROVIDER_SERVICE_URL") orelse "";
+                const remote_security: []const u8 = self.environ.get("OXAP_PROVIDER_SERVICE_SECURITY") orelse "";
                 if (self.config.provider != null and
-                    ((self.environ.get("OXAP_PROVIDER_SERVICE_URL") orelse "").len != 0 or
-                        (self.environ.get("OXAP_PROVIDER_SERVICE_SECURITY") orelse "").len != 0 or
-                        self.environ.get(compat.provider_service_token_names[0]) != null))
+                    (remote_url.len != 0 or remote_security.len != 0 or self.environ.get(compat.provider_service_token_names[0]) != null))
                 {
                     try compat.stdio.writeAll(self.stderr, "oxap serve: remote-provider settings require a standalone raw Agent without a Provider binding\n");
                     return error.BackendRefused;
