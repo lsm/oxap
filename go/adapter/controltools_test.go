@@ -496,12 +496,18 @@ func TestEveryListedToolIsSelectableAndReachable(t *testing.T) {
 	if !slices.Equal(provided, []string{providedTool().Name, secondProvidedTool().Name}) {
 		t.Fatalf("the session lists %v as control-owned, want both provided tools", provided)
 	}
+	descriptor := testDescriptor(t)
+	unexcludable := descriptor.Capabilities.Features[protocol.FeatureToolSelection].Unexcludable()
 	for _, name := range provided {
+		policy, err := json.Marshal(protocol.ToolChoice{Allowed: slices.Concat(unexcludable, []string{name})})
+		if err != nil {
+			t.Fatal(err)
+		}
 		session := openProviding(t, providedTool(), secondProvidedTool())
 		_, stream, err := session.Submit(context.Background(), adapter.SubmitRequest{Request: protocol.MessageSubmitRequest{
 			SessionID:  "control-tools",
 			Messages:   []protocol.Message{{Role: protocol.RoleUser, Content: protocol.TextContent("go")}},
-			ToolChoice: json.RawMessage(`{"allowed":["` + name + `"]}`),
+			ToolChoice: policy,
 		}})
 		if err != nil {
 			t.Fatalf("tool_choice naming the listed tool %q was refused: %v", name, err)
