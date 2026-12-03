@@ -115,11 +115,25 @@ def main():
     verify_case(args, version, frames, requests, expected["error"], expected["retry_after_ms"])
     step["retryAfterMs"] = 0
     verify_case(args, version, frames, requests, expected["error"], 0)
+    step["retryAfterMs"] = None
+    verify_case(args, version, frames, requests, expected["error"], expected["retry_after_ms"])
     del step["retryAfterMs"]
+    step["error"]["retryAfterMs"] = 0
+    verify_case(args, version, frames, requests, expected["error"], 0)
+    del step["error"]["retryAfterMs"]
     verify_case(args, version, frames, requests, expected["error"], None)
-    for invalid in (-1, 1.5, "1500"):
-        step["retryAfterMs"] = invalid
+    step["retryAfterMs"] = 1500
+    verify_case(args, version, frames, requests, expected["error"], 1500)
+    del step["retryAfterMs"]
+    for target in (step, step["error"]):
+        for invalid in (-1, 1.5, "1500"):
+            target["retryAfterMs"] = invalid
+            verify_case(args, version, frames, requests, {"code": "opencode_invalid_step_event"}, None)
+        del target["retryAfterMs"]
+        target["unexpected"] = 1
         verify_case(args, version, frames, requests, {"code": "opencode_invalid_step_event"}, None)
+        del target["unexpected"]
+
 
 
 if __name__ == "__main__":
