@@ -147,11 +147,11 @@ fn runner_at(base: &str, wire: &str) -> Runner {
     }
 }
 
-fn oap_wire(wire: &str) -> &str {
-    if wire == "openai-completions" {
-        "openai-chat-completions"
-    } else {
-        wire
+fn oap_wire(wire: &str) -> String {
+    match wire {
+        "openai-completions" => "openai-chat-completions".into(),
+        "google-generative-ai" | "google-gemini-cli" => format!("other:{wire}"),
+        _ => wire.into(),
     }
 }
 
@@ -350,6 +350,44 @@ fn a_responses_request_posts_the_responses_body_and_settles_completed_with_its_t
     assert_eq!(body["model"], "deepseek-v4-pro", "{body}");
     assert_eq!(body["stream"], true, "{body}");
     assert!(body["input"].to_string().contains("hi"), "{body}");
+}
+
+#[test]
+fn a_google_request_posts_the_generate_content_body_and_settles_completed_with_its_text() {
+    for wire in ["google-generative-ai", "google-gemini-cli"] {
+        let (base, seen) = serve(reply(
+            200,
+            concat!(
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hel\"}]}}]}\n\n",
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"lo\"}]},\"finishReason\":\"STOP\"}],",
+                "\"usageMetadata\":{\"promptTokenCount\":3,\"candidatesTokenCount\":2}}\n\n",
+            ),
+        ));
+        let payload = hello(wire).replace(r#""messages""#, r#""temperature":0.25,"messages""#);
+        let out = run(&runner_at(&base, wire), &payload, &|| false);
+        let (kind, held) = settled(&out);
+        assert_eq!(kind, "inference.completed", "{wire}: {held}");
+        assert!(held.to_string().contains("hello"), "{wire}: {held}");
+        let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(
+            seen.head
+                .starts_with("POST /v1beta/models/deepseek-v4-pro:streamGenerateContent?alt=sse "),
+            "{wire}: {}",
+            seen.head
+        );
+        assert_eq!(header(&seen.head, "x-goog-api-key"), Some(KEY), "{wire}");
+        assert_eq!(header(&seen.head, "authorization"), None, "{wire}");
+        assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"), "{wire}");
+        let body: Value = serde_json::from_str(&seen.body).unwrap();
+        assert!(
+            body["contents"].to_string().contains("hi"),
+            "{wire}: {body}"
+        );
+        assert_eq!(
+            body["generationConfig"]["temperature"], 0.25,
+            "{wire}: {body}"
+        );
+    }
 }
 
 #[test]
