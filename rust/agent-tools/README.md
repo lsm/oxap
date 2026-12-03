@@ -101,8 +101,8 @@ failed (another exit, a signal, or its time limit) or cancelled, the cause of
 its end (finished, expired, cancelled by the host or the model, or the
 session closing), and the order it ended in, from 1. `cancel_task` is the
 host's cancel: it ends a running job and waits for it, answering whether this
-call cancelled it. Not ported yet: a run's cancel, and the
-foreground budget that moves a long command into a job.
+call cancelled it. Not ported yet: a run's cancel, the foreground budget that
+moves a long command into a job, and the result's details JSON.
 
 `permission` is the permission engine, held to
 `zig/src/tools/permission.zig`. `Engine::evaluate` answers `Allow`, `Deny` or
