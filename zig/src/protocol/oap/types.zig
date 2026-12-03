@@ -1214,6 +1214,7 @@ pub const RunFailed = struct {
     err: ProtocolError,
     usage: Usage = .{},
     duration_ms: ?u64 = null,
+    retry_after_ms: ?u64 = null,
 
     pub fn deinit(self: *RunFailed, allocator: std.mem.Allocator) void {
         allocator.free(self.session_id);

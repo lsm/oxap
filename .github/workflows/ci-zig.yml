@@ -506,6 +506,11 @@ jobs:
         run: |
           python3 .claude/skills/verify/scripts/opencode-pi-model-endpoint.py --binary /tmp/oapx-hub/bin/oxap --goap /tmp/oapx-hub/bin/goap
 
+      - name: Verify OpenCode step retry delays reach stdio subscribers
+        run: |
+          python3 .claude/skills/verify/scripts/opencode-step-retry-after.py /tmp/oapx-hub/bin/oxap
+          python3 .claude/skills/verify/scripts/opencode-step-retry-after.py /tmp/oapx-hub/bin/goap --verb hub
+
       - name: Verify DeepSeek sessions resume across a hub restart
         run: python3 .claude/skills/verify/scripts/deepseek-native-resume.py --binary /tmp/oapx-hub/bin/oxap --goap /tmp/oapx-hub/bin/goap
 

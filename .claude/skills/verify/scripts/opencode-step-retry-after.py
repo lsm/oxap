@@ -34,10 +34,11 @@ class RateLimitedOpenCode(OpenCode):
             self.send_error(404)
 
 
-def verify(command, env, opening, submit, expected):
+def verify(command, env, opening, submit, expected_error, expected_delay):
+    terminal_types = {"run.failed", "run.completed", "run.cancelled"}
     def terminal(line):
         return (line.get("id") == 3 and line.get("ok") is False
-                or line.get("envelope", {}).get("type") in {"run.failed", "run.completed", "run.cancelled"})
+                or line.get("envelope", {}).get("type") in terminal_types)
 
     with subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           bufsize=0) as hub:
@@ -49,17 +50,25 @@ def verify(command, env, opening, submit, expected):
             events = exchange(hub, [{"id": 3, "op": "submit", "session_id": "s1", "request": submit}], terminal)
             failed = json.loads(events.splitlines()[-1]).get("envelope", {})
             actual = failed.get("payload", {})
-            assert failed.get("type") == "run.failed" and all(
-                actual.get(key) == expected[key] for key in ("error", "retry_after_ms")
-            ), f"expected OpenCode rate-limit failure, got {failed}"
-            exchange(hub, [{"id": 4, "op": "close", "session_id": "s1"}], lambda line: line.get("id") == 4)
-            hub.communicate(timeout=10)
+            assert failed.get("type") == "run.failed", failed
+            assert all(actual["error"].get(key) == value for key, value in expected_error.items()), failed
+            if expected_delay is None:
+                assert "retry_after_ms" not in actual, failed
+            else:
+                assert actual.get("retry_after_ms") == expected_delay, failed
+            events += exchange(hub, [{"id": 4, "op": "close", "session_id": "s1"}],
+                               lambda line: line.get("id") == 4)
+            tail, _ = hub.communicate(timeout=10)
             assert hub.returncode == 0, f"hub exit={hub.returncode}"
+            count = sum(json.loads(line).get("envelope", {}).get("type") in terminal_types
+                        for line in (events + tail).splitlines())
+            assert count == 1, f"terminal events={count}"
         finally:
             if hub.poll() is None:
                 hub.kill()
                 hub.wait(timeout=10)
-    print(f"{Path(command[0]).name}: exit=0, failures=1, retry_after_ms={actual['retry_after_ms']}")
+    print(f"{Path(command[0]).name}: exit=0, failures={count}, "
+          f"code={actual['error']['code']}, retry_after_ms={actual.get('retry_after_ms', 'absent')}")
 
 
 def main():
@@ -79,7 +88,8 @@ def main():
         directory = Path(tmp)
         server.version = current["admits"][0]
         server.events = queue.Queue()
-        server.frames = [(event["type"].removeprefix("session."), event["data"]) for event in native]
+        frames = [(event["type"].removeprefix("session."), event["data"]) for event in native]
+        step = next(fields for kind, fields in frames if kind == "step.failed")
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -93,7 +103,17 @@ def main():
             command = [str(args.binary.resolve()), args.verb, "--config", str(config)]
             if args.verb == "hub":
                 command.insert(2, "--stdio")
-            verify(command, env, requests["session.open.request"], requests["session.message.submit.request"], expected)
+            opening = requests["session.open.request"]
+            submit = requests["session.message.submit.request"]
+            server.frames = frames
+            verify(command, env, opening, submit, expected["error"], expected["retry_after_ms"])
+            step["retryAfterMs"] = 0
+            verify(command, env, opening, submit, expected["error"], 0)
+            del step["retryAfterMs"]
+            verify(command, env, opening, submit, expected["error"], None)
+            for invalid in (-1, 1.5, "1500"):
+                step["retryAfterMs"] = invalid
+                verify(command, env, opening, submit, {"code": "opencode_invalid_step_event"}, None)
         finally:
             server.shutdown()
             thread.join()

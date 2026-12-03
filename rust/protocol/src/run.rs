@@ -208,6 +208,8 @@ pub struct RunFailedPayload {
     pub run_id: RunId,
     pub error: ProtocolError,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_after_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub usage: Option<Usage>,
     #[serde(skip_serializing_if = "is_zero_i64")]
     pub duration_ms: i64,
