@@ -9,7 +9,7 @@ Makai is a Zig-first streaming AI runtime with:
 - distributed auth protocol,
 - multi-provider streaming abstraction,
 - distributed provider protocol,
-- an OAP agent-control endpoint (`oapx serve agent`),
+- an OAP agent-control endpoint (`oxap serve --config` with a raw Agent binding),
 - distributed tool protocol,
 - agent loop + tool execution bridge,
 - pluggable transports.
@@ -37,9 +37,10 @@ Makai is organized into four runtime layers:
    - **tool protocol** (`protocol/tool/*`)
    - envelope serialization, sequence validation, client/server handlers
    - the agent boundary is OAP agent-control-core, served by `adapter/oapx` through
-     `oapx serve agent`; the Makai v1 agent protocol (`protocol/agent/*`) and the bare
-     `oapx --stdio` host are retired (#376), and every SDK speaks OAP to
-     `oapx serve agent,provider --stdio`. The auth and provider protocols above stay as
+     `oxap serve --config` with a raw Agent binding. The Makai v1 agent protocol
+     (`protocol/agent/*`) and its stdio host are retired (#376). SDKs speak OAP
+     through a generated document enabling both raw stdio profiles. The auth
+     and provider protocols above stay as
      internal boundaries: the OAP auth adapter and the in-process provider bridge use them.
 
 4. **Agent Layer**
@@ -431,7 +432,7 @@ idiom.
 
 Target end-to-end topology:
 
-1. User/client connects to the **OAP agent endpoint** (`oapx serve agent`), whose `+auth` reaches the auth protocol server
+1. User/client connects to the **OAP agent endpoint** (`oxap serve --config` with a raw Agent binding), whose `+auth` reaches the auth protocol server
 2. OAuth flows execute through **auth protocol server** when login is required
 3. Agent loop executes on agent node
 4. Agent connects to **provider protocol server** for model streaming

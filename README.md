@@ -73,7 +73,7 @@ oxap auth providers                      # the providers you can sign in to
 oxap auth login --provider <id>          # store a credential (Keychain first on macOS)
 oxap                                     # the terminal UI, over any stored credential
 oxap run --backend claude "write a haiku about rivers"   # one prompt to its end, the reply on stdout
-oxap serve agent,provider --stdio        # the endpoint the SDKs drive
+oxap serve --config server.json          # start the services selected by the document
 ```
 
 ## How oxap works
@@ -99,10 +99,10 @@ flowchart TB
     subgraph oapx["oxap — one binary"]
         direction TB
         hub["<b>serve</b><br/>many sessions · replay"]
-        agent["<b>serve agent</b><br/>agent-control-core"]
+        agent["<b>Raw Agent</b><br/>agent-control-core"]
         loop["Built-in agent loop<br/>tools · permissions · compaction"]
         adapters["Harness adapters<br/>pinned per version"]
-        provider["<b>serve provider</b><br/>model-provider-core"]
+        provider["<b>Provider</b><br/>model-provider-core"]
     end
 
     harnesses["Harnesses<br/>Claude Code · Codex · Pi<br/>ACP agents · Hermes<br/>DeepSeek · OpenCode"]
@@ -131,8 +131,8 @@ The two profiles share one envelope and vocabulary:
 - **agent-control-core**: sessions, runs, streamed content, tool calls, permission prompts and cancellation.
 - **model-provider-core**: one inference request, and its parts as they stream.
 
-They can be served apart (`serve agent`, `serve provider`) or together on one
-connection (`serve agent,provider`). The built-in loop is itself a client of
+A service document can serve either profile alone or both on one
+raw stdio connection. The built-in loop is itself a client of
 the provider profile, so a remote provider service can stand in for the local
 one.
 
@@ -186,7 +186,7 @@ gap is.
 
 ```mermaid
 flowchart TB
-    subgraph host["Host: TUI, serve agent, or oxap run"]
+    subgraph host["Host: TUI, configured Agent, or oxap run"]
         session["Session<br/>history · settings · compaction policy"]
     end
 
@@ -231,8 +231,7 @@ only the old `~/.oapx` must be moved by hand first; `oxap` exits and says so.
 
 ### Harness backends
 
-`oxap serve agent --backend <name>` swaps the built-in loop for a third-party
-harness. The client sees the same envelopes either way. Each adapter is pinned
+Select an adapter in the service document to run a third-party harness. The client sees the same envelopes either way. Each adapter is pinned
 to the harness versions its catalog entry in `harnesses/` names. Its
 `research/` ledger records everything the harness cannot express in OAP, and
 the client is told about those gaps rather than having them hidden.
@@ -311,11 +310,8 @@ Alpine's `gcompat`. Musl-native harness artifacts are tracked in #1874.
 
 ## The combined endpoint
 
-Run the combined endpoint with:
-
-```sh
-oxap serve agent,provider --stdio
-```
+Run `oxap serve --config server.json` with raw stdio for both services.
+The [server migration guide](docs/server-config-migration.md) shows a complete document.
 
 The four SDKs — Python and TypeScript in `sdk/`, Rust in `rust/sdk/`, and Go
 in `go/sdk/` — use this OAP mode by default. The agent's selected
@@ -327,10 +323,10 @@ operator-configured remote provider for agent inference by setting
 `OXAP_PROVIDER_SERVICE_URL` and `OXAP_PROVIDER_SERVICE_SECURITY` to `loopback`,
 `tls`, or `mesh_proxy`; the remote service must expose
 `POST /oap/v0.1/provider`. An `oxap` provider can serve that endpoint with
-`oxap serve provider --http 127.0.0.1:8080`; a sidecar or reverse proxy must
-provide authenticated cross-Pod exposure. Use the remote-service settings with
-`oxap serve agent --stdio`; the combined `agent,provider` role refuses them
-rather than exposing a different, local provider profile. Live
+`provider.http: "127.0.0.1:8080"` in its service document. Use a sidecar or
+reverse proxy for authenticated cross-Pod exposure. Remote-provider environment
+settings apply to a standalone raw Agent using the built-in adapter. Configure
+`agent.provider: cohosted` to select a Provider HTTP service in the same document. Live
 `session.provider.attach` is not yet implemented.
 The `oapx`
 adapter serves client-provided tools (`action.tools.provide`, Decision 0011)
@@ -338,22 +334,18 @@ and takes an agent run's reasoning level and output limit at open, so the SDKs
 provide a request's tools and answer the calls routed to them wherever the
 endpoint advertises the feature, refuse them client-side where it does not, and refuse an agent
 run's `temperature`, which the loop takes none of, and `minimal` reasoning,
-which it runs as low. The old Makai wire is
-available only by explicit opt-in.
+which it runs as low.
 
 ## Backends in detail
 
-`oxap serve agent --backend claude` serves a Claude Code child (pinned 2.1.330),
-`--backend codex` a Codex app-server child (pinned `rust-v0.171.0`), `--backend pi` a
+A raw Agent entry of type `claude` serves a Claude Code child (pinned 2.1.330),
+`codex` a Codex app-server child (pinned `rust-v0.171.0`), and `pi` a
 Pi RPC child (pinned `v1.6.0`), an `acp`
 entry an ACP v1 agent (pinned `v1.21.2`), a `hermes` entry a Hermes gateway (pinned `v0.23.3`), a `deepseek` entry a DeepSeek harness (pinned release candidate `dsh-v0.2.2-rc.5`), and an `opencode` entry an OpenCode server (pinned `v2.3.2`), behind the same stdio door instead of the built-in loop, following
-[the endpoint binding](drafts/endpoint-stdio.md). Without `--config` it runs
-`claude` from `PATH` with only `HOME` and `PATH` in its environment and the
-harness-default tool posture, so every gated tool call still reaches the host
-as a `user.input` gate. `--config <path>` takes the entry of that name from a
-registry shaped like [`examples/oap-serve.json`](examples/oap-serve.json):
-unknown members are refused and `environment` is an explicit allowlist.
-`--backend opencode` with no `endpoint` starts its own `opencode serve` (the
+[the endpoint binding](drafts/endpoint-stdio.md). Put the entries under
+`agent.adapters` and select one with `agent.adapter`. The document rejects
+unknown members and treats `environment` as an explicit allowlist.
+An `opencode` entry without an `endpoint` starts its own `opencode serve` (the
 entry's `executable`, else the one `oxap harness install opencode` put under
 `~/.oxap/opencode/<version>`, else `opencode` from `PATH`) on a loopback port under a fresh password,
 logs it to `~/.oxap/opencode/<entry>.log`, refuses a server whose `/api/info`
@@ -362,7 +354,7 @@ naming an `endpoint` attaches to a server already running instead. `oxap opencod
 install` downloads the OpenCode build the catalog pins for this platform from
 `https://opencode.ai/files/bin/<version>/`, refuses an archive or binary whose
 sha256 is not the pinned one, and unpacks it under `~/.oxap/opencode/<version>`.
-`--backend oapx` serves `oxap`'s own agent loop as the terminal UI builds it —
+An entry of type `oapx` serves `oxap`'s own agent loop as the terminal UI builds it —
 the same model catalog, workspace tools and permission engine —
 through the adapter in `zig/src/adapter/oapx/`, so a session gets every
 catalogued provider and the loop's tools, and cancelling a run leaves the
@@ -1139,8 +1131,8 @@ go run ./go/cmd/goap conformance                  # drive that reference endpoin
 go run ./go/cmd/goap conformance --command "some-agent --oap" # drive somebody else's
 ```
 
-`oxap` carries `serve agent` today; `oxap conformance` is product work under
-Decision 0038. `goap` is this repository's own tool.
+`oxap serve --config` can serve a raw Agent endpoint. `goap` is this
+repository's own tool.
 
 The Rust Unix process runner is `oxap_conformance::run`. Its `Options` select
 the session, model and wait budget. `Report` includes named checks, Rust
