@@ -161,7 +161,9 @@ impl Jobs {
             state.ended = true;
             state.status = status;
             ended.notify_all();
-            if let Some(ready) = ready.lock().unwrap().as_ref() {
+            drop(state);
+            let ready = ready.lock().unwrap().clone();
+            if let Some(ready) = ready {
                 ready();
             }
         });

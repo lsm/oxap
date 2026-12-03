@@ -74,7 +74,8 @@ job the model killed first keeps no reason. A job that ends on its own or at
 its limit owes one notice, Zig's `[SYSTEM NOTIFICATION - NOT USER INPUT]` text
 naming how it ended and the last 2 KiB of its output in whole characters:
 `notice_waiting` asks, `take_notice` joins every owed notice into one and marks
-them paid, and the callback given to `set_ready` runs each time a job ends. A
+them paid, and the callback given to `set_ready` runs each time a job ends, after its end
+is visible and with no lock held, so it may call back into `Jobs`. A
 job the model or the session killed owes none. Not ported yet: `wake_on`, the
 task
 snapshots, a run's cancel, the foreground budget that moves a long command
