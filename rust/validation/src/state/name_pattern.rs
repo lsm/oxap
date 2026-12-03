@@ -44,7 +44,7 @@ const UNICODE17_SCRIPTS: &[(&str, &[(u32, u32)])] = &[
     ("Tolong_Siki", &[(73136, 73179), (73184, 73193)]),
 ];
 
-pub(super) struct Pattern(Regex, bool);
+pub struct Pattern(Regex, bool);
 
 fn unicode17(c: char) -> bool {
     UNICODE17_SCRIPTS.iter().any(|(_, ranges)| {
@@ -99,7 +99,7 @@ fn assigned(c: char) -> bool {
 }
 
 impl Pattern {
-    pub(super) fn matches(&self, name: &str) -> Option<bool> {
+    pub fn matches(&self, name: &str) -> Option<bool> {
         name.chars()
             .all(|c| assigned(c) || (self.1 && unicode17(c)))
             .then(|| self.0.is_match(name))
@@ -134,7 +134,7 @@ fn assigned_literals(ast: &Ast) -> bool {
     }
 }
 
-pub(super) fn compile(pattern: &str) -> Result<Option<Pattern>, ()> {
+pub(crate) fn compile(pattern: &str) -> Result<Option<Pattern>, ()> {
     let mut normalized = normalize(pattern)?;
     let ast = regex_syntax::ast::parse::ParserBuilder::new()
         .nest_limit(1000)
