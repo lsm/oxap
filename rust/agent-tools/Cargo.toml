@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 base64 = "0.22"
+oxap-auth = { path = "../auth" }
 oxap-provider = { path = "../provider" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 serde = { version = "1", features = ["derive"] }

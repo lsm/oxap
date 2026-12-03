@@ -17,5 +17,5 @@ seconds are each refused, with the request count the Zig probe expects.
 To see a test can fail, drop the `resource != endpoint` check in `discover`:
 the mismatched-resource test then fails. Restore it after.
 
-No credentials, providers or external network are used. Login, token storage
-and refresh are not ported yet. Run the shared baseline in `SKILL.md` as well.
+No credentials, providers or external network are used. Login is
+`rust-tools-mcp-oauth-login.md`. Run the shared baseline in `SKILL.md` as well.

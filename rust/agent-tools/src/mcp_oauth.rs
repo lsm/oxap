@@ -1,7 +1,7 @@
 use std::io::Read;
 use std::time::Duration;
 
-use reqwest::blocking::Client;
+use reqwest::blocking::{Client, RequestBuilder};
 use reqwest::redirect::Policy;
 use reqwest::Url;
 use serde_json::{Map, Value};
@@ -123,26 +123,30 @@ fn text<'a>(object: &'a Map<String, Value>, name: &str) -> Result<&'a str, Error
 }
 
 fn fetch(url: &str) -> Result<Map<String, Value>, Error> {
+    exchange(|client| client.get(url), |status| status == 200).ok_or(Error::Metadata)
+}
+
+pub(crate) fn exchange(
+    request: impl FnOnce(&Client) -> RequestBuilder,
+    accept: impl Fn(u16) -> bool,
+) -> Option<Map<String, Value>> {
     let client = Client::builder()
         .redirect(Policy::none())
         .timeout(TIMEOUT)
         .build()
-        .map_err(|_| Error::Metadata)?;
-    let response = client.get(url).send().map_err(|_| Error::Metadata)?;
-    if response.status().as_u16() != 200 {
-        return Err(Error::Metadata);
+        .ok()?;
+    let response = request(&client).send().ok()?;
+    if !accept(response.status().as_u16()) {
+        return None;
     }
     let mut body = Vec::new();
-    response
-        .take(LIMIT + 1)
-        .read_to_end(&mut body)
-        .map_err(|_| Error::Metadata)?;
+    response.take(LIMIT + 1).read_to_end(&mut body).ok()?;
     if body.len() as u64 > LIMIT {
-        return Err(Error::Metadata);
+        return None;
     }
     match serde_json::from_slice(&body) {
-        Ok(Value::Object(object)) => Ok(object),
-        _ => Err(Error::Metadata),
+        Ok(Value::Object(object)) => Some(object),
+        _ => None,
     }
 }
 

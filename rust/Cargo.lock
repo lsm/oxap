@@ -1337,6 +1337,7 @@ dependencies = [
  "base64",
  "getrandom 0.3.4",
  "nix",
+ "oxap-auth",
  "oxap-provider",
  "reqwest",
  "rustix",
