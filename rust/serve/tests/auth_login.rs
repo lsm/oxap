@@ -153,3 +153,24 @@ fn an_empty_answer_to_a_required_prompt_asks_again() {
         "Auth flow started.\nhttps://example.invalid/makai-test-fixture-login\nEnter code 'ok' to complete fixture login.\nEnter fixture code: Enter fixture code: Login successful.\n"
     );
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_login_that_cannot_save_says_why() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join(".oxap")).unwrap();
+    std::fs::write(home.path().join(".oxap/auth.json"), "not json").unwrap();
+    let output = login(home.path(), true, &["--provider", "test-fixture"], "ok\n");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = text(&output.stderr);
+    assert!(
+        stderr.starts_with(
+            "auth login failed: CredentialNotSaved: the credential store is not valid JSON"
+        ),
+        "{stderr}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.path().join(".oxap/auth.json")).unwrap(),
+        "not json"
+    );
+}
