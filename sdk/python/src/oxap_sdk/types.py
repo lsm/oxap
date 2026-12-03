@@ -208,7 +208,7 @@ class RunOptions:
 
     ``session_id`` names an OAP agent session; in explicit Makai V1 it remains
     a one-run correlation key. On an agent run ``reasoning_effort`` becomes the
-    session's reasoning level and ``max_tokens`` the oapx output limit, both
+    session's reasoning level and ``max_tokens`` the oxap output limit, both
     at open; ``temperature`` fails explicitly, since the loop takes none. On an auto-once
     auth retry, a fresh session id is used for the retried attempt. ``headers``
     reach the provider on a direct provider call only, and the endpoint decides

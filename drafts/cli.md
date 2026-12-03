@@ -21,8 +21,8 @@ not a second product.
 
 | verb | meaning | `oxap` (released) | `goap` (repository tool) |
 |---|---|---|---|
-| `tui [--context-window N]` | the terminal UI as an `agent-control-core` client: its runs go as envelopes through the in-process endpoint to the `oapx` backend; bare `oxap` starts it | yes | — |
-| `tui --attach URL [--adapter NAME]` | the same client over a running `oxap serve --config` Agent HTTP listener: it opens a session on the named adapter (`oapx` by default), follows each run's SSE stream from its first event, and closes the session on exit. The model is chosen at open through `metadata.oapx.model`, since the hub has no switch route | experimental | — |
+| `tui [--context-window N]` | the terminal UI as an `agent-control-core` client: its runs go as envelopes through the in-process endpoint to the `oxap` backend; bare `oxap` starts it | yes | — |
+| `tui --attach URL [--adapter NAME]` | the same client over a running `oxap serve --config` Agent HTTP listener: it opens a session on the named adapter (`oxap` by default), follows each run's SSE stream from its first event, and closes the session on exit. The model is chosen at open through `metadata.oxap.model`, since the hub has no switch route | experimental | — |
 | `oxap serve --config F` | start the Agent and/or Provider selected by a JSON or strict YAML service document | yes | — |
 | `serve agent --backend B` | one Agent endpoint over raw stdio per [endpoint-stdio](endpoint-stdio.md) | use `serve --config F` with a raw Agent | yes |
 | `hub [--config F] [--addr ADDR \| --stdio]` | the multi-session daemon: an adapter registry, fan-out, cursor replay, HTTP+SSE or the stdio transport-object wire, per [Agent Service](agent-service.md) | removed in 0.2: `serve --config F` with a multi-session Agent binding | yes |
@@ -51,7 +51,7 @@ under `agent`, choose a binding, and convert hub flags to the session settings
 below.
 
 Set `agent.provider: cohosted` explicitly to select the configured
-`provider.http` for built-in `oapx` Agent adapters. The Agent uses the
+`provider.http` for built-in `oxap` Agent adapters. The Agent uses the
 existing Model Provider client over that loopback listener, which resolves
 credentials on the Provider side. External adapters retain their configured
 model routes. Co-hosting raw stdio profiles leaves their credentials and
@@ -65,7 +65,7 @@ outcome. See
 [HTTP transport and audit](../docs/http-connect.md).
 
 For a service document whose only service is a raw-stdio `agent` naming a
-type `oapx` entry, `OXAP_PROVIDER_SERVICE_URL` selects a
+type `oxap` entry, `OXAP_PROVIDER_SERVICE_URL` selects a
 remote provider service and `OXAP_PROVIDER_SERVICE_SECURITY` selects `loopback`,
 `tls` or `mesh_proxy`. Optional `OXAP_PROVIDER_SERVICE_TOKEN` supplies its bearer
 header on every service request. A token requires a URL and an RFC 6750
@@ -160,7 +160,7 @@ optional session settings. Raw Agent stdio refuses them.
 | `save_sessions` | Whether built-in loop sessions are saved. Absent saves them when `HOME` is set. |
 | `session_tool_sources` | Directory of one-time tool-source grants. Only `stdio: multi_session` accepts it. |
 
-A type `oapx` adapter entry takes an optional `model`, a model ref
+A type `oxap` adapter entry takes an optional `model`, a model ref
 `provider/api@model` its catalog lists, as the session's starting model; a
 session may still choose another at open. When the entry is the raw-stdio
 `agent` and names no `model`, `OXAP_OAP_MODEL` supplies it. Raw Provider stdio takes an optional

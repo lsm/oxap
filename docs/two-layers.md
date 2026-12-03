@@ -7,7 +7,7 @@ model is reached one of two ways, and the choice is `--backend`.
 | | Provider layer | Harness layer |
 | --- | --- | --- |
 | What runs the agent | oxap's built-in loop | a vendor's own harness, at a pinned version |
-| Selected by | no `--backend`, or `--backend oapx` | `--backend claude`, `codex`, `pi`, `opencode`, `acp`, `hermes` or `deepseek` |
+| Selected by | no `--backend`, or `--backend oxap` | `--backend claude`, `codex`, `pi`, `opencode`, `acp`, `hermes` or `deepseek` |
 | Model chosen by | `--model <provider>/<api>@<model>` | the harness's own configuration, or the entry's `model` |
 | Endpoints come from | [`providers/catalog.json`](../providers/catalog.json), and custom providers in `~/.oxap/providers.json` | the harness, or a catalog provider the entry routes it to |
 | Configured in | the provider catalog and [custom endpoints](custom-endpoints.md) | a registry entry shaped like [`examples/oap-serve.json`](../examples/oap-serve.json) |

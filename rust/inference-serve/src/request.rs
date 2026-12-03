@@ -89,6 +89,7 @@ pub fn parse_model_ref(reference: &str) -> Option<ModelRef> {
         "openai-chat-completions" => "openai-completions",
         "anthropic-messages" | "openai-responses" => component,
         "other:google-generative-ai" | "other:google-gemini-cli" => &component["other:".len()..],
+        "other:ollama-chat" => "ollama",
         other => match other.strip_prefix("other:") {
             Some(id) if !id.is_empty() => other,
             _ => return None,

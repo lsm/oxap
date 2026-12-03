@@ -16,6 +16,7 @@ fn wire(api: &str) -> Option<&'static str> {
         "openai-responses" => Some("openai-responses"),
         "google-generative-ai" => Some("other:google-generative-ai"),
         "google-gemini-cli" => Some("other:google-gemini-cli"),
+        "ollama" => Some("other:ollama-chat"),
         _ => None,
     }
 }
@@ -60,7 +61,8 @@ fn providers(runner: &Runner) -> Vec<Value> {
                 )
             });
         let (named_wire, wire_id) = named(wire);
-        let mut descriptor = json!({"id": model.provider, "wire": named_wire, "framing": "sse",
+        let mut descriptor = json!({"id": model.provider, "wire": named_wire,
+            "framing": if model.api == "ollama" { "ndjson" } else { "sse" },
             "endpoint": model.base_url.clone().unwrap_or_default(),
             "snapshot_policies": ["never"], "answers_sync": true, "credential_grant": "none",
             "allows_anonymous": model.allows_anonymous, "round_trips_carry": false});

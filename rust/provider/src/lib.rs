@@ -90,9 +90,9 @@ pub use retry::{retry_after_millis, Attempts};
 pub use sse::{SseError, SseEvent, SseLimits, SseParser, DEFAULT_EVENT_LIMIT, DEFAULT_LINE_LIMIT};
 pub use stream::{OpenAiStream, LATE_ARGUMENTS_REASON};
 pub use types::{
-    AssistantContent, CompatOptions, ContentPart, Context, Cost, ImagePart, Message, Model, Role,
-    StopReason, StreamOptions, TextPart, ThinkingFormat, ThinkingPart, Tool, ToolCall, ToolChoice,
-    ToolResult, Usage, UserContent,
+    ArtifactReference, AssistantContent, CompatOptions, ContentPart, Context, Cost, ImagePart,
+    Message, Model, Role, StopReason, StreamOptions, TextPart, ThinkingFormat, ThinkingPart, Tool,
+    ToolCall, ToolChoice, ToolResult, Usage, UserContent,
 };
 pub use zai::{
     evidence_request_body, inspect_evidence_sse, validate_preset, zai_china_coding_plan,

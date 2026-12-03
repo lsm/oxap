@@ -254,12 +254,12 @@ def served_journey(command, env, root, server):
     source = {'kind': 'remote', 'protocol': 'mcp', 'endpoint': server.origin + '/mcp'}
     if Server.custom_header: source['headers'] = {'X-Static': 'fixture-header'}
     if Server.static_auth: source['auth'] = {'env': 'MCP_TOKEN_VALUE'}; env = {**env, 'MCP_TOKEN_VALUE': 'static-token'}
-    (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oapx'}}, 'tool_sources': {'demo': source}}))
+    (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oxap'}}, 'tool_sources': {'demo': source}}))
     output = root / 'evidence'; output.mkdir()
     hub = None
     try:
         hub = stdio.base.Hub(command, env, root, output, 'oauth-served', settings={'save_sessions': False})
-        request = stdio.base.envelope('session.open.request', {'session_id': 'oauth-proof', 'tool_sources': [{'id': 'demo', 'kind': 'remote'}], 'metadata': {'oapx': {'permission_mode': 'bypass'}}})
+        request = stdio.base.envelope('session.open.request', {'session_id': 'oauth-proof', 'tool_sources': [{'id': 'demo', 'kind': 'remote'}], 'metadata': {'oxap': {'permission_mode': 'bypass'}}})
         if Server.static_auth and Server.reject_open:
             try:
                 hub.call('open', adapter='loop', request=request)

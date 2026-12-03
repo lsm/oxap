@@ -660,7 +660,7 @@ class OapAuthApi implements MakaiAuthApi {
 }
 
 const SDK_PARTICIPANT = "sdk";
-const OAPX_AGENT_ENDPOINT = "oapx.agent";
+const OXAP_AGENT_ENDPOINT = "oxap.agent";
 
 async function resolveProvidedCall(call: Record<string, unknown>, tools: ToolDefinition[], sessionId: string, runId: string): Promise<Record<string, unknown>> {
   const toolCallId = str(call.tool_call_id);
@@ -762,8 +762,8 @@ class OapAgentApi {
     const maxTokens = request.options?.max_tokens;
     if (maxTokens !== undefined && (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 4_294_967_295)) throw new MakaiProtocolError("max_tokens must be an integer between 1 and 4294967295", "invalid_request");
     if (request.tools?.length && !this.transport.agentFeatures.has("action.tools.provide")) unsupported("client tools on an endpoint that does not advertise action.tools.provide");
-    const readsOapxSettings = this.transport.agentEndpoint === OAPX_AGENT_ENDPOINT;
-    if (maxTokens !== undefined && !readsOapxSettings) unsupported("an output limit on an endpoint other than the oapx agent loop");
+    const readsOxapSettings = this.transport.agentEndpoint === OXAP_AGENT_ENDPOINT;
+    if (maxTokens !== undefined && !readsOxapSettings) unsupported("an output limit on an endpoint other than the oxap agent loop");
     const sessionId = request.options?.session_id ?? ulid();
     const reasoning = request.options?.reasoning_effort;
     let session = this.openSessions.get(sessionId);
@@ -781,7 +781,7 @@ class OapAgentApi {
         session_id: sessionId,
         ...(request.tools?.length ? { tools: request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: parseInputSchema(tool.parameters_schema_json), execution_owner: SDK_PARTICIPANT, ...(this.transport.agentSource ? { source: this.transport.agentSource } : {}) })) } : {}),
         ...(request.options?.reasoning_effort ? { reasoning_level: request.options.reasoning_effort } : {}),
-        ...(readsOapxSettings ? { metadata: { oapx: { user_input: false, ...(maxTokens !== undefined ? { output: maxTokens } : {}) } } } : {}),
+        ...(readsOxapSettings ? { metadata: { oxap: { user_input: false, ...(maxTokens !== undefined ? { output: maxTokens } : {}) } } } : {}),
       }, { session_id: sessionId });
       if (opened.type !== "session.open.response") throw new MakaiProtocolError(`unexpected ${opened.type}`, "malformed_response");
       session = { declared: declaredTools(request.tools), reasoning, maxTokens, tools: request.tools ?? [] };
@@ -871,7 +871,7 @@ export async function createOapClient(options: CreateMakaiClientOptions = {}): P
     if (args === undefined) {
       directory = await mkdtemp(resolve(tmpdir(), "oxap-server-"));
       const path = join(directory, "server.json");
-      await writeFile(path, `{"agent":{"stdio":"raw","adapter":"builtin","adapters":{"builtin":{"type":"oapx"}}},"provider":{"stdio":"raw"}}`, { mode: 0o600 });
+      await writeFile(path, `{"agent":{"stdio":"raw","adapter":"builtin","adapters":{"builtin":{"type":"oxap"}}},"provider":{"stdio":"raw"}}`, { mode: 0o600 });
       args = ["serve", "--config", path];
     }
     transport = new OapStdioTransport(command, args, {

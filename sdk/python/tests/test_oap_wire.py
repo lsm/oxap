@@ -34,7 +34,7 @@ for line in sys.stdin:
     elif kind == "capabilities.request":
         message = {"protocol":"oxap", "version":"0.2", "profile":A,
                    "type":"capabilities.response", "id":"host-capabilities", "in_reply_to":rid,
-                   "capability_revision":"fixture-rev-1", "payload":{"endpoint":{"id":"oapx.agent"},
+                   "capability_revision":"fixture-rev-1", "payload":{"endpoint":{"id":"oxap.agent"},
                    "features":{"action.tools.provide":{"level":"native"}},
                    "sources":[{"id":"attached-files","kind":"process"},{"id":"oapx","kind":"native"}]}}
         print(json.dumps(message), flush=True)
@@ -76,7 +76,7 @@ for line in sys.stdin:
         tools=request["payload"].get("tools") or []
         if tools:
             provided="%s owned by %s from %s" % (tools[0]["name"], tools[0]["execution_owner"], tools[0].get("source"))
-        oapx=(request["payload"].get("metadata") or {}).get("oapx") or {}
+        oapx=(request["payload"].get("metadata") or {}).get("oxap") or {}
         opened_settings="reasoning=%s output=%s user_input=%s participant=%s" % (request["payload"].get("reasoning_level"),
             oapx.get("output"), oapx.get("user_input"), participant)
         emit(A, "session.open.response", rid, {"session_id":sid}, {"session_id":sid,"status":"idle"})
@@ -287,7 +287,7 @@ class OAPOpenTests(unittest.TestCase):
     def test_an_endpoint_that_would_ignore_tools_or_an_output_limit_refuses_them_client_side(self) -> None:
         from types import SimpleNamespace
         from oxap_sdk._oap import _open_payload
-        bare: Any = SimpleNamespace(agent_endpoint="oapx.agent-control", agent_features=frozenset())
+        bare: Any = SimpleNamespace(agent_endpoint="oxap.agent-control", agent_features=frozenset())
         for tools, options in (([ToolDefinition(name="lookup", description="", parameters_schema_json="{}")], None),
                                (None, RunOptions(max_tokens=10))):
             with self.assertRaises(MakaiProtocolError) as refused:
@@ -304,7 +304,7 @@ class OAPOpenTests(unittest.TestCase):
         self.assertEqual(payload["headers"], {"x-opencode-session": "video-7"})
         self.assertNotIn("headers", ProviderApi(transport=None)._create_payload(  # type: ignore[arg-type]
             "fixture/other:test@ok", [{"role": "user", "content": "hi"}], None, RunOptions()))
-        agent: Any = SimpleNamespace(agent_endpoint="oapx.agent", agent_features=frozenset())
+        agent: Any = SimpleNamespace(agent_endpoint="oxap.agent", agent_features=frozenset())
         with self.assertRaises(MakaiProtocolError) as refused:
             _open_payload(agent, "session-1", None, options)
         self.assertEqual(refused.exception.code, "unsupported_feature")

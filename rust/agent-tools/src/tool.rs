@@ -1,10 +1,11 @@
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use oxap_provider::{ContentPart, ImagePart, TextPart, Tool, ToolCall, ToolResult};
 use rustix::io::Errno;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use crate::{
     edit::{self, Edited},
@@ -82,7 +83,7 @@ pub fn execute(call: &ToolCall) -> Option<ToolResult> {
         "Read" => run_read(&call.arguments),
         "Edit" => run_edit(&call.arguments),
         "Write" => run_write(&call.arguments),
-        "Shell" => run_shell(call),
+        "Shell" => return Some(run_shell(call)),
         _ => return None,
     };
     Some(answer(call, outcome))
@@ -109,6 +110,7 @@ pub(crate) fn answer(call: &ToolCall, outcome: Result<Vec<ContentPart>, String>)
         tool_name: call.name.clone(),
         parts,
         is_error,
+        ..ToolResult::default()
     }
 }
 
@@ -204,7 +206,12 @@ pub(crate) fn run_edit(arguments: &str) -> Result<Vec<ContentPart>, String> {
     ))])
 }
 
-pub(crate) fn run_shell(call: &ToolCall) -> Result<Vec<ContentPart>, String> {
+pub(crate) fn run_shell(call: &ToolCall) -> ToolResult {
+    shell_result(call).unwrap_or_else(|reason| answer(call, Err(reason)))
+}
+
+fn shell_result(call: &ToolCall) -> Result<ToolResult, String> {
+    let started = Instant::now();
     let args = parse(&call.arguments)?;
     if args.get("run_in_background").and_then(Value::as_bool) == Some(true) {
         return Err("BackgroundJobsUnavailable".into());
@@ -213,15 +220,46 @@ pub(crate) fn run_shell(call: &ToolCall) -> Result<Vec<ContentPart>, String> {
     let command = required(&args, "command")?;
     let timeout = optional_u64(&args, "timeout_ms").map_or(30_000, |ms| ms.min(i64::MAX as u64));
     let timeout = Duration::from_millis(timeout);
-    let failed = match shell::run(Path::new(root), command, timeout, &|| false) {
+    let root = Path::new(root);
+    let failed = match shell::run(root, command, timeout, &|| false) {
         Ok(shelled) => {
+            let mut details = json!({
+                "ok": shelled.status.success(),
+                "exit_code": shelled.status.code(),
+                "signal": shelled.status.signal(),
+                "duration_ms": started.elapsed().as_millis(),
+                "stdout_bytes": shelled.stdout.len(),
+                "stderr_bytes": shelled.stderr.len(),
+                "raw_bytes": shelled.stdout.len() + shelled.stderr.len(),
+                "working_directory": shelled.working_directory.to_string_lossy(),
+                "working_directory_observed": shelled.working_directory_observed,
+            });
             let mut output = b"stdout:\n".to_vec();
             output.extend_from_slice(&shelled.stdout);
             output.extend_from_slice(b"\nstderr:\n");
             output.extend_from_slice(&shelled.stderr);
-            let output =
+            let raw_bytes = output.len();
+            let (output, artifact) =
                 spill::spill("Shell", &call.id, output).map_err(|io| name(Error::Io(io)))?;
-            return Ok(vec![text(String::from_utf8_lossy(&output).into_owned())]);
+            if let Some(reference) = &artifact {
+                let returned_bytes = output.len();
+                details = json!({
+                    "raw_bytes": raw_bytes,
+                    "returned_bytes": returned_bytes,
+                    "saved_bytes": raw_bytes.saturating_sub(returned_bytes),
+                    "compressed": true,
+                    "artifact_path": reference.uri,
+                    "details": details,
+                });
+            }
+            return Ok(ToolResult {
+                details: Some(details),
+                artifacts: artifact.into_iter().collect(),
+                ..answer(
+                    call,
+                    Ok(vec![text(String::from_utf8_lossy(&output).into_owned())]),
+                )
+            });
         }
         Err(shell::Error::WorkspaceRootMustBeAbsolute) => {
             return Err("WorkspaceRootMustBeAbsolute".into())
@@ -231,7 +269,23 @@ pub(crate) fn run_shell(call: &ToolCall) -> Result<Vec<ContentPart>, String> {
         Err(shell::Error::Run(process::Error::Io(io))) => name(Error::Io(io)),
         Err(shell::Error::Run(other)) => format!("{other:?}"),
     };
-    Ok(vec![text(format!("shell command failed: {failed}"))])
+    let details = json!({
+        "ok": false,
+        "err": failed,
+        "duration_ms": started.elapsed().as_millis(),
+        "stdout_bytes": 0,
+        "stderr_bytes": 0,
+        "raw_bytes": 0,
+        "working_directory": workspace::normalize(root).to_string_lossy(),
+        "working_directory_observed": false,
+    });
+    Ok(ToolResult {
+        details: Some(details),
+        ..answer(
+            call,
+            Ok(vec![text(format!("shell command failed: {failed}"))]),
+        )
+    })
 }
 
 fn in_background(arguments: &str) -> bool {

@@ -7,10 +7,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     bearer_value, build_anthropic_body, build_anthropic_headers, build_google_body,
-    build_google_headers, build_openai_body, build_responses_body, conversation_id, error_detail,
-    google_request_url, retry_after_millis, stream_anthropic, stream_google, stream_openai,
-    stream_responses, with_output_limit_hint, Attempts, Event, Model, ResponsesOptions,
-    GOOGLE_GENERATIVE_API, OPENAI_RESPONSES_API,
+    build_google_headers, build_ollama_body, build_openai_body, build_responses_body,
+    conversation_id, error_detail, google_request_url, ollama_request_url, retry_after_millis,
+    stream_anthropic, stream_google, stream_ollama, stream_openai, stream_responses,
+    with_output_limit_hint, Attempts, Event, Model, ResponsesOptions, GOOGLE_GENERATIVE_API,
+    OPENAI_RESPONSES_API,
 };
 use reqwest::{Client, Response};
 use serde_json::{Map, Value};
@@ -27,12 +28,14 @@ const ANTHROPIC_WIRE: &str = "anthropic-messages";
 const CANCEL_POLL: Duration = Duration::from_millis(20);
 const KIMI: &str = "kimi";
 const GOOGLE_GEMINI_CLI_API: &str = "google-gemini-cli";
+const OLLAMA_API: &str = "ollama";
 const KIMI_USER_AGENT: &str = "claude-code/0.1.0";
 
 enum Wire {
     Anthropic,
     Responses,
     Google,
+    Ollama,
     Completions,
 }
 
@@ -41,6 +44,7 @@ fn wire_of(api: &str) -> Wire {
         ANTHROPIC_WIRE => Wire::Anthropic,
         OPENAI_RESPONSES_API => Wire::Responses,
         GOOGLE_GENERATIVE_API | GOOGLE_GEMINI_CLI_API => Wire::Google,
+        OLLAMA_API => Wire::Ollama,
         _ => Wire::Completions,
     }
 }
@@ -89,12 +93,17 @@ impl Runner {
                 build_google_body(&model, &conversation, &options),
                 build_google_headers(&key, &[]),
             ),
+            Wire::Ollama => {
+                let auth = if key.is_empty() { Vec::new() } else { bearer() };
+                (build_ollama_body(&model, &conversation, &options), auth)
+            }
             Wire::Completions => (build_openai_body(&model, &conversation, &options), bearer()),
         };
-        let mut headers: Vec<(String, String)> = vec![
-            ("content-type".into(), "application/json".into()),
-            ("accept".into(), "text/event-stream".into()),
-        ];
+        let mut headers: Vec<(String, String)> =
+            vec![("content-type".into(), "application/json".into())];
+        if !matches!(wire, Wire::Ollama) {
+            headers.push(("accept".into(), "text/event-stream".into()));
+        }
         for (name, value) in wire_headers {
             set(&mut headers, name, value, true);
         }
@@ -117,6 +126,7 @@ impl Runner {
         let base_url = model.base_url.as_deref().unwrap_or_default();
         let url = match wire {
             Wire::Google => google_request_url(&model, &self.environment),
+            Wire::Ollama => Some(ollama_request_url(&model, &self.environment, &key)),
             _ => self
                 .catalog
                 .request_url_for_wire(&model.provider, &model.api, base_url),
@@ -234,6 +244,9 @@ impl Runner {
                 model, &options, None, clock, status, response, cancelled, &mut sink,
             ),
             Wire::Google => stream_google(
+                model, &options, clock, status, response, cancelled, &mut sink,
+            ),
+            Wire::Ollama => stream_ollama(
                 model, &options, clock, status, response, cancelled, &mut sink,
             ),
             Wire::Completions => {

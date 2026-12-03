@@ -264,7 +264,7 @@ class StdioTransport:
             return
         with tempfile.TemporaryDirectory(prefix="oxap-server-") as directory:
             path = Path(directory).resolve() / "server.json"
-            path.write_text('{"agent":{"stdio":"raw","adapter":"builtin","adapters":{"builtin":{"type":"oapx"}}},"provider":{"stdio":"raw"}}', encoding="utf-8")
+            path.write_text('{"agent":{"stdio":"raw","adapter":"builtin","adapters":{"builtin":{"type":"oxap"}}},"provider":{"stdio":"raw"}}', encoding="utf-8")
             await self._spawn_and_initialize(command, ["serve", "--config", str(path)])
 
     async def _spawn_and_initialize(self, command: str, args: Sequence[str]) -> None:

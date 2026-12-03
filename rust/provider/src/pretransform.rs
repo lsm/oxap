@@ -151,6 +151,7 @@ fn flush(
                     text: "No result provided".into(),
                 })],
                 is_error: true,
+                ..ToolResult::default()
             }));
         }
     }

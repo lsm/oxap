@@ -2,7 +2,7 @@
 
 `oxap run` writes a server file for one raw-stdio `agent` into a private
 directory under `TMPDIR`, spawns `oxap serve --config` on it, and removes it
-when the run ends. The built-in loop is a type `oapx` entry carrying `--model`
+when the run ends. The built-in loop is a type `oxap` entry carrying `--model`
 (or `OXAP_OAP_MODEL`). A bare `--backend` gets the entry `serve agent` gave it;
 with `--config`, the registry's entry of that name and its `tool_sources` are
 copied into the `agent` section.

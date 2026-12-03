@@ -683,6 +683,12 @@ jobs:
           cargo build --locked --manifest-path rust/Cargo.toml -p oxap-tools --example artifact_write
           python3 .claude/skills/verify/scripts/rust-artifact-write.py rust/target/debug/examples/artifact_write
 
+      - name: Verify Rust Shell result metadata
+        working-directory: .
+        run: |
+          cargo build --locked --manifest-path rust/Cargo.toml -p oxap-tools --example shell_result
+          python3 .claude/skills/verify/scripts/rust-shell-result.py rust/target/debug/examples/shell_result
+
       - name: Verify Rust artifact reads and listing across process restarts
         working-directory: .
         run: |
