@@ -22,11 +22,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .login(&endpoint, &mut |url| println!("{url}"))?;
         return Ok(());
     }
+    let repeat_discovery = mode
+        .as_ref()
+        .is_some_and(|mode| mode == "--repeat-discovery");
     let mut bridge = match mode {
-        Some(home) => Bridge::with_oauth_store(home.into(), keychain_service()),
-        None => Bridge::default(),
+        Some(home) if !repeat_discovery => {
+            Bridge::with_oauth_store(home.into(), keychain_service())
+        }
+        _ => Bridge::default(),
     };
     bridge.load_config_json(&json!([{"name":"remote", "endpoint":endpoint}]).to_string())?;
+    if repeat_discovery {
+        if bridge.discover().is_ok() || bridge.discover().is_ok() {
+            return Err("expected both discoveries to fail".into());
+        }
+        println!("discovery_failures=2");
+        return Ok(());
+    }
     bridge.discover()?;
     let result = bridge.call(
         &ToolCall {

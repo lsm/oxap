@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -22,6 +23,30 @@ def main():
     spec.loader.exec_module(oauth)
     fixture = oauth.Server
     fixture.served = True
+
+    class Server(fixture):
+        close_rejections = 0
+        denied_refreshes = 0
+
+        def do_DELETE(self):
+            if not Server.close_rejections:
+                Server.close_rejections += 1
+                self.requests.append(('DELETE', self.path))
+                self.reply(401, {})
+                return
+            super().do_DELETE()
+
+        def do_POST(self):
+            if self.path == '/token' and self.deny_refresh:
+                payload = self.rfile.read(int(self.headers['Content-Length']))
+                form = urllib.parse.parse_qs(payload.decode())
+                assert form['grant_type'] == ['refresh_token']
+                assert form['refresh_token'] == [f'fixture-refresh-{self.refreshes}']
+                Server.denied_refreshes += 1
+                self.reply(400, {'error': 'invalid_grant'})
+                return
+            super().do_POST()
+
     service = f'oap-verify-{uuid.uuid4()}'
     with tempfile.TemporaryDirectory(prefix='rust-mcp-oauth-') as temporary:
         home = Path.home()
@@ -37,7 +62,7 @@ def main():
             'PATH': '/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': temporary,
             'NODE_ENV': 'test', 'OXAP_KEYCHAIN_SERVICE': service,
         }
-        with http.server.ThreadingHTTPServer(('127.0.0.1', 0), fixture) as server:
+        with http.server.ThreadingHTTPServer(('127.0.0.1', 0), Server) as server:
             server.origin = f'http://127.0.0.1:{server.server_port}'
             command = ['/usr/bin/sandbox-exec', '-f', str(profile), binary, server.origin + '/mcp']
             thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -72,10 +97,20 @@ def main():
                     )
                     assert result.returncode == 0, f'bridge {attempt} exit={result.returncode}; {result.stderr.strip()}'
                     assert result.stdout.strip() == 'echoed:hello'
-                    assert fixture.refreshes == 2, 'expected one expiry refresh and one rejection refresh total'
-                    assert fixture.requests.count(('DELETE', '/mcp')) == attempt
                     assert fixture.ping_answered.is_set()
-                print(f'PASS: login_exit={status}; bridge_exits=0,0; result=echoed:hello; refreshes={fixture.refreshes}; closes=2')
+                closes = fixture.requests.count(('DELETE', '/mcp')) - Server.close_rejections
+                fixture.reject_open = True
+                fixture.deny_refresh = True
+                repeat = subprocess.run(
+                    command + ['--repeat-discovery'], env=env, cwd=temporary,
+                    capture_output=True, text=True, timeout=20,
+                )
+                print(f'login_exit={status}; bridge_exits=0,0; result=echoed:hello; '
+                      f'refreshes={fixture.refreshes}; closes={closes}; '
+                      f'repeat_exit={repeat.returncode}; denied_refreshes={Server.denied_refreshes}')
+                assert repeat.returncode == 0 and repeat.stdout.strip() == 'discovery_failures=2'
+                assert (fixture.refreshes, closes, Server.denied_refreshes) == (3, 2, 1)
+                print('PASS')
             finally:
                 server.shutdown()
                 thread.join()
