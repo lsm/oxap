@@ -10,10 +10,10 @@ change the provider profile's envelope schema or turn a provider into an agent.
 All envelopes on this binding carry
 `profile: "oxap.model-provider-core"`.
 
-`oapx serve provider --http 127.0.0.1:<port>` implements the server side on a
-literal loopback address. For Kubernetes cross-Pod traffic, place an
-operator-managed authenticated TLS/mTLS proxy in front of that listener; do
-not bind the application directly to a Pod or Service address. The proxy is
+`oxap serve --config` implements the server side when the service document
+sets `provider.http` to a literal loopback address such as `127.0.0.1:8080`.
+For Kubernetes cross-Pod traffic, place an operator-managed authenticated
+TLS/mTLS proxy in front of that loopback listener. The proxy is
 responsible for authorizing clients as well as protecting transport traffic.
 
 ## Endpoint and framing
@@ -90,7 +90,7 @@ operator-configured transport metadata and is excluded from OAP traces and
 logs. An agent attachment carries only the provider alias, provider identity,
 and optional operator service identity defined by Decision 0028.
 
-The built-in `oapx serve agent` client accepts an optional
+A standalone raw Agent using the built-in `oxap` adapter accepts an optional
 `OXAP_PROVIDER_SERVICE_TOKEN` alongside `OXAP_PROVIDER_SERVICE_URL` and
 `OXAP_PROVIDER_SERVICE_SECURITY`. It sends `Authorization: Bearer <token>` on
 every service request, including discovery, model listing, SSE inference and

@@ -25,6 +25,8 @@ not a second product.
 | `tui --attach URL [--adapter NAME]` | the same client over a running `oxap serve --config` Agent HTTP listener: it opens a session on the named adapter (`oxap` by default), follows each run's SSE stream from its first event, and closes the session on exit. The model is chosen at open through `metadata.oxap.model`, since the hub has no switch route | experimental | — |
 | `oxap serve --config F` | start the Agent and/or Provider selected by a JSON or strict YAML service document | yes | — |
 | `serve agent --backend B` | one Agent endpoint over raw stdio per [endpoint-stdio](endpoint-stdio.md) | use `serve --config F` with a raw Agent | yes |
+| `serve provider` | Provider role | use `serve --config F` with a Provider binding | answers `unavailable` |
+| `serve agent,provider` or `serve provider,agent` | both profiles on one pipe (Decision 0027) | use `serve --config F` with two raw stdio bindings | answers `unavailable` |
 | `hub [--config F] [--addr ADDR \| --stdio]` | the multi-session daemon: an adapter registry, fan-out, cursor replay, HTTP+SSE or the stdio transport-object wire, per [Agent Service](agent-service.md) | removed in 0.2: `serve --config F` with a multi-session Agent binding | yes |
 | `validate [--format human\|json] [--mode strict\|tolerant] [--pack DIR]... [--provider] TRACE...` | judge traces: decode, schema, semantic | yes (packs, modes and some semantic rules still porting) | yes |
 | `conformance [--command CMD] [--format text\|json]` | drive an endpoint and judge what crossed the pipe | yes, first slice: the handshake and one submitted run; the interaction, tool, queue, model and auth groups are still to come | yes |

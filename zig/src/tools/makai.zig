@@ -2230,7 +2230,7 @@ test "OAP model wire reference resolves to local API without changing provider i
 
 const OAP_PROVIDER_PROFILE_REVISION = "ea5e5b9b29dc27a3e84eb6fe6a0f5055fb437988";
 
-const OAP_PROVIDER_EXHAUSTED_MESSAGE = "oxap serve provider: out of memory decoding a line on stdin; the endpoint is stopping rather than continuing in an unknown state\n";
+const OAP_PROVIDER_EXHAUSTED_MESSAGE = "oxap serve: out of memory decoding a line on stdin; the endpoint is stopping rather than continuing in an unknown state\n";
 
 test "the only failure that escapes handleLine is the one the stderr message names" {
     const E = @typeInfo(@typeInfo(@TypeOf(oap_provider_server.Server.handleLine)).@"fn".return_type.?).error_union.error_set;
@@ -5101,7 +5101,7 @@ const ConfigSurface = struct {
     }
 };
 
-const endpoint_config_surface = ConfigSurface{ .label = "oxap serve agent", .noun = "backend" };
+const endpoint_config_surface = ConfigSurface{ .label = "oxap serve", .noun = "backend" };
 const hub_config_surface = ConfigSurface{ .label = "oxap serve", .noun = "adapter" };
 const tui_config_surface = ConfigSurface{ .label = "oxap tui", .noun = "backend" };
 
@@ -6181,11 +6181,11 @@ test "a claude entry naming a provider it cannot route to is refused by name bef
     const complained = try readAllFrom(std.testing.allocator, stderr_pipe[0]);
     defer std.testing.allocator.free(complained);
     try std.testing.expectEqualStrings(
-        "oxap serve agent: backend \"a\" names model_provider \"nonesuch\", which is no catalog provider\n" ++
-            "oxap serve agent: backend \"b\" names model_provider \"openrouter\", which serves no anthropic-messages endpoint, the only wire Claude Code's provider settings reach\n" ++
-            "oxap serve agent: backend \"c\" sets ANTHROPIC_BASE_URL in \"environment\", which model_provider sets; drop one\n" ++
-            "oxap serve agent: backend \"d\" names model_provider \"minimax-coding-plan\", which has no credential; set MINIMAX_API_KEY or sign in with oxap\n" ++
-            "oxap serve agent: backend \"e\" names model_provider \"anthropic\", whose credential is an OAuth login, which oxap does not hand to a harness; set an API key\n",
+        "oxap serve: backend \"a\" names model_provider \"nonesuch\", which is no catalog provider\n" ++
+            "oxap serve: backend \"b\" names model_provider \"openrouter\", which serves no anthropic-messages endpoint, the only wire Claude Code's provider settings reach\n" ++
+            "oxap serve: backend \"c\" sets ANTHROPIC_BASE_URL in \"environment\", which model_provider sets; drop one\n" ++
+            "oxap serve: backend \"d\" names model_provider \"minimax-coding-plan\", which has no credential; set MINIMAX_API_KEY or sign in with oxap\n" ++
+            "oxap serve: backend \"e\" names model_provider \"anthropic\", whose credential is an OAuth login, which oxap does not hand to a harness; set an API key\n",
         complained,
     );
 }
