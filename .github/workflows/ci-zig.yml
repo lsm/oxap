@@ -678,6 +678,7 @@ jobs:
         run: |
           cargo build --locked --manifest-path rust/Cargo.toml -p oxap-tools --example artifact_read
           python3 .claude/skills/verify/scripts/rust-artifact-read.py rust/target/debug/examples/artifact_read
+          python3 .claude/skills/verify/scripts/rust-artifact-eviction.py rust/target/debug/examples/artifact_read
 
       - name: Verify Rust MCP endpoint bridge
         working-directory: .
