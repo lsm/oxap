@@ -13,7 +13,7 @@ mod system;
 pub use callback::{CallbackError, CallbackListener, DEFAULT_CALLBACK_WAIT};
 pub use http::HttpTransport;
 pub use keychain::{Interaction, Keychain, KeychainError, SaveError};
-pub use oauth::{LoginError, OAuthTokens, TokenTransport};
+pub use oauth::{percent_encode, LoginError, OAuthTokens, TokenTransport};
 pub use pkce::Pkce;
 pub use refresh::{RefreshError, RefreshLock, DEFAULT_REFRESH_TIMEOUT};
 pub use store::{
