@@ -1995,6 +1995,11 @@ distinction is load-bearing there, gating assertions about OpenAI's
 strict mode, and Anthropic's cache TTL. A conformance harness pointing at a mock
 is emphatically not a transparent proxy.
 
+The Rust provider hub uses the same explicit proxy flags for its discovered
+OpenAI and DeepSeek models. A global base URL uses the global assertion, even
+when a provider-specific assertion is set. The chat-completions request
+builder uses the same options as the descriptor.
+
 The reason it stays a recommendation is stronger than "not yet decided": the
 distinction is not inferable. Nothing in a URL says whether the vendor is behind
 it, which is why the implementation that has this asks the operator with a

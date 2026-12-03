@@ -134,7 +134,7 @@ the run with a `specimen.complete` the draft does not define, it lists the two
 grant answers in `excluded`, and it refuses specimens while an inference is
 live, where the Rust hub emits them between the live inference's frames.
 
-Credential grants, refreshing an expired stored provider OAuth token, and
-descriptor `compatibility` are separate surfaces. See
+Credential grants and refreshing an expired stored provider OAuth token are
+separate surfaces. See
 [Model metadata from the shared cache](rust-hub-model-metadata.md) for the
-model facts the hub publishes.
+model and proxy facts the hub publishes.

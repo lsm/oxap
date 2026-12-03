@@ -1,7 +1,49 @@
-use crate::{Model, ThinkingFormat};
+use oxap_provider_catalog::{EnvironmentValue, GLOBAL_BASE_URL_ENV};
+
+use crate::{CompatOptions, Model, ThinkingFormat};
 
 pub const MAX_TOKENS_COMPLETION: &str = "max_completion_tokens";
 pub const MAX_TOKENS_PLAIN: &str = "max_tokens";
+
+pub(crate) fn configured_proxy_compat(
+    environment: &[EnvironmentValue],
+    provider: &str,
+) -> Option<CompatOptions> {
+    let (provider_flag, options) = match provider {
+        "openai" => (
+            "OPENAI_BASE_URL_IS_PROXY",
+            CompatOptions {
+                supports_store: Some(true),
+                supports_developer_role: Some(true),
+                supports_reasoning_effort: Some(true),
+                max_tokens_field: Some(MAX_TOKENS_COMPLETION.into()),
+                ..CompatOptions::default()
+            },
+        ),
+        "deepseek" => (
+            "DEEPSEEK_BASE_URL_IS_PROXY",
+            CompatOptions {
+                max_tokens_field: Some(MAX_TOKENS_PLAIN.into()),
+                supports_strict_mode: Some(false),
+                ..CompatOptions::default()
+            },
+        ),
+        _ => return None,
+    };
+    let value = |name| {
+        environment
+            .iter()
+            .find(|entry| entry.name == name)
+            .map_or("", |entry| entry.value.as_str())
+    };
+    let flag = if value(GLOBAL_BASE_URL_ENV).is_empty() {
+        provider_flag
+    } else {
+        "OXAP_BASE_URL_IS_PROXY"
+    };
+    let flag = value(flag);
+    (flag == "1" || flag.eq_ignore_ascii_case("true")).then_some(options)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProviderType {
