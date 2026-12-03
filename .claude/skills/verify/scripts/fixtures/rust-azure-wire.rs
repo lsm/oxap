@@ -2,19 +2,34 @@ use std::io;
 use std::sync::Arc;
 
 use oxap_inference_serve::Runner;
-use oxap_provider::{ListedModel, Model, AZURE_OPENAI_RESPONSES_API};
+use oxap_provider::{ListedModel, Model, AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API};
 use oxap_provider_catalog::{Catalog, StoredCredential};
 use oxap_serve::provider::ProviderStdio;
 
 fn main() {
     let base_url = std::env::args().nth(1).expect("loopback URL");
+    let codex = std::env::args().nth(2).as_deref() == Some("codex");
+    let (provider, api) = if codex {
+        ("openai-codex", OPENAI_CODEX_RESPONSES_API)
+    } else {
+        ("azure", AZURE_OPENAI_RESPONSES_API)
+    };
+    let mut catalog = Catalog::embedded().clone();
+    if codex {
+        let row = catalog
+            .providers
+            .iter_mut()
+            .find(|row| row.id == provider)
+            .unwrap();
+        row.oauth_origin.as_mut().unwrap().exact = vec![base_url.clone()];
+    }
     let runner = Runner {
-        catalog: Catalog::embedded().clone(),
+        catalog,
         models: vec![ListedModel {
             model: Model {
                 id: "fixture-deployment".into(),
-                api: AZURE_OPENAI_RESPONSES_API.into(),
-                provider: "azure".into(),
+                api: api.into(),
+                provider: provider.into(),
                 base_url: Some(base_url),
                 ..Model::default()
             },
@@ -24,10 +39,10 @@ fn main() {
             discovered: false,
             published: Default::default(),
         }],
-        stored: Some(Box::new(|id| {
-            (id == "azure").then(|| StoredCredential {
-                api_key: Some("fixture-credential".into()),
-                oauth_access: None,
+        stored: Some(Box::new(move |id| {
+            (id == provider).then(|| StoredCredential {
+                api_key: (!codex).then(|| "fixture-credential".into()),
+                oauth_access: codex.then(|| "fixture-credential".into()),
             })
         })),
         ..Runner::default()

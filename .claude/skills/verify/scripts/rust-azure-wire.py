@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive a configured Azure deployment through the Rust provider stdio endpoint."""
+"""Drive a configured Responses model through the Rust provider stdio endpoint."""
 import argparse
 import json
 import os
@@ -10,7 +10,6 @@ from pathlib import Path
 from threading import Thread
 
 ROOT = Path(__file__).resolve().parents[4]
-REF = "azure/openai-responses@fixture-deployment"
 
 
 class Peer(BaseHTTPRequestHandler):
@@ -20,6 +19,7 @@ class Peer(BaseHTTPRequestHandler):
             "path": self.path,
             "api_key": self.headers.get("api-key") == "fixture-credential",
             "bearer_sent": "authorization" in self.headers,
+            "fixture_bearer": self.headers.get("authorization") == "Bearer fixture-credential",
             "body": body,
         })
         self.send_response(200)
@@ -62,21 +62,27 @@ def frame(kind, ident, payload):
                        "type": kind, "id": ident, "payload": payload}) + "\n"
 
 
-def probe(binary, output):
+def probe(binary, output, codex):
     home = output / "home"
     home.mkdir()
+    provider = "openai-codex" if codex else "azure"
+    ref = f"{provider}/openai-responses@fixture-deployment"
+    path = "/backend-api/codex" if codex else "/openai/v1"
     request = frame("provider.describe.request", "describe", {})
-    request += frame("provider.models.list.request", "list", {"provider_id": "azure"})
-    request += frame("inference.create.request", "create", {
-        "model_ref": REF, "max_output_tokens": 17, "messages": [{"role": "user", "content": "hi"}],
+    request += frame("provider.models.list.request", "list", {"provider_id": provider})
+    create = {
+        "model_ref": ref, "messages": [{"role": "user", "content": "hi"}],
         "tools": [{"name": "fixture_tool", "description": "fixture", "input_schema": {"type": "object"}}],
-    })
+    }
+    if not codex:
+        create["max_output_tokens"] = 17
+    request += frame("inference.create.request", "create", create)
     with HTTPServer(("127.0.0.1", 0), Peer) as peer:
         peer.observed = []
         thread = Thread(target=peer.serve_forever)
         thread.start()
         try:
-            result = subprocess.run([str(binary), f"http://127.0.0.1:{peer.server_port}/openai/v1"],
+            result = subprocess.run([str(binary), f"http://127.0.0.1:{peer.server_port}{path}", "codex" if codex else "azure"],
                                     input=request, text=True, capture_output=True, timeout=15, cwd=home,
                                     env={"PATH": "/usr/bin:/bin", "HOME": str(home), "NODE_ENV": "test"})
         finally:
@@ -94,10 +100,14 @@ def probe(binary, output):
     checks = {
         "described": len(described) == 1 and described[0].get("wire") == "openai-responses"
         and "wire_id" not in described[0],
-        "listed": [entry["model_ref"] for entry in listed] == [REF],
-        "request": sent.get("path") == "/openai/v1/responses" and sent["api_key"] and not sent["bearer_sent"],
-        "body": body.get("max_output_tokens") == 17 and body.get("model") == "fixture-deployment"
-        and body.get("tools", [{}])[0].get("strict") is True,
+        "listed": [entry["model_ref"] for entry in listed] == [ref],
+        "request": sent.get("path") == f"{path}/responses"
+        and (sent["fixture_bearer"] and not sent["api_key"] if codex else sent["api_key"] and not sent["bearer_sent"]),
+        "body": body.get("model") == "fixture-deployment" and (
+            "max_output_tokens" not in body and body.get("store") is False
+            and body.get("instructions") == "You are a helpful coding assistant."
+            if codex else body.get("max_output_tokens") == 17 and body.get("tools", [{}])[0].get("strict") is True
+        ),
         "terminal": last["type"] == "inference.completed" and "hello" in json.dumps(last["payload"]),
     }
     print(f"endpoint_exit={result.returncode} posts={len(posts)} terminal={last['type']} {checks}")
@@ -108,9 +118,11 @@ def probe(binary, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
-    output = parser.parse_args().output_dir.resolve()
+    parser.add_argument("--codex", action="store_true")
+    args = parser.parse_args()
+    output = args.output_dir.resolve()
     output.mkdir()
-    return probe(build(output / "consumer"), output)
+    return probe(build(output / "consumer"), output, args.codex)
 
 
 if __name__ == "__main__":
