@@ -458,6 +458,10 @@ impl Jobs {
         Ok(requested)
     }
 
+    pub fn begin_run(&self) {}
+
+    pub fn end_moved(&self) {}
+
     pub fn report(&self, output_path: &str, kill: bool) -> Result<Report, Error> {
         if kill {
             let watcher = {
