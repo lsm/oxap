@@ -174,3 +174,28 @@ fn a_login_that_cannot_save_says_why() {
         "not json"
     );
 }
+
+#[test]
+fn a_login_without_a_home_fails_before_signing_in_and_writes_nowhere() {
+    let cwd = tempfile::tempdir().unwrap();
+    for home in [Some(""), None] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_oap-rust-hub"));
+        command
+            .args(["auth", "login", "--provider", "test-fixture"])
+            .env_clear()
+            .env("OXAP_TEST_FIXTURE_PROVIDER", "1")
+            .current_dir(cwd.path())
+            .stdin(Stdio::null());
+        if let Some(home) = home {
+            command.env("HOME", home);
+        }
+        let output = command.output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(text(&output.stdout), "Auth flow started.\n");
+        assert_eq!(
+            text(&output.stderr),
+            "auth login failed: CredentialNotSaved: HOME is not set\n"
+        );
+        assert!(!cwd.path().join(".oxap").exists());
+    }
+}
