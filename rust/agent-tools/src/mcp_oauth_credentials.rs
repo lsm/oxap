@@ -58,10 +58,12 @@ impl CredentialStore<'_> {
     pub fn access(&self, endpoint: &str, rejected: Option<&str>) -> Result<Option<String>, Error> {
         let mut failures = RENEWAL.lock().unwrap_or_else(|err| err.into_inner());
         let id = format!("mcp:{endpoint}");
-        let Some(held) = AuthStore::load_default(self.home, self.keychain, self.service)?
-            .providers
-            .remove(&id)
-        else {
+        let (mut store, from_keychain) = match AuthStore::load_keychain(self.keychain, self.service)
+        {
+            Ok(Some(store)) => (store, true),
+            Ok(None) | Err(_) => (AuthStore::load_file(self.home)?, false),
+        };
+        let Some(held) = store.providers.remove(&id) else {
             return Ok(None);
         };
         let ProviderAuth::OAuth {
@@ -69,25 +71,31 @@ impl CredentialStore<'_> {
             refresh,
             expires,
             provider_data: Some(data),
-        } = held
+        } = &held
         else {
             return Err(Error::Response);
         };
-        let registration: Registration =
-            serde_json::from_str(&data).map_err(|_| Error::Response)?;
+        let registration: Registration = serde_json::from_str(data).map_err(|_| Error::Response)?;
         if registration.resource != endpoint {
             return Err(crate::mcp_oauth::Error::Resource.into());
         }
         let loopback = is_loopback(&safe_url(endpoint, true)?);
-        if expires > now()? && rejected != Some(access.as_str()) {
-            return mcp_oauth_login::bearer(&access).map(|()| Some(access));
+        if *expires > now()? && rejected != Some(access.as_str()) {
+            return mcp_oauth_login::bearer(access).map(|()| Some(access.to_owned()));
         }
-        let key = (self.service.to_owned(), id.clone());
-        let fingerprint = FINGERPRINT.hash_one(&refresh);
-        if refresh.is_empty() || failures.get(&key) == Some(&fingerprint) {
+        if refresh.is_empty() {
             return Err(Error::LoginRequired);
         }
-        let (access, renewed) = match renew(registration, &refresh, data, loopback) {
+        let key = (self.service.to_owned(), id.clone());
+        let fingerprint = FINGERPRINT.hash_one(refresh);
+        if failures.get(&key) == Some(&fingerprint) {
+            return Err(Error::LoginRequired);
+        }
+        if !from_keychain {
+            self.save(&id, held.clone())
+                .map_err(|_| Error::LoginRequired)?;
+        }
+        let (access, renewed) = match renew(registration, refresh, data.clone(), loopback) {
             Ok(result) => result,
             Err(err) => {
                 failures.insert(key, fingerprint);

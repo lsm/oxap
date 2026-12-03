@@ -216,4 +216,6 @@ the same entry format as Zig. The HTTP bridge prefers configured Authorization
 headers. Otherwise it refreshes an expired stored login before sending, or
 refreshes and retries once if the server rejects its Bearer token. Both paths
 persist the refreshed credentials before using them. Rust uses the existing
-shared auth store's read fallback and requires Keychain for writes.
+shared auth store's read fallback and requires Keychain for writes. Before
+renewing a file-backed login, Rust first saves it to Keychain so it can
+persist a rotated token.

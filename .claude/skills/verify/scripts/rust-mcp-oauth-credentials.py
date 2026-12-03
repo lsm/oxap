@@ -50,6 +50,7 @@ def main():
             super().do_POST()
 
     service = f'oap-verify-{uuid.uuid4()}'
+    migration_service = f'oap-verify-{uuid.uuid4()}'
     with tempfile.TemporaryDirectory(prefix='rust-mcp-oauth-') as temporary:
         home = Path.home()
         profile = Path(temporary) / 'isolation.sb'
@@ -70,6 +71,7 @@ def main():
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             signed_in = False
+            migrated = False
             try:
                 with subprocess.Popen(
                     command + ['--login', temporary], env=env, cwd=temporary, text=True,
@@ -130,17 +132,31 @@ def main():
                 )
                 rotations = fixture.refreshes - before
                 print(f'unavailable_keychain_exit={unavailable.returncode}; unavailable_keychain_refreshes={rotations}')
-                assert unavailable.returncode == 1 and rotations == 0
+                assert unavailable.returncode == 1 and 'LoginRequired' in unavailable.stderr and rotations == 0
+                fixture.reject_open = False
+                fixture.ping_answered.clear()
+                migration = subprocess.run(
+                    command + [temporary], env=dict(env, OXAP_KEYCHAIN_SERVICE=migration_service),
+                    cwd=temporary, capture_output=True, text=True, timeout=20,
+                )
+                rotations = fixture.refreshes - before
+                print(f'file_migration_exit={migration.returncode}; file_migration_refreshes={rotations}')
+                assert migration.returncode == 0 and migration.stdout.strip() == 'echoed:hello' and rotations == 1
+                migrated = True
                 print('PASS')
             finally:
                 server.shutdown()
                 thread.join()
-                cleanup = subprocess.run(
-                    ['/usr/bin/security', 'delete-generic-password', '-a', 'auth.shared.json', '-s', service],
-                    env=env, cwd=temporary, capture_output=True, timeout=10,
-                )
-                print(f'keychain_cleanup_exit={cleanup.returncode}')
-                assert not signed_in or cleanup.returncode == 0, 'failed to delete the fixture keychain item'
+                cleanups = []
+                for entry, created in ((service, signed_in), (migration_service, migrated)):
+                    cleanup = subprocess.run(
+                        ['/usr/bin/security', 'delete-generic-password', '-a', 'auth.shared.json', '-s', entry],
+                        env=env, cwd=temporary, capture_output=True, timeout=10,
+                    )
+                    cleanups.append((cleanup.returncode, created))
+                codes = ','.join(str(code) for code, _ in cleanups)
+                print(f'keychain_cleanup_exits={codes}')
+                assert all(not created or code == 0 for code, created in cleanups), 'fixture Keychain cleanup failed'
 
 
 if __name__ == '__main__':

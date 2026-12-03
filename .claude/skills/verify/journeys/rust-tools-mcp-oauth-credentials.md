@@ -15,9 +15,14 @@ calls the tool without another renewal. The server also requires authenticated
 SSE ping replies. The first session deletion gets a 401 and must renew and
 retry. Two later discovery attempts in one process fail after the server
 revokes the refresh token. Only the first attempt sends a renewal request.
+Finally, a process with an unavailable Keychain and an expired synthetic
+file login reports that sign-in is required without requesting renewal. With a
+writable Keychain, that same login migrates and renews once.
 
 Expect exit 0, `result=echoed:hello`, `refreshes=3`, `closes=2`,
-`denied_refreshes=1` and `keychain_cleanup_exit=0`. The probe uses a unique Keychain service and deletes
-its item afterward. Login uses a throwaway state home. The sandbox prevents
+`denied_refreshes=1`, `unavailable_keychain_exit=1`,
+`unavailable_keychain_refreshes=0`, `file_migration_exit=0`,
+`file_migration_refreshes=1` and `keychain_cleanup_exits=0,0`. The probe uses
+unique Keychain services and deletes both items afterward. Login uses a throwaway state home. The sandbox prevents
 access to the usual state directory and restricts network access to loopback.
 The subprocess environment contains no provider credential variables.
