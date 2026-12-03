@@ -7,6 +7,8 @@ use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use oxap_auth::{codex, keychain_service, AuthStore, ProviderAuth, SystemKeychain};
+#[cfg(not(oxap_grant_channel))]
+use oxap_inference_serve::CODE_UNSUPPORTED_FEATURE;
 use oxap_inference_serve::{
     CreateRequest, Launch, Part, Runner, State, TerminalBlock, CODE_INVALID_REQUEST,
     CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL, VERSION,
@@ -475,7 +477,7 @@ impl ProviderStdio {
                     out(&refused_grant(
                         &runner,
                         id,
-                        CODE_INVALID_REQUEST,
+                        CODE_UNSUPPORTED_FEATURE,
                         "this endpoint cannot open a credential channel",
                     ));
                 };
