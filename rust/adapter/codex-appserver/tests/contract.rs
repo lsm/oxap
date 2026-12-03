@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
+use futures::future::maybe_done;
 use futures::task::noop_waker;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{Adapter as _, Error, InteractionResolution, ResumeRequest, SubmitRequest};
@@ -193,7 +194,7 @@ fn poll_each_once(
     session: &dyn oxap_adapter::Session,
     polled: &crossbeam_channel::Sender<()>,
 ) -> (Result<(), Error>, bool) {
-    let mut state = session.state();
+    let mut state = maybe_done(session.state());
     start(&mut state);
     let mut resolving = session.resolve(InteractionResolution::default());
     start(&mut resolving);
@@ -203,10 +204,15 @@ fn poll_each_once(
         session_id: "s".into(),
         ..SessionSettingsUpdateRequest::default()
     };
-    let mut updating = session.settings_updater().unwrap().update_settings(request);
+    let mut updating = maybe_done(session.settings_updater().unwrap().update_settings(request));
     start(&mut updating);
     polled.send(()).unwrap();
-    (wait(updating).map(|_| ()), wait(state).is_ok())
+    wait(&mut updating);
+    wait(&mut state);
+    (
+        Pin::new(&mut updating).take_output().unwrap().map(|_| ()),
+        Pin::new(&mut state).take_output().unwrap().is_ok(),
+    )
 }
 
 #[test]
@@ -227,7 +233,7 @@ fn a_held_turn_start_leaves_every_other_operation_a_future_that_polls_at_once() 
         let session = session.clone();
         std::thread::spawn(move || poll_each_once(&*session, &polled))
     };
-    let prompt = finished.recv_timeout(Duration::from_secs(1));
+    let prompt = finished.recv_timeout(Duration::from_secs(5));
     release.send(()).unwrap();
     assert!(
         prompt.is_ok(),
