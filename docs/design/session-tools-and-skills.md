@@ -14,8 +14,10 @@ clients degrade predictably where a part is missing.
 
 [Decision 0003](../../decisions/0003-staged-unit-graduation.md) kept skills
 off the wire "until two or more independent implementations need one". Codex
-(`skills/list`), Claude Code (`system/init` carries `skills`) and OpenCode
-(`skill.list`) each list skills natively, so that bar is met.
+(`skills/list`, probed at its pin) and OpenCode (`skill.list`, in its pinned
+source) each list skills natively, so that bar is met. Claude Code may be a
+third: a captured 2.1.288 run's `system/init` carried `skills` (its ledger),
+but no Claude corpus frame records the member yet.
 
 ## The protocol model
 
@@ -148,7 +150,7 @@ Copilot 1.0.114 (its pin), Claude Code 2.1.332 (pin 2.1.330) and Pi 1.0.4
 | Harness | List tools | List skills | Turn a tool off per run | Turn a skill off per run |
 | --- | --- | --- | --- | --- |
 | Codex app-server | native for MCP tools (`mcpServerStatus/list`); built-ins not listable, so `degraded` | native (`skills/list`) | native for MCP tools (per-thread `config`); built-ins `unexcludable` | native (per-thread `skills.config`) |
-| Claude Code | native, `degraded` (`system/init`, none before the first turn); already advertised | native (`system/init` carries `skills`) | emulated for any tool (`PreToolUse` hook); already advertised | not possible per run: `--disable-slash-commands` turns all off at start |
+| Claude Code | native, `degraded` (`system/init`, none before the first turn); already advertised | captured but not in the corpus: a 2.1.288 run's `system/init` carried `skills` | emulated for any tool (`PreToolUse` hook); already advertised | not possible per run: `--disable-slash-commands` turns all off at start |
 | oxap's own loop | native; already advertised | n/a: the loop has no skills | native once built: the loop owns its tool registry | n/a |
 | OpenCode | not recorded (`mcp.list` lists MCP servers) | native (`skill.list`) | not recorded (agents carry `allow`/`deny`/`ask` permission rules) | not recorded |
 | Pi | not recorded | not recorded | not possible per run: `--tools` / `--exclude-tools` at start | not possible per run: `--no-skills` turns all off at start |
@@ -198,7 +200,10 @@ The Codex adapter:
    answering from `mcpServerStatus/list`, with each server as a source.
 2. Advertises `run.tool_selection` at `degraded`, `scope: "run"`, with all
    twelve built-ins in `unexcludable`. An excluded MCP tool goes into its
-   server's `disabled_tools`.
+   server's `disabled_tools` under its raw MCP name, looked up from its
+   listing entry, not as `mcp.<server>.<tool>`. Codex matches that list
+   against the raw name (`ToolFilter::allows` in `codex-rs/codex-mcp`), so
+   the prefixed name would match nothing.
 3. Advertises `skills.list` at `native`, from `skills/list {cwds: [session
    directory]}`.
 4. Advertises `run.skill_selection` at `native`, `scope: "run"`, applied as
@@ -283,6 +288,8 @@ Codex, the reference implementation:
 7. All three trees: `action.tools.list` and `source` on attributed MCP calls.
 8. All three trees: `run.tool_selection` with `unexcludable`, plus the
    decision amending Decisions 0005, 0022 and 0023, citing its corpus cases.
+   One case shows the `config` carrying the raw name, and a run in which the
+   excluded MCP tool is never offered or called.
 9. All three trees: `skills.list` and `run.skill_selection`. This is
    `+skills` step 3.
 10. The decision graduating `+skills`, citing PR 1's fixtures and PR 9's
@@ -291,7 +298,8 @@ Codex, the reference implementation:
 The other harnesses that work per run, each after its own ledger probe, one
 key per PR, all three trees:
 
-11. Claude Code: `skills.list` from `system/init`.
+11. Claude Code: first capture `system/init`'s `skills` into the corpus at
+    the current pin; then `skills.list` from it, if the capture has it.
 12. OpenCode: `skills.list` from `skill.list`; then tools, if its probe
     finds a listing and a per-run switch.
 13. oxap's own loop: `run.tool_selection`, filtering its own registry.
