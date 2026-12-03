@@ -1,6 +1,6 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -631,8 +631,8 @@ fn catalog_runner() -> Runner {
 
 fn served_by(id: &str, endpoint: &str, wire: &str) -> Value {
     json!({"id": id, "wire": wire, "framing": "sse", "endpoint": endpoint,
-        "snapshot_policies": ["never"], "answers_sync": true, "credential_grant": "none",
-        "allows_anonymous": false, "round_trips_carry": false})
+        "snapshot_policies": ["never"], "answers_sync": true, "credential_grant": "out_of_band",
+        "grant_kinds": ["static"], "allows_anonymous": false, "round_trips_carry": false})
 }
 
 #[test]
@@ -846,7 +846,8 @@ fn a_specimen_request_draws_one_frame_of_each_announced_type_and_allocates_nothi
     assert!(result.is_ok());
     assert_eq!(
         answers[0],
-        json!({"control": "specimen.accepted", "id": "s1", "types": SPECIMENS, "excluded": []})
+        json!({"control": "specimen.accepted", "id": "s1", "types": SPECIMENS,
+            "excluded": ["provider.credential.grant.channel", "provider.credential.grant.response"]})
     );
     assert_eq!(answers.len(), SPECIMENS.len() + 2);
     let specimens = &answers[1..=SPECIMENS.len()];
@@ -892,4 +893,166 @@ fn a_hub_not_started_for_specimens_refuses_the_request() {
             json!({"control": "specimen.error", "id": "s1", "code": "unsupported", "message": "this endpoint was not started with --specimens"})
         ]
     );
+}
+
+fn grant(id: &str, provider: &str, nonce: &str, extra: Value) -> String {
+    let mut payload = json!({"provider_id": provider, "nonce": nonce});
+    payload.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    line("provider.credential.grant.request", id, payload)
+}
+
+fn create_with(id: &str, credential_ref: &str) -> String {
+    let payload = json!({"model_ref": MODEL_REF, "credential_ref": credential_ref,
+        "messages": [{"role": "user", "content": "hi"}]});
+    line("inference.create.request", id, payload)
+}
+
+struct Serving {
+    send: mpsc::Sender<String>,
+    output: Shared,
+    served: std::thread::JoinHandle<Result<(), EndpointError>>,
+}
+
+fn serving(runner: Runner) -> Serving {
+    let (send, next) = mpsc::channel();
+    let output = Shared::default();
+    let sink = output.clone();
+    let served = std::thread::spawn(move || {
+        let input = std::io::BufReader::new(Lines {
+            next,
+            pending: Vec::new(),
+        });
+        ProviderStdio::default().serve(Arc::new(runner), input, sink)
+    });
+    Serving {
+        send,
+        output,
+        served,
+    }
+}
+
+impl Serving {
+    fn ask(&self, line: String) {
+        self.send.send(line).unwrap();
+    }
+
+    fn answer(&self, request: &str, kind: &str) -> Value {
+        first_matching(&self.output, |envelope| {
+            envelope["in_reply_to"] == request && envelope["type"] == kind
+        })
+    }
+
+    fn close(self) {
+        drop(self.send);
+        assert!(self.served.join().unwrap().is_ok());
+    }
+}
+
+#[cfg(unix)]
+fn deliver(channel: &Value, bytes: &[u8]) -> std::path::PathBuf {
+    let path = std::path::PathBuf::from(channel["payload"]["channel"].as_str().unwrap());
+    let mut stream = std::os::unix::net::UnixStream::connect(&path).unwrap();
+    stream.write_all(bytes).unwrap();
+    path
+}
+
+fn provider_recording_authorization() -> (String, mpsc::Receiver<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let (seen, authorization) = mpsc::channel();
+    std::thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else {
+            return;
+        };
+        let mut head = Vec::new();
+        let mut byte = [0; 1];
+        while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
+            head.push(byte[0]);
+        }
+        let head = String::from_utf8_lossy(&head).to_string();
+        let sent = head.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("authorization")
+                .then(|| value.trim().to_owned())
+        });
+        let _ = seen.send(sent.unwrap_or_default());
+        let body = chunk(r#"{"role":"assistant","content":"hi"}"#, "null")
+            + &chunk("{}", "\"stop\"")
+            + "data: [DONE]\n\n";
+        let head =
+            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(body.as_bytes());
+    });
+    (base, authorization)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_granted_key_reaches_the_provider_in_place_of_the_hosts_own() {
+    let (base, authorization) = provider_recording_authorization();
+    let hub = serving(runner_at(base));
+    hub.ask(grant("g1", "deepseek", "n1", json!({})));
+    let channel = hub.answer("g1", "provider.credential.grant.channel");
+    assert_eq!(channel["payload"]["nonce"], json!("n1"));
+    let socket = deliver(&channel, b"n1\nsk-granted");
+    let granted = hub.answer("g1", "provider.credential.grant.response");
+    assert_eq!(granted["payload"]["accepted"], json!(true));
+    assert!(granted["payload"]["expires_at_ms"].is_i64());
+    assert!(!socket.exists());
+    let reference = granted["payload"]["credential_ref"].as_str().unwrap();
+    hub.ask(create_with("c1", reference));
+    first_matching(&hub.output, |envelope| envelope["type"] == "inference.completed");
+    assert_eq!(
+        authorization.recv_timeout(Duration::from_secs(5)).unwrap(),
+        "Bearer sk-granted"
+    );
+    hub.close();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_grant_is_refused_for_an_unserved_provider_an_inline_value_a_nonce_in_flight_and_an_empty_channel(
+) {
+    let hub = serving(runner_at("http://127.0.0.1:9".into()));
+    hub.ask(grant("g1", "nosuch", "n1", json!({})));
+    hub.ask(grant("g2", "deepseek", "n2", json!({"value": "sk-inline"})));
+    hub.ask(grant("g3", "deepseek", "n3", json!({})));
+    let channel = hub.answer("g3", "provider.credential.grant.channel");
+    hub.ask(grant("g4", "deepseek", "n3", json!({})));
+    let refused = |request: &str| {
+        let answer = hub.answer(request, "provider.credential.grant.response");
+        assert_eq!(answer["payload"]["accepted"], json!(false), "{answer}");
+        answer["payload"]["error"]["code"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(refused("g1"), "model_not_found");
+    assert_eq!(refused("g2"), "invalid_request");
+    assert_eq!(refused("g4"), "invalid_request");
+    deliver(&channel, b"n3\n");
+    assert_eq!(refused("g3"), "credential_rejected");
+    hub.close();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_granted_reference_past_its_expiry_is_refused_credential_expired() {
+    let clock = Arc::new(AtomicI64::new(1_000_000));
+    let mut runner = runner_at("http://127.0.0.1:9".into());
+    let now = clock.clone();
+    runner.now = Some(Arc::new(move || now.load(Ordering::SeqCst)));
+    let hub = serving(runner);
+    hub.ask(grant("g1", "deepseek", "n1", json!({"ttl_ms": 500})));
+    let channel = hub.answer("g1", "provider.credential.grant.channel");
+    deliver(&channel, b"n1\nsk-granted");
+    let granted = hub.answer("g1", "provider.credential.grant.response");
+    assert_eq!(granted["payload"]["expires_at_ms"], json!(1_000_500));
+    clock.store(1_000_500, Ordering::SeqCst);
+    let reference = granted["payload"]["credential_ref"].as_str().unwrap();
+    hub.ask(create_with("c1", reference));
+    let refused = hub.answer("c1", "inference.create.response");
+    assert_eq!(
+        (&refused["payload"]["accepted"], &refused["payload"]["error"]["code"]),
+        (&json!(false), &json!("credential_expired"))
+    );
+    hub.close();
 }
