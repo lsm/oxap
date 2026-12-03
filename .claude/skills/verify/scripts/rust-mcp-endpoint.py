@@ -84,6 +84,15 @@ try:
     assert result.stdout.splitlines() == ['refused=unregistered,unlisted-env,duplicate-env', 'sources=local,remote', 'local=allowed:explicit', 'remote=hello'], result.stdout
     assert seen == expected, seen
     assert headers == ['attachment'] * 5, headers
+    if len(sys.argv) == 3:
+        seen.clear()
+        headers.clear()
+        agent = subprocess.run([sys.argv[2], endpoint, sys.executable, stdio], text=True, capture_output=True, timeout=20, env=env)
+        print(f'agent_exit={agent.returncode} output={agent.stdout.strip()} requests={len(seen)}')
+        assert agent.returncode == 0, agent.stderr
+        assert agent.stdout.strip() == 'sources=local,remote model_tools=native,mcp_local_probe,mcp_remote_echo isolated=native collision=refused'
+        assert seen == [entry for entry in expected if entry[0] != 'tools/call'], seen
+        assert headers == ['agent-session'] * 4, headers
     print('PASS')
 finally:
     server.shutdown()
