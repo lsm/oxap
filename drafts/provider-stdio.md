@@ -27,6 +27,13 @@ A caller that wants one vocabulary over many inference vendors, talking to a
 process it spawns. The implementation holds the provider configuration and the
 credentials; the caller holds the conversation.
 
+The Rust provider hub recognizes an existing Codex CLI login when its own
+store has no `openai-codex` entry. It uses `CODEX_HOME` or defaults to
+`$HOME/.codex`. The import stays in memory and is read again on provider
+reload. On macOS, both Zig and Rust check the Keychain before the login file.
+They derive the account as Codex CLI does, from the resolved Codex home path.
+If the path cannot be resolved, they use it as supplied.
+
 It is a **spawn binding**: the caller starts the process and owns its lifetime.
 That is what makes a side channel possible at all, and it is why an HTTP binding
 needs a different answer for credentials.

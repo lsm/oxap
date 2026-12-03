@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use crate::callback::CallbackError;
 
 const DEFAULT_LIFETIME_SECONDS: i64 = 3600;
-const EXPIRY_MARGIN_MS: i64 = 5 * 60 * 1000;
+pub(crate) const EXPIRY_MARGIN_MS: i64 = 5 * 60 * 1000;
 
 pub trait TokenTransport {
     fn post(&self, url: &str, content_type: &str, body: &str) -> io::Result<(u16, String)>;
@@ -64,7 +64,7 @@ pub(crate) fn random_state() -> Result<String, getrandom::Error> {
     Ok(URL_SAFE_NO_PAD.encode(octets))
 }
 
-pub(crate) fn percent_encode(value: &str) -> String {
+pub fn percent_encode(value: &str) -> String {
     value
         .bytes()
         .map(|byte| match byte {
@@ -132,7 +132,7 @@ pub(crate) fn text<'a>(reply: &'a Map<String, Value>, key: &str) -> Option<&'a s
     reply.get(key)?.as_str()
 }
 
-fn seconds(reply: &Map<String, Value>, key: &str) -> Option<i64> {
+pub(crate) fn seconds(reply: &Map<String, Value>, key: &str) -> Option<i64> {
     let value = reply.get(key)?;
     value
         .as_i64()

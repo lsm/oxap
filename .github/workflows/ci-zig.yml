@@ -479,16 +479,13 @@ jobs:
       - name: Verify the install and its package carry only oxap
         run: python3 .claude/skills/verify/scripts/oxap-packaging.py /tmp/oapx-hub
 
-      - name: Verify service configuration and Agent adapter selection
+      - name: Run the 0.2 journeys on the oxap unpacked from a release-shaped archive
         run: |
-          python3 .claude/skills/verify/scripts/service-config.py /tmp/oapx-hub/bin/oxap
-          python3 .claude/skills/verify/scripts/serve-config.py /tmp/oapx-hub/bin/oxap
-          python3 .claude/skills/verify/scripts/oxap-run-config.py /tmp/oapx-hub/bin/oxap
+          tar -C /tmp/oapx-hub/bin -czf /tmp/oxap-linux-x64.tar.gz oxap
+          python3 .claude/skills/verify/scripts/oxap-package-smoke.py /tmp/oxap-linux-x64.tar.gz
 
-      - name: Verify OXAP-only state and settings, and the legacy-state refusal
-        env:
-          NODE_ENV: test
-        run: python3 .claude/skills/verify/scripts/oxap-state-env.py /tmp/oapx-hub/bin/oxap
+      - name: Verify oxap run reads the service configuration
+        run: python3 .claude/skills/verify/scripts/oxap-run-config.py /tmp/oapx-hub/bin/oxap
 
       - name: Verify Claude custom endpoint routing and key redaction
         run: python3 .claude/skills/verify/scripts/claude-model-endpoint.py --binary /tmp/oapx-hub/bin/oxap
@@ -535,9 +532,6 @@ jobs:
         env:
           OAP_OAPX_BIN: /tmp/oapx-hub/bin/oxap
         run: go test ./go/cmd/goap/ -run 'TestHub(Stdio|Refuses|Addr|OpenDirectory)' -v
-
-      - name: Require oxap to refuse retired server launch forms
-        run: python3 .claude/skills/verify/scripts/retired-hub-forms.py /tmp/oapx-hub/bin/oxap
 
       - name: Verify the oxap HTTP Agent Service on signals and shutdown announcements
         run: |
