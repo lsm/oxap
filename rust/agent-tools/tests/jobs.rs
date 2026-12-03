@@ -305,6 +305,10 @@ fn every_job_ended_since_the_last_take_shares_one_notice_and_each_end_calls_read
     let second = start(&jobs, &root, "echo two");
     settled(&jobs, &root, &first);
     settled(&jobs, &root, &second);
+    let by = Instant::now() + Duration::from_secs(5);
+    while calls.load(Ordering::SeqCst) < 2 && Instant::now() < by {
+        sleep(Duration::from_millis(5));
+    }
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     let notice = jobs.take_notice().unwrap();
     assert_eq!(notice.task_id, id_of(&first));
@@ -328,4 +332,26 @@ fn a_notice_whose_tail_starts_inside_a_character_is_still_text() {
     assert!(notice.text.ends_with("\u{e9}\u{e9}x"));
     let tail = notice.text.rsplit_once(":\n").unwrap().1;
     assert_eq!(tail.len(), 2047);
+}
+
+#[test]
+fn a_ready_callback_may_take_the_notice_and_replace_itself() {
+    let (_dir, root) = root();
+    let jobs = Arc::new(Jobs::new());
+    let (sent, taken) = std::sync::mpsc::channel();
+    let held = Arc::downgrade(&jobs);
+    jobs.set_ready(Some(Arc::new(move || {
+        let Some(jobs) = held.upgrade() else { return };
+        if jobs.notice_waiting() {
+            let _ = sent.send(jobs.take_notice());
+            jobs.set_ready(None);
+        }
+    })));
+    let path = start(&jobs, &root, "echo one");
+    let notice = taken
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the callback never took the notice")
+        .unwrap();
+    assert_eq!(notice.task_id, id_of(&path));
+    assert_eq!(settled(&jobs, &root, &path)["status"], "exited");
 }
