@@ -748,6 +748,10 @@ jobs:
           python3 .claude/skills/verify/scripts/deepseek-inline-images.py rust/target/debug/oap-rust-hub --verb serve
           python3 .claude/skills/verify/scripts/deepseek-native-resume.py --rust-hub rust/target/debug/oap-rust-hub
 
+      - name: Verify MCP OAuth response errors against Zig
+        working-directory: .
+        run: NODE_ENV=test python3 .claude/skills/verify/scripts/rust-mcp-oauth-responses.py /tmp/makai-rs/bin/oxap rust/target/debug/oap-rust-hub
+
       - name: Require the Rust serve agent endpoint to pass goap conformance
         working-directory: .
         run: |
