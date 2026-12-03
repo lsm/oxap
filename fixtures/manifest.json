@@ -10182,7 +10182,10 @@
       ],
       "provenance": ["drafts/model-provider-core.md"],
       "profile": "model-provider-core",
-      "scope": "frame"
+      "scope": "frame",
+      "rules": [
+        "0061#the-provider-schemas-on-main-are-normative-open-0016-7/1"
+      ]
     },
     {
       "id": "provider-version-refusal-without-versions",
@@ -10198,7 +10201,10 @@
       ],
       "provenance": ["drafts/model-provider-core.md"],
       "profile": "model-provider-core",
-      "scope": "frame"
+      "scope": "frame",
+      "rules": [
+        "0061#the-provider-schemas-on-main-are-normative-open-0016-7/1"
+      ]
     },
     {
       "id": "provider-grant-naming-a-nonce",
