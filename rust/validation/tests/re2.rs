@@ -34,3 +34,9 @@ fn a_pattern_naming_an_unassigned_character_is_unsupported() {
 fn text_holding_an_unassigned_character_has_no_answer() {
     assert_eq!(regex(".*").matches("a\u{0378}b"), None);
 }
+
+#[test]
+fn a_pattern_names_a_unicode_script_only_when_it_uses_one_of_the_four_zig_reads() {
+    assert!(regex(r"\p{Tai_Yo}").names_unicode_script());
+    assert!(!regex("caf..").names_unicode_script());
+}

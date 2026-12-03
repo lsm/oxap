@@ -591,3 +591,23 @@ fn a_wake_callback_may_kill_the_job_that_woke_it() {
         .unwrap();
     assert_eq!(status, "killed");
 }
+
+#[test]
+fn a_pattern_without_a_unicode_script_reads_each_high_byte_as_one_character() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let two = start(
+        &jobs,
+        &root,
+        "sleep 0.2; printf 'caf\\303\\251\\n'; sleep 30",
+    );
+    wake_on(&jobs, &root, &two, "^caf..$");
+    assert!(noticed(&jobs).text.contains("Matching line: caf\u{e9}\n"));
+    let one = start(
+        &jobs,
+        &root,
+        "sleep 0.2; printf 'caf\\303\\251\\ndone\\n'; sleep 30",
+    );
+    wake_on(&jobs, &root, &one, "^caf.$|^done$");
+    assert!(noticed(&jobs).text.contains("Matching line: done\n"));
+}
