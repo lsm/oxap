@@ -70,8 +70,10 @@ pub fn run(args: &[String]) -> ExitCode {
         login.say("error", json!({"code": code, "message": message}), "");
     } else if code == "cancelled" {
         eprintln!("auth login cancelled");
-    } else {
+    } else if message == "auth login failed" {
         eprintln!("auth login failed: {code}");
+    } else {
+        eprintln!("auth login failed: {code}: {message}");
     }
     ExitCode::FAILURE
 }
