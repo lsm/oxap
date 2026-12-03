@@ -15,6 +15,6 @@ while IFS= read -r line; do
         streaming:1) streaming=true ;;
         changed:"${PI_RPC_CHANGED_AFTER:-2}") id=foreign-session ;;
     esac
-    printf '{"type":"response","id":"req_%d","command":"get_state","success":true,"data":{"thinkingLevel":"off","isStreaming":%s,"isCompacting":false,"steeringMode":"all","followUpMode":"all","sessionId":"%s","messageCount":0,"pendingMessageCount":0,"model":{"id":"fixture-model","provider":"fixture"}}}\n' "$count" "$streaming" "$id"
+    printf '{"type":"response","id":"req_%d","command":"get_state","success":true,"data":{"thinkingLevel":"off","isStreaming":%s,"isCompacting":false,"steeringMode":"all","followUpMode":"all","sessionId":"%s","sessionFile":"%s","messageCount":0,"pendingMessageCount":0,"model":{"id":"fixture-model","provider":"fixture"}}}\n' "$count" "$streaming" "$id" "${PI_RPC_FILE:-}"
 done
 printf 'eof\n' >> "$PI_RPC_LOG"

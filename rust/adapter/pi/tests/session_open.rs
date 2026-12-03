@@ -16,6 +16,10 @@ fn fixture(root: &TempDir, mode: &str) -> PiAdapter {
         environment: Some(vec![
             format!("PI_RPC_LOG={}", root.path().join("rpc.log").display()),
             format!("PI_RPC_MODE={mode}"),
+            format!(
+                "PI_RPC_FILE={}",
+                root.path().join("a&b<c>\u{2028}\u{2029}.jsonl").display()
+            ),
         ]),
         working_directory: root.path().to_str().unwrap().into(),
         ..Config::default()
@@ -111,4 +115,20 @@ fn probe_only_advertises_the_session_operations_it_serves() {
             .effective_support(feature)
             .is_none_or(|support| support.level == SupportLevel::UNAVAILABLE));
     }
+}
+
+#[test]
+fn native_binding_keeps_markup_and_escapes_go_line_separators() {
+    let root = TempDir::new().unwrap();
+    let adapter = fixture(&root, "idle");
+    let session = block_on(adapter.open(request())).unwrap();
+    let expected = format!(
+        r#"{{"sessionId":"native-session","sessionFile":"{}/a&b<c>\u2028\u2029.jsonl"}}"#,
+        root.path().display(),
+    );
+    assert_eq!(
+        session.native_session_id().as_deref(),
+        Some(expected.as_str())
+    );
+    block_on(session.close()).unwrap();
 }
