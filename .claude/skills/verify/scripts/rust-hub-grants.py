@@ -3,6 +3,7 @@
 
 import http.server
 import json
+import os
 from pathlib import Path
 import select
 import socket
@@ -69,16 +70,21 @@ def deliver(path, nonce):
         delivery.sendall(nonce.encode() + b"\n" + FIXTURE_VALUE)
 
 
-def verify(binary, provider, home):
+def hub_process(binary, provider, home):
     env = {
         "PATH": "/usr/bin:/bin",
         "NODE_ENV": "test",
         "HOME": home,
+        "TMPDIR": home,
         "OXAP_KEYCHAIN_SERVICE": f"rust-hub-grants-{uuid.uuid4()}",
         "DEEPSEEK_BASE_URL": f"http://127.0.0.1:{provider.server_port}",
     }
-    with subprocess.Popen([binary, "serve", "provider", "--stdio"], env=env,
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as hub:
+    return subprocess.Popen([binary, "serve", "provider", "--stdio"], env=env,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+
+
+def verify(binary, provider, home):
+    with hub_process(binary, provider, home) as hub:
         try:
             path = channel(hub, "grant")
             deliver(path, "grant")
@@ -116,15 +122,33 @@ def verify(binary, provider, home):
                 hub.kill()
 
 
+def verify_malformed(binary, provider, home):
+    with hub_process(binary, provider, home) as hub:
+        try:
+            pending = channel(hub, "malformed")
+            hub.stdin.write(b"not json\n")
+            code = hub.wait(timeout=10)
+            removed = not pending.parent.exists()
+            print(f"malformed input: hub exit={code} socket removed={removed}")
+            assert code == 1 and removed
+            refusal = receive(hub, GRANT + ".response", "malformed")
+            assert refusal["accepted"] is False
+            assert refusal["error"]["code"] == "credential_rejected"
+        finally:
+            if hub.poll() is None:
+                hub.kill()
+
+
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory(prefix="rust-hub-grants.") as home:
+    with tempfile.TemporaryDirectory(prefix="oxg.", dir=os.path.realpath("/tmp")) as home:
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as provider:
             provider.authorization = []
             thread = threading.Thread(target=provider.serve_forever)
             thread.start()
             try:
+                verify_malformed(sys.argv[1], provider, home)
                 verify(sys.argv[1], provider, home)
-                print("grants accepted=1 refused=2 inferences completed=1 failures=0")
+                print("grants accepted=1 refused=3 inferences completed=1 failures=0")
             finally:
                 provider.shutdown()
                 thread.join()

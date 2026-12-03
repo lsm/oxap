@@ -155,7 +155,7 @@ ends, which is answered before the hub returns. The hub test
 ```
 
 runs all of that against real sockets and a loopback provider that records the
-`Authorization` header it was sent; all six tests must pass.
+`Authorization` header it was sent; all seven tests must pass.
 
 Run the grant exchange against the built executable:
 
@@ -168,8 +168,9 @@ loopback provider URL. The caller gets a credential reference from the Unix
 socket exchange and uses it to complete an inference. The provider checks the
 authorization it received. An unrepresentable expiry is refused with
 `invalid_request`. Closing stdin refuses an outstanding grant with
-`credential_rejected` and exits 0. Require the sockets to be removed and the
-script to print `failures=0`.
+`credential_rejected` and exits 0. Malformed input also refuses an outstanding
+grant and exits 1. Require the sockets to be removed and the script to print
+`failures=0`.
 
 The Codex CLI credential import and refreshing an expired stored OAuth token are
 not served yet; neither are `compatibility`,

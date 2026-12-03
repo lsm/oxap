@@ -1140,3 +1140,34 @@ fn a_grant_still_awaiting_its_value_is_refused_before_the_hub_returns() {
     let path = channel["payload"]["channel"].as_str().unwrap();
     assert!(!std::path::Path::new(path).exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn fatal_input_refuses_pending_grants_before_the_hub_returns() {
+    for invalid in ["not json".to_owned(), "a".repeat(DEFAULT_FRAME_LIMIT + 1)] {
+        let hub = serving(runner_at("http://127.0.0.1:9".into()));
+        hub.ask(grant("g1", "deepseek", "n1", json!({})));
+        let channel = hub.answer("g1", "provider.credential.grant.channel");
+        hub.ask(invalid);
+        let output = hub.output.clone();
+        assert!(matches!(
+            hub.served.join().unwrap(),
+            Err(EndpointError::MalformedLine(_) | EndpointError::FrameTooLarge(_))
+        ));
+        let refused = output
+            .lines()
+            .into_iter()
+            .find(|envelope| {
+                envelope["in_reply_to"] == "g1"
+                    && envelope["type"] == "provider.credential.grant.response"
+            })
+            .expect("the pending grant was answered before serve returned");
+        assert_eq!(refused["payload"]["accepted"], json!(false));
+        assert_eq!(
+            refused["payload"]["error"]["code"],
+            json!("credential_rejected")
+        );
+        let path = channel["payload"]["channel"].as_str().unwrap();
+        assert!(!std::path::Path::new(path).exists());
+    }
+}
