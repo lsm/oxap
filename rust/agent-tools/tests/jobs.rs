@@ -355,3 +355,28 @@ fn a_ready_callback_may_take_the_notice_and_replace_itself() {
     assert_eq!(notice.task_id, id_of(&path));
     assert_eq!(settled(&jobs, &root, &path)["status"], "exited");
 }
+
+#[test]
+fn killing_a_running_job_returns_while_the_ready_callback_reads_the_jobs() {
+    let (_dir, root) = root();
+    let jobs = Arc::new(Jobs::new());
+    let (sent, called) = std::sync::mpsc::channel();
+    let held = Arc::downgrade(&jobs);
+    jobs.set_ready(Some(Arc::new(move || {
+        let Some(jobs) = held.upgrade() else { return };
+        let _ = sent.send(jobs.notice_waiting());
+    })));
+    let path = start(&jobs, &root, TICKING);
+    wait_for(&root, &path, "tick 1");
+    let (killed, reported) = std::sync::mpsc::channel();
+    let killer = jobs.clone();
+    let shared_root = root.clone();
+    std::thread::spawn(move || {
+        let _ = killed.send(report(&killer, &shared_root, &path, true));
+    });
+    let report = reported
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the kill never returned");
+    assert_eq!(report["status"], "killed");
+    assert_eq!(called.recv_timeout(Duration::from_secs(5)), Ok(false));
+}
