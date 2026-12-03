@@ -233,7 +233,7 @@ def exchange(hub, root, kind, slow, evidence):
     send(2, "events", session_id=SESSION)
     ack(2)
     controls = {
-        "oapx": {"model_id": "journey/openai-chat-completions@fixture"},
+        "oxap": {"model_id": "journey/openai-chat-completions@fixture"},
         "memory": {"output_schema": {"type": "object", "required": ["ok"]}},
     }.get(kind, {})
     send(3, "submit", session_id=SESSION, request=envelope("session.message.submit.request",

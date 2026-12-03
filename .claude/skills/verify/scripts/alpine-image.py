@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix='oxap-alpine-') as temporary:
         'auth': 'none', 'models': ['synthetic-model']}]}))
     (data / 'config.json').write_text(json.dumps({'model': 'synthetic-model',
         'provider': 'synthetic', 'api': 'openai-completions', 'workspace': str(root)}))
-    (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oapx'}}}))
+    (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oxap'}}}))
     command = ['docker', 'run', '--rm', '-i', '--network', 'host', '-v', f'{root}:{root}',
                '-w', str(root), '-e', f'HOME={root}/home', '-e', 'NODE_ENV=test', 'oxap-alpine:verify']
     hub = None

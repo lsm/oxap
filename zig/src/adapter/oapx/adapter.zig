@@ -3338,7 +3338,7 @@ test "a session opened after a catalog refresh serves the refreshed catalog and 
     fresh.id = "fresh-model";
     try harness.owner.setCatalog(&.{ test_model, other_model, fresh });
 
-    const metadata = try std.json.parseFromSliceLeaky(std.json.Value, a, "{\"oapx\":{\"model\":\"scripted/openai-completions@fresh-model\"}}", .{});
+    const metadata = try std.json.parseFromSliceLeaky(std.json.Value, a, "{\"oxap\":{\"model\":\"scripted/openai-completions@fresh-model\"}}", .{});
     const opened = try harness.owner.adapter().open(a, .{ .participant = "user", .metadata = metadata }, &refusal);
     defer opened.teardown();
     const listed = try opened.vtable.models.?(opened.ptr, a, &.{ .session_id = "", .allow_degraded_features = &.{contract.feature_models_list} }, &refusal);
@@ -3702,7 +3702,7 @@ test "a full journal drops its oldest half at once, keeping the newest entries i
 test "an open's oapx metadata sets the session's thinking level, window, output limit and workspace, and anything else is ignored" {
     const base = session_runtime.SessionRuntimeOptions{ .thinking_level = .low, .permission_mode = .bypass, .workspace_root = "/base" };
     var parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator,
-        \\{"oapx":{"thinking_level":"high","context_window":1000000,"output":64000,"permission_mode":"bypass","workspace_root":"/work","unknown":1}}
+        \\{"oxap":{"thinking_level":"high","context_window":1000000,"output":64000,"permission_mode":"bypass","workspace_root":"/work","unknown":1}}
     , .{});
     defer parsed.deinit();
     const applied = sessionOptions(base, parsed.value);
@@ -3712,12 +3712,12 @@ test "an open's oapx metadata sets the session's thinking level, window, output 
     try testing.expectEqual(session_runtime.PermissionMode.bypass, applied.permission_mode);
     try testing.expectEqualStrings("/work", applied.workspace_root);
 
-    var named = try std.json.parseFromSlice(std.json.Value, testing.allocator, "{\"oapx\":{\"output\":\"max\"}}", .{});
+    var named = try std.json.parseFromSlice(std.json.Value, testing.allocator, "{\"oxap\":{\"output\":\"max\"}}", .{});
     defer named.deinit();
     try testing.expect(sessionOptions(base, named.value).output == .max);
 
     var wrong = try std.json.parseFromSlice(std.json.Value, testing.allocator,
-        \\{"oapx":{"thinking_level":"loud","context_window":-1,"output":-5}}
+        \\{"oxap":{"thinking_level":"loud","context_window":-1,"output":-5}}
     , .{});
     defer wrong.deinit();
     const kept = sessionOptions(base, wrong.value);
@@ -3734,7 +3734,7 @@ test "an open's oapx metadata names the session's model by the reference the cat
     defer harness.deinit();
     const a = harness.arena.allocator();
     var parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator,
-        \\{"oapx":{"model":"scripted/openai-completions@other-model"}}
+        \\{"oxap":{"model":"scripted/openai-completions@other-model"}}
     , .{});
     defer parsed.deinit();
     var refusal = contract.Refusal{};
@@ -3744,7 +3744,7 @@ test "an open's oapx metadata names the session's model by the reference the cat
     try testing.expectEqualStrings("scripted/openai-completions@other-model", opened.current_model_id.?);
 
     var missing = try std.json.parseFromSlice(std.json.Value, testing.allocator,
-        \\{"oapx":{"model":"scripted/openai-completions@missing"}}
+        \\{"oxap":{"model":"scripted/openai-completions@missing"}}
     , .{});
     defer missing.deinit();
     try testing.expectError(error.ModelNotFound, harness.owner.adapter().open(a, .{ .participant = "user", .session_id = "lacking", .metadata = missing.value }, &refusal));
@@ -3766,7 +3766,7 @@ test "each session holds its own permission engine, so one session's bypass neve
     defer arena_state.deinit();
     const a = arena_state.allocator();
     var asking = try std.json.parseFromSlice(std.json.Value, testing.allocator,
-        \\{"oapx":{"permission_mode":"ask"}}
+        \\{"oxap":{"permission_mode":"ask"}}
     , .{});
     defer asking.deinit();
     var refusal = contract.Refusal{};
@@ -3810,7 +3810,7 @@ test "a permissions file the engine cannot read leaves a session its own empty e
 
 test "an open's oapx metadata can ask for ask mode, which this adapter now answers with permission interactions" {
     const base = session_runtime.SessionRuntimeOptions{ .permission_mode = .bypass };
-    var parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator, "{\"oapx\":{\"permission_mode\":\"ask\"}}", .{});
+    var parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator, "{\"oxap\":{\"permission_mode\":\"ask\"}}", .{});
     defer parsed.deinit();
     try testing.expectEqual(session_runtime.PermissionMode.ask, sessionOptions(base, parsed.value).permission_mode);
 }
@@ -4467,10 +4467,10 @@ test "buffered reservation cancellation makes idle activity, model switch and cl
 
 test "a session whose client declines user_input is not given the input tool" {
     try testing.expect(offersUserInput(null));
-    var declined = try std.json.parseFromSlice(std.json.Value, testing.allocator, "{\"oapx\":{\"user_input\":false}}", .{});
+    var declined = try std.json.parseFromSlice(std.json.Value, testing.allocator, "{\"oxap\":{\"user_input\":false}}", .{});
     defer declined.deinit();
     try testing.expect(!offersUserInput(declined.value));
-    var offered = try std.json.parseFromSlice(std.json.Value, testing.allocator, "{\"oapx\":{\"user_input\":true}}", .{});
+    var offered = try std.json.parseFromSlice(std.json.Value, testing.allocator, "{\"oxap\":{\"user_input\":true}}", .{});
     defer offered.deinit();
     try testing.expect(offersUserInput(offered.value));
 }
@@ -5139,13 +5139,13 @@ test "a live update sets the context window, a null clears it, and a refused upd
     const runtime = Session.cast(harness.session.ptr).runtime;
     var refusal = contract.Refusal{};
 
-    _ = try updateWith(&harness, "{\"oapx\":{\"context_window\":4096}}", &refusal);
+    _ = try updateWith(&harness, "{\"oxap\":{\"context_window\":4096}}", &refusal);
     try testing.expectEqual(@as(?u32, 4096), runtime.contextWindowOverride());
-    _ = try updateWith(&harness, "{\"oapx\":{\"context_window\":null}}", &refusal);
+    _ = try updateWith(&harness, "{\"oxap\":{\"context_window\":null}}", &refusal);
     try testing.expectEqual(@as(?u32, null), runtime.contextWindowOverride());
 
     try runtime.setThinkingLevel(.high);
-    try testing.expectError(error.InvalidSubmission, updateWith(&harness, "{\"oapx\":{\"context_window\":2048,\"output\":4000000000}}", &refusal));
+    try testing.expectError(error.InvalidSubmission, updateWith(&harness, "{\"oxap\":{\"context_window\":2048,\"output\":4000000000}}", &refusal));
     try testing.expectEqual(@as(?u32, null), runtime.contextWindowOverride());
     try testing.expectEqual(ai_types.ThinkingLevel.high, runtime.thinkingLevel());
 }
@@ -5846,42 +5846,17 @@ fn requestedIn(arena: std.mem.Allocator, document: []const u8, refusal: *contrac
     return requestedModel(arena, &scripted_models, metadata, refusal);
 }
 
-test "a session's settings are read from the oxap namespace, and the oapx one still works" {
+test "a session's settings are read from the oxap namespace, and an oapx one is ignored" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var refusal = contract.Refusal{};
-    for ([_][]const u8{
-        \\{"oxap":{"model":"REF"}}
-        ,
-        \\{"oapx":{"model":"REF"}}
-        ,
-        \\{"oxap":{"model":"REF"},"oapx":{"model":"REF"}}
-    }) |document| {
-        const chosen = (try requestedIn(arena.allocator(), document, &refusal)).?;
-        try testing.expectEqualStrings(other_model.id, chosen.id);
-    }
+    const chosen = (try requestedIn(arena.allocator(), "{\"oxap\":{\"model\":\"REF\"}}", &refusal)).?;
+    try testing.expectEqualStrings(other_model.id, chosen.id);
+    try testing.expect(try requestedIn(arena.allocator(), "{\"oapx\":{\"model\":\"REF\"}}", &refusal) == null);
     const thinking = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), "{\"oxap\":{\"thinking_level\":\"high\"}}", .{});
     try testing.expectEqual(ai_types.ThinkingLevel.high, sessionOptions(.{ .thinking_level = .low }, thinking).thinking_level);
-}
-
-test "an open whose oxap and oapx settings disagree on anything is refused before the session starts" {
-    var script = Script{};
-    var harness: Harness = undefined;
-    try harness.init(&script);
-    defer harness.deinit();
-    const a = harness.arena.allocator();
-    for ([_][]const u8{
-        \\{"oxap":{"thinking_level":"low"},"oapx":{"thinking_level":"high"}}
-        ,
-        \\{"oxap":{"user_input":false},"oapx":{"user_input":true}}
-        ,
-        \\{"oxap":{"model":"scripted/openai-completions@other-model"},"oapx":{"model":"scripted-model"}}
-    }) |document| {
-        const metadata = try std.json.parseFromSliceLeaky(std.json.Value, a, document, .{});
-        var refusal = contract.Refusal{};
-        try testing.expectError(error.InvalidSubmission, harness.owner.adapter().open(a, .{ .participant = "user", .session_id = "split", .metadata = metadata }, &refusal));
-        try testing.expectEqualStrings("metadata carries oxap and oapx settings that disagree; send one of them", refusal.message);
-    }
+    const old = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), "{\"oapx\":{\"thinking_level\":\"high\"}}", .{});
+    try testing.expectEqual(ai_types.ThinkingLevel.low, sessionOptions(.{ .thinking_level = .low }, old).thinking_level);
 }
 
 test "attached source descriptions survive reuse of the open request buffer" {

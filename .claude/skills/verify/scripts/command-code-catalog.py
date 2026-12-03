@@ -54,7 +54,7 @@ def main():
         url = f'http://127.0.0.1:{server.server_port}/v1'
         (data / 'providers.json').write_text(json.dumps({'overrides': [{'id': 'command-code', 'base_url': url}]}))
         (data / 'config.json').write_text(json.dumps({'model': 'synthetic-model', 'provider': 'command-code', 'api': 'openai-completions', 'workspace': str(root)}))
-        (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oapx'}}}))
+        (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oxap'}}}))
         environment = {'PATH': '/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(root), 'NODE_ENV': 'test', 'OXAP_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())}
         command = [str(binary)]
         if sys.platform == 'darwin':

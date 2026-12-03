@@ -59,7 +59,7 @@ def write_state(directory, server, work):
 
 def one_turn(binary, root, home, work, extra, settings):
     (root / "hub.json").write_text(json.dumps({"agent": {"stdio": "multi_session", "session_history": str(root / "sessions.jsonl"),
-                                                          "adapters": {"loop": {"type": "oapx"}}}}))
+                                                          "adapters": {"loop": {"type": "oxap"}}}}))
     environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
                    "OXAP_KEYCHAIN_SERVICE": "oxap-probe-" + uuid.uuid4().hex, **extra}
     command = [str(binary), "serve", "--config", str(root / "hub.json")]
@@ -85,7 +85,7 @@ def one_turn(binary, root, home, work, extra, settings):
 
     threading.Thread(target=read, daemon=True).start()
     try:
-        metadata = {"oapx": {"permission_mode": "bypass", "workspace_root": str(work)}, **settings}
+        metadata = {"oxap": {"permission_mode": "bypass", "workspace_root": str(work)}, **settings}
         try:
             call("open", adapter="loop", request=envelope("session.open.request", {"session_id": "probe", "metadata": metadata}))
         except RuntimeError as refused:
@@ -132,7 +132,7 @@ def legacy_only(binary, name, where):
         legacy = (home if where == "home" else work) / ".oapx"
         legacy.mkdir()
         (root / "hub.json").write_text(json.dumps({"agent": {"stdio": "multi_session", "session_history": str(root / "sessions.jsonl"),
-                                                          "adapters": {"loop": {"type": "oapx"}}}}))
+                                                          "adapters": {"loop": {"type": "oxap"}}}}))
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
                        "OXAP_KEYCHAIN_SERVICE": "oxap-probe-" + uuid.uuid4().hex}
         command = [str(binary), "serve", "--config", str(root / "hub.json")]
@@ -172,7 +172,7 @@ def empty_token(binary):
                        "OXAP_PROVIDER_SERVICE_URL": "http://127.0.0.1:9", "OXAP_PROVIDER_SERVICE_SECURITY": "loopback",
                        "OXAP_PROVIDER_SERVICE_TOKEN": "", "OAPX_PROVIDER_SERVICE_TOKEN": "probe-token"}
         config = root / "server.json"
-        config.write_text(json.dumps({"agent": {"stdio": "raw", "adapter": "loop", "adapters": {"loop": {"type": "oapx"}}}}))
+        config.write_text(json.dumps({"agent": {"stdio": "raw", "adapter": "loop", "adapters": {"loop": {"type": "oxap"}}}}))
         done = subprocess.run([str(binary), "serve", "--config", str(config)], stdin=subprocess.DEVNULL, capture_output=True,
                               env=environment, cwd=root, text=True, timeout=30)
         refused = "InvalidProviderServiceToken" in done.stderr

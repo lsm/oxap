@@ -570,11 +570,11 @@ test "the built-in loop is a raw oxap agent carrying the model, and a harness ge
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     try testing.expectEqualStrings(
-        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"oxap\",\"adapters\":{\"oxap\":{\"type\":\"oapx\",\"model\":\"zai-coding-plan/anthropic-messages@glm-5\"}}}}",
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"oxap\",\"adapters\":{\"oxap\":{\"type\":\"oxap\",\"model\":\"zai-coding-plan/anthropic-messages@glm-5\"}}}}",
         try serveConfig(arena, .{ .model = "zai-coding-plan/anthropic-messages@glm-5" }, null),
     );
     try testing.expectEqualStrings(
-        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"oxap\",\"adapters\":{\"oxap\":{\"type\":\"oapx\"}}}}",
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"oxap\",\"adapters\":{\"oxap\":{\"type\":\"oxap\"}}}}",
         try serveConfig(arena, .{}, null),
     );
     try testing.expectEqualStrings(

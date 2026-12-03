@@ -1134,3 +1134,28 @@ test "model_provider is read on claude, codex and deepseek adapters and refused 
     try std.testing.expectError(error.ConfigInvalid, parse(arena, "{\"adapters\":{\"pi\":{\"model_provider\":\"deepseek\"}}}", &environ, &diagnostic));
     try std.testing.expectEqualStrings("config: adapter \"pi\": \"model_provider\" routes only claude, codex, and deepseek adapters; a pi adapter has no provider setting oxap translates it into", diagnostic.message);
 }
+
+test "the built-in loop is the adapter type oxap, and the type oapx is unknown" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var environ = std.process.Environ.Map.init(arena);
+    var diagnostic = Diagnostic{};
+    _ = try parseService(arena, "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"loop\",\"adapters\":{\"loop\":{\"type\":\"oxap\",\"model\":\"m\"}}}}", &environ, &diagnostic);
+    try std.testing.expectError(error.ConfigInvalid, parseService(arena, "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"loop\",\"adapters\":{\"loop\":{\"type\":\"oapx\"}}}}", &environ, &diagnostic));
+    try std.testing.expect(std.mem.indexOf(u8, diagnostic.message, "oxap does not know adapter type \"oapx\"") != null);
+}
+
+test "a pi or opencode model_endpoint takes its model as oxap/<model-id> and refuses the oapx prefix" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var environ = std.process.Environ.Map.init(arena);
+    try environ.put("GATEWAY_KEY", "k");
+    var diagnostic = Diagnostic{};
+    const endpoint = "\"model_endpoint\":{\"base_url\":\"http://127.0.0.1:1\",\"credential_env\":\"GATEWAY_KEY\",\"wire\":\"openai-completions\"}";
+    const file = try parse(arena, "{\"adapters\":{\"pi\":{\"model\":\"oxap/m\"," ++ endpoint ++ "}}}", &environ, &diagnostic);
+    try std.testing.expectEqualStrings("oxap/m", file.adapter("pi").?.model);
+    try std.testing.expectError(error.ConfigInvalid, parse(arena, "{\"adapters\":{\"opencode\":{\"model\":\"oapx/m\"," ++ endpoint ++ "}}}", &environ, &diagnostic));
+    try std.testing.expect(std.mem.endsWith(u8, diagnostic.message, "model_endpoint requires model oxap/<model-id>"));
+}

@@ -252,7 +252,7 @@ class Agents:
 
     def resolve_call(self, session, run, interaction):
         head = {"interaction_id": interaction, "session_id": session, "run_id": run,
-                "requested_by": "reference.memory" if self.metadata is None else "oapx.agent", "responded_by": "user"}
+                "requested_by": "reference.memory" if self.metadata is None else "oxap.agent", "responded_by": "user"}
         if interaction.startswith("permission") or self.metadata is not None:
             request = envelope("action.permission.resolve.request", dict(head, choice_id="approve", granted=True),
                                session_id=session, run_id=run)
@@ -731,7 +731,7 @@ def run_case(target, binary, scenario, n, scratch, timeout, cap, options):
         (oapx / "config.json").write_text(json.dumps({"model": "bench-model", "provider": "bench",
             "api": "openai-completions", "workspace": str(work)}))
         adapter, metadata = "loop", {"workspace_root": str(work)}
-        config = {"adapters": {"loop": {"type": "oapx"}}}
+        config = {"adapters": {"loop": {"type": "oxap"}}}
     park_after = options.park_after or (PARK_SECONDS if scenario in PARK_ONLY else 0)
     if target.startswith("zig"):
         config = {"agent": {"stdio": "multi_session", "session_history": str(data / "sessions.jsonl"),
