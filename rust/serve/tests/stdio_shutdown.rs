@@ -34,26 +34,23 @@ fn held_open(lines: &[&str]) -> BufReader<Held> {
 }
 
 fn served_within(hub: Arc<Hub>, input: BufReader<Held>) -> Option<Vec<Value>> {
-    Some(
-        served_output(hub, input, StdioOptions::default())?
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect(),
-    )
-}
-
-fn served_output(hub: Arc<Hub>, input: BufReader<Held>, options: StdioOptions) -> Option<String> {
     let output = support::Captured::default();
     let captured = output.clone();
     let (done, finished) = mpsc::channel();
     std::thread::spawn(move || {
-        let _ = done.send(serve(&hub, input, output, &options));
+        let _ = done.send(serve(&hub, input, output, &StdioOptions::default()));
     });
     finished
         .recv_timeout(Duration::from_secs(10))
         .ok()?
         .unwrap();
-    Some(String::from_utf8(captured.bytes()).unwrap())
+    Some(
+        String::from_utf8(captured.bytes())
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect(),
+    )
 }
 
 fn with_a_run() -> (Arc<Hub>, oxap_protocol::RunId) {
@@ -385,19 +382,19 @@ fn a_shutdown_announcement_drops_the_held_list_to_fit() {
             submitted(&opened.session, "queued");
         }
     }
-    let output = served_output(
-        hub,
-        held_open(&[
+    let output = support::in_turn_capture(
+        &hub,
+        &[
             r#"{"id":1,"op":"events","session_id":"watch"}"#,
             r#"{"id":2,"op":"shutdown","request":{"mode":"graceful"}}"#,
             r#"{"id":3,"op":"shutdown","request":{"mode":"force"}}"#,
-        ]),
-        StdioOptions {
+        ],
+        &StdioOptions {
             frame_limit: MIN_FRAME_LIMIT,
             ..StdioOptions::default()
         },
-    )
-    .expect("serve kept reading after a forced shutdown");
+    );
+    let output = String::from_utf8(output.bytes()).unwrap();
     let mut announcements = Vec::new();
     for line in output.lines() {
         assert!(line.len() <= MIN_FRAME_LIMIT, "{line}");
