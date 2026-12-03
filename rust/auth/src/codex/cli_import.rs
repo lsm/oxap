@@ -39,7 +39,9 @@ fn import_from(store: &mut AuthStore, codex_home: &Path, keychain: &dyn Keychain
 }
 
 fn keychain_account(codex_home: &Path) -> String {
-    let digest = Sha256::digest(codex_home.as_os_str().as_encoded_bytes());
+    let canonical = codex_home.canonicalize();
+    let path = canonical.as_deref().unwrap_or(codex_home);
+    let digest = Sha256::digest(path.to_string_lossy().as_bytes());
     let mut account = String::from("cli|");
     for byte in &digest[..8] {
         let _ = write!(account, "{byte:02x}");

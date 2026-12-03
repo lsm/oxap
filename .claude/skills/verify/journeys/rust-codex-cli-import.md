@@ -15,5 +15,6 @@ An empty or malformed override leaves the credential missing. Require
 `passed=4/4 persisted=False` and `secrets=False` on every reply.
 
 The hub reports `provider_unavailable` when it recognizes the credential.
-Codex Responses inference is a separate wire port. The Rust auth tests pin
-keychain lookup, expiry, and the precedence of a login saved by oxap.
+Codex Responses inference is a separate wire port. The Rust auth tests use a
+fake keychain to cover lookup through a symlinked `CODEX_HOME`, expiry, and
+the precedence of a login saved by oxap.
