@@ -93,13 +93,14 @@ type RunCompletedPayload struct {
 }
 
 type RunFailedPayload struct {
-	SessionID  SessionID         `json:"session_id"`
-	RunID      RunID             `json:"run_id"`
-	Error      ProtocolError     `json:"error"`
-	Usage      *Usage            `json:"usage,omitempty"`
-	DurationMS int64             `json:"duration_ms,omitempty"`
-	Recovery   *RecoveryMetadata `json:"recovery,omitempty"`
-	SettledBy  string            `json:"settled_by,omitempty"`
+	SessionID    SessionID         `json:"session_id"`
+	RunID        RunID             `json:"run_id"`
+	Error        ProtocolError     `json:"error"`
+	RetryAfterMS *int64            `json:"retry_after_ms,omitempty"`
+	Usage        *Usage            `json:"usage,omitempty"`
+	DurationMS   int64             `json:"duration_ms,omitempty"`
+	Recovery     *RecoveryMetadata `json:"recovery,omitempty"`
+	SettledBy    string            `json:"settled_by,omitempty"`
 }
 
 type RunCancelledPayload struct {

@@ -112,7 +112,7 @@ pub const Run = struct {
     measured: bool = false,
     cost: f64 = 0,
     last_finish: []const u8 = "",
-    failure: ?[]const u8 = null,
+    failure: ?native.StepFailedData = null,
     declined: bool = false,
 };
 
@@ -555,7 +555,7 @@ pub const Reducer = struct {
                 const data = (try self.decodeFor(native.StepFailedData, native.decodeStepFailed, event, run, "opencode_invalid_step_event")) orelse return;
                 const target = run orelse return;
                 if (!try self.sighted(&target.steps, data.message)) return;
-                if (!target.terminal and !target.cancel_requested) target.failure = try failureText(self.allocator(), data.failure);
+                if (!target.terminal and !target.cancel_requested) target.failure = data;
                 target.cost += data.cost;
             },
             .text_delta, .reasoning_delta => {
@@ -1017,7 +1017,7 @@ pub const Reducer = struct {
             _ = try self.emitWith(run, "run.cancelled", payload, true, reported);
             return;
         }
-        if (run.failure) |failure| return self.failRun(run, "opencode_step_failed", failure);
+        if (run.failure) |failure| return self.failRunSettled(run, "opencode_step_failed", try failureText(self.allocator(), failure.failure), "", failure.retry_after_ms);
         var payload = try self.scoped(run);
         var response: std.json.ObjectMap = .empty;
         try self.put(&response, "id", str(run.message_id));
@@ -1045,16 +1045,17 @@ pub const Reducer = struct {
     }
 
     fn failRun(self: *Reducer, run: *Run, code: []const u8, message: []const u8) Error!void {
-        return self.failRunSettled(run, code, message, "");
+        return self.failRunSettled(run, code, message, "", null);
     }
 
-    fn failRunSettled(self: *Reducer, run: *Run, code: []const u8, message: []const u8, settled_by: []const u8) Error!void {
+    fn failRunSettled(self: *Reducer, run: *Run, code: []const u8, message: []const u8, settled_by: []const u8, retry_after_ms: ?i64) Error!void {
         try self.settleTools(run, true);
         var payload = try self.scoped(run);
         var problem: std.json.ObjectMap = .empty;
         try self.put(&problem, "code", str(code));
         try self.put(&problem, "message", str(message));
         try self.put(&payload, "error", .{ .object = problem });
+        if (retry_after_ms) |delay| try self.put(&payload, "retry_after_ms", .{ .integer = delay });
         if (settled_by.len > 0) try self.put(&payload, "settled_by", str(settled_by));
         _ = try self.emitWith(run, "run.failed", payload, true, try self.reportedCost(run));
     }
@@ -1064,15 +1065,15 @@ pub const Reducer = struct {
         const reserved = self.reserved;
         self.unusable = true;
         if (run) |current| {
-            if (!current.terminal) try self.failRunSettled(current, code, message, settled_by);
+            if (!current.terminal) try self.failRunSettled(current, code, message, settled_by, null);
         }
         const waiting = reserved orelse return;
         if (waiting.terminal) return;
         if (waiting != origin and !waiting.promotion_seen) {
             const dropped = try std.mem.concat(self.allocator(), u8, &.{ "the reservation was dropped before promotion: ", message });
-            return self.failRunSettled(waiting, "queue_dropped", dropped, "inferred");
+            return self.failRunSettled(waiting, "queue_dropped", dropped, "inferred", null);
         }
-        return self.failRunSettled(waiting, code, message, settled_by);
+        return self.failRunSettled(waiting, code, message, settled_by, null);
     }
 
     pub fn transportFailed(self: *Reducer, message: []const u8) Error!void {

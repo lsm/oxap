@@ -319,8 +319,6 @@ type SessionError struct {
 	} `json:"response,omitempty"`
 }
 
-type UnknownErrorBlock = SessionError
-
 const InboxItemUser = "user"
 
 type InboxItem struct {
@@ -391,6 +389,7 @@ type StepFailedData struct {
 	SessionID        SessionID        `json:"sessionID"`
 	AssistantMessage MessageID        `json:"assistantMessageID"`
 	Error            SessionError     `json:"error"`
+	RetryAfterMS     *int64           `json:"retryAfterMs,omitempty"`
 	Finish           string           `json:"finish,omitempty"`
 	RawFinish        string           `json:"rawFinish,omitempty"`
 	ProviderState    json.RawMessage  `json:"providerState,omitempty"`
@@ -576,6 +575,17 @@ func DecodeAPIError(status int, body []byte) *APIError {
 		}
 	}
 	return err
+}
+
+func DecodeStepFailed(e Event) (StepFailedData, error) {
+	var data StepFailedData
+	if err := DecodeData(e, &data); err != nil {
+		return StepFailedData{}, err
+	}
+	if data.RetryAfterMS != nil && *data.RetryAfterMS < 0 {
+		return StepFailedData{}, fmt.Errorf("%w: %s data: retryAfterMs must be non-negative", ErrInvalidWire, e.Type)
+	}
+	return data, nil
 }
 
 func DecodeData(e Event, dst any) error {

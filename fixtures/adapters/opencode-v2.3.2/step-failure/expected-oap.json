@@ -28,8 +28,9 @@
       "run_id": "run-1",
       "error": {
         "code": "opencode_step_failed",
-        "message": "provider exploded"
-      }
+        "message": "provider rate limited"
+      },
+      "retry_after_ms": 1500
     },
     "sequence": 2,
     "timestamp_ms": 5,
