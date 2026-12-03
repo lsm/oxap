@@ -21,7 +21,8 @@ and exits 0. The two counts before it are the `npm publish` and
 `cargo publish` lines in `PUBLISH-BY-HAND.md`.
 
 In the run itself, `bundle-smoke` must be green: it installs the packed npm
-packages and wheel, checks that the Linux archive holds `oxap` alone, and runs it.
+packages and wheel, checks that the Linux archive holds `oxap` alone, and runs it
+through the 0.2 journeys in `oxap-package-smoke.md`.
 `release`, `publish-npm`, `publish-crates`, `publish-pypi` and `smoke` must show
 as skipped. A publish job that ran on a hand-started run is a failure of this
 journey, whatever it printed.
