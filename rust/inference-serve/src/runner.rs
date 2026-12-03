@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     allows_anonymous, AnthropicOptions, Context, Discoverer, ListedModel, ListingCache, Model,
-    StreamOptions,
+    StreamOptions, AZURE_OPENAI_RESPONSES_API, OPENAI_RESPONSES_API,
 };
 use oxap_provider_catalog::{Catalog, EnvironmentValue, Provider, Source, StoredCredential};
 
@@ -131,9 +131,9 @@ impl Runner {
             return None;
         }
         let speaks = match &awaiting {
-            Some(model) => model.api == reference.wire,
+            Some(model) => wire_matches(&reference, model),
             None => self.listed(|model| {
-                model.provider == reference.provider_id && model.api == reference.wire
+                model.provider == reference.provider_id && wire_matches(&reference, model)
             }),
         };
         if !speaks {
@@ -238,7 +238,7 @@ impl Runner {
             .map(|listed| &listed.model)
             .find(|model| {
                 model.provider == reference.provider_id
-                    && model.api == reference.wire
+                    && wire_matches(reference, model)
                     && model.id == reference.model_id
             })
             .cloned()
@@ -330,6 +330,11 @@ impl Runner {
             ),
         }
     }
+}
+
+fn wire_matches(reference: &ModelRef, model: &Model) -> bool {
+    model.api == reference.wire
+        || (model.api == AZURE_OPENAI_RESPONSES_API && reference.wire == OPENAI_RESPONSES_API)
 }
 
 fn awaits_credential(row: &Provider) -> bool {

@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Drive a configured Azure deployment through the Rust provider stdio endpoint."""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from threading import Thread
+
+ROOT = Path(__file__).resolve().parents[4]
+REF = "azure/openai-responses@fixture-deployment"
+
+
+class Peer(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.server.observed.append({
+            "path": self.path,
+            "api_key": self.headers.get("api-key") == "fixture-credential",
+            "bearer_sent": "authorization" in self.headers,
+            "body": body,
+        })
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        events = [
+            {"type": "response.output_item.added", "output_index": 0,
+             "item": {"type": "message", "id": "msg_fixture"}},
+            {"type": "response.output_text.delta", "output_index": 0, "delta": "hello"},
+            {"type": "response.completed", "response": {"status": "completed",
+                                                        "usage": {"input_tokens": 3, "output_tokens": 2}}},
+        ]
+        for event in events:
+            self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
+
+    def log_message(self, *_):
+        pass
+
+
+def build(output):
+    (output / "src").mkdir(parents=True)
+    project = '[package]\nname = "azure-wire"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\n'
+    for crate in ("inference-serve", "provider", "provider-catalog", "serve"):
+        path = json.dumps(str(ROOT / "rust" / crate))
+        project += f"oxap-{crate} = {{ path = {path} }}\n"
+    (output / "Cargo.toml").write_text(project)
+    shutil.copyfile(ROOT / "rust/Cargo.lock", output / "Cargo.lock")
+    shutil.copyfile(Path(__file__).with_name("fixtures") / "rust-azure-wire.rs", output / "src/main.rs")
+    target = Path(os.environ.get("CARGO_TARGET_DIR", output / "target")).resolve()
+    made = subprocess.run(["cargo", "build", "--target-dir", str(target)], cwd=output,
+                          capture_output=True, text=True, timeout=600)
+    (output / "build.log").write_text(made.stdout + made.stderr)
+    print(f"build_exit={made.returncode}", flush=True)
+    made.check_returncode()
+    return target / "debug/azure-wire"
+
+
+def frame(kind, ident, payload):
+    return json.dumps({"protocol": "oxap", "version": "0.2", "profile": "oxap.model-provider-core",
+                       "type": kind, "id": ident, "payload": payload}) + "\n"
+
+
+def probe(binary, output):
+    home = output / "home"
+    home.mkdir()
+    request = frame("provider.describe.request", "describe", {})
+    request += frame("provider.models.list.request", "list", {"provider_id": "azure"})
+    request += frame("inference.create.request", "create", {
+        "model_ref": REF, "max_output_tokens": 17, "messages": [{"role": "user", "content": "hi"}],
+        "tools": [{"name": "fixture_tool", "description": "fixture", "input_schema": {"type": "object"}}],
+    })
+    with HTTPServer(("127.0.0.1", 0), Peer) as peer:
+        peer.observed = []
+        thread = Thread(target=peer.serve_forever)
+        thread.start()
+        try:
+            result = subprocess.run([str(binary), f"http://127.0.0.1:{peer.server_port}/openai/v1"],
+                                    input=request, text=True, capture_output=True, timeout=15, cwd=home,
+                                    env={"PATH": "/usr/bin:/bin", "HOME": str(home), "NODE_ENV": "test"})
+        finally:
+            peer.shutdown()
+            thread.join()
+        posts = peer.observed
+    replies = [json.loads(line) for line in result.stdout.splitlines()]
+    (output / "results.json").write_text(json.dumps({"replies": replies, "posts": posts}, indent=2) + "\n")
+    (output / "stderr.log").write_text(result.stderr)
+    described = replies[0].get("payload", {}).get("providers", [])
+    listed = replies[1].get("payload", {}).get("models", [])
+    last = replies[-1]
+    sent = posts[0] if len(posts) == 1 else {}
+    body = sent.get("body", {})
+    checks = {
+        "described": len(described) == 1 and described[0].get("wire") == "openai-responses"
+        and "wire_id" not in described[0],
+        "listed": [entry["model_ref"] for entry in listed] == [REF],
+        "request": sent.get("path") == "/openai/v1/responses" and sent["api_key"] and not sent["bearer_sent"],
+        "body": body.get("max_output_tokens") == 17 and body.get("model") == "fixture-deployment"
+        and body.get("tools", [{}])[0].get("strict") is True,
+        "terminal": last["type"] == "inference.completed" and "hello" in json.dumps(last["payload"]),
+    }
+    print(f"endpoint_exit={result.returncode} posts={len(posts)} terminal={last['type']} {checks}")
+    print(f"passed={sum(checks.values())}/{len(checks)}")
+    return int(result.returncode != 0 or not all(checks.values()))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    output = parser.parse_args().output_dir.resolve()
+    output.mkdir()
+    return probe(build(output / "consumer"), output)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
