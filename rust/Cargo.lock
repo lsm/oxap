@@ -1345,6 +1345,7 @@ dependencies = [
  "oxap-auth",
  "oxap-protocol",
  "oxap-provider",
+ "oxap-validation",
  "reqwest",
  "rustix",
  "serde",
