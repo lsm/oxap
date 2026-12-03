@@ -1655,8 +1655,6 @@ fn printUsage(file: std.Io.File) !void {
         \\  auth mcp-status  Check whether MCP credentials are current
         \\  --version        Print the release name
         \\
-        \\Superseded flags, still accepted: -p, --oap, --oap-provider
-        \\
     );
 }
 
@@ -2232,7 +2230,12 @@ pub fn main(init: std.process.Init) !void {
         return;
     }
 
-    if (std.mem.eql(u8, args[1], "run") or std.mem.eql(u8, args[1], "-p")) {
+    if (std.mem.eql(u8, args[1], "-p")) {
+        try compat.stdio.writeAll(stderr, "oxap -p was removed; use oxap run\n");
+        std.process.exit(2);
+    }
+
+    if (std.mem.eql(u8, args[1], "run")) {
         const self_path = try std.process.executablePathAlloc(backendIo(), init.arena.allocator());
         const code = try one_shot.run(allocator, self_path, args[2..], stdin, stdout, stderr);
         if (code != 0) std.process.exit(code);
@@ -2244,33 +2247,11 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(2);
     }
 
-    if (std.mem.eql(u8, args[1], "--oap")) {
-        runOapMode(allocator, args[2..], stdin, stdout, stderr, false) catch |err| {
-            if (err == error.MalformedLine or err == error.UnaddressableEnvelope) std.process.exit(1);
-            return err;
-        };
-        return;
-    }
-
-    if (std.mem.eql(u8, args[1], "--oap-provider")) {
-        var answers_specimens = false;
-        if (args.len > 2) {
-            if (args.len == 3 and std.mem.eql(u8, args[2], "--specimens")) {
-                answers_specimens = true;
-            } else {
-                var buf: [256]u8 = undefined;
-                const msg = try std.fmt.bufPrint(
-                    &buf,
-                    "--oap-provider takes only --specimens: {s}\n\n",
-                    .{args[2]},
-                );
-                try compat.stdio.writeAll(stderr, msg);
-                try printUsage(stderr);
-                return error.UnknownOapProviderArgument;
-            }
-        }
-        try runOapProviderMode(allocator, stdin, stdout, stderr, answers_specimens);
-        return;
+    if (std.mem.eql(u8, args[1], "--oap") or std.mem.eql(u8, args[1], "--oap-provider")) {
+        var buf: [160]u8 = undefined;
+        const msg = try std.fmt.bufPrint(&buf, "oxap {s} was removed; serve a raw stdio entry with oxap serve --config <path>\n", .{args[1]});
+        try compat.stdio.writeAll(stderr, msg);
+        std.process.exit(2);
     }
 
     if (std.mem.eql(u8, args[1], "--tui")) {
@@ -2436,7 +2417,7 @@ fn parseOapModeArgs(args: []const []const u8, arg_error: *OapArgError) !OapModeA
 
 const OAP_PROVIDER_PROFILE_REVISION = "ea5e5b9b29dc27a3e84eb6fe6a0f5055fb437988";
 
-const OAP_PROVIDER_EXHAUSTED_MESSAGE = "oxap --oap-provider: out of memory decoding a line on stdin; the endpoint is stopping rather than continuing in an unknown state\n";
+const OAP_PROVIDER_EXHAUSTED_MESSAGE = "oxap serve provider: out of memory decoding a line on stdin; the endpoint is stopping rather than continuing in an unknown state\n";
 
 test "the only failure that escapes handleLine is the one the stderr message names" {
     const E = @typeInfo(@typeInfo(@TypeOf(oap_provider_server.Server.handleLine)).@"fn".return_type.?).error_union.error_set;
