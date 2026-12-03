@@ -110,15 +110,20 @@ impl Login {
     }
 
     fn ask(&self, message: &str, allow_empty: bool) -> Option<String> {
-        self.say(
-            "prompt",
-            json!({"message": message, "allow_empty": allow_empty}),
-            &format!("{message} "),
-        );
-        let mut answer = String::new();
-        match io::stdin().lock().read_line(&mut answer) {
-            Ok(0) | Err(_) => None,
-            Ok(_) => Some(answer.trim_end_matches(['\r', '\n']).to_owned()),
+        loop {
+            self.say(
+                "prompt",
+                json!({"message": message, "allow_empty": allow_empty}),
+                &format!("{message} "),
+            );
+            let mut answer = String::new();
+            if matches!(io::stdin().lock().read_line(&mut answer), Ok(0) | Err(_)) {
+                return None;
+            }
+            let answer = answer.trim_end_matches(['\r', '\n']);
+            if allow_empty || !answer.is_empty() {
+                return Some(answer.to_owned());
+            }
         }
     }
 

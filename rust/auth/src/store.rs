@@ -127,7 +127,12 @@ impl AuthStore {
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
         builder.create(&dir)?;
-        let staged = dir.join(format!("{AUTH_FILE}.{}.tmp", std::process::id()));
+        let created = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        let nonce = crate::oauth::random_state().map_err(io::Error::other)?;
+        let staged = dir.join(format!("{AUTH_FILE}.tmp.{created}.{nonce}"));
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
