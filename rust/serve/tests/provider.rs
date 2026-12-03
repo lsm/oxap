@@ -897,7 +897,10 @@ fn a_hub_not_started_for_specimens_refuses_the_request() {
 
 fn grant(id: &str, provider: &str, nonce: &str, extra: Value) -> String {
     let mut payload = json!({"provider_id": provider, "nonce": nonce});
-    payload.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    payload
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
     line("provider.credential.grant.request", id, payload)
 }
 
@@ -1002,7 +1005,9 @@ fn a_granted_key_reaches_the_provider_in_place_of_the_hosts_own() {
     assert!(!socket.exists());
     let reference = granted["payload"]["credential_ref"].as_str().unwrap();
     hub.ask(create_with("c1", reference));
-    first_matching(&hub.output, |envelope| envelope["type"] == "inference.completed");
+    first_matching(&hub.output, |envelope| {
+        envelope["type"] == "inference.completed"
+    });
     assert_eq!(
         authorization.recv_timeout(Duration::from_secs(5)).unwrap(),
         "Bearer sk-granted"
@@ -1023,7 +1028,10 @@ fn a_grant_is_refused_for_an_unserved_provider_an_inline_value_a_nonce_in_flight
     let refused = |request: &str| {
         let answer = hub.answer(request, "provider.credential.grant.response");
         assert_eq!(answer["payload"]["accepted"], json!(false), "{answer}");
-        answer["payload"]["error"]["code"].as_str().unwrap().to_owned()
+        answer["payload"]["error"]["code"]
+            .as_str()
+            .unwrap()
+            .to_owned()
     };
     assert_eq!(refused("g1"), "model_not_found");
     assert_eq!(refused("g2"), "invalid_request");
@@ -1051,8 +1059,67 @@ fn a_granted_reference_past_its_expiry_is_refused_credential_expired() {
     hub.ask(create_with("c1", reference));
     let refused = hub.answer("c1", "inference.create.response");
     assert_eq!(
-        (&refused["payload"]["accepted"], &refused["payload"]["error"]["code"]),
+        (
+            &refused["payload"]["accepted"],
+            &refused["payload"]["error"]["code"]
+        ),
         (&json!(false), &json!("credential_expired"))
     );
     hub.close();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_grant_is_accepted_for_a_provider_that_awaits_a_credential_at_a_fixed_endpoint() {
+    let mut runner = runner_at("http://127.0.0.1:9".into());
+    runner.catalog.providers.push(Provider {
+        id: "acme".into(),
+        auth: vec!["api_key".into()],
+        wires: vec!["anthropic-messages".into()],
+        endpoints: vec![Endpoint {
+            wire: "anthropic-messages".into(),
+            base_url: "https://acme.test".into(),
+            ..Endpoint::default()
+        }],
+        ..Provider::default()
+    });
+    runner.catalog.providers.push(Provider {
+        id: "relay".into(),
+        auth: vec!["api_key".into()],
+        wires: vec!["anthropic-messages".into()],
+        ..Provider::default()
+    });
+    let hub = serving(runner);
+    hub.ask(grant("g1", "relay", "n1", json!({})));
+    let refused = hub.answer("g1", "provider.credential.grant.response");
+    assert_eq!(
+        refused["payload"]["error"]["code"],
+        json!("model_not_found")
+    );
+    hub.ask(grant("g2", "acme", "n2", json!({})));
+    let channel = hub.answer("g2", "provider.credential.grant.channel");
+    deliver(&channel, b"n2\nsk-granted");
+    let granted = hub.answer("g2", "provider.credential.grant.response");
+    assert_eq!(granted["payload"]["accepted"], json!(true), "{granted}");
+    hub.close();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_grant_still_awaiting_its_value_is_refused_before_the_hub_returns() {
+    let hub = serving(runner_at("http://127.0.0.1:9".into()));
+    hub.ask(grant("g1", "deepseek", "n1", json!({})));
+    let channel = hub.answer("g1", "provider.credential.grant.channel");
+    let output = hub.output.clone();
+    hub.close();
+    let refused = output.lines().into_iter().find(|envelope| {
+        envelope["in_reply_to"] == "g1" && envelope["type"] == "provider.credential.grant.response"
+    });
+    let refused = refused.expect("the pending grant was answered before serve returned");
+    assert_eq!(
+        refused["payload"]["error"]["code"],
+        json!("credential_rejected")
+    );
+    let path = channel["payload"]["channel"].as_str().unwrap();
+    assert!(!std::path::Path::new(path).exists());
 }
