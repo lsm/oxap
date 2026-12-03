@@ -1877,7 +1877,7 @@ mod compact_tool_output {
 
     #[cfg(unix)]
     #[test]
-    fn a_compact_shell_call_keeps_its_result_metadata() {
+    fn a_shell_call_keeps_its_metadata_when_agent_compaction_is_enabled() {
         let workspace = tempfile::tempdir().unwrap();
         let mut registry = oxap_tools::registry::Registry::new();
         registry.register_defaults().unwrap();
@@ -1900,7 +1900,7 @@ mod compact_tool_output {
             match event {
                 Event::ToolCallRequested(call) => {
                     let args: serde_json::Value = serde_json::from_str(&call.arguments).unwrap();
-                    assert_eq!(args["compact_output"], true);
+                    assert!(args.get("compact_output").is_none());
                     run.resolve_tool(&call.id, shell.run(&call)).unwrap();
                 }
                 Event::ToolCallResolved { result, .. } => {
