@@ -17,4 +17,5 @@ An empty or malformed override leaves the credential missing. Require
 The hub reports `provider_unavailable` when it recognizes the credential.
 Codex Responses inference is a separate wire port. The Rust auth tests use a
 fake keychain to cover lookup through a symlinked `CODEX_HOME`, expiry, and
-the precedence of a login saved by oxap.
+the precedence of a login saved by oxap. Zig's `test-unit-utils` group checks
+that a symlink and its target produce the same Codex Keychain account.
