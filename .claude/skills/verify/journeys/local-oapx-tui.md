@@ -41,3 +41,15 @@ Keychain; a unique Keychain service alone still permits file fallback and
 Do not use login/logout, `/login`, `/model`, provider discovery or real SDK auth
 smokes as substitutes. Live providers and real-binary SDK credential persistence
 remain unverified on this Mac; the latter belongs on Linux CI.
+
+On Linux, verify the PTY driver's handling of partial terminal writes with:
+
+```sh
+python3 .claude/skills/verify/scripts/tui-pty-split-csi.py
+python3 scripts/tui-pty-driver.py --binary zig/zig-out/bin/oxap \
+  --output-dir /tmp/oap-tui-session-commands-<unique-name> --scenario session-commands
+```
+
+The first probe sends a color escape across two separate PTY reads and must
+find the complete command reply. The second drives the built TUI with the
+canned provider and must report `session-commands: OK`.
