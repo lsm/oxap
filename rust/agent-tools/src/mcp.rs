@@ -1,6 +1,7 @@
 use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::OwnedFd;
+use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -67,6 +68,7 @@ pub struct Session {
     http_session: Option<String>,
     http_initialized: bool,
     http_access: Option<String>,
+    oauth_store: Option<(PathBuf, String)>,
 }
 
 impl Session {
@@ -79,6 +81,7 @@ impl Session {
             http_session: None,
             http_initialized: false,
             http_access: None,
+            oauth_store: None,
         }
     }
 
@@ -118,13 +121,23 @@ impl Session {
             .headers
             .iter()
             .any(|(name, _)| name.eq_ignore_ascii_case("authorization"));
-        let Some(home) = std::env::home_dir().filter(|_| !static_auth) else {
+        if static_auth {
             return mcp_http::call(call, timeout, cancelled);
+        }
+        let default_store;
+        let (home, service) = if let Some(store) = &self.oauth_store {
+            store
+        } else {
+            let Some(home) = std::env::home_dir() else {
+                return mcp_http::call(call, timeout, cancelled);
+            };
+            default_store = (home, keychain_service());
+            &default_store
         };
         let store = CredentialStore {
-            home: &home,
+            home,
             keychain: &SystemKeychain,
-            service: &keychain_service(),
+            service,
         };
         let access = |rejected| {
             store

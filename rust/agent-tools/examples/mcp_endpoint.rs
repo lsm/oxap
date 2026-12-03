@@ -10,7 +10,8 @@ use serde_json::json;
 #[cfg(unix)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let endpoint = std::env::args().nth(1).ok_or("missing endpoint")?;
-    if std::env::args().nth(2).as_deref() == Some("--login") {
+    let mode = std::env::args_os().nth(2);
+    if mode.as_ref().is_some_and(|mode| mode == "--login") {
         let home =
             std::path::PathBuf::from(std::env::args_os().nth(3).ok_or("missing state home")?);
         CredentialStore {
@@ -21,7 +22,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .login(&endpoint, &mut |url| println!("{url}"))?;
         return Ok(());
     }
-    let mut bridge = Bridge::default();
+    let mut bridge = match mode {
+        Some(home) => Bridge::with_oauth_store(home.into(), keychain_service()),
+        None => Bridge::default(),
+    };
     bridge.load_config_json(&json!([{"name":"remote", "endpoint":endpoint}]).to_string())?;
     bridge.discover()?;
     let result = bridge.call(

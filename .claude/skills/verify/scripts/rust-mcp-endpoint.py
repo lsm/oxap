@@ -52,7 +52,7 @@ try:
     with tempfile.TemporaryDirectory(prefix='rust-mcp-endpoint-') as home:
         env['HOME'] = home
         env['OXAP_KEYCHAIN_SERVICE'] = f'oap-verify-{uuid.uuid4()}'
-        result = subprocess.run([sys.argv[1], endpoint], text=True, capture_output=True, timeout=20, env=env)
+        result = subprocess.run([sys.argv[1], endpoint, home], text=True, capture_output=True, timeout=20, env=env)
     print(f'consumer_exit={result.returncode} output={result.stdout.strip()} requests={len(seen)}')
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == 'hello'
