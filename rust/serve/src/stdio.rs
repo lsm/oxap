@@ -1310,7 +1310,7 @@ impl Pump {
                 Some(Ok(envelope)) => {
                     let sequence = envelope.sequence;
                     let run = envelope.run_id.clone().unwrap_or_default();
-                    let value = serde_json::to_value(&envelope).unwrap_or(Value::Null);
+                    let mut value = serde_json::to_value(&envelope).unwrap_or(Value::Null);
                     let line = Signal {
                         session_id: &session,
                         sequence,
@@ -1321,6 +1321,27 @@ impl Pump {
                         .ok()
                         .filter(|line| line.len() <= limit);
                     let Some(line) = fits else {
+                        if envelope.envelope_type
+                            == oxap_protocol::EnvelopeType::ENDPOINT_SHUTDOWN_STARTED
+                        {
+                            if let Some(payload) =
+                                value.get_mut("payload").and_then(Value::as_object_mut)
+                            {
+                                payload.remove("held");
+                                payload.remove("lost");
+                                let short = Signal {
+                                    session_id: &session,
+                                    envelope: Some(&value),
+                                    ..Signal::bare("envelope", id)
+                                };
+                                if let Ok(line) = serde_json::to_vec(&short) {
+                                    if line.len() <= limit && emit(writer, &line).is_err() {
+                                        return;
+                                    }
+                                }
+                            }
+                            continue;
+                        }
                         let at = sequence.unwrap_or(delivered);
                         let full = Signal {
                             session_id: &session,

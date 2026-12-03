@@ -10,7 +10,7 @@ use oxap_adapter::{OpenRequest, SubmitRequest};
 use oxap_protocol::{
     Message, MessageContent, MessageRole, MessageSubmitRequest, RequestedDeliveryMode,
 };
-use oxap_serve::stdio::{serve, StdioOptions, SHUTDOWN_WINDOW};
+use oxap_serve::stdio::{serve, StdioOptions, MIN_FRAME_LIMIT, SHUTDOWN_WINDOW};
 use oxap_serve::{Hub, HubOptions, Registry};
 use serde_json::Value;
 
@@ -60,7 +60,7 @@ fn with_a_run() -> (Arc<Hub>, oxap_protocol::RunId) {
 fn submitted(session: &Arc<oxap_serve::HubSession>, text: &str) -> oxap_protocol::RunId {
     block_on(session.submit(SubmitRequest {
         request: MessageSubmitRequest {
-            session_id: "s".into(),
+            session_id: session.id().clone(),
             delivery: RequestedDeliveryMode::AUTO,
             messages: vec![Message {
                 role: MessageRole::USER,
@@ -356,4 +356,64 @@ fn every_subscriber_hears_which_shutdown_began_and_what_it_held() {
         assert!(envelope.get("sequence").is_none(), "{envelope}");
         assert!(envelope.get("session_id").is_none(), "{envelope}");
     }
+}
+
+#[test]
+fn a_shutdown_announcement_drops_the_held_list_to_fit() {
+    let hub = Arc::new(Hub::with_options(
+        Registry::default_registry(),
+        HubOptions {
+            bindings: Some(Arc::new(oxap_binding::MemoryStore::default())),
+            runs: Some(Arc::new(oxap_binding::MemoryRuns::default())),
+            ..HubOptions::default()
+        },
+    ));
+    for id in ["b".repeat(100), "watch".into()] {
+        let opened = block_on(hub.open(
+            "memory",
+            OpenRequest {
+                session_id: id.as_str().into(),
+                ..OpenRequest::default()
+            },
+        ))
+        .unwrap();
+        if id != "watch" {
+            submitted(&opened.session, "run");
+            submitted(&opened.session, "queued");
+        }
+    }
+    let output = support::in_turn_capture(
+        &hub,
+        &[
+            r#"{"id":1,"op":"events","session_id":"watch"}"#,
+            r#"{"id":2,"op":"shutdown","request":{"mode":"graceful"}}"#,
+            r#"{"id":3,"op":"shutdown","request":{"mode":"force"}}"#,
+        ],
+        &StdioOptions {
+            frame_limit: MIN_FRAME_LIMIT,
+            ..StdioOptions::default()
+        },
+    );
+    let output = String::from_utf8(output.bytes()).unwrap();
+    let mut announcements = Vec::new();
+    for line in output.lines() {
+        assert!(line.len() <= MIN_FRAME_LIMIT, "{line}");
+        let value: Value = serde_json::from_str(line).unwrap();
+        if value["id"] == 1 && value.get("event").is_some() {
+            assert_eq!(value["event"], "envelope", "{line}");
+            assert_eq!(
+                value["envelope"]["type"], "endpoint.shutdown.started",
+                "{line}"
+            );
+            announcements.push(value["envelope"]["payload"].clone());
+        }
+    }
+    assert_eq!(
+        announcements,
+        [
+            serde_json::json!({"mode": "graceful"}),
+            serde_json::json!({"mode": "force"})
+        ],
+        "{output}"
+    );
 }

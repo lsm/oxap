@@ -646,13 +646,15 @@ once on `serve agent`'s output — Rust:
 Both also send it to every HTTP event stream, without an SSE `id` — Rust:
 `a_stream_carries_the_unsequenced_shutdown_announcement_on_graceful_accept_and_on_force`;
 Go: `TestEveryEventStreamHearsWhichShutdownBeganAndWhatItLost`.
-Zig sends it the same way to every stdio hub subscription, after the
-subscription's pending envelopes and before the shutdown answer, with the
-queued runs it cancelled under the answer's `held` or `lost`, and drops that
-list from a subscription's copy, or the whole line, rather than exceed the
-frame limit — Zig: `every subscription hears once which shutdown began,
-unsequenced and with no session id`, `a shutdown announcement never writes a
-subscription line past the frame limit`. Zig's HTTP daemon sends it to every
+Every stdio hub drops the queued-run list from an announcement that exceeds
+the subscription frame limit. If the mode-only announcement still exceeds
+the limit, the hub skips that line and keeps the subscription open. Go:
+`TestShutdownAnnouncementDropsTheLostListToFit`; Rust:
+`a_shutdown_announcement_drops_the_held_list_to_fit`; Zig:
+`a shutdown announcement never writes a subscription line past the frame limit`.
+Zig sends the announcement after each subscription's pending envelopes and
+before the shutdown answer — `every subscription hears once which shutdown
+began, unsequenced and with no session id`. Zig's HTTP daemon sends it to every
 event stream open when the shutdown began, after that stream's pending
 envelopes and without an SSE `id` — Zig: `every event stream hears once which
 shutdown began, unsequenced, with no SSE id and no session id`. Zig's `serve

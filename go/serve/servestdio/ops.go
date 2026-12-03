@@ -1235,10 +1235,27 @@ func (s *Server) pump(ctx context.Context, entry *serve.Session, subscription *s
 				s.failSubscription(ctx, lines, entry, id, deliveredRun, deliveredSequence)
 				return
 			}
-			if sendErr := s.send(ctx, lines, envelopeLine{
+			line := envelopeLine{
 				Event: signalEnvelope, ID: id, SessionID: string(entry.ID()),
 				Sequence: runEventSequence(envelope), Envelope: data,
-			}); sendErr != nil {
+			}
+			sendErr := s.send(ctx, lines, line)
+			if errors.Is(sendErr, ErrLineTooLarge) && envelope.Type == protocol.TypeEndpointShutdownStarted {
+				var started struct {
+					Mode protocol.ShutdownMode `json:"mode"`
+				}
+				if envelope.DecodePayload(&started) == nil {
+					envelope.Payload, _ = json.Marshal(started)
+					line.Envelope, marshalErr = json.Marshal(envelope)
+					if marshalErr == nil {
+						sendErr = s.send(ctx, lines, line)
+					}
+				}
+				if errors.Is(sendErr, ErrLineTooLarge) {
+					continue
+				}
+			}
+			if sendErr != nil {
 				s.logger.Printf("servestdio: subscription %d: %v", id, sendErr)
 				if !errors.Is(sendErr, ErrLineTooLarge) {
 
