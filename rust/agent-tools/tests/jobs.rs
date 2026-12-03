@@ -65,6 +65,11 @@ fn start_with(jobs: &Jobs, root: &Path, command: &str, extra: Value) -> String {
         .unwrap();
     let path = format!(".oxap/jobs/{id}.log");
     assert_eq!(
+        started.details,
+        Some(json!({"ok": true, "task_id": id, "output_path": path}))
+    );
+    assert!(started.artifacts.is_empty());
+    assert_eq!(
         text,
         format!("started background job {id}; its stdout and stderr go to {path}. Read that file for output, and pass its path to ShellJob to check or stop the job. It ends when the session closes or at its time limit of at most 1 hour.")
     );
@@ -78,7 +83,10 @@ fn report(jobs: &Jobs, root: &Path, path: &str, kill: bool) -> Value {
         json!({"workspace_root": root, "path": path, "kill": kill}),
     );
     assert!(!result.is_error, "{result:?}");
-    serde_json::from_str(body(&result)).unwrap()
+    let report: Value = serde_json::from_str(body(&result)).unwrap();
+    assert_eq!(result.details.as_ref(), Some(&report));
+    assert!(result.artifacts.is_empty());
+    report
 }
 
 fn settled(jobs: &Jobs, root: &Path, path: &str) -> Value {
@@ -171,6 +179,7 @@ fn shell_job_refuses_a_path_no_job_wrote() {
     );
     assert!(result.is_error);
     assert_eq!(body(&result), "Tool execution failed: UnknownJob");
+    assert_eq!(result.details, None);
 }
 
 #[test]
