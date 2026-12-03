@@ -151,6 +151,7 @@ impl Jobs {
         let settled = state.clone();
         let limited = state.clone();
         let ready = self.ready.clone();
+        let mut list = self.list.lock().unwrap();
         let watcher = thread::spawn(move || {
             let status = leader.wait().ok();
             end_group(pid);
@@ -168,7 +169,7 @@ impl Jobs {
             }
         });
         thread::spawn(move || expire(&limited, pid, deadline));
-        self.list.lock().unwrap().push(Job {
+        list.push(Job {
             id: id.clone(),
             output: output.clone(),
             root: root.to_path_buf(),
@@ -220,14 +221,23 @@ impl Jobs {
     }
 
     pub fn report(&self, output_path: &str, kill: bool) -> Result<Report, Error> {
-        let mut list = self.list.lock().unwrap();
+        if kill {
+            let watcher = {
+                let mut list = self.list.lock().unwrap();
+                list.iter_mut()
+                    .find(|job| job.output == output_path)
+                    .ok_or(Error::UnknownJob)?
+                    .stop()
+            };
+            if let Some(watcher) = watcher {
+                let _ = watcher.join();
+            }
+        }
+        let list = self.list.lock().unwrap();
         let job = list
-            .iter_mut()
+            .iter()
             .find(|job| job.output == output_path)
             .ok_or(Error::UnknownJob)?;
-        if kill {
-            job.end();
-        }
         let state = job.state.0.lock().unwrap();
         let status = state.status;
         Ok(Report {
@@ -284,27 +294,30 @@ impl Job {
         whole_characters(&tail)
     }
 
-    fn end(&mut self) {
-        {
-            let mut state = self.state.0.lock().unwrap();
-            if state.ended {
-                return;
-            }
-            if !state.limited {
-                state.killed = true;
-                end_group(self.leader);
-            }
+    fn stop(&mut self) -> Option<JoinHandle<()>> {
+        let mut state = self.state.0.lock().unwrap();
+        if state.ended {
+            return None;
         }
-        if let Some(watcher) = self.watcher.take() {
-            let _ = watcher.join();
+        if !state.limited {
+            state.killed = true;
+            end_group(self.leader);
         }
+        self.watcher.take()
     }
 }
 
 impl Drop for Jobs {
     fn drop(&mut self) {
-        for job in self.list.get_mut().unwrap().iter_mut() {
-            job.end();
+        let stopped: Vec<_> = self
+            .list
+            .get_mut()
+            .unwrap()
+            .iter_mut()
+            .filter_map(Job::stop)
+            .collect();
+        for watcher in stopped {
+            let _ = watcher.join();
         }
     }
 }
