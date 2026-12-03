@@ -75,6 +75,15 @@ impl Runner {
             refuse(CODE_UNSUPPORTED_FEATURE, &message);
             return None;
         }
+        if reference.wire == "openai-responses"
+            && (request.temperature.is_some() || request.tool_choice.is_some())
+        {
+            refuse(
+                CODE_UNSUPPORTED_FEATURE,
+                "the openai-responses wire does not carry temperature or tool_choice",
+            );
+            return None;
+        }
         if !self.listed(|model| model.provider == reference.provider_id) {
             let (code, message) = self.unserved_refusal(&reference.provider_id);
             refuse(code, message);

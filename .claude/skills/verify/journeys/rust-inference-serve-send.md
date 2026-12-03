@@ -30,8 +30,11 @@ Both suites must pass. The Rust test must show:
 - An `openai-responses` model posts the Responses body (`model`, `stream`,
   `input`) to `/v1/responses` with its bearer key and settles completed with
   the streamed text, and `provider.describe` publishes it on the
-  `openai-responses` wire (`rust/serve/tests/provider.rs`). Temperature and
-  tool choice are not sent on this wire, as Zig's Responses body omits them.
+  `openai-responses` wire (`rust/serve/tests/provider.rs`). A create on this
+  wire carrying temperature or tool choice is refused `unsupported_feature`
+  (`rust/inference-serve/tests/runner.rs`), because the Responses body carries
+  neither and `drafts/model-provider-core.md` refuses a member rather than
+  dropping it. Zig's Responses body omits both.
 - A non-2xx reply fails naming the provider and status, with Go's code for
   that status.
 - A refusal whose error names `max_tokens`, `max_completion_tokens`,
