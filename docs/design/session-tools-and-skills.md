@@ -235,6 +235,15 @@ them.
 Each builds and passes alone. Sizes are estimates of production lines, to be
 re-split if one grows past about 200.
 
+The Codex corpus is shared: the Zig, Go and Rust adapters each replay every
+case byte for byte (`corpus_test.go` in Go, `tests/corpus.rs` in Rust). So a
+Codex change that alters any case's expected output lands in all three
+adapters in one PR, or no tree's CI passes. PRs 5, 7 and 8 are therefore
+three-tree PRs, and the only ones allowed past the size target. Each is kept
+to one feature to stay reviewable. A call's `source` must also name a source
+something declares (rule 0008), so `source` on calls cannot ship before the
+listing that declares it.
+
 oxap:
 
 1. Probe, ledger only: on the pinned binary, show that `thread/resume` with a
@@ -249,35 +258,35 @@ oxap:
    `clients/ts` (about 200). No decision yet.
 3. Rust `protocol`, memory adapter and validator for `+skills` (about 150).
 4. Zig `protocol`, memory adapter and validator for `+skills` (about 180).
-5. Zig Codex adapter: degraded `action.tools.list` from `mcpServerStatus/list`,
-   and `source` on every MCP call payload, with a ledger entry and corpus
-   cases for both (about 140).
+4a. Go Codex adapter: send `mcp_servers` in its `config`, which it does not
+    do today (about 80). PR 4b does the same for Rust. Neither changes any
+    corpus case, because no existing case attaches a source.
+5. Codex adapters in Zig, Go and Rust together: degraded `action.tools.list`
+   from `mcpServerStatus/list`, and `source` on every MCP call payload, with
+   a ledger entry and the updated and new corpus cases (about 120 per tree).
 6. `constraints.unexcludable`: the schema member, the Go validator rule and
    fixtures (about 80). PRs 6a and 6b do the Rust and Zig validators (about
    60 each).
-7. Zig Codex adapter: degraded run-scoped `run.tool_selection` with
-   `unexcludable`, with corpus cases, plus the decision amending Decisions
-   0005, 0022 and 0023, citing those cases (about 100).
-8. Zig Codex adapter and hub: `skills.list`, `run.skill_selection`, the
-   `skills` stdio op and HTTP route, with corpus cases (about 150). This is
-   `+skills` step 3 for the Zig tree.
+7. Codex adapters in all three trees together: degraded run-scoped
+   `run.tool_selection` with `unexcludable`, with corpus cases, plus the
+   decision amending Decisions 0005, 0022 and 0023, citing those cases
+   (about 100 per tree).
+8. Codex adapters in all three trees together: `skills.list` and
+   `run.skill_selection`, with corpus cases, plus the Zig hub's `skills`
+   stdio op and HTTP route (about 120 per tree). This is `+skills` step 3.
 9. Go hub and clients: the `skills` stdio op and HTTP route, `Session.Skills`,
    `clients/ts` `skills()`, and the `drafts/agent-service.md` rows (about
    150). Rust hub: the same, in PR 9b.
 10. The decision graduating `+skills`, citing PR 2's fixtures and PR 8's
     corpus. This is step 4, and it lands last.
-11. Go Codex adapter: first send `mcp_servers` in its `config`, which it does
-    not do today (about 80); then PRs 5, 7 and 8, one PR each.
-12. Rust Codex adapter: the same `config` plumbing first, then PRs 5, 7 and
-    8, one PR each.
 
 HyperNeo:
 
-13. List MCP sources by `protocol`. This fixes a bug visible today and does
+11. List MCP sources by `protocol`. This fixes a bug visible today and does
     not wait on oxap.
-14. Read tools with the degraded opt-in (after an oxap release with PR 5).
-15. Read `skills` into the inventory (after a release with PR 8).
-16. Send `tool_choice.disallowed` and `skill_choice.disallowed` from session
+12. Read tools with the degraded opt-in (after an oxap release with PR 5).
+13. Read `skills` into the inventory (after a release with PR 8).
+14. Send `tool_choice.disallowed` and `skill_choice.disallowed` from session
     choices (after a release with PRs 7 and 8).
 
 ## Not verified
