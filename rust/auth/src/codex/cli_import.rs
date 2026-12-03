@@ -89,13 +89,16 @@ mod tests {
     use super::*;
     use crate::keychain::{Interaction, KeychainError};
 
-    struct CodexKeychain(String);
+    struct CodexKeychain {
+        account: String,
+        content: String,
+    }
 
     impl Keychain for CodexKeychain {
         fn read(&self, service: &str, account: &str) -> Result<Option<String>, KeychainError> {
             assert_eq!(service, CODEX_KEYCHAIN_SERVICE);
-            assert_eq!(account, "cli|0924552c3d13d6fc");
-            Ok(Some(self.0.clone()))
+            assert_eq!(account, self.account);
+            Ok(Some(self.content.clone()))
         }
 
         fn write(&self, _: &str, _: &str, _: &str, _: Interaction) -> Result<(), KeychainError> {
@@ -111,12 +114,13 @@ mod tests {
     fn imports_a_keychain_login_with_its_account_and_expiry() {
         let claims = URL_SAFE_NO_PAD.encode(br#"{"exp":2000000000}"#);
         let access = format!("header.{claims}.signature");
-        let keychain = CodexKeychain(
-            json!({"tokens": {
+        let keychain = CodexKeychain {
+            account: "cli|0924552c3d13d6fc".into(),
+            content: json!({"tokens": {
                 "access_token": access, "refresh_token": "fixture-refresh", "account_id": "fixture-account"
             }})
             .to_string(),
-        );
+        };
         let mut store = AuthStore::default();
         import_from(&mut store, Path::new("/fixture/codex"), &keychain);
         assert_eq!(
@@ -132,6 +136,24 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn imports_the_keychain_login_through_a_symlinked_codex_home() {
+        let directory = tempfile::tempdir().unwrap();
+        let home = directory.path().canonicalize().unwrap();
+        let link = home.join("linked-home");
+        std::os::unix::fs::symlink(&home, &link).unwrap();
+        let keychain = CodexKeychain {
+            account: keychain_account(&home),
+            content:
+                r#"{"tokens":{"access_token":"fixture-access","refresh_token":"fixture-refresh"}}"#
+                    .into(),
+        };
+        let mut store = AuthStore::default();
+        import_from(&mut store, &link, &keychain);
+        assert!(store.providers.contains_key(PROVIDER));
+    }
+
     #[test]
     fn an_oxap_login_takes_precedence_before_the_codex_store_is_opened() {
         let mut store = AuthStore::parse(
@@ -142,7 +164,10 @@ mod tests {
         import_from(
             &mut store,
             Path::new("unused"),
-            &CodexKeychain(String::new()),
+            &CodexKeychain {
+                account: "unused".into(),
+                content: String::new(),
+            },
         );
         assert_eq!(store, before);
     }
