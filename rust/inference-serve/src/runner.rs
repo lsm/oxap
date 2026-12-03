@@ -8,6 +8,7 @@ use oxap_provider::{
 use oxap_provider_catalog::{Catalog, EnvironmentValue, StoredCredential};
 
 use crate::envelope::{Envelope, Ids, CODE_PROVIDER_UNAVAILABLE};
+use crate::grants::{Granted, Grants};
 use crate::request::{
     parse_model_ref, CreateRequest, ModelRef, CODE_INVALID_REQUEST, CODE_UNSUPPORTED_FEATURE,
 };
@@ -16,6 +17,7 @@ use crate::usage::CODE_CREDENTIAL_REJECTED;
 
 pub const CODE_MODEL_NOT_FOUND: &str = "model_not_found";
 pub const CODE_CREDENTIAL_MISSING: &str = "credential_missing";
+pub const CODE_CREDENTIAL_EXPIRED: &str = "credential_expired";
 
 type StoredLookup = Box<dyn Fn(&str) -> Option<StoredCredential> + Send + Sync>;
 
@@ -28,6 +30,7 @@ pub struct Runner {
     pub stored: Option<StoredLookup>,
     pub reload: Option<Box<dyn Fn() + Send + Sync>>,
     pub ids: Arc<Ids>,
+    pub grants: Arc<Grants>,
     pub new_id: Option<Box<dyn Fn() -> String + Send + Sync>>,
     pub now: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
     pub max_retry_delay_ms: Option<u64>,
@@ -89,7 +92,22 @@ impl Runner {
             );
             return None;
         }
+        let now = self.clock()();
+        let granted = match request.credential_ref.as_str() {
+            "" => Granted::Unknown,
+            credential_ref => self
+                .grants
+                .lookup(credential_ref, &reference.provider_id, now),
+        };
+        if granted == Granted::Expired {
+            refuse(
+                CODE_CREDENTIAL_EXPIRED,
+                "the credential this reference names has passed the expiry it was granted with",
+            );
+            return None;
+        }
         if !request.credential_ref.is_empty()
+            && granted == Granted::Unknown
             && !self
                 .listed(|model| model.provider == reference.provider_id && allows_anonymous(model))
         {
@@ -121,8 +139,13 @@ impl Runner {
             );
             return None;
         };
-        let credential = self.credential(&reference.provider_id);
-        if credential.is_none() && !allows_anonymous(&model) {
+        let key = match granted {
+            Granted::Live(key) => Some(key),
+            _ => self
+                .credential(&reference.provider_id)
+                .map(|credential| credential.key),
+        };
+        if key.is_none() && !allows_anonymous(&model) {
             fail(
                 &mut state,
                 CODE_CREDENTIAL_MISSING,
@@ -158,9 +181,7 @@ impl Runner {
                 tool_choice: prepared.tool_choice,
                 ..AnthropicOptions::default()
             },
-            key: credential
-                .map(|credential| credential.key)
-                .unwrap_or_default(),
+            key: key.unwrap_or_default(),
             headers,
         })
     }
