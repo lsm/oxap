@@ -1,9 +1,7 @@
-use std::path::Path;
 use std::sync::Arc;
 
-use crossbeam_channel::TryRecvError;
+use crossbeam_channel::{select, TryRecvError};
 use futures_channel::oneshot;
-use oxap_adapter::gojson::go_marshal;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
     BoxFuture, Error, EventStream, InteractionResolution, Recovery, ResumeRequest,
@@ -17,6 +15,7 @@ use serde::Deserialize;
 use crate::client::Client;
 use crate::native::{decode_strict, validate_state, Command, SessionState as NativeState};
 use crate::process::Process;
+use crate::reopen::encode_binding;
 use crate::rpc::Inbound;
 
 pub(crate) async fn off_thread<T: Send + 'static>(
@@ -83,11 +82,7 @@ impl Session {
             updated_at_ms: runtime.now_ms(),
             ..SessionState::default()
         };
-        let binding = Path::new(&initial.session_file).is_absolute().then(|| {
-            let id = serde_json::json!(initial.session_id);
-            let file = serde_json::json!(initial.session_file);
-            go_marshal(&format!(r#"{{"sessionId":{id},"sessionFile":{file}}}"#))
-        });
+        let binding = encode_binding(&initial.session_id, initial.session_file);
         let session = Self {
             process,
             native_id: initial.session_id,
@@ -96,10 +91,19 @@ impl Session {
         };
         let process = session.process.clone();
         let inbound = process.inbound();
+        let done = process.done();
         std::thread::Builder::new()
-            .spawn(move || {
-                while let Ok(Inbound::Barrier(_)) = inbound.recv() {}
-                let _ = process.close();
+            .spawn(move || loop {
+                select! {
+                    recv(done) -> _ => break,
+                    recv(inbound) -> message => match message {
+                        Ok(Inbound::Barrier(_)) => {}
+                        _ => {
+                            let _ = process.close();
+                            break;
+                        }
+                    }
+                }
             })
             .map_err(Error::harness)?;
         Ok(session)
