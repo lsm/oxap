@@ -7,8 +7,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     bearer_value, build_anthropic_body, build_anthropic_headers, build_openai_body,
-    build_responses_body, conversation_id, error_detail, stream_anthropic, stream_openai,
-    stream_responses, with_output_limit_hint, Event, Model, ResponsesOptions, OPENAI_RESPONSES_API,
+    build_responses_body, conversation_id, error_detail, retry_after_millis, stream_anthropic,
+    stream_openai, stream_responses, with_output_limit_hint, Attempts, Event, Model,
+    ResponsesOptions, OPENAI_RESPONSES_API,
 };
 use reqwest::{Client, Response};
 use serde_json::{Map, Value};
@@ -116,10 +117,37 @@ impl Runner {
             );
             return;
         };
-        let sent = runtime.block_on(unless_cancelled(
-            send(&url, body.to_string(), &headers),
-            cancelled,
-        ));
+        let clock = self.clock();
+        let mut attempts = Attempts::new(self.max_retry_delay_ms, self.max_rate_limit_retries);
+        let sent = loop {
+            let sent = runtime.block_on(unless_cancelled(
+                send(&url, body.to_string(), &headers),
+                cancelled,
+            ));
+            let delay = match &sent {
+                Some(Ok(response)) => {
+                    let retry_after = response
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|value| value.to_str().ok())
+                        .and_then(|value| retry_after_millis(value, clock().max(0) as u64));
+                    attempts.after_status(response.status().as_u16(), retry_after, jitter())
+                }
+                Some(Err(_)) if !cancelled() => attempts.after_transport_error(),
+                _ => None,
+            };
+            let Some(delay) = delay else {
+                break sent;
+            };
+            let wait = {
+                let _entered = runtime.enter();
+                tokio::time::sleep(Duration::from_millis(delay))
+            };
+            let slept = runtime.block_on(unless_cancelled(wait, cancelled));
+            if slept.is_none() {
+                break None;
+            }
+        };
         let response = match sent {
             Some(Ok(response)) => response,
             None => {
@@ -202,6 +230,13 @@ impl Runner {
             })
         })
     }
+}
+
+fn jitter() -> f64 {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.subsec_nanos());
+    f64::from(nanos % 1000) / 1000.0
 }
 
 async fn send(url: &str, body: String, headers: &[(String, String)]) -> reqwest::Result<Response> {

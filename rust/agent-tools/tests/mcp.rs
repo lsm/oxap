@@ -39,6 +39,7 @@ fn server(body: &str, args: &[&str], env: &[(&str, &str)]) -> Session {
             .iter()
             .map(|(key, value)| (key.to_string(), value.to_string()))
             .collect(),
+        ..ServerConfig::default()
     })
 }
 

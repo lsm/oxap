@@ -55,6 +55,16 @@ impl Bridge {
         &self.tools
     }
 
+    pub fn set_headers(&mut self, name: &str, headers: Vec<(String, String)>) {
+        if let Some(session) = self
+            .sessions
+            .iter_mut()
+            .find(|session| session.config().name == name)
+        {
+            session.set_headers(headers);
+        }
+    }
+
     pub fn source_for_tool(&self, name: &str) -> Option<&str> {
         let tool = self
             .tools
@@ -64,18 +74,25 @@ impl Bridge {
     }
 
     pub fn discover(&mut self) -> Result<(), Error> {
-        let client_info = json!({
-            "protocolVersion": "2024-11-05",
-            "capabilities": {},
-            "clientInfo": {"name": "makai", "version": env!("CARGO_PKG_VERSION")},
-        });
         for server in 0..self.sessions.len() {
             let session = &mut self.sessions[server];
+            let remote = session.config().endpoint.is_some();
+            let client_info = json!({
+                "protocolVersion": if remote { "2025-03-26" } else { "2024-11-05" },
+                "capabilities": {},
+                "clientInfo": {"name": "makai", "version": env!("CARGO_PKG_VERSION")},
+            });
             let initialized =
                 session.request("initialize", &client_info, Some(DISCOVERY_TIMEOUT), &|| {
                     false
                 })?;
-            result(&initialized)?;
+            let outcome = result(&initialized)?;
+            if remote {
+                if outcome["protocolVersion"] != "2025-03-26" {
+                    return Err(Error::InvalidResponse);
+                }
+                session.set_initialized();
+            }
             session.notify("notifications/initialized", &json!({}))?;
             let mut params = json!({});
             for page in 1.. {
@@ -193,10 +210,11 @@ impl Bridge {
 
 fn server_config(value: &Value) -> Option<ServerConfig> {
     let object = value.as_object()?;
-    if object.contains_key("endpoint") {
-        return None;
-    }
     let text = |value: &Value| value.as_str().map(str::to_string);
+    let endpoint = match object.get("endpoint") {
+        Some(endpoint) => Some(text(endpoint)?),
+        None => None,
+    };
     let args = match object.get("args") {
         None => Vec::new(),
         Some(args) => args.as_array()?.iter().map(text).collect::<Option<_>>()?,
@@ -211,9 +229,15 @@ fn server_config(value: &Value) -> Option<ServerConfig> {
     };
     Some(ServerConfig {
         name: text(object.get("name")?)?,
-        command: text(object.get("command")?)?,
+        command: match object.get("command") {
+            Some(command) => text(command)?,
+            None if endpoint.is_some() => String::new(),
+            None => return None,
+        },
         args,
         env,
+        endpoint,
+        headers: Vec::new(),
     })
 }
 

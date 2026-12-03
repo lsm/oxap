@@ -30,6 +30,8 @@ pub struct Runner {
     pub ids: Arc<Ids>,
     pub new_id: Option<Box<dyn Fn() -> String + Send + Sync>>,
     pub now: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
+    pub max_retry_delay_ms: Option<u64>,
+    pub max_rate_limit_retries: Option<u32>,
 }
 
 pub struct Launch {

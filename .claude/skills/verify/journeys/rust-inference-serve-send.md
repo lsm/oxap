@@ -38,6 +38,10 @@ Both suites must pass. The Rust test must show:
   `max_output_tokens` or `maxOutputTokens` ends with
   `; set this model's max_tokens in providers.json`, on both wires, as
   `zig/src/providers/error_detail.zig` does. Go's runner has no such hint.
+- A retryable refusal is sent again, as Zig's providers do with
+  `zig/src/utils/retry.zig`: a 503 then a 200 settles completed after two
+  requests, a 500 or 503 fails after four, a 429 after nine, and a 400 is sent
+  once. The test runner sets the maximum retry delay to zero so no test waits.
 - An Anthropic body with no events fails with the error it carries.
 - An unreachable provider fails `provider_unavailable`, naming the provider.
 - A create cancelled before the reply settles `aborted` and sends nothing, and
