@@ -71,6 +71,32 @@ def verify(command, env, opening, submit, expected_error, expected_delay):
           f"code={actual['error']['code']}, retry_after_ms={actual.get('retry_after_ms', 'absent')}")
 
 
+def verify_case(args, version, frames, requests, expected_error, expected_delay):
+    with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0), RateLimitedOpenCode
+    ) as server:
+        server.version = version
+        server.events = queue.Queue()
+        server.frames = frames
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            config = Path(tmp) / "hub.json"
+            entry = {"type": "opencode", "endpoint": f"http://127.0.0.1:{server.server_port}",
+                     "working_directory": tmp}
+            adapters = {"adapters": {"opencode": entry}}
+            config.write_text(json.dumps(adapters if args.verb == "hub" else {
+                "agent": {"stdio": "multi_session", "save_sessions": False, **adapters}}))
+            env = {"PATH": os.environ["PATH"], "HOME": tmp, "NODE_ENV": "test"}
+            command = [str(args.binary.resolve()), args.verb, "--config", str(config)]
+            if args.verb == "hub":
+                command.insert(2, "--stdio")
+            verify(command, env, *requests, expected_error, expected_delay)
+        finally:
+            server.shutdown()
+            thread.join()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
@@ -81,42 +107,19 @@ def main():
     fixture = ROOT / current["corpus"] / "step-failure"
     native = [json.loads(line)["raw"] for line in (fixture / "native.jsonl").read_text().splitlines()]
     expected = json.loads((fixture / "expected-oap.json").read_text())[-1]["payload"]
-    requests = {frame["type"]: frame for frame in map(json.loads, SCENARIO.read_text().splitlines())}
-    with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(
-        ("127.0.0.1", 0), RateLimitedOpenCode
-    ) as server:
-        directory = Path(tmp)
-        server.version = current["admits"][0]
-        server.events = queue.Queue()
-        frames = [(event["type"].removeprefix("session."), event["data"]) for event in native]
-        step = next(fields for kind, fields in frames if kind == "step.failed")
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            config = directory / "hub.json"
-            entry = {"type": "opencode", "endpoint": f"http://127.0.0.1:{server.server_port}",
-                     "working_directory": tmp}
-            adapters = {"adapters": {"opencode": entry}}
-            config.write_text(json.dumps(adapters if args.verb == "hub" else {
-                "agent": {"stdio": "multi_session", "save_sessions": False, **adapters}}))
-            env = {"PATH": os.environ["PATH"], "HOME": tmp, "NODE_ENV": "test"}
-            command = [str(args.binary.resolve()), args.verb, "--config", str(config)]
-            if args.verb == "hub":
-                command.insert(2, "--stdio")
-            opening = requests["session.open.request"]
-            submit = requests["session.message.submit.request"]
-            server.frames = frames
-            verify(command, env, opening, submit, expected["error"], expected["retry_after_ms"])
-            step["retryAfterMs"] = 0
-            verify(command, env, opening, submit, expected["error"], 0)
-            del step["retryAfterMs"]
-            verify(command, env, opening, submit, expected["error"], None)
-            for invalid in (-1, 1.5, "1500"):
-                step["retryAfterMs"] = invalid
-                verify(command, env, opening, submit, {"code": "opencode_invalid_step_event"}, None)
-        finally:
-            server.shutdown()
-            thread.join()
+    scenario = {frame["type"]: frame for frame in map(json.loads, SCENARIO.read_text().splitlines())}
+    requests = (scenario["session.open.request"], scenario["session.message.submit.request"])
+    frames = [(event["type"].removeprefix("session."), event["data"]) for event in native]
+    step = next(fields for kind, fields in frames if kind == "step.failed")
+    version = current["admits"][0]
+    verify_case(args, version, frames, requests, expected["error"], expected["retry_after_ms"])
+    step["retryAfterMs"] = 0
+    verify_case(args, version, frames, requests, expected["error"], 0)
+    del step["retryAfterMs"]
+    verify_case(args, version, frames, requests, expected["error"], None)
+    for invalid in (-1, 1.5, "1500"):
+        step["retryAfterMs"] = invalid
+        verify_case(args, version, frames, requests, {"code": "opencode_invalid_step_event"}, None)
 
 
 if __name__ == "__main__":
