@@ -5,6 +5,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use crate::mcp_http::{self, Call, Method};
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::process::{kill_process, Pid, Signal};
 use serde_json::{json, Value};
@@ -20,6 +21,8 @@ pub struct ServerConfig {
     pub command: String,
     pub args: Vec<String>,
     pub env: Vec<(String, String)>,
+    pub endpoint: Option<String>,
+    pub headers: Vec<(String, String)>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -57,6 +60,8 @@ pub struct Session {
     running: Option<Running>,
     next_id: u64,
     pending: Vec<u8>,
+    http_session: Option<String>,
+    http_initialized: bool,
 }
 
 impl Session {
@@ -66,11 +71,34 @@ impl Session {
             running: None,
             next_id: 1,
             pending: Vec::new(),
+            http_session: None,
+            http_initialized: false,
         }
     }
 
     pub fn config(&self) -> &ServerConfig {
         &self.config
+    }
+
+    pub fn set_headers(&mut self, headers: Vec<(String, String)>) {
+        self.config.headers = headers;
+    }
+
+    pub fn set_initialized(&mut self) {
+        self.http_initialized = true;
+    }
+
+    fn http_call(&self, method: Method, body: Option<String>, id: Option<u64>) -> Call {
+        Call {
+            url: self.config.endpoint.clone().unwrap_or_default(),
+            method,
+            session: self.http_session.clone(),
+            initialized: self.http_initialized,
+            body,
+            id,
+            headers: self.config.headers.clone(),
+            ..Call::default()
+        }
     }
 
     pub fn request(
@@ -85,6 +113,26 @@ impl Session {
         }
         let id = self.next_id;
         self.next_id += 1;
+        if self.config.endpoint.is_some() {
+            let body =
+                json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string();
+            let call = self.http_call(Method::Post, Some(body), Some(id));
+            let reply = match mcp_http::call(call, timeout, cancelled) {
+                Err(Error::Cancelled) => {
+                    let body = json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": id, "reason": "cancelled"}}).to_string();
+                    mcp_http::notify(self.http_call(Method::Post, Some(body), None));
+                    return Err(Error::Cancelled);
+                }
+                other => other?,
+            };
+            if reply.unauthorized {
+                return Err(Error::HttpFailure);
+            }
+            if let Some(session) = reply.session {
+                self.http_session = Some(session);
+            }
+            return serde_json::from_str(&reply.body).map_err(|_| Error::InvalidResponse);
+        }
         self.start()?;
         if cancelled() {
             return Err(Error::Cancelled);
@@ -127,6 +175,16 @@ impl Session {
     }
 
     pub fn notify(&mut self, method: &str, params: &Value) -> Result<(), Error> {
+        if self.config.endpoint.is_some() {
+            let body = json!({"jsonrpc": "2.0", "method": method, "params": params}).to_string();
+            let call = self.http_call(Method::Post, Some(body), None);
+            let reply = mcp_http::call(call, Some(Duration::from_secs(5)), &|| false)?;
+            return if reply.unauthorized {
+                Err(Error::HttpFailure)
+            } else {
+                Ok(())
+            };
+        }
         self.start()?;
         self.write(&json!({"jsonrpc": "2.0", "method": method, "params": params}))
     }
@@ -200,6 +258,10 @@ pub(crate) fn inbound_reply(id: &Value, method: &str) -> Value {
 
 impl Drop for Session {
     fn drop(&mut self) {
+        if self.config.endpoint.is_some() && self.http_session.is_some() {
+            let call = self.http_call(Method::Delete, None, None);
+            let _ = mcp_http::call(call, Some(Duration::from_secs(1)), &|| false);
+        }
         let Some(mut running) = self.running.take() else {
             return;
         };

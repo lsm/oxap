@@ -63,23 +63,6 @@ fn a_config_lists_servers_as_an_array_or_under_mcp_servers() {
 }
 
 #[test]
-fn a_server_reached_over_http_is_refused_until_the_http_transport_exists() {
-    let mut bridge = Bridge::default();
-    for config in [
-        r#"[{"name":"remote","command":"python3","endpoint":"http://127.0.0.1:9/mcp"}]"#,
-        r#"[{"name":"remote","endpoint":"http://127.0.0.1:9/mcp"}]"#,
-        r#"[{"name":"local","command":"python3"},{"name":"remote","endpoint":"http://127.0.0.1:9/mcp"}]"#,
-    ] {
-        let failure = bridge.load_config_json(config).unwrap_err();
-        assert!(
-            matches!(failure, Error::InvalidConfig),
-            "{config}: {failure:?}"
-        );
-    }
-    assert_eq!(bridge.servers().count(), 0);
-}
-
-#[test]
 fn a_malformed_config_is_refused_whole() {
     let mut bridge = Bridge::default();
     for config in [

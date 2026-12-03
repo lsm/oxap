@@ -667,6 +667,12 @@ jobs:
           OXAP_SDK_BINARY_PATH: ${{ runner.temp }}/rust-sdk-launch/oxap
         run: cargo test --all-features
 
+      - name: Verify Rust MCP endpoint bridge
+        working-directory: .
+        run: |
+          cargo build --manifest-path rust/Cargo.toml -p oxap-tools --example mcp_endpoint
+          NODE_ENV=test python3 .claude/skills/verify/scripts/rust-mcp-endpoint.py rust/target/debug/examples/mcp_endpoint
+
       - name: Verify SDK config cleanup
         working-directory: .
         if: always()
