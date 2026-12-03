@@ -153,7 +153,7 @@ impl ClientBuilder {
                 let mut file = tempfile::NamedTempFile::new().map_err(|err| {
                     Error::transport(format!("cannot create runtime config: {err}"))
                 })?;
-                file.write_all(br#"{"agent":{"stdio":"raw","adapter":"builtin","adapters":{"builtin":{"type":"oapx"}}},"provider":{"stdio":"raw"}}"#)
+                file.write_all(br#"{"agent":{"stdio":"raw","adapter":"builtin","adapters":{"builtin":{"type":"oxap"}}},"provider":{"stdio":"raw"}}"#)
                     .map_err(|err| Error::transport(format!("cannot write runtime config: {err}")))?;
                 let path = file.into_temp_path();
                 let absolute = std::path::absolute(&*path).map_err(|err| {

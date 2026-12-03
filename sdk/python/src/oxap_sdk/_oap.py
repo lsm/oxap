@@ -462,7 +462,7 @@ class ProviderApi:
                     yield StreamError(message=err.message, code=err.code, provider_id=provider)
 
 
-OAPX_AGENT_ENDPOINT = "oapx.agent"
+OXAP_AGENT_ENDPOINT = "oxap.agent"
 
 
 def _open_payload(transport: StdioTransport, session_id: str, tools: Optional[Sequence[ToolDefinition]],
@@ -477,8 +477,8 @@ def _open_payload(transport: StdioTransport, session_id: str, tools: Optional[Se
                              "execution_owner": SDK_PARTICIPANT,
                              **({"source": transport.agent_source} if transport.agent_source else {})} for tool in tools]
     settings: Dict[str, Any] = {"user_input": False}
-    if transport.agent_endpoint == OAPX_AGENT_ENDPOINT:
-        payload["metadata"] = {"oapx": settings}
+    if transport.agent_endpoint == OXAP_AGENT_ENDPOINT:
+        payload["metadata"] = {"oxap": settings}
     if options and options.reasoning_effort == "minimal":
         raise MakaiProtocolError("the agent loop runs minimal reasoning as low, so it refuses minimal",
                                  "unsupported_feature")
@@ -491,8 +491,8 @@ def _open_payload(transport: StdioTransport, session_id: str, tools: Optional[Se
         if isinstance(options.max_tokens, bool) or not isinstance(options.max_tokens, int) or \
                 not 1 <= options.max_tokens <= 4_294_967_295:
             raise MakaiProtocolError("max_tokens must be an integer between 1 and 4294967295", "invalid_request")
-        if transport.agent_endpoint != OAPX_AGENT_ENDPOINT:
-            raise MakaiProtocolError("only the oapx agent loop takes an output limit at open", "unsupported_feature")
+        if transport.agent_endpoint != OXAP_AGENT_ENDPOINT:
+            raise MakaiProtocolError("only the oxap agent loop takes an output limit at open", "unsupported_feature")
         settings["output"] = options.max_tokens
     return payload
 

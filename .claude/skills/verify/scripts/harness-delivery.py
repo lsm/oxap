@@ -44,7 +44,7 @@ CASES = {
     "hermes": Case(stop="completed", registries=("zig", "go", "rust")),
     "memory": Case(tool="scripted_tool", arguments={"operation": "golden"}, result={"ok": True},
                    registries=("zig", "go", "rust")),
-    "oapx": Case(tool="", registries=("zig",)),
+    "oxap": Case(tool="", registries=("zig",)),
     "opencode": Case(stop="stop", result=[{"type": "text", **TOOL_RESULT}]),
     "pi": Case(stop="stop"),
 }
@@ -169,10 +169,10 @@ def fake_http():
 
 
 def configuration(root, kind, url):
-    entry = {"type": kind} if kind in ("memory", "oapx") else {"type": kind, "working_directory": str(root)}
+    entry = {"type": kind} if kind in ("memory", "oxap") else {"type": kind, "working_directory": str(root)}
     if kind == "opencode":
         entry["endpoint"] = url
-    elif kind == "oapx":
+    elif kind == "oxap":
         state = root / ".oxap"
         state.mkdir()
         (state / "providers.json").write_text(json.dumps({"providers": [{
@@ -233,7 +233,7 @@ def exchange(hub, root, kind, slow, evidence):
     send(2, "events", session_id=SESSION)
     ack(2)
     controls = {
-        "oapx": {"model_id": "journey/openai-chat-completions@fixture"},
+        "oxap": {"model_id": "journey/openai-chat-completions@fixture"},
         "memory": {"output_schema": {"type": "object", "required": ["ok"]}},
     }.get(kind, {})
     send(3, "submit", session_id=SESSION, request=envelope("session.message.submit.request",
@@ -341,10 +341,10 @@ def check(kind, case, events):
 
 
 def verify(kind, case, binary, slow, output, runtime):
-    if kind == "oapx" and sys.platform == "darwin":
+    if kind == "oxap" and sys.platform == "darwin":
         raise AssertionError("the built-in adapter's model catalog can import from the macOS Keychain; run this case on Linux")
     label = f"{runtime}-{kind}" + ("-slow" if slow else "")
-    endpoint = fake_http() if kind in ("opencode", "oapx") else nullcontext(None)
+    endpoint = fake_http() if kind in ("opencode", "oxap") else nullcontext(None)
     with tempfile.TemporaryDirectory(prefix="harness-delivery-") as work, endpoint as url:
         root = Path(work).resolve()
         config = root / "registry.json"

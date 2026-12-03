@@ -395,7 +395,7 @@ impl AgentApi {
     }
 }
 
-const OAPX_AGENT_ENDPOINT: &str = "oapx.agent";
+const OXAP_AGENT_ENDPOINT: &str = "oxap.agent";
 
 pub(crate) fn open_payload(
     session_id: &str,
@@ -444,15 +444,15 @@ pub(crate) fn open_payload(
         if max_tokens == 0 {
             return Err(Error::invalid_request("max_tokens must be at least 1"));
         }
-        if endpoint != OAPX_AGENT_ENDPOINT {
+        if endpoint != OXAP_AGENT_ENDPOINT {
             return Err(crate::oap::unsupported(
-                "an output limit on an endpoint other than the oapx agent loop",
+                "an output limit on an endpoint other than the oxap agent loop",
             ));
         }
         settings.insert("output".to_owned(), json!(max_tokens));
     }
-    if endpoint == OAPX_AGENT_ENDPOINT {
-        fields.insert("metadata".to_owned(), json!({ "oapx": settings }));
+    if endpoint == OXAP_AGENT_ENDPOINT {
+        fields.insert("metadata".to_owned(), json!({ "oxap": settings }));
     }
     Ok(payload)
 }
