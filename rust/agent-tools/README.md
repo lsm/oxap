@@ -101,8 +101,15 @@ failed (another exit, a signal, or its time limit) or cancelled, the cause of
 its end (finished, expired, cancelled by the host or the model, or the
 session closing), and the order it ended in, from 1. `cancel_task` is the
 host's cancel: it ends a running job and waits for it, answering whether this
-call cancelled it. Not ported yet: a run's cancel, the foreground budget that
-moves a long command into a job, and the result's details JSON.
+call cancelled it.
+
+A session's foreground `Shell` (`execute_in`) runs to the job limit rather
+than 30 seconds, and one still running past the foreground budget (5 seconds,
+`with_foreground_budget`) moves into a job through `Jobs::adopt`: the call
+answers at once with the job's id, its output path and the last 4 KiB it has
+written, and the job's end is reported as a notice. A `timeout_ms` within the
+budget keeps the command in the foreground. Not ported yet: a run's cancel,
+and the details JSON of a background start.
 
 `permission` is the permission engine, held to
 `zig/src/tools/permission.zig`. `Engine::evaluate` answers `Allow`, `Deny` or

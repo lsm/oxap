@@ -19,6 +19,8 @@ use crate::{
     write,
 };
 
+const MOVED_TAIL_BYTES: usize = 4096;
+
 const SCHEMA_READ: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string"},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":0}},"required":["description","workspace_root","path"],"additionalProperties":false}"#;
 const SCHEMA_EDIT: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string"},"operation":{"type":"string","enum":["find_replace","line_replace","insert","delete","hash_replace","hash_range_replace"]},"find":{"type":"string"},"replace":{"type":"string"},"start_line":{"type":"integer","minimum":1},"end_line":{"type":"integer","minimum":1},"line_hash":{"type":"string"},"start_hash":{"type":"string"},"end_hash":{"type":"string"},"content":{"type":"string"}},"required":["description","workspace_root","path","operation"],"additionalProperties":false}"#;
 const SCHEMA_SHELL: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"command":{"type":"string"},"timeout_ms":{"type":"integer","minimum":1},"run_in_background":{"type":"boolean","description":"Start the command as a background job that outlives this call. It ends when the session closes or at its time limit: timeout_ms, at most 1 hour. Returns task_id and output_path at once; read output_path with Read and check or stop the job with ShellJob."}},"required":["description","workspace_root","command"],"additionalProperties":false}"#;
@@ -94,6 +96,7 @@ pub fn execute_in(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
         "Shell" if in_background(&call.arguments) => {
             run_background(jobs, &call.id, &call.arguments)
         }
+        "Shell" => return Some(shell_in(Some(jobs), call)),
         "ShellJob" => run_job(jobs, &call.arguments),
         _ => return execute(call),
     };
@@ -207,10 +210,14 @@ pub(crate) fn run_edit(arguments: &str) -> Result<Vec<ContentPart>, String> {
 }
 
 pub(crate) fn run_shell(call: &ToolCall) -> ToolResult {
-    shell_result(call).unwrap_or_else(|reason| answer(call, Err(reason)))
+    shell_in(None, call)
 }
 
-fn shell_result(call: &ToolCall) -> Result<ToolResult, String> {
+fn shell_in(jobs: Option<&Jobs>, call: &ToolCall) -> ToolResult {
+    shell_result(jobs, call).unwrap_or_else(|reason| answer(call, Err(reason)))
+}
+
+fn shell_result(jobs: Option<&Jobs>, call: &ToolCall) -> Result<ToolResult, String> {
     let started = Instant::now();
     let args = parse(&call.arguments)?;
     if args.get("run_in_background").and_then(Value::as_bool) == Some(true) {
@@ -218,11 +225,21 @@ fn shell_result(call: &ToolCall) -> Result<ToolResult, String> {
     }
     let root = required(&args, "workspace_root")?;
     let command = required(&args, "command")?;
-    let timeout = optional_u64(&args, "timeout_ms").map_or(30_000, |ms| ms.min(i64::MAX as u64));
-    let timeout = Duration::from_millis(timeout);
+    let asked = optional_u64(&args, "timeout_ms");
+    let timeout = match jobs {
+        Some(jobs) => jobs.limit_for(asked.map(Duration::from_millis)),
+        None => Duration::from_millis(asked.map_or(30_000, |ms| ms.min(i64::MAX as u64))),
+    };
+    let budget = jobs
+        .map(Jobs::foreground_budget)
+        .filter(|&budget| timeout > budget);
     let root = Path::new(root);
-    let failed = match shell::run(root, command, timeout, &|| false) {
-        Ok(shelled) => {
+    let failed = match shell::run_with_budget(root, command, timeout, budget, &|| false) {
+        Ok(shell::Ran::Moved(moved)) => {
+            let jobs = jobs.expect("only a session's jobs give a budget");
+            return moved_result(jobs, call, root, moved, timeout, started);
+        }
+        Ok(shell::Ran::Finished(shelled)) => {
             let mut details = json!({
                 "ok": shelled.status.success(),
                 "exit_code": shelled.status.code(),
@@ -285,6 +302,36 @@ fn shell_result(call: &ToolCall) -> Result<ToolResult, String> {
             call,
             Ok(vec![text(format!("shell command failed: {failed}"))]),
         )
+    })
+}
+
+fn moved_result(
+    jobs: &Jobs,
+    call: &ToolCall,
+    root: &Path,
+    moved: process::Moved,
+    limit: Duration,
+    started: Instant,
+) -> Result<ToolResult, String> {
+    let mut head = moved.stdout_head.clone();
+    head.extend_from_slice(&moved.stderr_head);
+    let adopted = jobs
+        .adopt(root, moved, limit, &call.id, started)
+        .map_err(job_error)?;
+    let shown = jobs::whole_characters(&head[head.len().saturating_sub(MOVED_TAIL_BYTES)..]);
+    let message = format!(
+        "The command is still running in the background as job {}. It has not failed.\nIt has written {} bytes so far. The last of them are at the end of this message, and all of its output goes to {}.\nYou will be told when the command ends, so keep working. To be woken earlier, for\nexample on an error or a server coming up, call ShellJob with path and wake_on.\n\n{shown}",
+        adopted.task_id, adopted.bytes, adopted.output_path
+    );
+    Ok(ToolResult {
+        details: Some(json!({
+            "ok": true,
+            "running": true,
+            "task_id": adopted.task_id,
+            "output_path": adopted.output_path,
+            "bytes": adopted.bytes,
+        })),
+        ..answer(call, Ok(vec![text(message)]))
     })
 }
 
