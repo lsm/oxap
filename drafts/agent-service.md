@@ -691,11 +691,12 @@ the exit. The session sweep runs
 on every exit, including the failures below, so a child is never orphaned by
 one.
 
-`--session-history <path>` names the session history: a file the hub appends
-one binding record to per open, reopen and close; `oxap` takes it as the
-service document's `session_history`. `oxap` keeps it at
-`~/.oxap/sessions.jsonl` when the setting is absent, beside the rest of its state,
-and an empty `--session-history=` turns it off. Both hubs hold an exclusive
+The session history is a file the hub appends one binding record to per open,
+reopen and close. `goap` names it with `--session-history <path>`, and an empty
+`--session-history=` turns it off. `oxap` takes it as the service document's
+`session_history`, keeps it at `~/.oxap/sessions.jsonl` when the setting is
+absent, beside the rest of its state, and turns it off with
+`session_history: ""`. Both hubs hold an exclusive
 lock on `<path>.lock` while they run, so a second hub pointed at the same
 history, of either tree, is refused and told to name its own, rather than both
 rewriting the file and dropping each other's records — Zig: `a second store on
