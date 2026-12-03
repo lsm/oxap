@@ -1299,6 +1299,28 @@ test "codexKeychainAccountForHome uses Codex CLI account format" {
     try std.testing.expectEqualStrings(account, same_account);
 }
 
+test "codexKeychainAccountForHome uses the same account through a symlink" {
+    if (builtin.os.tag != .macos and builtin.os.tag != .linux) return error.SkipZigTest;
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDir(io, "codex", .default_dir);
+    try tmp.dir.symLink(io, "codex", "linked", .{ .is_directory = true });
+
+    const root = try tmp.dir.realPathFileAlloc(io, ".", allocator);
+    defer allocator.free(root);
+    const home = try std.fs.path.join(allocator, &.{ root, "codex" });
+    defer allocator.free(home);
+    const linked = try std.fs.path.join(allocator, &.{ root, "linked" });
+    defer allocator.free(linked);
+    const account = try codexKeychainAccountForHome(allocator, home);
+    defer allocator.free(account);
+    const linked_account = try codexKeychainAccountForHome(allocator, linked);
+    defer allocator.free(linked_account);
+    try std.testing.expectEqualStrings(account, linked_account);
+}
+
 test "saveToFile writes atomically via temp file + rename" {
     var tmp_dir = std.testing.tmpDir(.{});
     defer tmp_dir.cleanup();
