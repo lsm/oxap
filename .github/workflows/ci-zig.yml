@@ -695,11 +695,12 @@ jobs:
           cargo build --locked --manifest-path rust/Cargo.toml -p oxap-tools --example artifact_evict
           python3 .claude/skills/verify/scripts/rust-artifact-evict.py rust/target/debug/examples/artifact_evict
 
-      - name: Verify Rust MCP endpoint bridge
+      - name: Verify Rust MCP bridge and native session catalog
         working-directory: .
         run: |
           cargo build --manifest-path rust/Cargo.toml -p oxap-tools --example mcp_endpoint
-          NODE_ENV=test python3 .claude/skills/verify/scripts/rust-mcp-endpoint.py rust/target/debug/examples/mcp_endpoint
+          cargo build --locked --manifest-path rust/Cargo.toml -p oxap-agent --example mcp_session
+          NODE_ENV=test python3 .claude/skills/verify/scripts/rust-mcp-endpoint.py rust/target/debug/examples/mcp_endpoint rust/target/debug/examples/mcp_session
 
       - name: Verify SDK config cleanup
         working-directory: .

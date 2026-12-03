@@ -2,6 +2,8 @@ mod classify;
 mod compaction;
 mod event;
 mod gate;
+#[cfg(unix)]
+mod mcp_session;
 mod outcome;
 mod retry_delay;
 mod run;
@@ -14,6 +16,8 @@ pub use event::{Event, RunResult, Termination};
 #[cfg(unix)]
 pub use gate::Permission;
 pub use gate::{Gate, REJECTED};
+#[cfg(unix)]
+pub use mcp_session::{McpSession, McpSessionError};
 pub use outcome::{turn_outcome, Outcome, MAX_CUT_OFF_TOOL_TURNS};
 pub use retry_delay::retry_delay;
 pub use run::{
