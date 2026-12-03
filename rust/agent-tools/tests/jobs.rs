@@ -380,3 +380,20 @@ fn killing_a_running_job_returns_while_the_ready_callback_reads_the_jobs() {
     assert_eq!(report["status"], "killed");
     assert_eq!(called.recv_timeout(Duration::from_secs(5)), Ok(false));
 }
+
+#[test]
+fn the_ready_callback_of_a_job_that_exits_at_once_finds_its_notice_owed() {
+    let (_dir, root) = root();
+    let jobs = Arc::new(Jobs::new());
+    let (sent, seen) = std::sync::mpsc::channel();
+    let held = Arc::downgrade(&jobs);
+    jobs.set_ready(Some(Arc::new(move || {
+        let Some(jobs) = held.upgrade() else { return };
+        let _ = sent.send(jobs.notice_waiting());
+    })));
+    for _ in 0..20 {
+        start(&jobs, &root, "exit 0");
+        assert_eq!(seen.recv_timeout(Duration::from_secs(5)), Ok(true));
+        assert!(jobs.take_notice().is_some());
+    }
+}
