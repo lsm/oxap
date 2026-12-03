@@ -1151,7 +1151,7 @@ test "a pi or opencode model_endpoint takes its model as oxap/<model-id> and ref
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     var environ = std.process.Environ.Map.init(arena);
-    try environ.put("GATEWAY_KEY", "k");
+    try environ.put("GATEWAY_KEY", "gateway-key-0123456789");
     var diagnostic = Diagnostic{};
     const endpoint = "\"model_endpoint\":{\"base_url\":\"http://127.0.0.1:1\",\"credential_env\":\"GATEWAY_KEY\",\"wire\":\"openai-completions\"}";
     const file = try parse(arena, "{\"adapters\":{\"pi\":{\"model\":\"oxap/m\"," ++ endpoint ++ "}}}", &environ, &diagnostic);
