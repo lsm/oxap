@@ -725,9 +725,16 @@ fn codexAuthPath(allocator: std.mem.Allocator) ![]u8 {
 }
 
 fn codexKeychainAccountForHome(allocator: std.mem.Allocator, codex_home: []const u8) ![]u8 {
+    const canonical = compat.fs.getCwd().realPathFileAlloc(defaultIo(), codex_home, allocator) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => null,
+    };
+    defer if (canonical) |path| allocator.free(path);
+    const path = try std.fmt.allocPrint(allocator, "{f}", .{std.unicode.fmtUtf8(canonical orelse codex_home)});
+    defer allocator.free(path);
     const alphabet = "0123456789abcdef";
     var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash(codex_home, &digest, .{});
+    std.crypto.hash.sha2.Sha256.hash(path, &digest, .{});
 
     var account = try allocator.alloc(u8, "cli|".len + 16);
     errdefer allocator.free(account);
@@ -1297,6 +1304,28 @@ test "codexKeychainAccountForHome uses Codex CLI account format" {
     try std.testing.expect(std.mem.startsWith(u8, account, "cli|"));
     try std.testing.expectEqual(@as(usize, 20), account.len);
     try std.testing.expectEqualStrings(account, same_account);
+}
+
+test "codexKeychainAccountForHome uses the same account through a symlink" {
+    if (builtin.os.tag != .macos and builtin.os.tag != .linux) return error.SkipZigTest;
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDir(io, "codex", .default_dir);
+    try tmp.dir.symLink(io, "codex", "linked", .{ .is_directory = true });
+
+    const root = try tmp.dir.realPathFileAlloc(io, ".", allocator);
+    defer allocator.free(root);
+    const home = try std.fs.path.join(allocator, &.{ root, "codex" });
+    defer allocator.free(home);
+    const linked = try std.fs.path.join(allocator, &.{ root, "linked" });
+    defer allocator.free(linked);
+    const account = try codexKeychainAccountForHome(allocator, home);
+    defer allocator.free(account);
+    const linked_account = try codexKeychainAccountForHome(allocator, linked);
+    defer allocator.free(linked_account);
+    try std.testing.expectEqualStrings(account, linked_account);
 }
 
 test "saveToFile writes atomically via temp file + rename" {
