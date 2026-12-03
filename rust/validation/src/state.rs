@@ -10,7 +10,7 @@ mod live_settings;
 mod model_catalog;
 mod model_positions;
 mod models;
-mod name_pattern;
+pub(crate) mod name_pattern;
 mod packed;
 mod provider_attach;
 mod queue;

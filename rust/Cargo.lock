@@ -1328,6 +1328,7 @@ dependencies = [
  "oxap-validation",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
 ]
 
@@ -1339,6 +1340,7 @@ dependencies = [
  "getrandom 0.3.4",
  "nix",
  "oxap-auth",
+ "oxap-protocol",
  "oxap-provider",
  "reqwest",
  "rustix",

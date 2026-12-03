@@ -6,6 +6,10 @@ use serde_json::{json, Map, Value};
 use super::{Error, ServerConfig, Session};
 use crate::permission::Operation;
 
+mod attachments;
+
+pub use attachments::AttachmentRefusal;
+
 pub const TOOL_PREFIX: &str = "mcp_";
 const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_TOOL_PAGES: usize = 100;

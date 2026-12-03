@@ -40,8 +40,10 @@ gives the `Read`, `Edit`, `Write` and `Shell` definitions with Zig's names, desc
 schemas, and `execute` runs one `ToolCall` into the `ToolResult` the loop
 resolves it with. A failure is an error result reading `Tool execution failed:
 NAME`, NAME being the error Zig names for the same failure, and a call to any
-other tool is `None`, left to the caller. Output too large to inline is not yet
-spilled to an artifact as Zig does.
+other tool is `None`, left to the caller. A Shell answer over 20 KiB is
+written, as Zig writes it, to `.oxap/tool-artifacts/Shell_<call id>.txt` under
+the process directory, and the call answers with a line-aligned head and tail
+around a marker naming the file's absolute path.
 
 `shell` is the foreground half of the Shell tool, held to
 `zig/src/tools/shell.zig`. `run` checks the workspace root is an absolute
@@ -165,9 +167,18 @@ or digit turned into `_`, with `_2`, `_3`… appended when the name is taken. It
 is `Destructive` only when the server sets `destructiveHint: true`, in
 `annotations` or at the top level, and `External` otherwise. A missing
 description is `MCP tool` and a missing `inputSchema` is `{"type":"object"}`.
-Servers reached over HTTP are not ported yet, so a server carrying an
-`endpoint` refuses the config with `InvalidConfig` rather than running its
-`command`.
+An HTTP server supplies `endpoint` in place of `command` and negotiates
+protocol `2025-03-26`.
+
+`Bridge::from_attachments` prepares a fresh bridge and source descriptors from
+resolved OAP `session.open` attachments. Hosts apply their transport admission
+policy before calling it. A process starts with explicit `NAME=value` entries
+and values looked up from the host's allowlist for bare `NAME` entries. An
+attachment that names an environment variable twice is refused. A
+remote must match the operator configuration by id and HTTP endpoint and uses
+the configured headers. The bridge reports the attachment id for each
+discovered tool through `source_for_tool`. The host can admit its remaining
+session inputs before calling `discover` to start the servers.
 
 `Bridge::call` runs a discovered tool by its `mcp_…` name: it sends
 `tools/call` with the server's own tool name and the arguments re-encoded as
