@@ -88,11 +88,12 @@ def main():
     if args.without_grant_channel:
         grant = lines[2] if len(lines) == 3 else {}
         payload = grant.get("payload", {})
+        grant_code = payload.get("error", {}).get("code")
         refused_grant = (grant.get("type") == "provider.credential.grant.response"
                          and grant.get("in_reply_to") == "g1"
                          and payload.get("accepted") is False
-                         and payload.get("error", {}).get("code") == "invalid_request")
-        print(f"grant refused without a channel={refused_grant}")
+                         and grant_code == "unsupported_feature")
+        print(f"grant refused without a channel={refused_grant} code={grant_code}")
         failures += not refused_grant
 
     print(f"failures={failures}")

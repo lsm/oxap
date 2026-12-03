@@ -1228,6 +1228,6 @@ fn a_build_without_grant_channels_refuses_the_request() {
     assert_eq!(answers[0]["payload"]["accepted"], json!(false));
     assert_eq!(
         answers[0]["payload"]["error"]["code"],
-        json!("invalid_request")
+        json!("unsupported_feature")
     );
 }

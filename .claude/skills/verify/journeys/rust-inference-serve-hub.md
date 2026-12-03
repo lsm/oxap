@@ -180,7 +180,8 @@ backend. On builds without grant channels, the provider descriptor reports
 `credential_grant: none` and `grant_kinds: []`. The provider integration
 suite checks both fields. Run `rust-hub-specimens.py` with
 `--without-grant-channel` against such a binary to check that the specimen
-exclusions are empty and a grant request receives a correlated refusal.
+exclusions are empty and a grant request receives a correlated
+`unsupported_feature` refusal.
 
 [Model metadata from the shared cache](rust-hub-model-metadata.md) for the
 model facts the hub publishes. The
