@@ -25,8 +25,9 @@ printf 'read_result exit=%s\n' "$code"
 test "$code" -eq 0
 ```
 
-Expect no artifact for the inline read and one artifact with 79,893 matching
-bytes for the large read. The consumer keeps the workspace and artifact
+Expect no artifact for the inline read and one artifact for the large read.
+The consumer checks that the artifact contains all 3,000 line-hashed lines
+and prints the recovered byte count. It keeps the workspace and artifact
 directory in separate temporary paths.
 
 The tests write files beneath a temporary workspace only; no credentials,
