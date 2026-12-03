@@ -383,6 +383,9 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Compare Zig and Rust auth usage
+        run: python3 .claude/skills/verify/scripts/rust-auth-usage.py /tmp/oapx-parity/bin/oxap rust/target/debug/oap-rust-hub
+
       - name: Require command exit evidence through every public SDK
         run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oapx-parity/bin/oxap --output-dir /tmp/oap-sdk-command
 
