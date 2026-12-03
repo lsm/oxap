@@ -183,8 +183,7 @@ suite checks both fields. Run `rust-hub-specimens.py` with
 exclusions are empty and a grant request receives a correlated
 `unsupported_feature` refusal.
 
-[Model metadata from the shared cache](rust-hub-model-metadata.md) for the
-model facts the hub publishes. The
+See [Model metadata from the shared cache](rust-hub-model-metadata.md) for the
+model and proxy facts the hub publishes. The
 [Codex CLI login journey](rust-codex-cli-import.md) verifies credential import.
-Refreshing an expired stored provider OAuth token and publishing descriptor
-`compatibility` remain pending.
+Refreshing an expired stored provider OAuth token remains pending.

@@ -359,6 +359,7 @@ impl Discoverer<'_> {
                 api,
                 provider: target.id.clone(),
                 base_url: Some(target.base_url.clone()),
+                compat: crate::compat::configured_proxy_compat(self.environment, &target.id),
                 reasoning: found.reasoning == Some(true),
                 context_window,
                 max_tokens,

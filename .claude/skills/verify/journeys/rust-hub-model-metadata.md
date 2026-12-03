@@ -15,3 +15,8 @@ Require `passed=5/5`, two replies, two listed models, and exit 0. The script
 uses an isolated home, a seeded cache, and a loopback model listing. It checks
 that describe and list share a capability revision, the named deprecated model
 keeps its published facts, and unknown rates, strings, and statuses stay absent.
+
+Require `proxy_cases=4/4` too. The loopback listings let describe distinguish an
+ordinary override, a provider proxy assertion, a global override, and a global
+proxy assertion. Check the explicit false strict-mode fact for DeepSeek and the
+OpenAI token field, store, developer role, and reasoning effort facts.
