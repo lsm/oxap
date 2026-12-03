@@ -83,7 +83,8 @@ def main():
                 server.response = path, status, body
                 end = next(i for i, (_, route) in enumerate(REQUESTS, 1) if route == path)
                 expected = (1, "error: " + code, REQUESTS[:end])
-                zig_result = run(zig, endpoint, path == "/token")
+                zig_exit, zig_stderr, zig_requests = run(zig, endpoint, path == "/token")
+                zig_result = (zig_exit, zig_stderr.partition("\n")[0], zig_requests)
                 rust_result = run(rust, endpoint, path == "/token")
                 print(f"{path}: Zig={zig_result[:2]} Rust={rust_result[:2]} requests={end}")
                 assert zig_result == expected, zig_result
