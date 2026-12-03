@@ -769,6 +769,29 @@ fn a_google_model_is_published_on_the_other_wire_with_its_wire_id() {
 }
 
 #[test]
+fn an_ollama_model_is_published_on_the_other_wire_with_ndjson_framing() {
+    let runner = Runner {
+        models: vec![listed("ollama", "ollama", "llama3", "http://ollama.test")],
+        ..Runner::default()
+    };
+    let input = [
+        line("provider.describe.request", "d1", json!({})),
+        line("provider.models.list.request", "m1", json!({})),
+    ]
+    .join("\n");
+    let (_, answers) = run(runner, input.as_bytes());
+    let providers = &answers[0]["payload"]["providers"];
+    assert_eq!(providers[0]["wire"], "other", "{providers}");
+    assert_eq!(providers[0]["wire_id"], "ollama-chat", "{providers}");
+    assert_eq!(providers[0]["framing"], "ndjson", "{providers}");
+    let models = &answers[1]["payload"]["models"];
+    assert_eq!(
+        models[0]["model_ref"], "ollama/other:ollama-chat@llama3",
+        "{models}"
+    );
+}
+
+#[test]
 fn a_responses_model_is_published_on_the_responses_wire() {
     let runner = Runner {
         models: vec![listed(
