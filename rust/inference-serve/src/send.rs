@@ -6,10 +6,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
-    bearer_value, build_anthropic_body, build_anthropic_headers, build_openai_body,
-    build_responses_body, conversation_id, error_detail, retry_after_millis, stream_anthropic,
-    stream_openai, stream_responses, with_output_limit_hint, Attempts, Event, Model,
-    ResponsesOptions, OPENAI_RESPONSES_API,
+    bearer_value, build_anthropic_body, build_anthropic_headers, build_google_body,
+    build_google_headers, build_openai_body, build_responses_body, conversation_id, error_detail,
+    google_request_url, retry_after_millis, stream_anthropic, stream_google, stream_openai,
+    stream_responses, with_output_limit_hint, Attempts, Event, Model, ResponsesOptions,
+    GOOGLE_GENERATIVE_API, OPENAI_RESPONSES_API,
 };
 use reqwest::{Client, Response};
 use serde_json::{Map, Value};
@@ -25,7 +26,24 @@ const MAX_ERROR_BODY: usize = 64 * 1024;
 const ANTHROPIC_WIRE: &str = "anthropic-messages";
 const CANCEL_POLL: Duration = Duration::from_millis(20);
 const KIMI: &str = "kimi";
+const GOOGLE_GEMINI_CLI_API: &str = "google-gemini-cli";
 const KIMI_USER_AGENT: &str = "claude-code/0.1.0";
+
+enum Wire {
+    Anthropic,
+    Responses,
+    Google,
+    Completions,
+}
+
+fn wire_of(api: &str) -> Wire {
+    match api {
+        ANTHROPIC_WIRE => Wire::Anthropic,
+        OPENAI_RESPONSES_API => Wire::Responses,
+        GOOGLE_GENERATIVE_API | GOOGLE_GEMINI_CLI_API => Wire::Google,
+        _ => Wire::Completions,
+    }
+}
 
 fn held(state: &Mutex<State>) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -52,22 +70,26 @@ impl Runner {
                 emit(envelope);
             }
         };
-        let anthropic_wire = model.api == ANTHROPIC_WIRE;
-        let responses_wire = model.api == OPENAI_RESPONSES_API;
-        let (body, wire_headers) = if anthropic_wire {
-            let (body, _) = build_anthropic_body(&model, &conversation, &anthropic, &key);
-            (body, build_anthropic_headers(&key, &[]))
-        } else {
-            let body = if responses_wire {
+        let wire = wire_of(&model.api);
+        let bearer = || vec![("authorization".to_owned(), bearer_value(&key))];
+        let (body, wire_headers) = match wire {
+            Wire::Anthropic => {
+                let (body, _) = build_anthropic_body(&model, &conversation, &anthropic, &key);
+                (body, build_anthropic_headers(&key, &[]))
+            }
+            Wire::Responses => {
                 let responses = ResponsesOptions {
                     max_tokens: options.max_tokens,
                     ..ResponsesOptions::default()
                 };
-                build_responses_body(&model, &conversation, &responses)
-            } else {
-                build_openai_body(&model, &conversation, &options)
-            };
-            (body, vec![("authorization".into(), bearer_value(&key))])
+                let body = build_responses_body(&model, &conversation, &responses);
+                (body, bearer())
+            }
+            Wire::Google => (
+                build_google_body(&model, &conversation, &options),
+                build_google_headers(&key, &[]),
+            ),
+            Wire::Completions => (build_openai_body(&model, &conversation, &options), bearer()),
         };
         let mut headers: Vec<(String, String)> = vec![
             ("content-type".into(), "application/json".into()),
@@ -84,7 +106,7 @@ impl Runner {
             let id = conversation_id(None, &conversation);
             set(&mut headers, name.to_owned(), id, true);
         }
-        let user_agent = if !anthropic_wire && model.provider == KIMI {
+        let user_agent = if !matches!(wire, Wire::Anthropic) && model.provider == KIMI {
             Some(KIMI_USER_AGENT.to_owned())
         } else {
             session_header.map(|_| format!("oxap/{}", env!("CARGO_PKG_VERSION")))
@@ -93,10 +115,13 @@ impl Runner {
             set(&mut headers, "user-agent".into(), agent, true);
         }
         let base_url = model.base_url.as_deref().unwrap_or_default();
-        let Some(url) = self
-            .catalog
-            .request_url_for_wire(&model.provider, &model.api, base_url)
-        else {
+        let url = match wire {
+            Wire::Google => google_request_url(&model, &self.environment),
+            _ => self
+                .catalog
+                .request_url_for_wire(&model.provider, &model.api, base_url),
+        };
+        let Some(url) = url else {
             fail(
                 &state,
                 CODE_ENDPOINT_ERROR,
@@ -195,20 +220,25 @@ impl Runner {
             }
         };
         let clock = move || now();
-        if anthropic_wire {
-            let seen = Rc::new(RefCell::new(Vec::new()));
-            let body = Recorded {
-                response,
-                seen: seen.clone(),
-            };
-            let raw = move || String::from_utf8_lossy(&seen.borrow()).into_owned();
-            stream_anthropic(model, &options, clock, body, cancelled, raw, &mut sink);
-        } else if responses_wire {
-            stream_responses(
+        match wire {
+            Wire::Anthropic => {
+                let seen = Rc::new(RefCell::new(Vec::new()));
+                let body = Recorded {
+                    response,
+                    seen: seen.clone(),
+                };
+                let raw = move || String::from_utf8_lossy(&seen.borrow()).into_owned();
+                stream_anthropic(model, &options, clock, body, cancelled, raw, &mut sink);
+            }
+            Wire::Responses => stream_responses(
                 model, &options, None, clock, status, response, cancelled, &mut sink,
-            );
-        } else {
-            stream_openai(model, &options, clock, response, cancelled, &mut sink);
+            ),
+            Wire::Google => stream_google(
+                model, &options, clock, status, response, cancelled, &mut sink,
+            ),
+            Wire::Completions => {
+                stream_openai(model, &options, clock, response, cancelled, &mut sink)
+            }
         }
         let mut state = held(&state);
         if !state.terminal {

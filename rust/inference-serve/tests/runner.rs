@@ -121,7 +121,7 @@ fn a_create_is_refused_before_anything_is_allocated_when_it_cannot_be_served() {
             CODE_INVALID_REQUEST,
         ),
         (
-            "google/other:google-generative-ai@gemini-2.5-pro",
+            "google/other:no-such-wire@gemini-2.5-pro",
             "[]",
             CODE_UNSUPPORTED_FEATURE,
         ),
