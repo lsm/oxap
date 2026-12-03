@@ -159,9 +159,17 @@ or digit turned into `_`, with `_2`, `_3`… appended when the name is taken. It
 is `Destructive` only when the server sets `destructiveHint: true`, in
 `annotations` or at the top level, and `External` otherwise. A missing
 description is `MCP tool` and a missing `inputSchema` is `{"type":"object"}`.
-Servers reached over HTTP are not ported yet, so a server carrying an
-`endpoint` refuses the config with `InvalidConfig` rather than running its
-`command`.
+An HTTP server supplies `endpoint` in place of `command` and negotiates
+protocol `2025-03-26`.
+
+`Bridge::from_attachments` prepares a fresh bridge and source descriptors from
+resolved OAP `session.open` attachments. Hosts apply their transport admission
+policy before calling it. A process starts with explicit `NAME=value` entries
+and values looked up from the host's allowlist for bare `NAME` entries. A
+remote must match the operator configuration by id and HTTP endpoint and uses
+the configured headers. The bridge reports the attachment id for each
+discovered tool through `source_for_tool`. The host can admit its remaining
+session inputs before calling `discover` to start the servers.
 
 `Bridge::call` runs a discovered tool by its `mcp_…` name: it sends
 `tools/call` with the server's own tool name and the arguments re-encoded as

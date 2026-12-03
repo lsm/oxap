@@ -8,7 +8,12 @@ cargo build --manifest-path rust/Cargo.toml -p oxap-tools --example mcp_endpoint
 NODE_ENV=test python3 .claude/skills/verify/scripts/rust-mcp-endpoint.py rust/target/debug/examples/mcp_endpoint
 ```
 
-Require exit 0, `consumer_exit=0 output=hello requests=5`, and `PASS`. The
-consumer discovers and calls the remote tool; the server checks protocol
-version, session propagation, initialized notification and session deletion.
+Require exit 0, `consumer_exit=0 output=hello requests=5`,
+`attachment_exit=0`, and `PASS`. The attachment run must print
+`refused=unregistered,unlisted-env`, `sources=local,remote`,
+`local=allowed:explicit`, and `remote=hello`, with five remote requests. The
+fixture checks an endpoint mismatch and an unallowlisted variable, then uses
+the process and remote tools by their discovered names. It observes source
+attribution, environment precedence, configured headers, protocol version,
+session propagation, the initialized notification and session deletion.
 The fixture uses no credentials or provider. Run the shared baseline too.
