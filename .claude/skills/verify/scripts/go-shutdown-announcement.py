@@ -109,8 +109,13 @@ def hub_journey(goap, root):
     return hub.seen
 
 
-def agent_journey(goap, root):
-    agent = Process([goap, "serve", "agent", "--backend", "memory"], root, f"{Path(goap).name}-agent")
+def agent_journey(binary, root, service_config=False):
+    command = [binary, "serve", "agent", "--backend", "memory"]
+    if service_config:
+        config = root / "oxap-agent.json"
+        config.write_text(json.dumps({"agent": {"stdio": "raw", "adapter": "memory", "adapters": {"memory": {"type": "memory"}}}}))
+        command = [binary, "serve", "--config", str(config)]
+    agent = Process(command, root, f"{Path(binary).name}-agent")
 
     def ask(kind, payload, session=None):
         request = envelope(kind, payload, session)
@@ -234,7 +239,7 @@ def main():
         (output / "http-frames.json").write_text(json.dumps(http_journey(goap, root), indent=2))
     if args.oxap:
         oxap = str(Path(args.oxap).resolve())
-        (output / "oxap-agent-lines.json").write_text(json.dumps(agent_journey(oxap, root), indent=2))
+        (output / "oxap-agent-lines.json").write_text(json.dumps(agent_journey(oxap, root, service_config=True), indent=2))
         (output / "oxap-http-frames.json").write_text(json.dumps(http_journey(oxap, root, service_config=True), indent=2))
     print("PASS")
 

@@ -1,6 +1,6 @@
 # oxap settles a cancel while its provider is silent
 
-`oxap serve provider --stdio` answers `inference.cancel.request` for a live
+`oxap serve --config` with raw Provider stdio answers `inference.cancel.request` for a live
 inference with `accepted: true` and then settles that inference with
 `inference.failed` carrying `aborted`, even when the provider has sent part of
 a reply and then stopped sending. Nothing from the stream is delivered after

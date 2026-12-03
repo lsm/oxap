@@ -157,15 +157,19 @@ def provider_error(envelope, reply_to):
 
 
 def provider(binary, env, root):
+    config = root / 'provider.json'
+    command = [binary, 'serve', '--config', str(config)]
     retired = {**RETIRED, 'profile': 'open-agent-protocol.model-provider-core', 'type': 'provider.describe.request',
                'id': 'old-p', 'payload': {}}
-    served = Lines([binary, 'serve', 'provider', '--stdio'], env, root)
+    config.write_text(json.dumps({'provider': {'stdio': 'raw'}}))
+    served = Lines(command, env, root)
     answer = served.ask(retired, lambda a: a.get('in_reply_to') == 'old-p')
     expect('zig provider stdio: retired request refused unsupported_version', provider_error(answer, 'old-p'), answer)
     served.close()
 
     port = free_port()
-    listening = Listening([binary, 'serve', 'provider', '--http', f'127.0.0.1:{port}'], env, root, port)
+    config.write_text(json.dumps({'provider': {'http': f'127.0.0.1:{port}'}}))
+    listening = Listening(command, env, root, port)
     try:
         status, media, body = listening.post('/oap/v0.1/provider', retired)
         expect('zig provider HTTP: retired request refused 200 with one unary error envelope',
@@ -174,7 +178,11 @@ def provider(binary, env, root):
     finally:
         listening.close()
 
-    composed = Lines([binary, 'serve', 'agent,provider', '--stdio'], env, root)
+    config.write_text(json.dumps({
+        'agent': {'stdio': 'raw', 'adapter': 'memory', 'adapters': {'memory': {'type': 'memory'}}},
+        'provider': {'stdio': 'raw'},
+    }))
+    composed = Lines(command, env, root)
     answer = composed.ask(retired, lambda a: a.get('in_reply_to') == 'old-p')
     expect('zig composed stdio: retired provider spelling answered by the provider', provider_error(answer, 'old-p'), answer)
     answer = composed.ask({**RETIRED, 'profile': 'open-agent-protocol.agent-control-core', 'type': 'capabilities.request',

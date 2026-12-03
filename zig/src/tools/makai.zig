@@ -1062,84 +1062,6 @@ fn runServeConfig(allocator: std.mem.Allocator, path: []const u8, stdin: std.Io.
     return server.run();
 }
 
-fn runServe(
-    allocator: std.mem.Allocator,
-    args: []const []const u8,
-    stdin: std.Io.File,
-    stdout: std.Io.File,
-    stderr: std.Io.File,
-) !void {
-    if (args.len == 0) {
-        try compat.stdio.writeAll(stderr, "serve takes a role, agent or provider\n\n");
-        return error.InvalidServeRole;
-    }
-    if (isCombinedServeRole(args[0])) {
-        return runOapMode(allocator, args[1..], stdin, stdout, stderr, true);
-    }
-    const role = serveRole(args[0]) orelse {
-        var buf: [256]u8 = undefined;
-        const msg = try std.fmt.bufPrint(&buf, "serve takes a role, agent or provider: {s}\n\n", .{args[0]});
-        try compat.stdio.writeAll(stderr, msg);
-        return error.InvalidServeRole;
-    };
-    return switch (role) {
-        .agent => runOapMode(allocator, args[1..], stdin, stdout, stderr, false),
-        .provider => runServeProvider(allocator, args[1..], stdin, stdout, stderr),
-    };
-}
-
-const ServeRole = enum { agent, provider };
-
-fn isCombinedServeRole(name: []const u8) bool {
-    return std.mem.eql(u8, name, "agent,provider") or std.mem.eql(u8, name, "provider,agent");
-}
-
-fn serveRole(name: []const u8) ?ServeRole {
-    if (std.mem.eql(u8, name, "agent")) return .agent;
-    if (std.mem.eql(u8, name, "provider")) return .provider;
-    return null;
-}
-
-fn runServeProvider(
-    allocator: std.mem.Allocator,
-    args: []const []const u8,
-    stdin: std.Io.File,
-    stdout: std.Io.File,
-    stderr: std.Io.File,
-) !void {
-    var answers_specimens = false;
-    var http_bind: ?[]const u8 = null;
-    var stdio_selected = false;
-    var index: usize = 0;
-    while (index < args.len) : (index += 1) {
-        const arg = args[index];
-        if (std.mem.eql(u8, arg, "--specimens")) {
-            answers_specimens = true;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--stdio")) {
-            stdio_selected = true;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--http")) {
-            if (http_bind != null) return error.InvalidServeOption;
-            index += 1;
-            if (index >= args.len) return error.MissingHttpBind;
-            http_bind = args[index];
-            continue;
-        }
-        var buf: [256]u8 = undefined;
-        const msg = try std.fmt.bufPrint(&buf, "invalid serve provider option: {s}\n\n", .{arg});
-        try compat.stdio.writeAll(stderr, msg);
-        return error.InvalidServeOption;
-    }
-    if (http_bind) |bind| {
-        if (answers_specimens or stdio_selected) return error.InvalidServeOption;
-        return runOapProviderHttpMode(allocator, bind);
-    }
-    return runOapProviderMode(allocator, stdin, stdout, stderr, answers_specimens);
-}
-
 const validate_read_limit = 64 * 1024 * 1024;
 
 const provider_profile = oap_provider_types.PROFILE;
@@ -1596,12 +1518,7 @@ fn printUsage(file: std.Io.File) !void {
         \\  oxap tui --backend opencode [--config <path>]  The terminal UI over an OpenCode server oxap starts, or the entry's endpoint
         \\  oxap run [--backend <name>] [--config <path>] [--model <id>] [--system <text>] [--json] [--approve] ["<prompt>"]
         \\  oxap serve --config <path>
-        \\  oxap serve agent [--stdio] [--model <model-ref>]
-        \\  oxap serve agent [--stdio] --backend <name> [--config <path>]
-        \\  oxap serve provider [--stdio] [--specimens]
         \\  oxap claude-permission-hook --endpoint <url>  A Claude Code PermissionRequest hook: asks <url>, and leaves the prompt to the session when no allow or deny comes back
-        \\  oxap serve provider --http 127.0.0.1:<port>
-        \\  oxap serve agent,provider --stdio [--model <model-ref>]
         \\  oxap validate [--format human|json] [--mode strict|tolerant] [--pack DIR]... <trace.json>...
         \\  oxap conformance --command CMD [--session <id>] [--timeout-ms <n>]
         \\                        [--exit-grace-ms <n>] [--env NAME]... [--format text|json]
@@ -1625,22 +1542,6 @@ fn printUsage(file: std.Io.File) !void {
         \\                   envelope as one line, and --approve grants the
         \\                   permissions the agent asks for, which are denied
         \\                   otherwise. Exits 1 when the run does not complete.
-        \\  serve agent      Serve agent-control-core over stdio, one envelope per line
-        \\                   Remote provider: set OXAP_PROVIDER_SERVICE_URL and
-        \\                   OXAP_PROVIDER_SERVICE_SECURITY=loopback|tls|mesh_proxy
-        \\                   Optional OXAP_PROVIDER_SERVICE_TOKEN sends a bearer header
-        \\                   Token requires URL and an RFC 6750 b64token value
-        \\                   Use --backend claude, codex or pi to serve a Claude Code,
-        \\                   Codex app-server or Pi child instead of the built-in
-        \\                   loop, or an ACP agent, Hermes gateway, DeepSeek harness
-        \\                   or OpenCode server named by a --config entry;
-        \\                   --config reads an oap-serve.json registry entry.
-        \\                   --backend memory serves the in-memory reference script.
-        \\                   --backend oapx serves the built-in loop as the TUI builds it.
-        \\  serve provider   Serve model-provider-core over stdio, one envelope per line
-        \\                   Use --specimens to print one of every envelope it emits.
-        \\                   Use --http for a loopback-only HTTP/SSE endpoint.
-        \\  serve agent,provider  Serve both OAP profiles over one stdio connection
         \\  validate         Judge traces: decode, schema, then the ported semantic rules
         \\  conformance      Drive an OAP endpoint and judge it: the handshake, then
         \\                   one submitted run through to its terminal event. Needs
@@ -1742,7 +1643,7 @@ fn runTuiOverBackend(allocator: std.mem.Allocator, io: std.Io, parsed: TuiArgs, 
     const surface = withSurface(tui_config_surface, arena, stderr);
     const entry = try backendEntry(surface, arena, name, parsed.config, &environ, &sources);
     if (!std.mem.eql(u8, entry.kind, "opencode")) {
-        try surface.refuse("{s} \"{s}\" is of type \"{s}\"; the terminal UI runs an opencode backend, and oxap serve agent --backend serves the others", .{ surface.noun, entry.name, entry.kind });
+        try surface.refuse("{s} \"{s}\" is of type \"{s}\"; the terminal UI runs an opencode backend, and oxap serve --config serves the others", .{ surface.noun, entry.name, entry.kind });
         return error.BackendRefused;
     }
     var started: ?*opencode_server.Server = null;
@@ -2162,16 +2063,8 @@ pub fn main(init: std.process.Init) !void {
     }
 
     if (std.mem.eql(u8, args[1], "serve")) {
-        runServe(allocator, args[2..], stdin, stdout, stderr) catch |err| {
-            if (err == error.InvalidServeRole or err == error.InvalidServeOption) {
-                try printUsage(stderr);
-                return error.InvalidArgument;
-            }
-            if (err == error.MalformedLine or err == error.UnaddressableEnvelope) std.process.exit(1);
-            if (err == error.FrameTooLarge or err == error.BackendRefused or err == error.StdinFailed or err == error.OutputStalled or err == error.BrokenPipe) std.process.exit(1);
-            return err;
-        };
-        return;
+        try compat.stdio.writeAll(stderr, "oxap: positional serve roles were removed in 0.2; write a service config and run oxap serve --config <path>\n");
+        std.process.exit(2);
     }
 
     if (std.mem.eql(u8, args[1], "claude-permission-hook")) {
@@ -2243,7 +2136,7 @@ pub fn main(init: std.process.Init) !void {
     }
 
     if (std.mem.eql(u8, args[1], "--stdio")) {
-        try compat.stdio.writeAll(stderr, "oxap --stdio was the retired v1 wire; use oxap serve agent,provider --stdio\n");
+        try compat.stdio.writeAll(stderr, "oxap --stdio was the retired v1 wire; use oxap serve --config <path>\n");
         std.process.exit(2);
     }
 
@@ -5011,17 +4904,6 @@ test "HTTP provider returns OAP errors for decode-failed envelopes" {
     }
 }
 
-fn runOapProviderMode(
-    allocator: std.mem.Allocator,
-    stdin: std.Io.File,
-    stdout: std.Io.File,
-    stderr: std.Io.File,
-    answers_specimens: bool,
-) !void {
-    endpoint_signals.install() catch {};
-    return runProviderStdio(allocator, stdin, stdout, stderr, answers_specimens, null, null);
-}
-
 fn runProviderStdio(
     allocator: std.mem.Allocator,
     stdin: std.Io.File,
@@ -5225,64 +5107,6 @@ fn remoteProviderFromEnv(arena: std.mem.Allocator) !?oap_remote_provider_transpo
     const security = std.meta.stringToEnum(oap_provider_http_policy.Security, security_text) orelse return error.InvalidProviderServiceSecurity;
     _ = try oap_provider_http_policy.validateBaseUrl(url, security);
     return .{ .base_url = url, .security = security, .token = remote_token };
-}
-
-fn runOapMode(
-    allocator: std.mem.Allocator,
-    args: []const []const u8,
-    stdin: std.Io.File,
-    stdout: std.Io.File,
-    stderr: std.Io.File,
-    serve_provider: bool,
-) !void {
-    var arg_error = OapArgError{};
-    const parsed = parseOapModeArgs(args, &arg_error) catch |err| {
-        if (arg_error.unknown_option) |option| {
-            var buf: [256]u8 = undefined;
-            const msg = try std.fmt.bufPrint(&buf, "unknown --oap option: {s}\n\n", .{option});
-            try compat.stdio.writeAll(stderr, msg);
-        } else if (arg_error.missing_option_value) |option| {
-            var buf: [256]u8 = undefined;
-            const msg = try std.fmt.bufPrint(&buf, "{s} requires a value\n\n", .{option});
-            try compat.stdio.writeAll(stderr, msg);
-        } else if (arg_error.unexpected_positional) |value| {
-            var buf: [256]u8 = undefined;
-            const msg = try std.fmt.bufPrint(&buf, "--oap takes no positional argument: {s}\n\n", .{value});
-            try compat.stdio.writeAll(stderr, msg);
-        } else if (arg_error.repeated_option) |option| {
-            var buf: [256]u8 = undefined;
-            const msg = try std.fmt.bufPrint(&buf, "{s} may be given once\n\n", .{option});
-            try compat.stdio.writeAll(stderr, msg);
-        } else if (arg_error.backend_conflict) |option| {
-            var buf: [256]u8 = undefined;
-            const msg = if (std.mem.eql(u8, option, "--config"))
-                try std.fmt.bufPrint(&buf, "--config names a backend's registry entry and needs --backend\n\n", .{})
-            else
-                try std.fmt.bufPrint(&buf, "{s} applies to the built-in loop and cannot be combined with --backend\n\n", .{option});
-            try compat.stdio.writeAll(stderr, msg);
-        }
-        try printUsage(stderr);
-        return err;
-    };
-    endpoint_signals.install() catch {};
-    if (parsed.backend) |name| {
-        if (serve_provider) {
-            try compat.stdio.writeAll(stderr, "--backend serves agent-control-core alone; serve agent,provider runs the built-in loop\n\n");
-            try printUsage(stderr);
-            return error.InvalidArgument;
-        }
-        return runBackendMode(allocator, name, parsed.config_path, stdin, stdout, stderr);
-    }
-
-    const env_model = try provider_base_url.envOwnedOrNull(allocator, "OXAP_OAP_MODEL");
-    defer if (env_model) |value| allocator.free(value);
-    const default_model_id: ?[]const u8 = parsed.default_model_id orelse env_model;
-
-    var remote_arena = std.heap.ArenaAllocator.init(allocator);
-    defer remote_arena.deinit();
-    const remote_config = try remoteProviderFromEnv(remote_arena.allocator());
-    if (serve_provider and remote_config != null) return error.RemoteProviderRequiresAgentRole;
-    return runOapxServe(allocator, stdin, stdout, stderr, serve_provider, parsed.answers_specimens, default_model_id, if (remote_config) |*config| config else null);
 }
 
 const served_features = [_]adapter_contract.Feature{
@@ -6539,12 +6363,23 @@ const BuiltinRun = struct {
     err: ?anyerror = null,
 
     fn run(self: *BuiltinRun) void {
-        runOapMode(std.heap.page_allocator, &.{}, self.stdin_file, self.stdout_file, self.stderr_file, false) catch |err| {
+        self.serve() catch |err| {
             self.err = err;
         };
         compat.stdio.close(self.stdin_file);
         compat.stdio.close(self.stdout_file);
         compat.stdio.close(self.stderr_file);
+    }
+
+    fn serve(self: *BuiltinRun) !void {
+        const allocator = std.heap.page_allocator;
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+        defer scratch.deinit();
+        const arena = scratch.allocator();
+        const environ = try compat.createEnvMap(arena);
+        try endpoint_signals.install();
+        const entry: adapter_config.AdapterEntry = .{ .name = "oapx", .kind = "oapx" };
+        return runRawAgent(allocator, arena, &environ, entry, &.{}, null, null, true, self.stdin_file, self.stdout_file, self.stderr_file);
     }
 };
 
@@ -7940,18 +7775,6 @@ test "the oap descriptors state compatibility facts only where makai asserts the
     try std.testing.expect(unasserted_anthropic.isEmpty());
 }
 
-test "serve names a role, and the role is a noun rather than a flag" {
-    try std.testing.expectEqual(ServeRole.agent, serveRole("agent").?);
-    try std.testing.expectEqual(ServeRole.provider, serveRole("provider").?);
-    try std.testing.expect(serveRole("--agent") == null);
-    try std.testing.expect(serveRole("Agent") == null);
-    try std.testing.expect(serveRole("endpoint") == null);
-    try std.testing.expect(serveRole("") == null);
-    try std.testing.expect(isCombinedServeRole("agent,provider"));
-    try std.testing.expect(isCombinedServeRole("provider,agent"));
-    try std.testing.expect(!isCombinedServeRole("agent,agent"));
-}
-
 test "combined stdio drains queued input after reader reports EOF" {
     var stream = transport.ByteStream.init(std.testing.allocator);
     defer stream.deinit();
@@ -8278,7 +8101,7 @@ test "the built-in agent loop stops once its unread stdout passes the stall boun
     compat.stdio.close(stdin_pipe[1]);
 
     try std.testing.expectEqual(@as(?anyerror, error.OutputStalled), runner.err);
-    try std.testing.expectEqualStrings(OUTPUT_STALLED_MESSAGE, complained);
+    try std.testing.expectEqualStrings(BACKEND_OUTPUT_STALLED_MESSAGE, complained);
 }
 
 test "a served backend whose stdout nobody reads stops once the stall bound passes, saying why" {
