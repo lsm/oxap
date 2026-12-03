@@ -46,7 +46,9 @@ Require all five `TestInferenceTracesMatchRustHub` subtests to report `PASS`,
 not `SKIP`. Each subtest starts the hub against a loopback provider and requires
 the hub's trace to equal the Go runner's, apart from ids and timestamps. CI also
 runs the oxap comparison (`TestInferenceTracesMatchOapx`) in the same step, so
-all three trees are held to one trace.
+all three trees are held to one trace. These fixtures put the credential in an
+isolated store and direct outbound HTTPS to an unreachable loopback proxy so
+the background models.dev download cannot change the listing or its revision.
 
 `TestRustHubCatalogMatchesOapx` must report `PASS`, not `SKIP`. It asks both
 binaries to describe and list models against the same loopback provider, with

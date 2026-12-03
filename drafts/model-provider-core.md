@@ -441,6 +441,12 @@ same projection, since it is applied after the listing is read, from the
 models.dev copy that load used: a cached listing carries no status of its own,
 so a refresh cannot revive one.
 
+The Rust provider hub publishes these facts from the shared models.dev cache.
+Once it has a provider listing that can use the cache, it fetches a missing or
+stale copy in the background. A completed refresh updates the offered metadata
+and its capability revision. The provider listing is available while the
+refresh runs and remains available if the download fails.
+
 Provider catalog rows may state request `headers` as literal strings or as
 `{"env":"NAME"}` references. `oapx` resolves environment references when the
 provider is used; a missing or empty value prevents its request. Catalog headers

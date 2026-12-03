@@ -16,7 +16,7 @@ use oxap_inference_serve::{
 #[cfg(oxap_grant_channel)]
 use oxap_inference_serve::{CODE_CREDENTIAL_REJECTED, CODE_MODEL_NOT_FOUND};
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
-use oxap_provider::{Discoverer, Discovery, DiscoveryMode, ListingCache};
+use oxap_provider::{refresh_models_dev_cache, Discoverer, Discovery, DiscoveryMode, ListingCache};
 use oxap_provider_catalog::{api_key_from_names, Catalog, EnvironmentValue, StoredCredential};
 use oxap_validation::ProviderValidator;
 use serde::Deserialize;
@@ -95,6 +95,7 @@ pub struct Served {
     loaded: Condvar,
     reloading: AtomicBool,
     again: AtomicBool,
+    models_dev_started: AtomicBool,
     claimed: Mutex<Option<Instant>>,
     load: Option<Load>,
 }
@@ -115,6 +116,7 @@ impl Served {
             loaded: Condvar::new(),
             reloading: AtomicBool::new(false),
             again: AtomicBool::new(false),
+            models_dev_started: AtomicBool::new(false),
             claimed: Mutex::new(None),
             load,
         })
@@ -174,6 +176,7 @@ impl Served {
             self.install(load());
             *lock(&self.generation) += 1;
             self.loaded.notify_all();
+            self.refresh_models_dev();
             if self.again.load(Ordering::SeqCst) {
                 continue;
             }
@@ -182,6 +185,38 @@ impl Served {
                 return;
             }
         }
+    }
+
+    fn refresh_models_dev(self: &Arc<Self>) {
+        if self.models_dev_started.load(Ordering::Relaxed) {
+            return;
+        }
+        let runner = self.runner();
+        if !runner.models.iter().any(|listed| {
+            runner
+                .catalog
+                .provider(&listed.model.provider)
+                .is_some_and(|row| !row.models_dev.is_empty())
+        }) {
+            return;
+        }
+        let Some(home) = runner
+            .environment
+            .iter()
+            .find(|entry| entry.name == "HOME" && !entry.value.is_empty())
+        else {
+            return;
+        };
+        self.models_dev_started.store(true, Ordering::Relaxed);
+        let home = std::path::PathBuf::from(&home.value);
+        let served = Arc::downgrade(self);
+        std::thread::spawn(move || {
+            if refresh_models_dev_cache(&home, Catalog::embedded()) {
+                if let Some(served) = served.upgrade() {
+                    served.reload();
+                }
+            }
+        });
     }
 }
 
