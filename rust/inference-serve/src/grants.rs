@@ -35,16 +35,18 @@ impl Grants {
 
     pub fn lookup(&self, reference: &str, provider: &str, now_ms: i64) -> Granted {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        for grant in held.1.values_mut() {
+            if now_ms >= grant.expires_at_ms {
+                grant.key = None;
+            }
+        }
         let Some(grant) = held
             .1
-            .get_mut(reference)
+            .get(reference)
             .filter(|grant| grant.provider == provider)
         else {
             return Granted::Unknown;
         };
-        if now_ms >= grant.expires_at_ms {
-            grant.key = None;
-        }
         grant.key.clone().map_or(Granted::Expired, Granted::Live)
     }
 
