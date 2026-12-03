@@ -1,5 +1,7 @@
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::io::Read;
+use std::path::Path;
 use std::time::Duration;
 
 use oxap_provider_catalog::{
@@ -8,10 +10,11 @@ use oxap_provider_catalog::{
 };
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCEPT_ENCODING};
+use serde_json::{Map, Value};
 
 use crate::{
-    bearer_value, parse_model_listing, DiscoveredModel, ListingCache, Model, LISTING_MAX_AGE,
-    MAX_LISTING_BYTES,
+    bearer_value, home_listing_cache, models_dev, parse_model_listing, DiscoveredModel,
+    ListingCache, Model, LISTING_MAX_AGE, MAX_LISTING_BYTES,
 };
 
 pub const LISTING_FETCH_TIMEOUT: Duration = Duration::from_secs(20);
@@ -31,6 +34,7 @@ pub struct ListedModel {
     pub context_window: u32,
     pub image_input: bool,
     pub discovered: bool,
+    pub published: Map<String, Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -74,17 +78,31 @@ impl Discoverer<'_> {
             .build()
             .ok();
         let mut found = Discovery::default();
+        let metadata = OnceCell::new();
+        let models_dev = || {
+            metadata
+                .get_or_init(|| {
+                    let home = self
+                        .environment
+                        .iter()
+                        .find(|entry| entry.name == "HOME" && !entry.value.is_empty())?;
+                    let cache = home_listing_cache(Path::new(&home.value));
+                    models_dev::load(&cache)
+                })
+                .as_ref()
+        };
         for id in self.catalog.loader_order() {
-            self.discover_row(client.as_ref(), id, mode, &mut found);
+            self.discover_row(client.as_ref(), id, mode, &models_dev, &mut found);
         }
         found
     }
 
-    fn discover_row(
+    fn discover_row<'a>(
         &self,
         client: Option<&Client>,
         id: &str,
         mode: DiscoveryMode,
+        models_dev: &impl Fn() -> Option<&'a Value>,
         out: &mut Discovery,
     ) {
         let Some(mut target) = self.target(id) else {
@@ -110,6 +128,20 @@ impl Discoverer<'_> {
         if dropped {
             return;
         }
+        let anthropic = id == "anthropic";
+        let published = self
+            .catalog
+            .provider(id)
+            .filter(|row| !row.models_dev.is_empty() && (anthropic || !models.is_empty()))
+            .and_then(|row| models_dev()?.get(&row.models_dev)?.get("models"));
+        let figures = anthropic || models.iter().any(models_dev::lacks_figures);
+        let mut append = |model: &DiscoveredModel, discovered| {
+            let mut listed = self.listed_model(&target, model, discovered);
+            if let Some(published) = published {
+                listed.published = models_dev::facts(published, &model.id, anthropic, figures);
+            }
+            out.models.push(listed);
+        };
         if models.is_empty() {
             let declared = self.catalog.provider(id).map_or(&[][..], |row| &row.models);
             for model in declared {
@@ -117,7 +149,7 @@ impl Discoverer<'_> {
                     id: model.id.clone(),
                     ..DiscoveredModel::default()
                 };
-                out.models.push(self.listed_model(&target, &found, false));
+                append(&found, false);
             }
             return;
         }
@@ -125,7 +157,7 @@ impl Discoverer<'_> {
             .iter()
             .filter(|model| id != "command-code" || model.chat_endpoint)
         {
-            out.models.push(self.listed_model(&target, model, true));
+            append(model, true);
         }
     }
 
@@ -336,6 +368,7 @@ impl Discoverer<'_> {
             context_window,
             image_input: found.image_input == Some(true),
             discovered,
+            published: Map::new(),
         }
     }
 }
