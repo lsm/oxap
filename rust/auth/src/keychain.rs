@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{io, path::Path};
 
 use crate::store::{
     AuthStore, ProviderAuth, StoreError, KEYCHAIN_ACCOUNT, LEGACY_KEYCHAIN_ACCOUNT,
@@ -56,9 +56,25 @@ pub enum SaveError {
     Store(#[from] StoreError),
     #[error(transparent)]
     Keychain(#[from] KeychainError),
+    #[error("writing the credential store failed: {0}")]
+    File(#[from] io::Error),
 }
 
 impl AuthStore {
+    pub fn save_system_provider(
+        home: &Path,
+        service: &str,
+        id: &str,
+        auth: ProviderAuth,
+    ) -> Result<(), SaveError> {
+        if cfg!(target_os = "macos") {
+            return Self::save_provider(home, &crate::SystemKeychain, service, id, auth);
+        }
+        let mut store = Self::load_file(home)?;
+        store.providers.insert(id.to_owned(), auth);
+        Ok(store.save_file(home)?)
+    }
+
     pub fn load_keychain(
         keychain: &dyn Keychain,
         service: &str,

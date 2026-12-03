@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -6,7 +7,7 @@ use oxap_provider::{
     allows_anonymous, AnthropicOptions, Context, Discoverer, ListedModel, ListingCache, Model,
     StreamOptions,
 };
-use oxap_provider_catalog::{Catalog, EnvironmentValue, Provider, StoredCredential};
+use oxap_provider_catalog::{Catalog, EnvironmentValue, Provider, Source, StoredCredential};
 
 use crate::envelope::{Envelope, Ids, CODE_PROVIDER_UNAVAILABLE};
 use crate::grants::{Granted, Grants};
@@ -19,8 +20,10 @@ use crate::usage::CODE_CREDENTIAL_REJECTED;
 pub const CODE_MODEL_NOT_FOUND: &str = "model_not_found";
 pub const CODE_CREDENTIAL_MISSING: &str = "credential_missing";
 pub const CODE_CREDENTIAL_EXPIRED: &str = "credential_expired";
+pub(crate) const COPILOT: &str = "github-copilot";
 
 type StoredLookup = Box<dyn Fn(&str) -> Option<StoredCredential> + Send + Sync>;
+pub type CopilotCredential = Arc<dyn Fn(Option<&str>) -> io::Result<String> + Send + Sync>;
 
 #[derive(Default)]
 pub struct Runner {
@@ -29,6 +32,7 @@ pub struct Runner {
     pub models: Vec<ListedModel>,
     pub key_refused: Vec<String>,
     pub stored: Option<StoredLookup>,
+    pub copilot_credential: Option<CopilotCredential>,
     pub reload: Option<Box<dyn Fn() + Send + Sync>>,
     pub ids: Arc<Ids>,
     pub grants: Arc<Grants>,
@@ -45,6 +49,7 @@ pub struct Launch {
     pub options: StreamOptions,
     pub anthropic: AnthropicOptions,
     pub key: String,
+    pub(crate) stored_copilot: bool,
     pub headers: BTreeMap<String, String>,
 }
 
@@ -171,11 +176,15 @@ impl Runner {
             );
             return None;
         };
-        let key = match granted {
-            Granted::Live(key) => Some(key),
+        let (key, stored_copilot) = match granted {
+            Granted::Live(key) => (Some(key), false),
             _ => self
                 .credential(&reference.provider_id)
-                .map(|credential| credential.key),
+                .map_or((None, false), |credential| {
+                    let stored_copilot =
+                        reference.provider_id == COPILOT && credential.source == Source::OAuth;
+                    (Some(credential.key), stored_copilot)
+                }),
         };
         if key.is_none() && !allows_anonymous(&model) {
             fail(
@@ -214,6 +223,7 @@ impl Runner {
                 ..AnthropicOptions::default()
             },
             key: key.unwrap_or_default(),
+            stored_copilot,
             headers,
         })
     }

@@ -465,16 +465,7 @@ impl Login {
         let key = Catalog::embedded()
             .credential_key(&self.provider)
             .to_owned();
-        if cfg!(target_os = "macos") {
-            AuthStore::save_provider(home, &SystemKeychain, &keychain_service(), &key, auth)
-                .map_err(|error| failed(error.to_string()))
-        } else {
-            let mut store =
-                AuthStore::load_file(home).map_err(|error| failed(error.to_string()))?;
-            store.providers.insert(key, auth);
-            store
-                .save_file(home)
-                .map_err(|error| failed(error.to_string()))
-        }
+        AuthStore::save_system_provider(home, &keychain_service(), &key, auth)
+            .map_err(|error| failed(error.to_string()))
     }
 }

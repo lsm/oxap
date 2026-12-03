@@ -407,6 +407,52 @@ fn copilot_completions_send_versioned_headers_and_the_unversioned_chat_path() {
 }
 
 #[test]
+fn copilot_retries_an_auth_refusal_with_the_renewed_login() {
+    let (base, seen) = serve_each(vec![
+        reply(401, r#"{"error":{"message":"token expired"}}"#),
+        reply(
+            200,
+            "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\ndata: [DONE]\n\n",
+        ),
+    ]);
+    let wire = "openai-completions";
+    let mut runner = runner_at(&base, wire);
+    runner.catalog.providers[0].id = "github-copilot".into();
+    runner.catalog.providers[0].auth = vec!["oauth".into()];
+    runner.models[0].model.provider = "github-copilot".into();
+    runner.environment.clear();
+    runner.stored = Some(Box::new(|_| {
+        Some(StoredCredential {
+            api_key: None,
+            oauth_access: Some("old-copilot-fixture".into()),
+        })
+    }));
+    runner.copilot_credential = Some(std::sync::Arc::new(|rejected| match rejected {
+        None => Ok("old-copilot-fixture".into()),
+        Some("old-copilot-fixture") => Ok("renewed-copilot-fixture".into()),
+        _ => panic!("only the original credential can be renewed"),
+    }));
+    let out = run(
+        &runner,
+        &hello(wire).replace("deepseek/", "github-copilot/"),
+        &|| false,
+    );
+    let (kind, payload) = settled(&out);
+    assert_eq!(kind, "inference.completed", "{payload}");
+    let requests: Vec<_> = seen.try_iter().collect();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        header(&requests[0].head, "authorization"),
+        Some("Bearer old-copilot-fixture")
+    );
+    assert_eq!(
+        header(&requests[1].head, "authorization"),
+        Some("Bearer renewed-copilot-fixture")
+    );
+    println!("requests=2 terminal={kind}");
+}
+
+#[test]
 fn a_streamed_reply_settles_completed_with_its_text() {
     let (base, _seen) = serve(reply(
         200,
