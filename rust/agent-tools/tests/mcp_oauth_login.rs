@@ -342,15 +342,24 @@ fn login_refuses_a_negative_expires_in() {
 
 #[test]
 fn stored_login_renews_expired_and_rejected_tokens_for_the_same_endpoint() {
+    renews_stored_login(&MemoryKeychain::default(), false);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_file_backed_login_renews_expired_and_rejected_tokens() {
+    renews_stored_login(&oxap_auth::SystemKeychain, true);
+}
+
+fn renews_stored_login(keychain: &dyn Keychain, file_backed: bool) {
     let mut token = bearer();
     token["expires_in"] = json!(0);
     let server = serve(public_client(), token, 401, true);
     let endpoint = format!("{}/mcp", server.origin);
     let home = tempfile::tempdir().unwrap();
-    let keychain = MemoryKeychain::default();
     let store = || CredentialStore {
         home: home.path(),
-        keychain: &keychain,
+        keychain,
         service: "fixture",
     };
     store()
@@ -358,7 +367,7 @@ fn stored_login_renews_expired_and_rejected_tokens_for_the_same_endpoint() {
             complete_callback(url, &mut Vec::new())
         })
         .unwrap();
-    assert!(!oxap_auth::auth_file(home.path()).exists());
+    assert_eq!(oxap_auth::auth_file(home.path()).exists(), file_backed);
     assert!(store()
         .access(&format!("{endpoint}/other"), None)
         .unwrap()

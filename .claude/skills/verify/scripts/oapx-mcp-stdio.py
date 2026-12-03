@@ -65,7 +65,7 @@ def main():
         url = f'http://127.0.0.1:{server.server_port}/v1'
         (data / 'providers.json').write_text(json.dumps({'providers':[{'id':'synthetic','api':'openai-completions','base_url':url,'auth':'none','models':['synthetic-model']}]}))
         (data / 'config.json').write_text(json.dumps({'model':'synthetic-model','provider':'synthetic','api':'openai-completions','workspace':str(root)}))
-        services = {'adapters':{'loop':{'type':'oapx', 'environment':['EXAMPLE_CLIENT=approved','EXAMPLE_ALLOWED=wrong']}},'tool_sources':{'demo':{'kind':'process','protocol':'mcp','display_name':'Synthetic MCP service','command':'/usr/bin/python3','args':[str(root / 'server.py')], 'environment':['EXAMPLE_ALLOWED=fixture', 'EXAMPLE_MARKER=' + str(root / 'closed'), 'EXAMPLE_START=' + str(root / 'started')]}}}
+        services = {'adapters':{'loop':{'type':'oxap', 'environment':['EXAMPLE_CLIENT=approved','EXAMPLE_ALLOWED=wrong']}},'tool_sources':{'demo':{'kind':'process','protocol':'mcp','display_name':'Synthetic MCP service','command':'/usr/bin/python3','args':[str(root / 'server.py')], 'environment':['EXAMPLE_ALLOWED=fixture', 'EXAMPLE_MARKER=' + str(root / 'closed'), 'EXAMPLE_START=' + str(root / 'started')]}}}
         (root / 'hub.json').write_text(json.dumps(services))
         (root / 'server.json').write_text(json.dumps({'agent':{'stdio':'raw','adapter':'loop',**services}}))
         environment = {'PATH':'/usr/bin:/bin','HOME':str(home),'TMPDIR':str(root),'NODE_ENV':'test','EXAMPLE_PRIVATE':'must-not-inherit','OXAP_KEYCHAIN_SERVICE':'oap-verify-'+str(uuid.uuid4())}
@@ -92,14 +92,14 @@ def main():
                 response = error.args[0]
                 assert isinstance(response, dict) and response['error']['details'].get('source') == 'demo' and response['error']['details'].get('field') == 'EXAMPLE_PRIVATE', response
             assert not (root / 'started').exists(), 'unallowed environment started the server'
-            invalid = base.envelope('session.open.request', {'session_id':'invalid-model','tool_sources':[{'id':'demo','kind':'process'}], 'metadata':{'oapx':{'model':'unknown-model'}}})
+            invalid = base.envelope('session.open.request', {'session_id':'invalid-model','tool_sources':[{'id':'demo','kind':'process'}], 'metadata':{'oxap':{'model':'unknown-model'}}})
             try:
                 hub.call('open', adapter='loop', request=invalid)
                 raise AssertionError('unknown model was accepted')
             except AssertionError as error:
                 assert isinstance(error.args[0], dict), error
             assert not (root / 'started').exists(), 'invalid open started the MCP server'
-            request = base.envelope('session.open.request', {'session_id':'mcp-proof','tool_sources':[{'id':'demo','kind':'process','environment':['EXAMPLE_CLIENT','EXAMPLE_ALLOWED']}], 'tools':[{'name':'host_lookup','execution_owner':'user','source':'demo','input_schema':{'type':'object'}}], 'metadata':{'oapx':{'permission_mode':'bypass'}}})
+            request = base.envelope('session.open.request', {'session_id':'mcp-proof','tool_sources':[{'id':'demo','kind':'process','environment':['EXAMPLE_CLIENT','EXAMPLE_ALLOWED']}], 'tools':[{'name':'host_lookup','execution_owner':'user','source':'demo','input_schema':{'type':'object'}}], 'metadata':{'oxap':{'permission_mode':'bypass'}}})
             result = hub.call('open', adapter='loop', request=request)
             assert 'error' not in result.get('payload', {}), result
             assert any(source['id'] == 'demo' for source in result['payload']['sources']), result

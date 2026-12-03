@@ -129,7 +129,7 @@ func compareBackendExchanges(t *testing.T, peer string, goExchange, peerExchange
 
 func oapxServes(t *testing.T, dir string) bool {
 	t.Helper()
-	return servesOnly(t, dir, "claude", "codex", "pi", "acp", "hermes", "deepseek", "opencode", "memory", "oapx")
+	return servesOnly(t, dir, "claude", "codex", "pi", "acp", "hermes", "deepseek", "opencode", "memory", "oxap")
 }
 
 func fixtureBackend(t *testing.T, dir string) string {

@@ -168,7 +168,7 @@ def environment(home, url=None, token=None):
 def serve(binary, home, **entry):
     config = Path(home) / 'server.json'
     config.write_text(json.dumps({'agent': {'stdio': 'raw', 'adapter': 'loop',
-                                            'adapters': {'loop': {'type': 'oapx', **entry}}}}))
+                                            'adapters': {'loop': {'type': 'oxap', **entry}}}}))
     return [binary, 'serve', '--config', str(config)]
 
 
@@ -227,7 +227,7 @@ def dialogue(binary, home, service, token, output):
         revision = until(lambda item: item.get('in_reply_to') == 'caps')['capability_revision']
         opening = {'session_id': 's1'}
         if service.mode == 'shell':
-            opening['metadata'] = {'oapx': {'permission_mode': 'bypass', 'workspace_root': str(home)}}
+            opening['metadata'] = {'oxap': {'permission_mode': 'bypass', 'workspace_root': str(home)}}
         send('session.open.request', 'open', opening, session_id='s1')
         assert until(lambda item: item.get('in_reply_to') == 'open')['type'] == 'session.open.response'
         send('session.message.submit.request', 'submit', {'session_id': 's1', 'delivery': 'auto',

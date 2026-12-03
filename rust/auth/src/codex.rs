@@ -12,6 +12,10 @@ use crate::oauth::{
 use crate::pkce::Pkce;
 use crate::store::ProviderAuth;
 
+mod cli_import;
+
+pub use cli_import::import_cli;
+
 pub const CALLBACK_PORT: u16 = 1455;
 
 const CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
@@ -237,11 +241,15 @@ fn form(fields: &[(&str, &str)]) -> String {
 
 fn provider_data(reply: &Map<String, Value>) -> Option<String> {
     let account = account_id(reply).map(str::to_owned).or_else(|| {
-        let payload = text(reply, "id_token")?.split('.').nth(1)?;
-        let claims: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
+        let claims = jwt_claims(text(reply, "id_token")?)?;
         find_account(&claims).map(str::to_owned)
     })?;
     Some(json!({"source": "openai-codex", "account_id": account}).to_string())
+}
+
+fn jwt_claims(token: &str) -> Option<Value> {
+    let payload = token.split('.').nth(1)?;
+    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()
 }
 
 fn account_id(object: &Map<String, Value>) -> Option<&str> {

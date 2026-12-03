@@ -39,7 +39,8 @@ probe=$(mktemp -d)
 ```
 
 The consumer prints three Shell detail fields and two ShellJob reports whose
-details match their text, with statuses `running` and `killed`.
+details match their text. It checks that the running report confirms a
+`wake_on` rule was set and that the second report shows the job was killed.
 
 Each test starts only short-lived `sh` and `sleep` processes and ends them
 before it returns. Run the shared baseline in `SKILL.md` as well.

@@ -173,11 +173,11 @@ def main():
         "base_url": f"http://127.0.0.1:{port}/v1", "auth": "none", "models": ["probe-model"]}]}))
     (home / ".oxap" / "config.json").write_text(json.dumps({"model": "probe-model", "provider": "probe", "api": "openai-completions", "workspace": str(work)}))
     (root / "hub.json").write_text(json.dumps({"agent": {"stdio": "multi_session", "session_history": str(root / "sessions.jsonl"),
-                                                      "adapters": {"loop": {"type": "oapx"}}}}))
+                                                      "adapters": {"loop": {"type": "oxap"}}}}))
     environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root), "OXAP_KEYCHAIN_SERVICE": "oap-probe-" + uuid.uuid4().hex}
     hub = Hub(binary, root, environment, work)
     try:
-        metadata = {"oapx": {"permission_mode": "bypass", "workspace_root": str(work)}}
+        metadata = {"oxap": {"permission_mode": "bypass", "workspace_root": str(work)}}
         hub.call("open", adapter="loop", request=envelope("session.open.request", {"session_id": "probe", "metadata": metadata}))
         hub.call("events", session_id="probe")
         idle(hub, "probe")

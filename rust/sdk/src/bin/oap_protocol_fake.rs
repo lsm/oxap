@@ -122,7 +122,7 @@ fn main() {
                 profile,
                 "capabilities.response",
                 Some(id),
-                json!({ "endpoint": { "id": "oapx.agent" }, "features": { "action.tools.provide": { "level": "native" } }, "sources": [{ "id": "attached-files", "kind": "process" }, { "id": "oapx", "kind": "native" }] }),
+                json!({ "endpoint": { "id": "oxap.agent" }, "features": { "action.tools.provide": { "level": "native" } }, "sources": [{ "id": "attached-files", "kind": "process" }, { "id": "oapx", "kind": "native" }] }),
                 json!({ "capability_revision": "fixture-rev-1" }),
             ),
             (AGENT, "auth.providers.request") => emit(
@@ -497,8 +497,8 @@ fn main() {
                     let said = format!(
                         "reasoning={} output={} user_input={} participant={}",
                         opened["reasoning_level"],
-                        opened["metadata"]["oapx"]["output"],
-                        opened["metadata"]["oapx"]["user_input"],
+                        opened["metadata"]["oxap"]["output"],
+                        opened["metadata"]["oxap"]["user_input"],
                         participant
                     );
                     emit(

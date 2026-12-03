@@ -45,25 +45,27 @@ fn main() {
     assert!(started.starts_with(&format!("started background job {task};")));
     assert!(started.contains(path));
 
-    let query = |kill| {
-        let (text, details) = call(
-            "ShellJob",
-            json!({
-                "description": "Inspect or stop the background command",
-                "workspace_root": workspace,
-                "path": path,
-                "kill": kill,
-            }),
-        );
+    let query = |action: Value| {
+        let mut arguments = json!({
+            "description": "Inspect or stop the background command",
+            "workspace_root": workspace,
+            "path": path,
+        });
+        arguments
+            .as_object_mut()
+            .unwrap()
+            .extend(action.as_object().unwrap().clone());
+        let (text, details) = call("ShellJob", arguments);
         let details = details.expect("ShellJob details");
         assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), details);
         assert_eq!(details["task_id"], task);
         assert_eq!(details["output_path"], path);
         details
     };
-    let running = query(false);
+    let running = query(json!({"wake_on": "^continue$"}));
     assert_eq!(running["status"], "running");
-    let killed = query(true);
+    assert_eq!(running["wake_rule_set"], true);
+    let killed = query(json!({"kill": true}));
     assert_eq!(killed["status"], "killed");
     println!("Shell details: 3 fields; ShellJob details: 2 matching reports (running, killed)");
 }

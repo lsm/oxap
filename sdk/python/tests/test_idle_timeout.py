@@ -32,7 +32,7 @@ for line in sys.stdin:
     elif kind == "capabilities.request":
         message = {"protocol":"oxap", "version":"0.2", "profile":A, "type":"capabilities.response",
                    "id":"host-capabilities", "in_reply_to":rid, "capability_revision":"fixture-rev-1",
-                   "payload":{"endpoint":{"id":"oapx.agent"}, "features":{}}}
+                   "payload":{"endpoint":{"id":"oxap.agent"}, "features":{}}}
         print(json.dumps(message), flush=True)
     elif kind == "inference.create.request":
         scope = {"inference_id":"inf-1"}
