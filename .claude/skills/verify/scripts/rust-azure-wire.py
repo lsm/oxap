@@ -20,6 +20,7 @@ class Peer(BaseHTTPRequestHandler):
             "api_key": self.headers.get("api-key") == "fixture-credential",
             "bearer_sent": "authorization" in self.headers,
             "fixture_bearer": self.headers.get("authorization") == "Bearer fixture-credential",
+            "fixture_account": self.headers.get("chatgpt-account-id") == "fixture-account",
             "body": body,
         })
         self.send_response(200)
@@ -82,9 +83,17 @@ def probe(binary, output, codex):
         thread = Thread(target=peer.serve_forever)
         thread.start()
         try:
-            result = subprocess.run([str(binary), f"http://127.0.0.1:{peer.server_port}{path}", "codex" if codex else "azure"],
-                                    input=request, text=True, capture_output=True, timeout=15, cwd=home,
-                                    env={"PATH": "/usr/bin:/bin", "HOME": str(home), "NODE_ENV": "test"})
+            base_url = f"http://127.0.0.1:{peer.server_port}{path}"
+            env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "NODE_ENV": "test"}
+            result = subprocess.run(
+                [str(binary), base_url, "codex" if codex else "azure"],
+                input=request, text=True, capture_output=True, timeout=15, cwd=home, env=env,
+            )
+            if codex:
+                blocked = subprocess.run(
+                    [str(binary), base_url, "codex-withheld"],
+                    input=request, text=True, capture_output=True, timeout=15, cwd=home, env=env,
+                )
         finally:
             peer.shutdown()
             thread.join()
@@ -102,7 +111,8 @@ def probe(binary, output, codex):
         and "wire_id" not in described[0],
         "listed": [entry["model_ref"] for entry in listed] == [ref],
         "request": sent.get("path") == f"{path}/responses"
-        and (sent["fixture_bearer"] and not sent["api_key"] if codex else sent["api_key"] and not sent["bearer_sent"]),
+        and (sent["fixture_bearer"] and sent["fixture_account"] and not sent["api_key"]
+             if codex else sent["api_key"] and not sent["bearer_sent"]),
         "body": body.get("model") == "fixture-deployment" and (
             "max_output_tokens" not in body and body.get("store") is False
             and body.get("instructions") == "You are a helpful coding assistant."
@@ -110,6 +120,11 @@ def probe(binary, output, codex):
         ),
         "terminal": last["type"] == "inference.completed" and "hello" in json.dumps(last["payload"]),
     }
+    if codex:
+        failure = json.loads(blocked.stdout.splitlines()[-1])
+        checks["untrusted_origin"] = (blocked.returncode == 0 and len(posts) == 1
+                                      and failure["type"] == "inference.failed"
+                                      and failure["payload"]["error"]["code"] == "credential_missing")
     print(f"endpoint_exit={result.returncode} posts={len(posts)} terminal={last['type']} {checks}")
     print(f"passed={sum(checks.values())}/{len(checks)}")
     return int(result.returncode != 0 or not all(checks.values()))

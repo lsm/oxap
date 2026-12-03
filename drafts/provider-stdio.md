@@ -34,6 +34,11 @@ reload. On macOS, both Zig and Rust check the Keychain before the login file.
 They derive the account as Codex CLI does, from the resolved Codex home path.
 If the path cannot be resolved, they use it as supplied.
 
+Configured Codex Responses models in the Rust inference runner use the public
+`openai-responses` wire. The runner sends the Codex Responses body to the
+catalog endpoint with the stored OAuth login and its account header when
+available. Model discovery remains a separate step.
+
 The Rust hub renews an expired stored Anthropic login when discovering its
 models or before starting inference on Anthropic's catalog endpoint. An
 explicit credential grant or environment key takes precedence when starting an

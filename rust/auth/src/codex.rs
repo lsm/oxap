@@ -256,6 +256,18 @@ fn account_id(object: &Map<String, Value>) -> Option<&str> {
     text(object, "account_id").filter(|id| !id.is_empty())
 }
 
+pub fn stored_account_id(auth: &ProviderAuth) -> Option<String> {
+    let ProviderAuth::OAuth {
+        provider_data: Some(data),
+        ..
+    } = auth
+    else {
+        return None;
+    };
+    let data: Value = serde_json::from_str(data).ok()?;
+    account_id(data.as_object()?).map(str::to_owned)
+}
+
 fn find_account(value: &Value) -> Option<&str> {
     match value {
         Value::Object(object) => {

@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     allows_anonymous, AnthropicOptions, Context, Discoverer, ListedModel, ListingCache, Model,
-    StreamOptions, AZURE_OPENAI_RESPONSES_API, OPENAI_RESPONSES_API,
+    StreamOptions, AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API, OPENAI_RESPONSES_API,
 };
 use oxap_provider_catalog::{Catalog, EnvironmentValue, Provider, Source, StoredCredential};
 
@@ -22,6 +22,7 @@ pub const CODE_CREDENTIAL_MISSING: &str = "credential_missing";
 pub const CODE_CREDENTIAL_EXPIRED: &str = "credential_expired";
 pub(crate) const COPILOT: &str = "github-copilot";
 pub(crate) const ANTHROPIC: &str = "anthropic";
+pub(crate) const CODEX: &str = "openai-codex";
 
 type StoredLookup = Box<dyn Fn(&str) -> Option<StoredCredential> + Send + Sync>;
 pub type OAuthCredential = Arc<dyn Fn(Option<&str>) -> io::Result<String> + Send + Sync>;
@@ -36,6 +37,7 @@ pub struct Runner {
     pub stored: Option<StoredLookup>,
     pub copilot_credential: Option<CopilotCredential>,
     pub anthropic_credential: Option<OAuthCredential>,
+    pub codex_account_id: Option<String>,
     pub reload: Option<Box<dyn Fn() + Send + Sync>>,
     pub ids: Arc<Ids>,
     pub grants: Arc<Grants>,
@@ -181,21 +183,20 @@ impl Runner {
         };
         let (key, stored_oauth) = match granted {
             Granted::Live(key) => (Some(key), false),
-            _ => {
-                self.credential(&reference.provider_id)
-                    .map_or((None, false), |credential| {
-                        let oauth = credential.source == Source::OAuth;
-                        if oauth
-                            && model.provider == ANTHROPIC
-                            && !model.base_url.as_deref().is_some_and(|url| {
-                                self.catalog.matches_oauth_base_url(ANTHROPIC, url)
-                            })
-                        {
-                            return (None, false);
-                        }
-                        (Some(credential.key), oauth)
-                    })
-            }
+            _ => self
+                .credential(&reference.provider_id)
+                .map_or((None, false), |credential| {
+                    let oauth = credential.source == Source::OAuth;
+                    if oauth
+                        && matches!(model.provider.as_str(), ANTHROPIC | CODEX)
+                        && !model.base_url.as_deref().is_some_and(|url| {
+                            self.catalog.matches_oauth_base_url(&model.provider, url)
+                        })
+                    {
+                        return (None, false);
+                    }
+                    (Some(credential.key), oauth)
+                }),
         };
         if key.is_none() && !allows_anonymous(&model) {
             fail(
@@ -205,7 +206,7 @@ impl Runner {
             );
             return None;
         }
-        let headers = match self
+        let mut headers = match self
             .catalog
             .resolve_headers(&self.environment, &reference.provider_id)
         {
@@ -215,6 +216,12 @@ impl Runner {
                 return None;
             }
         };
+        if stored_oauth && model.api == OPENAI_CODEX_RESPONSES_API {
+            if let Some(account) = &self.codex_account_id {
+                headers.retain(|name, _| !name.eq_ignore_ascii_case("chatgpt-account-id"));
+                headers.insert("chatgpt-account-id".into(), account.clone());
+            }
+        }
         let max_tokens = (request.max_output_tokens > 0)
             .then(|| u32::try_from(request.max_output_tokens).unwrap_or(u32::MAX));
         Some(Launch {
@@ -345,7 +352,10 @@ impl Runner {
 
 fn wire_matches(reference: &ModelRef, model: &Model) -> bool {
     model.api == reference.wire
-        || (model.api == AZURE_OPENAI_RESPONSES_API && reference.wire == OPENAI_RESPONSES_API)
+        || (matches!(
+            model.api.as_str(),
+            AZURE_OPENAI_RESPONSES_API | OPENAI_CODEX_RESPONSES_API
+        ) && reference.wire == OPENAI_RESPONSES_API)
 }
 
 fn awaits_credential(row: &Provider) -> bool {

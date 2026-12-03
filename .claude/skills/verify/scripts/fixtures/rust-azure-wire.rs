@@ -8,14 +8,15 @@ use oxap_serve::provider::ProviderStdio;
 
 fn main() {
     let base_url = std::env::args().nth(1).expect("loopback URL");
-    let codex = std::env::args().nth(2).as_deref() == Some("codex");
+    let mode = std::env::args().nth(2).unwrap_or_default();
+    let codex = mode.starts_with("codex");
     let (provider, api) = if codex {
         ("openai-codex", OPENAI_CODEX_RESPONSES_API)
     } else {
         ("azure", AZURE_OPENAI_RESPONSES_API)
     };
     let mut catalog = Catalog::embedded().clone();
-    if codex {
+    if mode == "codex" {
         let row = catalog
             .providers
             .iter_mut()
@@ -45,6 +46,7 @@ fn main() {
                 oauth_access: codex.then(|| "fixture-credential".into()),
             })
         })),
+        codex_account_id: codex.then(|| "fixture-account".into()),
         ..Runner::default()
     };
     ProviderStdio::default()

@@ -399,6 +399,10 @@ fn runner(
         .discover(DiscoveryMode::ForceFetch),
         false => Discovery::default(),
     };
+    let codex_account_id = store
+        .providers
+        .get("openai-codex")
+        .and_then(codex::stored_account_id);
     Runner {
         catalog,
         environment,
@@ -407,6 +411,7 @@ fn runner(
         stored: Some(Box::new(move |id| stored_credential(&store, id))),
         copilot_credential: credentials.copilot,
         anthropic_credential: credentials.anthropic,
+        codex_account_id,
         ..Runner::default()
     }
 }

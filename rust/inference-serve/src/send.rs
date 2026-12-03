@@ -12,7 +12,8 @@ use oxap_provider::{
     google_request_url, ollama_request_url, retry_after_millis, stream_anthropic, stream_azure,
     stream_google, stream_ollama, stream_openai, stream_responses, with_output_limit_hint,
     Attempts, ContentPart, Context, Event, Message, Model, ResponsesOptions, UserContent,
-    AZURE_OPENAI_RESPONSES_API, GOOGLE_GENERATIVE_API, OPENAI_RESPONSES_API,
+    AZURE_OPENAI_RESPONSES_API, GOOGLE_GENERATIVE_API, OPENAI_CODEX_RESPONSES_API,
+    OPENAI_RESPONSES_API,
 };
 use reqwest::{Client, Response};
 use serde_json::{Map, Value};
@@ -44,7 +45,7 @@ enum Wire {
 fn wire_of(api: &str) -> Wire {
     match api {
         ANTHROPIC_WIRE => Wire::Anthropic,
-        OPENAI_RESPONSES_API => Wire::Responses,
+        OPENAI_RESPONSES_API | OPENAI_CODEX_RESPONSES_API => Wire::Responses,
         AZURE_OPENAI_RESPONSES_API => Wire::Azure,
         GOOGLE_GENERATIVE_API | GOOGLE_GEMINI_CLI_API => Wire::Google,
         OLLAMA_API => Wire::Ollama,
