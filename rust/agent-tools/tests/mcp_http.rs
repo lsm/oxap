@@ -132,17 +132,27 @@ fn bridge_discovers_calls_and_closes_an_http_session() {
             other => panic!("unexpected method: {other}"),
         };
         let body = json!({"jsonrpc": "2.0", "id": message["id"], "result": result}).to_string();
-        respond(
-            stream,
-            "200 OK",
-            "Content-Type: application/json\r\nMcp-Session-Id: bridge-session\r\n",
-            &body,
-        );
+        if message["method"] == "tools/call" {
+            respond(
+                stream,
+                "200 OK",
+                "Content-Type: text/event-stream\r\n",
+                &format!("data: {body}\n\n"),
+            );
+        } else {
+            respond(
+                stream,
+                "200 OK",
+                "Content-Type: application/json\r\nMcp-Session-Id: bridge-session\r\n",
+                &body,
+            );
+        }
     });
     let mut bridge = Bridge::default();
     bridge
         .load_config_json(&json!([{"name": "remote", "endpoint": url}]).to_string())
         .unwrap();
+    bridge.set_headers("remote", vec![("X-Bridge".into(), "yes".into())]);
     bridge.discover().unwrap();
     let result = bridge
         .call(
@@ -165,6 +175,7 @@ fn bridge_discovers_calls_and_closes_an_http_session() {
         assert!(request.has("mcp-session-id: bridge-session"));
         assert!(request.has("mcp-protocol-version: 2025-03-26"));
     }
+    assert!(requests.iter().all(|request| request.has("x-bridge: yes")));
     assert!(requests[4].head.starts_with("delete "));
 }
 
