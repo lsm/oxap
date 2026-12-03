@@ -196,6 +196,22 @@ fn a_credential_ref_or_a_malformed_tool_choice_is_refused() {
 }
 
 #[test]
+fn a_responses_create_carrying_temperature_or_tool_choice_is_refused_not_dropped() {
+    let mut runner = serving_deepseek();
+    runner
+        .models
+        .push(listed("deepseek", "openai-responses", "deepseek-v4-pro"));
+    let base = r#""model_ref":"deepseek/openai-responses@deepseek-v4-pro","messages":[{"role":"user","content":"hi"}]"#;
+    for extra in [r#""temperature":0.2"#, r#""tool_choice":"required""#] {
+        let (out, launch) = outcome_with(&runner, &format!("{{{base},{extra}}}"));
+        assert_eq!(refusal_code(&out), CODE_UNSUPPORTED_FEATURE, "{extra}");
+        assert!(launch.is_none(), "{extra}");
+    }
+    let (_, launch) = outcome_with(&runner, &format!("{{{base}}}"));
+    assert!(launch.is_some());
+}
+
+#[test]
 fn a_model_the_provider_does_not_serve_is_accepted_then_fails_before_any_credential() {
     let mut runner = serving_deepseek();
     runner.environment.clear();
