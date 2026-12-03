@@ -527,3 +527,34 @@ func TestEveryListedToolIsSelectableAndReachable(t *testing.T) {
 		}
 	}
 }
+
+func TestAllowingOnlyScriptedToolSuppressesProvidedCalls(t *testing.T) {
+	tool := providedTool()
+	session := openProviding(t, tool)
+	request := providedCallSubmit
+	request.ToolChoice = json.RawMessage(`{"allowed":["scripted_tool"]}`)
+	admission, stream, err := session.Submit(context.Background(), adapter.SubmitRequest{Request: request})
+	if err != nil {
+		t.Fatalf("submit with only the unexcludable tool allowed: %v", err)
+	}
+	events := []protocol.Envelope{
+		adaptertest.Next(t, stream, time.Second),
+		adaptertest.Next(t, stream, time.Second),
+		adaptertest.Next(t, stream, time.Second),
+	}
+	input := events[len(events)-1]
+	if input.Type != protocol.TypeUserInputRequested {
+		t.Fatalf("got %s, want the input gate without a tool call", input.Type)
+	}
+	answerInput(t, session, input)
+	events = append(events, adaptertest.Drain(t, stream, time.Second)...)
+	for _, event := range events {
+		if event.Type == protocol.TypeActionCallRequested {
+			t.Fatal("the run requested a tool call")
+		}
+	}
+	if terminal := events[len(events)-1]; terminal.Type != protocol.TypeRunCompleted {
+		t.Fatalf("got %s, want a completed run", terminal.Type)
+	}
+	adaptertest.AssertProtocolValidWithSubmit(t, request, admission, referenceDescriptor(t), events, adaptertest.Opened(providingOpen(tool)))
+}
