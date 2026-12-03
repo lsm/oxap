@@ -47,8 +47,12 @@ class Hub:
         command = [binary, 'serve', '--stdio', '--config', str(config), '--session-history', str(root / 'history.jsonl')]
         if SERVICE_CONFIG:
             service = root / f'{phase}.json'
+            registry = json.loads(config.read_text())
+            for entry in registry['adapters'].values():
+                if entry['type'] == 'memory':
+                    entry.pop('working_directory', None)
             service.write_text(json.dumps({'agent': {'stdio': 'multi_session', 'session_history': str(root / 'history.jsonl'),
-                                                     **json.loads(config.read_text())}}))
+                                                     **registry}}))
             command = [binary, 'serve', '--config', str(service)]
         self.process = subprocess.Popen(command,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.error,
