@@ -85,9 +85,14 @@ fn providers(runner: &Runner) -> Vec<Value> {
             "framing": if model.api == "ollama" { "ndjson" } else { "sse" },
             "endpoint": model.base_url.clone().unwrap_or_default(),
             "snapshot_policies": ["never"], "answers_sync": true, "credential_grant": "none",
+            "grant_kinds": [],
             "allows_anonymous": model.allows_anonymous, "round_trips_carry": false});
         if let Some(id) = wire_id {
             descriptor["wire_id"] = json!(id);
+        }
+        if crate::grant::SUPPORTED {
+            descriptor["credential_grant"] = json!("out_of_band");
+            descriptor["grant_kinds"] = json!(["static"]);
         }
         if let Some(options) = &model.compat {
             let facts = compatibility(options);

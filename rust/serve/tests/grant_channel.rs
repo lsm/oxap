@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(oxap_grant_channel)]
 
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;

@@ -1067,7 +1067,15 @@ pub(crate) struct Out {
 }
 
 impl Out {
-    pub(crate) fn send(&self, mut line: Vec<u8>) -> Result<(), EndpointError> {
+    pub(crate) fn send(&self, line: Vec<u8>) -> Result<(), EndpointError> {
+        self.send_until(line, || false)
+    }
+
+    pub(crate) fn send_until(
+        &self,
+        mut line: Vec<u8>,
+        finished: impl Fn() -> bool,
+    ) -> Result<(), EndpointError> {
         if line.len() + 1 > self.limit {
             return Err(EndpointError::FrameTooLarge(line.len()));
         }
@@ -1077,7 +1085,7 @@ impl Out {
             match self.sender.try_send(line) {
                 Ok(()) => return Ok(()),
                 Err(std::sync::mpsc::TrySendError::Full(back)) => {
-                    if Instant::now() >= deadline {
+                    if Instant::now() >= deadline || finished() {
                         return Err(EndpointError::ShutdownStalled);
                     }
                     line = back;

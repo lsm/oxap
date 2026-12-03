@@ -242,6 +242,21 @@ impl Runner {
             .lookup_credential(&self.environment, stored.as_ref(), provider_id)
     }
 
+    pub fn grantable(&self, provider_id: &str) -> bool {
+        if self.listed(|model| model.provider == provider_id) {
+            return true;
+        }
+        let Some(row) = self.catalog.provider(provider_id) else {
+            return false;
+        };
+        let region = self.catalog.resolve_region(&self.environment, provider_id);
+        awaits_credential(row)
+            && self
+                .catalog
+                .base_url(provider_id, row.first_implemented_wire(), &region)
+                .is_some()
+    }
+
     fn awaiting(&self, reference: &ModelRef) -> Option<Model> {
         if !self
             .catalog
