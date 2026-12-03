@@ -125,32 +125,35 @@ impl Session {
             return mcp_http::call(call, timeout, cancelled);
         }
         let default_store;
-        let (home, service) = if let Some(store) = &self.oauth_store {
-            store
+        let store = if let Some(store) = &self.oauth_store {
+            Some(store)
         } else {
-            let Some(home) = std::env::home_dir() else {
-                return mcp_http::call(call, timeout, cancelled);
-            };
-            default_store = (home, keychain_service());
-            &default_store
+            default_store = std::env::home_dir().map(|home| (home, keychain_service()));
+            default_store.as_ref()
         };
-        let store = CredentialStore {
-            home,
-            keychain: &SystemKeychain,
-            service,
-        };
-        let access = |rejected| {
-            store
-                .access(&call.url, rejected)
-                .map_err(|err| Error::OAuth(Box::new(err)))
+        let access = |rejected| match store {
+            Some((home, service)) => CredentialStore {
+                home,
+                keychain: &SystemKeychain,
+                service,
+            }
+            .access(&call.url, rejected)
+            .map_err(|err| Error::OAuth(Box::new(err))),
+            None => Ok(None),
         };
         call.access = access(None)?;
         self.http_access.clone_from(&call.access);
         let reply = mcp_http::call(call.clone(), timeout, cancelled)?;
-        if reply.unauthorized && call.access.is_some() {
-            call.access = Some(access(call.access.as_deref())?.ok_or(Error::HttpFailure)?);
-            self.http_access.clone_from(&call.access);
-            return mcp_http::call(call, timeout, cancelled);
+        if reply.unauthorized {
+            if let Some(rejected) = call.access.as_deref() {
+                call.access = Some(access(Some(rejected))?.ok_or(Error::HttpFailure)?);
+                self.http_access.clone_from(&call.access);
+                return mcp_http::call(call, timeout, cancelled);
+            }
+            if let Some(challenge) = &reply.challenge {
+                crate::mcp_oauth::discover(&call.url, challenge)
+                    .map_err(|err| Error::OAuth(Box::new(err.into())))?;
+            }
         }
         Ok(reply)
     }
