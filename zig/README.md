@@ -1,7 +1,7 @@
 # OAPX Runtime (Historical Makai SDK Notes)
 
 This document was imported with the Makai runtime and describes its legacy
-stdio SDK. For the current OXAP CLI, run `oxap serve agent,provider --stdio`;
+stdio SDK. For the current OXAP CLI, run `oxap serve --config` with a service document;
 the maintained SDK guides are in [`sdk/typescript`](../sdk/typescript/README.md),
 [`sdk/go`](../sdk/go/README.md), [`sdk/python`](../sdk/python/README.md), and
 [`rust/sdk`](../rust/sdk/README.md). The old `oapx --stdio` wire is retired

@@ -814,6 +814,7 @@ export interface RunFailedPayload {
   session_id: string;
   run_id: string;
   error: ProtocolError;
+  retry_after_ms?: number;
   usage?: Usage;
   duration_ms?: number;
   recovery?: RecoveryMetadata;

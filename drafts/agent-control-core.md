@@ -342,6 +342,10 @@ terminal vocabulary. `run.orphaned` requires a later negotiated revision.
 Background or session activity that outlives foreground completion must not be
 attributed to the terminal run.
 
+A `run.failed` payload may include `retry_after_ms` when the endpoint knows
+how long the caller should wait before retrying the failed request. The value
+is a non-negative integer in milliseconds. Zero indicates no required delay.
+
 ## Core Data Shapes
 
 ### Message

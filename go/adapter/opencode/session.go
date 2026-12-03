@@ -118,7 +118,7 @@ type runState struct {
 	measured        bool
 	cost            float64
 	lastFinish      string
-	failure         *native.UnknownErrorBlock
+	failure         *native.StepFailedData
 	declined        bool
 	openSteps       int
 	admitted        chan struct{}
@@ -683,8 +683,8 @@ func (s *session) handleEventLocked(event native.Event) {
 		}
 		s.mu.Unlock()
 	case native.TypeStepFailed:
-		var data native.StepFailedData
-		if err := native.DecodeData(event, &data); err != nil {
+		data, err := native.DecodeStepFailed(event)
+		if err != nil {
 			s.failActive(run, "opencode_invalid_step_event", err.Error())
 			return
 		}
@@ -698,8 +698,7 @@ func (s *session) handleEventLocked(event native.Event) {
 			return
 		}
 		if !run.terminal && !run.cancelRequested {
-			failure := data.Error
-			run.failure = &failure
+			run.failure = &data
 		}
 		if data.Cost != nil {
 			run.cost += *data.Cost
@@ -972,7 +971,7 @@ func (s *session) settleRunLocked(run *runState) {
 		return
 	}
 	if failure != nil {
-		s.failRun(run, "opencode_step_failed", failureText(*failure))
+		s.failRunSettled(run, "opencode_step_failed", failureText(failure.Error), "", failure.RetryAfterMS)
 		return
 	}
 	if finish == "" {
@@ -1483,12 +1482,18 @@ func (s *session) settleTools(run *runState, cancel bool) {
 }
 
 func (s *session) failRun(run *runState, code, message string) {
-	s.failRunSettled(run, code, message, "")
+	s.failRunSettled(run, code, message, "", nil)
 }
 
-func (s *session) failRunSettled(run *runState, code, message, settledBy string) {
+func (s *session) failRunSettled(run *runState, code, message, settledBy string, retryAfterMS *int64) {
 	s.settleTools(run, true)
-	_ = s.emitWith(run, protocol.TypeRunFailed, protocol.RunFailedPayload{SessionID: s.state.SessionID, RunID: run.id, Error: protocol.ProtocolError{Code: code, Message: message}, SettledBy: settledBy}, true, s.reportedRunCost(run))
+	_ = s.emitWith(run, protocol.TypeRunFailed, protocol.RunFailedPayload{
+		SessionID:    s.state.SessionID,
+		RunID:        run.id,
+		Error:        protocol.ProtocolError{Code: code, Message: message},
+		SettledBy:    settledBy,
+		RetryAfterMS: retryAfterMS,
+	}, true, s.reportedRunCost(run))
 }
 
 func (s *session) reportedRunCost(run *runState) map[string]json.RawMessage {
@@ -1531,7 +1536,7 @@ func (s *session) abandon(origin *runState, code, message, settledBy string) {
 
 	if run != nil && !run.terminal {
 		<-run.admitted
-		s.failRunSettled(run, code, message, settledBy)
+		s.failRunSettled(run, code, message, settledBy, nil)
 	}
 	if reserved != nil && !reserved.terminal {
 		<-reserved.admitted
@@ -1542,7 +1547,7 @@ func (s *session) abandon(origin *runState, code, message, settledBy string) {
 
 			failSettledBy = protocol.SettledByInferred
 		}
-		s.failRunSettled(reserved, failCode, failMessage, failSettledBy)
+		s.failRunSettled(reserved, failCode, failMessage, failSettledBy, nil)
 	}
 }
 

@@ -108,9 +108,9 @@ func uniqueService(t *testing.T) string {
 	return "makai-test-" + hex.EncodeToString(held)
 }
 
-func oapxTrace(t *testing.T, binary, baseURL string) []map[string]any {
+func productTrace(t *testing.T, binary, baseURL string, rustHub bool) []map[string]any {
 	t.Helper()
-	stdin, lines := startServed(t, binary, baseURL, false)
+	stdin, lines := startServed(t, binary, baseURL, false, rustHub)
 	deadline := time.After(30 * time.Second)
 	for attempt := 0; ; attempt++ {
 		request := parityCreate("c0")
@@ -150,9 +150,9 @@ func oapxTrace(t *testing.T, binary, baseURL string) []map[string]any {
 	}
 }
 
-func servedCatalog(t *testing.T, binary, baseURL string) []map[string]any {
+func servedCatalog(t *testing.T, binary, baseURL string, rustHub bool) []map[string]any {
 	t.Helper()
-	stdin, lines := startServed(t, binary, baseURL, true)
+	stdin, lines := startServed(t, binary, baseURL, true, rustHub)
 	deadline := time.After(30 * time.Second)
 	ask := func(typ, id string, payload map[string]any) map[string]any {
 		encoded, _ := json.Marshal(map[string]any{
@@ -196,7 +196,19 @@ func servedCatalog(t *testing.T, binary, baseURL string) []map[string]any {
 	}
 }
 
-func startServed(t *testing.T, binary, baseURL string, storedKey bool) (io.Writer, <-chan map[string]any) {
+func providerCommand(t *testing.T, binary string, rustHub bool) *exec.Cmd {
+	t.Helper()
+	if rustHub {
+		return exec.Command(binary, "serve", "provider", "--stdio")
+	}
+	config := filepath.Join(t.TempDir(), "provider.json")
+	if err := os.WriteFile(config, []byte(`{"provider":{"stdio":"raw"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return exec.Command(binary, "serve", "--config", config)
+}
+
+func startServed(t *testing.T, binary, baseURL string, storedKey, rustHub bool) (io.Writer, <-chan map[string]any) {
 	t.Helper()
 	home := t.TempDir()
 	env := []string{"DEEPSEEK_API_KEY=sk-oap-parity"}
@@ -216,7 +228,7 @@ func startServed(t *testing.T, binary, baseURL string, storedKey bool) (io.Write
 			exec.Command("security", "delete-generic-password", "-s", service).Run()
 		}
 	})
-	cmd := exec.Command(binary, "serve", "provider", "--stdio")
+	cmd := providerCommand(t, binary, rustHub)
 	cmd.Env = append(env, "HOME="+home, "PATH="+os.Getenv("PATH"),
 		"OXAP_KEYCHAIN_SERVICE="+service, "DEEPSEEK_BASE_URL="+baseURL)
 	stdin, err := cmd.StdinPipe()
@@ -330,7 +342,7 @@ func TestInferenceTracesMatchOapx(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			server := parityProvider(t, frames)
 			served := goTrace(t, server.URL)
-			want := normalizedTrace(oapxTrace(t, binary, server.URL))
+			want := normalizedTrace(productTrace(t, binary, server.URL, false))
 			got := normalizedTrace(served)
 			if !reflect.DeepEqual(want, got) {
 				t.Fatalf("the traces differ:\n%s", traceDifference(want, got))
@@ -358,7 +370,7 @@ func TestInferenceTracesMatchRustHub(t *testing.T) {
 	for name, frames := range parityScenarios {
 		t.Run(name, func(t *testing.T) {
 			server := parityProvider(t, frames)
-			served := oapxTrace(t, binary, server.URL)
+			served := productTrace(t, binary, server.URL, true)
 			want := normalizedTrace(goTrace(t, server.URL))
 			if got := normalizedTrace(served); !reflect.DeepEqual(want, got) {
 				t.Fatalf("the traces differ:\n%s", traceDifference(want, got))
@@ -377,11 +389,11 @@ func TestRustHubCatalogMatchesOapx(t *testing.T) {
 		t.Fatalf("OAP_OAPX_BIN and OAP_RUST_HUB_BIN must be absolute, got %q and %q", oapx, hub)
 	}
 	server := parityProvider(t, nil)
-	want := comparableCatalog(t, servedCatalog(t, oapx, server.URL))
+	want := comparableCatalog(t, servedCatalog(t, oapx, server.URL, false))
 	for _, descriptor := range want[0]["payload"].(map[string]any)["providers"].([]any) {
 		asRustHubPublishes(descriptor.(map[string]any))
 	}
-	got := comparableCatalog(t, servedCatalog(t, hub, server.URL))
+	got := comparableCatalog(t, servedCatalog(t, hub, server.URL, true))
 	if !reflect.DeepEqual(want, got) {
 		t.Fatalf("the catalogs differ:\n%s", traceDifference(want, got))
 	}

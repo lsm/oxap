@@ -971,8 +971,16 @@ const ConfiguredServer = struct {
     fn run(self: *ConfiguredServer) !void {
         try endpoint_signals.install();
         if (self.config.agent) |*agent| switch (agent.binding) {
-            .raw_stdio => |*entry| if (std.mem.eql(u8, entry.kind, "oxap") and entry.model.len == 0) {
-                entry.model = self.environ.get("OXAP_OAP_MODEL") orelse "";
+            .raw_stdio => |*entry| if (std.mem.eql(u8, entry.kind, "oxap")) {
+                const remote_url: []const u8 = self.environ.get("OXAP_PROVIDER_SERVICE_URL") orelse "";
+                const remote_security: []const u8 = self.environ.get("OXAP_PROVIDER_SERVICE_SECURITY") orelse "";
+                if (self.config.provider != null and
+                    (remote_url.len != 0 or remote_security.len != 0 or self.environ.get(compat.provider_service_token_names[0]) != null))
+                {
+                    try compat.stdio.writeAll(self.stderr, "oxap serve: remote-provider settings require a standalone raw Agent without a Provider binding\n");
+                    return error.BackendRefused;
+                }
+                if (entry.model.len == 0) entry.model = self.environ.get("OXAP_OAP_MODEL") orelse "";
             },
             else => {},
         };
@@ -1013,7 +1021,7 @@ const ConfiguredServer = struct {
     fn runAgent(self: *ConfiguredServer, service: ?*const oap_remote_provider_transport.Config, provider_stdio: ?adapter_config.RawProvider, notices: std.Io.File) !void {
         const agent = self.config.agent.?;
         return switch (agent.binding) {
-            .raw_stdio => |entry| runRawAgent(self.allocator, self.arena, self.environ, entry, agent.registry.tool_sources, service, provider_stdio, true, self.stdin, notices, self.stderr),
+            .raw_stdio => |entry| runRawAgent(self.allocator, self.arena, self.environ, entry, agent.registry.tool_sources, service, provider_stdio, self.stdin, notices, self.stderr),
             .http, .multi_session_stdio => runMultiSessionAgent(self.allocator, self.arena, self.environ, agent.registry, .{
                 .address = if (agent.binding == .http) agent.binding.http.address else null,
                 .history_path = agent.sessions.history,
@@ -1060,84 +1068,6 @@ fn runServeConfig(allocator: std.mem.Allocator, path: []const u8, stdin: std.Io.
         .stderr = stderr,
     };
     return server.run();
-}
-
-fn runServe(
-    allocator: std.mem.Allocator,
-    args: []const []const u8,
-    stdin: std.Io.File,
-    stdout: std.Io.File,
-    stderr: std.Io.File,
-) !void {
-    if (args.len == 0) {
-        try compat.stdio.writeAll(stderr, "serve takes a role, agent or provider\n\n");
-        return error.InvalidServeRole;
-    }
-    if (isCombinedServeRole(args[0])) {
-        return runOapMode(allocator, args[1..], stdin, stdout, stderr, true);
-    }
-    const role = serveRole(args[0]) orelse {
-        var buf: [256]u8 = undefined;
-        const msg = try std.fmt.bufPrint(&buf, "serve takes a role, agent or provider: {s}\n\n", .{args[0]});
-        try compat.stdio.writeAll(stderr, msg);
-        return error.InvalidServeRole;
-    };
-    return switch (role) {
-        .agent => runOapMode(allocator, args[1..], stdin, stdout, stderr, false),
-        .provider => runServeProvider(allocator, args[1..], stdin, stdout, stderr),
-    };
-}
-
-const ServeRole = enum { agent, provider };
-
-fn isCombinedServeRole(name: []const u8) bool {
-    return std.mem.eql(u8, name, "agent,provider") or std.mem.eql(u8, name, "provider,agent");
-}
-
-fn serveRole(name: []const u8) ?ServeRole {
-    if (std.mem.eql(u8, name, "agent")) return .agent;
-    if (std.mem.eql(u8, name, "provider")) return .provider;
-    return null;
-}
-
-fn runServeProvider(
-    allocator: std.mem.Allocator,
-    args: []const []const u8,
-    stdin: std.Io.File,
-    stdout: std.Io.File,
-    stderr: std.Io.File,
-) !void {
-    var answers_specimens = false;
-    var http_bind: ?[]const u8 = null;
-    var stdio_selected = false;
-    var index: usize = 0;
-    while (index < args.len) : (index += 1) {
-        const arg = args[index];
-        if (std.mem.eql(u8, arg, "--specimens")) {
-            answers_specimens = true;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--stdio")) {
-            stdio_selected = true;
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--http")) {
-            if (http_bind != null) return error.InvalidServeOption;
-            index += 1;
-            if (index >= args.len) return error.MissingHttpBind;
-            http_bind = args[index];
-            continue;
-        }
-        var buf: [256]u8 = undefined;
-        const msg = try std.fmt.bufPrint(&buf, "invalid serve provider option: {s}\n\n", .{arg});
-        try compat.stdio.writeAll(stderr, msg);
-        return error.InvalidServeOption;
-    }
-    if (http_bind) |bind| {
-        if (answers_specimens or stdio_selected) return error.InvalidServeOption;
-        return runOapProviderHttpMode(allocator, bind);
-    }
-    return runOapProviderMode(allocator, stdin, stdout, stderr, answers_specimens);
 }
 
 const validate_read_limit = 64 * 1024 * 1024;
@@ -1596,12 +1526,7 @@ fn printUsage(file: std.Io.File) !void {
         \\  oxap tui --backend opencode [--config <path>]  The terminal UI over an OpenCode server oxap starts, or the entry's endpoint
         \\  oxap run [--backend <name>] [--config <path>] [--model <id>] [--system <text>] [--json] [--approve] ["<prompt>"]
         \\  oxap serve --config <path>
-        \\  oxap serve agent [--stdio] [--model <model-ref>]
-        \\  oxap serve agent [--stdio] --backend <name> [--config <path>]
-        \\  oxap serve provider [--stdio] [--specimens]
         \\  oxap claude-permission-hook --endpoint <url>  A Claude Code PermissionRequest hook: asks <url>, and leaves the prompt to the session when no allow or deny comes back
-        \\  oxap serve provider --http 127.0.0.1:<port>
-        \\  oxap serve agent,provider --stdio [--model <model-ref>]
         \\  oxap validate [--format human|json] [--mode strict|tolerant] [--pack DIR]... <trace.json>...
         \\  oxap conformance --command CMD [--session <id>] [--timeout-ms <n>]
         \\                        [--exit-grace-ms <n>] [--env NAME]... [--format text|json]
@@ -1625,22 +1550,6 @@ fn printUsage(file: std.Io.File) !void {
         \\                   envelope as one line, and --approve grants the
         \\                   permissions the agent asks for, which are denied
         \\                   otherwise. Exits 1 when the run does not complete.
-        \\  serve agent      Serve agent-control-core over stdio, one envelope per line
-        \\                   Remote provider: set OXAP_PROVIDER_SERVICE_URL and
-        \\                   OXAP_PROVIDER_SERVICE_SECURITY=loopback|tls|mesh_proxy
-        \\                   Optional OXAP_PROVIDER_SERVICE_TOKEN sends a bearer header
-        \\                   Token requires URL and an RFC 6750 b64token value
-        \\                   Use --backend claude, codex or pi to serve a Claude Code,
-        \\                   Codex app-server or Pi child instead of the built-in
-        \\                   loop, or an ACP agent, Hermes gateway, DeepSeek harness
-        \\                   or OpenCode server named by a --config entry;
-        \\                   --config reads an oap-serve.json registry entry.
-        \\                   --backend memory serves the in-memory reference script.
-        \\                   --backend oxap serves the built-in loop as the TUI builds it.
-        \\  serve provider   Serve model-provider-core over stdio, one envelope per line
-        \\                   Use --specimens to print one of every envelope it emits.
-        \\                   Use --http for a loopback-only HTTP/SSE endpoint.
-        \\  serve agent,provider  Serve both OAP profiles over one stdio connection
         \\  validate         Judge traces: decode, schema, then the ported semantic rules
         \\  conformance      Drive an OAP endpoint and judge it: the handshake, then
         \\                   one submitted run through to its terminal event. Needs
@@ -1742,7 +1651,7 @@ fn runTuiOverBackend(allocator: std.mem.Allocator, io: std.Io, parsed: TuiArgs, 
     const surface = withSurface(tui_config_surface, arena, stderr);
     const entry = try backendEntry(surface, arena, name, parsed.config, &environ, &sources);
     if (!std.mem.eql(u8, entry.kind, "opencode")) {
-        try surface.refuse("{s} \"{s}\" is of type \"{s}\"; the terminal UI runs an opencode backend, and oxap serve agent --backend serves the others", .{ surface.noun, entry.name, entry.kind });
+        try surface.refuse("{s} \"{s}\" is of type \"{s}\"; the terminal UI runs an opencode backend, and oxap serve --config serves the others", .{ surface.noun, entry.name, entry.kind });
         return error.BackendRefused;
     }
     var started: ?*opencode_server.Server = null;
@@ -2162,16 +2071,8 @@ pub fn main(init: std.process.Init) !void {
     }
 
     if (std.mem.eql(u8, args[1], "serve")) {
-        runServe(allocator, args[2..], stdin, stdout, stderr) catch |err| {
-            if (err == error.InvalidServeRole or err == error.InvalidServeOption) {
-                try printUsage(stderr);
-                return error.InvalidArgument;
-            }
-            if (err == error.MalformedLine or err == error.UnaddressableEnvelope) std.process.exit(1);
-            if (err == error.FrameTooLarge or err == error.BackendRefused or err == error.StdinFailed or err == error.OutputStalled or err == error.BrokenPipe) std.process.exit(1);
-            return err;
-        };
-        return;
+        try compat.stdio.writeAll(stderr, "oxap: positional serve roles were removed in 0.2; write a service config and run oxap serve --config <path>\n");
+        std.process.exit(2);
     }
 
     if (std.mem.eql(u8, args[1], "claude-permission-hook")) {
@@ -2243,7 +2144,7 @@ pub fn main(init: std.process.Init) !void {
     }
 
     if (std.mem.eql(u8, args[1], "--stdio")) {
-        try compat.stdio.writeAll(stderr, "oxap --stdio was the retired v1 wire; use oxap serve agent,provider --stdio\n");
+        try compat.stdio.writeAll(stderr, "oxap --stdio was the retired v1 wire; use oxap serve --config <path>\n");
         std.process.exit(2);
     }
 
@@ -2335,89 +2236,9 @@ test "OAP model wire reference resolves to local API without changing provider i
     try std.testing.expectError(error.InvalidModelRef, modelFromCanonicalRef(allocator, "acme/other:no-such-wire@m"));
 }
 
-const OapModeArgs = struct {
-    default_model_id: ?[]const u8 = null,
-    answers_specimens: bool = false,
-    backend: ?[]const u8 = null,
-    config_path: ?[]const u8 = null,
-};
-
-const OapArgError = struct {
-    unknown_option: ?[]const u8 = null,
-    missing_option_value: ?[]const u8 = null,
-    unexpected_positional: ?[]const u8 = null,
-    repeated_option: ?[]const u8 = null,
-    backend_conflict: ?[]const u8 = null,
-};
-
-fn takeOptionValue(args: []const []const u8, index: *usize, option: []const u8, slot: *?[]const u8, arg_error: *OapArgError) !void {
-    if (slot.* != null) {
-        arg_error.repeated_option = option;
-        return error.InvalidArgument;
-    }
-    if (index.* + 1 >= args.len or std.mem.startsWith(u8, args[index.* + 1], "--")) {
-        arg_error.missing_option_value = option;
-        return error.InvalidArgument;
-    }
-    index.* += 1;
-    slot.* = args[index.*];
-}
-
-fn parseOapModeArgs(args: []const []const u8, arg_error: *OapArgError) !OapModeArgs {
-    var parsed = OapModeArgs{};
-    var index: usize = 0;
-    while (index < args.len) : (index += 1) {
-        const arg = args[index];
-        if (std.mem.eql(u8, arg, "--model")) {
-            if (index + 1 >= args.len or std.mem.startsWith(u8, args[index + 1], "--")) {
-                arg_error.missing_option_value = "--model";
-                return error.InvalidArgument;
-            }
-            index += 1;
-            parsed.default_model_id = args[index];
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--backend")) {
-            try takeOptionValue(args, &index, "--backend", &parsed.backend, arg_error);
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--config")) {
-            try takeOptionValue(args, &index, "--config", &parsed.config_path, arg_error);
-            continue;
-        }
-        if (std.mem.eql(u8, arg, "--stdio")) continue;
-        if (std.mem.eql(u8, arg, "--specimens")) {
-            parsed.answers_specimens = true;
-            continue;
-        }
-        if (std.mem.startsWith(u8, arg, "--")) {
-            arg_error.unknown_option = arg;
-            return error.InvalidArgument;
-        }
-        arg_error.unexpected_positional = arg;
-        return error.InvalidArgument;
-    }
-    if (parsed.backend == null) {
-        if (parsed.config_path != null) {
-            arg_error.backend_conflict = "--config";
-            return error.InvalidArgument;
-        }
-        return parsed;
-    }
-    if (parsed.default_model_id != null) {
-        arg_error.backend_conflict = "--model";
-        return error.InvalidArgument;
-    }
-    if (parsed.answers_specimens) {
-        arg_error.backend_conflict = "--specimens";
-        return error.InvalidArgument;
-    }
-    return parsed;
-}
-
 const OAP_PROVIDER_PROFILE_REVISION = "ea5e5b9b29dc27a3e84eb6fe6a0f5055fb437988";
 
-const OAP_PROVIDER_EXHAUSTED_MESSAGE = "oxap serve provider: out of memory decoding a line on stdin; the endpoint is stopping rather than continuing in an unknown state\n";
+const OAP_PROVIDER_EXHAUSTED_MESSAGE = "oxap serve: out of memory decoding a line on stdin; the endpoint is stopping rather than continuing in an unknown state\n";
 
 test "the only failure that escapes handleLine is the one the stderr message names" {
     const E = @typeInfo(@typeInfo(@TypeOf(oap_provider_server.Server.handleLine)).@"fn".return_type.?).error_union.error_set;
@@ -4879,12 +4700,6 @@ fn handleHttpProviderConnectionFallible(runtime: *HttpProviderRuntime, stream: *
     }
 }
 
-fn runOapProviderHttpMode(allocator: std.mem.Allocator, bind: []const u8) !void {
-    var listener = try bindProviderHttp(allocator, bind);
-    defer compat.net.closeServer(&listener);
-    return serveProviderHttp(allocator, &listener, .never);
-}
-
 fn bindProviderHttp(allocator: std.mem.Allocator, bind: []const u8) !compat.net.Server {
     const separator = std.mem.lastIndexOfScalar(u8, bind, ':') orelse return error.InvalidHttpBind;
     if (!std.mem.eql(u8, bind[0..separator], "127.0.0.1")) return error.HttpProviderMustBindLoopback;
@@ -4895,13 +4710,11 @@ fn bindProviderHttp(allocator: std.mem.Allocator, bind: []const u8) !compat.net.
 }
 
 const ProviderHttpStop = union(enum) {
-    never,
     signal,
     flag: *const std.atomic.Value(bool),
 
     fn requested(self: ProviderHttpStop) bool {
         return switch (self) {
-            .never => false,
             .signal => endpoint_signals.received(),
             .flag => |flag| flag.load(.acquire),
         };
@@ -4921,7 +4734,7 @@ fn serveProviderHttp(allocator: std.mem.Allocator, listener: *compat.net.Server,
         runtime.deinit();
     }
     while (!stop.requested()) {
-        if (stop != .never and !try hub_daemon.listenerReadyWithin(allocator, listener, 25)) continue;
+        if (!try hub_daemon.listenerReadyWithin(allocator, listener, 25)) continue;
         if (stop.requested()) break;
         const connection = try compat.net.accept(listener);
         const existing = runtime.workers.fetchAdd(1, .acq_rel);
@@ -4943,9 +4756,9 @@ fn serveProviderHttp(allocator: std.mem.Allocator, listener: *compat.net.Server,
 }
 
 test "HTTP provider listener requires a literal loopback bind" {
-    try std.testing.expectError(error.HttpProviderMustBindLoopback, runOapProviderHttpMode(std.testing.allocator, "0.0.0.0:8080"));
-    try std.testing.expectError(error.HttpProviderMustBindLoopback, runOapProviderHttpMode(std.testing.allocator, "provider.default.svc:8080"));
-    try std.testing.expectError(error.InvalidHttpBind, runOapProviderHttpMode(std.testing.allocator, "127.0.0.1:0"));
+    try std.testing.expectError(error.HttpProviderMustBindLoopback, bindProviderHttp(std.testing.allocator, "0.0.0.0:8080"));
+    try std.testing.expectError(error.HttpProviderMustBindLoopback, bindProviderHttp(std.testing.allocator, "provider.default.svc:8080"));
+    try std.testing.expectError(error.InvalidHttpBind, bindProviderHttp(std.testing.allocator, "127.0.0.1:0"));
 }
 
 test "HTTP provider runtime advertises managed credentials and routes discovery" {
@@ -5009,17 +4822,6 @@ test "HTTP provider returns OAP errors for decode-failed envelopes" {
         try std.testing.expectEqual(code, parsed.payload.protocol_error.err.code);
         try std.testing.expect(parsed.payload.protocol_error.err.message.len > 0);
     }
-}
-
-fn runOapProviderMode(
-    allocator: std.mem.Allocator,
-    stdin: std.Io.File,
-    stdout: std.Io.File,
-    stderr: std.Io.File,
-    answers_specimens: bool,
-) !void {
-    endpoint_signals.install() catch {};
-    return runProviderStdio(allocator, stdin, stdout, stderr, answers_specimens, null, null);
 }
 
 fn runProviderStdio(
@@ -5091,7 +4893,7 @@ fn runProviderStdio(
                 } else {
                     try server.emitSpecimenError(
                         request_id,
-                        "this endpoint was not started with --specimens",
+                        "this endpoint requires provider.specimens: true",
                     );
                 }
                 did_work = true;
@@ -5106,7 +4908,7 @@ fn runProviderStdio(
                     }
                     endpoint.handleAgentLine(line, true) catch |err| {
                         _ = try writeEndpointOutbound(&output, allocator, endpoint);
-                        if (serveFatalMessage(err)) |message| try compat.stdio.writeAll(stderr, message);
+                        if (backendFatalMessage(err)) |message| try compat.stdio.writeAll(stderr, message);
                         return err;
                     };
                     _ = try writeEndpointOutbound(&output, allocator, endpoint);
@@ -5227,64 +5029,6 @@ fn remoteProviderFromEnv(arena: std.mem.Allocator) !?oap_remote_provider_transpo
     return .{ .base_url = url, .security = security, .token = remote_token };
 }
 
-fn runOapMode(
-    allocator: std.mem.Allocator,
-    args: []const []const u8,
-    stdin: std.Io.File,
-    stdout: std.Io.File,
-    stderr: std.Io.File,
-    serve_provider: bool,
-) !void {
-    var arg_error = OapArgError{};
-    const parsed = parseOapModeArgs(args, &arg_error) catch |err| {
-        if (arg_error.unknown_option) |option| {
-            var buf: [256]u8 = undefined;
-            const msg = try std.fmt.bufPrint(&buf, "unknown --oap option: {s}\n\n", .{option});
-            try compat.stdio.writeAll(stderr, msg);
-        } else if (arg_error.missing_option_value) |option| {
-            var buf: [256]u8 = undefined;
-            const msg = try std.fmt.bufPrint(&buf, "{s} requires a value\n\n", .{option});
-            try compat.stdio.writeAll(stderr, msg);
-        } else if (arg_error.unexpected_positional) |value| {
-            var buf: [256]u8 = undefined;
-            const msg = try std.fmt.bufPrint(&buf, "--oap takes no positional argument: {s}\n\n", .{value});
-            try compat.stdio.writeAll(stderr, msg);
-        } else if (arg_error.repeated_option) |option| {
-            var buf: [256]u8 = undefined;
-            const msg = try std.fmt.bufPrint(&buf, "{s} may be given once\n\n", .{option});
-            try compat.stdio.writeAll(stderr, msg);
-        } else if (arg_error.backend_conflict) |option| {
-            var buf: [256]u8 = undefined;
-            const msg = if (std.mem.eql(u8, option, "--config"))
-                try std.fmt.bufPrint(&buf, "--config names a backend's registry entry and needs --backend\n\n", .{})
-            else
-                try std.fmt.bufPrint(&buf, "{s} applies to the built-in loop and cannot be combined with --backend\n\n", .{option});
-            try compat.stdio.writeAll(stderr, msg);
-        }
-        try printUsage(stderr);
-        return err;
-    };
-    endpoint_signals.install() catch {};
-    if (parsed.backend) |name| {
-        if (serve_provider) {
-            try compat.stdio.writeAll(stderr, "--backend serves agent-control-core alone; serve agent,provider runs the built-in loop\n\n");
-            try printUsage(stderr);
-            return error.InvalidArgument;
-        }
-        return runBackendMode(allocator, name, parsed.config_path, stdin, stdout, stderr);
-    }
-
-    const env_model = try provider_base_url.envOwnedOrNull(allocator, "OXAP_OAP_MODEL");
-    defer if (env_model) |value| allocator.free(value);
-    const default_model_id: ?[]const u8 = parsed.default_model_id orelse env_model;
-
-    var remote_arena = std.heap.ArenaAllocator.init(allocator);
-    defer remote_arena.deinit();
-    const remote_config = try remoteProviderFromEnv(remote_arena.allocator());
-    if (serve_provider and remote_config != null) return error.RemoteProviderRequiresAgentRole;
-    return runOapxServe(allocator, stdin, stdout, stderr, serve_provider, parsed.answers_specimens, default_model_id, if (remote_config) |*config| config else null);
-}
-
 const served_features = [_]adapter_contract.Feature{
     .{ .key = "auth.providers", .level = .native },
     .{ .key = "auth.login", .level = .native },
@@ -5314,186 +5058,6 @@ const StdioAgentAuth = struct {
     }
 };
 
-fn runOapxServe(
-    allocator: std.mem.Allocator,
-    stdin: std.Io.File,
-    stdout: std.Io.File,
-    stderr: std.Io.File,
-    serve_provider: bool,
-    answers_specimens: bool,
-    default_model_ref: ?[]const u8,
-    remote: ?*const oap_remote_provider_transport.Config,
-) !void {
-    var production = try tui_app.ProductionRuntime.init(allocator, .{});
-    defer production.deinit();
-    production.initBridge();
-    var options = production.options();
-    var remote_bridge: agent_oap_provider_bridge.InProcessOapProviderBridge = undefined;
-    var remote_models: []ai_types.Model = &.{};
-    defer {
-        for (remote_models) |*model| model.deinit(allocator);
-        if (remote != null) allocator.free(remote_models);
-    }
-    if (remote) |config| {
-        remote_models = try oap_remote_provider_transport.discoverModels(allocator, config);
-        remote_bridge = agent_oap_provider_bridge.InProcessOapProviderBridge.init(config.factory());
-        options.protocol = remote_bridge.protocolClient();
-        options.models = remote_models;
-        options.initial_model = null;
-    }
-    var chosen: ?model_ref.ParsedModelRef = null;
-    defer if (chosen) |*held| held.deinit(allocator);
-    if (default_model_ref) |ref| {
-        chosen = model_ref.parseModelRef(allocator, ref) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => {
-                try compat.stdio.writeAll(stderr, "--model takes a model ref, provider/api@model\n");
-                return error.InvalidArgument;
-            },
-        };
-        const held = chosen.?;
-        if (!catalogues(options.models, held)) {
-            try compat.stdio.writeAll(stderr, "--model names a model the catalog does not list\n");
-            return error.InvalidArgument;
-        }
-        options.initial_model = .{ .id = held.model_id, .provider = held.provider_id, .api = held.api };
-    }
-    var oapx = oapx_adapter.Adapter.init(allocator, options);
-    defer oapx.deinit();
-    try oapx.advertise(&served_features);
-    var endpoint = adapter_endpoint.Endpoint.init(allocator, oapx.adapter(), .{});
-    defer endpoint.deinit();
-    var notices = StderrNotice{ .file = stderr };
-    endpoint.notices = notices.notice();
-
-    var auth: StdioAgentAuth = undefined;
-    auth.init(allocator);
-    defer auth.deinit();
-    const auth_adapter = &auth.adapter;
-
-    var provider_registry = api_registry.ApiRegistry.init(allocator);
-    defer provider_registry.deinit();
-    var provider_server = oap_provider_server.Server.init(allocator, servedOapProviderOptions(if (oap_provider_grant_channel.GrantChannel.supported) .out_of_band else .unsupported));
-    defer provider_server.deinit();
-    var grant_channels = std.ArrayList(OapGrantChannel).empty;
-    defer {
-        for (grant_channels.items) |*entry| entry.deinit(allocator);
-        grant_channels.deinit(allocator);
-    }
-    var granted_values = std.ArrayList(OapGrantedValue).empty;
-    defer {
-        for (granted_values.items) |*entry| entry.deinit(allocator);
-        granted_values.deinit(allocator);
-    }
-    var grant_ordinal: u64 = 0;
-    var running_inferences = std.ArrayList(RunningOapInference).empty;
-    defer {
-        for (running_inferences.items) |*entry| entry.deinit(allocator);
-        running_inferences.deinit(allocator);
-    }
-    const provider_idle_ttl_ms = oapProviderStreamIdleTtlMs(allocator);
-    var served_generation: u64 = 0;
-    if (serve_provider) {
-        try register_builtins.registerBuiltInApiProviders(&provider_registry);
-        served_generation = try startServingOapCatalog(allocator, &provider_server);
-    }
-
-    var async_receiver = stdio.AsyncStdioReceiver.initWithFileAndLimit(stdin, adapter_endpoint.default_frame_limit);
-    var stdin_handle = try async_receiver.receiveStreamWithHandle(allocator);
-    defer _ = stdin_handle.deinit(if (endpoint_signals.received()) 0 else STDIO_THREAD_JOIN_TIMEOUT_MS);
-    const stdin_stream = stdin_handle.getStream();
-
-    if (!serve_provider) unblockOutput(stdout);
-    var output = bounded_output.Output.init(stdout, if (serve_provider) std.math.maxInt(u64) else backend_write_stall_ns);
-    try output.start();
-    defer output.deinit();
-    if (!serve_provider) output.stall_notice = .{ .file = stderr, .message = OUTPUT_STALLED_MESSAGE };
-    var auth_input_closed = false;
-
-    while (true) {
-        var did_work = false;
-        try endpoint.takeSignals(endpoint_signals.count());
-        while (if (endpoint.shutdown == .force) null else stdin_stream.poll()) |chunk| {
-            var owned = chunk;
-            defer owned.deinit(allocator);
-            const line = std.mem.trim(u8, owned.data, " \t\r\n");
-            if (line.len == 0) continue;
-            did_work = true;
-            if (serve_provider) {
-                if (try oapSpecimenRequestId(line, allocator)) |request_id| {
-                    defer allocator.free(request_id);
-                    if (answers_specimens) {
-                        try provider_server.emitSpecimens(request_id);
-                    } else {
-                        try provider_server.emitSpecimenError(request_id, "this endpoint was not started with --specimens");
-                    }
-                    continue;
-                }
-                if (try isProviderOapLine(allocator, line)) {
-                    provider_server.handleLine(line) catch |err| {
-                        _ = try drainOapProviderOutbound(&output, allocator, &provider_server);
-                        try compat.stdio.writeAll(stderr, OAP_PROVIDER_EXHAUSTED_MESSAGE);
-                        return err;
-                    };
-                    continue;
-                }
-            }
-            if (try auth_adapter.handleLine(line)) continue;
-            endpoint.handleLine(line) catch |err| {
-                _ = try writeEndpointOutbound(&output, allocator, &endpoint);
-                if (serveFatalMessage(err)) |message| try compat.stdio.writeAll(stderr, message);
-                return err;
-            };
-            _ = try writeEndpointOutbound(&output, allocator, &endpoint);
-        }
-        if (stdin_stream.isDone() and !stdin_stream.hasPending()) {
-            if (stdin_stream.getError()) |failure| {
-                _ = try writeEndpointOutbound(&output, allocator, &endpoint);
-                if (std.mem.eql(u8, failure, "stdio line too large")) {
-                    try compat.stdio.writeAll(stderr, SERVE_FRAME_TOO_LARGE_MESSAGE);
-                    return error.FrameTooLarge;
-                }
-                return error.StdinFailed;
-            }
-        }
-
-        if (endpoint.sessionCount() > 0) {
-            if (try endpoint.pump(if (did_work) 0 else STDIO_IDLE_SLEEP_NS)) did_work = true;
-        }
-        if (try auth_adapter.pump() > 0) did_work = true;
-        if (auth_adapter.takeSignIn() and serve_provider) startServedOapReload();
-        if (serve_provider) {
-            if (try applyServedOapReload(allocator, &provider_server, &served_oap_models, &served_generation)) did_work = true;
-            if (try announceOapGrants(allocator, &provider_server, &grant_channels, &grant_ordinal)) did_work = true;
-            if (try pumpOapGrants(allocator, &provider_server, &grant_channels, &granted_values, compat.time.nowMillis())) did_work = true;
-            while (provider_server.popPendingStart()) |inference_id| {
-                defer allocator.free(inference_id);
-                try startOapInference(allocator, &provider_registry, &provider_server, &running_inferences, inference_id, granted_values.items);
-                did_work = true;
-            }
-            if (try pumpOapInferences(allocator, &provider_server, &running_inferences, provider_idle_ttl_ms)) did_work = true;
-        }
-
-        if ((oapInputDrained(stdin_stream) or endpoint.shutdown == .force) and !auth_input_closed) {
-            try auth_adapter.cancelAllOnDisconnect();
-            auth_input_closed = true;
-        }
-
-        if (try writeEndpointOutbound(&output, allocator, &endpoint)) did_work = true;
-        if (try writeOapAuthOutbound(&output, allocator, auth_adapter)) did_work = true;
-        if (serve_provider and try drainOapProviderOutbound(&output, allocator, &provider_server)) did_work = true;
-
-        const co_hosted_idle = running_inferences.items.len == 0 and auth.server.activeFlowCount() == 0;
-        if (try endpoint.shutdownComplete() and (endpoint.shutdown == .force or co_hosted_idle)) break;
-        if (oapInputDrained(stdin_stream) and !did_work and co_hosted_idle) break;
-        if (!did_work) compat.time.sleepNs(STDIO_IDLE_SLEEP_NS);
-    }
-    try endpoint.finish(if (endpoint.shutdown == .force) 0 else adapter_endpoint.default_settle_window_ns, backendClock);
-    _ = try writeEndpointOutbound(&output, allocator, &endpoint);
-    _ = try writeOapAuthOutbound(&output, allocator, auth_adapter);
-    if (serve_provider) _ = try drainOapProviderOutbound(&output, allocator, &provider_server);
-}
-
 fn catalogues(models: []const ai_types.Model, wanted: model_ref.ParsedModelRef) bool {
     for (models) |model| {
         if (std.mem.eql(u8, model.id, wanted.model_id) and std.mem.eql(u8, model.provider, wanted.provider_id) and std.mem.eql(u8, model.api, wanted.api)) return true;
@@ -5518,14 +5082,10 @@ fn writeOapAuthOutbound(
 
 const backend_config_read_limit = 1024 * 1024;
 
-const BACKEND_MALFORMED_LINE_MESSAGE = "oxap serve agent --backend: stdin carried a line that is not an OAP envelope or control frame; the stream's framing is in doubt and the endpoint will not resynchronise\n";
-const BACKEND_UNADDRESSABLE_ENVELOPE_MESSAGE = "oxap serve agent --backend: stdin carried an envelope with no id; every response this binding defines is correlated by in_reply_to, so no refusal could be addressed to it\n";
-const OUTPUT_STALLED_MESSAGE = "oxap serve agent: stdout made no progress within the stall bound; no host is reading it, so the endpoint stops rather than hold events it cannot deliver\n";
-const BACKEND_OUTPUT_STALLED_MESSAGE = "oxap serve agent --backend: stdout made no progress within the stall bound; no host is reading it, so the endpoint stops rather than hold events it cannot deliver\n";
-const BACKEND_FRAME_TOO_LARGE_MESSAGE = "oxap serve agent --backend: a frame exceeded the 1 MiB line bound; the endpoint will not truncate it or resynchronise\n";
-const SERVE_MALFORMED_LINE_MESSAGE = "oxap serve agent: stdin carried a line that is not an OAP envelope or control frame; the stream's framing is in doubt and the endpoint will not resynchronise\n";
-const SERVE_UNADDRESSABLE_ENVELOPE_MESSAGE = "oxap serve agent: stdin carried an envelope with no id; every response this binding defines is correlated by in_reply_to, so no refusal could be addressed to it\n";
-const SERVE_FRAME_TOO_LARGE_MESSAGE = "oxap serve agent: a frame exceeded the 1 MiB line bound; the endpoint will not truncate it or resynchronise\n";
+const BACKEND_MALFORMED_LINE_MESSAGE = "oxap serve: stdin carried a line that is not an OAP envelope or control frame; the stream's framing is in doubt and the endpoint will not resynchronise\n";
+const BACKEND_UNADDRESSABLE_ENVELOPE_MESSAGE = "oxap serve: stdin carried an envelope with no id; every response this binding defines is correlated by in_reply_to, so no refusal could be addressed to it\n";
+const BACKEND_OUTPUT_STALLED_MESSAGE = "oxap serve: stdout made no progress within the stall bound; no host is reading it, so the endpoint stops rather than hold events it cannot deliver\n";
+const BACKEND_FRAME_TOO_LARGE_MESSAGE = "oxap serve: a frame exceeded the 1 MiB line bound; the endpoint will not truncate it or resynchronise\n";
 
 fn backendClock() u64 {
     return compat.time.monotonicNanos() catch 0;
@@ -5549,7 +5109,7 @@ const ConfigSurface = struct {
     }
 };
 
-const endpoint_config_surface = ConfigSurface{ .label = "oxap serve agent", .noun = "backend" };
+const endpoint_config_surface = ConfigSurface{ .label = "oxap serve", .noun = "backend" };
 const hub_config_surface = ConfigSurface{ .label = "oxap serve", .noun = "adapter" };
 const tui_config_surface = ConfigSurface{ .label = "oxap tui", .noun = "backend" };
 
@@ -6298,44 +5858,15 @@ fn unblockOutput(stdout: std.Io.File) void {
     compat.stdio.setNonBlocking(stdout) catch {};
 }
 
-fn serveFatalMessage(err: anyerror) ?[]const u8 {
-    return switch (err) {
-        error.OutputStalled => OUTPUT_STALLED_MESSAGE,
-        error.MalformedLine => SERVE_MALFORMED_LINE_MESSAGE,
-        error.UnaddressableEnvelope => SERVE_UNADDRESSABLE_ENVELOPE_MESSAGE,
-        error.FrameTooLarge => SERVE_FRAME_TOO_LARGE_MESSAGE,
-        error.EventStreamFailed => "oxap serve agent: the adapter event stream failed; the endpoint is closing\n",
-        else => null,
-    };
-}
-
 fn backendFatalMessage(err: anyerror) ?[]const u8 {
     return switch (err) {
         error.OutputStalled => BACKEND_OUTPUT_STALLED_MESSAGE,
         error.MalformedLine => BACKEND_MALFORMED_LINE_MESSAGE,
         error.UnaddressableEnvelope => BACKEND_UNADDRESSABLE_ENVELOPE_MESSAGE,
         error.FrameTooLarge => BACKEND_FRAME_TOO_LARGE_MESSAGE,
-        error.EventStreamFailed => "oxap serve agent --backend: the adapter event stream failed; the endpoint is closing\n",
+        error.EventStreamFailed => "oxap serve: the adapter event stream failed; the endpoint is closing\n",
         else => null,
     };
-}
-
-fn runBackendMode(
-    allocator: std.mem.Allocator,
-    name: []const u8,
-    config_path: ?[]const u8,
-    stdin: std.Io.File,
-    stdout: std.Io.File,
-    stderr: std.Io.File,
-) !void {
-    var arena_state = std.heap.ArenaAllocator.init(allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var environ = try compat.createEnvMap(arena);
-    var configured_sources: []const adapter_config.ToolSource = &.{};
-    const surface = withSurface(endpoint_config_surface, arena, stderr);
-    const entry = try backendEntry(surface, arena, name, config_path, &environ, &configured_sources);
-    return runRawAgent(allocator, arena, &environ, entry, configured_sources, null, null, false, stdin, stdout, stderr);
 }
 
 fn runRawAgent(
@@ -6346,7 +5877,6 @@ fn runRawAgent(
     configured_sources: []const adapter_config.ToolSource,
     provider_service: ?*const oap_remote_provider_transport.Config,
     provider_stdio: ?adapter_config.RawProvider,
-    configured: bool,
     stdin: std.Io.File,
     stdout: std.Io.File,
     stderr: std.Io.File,
@@ -6357,12 +5887,12 @@ fn runRawAgent(
     defer registry.deinit();
     const served = try registry.make(arena, entry);
     var auth_state: StdioAgentAuth = undefined;
-    const auth = if (configured) enabled: {
+    const auth = enabled: {
         const built = registry.builtins.getLastOrNull() orelse break :enabled null;
         try built.advertise(&served_features);
         auth_state.init(allocator);
         break :enabled &auth_state;
-    } else null;
+    };
     defer if (auth) |state| state.deinit();
 
     var endpoint = adapter_endpoint.Endpoint.init(allocator, served, .{ .tool_sources = tool_sources });
@@ -6431,115 +5961,32 @@ fn runRawAgent(
     _ = try writeEndpointOutbound(&output, allocator, &endpoint);
 }
 
-test "oap mode arguments accept a default model" {
-    var arg_error = OapArgError{};
-    const parsed = try parseOapModeArgs(&[_][]const u8{ "--model", "anthropic/anthropic-messages@claude" }, &arg_error);
-    try std.testing.expectEqualStrings("anthropic/anthropic-messages@claude", parsed.default_model_id.?);
-}
-
-test "oap mode arguments accept explicit stdio and specimen control" {
-    var arg_error = OapArgError{};
-    const parsed = try parseOapModeArgs(&[_][]const u8{ "--stdio", "--specimens" }, &arg_error);
-    try std.testing.expect(parsed.answers_specimens);
-}
-
-test "oap mode arguments default to no configured model" {
-    var arg_error = OapArgError{};
-    const parsed = try parseOapModeArgs(&[_][]const u8{}, &arg_error);
-    try std.testing.expect(parsed.default_model_id == null);
-}
-
-test "oap mode rejects unknown options, missing values, and positionals" {
-    var unknown = OapArgError{};
-    try std.testing.expectError(
-        error.InvalidArgument,
-        parseOapModeArgs(&[_][]const u8{"--unknown"}, &unknown),
-    );
-    try std.testing.expectEqualStrings("--unknown", unknown.unknown_option.?);
-
-    var missing = OapArgError{};
-    try std.testing.expectError(
-        error.InvalidArgument,
-        parseOapModeArgs(&[_][]const u8{"--model"}, &missing),
-    );
-    try std.testing.expectEqualStrings("--model", missing.missing_option_value.?);
-
-    var followed = OapArgError{};
-    try std.testing.expectError(
-        error.InvalidArgument,
-        parseOapModeArgs(&[_][]const u8{ "--model", "--other" }, &followed),
-    );
-    try std.testing.expectEqualStrings("--model", followed.missing_option_value.?);
-
-    var positional = OapArgError{};
-    try std.testing.expectError(
-        error.InvalidArgument,
-        parseOapModeArgs(&[_][]const u8{"write a haiku"}, &positional),
-    );
-    try std.testing.expectEqualStrings("write a haiku", positional.unexpected_positional.?);
-}
-
-test "serve agent takes --backend and its --config, and without --backend serves the built-in loop" {
-    var arg_error = OapArgError{};
-    const chosen = try parseOapModeArgs(&[_][]const u8{ "--stdio", "--backend", "claude", "--config", "oap-serve.json" }, &arg_error);
-    try std.testing.expectEqualStrings("claude", chosen.backend.?);
-    try std.testing.expectEqualStrings("oap-serve.json", chosen.config_path.?);
-
-    const bare = try parseOapModeArgs(&[_][]const u8{ "--backend", "hermes" }, &arg_error);
-    try std.testing.expectEqualStrings("hermes", bare.backend.?);
-    try std.testing.expect(bare.config_path == null);
-
-    const native = try parseOapModeArgs(&[_][]const u8{"--stdio"}, &arg_error);
-    try std.testing.expect(native.backend == null);
-}
-
-test "a backend flag given twice, without a value, or beside a built-in loop flag is refused naming it" {
-    const cases = [_]struct { args: []const []const u8, repeated: ?[]const u8 = null, missing: ?[]const u8 = null, conflict: ?[]const u8 = null }{
-        .{ .args = &.{ "--backend", "claude", "--backend", "hermes" }, .repeated = "--backend" },
-        .{ .args = &.{ "--backend", "claude", "--config", "a.json", "--config", "b.json" }, .repeated = "--config" },
-        .{ .args = &.{"--backend"}, .missing = "--backend" },
-        .{ .args = &.{ "--backend", "--stdio" }, .missing = "--backend" },
-        .{ .args = &.{ "--backend", "claude", "--config" }, .missing = "--config" },
-        .{ .args = &.{ "--config", "oap-serve.json" }, .conflict = "--config" },
-        .{ .args = &.{ "--backend", "claude", "--model", "sonnet" }, .conflict = "--model" },
-        .{ .args = &.{ "--backend", "claude", "--specimens" }, .conflict = "--specimens" },
-    };
-    for (cases) |case| {
-        var arg_error = OapArgError{};
-        try std.testing.expectError(error.InvalidArgument, parseOapModeArgs(case.args, &arg_error));
-        if (case.repeated) |option| try std.testing.expectEqualStrings(option, arg_error.repeated_option.?);
-        if (case.missing) |option| try std.testing.expectEqualStrings(option, arg_error.missing_option_value.?);
-        if (case.conflict) |option| try std.testing.expectEqualStrings(option, arg_error.backend_conflict.?);
-    }
-}
-
-const BackendRun = struct {
-    allocator: std.mem.Allocator,
-    name: []const u8,
-    config_path: ?[]const u8,
+const RawAgentRun = struct {
+    allocator: std.mem.Allocator = std.heap.page_allocator,
+    kind: []const u8 = "memory",
     stdin_file: std.Io.File,
     stdout_file: std.Io.File,
     stderr_file: std.Io.File,
     err: ?anyerror = null,
 
-    fn run(self: *BackendRun) void {
-        runBackendMode(self.allocator, self.name, self.config_path, self.stdin_file, self.stdout_file, self.stderr_file) catch |err| {
-            self.err = err;
+    fn run(self: *RawAgentRun) void {
+        var scratch = std.heap.ArenaAllocator.init(self.allocator);
+        defer scratch.deinit();
+        const arena = scratch.allocator();
+        const environ = std.process.Environ.Map.init(arena);
+        var server = ConfiguredServer{
+            .allocator = self.allocator,
+            .arena = arena,
+            .environ = &environ,
+            .config = .{ .agent = .{
+                .registry = .{},
+                .binding = .{ .raw_stdio = .{ .name = self.kind, .kind = self.kind } },
+            } },
+            .stdin = self.stdin_file,
+            .stdout = self.stdout_file,
+            .stderr = self.stderr_file,
         };
-        compat.stdio.close(self.stdin_file);
-        compat.stdio.close(self.stdout_file);
-        compat.stdio.close(self.stderr_file);
-    }
-};
-
-const BuiltinRun = struct {
-    stdin_file: std.Io.File,
-    stdout_file: std.Io.File,
-    stderr_file: std.Io.File,
-    err: ?anyerror = null,
-
-    fn run(self: *BuiltinRun) void {
-        runOapMode(std.heap.page_allocator, &.{}, self.stdin_file, self.stdout_file, self.stderr_file, false) catch |err| {
+        server.run() catch |err| {
             self.err = err;
         };
         compat.stdio.close(self.stdin_file);
@@ -6570,15 +6017,13 @@ test "the memory backend answers capabilities as the reference endpoint and exit
     const stdout_pipe = try compat.stdio.pipe();
     const stderr_pipe = try compat.stdio.pipe();
 
-    var runner = BackendRun{
+    var runner = RawAgentRun{
         .allocator = allocator,
-        .name = "memory",
-        .config_path = null,
         .stdin_file = stdin_pipe[0],
         .stdout_file = stdout_pipe[1],
         .stderr_file = stderr_pipe[1],
     };
-    const thread = try std.Thread.spawn(.{}, BackendRun.run, .{&runner});
+    const thread = try std.Thread.spawn(.{}, RawAgentRun.run, .{&runner});
 
     try compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}");
     compat.stdio.close(stdin_pipe[1]);
@@ -6598,32 +6043,6 @@ test "the memory backend answers capabilities as the reference endpoint and exit
     try std.testing.expectEqualStrings("capabilities.response", parsed.value.object.get("type").?.string);
     try std.testing.expectEqualStrings(memory_adapter.capability_revision, parsed.value.object.get("capability_revision").?.string);
     try std.testing.expectEqualStrings(memory_adapter.endpoint_id, parsed.value.object.get("payload").?.object.get("endpoint").?.object.get("id").?.string);
-}
-
-fn refusedBackend(allocator: std.mem.Allocator, name: []const u8, config_path: ?[]const u8) ![]u8 {
-    const stdin_pipe = try compat.stdio.pipe();
-    const stdout_pipe = try compat.stdio.pipe();
-    const stderr_pipe = try compat.stdio.pipe();
-    var runner = BackendRun{
-        .allocator = allocator,
-        .name = name,
-        .config_path = config_path,
-        .stdin_file = stdin_pipe[0],
-        .stdout_file = stdout_pipe[1],
-        .stderr_file = stderr_pipe[1],
-    };
-    const thread = try std.Thread.spawn(.{}, BackendRun.run, .{&runner});
-    compat.stdio.close(stdin_pipe[1]);
-    const written = try readAllFrom(allocator, stdout_pipe[0]);
-    defer allocator.free(written);
-    compat.stdio.close(stdout_pipe[0]);
-    const complained = try readAllFrom(allocator, stderr_pipe[0]);
-    compat.stdio.close(stderr_pipe[0]);
-    thread.join();
-    errdefer allocator.free(complained);
-    try std.testing.expectEqual(@as(?anyerror, error.BackendRefused), runner.err);
-    try std.testing.expectEqual(@as(usize, 0), written.len);
-    return complained;
 }
 
 test "a codex endpoint relays through this executable to the named socket, only a unix endpoint is accepted, and never beside an executable or args" {
@@ -6770,11 +6189,11 @@ test "a claude entry naming a provider it cannot route to is refused by name bef
     const complained = try readAllFrom(std.testing.allocator, stderr_pipe[0]);
     defer std.testing.allocator.free(complained);
     try std.testing.expectEqualStrings(
-        "oxap serve agent: backend \"a\" names model_provider \"nonesuch\", which is no catalog provider\n" ++
-            "oxap serve agent: backend \"b\" names model_provider \"openrouter\", which serves no anthropic-messages endpoint, the only wire Claude Code's provider settings reach\n" ++
-            "oxap serve agent: backend \"c\" sets ANTHROPIC_BASE_URL in \"environment\", which model_provider sets; drop one\n" ++
-            "oxap serve agent: backend \"d\" names model_provider \"minimax-coding-plan\", which has no credential; set MINIMAX_API_KEY or sign in with oxap\n" ++
-            "oxap serve agent: backend \"e\" names model_provider \"anthropic\", whose credential is an OAuth login, which oxap does not hand to a harness; set an API key\n",
+        "oxap serve: backend \"a\" names model_provider \"nonesuch\", which is no catalog provider\n" ++
+            "oxap serve: backend \"b\" names model_provider \"openrouter\", which serves no anthropic-messages endpoint, the only wire Claude Code's provider settings reach\n" ++
+            "oxap serve: backend \"c\" sets ANTHROPIC_BASE_URL in \"environment\", which model_provider sets; drop one\n" ++
+            "oxap serve: backend \"d\" names model_provider \"minimax-coding-plan\", which has no credential; set MINIMAX_API_KEY or sign in with oxap\n" ++
+            "oxap serve: backend \"e\" names model_provider \"anthropic\", whose credential is an OAuth login, which oxap does not hand to a harness; set an API key\n",
         complained,
     );
 }
@@ -7214,34 +6633,6 @@ test "unavailable names the surface it was called for" {
     const complained = try tmp.dir.readFileAlloc(std.testing.io, "stderr", allocator, .limited(4096));
     defer allocator.free(complained);
     try std.testing.expectEqualStrings("oxap serve: --addr: unavailable: the HTTP and SSE transport lands with #388\n", complained);
-}
-
-test "a backend oapx does not know, or a --config entry it cannot serve, is refused on stderr before any request is read" {
-    const allocator = std.testing.allocator;
-    const unknown = try refusedBackend(allocator, "nonesuch", null);
-    defer allocator.free(unknown);
-    try std.testing.expectEqualStrings("oxap serve agent: backend \"nonesuch\" is of type \"nonesuch\", which oxap does not know; it serves claude, codex, pi, acp, hermes, deepseek, opencode, memory and oxap\n", unknown);
-
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "oap-serve.json", .data = "{\"adapters\":{\"work\":{\"type\":\"claude\",\"executable\":\"/bin/sh\"}}}" });
-    const cwd = try std.process.currentPathAlloc(std.testing.io, allocator);
-    defer allocator.free(cwd);
-    const path = try std.fs.path.join(allocator, &.{ cwd, ".zig-cache", "tmp", tmp.sub_path[0..], "oap-serve.json" });
-    defer allocator.free(path);
-
-    const unstated = try refusedBackend(allocator, "work", path);
-    defer allocator.free(unstated);
-    try std.testing.expectEqualStrings("oxap serve agent: config: adapter \"work\": state its tool posture: set \"allowed_tools\" to the tools the child may use, or \"unrestricted_tools\": true to give it the harness default\n", unstated);
-
-    const absent = try refusedBackend(allocator, "other", path);
-    defer allocator.free(absent);
-    try std.testing.expect(std.mem.endsWith(u8, absent, "names no adapter \"other\"\n"));
-
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "oap-serve.json", .data = "{\"adapters\":{\"typo\":{\"type\":\"claude\",\"executble\":\"/bin/sh\"}}}" });
-    const misspelt = try refusedBackend(allocator, "typo", path);
-    defer allocator.free(misspelt);
-    try std.testing.expect(std.mem.endsWith(u8, misspelt, "config: adapter \"typo\": unknown field \"executble\"\n"));
 }
 
 test "every provider the oap endpoint advertises accepts an inference" {
@@ -7940,18 +7331,6 @@ test "the oap descriptors state compatibility facts only where makai asserts the
     try std.testing.expect(unasserted_anthropic.isEmpty());
 }
 
-test "serve names a role, and the role is a noun rather than a flag" {
-    try std.testing.expectEqual(ServeRole.agent, serveRole("agent").?);
-    try std.testing.expectEqual(ServeRole.provider, serveRole("provider").?);
-    try std.testing.expect(serveRole("--agent") == null);
-    try std.testing.expect(serveRole("Agent") == null);
-    try std.testing.expect(serveRole("endpoint") == null);
-    try std.testing.expect(serveRole("") == null);
-    try std.testing.expect(isCombinedServeRole("agent,provider"));
-    try std.testing.expect(isCombinedServeRole("provider,agent"));
-    try std.testing.expect(!isCombinedServeRole("agent,agent"));
-}
-
 test "combined stdio drains queued input after reader reports EOF" {
     var stream = transport.ByteStream.init(std.testing.allocator);
     defer stream.deinit();
@@ -8200,15 +7579,13 @@ test "a SIGTERM shuts the idle served backend down gracefully, saying so on stde
     endpoint_signals.install() catch {};
     defer endpoint_signals.reset();
 
-    var runner = BackendRun{
+    var runner = RawAgentRun{
         .allocator = std.heap.page_allocator,
-        .name = "memory",
-        .config_path = null,
         .stdin_file = stdin_pipe[0],
         .stdout_file = stdout_pipe[1],
         .stderr_file = stderr_pipe[1],
     };
-    const thread = try std.Thread.spawn(.{}, BackendRun.run, .{&runner});
+    const thread = try std.Thread.spawn(.{}, RawAgentRun.run, .{&runner});
     try compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}");
     try std.posix.raise(std.posix.SIG.TERM);
     const written = try readAllFrom(allocator, stdout_pipe[0]);
@@ -8232,8 +7609,8 @@ test "a SIGTERM shuts the idle built-in agent loop down gracefully after its ans
     const stderr_pipe = try compat.stdio.pipe();
     defer endpoint_signals.reset();
 
-    var runner = BuiltinRun{ .stdin_file = stdin_pipe[0], .stdout_file = stdout_pipe[1], .stderr_file = stderr_pipe[1] };
-    const thread = try std.Thread.spawn(.{}, BuiltinRun.run, .{&runner});
+    var runner = RawAgentRun{ .kind = "oxap", .stdin_file = stdin_pipe[0], .stdout_file = stdout_pipe[1], .stderr_file = stderr_pipe[1] };
+    const thread = try std.Thread.spawn(.{}, RawAgentRun.run, .{&runner});
     try compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}");
     var first: [1]u8 = undefined;
     try std.testing.expectEqual(@as(usize, 1), try compat.stdio.read(stdout_pipe[0], &first));
@@ -8264,8 +7641,8 @@ test "the built-in agent loop stops once its unread stdout passes the stall boun
     backend_write_stall_ns = 300 * std.time.ns_per_ms;
     defer backend_write_stall_ns = bound;
 
-    var runner = BuiltinRun{ .stdin_file = stdin_pipe[0], .stdout_file = stdout_pipe[1], .stderr_file = stderr_pipe[1] };
-    const thread = try std.Thread.spawn(.{}, BuiltinRun.run, .{&runner});
+    var runner = RawAgentRun{ .kind = "oxap", .stdin_file = stdin_pipe[0], .stdout_file = stdout_pipe[1], .stderr_file = stderr_pipe[1] };
+    const thread = try std.Thread.spawn(.{}, RawAgentRun.run, .{&runner});
     var sent: usize = 0;
     while (sent < 400) : (sent += 1) {
         compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}") catch break;
@@ -8278,7 +7655,7 @@ test "the built-in agent loop stops once its unread stdout passes the stall boun
     compat.stdio.close(stdin_pipe[1]);
 
     try std.testing.expectEqual(@as(?anyerror, error.OutputStalled), runner.err);
-    try std.testing.expectEqualStrings(OUTPUT_STALLED_MESSAGE, complained);
+    try std.testing.expectEqualStrings(BACKEND_OUTPUT_STALLED_MESSAGE, complained);
 }
 
 test "a served backend whose stdout nobody reads stops once the stall bound passes, saying why" {
@@ -8291,15 +7668,13 @@ test "a served backend whose stdout nobody reads stops once the stall bound pass
     backend_write_stall_ns = 300 * std.time.ns_per_ms;
     defer backend_write_stall_ns = bound;
 
-    var runner = BackendRun{
+    var runner = RawAgentRun{
         .allocator = std.heap.page_allocator,
-        .name = "memory",
-        .config_path = null,
         .stdin_file = stdin_pipe[0],
         .stdout_file = stdout_pipe[1],
         .stderr_file = stderr_pipe[1],
     };
-    const thread = try std.Thread.spawn(.{}, BackendRun.run, .{&runner});
+    const thread = try std.Thread.spawn(.{}, RawAgentRun.run, .{&runner});
     var sent: usize = 0;
     while (sent < 400) : (sent += 1) {
         compat.stdio.writeLine(stdin_pipe[1], "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.agent-control-core\",\"type\":\"capabilities.request\",\"id\":\"q1\",\"payload\":{}}") catch break;
