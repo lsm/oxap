@@ -468,11 +468,13 @@ fn read_full_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize
 }
 
 fn line_matches(pattern: &Pattern, line: &[u8]) -> bool {
-    if let Some(matched) = std::str::from_utf8(line)
-        .ok()
-        .and_then(|text| pattern.matches(text))
-    {
-        return matched;
+    if line.is_ascii() || pattern.names_unicode_script() {
+        if let Some(matched) = std::str::from_utf8(line)
+            .ok()
+            .and_then(|text| pattern.matches(text))
+        {
+            return matched;
+        }
     }
     let ascii: String = line
         .iter()

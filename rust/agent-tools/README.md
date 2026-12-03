@@ -85,8 +85,9 @@ compiles `.*(?:pattern).*` with `oxap_validation::re2`, the RE2 subset Zig's
 `re2` module accepts, and refuses one it does not with `InvalidWakePattern`,
 as it does `wake_on` beside `kill: true`. The copier scans each line written
 past the offset the model has seen; a line longer than 64 KiB is skipped, an
-unended last line is matched when the output ends, and a line that is not
-UTF-8 is matched with its high bytes read as `?`. The first match owes a wake,
+unended last line is matched when the output ends, and, as Zig's `re2`
+reads them, a line with a byte over 0x7F is matched with each such byte read
+as `?` unless the pattern names one of the Unicode-17 scripts it handles. The first match owes a wake,
 Zig's text with the line and up to three lines either side, which
 `take_notice` delivers beside any end notice; the rule then ends, the seen
 offset moves past the lines shown, and the ready callback runs on a thread of

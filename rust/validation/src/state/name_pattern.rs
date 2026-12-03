@@ -104,6 +104,10 @@ impl Pattern {
             .all(|c| assigned(c) || (self.1 && unicode17(c)))
             .then(|| self.0.is_match(name))
     }
+
+    pub fn names_unicode_script(&self) -> bool {
+        self.1
+    }
 }
 
 fn assigned_literals(ast: &Ast) -> bool {
