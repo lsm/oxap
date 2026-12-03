@@ -15,9 +15,7 @@ clients degrade predictably where a part is missing.
 [Decision 0003](../../decisions/0003-staged-unit-graduation.md) kept skills
 off the wire "until two or more independent implementations need one". Codex
 (`skills/list`, probed at its pin) and OpenCode (`skill.list`, in its pinned
-source) each list skills natively, so that bar is met. Claude Code may be a
-third: a captured 2.1.288 run's `system/init` carried `skills` (its ledger),
-but no Claude corpus frame records the member yet.
+source) each list skills natively, so that bar is met.
 
 ## The protocol model
 
@@ -149,8 +147,8 @@ Copilot 1.0.114 (its pin), Claude Code 2.1.332 (pin 2.1.330) and Pi 1.0.4
 
 | Harness | List tools | List skills | Turn a tool off per run | Turn a skill off per run |
 | --- | --- | --- | --- | --- |
-| Codex app-server | native for MCP tools (`mcpServerStatus/list`); built-ins not listable, so `degraded` | native (`skills/list`) | native for MCP tools (per-thread `config`); built-ins `unexcludable` | native (per-thread `skills.config`) |
-| Claude Code | native, `degraded` (`system/init`, none before the first turn); already advertised | captured but not in the corpus: a 2.1.288 run's `system/init` carried `skills` | emulated for any tool (`PreToolUse` hook); already advertised | not possible per run: `--disable-slash-commands` turns all off at start |
+| Codex app-server | native for MCP tools (`mcpServerStatus/list`); built-ins not listable, so `degraded` | native (`skills/list`) | emulated for MCP tools (per-thread `config`, reattached before the run); built-ins `unexcludable` | emulated (per-thread `skills.config`, reattached before the run) |
+| Claude Code | native, `degraded` (`system/init`, none before the first turn); already advertised | not recorded: the pinned corpus's `system/init` carries `slash_commands`, no `skills` | emulated for any tool (`PreToolUse` hook); already advertised | not possible per run: `--disable-slash-commands` turns all off at start |
 | oxap's own loop | native; already advertised | n/a: the loop has no skills | native once built: the loop owns its tool registry | n/a |
 | OpenCode | not recorded (`mcp.list` lists MCP servers) | native (`skill.list`) | not recorded (agents carry `allow`/`deny`/`ask` permission rules) | not recorded |
 | Pi | not recorded | not recorded | not possible per run: `--tools` / `--exclude-tools` at start | not possible per run: `--no-skills` turns all off at start |
@@ -206,8 +204,15 @@ The Codex adapter:
    the prefixed name would match nothing.
 3. Advertises `skills.list` at `native`, from `skills/list {cwds: [session
    directory]}`.
-4. Advertises `run.skill_selection` at `native`, `scope: "run"`, applied as
-   `skills.config` entries with `enabled: false`.
+4. Advertises `run.skill_selection` at `emulated`, `scope: "run"`, applied as
+   `skills.config` entries with `enabled: false`. It is `emulated`, not
+   `native`, because a run choice is applied through a session-level native
+   change, reattaching the thread with new `config`, as Decision 0003
+   requires to be disclosed. The key's `reason` names that mechanism, and
+   `skills.list`'s `enabled` reports the native truth while the run is
+   started. `run.tool_selection` uses the same mechanism and says so in its
+   `reason`; it stays `degraded`, the lower level, because of its
+   `unexcludable` built-ins.
 
 Both filters ride the `config` the adapter sends. When a run starts with a
 policy different from the `config` the thread was last attached with, the
@@ -298,8 +303,8 @@ Codex, the reference implementation:
 The other harnesses that work per run, each after its own ledger probe, one
 key per PR, all three trees:
 
-11. Claude Code: first capture `system/init`'s `skills` into the corpus at
-    the current pin; then `skills.list` from it, if the capture has it.
+11. Claude Code: `skills.list`, only if a probe on the pinned binary finds a
+    usable skill listing (names, descriptions, enabled state).
 12. OpenCode: `skills.list` from `skill.list`; then tools, if its probe
     finds a listing and a per-run switch.
 13. oxap's own loop: `run.tool_selection`, filtering its own registry.
