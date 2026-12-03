@@ -1,6 +1,8 @@
 #![doc = include_str!("../README.md")]
 
 #[cfg(unix)]
+pub mod artifact;
+#[cfg(unix)]
 pub mod edit;
 #[cfg(unix)]
 pub mod jobs;
