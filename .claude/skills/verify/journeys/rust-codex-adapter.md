@@ -211,3 +211,11 @@ own choice. To see it bite, put a 100 ms sleep at the top of the startup
 watcher's thread, list the completion arm first, and skip the `join` that
 `start_with` makes before returning: the test must fail on its first
 attempt. With the sleep, that order and the `join`, it must pass.
+
+A contract test that polls a future once and waits on it later must keep a
+result the first poll already returned: each operation runs on its own
+thread, so under load it can finish inside that first poll. Run
+`sh .claude/skills/verify/scripts/rust-test-contention.sh
+oxap-adapter-codex-appserver contract
+a_held_turn_start_leaves_every_other_operation_a_future_that_polls_at_once 96 30`;
+it must print `failed=0`.

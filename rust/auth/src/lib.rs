@@ -2,6 +2,7 @@ pub mod anthropic;
 mod callback;
 pub mod codex;
 pub mod copilot;
+mod http;
 mod keychain;
 mod oauth;
 mod pkce;
@@ -10,6 +11,7 @@ mod store;
 mod system;
 
 pub use callback::{CallbackError, CallbackListener, DEFAULT_CALLBACK_WAIT};
+pub use http::HttpTransport;
 pub use keychain::{Interaction, Keychain, KeychainError, SaveError};
 pub use oauth::{LoginError, OAuthTokens, TokenTransport};
 pub use pkce::Pkce;

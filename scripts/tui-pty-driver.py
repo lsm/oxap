@@ -1666,8 +1666,11 @@ def scenario_provider_https(args):
 
 def scenario_hub_attach(args):
     hub_home = tempfile.mkdtemp(prefix="makai-pty-hub-")
+    config = os.path.join(hub_home, "server.json")
+    with open(config, "w") as handle:
+        json.dump({"agent": {"http": "127.0.0.1:0", "adapters": {"memory": {"type": "memory"}}}}, handle)
     hub = subprocess.Popen(
-        [args.binary, "serve", "--addr", "127.0.0.1:0"],
+        [args.binary, "serve", "--config", config],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         env=dict(os.environ, HOME=hub_home),
