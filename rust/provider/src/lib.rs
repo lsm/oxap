@@ -5,11 +5,14 @@ mod azure;
 mod cache;
 mod chunk;
 mod compat;
+mod conversation;
 mod credential;
 mod discovery;
 mod events;
 mod evidence;
 mod google;
+mod google_event;
+mod google_stream;
 mod listing;
 mod ollama;
 mod ollama_stream;
@@ -19,6 +22,7 @@ mod request;
 mod responses;
 mod responses_event;
 mod responses_stream;
+mod retry;
 mod sse;
 mod stream;
 mod types;
@@ -45,6 +49,7 @@ pub use compat::{
     is_openai_host, is_transparent_openai_proxy, merge_compat, MergedCompat, ProviderType,
     MAX_TOKENS_COMPLETION, MAX_TOKENS_PLAIN,
 };
+pub use conversation::conversation_id;
 pub use credential::{
     allows_anonymous, bearer_value, resolve_api_key, CredentialEnv, MissingApiKey,
     OPENAI_ANONYMOUS_BLOCKED,
@@ -56,6 +61,8 @@ pub use google::{
     build_google_body, build_google_headers, google_request_url, google_thinking_config,
     GOOGLE_GENERATIVE_API,
 };
+pub use google_event::{parse_google_event, GoogleEvent, GooglePart};
+pub use google_stream::GoogleStream;
 pub use listing::{parse_model_listing, DiscoveredModel, InvalidListing};
 pub use ollama::{build_ollama_body, replayable_tool_arguments};
 pub use ollama_stream::{
@@ -66,8 +73,9 @@ pub use pretransform::{
     from_claude_code_name, mistral_tool_id, normalize_tool_id, pre_transform, TransformConfig,
 };
 pub use read_loop::{
-    stream_anthropic, stream_ollama, stream_openai, stream_responses, CANCELLED_REASON,
-    READ_ERROR_REASON, READ_FAILED_REASON,
+    error_detail, stream_anthropic, stream_azure, stream_google, stream_ollama, stream_openai,
+    stream_responses, with_output_limit_hint, CANCELLED_REASON, READ_ERROR_REASON,
+    READ_FAILED_REASON,
 };
 pub use request::build_openai_body;
 pub use responses::{
@@ -78,6 +86,7 @@ pub use responses_event::{
     parse_responses_event, ResponsesEvent, ResponsesEventKind, ResponsesItem,
 };
 pub use responses_stream::ResponsesStream;
+pub use retry::{retry_after_millis, Attempts};
 pub use sse::{SseError, SseEvent, SseLimits, SseParser, DEFAULT_EVENT_LIMIT, DEFAULT_LINE_LIMIT};
 pub use stream::{OpenAiStream, LATE_ARGUMENTS_REASON};
 pub use types::{

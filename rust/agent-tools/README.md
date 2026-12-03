@@ -67,8 +67,11 @@ for the command, then ends its process group, so what it left running ends
 with it. A `ShellJob` call answers Zig's report as JSON: `status` is
 `running`, `exited`, `signalled` or `killed`, with the exit code or signal and
 the bytes in the output file, and `kill: true` ends the job's group. Dropping
-`Jobs` ends every job still running. Not ported yet: the one-hour time limit
-and `timeout_ms` for a job, `wake_on`, the end-of-job notice, the task
+`Jobs` ends every job still running. A job ends at its time limit, its
+`timeout_ms` held to the session's limit of one hour (`Jobs::with_limit` sets
+another); ShellJob then reports it `killed` with `reason: "time_limit"`, and a
+job the model killed first keeps no reason. Not ported yet: `wake_on`, the
+end-of-job notice, the task
 snapshots, a run's cancel, the foreground budget that moves a long command
 into a job, and the result's details JSON.
 
@@ -124,3 +127,81 @@ and `list` keeps registration order. `default_tools` gives Zig's `Shell`,
 `Read`, `Edit` and `Write`, declared `Shell`, `Read`, `Write` and `Write`.
 `to_tool` is the definition the model sees: the short description when there
 is one, as Zig's `toTool` sends it, and `run` answers a call as `execute` does.
+
+`mcp` is the stdio transport of the MCP bridge, held to
+`zig/src/tools/mcp_bridge.zig`. A `Session` launches its server on the first
+request or notification, with only the environment its `ServerConfig` lists
+and stderr discarded, and speaks newline-delimited JSON-RPC over its stdin and
+stdout. `request` numbers requests from 1 and returns the first response that
+carries its id, after answering every complete line read with it: a `ping`
+gets an empty result, any other request from the server gets `-32601 Method
+not found`, and a partial line waits for the next request. A line that is not
+a JSON object is `InvalidResponse`, a closed stdout `Closed`, and a timeout,
+when one is given, `Timeout`. A request already cancelled starts nothing; one
+cancelled in flight sends `notifications/cancelled` naming its id. Dropping
+the session closes stdin and gives the server 100 ms to exit, then `SIGTERM`,
+then after another 100 ms `SIGKILL`.
+
+`mcp::bridge` is the discovery half of the same Zig bridge. `Bridge` takes a
+config that is an array of servers or an object holding one under
+`mcp_servers` (an object without it adds nothing); each server needs a string
+`name` and `command`, and its optional `args` and `env` must hold strings. One
+malformed server refuses the whole config with `InvalidConfig`. `discover`
+sends each server Zig's `initialize` (protocol `2024-11-05`, client `makai`),
+then `notifications/initialized`, then `tools/list` until no `nextCursor`
+comes back, giving each call 5 seconds. Like Zig, it stops after 100 pages, so
+a server that never stops paging cannot hold discovery forever. An `error`
+answer is `ServerError`; a missing `result`, a tool that is not an object or
+has no string `name`, a cursor that is not a string, or a 101st page is
+`InvalidResponse`. Each tool becomes an
+`McpTool` named `mcp_<server>_<tool>`, every byte that is not an ASCII letter
+or digit turned into `_`, with `_2`, `_3`… appended when the name is taken. It
+is `Destructive` only when the server sets `destructiveHint: true`, in
+`annotations` or at the top level, and `External` otherwise. A missing
+description is `MCP tool` and a missing `inputSchema` is `{"type":"object"}`.
+Servers reached over HTTP are not ported yet, so a server carrying an
+`endpoint` refuses the config with `InvalidConfig` rather than running its
+`command`.
+
+`Bridge::call` runs a discovered tool by its `mcp_…` name: it sends
+`tools/call` with the server's own tool name and the arguments re-encoded as
+compact JSON, and waits without a timeout, honouring the cancel check. A
+JSON-RPC error carrying a message comes back as an error result holding that
+message. Otherwise the result's `content` becomes one text part, items joined
+by newlines, a text item contributing its `text` and anything else
+`[non-text MCP content]`; when that is empty, the text is the
+`structuredContent` as JSON, or failing that the whole result. `isError: true`
+marks the result an error. An unknown name is `UnknownTool`, arguments that
+are not JSON `InvalidArguments`, an error with no message `ServerError`, and a
+result that is not an object `InvalidResponse`. Both pieces of JSON the bridge
+writes, the re-encoded `tools/call` arguments and that fallback text, list
+object keys in sorted order, where Zig keeps the order the model or server
+sent.
+
+`mcp_http` is the HTTP transport of the MCP bridge, held to
+`zig/src/tools/mcp_http.zig`. `call` sends one POST or DELETE with `Accept:
+application/json, text/event-stream`, the session's `Mcp-Session-Id`,
+`MCP-Protocol-Version: 2025-03-26` once the session is initialized, the
+configured headers and, given access, `Authorization: Bearer`; with either of
+the last two, redirects are not followed. A 2xx reply's `Mcp-Session-Id` is
+returned as the session, and its JSON body, read up to 4 MiB, must carry the
+request's id. A 401 comes back `unauthorized` with its `WWW-Authenticate`
+challenge when it has one or access was sent, and is otherwise `HttpFailure`
+like any non-2xx. The exchange runs on its own thread over one shared client,
+checked every 50 ms, and a timeout or cancel returns at once. The thread holds
+the call's timeout too, so a timed-out call closes its connection by the same
+deadline; a cancelled call with no timeout keeps its thread and connection until
+the server answers or closes, where Zig cancels the request. Not ported yet:
+event-stream replies, background notifications, the session's use of the
+transport, OAuth credentials and the closing DELETE.
+
+`mcp_oauth` is MCP OAuth metadata discovery, held to
+`zig/src/tools/mcp_oauth.zig`. `discover` reads `resource_metadata` from a
+`Bearer` challenge, fetches the protected resource document, requires its
+`resource` to be the endpoint, then fetches the first authorization server's
+`/.well-known/oauth-authorization-server` document and requires its `issuer` to
+match and S256 PKCE when methods are listed. Every URL must be https, or plain
+http on loopback when the endpoint itself is loopback; fetches follow no
+redirect, stop at 5 seconds and refuse bodies over 256 KiB. The scope is the
+challenge's, else `scopes_supported` joined by spaces. Login, the shared
+credential store and refresh are not ported yet.

@@ -1666,11 +1666,11 @@ def scenario_provider_https(args):
 
 def scenario_hub_attach(args):
     hub_home = tempfile.mkdtemp(prefix="makai-pty-hub-")
-    hub_config = os.path.join(hub_home, "server.json")
-    with open(hub_config, "w") as config:
-        json.dump({"agent": {"http": "127.0.0.1:0", "adapters": {"memory": {"type": "memory"}}}}, config)
+    config = os.path.join(hub_home, "server.json")
+    with open(config, "w") as handle:
+        json.dump({"agent": {"http": "127.0.0.1:0", "adapters": {"memory": {"type": "memory"}}}}, handle)
     hub = subprocess.Popen(
-        [args.binary, "serve", "--config", hub_config],
+        [args.binary, "serve", "--config", config],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         env=dict(os.environ, HOME=hub_home),
@@ -1680,7 +1680,7 @@ def scenario_hub_attach(args):
     try:
         line = hub.stdout.readline().decode("utf-8", "replace").strip()
         if not line.startswith("listening on "):
-            raise ScenarioError(f"hub-attach: oxap serve did not report its address, said {line!r}")
+            raise ScenarioError(f"hub-attach: oapx serve did not report its address, said {line!r}")
         url = line[len("listening on "):]
         run = SweepRun(args, "hub-attach", "", use_fixture=False, argv=["tui", "--attach", url, "--adapter", "memory"])
         run.session.wait_for(WELCOME_MARKER, args.startup_timeout, "welcome banner")

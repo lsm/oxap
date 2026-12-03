@@ -33,6 +33,7 @@ pub struct Chunk {
     pub text_delta: String,
     pub thinking_delta: String,
     pub signature_field: String,
+    pub error: Option<String>,
 }
 
 pub fn calculate_cost(usage: &Usage, rates: &Cost) -> Cost {
@@ -56,6 +57,20 @@ pub fn parse_chunk(data: &str, current: &Usage) -> Chunk {
     let Ok(Value::Object(root)) = serde_json::from_str::<Value>(data) else {
         return chunk;
     };
+    if let Some(reported) = root.get("error").filter(|value| !value.is_null()) {
+        let message = match reported {
+            Value::String(text) => text.as_str(),
+            other => other
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        };
+        chunk.error = Some(match message {
+            "" => format!("provider stream error: {reported}"),
+            message => format!("provider stream error: {message}"),
+        });
+        return chunk;
+    }
     if let Some(container) = root.get("usage").and_then(Value::as_object) {
         let mut usage = *current;
         parse_usage_into(container, &mut usage);

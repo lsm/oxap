@@ -168,6 +168,14 @@ fn the_summary_request_carries_the_history_then_the_instructions_within_the_outp
 }
 
 #[test]
+fn the_summary_request_sends_the_sixty_second_retry_limit() {
+    let script = Scripted::new(vec![reply(StopReason::Stop, vec![text("done")])]);
+    summarizer(script.clone(), None).compact(&history(), live());
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked[0].max_retry_delay, Duration::from_secs(60));
+}
+
+#[test]
 fn a_reply_with_no_summary_text_fails_and_keeps_nothing() {
     let script = Scripted::new(vec![reply(
         StopReason::Stop,
@@ -292,8 +300,11 @@ fn a_run_with_the_summarizer_carries_on_from_the_summary() {
         model: model(0),
         streamer: script.clone(),
         options: StreamOptions::default(),
+        tools: Vec::new(),
+        compact_tool_output: false,
         max_iterations: 0,
         retry_delay: Duration::from_millis(1),
+        max_retry_delay: Duration::ZERO,
         first_byte_timeout: Duration::ZERO,
         idle_timeout: Duration::ZERO,
         compactor: Some(Arc::new(summarizer(script.clone(), Some(1)))),
@@ -304,6 +315,14 @@ fn a_run_with_the_summarizer_carries_on_from_the_summary() {
         notice: None,
         transform_context: None,
         convert_to_llm: None,
+        next_model: None,
+        tool_output_middleware: None,
+        rewrite_tool_args: None,
+        raise_max_tokens_on_cut_off: false,
+        api_key: None,
+        get_api_key: None,
+        session_id: None,
+        thinking_budgets: None,
     };
     let run = Run::start(Cancel::new(), config, vec![user("hi")]);
     let deadline = Instant::now() + Duration::from_secs(5);

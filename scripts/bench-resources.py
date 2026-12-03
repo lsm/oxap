@@ -736,11 +736,12 @@ def run_case(target, binary, scenario, n, scratch, timeout, cap, options):
     if target.startswith("zig"):
         config = {"agent": {"stdio": "multi_session", "session_history": str(data / "sessions.jsonl"),
                             "park_after": park_after or NEVER_PARK_SECONDS, **config}}
-        arguments = ["serve", "--config", str(root / "hub.json")]
+        command = [str(binary), "serve", "--config", str(root / "hub.json")]
     else:
-        arguments = ["serve", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(data / "sessions.jsonl")]
+        command = [str(binary), "serve", "--stdio", "--config", str(root / "hub.json"),
+                   "--session-history", str(data / "sessions.jsonl")]
     (root / "hub.json").write_text(json.dumps(config))
-    command = sandboxed([str(binary), *arguments], root)
+    command = sandboxed(command, root)
     stderr = (root / "hub-stderr.txt").open("w")
     hub = Hub(command, environment, work, stderr)
     result = {"target": target, "scenario": scenario, "n": n, "status": "ok"}

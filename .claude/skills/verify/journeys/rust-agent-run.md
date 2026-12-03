@@ -202,3 +202,109 @@ To see these bite, delete the `append_notice` call before `TurnStart` in
 `a_notice_before_a_turn_reaches_the_model_in_that_turn_as_an_ordinary_message`
 and `the_request_is_transformed_then_converted_without_changing_the_history`
 must fail in turn.
+
+The same `run` test shows the next-model hook, ported from the Zig loop's
+`next_model_fn`: before every turn but the first, `Config.next_model` may
+return a model, which answers that turn and every later one until another is
+returned, and which names the run's final message; a requested
+`max_tokens` above the new model's nonzero limit is lowered to that limit.
+
+To see these bite, drop `self.config.model = model;` from `switch_model`, and
+separately drop the line that lowers `max_tokens` there:
+`a_next_model_answers_every_turn_after_the_first_until_another_is_chosen` and
+`a_switched_model_caps_the_requested_output_at_its_own_limit` must fail in
+turn.
+
+The same `run` test shows the tool output middleware, ported from the Zig
+loop's `tool_output_middleware_fn`: `Config.tool_output_middleware` sees every
+tool result before the model or a `tool_call_resolved` or
+`tool_call_cancelled` event does, including the error results the loop writes
+for refused calls, and may rewrite it; a call skipped for steering is answered
+without it, as Zig's `skipToolCall` is.
+
+To see these bite, drop `let result = self.shaped(call, result);` from
+`await_tool_result`, and separately change `if skipped` to `if false` in
+`run_tool_calls`:
+`an_answered_result_reaches_the_caller_and_the_model_as_the_middleware_shaped_it`
+and `a_call_skipped_for_steering_is_answered_without_the_middleware` must fail
+in turn.
+
+The same `run` test shows the tool argument rewrite, ported from the Zig
+loop's `rewrite_tool_args_fn`: for each call the loop would run,
+`Config.rewrite_tool_args` gets the tool name and the model's arguments and
+may return replacements, which the gate judges and the caller is asked to run,
+while the reply in the history keeps what the model sent and the result keeps
+the call's id; returning nothing keeps the model's arguments; a call refused
+before it could run, such as a cut-off one, is never rewritten. Unlike Zig,
+which rewrites only a call naming a tool it holds, the Rust loop offers every
+runnable call, whether or not `Config.tools` names it.
+
+To see this bite, drop `call.arguments = arguments;` from `rewritten`:
+`rewritten_arguments_reach_the_gate_and_the_caller_while_the_history_keeps_the_models`
+must fail.
+
+The same `run` test shows raising the output limit on a cut-off reply, ported
+from the Zig loop's `raise_max_tokens_on_cut_off`: with
+`Config.raise_max_tokens_on_cut_off`, a reply cut off at a requested
+`max_tokens` below the model's own limit raises the request to that limit for
+every later turn; a cut-off answer is then asked to continue with
+`CONTINUE_REQUEST` instead of ending the run, while a cut-off tool call only
+raises the limit. Without the setting, with no requested limit, or with one
+already at the model's limit, a cut-off answer ends the run.
+
+To see these bite, add `&& false` to `if outcome == Outcome::Answered && raised`
+in `run_loop`, and separately drop the line that raises `max_tokens` in
+`raise_output`:
+`a_cut_off_answer_is_asked_to_continue_with_the_models_full_output_limit` and
+`a_cut_off_tool_call_raises_the_limit_for_the_next_turn_without_a_continue_request`
+must fail in turn.
+
+The `run` and `retry_delay` tests show the retry wait, ported from the Zig
+loop's `max_retry_delay_ms` and `extractRetryDelayFromBody`: a retried turn
+waits at least as long as its refusal asks, read from `reset after <h/m/s>`,
+`please retry in <n>s|ms` or a JSON `retryDelay`, plus a second; both that and
+the doubling backoff are capped at `Config.max_retry_delay`, 60 seconds when
+zero. Check the parser with:
+
+```sh
+(cd rust && cargo test -p oxap-agent --test retry_delay)
+```
+
+To see these bite, drop `.max(asked.unwrap_or_default().min(limit))` from
+`stream_turn`, and separately drop its `.min(limit)`:
+`a_retry_waits_as_long_as_the_provider_asks` and
+`the_wait_before_a_retry_never_exceeds_the_retry_delay_limit` must fail in
+turn.
+
+The `compact_tool_output` tests show the loop's tool list and compact output,
+ported from the Zig loop's `tools` and `compact_tool_output`: `Config.tools`
+reaches the model on every turn, and with `Config.compact_tool_output` on, a
+call to a tool whose schema has a root `compact_output` property runs with
+`"compact_output":true` appended to its arguments, unless the model already
+chose one. The gate judges the arguments without it; the caller and the output
+middleware see them with it. The summarizer's request carries no tools, where
+Zig's sends the agent's list: its instructions forbid tool calls, and the
+`Summarizer` holds no tool list. Run them with:
+
+```sh
+(cd rust && cargo test -p oxap-agent --test run compact_tool_output)
+```
+
+To see these bite, drop `let call = self.compacted(call);` from
+`run_tool_calls`: every test that expects `"compact_output":true` must fail.
+
+The same `run` test shows the request settings, ported from the Zig loop's
+`api_key`, `get_api_key_fn`, `session_id`, `thinking_budgets` and
+`max_retry_delay_ms`: every `TurnRequest` carries `Config.session_id`,
+`Config.thinking_budgets` and the retry-delay limit (60 seconds when
+`Config.max_retry_delay` is zero), and an API key. `Config.get_api_key` is asked
+for each turn's key with that turn's model provider, so a model chosen by
+`next_model` is asked for by its own provider, and `Config.api_key` is sent when
+it returns nothing. Zig declares `get_api_key_fn` but its loop never calls it;
+the Rust loop does.
+
+To see these bite, change `.or_else(|| self.config.api_key.clone())` to
+`.or(None)` in `api_key`, and separately send `self.config.max_retry_delay`
+instead of its default in `stream_once`:
+`a_key_source_answers_for_each_turns_provider_before_the_fixed_key` and
+`an_unset_retry_limit_is_sent_as_sixty_seconds` must fail in turn.

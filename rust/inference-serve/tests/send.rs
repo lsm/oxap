@@ -10,7 +10,7 @@ use oxap_inference_serve::{
     CreateRequest, Envelope, Runner, CODE_ABORTED, CODE_CREDENTIAL_REJECTED,
     CODE_PROVIDER_UNAVAILABLE, CODE_RATE_LIMITED,
 };
-use oxap_provider::{ListedModel, Model};
+use oxap_provider::{conversation_id, Context, ListedModel, Message, Model, UserContent};
 use oxap_provider_catalog::{Catalog, Endpoint, EnvironmentValue, HeaderValue, Provider};
 use serde_json::Value;
 
@@ -25,6 +25,7 @@ struct Reply {
     status: u16,
     body: String,
     hold: Option<mpsc::Receiver<()>>,
+    retry_after: Option<String>,
 }
 
 fn reply(status: u16, body: &str) -> Reply {
@@ -32,6 +33,7 @@ fn reply(status: u16, body: &str) -> Reply {
         status,
         body: body.into(),
         hold: None,
+        retry_after: None,
     }
 }
 
@@ -67,24 +69,38 @@ fn read_request(stream: &mut TcpStream) -> Seen {
 }
 
 fn serve(reply: Reply) -> (String, mpsc::Receiver<Seen>) {
+    serve_each(vec![reply])
+}
+
+fn serve_each(mut replies: Vec<Reply>) -> (String, mpsc::Receiver<Seen>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
-        let Ok((mut stream, _)) = listener.accept() else {
-            return;
-        };
-        let seen = read_request(&mut stream);
-        let _ = sender.send(seen);
-        let head = format!(
-            "HTTP/1.1 {} X\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n",
-            reply.status
-        );
-        let _ = stream.write_all(head.as_bytes());
-        let _ = stream.write_all(reply.body.as_bytes());
-        let _ = stream.flush();
-        if let Some(hold) = reply.hold {
-            let _ = hold.recv_timeout(Duration::from_secs(5));
+        replies.reverse();
+        let mut last = (0, String::new());
+        while let Ok((mut stream, _)) = listener.accept() {
+            let seen = read_request(&mut stream);
+            let _ = sender.send(seen);
+            let (status, body, hold, retry_after) = match replies.pop() {
+                Some(reply) => {
+                    last = (reply.status, reply.body.clone());
+                    (reply.status, reply.body, reply.hold, reply.retry_after)
+                }
+                None => (last.0, last.1.clone(), None, None),
+            };
+            let retry_after = retry_after
+                .map(|value| format!("retry-after: {value}\r\n"))
+                .unwrap_or_default();
+            let head = format!(
+                "HTTP/1.1 {status} X\r\ncontent-type: text/event-stream\r\n{retry_after}connection: close\r\n\r\n"
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(body.as_bytes());
+            let _ = stream.flush();
+            if let Some(hold) = hold {
+                let _ = hold.recv_timeout(Duration::from_secs(5));
+            }
         }
     });
     (base, receiver)
@@ -126,6 +142,7 @@ fn runner_at(base: &str, wire: &str) -> Runner {
         }],
         new_id: Some(Box::new(|| "i1".into())),
         now: Some(std::sync::Arc::new(|| 1)),
+        max_retry_delay_ms: Some(0),
         ..Runner::default()
     }
 }
@@ -221,6 +238,74 @@ fn both_wires_post_the_built_body_with_their_credential_and_the_catalog_headers(
 }
 
 #[test]
+fn an_endpoint_asking_for_a_session_header_gets_the_conversation_id_on_both_wires() {
+    let opening = Context {
+        messages: vec![Message::User(UserContent::Text("hi".into()))],
+        ..Context::default()
+    };
+    let expected = conversation_id(None, &opening);
+    for wire in ["openai-completions", "anthropic-messages"] {
+        let (base, seen) = serve(reply(500, ""));
+        let mut runner = runner_at(&base, wire);
+        runner.catalog.providers[0].endpoints[0].session_header = "x-opencode-session".into();
+        run(&runner, &hello(wire), &|| false);
+        let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            header(&seen.head, "x-opencode-session"),
+            Some(expected.as_str()),
+            "{wire}: {}",
+            seen.head
+        );
+
+        let (base, seen) = serve(reply(500, ""));
+        run(&runner_at(&base, wire), &hello(wire), &|| false);
+        let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(header(&seen.head, "x-opencode-session"), None, "{wire}");
+    }
+}
+
+#[test]
+fn an_endpoint_asking_for_a_session_header_gets_the_oxap_user_agent_on_both_wires() {
+    let ours = format!("oxap/{}", env!("CARGO_PKG_VERSION"));
+    for wire in ["openai-completions", "anthropic-messages"] {
+        let (base, seen) = serve(reply(500, ""));
+        let mut runner = runner_at(&base, wire);
+        runner.catalog.providers[0].endpoints[0].session_header = "x-opencode-session".into();
+        run(&runner, &hello(wire), &|| false);
+        let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            header(&seen.head, "user-agent"),
+            Some(ours.as_str()),
+            "{wire}"
+        );
+
+        let (base, seen) = serve(reply(500, ""));
+        run(&runner_at(&base, wire), &hello(wire), &|| false);
+        let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(header(&seen.head, "user-agent"), None, "{wire}");
+    }
+}
+
+#[test]
+fn kimi_completions_requests_carry_the_claude_code_user_agent() {
+    let wire = "openai-completions";
+    let (base, seen) = serve(reply(500, ""));
+    let mut runner = runner_at(&base, wire);
+    runner.catalog.providers[0].id = "kimi".into();
+    runner.catalog.providers[0].endpoints[0].session_header = "x-opencode-session".into();
+    runner.models[0].model.provider = "kimi".into();
+    let payload = hello(wire).replace("deepseek/", "kimi/");
+    run(&runner, &payload, &|| false);
+    let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(
+        header(&seen.head, "user-agent"),
+        Some("claude-code/0.1.0"),
+        "{}",
+        seen.head
+    );
+}
+
+#[test]
 fn a_streamed_reply_settles_completed_with_its_text() {
     let (base, _seen) = serve(reply(
         200,
@@ -309,6 +394,27 @@ fn a_refused_request_fails_with_the_providers_status_and_error() {
             "anthropic request failed: HTTP 529 (Overloaded)",
             CODE_PROVIDER_UNAVAILABLE,
         ),
+        (
+            completions,
+            400,
+            r#"{"error":{"type":"invalid_request_error","message":"max_tokens is too large: 32768"}}"#,
+            "deepseek request failed: HTTP 400 (invalid_request_error: max_tokens is too large: 32768); set this model's max_tokens in providers.json",
+            CODE_PROVIDER_UNAVAILABLE,
+        ),
+        (
+            completions,
+            400,
+            r#"{"detail":"'max_completion_tokens' is too large"}"#,
+            "deepseek request failed: HTTP 400 ('max_completion_tokens' is too large); set this model's max_tokens in providers.json",
+            CODE_PROVIDER_UNAVAILABLE,
+        ),
+        (
+            anthropic,
+            400,
+            r#"{"error":{"type":"invalid_request_error","message":"max_tokens: 64000 > 32000, which is the maximum allowed"}}"#,
+            "anthropic request failed: HTTP 400 (invalid_request_error: max_tokens: 64000 > 32000, which is the maximum allowed); set this model's max_tokens in providers.json",
+            CODE_PROVIDER_UNAVAILABLE,
+        ),
     ];
     for (wire, status, body, message, code) in cases {
         let (base, _seen) = serve(reply(status, body));
@@ -331,6 +437,53 @@ fn an_anthropic_reply_with_no_events_fails_with_the_error_its_body_carries() {
     let (kind, held) = settled(&out);
     assert_eq!(kind, "inference.failed");
     assert_eq!(held["error"]["message"], "Overloaded");
+}
+
+fn requests(seen: &mpsc::Receiver<Seen>) -> usize {
+    seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    1 + seen.try_iter().count()
+}
+
+#[test]
+fn a_retryable_refusal_is_sent_again_and_the_retry_settles_completed() {
+    let wire = "openai-completions";
+    let (base, seen) = serve_each(vec![
+        reply(503, r#"{"error":"busy"}"#),
+        reply(
+            200,
+            "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\ndata: [DONE]\n\n",
+        ),
+    ]);
+    let out = run(&runner_at(&base, wire), &hello(wire), &|| false);
+    let (kind, held) = settled(&out);
+    assert_eq!(kind, "inference.completed", "{held}");
+    assert_eq!(requests(&seen), 2);
+}
+
+#[test]
+fn a_retryable_refusal_is_sent_three_more_times_and_a_400_once() {
+    let wire = "openai-completions";
+    for (status, sent) in [(503, 4), (500, 4), (400, 1)] {
+        let (base, seen) = serve(reply(status, r#"{"error":"no"}"#));
+        let out = run(&runner_at(&base, wire), &hello(wire), &|| false);
+        let (kind, held) = settled(&out);
+        assert_eq!(kind, "inference.failed", "{status}");
+        assert_eq!(
+            held["error"]["message"],
+            format!("deepseek request failed: HTTP {status} (no)")
+        );
+        assert_eq!(requests(&seen), sent, "{status}");
+    }
+}
+
+#[test]
+fn a_429_has_its_own_budget_of_eight_more_tries() {
+    let wire = "anthropic-messages";
+    let (base, seen) = serve(reply(429, r#"{"error":{"message":"slow down"}}"#));
+    let out = run(&runner_at(&base, wire), &hello(wire), &|| false);
+    let (_, held) = settled(&out);
+    assert_eq!(held["error"]["code"], CODE_RATE_LIMITED);
+    assert_eq!(requests(&seen), 9);
 }
 
 #[test]
@@ -360,6 +513,7 @@ fn a_cancelled_create_settles_aborted() {
             status: 200,
             body: "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"par\"}}]}\n\n".into(),
             hold: Some(hold),
+            retry_after: None,
         });
         let runner = runner_at(&base, "openai-completions");
         let request: CreateRequest = serde_json::from_str(&hello("openai-completions")).unwrap();

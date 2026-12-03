@@ -1,3 +1,4 @@
+use crate::retry_delay::retry_delay;
 use crate::watchdog::{or_default, Watchdog};
 use crate::{
     retryable, turn_outcome, Compaction, Compactor, Event, Gate, Outcome, RunResult, Termination,
@@ -6,8 +7,9 @@ use crate::{
 use crossbeam_channel::{bounded, select, Receiver, Sender};
 use oxap_provider::{
     AssistantBlock, AssistantContent, AssistantMessage, ContentPart, Event as StreamEvent, Message,
-    Model, StopReason, StreamOptions, TextPart, ToolCall, ToolResult, UserContent,
+    Model, StopReason, StreamOptions, TextPart, Tool, ToolCall, ToolResult, UserContent,
 };
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -17,11 +19,28 @@ const EVENT_BUFFER: usize = 64;
 const CLOSED_WITHOUT_TERMINAL: &str = "the provider stream closed without a terminal event";
 const MAX_TURN_RETRIES: u32 = 2;
 const DEFAULT_RETRY_DELAY: Duration = Duration::from_secs(1);
+pub(crate) const DEFAULT_MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
 pub const SKIPPED_FOR_STEERING: &str = "Skipped due to queued user message.";
+pub const CONTINUE_REQUEST: &str =
+    "Your last reply was cut off at the output limit. Continue from exactly where it stopped.";
 
 pub type Queue = Arc<dyn Fn() -> Vec<Message> + Send + Sync>;
 pub type Notice = Arc<dyn Fn() -> Option<Message> + Send + Sync>;
 pub type Rewrite = Arc<dyn Fn(Vec<Message>) -> Vec<Message> + Send + Sync>;
+pub type NextModel = Arc<dyn Fn() -> Option<Model> + Send + Sync>;
+pub type ArgsRewrite = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
+pub type OutputMiddleware = Arc<dyn Fn(&ToolCall, &mut ToolResult) + Send + Sync>;
+pub type ApiKey = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ThinkingBudgets {
+    pub minimal: Option<u32>,
+    pub low: Option<u32>,
+    pub medium: Option<u32>,
+    pub high: Option<u32>,
+    pub xhigh: Option<u32>,
+    pub max: Option<u32>,
+}
 
 struct Attempt {
     assistant: AssistantContent,
@@ -92,10 +111,16 @@ impl Default for Cancel {
     }
 }
 
+#[derive(Default)]
 pub struct TurnRequest {
     pub model: Model,
     pub messages: Vec<Message>,
+    pub tools: Vec<Tool>,
     pub options: StreamOptions,
+    pub api_key: Option<String>,
+    pub session_id: Option<String>,
+    pub thinking_budgets: Option<ThinkingBudgets>,
+    pub max_retry_delay: Duration,
 }
 
 pub trait Streamer: Send + Sync {
@@ -107,8 +132,11 @@ pub struct Config {
     pub model: Model,
     pub streamer: Arc<dyn Streamer>,
     pub options: StreamOptions,
+    pub tools: Vec<Tool>,
+    pub compact_tool_output: bool,
     pub max_iterations: usize,
     pub retry_delay: Duration,
+    pub max_retry_delay: Duration,
     pub first_byte_timeout: Duration,
     pub idle_timeout: Duration,
     pub compactor: Option<Arc<dyn Compactor>>,
@@ -119,6 +147,14 @@ pub struct Config {
     pub notice: Option<Notice>,
     pub transform_context: Option<Rewrite>,
     pub convert_to_llm: Option<Rewrite>,
+    pub next_model: Option<NextModel>,
+    pub tool_output_middleware: Option<OutputMiddleware>,
+    pub rewrite_tool_args: Option<ArgsRewrite>,
+    pub raise_max_tokens_on_cut_off: bool,
+    pub api_key: Option<String>,
+    pub get_api_key: Option<ApiKey>,
+    pub session_id: Option<String>,
+    pub thinking_budgets: Option<ThinkingBudgets>,
 }
 
 #[derive(Default)]
@@ -149,7 +185,7 @@ impl Run {
         let (sender, events) = bounded(EVENT_BUFFER);
         let (finished_sender, finished) = bounded(0);
         let state = Arc::new(Mutex::new(State::default()));
-        let looper = Looper {
+        let mut looper = Looper {
             config,
             cancel: cancel.clone(),
             events: sender,
@@ -226,7 +262,7 @@ impl Looper {
         self.emit(Event::RunFailed(reason.to_string()));
     }
 
-    fn run_loop(&self, prompts: Vec<Message>) {
+    fn run_loop(&mut self, prompts: Vec<Message>) {
         let mut history = Vec::new();
         self.append(&mut history, prompts, self.config.prompts_are_steering);
         if history.is_empty() {
@@ -242,6 +278,7 @@ impl Looper {
                 break;
             }
             if turns > 0 {
+                self.switch_model();
                 self.compact_between_turns(&mut history);
                 if self.cancel.is_cancelled() {
                     break;
@@ -261,6 +298,7 @@ impl Looper {
                 }
                 break;
             }
+            let raised = self.raise_output(&assistant);
             let outcome = turn_outcome(&assistant, cut_off_tool_turns);
             if outcome == Outcome::CalledTools && assistant.stop_reason == StopReason::Length {
                 cut_off_tool_turns += 1;
@@ -269,6 +307,11 @@ impl Looper {
             }
             if outcome != Outcome::CalledTools {
                 self.emit(Event::TurnEnd(assistant));
+                if outcome == Outcome::Answered && raised {
+                    let request = Message::User(UserContent::Text(CONTINUE_REQUEST.to_string()));
+                    self.append(&mut history, vec![request], false);
+                    continue;
+                }
                 if outcome == Outcome::Answered && self.queued(&mut history) {
                     continue;
                 }
@@ -300,6 +343,32 @@ impl Looper {
             turns,
             termination,
         });
+    }
+
+    fn raise_output(&mut self, assistant: &AssistantContent) -> bool {
+        if !self.config.raise_max_tokens_on_cut_off || assistant.stop_reason != StopReason::Length {
+            return false;
+        }
+        let limit = self.config.model.max_tokens;
+        match self.config.options.max_tokens {
+            Some(requested) if requested < limit => {
+                self.config.options.max_tokens = Some(limit);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn switch_model(&mut self) {
+        let Some(model) = self.config.next_model.as_ref().and_then(|next| next()) else {
+            return;
+        };
+        if let Some(requested) = self.config.options.max_tokens {
+            if model.max_tokens > 0 && requested > model.max_tokens {
+                self.config.options.max_tokens = Some(model.max_tokens);
+            }
+        }
+        self.config.model = model;
     }
 
     fn compact_between_turns(&self, history: &mut Vec<Message>) {
@@ -392,7 +461,8 @@ impl Looper {
             let ContentPart::ToolCall(call) = part else {
                 continue;
             };
-            let refusal = if !steering.is_empty() {
+            let skipped = !steering.is_empty();
+            let refusal = if skipped {
                 SKIPPED_FOR_STEERING.to_string()
             } else if assistant.stop_reason == StopReason::Length {
                 format!("Tool call {:?} was not run: the reply hit the output token limit, so its arguments may be cut off. Call the tool again with complete arguments.", call.name)
@@ -407,20 +477,58 @@ impl Looper {
             } else if !live || self.cancel.is_cancelled() {
                 live = false;
                 cancelled_reason(call)
-            } else if !self.approves(call) {
-                REJECTED.to_string()
             } else {
-                let (result, answered) = self.await_tool_result(call);
-                live = answered;
-                results.push(result);
-                if live {
-                    steering = self.take(&self.config.steering_messages);
+                let call = self.rewritten(call);
+                let approved = self.approves(&call);
+                let call = self.compacted(call);
+                if approved {
+                    let (result, answered) = self.await_tool_result(&call);
+                    live = answered;
+                    results.push(result);
+                    if live {
+                        steering = self.take(&self.config.steering_messages);
+                    }
+                } else {
+                    results.push(self.shaped(&call, error_result(&call, REJECTED.to_string())));
                 }
                 continue;
             };
-            results.push(error_result(call, refusal));
+            let result = error_result(call, refusal);
+            results.push(if skipped {
+                result
+            } else {
+                self.shaped(call, result)
+            });
         }
         (results, steering, live)
+    }
+
+    fn rewritten(&self, call: &ToolCall) -> ToolCall {
+        let mut call = call.clone();
+        let rewrite = self.config.rewrite_tool_args.as_ref();
+        if let Some(arguments) = rewrite.and_then(|rewrite| rewrite(&call.name, &call.arguments)) {
+            call.arguments = arguments;
+        }
+        call
+    }
+
+    fn compacted(&self, mut call: ToolCall) -> ToolCall {
+        let compacts = self.config.compact_tool_output
+            && self.config.tools.iter().any(|tool| {
+                tool.name == call.name
+                    && tool
+                        .parameters
+                        .get("properties")
+                        .and_then(Value::as_object)
+                        .is_some_and(|properties| properties.contains_key("compact_output"))
+            });
+        if let Some(arguments) = compacts
+            .then(|| with_compact_output(&call.arguments))
+            .flatten()
+        {
+            call.arguments = arguments;
+        }
+        call
     }
 
     fn approves(&self, call: &ToolCall) -> bool {
@@ -430,9 +538,19 @@ impl Looper {
             .is_none_or(|gate| gate.approves(call))
     }
 
+    fn shaped(&self, call: &ToolCall, mut result: ToolResult) -> ToolResult {
+        if let Some(middleware) = &self.config.tool_output_middleware {
+            middleware(call, &mut result);
+        }
+        result
+    }
+
     fn await_tool_result(&self, call: &ToolCall) -> (ToolResult, bool) {
         if self.cancel.is_cancelled() {
-            return (error_result(call, cancelled_reason(call)), false);
+            return (
+                self.shaped(call, error_result(call, cancelled_reason(call))),
+                false,
+            );
         }
         let (waiter, answer) = bounded(1);
         self.state
@@ -444,6 +562,7 @@ impl Looper {
         select! {
             recv(answer) -> result => {
                 if let (Ok(result), false) = (result, self.cancel.is_cancelled()) {
+                    let result = self.shaped(call, result);
                     self.emit(Event::ToolCallResolved { call: call.clone(), result: result.clone() });
                     return (result, true);
                 }
@@ -452,7 +571,7 @@ impl Looper {
                 self.state.lock().unwrap().pending.remove(&call.id);
             }
         }
-        let result = error_result(call, cancelled_reason(call));
+        let result = self.shaped(call, error_result(call, cancelled_reason(call)));
         self.emit(Event::ToolCallCancelled {
             call: call.clone(),
             result: result.clone(),
@@ -482,7 +601,10 @@ impl Looper {
             if !retry {
                 return (outcome.assistant, outcome.closed_without);
             }
-            let delay = or_default(self.config.retry_delay, DEFAULT_RETRY_DELAY) * (1 << attempt);
+            let limit = or_default(self.config.max_retry_delay, DEFAULT_MAX_RETRY_DELAY);
+            let backoff = or_default(self.config.retry_delay, DEFAULT_RETRY_DELAY) * (1 << attempt);
+            let asked = outcome.refusal.as_deref().and_then(retry_delay);
+            let delay = backoff.min(limit).max(asked.unwrap_or_default().min(limit));
             select! {
                 recv(self.cancel.done) -> _ => {
                     return (self.content(StopReason::Error, "the run was cancelled"), None);
@@ -490,6 +612,13 @@ impl Looper {
                 default(delay) => attempt += 1,
             }
         }
+    }
+
+    fn api_key(&self) -> Option<String> {
+        let source = self.config.get_api_key.as_ref();
+        source
+            .and_then(|key| key(&self.config.model.provider))
+            .or_else(|| self.config.api_key.clone())
     }
 
     fn stream_once(&self, history: &[Message]) -> Attempt {
@@ -502,7 +631,12 @@ impl Looper {
             TurnRequest {
                 model: self.config.model.clone(),
                 messages: self.request(history),
+                tools: self.config.tools.clone(),
                 options: self.config.options.clone(),
+                api_key: self.api_key(),
+                session_id: self.config.session_id.clone(),
+                thinking_budgets: self.config.thinking_budgets,
+                max_retry_delay: or_default(self.config.max_retry_delay, DEFAULT_MAX_RETRY_DELAY),
             },
             watch.done(),
         );
@@ -577,4 +711,44 @@ fn content_of(message: AssistantMessage) -> AssistantContent {
         provider: message.provider,
         model: message.model,
     }
+}
+
+fn with_compact_output(arguments: &str) -> Option<String> {
+    let body = arguments.trim_end().strip_suffix('}')?;
+    let inner = body.trim_start().strip_prefix('{')?;
+    let (mut depth, mut members) = (0usize, 0usize);
+    let (mut in_string, mut escaped, mut expect_key, mut start) = (false, false, true, 0);
+    for (at, byte) in inner.bytes().enumerate() {
+        if in_string {
+            match byte {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = true,
+                b'"' => {
+                    in_string = false;
+                    if expect_key {
+                        let key: String = serde_json::from_str(&inner[start - 1..=at]).ok()?;
+                        if key == "compact_output" {
+                            return None;
+                        }
+                        expect_key = false;
+                        members += 1;
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        match byte {
+            b'"' => (in_string, start) = (true, at + 1),
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth = depth.checked_sub(1)?,
+            b',' if depth == 0 => expect_key = true,
+            _ => {}
+        }
+    }
+    if in_string || depth != 0 {
+        return None;
+    }
+    let separator = if members == 0 { "" } else { "," };
+    Some(format!("{body}{separator}\"compact_output\":true}}"))
 }

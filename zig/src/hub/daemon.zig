@@ -402,7 +402,7 @@ pub const Daemon = struct {
 
     pub const Fill = enum { open, ended };
 
-    pub fn fill(self: *Daemon, out: *std.ArrayList(u8), subscription: *hubmod.Subscription, budget: usize) !Fill {
+    pub fn fill(self: *Daemon, out: *std.ArrayList(u8), subscription: *hubmod.Subscription, heard: *usize, budget: usize) !Fill {
         while (out.items.len < budget) {
             const delivered = subscription.next() orelse break;
             var scratch = std.heap.ArenaAllocator.init(self.allocator);
@@ -412,6 +412,12 @@ pub const Daemon = struct {
             try appendEnvelope(self.allocator, out, filtered);
         }
         if (out.items.len >= budget) return .open;
+        const announced = self.frontend.announced.items;
+        while (heard.* < announced.len) : (heard.* += 1) {
+            var scratch = std.heap.ArenaAllocator.init(self.allocator);
+            defer scratch.deinit();
+            try appendEnvelope(self.allocator, out, .{ .line = try self.redact(scratch.allocator(), announced[heard.*]), .run_id = "", .sequence = 0 });
+        }
         switch (subscription.ending) {
             .open => return .open,
             .overflow => {
@@ -643,6 +649,7 @@ pub const Connection = struct {
     drain_started_ms: u64 = 0,
     peer_closed: bool = false,
     subscription: ?*hubmod.Subscription = null,
+    heard: usize = 0,
     stream_ended: bool = false,
     needs_feed: bool = false,
     awaiting: ?Deferred = null,
@@ -925,6 +932,7 @@ pub const Connection = struct {
                     return;
                 }
                 self.subscription = subscription;
+                self.heard = self.daemon.frontend.announced.items.len;
                 self.phase = .streaming;
                 if (self.daemon.joinedSignal(arena, subscription) catch null) |joined| self.queue(joined);
             },
@@ -936,7 +944,7 @@ pub const Connection = struct {
         const subscription = self.subscription orelse return;
         if (self.out.items.len - self.sent >= stream_buffer_bytes) return;
         self.compact();
-        const filled = self.daemon.fill(&self.out, subscription, self.sent + stream_buffer_bytes) catch {
+        const filled = self.daemon.fill(&self.out, subscription, &self.heard, self.sent + stream_buffer_bytes) catch {
             self.phase = .done;
             return;
         };
@@ -1615,6 +1623,45 @@ test "a graceful shutdown lists a queued run held when a run store keeps its pro
     }
 }
 
+test "an event stream's shutdown announcement passes through the redaction filter the stream's envelopes do" {
+    const submit_queued = "{" ++ envelope_head ++ ",\"type\":\"session.message.submit.request\",\"id\":\"submit-4\",\"session_id\":\"demo\",\"payload\":{\"session_id\":\"demo\",\"delivery\":\"queue\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"later\"}]}]}}";
+    const masking = struct {
+        fn redact(_: *const anyopaque, arena: std.mem.Allocator, bytes: []const u8) std.mem.Allocator.Error![]const u8 {
+            return std.mem.replaceOwned(u8, arena, bytes, "\"demo\"", "\"[redacted]\"");
+        }
+    };
+    var fixture: Fixture = undefined;
+    try fixture.init(.{});
+    defer fixture.deinit();
+    fixture.daemon.redact_json = masking.redact;
+    fixture.daemon.redaction_context = &fixture;
+    _ = try fixture.answer("POST", "/adapters/memory/sessions", open_demo);
+    _ = try fixture.answer("POST", "/sessions/demo/submit", submit_demo);
+    for (0..8) |_| try fixture.pump();
+    _ = try fixture.answer("POST", "/sessions/demo/submit", submit_queued);
+
+    const arena = fixture.scratch.allocator();
+    const request = hub_http.Request{ .method = "GET", .split = try hub_http.splitTarget(arena, "/sessions/demo/events"), .last_event_id = null };
+    const stream = (try fixture.daemon.respond(arena, request)).stream;
+    defer fixture.daemon.leave(stream);
+    const graceful = try fixture.answer("POST", "/shutdown", "{\"mode\":\"graceful\"}");
+    try testing.expect(std.mem.indexOf(u8, graceful.body, "\"demo\"") != null);
+
+    var out = std.ArrayList(u8).empty;
+    defer out.deinit(testing.allocator);
+    var heard: usize = 0;
+    _ = try fixture.daemon.fill(&out, stream, &heard, 1 << 20);
+    var frames = std.mem.splitSequence(u8, out.items, "\n\n");
+    var announced = false;
+    while (frames.next()) |frame| {
+        if (std.mem.indexOf(u8, frame, "endpoint.shutdown.started") == null) continue;
+        announced = true;
+        try testing.expect(std.mem.indexOf(u8, frame, "\"[redacted]\"") != null);
+        try testing.expect(std.mem.indexOf(u8, frame, "\"demo\"") == null);
+    }
+    try testing.expect(announced);
+}
+
 test "a known path asked with the wrong method is 405 naming the method it takes, and an unknown path is a plain 404" {
     var fixture: Fixture = undefined;
     try fixture.init(.{});
@@ -1720,7 +1767,8 @@ test "an event's id names its run and sequence, and Last-Event-ID reads that for
     const replay = try fixture.daemon.respond(arena, request);
     var out = std.ArrayList(u8).empty;
     defer out.deinit(testing.allocator);
-    _ = try fixture.daemon.fill(&out, replay.stream, 1);
+    var heard: usize = 0;
+    _ = try fixture.daemon.fill(&out, replay.stream, &heard, 1);
     const run = try arena.dupe(u8, replay.stream.run_id);
     fixture.daemon.leave(replay.stream);
     const written = try std.fmt.allocPrint(arena, "id: {s}:1\ndata: {{", .{run});
@@ -2174,6 +2222,132 @@ test "stopping the daemon ends an open stream rather than waiting it out" {
     served.stop();
     const took = compat.time.nowMillis() - before;
     try testing.expect(took < 1000);
+}
+
+test "every event stream hears once which shutdown began, unsequenced, with no SSE id and no session id" {
+    var served: Served = undefined;
+    try served.prepare();
+    _ = try served.fixture.answer("POST", "/adapters/memory/sessions", open_demo);
+    _ = try served.fixture.answer("POST", "/sessions/demo/submit", submit_demo);
+    try served.serve();
+    defer served.stop();
+
+    var streams: [2]compat.net.Stream = undefined;
+    var streamed: [2]std.ArrayList(u8) = .{ .empty, .empty };
+    defer for (&streamed) |*bytes| bytes.deinit(testing.allocator);
+    for (&streams, &streamed) |*stream, *bytes| {
+        stream.* = try served.dial();
+        try stream.writeAll("GET /sessions/demo/events HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        try testing.expect(try readFor(stream, bytes, "text/event-stream", 2000));
+    }
+    defer for (&streams) |*stream| stream.close();
+    try testing.expect(waitForStreams(&served, 2, 2000));
+
+    for ([_][]const u8{ "{\"mode\":\"graceful\"}", "{\"mode\":\"graceful\"}", "", "{\"mode\":\"force\"}" }) |body| {
+        var asker = try served.dial();
+        defer asker.close();
+        const request = try post("/shutdown", body);
+        defer testing.allocator.free(request);
+        try asker.writeAll(request);
+        var answered = std.ArrayList(u8).empty;
+        defer answered.deinit(testing.allocator);
+        try testing.expect(try readFor(&asker, &answered, "\"outcome\"", 2000));
+    }
+
+    for (&streams, &streamed) |*stream, *bytes| {
+        try testing.expect(try readFor(stream, bytes, "\"mode\":\"force\"", 2000));
+        var modes: std.ArrayList([]const u8) = .empty;
+        defer modes.deinit(testing.allocator);
+        var frames = std.mem.splitSequence(u8, bytes.items, "\n\n");
+        while (frames.next()) |frame| {
+            if (std.mem.indexOf(u8, frame, "endpoint.shutdown.started") == null) continue;
+            try testing.expect(std.mem.startsWith(u8, frame, "data: "));
+            try testing.expect(std.mem.indexOfScalar(u8, frame, '\n') == null);
+            const value = try std.json.parseFromSlice(std.json.Value, testing.allocator, frame["data: ".len..], .{});
+            defer value.deinit();
+            try testing.expect(value.value.object.get("session_id") == null);
+            try testing.expect(value.value.object.get("run_id") == null);
+            try testing.expect(value.value.object.get("sequence") == null);
+            const mode = value.value.object.get("payload").?.object.get("mode").?.string;
+            try modes.append(testing.allocator, if (std.mem.eql(u8, mode, "graceful")) "graceful" else if (std.mem.eql(u8, mode, "force")) "force" else "other");
+        }
+        try testing.expectEqual(@as(usize, 2), modes.items.len);
+        try testing.expectEqualStrings("graceful", modes.items[0]);
+        try testing.expectEqualStrings("force", modes.items[1]);
+    }
+}
+
+var test_signals: std.atomic.Value(u32) = .init(0);
+
+fn takenSignals() u32 {
+    return test_signals.load(.acquire);
+}
+
+const Notices = struct {
+    lines: std.ArrayList([]u8) = .empty,
+    heard: std.atomic.Value(usize) = .init(0),
+
+    fn write(context: *anyopaque, line: []const u8) anyerror!void {
+        const self: *Notices = @ptrCast(@alignCast(context));
+        const copy = try testing.allocator.dupe(u8, line);
+        errdefer testing.allocator.free(copy);
+        try self.lines.append(testing.allocator, copy);
+        _ = self.heard.fetchAdd(1, .release);
+    }
+
+    fn waitFor(self: *Notices, wanted: usize, budget_ms: i64) bool {
+        const until = compat.time.nowMillis() + budget_ms;
+        while (compat.time.nowMillis() < until) {
+            if (self.heard.load(.acquire) >= wanted) return true;
+            compat.time.sleepMs(5);
+        }
+        return self.heard.load(.acquire) >= wanted;
+    }
+
+    fn deinit(self: *Notices) void {
+        for (self.lines.items) |line| testing.allocator.free(line);
+        self.lines.deinit(testing.allocator);
+    }
+};
+
+test "a first signal drains the HTTP daemon naming its active run and refuses new work 503, and a second forces it out" {
+    var notices: Notices = .{};
+    defer notices.deinit();
+    var served: Served = undefined;
+    try served.prepare();
+    test_signals.store(0, .release);
+    served.fixture.daemon.signals = takenSignals;
+    served.fixture.daemon.frontend.notices = .{ .context = &notices, .write = Notices.write };
+    _ = try served.fixture.answer("POST", "/adapters/memory/sessions", open_demo);
+    _ = try served.fixture.answer("POST", "/sessions/demo/submit", submit_demo);
+    try served.serve();
+    var stopped = false;
+    defer if (!stopped) served.stop();
+
+    test_signals.store(1, .release);
+    try testing.expect(notices.waitFor(1, 2000));
+    try testing.expect(std.mem.indexOf(u8, notices.lines.items[0], "shutting down gracefully; still active: demo/run-1;") != null);
+    {
+        var asker = try served.dial();
+        defer asker.close();
+        const request = try post("/sessions/demo/submit", submit_demo);
+        defer testing.allocator.free(request);
+        try asker.writeAll(request);
+        var answered = std.ArrayList(u8).empty;
+        defer answered.deinit(testing.allocator);
+        try testing.expect(try readFor(&asker, &answered, "shutting_down", 2000));
+        try testing.expect(std.mem.startsWith(u8, answered.items, "HTTP/1.1 503 Service Unavailable"));
+    }
+    try testing.expect(served.fixture.daemon.going().yes());
+
+    test_signals.store(2, .release);
+    const until = compat.time.nowMillis() + 2000;
+    while (served.fixture.daemon.going().yes() and compat.time.nowMillis() < until) compat.time.sleepMs(5);
+    try testing.expect(!served.fixture.daemon.going().yes());
+    served.stop();
+    stopped = true;
+    try testing.expectEqual(@as(usize, 2), notices.lines.items.len);
+    try testing.expect(std.mem.indexOf(u8, notices.lines.items[1], "forced shutdown; cut off: demo/run-1") != null);
 }
 
 test "the connection bound is the number the draft's G13 row records" {

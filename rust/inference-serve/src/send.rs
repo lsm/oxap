@@ -7,7 +7,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     bearer_value, build_anthropic_body, build_anthropic_headers, build_openai_body,
-    stream_anthropic, stream_openai, Event, Model,
+    conversation_id, error_detail, retry_after_millis, stream_anthropic, stream_openai,
+    with_output_limit_hint, Attempts, Event, Model,
 };
 use reqwest::{Client, Response};
 use serde_json::{Map, Value};
@@ -22,6 +23,8 @@ use crate::usage::failure_code;
 const MAX_ERROR_BODY: usize = 64 * 1024;
 const ANTHROPIC_WIRE: &str = "anthropic-messages";
 const CANCEL_POLL: Duration = Duration::from_millis(20);
+const KIMI: &str = "kimi";
+const KIMI_USER_AGENT: &str = "claude-code/0.1.0";
 
 fn held(state: &Mutex<State>) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -66,6 +69,19 @@ impl Runner {
         for (name, value) in extra {
             set(&mut headers, name, value, false);
         }
+        let session_header = self.catalog.session_header(&model.provider, &model.api);
+        if let Some(name) = session_header {
+            let id = conversation_id(None, &conversation);
+            set(&mut headers, name.to_owned(), id, true);
+        }
+        let user_agent = if !anthropic_wire && model.provider == KIMI {
+            Some(KIMI_USER_AGENT.to_owned())
+        } else {
+            session_header.map(|_| format!("oxap/{}", env!("CARGO_PKG_VERSION")))
+        };
+        if let Some(agent) = user_agent {
+            set(&mut headers, "user-agent".into(), agent, true);
+        }
         let base_url = model.base_url.as_deref().unwrap_or_default();
         let Some(url) = self
             .catalog
@@ -91,10 +107,37 @@ impl Runner {
             );
             return;
         };
-        let sent = runtime.block_on(unless_cancelled(
-            send(&url, body.to_string(), &headers),
-            cancelled,
-        ));
+        let clock = self.clock();
+        let mut attempts = Attempts::new(self.max_retry_delay_ms, self.max_rate_limit_retries);
+        let sent = loop {
+            let sent = runtime.block_on(unless_cancelled(
+                send(&url, body.to_string(), &headers),
+                cancelled,
+            ));
+            let delay = match &sent {
+                Some(Ok(response)) => {
+                    let retry_after = response
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|value| value.to_str().ok())
+                        .and_then(|value| retry_after_millis(value, clock().max(0) as u64));
+                    attempts.after_status(response.status().as_u16(), retry_after, jitter())
+                }
+                Some(Err(_)) if !cancelled() => attempts.after_transport_error(),
+                _ => None,
+            };
+            let Some(delay) = delay else {
+                break sent;
+            };
+            let wait = {
+                let _entered = runtime.enter();
+                tokio::time::sleep(Duration::from_millis(delay))
+            };
+            let slept = runtime.block_on(unless_cancelled(wait, cancelled));
+            if slept.is_none() {
+                break None;
+            }
+        };
         let response = match sent {
             Some(Ok(response)) => response,
             None => {
@@ -173,6 +216,13 @@ impl Runner {
             })
         })
     }
+}
+
+fn jitter() -> f64 {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.subsec_nanos());
+    f64::from(nanos % 1000) / 1000.0
 }
 
 async fn send(url: &str, body: String, headers: &[(String, String)]) -> reqwest::Result<Response> {
@@ -260,7 +310,7 @@ fn http_failure(model: &Model, status: u16, body: &[u8]) -> String {
         };
         return format!(
             "anthropic request failed: HTTP {status}{hint}{}",
-            anthropic_error_detail(body)
+            with_output_limit_hint(anthropic_error_detail(body))
         );
     }
     format!(
@@ -274,29 +324,6 @@ fn text<'a>(object: &'a Map<String, Value>, key: &str) -> &'a str {
     object.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn wrapped(kind: &str, message: &str) -> String {
-    match (kind.is_empty(), message.is_empty()) {
-        (false, false) => format!(" ({kind}: {message})"),
-        (true, false) => format!(" ({message})"),
-        (false, true) => format!(" ({kind})"),
-        (true, true) => String::new(),
-    }
-}
-
-fn error_detail(body: &[u8]) -> String {
-    let Ok(Value::Object(root)) = serde_json::from_slice(body) else {
-        return String::new();
-    };
-    match root.get("error") {
-        Some(Value::Object(error)) => wrapped(text(error, "type"), text(error, "message")),
-        Some(error) => wrapped("", error.as_str().unwrap_or_default()),
-        None => match text(&root, "detail") {
-            "" => wrapped("", text(&root, "message")),
-            detail => wrapped("", detail),
-        },
-    }
-}
-
 fn anthropic_error_detail(body: &[u8]) -> String {
     let Ok(Value::Object(root)) = serde_json::from_slice(body) else {
         return String::new();
@@ -304,8 +331,9 @@ fn anthropic_error_detail(body: &[u8]) -> String {
     let Some(Value::Object(error)) = root.get("error") else {
         return String::new();
     };
-    match text(error, "message") {
-        "" => String::new(),
-        message => wrapped(text(error, "type"), message),
+    match (text(error, "type"), text(error, "message")) {
+        (_, "") => String::new(),
+        ("", message) => format!(" ({message})"),
+        (kind, message) => format!(" ({kind}: {message})"),
     }
 }

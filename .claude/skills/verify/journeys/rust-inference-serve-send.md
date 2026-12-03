@@ -18,9 +18,25 @@ Both suites must pass. The Rust test must show:
 
 - Both wires post to the catalog's request path with JSON content type, an SSE
   accept, their own credential header and the catalog's extra header.
+- An endpoint whose catalog entry names a session header gets the
+  conversation id under it on both wires, as Zig's completions and Anthropic
+  providers send it, and an endpoint naming none gets no such header.
+- The same endpoint gets `user-agent: oxap/<crate version>` on both wires and
+  one naming no session header gets none, as Zig sends its client agent
+  (spelled `oapx/` there). Kimi's completions requests get
+  `claude-code/0.1.0` instead, as `zig/src/providers/openai_completions_api.zig`
+  does.
 - A streamed reply settles `inference.completed` with its text.
 - A non-2xx reply fails naming the provider and status, with Go's code for
   that status.
+- A refusal whose error names `max_tokens`, `max_completion_tokens`,
+  `max_output_tokens` or `maxOutputTokens` ends with
+  `; set this model's max_tokens in providers.json`, on both wires, as
+  `zig/src/providers/error_detail.zig` does. Go's runner has no such hint.
+- A retryable refusal is sent again, as Zig's providers do with
+  `zig/src/utils/retry.zig`: a 503 then a 200 settles completed after two
+  requests, a 500 or 503 fails after four, a 429 after nine, and a 400 is sent
+  once. The test runner sets the maximum retry delay to zero so no test waits.
 - An Anthropic body with no events fails with the error it carries.
 - An unreachable provider fails `provider_unavailable`, naming the provider.
 - A create cancelled before the reply settles `aborted` and sends nothing, and

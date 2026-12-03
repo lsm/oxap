@@ -579,8 +579,16 @@ A host can also ask: the `shutdown` op, whose optional `request` is
 no mode and a nonterminal run answers `choose`, listing the runs, and changes
 nothing; once one is accepted, a request with no mode reports that shutdown's
 progress (`draining` or `stopping`) instead of asking again. `graceful` cancels every queued
-run. Go lists it under `lost` because nothing holds it for the next start yet
-(pinned by `TestGracefulShutdownLosesQueuedRunsRefusesNewWorkAndForceStopsIt`).
+run. Go lists it under `lost` without a run store
+(`TestGracefulShutdownLosesQueuedRunsRefusesNewWorkAndForceStopsIt`) and under
+`held` with one, writing no `settled` record for it, so the next reopen
+re-delivers its prompt — Go:
+`TestGracefulShutdownWithARunStoreHoldsTheQueuedRunAndTheNextStartRedeliversIt`;
+its `run.cancelled` carries the adapter's payload unchanged. A harness that
+keeps its own queue, as OpenCode does, deletes the prompt when the cancel
+reaches it and a reopen would not re-deliver it, so Go lists that run under
+`lost` even with a run store — Go:
+`TestGracefulShutdownListsAQueuedRunLostWhenTheHarnessOwnsTheQueueEvenWithARunStore`.
 Zig lists it under `lost` without a run store and under `held` with one — Zig:
 `a graceful shutdown lists a queued run held when a run store keeps its prompt,
 and lost when none does`. The Rust hub does the same without a
@@ -635,24 +643,28 @@ once on `serve agent`'s output — Rust:
 `a_graceful_shutdown_is_announced_once_on_the_endpoint_output`; Go:
 `TestEverySubscriptionHearsWhichShutdownBeganAndWhatItLost`,
 `TestAShutdownIsAnnouncedOnceWhenGracefulIsAcceptedAndAgainWhenASignalForcesIt`.
-Go also sends it to every HTTP event stream, without an SSE `id` — Go:
-`TestEveryEventStreamHearsWhichShutdownBeganAndWhatItLost`.
-Go lists only lost runs, since it holds none yet. Rust's HTTP
-event streams do not carry it yet — Rust:
-`a_stream_carries_only_sequenced_envelopes_through_a_graceful_drain_to_its_runs_end` —
-though every hub client now delivers it there as the SSE framing below says.
+Both also send it to every HTTP event stream, without an SSE `id` — Rust:
+`a_stream_carries_the_unsequenced_shutdown_announcement_on_graceful_accept_and_on_force`;
+Go: `TestEveryEventStreamHearsWhichShutdownBeganAndWhatItLost`.
 Zig sends it the same way to every stdio hub subscription, after the
 subscription's pending envelopes and before the shutdown answer, with the
 queued runs it cancelled under the answer's `held` or `lost`, and drops that
 list from a subscription's copy, or the whole line, rather than exceed the
 frame limit — Zig: `every subscription hears once which shutdown began,
 unsequenced and with no session id`, `a shutdown announcement never writes a
-subscription line past the frame limit`. In
+subscription line past the frame limit`. Zig's HTTP daemon sends it to every
+event stream open when the shutdown began, after that stream's pending
+envelopes and without an SSE `id` — Zig: `every event stream hears once which
+shutdown began, unsequenced, with no SSE id and no session id`. Zig's `serve
+agent` writes it once on its output, after the shutdown answer that began it or
+when a signal begins or forces it — Zig: `an endpoint shutdown is announced once
+after the answer that began it, and again when a signal forces it`. In
 both trees, on stdio and HTTP alike, SIGINT and SIGTERM now map as rule 4
 says: the first starts a graceful shutdown and writes one stderr line listing
 each run still active as `session/run` and how many queued runs were lost
-(Rust also counts the ones held for the next start —
-`a_first_signal_counts_the_queued_runs_it_held_for_the_next_start`), the
+(Rust and Go also count the ones held for the next start — Rust:
+`a_first_signal_counts_the_queued_runs_it_held_for_the_next_start`; Go:
+`TestTheSignalLineListsEachActiveRunAndSaysWhatTheNextSignalDoes`), the
 second forces it, and in Go a third ends serving outright even while an
 earlier signal is still being applied — Zig: `a first signal starts a graceful
 shutdown and says what is still running, and a second forces it`; Go:
@@ -779,8 +791,8 @@ its harness keeps queued prompts, so the reopen settles that record and sends
 nothing. Zig: `a reopen redelivers a prompt a restart left queued under a new
 run id`, `a reopen that subscribes sees its redelivered run from run.started`
 and `a reopen leaves a prompt to a harness that keeps its own queue and
-closes its record`. `goap` does not hold queued runs at a graceful shutdown
-yet; the Rust hub does when it keeps a run store, as the shutdown section says.
+closes its record`. `goap` and the Rust hub hold queued runs at a graceful
+shutdown when they keep a run store, as the shutdown section says.
 
 A `goap` reopen, a Rust hub reopen (`stdio` and `serve agent`) and an `oxap`
 hub stdio reopen take `withdraw_held`. Each id may name a
