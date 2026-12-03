@@ -248,6 +248,47 @@ fn an_endpoint_asking_for_a_session_header_gets_the_conversation_id_on_both_wire
 }
 
 #[test]
+fn an_endpoint_asking_for_a_session_header_gets_the_oxap_user_agent_on_both_wires() {
+    let ours = format!("oxap/{}", env!("CARGO_PKG_VERSION"));
+    for wire in ["openai-completions", "anthropic-messages"] {
+        let (base, seen) = serve(reply(500, ""));
+        let mut runner = runner_at(&base, wire);
+        runner.catalog.providers[0].endpoints[0].session_header = "x-opencode-session".into();
+        run(&runner, &hello(wire), &|| false);
+        let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            header(&seen.head, "user-agent"),
+            Some(ours.as_str()),
+            "{wire}"
+        );
+
+        let (base, seen) = serve(reply(500, ""));
+        run(&runner_at(&base, wire), &hello(wire), &|| false);
+        let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(header(&seen.head, "user-agent"), None, "{wire}");
+    }
+}
+
+#[test]
+fn kimi_completions_requests_carry_the_claude_code_user_agent() {
+    let wire = "openai-completions";
+    let (base, seen) = serve(reply(500, ""));
+    let mut runner = runner_at(&base, wire);
+    runner.catalog.providers[0].id = "kimi".into();
+    runner.catalog.providers[0].endpoints[0].session_header = "x-opencode-session".into();
+    runner.models[0].model.provider = "kimi".into();
+    let payload = hello(wire).replace("deepseek/", "kimi/");
+    run(&runner, &payload, &|| false);
+    let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(
+        header(&seen.head, "user-agent"),
+        Some("claude-code/0.1.0"),
+        "{}",
+        seen.head
+    );
+}
+
+#[test]
 fn a_streamed_reply_settles_completed_with_its_text() {
     let (base, _seen) = serve(reply(
         200,
