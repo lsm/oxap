@@ -111,6 +111,26 @@ def main():
                       f'repeat_exit={repeat.returncode}; denied_refreshes={Server.denied_refreshes}')
                 assert repeat.returncode == 0 and repeat.stdout.strip() == 'discovery_failures=2'
                 assert (fixture.refreshes, Server.closes, Server.denied_refreshes) == (3, 2, 1)
+                fixture.deny_refresh = False
+                state = Path(temporary) / '.oxap'
+                state.mkdir()
+                endpoint = server.origin + '/mcp'
+                (state / 'auth.json').write_text(json.dumps({f'mcp:{endpoint}': {
+                    'access': 'fixture-expired', 'expires': 0,
+                    'refresh': f'fixture-refresh-{fixture.refreshes}',
+                    'provider_data': json.dumps({
+                        'issuer': server.origin, 'client_id': 'fixture-client',
+                        'token_endpoint': server.origin + '/token', 'resource': endpoint,
+                    }),
+                }}))
+                before = fixture.refreshes
+                unavailable = subprocess.run(
+                    command, env=dict(env, HOME=temporary), cwd=temporary,
+                    capture_output=True, text=True, timeout=20,
+                )
+                rotations = fixture.refreshes - before
+                print(f'unavailable_keychain_exit={unavailable.returncode}; unavailable_keychain_refreshes={rotations}')
+                assert unavailable.returncode == 1 and rotations == 0
                 print('PASS')
             finally:
                 server.shutdown()
