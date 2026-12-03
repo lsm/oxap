@@ -7,6 +7,8 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use oxap_provider::{ContentPart, ToolCall};
+use oxap_tools::mcp::bridge::Bridge;
 use oxap_tools::mcp::Error;
 use oxap_tools::mcp_http::{call, notify, Call, Method, Reply};
 use serde_json::{json, Value};
@@ -107,6 +109,63 @@ fn request(url: &str, id: u64) -> Call {
 
 fn never() -> bool {
     false
+}
+
+#[test]
+fn bridge_discovers_calls_and_closes_an_http_session() {
+    let (url, seen) = serve(|request, stream| {
+        if request.head.starts_with("delete ") {
+            respond(stream, "204 No Content", "", "");
+            return;
+        }
+        let message: Value = serde_json::from_str(&request.body).unwrap();
+        let result = match message["method"].as_str().unwrap() {
+            "initialize" => json!({"protocolVersion": "2025-03-26", "capabilities": {}}),
+            "notifications/initialized" => {
+                respond(stream, "202 Accepted", "", "");
+                return;
+            }
+            "tools/list" => json!({"tools": [{"name": "echo"}]}),
+            "tools/call" => {
+                json!({"content": [{"type": "text", "text": message["params"]["arguments"]["text"]}]})
+            }
+            other => panic!("unexpected method: {other}"),
+        };
+        let body = json!({"jsonrpc": "2.0", "id": message["id"], "result": result}).to_string();
+        respond(
+            stream,
+            "200 OK",
+            "Content-Type: application/json\r\nMcp-Session-Id: bridge-session\r\n",
+            &body,
+        );
+    });
+    let mut bridge = Bridge::default();
+    bridge
+        .load_config_json(&json!([{"name": "remote", "endpoint": url}]).to_string())
+        .unwrap();
+    bridge.discover().unwrap();
+    let result = bridge
+        .call(
+            &ToolCall {
+                id: "call-1".into(),
+                name: "mcp_remote_echo".into(),
+                arguments: json!({"text": "hello"}).to_string(),
+                thought_signature: None,
+            },
+            &|| false,
+        )
+        .unwrap();
+    assert!(matches!(&result.parts[..], [ContentPart::Text(part)] if part.text == "hello"));
+    drop(bridge);
+    let requests: Vec<_> = (0..5).map(|_| seen.recv_timeout(WAIT).unwrap()).collect();
+    let initialize: Value = serde_json::from_str(&requests[0].body).unwrap();
+    assert_eq!(initialize["params"]["protocolVersion"], "2025-03-26");
+    assert!(!requests[0].head.contains("mcp-protocol-version"));
+    for request in &requests[1..] {
+        assert!(request.has("mcp-session-id: bridge-session"));
+        assert!(request.has("mcp-protocol-version: 2025-03-26"));
+    }
+    assert!(requests[4].head.starts_with("delete "));
 }
 
 #[test]
