@@ -208,9 +208,8 @@ like any non-2xx. The exchange runs on its own thread over one shared client,
 checked every 50 ms, and a timeout or cancel returns at once. The thread holds
 the call's timeout too, so a timed-out call closes its connection by the same
 deadline; a cancelled call with no timeout keeps its thread and connection until
-the server answers or closes, where Zig cancels the request. Not ported yet:
-event-stream replies, background notifications, the session's use of the
-transport, OAuth credentials and the closing DELETE.
+the server answers or closes, where Zig cancels the request. The transport also handles event streams, background notifications and the
+session's closing DELETE.
 
 `mcp_oauth` is MCP OAuth metadata discovery, held to
 `zig/src/tools/mcp_oauth.zig`. `discover` reads `resource_metadata` from a
@@ -228,5 +227,12 @@ It registers a public client (`token_endpoint_auth_method` `none`) with the
 redirect of a loopback `CallbackListener`, shows the authorization URL with an
 S256 challenge, `state` and `resource`, waits for the code and exchanges it
 with the verifier for a Bearer token. It returns the credentials without
-storing them and without a `Debug` impl, so no token reaches a log. The shared
-credential store and refresh are not ported yet.
+storing them and without a `Debug` impl, so no token reaches a log. `mcp_oauth_credentials::CredentialStore::login` saves the login under
+`mcp:<endpoint>` in the shared macOS Keychain service `ai.hyperneo.oap`, using
+the same entry format as Zig. The HTTP bridge prefers configured Authorization
+headers. Otherwise it refreshes an expired stored login before sending, or
+refreshes and retries once if the server rejects its Bearer token. Both paths
+persist the refreshed credentials before using them. Rust uses the existing
+shared auth store's read fallback and requires Keychain for writes. Before
+renewing a file-backed login, Rust first checks that the shared Keychain item
+is absent and saves the login there. A read error blocks file-backed renewal.

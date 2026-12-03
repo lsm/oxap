@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::time::Duration;
 
 use oxap_provider::{ContentPart, TextPart, Tool, ToolCall, ToolResult};
@@ -28,9 +29,17 @@ pub struct McpTool {
 pub struct Bridge {
     sessions: Vec<Session>,
     tools: Vec<McpTool>,
+    oauth_store: Option<(PathBuf, String)>,
 }
 
 impl Bridge {
+    pub fn with_oauth_store(home: PathBuf, service: String) -> Self {
+        Self {
+            oauth_store: Some((home, service)),
+            ..Self::default()
+        }
+    }
+
     pub fn load_config_json(&mut self, config: &str) -> Result<(), Error> {
         let parsed: Value = serde_json::from_str(config).map_err(|_| Error::InvalidConfig)?;
         let servers = match &parsed {
@@ -47,7 +56,11 @@ impl Bridge {
             .map(server_config)
             .collect::<Option<Vec<_>>>()
             .ok_or(Error::InvalidConfig)?;
-        self.sessions.extend(configs.into_iter().map(Session::new));
+        self.sessions.extend(configs.into_iter().map(|config| {
+            let mut session = Session::new(config);
+            session.oauth_store.clone_from(&self.oauth_store);
+            session
+        }));
         Ok(())
     }
 

@@ -22,7 +22,7 @@ run the same script once with each binary and a fresh output directory.
 ```sh
 go build -o /tmp/hub-directory-goap ./go/cmd/goap
 python3 .claude/skills/verify/scripts/hub-open-directory.py --binary /tmp/hub-directory-goap --output-dir /tmp/hub-directory-go-<unique-name>
-python3 .claude/skills/verify/scripts/hub-open-directory.py --binary zig/zig-out/bin/oxap --output-dir /tmp/hub-directory-zig-<unique-name>
+python3 .claude/skills/verify/scripts/hub-open-directory.py --binary zig/zig-out/bin/oxap --service-config --output-dir /tmp/hub-directory-zig-<unique-name>
 ```
 
 Require PASS from both. The script observes host-named sessions in separate

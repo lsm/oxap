@@ -22,13 +22,15 @@ def verify(binary, verb, root):
     config = root / "hub.json"
     registry = json.loads((FIXTURE / "registry.json").read_text().replace("@DIR@", str(root)))
     registry["adapters"]["deepseek"]["model"] = PRO
-    config.write_text(json.dumps(registry))
     history = root / "session-history.jsonl"
+    if verb == "config":
+        registry = {"agent": {"stdio": "multi_session", "session_history": str(history), **registry}}
+    config.write_text(json.dumps(registry))
     frames = [json.loads(line) for line in (FIXTURE / "scenario.jsonl").read_text().splitlines()]
     frames[3]["payload"]["model_id"] = FLASH
     home = root / "home"
     home.mkdir()
-    command = [binary, verb, "--stdio", "--config", str(config), "--session-history", str(history)]
+    command = [binary, "serve", "--config", str(config)] if verb == "config" else [binary, verb, "--stdio", "--config", str(config), "--session-history", str(history)]
     environment = {"PATH": os.defpath, "HOME": str(home), "NODE_ENV": "test"}
     with subprocess.Popen(command, env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as hub:
         def call(id, op, **parameters):
@@ -90,7 +92,7 @@ def verify(binary, verb, root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--verb", choices=("hub", "serve"), default="hub")
+    parser.add_argument("--verb", choices=("config", "hub", "serve"), default="config")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="oxap-stdio-model-switch-") as temp:
         verify(str(args.binary.resolve()), args.verb, Path(temp))

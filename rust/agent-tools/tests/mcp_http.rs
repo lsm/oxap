@@ -148,7 +148,12 @@ fn bridge_discovers_calls_and_closes_an_http_session() {
             );
         }
     });
-    let mut bridge = Bridge::default();
+    let home = tempfile::tempdir().unwrap();
+    let service = format!(
+        "oxap-http-test-{}",
+        home.path().file_name().unwrap().to_string_lossy()
+    );
+    let mut bridge = Bridge::with_oauth_store(home.path().into(), service);
     bridge
         .load_config_json(&json!([{"name": "remote", "endpoint": url}]).to_string())
         .unwrap();
@@ -176,6 +181,9 @@ fn bridge_discovers_calls_and_closes_an_http_session() {
         assert!(request.has("mcp-protocol-version: 2025-03-26"));
     }
     assert!(requests.iter().all(|request| request.has("x-bridge: yes")));
+    assert!(requests
+        .iter()
+        .all(|request| !request.head.contains("authorization:")));
     assert!(requests[4].head.starts_with("delete "));
 }
 

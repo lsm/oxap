@@ -9,7 +9,8 @@ whether or not it has finished; a provider whose models have not loaded is not
 described yet. A create for a provider still awaiting a credential is refused
 `credential_missing`, or `provider_unavailable` once a key is stored but its
 models are not loaded, and that refusal reloads the models in the background,
-at most once every thirty seconds. It answers `provider.describe.request`
+at most once every thirty seconds. A reload keeps the runner's credential
+grants, and the connection's end, by any path, releases them all. It answers `provider.describe.request`
 and `provider.models.list.request` with the providers and models it serves (an
 unknown `provider_id` draws `model_not_found`). It answers
 `inference.create.request` and streams each accepted inference on its own

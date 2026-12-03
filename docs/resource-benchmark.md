@@ -52,10 +52,10 @@ and compare it with the others.
 
 | target | process | adapter |
 | --- | --- | --- |
-| `zig` | `oapx serve --stdio` | the scripted `memory` adapter |
+| `zig` | `oxap serve --config`, multi-session stdio | the scripted `memory` adapter |
 | `go` | `goap serve --stdio` | the scripted `memory` adapter |
 | `rust` | `oap-rust-hub serve --stdio` | the scripted `memory` adapter |
-| `zig-loop` | `oapx serve --stdio` | oapx's own agent loop (`oapx` type) against a local scripted provider |
+| `zig-loop` | `oxap serve --config`, multi-session stdio | oxap's own agent loop (`oapx` type) against a local scripted provider |
 
 The first three run the same reference script, so they compare hubs and
 session bookkeeping like for like. `zig-loop` is the product path: a real loop,
