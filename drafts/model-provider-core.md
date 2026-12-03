@@ -1722,6 +1722,13 @@ Every provider error maps to `ProtocolError`. The vendor's own status code,
 error type and message are preserved under `extensions`, never parsed into
 control flow by the caller.
 
+When a provider endpoint refuses a frame at the protocol boundary, it emits
+an unscoped `error` envelope carrying `{ error, protocol_versions? }`. It
+sets `in_reply_to` when it can identify the request, and supplies a nonempty
+`protocol_versions` list for `unsupported_version`. The envelope has no
+`inference_id` or `sequence`. Refusals and failures specific to an inference
+still use their existing response or terminal types.
+
 **The axis is what the recipient does next, not whether the request is
 retriable.** An earlier version of this draft defined six classes from what a
 caller needs in order to retry. Retriability is one question a caller asks and

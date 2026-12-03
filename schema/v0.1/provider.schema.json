@@ -351,6 +351,40 @@
       "properties": {},
       "additionalProperties": false
     },
+    "errorEnvelope": {
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/providerError"
+        },
+        "protocol_versions": {
+          "$ref": "#/$defs/protocolVersions"
+        }
+      },
+      "if": {
+        "properties": {
+          "error": {
+            "properties": {
+              "code": {
+                "const": "unsupported_version"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": ["protocol_versions"]
+      },
+      "additionalProperties": false
+    },
+    "protocolVersions": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/nonEmptyString"
+      },
+      "minItems": 1
+    },
     "providerError": {
       "allOf": [
         {
@@ -396,11 +430,7 @@
           }
         },
         "protocol_versions": {
-          "type": "array",
-          "items": {
-            "$ref": "common.schema.json#/$defs/nonEmptyString"
-          },
-          "minItems": 1
+          "$ref": "#/$defs/protocolVersions"
         },
         "profile_revision": {
           "$ref": "common.schema.json#/$defs/nonEmptyString"

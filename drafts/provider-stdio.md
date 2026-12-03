@@ -299,10 +299,10 @@ The endpoint binding's contract, with inferences in place of runs.
 
 A harness that spawns an implementation and drives scripted envelopes reaches
 only the frames a scripted exchange can provoke. Measured against the first
-implementation: **five of the thirteen envelope types it emits.** The line is
+implementation: **six of the fourteen envelope types it emits.** The line is
 not request against event — it is whether a **live inference** is needed. The
-five are the two discovery responses, the two grant answers and
-`inference.create.response`, none of which needs one. The eight that do are
+six are the two discovery responses, the two grant answers,
+`inference.create.response`, and `error`. The eight that do are
 `inference.started`, the part triple, `inference.completed`, `inference.failed`,
 and the two responses that answer a request *about an inference already
 running* — `inference.sync.response` carrying a mid-flight `arguments_partial`,
@@ -336,7 +336,10 @@ endpoint binding:
 
 After `specimen.accepted`, one instance of each type in `types` follows as
 ordinary envelope lines, in the order listed, and the stream then continues as
-before.
+before. The accepted frame's `types` list gives the exact count. If an inference
+is active, the implementation instead answers with one `specimen.error` with
+code `inference_active`, so inference events cannot interrupt the specimen
+sequence.
 
 **`types` predicts the stream and must list only what specimens will follow
 for.** That is what makes the affordance worth having: a harness knows how many

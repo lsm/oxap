@@ -36,7 +36,7 @@ pub use ids::{
     ParticipantId, RunId, SessionId, SubmissionId, ToolCallId, TranscriptEntryId,
 };
 pub use interaction::*;
-pub use provider::{ProviderEnvelope, PROVIDER_PROFILE};
+pub use provider::{ProviderEnvelope, ProviderErrorPayload, PROVIDER_PROFILE, TYPE_PROVIDER_ERROR};
 pub use run::*;
 pub use session::*;
 pub use submit::*;

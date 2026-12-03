@@ -4893,6 +4893,7 @@ fn runProviderStdio(
                 } else {
                     try server.emitSpecimenError(
                         request_id,
+                        "unsupported",
                         "this endpoint requires provider.specimens: true",
                     );
                 }
