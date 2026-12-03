@@ -175,7 +175,8 @@ The same decision records the Codex adapter's ledger evidence, which Decision
   a run is started, it is that value with the run's `skill_choice` applied.
   Nothing is retained between runs. No path, scope or file content goes on
   the wire.
-- **`skill_choice` on `session.message.submit.request`**, gated by
+- **`skill_choice` on `session.message.submit.request` and on the open
+  message**, the two places `tool_choice` already rides, gated by
   `run.skill_selection`, with `scope: "run"` only, timed exactly as the tool
   filter above. Like every run control, it is refused on a steer before
   admission. It carries
@@ -222,7 +223,7 @@ them.
   refusing oxap choices with `harness_unsupported`, but only for turning
   things off. For an oxap session, `mcp:<id>` names a source id from the tool
   listing, and `skill:<name>` names a skill from `skills.list`. On every
-  submit, send `tool_choice.disallowed` with the listed tools of every source
+  submit, and on an open that carries a message, send `tool_choice.disallowed` with the listed tools of every source
   turned off, and `skill_choice.disallowed` with every skill turned off, with
   each degraded key in `allow_degraded_features`. HyperNeo already stores
   the choices, so repeating them per run costs nothing. A steer carries
@@ -241,7 +242,8 @@ oxap:
    `skills.config` disables a `system`-scope skill by name. This gates PRs
    7 and 8. If it fails, revise this design first: selection would apply only
    at open and reopen, and HyperNeo would report `restart_required`.
-2. `+skills` steps 1 and 2 of Decision 0003, landing together: the schema,
+2. `+skills` steps 1 and 2 of Decision 0003, landing together: the schema
+   (`skill_choice` on both the submit request and the open message),
    Go `protocol/` types, the Go memory adapter's execution with
    `adaptertest` coverage, the validator, fixtures for each refusal, and
    `clients/ts` (about 200). No decision yet.
