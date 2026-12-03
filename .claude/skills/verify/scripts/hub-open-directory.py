@@ -34,6 +34,9 @@ for line in sys.stdin:
 '''
 
 
+SERVICE_CONFIG = False
+
+
 class Hub:
     def __init__(self, binary, root, config, phase, out):
         self.serial = 0
@@ -41,8 +44,13 @@ class Hub:
         self.error = (out / f'{phase}-stderr.txt').open('w')
         env = {'PATH': os.environ['PATH'], 'HOME': str(root / 'home'),
                'XDG_DATA_HOME': str(root / 'data'), 'XDG_CONFIG_HOME': str(root / 'config')}
-        self.process = subprocess.Popen([binary, 'serve', '--stdio', '--config', str(config),
-                                         '--session-history', str(root / 'history.jsonl')],
+        command = [binary, 'serve', '--stdio', '--config', str(config), '--session-history', str(root / 'history.jsonl')]
+        if SERVICE_CONFIG:
+            service = root / f'{phase}.json'
+            service.write_text(json.dumps({'agent': {'stdio': 'multi_session', 'session_history': str(root / 'history.jsonl'),
+                                                     **json.loads(config.read_text())}}))
+            command = [binary, 'serve', '--config', str(service)]
+        self.process = subprocess.Popen(command,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.error,
                                         env=env, cwd=root / 'base', start_new_session=True, bufsize=0)
 
@@ -100,7 +108,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--binary', required=True)
     parser.add_argument('--output-dir', required=True)
+    parser.add_argument('--service-config', action='store_true')
     args = parser.parse_args()
+    global SERVICE_CONFIG
+    SERVICE_CONFIG = args.service_config
     binary = str(Path(args.binary).resolve())
     out = Path(args.output_dir).resolve()
     out.mkdir(parents=True, exist_ok=False)
