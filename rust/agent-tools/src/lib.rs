@@ -13,6 +13,8 @@ pub mod mcp_http;
 #[cfg(unix)]
 pub mod mcp_oauth;
 #[cfg(unix)]
+pub mod mcp_oauth_credentials;
+#[cfg(unix)]
 pub mod mcp_oauth_login;
 #[cfg(unix)]
 pub mod permission;

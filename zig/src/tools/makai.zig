@@ -779,11 +779,6 @@ fn sweepHubSessions(core: *hub.Hub, stderr: std.Io.File) void {
 
 const default_park_after_ns: u64 = 5 * std.time.ns_per_s;
 
-fn parkAfterNs(text: []const u8) error{InvalidHubOption}!u64 {
-    const seconds = std.fmt.parseInt(u64, text, 10) catch return error.InvalidHubOption;
-    return std.math.mul(u64, seconds, std.time.ns_per_s) catch error.InvalidHubOption;
-}
-
 const MultiSessionOptions = struct {
     address: ?[]const u8 = null,
     history_path: ?[]const u8 = null,
@@ -806,100 +801,6 @@ fn loadServiceConfig(arena: std.mem.Allocator, path: []const u8, environ: *const
         try surface.refuse("{s}: {s}", .{ path, diagnostic.message });
         return error.BackendRefused;
     };
-}
-
-fn runHub(
-    allocator: std.mem.Allocator,
-    args: []const []const u8,
-    stdin: std.Io.File,
-    stdout: std.Io.File,
-    stderr: std.Io.File,
-) !void {
-    var over_stdio = false;
-    var config: ?[]const u8 = null;
-    var addr: ?[]const u8 = null;
-    var history_path: ?[]const u8 = null;
-    var session_tool_sources_path: ?[]const u8 = null;
-    var save_sessions: ?bool = null;
-    var park_after_ns: u64 = default_park_after_ns;
-    var index: usize = 0;
-    while (index < args.len) : (index += 1) {
-        const argument = args[index];
-        if (std.mem.eql(u8, argument, "--save-oapx-sessions")) {
-            save_sessions = true;
-        } else if (std.mem.eql(u8, argument, "--no-save-oapx-sessions")) {
-            save_sessions = false;
-        } else if (std.mem.eql(u8, argument, "--session-tool-sources")) {
-            index += 1;
-            if (index >= args.len) return error.InvalidHubOption;
-            session_tool_sources_path = args[index];
-        } else if (std.mem.startsWith(u8, argument, "--session-tool-sources=")) {
-            session_tool_sources_path = argument["--session-tool-sources=".len..];
-        } else if (std.mem.eql(u8, argument, "--session-history")) {
-            index += 1;
-            if (index >= args.len) return error.InvalidHubOption;
-            history_path = args[index];
-        } else if (std.mem.startsWith(u8, argument, "--session-history=")) {
-            history_path = argument["--session-history=".len..];
-        } else if (std.mem.eql(u8, argument, "--park-after")) {
-            index += 1;
-            if (index >= args.len) return error.InvalidHubOption;
-            park_after_ns = try parkAfterNs(args[index]);
-        } else if (std.mem.startsWith(u8, argument, "--park-after=")) {
-            park_after_ns = try parkAfterNs(argument["--park-after=".len..]);
-        } else if (std.mem.eql(u8, argument, "--stdio")) {
-            over_stdio = true;
-        } else if (std.mem.eql(u8, argument, "--config")) {
-            index += 1;
-            if (index >= args.len) return error.InvalidHubOption;
-            config = args[index];
-        } else if (std.mem.startsWith(u8, argument, "--config=")) {
-            config = argument["--config=".len..];
-        } else if (std.mem.eql(u8, argument, "--addr")) {
-            index += 1;
-            if (index >= args.len) return error.InvalidHubOption;
-            addr = args[index];
-        } else if (std.mem.startsWith(u8, argument, "--addr=")) {
-            addr = argument["--addr=".len..];
-        } else {
-            try compat.stdio.writeAll(stderr, "oxap serve: unknown flag\n\n");
-            return error.InvalidHubOption;
-        }
-    }
-    if (!over_stdio and session_tool_sources_path != null) {
-        try compat.stdio.writeAll(stderr, "oxap serve: --session-tool-sources requires --stdio\n");
-        return error.InvalidHubOption;
-    }
-    if (over_stdio and addr != null) {
-        try compat.stdio.writeAll(stderr, "oxap serve: --stdio takes no listen address; --addr and --stdio are mutually exclusive\n");
-        return error.InvalidHubOption;
-    }
-
-    var arena_state = std.heap.ArenaAllocator.init(allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var environ = try compat.createEnvMap(arena);
-    const surface = withSurface(hub_config_surface, arena, stderr);
-    var file = adapter_config.File{ .adapters = &.{.{ .name = "memory", .kind = "memory" }} };
-    if (config) |path| {
-        const bytes = compat.fs.readFileAlloc(arena, compat.fs.getCwd(), path, backend_config_read_limit) catch |err| {
-            try surface.refuse("cannot read --config {s}: {s}", .{ path, @errorName(err) });
-            return error.BackendRefused;
-        };
-        var diagnostic = adapter_config.Diagnostic{};
-        file = adapter_config.parse(arena, bytes, &environ, &diagnostic) catch |err| {
-            if (err != error.ConfigInvalid) return err;
-            try surface.refuse("{s}: {s}", .{ path, diagnostic.message });
-            return error.BackendRefused;
-        };
-    }
-    return runMultiSessionAgent(allocator, arena, &environ, file, .{
-        .address = if (over_stdio) null else addr orelse hub_http.defaultBind(),
-        .history_path = history_path,
-        .session_tool_sources_path = session_tool_sources_path,
-        .save_sessions = save_sessions,
-        .park_after_ns = park_after_ns,
-    }, stdin, stdout, stderr);
 }
 
 fn runMultiSessionAgent(
@@ -1701,10 +1602,6 @@ fn printUsage(file: std.Io.File) !void {
         \\  oxap claude-permission-hook --endpoint <url>  A Claude Code PermissionRequest hook: asks <url>, and leaves the prompt to the session when no allow or deny comes back
         \\  oxap serve provider --http 127.0.0.1:<port>
         \\  oxap serve agent,provider --stdio [--model <model-ref>]
-        \\  oxap serve --stdio | --addr <host:port> [--config <path>] [--session-history <path>] [--no-save-oapx-sessions]
-        \\                  [--session-tool-sources <directory>]  Resolve one-time tool credentials in the stdio hub
-        \\                  [--park-after <seconds>]         Stop a session's harness once idle that long (default 5, 0 never); its next input reopens it
-        \\                                                   Many sessions on one wire; hub is its old name
         \\  oxap validate [--format human|json] [--mode strict|tolerant] [--pack DIR]... <trace.json>...
         \\  oxap conformance --command CMD [--session <id>] [--timeout-ms <n>]
         \\                        [--exit-grace-ms <n>] [--env NAME]... [--format text|json]
@@ -1717,10 +1614,8 @@ fn printUsage(file: std.Io.File) !void {
         \\  oxap --version                                Print the release name, oxap-<version>-<os>-<arch>
         \\
         \\Commands:
-        \\  hub              The multi-session hub: one process holding many
-        \\                   sessions over one adapter registry. --config
-        \\                   names the registry document; without it the
-        \\                   built-in memory adapter is served alone.
+        \\  serve --config   Start the Agent and/or Provider a service document
+        \\                   selects, including the multi-session Agent Service.
         \\  run              Run one prompt to its end and print the reply. The
         \\                   prompt is the argument, or stdin when it is absent
         \\                   or "-". It is served by oxap serve --config: --backend
@@ -2264,15 +2159,8 @@ pub fn main(init: std.process.Init) !void {
     }
 
     if (std.mem.eql(u8, args[1], "hub") or (std.mem.eql(u8, args[1], "serve") and (args.len == 2 or std.mem.startsWith(u8, args[2], "-")))) {
-        runHub(allocator, args[2..], stdin, stdout, stderr) catch |err| {
-            if (err == error.InvalidHubOption) {
-                try printUsage(stderr);
-                return error.InvalidArgument;
-            }
-            if (err == error.FramingDefect or err == error.InputFailed or err == error.OutputStalled) std.process.exit(1);
-            return err;
-        };
-        return;
+        try compat.stdio.writeAll(stderr, "oxap: hub and a serve without a role were removed in 0.2; write a service config and run oxap serve --config <path>\n");
+        std.process.exit(2);
     }
 
     if (std.mem.eql(u8, args[1], "serve")) {

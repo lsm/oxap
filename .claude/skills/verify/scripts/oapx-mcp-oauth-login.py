@@ -253,13 +253,12 @@ def served_journey(command, env, root, server):
     (data / 'config.json').write_text(json.dumps({'model': 'synthetic-model', 'provider': 'synthetic', 'api': 'openai-completions', 'workspace': str(root)}))
     source = {'kind': 'remote', 'protocol': 'mcp', 'endpoint': server.origin + '/mcp'}
     if Server.custom_header: source['headers'] = {'X-Static': 'fixture-header'}
-    if Server.static_auth: source['auth'] = 'static-token'
-    settings = None if Server.static_auth else {'save_sessions': False}
+    if Server.static_auth: source['auth'] = {'env': 'MCP_TOKEN_VALUE'}; env = {**env, 'MCP_TOKEN_VALUE': 'static-token'}
     (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oapx'}}, 'tool_sources': {'demo': source}}))
     output = root / 'evidence'; output.mkdir()
     hub = None
     try:
-        hub = stdio.base.Hub(command, env, root, output, 'oauth-served', flags=('--no-save-oapx-sessions',), settings=settings)
+        hub = stdio.base.Hub(command, env, root, output, 'oauth-served', settings={'save_sessions': False})
         request = stdio.base.envelope('session.open.request', {'session_id': 'oauth-proof', 'tool_sources': [{'id': 'demo', 'kind': 'remote'}], 'metadata': {'oapx': {'permission_mode': 'bypass'}}})
         if Server.static_auth and Server.reject_open:
             try:
@@ -291,7 +290,7 @@ def served_journey(command, env, root, server):
         hub.stop(); hub = None
         assert ('DELETE', '/mcp') in Server.requests, 'authenticated session deletion missing'
         Server.ping_answered.clear()
-        hub = stdio.base.Hub(command, env, root, output, 'oauth-restart', flags=('--no-save-oapx-sessions',), settings=settings)
+        hub = stdio.base.Hub(command, env, root, output, 'oauth-restart', settings={'save_sessions': False})
         request['payload']['session_id'] = 'oauth-restart'
         hub.call('open', adapter='loop', request=request)
         assert Server.refreshes == 2, f'restarted process did not use saved refresh: count={Server.refreshes}'
