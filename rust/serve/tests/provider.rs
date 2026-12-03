@@ -1,6 +1,8 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+#[cfg(unix)]
+use std::sync::atomic::AtomicI64;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -630,9 +632,14 @@ fn catalog_runner() -> Runner {
 }
 
 fn served_by(id: &str, endpoint: &str, wire: &str) -> Value {
+    let (credential_grant, grant_kinds) = if cfg!(unix) {
+        ("out_of_band", vec!["static"])
+    } else {
+        ("none", vec![])
+    };
     json!({"id": id, "wire": wire, "framing": "sse", "endpoint": endpoint,
-        "snapshot_policies": ["never"], "answers_sync": true, "credential_grant": "out_of_band",
-        "grant_kinds": ["static"], "allows_anonymous": false, "round_trips_carry": false})
+        "snapshot_policies": ["never"], "answers_sync": true, "credential_grant": credential_grant,
+        "grant_kinds": grant_kinds, "allows_anonymous": false, "round_trips_carry": false})
 }
 
 #[test]
@@ -844,10 +851,18 @@ fn a_specimen_request_draws_one_frame_of_each_announced_type_and_allocates_nothi
     served.specimens = true;
     let (result, answers) = run_with(served, catalog_runner(), input.as_bytes());
     assert!(result.is_ok());
+    let excluded = if cfg!(unix) {
+        vec![
+            "provider.credential.grant.channel",
+            "provider.credential.grant.response",
+        ]
+    } else {
+        vec![]
+    };
     assert_eq!(
         answers[0],
         json!({"control": "specimen.accepted", "id": "s1", "types": SPECIMENS,
-            "excluded": ["provider.credential.grant.channel", "provider.credential.grant.response"]})
+            "excluded": excluded})
     );
     assert_eq!(answers.len(), SPECIMENS.len() + 2);
     let specimens = &answers[1..=SPECIMENS.len()];
@@ -904,18 +919,21 @@ fn grant(id: &str, provider: &str, nonce: &str, extra: Value) -> String {
     line("provider.credential.grant.request", id, payload)
 }
 
+#[cfg(unix)]
 fn create_with(id: &str, credential_ref: &str) -> String {
     let payload = json!({"model_ref": MODEL_REF, "credential_ref": credential_ref,
         "messages": [{"role": "user", "content": "hi"}]});
     line("inference.create.request", id, payload)
 }
 
+#[cfg(unix)]
 struct Serving {
     send: mpsc::Sender<String>,
     output: Shared,
     served: std::thread::JoinHandle<Result<(), EndpointError>>,
 }
 
+#[cfg(unix)]
 fn serving(runner: Runner) -> Serving {
     let (send, next) = mpsc::channel();
     let output = Shared::default();
@@ -934,6 +952,7 @@ fn serving(runner: Runner) -> Serving {
     }
 }
 
+#[cfg(unix)]
 impl Serving {
     fn ask(&self, line: String) {
         self.send.send(line).unwrap();
@@ -959,6 +978,7 @@ fn deliver(channel: &Value, bytes: &[u8]) -> std::path::PathBuf {
     path
 }
 
+#[cfg(unix)]
 fn provider_recording_authorization() -> (String, mpsc::Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -1170,4 +1190,23 @@ fn fatal_input_refuses_pending_grants_before_the_hub_returns() {
         let path = channel["payload"]["channel"].as_str().unwrap();
         assert!(!std::path::Path::new(path).exists());
     }
+}
+
+#[cfg(not(unix))]
+#[test]
+fn a_build_without_grant_channels_refuses_the_request() {
+    let input = grant("g1", "deepseek", "n1", json!({}));
+    let (result, answers) = run(catalog_runner(), input.as_bytes());
+    assert!(result.is_ok());
+    assert_eq!(answers.len(), 1);
+    assert_eq!(answers[0]["in_reply_to"], json!("g1"));
+    assert_eq!(
+        answers[0]["type"],
+        json!("provider.credential.grant.response")
+    );
+    assert_eq!(answers[0]["payload"]["accepted"], json!(false));
+    assert_eq!(
+        answers[0]["payload"]["error"]["code"],
+        json!("invalid_request")
+    );
 }

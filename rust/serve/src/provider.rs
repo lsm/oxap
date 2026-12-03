@@ -1,4 +1,6 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+#[cfg(unix)]
+use std::collections::HashSet;
 use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
@@ -6,10 +8,11 @@ use std::time::{Duration, Instant};
 
 use oxap_auth::{keychain_service, AuthStore, ProviderAuth, SystemKeychain};
 use oxap_inference_serve::{
-    CreateRequest, Launch, Part, Runner, State, TerminalBlock, CODE_CREDENTIAL_REJECTED,
-    CODE_INVALID_REQUEST, CODE_MODEL_NOT_FOUND, CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE,
-    PROFILE, PROTOCOL, VERSION,
+    CreateRequest, Launch, Part, Runner, State, TerminalBlock, CODE_INVALID_REQUEST,
+    CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL, VERSION,
 };
+#[cfg(unix)]
+use oxap_inference_serve::{CODE_CREDENTIAL_REJECTED, CODE_MODEL_NOT_FOUND};
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
 use oxap_provider::{Discoverer, Discovery, DiscoveryMode, ListingCache};
 use oxap_provider_catalog::{api_key_from_names, Catalog, EnvironmentValue, StoredCredential};
@@ -29,6 +32,7 @@ const CANCEL: &str = "inference.cancel.request";
 const SYNC: &str = "inference.sync.request";
 const GRANT: &str = "provider.credential.grant.request";
 const GRANTED: &str = "provider.credential.grant.response";
+#[cfg(unix)]
 const GRANT_TTL_MS: i64 = 300_000;
 const STARTUP_WAIT: Duration = Duration::from_secs(2);
 const STALE_RELOAD: Duration = Duration::from_secs(30);
@@ -57,13 +61,8 @@ const SPECIMENS: [&str; 12] = [
 ];
 
 type Held = Mutex<HashMap<String, (Arc<Mutex<State>>, Arc<AtomicBool>)>>;
+#[cfg(unix)]
 type Nonces = Mutex<HashSet<String>>;
-
-enum Accepted {
-    Inference(Launch),
-    #[cfg(unix)]
-    Grant(Grant),
-}
 
 #[cfg(unix)]
 struct Grant {
@@ -74,6 +73,7 @@ struct Grant {
     channel: crate::grant::Channel,
 }
 
+#[cfg(unix)]
 #[derive(Deserialize)]
 struct GrantAsked {
     provider_id: String,
@@ -417,9 +417,11 @@ impl ProviderStdio {
             settled: Condvar::new(),
         });
         let held: Arc<Held> = Arc::default();
+        #[cfg(unix)]
         let nonces: Arc<Nonces> = Arc::default();
+        #[cfg(unix)]
         let closing = Arc::new(AtomicBool::new(false));
-        let (input_result, deadline) = std::thread::scope(|scope| {
+        let (input_result, deadline) = std::thread::scope(|_scope| {
             let result = loop {
                 let line = match self.next.recv() {
                     Ok(Next::Line(line)) => line,
@@ -433,21 +435,32 @@ impl ProviderStdio {
                 let out = |line: &str| sink.line(line);
                 let runner = served.runner();
                 let specimens = self.specimens;
+                #[cfg(unix)]
+                let on_grant = |id: &str, payload| {
+                    let Some(grant) = open_grant(&runner, &nonces, id, payload, &out) else {
+                        return;
+                    };
+                    let (runner, sink) = (runner.clone(), sink.clone());
+                    let (nonces, closing) = (nonces.clone(), closing.clone());
+                    _scope.spawn(move || {
+                        sink.line(&settle(&runner, grant, &closing, &nonces));
+                    });
+                };
+                #[cfg(not(unix))]
+                let on_grant = |id: &str, _| {
+                    out(&refused_grant(
+                        &runner,
+                        id,
+                        CODE_INVALID_REQUEST,
+                        "this endpoint cannot open a credential channel",
+                    ));
+                };
                 let accepted =
-                    match answer(&runner, &validator, &held, &nonces, specimens, &line, &out) {
+                    match answer(&runner, &validator, &held, on_grant, specimens, &line, &out) {
                         Ok(accepted) => accepted,
                         Err(err) => break Err(err),
                     };
-                #[cfg(unix)]
-                if let Some(Accepted::Grant(grant)) = accepted {
-                    let (runner, sink) = (runner.clone(), sink.clone());
-                    let (nonces, closing) = (nonces.clone(), closing.clone());
-                    scope.spawn(move || {
-                        sink.line(&settle(&runner, grant, &closing, &nonces));
-                    });
-                    continue;
-                }
-                if let Some(Accepted::Inference(launch)) = accepted {
+                if let Some(launch) = accepted {
                     sink.live(1);
                     let inference = lock(&launch.state).inference_id().to_owned();
                     let cancelled = Arc::new(AtomicBool::new(false));
@@ -467,6 +480,7 @@ impl ProviderStdio {
                     break Err(err);
                 }
             };
+            #[cfg(unix)]
             closing.store(true, Ordering::SeqCst);
             (result, Instant::now() + self.settle)
         });
@@ -556,11 +570,11 @@ fn answer(
     runner: &Runner,
     validator: &ProviderValidator,
     held: &Held,
-    nonces: &Nonces,
+    on_grant: impl FnOnce(&str, Value),
     specimens: bool,
     line: &[u8],
     out: &dyn Fn(&str),
-) -> Result<Option<Accepted>, EndpointError> {
+) -> Result<Option<Launch>, EndpointError> {
     let malformed = |detail: &str| EndpointError::MalformedLine(detail.into());
     let shape: Value = serde_json::from_slice(line)
         .map_err(|err| EndpointError::MalformedLine(err.to_string()))?;
@@ -670,10 +684,10 @@ fn answer(
         );
         return Ok(None);
     }
-    #[cfg(unix)]
     if inbound.kind == GRANT {
         let payload = object.get("payload").cloned().unwrap_or_default();
-        return Ok(open_grant(runner, nonces, id, payload, out));
+        on_grant(id, payload);
+        return Ok(None);
     }
     if inbound.kind == DESCRIBE || inbound.kind == MODELS {
         let payload = object.get("payload").cloned().unwrap_or_default();
@@ -691,8 +705,7 @@ fn answer(
         ));
         return Ok(None);
     };
-    let launched = runner.create(id, &request, &mut |envelope| emit(envelope));
-    Ok(launched.map(Accepted::Inference))
+    Ok(runner.create(id, &request, &mut |envelope| emit(envelope)))
 }
 
 fn refused_grant(runner: &Runner, id: &str, code: &str, message: &str) -> String {
@@ -708,7 +721,7 @@ fn open_grant(
     id: &str,
     payload: Value,
     out: &dyn Fn(&str),
-) -> Option<Accepted> {
+) -> Option<Grant> {
     let refuse = |code: &str, message: &str| {
         out(&refused_grant(runner, id, code, message));
         None
@@ -730,13 +743,13 @@ fn open_grant(
     let announced = json!({"nonce": asked.nonce, "channel": channel.path().to_string_lossy()});
     let kind = "provider.credential.grant.channel";
     out(&runner.ids.reply(kind, Some(id), None, &announced).to_json());
-    Some(Accepted::Grant(Grant {
+    Some(Grant {
         request: id.into(),
         provider: asked.provider_id,
         nonce: asked.nonce,
         ttl_ms: asked.ttl_ms.unwrap_or(GRANT_TTL_MS),
         channel,
-    }))
+    })
 }
 
 #[cfg(unix)]
