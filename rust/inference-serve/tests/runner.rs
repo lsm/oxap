@@ -7,7 +7,9 @@ use oxap_inference_serve::{
     CODE_PROVIDER_UNAVAILABLE, CODE_UNSUPPORTED_FEATURE,
 };
 use oxap_provider::{ListedModel, Model, ToolChoice};
-use oxap_provider_catalog::{Catalog, EnvironmentValue, HeaderValue, Provider, StoredCredential};
+use oxap_provider_catalog::{
+    Catalog, Endpoint, EnvironmentValue, HeaderValue, Provider, StoredCredential,
+};
 use serde_json::Value;
 
 const PARITY_MODEL_REF: &str = "deepseek/openai-chat-completions@deepseek-v4-pro";
@@ -377,6 +379,79 @@ fn a_released_reference_names_no_credential() {
         .bind("deepseek", "sk-granted".into(), i64::MAX);
     runner.grants.release();
     let (out, launch) = create_naming(&runner, &reference);
+    assert_eq!(refusal_code(&out), CODE_CREDENTIAL_MISSING);
+    assert!(launch.is_none());
+}
+
+const AWAITING_MODEL_REF: &str = "acme/anthropic-messages@acme-large";
+
+fn serving_deepseek_with_acme_awaiting() -> Runner {
+    let mut runner = serving_deepseek();
+    runner.catalog.providers.push(Provider {
+        id: "acme".into(),
+        auth: vec!["api_key".into()],
+        wires: vec!["anthropic-messages".into()],
+        endpoints: vec![Endpoint {
+            wire: "anthropic-messages".into(),
+            base_url: "https://acme.test".into(),
+            ..Endpoint::default()
+        }],
+        max_tokens: 4_096,
+        ..Provider::default()
+    });
+    runner
+}
+
+fn create_awaiting(runner: &Runner, credential_ref: &str) -> (Vec<Envelope>, Option<Launch>) {
+    let body = format!(
+        r#"{{"model_ref":"{AWAITING_MODEL_REF}","credential_ref":"{credential_ref}","messages":[{{"role":"user","content":"hi"}}]}}"#
+    );
+    outcome_with(runner, &body)
+}
+
+#[test]
+fn a_live_grant_reaches_a_provider_that_awaits_a_credential_and_resolves_its_model_from_the_row() {
+    let runner = serving_deepseek_with_acme_awaiting();
+    let (out, _) = outcome(
+        &runner,
+        AWAITING_MODEL_REF,
+        r#"[{"role":"user","content":"hi"}]"#,
+    );
+    assert_eq!(refusal_code(&out), CODE_CREDENTIAL_MISSING);
+    let reference = runner.grants.bind("acme", "sk-granted".into(), i64::MAX);
+    let (out, launch) = create_awaiting(&runner, &reference);
+    assert_eq!(kinds(&out), ["inference.create.response"]);
+    let launch = launch.unwrap();
+    assert_eq!(launch.key, "sk-granted");
+    assert_eq!(
+        (
+            launch.model.provider.as_str(),
+            launch.model.api.as_str(),
+            launch.model.id.as_str()
+        ),
+        ("acme", "anthropic-messages", "acme-large")
+    );
+    assert_eq!(launch.model.base_url.as_deref(), Some("https://acme.test"));
+    assert_eq!(launch.model.max_tokens, 4_096);
+}
+
+#[test]
+fn an_expired_grant_for_a_provider_that_awaits_a_credential_is_refused_credential_expired() {
+    let mut runner = serving_deepseek_with_acme_awaiting();
+    runner.now = Some(Arc::new(|| 2_000));
+    let reference = runner.grants.bind("acme", "sk-granted".into(), 2_000);
+    let (out, launch) = create_awaiting(&runner, &reference);
+    assert_eq!(refusal_code(&out), CODE_CREDENTIAL_EXPIRED);
+    assert!(launch.is_none());
+}
+
+#[test]
+fn a_grant_for_another_provider_does_not_reach_one_that_awaits_a_credential() {
+    let runner = serving_deepseek_with_acme_awaiting();
+    let reference = runner
+        .grants
+        .bind("deepseek", "sk-granted".into(), i64::MAX);
+    let (out, launch) = create_awaiting(&runner, &reference);
     assert_eq!(refusal_code(&out), CODE_CREDENTIAL_MISSING);
     assert!(launch.is_none());
 }
