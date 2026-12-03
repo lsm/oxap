@@ -419,65 +419,79 @@ impl ProviderStdio {
         let held: Arc<Held> = Arc::default();
         let nonces: Arc<Nonces> = Arc::default();
         let closing = Arc::new(AtomicBool::new(false));
-        loop {
-            let line = match self.next.recv() {
-                Ok(Next::Line(line)) => line,
-                Ok(Next::Failed) => return sink.broken(),
-                Ok(Next::End(Err(err))) => return Err(err),
-                Ok(Next::End(Ok(()))) | Err(_) => break,
-            };
-            if line.iter().all(u8::is_ascii_whitespace) {
-                continue;
-            }
-            let out = |line: &str| sink.line(line);
-            let runner = served.runner();
-            let specimens = self.specimens;
-            let accepted = answer(&runner, &validator, &held, &nonces, specimens, &line, &out)?;
-            #[cfg(unix)]
-            if let Some(Accepted::Grant(grant)) = accepted {
-                let (runner, sink) = (runner.clone(), sink.clone());
-                let (nonces, closing) = (nonces.clone(), closing.clone());
-                sink.live(1);
-                std::thread::spawn(move || {
-                    sink.line(&settle(&runner, grant, &closing, &nonces));
-                    sink.live(-1);
-                });
-                continue;
-            }
-            if let Some(Accepted::Inference(launch)) = accepted {
-                sink.live(1);
-                let inference = lock(&launch.state).inference_id().to_owned();
-                let cancelled = Arc::new(AtomicBool::new(false));
-                lock(&held).insert(inference.clone(), (launch.state.clone(), cancelled.clone()));
-                let (runner, sink, held) = (runner.clone(), sink.clone(), held.clone());
-                std::thread::spawn(move || {
-                    let cancelled = || cancelled.load(Ordering::SeqCst);
-                    runner.stream(launch, &cancelled, &mut |envelope| {
-                        sink.line(&envelope.to_json())
+        let (input_result, deadline) = std::thread::scope(|scope| {
+            let result = loop {
+                let line = match self.next.recv() {
+                    Ok(Next::Line(line)) => line,
+                    Ok(Next::Failed) => break sink.broken(),
+                    Ok(Next::End(Err(err))) => break Err(err),
+                    Ok(Next::End(Ok(()))) | Err(_) => break Ok(()),
+                };
+                if line.iter().all(u8::is_ascii_whitespace) {
+                    continue;
+                }
+                let out = |line: &str| sink.line(line);
+                let runner = served.runner();
+                let specimens = self.specimens;
+                let accepted =
+                    match answer(&runner, &validator, &held, &nonces, specimens, &line, &out) {
+                        Ok(accepted) => accepted,
+                        Err(err) => break Err(err),
+                    };
+                #[cfg(unix)]
+                if let Some(Accepted::Grant(grant)) = accepted {
+                    let (runner, sink) = (runner.clone(), sink.clone());
+                    let (nonces, closing) = (nonces.clone(), closing.clone());
+                    scope.spawn(move || {
+                        sink.line(&settle(&runner, grant, &closing, &nonces));
                     });
-                    lock(&held).remove(&inference);
-                    sink.live(-1);
-                });
+                    continue;
+                }
+                if let Some(Accepted::Inference(launch)) = accepted {
+                    sink.live(1);
+                    let inference = lock(&launch.state).inference_id().to_owned();
+                    let cancelled = Arc::new(AtomicBool::new(false));
+                    lock(&held)
+                        .insert(inference.clone(), (launch.state.clone(), cancelled.clone()));
+                    let (runner, sink, held) = (runner.clone(), sink.clone(), held.clone());
+                    std::thread::spawn(move || {
+                        let cancelled = || cancelled.load(Ordering::SeqCst);
+                        runner.stream(launch, &cancelled, &mut |envelope| {
+                            sink.line(&envelope.to_json())
+                        });
+                        lock(&held).remove(&inference);
+                        sink.live(-1);
+                    });
+                }
+                if let Err(err) = sink.broken() {
+                    break Err(err);
+                }
+            };
+            closing.store(true, Ordering::SeqCst);
+            (result, Instant::now() + self.settle)
+        });
+        if input_result.is_ok() {
+            let live = sink.live.lock().unwrap_or_else(PoisonError::into_inner);
+            let (_live, waited) = sink
+                .settled
+                .wait_timeout_while(
+                    live,
+                    deadline.saturating_duration_since(Instant::now()),
+                    |live| *live > 0,
+                )
+                .unwrap_or_else(PoisonError::into_inner);
+            if waited.timed_out() {
+                return Err(EndpointError::ShutdownStalled);
             }
-            sink.broken()?;
-        }
-        closing.store(true, Ordering::SeqCst);
-        let deadline = Instant::now() + self.settle;
-        let live = sink.live.lock().unwrap_or_else(PoisonError::into_inner);
-        let (live, waited) = sink
-            .settled
-            .wait_timeout_while(live, self.settle, |live| *live > 0)
-            .unwrap_or_else(PoisonError::into_inner);
-        drop(live);
-        if waited.timed_out() {
-            return Err(EndpointError::ShutdownStalled);
         }
         sink.out
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();
+        let written = writer.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+        input_result?;
         sink.broken()?;
-        match writer.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        match written {
             Ok(written) => Ok(written?),
             Err(_) => Err(EndpointError::ShutdownStalled),
         }
