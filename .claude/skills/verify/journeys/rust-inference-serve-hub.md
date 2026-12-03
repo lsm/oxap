@@ -172,6 +172,10 @@ authorization it received. An unrepresentable expiry is refused with
 grant and exits 1. Require the sockets to be removed and the script to print
 `failures=0`.
 
+On builds without grant channels, the provider descriptor reports
+`credential_grant: none` and `grant_kinds: []`. The provider integration
+suite checks both fields and the correlated refusal of a grant request.
+
 The Codex CLI credential import and refreshing an expired stored OAuth token are
 not served yet; neither are `compatibility`,
 `cost`, `family`, `release_date` and `lifecycle`, which oxap publishes from data
