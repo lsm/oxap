@@ -71,6 +71,7 @@ impl Runner {
                 | "openai-responses"
                 | "google-generative-ai"
                 | "google-gemini-cli"
+                | "ollama"
         ) {
             let message = format!(
                 "this endpoint does not serve the {} wire yet",
@@ -85,6 +86,13 @@ impl Runner {
             refuse(
                 CODE_UNSUPPORTED_FEATURE,
                 "the openai-responses wire does not carry temperature or tool_choice",
+            );
+            return None;
+        }
+        if reference.wire == "ollama" && request.tool_choice.is_some() {
+            refuse(
+                CODE_UNSUPPORTED_FEATURE,
+                "the ollama wire does not carry tool_choice",
             );
             return None;
         }

@@ -42,6 +42,12 @@ Both suites must pass. The Rust test must show:
   text. `provider.describe` publishes both as wire `other` with their
   `wire_id`, and their model refs read `google/other:<wire_id>@<id>`. In Zig
   the alias is the same Google stream under a second registry name.
+- An `ollama` model posts the chat body (`model`, `messages`, `options` with
+  the request's temperature) to `/api/chat`, with a bearer key only when one
+  resolved, as `zig/src/providers/ollama_api.zig` does, and settles completed
+  from the NDJSON reply. `provider.describe` publishes it as wire `other`,
+  `wire_id` `ollama-chat`, framing `ndjson`. A create carrying tool choice is
+  refused `unsupported_feature`, because the Ollama body has no such field.
 - A non-2xx reply fails naming the provider and status, with Go's code for
   that status.
 - A refusal whose error names `max_tokens`, `max_completion_tokens`,
