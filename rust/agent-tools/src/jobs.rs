@@ -52,6 +52,32 @@ pub struct Report {
     pub output_path: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    Finished,
+    Expired,
+    CancelledByHost,
+    CancelledByModel,
+    SessionClosed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Running,
+    Completed,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Debug)]
+pub struct Task {
+    pub task_id: String,
+    pub tool_call_id: String,
+    pub status: Status,
+    pub cause: Option<Cause>,
+    pub ended_order: u64,
+}
+
 #[derive(Debug)]
 pub struct Notice {
     pub task_id: String,
@@ -65,11 +91,28 @@ struct State {
     killed: bool,
     limited: bool,
     noticed: bool,
+    cause: Option<Cause>,
+    ended_order: u64,
 }
 
 impl State {
     fn owes_notice(&self) -> bool {
         self.ended && !self.killed && !self.noticed
+    }
+
+    fn status(&self) -> Status {
+        if !self.ended {
+            return Status::Running;
+        }
+        match self.cause.unwrap_or(Cause::Finished) {
+            Cause::Finished if self.status.and_then(|status| status.code()) == Some(0) => {
+                Status::Completed
+            }
+            Cause::Finished | Cause::Expired => Status::Failed,
+            Cause::CancelledByHost | Cause::CancelledByModel | Cause::SessionClosed => {
+                Status::Cancelled
+            }
+        }
     }
 }
 
@@ -77,6 +120,7 @@ type Shared = Arc<(Mutex<State>, Condvar)>;
 
 struct Job {
     id: String,
+    tool_call_id: String,
     output: String,
     root: PathBuf,
     leader: u32,
@@ -90,6 +134,7 @@ pub struct Jobs {
     list: Mutex<Vec<Job>>,
     limit: Duration,
     ready: Arc<Mutex<Option<Ready>>>,
+    ends: Arc<AtomicU64>,
 }
 
 impl Default for Jobs {
@@ -109,6 +154,7 @@ impl Jobs {
             list: Mutex::new(Vec::new()),
             limit,
             ready: Arc::default(),
+            ends: Arc::default(),
         }
     }
 
@@ -116,7 +162,13 @@ impl Jobs {
         timeout.map_or(self.limit, |timeout| timeout.min(self.limit))
     }
 
-    pub fn start(&self, root: &Path, command: &str, limit: Duration) -> Result<Started, Error> {
+    pub fn start(
+        &self,
+        root: &Path,
+        command: &str,
+        limit: Duration,
+        tool_call_id: &str,
+    ) -> Result<Started, Error> {
         if !root.is_absolute() {
             return Err(Error::WorkspaceRootMustBeAbsolute);
         }
@@ -151,6 +203,7 @@ impl Jobs {
         let settled = state.clone();
         let limited = state.clone();
         let ready = self.ready.clone();
+        let ends = self.ends.clone();
         let mut list = self.list.lock().unwrap();
         let watcher = thread::spawn(move || {
             let status = leader.wait().ok();
@@ -161,6 +214,8 @@ impl Jobs {
             let mut state = lock.lock().unwrap();
             state.ended = true;
             state.status = status;
+            state.cause.get_or_insert(Cause::Finished);
+            state.ended_order = ends.fetch_add(1, Ordering::SeqCst) + 1;
             ended.notify_all();
             drop(state);
             let ready = ready.lock().unwrap().clone();
@@ -171,6 +226,7 @@ impl Jobs {
         thread::spawn(move || expire(&limited, pid, deadline));
         list.push(Job {
             id: id.clone(),
+            tool_call_id: tool_call_id.to_owned(),
             output: output.clone(),
             root: root.to_path_buf(),
             leader: pid,
@@ -220,6 +276,51 @@ impl Jobs {
         notice
     }
 
+    pub fn tasks(&self) -> Vec<Task> {
+        self.tasks_for_call(None)
+    }
+
+    pub fn tasks_for_call(&self, call_id: Option<&str>) -> Vec<Task> {
+        let list = self.list.lock().unwrap();
+        list.iter()
+            .filter(|job| call_id.is_none_or(|named| named == job.tool_call_id))
+            .map(|job| {
+                let state = job.state.0.lock().unwrap();
+                Task {
+                    task_id: job.id.clone(),
+                    tool_call_id: job.tool_call_id.clone(),
+                    status: state.status(),
+                    cause: state.cause.filter(|_| state.ended),
+                    ended_order: state.ended_order,
+                }
+            })
+            .collect()
+    }
+
+    pub fn cancel_task(&self, task_id: &str) -> Result<bool, Error> {
+        let (requested, shared) = {
+            let list = self.list.lock().unwrap();
+            let job = list
+                .iter()
+                .find(|job| job.id == task_id)
+                .ok_or(Error::UnknownJob)?;
+            let mut state = job.state.0.lock().unwrap();
+            let requested = !state.ended && state.cause.is_none();
+            if requested {
+                state.killed = true;
+                state.cause = Some(Cause::CancelledByHost);
+                end_group(job.leader);
+            }
+            (requested, job.state.clone())
+        };
+        let (lock, ended) = &*shared;
+        let mut state = lock.lock().unwrap();
+        while !state.ended {
+            state = ended.wait(state).unwrap();
+        }
+        Ok(requested)
+    }
+
     pub fn report(&self, output_path: &str, kill: bool) -> Result<Report, Error> {
         if kill {
             let watcher = {
@@ -227,7 +328,7 @@ impl Jobs {
                 list.iter_mut()
                     .find(|job| job.output == output_path)
                     .ok_or(Error::UnknownJob)?
-                    .stop()
+                    .stop(Cause::CancelledByModel)
             };
             if let Some(watcher) = watcher {
                 let _ = watcher.join();
@@ -294,13 +395,14 @@ impl Job {
         whole_characters(&tail)
     }
 
-    fn stop(&mut self) -> Option<JoinHandle<()>> {
+    fn stop(&mut self, cause: Cause) -> Option<JoinHandle<()>> {
         let mut state = self.state.0.lock().unwrap();
         if state.ended {
             return None;
         }
-        if !state.limited {
+        if state.cause.is_none() {
             state.killed = true;
+            state.cause = Some(cause);
             end_group(self.leader);
         }
         self.watcher.take()
@@ -314,7 +416,7 @@ impl Drop for Jobs {
             .get_mut()
             .unwrap()
             .iter_mut()
-            .filter_map(Job::stop)
+            .filter_map(|job| job.stop(Cause::SessionClosed))
             .collect();
         for watcher in stopped {
             let _ = watcher.join();
@@ -359,8 +461,9 @@ fn expire(shared: &Shared, leader: u32, deadline: Instant) {
     while !state.ended {
         let now = Instant::now();
         if now >= deadline {
-            if !state.killed {
+            if state.cause.is_none() {
                 state.limited = true;
+                state.cause = Some(Cause::Expired);
                 end_group(leader);
             }
             return;
