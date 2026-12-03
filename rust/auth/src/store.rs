@@ -131,7 +131,8 @@ impl AuthStore {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis();
-        let nonce = crate::oauth::random_state().map_err(io::Error::other)?;
+        let nonce =
+            crate::oauth::random_state().map_err(|error| io::Error::other(error.to_string()))?;
         let staged = dir.join(format!("{AUTH_FILE}.tmp.{created}.{nonce}"));
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);

@@ -132,8 +132,9 @@ fn a_save_is_not_blocked_by_a_leftover_staged_file() {
     let home = tempfile::tempdir().unwrap();
     let dir = home.path().join(".oxap");
     fs::create_dir_all(&dir).unwrap();
-    let leftover = dir.join(format!("auth.json.{}.tmp", std::process::id()));
+    let leftover = dir.join("auth.json.tmp.1767225600000.killed-save");
     fs::write(&leftover, "{}").unwrap();
     expected().save_file(home.path()).unwrap();
     assert_eq!(AuthStore::load_file(home.path()).unwrap(), expected());
+    assert_eq!(fs::read_to_string(&leftover).unwrap(), "{}");
 }
