@@ -3,9 +3,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
-    allows_anonymous, AnthropicOptions, Context, ListedModel, Model, StreamOptions,
+    allows_anonymous, AnthropicOptions, Context, Discoverer, ListedModel, ListingCache, Model,
+    StreamOptions,
 };
-use oxap_provider_catalog::{Catalog, EnvironmentValue, StoredCredential};
+use oxap_provider_catalog::{Catalog, EnvironmentValue, Provider, StoredCredential};
 
 use crate::envelope::{Envelope, Ids, CODE_PROVIDER_UNAVAILABLE};
 use crate::grants::{Granted, Grants};
@@ -78,20 +79,6 @@ impl Runner {
             refuse(CODE_UNSUPPORTED_FEATURE, &message);
             return None;
         }
-        if !self.listed(|model| model.provider == reference.provider_id) {
-            let (code, message) = self.unserved_refusal(&reference.provider_id);
-            refuse(code, message);
-            return None;
-        }
-        if !self
-            .listed(|model| model.provider == reference.provider_id && model.api == reference.wire)
-        {
-            refuse(
-                CODE_INVALID_REQUEST,
-                "model_ref names a wire this provider does not speak",
-            );
-            return None;
-        }
         let now = self.clock()();
         let granted = match request.credential_ref.as_str() {
             "" => Granted::Unknown,
@@ -99,6 +86,30 @@ impl Runner {
                 .grants
                 .lookup(credential_ref, &reference.provider_id, now),
         };
+        let served = self.listed(|model| model.provider == reference.provider_id);
+        let awaiting = match granted {
+            Granted::Unknown => None,
+            _ if served => None,
+            _ => self.awaiting(&reference),
+        };
+        if !served && awaiting.is_none() {
+            let (code, message) = self.unserved_refusal(&reference.provider_id);
+            refuse(code, message);
+            return None;
+        }
+        let speaks = match &awaiting {
+            Some(model) => model.api == reference.wire,
+            None => self.listed(|model| {
+                model.provider == reference.provider_id && model.api == reference.wire
+            }),
+        };
+        if !speaks {
+            refuse(
+                CODE_INVALID_REQUEST,
+                "model_ref names a wire this provider does not speak",
+            );
+            return None;
+        }
         if granted == Granted::Expired {
             refuse(
                 CODE_CREDENTIAL_EXPIRED,
@@ -131,7 +142,7 @@ impl Runner {
                 emit(envelope);
             }
         };
-        let Some(model) = self.model(&reference) else {
+        let Some(model) = awaiting.or_else(|| self.model(&reference)) else {
             fail(
                 &mut state,
                 CODE_MODEL_NOT_FOUND,
@@ -210,11 +221,31 @@ impl Runner {
             .lookup_credential(&self.environment, stored.as_ref(), provider_id)
     }
 
+    fn awaiting(&self, reference: &ModelRef) -> Option<Model> {
+        if !self
+            .catalog
+            .provider(&reference.provider_id)
+            .is_some_and(awaits_credential)
+        {
+            return None;
+        }
+        let discoverer = Discoverer {
+            catalog: &self.catalog,
+            environment: &self.environment,
+            stored: &|_: &str| None,
+            cache: ListingCache::default(),
+        };
+        discoverer
+            .catalog_model(&reference.provider_id, &reference.model_id)
+            .map(|listed| listed.model)
+    }
+
     fn unserved_refusal(&self, provider_id: &str) -> (&'static str, &'static str) {
-        let awaits_credential = self.catalog.provider(provider_id).is_some_and(|row| {
-            !row.auth.iter().any(|kind| kind == "none") && !row.first_implemented_wire().is_empty()
-        });
-        if !awaits_credential {
+        if !self
+            .catalog
+            .provider(provider_id)
+            .is_some_and(awaits_credential)
+        {
             return (CODE_MODEL_NOT_FOUND, "no such provider");
         }
         if self.credential(provider_id).is_none() {
@@ -253,4 +284,8 @@ impl Runner {
             ),
         }
     }
+}
+
+fn awaits_credential(row: &Provider) -> bool {
+    !row.auth.iter().any(|kind| kind == "none") && !row.first_implemented_wire().is_empty()
 }

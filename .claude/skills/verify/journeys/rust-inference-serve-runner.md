@@ -29,7 +29,11 @@ A `credential_ref` the runner's `grants` bound for the same provider launches
 with the granted key in place of the host's own. From its expiry on, it is
 refused `credential_expired`, and stays refused even if the clock reads earlier
 again, because the key is dropped at the expiry. A reference bound for another
-provider names no credential and is refused `credential_missing`. Go has no
+provider names no credential and is refused `credential_missing`. A live grant
+also reaches a provider that awaits a credential and has a fixed endpoint
+though it lists no models: the create is accepted and launches the model the
+catalog row resolves, with the row's limits and the granted key, while the same
+create with no grant is still refused `credential_missing`. Go has no
 grant store, so only the Rust test covers this.
 
 Sending the request and streaming the reply are covered by

@@ -129,6 +129,30 @@ impl Discoverer<'_> {
         }
     }
 
+    pub fn catalog_model(&self, id: &str, model_id: &str) -> Option<ListedModel> {
+        let wire = self.catalog.provider(id)?.first_implemented_wire();
+        let region = self.catalog.resolve_region(self.environment, id);
+        let fixed = self.catalog.base_url(id, wire, &region)?;
+        let given = self.base_override(id, wire);
+        let target = ListingTarget {
+            id: id.to_owned(),
+            wire: wire.to_owned(),
+            base_url: if given.is_empty() {
+                fixed.to_owned()
+            } else {
+                given
+            },
+            models_url: String::new(),
+            region,
+            headers: BTreeMap::new(),
+        };
+        let found = DiscoveredModel {
+            id: model_id.to_owned(),
+            ..DiscoveredModel::default()
+        };
+        Some(self.listed_model(&target, &found, false))
+    }
+
     fn target(&self, id: &str) -> Option<ListingTarget> {
         let region = self.catalog.resolve_region(self.environment, id);
         let mut target = catalog_target(self.catalog, id, &region, "")?;
