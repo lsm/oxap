@@ -613,7 +613,7 @@ fn catalog_runner() -> Runner {
             pro,
             listed(
                 "deepseek",
-                "openai-responses",
+                "google-generative-ai",
                 "unserved",
                 "http://deepseek.test",
             ),
@@ -723,6 +723,33 @@ fn describe_and_models_list_publish_the_served_providers_and_their_models() {
     let asked = line("provider.describe.request", "d2", json!({}));
     let (_, answers) = run(fewer, asked.as_bytes());
     assert_ne!(answers[0]["capability_revision"], json!(revision));
+}
+
+#[test]
+fn a_responses_model_is_published_on_the_responses_wire() {
+    let runner = Runner {
+        models: vec![listed(
+            "openai",
+            "openai-responses",
+            "gpt-5",
+            "http://openai.test",
+        )],
+        ..Runner::default()
+    };
+    let input = [
+        line("provider.describe.request", "d1", json!({})),
+        line("provider.models.list.request", "m1", json!({})),
+    ]
+    .join("\n");
+    let (_, answers) = run(runner, input.as_bytes());
+    let providers = &answers[0]["payload"]["providers"];
+    assert_eq!(providers[0]["id"], "openai", "{providers}");
+    assert_eq!(providers[0]["wire"], "openai-responses", "{providers}");
+    let models = &answers[1]["payload"]["models"];
+    assert_eq!(
+        models[0]["model_ref"], "openai/openai-responses@gpt-5",
+        "{models}"
+    );
 }
 
 const SPECIMENS: [&str; 12] = [

@@ -673,6 +673,12 @@ jobs:
           cargo build --locked --manifest-path rust/Cargo.toml -p oxap-tools --example artifact_write
           python3 .claude/skills/verify/scripts/rust-artifact-write.py rust/target/debug/examples/artifact_write
 
+      - name: Verify Rust artifact reads and listing across process restarts
+        working-directory: .
+        run: |
+          cargo build --locked --manifest-path rust/Cargo.toml -p oxap-tools --example artifact_read
+          python3 .claude/skills/verify/scripts/rust-artifact-read.py rust/target/debug/examples/artifact_read
+
       - name: Verify Rust MCP endpoint bridge
         working-directory: .
         run: |

@@ -1339,6 +1339,7 @@ dependencies = [
  "getrandom 0.3.4",
  "nix",
  "oxap-auth",
+ "oxap-protocol",
  "oxap-provider",
  "reqwest",
  "rustix",

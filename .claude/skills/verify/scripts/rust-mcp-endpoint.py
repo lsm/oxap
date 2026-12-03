@@ -8,6 +8,26 @@ import threading
 import uuid
 
 seen = []
+headers = []
+
+stdio = '''
+import json, os, sys
+
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message['method']
+    if method == 'notifications/initialized':
+        continue
+    if method == 'initialize':
+        result = {}
+    elif method == 'tools/list':
+        result = {'tools': [{'name': 'probe'}]}
+    elif method == 'tools/call':
+        result = {'content': [{'type': 'text', 'text': os.environ['MCP_ALLOWED'] + ':' + os.environ['MCP_EXPLICIT']}]}
+    else:
+        raise AssertionError(method)
+    print(json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'result': result}), flush=True)
+'''
 
 class Server(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_args):
@@ -17,6 +37,7 @@ class Server(http.server.BaseHTTPRequestHandler):
         message = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         method = message['method']
         seen.append((method, self.headers.get('Mcp-Session-Id'), self.headers.get('MCP-Protocol-Version')))
+        headers.append(self.headers.get('X-MCP-Verify'))
         if method == 'notifications/initialized':
             self.send_response(202)
             self.end_headers()
@@ -39,6 +60,7 @@ class Server(http.server.BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         seen.append(('delete', self.headers.get('Mcp-Session-Id'), self.headers.get('MCP-Protocol-Version')))
+        headers.append(self.headers.get('X-MCP-Verify'))
         self.send_response(204)
         self.end_headers()
 
@@ -53,11 +75,21 @@ try:
         env['HOME'] = home
         env['OXAP_KEYCHAIN_SERVICE'] = f'oap-verify-{uuid.uuid4()}'
         result = subprocess.run([sys.argv[1], endpoint, home], text=True, capture_output=True, timeout=20, env=env)
-    print(f'consumer_exit={result.returncode} output={result.stdout.strip()} requests={len(seen)}')
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == 'hello'
-    assert seen == [('initialize', None, None)] + [(method, 'session', '2025-03-26') for method in ('notifications/initialized', 'tools/list', 'tools/call', 'delete')], seen
-    print('PASS')
+        print(f'consumer_exit={result.returncode} output={result.stdout.strip()} requests={len(seen)}')
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == 'hello'
+        expected = [('initialize', None, None)] + [(method, 'session', '2025-03-26') for method in ('notifications/initialized', 'tools/list', 'tools/call', 'delete')]
+        assert seen == expected, seen
+        assert headers == [None] * 5, headers
+        seen.clear()
+        headers.clear()
+        result = subprocess.run([sys.argv[1], '--attachments', endpoint, sys.executable, stdio], text=True, capture_output=True, timeout=20, env=env)
+        print(f'attachment_exit={result.returncode} output={result.stdout.strip()} requests={len(seen)}')
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.splitlines() == ['refused=unregistered,unlisted-env,duplicate-env', 'sources=local,remote', 'local=allowed:explicit', 'remote=hello'], result.stdout
+        assert seen == expected, seen
+        assert headers == ['attachment'] * 5, headers
+        print('PASS')
 finally:
     server.shutdown()
     thread.join()
