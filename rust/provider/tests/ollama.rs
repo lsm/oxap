@@ -51,6 +51,7 @@ fn result(id: &str, parts: Vec<ContentPart>) -> Message {
         tool_name: "Read".into(),
         parts,
         is_error: false,
+        ..ToolResult::default()
     })
 }
 

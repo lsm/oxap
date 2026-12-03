@@ -39,6 +39,7 @@ fn result(id: &str, name: &str) -> Message {
         tool_name: name.into(),
         parts: vec![text("ok")],
         is_error: false,
+        ..ToolResult::default()
     })
 }
 
@@ -128,6 +129,7 @@ fn an_unanswered_tool_call_grows_a_synthetic_error_result() {
             tool_name: "read".into(),
             parts: vec![text("No result provided")],
             is_error: true,
+            ..ToolResult::default()
         })
     );
     assert_eq!(out[3], user("next"));

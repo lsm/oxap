@@ -1875,6 +1875,47 @@ mod compact_tool_output {
             .collect()
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_compact_shell_call_keeps_its_result_metadata() {
+        let workspace = tempfile::tempdir().unwrap();
+        let mut registry = oxap_tools::registry::Registry::new();
+        registry.register_defaults().unwrap();
+        let shell = registry.resolve("Shell").unwrap();
+        let mut config = config(Scripted::new(vec![
+            tool_turn("call_1", "Shell"),
+            text_turn("done"),
+        ]));
+        config.tools = vec![shell.to_tool()];
+        config.compact_tool_output = true;
+        let arguments = json!({
+            "description": "Read a short result",
+            "workspace_root": workspace.path().canonicalize().unwrap(),
+            "command": "printf hello",
+        })
+        .to_string();
+        config.rewrite_tool_args = Some(Arc::new(move |_, _| Some(arguments.clone())));
+        let run = Run::start(Cancel::new(), config, prompts("go"));
+        while let Ok(event) = run.events().recv_timeout(Duration::from_secs(5)) {
+            match event {
+                Event::ToolCallRequested(call) => {
+                    let args: serde_json::Value = serde_json::from_str(&call.arguments).unwrap();
+                    assert_eq!(args["compact_output"], true);
+                    run.resolve_tool(&call.id, shell.run(&call)).unwrap();
+                }
+                Event::ToolCallResolved { result, .. } => {
+                    assert_eq!(result.details.as_ref().unwrap()["raw_bytes"], 5);
+                    assert!(result.artifacts.is_empty());
+                    let results = results_of(&run);
+                    assert_eq!(results, [result]);
+                    return;
+                }
+                _ => {}
+            }
+        }
+        panic!("Shell did not resolve");
+    }
+
     #[test]
     fn the_configured_tools_reach_the_model_every_turn() {
         let script = Scripted::new(vec![tool_turn("call_1", "shell"), text_turn("done")]);

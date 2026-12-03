@@ -138,6 +138,7 @@ impl Bridge {
             tool_name: call.name.clone(),
             parts: vec![ContentPart::Text(TextPart { text })],
             is_error,
+            ..ToolResult::default()
         };
         if let Some(message) = response["error"]["message"]
             .as_str()

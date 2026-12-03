@@ -65,6 +65,7 @@ fn context() -> Context {
                 tool_name: "Read".into(),
                 parts: vec![text("line one"), image(), text("line two")],
                 is_error: false,
+                ..ToolResult::default()
             }),
         ],
     }
