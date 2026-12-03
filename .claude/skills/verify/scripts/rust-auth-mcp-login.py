@@ -22,7 +22,21 @@ REQUESTS = [
 ]
 
 
-def login(binary, zig, endpoint):
+def check_zig_status(zig, endpoint, home, env):
+    status = subprocess.run(
+        [zig, "auth", "mcp-status", "--endpoint", endpoint],
+        cwd=home,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert (status.returncode, status.stdout, status.stderr) == (
+        0, "authenticated (refreshable)\n", ""
+    )
+
+
+def login(binary, zig, endpoint, check_status=check_zig_status):
     Server.requests.clear()
     with tempfile.TemporaryDirectory() as home:
         env = {"HOME": home, "NODE_ENV": "test"}
@@ -56,17 +70,7 @@ def login(binary, zig, endpoint):
                 reader.join()
         assert Server.requests == REQUESTS, Server.requests
         assert (Path(home) / ".oxap" / "auth.json").stat().st_mode & 0o777 == 0o600
-        status = subprocess.run(
-            [zig, "auth", "mcp-status", *args],
-            cwd=home,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=15,
-        )
-        assert (status.returncode, status.stdout, status.stderr) == (
-            0, "authenticated (refreshable)\n", ""
-        )
+        check_status(zig, endpoint, home, env)
         return re.sub(
             r"(?<=localhost%3A)\d+|(?<=code_challenge=)[^&]+|(?<=state=)[^&]+",
             "<dynamic>",
