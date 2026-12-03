@@ -35,8 +35,8 @@ fn text(name: &str, body: &str, is_error: bool) -> ToolResult {
     }
 }
 
-fn read_details(result: &mut ToolResult) -> Value {
-    let mut details = result.details.take().expect("Read details");
+fn take_details(result: &mut ToolResult) -> Value {
+    let mut details = result.details.take().expect("structured tool details");
     assert!(details["duration_ms"].is_u64());
     details.as_object_mut().unwrap().remove("duration_ms");
     details
@@ -66,7 +66,12 @@ fn a_write_call_writes_the_file_and_answers_with_its_size_and_path() {
     let (_dir, root) = root();
     let args =
         json!({"description": "d", "workspace_root": root, "path": "a.txt", "content": "hello"});
-    let got = execute(&call("Write", args)).unwrap();
+    let mut got = execute(&call("Write", args)).unwrap();
+    assert_eq!(
+        take_details(&mut got),
+        json!({"ok": true, "path": "a.txt", "raw_bytes": 5, "returned_bytes": 22,
+            "saved_bytes": 0, "compressed": false, "written_bytes": 5})
+    );
     assert_eq!(got, text("Write", "wrote 5 bytes to a.txt", false));
     assert_eq!(std::fs::read(root.join("a.txt")).unwrap(), b"hello");
 }
@@ -74,9 +79,18 @@ fn a_write_call_writes_the_file_and_answers_with_its_size_and_path() {
 #[test]
 fn a_compact_write_call_answers_in_the_compact_form() {
     let (_dir, root) = root();
-    let args = json!({"description": "d", "workspace_root": root, "path": "a.txt", "content": "hello", "compact_output": true});
-    let got = execute(&call("Write", args)).unwrap();
-    assert_eq!(got, text("Write", "ok 5 a.txt", false));
+    let args = json!({"description": "d", "workspace_root": root, "path": "a.txt", "content": "é".repeat(10), "compact_output": true});
+    let mut got = execute(&call("Write", args)).unwrap();
+    assert_eq!(
+        take_details(&mut got),
+        json!({"ok": true, "path": "a.txt", "raw_bytes": 20, "returned_bytes": 11,
+            "saved_bytes": 9, "compressed": false, "written_bytes": 20})
+    );
+    assert_eq!(got, text("Write", "ok 20 a.txt", false));
+    assert_eq!(
+        std::fs::read(root.join("a.txt")).unwrap(),
+        "é".repeat(10).as_bytes()
+    );
 }
 
 #[test]
@@ -87,7 +101,7 @@ fn a_read_call_answers_with_hashed_lines_from_the_widened_range() {
     let mut got = execute(&call("Read", args)).unwrap();
     let want = format!("2:{}|two\n", line_hash(b"two"));
     assert_eq!(
-        read_details(&mut got),
+        take_details(&mut got),
         json!({"ok": true, "path": "a.txt", "raw_bytes": 14, "returned_bytes": want.len(),
             "saved_bytes": 14_usize.saturating_sub(want.len()), "compressed": false, "offset": 5, "limit": 1})
     );
@@ -101,7 +115,7 @@ fn a_read_call_treats_a_negative_offset_as_the_start_of_the_file() {
     let args = json!({"description": "d", "workspace_root": root, "path": "a.txt", "offset": -3});
     let mut got = execute(&call("Read", args)).unwrap();
     let want = format!("1:{}|one\n", line_hash(b"one"));
-    let details = read_details(&mut got);
+    let details = take_details(&mut got);
     assert_eq!(details["offset"], 0);
     assert_eq!(details["limit"], 16 * 1024 * 1024);
     assert_eq!(got, text("Read", &want, false));
@@ -116,7 +130,7 @@ fn a_read_call_on_an_image_answers_with_a_caption_and_the_base64_image() {
     let mut got = execute(&call("Read", args)).unwrap();
     assert!(!got.is_error);
     assert_eq!(
-        read_details(&mut got),
+        take_details(&mut got),
         json!({"ok": true, "path": "i.png", "raw_bytes": 12, "media_type": "image/png"})
     );
     assert!(got.artifacts.is_empty());
