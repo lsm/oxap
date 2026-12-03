@@ -34,6 +34,13 @@ reload. On macOS, both Zig and Rust check the Keychain before the login file.
 They derive the account as Codex CLI does, from the resolved Codex home path.
 If the path cannot be resolved, they use it as supplied.
 
+The Rust hub renews an expired stored Anthropic login when discovering its
+models or before starting inference on Anthropic's catalog endpoint. An
+explicit credential grant or environment key takes precedence when starting an
+inference. Renewal runs on the inference worker, persists the rotated login
+before sending it, and settles an accepted inference with `credential_expired`
+if renewal fails. An existing Linux file-backed login stays in its store.
+
 Configured Azure deployments in the Rust inference runner are described as
 `openai-responses`. The model reference uses that wire, and the request goes
 to the Azure `/openai/v1/responses` endpoint with `api-key` authentication.

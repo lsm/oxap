@@ -109,8 +109,8 @@ impl RefreshLock {
         let due = |auth: &ProviderAuth| {
             matches!(
                 auth,
-                ProviderAuth::OAuth { access, expires, refresh, .. }
-                    if !refresh.is_empty() && (*expires <= now_ms() || rejected == Some(access.as_str()))
+                ProviderAuth::OAuth { access, expires, .. }
+                    if *expires <= now_ms() || rejected == Some(access.as_str())
             )
         };
         let read = || stored(home, &SystemKeychain, service, id);
@@ -121,7 +121,12 @@ impl RefreshLock {
                 read,
                 |auth| AuthStore::save_system_provider(home, service, id, auth),
                 due,
-                refresh,
+                |token, data| {
+                    if token.is_empty() {
+                        return Err(LoginError::Malformed);
+                    }
+                    refresh(token, data)
+                },
             )?
         } else {
             auth

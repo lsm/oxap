@@ -67,6 +67,10 @@ impl AuthStore {
         id: &str,
         auth: ProviderAuth,
     ) -> Result<(), SaveError> {
+        static SAVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = SAVE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if cfg!(target_os = "macos") {
             return Self::save_provider(home, &crate::SystemKeychain, service, id, auth);
         }

@@ -20,7 +20,7 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::envelope::{Envelope, CODE_PROVIDER_UNAVAILABLE};
 use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR, REASON_CANCELLED};
-use crate::runner::{Launch, Runner, CODE_CREDENTIAL_EXPIRED, COPILOT};
+use crate::runner::{Launch, Runner, ANTHROPIC, CODE_CREDENTIAL_EXPIRED, COPILOT};
 use crate::state::State;
 use crate::usage::{failure_code, CODE_CREDENTIAL_REJECTED};
 
@@ -138,7 +138,7 @@ impl Runner {
             options,
             anthropic,
             mut key,
-            stored_copilot,
+            stored_oauth,
             headers: extra,
         } = launch;
         let mut fail = |state: &Mutex<State>, code: &str, message: &str| {
@@ -152,7 +152,11 @@ impl Runner {
             fail(&state, CODE_ABORTED, aborted);
             return;
         }
-        let mut renewal = self.copilot_credential.as_ref().filter(|_| stored_copilot);
+        let renewal = match model.provider.as_str() {
+            COPILOT if stored_oauth => self.copilot_credential.as_ref(),
+            ANTHROPIC if stored_oauth => self.anthropic_credential.as_ref(),
+            _ => None,
+        };
         if let Some(credential) = renewal {
             match credential(None) {
                 _ if cancelled() => {
@@ -164,12 +168,17 @@ impl Runner {
                     fail(
                         &state,
                         CODE_CREDENTIAL_EXPIRED,
-                        "could not renew the stored GitHub Copilot login",
+                        if model.provider == COPILOT {
+                            "could not renew the stored GitHub Copilot login"
+                        } else {
+                            "the stored credential could not be refreshed"
+                        },
                     );
                     return;
                 }
             }
         }
+        let mut renewal = renewal.filter(|_| model.provider == COPILOT);
         let bearer = || vec![("authorization".to_owned(), bearer_value(&key))];
         let (body, wire_headers) = match wire {
             Wire::Anthropic => {

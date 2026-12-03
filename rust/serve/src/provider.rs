@@ -4,17 +4,17 @@ use std::collections::HashSet;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
+use std::sync::{mpsc, Arc, Condvar, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use oxap_auth::{
-    codex, copilot, keychain_service, AuthStore, HttpTransport, ProviderAuth, RefreshLock,
-    SystemKeychain,
+    anthropic, codex, copilot, keychain_service, AuthStore, HttpTransport, LoginError,
+    ProviderAuth, RefreshLock, SystemKeychain,
 };
 #[cfg(not(oxap_grant_channel))]
 use oxap_inference_serve::CODE_UNSUPPORTED_FEATURE;
 use oxap_inference_serve::{
-    CopilotCredential, CreateRequest, Launch, Part, Runner, State, TerminalBlock,
+    CreateRequest, Launch, OAuthCredential, Part, Runner, State, TerminalBlock,
     CODE_INVALID_REQUEST, CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL,
     VERSION,
 };
@@ -249,25 +249,42 @@ pub fn environment_served() -> Arc<Served> {
                 })
                 .unwrap_or_default()
         },
-        system_copilot_credential(),
+        ProviderCredentials {
+            copilot: system_credential("github-copilot", |token, data| {
+                copilot::refresh(&HttpTransport::new()?, token, data)
+            }),
+            anthropic: system_credential("anthropic", |token, _| {
+                let renewed = anthropic::refresh(&HttpTransport::new()?, token)?;
+                Ok(ProviderAuth::OAuth {
+                    access: renewed.access,
+                    refresh: renewed.refresh,
+                    expires: renewed.expires,
+                    provider_data: None,
+                })
+            }),
+        },
     );
     served.wait(0, STARTUP_WAIT);
     served
 }
 
-fn system_copilot_credential() -> Option<CopilotCredential> {
+#[derive(Clone, Default)]
+struct ProviderCredentials {
+    copilot: Option<OAuthCredential>,
+    anthropic: Option<OAuthCredential>,
+}
+
+fn system_credential(
+    id: &'static str,
+    refresh: fn(&str, Option<&str>) -> Result<ProviderAuth, LoginError>,
+) -> Option<OAuthCredential> {
+    static RENEWAL: LazyLock<RefreshLock> = LazyLock::new(RefreshLock::default);
     let home = PathBuf::from(std::env::var_os("HOME").filter(|home| !home.is_empty())?);
     let service = keychain_service();
-    let lock = RefreshLock::default();
     Some(Arc::new(move |rejected| {
-        lock.access_for_inference(
-            &home,
-            &service,
-            "github-copilot",
-            rejected,
-            |token, data| copilot::refresh(&HttpTransport::new()?, token, data),
-        )
-        .map_err(io::Error::other)
+        RENEWAL
+            .access_for_inference(&home, &service, id, rejected, refresh)
+            .map_err(io::Error::other)
     }))
 }
 
@@ -275,19 +292,15 @@ pub fn stored_served(
     environment: Vec<EnvironmentValue>,
     store: impl Fn() -> AuthStore + Send + Sync + 'static,
 ) -> Arc<Served> {
-    served_with_credential(environment, store, None)
+    served_with_credential(environment, store, ProviderCredentials::default())
 }
 
 fn served_with_credential(
     environment: Vec<EnvironmentValue>,
     store: impl Fn() -> AuthStore + Send + Sync + 'static,
-    credential: Option<CopilotCredential>,
+    credentials: ProviderCredentials,
 ) -> Arc<Served> {
-    let build = move |discover| {
-        let mut runner = runner(environment.clone(), store(), discover);
-        runner.copilot_credential = credential.clone();
-        runner
-    };
+    let build = move |discover| runner(environment.clone(), store(), credentials.clone(), discover);
     let awaiting = build(false);
     let load = move || build(true);
     let served = Served::new(Arc::default(), Some(Box::new(load)));
@@ -349,17 +362,38 @@ pub fn stored_environment(
 }
 
 pub fn stored_runner(environment: Vec<EnvironmentValue>, store: AuthStore) -> Runner {
-    runner(environment, store, true)
+    runner(environment, store, ProviderCredentials::default(), true)
 }
 
-fn runner(environment: Vec<EnvironmentValue>, store: AuthStore, discover: bool) -> Runner {
+fn runner(
+    environment: Vec<EnvironmentValue>,
+    store: AuthStore,
+    credentials: ProviderCredentials,
+    discover: bool,
+) -> Runner {
     let catalog = Catalog::embedded().clone();
     let environment = stored_environment(&catalog, environment, &store);
+    let listing_credential = credentials.anthropic.as_ref().filter(|_| {
+        catalog
+            .api_key_for_provider(&environment, "anthropic")
+            .is_none()
+            && catalog
+                .resolve_base_url(&environment, "anthropic", "anthropic-messages", "")
+                .is_some_and(|url| catalog.matches_oauth_base_url("anthropic", &url))
+    });
     let found = match discover {
         true => Discoverer {
             catalog: &catalog,
             environment: &environment,
-            stored: &|id| stored_credential(&store, id),
+            stored: &|id| {
+                let mut credential = stored_credential(&store, id)?;
+                if let Some(resolve) = listing_credential
+                    .filter(|_| id == "anthropic" && credential.oauth_access.is_some())
+                {
+                    credential.oauth_access = resolve(None).ok();
+                }
+                Some(credential)
+            },
             cache: ListingCache { dir: None },
         }
         .discover(DiscoveryMode::ForceFetch),
@@ -371,6 +405,8 @@ fn runner(environment: Vec<EnvironmentValue>, store: AuthStore, discover: bool) 
         models: found.models,
         key_refused: found.key_refused,
         stored: Some(Box::new(move |id| stored_credential(&store, id))),
+        copilot_credential: credentials.copilot,
+        anthropic_credential: credentials.anthropic,
         ..Runner::default()
     }
 }
