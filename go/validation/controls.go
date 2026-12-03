@@ -523,7 +523,7 @@ func describeRefusal(err protocol.ProtocolError) string {
 	if reason, ok := err.Details["reason"].(string); ok {
 		description += "/" + reason
 	}
-	for _, name := range []string{"feature", "model_id", "tool", "field", "source"} {
+	for _, name := range []string{"feature", "model_id", "tool", "skill", "field", "source"} {
 		if value, ok := err.Details[name].(string); ok {
 			description += " " + name + "=" + value
 		}
