@@ -232,5 +232,5 @@ headers. Otherwise it refreshes an expired stored login before sending, or
 refreshes and retries once if the server rejects its Bearer token. Both paths
 persist the refreshed credentials before using them. Rust uses the existing
 shared auth store's read fallback and requires Keychain for writes. Before
-renewing a file-backed login, Rust first saves it to Keychain so it can
-persist a rotated token.
+renewing a file-backed login, Rust first checks that the shared Keychain item
+is absent and saves the login there. A read error blocks file-backed renewal.

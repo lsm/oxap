@@ -58,10 +58,10 @@ impl CredentialStore<'_> {
     pub fn access(&self, endpoint: &str, rejected: Option<&str>) -> Result<Option<String>, Error> {
         let mut failures = RENEWAL.lock().unwrap_or_else(|err| err.into_inner());
         let id = format!("mcp:{endpoint}");
-        let (mut store, from_keychain) = match AuthStore::load_keychain(self.keychain, self.service)
-        {
-            Ok(Some(store)) => (store, true),
-            Ok(None) | Err(_) => (AuthStore::load_file(self.home)?, false),
+        let (mut store, migrate) = match AuthStore::load_keychain(self.keychain, self.service) {
+            Ok(Some(store)) => (store, Ok(false)),
+            Ok(None) => (AuthStore::load_file(self.home)?, Ok(true)),
+            Err(err) => (AuthStore::load_file(self.home)?, Err(err)),
         };
         let Some(held) = store.providers.remove(&id) else {
             return Ok(None);
@@ -83,6 +83,7 @@ impl CredentialStore<'_> {
         if *expires > now()? && rejected != Some(access.as_str()) {
             return mcp_oauth_login::bearer(access).map(|()| Some(access.to_owned()));
         }
+        let migrate = migrate?;
         if refresh.is_empty() {
             return Err(Error::LoginRequired);
         }
@@ -91,7 +92,7 @@ impl CredentialStore<'_> {
         if failures.get(&key) == Some(&fingerprint) {
             return Err(Error::LoginRequired);
         }
-        if !from_keychain {
+        if migrate {
             self.save(&id, held.clone())
                 .map_err(|_| Error::LoginRequired)?;
         }

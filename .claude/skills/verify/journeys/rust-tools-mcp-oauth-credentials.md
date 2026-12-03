@@ -26,3 +26,7 @@ Expect exit 0, `result=echoed:hello`, `refreshes=3`, `closes=2`,
 unique Keychain services and deletes both items afterward. Login uses a throwaway state home. The sandbox prevents
 access to the usual state directory and restricts network access to loopback.
 The subprocess environment contains no provider credential variables.
+
+The CI fixture in `mcp_oauth_login.rs` also reports a transient Keychain
+read error with a stale file login present. Renewal must return the read
+error and leave the current Keychain login usable.
