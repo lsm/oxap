@@ -14,5 +14,20 @@ read without loading the bytes before it, output over the cap is refused, and
 images and UTF-16 files with a byte-order mark are recognised. Missing,
 binary, out-of-range and escaping paths must each fail with their own error.
 
+Run the registered Read consumer to check its structured result and recover
+the full line-hashed output from the returned artifact URI:
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" NODE_ENV=test \
+  cargo run --locked --manifest-path rust/Cargo.toml -p oxap-tools --example read_result
+code=$?
+printf 'read_result exit=%s\n' "$code"
+test "$code" -eq 0
+```
+
+Expect no artifact for the inline read and one artifact with 79,893 matching
+bytes for the large read. The consumer keeps the workspace and artifact
+directory in separate temporary paths.
+
 The tests write files beneath a temporary workspace only; no credentials,
 providers or network are used. Run the shared baseline in `SKILL.md` as well.
