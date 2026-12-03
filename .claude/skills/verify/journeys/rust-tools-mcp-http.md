@@ -15,6 +15,14 @@ carries no body. A 401 comes back `unauthorized` with its `WWW-Authenticate`
 challenge, or with rejected access; any other failing status is `HttpFailure`.
 A mismatched id is `InvalidResponse`, and a timeout or cancel returns at once.
 
+For an event-stream reply, the fixture keeps the first POST open while it
+waits for the client's answer to a ping and a method it does not support.
+Check that both answers arrive by POST with the session and configured headers,
+that an unrelated response is skipped, and that the matching response returns
+while the stream is still open. The fixture also checks premature stream
+closure, cancellation without a late answer, and a notification sent without
+waiting for the server's HTTP response.
+
 To see a test can fail, drop the `MCP-Protocol-Version` header in `send`: the
 first test then fails. Restore it after.
 
