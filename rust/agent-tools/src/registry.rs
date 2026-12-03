@@ -98,7 +98,7 @@ pub fn default_tools() -> Vec<AgentTool> {
             tool::read_tool(),
             "Read file with line hashes.",
             Operation::Read,
-            |call| tool::answer(call, tool::run_read(&call.arguments)),
+            tool::run_read,
         ),
         entry(
             tool::edit_tool(),
