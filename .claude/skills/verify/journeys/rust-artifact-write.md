@@ -15,4 +15,5 @@ bytes, reference fields, index fields, original creation time and deduplicated
 file count. Expect two exits of 0 and one index entry after each write. The
 consumer runs with an isolated environment and needs no provider credentials.
 
-Read, list, eviction and shell spill have separate verification once wired.
+Read and list have a separate artifact-store journey. Eviction and shell spill
+will have separate verification once wired.

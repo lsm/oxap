@@ -3,7 +3,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -17,6 +17,10 @@ const MAX_INDEX_BYTES: u64 = 16 * 1024 * 1024;
 pub enum Error {
     #[error("invalid artifact index")]
     InvalidIndex,
+    #[error("artifact not found")]
+    ArtifactNotFound,
+    #[error("artifact corrupt")]
+    ArtifactCorrupt,
     #[error(transparent)]
     Io(#[from] io::Error),
 }
@@ -50,31 +54,56 @@ pub struct ArtifactReference {
     pub description: Option<String>,
 }
 
-#[derive(Deserialize, Serialize)]
-struct Entry {
-    artifact_id: String,
-    mime_type: String,
-    byte_size: u64,
-    sha256: String,
-    created_at_ms: i64,
-    last_accessed_ms: i64,
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct StoredArtifact {
+    pub artifact_id: String,
+    pub mime_type: String,
+    pub byte_size: u64,
+    pub sha256: String,
+    pub created_at_ms: i64,
+    pub last_accessed_ms: i64,
     #[serde(
         default,
         deserialize_with = "description",
         skip_serializing_if = "String::is_empty"
     )]
-    description: String,
+    pub description: String,
+}
+
+impl StoredArtifact {
+    fn reference(&self) -> ArtifactReference {
+        ArtifactReference {
+            artifact_id: self.artifact_id.clone(),
+            uri: format!("makai-artifact://{}", self.artifact_id),
+            byte_size: self.byte_size,
+            sha256: self.sha256.clone(),
+            mime_type: (!self.mime_type.is_empty()).then(|| self.mime_type.clone()),
+            description: (!self.description.is_empty()).then(|| self.description.clone()),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct ListFilter<'a> {
+    pub mime_type: Option<&'a str>,
+    pub artifact_id_prefix: Option<&'a str>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ReadResult {
+    pub content: Vec<u8>,
+    pub reference: ArtifactReference,
 }
 
 #[derive(Deserialize)]
 struct IndexRow {
     #[serde(flatten)]
-    entry: Entry,
+    entry: StoredArtifact,
 }
 
 pub struct ArtifactStore {
     root: PathBuf,
-    entries: Mutex<Vec<Entry>>,
+    entries: Mutex<Vec<StoredArtifact>>,
 }
 
 impl ArtifactStore {
@@ -89,11 +118,8 @@ impl ArtifactStore {
     }
 
     pub fn write(&self, input: ArtifactInput<'_>) -> Result<ArtifactReference, Error> {
-        let mut entries = self
-            .entries
-            .lock()
-            .map_err(|_| io::Error::other("artifact store lock poisoned"))?;
-        let artifact_id = format!("{:x}", Sha256::digest(input.content));
+        let mut entries = self.lock_entries()?;
+        let artifact_id = sha256_hex(input.content);
         let now = now_millis();
         let blob = self.root.join(&artifact_id);
         let had_valid_blob = read_bounded(&blob, input.content.len() as u64 + 1)?
@@ -106,7 +132,7 @@ impl ArtifactStore {
             .iter()
             .position(|entry| entry.artifact_id == artifact_id);
         let index = existing.unwrap_or(entries.len());
-        let mut entry = Entry {
+        let mut entry = StoredArtifact {
             sha256: artifact_id.clone(),
             artifact_id,
             byte_size: input.content.len() as u64,
@@ -136,19 +162,57 @@ impl ArtifactStore {
             return Err(error.into());
         }
 
-        let entry = &entries[index];
-        Ok(ArtifactReference {
-            artifact_id: entry.artifact_id.clone(),
-            uri: format!("makai-artifact://{}", entry.artifact_id),
-            byte_size: entry.byte_size,
-            sha256: entry.sha256.clone(),
-            mime_type: (!entry.mime_type.is_empty()).then(|| entry.mime_type.clone()),
-            description: (!entry.description.is_empty()).then(|| entry.description.clone()),
-        })
+        Ok(entries[index].reference())
+    }
+
+    pub fn read(&self, artifact_id: &str) -> Result<ReadResult, Error> {
+        let mut entries = self.lock_entries()?;
+        let entry = entries
+            .iter_mut()
+            .find(|entry| entry.artifact_id == artifact_id)
+            .ok_or(Error::ArtifactNotFound)?;
+        let limit = usize::try_from(entry.byte_size)
+            .ok()
+            .and_then(|size| size.checked_add(1))
+            .ok_or_else(|| io::Error::from(io::ErrorKind::FileTooLarge))?;
+        let content = read_bounded(&self.root.join(artifact_id), limit as u64)?
+            .ok_or(Error::ArtifactNotFound)?;
+        if content.len() as u64 != entry.byte_size || sha256_hex(&content) != artifact_id {
+            return Err(Error::ArtifactCorrupt);
+        }
+
+        let reference = entry.reference();
+        entry.last_accessed_ms = now_millis();
+        let _ = persist_index(&self.root, &entries);
+        Ok(ReadResult { content, reference })
+    }
+
+    pub fn list(&self, filter: ListFilter<'_>) -> Result<Vec<StoredArtifact>, Error> {
+        let entries = self.lock_entries()?;
+        Ok(entries
+            .iter()
+            .filter(|entry| {
+                filter.mime_type.is_none_or(|mime| entry.mime_type == mime)
+                    && filter
+                        .artifact_id_prefix
+                        .is_none_or(|prefix| entry.artifact_id.starts_with(prefix))
+            })
+            .cloned()
+            .collect())
+    }
+
+    fn lock_entries(&self) -> io::Result<MutexGuard<'_, Vec<StoredArtifact>>> {
+        self.entries
+            .lock()
+            .map_err(|_| io::Error::other("artifact store lock poisoned"))
     }
 }
 
-fn load_index(path: &Path) -> Result<Vec<Entry>, Error> {
+fn sha256_hex(content: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(content))
+}
+
+fn load_index(path: &Path) -> Result<Vec<StoredArtifact>, Error> {
     let Some(data) = read_bounded(path, MAX_INDEX_BYTES + 1)? else {
         return Ok(Vec::new());
     };
@@ -181,7 +245,7 @@ fn description<'de, D: Deserializer<'de>>(decoder: D) -> Result<String, D::Error
     })
 }
 
-fn persist_index(root: &Path, entries: &[Entry]) -> io::Result<()> {
+fn persist_index(root: &Path, entries: &[StoredArtifact]) -> io::Result<()> {
     let bytes = serde_json::to_vec(entries).map_err(io::Error::other)?;
     let temp = root.join(INDEX_TMP);
     remove_if_present(&temp)?;
