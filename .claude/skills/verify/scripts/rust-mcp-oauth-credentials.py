@@ -26,6 +26,7 @@ def main():
 
     class Server(fixture):
         close_rejections = 0
+        closes = 0
         denied_refreshes = 0
 
         def do_DELETE(self):
@@ -35,6 +36,7 @@ def main():
                 self.reply(401, {})
                 return
             super().do_DELETE()
+            Server.closes += 1
 
         def do_POST(self):
             if self.path == '/token' and self.deny_refresh:
@@ -98,7 +100,6 @@ def main():
                     assert result.returncode == 0, f'bridge {attempt} exit={result.returncode}; {result.stderr.strip()}'
                     assert result.stdout.strip() == 'echoed:hello'
                     assert fixture.ping_answered.is_set()
-                closes = fixture.requests.count(('DELETE', '/mcp')) - Server.close_rejections
                 fixture.reject_open = True
                 fixture.deny_refresh = True
                 repeat = subprocess.run(
@@ -106,10 +107,10 @@ def main():
                     capture_output=True, text=True, timeout=20,
                 )
                 print(f'login_exit={status}; bridge_exits=0,0; result=echoed:hello; '
-                      f'refreshes={fixture.refreshes}; closes={closes}; '
+                      f'refreshes={fixture.refreshes}; closes={Server.closes}; '
                       f'repeat_exit={repeat.returncode}; denied_refreshes={Server.denied_refreshes}')
                 assert repeat.returncode == 0 and repeat.stdout.strip() == 'discovery_failures=2'
-                assert (fixture.refreshes, closes, Server.denied_refreshes) == (3, 2, 1)
+                assert (fixture.refreshes, Server.closes, Server.denied_refreshes) == (3, 2, 1)
                 print('PASS')
             finally:
                 server.shutdown()

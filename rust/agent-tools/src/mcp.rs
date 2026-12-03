@@ -314,7 +314,7 @@ impl Drop for Session {
     fn drop(&mut self) {
         if self.config.endpoint.is_some() && self.http_session.is_some() {
             let call = self.http_call(Method::Delete, None, None);
-            let _ = mcp_http::call(call, Some(Duration::from_secs(1)), &|| false);
+            let _ = self.http_exchange(call, Some(Duration::from_secs(1)), &|| false);
         }
         let Some(mut running) = self.running.take() else {
             return;

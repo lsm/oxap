@@ -1,5 +1,7 @@
+use std::collections::HashMap;
+use std::hash::{BuildHasher, RandomState};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use oxap_auth::{AuthStore, Keychain, ProviderAuth};
 use serde::{Deserialize, Serialize};
@@ -7,7 +9,10 @@ use serde::{Deserialize, Serialize};
 use crate::mcp_oauth::{is_loopback, safe_url};
 use crate::mcp_oauth_login::{self, now, post, token_values, Error};
 
-static RENEWAL: Mutex<()> = Mutex::new(());
+type FailedRenewals = HashMap<(String, String), u64>;
+
+static RENEWAL: LazyLock<Mutex<FailedRenewals>> = LazyLock::new(Mutex::default);
+static FINGERPRINT: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 
 pub struct CredentialStore<'a> {
     pub home: &'a Path,
@@ -35,20 +40,23 @@ impl CredentialStore<'_> {
             scope: credentials.scope,
         };
         let provider_data = serde_json::to_string(&registration).map_err(|_| Error::Response)?;
-        let _guard = RENEWAL.lock().unwrap_or_else(|err| err.into_inner());
+        let mut failures = RENEWAL.lock().unwrap_or_else(|err| err.into_inner());
+        let id = format!("mcp:{endpoint}");
         self.save(
-            &format!("mcp:{endpoint}"),
+            &id,
             ProviderAuth::OAuth {
                 access: credentials.access,
                 refresh: credentials.refresh,
                 expires: credentials.expires,
                 provider_data: Some(provider_data),
             },
-        )
+        )?;
+        failures.remove(&(self.service.to_owned(), id));
+        Ok(())
     }
 
     pub fn access(&self, endpoint: &str, rejected: Option<&str>) -> Result<Option<String>, Error> {
-        let _guard = RENEWAL.lock().unwrap_or_else(|err| err.into_inner());
+        let mut failures = RENEWAL.lock().unwrap_or_else(|err| err.into_inner());
         let id = format!("mcp:{endpoint}");
         let Some(held) = AuthStore::load_default(self.home, self.keychain, self.service)?
             .providers
@@ -74,32 +82,22 @@ impl CredentialStore<'_> {
         if expires > now()? && rejected != Some(access.as_str()) {
             return mcp_oauth_login::bearer(&access).map(|()| Some(access));
         }
-        if refresh.is_empty() {
+        let key = (self.service.to_owned(), id.clone());
+        let fingerprint = FINGERPRINT.hash_one(&refresh);
+        if refresh.is_empty() || failures.get(&key) == Some(&fingerprint) {
             return Err(Error::LoginRequired);
         }
-        safe_url(&registration.issuer, loopback)?;
-        safe_url(&registration.token_endpoint, loopback)?;
-        let token = post(&registration.token_endpoint, |request| {
-            request.form(&[
-                ("grant_type", "refresh_token"),
-                ("refresh_token", &refresh),
-                ("client_id", &registration.client_id),
-                ("resource", endpoint),
-            ])
-        })?;
-        let (access, rotated, expires) = token_values(&token)?;
-        if rotated == Some("") {
-            return Err(Error::Response);
-        }
-        let renewed = ProviderAuth::OAuth {
-            access: access.to_owned(),
-            refresh: rotated.unwrap_or(&refresh).to_owned(),
-            expires,
-            provider_data: Some(data),
+        let (access, renewed) = match renew(registration, &refresh, data, loopback) {
+            Ok(result) => result,
+            Err(err) => {
+                failures.insert(key, fingerprint);
+                return Err(err);
+            }
         };
+        failures.remove(&key);
         self.save(&id, renewed.clone())
             .or_else(|_| self.save(&id, renewed))?;
-        Ok(Some(access.to_owned()))
+        Ok(Some(access))
     }
 
     fn save(&self, id: &str, auth: ProviderAuth) -> Result<(), Error> {
@@ -112,4 +110,33 @@ impl CredentialStore<'_> {
             home, *keychain, service, id, auth,
         )?)
     }
+}
+
+fn renew(
+    registration: Registration,
+    refresh: &str,
+    data: String,
+    loopback: bool,
+) -> Result<(String, ProviderAuth), Error> {
+    safe_url(&registration.issuer, loopback)?;
+    safe_url(&registration.token_endpoint, loopback)?;
+    let token = post(&registration.token_endpoint, |request| {
+        request.form(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh),
+            ("client_id", registration.client_id.as_str()),
+            ("resource", registration.resource.as_str()),
+        ])
+    })?;
+    let (access, rotated, expires) = token_values(&token)?;
+    if rotated == Some("") {
+        return Err(Error::Response);
+    }
+    let renewed = ProviderAuth::OAuth {
+        access: access.to_owned(),
+        refresh: rotated.unwrap_or(refresh).to_owned(),
+        expires,
+        provider_data: Some(data),
+    };
+    Ok((access.to_owned(), renewed))
 }
