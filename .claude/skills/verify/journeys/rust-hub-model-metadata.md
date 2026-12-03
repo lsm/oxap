@@ -28,7 +28,9 @@ run the fresh-cache journey:
 python3 .claude/skills/verify/scripts/rust-hub-model-cache-fill.py "$PWD/rust/target/debug/oap-rust-hub"
 ```
 
-Require `cache_fill=3/3` and exit 0. The first hub serves the loopback model
+Require `cache_fill=4/4` and exit 0. The first hub serves the loopback model
 listing, fills the cache in the background, and publishes the downloaded
-facts. A fresh hub with outbound HTTPS disabled must publish the same facts
-on its first reply. Both hubs use the same isolated home and a fixture login.
+facts. After the cache is aged, a fresh hub must publish the same facts on its
+first reply. A rejecting loopback HTTPS proxy must see the second hub's
+models.dev connection attempt. Both hubs use the same isolated home and a
+fixture login.

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import os
 import select
 import subprocess
 import sys
@@ -27,12 +28,19 @@ class Listing(BaseHTTPRequestHandler):
         pass
 
 
-def probe(binary, home, port, wait_for_metadata):
+class RejectingProxy(Listing):
+    def do_CONNECT(self):
+        self.send_error(403)
+        if self.path == "models.dev:443":
+            self.server.rejected.set()
+
+
+def probe(binary, home, port, proxy=None):
     env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "NODE_ENV": "test",
            "OXAP_KEYCHAIN_SERVICE": f"oap-cache-fill-{uuid.uuid4()}",
            "DEEPSEEK_BASE_URL": f"http://127.0.0.1:{port}"}
-    if not wait_for_metadata:
-        env["HTTPS_PROXY"] = "http://127.0.0.1:1"
+    if proxy is not None:
+        env["HTTPS_PROXY"] = f"http://127.0.0.1:{proxy.server_port}"
     process = subprocess.Popen([binary, "serve", "provider", "--stdio"], cwd=home, env=env,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     replies = 0
@@ -41,7 +49,7 @@ def probe(binary, home, port, wait_for_metadata):
     revision = None
     facts = {}
     try:
-        deadline = time.monotonic() + (12 if wait_for_metadata else 4)
+        deadline = time.monotonic() + 12
         while (remaining := deadline - time.monotonic()) > 0:
             request_id = f"models-{replies + 1}"
             request = {"protocol": "oxap", "version": "0.2", "profile": "oxap.model-provider-core",
@@ -65,7 +73,10 @@ def probe(binary, home, port, wait_for_metadata):
                 first_revision = reply.get("capability_revision")
             revision = reply.get("capability_revision")
             facts = {key: model[key] for key in FACTS if key in model}
-            if facts.keys() == FACTS or not wait_for_metadata:
+            if proxy is not None:
+                proxy.rejected.wait(timeout=4)
+                break
+            if facts.keys() == FACTS:
                 break
             time.sleep(0.25)
     finally:
@@ -81,29 +92,40 @@ def probe(binary, home, port, wait_for_metadata):
     return facts if process.returncode == 0 and first_listed and revision_ok else {}
 
 
-def main(binary, home, port):
+def main(binary, home, port, proxy):
     state = home / ".oxap"
     state.mkdir()
     (state / "auth.json").write_text(json.dumps({"deepseek": {"api_key": "fixture"}}))
     cache = state / "model_catalog" / "models-dev.json"
-    online = probe(binary, home, port, True)
+    online = probe(binary, home, port)
     cached = json.loads(cache.read_text()) if cache.exists() else {}
-    offline = probe(binary, home, port, False)
+    if cached:
+        stale = time.time() - 172800
+        os.utime(cache, (stale, stale))
+    offline = probe(binary, home, port, proxy)
     checks = [online.keys() == FACTS,
               "deepseek" in cached.get("$sought", []) and MODEL in cached.get("deepseek", {}).get("models", {}),
-              bool(online) and offline == online]
+              bool(online) and offline == online,
+              proxy.rejected.is_set()]
+    print(f"models_dev_connect_rejected={proxy.rejected.is_set()}")
     print(f"cache_fill={sum(checks)}/{len(checks)}")
     return 0 if all(checks) else 1
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="oap-cache-fill-") as directory:
-        with ThreadingHTTPServer(("127.0.0.1", 0), Listing) as server:
-            thread = threading.Thread(target=server.serve_forever)
-            thread.start()
+        with (ThreadingHTTPServer(("127.0.0.1", 0), Listing) as server,
+              ThreadingHTTPServer(("127.0.0.1", 0), RejectingProxy) as proxy):
+            proxy.rejected = threading.Event()
+            threads = [threading.Thread(target=listener.serve_forever)
+                       for listener in (server, proxy)]
+            for thread in threads:
+                thread.start()
             try:
-                outcome = main(str(Path(sys.argv[1]).resolve()), Path(directory), server.server_port)
+                outcome = main(str(Path(sys.argv[1]).resolve()), Path(directory), server.server_port, proxy)
             finally:
                 server.shutdown()
-                thread.join()
+                proxy.shutdown()
+                for thread in threads:
+                    thread.join()
     sys.exit(outcome)
