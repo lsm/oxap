@@ -92,6 +92,34 @@ built-ins do have a switch (`features.shell_tool`, `tools.web_search`), but
 none is proven to remove the tool the adapter reports, so none is mapped here.
 A later change may map one after a ledger probe shows it works.
 
+## The other adapters
+
+What each adapter's current Zig descriptor advertises, and what its
+`research/` ledgers record the harness can do. "Not recorded" means no ledger
+of that harness shows it, not that the harness lacks it.
+
+| Adapter | List tools | List skills | Turn a tool off | Turn a skill off | In v1 |
+| --- | --- | --- | --- | --- | --- |
+| Codex app-server | MCP tools via `mcpServerStatus/list` | `skills/list` | MCP tools via per-thread `config`; built-ins not possible | `skills.config` per thread | everything in this design |
+| Claude Code | already advertised, `degraded`, from `system/init` | `system/init` carries `skills` (2.1.288 ledger) | already advertised: `run.tool_selection` `emulated`, any tool, by a `PreToolUse` hook | not recorded | unchanged |
+| oxap's own loop | already advertised, `native` | none; the loop has no skills | not advertised | n/a | unchanged |
+| Pi | not recorded | not recorded | `--tools` / `--exclude-tools` at process start only (1.0.4 ledger) | not recorded | unchanged |
+| OpenCode | not recorded | `skill.list` (recorded at 1.18.29, an older pin) | not recorded | not recorded | unchanged |
+| Hermes | session info lists `tools` (recorded at 2026.8.31, an older pin) | session info lists `skills` (same) | not recorded | not recorded | unchanged |
+| DeepSeek harness | not recorded | not recorded | not recorded | not recorded | unchanged |
+| Copilot CLI | not recorded | not recorded | not recorded | not recorded | unchanged |
+| ACP | not possible: ACP proves no tool catalog (ledger) | not recorded | not recorded | not recorded | unchanged |
+
+v1 changes only the Codex adapter. Every other adapter keeps its current
+descriptor and adopts the same keys later, each behind its own ledger probe.
+`action.tools.list` and `skills.list` are advertised `degraded` when the
+listing is partial. `run.tool_selection` and `run.skill_selection` publish in
+`constraints.unexcludable` whatever the adapter can list but cannot turn off.
+A harness that can turn off tools only at process start, like Pi, cannot
+honour a run-scoped filter, so it stays unadvertised until a session-scoped
+control exists. Claude already ships both tool keys, and could list
+skills from `system/init` with no new mechanism.
+
 ## Design
 
 ### Tools: implement what is already specified, narrowly
