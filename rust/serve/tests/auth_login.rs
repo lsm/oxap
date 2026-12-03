@@ -128,8 +128,9 @@ fn a_login_without_a_provider_is_a_usage_error() {
         &["--provider", "anthropic", "--bogus"],
     ] {
         let output = login(home.path(), false, args, "");
-        assert_eq!(output.status.code(), Some(2));
-        assert!(text(&output.stderr).contains("usage:"));
+        assert_eq!(output.status.code(), Some(1));
+        assert!(text(&output.stderr).contains("auth login --provider <id> [--json]"));
+        assert!(text(&output.stderr).ends_with("error: InvalidArgument\n"));
     }
 }
 
