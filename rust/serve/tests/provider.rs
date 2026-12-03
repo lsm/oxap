@@ -1070,6 +1070,23 @@ fn a_granted_reference_past_its_expiry_is_refused_credential_expired() {
 
 #[cfg(unix)]
 #[test]
+fn a_grant_with_an_unrepresentable_expiry_is_refused() {
+    let hub = serving(runner_at("http://127.0.0.1:9".into()));
+    hub.ask(grant("g1", "deepseek", "n1", json!({"ttl_ms": i64::MAX})));
+    let channel = hub.answer("g1", "provider.credential.grant.channel");
+    let socket = deliver(&channel, b"n1\nsk-granted");
+    let refused = hub.answer("g1", "provider.credential.grant.response");
+    assert_eq!(refused["payload"]["accepted"], json!(false));
+    assert_eq!(
+        refused["payload"]["error"]["code"],
+        json!("invalid_request")
+    );
+    assert!(!socket.exists());
+    hub.close();
+}
+
+#[cfg(unix)]
+#[test]
 fn a_grant_is_accepted_for_a_provider_that_awaits_a_credential_at_a_fixed_endpoint() {
     let mut runner = runner_at("http://127.0.0.1:9".into());
     runner.catalog.providers.push(Provider {
