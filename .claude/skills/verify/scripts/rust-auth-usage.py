@@ -43,12 +43,15 @@ def invoke(binary, args):
 def usage(result, bin_name):
     lines = result.stderr.splitlines()
     prefix = f"  {bin_name} auth "
+    diagnostic = lines[-1] if lines else ""
+    if bin_name == "oxap":
+        diagnostic = next((line for line in lines if line.startswith("error: ")), "")
     return (
         result.returncode,
         result.stdout,
         lines[0] if lines else "",
         tuple(line.removeprefix(prefix) for line in lines if line.startswith(prefix)),
-        lines[-1] if lines else "",
+        diagnostic,
     )
 
 
