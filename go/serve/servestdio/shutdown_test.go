@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -434,6 +435,56 @@ func TestEverySubscriptionHearsWhichShutdownBeganAndWhatItLost(t *testing.T) {
 			if fmt.Sprint(payload) != fmt.Sprint(want[index]) {
 				t.Fatalf("subscription %d heard %+v as announcement %d, want %+v", id, payload, index, want[index])
 			}
+		}
+	}
+	go func() { _, _ = io.Copy(io.Discard, f.reader) }()
+	f.stopsServing()
+}
+
+func TestShutdownAnnouncementDropsTheLostListToFit(t *testing.T) {
+	hub := newTestHub(t, 64, 64)
+	busy := openSessionEntry(t, hub, strings.Repeat("b", 100))
+	openSession(t, hub, "watch")
+	for range 2 {
+		if _, err := busy.Submit(context.Background(), base.SubmitRequest{Request: protocol.MessageSubmitRequest{
+			SessionID: busy.ID(), Delivery: protocol.DeliveryAuto,
+			Messages: []protocol.Message{{Role: protocol.RoleUser, Content: protocol.TextContent("run")}},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := startFrontend(t, hub, Options{FrameLimit: minFrameLimit})
+	t.Cleanup(func() { _ = f.stdin.Close() })
+	f.send(`{"id":1,"op":"events","session_id":"watch"}`)
+	requireOK(t, f.expectResponse(1))
+	f.send(`{"id":2,"op":"shutdown","request":{"mode":"graceful"}}`)
+	for _, mode := range []protocol.ShutdownMode{protocol.ShutdownGraceful, protocol.ShutdownForce} {
+		for {
+			line := f.line()
+			if len(line) > minFrameLimit {
+				t.Fatalf("wrote %d bytes with a %d-byte frame limit", len(line), minFrameLimit)
+			}
+			var event struct {
+				ID       int64             `json:"id"`
+				Event    string            `json:"event"`
+				Envelope protocol.Envelope `json:"envelope"`
+			}
+			if err := json.Unmarshal([]byte(line), &event); err != nil {
+				t.Fatal(err)
+			}
+			if event.Event == "" {
+				if event.ID == 2 {
+					f.send(`{"id":3,"op":"shutdown","request":{"mode":"force"}}`)
+				}
+				continue
+			}
+			var payload protocol.EndpointShutdownStarted
+			if event.Envelope.Type != protocol.TypeEndpointShutdownStarted ||
+				event.Envelope.DecodePayload(&payload) != nil || payload.Mode != mode ||
+				len(payload.Held)+len(payload.Lost) != 0 {
+				t.Fatalf("want a mode-only %s announcement, got %s", mode, line)
+			}
+			break
 		}
 	}
 	go func() { _, _ = io.Copy(io.Discard, f.reader) }()

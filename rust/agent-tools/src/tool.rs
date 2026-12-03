@@ -12,7 +12,7 @@ use crate::{
     permission::Operation,
     process,
     read::{self, Content},
-    shell,
+    shell, spill,
     text::is_binary,
     workspace::{self, Error},
     write,
@@ -82,7 +82,7 @@ pub fn execute(call: &ToolCall) -> Option<ToolResult> {
         "Read" => run_read(&call.arguments),
         "Edit" => run_edit(&call.arguments),
         "Write" => run_write(&call.arguments),
-        "Shell" => run_shell(&call.arguments),
+        "Shell" => run_shell(call),
         _ => return None,
     };
     Some(answer(call, outcome))
@@ -202,8 +202,8 @@ pub(crate) fn run_edit(arguments: &str) -> Result<Vec<ContentPart>, String> {
     ))])
 }
 
-pub(crate) fn run_shell(arguments: &str) -> Result<Vec<ContentPart>, String> {
-    let args = parse(arguments)?;
+pub(crate) fn run_shell(call: &ToolCall) -> Result<Vec<ContentPart>, String> {
+    let args = parse(&call.arguments)?;
     if args.get("run_in_background").and_then(Value::as_bool) == Some(true) {
         return Err("BackgroundJobsUnavailable".into());
     }
@@ -213,12 +213,13 @@ pub(crate) fn run_shell(arguments: &str) -> Result<Vec<ContentPart>, String> {
     let timeout = Duration::from_millis(timeout);
     let failed = match shell::run(Path::new(root), command, timeout, &|| false) {
         Ok(shelled) => {
-            let (stdout, stderr) = (&shelled.stdout, &shelled.stderr);
-            return Ok(vec![text(format!(
-                "stdout:\n{}\nstderr:\n{}",
-                String::from_utf8_lossy(stdout),
-                String::from_utf8_lossy(stderr)
-            ))]);
+            let mut output = b"stdout:\n".to_vec();
+            output.extend_from_slice(&shelled.stdout);
+            output.extend_from_slice(b"\nstderr:\n");
+            output.extend_from_slice(&shelled.stderr);
+            let output =
+                spill::spill("Shell", &call.id, output).map_err(|io| name(Error::Io(io)))?;
+            return Ok(vec![text(String::from_utf8_lossy(&output).into_owned())]);
         }
         Err(shell::Error::WorkspaceRootMustBeAbsolute) => {
             return Err("WorkspaceRootMustBeAbsolute".into())

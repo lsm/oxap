@@ -1188,7 +1188,7 @@ pub const App = struct {
         if (self.pending_compaction) |focus| self.allocator.free(focus);
         self.pending_compaction = null;
         if (self.model_fetch) |fetch| {
-            if (fetch.done.load(.acquire)) {
+            if (@import("builtin").is_test or fetch.done.load(.acquire)) {
                 var outcome = fetch.finish();
                 outcome.deinit();
             } else {

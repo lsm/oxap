@@ -4,6 +4,7 @@ mod json;
 mod output_schema;
 pub mod pack;
 mod provider;
+pub mod re2;
 mod schema;
 mod state;
 mod tolerant;

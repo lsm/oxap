@@ -66,7 +66,11 @@ impl Runner {
         };
         if !matches!(
             reference.wire.as_str(),
-            "openai-completions" | "anthropic-messages" | "openai-responses"
+            "openai-completions"
+                | "anthropic-messages"
+                | "openai-responses"
+                | "google-generative-ai"
+                | "google-gemini-cli"
         ) {
             let message = format!(
                 "this endpoint does not serve the {} wire yet",

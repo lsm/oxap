@@ -14,7 +14,16 @@ fn wire(api: &str) -> Option<&'static str> {
         "openai-completions" => Some("openai-chat-completions"),
         "anthropic-messages" => Some("anthropic-messages"),
         "openai-responses" => Some("openai-responses"),
+        "google-generative-ai" => Some("other:google-generative-ai"),
+        "google-gemini-cli" => Some("other:google-gemini-cli"),
         _ => None,
+    }
+}
+
+fn named(component: &str) -> (&str, Option<&str>) {
+    match component.strip_prefix("other:") {
+        Some(id) => ("other", Some(id)),
+        None => (component, None),
     }
 }
 
@@ -50,10 +59,14 @@ fn providers(runner: &Runner) -> Vec<Value> {
                     output.max(other.model.max_tokens),
                 )
             });
-        let mut descriptor = json!({"id": model.provider, "wire": wire, "framing": "sse",
+        let (named_wire, wire_id) = named(wire);
+        let mut descriptor = json!({"id": model.provider, "wire": named_wire, "framing": "sse",
             "endpoint": model.base_url.clone().unwrap_or_default(),
             "snapshot_policies": ["never"], "answers_sync": true, "credential_grant": "none",
             "allows_anonymous": model.allows_anonymous, "round_trips_carry": false});
+        if let Some(id) = wire_id {
+            descriptor["wire_id"] = json!(id);
+        }
         set_positive(&mut descriptor, "context_window", context);
         set_positive(&mut descriptor, "max_output_tokens", output);
         described.push(descriptor);
@@ -78,7 +91,7 @@ fn entry(listed: &ListedModel, wire: &str) -> Value {
         "unknown"
     };
     let mut entry = json!({"model_ref": format!("{}/{wire}@{}", model.provider, model.id),
-        "model_id": model.id, "provider_id": model.provider, "wire": wire,
+        "model_id": model.id, "provider_id": model.provider, "wire": named(wire).0,
         "capabilities": capabilities, "auth_status": auth_status,
         "input_modalities": inputs, "output_modalities": ["text"]});
     if !listed.name.is_empty() {

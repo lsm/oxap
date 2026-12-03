@@ -6,6 +6,7 @@ use std::sync::Arc;
 use oxap_binding::{FileStore, RunsFile};
 use oxap_serve::endpoint::{Endpoint, EndpointOptions};
 use oxap_serve::http::{self, HttpOptions};
+use oxap_serve::login;
 use oxap_serve::provider;
 use oxap_serve::stdio::{serve_signalled, Signals, StdioOptions};
 use oxap_serve::{tagged_ids, Hub, HubOptions, Registry, RegistryOptions};
@@ -14,9 +15,12 @@ const USAGE: &str = "usage: oap-rust-hub serve [--addr=A | --stdio] [--session-h
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(rest) = args.strip_prefix(&["auth".to_owned(), "login".to_owned()]) {
+        return login::run(rest);
+    }
     let Some(("serve", flags)) = args.split_first().map(|(verb, rest)| (verb.as_str(), rest))
     else {
-        eprintln!("{USAGE}");
+        eprintln!("{USAGE}; {}", login::USAGE);
         return ExitCode::from(2);
     };
     if let Some((_, rest)) = flags.split_first().filter(|(role, _)| *role == "provider") {

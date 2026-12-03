@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
@@ -116,6 +116,39 @@ impl AuthStore {
             Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
             Err(source) => Err(StoreError::Read { path, source }),
         }
+    }
+}
+
+impl AuthStore {
+    pub fn save_file(&self, home: &Path) -> io::Result<()> {
+        let dir = state_dir(home);
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder.create(&dir)?;
+        let created = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        let nonce =
+            crate::oauth::random_state().map_err(|error| io::Error::other(error.to_string()))?;
+        let staged = dir.join(format!("{AUTH_FILE}.tmp.{created}.{nonce}"));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let saved = options
+            .open(&staged)
+            .and_then(|mut file| {
+                file.write_all(self.to_json().as_bytes())?;
+                file.sync_all()
+            })
+            .and_then(|()| std::fs::rename(&staged, auth_file(home)));
+        if saved.is_err() {
+            let _ = std::fs::remove_file(&staged);
+        }
+        saved
     }
 }
 

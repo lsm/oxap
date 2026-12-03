@@ -613,7 +613,7 @@ fn catalog_runner() -> Runner {
             pro,
             listed(
                 "deepseek",
-                "google-generative-ai",
+                "no-such-wire",
                 "unserved",
                 "http://deepseek.test",
             ),
@@ -723,6 +723,49 @@ fn describe_and_models_list_publish_the_served_providers_and_their_models() {
     let asked = line("provider.describe.request", "d2", json!({}));
     let (_, answers) = run(fewer, asked.as_bytes());
     assert_ne!(answers[0]["capability_revision"], json!(revision));
+}
+
+#[test]
+fn a_google_model_is_published_on_the_other_wire_with_its_wire_id() {
+    let runner = Runner {
+        models: vec![
+            listed(
+                "google",
+                "google-generative-ai",
+                "gemini-2.5-pro",
+                "http://google.test",
+            ),
+            listed(
+                "google",
+                "google-gemini-cli",
+                "gemini-2.5-pro",
+                "http://google.test",
+            ),
+        ],
+        ..Runner::default()
+    };
+    let input = [
+        line("provider.describe.request", "d1", json!({})),
+        line("provider.models.list.request", "m1", json!({})),
+    ]
+    .join("\n");
+    let (_, answers) = run(runner, input.as_bytes());
+    let providers = &answers[0]["payload"]["providers"];
+    for (index, wire_id) in ["google-generative-ai", "google-gemini-cli"]
+        .iter()
+        .enumerate()
+    {
+        assert_eq!(providers[index]["id"], "google", "{providers}");
+        assert_eq!(providers[index]["wire"], "other", "{providers}");
+        assert_eq!(providers[index]["wire_id"], *wire_id, "{providers}");
+        let models = &answers[1]["payload"]["models"];
+        assert_eq!(
+            models[index]["model_ref"],
+            format!("google/other:{wire_id}@gemini-2.5-pro"),
+            "{models}"
+        );
+        assert_eq!(models[index]["wire"], "other", "{models}");
+    }
 }
 
 #[test]

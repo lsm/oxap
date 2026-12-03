@@ -106,3 +106,35 @@ fn keychain_service_is_the_non_empty_override_or_the_shared_service() {
         KEYCHAIN_SERVICE
     );
 }
+
+#[test]
+fn a_saved_store_reloads_unchanged_from_a_file_only_its_owner_can_read() {
+    let home = tempfile::tempdir().unwrap();
+    expected().save_file(home.path()).unwrap();
+    expected().save_file(home.path()).unwrap();
+    assert_eq!(AuthStore::load_file(home.path()).unwrap(), expected());
+    let entries: Vec<_> = fs::read_dir(home.path().join(".oxap"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(entries, ["auth.json"]);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&auth_file(home.path())), 0o600);
+        assert_eq!(mode(&home.path().join(".oxap")), 0o700);
+    }
+}
+
+#[test]
+fn a_save_is_not_blocked_by_a_leftover_staged_file() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".oxap");
+    fs::create_dir_all(&dir).unwrap();
+    let leftover = dir.join("auth.json.tmp.1767225600000.killed-save");
+    fs::write(&leftover, "{}").unwrap();
+    expected().save_file(home.path()).unwrap();
+    assert_eq!(AuthStore::load_file(home.path()).unwrap(), expected());
+    assert_eq!(fs::read_to_string(&leftover).unwrap(), "{}");
+}

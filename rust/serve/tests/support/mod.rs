@@ -63,6 +63,10 @@ impl Captured {
 
 #[allow(dead_code)]
 pub fn in_turn<L: AsRef<str>>(hub: &Hub, lines: &[L], options: &StdioOptions) -> Vec<Value> {
+    in_turn_capture(hub, lines, options).values()
+}
+
+pub fn in_turn_capture<L: AsRef<str>>(hub: &Hub, lines: &[L], options: &StdioOptions) -> Captured {
     let (feed, fed) = channel();
     let output = Captured::default();
     let (served_hub, served_output, served_options) =
@@ -97,5 +101,5 @@ pub fn in_turn<L: AsRef<str>>(hub: &Hub, lines: &[L], options: &StdioOptions) ->
     }
     drop(feed);
     served.join().unwrap().unwrap();
-    output.values()
+    output
 }
