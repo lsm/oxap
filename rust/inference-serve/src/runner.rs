@@ -70,13 +70,22 @@ impl Runner {
         };
         if !matches!(
             reference.wire.as_str(),
-            "openai-completions" | "anthropic-messages"
+            "openai-completions" | "anthropic-messages" | "openai-responses"
         ) {
             let message = format!(
                 "this endpoint does not serve the {} wire yet",
                 reference.wire
             );
             refuse(CODE_UNSUPPORTED_FEATURE, &message);
+            return None;
+        }
+        if reference.wire == "openai-responses"
+            && (request.temperature.is_some() || request.tool_choice.is_some())
+        {
+            refuse(
+                CODE_UNSUPPORTED_FEATURE,
+                "the openai-responses wire does not carry temperature or tool_choice",
+            );
             return None;
         }
         let now = self.clock()();

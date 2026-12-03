@@ -126,7 +126,7 @@ fn a_create_is_refused_before_anything_is_allocated_when_it_cannot_be_served() {
             CODE_INVALID_REQUEST,
         ),
         (
-            "openai/openai-responses@gpt-5",
+            "google/other:google-generative-ai@gemini-2.5-pro",
             "[]",
             CODE_UNSUPPORTED_FEATURE,
         ),
@@ -198,6 +198,22 @@ fn a_credential_ref_or_a_malformed_tool_choice_is_refused() {
         let (out, _) = outcome_with(&serving_deepseek(), &format!("{{{base},{extra}}}"));
         assert_eq!(refusal_code(&out), want, "{extra}");
     }
+}
+
+#[test]
+fn a_responses_create_carrying_temperature_or_tool_choice_is_refused_not_dropped() {
+    let mut runner = serving_deepseek();
+    runner
+        .models
+        .push(listed("deepseek", "openai-responses", "deepseek-v4-pro"));
+    let base = r#""model_ref":"deepseek/openai-responses@deepseek-v4-pro","messages":[{"role":"user","content":"hi"}]"#;
+    for extra in [r#""temperature":0.2"#, r#""tool_choice":"required""#] {
+        let (out, launch) = outcome_with(&runner, &format!("{{{base},{extra}}}"));
+        assert_eq!(refusal_code(&out), CODE_UNSUPPORTED_FEATURE, "{extra}");
+        assert!(launch.is_none(), "{extra}");
+    }
+    let (_, launch) = outcome_with(&runner, &format!("{{{base}}}"));
+    assert!(launch.is_some());
 }
 
 #[test]

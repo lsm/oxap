@@ -70,8 +70,14 @@ the bytes in the output file, and `kill: true` ends the job's group. Dropping
 `Jobs` ends every job still running. A job ends at its time limit, its
 `timeout_ms` held to the session's limit of one hour (`Jobs::with_limit` sets
 another); ShellJob then reports it `killed` with `reason: "time_limit"`, and a
-job the model killed first keeps no reason. Not ported yet: `wake_on`, the
-end-of-job notice, the task
+job the model killed first keeps no reason. A job that ends on its own or at
+its limit owes one notice, Zig's `[SYSTEM NOTIFICATION - NOT USER INPUT]` text
+naming how it ended and the last 2 KiB of its output in whole characters:
+`notice_waiting` asks, `take_notice` joins every owed notice into one and marks
+them paid, and the callback given to `set_ready` runs each time a job ends, after its end
+is visible and with no lock held, so it may call back into `Jobs`. A
+job the model or the session killed owes none. Not ported yet: `wake_on`, the
+task
 snapshots, a run's cancel, the foreground budget that moves a long command
 into a job, and the result's details JSON.
 
@@ -159,9 +165,18 @@ or digit turned into `_`, with `_2`, `_3`… appended when the name is taken. It
 is `Destructive` only when the server sets `destructiveHint: true`, in
 `annotations` or at the top level, and `External` otherwise. A missing
 description is `MCP tool` and a missing `inputSchema` is `{"type":"object"}`.
-Servers reached over HTTP are not ported yet, so a server carrying an
-`endpoint` refuses the config with `InvalidConfig` rather than running its
-`command`.
+An HTTP server supplies `endpoint` in place of `command` and negotiates
+protocol `2025-03-26`.
+
+`Bridge::from_attachments` prepares a fresh bridge and source descriptors from
+resolved OAP `session.open` attachments. Hosts apply their transport admission
+policy before calling it. A process starts with explicit `NAME=value` entries
+and values looked up from the host's allowlist for bare `NAME` entries. An
+attachment that names an environment variable twice is refused. A
+remote must match the operator configuration by id and HTTP endpoint and uses
+the configured headers. The bridge reports the attachment id for each
+discovered tool through `source_for_tool`. The host can admit its remaining
+session inputs before calling `discover` to start the servers.
 
 `Bridge::call` runs a discovered tool by its `mcp_…` name: it sends
 `tools/call` with the server's own tool name and the arguments re-encoded as
