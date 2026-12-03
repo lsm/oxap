@@ -744,7 +744,14 @@ fn settle(runner: &Runner, grant: Grant, closing: &AtomicBool, nonces: &Nonces) 
             return refused_grant(runner, &grant.request, CODE_CREDENTIAL_REJECTED, message);
         }
     };
-    let expires_at_ms = runner.clock()() + grant.ttl_ms;
+    let Some(expires_at_ms) = runner.clock()().checked_add(grant.ttl_ms) else {
+        return refused_grant(
+            runner,
+            &grant.request,
+            CODE_INVALID_REQUEST,
+            "ttl_ms makes the credential expiry unrepresentable",
+        );
+    };
     let reference = runner.grants.bind(&grant.provider, key, expires_at_ms);
     let payload =
         json!({"accepted": true, "credential_ref": reference, "expires_at_ms": expires_at_ms});
