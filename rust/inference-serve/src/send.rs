@@ -118,10 +118,11 @@ impl Runner {
             let Some(delay) = delay else {
                 break sent;
             };
-            let slept = runtime.block_on(unless_cancelled(
-                tokio::time::sleep(Duration::from_millis(delay)),
-                cancelled,
-            ));
+            let wait = {
+                let _entered = runtime.enter();
+                tokio::time::sleep(Duration::from_millis(delay))
+            };
+            let slept = runtime.block_on(unless_cancelled(wait, cancelled));
             if slept.is_none() {
                 break None;
             }
