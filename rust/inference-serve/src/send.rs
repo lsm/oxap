@@ -6,12 +6,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
-    bearer_value, build_anthropic_body, build_anthropic_headers, build_google_body,
-    build_google_headers, build_ollama_body, build_openai_body, build_responses_body,
-    conversation_id, error_detail, google_request_url, ollama_request_url, retry_after_millis,
-    stream_anthropic, stream_google, stream_ollama, stream_openai, stream_responses,
-    with_output_limit_hint, Attempts, ContentPart, Context, Event, Message, Model,
-    ResponsesOptions, UserContent, GOOGLE_GENERATIVE_API, OPENAI_RESPONSES_API,
+    azure_request_url, bearer_value, build_anthropic_body, build_anthropic_headers,
+    build_azure_body, build_azure_headers, build_google_body, build_google_headers,
+    build_ollama_body, build_openai_body, build_responses_body, conversation_id, error_detail,
+    google_request_url, ollama_request_url, retry_after_millis, stream_anthropic, stream_azure,
+    stream_google, stream_ollama, stream_openai, stream_responses, with_output_limit_hint,
+    Attempts, ContentPart, Context, Event, Message, Model, ResponsesOptions, UserContent,
+    AZURE_OPENAI_RESPONSES_API, GOOGLE_GENERATIVE_API, OPENAI_RESPONSES_API,
 };
 use reqwest::{Client, Response};
 use serde_json::{Map, Value};
@@ -35,6 +36,7 @@ const KIMI_USER_AGENT: &str = "claude-code/0.1.0";
 enum Wire {
     Anthropic,
     Responses,
+    Azure,
     Google,
     Ollama,
     Completions,
@@ -44,6 +46,7 @@ fn wire_of(api: &str) -> Wire {
     match api {
         ANTHROPIC_WIRE => Wire::Anthropic,
         OPENAI_RESPONSES_API => Wire::Responses,
+        AZURE_OPENAI_RESPONSES_API => Wire::Azure,
         GOOGLE_GENERATIVE_API | GOOGLE_GEMINI_CLI_API => Wire::Google,
         OLLAMA_API => Wire::Ollama,
         _ => Wire::Completions,
@@ -158,6 +161,10 @@ impl Runner {
                 let body = build_responses_body(&model, &conversation, &responses);
                 (body, bearer())
             }
+            Wire::Azure => (
+                build_azure_body(&model, &conversation, options.max_tokens),
+                build_azure_headers(&key, &[]),
+            ),
             Wire::Google => (
                 build_google_body(&model, &conversation, &options),
                 build_google_headers(&key, &[]),
@@ -179,6 +186,7 @@ impl Runner {
         );
         let base_url = model.base_url.as_deref().unwrap_or_default();
         let url = match wire {
+            Wire::Azure => azure_request_url(&model, &self.environment),
             Wire::Google => google_request_url(&model, &self.environment),
             Wire::Ollama => Some(ollama_request_url(&model, &self.environment, &key)),
             _ => self
@@ -296,6 +304,9 @@ impl Runner {
             }
             Wire::Responses => stream_responses(
                 model, &options, None, clock, status, response, cancelled, &mut sink,
+            ),
+            Wire::Azure => stream_azure(
+                model, &options, clock, status, response, cancelled, &mut sink,
             ),
             Wire::Google => stream_google(
                 model, &options, clock, status, response, cancelled, &mut sink,
