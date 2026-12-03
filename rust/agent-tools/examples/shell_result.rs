@@ -1,8 +1,9 @@
-use oxap_provider::{ContentPart, ToolCall};
-use oxap_tools::registry::Registry;
-use serde_json::json;
-
+#[cfg(unix)]
 fn main() {
+    use oxap_provider::{ContentPart, ToolCall};
+    use oxap_tools::registry::Registry;
+    use serde_json::json;
+
     let [workspace, command]: [String; 2] = std::env::args()
         .skip(1)
         .collect::<Vec<_>>()
@@ -34,3 +35,6 @@ fn main() {
         })
     );
 }
+
+#[cfg(not(unix))]
+fn main() {}
