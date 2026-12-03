@@ -510,7 +510,7 @@ func (s *state) apply(i, line int, e protocol.Envelope) {
 	case protocol.TypeSkillsListRequest:
 		var p protocol.SkillsListRequest
 		_ = e.DecodePayload(&p)
-		s.catalogRequest(i, line, e, p.SessionID, protocol.FeatureSkillsList, slices.Contains(p.AllowDegradedFeatures, protocol.FeatureSkillsList))
+		s.catalogRequest(i, line, e, p.SessionID, protocol.FeatureSkillsList, p.AllowsDegraded(protocol.FeatureSkillsList))
 	case protocol.TypeSkillsListResponse:
 		s.skillsListResponse(i, line, e)
 	case protocol.TypeActionToolsListRequest:
