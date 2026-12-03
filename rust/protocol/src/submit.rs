@@ -32,12 +32,20 @@ pub struct MessageSubmitRequest {
     pub instructions: Option<String>,
     #[serde(deserialize_with = "raw", skip_serializing_if = "Option::is_none")]
     pub tool_choice: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill_choice: Option<SkillChoice>,
     #[serde(deserialize_with = "raw", skip_serializing_if = "Option::is_none")]
     pub output_schema: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub allow_degraded_features: Vec<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub metadata: BTreeMap<String, Box<RawValue>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SkillChoice {
+    pub disallowed: Vec<String>,
 }
 
 impl MessageSubmitRequest {

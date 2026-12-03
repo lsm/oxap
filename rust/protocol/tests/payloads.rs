@@ -56,6 +56,8 @@ fn reencoded(envelope_type: &str, payload: &Value) -> Option<Value> {
         "run.completed" => round_trip::<RunCompletedPayload>(payload),
         "run.failed" => round_trip::<RunFailedPayload>(payload),
         "run.cancelled" => round_trip::<RunCancelledPayload>(payload),
+        "skills.list.request" => round_trip::<SkillsListRequest>(payload),
+        "skills.list.response" => round_trip::<SkillsListResponse>(payload),
         "action.tools.list.request" => round_trip::<ToolsListRequest>(payload),
         "action.tools.list.response" => round_trip::<ToolsListResponse>(payload),
         "action.call.requested"
@@ -361,22 +363,23 @@ fn a_delivery_mode_names_its_feature_key() {
 
 #[test]
 fn an_open_message_submits_every_member_it_carries() {
-    let message: OpenMessage = serde_json::from_value(serde_json::json!({
+    let input = serde_json::json!({
         "target_run_id": "r1",
         "messages": [{"role": "user", "content": "go"}],
         "delivery": "queue",
         "model_id": "m",
         "instructions": "be brief",
         "tool_choice": {"allowed": ["read"]},
+        "skill_choice": {"disallowed": ["scripted_skill"]},
         "output_schema": {"type": "object"},
         "allow_degraded_features": ["run.instructions"],
         "metadata": {"k": 1}
-    }))
-    .unwrap();
+    });
+    let message: OpenMessage = serde_json::from_value(input.clone()).unwrap();
     let mut submitted = serde_json::to_value(message.submit(SessionId::from("s1"))).unwrap();
     assert_eq!(submitted["session_id"], "s1");
     submitted.as_object_mut().unwrap().remove("session_id");
-    assert_eq!(submitted, serde_json::to_value(&message).unwrap());
+    assert_eq!(submitted, input);
 }
 
 #[test]
