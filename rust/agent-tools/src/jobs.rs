@@ -163,6 +163,13 @@ struct Job {
     state: Shared,
     scan: Arc<Scan>,
     watcher: Option<JoinHandle<()>>,
+    moved_in: Option<u64>,
+}
+
+#[derive(Default)]
+struct Runs {
+    generation: u64,
+    cancelled: Option<u64>,
 }
 
 pub struct Jobs {
@@ -172,6 +179,7 @@ pub struct Jobs {
     budget: Duration,
     ready: Arc<Mutex<Option<Ready>>>,
     ends: Arc<AtomicU64>,
+    runs: Mutex<Runs>,
 }
 
 impl Default for Jobs {
@@ -193,6 +201,7 @@ impl Jobs {
             budget: FOREGROUND_BUDGET,
             ready: Arc::default(),
             ends: Arc::default(),
+            runs: Mutex::default(),
         }
     }
 
@@ -229,7 +238,7 @@ impl Jobs {
         let Outcome::Moved(moved) = outcome.map_err(Error::Run)? else {
             unreachable!()
         };
-        self.adopt(root, moved, limit, tool_call_id, started)
+        self.adopt(root, moved, limit, tool_call_id, started, false)
     }
 
     pub fn adopt(
@@ -239,6 +248,7 @@ impl Jobs {
         limit: Duration,
         tool_call_id: &str,
         started: Instant,
+        ends_with_run: bool,
     ) -> Result<Started, Error> {
         let (id, output, mut file) = match self.output_file(root) {
             Ok(created) => created,
@@ -302,6 +312,12 @@ impl Jobs {
             notify(&ready);
         });
         thread::spawn(move || expire(&limited, pid, deadline));
+        let runs = self.runs.lock().unwrap();
+        let moved_in = ends_with_run.then_some(runs.generation);
+        if moved_in.is_some() && runs.cancelled == moved_in {
+            kill(&mut state.0.lock().unwrap(), pid, Cause::CancelledByHost);
+        }
+        drop(runs);
         list.push(Job {
             id: id.clone(),
             tool_call_id: tool_call_id.to_owned(),
@@ -312,6 +328,7 @@ impl Jobs {
             state,
             scan,
             watcher: Some(watcher),
+            moved_in,
         });
         Ok(Started {
             task_id: id,
@@ -442,12 +459,7 @@ impl Jobs {
                 .find(|job| job.id == task_id)
                 .ok_or(Error::UnknownJob)?;
             let mut state = job.state.0.lock().unwrap();
-            let requested = !state.ended && state.cause.is_none();
-            if requested {
-                state.killed = true;
-                state.cause = Some(Cause::CancelledByHost);
-                end_group(job.leader);
-            }
+            let requested = kill(&mut state, job.leader, Cause::CancelledByHost);
             (requested, job.state.clone())
         };
         let (lock, ended) = &*shared;
@@ -456,6 +468,23 @@ impl Jobs {
             state = ended.wait(state).unwrap();
         }
         Ok(requested)
+    }
+
+    pub fn begin_run(&self) {
+        self.runs.lock().unwrap().generation += 1;
+    }
+
+    pub fn end_moved(&self) {
+        let list = self.list.lock().unwrap();
+        let mut runs = self.runs.lock().unwrap();
+        runs.cancelled = Some(runs.generation);
+        for job in list.iter().filter(|job| job.moved_in == runs.cancelled) {
+            kill(
+                &mut job.state.0.lock().unwrap(),
+                job.leader,
+                Cause::CancelledByHost,
+            );
+        }
     }
 
     pub fn report(&self, output_path: &str, kill: bool) -> Result<Report, Error> {
@@ -537,11 +566,7 @@ impl Job {
         if state.ended {
             return None;
         }
-        if state.cause.is_none() {
-            state.killed = true;
-            state.cause = Some(cause);
-            end_group(self.leader);
-        }
+        kill(&mut state, self.leader, cause);
         self.watcher.take()
     }
 }
@@ -590,6 +615,16 @@ pub(crate) fn whole_characters(bytes: &[u8]) -> String {
         Ok(text) => text.to_owned(),
         Err(_) => "(not text)".to_owned(),
     }
+}
+
+fn kill(state: &mut State, leader: u32, cause: Cause) -> bool {
+    let killing = !state.ended && state.cause.is_none();
+    if killing {
+        state.killed = true;
+        state.cause = Some(cause);
+        end_group(leader);
+    }
+    killing
 }
 
 fn notify_aside(ready: &Arc<Mutex<Option<Ready>>>) {

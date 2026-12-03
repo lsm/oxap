@@ -60,6 +60,7 @@ const (
 	CodeSessionStateMismatch         = "session_state_mismatch"
 
 	CodeUnappliedControl          = "unapplied_control"
+	CodeDuplicateSkillName        = "duplicate_skill_name"
 	CodeUnsatisfiableControl      = "unsatisfiable_control"
 	CodeDegradedWithoutOptin      = "degraded_without_optin"
 	CodeDuplicateToolName         = "duplicate_tool_name"

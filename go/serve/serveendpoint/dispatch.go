@@ -138,6 +138,8 @@ func (s *Server) serve(ctx context.Context, streams context.Context, e protocol.
 		return plain(s.sessionList(ctx, e))
 	case protocol.TypeActionToolsListRequest:
 		return plain(s.tools(ctx, e))
+	case protocol.TypeSkillsListRequest:
+		return protocol.Envelope{}, nil, &base.UnsupportedControlError{Feature: protocol.FeatureSkillsList, Reason: base.ControlUnadvertised}
 	}
 	return protocol.Envelope{}, nil, &refusal{code: "unsupported_request", message: fmt.Sprintf("this endpoint serves no %s", e.Type)}
 }
@@ -239,6 +241,9 @@ func (s *Server) open(ctx context.Context, streams context.Context, e protocol.E
 		return protocol.Envelope{}, nil, err
 	}
 	if request.Message != nil {
+		if request.Message.SkillChoice != nil {
+			return protocol.Envelope{}, nil, &base.UnsupportedControlError{Feature: protocol.FeatureSkillSelection, Reason: base.ControlUnadvertised}
+		}
 		return protocol.Envelope{}, nil, &base.UnsupportedControlError{Feature: "session.message.submit", Reason: base.ControlUnsatisfiable, Field: "message"}
 	}
 	attachments, unresolvable := serve.ResolveAttachments(s.hub, request.ToolSources)

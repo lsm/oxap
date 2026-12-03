@@ -1,6 +1,9 @@
 package protocol
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
 
 type RunStatus string
 
@@ -146,6 +149,26 @@ type ToolSourceDescriptor struct {
 	DisplayName string `json:"display_name,omitempty"`
 	Protocol    string `json:"protocol,omitempty"`
 	Endpoint    string `json:"endpoint,omitempty"`
+}
+
+type SkillsListRequest struct {
+	SessionID             SessionID `json:"session_id"`
+	AllowDegradedFeatures []string  `json:"allow_degraded_features,omitempty"`
+}
+
+func (r SkillsListRequest) AllowsDegraded(key string) bool {
+	return slices.Contains(r.AllowDegradedFeatures, key)
+}
+
+type SkillDescriptor struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Enabled     bool   `json:"enabled"`
+}
+
+type SkillsListResponse struct {
+	SessionID SessionID         `json:"session_id"`
+	Skills    []SkillDescriptor `json:"skills"`
 }
 
 type ToolsListRequest struct {

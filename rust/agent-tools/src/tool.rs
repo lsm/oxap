@@ -82,7 +82,7 @@ pub fn operation(name: &str) -> Option<Operation> {
 
 pub fn execute(call: &ToolCall) -> Option<ToolResult> {
     let outcome = match call.name.as_str() {
-        "Read" => run_read(&call.arguments),
+        "Read" => return Some(run_read(call)),
         "Edit" => run_edit(&call.arguments),
         "Write" => run_write(&call.arguments),
         "Shell" => return Some(run_shell(call)),
@@ -123,22 +123,87 @@ pub(crate) fn answer(call: &ToolCall, outcome: Result<Vec<ContentPart>, String>)
     }
 }
 
-pub(crate) fn run_read(arguments: &str) -> Result<Vec<ContentPart>, String> {
-    let args = parse(arguments)?;
+pub(crate) fn run_read(call: &ToolCall) -> ToolResult {
+    read_result(call).unwrap_or_else(|error| answer(call, Err(error)))
+}
+
+fn read_result(call: &ToolCall) -> Result<ToolResult, String> {
+    let started = Instant::now();
+    let args = parse(&call.arguments)?;
     let root = required(&args, "workspace_root")?;
     let path = required(&args, "path")?;
     let offset = optional_u64(&args, "offset").unwrap_or(0);
-    let limit = optional_u64(&args, "limit");
-    let output = read::read(Path::new(root), Path::new(path), offset, limit).map_err(name)?;
-    Ok(match output.content {
-        Content::Text(body) => vec![text(String::from_utf8_lossy(&body).into_owned())],
-        Content::Image { media_type, data } => vec![
-            text(format!("image {path}: {media_type}, {} bytes", data.len())),
-            ContentPart::Image(ImagePart {
-                data: STANDARD.encode(&data),
-                media_type: media_type.into(),
-            }),
-        ],
+    let limit = optional_u64(&args, "limit")
+        .unwrap_or(read::MAX_FILE_BYTES)
+        .min(read::MAX_FILE_BYTES);
+    let output = read::read(Path::new(root), Path::new(path), offset, Some(limit)).map_err(name)?;
+    let duration_ms = started.elapsed().as_millis();
+    match output.content {
+        Content::Text(body) => {
+            let returned_bytes = body.len() as u64;
+            let details = json!({
+                "ok": true,
+                "path": path,
+                "duration_ms": duration_ms,
+                "raw_bytes": output.size,
+                "returned_bytes": returned_bytes,
+                "saved_bytes": output.size.saturating_sub(returned_bytes),
+                "compressed": false,
+                "offset": offset,
+                "limit": limit,
+            });
+            text_result_with_artifact(call, "Read", body, details)
+        }
+        Content::Image { media_type, data } => {
+            let details = json!({
+                "ok": true,
+                "path": path,
+                "duration_ms": duration_ms,
+                "raw_bytes": data.len(),
+                "media_type": media_type,
+            });
+            let parts = vec![
+                text(format!("image {path}: {media_type}, {} bytes", data.len())),
+                ContentPart::Image(ImagePart {
+                    data: STANDARD.encode(&data),
+                    media_type: media_type.into(),
+                }),
+            ];
+            Ok(ToolResult {
+                details: Some(details),
+                ..answer(call, Ok(parts))
+            })
+        }
+    }
+}
+
+fn text_result_with_artifact(
+    call: &ToolCall,
+    tool: &str,
+    output: Vec<u8>,
+    details: Value,
+) -> Result<ToolResult, String> {
+    let raw_bytes = output.len();
+    let (output, artifact) =
+        spill::spill(tool, &call.id, output).map_err(|io| name(Error::Io(io)))?;
+    let details = match &artifact {
+        Some(reference) => json!({
+            "raw_bytes": raw_bytes,
+            "returned_bytes": output.len(),
+            "saved_bytes": raw_bytes.saturating_sub(output.len()),
+            "compressed": true,
+            "artifact_path": reference.uri,
+            "details": details,
+        }),
+        None => details,
+    };
+    Ok(ToolResult {
+        details: Some(details),
+        artifacts: artifact.into_iter().collect(),
+        ..answer(
+            call,
+            Ok(vec![text(String::from_utf8_lossy(&output).into_owned())]),
+        )
     })
 }
 
@@ -246,7 +311,7 @@ fn shell_result(jobs: Option<&Jobs>, call: &ToolCall) -> Result<ToolResult, Stri
             return moved_result(jobs, call, root, moved, timeout, started);
         }
         Ok(shell::Ran::Finished(shelled)) => {
-            let mut details = json!({
+            let details = json!({
                 "ok": shelled.status.success(),
                 "exit_code": shelled.status.code(),
                 "signal": shelled.status.signal(),
@@ -261,28 +326,7 @@ fn shell_result(jobs: Option<&Jobs>, call: &ToolCall) -> Result<ToolResult, Stri
             output.extend_from_slice(&shelled.stdout);
             output.extend_from_slice(b"\nstderr:\n");
             output.extend_from_slice(&shelled.stderr);
-            let raw_bytes = output.len();
-            let (output, artifact) =
-                spill::spill("Shell", &call.id, output).map_err(|io| name(Error::Io(io)))?;
-            if let Some(reference) = &artifact {
-                let returned_bytes = output.len();
-                details = json!({
-                    "raw_bytes": raw_bytes,
-                    "returned_bytes": returned_bytes,
-                    "saved_bytes": raw_bytes.saturating_sub(returned_bytes),
-                    "compressed": true,
-                    "artifact_path": reference.uri,
-                    "details": details,
-                });
-            }
-            return Ok(ToolResult {
-                details: Some(details),
-                artifacts: artifact.into_iter().collect(),
-                ..answer(
-                    call,
-                    Ok(vec![text(String::from_utf8_lossy(&output).into_owned())]),
-                )
-            });
+            return text_result_with_artifact(call, "Shell", output, details);
         }
         Err(shell::Error::WorkspaceRootMustBeAbsolute) => {
             return Err("WorkspaceRootMustBeAbsolute".into())
@@ -322,7 +366,7 @@ fn moved_result(
     let mut head = moved.stdout_head.clone();
     head.extend_from_slice(&moved.stderr_head);
     let adopted = jobs
-        .adopt(root, moved, limit, &call.id, started)
+        .adopt(root, moved, limit, &call.id, started, true)
         .map_err(job_error)?;
     let shown = jobs::whole_characters(&head[head.len().saturating_sub(MOVED_TAIL_BYTES)..]);
     let message = format!(

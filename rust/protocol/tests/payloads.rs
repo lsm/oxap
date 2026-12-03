@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use oxap_protocol::*;
@@ -129,6 +130,13 @@ fn every_core_payload_in_the_positive_fixtures_round_trips() {
     let manifest: Value =
         serde_json::from_slice(&std::fs::read(fixtures().join("manifest.json")).unwrap()).unwrap();
     let mut judged = 0;
+    let mut staged_skill_choices = BTreeSet::from([
+        "valid/skill-choice-applied.json",
+        "valid/skill-choice-degraded-refused.json",
+        "valid/skill-choice-steer-refused.json",
+        "valid/skill-choice-unadvertised-refused.json",
+        "valid/skill-choice-unknown-name-accepted.json",
+    ]);
     let mut differing = Vec::new();
     for entry in manifest["fixtures"].as_array().unwrap() {
         if entry["kind"] != "positive"
@@ -150,9 +158,24 @@ fn every_core_payload_in_the_positive_fixtures_round_trips() {
                 continue;
             };
             judged += 1;
-            if without_empty_lists(&back)
-                != without_empty_lists(&as_go_reencodes(&envelope["payload"]))
+            let mut expected = as_go_reencodes(&envelope["payload"]);
+            if envelope_type == "session.message.submit.request"
+                && staged_skill_choices.remove(path)
             {
+                assert!(
+                    expected
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("skill_choice")
+                        .is_some(),
+                    "{path} must carry a skill choice"
+                );
+                assert!(
+                    back.get("skill_choice").is_none(),
+                    "{path} now round-trips skill_choice; remove the staged allowance"
+                );
+            }
+            if without_empty_lists(&back) != without_empty_lists(&expected) {
                 differing.push(format!(
                     "{path} {envelope_type}\n  in  {}\n  out {back}",
                     envelope["payload"]
@@ -165,6 +188,10 @@ fn every_core_payload_in_the_positive_fixtures_round_trips() {
         "{} differ:\n{}",
         differing.len(),
         differing.join("\n")
+    );
+    assert!(
+        staged_skill_choices.is_empty(),
+        "unused skill choice allowances: {staged_skill_choices:?}"
     );
     assert!(judged >= 1900, "judged only {judged} payloads");
 }

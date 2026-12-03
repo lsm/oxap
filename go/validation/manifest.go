@@ -143,6 +143,7 @@ func loadErrorCodes() map[string]bool {
 }
 
 var unitCapabilities = map[string][]string{
+	"skills": {protocol.FeatureSkillsList, protocol.FeatureSkillSelection},
 
 	"run-controls": {
 		protocol.FeatureModelSelection,
@@ -181,7 +182,7 @@ type FixtureOutcome struct {
 
 func diagnosticCodes() map[string]bool {
 	codes := []string{
-		CodeMalformedJSON, CodeDuplicateKey, CodeSchemaInvalid, CodePayloadDecode,
+		CodeMalformedJSON, CodeDuplicateKey, CodeSchemaInvalid, CodePayloadDecode, CodeDuplicateSkillName,
 		CodeDuplicateEnvelopeID, CodeScopeMismatch, CodeUnmatchedResponse,
 		CodeMissingResponse, CodeDuplicateResponse, CodeSequenceGap,
 		CodeSequenceRegression, CodeIllegalRunTransition, CodeMissingRunStarted,

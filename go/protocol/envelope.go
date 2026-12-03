@@ -90,6 +90,8 @@ const (
 	TypeRunCompleted                    EnvelopeType = "run.completed"
 	TypeRunFailed                       EnvelopeType = "run.failed"
 	TypeRunCancelled                    EnvelopeType = "run.cancelled"
+	TypeSkillsListRequest               EnvelopeType = "skills.list.request"
+	TypeSkillsListResponse              EnvelopeType = "skills.list.response"
 	TypeActionToolsListRequest          EnvelopeType = "action.tools.list.request"
 	TypeActionToolsListResponse         EnvelopeType = "action.tools.list.response"
 	TypeActionCallRequested             EnvelopeType = "action.call.requested"

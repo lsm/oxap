@@ -55,6 +55,7 @@ func TestOpenMessageSubmitCarriesEveryMember(t *testing.T) {
 		Delivery:              DeliveryAuto,
 		ModelID:               &model,
 		Instructions:          &instructions,
+		SkillChoice:           &SkillChoice{Disallowed: []string{"scripted_skill"}},
 		ToolChoice:            []byte(`"auto"`),
 		OutputSchema:          []byte(`{"type":"object"}`),
 		AllowDegradedFeatures: []string{FeatureOpenSubscribe},

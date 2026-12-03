@@ -11,4 +11,4 @@ NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-oauth-discovery.py 
 Require both scripts to exit 0 and print `PASS`. The served journey checks a
 401 challenge and both metadata fetches. The probe checks issuer matching,
 transport policy and the response-size limit against a synthetic server.
-Login and token use are not yet implemented.
+For browser login and token use, see `oapx-mcp-oauth-login.md`.

@@ -40,10 +40,12 @@ gives the `Read`, `Edit`, `Write` and `Shell` definitions with Zig's names, desc
 schemas, and `execute` runs one `ToolCall` into the `ToolResult` the loop
 resolves it with. A failure is an error result reading `Tool execution failed:
 NAME`, NAME being the error Zig names for the same failure, and a call to any
-other tool is `None`, left to the caller. A Shell answer over 20 KiB is
-written, as Zig writes it, to `.oxap/tool-artifacts/Shell_<call id>.txt` under
-the process directory, and the call answers with a line-aligned head and tail
-around a marker naming the file's absolute path.
+other tool is `None`, left to the caller. A Shell or text Read answer over
+20 KiB is written to `.oxap/tool-artifacts/<tool>_<call id>.txt` under the
+process directory. The call returns a line-aligned head and tail around a
+marker naming the absolute path, plus an artifact reference with a relative
+URI. Read details describe the byte range and output counts for text, or the
+media type and byte count for an image.
 
 `shell` is the foreground half of the Shell tool, held to
 `zig/src/tools/shell.zig`. `run` checks the workspace root is an absolute
@@ -108,8 +110,11 @@ than 30 seconds, and one still running past the foreground budget (5 seconds,
 `with_foreground_budget`) moves into a job through `Jobs::adopt`: the call
 answers at once with the job's id, its output path and the last 4 KiB it has
 written, and the job's end is reported as a notice. A `timeout_ms` within the
-budget keeps the command in the foreground. Not ported yet: a run's cancel,
-and the details JSON of a background start.
+budget keeps the command in the foreground. `begin_run` marks a new run, and
+`end_moved` is that run's cancel: it ends every command the run moved into a
+job, and one that moves after the cancel, with no notice. Explicit background
+jobs and jobs other runs moved keep running. Not ported yet: the details JSON
+of a background start.
 
 `permission` is the permission engine, held to
 `zig/src/tools/permission.zig`. `Engine::evaluate` answers `Allow`, `Deny` or
@@ -261,7 +266,10 @@ The CLI prints `authenticated` after `CredentialStore::login` saves the login
 under `mcp:<endpoint>` in the same store and entry format as Zig.
 The HTTP bridge prefers configured Authorization
 headers. Otherwise it refreshes an expired stored login before sending, or
-refreshes and retries once if the server rejects its Bearer token. Both paths
+refreshes and retries once if the server rejects its Bearer token. If no
+credentials were sent, a 401 Bearer challenge triggers metadata discovery.
+The bridge reports invalid metadata or refuses the request until sign-in.
+Both renewal paths
 persist the refreshed credentials before using them. macOS saves to the shared
 Keychain service `ai.hyperneo.oap`. Before renewing a file-backed login on
 macOS, Rust checks that the shared Keychain item is absent and saves the login
