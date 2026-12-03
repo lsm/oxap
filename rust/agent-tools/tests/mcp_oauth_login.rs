@@ -1,5 +1,6 @@
 #![cfg(unix)]
 
+use std::cell::Cell;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
@@ -16,12 +17,18 @@ use serde_json::{json, Value};
 type Bodies = Arc<Mutex<Vec<(String, String)>>>;
 
 #[derive(Default)]
-struct MemoryKeychain(Mutex<Option<String>>);
+struct MemoryKeychain {
+    data: Mutex<Option<String>>,
+    busy: Cell<bool>,
+}
 
 impl Keychain for MemoryKeychain {
     fn read(&self, _: &str, account: &str) -> Result<Option<String>, KeychainError> {
+        if self.busy.replace(false) {
+            return Err(KeychainError::Busy);
+        }
         if account == KEYCHAIN_ACCOUNT {
-            return Ok(self.0.lock().unwrap().clone());
+            return Ok(self.data.lock().unwrap().clone());
         }
         Ok(None)
     }
@@ -34,7 +41,7 @@ impl Keychain for MemoryKeychain {
         _: Interaction,
     ) -> Result<(), KeychainError> {
         assert_eq!(account, KEYCHAIN_ACCOUNT);
-        *self.0.lock().unwrap() = Some(data.to_owned());
+        *self.data.lock().unwrap() = Some(data.to_owned());
         Ok(())
     }
 
@@ -382,4 +389,51 @@ fn stored_login_renews_expired_and_rejected_tokens_for_the_same_endpoint() {
         assert!(contains("resource", &endpoint));
         assert!(contains("client_id", "client-1"));
     }
+}
+
+#[test]
+fn an_unreadable_keychain_prevents_renewal_from_a_stale_file() {
+    let server = serve(public_client(), bearer(), 401, true);
+    let endpoint = format!("{}/mcp", server.origin);
+    let home = tempfile::tempdir().unwrap();
+    let keychain = MemoryKeychain::default();
+    let store = CredentialStore {
+        home: home.path(),
+        keychain: &keychain,
+        service: "fixture",
+    };
+    store
+        .login(&endpoint, &mut |url| {
+            complete_callback(url, &mut Vec::new())
+        })
+        .unwrap();
+    let auth_file = oxap_auth::auth_file(home.path());
+    std::fs::create_dir_all(auth_file.parent().unwrap()).unwrap();
+    let data = json!({
+        "issuer": server.origin,
+        "client_id": "client-1",
+        "token_endpoint": format!("{}/token", server.origin),
+        "resource": endpoint,
+    });
+    let stale = json!({
+        (format!("mcp:{endpoint}")): {
+            "access": "stale-access", "refresh": "stale-refresh",
+            "expires": 0, "provider_data": data.to_string(),
+        }
+    });
+    std::fs::write(auth_file, stale.to_string()).unwrap();
+    server.bodies.lock().unwrap().clear();
+    keychain.busy.set(true);
+
+    assert!(matches!(
+        store.access(&endpoint, None),
+        Err(Error::Save(oxap_auth::SaveError::Keychain(
+            KeychainError::Busy
+        )))
+    ));
+    assert!(store
+        .access(&endpoint, None)
+        .unwrap()
+        .is_some_and(|token| token == "access-1"));
+    assert!(server.bodies.lock().unwrap().is_empty());
 }
