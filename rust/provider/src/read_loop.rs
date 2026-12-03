@@ -135,21 +135,29 @@ fn describe(value: serde_json::Value) -> String {
             .map(str::to_owned),
         None => field(&value, "detail").or_else(|| field(&value, "message")),
     };
-    let Some(summary) = summary else {
-        return String::new();
-    };
+    summary
+        .map(|summary| with_output_limit_hint(format!(" ({summary})")))
+        .unwrap_or_default()
+}
+
+pub fn error_detail(body: &[u8]) -> String {
+    serde_json::from_slice(body)
+        .map(describe)
+        .unwrap_or_default()
+}
+
+pub fn with_output_limit_hint(detail: String) -> String {
     let limits = [
         "max_tokens",
         "max_completion_tokens",
         "max_output_tokens",
         "maxOutputTokens",
     ];
-    let hint = if limits.iter().any(|limit| summary.contains(limit)) {
-        "; set this model's max_tokens in providers.json"
+    if limits.iter().any(|limit| detail.contains(limit)) {
+        detail + "; set this model's max_tokens in providers.json"
     } else {
-        ""
-    };
-    format!(" ({summary}){hint}")
+        detail
+    }
 }
 
 fn google_failure(status: u16, body: impl Read) -> String {
