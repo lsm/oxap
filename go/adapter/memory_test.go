@@ -645,6 +645,16 @@ func TestSubmitJudgesEveryControl(t *testing.T) {
 			request: protocol.MessageSubmitRequest{ToolChoice: json.RawMessage(`{"allowed":["scripted_tool"],"disallowed":["scripted_tool"]}`)},
 			feature: protocol.FeatureToolSelection,
 		},
+		"allowlist omits unexcludable tool": {
+			request: protocol.MessageSubmitRequest{ToolChoice: json.RawMessage(`{"allowed":[]}`)},
+			feature: protocol.FeatureToolSelection,
+			tool:    "scripted_tool",
+		},
+		"denylist excludes unexcludable tool": {
+			request: protocol.MessageSubmitRequest{ToolChoice: json.RawMessage(`{"disallowed":["absent_tool","scripted_tool"]}`)},
+			feature: protocol.FeatureToolSelection,
+			tool:    "scripted_tool",
+		},
 		"tool outside the catalog": {
 			request: protocol.MessageSubmitRequest{ToolChoice: json.RawMessage(`{"allowed":["absent_tool"]}`)},
 			feature: protocol.FeatureToolSelection,
