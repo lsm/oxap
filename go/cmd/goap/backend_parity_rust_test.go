@@ -30,11 +30,19 @@ func TestBackendsMatchRustHub(t *testing.T) {
 		backend := fixtureBackend(t, dir)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			scenario := readLines(t, filepath.Join(dir, "scenario.jsonl"))
-			goExchange := exchangeWithChild(t, dir, backend, scenario, goap, false)
+			goScenario := scenario
+			if backend == "memory" {
+				goScenario = goMemoryRequests(scenario)
+			}
+			goExchange := exchangeWithChild(t, dir, backend, goScenario, goap, false)
 			if len(goExchange.envelopes) < len(scenario) {
 				t.Fatalf("goap wrote %d lines for %d requests; the fixture does not start", len(goExchange.envelopes), len(scenario))
 			}
-			compareBackendExchanges(t, "oap-rust-hub", goExchange, exchangeWithChild(t, dir, backend, scenario, rust, false))
+			rustExchange := exchangeWithChild(t, dir, backend, scenario, rust, false)
+			if backend == "memory" {
+				goExchange.envelopes, rustExchange.envelopes = stagedMemoryParity(t, goExchange.envelopes, rustExchange.envelopes)
+			}
+			compareBackendExchanges(t, "oap-rust-hub", goExchange, rustExchange)
 		})
 	}
 	if compared == 0 {

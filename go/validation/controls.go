@@ -102,6 +102,7 @@ type admittedControls struct {
 	model        string
 	instructions bool
 	choice       *protocol.ToolChoice
+	skillChoice  *protocol.SkillChoice
 	catalog      []string
 	catalogKnown bool
 	schema       *OutputSchema
@@ -158,6 +159,7 @@ func (s *state) submitControls(i, line int, e protocol.Envelope, p protocol.Mess
 		{protocol.FeatureModelSelection, p.ModelID != nil},
 		{protocol.FeatureInstructions, p.Instructions != nil},
 		{protocol.FeatureToolSelection, len(p.ToolChoice) > 0},
+		{protocol.FeatureSkillSelection, p.SkillChoice != nil},
 		{protocol.FeatureStructuredOutput, len(p.OutputSchema) > 0},
 	}
 	any := false
@@ -223,6 +225,8 @@ func controlPointer(key string) string {
 		return "/payload/model_id"
 	case protocol.FeatureInstructions:
 		return "/payload/instructions"
+	case protocol.FeatureSkillSelection:
+		return "/payload/skill_choice"
 	case protocol.FeatureToolSelection:
 		return "/payload/tool_choice"
 	case protocol.FeatureStructuredOutput:
@@ -303,6 +307,9 @@ func (s *state) unsatisfiable(key string, p protocol.MessageSubmitRequest, pendi
 	case protocol.FeatureInstructions:
 
 		controls.instructions = true
+		return nil, true
+	case protocol.FeatureSkillSelection:
+		controls.skillChoice = p.SkillChoice
 		return nil, true
 	case protocol.FeatureToolSelection:
 		policy, err := p.ToolChoicePolicy()
@@ -676,6 +683,9 @@ func (s *state) checkProvideLimits(i, line int, e protocol.Envelope, p protocol.
 }
 
 func (s *state) checkSelectionModes(i, line int, e protocol.Envelope, p protocol.CapabilitiesResponse) {
+	if support, ok := p.EffectiveSupport(protocol.FeatureSkillSelection); ok && affirmative(support.Level) && support.Scope != protocol.ScopeRun {
+		s.addExpected(CodeUndisclosedSelectionScope, i, line, e, "/payload/features/run.skill_selection/scope", "run.skill_selection must disclose run scope", protocol.ScopeRun, support.Scope)
+	}
 	if support, ok := p.EffectiveSupport(protocol.FeatureToolSelection); ok && affirmative(support.Level) && support.Scope != "" && support.Scope != protocol.ScopeRun && support.Scope != protocol.ScopeSession {
 		s.addExpected(CodeUndisclosedSelectionScope, i, line, e, "/payload/features/run.tool_selection/scope", "run.tool_selection discloses a scope that is not one the protocol defines", protocol.ScopeRun+" or "+protocol.ScopeSession, support.Scope)
 	}

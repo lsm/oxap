@@ -10,6 +10,7 @@ import (
 	"github.com/lsm/oxap/go/binding"
 	"io"
 	"log"
+	"maps"
 	"time"
 
 	base "github.com/lsm/oxap/go/adapter"
@@ -318,17 +319,7 @@ func (h *Hub) Adapters(ctx context.Context) []AdapterStatus {
 	statuses := make([]AdapterStatus, 0, h.registry.adaptersLen())
 	for _, name := range h.registry.Names() {
 		status := AdapterStatus{Name: name}
-		implementation, _ := h.registry.Lookup(name)
-		descriptor, err := implementation.Probe(ctx)
-		switch {
-		case err != nil:
-			status.Err = err
-		case descriptor.CapabilityRevision == "":
-
-			status.Err = errors.New("adapter descriptor carries no capability revision")
-		default:
-			status.Descriptor = descriptor
-		}
+		status.Descriptor, status.Err = h.Probe(ctx, name)
 		statuses = append(statuses, status)
 	}
 	return statuses
@@ -345,6 +336,13 @@ func (h *Hub) Probe(ctx context.Context, name string) (base.Descriptor, error) {
 	}
 	if descriptor.CapabilityRevision == "" {
 		return base.Descriptor{}, errors.New("adapter descriptor carries no capability revision")
+	}
+	_, listsSkills := descriptor.Capabilities.Features[protocol.FeatureSkillsList]
+	_, selectsSkills := descriptor.Capabilities.Features[protocol.FeatureSkillSelection]
+	if listsSkills || selectsSkills {
+		descriptor.Capabilities.Features = maps.Clone(descriptor.Capabilities.Features)
+		delete(descriptor.Capabilities.Features, protocol.FeatureSkillsList)
+		delete(descriptor.Capabilities.Features, protocol.FeatureSkillSelection)
 	}
 	return descriptor, nil
 }

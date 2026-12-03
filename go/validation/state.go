@@ -507,6 +507,12 @@ func (s *state) apply(i, line int, e protocol.Envelope) {
 		} else if r.terminal && r.terminalType != protocol.TypeRunCancelled {
 			s.lateCancels[e.ID] = true
 		}
+	case protocol.TypeSkillsListRequest:
+		var p protocol.SkillsListRequest
+		_ = e.DecodePayload(&p)
+		s.catalogRequest(i, line, e, p.SessionID, protocol.FeatureSkillsList, p.AllowsDegraded(protocol.FeatureSkillsList))
+	case protocol.TypeSkillsListResponse:
+		s.skillsListResponse(i, line, e)
 	case protocol.TypeActionToolsListRequest:
 
 		s.toolsListRequest(i, line, e)
@@ -790,6 +796,10 @@ func requestScope(e protocol.Envelope) (protocol.SessionID, protocol.RunID) {
 		var p protocol.UserInputCancelRequest
 		_ = e.DecodePayload(&p)
 		return p.SessionID, p.RunID
+	case protocol.TypeSkillsListRequest:
+		var p protocol.SkillsListRequest
+		_ = e.DecodePayload(&p)
+		return p.SessionID, ""
 	case protocol.TypeActionToolsListRequest:
 
 		var p protocol.ToolsListRequest
@@ -856,6 +866,10 @@ func responseScope(e protocol.Envelope) (protocol.SessionID, protocol.RunID) {
 		var p protocol.UserInputResolveResponse
 		_ = e.DecodePayload(&p)
 		return p.SessionID, p.RunID
+	case protocol.TypeSkillsListResponse:
+		var p protocol.SkillsListResponse
+		_ = e.DecodePayload(&p)
+		return p.SessionID, ""
 	case protocol.TypeActionToolsListResponse:
 		var p protocol.ToolsListResponse
 		_ = e.DecodePayload(&p)

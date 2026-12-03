@@ -88,7 +88,7 @@ var attachSupport = protocol.FeatureSupport{
 	Reason: "sources are described and published back; the reference adapter runs no client for them",
 }
 
-const CapabilityRevision = "reference-memory-v17"
+const CapabilityRevision = "reference-memory-v18"
 
 var errTerminalWon = fmt.Errorf("adapter: terminal event already emitted")
 
@@ -156,6 +156,8 @@ func (m *Memory) Probe(context.Context) (Descriptor, error) {
 		"action.tools":                   {Level: protocol.SupportEmulated, Reason: "the reference adapter projects the scripted tool lifecycle"},
 		"action.tools.execute":           {Level: protocol.SupportEmulated, Reason: "the reference adapter executes a fixed deterministic script"},
 
+		protocol.FeatureSkillsList:        {Level: protocol.SupportEmulated, Reason: "the reference catalog contains two scripted skills"},
+		protocol.FeatureSkillSelection:    {Level: protocol.SupportEmulated, Scope: protocol.ScopeRun, Reason: "the scripted skill denylist applies for one run"},
 		protocol.FeatureToolsList:         {Level: protocol.SupportEmulated, Reason: "the reference catalog is the scripted tool plus the session's attached sources"},
 		protocol.FeatureToolSourcesAttach: attachSupport,
 		protocol.FeatureToolsProvide:      provideSupport,
@@ -859,6 +861,9 @@ func refuseSteerControls(request protocol.MessageSubmitRequest) error {
 	if len(request.OutputSchema) > 0 {
 		keys = append(keys, protocol.FeatureStructuredOutput)
 	}
+	if request.SkillChoice != nil {
+		keys = append(keys, protocol.FeatureSkillSelection)
+	}
 	if len(request.ToolChoice) > 0 {
 		keys = append(keys, protocol.FeatureToolSelection)
 	}
@@ -1093,12 +1098,13 @@ func (s *memorySession) requestInput(run *memoryRun) error {
 }
 
 type admittedControls struct {
-	model        string
-	instructions string
-	choice       *protocol.ToolChoice
-	outputSchema json.RawMessage
-	elected      protocol.ToolDefinition
-	callsTool    bool
+	model         string
+	instructions  string
+	choice        *protocol.ToolChoice
+	blockedSkills []string
+	outputSchema  json.RawMessage
+	elected       protocol.ToolDefinition
+	callsTool     bool
 }
 
 func modelCatalog() []protocol.ModelDescriptor {
@@ -1222,6 +1228,9 @@ func (s *memorySession) elect(policy *protocol.ToolChoice) (protocol.ToolDefinit
 
 func (s *memorySession) admitControls(request protocol.MessageSubmitRequest) (admittedControls, error) {
 	controls := admittedControls{callsTool: true}
+	if request.SkillChoice != nil {
+		controls.blockedSkills = slices.Clone(request.SkillChoice.Disallowed)
+	}
 
 	var refusals []keyedRefusal
 	refuse := func(key string, err error) { refusals = append(refusals, keyedRefusal{key: key, err: err}) }
@@ -1315,6 +1324,32 @@ func (s *memorySession) cloneStateLocked() protocol.SessionState {
 		state.AsOf = &capture
 	}
 	return state
+}
+
+func (s *memorySession) Skills(ctx context.Context, request protocol.SkillsListRequest) (SkillCatalog, error) {
+	if err := ctx.Err(); err != nil {
+		return SkillCatalog{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return SkillCatalog{}, ErrSessionClosed
+	}
+	if request.SessionID != s.state.SessionID {
+		return SkillCatalog{}, ErrRunNotFound
+	}
+	skills := []protocol.SkillDescriptor{
+		{Name: "scripted_skill", Description: "A scripted skill enabled by default.", Enabled: true},
+		{Name: "inactive_skill", Description: "A scripted skill disabled by default."},
+	}
+	if run := s.active; run != nil && run.started && !run.terminal {
+		for i := range skills {
+			if slices.Contains(run.controls.blockedSkills, skills[i].Name) {
+				skills[i].Enabled = false
+			}
+		}
+	}
+	return SkillCatalog{Revision: CapabilityRevision, Skills: protocol.SkillsListResponse{SessionID: request.SessionID, Skills: skills}}, nil
 }
 
 func (s *memorySession) Tools(ctx context.Context, request protocol.ToolsListRequest) (ToolCatalog, error) {
