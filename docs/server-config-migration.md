@@ -5,9 +5,9 @@ supported YAML subset. Each top-level service section selects its binding.
 
 | Previous command | Service config |
 | --- | --- |
-| `oapx serve agent --stdio` or `oapx --oap` | Set `agent.stdio: raw` and select a type `oapx` entry from `agent.adapters` with `agent.adapter`. |
+| `oapx serve agent --stdio` | Set `agent.stdio: raw` and select a type `oapx` entry from `agent.adapters` with `agent.adapter`. |
 | `oapx serve agent --backend NAME --config registry.json` | Set `agent.stdio: raw` and `agent.adapter: NAME`. Copy `adapters` and `tool_sources` from the registry into `agent`. |
-| `oapx serve provider --stdio` or `oapx --oap-provider` | Set `provider.stdio: raw`. |
+| `oapx serve provider --stdio` | Set `provider.stdio: raw`. |
 | `oapx serve provider --http 127.0.0.1:6271` | Set `provider.http: "127.0.0.1:6271"`. |
 | `oapx serve agent,provider --stdio` | Configure both services with raw stdio below. |
 | `oxap hub --stdio --config registry.json` | Set `agent.stdio: multi_session` and move the registry entries into `agent`. |
@@ -30,7 +30,7 @@ startup. Use an `oxap` build that supports `serve --config`. The SDKs pass custo
 }
 ```
 
-The `agent` and `provider` profiles route on one pipe
+The wire remains OAP 0.1. The `agent` and `provider` profiles route on one pipe
 when both bindings are raw. The [Agent Service](../drafts/agent-service.md)
 uses a separate multi-session binding and owns its stdio pipe exclusively.
 

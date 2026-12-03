@@ -334,7 +334,6 @@ import { createMakaiClient } from "@oxap/sdk";
 async function main(): Promise<void> {
   const client = await createMakaiClient({
     // Optional transport settings:
-    args: ["serve", "agent,provider", "--stdio"],
     cwd: process.cwd(),
     env: { ...process.env, OXAP_LOG: "info" },
     handshakeTimeoutMs: 2_000,

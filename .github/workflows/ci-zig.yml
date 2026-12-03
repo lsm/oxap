@@ -531,7 +531,7 @@ jobs:
           python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oapx-hub/bin/oxap
           python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oapx-hub/bin/goap --verb hub
 
-      - name: Require oapx serve --stdio to answer exactly as goap serve --stdio
+      - name: Compare the configured oxap Agent Service with goap serve --stdio
         env:
           OAP_OAPX_BIN: /tmp/oapx-hub/bin/oxap
         run: go test ./go/cmd/goap/ -run 'TestHub(Stdio|Refuses|Addr|OpenDirectory)' -v

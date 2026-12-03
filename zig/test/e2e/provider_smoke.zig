@@ -385,7 +385,7 @@ test "provider smoke: an unknown model behaves as its row records" {
     try testing.expect(as_recorded);
 }
 
-test "the smoke gate lists every current row a key reaches, and the rest are read through serve provider" {
+test "the smoke gate lists every current row a key reaches, and a configured Provider lists the rest" {
     try testing.expectEqual(provider_catalog.current_ids.len, rows.len + read_through_serve_provider.len);
     for (rows) |row| {
         try testing.expect(provider_catalog.status(row.id) == .current);

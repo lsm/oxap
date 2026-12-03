@@ -565,7 +565,7 @@ test "the endpoint is spawned as serve --config with the generated server file" 
     try testing.expectEqualStrings("/tmp/oxap-run-1/server.json", argv[2]);
 }
 
-test "the built-in loop is a raw oxap agent carrying the model, and a harness gets the defaults serve agent gave it" {
+test "the generated service document selects the built-in model and carries harness defaults" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
