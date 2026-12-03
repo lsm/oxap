@@ -66,6 +66,28 @@ fn token_post(url: &str, content_type: &str, body: &str) -> std::io::Result<(u16
 }
 
 #[test]
+fn an_anthropic_login_exchanges_the_user_code_over_loopback_http() {
+    let (base, server) = stub(
+        200,
+        r#"{"access_token":"stub-access","refresh_token":"stub-refresh"}"#.to_owned(),
+    );
+    let transport = HttpTransport::new().unwrap();
+    let tokens = oxap_auth::anthropic::login_pasted(&transport, |url| {
+        assert!(url.starts_with("https://claude.ai/oauth/authorize?"));
+        "stub-code#stub-state".to_owned()
+    })
+    .unwrap_or_else(|error| panic!("login did not reach {base}: {error}"));
+    let seen = server.join().unwrap();
+    assert_eq!(seen.request_line, "POST /v1/oauth/token HTTP/1.1");
+    let body: serde_json::Value = serde_json::from_str(&seen.body).unwrap();
+    assert_eq!(body["grant_type"], "authorization_code");
+    assert_eq!(body["code"], "stub-code");
+    assert_eq!(body["state"], "stub-state");
+    assert_eq!(tokens.access, "stub-access");
+    assert_eq!(tokens.refresh, "stub-refresh");
+}
+
+#[test]
 fn token_post_sends_the_body_with_its_content_type_and_returns_the_reply() {
     let (base, server) = stub(200, r#"{"access_token":"a"}"#.to_string());
     let reply = token_post(
