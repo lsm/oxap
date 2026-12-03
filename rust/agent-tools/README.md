@@ -78,10 +78,16 @@ naming how it ended and the last 2 KiB of its output in whole characters:
 `notice_waiting` asks, `take_notice` joins every owed notice into one and marks
 them paid, and the callback given to `set_ready` runs each time a job ends, after its end
 is visible and with no lock held, so it may call back into `Jobs`. A
-job the model or the session killed owes none. Not ported yet: `wake_on`, the
-task
-snapshots, a run's cancel, the foreground budget that moves a long command
-into a job, and the result's details JSON.
+job the model or the session killed owes none.
+
+`Jobs::tasks` and `tasks_for_call` snapshot each job as Zig's `Task`: its id,
+the tool call that started it, a status of running, completed (exit 0),
+failed (another exit, a signal, or its time limit) or cancelled, the cause of
+its end (finished, expired, cancelled by the host or the model, or the
+session closing), and the order it ended in, from 1. `cancel_task` is the
+host's cancel: it ends a running job and waits for it, answering whether this
+call cancelled it. Not ported yet: `wake_on`, a run's cancel, and the
+foreground budget that moves a long command into a job.
 
 `permission` is the permission engine, held to
 `zig/src/tools/permission.zig`. `Engine::evaluate` answers `Allow`, `Deny` or

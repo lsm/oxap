@@ -90,7 +90,9 @@ pub fn execute(call: &ToolCall) -> Option<ToolResult> {
 
 pub fn execute_in(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
     let outcome = match call.name.as_str() {
-        "Shell" if in_background(&call.arguments) => run_background(jobs, &call.arguments),
+        "Shell" if in_background(&call.arguments) => {
+            run_background(jobs, &call.id, &call.arguments)
+        }
         "ShellJob" => run_job(jobs, &call.arguments),
         _ => return execute(call),
     };
@@ -236,14 +238,18 @@ fn in_background(arguments: &str) -> bool {
     parse(arguments).is_ok_and(|args| args.get("run_in_background") == Some(&Value::Bool(true)))
 }
 
-fn run_background(jobs: &Jobs, arguments: &str) -> Result<Vec<ContentPart>, String> {
+fn run_background(
+    jobs: &Jobs,
+    tool_call_id: &str,
+    arguments: &str,
+) -> Result<Vec<ContentPart>, String> {
     let args = parse(arguments)?;
     let root = required(&args, "workspace_root")?;
     let command = required(&args, "command")?;
     let timeout = optional_u64(&args, "timeout_ms").map(Duration::from_millis);
     let limit = jobs.limit_for(timeout);
     let started = jobs
-        .start(Path::new(root), command, limit)
+        .start(Path::new(root), command, limit, tool_call_id)
         .map_err(job_error)?;
     Ok(vec![text(format!(
         "started background job {}; its stdout and stderr go to {}. Read that file for output, and pass its path to ShellJob to check or stop the job. It ends when the session closes or at its time limit of at most 1 hour.",
