@@ -474,7 +474,12 @@ fn a_rule_matches_only_lines_past_the_output_the_model_has_seen() {
     wait_for(&root, &path, "seen failure");
     wake_on(&jobs, &root, &path, "^seen failure$");
     let first = noticed(&jobs);
-    assert!(first.text.contains("up\nto byte 13 of "), "{}", first.text);
+    let seen = "seen failure\n".len();
+    assert!(
+        first.text.contains(&format!("up\nto byte {seen} of ")),
+        "{}",
+        first.text
+    );
     assert!(first.text.contains("Matching line: seen failure\n"));
     fs::write(root.join("release"), "go\n").unwrap();
     wait_for(&root, &path, "late failure");
