@@ -454,6 +454,34 @@ fn a_responses_request_posts_the_responses_body_and_settles_completed_with_its_t
 }
 
 #[test]
+fn an_azure_deployment_accepts_the_public_responses_wire_and_uses_an_api_key() {
+    let (base, seen) = serve(reply(
+        200,
+        concat!(
+            "data: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg_1\"}}\n\n",
+            "data: {\"type\":\"response.output_text.delta\",\"output_index\":0,\"delta\":\"hello\"}\n\n",
+            "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n",
+        ),
+    ));
+    let mut runner = runner_at(
+        &format!("{base}/openai/v1"),
+        oxap_provider::AZURE_OPENAI_RESPONSES_API,
+    );
+    runner.catalog.providers[0].id = "azure".into();
+    runner.models[0].model.provider = "azure".into();
+    let request = hello("openai-responses").replace("deepseek/", "azure/");
+    let out = run(&runner, &request, &|| false);
+    let (kind, held) = settled(&out);
+    assert_eq!(kind, "inference.completed", "{held}");
+    assert!(held.to_string().contains("hello"), "{held}");
+    let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(seen.head.starts_with("POST /openai/v1/responses "));
+    assert_eq!(header(&seen.head, "api-key"), Some(KEY));
+    assert_eq!(header(&seen.head, "authorization"), None);
+    assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"));
+}
+
+#[test]
 fn a_google_request_posts_the_generate_content_body_and_settles_completed_with_its_text() {
     for wire in ["google-generative-ai", "google-gemini-cli"] {
         let (base, seen) = serve(reply(
