@@ -627,6 +627,9 @@ func (s *Session) submit(ctx context.Context, submit base.SubmitRequest, replace
 	if request.SessionID != s.id {
 		return protocol.MessageSubmitResponse{}, &ScopeMismatchError{Payload: request.SessionID, Addressed: s.id}
 	}
+	if request.SkillChoice != nil {
+		return protocol.MessageSubmitResponse{}, &base.UnsupportedControlError{Feature: protocol.FeatureSkillSelection, Reason: base.ControlUnadvertised}
+	}
 	if request.Delivery == protocol.DeliverySteer {
 		return s.submitSteer(ctx, submit)
 	}

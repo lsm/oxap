@@ -26,6 +26,10 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if descriptor.Capabilities.Features[protocol.FeatureSkillsList].Level != protocol.SupportEmulated ||
+		descriptor.Capabilities.Features[protocol.FeatureSkillSelection].Scope != protocol.ScopeRun {
+		return errors.New("the memory adapter did not advertise skills")
+	}
 	session, err := memory.Open(ctx, adapter.OpenRequest{SessionID: sessionID, Participant: protocol.Participant{ID: "verify"}})
 	if err != nil {
 		return err

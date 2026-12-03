@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -206,17 +205,10 @@ func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, isGo
 	if !ok {
 		t.Fatalf("memory descriptor has no features: %v", descriptor)
 	}
-	skillFeatures := map[string]string{
-		"skills.list":         `{"level":"emulated","reason":"the reference catalog contains two scripted skills"}`,
-		"run.skill_selection": `{"level":"emulated","reason":"the scripted skill denylist applies for one run","scope":"run"}`,
-	}
-	for _, key := range slices.Sorted(maps.Keys(skillFeatures)) {
-		value, found := features[key]
-		encoded, err := json.Marshal(value)
-		if err != nil || found != isGo || (isGo && string(encoded) != skillFeatures[key]) {
-			t.Fatalf("unexpected %s in memory descriptor (Go=%t): %s", key, isGo, encoded)
+	for _, key := range []string{"skills.list", "run.skill_selection"} {
+		if value, found := features[key]; found {
+			t.Fatalf("unexpected staged %s in memory wire descriptor (Go=%t): %v", key, isGo, value)
 		}
-		delete(features, key)
 	}
 }
 
