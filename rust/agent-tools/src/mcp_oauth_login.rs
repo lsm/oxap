@@ -27,6 +27,12 @@ pub enum Error {
     Client,
     #[error("the OAuth token is not a Bearer token")]
     Token,
+    #[error("sign in to the MCP server again")]
+    LoginRequired,
+    #[error(transparent)]
+    Store(#[from] oxap_auth::StoreError),
+    #[error(transparent)]
+    Save(#[from] oxap_auth::SaveError),
     #[error("no secure random bytes are available")]
     Random,
     #[error(transparent)]
@@ -52,7 +58,7 @@ fn text<'a>(object: &'a Map<String, Value>, name: &str) -> Result<&'a str, Error
     }
 }
 
-fn post(
+pub(crate) fn post(
     url: &str,
     body: impl FnOnce(reqwest::blocking::RequestBuilder) -> reqwest::blocking::RequestBuilder,
 ) -> Result<Map<String, Value>, Error> {
@@ -122,22 +128,53 @@ pub fn login(endpoint: &str, show_url: &mut dyn FnMut(&str)) -> Result<Credentia
             ("resource", &metadata.resource),
         ])
     })?;
-    let access = text(&token, "access_token")?;
-    if !text(&token, "token_type")?.eq_ignore_ascii_case("Bearer") {
+    let (access, refresh, expires) = token_values(&token)?;
+    Ok(Credentials {
+        access: access.to_string(),
+        refresh: refresh.unwrap_or_default().to_string(),
+        expires,
+        issuer: metadata.issuer,
+        client_id: client_id.to_string(),
+        token_endpoint: metadata.token_endpoint,
+        resource: metadata.resource,
+        scope: metadata.scope,
+    })
+}
+
+pub(crate) fn now() -> Result<i64, Error> {
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Error::Response)?
+        .as_millis() as i64)
+}
+
+pub(crate) fn bearer(access: &str) -> Result<(), Error> {
+    let unpadded = access.trim_end_matches('=');
+    if unpadded.is_empty()
+        || !unpadded
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-._~+/".contains(&byte))
+    {
         return Err(Error::Token);
     }
+    Ok(())
+}
+
+pub(crate) fn token_values(token: &Map<String, Value>) -> Result<(&str, Option<&str>, i64), Error> {
+    let access = text(token, "access_token")?;
+    if !text(token, "token_type")?.eq_ignore_ascii_case("Bearer") {
+        return Err(Error::Token);
+    }
+    bearer(access)?;
     let refresh = match token.get("refresh_token") {
-        None => "",
-        Some(Value::String(refresh)) => refresh,
+        None => None,
+        Some(Value::String(refresh)) => Some(refresh.as_str()),
         Some(_) => return Err(Error::Response),
     };
     let expires = match token.get("expires_in") {
         None => i64::MAX,
         Some(seconds) => {
-            let now = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(|_| Error::Response)?
-                .as_millis() as i64;
+            let now = now()?;
             seconds
                 .as_i64()
                 .filter(|seconds| *seconds >= 0)
@@ -146,14 +183,5 @@ pub fn login(endpoint: &str, show_url: &mut dyn FnMut(&str)) -> Result<Credentia
                 .ok_or(Error::Response)?
         }
     };
-    Ok(Credentials {
-        access: access.to_string(),
-        refresh: refresh.to_string(),
-        expires,
-        issuer: metadata.issuer,
-        client_id: client_id.to_string(),
-        token_endpoint: metadata.token_endpoint,
-        resource: metadata.resource,
-        scope: metadata.scope,
-    })
+    Ok((access, refresh, expires))
 }

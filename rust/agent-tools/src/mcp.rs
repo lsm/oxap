@@ -5,7 +5,9 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use crate::mcp_http::{self, Call, Method};
+use crate::mcp_http::{self, Call, Method, Reply};
+use crate::mcp_oauth_credentials::CredentialStore;
+use oxap_auth::{keychain_service, SystemKeychain};
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::process::{kill_process, Pid, Signal};
 use serde_json::{json, Value};
@@ -37,6 +39,8 @@ pub enum Error {
     InvalidResponse,
     #[error("the MCP server answered with a failing HTTP status")]
     HttpFailure,
+    #[error("{0}")]
+    OAuth(Box<crate::mcp_oauth_login::Error>),
     #[error("the MCP server answered with an error")]
     ServerError,
     #[error("the MCP configuration is malformed")]
@@ -62,6 +66,7 @@ pub struct Session {
     pending: Vec<u8>,
     http_session: Option<String>,
     http_initialized: bool,
+    http_access: Option<String>,
 }
 
 impl Session {
@@ -73,6 +78,7 @@ impl Session {
             pending: Vec::new(),
             http_session: None,
             http_initialized: false,
+            http_access: None,
         }
     }
 
@@ -82,6 +88,7 @@ impl Session {
 
     pub fn set_headers(&mut self, headers: Vec<(String, String)>) {
         self.config.headers = headers;
+        self.http_access = None;
     }
 
     pub fn set_initialized(&mut self) {
@@ -97,8 +104,42 @@ impl Session {
             body,
             id,
             headers: self.config.headers.clone(),
-            ..Call::default()
+            access: self.http_access.clone(),
         }
+    }
+
+    fn http_exchange(
+        &mut self,
+        mut call: Call,
+        timeout: Option<Duration>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Reply, Error> {
+        let static_auth = call
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("authorization"));
+        let Some(home) = std::env::home_dir().filter(|_| !static_auth) else {
+            return mcp_http::call(call, timeout, cancelled);
+        };
+        let store = CredentialStore {
+            home: &home,
+            keychain: &SystemKeychain,
+            service: &keychain_service(),
+        };
+        let access = |rejected| {
+            store
+                .access(&call.url, rejected)
+                .map_err(|err| Error::OAuth(Box::new(err)))
+        };
+        call.access = access(None)?;
+        self.http_access.clone_from(&call.access);
+        let reply = mcp_http::call(call.clone(), timeout, cancelled)?;
+        if reply.unauthorized && call.access.is_some() {
+            call.access = Some(access(call.access.as_deref())?.ok_or(Error::HttpFailure)?);
+            self.http_access.clone_from(&call.access);
+            return mcp_http::call(call, timeout, cancelled);
+        }
+        Ok(reply)
     }
 
     pub fn request(
@@ -117,7 +158,7 @@ impl Session {
             let body =
                 json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string();
             let call = self.http_call(Method::Post, Some(body), Some(id));
-            let reply = match mcp_http::call(call, timeout, cancelled) {
+            let reply = match self.http_exchange(call, timeout, cancelled) {
                 Err(Error::Cancelled) => {
                     let body = json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": id, "reason": "cancelled"}}).to_string();
                     mcp_http::notify(self.http_call(Method::Post, Some(body), None));
@@ -178,7 +219,7 @@ impl Session {
         if self.config.endpoint.is_some() {
             let body = json!({"jsonrpc": "2.0", "method": method, "params": params}).to_string();
             let call = self.http_call(Method::Post, Some(body), None);
-            let reply = mcp_http::call(call, Some(Duration::from_secs(5)), &|| false)?;
+            let reply = self.http_exchange(call, Some(Duration::from_secs(5)), &|| false)?;
             return if reply.unauthorized {
                 Err(Error::HttpFailure)
             } else {

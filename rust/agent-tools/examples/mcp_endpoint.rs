@@ -1,13 +1,26 @@
 #[cfg(unix)]
+use oxap_auth::{keychain_service, SystemKeychain};
+#[cfg(unix)]
 use oxap_provider::{ContentPart, ToolCall};
 #[cfg(unix)]
-use oxap_tools::mcp::bridge::Bridge;
+use oxap_tools::{mcp::bridge::Bridge, mcp_oauth_credentials::CredentialStore};
 #[cfg(unix)]
 use serde_json::json;
 
 #[cfg(unix)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let endpoint = std::env::args().nth(1).ok_or("missing endpoint")?;
+    if std::env::args().nth(2).as_deref() == Some("--login") {
+        let home =
+            std::path::PathBuf::from(std::env::args_os().nth(3).ok_or("missing state home")?);
+        CredentialStore {
+            home: &home,
+            keychain: &SystemKeychain,
+            service: &keychain_service(),
+        }
+        .login(&endpoint, &mut |url| println!("{url}"))?;
+        return Ok(());
+    }
     let mut bridge = Bridge::default();
     bridge.load_config_json(&json!([{"name":"remote", "endpoint":endpoint}]).to_string())?;
     bridge.discover()?;

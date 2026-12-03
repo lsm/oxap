@@ -19,6 +19,6 @@ confidential client and a non-Bearer token are each refused.
 To see a test can fail, replace `pkce.verifier` with `pkce.challenge` in the
 token form: the first test then fails on the digest. Restore it after.
 
-No credentials, keychain, providers or external network are used. Storing the
-credentials and refresh are not ported yet. Run the shared baseline in
-`SKILL.md` as well.
+The fixture uses synthetic credentials and loopback only. For stored login
+and renewal, also follow the Rust MCP OAuth credentials journey. Run the
+shared baseline in `SKILL.md` as well.

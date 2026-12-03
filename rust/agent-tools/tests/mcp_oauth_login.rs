@@ -20,8 +20,10 @@ struct MemoryKeychain(Mutex<Option<String>>);
 
 impl Keychain for MemoryKeychain {
     fn read(&self, _: &str, account: &str) -> Result<Option<String>, KeychainError> {
-        assert_eq!(account, KEYCHAIN_ACCOUNT);
-        Ok(self.0.lock().unwrap().clone())
+        if account == KEYCHAIN_ACCOUNT {
+            return Ok(self.0.lock().unwrap().clone());
+        }
+        Ok(None)
     }
 
     fn write(
