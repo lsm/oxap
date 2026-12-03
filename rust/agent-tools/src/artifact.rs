@@ -21,6 +21,10 @@ pub enum Error {
     ArtifactNotFound,
     #[error("artifact corrupt")]
     ArtifactCorrupt,
+    #[error("artifact too large")]
+    ArtifactTooLarge,
+    #[error("artifact store size overflow")]
+    SizeOverflow,
     #[error(transparent)]
     Io(#[from] io::Error),
 }
@@ -89,6 +93,13 @@ pub struct ListFilter<'a> {
     pub artifact_id_prefix: Option<&'a str>,
 }
 
+#[derive(Clone, Copy, Default)]
+pub struct EvictionPolicy {
+    pub max_total_bytes: Option<u64>,
+    pub older_than_ms: Option<i64>,
+    pub now_ms: Option<i64>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ReadResult {
     pub content: Vec<u8>,
@@ -104,21 +115,53 @@ struct IndexRow {
 pub struct ArtifactStore {
     root: PathBuf,
     entries: Mutex<Vec<StoredArtifact>>,
+    max_total_bytes: Option<u64>,
 }
 
 impl ArtifactStore {
     pub fn open(root: impl AsRef<Path>) -> Result<Self, Error> {
+        Self::open_with_limit(root, None)
+    }
+
+    pub fn open_with_limit(
+        root: impl AsRef<Path>,
+        max_total_bytes: Option<u64>,
+    ) -> Result<Self, Error> {
         let root = root.as_ref().to_path_buf();
         fs::create_dir_all(&root)?;
-        let entries = load_index(&root.join(INDEX))?;
+        let mut entries = load_index(&root.join(INDEX))?;
+        if let Some(limit) = max_total_bytes {
+            evict_entries(&root, &mut entries, size_policy(limit))?;
+        }
         Ok(Self {
             root,
             entries: Mutex::new(entries),
+            max_total_bytes,
         })
+    }
+
+    pub fn open_default(max_total_bytes: Option<u64>) -> Result<Self, Error> {
+        let home = std::env::var_os("HOME")
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "HOME is unset"))?;
+        Self::open_with_limit(
+            PathBuf::from(home).join(".oxap").join("artifacts"),
+            max_total_bytes,
+        )
+    }
+
+    pub fn open_in_place(max_total_bytes: Option<u64>) -> Result<Self, Error> {
+        Self::open_with_limit(".", max_total_bytes)
     }
 
     pub fn write(&self, input: ArtifactInput<'_>) -> Result<ArtifactReference, Error> {
         let mut entries = self.lock_entries()?;
+        if self
+            .max_total_bytes
+            .is_some_and(|limit| input.content.len() as u64 > limit)
+        {
+            return Err(Error::ArtifactTooLarge);
+        }
+
         let artifact_id = sha256_hex(input.content);
         let now = now_millis();
         let blob = self.root.join(&artifact_id);
@@ -134,7 +177,7 @@ impl ArtifactStore {
         let index = existing.unwrap_or(entries.len());
         let mut entry = StoredArtifact {
             sha256: artifact_id.clone(),
-            artifact_id,
+            artifact_id: artifact_id.clone(),
             byte_size: input.content.len() as u64,
             mime_type: input.mime_type.into(),
             description: input.description.into(),
@@ -150,7 +193,7 @@ impl ArtifactStore {
             None
         };
 
-        if let Err(error) = persist_index(&self.root, &entries) {
+        if let Err(error) = persist_index(&self.root, entries.as_slice()) {
             if let Some(previous) = previous {
                 entries[index] = previous;
             } else {
@@ -162,6 +205,14 @@ impl ArtifactStore {
             return Err(error.into());
         }
 
+        if let Some(limit) = self.max_total_bytes {
+            evict_entries(&self.root, &mut entries, size_policy(limit))?;
+            return entries
+                .iter()
+                .find(|entry| entry.artifact_id == artifact_id)
+                .map(StoredArtifact::reference)
+                .ok_or(Error::ArtifactNotFound);
+        }
         Ok(entries[index].reference())
     }
 
@@ -183,7 +234,7 @@ impl ArtifactStore {
 
         let reference = entry.reference();
         entry.last_accessed_ms = now_millis();
-        let _ = persist_index(&self.root, &entries);
+        let _ = persist_index(&self.root, entries.as_slice());
         Ok(ReadResult { content, reference })
     }
 
@@ -201,11 +252,89 @@ impl ArtifactStore {
             .collect())
     }
 
+    pub fn evict(&self, policy: EvictionPolicy) -> Result<(), Error> {
+        let mut entries = self.lock_entries()?;
+        evict_entries(&self.root, &mut entries, policy)
+    }
+
     fn lock_entries(&self) -> io::Result<MutexGuard<'_, Vec<StoredArtifact>>> {
         self.entries
             .lock()
             .map_err(|_| io::Error::other("artifact store lock poisoned"))
     }
+}
+
+fn size_policy(limit: u64) -> EvictionPolicy {
+    EvictionPolicy {
+        max_total_bytes: Some(limit),
+        ..EvictionPolicy::default()
+    }
+}
+
+fn evict_entries(
+    root: &Path,
+    entries: &mut Vec<StoredArtifact>,
+    policy: EvictionPolicy,
+) -> Result<(), Error> {
+    let now = policy.now_ms.unwrap_or_else(now_millis);
+    let mut remove: Vec<_> = entries
+        .iter()
+        .map(|entry| {
+            policy
+                .older_than_ms
+                .is_some_and(|age| is_older_than(entry.last_accessed_ms, now, age))
+        })
+        .collect();
+
+    if let Some(limit) = policy.max_total_bytes {
+        let mut survivors: Vec<_> = (0..entries.len()).filter(|&index| !remove[index]).collect();
+        let mut total = survivors.iter().try_fold(0u64, |total, &index| {
+            total
+                .checked_add(entries[index].byte_size)
+                .ok_or(Error::SizeOverflow)
+        })?;
+
+        if total > limit {
+            survivors.sort_unstable_by_key(|&index| (entries[index].last_accessed_ms, index));
+            for index in survivors {
+                if total <= limit {
+                    break;
+                }
+                total -= entries[index].byte_size;
+                remove[index] = true;
+            }
+        }
+    }
+
+    if !remove.contains(&true) {
+        return Ok(());
+    }
+
+    let mut kept = Vec::new();
+    let mut deleted = Vec::new();
+    for (entry, &remove) in entries.iter().zip(&remove) {
+        if remove {
+            deleted.push(root.join(&entry.artifact_id));
+        } else {
+            kept.push(entry);
+        }
+    }
+    persist_index(root, &kept)?;
+
+    let mut flags = remove.into_iter();
+    entries.retain(|_| flags.next() == Some(false));
+    for path in deleted.into_iter().rev() {
+        remove_if_present(&path)?;
+    }
+    Ok(())
+}
+
+fn is_older_than(accessed: i64, now: i64, age: i64) -> bool {
+    age >= 0
+        && accessed <= now
+        && now
+            .checked_sub(age)
+            .is_none_or(|threshold| accessed < threshold)
 }
 
 fn sha256_hex(content: &[u8]) -> String {
@@ -245,7 +374,7 @@ fn description<'de, D: Deserializer<'de>>(decoder: D) -> Result<String, D::Error
     })
 }
 
-fn persist_index(root: &Path, entries: &[StoredArtifact]) -> io::Result<()> {
+fn persist_index(root: &Path, entries: &(impl Serialize + ?Sized)) -> io::Result<()> {
     let bytes = serde_json::to_vec(entries).map_err(io::Error::other)?;
     let temp = root.join(INDEX_TMP);
     remove_if_present(&temp)?;
