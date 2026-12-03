@@ -971,8 +971,16 @@ const ConfiguredServer = struct {
     fn run(self: *ConfiguredServer) !void {
         try endpoint_signals.install();
         if (self.config.agent) |*agent| switch (agent.binding) {
-            .raw_stdio => |*entry| if (std.mem.eql(u8, entry.kind, "oxap") and entry.model.len == 0) {
-                entry.model = self.environ.get("OXAP_OAP_MODEL") orelse "";
+            .raw_stdio => |*entry| if (std.mem.eql(u8, entry.kind, "oxap")) {
+                if (self.config.provider != null and
+                    ((self.environ.get("OXAP_PROVIDER_SERVICE_URL") orelse "").len != 0 or
+                        (self.environ.get("OXAP_PROVIDER_SERVICE_SECURITY") orelse "").len != 0 or
+                        self.environ.get(compat.provider_service_token_names[0]) != null))
+                {
+                    try compat.stdio.writeAll(self.stderr, "oxap serve: remote-provider settings require a standalone raw Agent without a Provider binding\n");
+                    return error.BackendRefused;
+                }
+                if (entry.model.len == 0) entry.model = self.environ.get("OXAP_OAP_MODEL") orelse "";
             },
             else => {},
         };

@@ -74,7 +74,10 @@ header on every service request. A token requires a URL and an RFC 6750
 b64token value consisting of ASCII letters, digits and `-._~+/`, followed by
 optional trailing `=` padding. Inherited child environments omit this variable.
 Invalid token configuration produces a typed startup refusal. The token stays outside OAP data and diagnostic output,
-and authenticated requests refuse redirects.
+and authenticated requests refuse redirects. A raw built-in Agent launch
+with both remote-provider settings and a Provider binding exits 1 before
+serving. To use the Provider HTTP binding in the same document, set
+`agent.provider: cohosted` and clear the remote-provider settings.
 
 In `goap`, `--timeout` gives one answer wait one budget for the whole wait, not one
 per line: a response, event or control answer is judged on the deadline from the
