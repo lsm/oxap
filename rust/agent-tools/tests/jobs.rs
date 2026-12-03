@@ -202,7 +202,8 @@ fn the_shell_job_definition_carries_the_zig_name_and_required_arguments() {
         tool.parameters["required"],
         json!(["description", "workspace_root", "path"])
     );
-    assert!(tool.description.starts_with("Report a background job"));
+    assert_eq!(tool.description, "Report a background job, named by the output_path its Shell call returned: running, or its exit code or signal, with the bytes written to its output file. wake_on sets a one-shot rule that wakes the session on a matching output line. kill: true ends the job and everything it started.");
+    assert_eq!(tool.parameters["properties"]["wake_on"]["type"], "string");
     assert_eq!(operation("ShellJob"), Some(Operation::Read));
 }
 
@@ -396,4 +397,224 @@ fn the_ready_callback_of_a_job_that_exits_at_once_finds_its_notice_owed() {
         assert_eq!(seen.recv_timeout(Duration::from_secs(5)), Ok(true));
         assert!(jobs.take_notice().is_some());
     }
+}
+
+fn wake_on(jobs: &Jobs, root: &Path, path: &str, pattern: &str) -> Value {
+    let result = call(
+        jobs,
+        "ShellJob",
+        json!({"workspace_root": root, "path": path, "wake_on": pattern}),
+    );
+    assert!(!result.is_error, "{result:?}");
+    serde_json::from_str(body(&result)).unwrap()
+}
+
+#[test]
+fn a_match_wakes_once_with_the_lines_around_it_and_the_job_keeps_running() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let path = start(
+        &jobs,
+        &root,
+        "echo one; echo two; sleep 0.2; echo server ready; echo three; sleep 30",
+    );
+    let set = wake_on(&jobs, &root, &path, "ready$");
+    assert_eq!(set["wake_rule_set"], true);
+    assert_eq!(set["status"], "running");
+    let notice = noticed(&jobs);
+    let id = id_of(&path);
+    assert!(notice.text.starts_with(&format!("[SYSTEM NOTIFICATION - NOT USER INPUT]\nBackground job {id} is still running and wrote a line matching your wake_on rule.\nThe rule is now gone; set it again to be woken again. You have seen its output up\nto byte ")), "{}", notice.text);
+    assert!(notice.text.contains(&format!(
+        " of {path}.\nMatching line: server ready\nAround it:\n"
+    )));
+    assert!(notice.text.contains("two\nserver ready"));
+    assert_eq!(report(&jobs, &root, &path, false)["status"], "running");
+}
+
+#[test]
+fn a_match_calls_the_ready_callback_before_the_job_ends() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = calls.clone();
+    jobs.set_ready(Some(Arc::new(move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+    })));
+    let path = start(&jobs, &root, "echo marker; sleep 30");
+    wake_on(&jobs, &root, &path, "marker");
+    let by = Instant::now() + Duration::from_secs(5);
+    while calls.load(Ordering::SeqCst) == 0 && Instant::now() < by {
+        sleep(Duration::from_millis(5));
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert!(jobs.notice_waiting());
+    assert_eq!(report(&jobs, &root, &path, false)["status"], "running");
+}
+
+#[test]
+fn a_flood_of_matching_lines_wakes_once() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let path = start(&jobs, &root, "sleep 0.1; while true; do echo failure; done");
+    wake_on(&jobs, &root, &path, "failure");
+    noticed(&jobs);
+    sleep(Duration::from_millis(200));
+    assert!(!jobs.notice_waiting());
+}
+
+#[test]
+fn a_rule_matches_only_lines_past_the_output_the_model_has_seen() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let path = start(
+        &jobs,
+        &root,
+        "mkfifo release; echo seen failure; read token < release; echo late failure; sleep 30",
+    );
+    wait_for(&root, &path, "seen failure");
+    wake_on(&jobs, &root, &path, "^seen failure$");
+    let first = noticed(&jobs);
+    let seen = "seen failure\n".len();
+    assert!(
+        first.text.contains(&format!("up\nto byte {seen} of ")),
+        "{}",
+        first.text
+    );
+    assert!(first.text.contains("Matching line: seen failure\n"));
+    fs::write(root.join("release"), "go\n").unwrap();
+    wait_for(&root, &path, "late failure");
+    wake_on(&jobs, &root, &path, "failure");
+    assert!(noticed(&jobs)
+        .text
+        .contains("Matching line: late failure\n"));
+}
+
+#[test]
+fn a_fired_rule_leaves_the_end_notice_and_an_unended_last_line_matches_at_the_end() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let path = start(&jobs, &root, "sleep 0.1; echo hit; sleep 0.3");
+    wake_on(&jobs, &root, &path, "hit");
+    assert!(noticed(&jobs).text.contains("Matching line: hit\n"));
+    assert!(noticed(&jobs).text.contains("exited with code 0"));
+    let open = start(&jobs, &root, "printf 'no newline'; sleep 0.3");
+    wake_on(&jobs, &root, &open, "newline");
+    assert!(noticed(&jobs).text.contains("Matching line: no newline\n"));
+}
+
+#[test]
+fn a_job_the_model_killed_gets_no_wake_from_the_line_its_end_completes() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let path = start(&jobs, &root, "printf error; sleep 30");
+    wait_for(&root, &path, "error");
+    assert_eq!(wake_on(&jobs, &root, &path, "error")["wake_rule_set"], true);
+    assert!(!jobs.notice_waiting());
+    assert_eq!(report(&jobs, &root, &path, true)["status"], "killed");
+    assert!(!jobs.notice_waiting());
+    assert!(jobs.take_notice().is_none());
+}
+
+#[test]
+fn a_line_too_long_to_scan_is_skipped_and_the_line_after_it_still_matches() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let path = start(
+        &jobs,
+        &root,
+        "printf %070000d 0; echo ready; echo marker; sleep 30",
+    );
+    wake_on(&jobs, &root, &path, "ready|marker");
+    assert!(noticed(&jobs).text.contains("Matching line: marker\n"));
+}
+
+#[test]
+fn a_last_line_too_long_to_scan_does_not_match_when_the_job_ends() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let path = start(&jobs, &root, "sleep 0.2; printf %070000d 0");
+    wake_on(&jobs, &root, &path, "0");
+    assert!(!noticed(&jobs).text.contains("wake_on"));
+}
+
+#[test]
+fn a_line_with_bytes_that_are_not_text_still_matches() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let path = start(
+        &jobs,
+        &root,
+        r"sleep 0.1; printf 'caf\351 failure\n'; sleep 30",
+    );
+    wake_on(&jobs, &root, &path, "failure");
+    assert!(noticed(&jobs).text.contains("Matching line: (not text)\n"));
+}
+
+#[test]
+fn a_bad_wake_on_is_refused_and_a_job_that_ended_takes_no_rule() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let ended = start(&jobs, &root, "true");
+    noticed(&jobs);
+    let refused = wake_on(&jobs, &root, &ended, "true");
+    assert_eq!(refused["wake_rule_set"], false);
+    assert_eq!(refused["status"], "exited");
+    let running = start(&jobs, &root, "sleep 30");
+    for arguments in [
+        json!({"workspace_root": root, "path": running, "wake_on": "("}),
+        json!({"workspace_root": root, "path": running, "wake_on": 1}),
+        json!({"workspace_root": root, "path": running, "wake_on": "x", "kill": true}),
+        json!({"workspace_root": root, "path": running, "wake_on": "\u{e9}chec"}),
+        json!({"workspace_root": root, "path": running, "wake_on": r"\p{Greek}"}),
+    ] {
+        let result = call(&jobs, "ShellJob", arguments);
+        assert!(result.is_error);
+        assert_eq!(body(&result), "Tool execution failed: InvalidWakePattern");
+    }
+    assert_eq!(
+        report(&jobs, &root, &running, false)["wake_rule_set"],
+        Value::Null
+    );
+}
+
+#[test]
+fn a_wake_callback_may_kill_the_job_that_woke_it() {
+    let (_dir, root) = root();
+    let jobs = Arc::new(Jobs::new());
+    let (sent, killed) = std::sync::mpsc::channel();
+    let held = Arc::downgrade(&jobs);
+    let path = start(&jobs, &root, "sleep 0.2; echo marker; sleep 30");
+    let target = path.clone();
+    jobs.set_ready(Some(Arc::new(move || {
+        let Some(jobs) = held.upgrade() else { return };
+        if jobs.notice_waiting() {
+            let _ = sent.send(jobs.report(&target, true).map(|report| report.status));
+        }
+    })));
+    wake_on(&jobs, &root, &path, "marker");
+    let status = killed
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the kill from the wake callback never returned")
+        .unwrap();
+    assert_eq!(status, "killed");
+}
+
+#[test]
+fn a_pattern_without_a_unicode_script_reads_each_high_byte_as_one_character() {
+    let (_dir, root) = root();
+    let jobs = Jobs::new();
+    let two = start(
+        &jobs,
+        &root,
+        "sleep 0.2; printf 'caf\\303\\251\\n'; sleep 30",
+    );
+    wake_on(&jobs, &root, &two, "^caf..$");
+    assert!(noticed(&jobs).text.contains("Matching line: caf\u{e9}\n"));
+    let one = start(
+        &jobs,
+        &root,
+        "sleep 0.2; printf 'caf\\303\\251\\ndone\\n'; sleep 30",
+    );
+    wake_on(&jobs, &root, &one, "^caf.$|^done$");
+    assert!(noticed(&jobs).text.contains("Matching line: done\n"));
 }

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use oxap_auth::{keychain_service, AuthStore, ProviderAuth, SystemKeychain};
+use oxap_auth::{codex, keychain_service, AuthStore, ProviderAuth, SystemKeychain};
 use oxap_inference_serve::{
     CreateRequest, Launch, Part, Runner, State, TerminalBlock, CODE_INVALID_REQUEST,
     CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL, VERSION,
@@ -194,8 +194,13 @@ pub fn environment_served() -> Arc<Served> {
         .collect();
     let served = stored_served(environment, || {
         std::env::var_os("HOME")
-            .and_then(|home| {
-                AuthStore::load_default(home.as_ref(), &SystemKeychain, &keychain_service()).ok()
+            .filter(|home| !home.is_empty())
+            .map(|home| {
+                let home = std::path::Path::new(&home);
+                let mut store = AuthStore::load_default(home, &SystemKeychain, &keychain_service())
+                    .unwrap_or_default();
+                codex::import_cli(&mut store, home, &SystemKeychain);
+                store
             })
             .unwrap_or_default()
     });
