@@ -23,6 +23,8 @@ use crate::usage::failure_code;
 const MAX_ERROR_BODY: usize = 64 * 1024;
 const ANTHROPIC_WIRE: &str = "anthropic-messages";
 const CANCEL_POLL: Duration = Duration::from_millis(20);
+const KIMI: &str = "kimi";
+const KIMI_USER_AGENT: &str = "claude-code/0.1.0";
 
 fn held(state: &Mutex<State>) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -67,9 +69,18 @@ impl Runner {
         for (name, value) in extra {
             set(&mut headers, name, value, false);
         }
-        if let Some(name) = self.catalog.session_header(&model.provider, &model.api) {
+        let session_header = self.catalog.session_header(&model.provider, &model.api);
+        if let Some(name) = session_header {
             let id = conversation_id(None, &conversation);
             set(&mut headers, name.to_owned(), id, true);
+        }
+        let user_agent = if !anthropic_wire && model.provider == KIMI {
+            Some(KIMI_USER_AGENT.to_owned())
+        } else {
+            session_header.map(|_| format!("oxap/{}", env!("CARGO_PKG_VERSION")))
+        };
+        if let Some(agent) = user_agent {
+            set(&mut headers, "user-agent".into(), agent, true);
         }
         let base_url = model.base_url.as_deref().unwrap_or_default();
         let Some(url) = self
