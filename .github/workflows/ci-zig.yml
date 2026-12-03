@@ -386,6 +386,9 @@ jobs:
       - name: Require command exit evidence through every public SDK
         run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oapx-parity/bin/oxap --output-dir /tmp/oap-sdk-command
 
+      - name: Require Rust provider model metadata from the shared cache
+        run: python3 .claude/skills/verify/scripts/rust-hub-model-metadata.py rust/target/debug/oap-rust-hub
+
       - name: Require the Go inference layer to serve the trace oapx and the Rust hub serve
         env:
           OAP_OAPX_BIN: /tmp/oapx-parity/bin/oxap

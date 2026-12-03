@@ -134,7 +134,7 @@ the run with a `specimen.complete` the draft does not define, it lists the two
 grant answers in `excluded`, and it refuses specimens while an inference is
 live, where the Rust hub emits them between the live inference's frames.
 
-Credential grants, the Codex CLI credential import and refreshing an
-expired stored OAuth token are not served yet; neither are `compatibility`,
-`cost`, `family`, `release_date` and `lifecycle`, which oxap publishes from data
-the Rust discovery does not carry.
+Credential grants, refreshing an expired stored provider OAuth token, and
+descriptor `compatibility` are separate surfaces. See
+[Model metadata from the shared cache](rust-hub-model-metadata.md) for the
+model facts the hub publishes.

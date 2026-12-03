@@ -52,6 +52,7 @@ fn listed(provider: &str, api: &str, id: &str) -> ListedModel {
         context_window: 0,
         image_input: false,
         discovered: false,
+        published: Default::default(),
     }
 }
 
