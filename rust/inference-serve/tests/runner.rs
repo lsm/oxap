@@ -455,3 +455,62 @@ fn a_grant_for_another_provider_does_not_reach_one_that_awaits_a_credential() {
     assert_eq!(refusal_code(&out), CODE_CREDENTIAL_MISSING);
     assert!(launch.is_none());
 }
+
+fn create_for(
+    runner: &Runner,
+    model_ref: &str,
+    credential_ref: &str,
+) -> (Vec<Envelope>, Option<Launch>) {
+    let body = format!(
+        r#"{{"model_ref":"{model_ref}","credential_ref":"{credential_ref}","messages":[{{"role":"user","content":"hi"}}]}}"#
+    );
+    outcome_with(runner, &body)
+}
+
+#[test]
+fn an_expired_grant_is_refused_credential_expired_for_a_provider_with_no_fixed_endpoint() {
+    let mut runner = serving_deepseek();
+    runner.catalog.providers.push(Provider {
+        id: "relay".into(),
+        auth: vec!["api_key".into()],
+        wires: vec!["anthropic-messages".into()],
+        ..Provider::default()
+    });
+    runner.now = Some(Arc::new(|| 2_000));
+    let reference = runner.grants.bind("relay", "sk-granted".into(), 2_000);
+    let (out, launch) = create_for(&runner, "relay/anthropic-messages@m", &reference);
+    assert_eq!(refusal_code(&out), CODE_CREDENTIAL_EXPIRED);
+    assert!(launch.is_none());
+}
+
+#[test]
+fn a_grant_for_a_provider_that_awaits_a_credential_resolves_the_wire_its_model_ref_names() {
+    let mut runner = serving_deepseek();
+    runner.catalog.providers.push(Provider {
+        id: "duo".into(),
+        auth: vec!["api_key".into()],
+        wires: vec!["openai-completions".into(), "anthropic-messages".into()],
+        endpoints: vec![
+            Endpoint {
+                wire: "openai-completions".into(),
+                base_url: "https://duo.test/openai".into(),
+                ..Endpoint::default()
+            },
+            Endpoint {
+                wire: "anthropic-messages".into(),
+                base_url: "https://duo.test/anthropic".into(),
+                ..Endpoint::default()
+            },
+        ],
+        ..Provider::default()
+    });
+    let reference = runner.grants.bind("duo", "sk-granted".into(), i64::MAX);
+    let (out, launch) = create_for(&runner, "duo/anthropic-messages@duo-large", &reference);
+    assert_eq!(kinds(&out), ["inference.create.response"]);
+    let model = launch.unwrap().model;
+    assert_eq!(model.api, "anthropic-messages");
+    assert_eq!(
+        model.base_url.as_deref(),
+        Some("https://duo.test/anthropic")
+    );
+}
