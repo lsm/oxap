@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -115,6 +117,7 @@ fn rejects_invalid_index_entries() {
         json!([bad_hash]),
         json!([bad_size]),
         json!({"entries": []}),
+        json!([[ABC_ID, "text/plain", 3, ABC_ID, 1, 2, ""]]),
     ] {
         fs::write(root.path().join("index.json"), bad.to_string()).unwrap();
         assert!(matches!(

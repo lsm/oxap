@@ -667,6 +667,12 @@ jobs:
           OXAP_SDK_BINARY_PATH: ${{ runner.temp }}/rust-sdk-launch/oxap
         run: cargo test --all-features
 
+      - name: Verify Rust artifact writes across process restarts
+        working-directory: .
+        run: |
+          cargo build --locked --manifest-path rust/Cargo.toml -p oxap-tools --example artifact_write
+          python3 .claude/skills/verify/scripts/rust-artifact-write.py rust/target/debug/examples/artifact_write
+
       - name: Verify SDK config cleanup
         working-directory: .
         if: always()
