@@ -21,6 +21,11 @@ Both suites must pass. The Rust test must show:
 - An endpoint whose catalog entry names a session header gets the
   conversation id under it on both wires, as Zig's completions and Anthropic
   providers send it, and an endpoint naming none gets no such header.
+- The same endpoint gets `user-agent: oxap/<crate version>` on both wires and
+  one naming no session header gets none, as Zig sends its client agent
+  (spelled `oapx/` there). Kimi's completions requests get
+  `claude-code/0.1.0` instead, as `zig/src/providers/openai_completions_api.zig`
+  does.
 - A streamed reply settles `inference.completed` with its text.
 - A non-2xx reply fails naming the provider and status, with Go's code for
   that status.
