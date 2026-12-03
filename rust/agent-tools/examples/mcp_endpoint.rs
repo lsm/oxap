@@ -42,8 +42,7 @@ fn attachments(
         args: vec!["-u".into(), "-c".into(), script.into()],
         environment: vec![
             "MCP_ALLOWED".into(),
-            "MCP_OVERRIDE".into(),
-            "MCP_OVERRIDE=explicit".into(),
+            "MCP_EXPLICIT=explicit".into(),
         ],
         ..Default::default()
     };
@@ -56,7 +55,7 @@ fn attachments(
     };
     let allowed = [
         ("MCP_ALLOWED".into(), "allowed".into()),
-        ("MCP_OVERRIDE".into(), "inherited".into()),
+        ("MCP_EXPLICIT".into(), "inherited".into()),
     ]
     .into();
     let configured = [ServerConfig {
@@ -86,7 +85,21 @@ fn attachments(
         .ok_or("unlisted environment was accepted")?;
     assert_eq!(refused.source_id, "local");
     assert_eq!(refused.field.as_deref(), Some("MCP_UNLISTED"));
-    println!("refused=unregistered,unlisted-env");
+    for environment in [
+        ["MCP_ALLOWED", "MCP_ALLOWED=other"],
+        ["MCP_ALLOWED=first", "MCP_ALLOWED=second"],
+    ] {
+        let duplicate = ToolSourceAttachment {
+            environment: environment.map(str::to_owned).into(),
+            ..process.clone()
+        };
+        let refused = Bridge::from_attachments(&[duplicate], &allowed, &configured)
+            .err()
+            .ok_or("duplicate environment name was accepted")?;
+        assert_eq!(refused.source_id, "local");
+        assert_eq!(refused.field.as_deref(), Some("MCP_ALLOWED"));
+    }
+    println!("refused=unregistered,unlisted-env,duplicate-env");
 
     let expected = [process.descriptor(), remote.descriptor()];
     let (mut bridge, descriptors) =

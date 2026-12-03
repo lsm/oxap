@@ -21,7 +21,7 @@ for line in sys.stdin:
     elif method == 'tools/list':
         result = {'tools': [{'name': 'probe'}]}
     elif method == 'tools/call':
-        result = {'content': [{'type': 'text', 'text': os.environ['MCP_ALLOWED'] + ':' + os.environ['MCP_OVERRIDE']}]}
+        result = {'content': [{'type': 'text', 'text': os.environ['MCP_ALLOWED'] + ':' + os.environ['MCP_EXPLICIT']}]}
     else:
         raise AssertionError(method)
     print(json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'result': result}), flush=True)
@@ -81,7 +81,7 @@ try:
     result = subprocess.run([sys.argv[1], '--attachments', endpoint, sys.executable, stdio], text=True, capture_output=True, timeout=20, env=env)
     print(f'attachment_exit={result.returncode} output={result.stdout.strip()} requests={len(seen)}')
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ['refused=unregistered,unlisted-env', 'sources=local,remote', 'local=allowed:explicit', 'remote=hello'], result.stdout
+    assert result.stdout.splitlines() == ['refused=unregistered,unlisted-env,duplicate-env', 'sources=local,remote', 'local=allowed:explicit', 'remote=hello'], result.stdout
     assert seen == expected, seen
     assert headers == ['attachment'] * 5, headers
     print('PASS')
