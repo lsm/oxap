@@ -194,7 +194,7 @@ impl Jobs {
         let copier = thread::spawn(move || {
             copy(pipes, file, &stop, &looking, &woken);
             if looking.look(true) {
-                notify(&woken);
+                notify_aside(&woken);
             }
         });
         let settled = state.clone();
@@ -444,6 +444,11 @@ fn whole_characters(bytes: &[u8]) -> String {
     }
 }
 
+fn notify_aside(ready: &Arc<Mutex<Option<Ready>>>) {
+    let ready = ready.clone();
+    thread::spawn(move || notify(&ready));
+}
+
 fn notify(ready: &Mutex<Option<Ready>>) {
     let ready = ready.lock().unwrap().clone();
     if let Some(ready) = ready {
@@ -628,7 +633,7 @@ fn copy(
     mut file: File,
     stopping: &AtomicBool,
     scan: &Scan,
-    woken: &Mutex<Option<Ready>>,
+    woken: &Arc<Mutex<Option<Ready>>>,
 ) {
     let mut buffer = [0u8; 16 * 1024];
     let mut drained = 0;
@@ -663,7 +668,7 @@ fn copy(
                 return;
             }
             if scan.look(false) {
-                notify(woken);
+                notify_aside(woken);
             }
             if stop {
                 drained += count;

@@ -89,7 +89,8 @@ unended last line is matched when the output ends, and a line that is not
 UTF-8 is matched with its high bytes read as `?`. The first match owes a wake,
 Zig's text with the line and up to three lines either side, which
 `take_notice` delivers beside any end notice; the rule then ends, the seen
-offset moves past the lines shown, and the ready callback runs. A job that
+offset moves past the lines shown, and the ready callback runs on a thread of
+its own, so it may end the job whose output woke it. A job that
 has ended takes no rule (`wake_rule_set: false`), and a killed job's wake is
 never delivered. Not ported yet: the task snapshots, a run's cancel, and the
 foreground budget that moves a long command into a job.
