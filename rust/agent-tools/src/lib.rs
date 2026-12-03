@@ -9,6 +9,8 @@ pub mod mcp;
 #[cfg(unix)]
 pub mod mcp_http;
 #[cfg(unix)]
+pub mod mcp_oauth;
+#[cfg(unix)]
 pub mod permission;
 #[cfg(unix)]
 pub mod process;

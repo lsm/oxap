@@ -194,3 +194,14 @@ deadline; a cancelled call with no timeout keeps its thread and connection until
 the server answers or closes, where Zig cancels the request. Not ported yet:
 event-stream replies, background notifications, the session's use of the
 transport, OAuth credentials and the closing DELETE.
+
+`mcp_oauth` is MCP OAuth metadata discovery, held to
+`zig/src/tools/mcp_oauth.zig`. `discover` reads `resource_metadata` from a
+`Bearer` challenge, fetches the protected resource document, requires its
+`resource` to be the endpoint, then fetches the first authorization server's
+`/.well-known/oauth-authorization-server` document and requires its `issuer` to
+match and S256 PKCE when methods are listed. Every URL must be https, or plain
+http on loopback when the endpoint itself is loopback; fetches follow no
+redirect, stop at 5 seconds and refuse bodies over 256 KiB. The scope is the
+challenge's, else `scopes_supported` joined by spaces. Login, the shared
+credential store and refresh are not ported yet.
