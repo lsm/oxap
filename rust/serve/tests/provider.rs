@@ -166,17 +166,17 @@ fn chunk(delta: &str, finish: &str) -> String {
     )
 }
 
-fn drain(stream: &mut TcpStream) {
+fn read_request_head(stream: &mut TcpStream) -> Option<String> {
     let mut data = Vec::new();
     let mut buffer = [0; 4096];
     while !String::from_utf8_lossy(&data).contains("\r\n\r\n") {
         let read = stream.read(&mut buffer).unwrap_or(0);
         if read == 0 {
-            return;
+            return None;
         }
         data.extend_from_slice(&buffer[..read]);
     }
-    let text = String::from_utf8_lossy(&data).to_string();
+    let text = String::from_utf8_lossy(&data);
     let (head, body) = text.split_once("\r\n\r\n").unwrap();
     let length: usize = head
         .lines()
@@ -190,10 +190,11 @@ fn drain(stream: &mut TcpStream) {
     while remaining > 0 {
         let read = stream.read(&mut buffer).unwrap_or(0);
         if read == 0 {
-            return;
+            return None;
         }
         remaining = remaining.saturating_sub(read);
     }
+    Some(head.to_owned())
 }
 
 fn provider_answering_once_both_arrive() -> (String, std::thread::JoinHandle<bool>) {
@@ -214,7 +215,7 @@ fn provider_answering_once_both_arrive() -> (String, std::thread::JoinHandle<boo
         }
         let both = streams.len() == 2;
         for mut stream in streams {
-            drain(&mut stream);
+            let _ = read_request_head(&mut stream);
             let body = chunk(r#"{"role":"assistant","content":"hi"}"#, "null")
                 + &chunk("{}", "\"stop\"")
                 + "data: [DONE]\n\n";
@@ -397,7 +398,7 @@ fn provider_streaming(deltas: usize) -> String {
         let Ok((mut stream, _)) = listener.accept() else {
             return;
         };
-        drain(&mut stream);
+        let _ = read_request_head(&mut stream);
         let mut body = chunk(r#"{"role":"assistant","content":"a"}"#, "null");
         for _ in 0..deltas {
             body += &chunk(r#"{"content":"a"}"#, "null");
@@ -470,7 +471,7 @@ fn provider_silent_after_first_chunk() -> (String, mpsc::Receiver<()>) {
         let Ok((mut stream, _)) = listener.accept() else {
             return;
         };
-        drain(&mut stream);
+        let _ = read_request_head(&mut stream);
         let head =
             "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
         let _ = stream.write_all(head.as_bytes());
@@ -987,12 +988,9 @@ fn provider_recording_authorization() -> (String, mpsc::Receiver<String>) {
         let Ok((mut stream, _)) = listener.accept() else {
             return;
         };
-        let mut head = Vec::new();
-        let mut byte = [0; 1];
-        while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
-            head.push(byte[0]);
-        }
-        let head = String::from_utf8_lossy(&head).to_string();
+        let Some(head) = read_request_head(&mut stream) else {
+            return;
+        };
         let sent = head.lines().find_map(|line| {
             let (name, value) = line.split_once(':')?;
             name.eq_ignore_ascii_case("authorization")
@@ -1025,9 +1023,13 @@ fn a_granted_key_reaches_the_provider_in_place_of_the_hosts_own() {
     assert!(!socket.exists());
     let reference = granted["payload"]["credential_ref"].as_str().unwrap();
     hub.ask(create_with("c1", reference));
-    first_matching(&hub.output, |envelope| {
-        envelope["type"] == "inference.completed"
+    let terminal = first_matching(&hub.output, |envelope| {
+        matches!(
+            envelope["type"].as_str(),
+            Some("inference.completed" | "inference.failed")
+        )
     });
+    assert_eq!(terminal["type"], json!("inference.completed"), "{terminal}");
     assert_eq!(
         authorization.recv_timeout(Duration::from_secs(5)).unwrap(),
         "Bearer sk-granted"
