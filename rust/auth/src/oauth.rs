@@ -64,7 +64,7 @@ pub(crate) fn random_state() -> Result<String, getrandom::Error> {
     Ok(URL_SAFE_NO_PAD.encode(octets))
 }
 
-pub(crate) fn percent_encode(value: &str) -> String {
+pub fn percent_encode(value: &str) -> String {
     value
         .bytes()
         .map(|byte| match byte {

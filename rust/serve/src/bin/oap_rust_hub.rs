@@ -21,9 +21,17 @@ fn main() -> ExitCode {
     if let Some(rest) = args.strip_prefix(&["auth".to_owned(), "providers".to_owned()]) {
         return login::run_providers(rest);
     }
+    if let Some(rest) = args.strip_prefix(&["auth".to_owned(), "mcp-login".to_owned()]) {
+        return login::run_mcp_login(rest);
+    }
     let Some(("serve", flags)) = args.split_first().map(|(verb, rest)| (verb.as_str(), rest))
     else {
-        eprintln!("{USAGE}; {}; {}", login::USAGE, login::PROVIDERS_USAGE);
+        eprintln!(
+            "{USAGE}; {}; {}; {}",
+            login::USAGE,
+            login::PROVIDERS_USAGE,
+            login::MCP_LOGIN_USAGE
+        );
         return ExitCode::from(2);
     };
     if let Some((_, rest)) = flags.split_first().filter(|(role, _)| *role == "provider") {

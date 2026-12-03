@@ -227,12 +227,15 @@ It registers a public client (`token_endpoint_auth_method` `none`) with the
 redirect of a loopback `CallbackListener`, shows the authorization URL with an
 S256 challenge, `state` and `resource`, waits for the code and exchanges it
 with the verifier for a Bearer token. It returns the credentials without
-storing them and without a `Debug` impl, so no token reaches a log. `mcp_oauth_credentials::CredentialStore::login` saves the login under
-`mcp:<endpoint>` in the shared macOS Keychain service `ai.hyperneo.oap`, using
-the same entry format as Zig. The HTTP bridge prefers configured Authorization
+storing them and without a `Debug` impl, so no token reaches a log.
+Run `oap-rust-hub auth mcp-login --endpoint <url>` and open the URL it prints.
+The CLI prints `authenticated` after `CredentialStore::login` saves the login
+under `mcp:<endpoint>` in the same store and entry format as Zig.
+The HTTP bridge prefers configured Authorization
 headers. Otherwise it refreshes an expired stored login before sending, or
 refreshes and retries once if the server rejects its Bearer token. Both paths
-persist the refreshed credentials before using them. Rust uses the existing
-shared auth store's read fallback and requires Keychain for writes. Before
-renewing a file-backed login, Rust first checks that the shared Keychain item
-is absent and saves the login there. A read error blocks file-backed renewal.
+persist the refreshed credentials before using them. macOS saves to the shared
+Keychain service `ai.hyperneo.oap`. Before renewing a file-backed login on
+macOS, Rust checks that the shared Keychain item is absent and saves the login
+there. A read error blocks file-backed renewal on macOS. Linux uses the
+shared auth file for login and renewal.
