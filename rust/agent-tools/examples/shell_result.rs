@@ -17,7 +17,6 @@ fn main() {
             "description": "Inspect result metadata",
             "workspace_root": workspace,
             "command": command,
-            "compact_output": true,
         })
         .to_string(),
         thought_signature: None,

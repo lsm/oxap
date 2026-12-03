@@ -29,11 +29,14 @@ process directory, so it is the only test in its binary. An answer of exactly
 head and tail around one marker giving the omitted and total byte and line
 counts and the file's absolute path, and the file holds the full answer.
 
-The registered Shell consumer exercises the public Rust result with compact
-output requested. Its inline reply has Shell details and no artifact. The
-large reply adds compression counts and one reference with a relative URI.
+The registered Shell consumer exercises the public Rust result. Its inline
+reply has Shell details and no artifact. The large reply adds compression
+counts and one reference with a relative URI.
 The journey reads that URI and compares every saved byte with the original.
 Expect two exits of 0 and 40,017 recovered bytes.
+
+Shell spills by size. The agent's compact-output setting applies to tools
+that declare the option, so it leaves Shell arguments as supplied.
 
 ```sh
 cargo build --locked --manifest-path rust/Cargo.toml -p oxap-tools --example shell_result
