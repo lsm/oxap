@@ -16,5 +16,5 @@ requests to the fixture. Errors must omit the credentials and endpoint.
 The invalid-argument diagnostic and command synopsis must match, with each
 binary showing its own usage.
 
-Expect nine result lines and exit 0. This journey uses a synthetic credential
+Expect ten result lines and exit 0. This journey uses a synthetic credential
 file and does not exercise macOS Keychain.

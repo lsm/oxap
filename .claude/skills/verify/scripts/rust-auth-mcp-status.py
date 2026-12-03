@@ -44,6 +44,8 @@ def verify(zig, rust, endpoint, home, env):
             endpoint, endpoint + "/other"
         )}, 1, b"", b"error: InvalidOAuthResponse\n"),
         ("incomplete metadata", {"provider_data": "{"}, 1, b"", b"error: UnexpectedEndOfInput\n"),
+        ("array metadata", {"provider_data": json.dumps(["client", "issuer", "token", endpoint])},
+         1, b"", b"error: InvalidOAuthResponse\n"),
     ):
         store[key] = credential | changes
         path.write_text(json.dumps(store))

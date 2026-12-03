@@ -115,7 +115,8 @@ fn stored_mcp_status(
             "InvalidOAuthResponse"
         }
     })?;
-    if registration.client_id.is_empty()
+    if !data.trim_start().starts_with('{')
+        || registration.client_id.is_empty()
         || registration.issuer.is_empty()
         || registration.token_endpoint.is_empty()
         || registration.resource != endpoint
