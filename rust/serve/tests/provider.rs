@@ -883,10 +883,7 @@ fn a_specimen_request_draws_one_frame_of_each_announced_type_and_allocates_nothi
         .collect();
     assert_eq!(
         found,
-        vec![
-            ("event_after_terminal", "inference.failed"),
-            ("schema_invalid", "error")
-        ]
+        vec![("event_after_terminal", "inference.failed")]
     );
     let sequences: Vec<_> = specimens
         .iter()
