@@ -7,12 +7,39 @@ use std::thread;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use oxap_auth::Pkce;
+use oxap_auth::{Interaction, Keychain, KeychainError, Pkce, KEYCHAIN_ACCOUNT};
+use oxap_tools::mcp_oauth_credentials::CredentialStore;
 use oxap_tools::mcp_oauth_login::{login, Error};
 use reqwest::Url;
 use serde_json::{json, Value};
 
 type Bodies = Arc<Mutex<Vec<(String, String)>>>;
+
+#[derive(Default)]
+struct MemoryKeychain(Mutex<Option<String>>);
+
+impl Keychain for MemoryKeychain {
+    fn read(&self, _: &str, account: &str) -> Result<Option<String>, KeychainError> {
+        assert_eq!(account, KEYCHAIN_ACCOUNT);
+        Ok(self.0.lock().unwrap().clone())
+    }
+
+    fn write(
+        &self,
+        _: &str,
+        account: &str,
+        data: &str,
+        _: Interaction,
+    ) -> Result<(), KeychainError> {
+        assert_eq!(account, KEYCHAIN_ACCOUNT);
+        *self.0.lock().unwrap() = Some(data.to_owned());
+        Ok(())
+    }
+
+    fn delete(&self, _: &str, _: &str, _: Interaction) -> Result<(), KeychainError> {
+        unreachable!()
+    }
+}
 
 struct Server {
     origin: String,
@@ -34,6 +61,7 @@ fn serve(
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { return };
             let (path, body) = read_request(&mut stream);
+            let refreshing = body.starts_with("grant_type=refresh_token&");
             seen.lock().unwrap().push((path.clone(), body));
             let (status, extra, reply) = match path.as_str() {
                 "/mcp" => (
@@ -58,6 +86,11 @@ fn serve(
                     (200, String::new(), doc)
                 }
                 "/register" => (201, String::new(), registration.clone()),
+                "/token" if refreshing => (
+                    200,
+                    String::new(),
+                    json!({"access_token": "renewed", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "rotated"}),
+                ),
                 "/token" => (200, String::new(), token.clone()),
                 _ => (404, String::new(), json!({})),
             };
@@ -119,32 +152,36 @@ fn sign_in(
     server: &Server,
     shown: &mut Vec<String>,
 ) -> Result<oxap_tools::mcp_oauth_login::Credentials, Error> {
-    login(&format!("{}/mcp", server.origin), &mut |url: &str| {
-        shown.push(url.to_string());
-        let url = Url::parse(url).unwrap();
-        let param = |name: &str| {
-            url.query_pairs()
-                .find(|(key, _)| key == name)
-                .map(|(_, value)| value.into_owned())
-                .unwrap()
-        };
-        let callback = format!(
-            "{}?state={}&code=abc%2F123",
-            param("redirect_uri"),
-            param("state")
-        );
-        thread::spawn(move || {
-            let callback = Url::parse(&callback).unwrap();
-            let mut stream = TcpStream::connect(("127.0.0.1", callback.port().unwrap())).unwrap();
-            let request = format!(
-                "GET {}?{} HTTP/1.1\r\nHost: localhost\r\n\r\n",
-                callback.path(),
-                callback.query().unwrap()
-            );
-            stream.write_all(request.as_bytes()).unwrap();
-            let _ = stream.read_to_end(&mut Vec::new());
-        });
+    login(&format!("{}/mcp", server.origin), &mut |url| {
+        complete_callback(url, shown)
     })
+}
+
+fn complete_callback(url: &str, shown: &mut Vec<String>) {
+    shown.push(url.to_string());
+    let url = Url::parse(url).unwrap();
+    let param = |name: &str| {
+        url.query_pairs()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.into_owned())
+            .unwrap()
+    };
+    let callback = format!(
+        "{}?state={}&code=abc%2F123",
+        param("redirect_uri"),
+        param("state")
+    );
+    thread::spawn(move || {
+        let callback = Url::parse(&callback).unwrap();
+        let mut stream = TcpStream::connect(("127.0.0.1", callback.port().unwrap())).unwrap();
+        let request = format!(
+            "GET {}?{} HTTP/1.1\r\nHost: localhost\r\n\r\n",
+            callback.path(),
+            callback.query().unwrap()
+        );
+        stream.write_all(request.as_bytes()).unwrap();
+        let _ = stream.read_to_end(&mut Vec::new());
+    });
 }
 
 fn body(server: &Server, path: &str) -> String {
@@ -292,4 +329,55 @@ fn login_refuses_a_negative_expires_in() {
         sign_in(&server, &mut Vec::new()),
         Err(Error::Response)
     ));
+}
+
+#[test]
+fn stored_login_renews_expired_and_rejected_tokens_for_the_same_endpoint() {
+    let mut token = bearer();
+    token["expires_in"] = json!(0);
+    let server = serve(public_client(), token, 401, true);
+    let endpoint = format!("{}/mcp", server.origin);
+    let home = tempfile::tempdir().unwrap();
+    let keychain = MemoryKeychain::default();
+    let store = || CredentialStore {
+        home: home.path(),
+        keychain: &keychain,
+        service: "fixture",
+    };
+    store()
+        .login(&endpoint, &mut |url| {
+            complete_callback(url, &mut Vec::new())
+        })
+        .unwrap();
+    assert!(!oxap_auth::auth_file(home.path()).exists());
+    assert!(store()
+        .access(&format!("{endpoint}/other"), None)
+        .unwrap()
+        .is_none());
+    assert!(store()
+        .access(&endpoint, None)
+        .unwrap()
+        .is_some_and(|token| token == "renewed"));
+    assert!(store()
+        .access(&endpoint, Some("access-1"))
+        .unwrap()
+        .is_some_and(|token| token == "renewed"));
+    assert!(store()
+        .access(&endpoint, Some("renewed"))
+        .unwrap()
+        .is_some_and(|token| token == "renewed"));
+
+    let bodies = server.bodies.lock().unwrap();
+    let refreshes: Vec<_> = bodies
+        .iter()
+        .filter(|(path, body)| path == "/token" && body.starts_with("grant_type=refresh_token&"))
+        .map(|(_, body)| form(body))
+        .collect();
+    assert_eq!(refreshes.len(), 2);
+    for (refresh, expected) in refreshes.iter().zip(["refresh-1", "rotated"]) {
+        let contains = |key: &str, value: &str| refresh.iter().any(|(k, v)| k == key && v == value);
+        assert!(contains("refresh_token", expected));
+        assert!(contains("resource", &endpoint));
+        assert!(contains("client_id", "client-1"));
+    }
 }
