@@ -208,10 +208,14 @@ The Codex adapter:
    `skills.config` entries with `enabled: false`. It is `emulated`, not
    `native`, because a run choice is applied through a session-level native
    change, reattaching the thread with new `config`, as Decision 0003
-   requires to be disclosed. The key's `reason` names that mechanism, and
-   `skills.list`'s `enabled` reports the native truth while the run is
-   started. `run.tool_selection` uses the same mechanism and says so in its
-   `reason`; it stays `degraded`, the lower level, because of its
+   requires to be disclosed. The key's `reason` names that mechanism.
+   `skills/list` takes no thread, so the adapter computes `enabled` itself:
+   the `skills/list` value with any entry the adapter itself wrote into
+   `skills.config` taken out, then the started run's `skill_choice` applied.
+   Between runs that is the harness's own value even though the thread
+   still carries the last run's filter; no turn runs until the next run's
+   resume replaces it. `run.tool_selection` uses the same mechanism and
+   says so in its `reason`; it stays `degraded`, the lower level, because of its
    `unexcludable` built-ins.
 
 Both filters ride the `config` the adapter sends. When a run starts with a
@@ -285,8 +289,9 @@ Protocol, schema, validators and the reference adapter, in every tree:
 Codex, the reference implementation:
 
 5. Probe, ledger only: show on the pinned binary that `thread/resume` with a
-   new `config` changes the next turn's MCP tools and skills, and which
-   skill scopes `skills.config` can disable. This gates 8 and 9. If it fails,
+   new `config` changes the next turn's MCP tools and skills, which skill
+   scopes `skills.config` can disable, and whether `skills/list` reflects a
+   thread's `skills.config`. This gates 8 and 9. If it fails,
    revise this design first.
 6. Go and Rust Codex adapters send `mcp_servers` in `config` (about 80 each;
    no corpus case attaches a source, so no case changes).
