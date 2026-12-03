@@ -78,10 +78,21 @@ naming how it ended and the last 2 KiB of its output in whole characters:
 `notice_waiting` asks, `take_notice` joins every owed notice into one and marks
 them paid, and the callback given to `set_ready` runs each time a job ends, after its end
 is visible and with no lock held, so it may call back into `Jobs`. A
-job the model or the session killed owes none. Not ported yet: `wake_on`, the
-task
-snapshots, a run's cancel, the foreground budget that moves a long command
-into a job, and the result's details JSON.
+job the model or the session killed owes none.
+
+ShellJob's `wake_on` sets a one-shot rule on a running job: `Jobs::set_rule`
+compiles `.*(?:pattern).*` with `oxap_validation::re2`, the RE2 subset Zig's
+`re2` module accepts, and refuses one it does not with `InvalidWakePattern`,
+as it does `wake_on` beside `kill: true`. The copier scans each line written
+past the offset the model has seen; a line longer than 64 KiB is skipped, an
+unended last line is matched when the output ends, and a line that is not
+UTF-8 is matched with its high bytes read as `?`. The first match owes a wake,
+Zig's text with the line and up to three lines either side, which
+`take_notice` delivers beside any end notice; the rule then ends, the seen
+offset moves past the lines shown, and the ready callback runs. A job that
+has ended takes no rule (`wake_rule_set: false`), and a killed job's wake is
+never delivered. Not ported yet: the task snapshots, a run's cancel, and the
+foreground budget that moves a long command into a job.
 
 `permission` is the permission engine, held to
 `zig/src/tools/permission.zig`. `Engine::evaluate` answers `Allow`, `Deny` or

@@ -21,7 +21,7 @@ use crate::{
 const SCHEMA_READ: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string"},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":0}},"required":["description","workspace_root","path"],"additionalProperties":false}"#;
 const SCHEMA_EDIT: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string"},"operation":{"type":"string","enum":["find_replace","line_replace","insert","delete","hash_replace","hash_range_replace"]},"find":{"type":"string"},"replace":{"type":"string"},"start_line":{"type":"integer","minimum":1},"end_line":{"type":"integer","minimum":1},"line_hash":{"type":"string"},"start_hash":{"type":"string"},"end_hash":{"type":"string"},"content":{"type":"string"}},"required":["description","workspace_root","path","operation"],"additionalProperties":false}"#;
 const SCHEMA_SHELL: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"command":{"type":"string"},"timeout_ms":{"type":"integer","minimum":1},"run_in_background":{"type":"boolean","description":"Start the command as a background job that outlives this call. It ends when the session closes or at its time limit: timeout_ms, at most 1 hour. Returns task_id and output_path at once; read output_path with Read and check or stop the job with ShellJob."}},"required":["description","workspace_root","command"],"additionalProperties":false}"#;
-const SCHEMA_JOB: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string","description":"The output_path the background Shell call returned."},"kill":{"type":"boolean"}},"required":["description","workspace_root","path"],"additionalProperties":false}"#;
+const SCHEMA_JOB: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string","description":"The output_path the background Shell call returned."},"kill":{"type":"boolean"},"wake_on":{"type":"string","description":"An RE2 regular expression. The session is woken once, with the matching line, when the job writes a line it matches anywhere in; output since the offset you last saw counts. The rule then ends, so set it again to be woken again."}},"required":["description","workspace_root","path"],"additionalProperties":false}"#;
 const SCHEMA_WRITE: &str = r#"{"type":"object","properties":{"description":{"type":"string","description":"Why this tool call is needed and what information or change it is intended to produce."},"workspace_root":{"type":"string"},"path":{"type":"string"},"content":{"type":"string"},"compact_output":{"type":"boolean"}},"required":["description","workspace_root","path","content"],"additionalProperties":false}"#;
 
 pub fn read_tool() -> Tool {
@@ -59,7 +59,7 @@ pub fn shell_tool() -> Tool {
 pub fn shell_job_tool() -> Tool {
     Tool {
         name: "ShellJob".into(),
-        description: "Report a background job, named by the output_path its Shell call returned: running, or its exit code or signal, with the bytes written to its output file. kill: true ends the job and everything it started.".into(),
+        description: "Report a background job, named by the output_path its Shell call returned: running, or its exit code or signal, with the bytes written to its output file. wake_on sets a one-shot rule that wakes the session on a matching output line. kill: true ends the job and everything it started.".into(),
         parameters: serde_json::from_str(SCHEMA_JOB).unwrap(),
     }
 }
@@ -255,7 +255,17 @@ fn run_job(jobs: &Jobs, arguments: &str) -> Result<Vec<ContentPart>, String> {
     let args = parse(arguments)?;
     let path = required(&args, "path")?;
     let kill = args.get("kill") == Some(&Value::Bool(true));
-    let report = jobs.report(path, kill).map_err(job_error)?;
+    let wake_on = match args.get("wake_on") {
+        None => None,
+        Some(Value::String(pattern)) if !kill => Some(pattern.as_str()),
+        Some(_) => return Err("InvalidWakePattern".into()),
+    };
+    let watching = match wake_on {
+        Some(pattern) => Some(jobs.set_rule(path, pattern).map_err(job_error)?),
+        None => None,
+    };
+    let mut report = jobs.report(path, kill).map_err(job_error)?;
+    report.wake_rule_set = watching;
     Ok(vec![text(serde_json::to_string(&report).unwrap())])
 }
 
