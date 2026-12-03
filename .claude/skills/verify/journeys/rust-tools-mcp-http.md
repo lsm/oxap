@@ -26,5 +26,6 @@ waiting for the server's HTTP response.
 To see a test can fail, drop the `MCP-Protocol-Version` header in `send`: the
 first test then fails. Restore it after.
 
-No credentials, providers or external network are used. Run the shared
+The bridge fixture passes a temporary state home and a unique Keychain
+service. No credentials, providers or external network are used. Run the shared
 baseline in `SKILL.md` as well.

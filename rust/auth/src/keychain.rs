@@ -43,8 +43,8 @@ impl AuthStore {
         keychain: &dyn Keychain,
         service: &str,
     ) -> Result<Self, StoreError> {
-        match read_keychain(keychain, service) {
-            Ok(Some(content)) => Self::parse(&content).or_else(|_| Self::load_file(home)),
+        match Self::load_keychain(keychain, service) {
+            Ok(Some(store)) => Ok(store),
             Ok(None) | Err(_) => Self::load_file(home),
         }
     }
@@ -59,6 +59,16 @@ pub enum SaveError {
 }
 
 impl AuthStore {
+    pub fn load_keychain(
+        keychain: &dyn Keychain,
+        service: &str,
+    ) -> Result<Option<Self>, SaveError> {
+        Ok(read_keychain(keychain, service)?
+            .as_deref()
+            .map(Self::parse)
+            .transpose()?)
+    }
+
     pub fn save_provider(
         home: &Path,
         keychain: &dyn Keychain,
@@ -66,8 +76,8 @@ impl AuthStore {
         id: &str,
         auth: ProviderAuth,
     ) -> Result<(), SaveError> {
-        let mut store = match read_keychain(keychain, service)? {
-            Some(content) => Self::parse(&content)?,
+        let mut store = match Self::load_keychain(keychain, service)? {
+            Some(store) => store,
             None => Self::load_file(home)?,
         };
         store.providers.insert(id.to_owned(), auth);

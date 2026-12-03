@@ -19,7 +19,7 @@ pub enum Method {
     Delete,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct Call {
     pub url: String,
     pub method: Method,
