@@ -1090,6 +1090,23 @@ fn a_granted_reference_past_its_expiry_is_refused_credential_expired() {
 
 #[cfg(oxap_grant_channel)]
 #[test]
+fn a_grant_with_invalid_utf8_reports_the_value_error() {
+    let hub = serving(runner_at("http://127.0.0.1:9".into()));
+    hub.ask(grant("g1", "deepseek", "n1", json!({})));
+    let channel = hub.answer("g1", "provider.credential.grant.channel");
+    let socket = deliver(&channel, b"n1\n\xff");
+    let refused = hub.answer("g1", "provider.credential.grant.response");
+    assert_eq!(refused["payload"]["accepted"], json!(false));
+    assert_eq!(
+        refused["payload"]["error"],
+        json!({"code": "credential_rejected", "message": "the credential value must be valid UTF-8"})
+    );
+    assert!(!socket.exists());
+    hub.close();
+}
+
+#[cfg(oxap_grant_channel)]
+#[test]
 fn a_grant_with_an_unrepresentable_expiry_is_refused() {
     let hub = serving(runner_at("http://127.0.0.1:9".into()));
     hub.ask(grant("g1", "deepseek", "n1", json!({"ttl_ms": i64::MAX})));

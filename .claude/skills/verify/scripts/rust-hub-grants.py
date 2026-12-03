@@ -64,11 +64,11 @@ def channel(hub, request, **options):
     return path
 
 
-def deliver(path, nonce):
+def deliver(path, nonce, value=FIXTURE_VALUE):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as delivery:
         delivery.settimeout(5)
         delivery.connect(str(path))
-        delivery.sendall(nonce.encode() + b"\n" + FIXTURE_VALUE)
+        delivery.sendall(nonce.encode() + b"\n" + value)
 
 
 def hub_process(binary, provider, home):
@@ -108,6 +108,16 @@ def verify(binary, provider, home):
             assert refusal["error"]["code"] == "invalid_request"
             assert not overflow.parent.exists()
             print("unrepresentable expiry refused, socket removed")
+
+            bad_value = channel(hub, "bad-value")
+            deliver(bad_value, "bad-value", b"\xff")
+            refusal = receive(hub, GRANT + ".response", "bad-value")
+            assert refusal["accepted"] is False
+            assert refusal["error"]["code"] == "credential_rejected"
+            message = refusal["error"]["message"]
+            print(f"invalid UTF-8: {message}")
+            assert message == "the credential value must be valid UTF-8"
+            assert not bad_value.parent.exists()
 
             pending = channel(hub, "pending")
             hub.stdin.close()
@@ -172,7 +182,7 @@ if __name__ == "__main__":
                 verify_malformed(sys.argv[1], provider, home)
                 verify(sys.argv[1], provider, home)
                 verify_stalled_output(sys.argv[1], provider, home)
-                print("grants accepted=1 refused=3 stalled shutdowns=1 inferences completed=1 failures=0")
+                print("grants accepted=1 refused=4 stalled shutdowns=1 inferences completed=1 failures=0")
             finally:
                 provider.shutdown()
                 thread.join()
