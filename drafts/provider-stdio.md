@@ -41,6 +41,11 @@ inference. Renewal runs on the inference worker, persists the rotated login
 before sending it, and settles an accepted inference with `credential_expired`
 if renewal fails. An existing Linux file-backed login stays in its store.
 
+Configured Azure deployments in the Rust inference runner are described as
+`openai-responses`. The model reference uses that wire, and the request goes
+to the Azure `/openai/v1/responses` endpoint with `api-key` authentication.
+Deployment discovery remains outside the provider stdio binding.
+
 It is a **spawn binding**: the caller starts the process and owns its lifetime.
 That is what makes a side channel possible at all, and it is why an HTTP binding
 needs a different answer for credentials.
