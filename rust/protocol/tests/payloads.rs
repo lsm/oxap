@@ -136,6 +136,7 @@ fn every_core_payload_in_the_positive_fixtures_round_trips() {
         "valid/skill-choice-steer-refused.json",
         "valid/skill-choice-unadvertised-refused.json",
         "valid/skill-choice-unknown-name-accepted.json",
+        "valid/unexcludable-skill-denylist-refused.json",
     ]);
     let mut differing = Vec::new();
     for entry in manifest["fixtures"].as_array().unwrap() {

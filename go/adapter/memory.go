@@ -41,6 +41,8 @@ const (
 
 var providedNameRE = regexp.MustCompile(providedNamePattern)
 
+var scriptedUnexcludable = []string{scriptedTool}
+
 var provideSupport = protocol.FeatureSupport{
 	Level: protocol.SupportEmulated,
 	Limits: map[string]json.RawMessage{
@@ -88,7 +90,7 @@ var attachSupport = protocol.FeatureSupport{
 	Reason: "sources are described and published back; the reference adapter runs no client for them",
 }
 
-const CapabilityRevision = "reference-memory-v18"
+const CapabilityRevision = "reference-memory-v19"
 
 var errTerminalWon = fmt.Errorf("adapter: terminal event already emitted")
 
@@ -170,9 +172,10 @@ func (m *Memory) Probe(context.Context) (Descriptor, error) {
 		protocol.FeatureModelsList:   {Level: protocol.SupportNative, Reason: "the reference adapter serves its fixed catalog, which is exactly the set its model gate admits"},
 		protocol.FeatureInstructions: {Level: protocol.SupportEmulated, Reason: "instructions are prepended to the scripted text so their effect is observable"},
 		protocol.FeatureToolSelection: {
-			Level:  protocol.SupportEmulated,
-			Scope:  protocol.ScopeRun,
-			Reason: "the policy filters the scripted tool and is not retained past the run",
+			Level:       protocol.SupportEmulated,
+			Scope:       protocol.ScopeRun,
+			Reason:      "the policy filters the scripted tool and is not retained past the run",
+			Constraints: map[string]json.RawMessage{protocol.ConstraintUnexcludable: mustJSON(scriptedUnexcludable)},
 		},
 		protocol.FeatureStructuredOutput: {
 			Level:       protocol.SupportEmulated,
@@ -1251,7 +1254,7 @@ func (s *memorySession) admitControls(request protocol.MessageSubmitRequest) (ad
 	case err != nil:
 		refuse(protocol.FeatureToolSelection, &UnsupportedControlError{Feature: protocol.FeatureToolSelection, Reason: ControlUnsatisfiable, Detail: err.Error()})
 	case policy != nil:
-		if defect := policy.Unsatisfiable(s.catalog(), true); defect != nil {
+		if defect := policy.UnsatisfiableWithConstraints(s.catalog(), true, scriptedUnexcludable); defect != nil {
 			refuse(protocol.FeatureToolSelection, &UnsupportedControlError{Feature: protocol.FeatureToolSelection, Reason: ControlUnsatisfiable, Tool: defect.Tool, Detail: defect.Reason})
 		} else {
 			controls.choice = policy

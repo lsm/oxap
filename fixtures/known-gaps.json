@@ -17,7 +17,12 @@
     "skills-list-degraded-refused-wrong-feature",
     "skills-list-duplicate-name",
     "skills-list-refused-after-optin",
-    "skills-list-ungated-refused-wrong-feature"
+    "skills-list-ungated-refused-wrong-feature",
+    "unexcludable-advertised-name-accepted",
+    "unexcludable-allowlist-omission-refused",
+    "unexcludable-missing-tool-admitted",
+    "unexcludable-tool-denylist-refused",
+    "unexcludable-unknown-name-refused"
   ],
   "rust": [
     "skill-choice-degraded-wrong-refusal",
@@ -29,6 +34,11 @@
     "skills-list-degraded-refused-wrong-feature",
     "skills-list-duplicate-name",
     "skills-list-refused-after-optin",
-    "skills-list-ungated-refused-wrong-feature"
+    "skills-list-ungated-refused-wrong-feature",
+    "unexcludable-advertised-name-accepted",
+    "unexcludable-allowlist-omission-refused",
+    "unexcludable-missing-tool-admitted",
+    "unexcludable-tool-denylist-refused",
+    "unexcludable-unknown-name-refused"
   ]
 }

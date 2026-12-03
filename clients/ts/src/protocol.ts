@@ -290,7 +290,7 @@ export interface FeatureSupport {
   reason?: string;
   scope?: string;
   modes?: string[];
-  constraints?: { fixed_result?: Record<string, unknown> } & Record<string, unknown>;
+  constraints?: { fixed_result?: Record<string, unknown>; unexcludable?: string[] } & Record<string, unknown>;
   limits?: {
     max_sources?: number;
     transports?: [ToolSourceKind, ...ToolSourceKind[]];

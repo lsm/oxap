@@ -17492,6 +17492,132 @@
       "provenance": [
         "docs/design/session-tools-and-skills.md"
       ]
+    },
+    {
+      "id": "unexcludable-allowlist-omission-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/13"],
+      "path": "valid/unexcludable-allowlist-omission-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-tool-denylist-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/15"],
+      "path": "valid/unexcludable-tool-denylist-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-skill-denylist-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/15"],
+      "path": "valid/unexcludable-skill-denylist-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-advertised-name-accepted",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/14"],
+      "path": "valid/unexcludable-advertised-name-accepted.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-unknown-name-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/14"],
+      "path": "valid/unexcludable-unknown-name-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-unmatched-denylist-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/15"],
+      "path": "semantic-invalid/unexcludable-unmatched-denylist-refused.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unsatisfiable_control"
+      ],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-wrong-tool-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/15"],
+      "path": "semantic-invalid/unexcludable-wrong-tool-refused.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unsatisfiable_control"
+      ],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-missing-tool-admitted",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/13"],
+      "path": "semantic-invalid/unexcludable-missing-tool-admitted.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unsatisfiable_control"
+      ],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
     }
   ]
 }
