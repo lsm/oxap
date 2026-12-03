@@ -368,3 +368,15 @@ fn a_reference_granted_for_another_provider_names_no_credential() {
     let (out, _) = create_naming(&runner, &reference);
     assert_eq!(refusal_code(&out), CODE_CREDENTIAL_MISSING);
 }
+
+#[test]
+fn a_released_reference_names_no_credential() {
+    let runner = serving_deepseek();
+    let reference = runner
+        .grants
+        .bind("deepseek", "sk-granted".into(), i64::MAX);
+    runner.grants.release();
+    let (out, launch) = create_naming(&runner, &reference);
+    assert_eq!(refusal_code(&out), CODE_CREDENTIAL_MISSING);
+    assert!(launch.is_none());
+}
