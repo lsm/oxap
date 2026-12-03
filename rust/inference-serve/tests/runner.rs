@@ -1,7 +1,10 @@
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::Arc;
+
 use oxap_inference_serve::{
-    CreateRequest, Envelope, Launch, Runner, CODE_CREDENTIAL_MISSING, CODE_CREDENTIAL_REJECTED,
-    CODE_INVALID_REQUEST, CODE_MODEL_NOT_FOUND, CODE_PROVIDER_UNAVAILABLE,
-    CODE_UNSUPPORTED_FEATURE,
+    CreateRequest, Envelope, Launch, Runner, CODE_CREDENTIAL_EXPIRED, CODE_CREDENTIAL_MISSING,
+    CODE_CREDENTIAL_REJECTED, CODE_INVALID_REQUEST, CODE_MODEL_NOT_FOUND,
+    CODE_PROVIDER_UNAVAILABLE, CODE_UNSUPPORTED_FEATURE,
 };
 use oxap_provider::{ListedModel, Model, ToolChoice};
 use oxap_provider_catalog::{Catalog, EnvironmentValue, HeaderValue, Provider, StoredCredential};
@@ -321,4 +324,47 @@ fn both_wires_launch_with_the_requested_token_cap_temperature_and_tool_choice() 
         assert_eq!(launch.anthropic.tool_choice, named);
         assert_eq!(launch.conversation.messages.len(), 1);
     }
+}
+
+fn create_naming(runner: &Runner, credential_ref: &str) -> (Vec<Envelope>, Option<Launch>) {
+    let body = format!(
+        r#"{{"model_ref":"{PARITY_MODEL_REF}","credential_ref":"{credential_ref}","messages":[{{"role":"user","content":"hi"}}]}}"#
+    );
+    outcome_with(runner, &body)
+}
+
+#[test]
+fn a_live_granted_reference_sends_its_key_in_place_of_the_hosts_own() {
+    let mut runner = serving_deepseek();
+    runner.now = Some(Arc::new(|| 1_000));
+    let reference = runner.grants.bind("deepseek", "sk-granted".into(), 1_001);
+    let (out, launch) = create_naming(&runner, &reference);
+    assert_eq!(kinds(&out), ["inference.create.response"]);
+    assert_eq!(launch.unwrap().key, "sk-granted");
+}
+
+#[test]
+fn a_granted_reference_is_refused_credential_expired_from_its_expiry_on() {
+    let clock = Arc::new(AtomicI64::new(1_000));
+    let mut runner = serving_deepseek();
+    let now = clock.clone();
+    runner.now = Some(Arc::new(move || now.load(Ordering::SeqCst)));
+    let reference = runner.grants.bind("deepseek", "sk-granted".into(), 2_000);
+    clock.store(2_000, Ordering::SeqCst);
+    let (out, launch) = create_naming(&runner, &reference);
+    assert_eq!(refusal_code(&out), CODE_CREDENTIAL_EXPIRED);
+    assert!(launch.is_none());
+    clock.store(1_000, Ordering::SeqCst);
+    let (out, _) = create_naming(&runner, &reference);
+    assert_eq!(refusal_code(&out), CODE_CREDENTIAL_EXPIRED);
+}
+
+#[test]
+fn a_reference_granted_for_another_provider_names_no_credential() {
+    let runner = serving_deepseek();
+    let reference = runner
+        .grants
+        .bind("anthropic", "sk-granted".into(), i64::MAX);
+    let (out, _) = create_naming(&runner, &reference);
+    assert_eq!(refusal_code(&out), CODE_CREDENTIAL_MISSING);
 }
