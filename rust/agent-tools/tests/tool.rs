@@ -31,6 +31,7 @@ fn text(name: &str, body: &str, is_error: bool) -> ToolResult {
         tool_name: name.into(),
         parts: vec![ContentPart::Text(TextPart { text: body.into() })],
         is_error,
+        ..ToolResult::default()
     }
 }
 

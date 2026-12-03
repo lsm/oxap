@@ -692,6 +692,7 @@ fn error_result(call: &ToolCall, reason: String) -> ToolResult {
         tool_name: call.name.clone(),
         parts: vec![ContentPart::Text(TextPart { text: reason })],
         is_error: true,
+        ..ToolResult::default()
     }
 }
 

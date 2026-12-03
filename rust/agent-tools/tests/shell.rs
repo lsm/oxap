@@ -41,7 +41,13 @@ fn text(body: &str, is_error: bool) -> ToolResult {
         tool_name: "Shell".into(),
         parts: vec![ContentPart::Text(TextPart { text: body.into() })],
         is_error,
+        ..ToolResult::default()
     }
+}
+
+fn assert_text(mut got: ToolResult, body: &str) {
+    got.details = None;
+    assert_eq!(got, text(body, false));
 }
 
 #[test]
@@ -64,22 +70,26 @@ fn a_shell_call_answers_with_stdout_and_stderr() {
     let (_dir, root) = root();
     let command = "echo hello; echo oops >&2; exit 3";
     let got = call(json!({"workspace_root": root, "command": command}));
-    assert_eq!(got, text("stdout:\nhello\n\nstderr:\noops\n", false));
+    assert_text(got, "stdout:\nhello\n\nstderr:\noops\n");
 }
 
 #[test]
 fn the_filesystem_root_is_a_workspace() {
     let got = call(json!({"workspace_root": "/", "command": "pwd", "timeout_ms": 10000}));
-    assert_eq!(got, text("stdout:\n/\n\nstderr:\n", false));
+    assert_text(got, "stdout:\n/\n\nstderr:\n");
 }
 
 #[test]
 fn a_command_past_its_timeout_is_reported_in_the_text_not_as_an_error() {
     let (_dir, root) = root();
     let got = call(json!({"workspace_root": root, "command": "sleep 1", "timeout_ms": 1}));
-    assert_eq!(got, text("shell command failed: Timeout", false));
+    let details = got.details.as_ref().unwrap();
+    assert_eq!(details["err"], "Timeout");
+    assert_eq!(details["raw_bytes"], 0);
+    assert_eq!(details["working_directory_observed"], false);
+    assert_text(got, "shell command failed: Timeout");
     let huge = call(json!({"workspace_root": root, "command": "echo ok", "timeout_ms": u64::MAX}));
-    assert_eq!(huge, text("stdout:\nok\n\nstderr:\n", false));
+    assert_text(huge, "stdout:\nok\n\nstderr:\n");
 }
 
 #[test]
@@ -88,7 +98,7 @@ fn a_command_whose_output_exceeds_the_cap_fails_promptly() {
     let started = Instant::now();
     let command = "head -c 20000000 /dev/zero | tr '\\0' x";
     let got = call(json!({"workspace_root": root, "command": command, "timeout_ms": 60000}));
-    assert_eq!(got, text("shell command failed: StreamTooLong", false));
+    assert_text(got, "shell command failed: StreamTooLong");
     assert!(started.elapsed() < Duration::from_secs(20));
 }
 

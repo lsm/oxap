@@ -1,16 +1,23 @@
 use std::fs;
 use std::io;
 
+use oxap_provider::ArtifactReference;
+
 use crate::text::count_lines;
 
 const LIMIT: usize = 20 * 1024;
 const DIRECTORY: &str = ".oxap/tool-artifacts";
 
-pub(crate) fn spill(tool: &str, call_id: &str, output: Vec<u8>) -> io::Result<Vec<u8>> {
+pub(crate) fn spill(
+    tool: &str,
+    call_id: &str,
+    output: Vec<u8>,
+) -> io::Result<(Vec<u8>, Option<ArtifactReference>)> {
     if output.len() <= LIMIT {
-        return Ok(output);
+        return Ok((output, None));
     }
-    let safe: String = format!("{tool}:{call_id}")
+    let artifact_id = format!("{tool}:{call_id}");
+    let safe: String = artifact_id
         .bytes()
         .map(|c| match c {
             b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' => c as char,
@@ -20,8 +27,15 @@ pub(crate) fn spill(tool: &str, call_id: &str, output: Vec<u8>) -> io::Result<Ve
     fs::create_dir_all(DIRECTORY)?;
     let path = format!("{DIRECTORY}/{safe}.txt");
     fs::write(&path, &output)?;
-    let shown = fs::canonicalize(&path).map_or(path, |p| p.to_string_lossy().into_owned());
-    Ok(summarize(&output, &shown))
+    let shown =
+        fs::canonicalize(&path).map_or_else(|_| path.clone(), |p| p.to_string_lossy().into_owned());
+    let reference = ArtifactReference {
+        artifact_id,
+        uri: Some(path),
+        byte_size: Some(output.len() as u64),
+        ..ArtifactReference::default()
+    };
+    Ok((summarize(&output, &shown), Some(reference)))
 }
 
 fn summarize(text: &[u8], path: &str) -> Vec<u8> {
