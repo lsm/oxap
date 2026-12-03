@@ -132,8 +132,9 @@ first: it lists a fixed set of scripted tools and skills, declares one
 scripted `unexcludable` tool, and applies both choices deterministically,
 with every refusal above.
 
-Not included: skill allowlists, installing or editing skills, invoking a
-skill, and session-scoped choices (see "Open question").
+Not included: skill allowlists, installing or editing skills, and invoking
+a skill. Choosing at session start is a separate later unit (see "Later
+unit: session-scoped choice").
 
 ## How each harness maps onto the protocol
 
@@ -159,8 +160,8 @@ Copilot 1.0.114 (its pin), Claude Code 2.1.332 (pin 2.1.330) and Pi 1.0.4
 Each adapter advertises a key only after a ledger probe on its pinned binary
 proves the mechanism its row names. A "not recorded" cell starts with that
 probe. A harness that can turn things off only at start (Pi, Copilot CLI,
-Claude's skills) cannot honour a run-scoped choice, so it lists what it can
-and leaves its selection keys unadvertised. That is the open question below.
+Claude's skills) cannot honour a run-scoped choice. It leaves the `run.*`
+selection keys unadvertised and uses the session-scoped unit below.
 
 ## Codex: the reference implementation
 
@@ -212,14 +213,36 @@ and the last-attached `config` stays the previous one. The Zig adapter
 already sends `mcp_servers` in `config`. The Go adapter sends only reasoning
 and compaction settings, and the Rust adapter sends no `mcp_servers`.
 
-## Open question: choosing at session start
+## Later unit: session-scoped choice
 
-Pi, Copilot CLI and Claude's skills can turn things off only when the process
-starts. Covering them needs a session-scoped choice: one made at open,
-retained, and reported in session state. Decision 0022 deferred that until
-those three exist. This design does not add it. If it is wanted, it is one
-more change on top: the same filters on `session.open.request`, a `scope`
-value of `session`, and a state field.
+Pi, Copilot CLI and Claude's skills can turn things off only when the
+process starts. This unit covers them, after the run-scoped units have
+landed. It amends Decision 0022, which deferred session-scoped tool policy
+until a retained policy and a state field to report it existed; this unit
+supplies both. It reuses the same filters and the same `unexcludable` rule,
+and adds nothing else:
+
+- **Where**: `tool_choice` and `skill_choice` on `session.open.request`,
+  with the same shapes as on submit.
+- **Declared by**: `session.tool_selection` and `session.skill_selection`,
+  with `scope: "session"` and `modes: ["session_open"]`, following the
+  existing `session.compaction.policy` and `session.reasoning` keys. Each may
+  carry `constraints.unexcludable`, under the same rule.
+- **Retained**: the choice holds for the session's life. Session state
+  reports it as `tool_choice` and `skill_choice`, as it already reports
+  `reasoning_level`. A reopen applies the retained choice again. Changing it
+  means opening a new session.
+- **Combined with a run choice**: where both kinds of key are advertised, a
+  run's excluded set is the session's plus the run's. A run choice cannot
+  re-enable what the session excluded.
+- **Refused** like the run-scoped keys: an unadvertised key is
+  `unsupported_feature`, and an unsatisfiable filter is refused before the
+  session opens.
+
+Claude's `--disable-slash-commands` and Pi's `--no-skills` turn every skill
+off or none. `unexcludable` cannot say "all or nothing", so those two map
+skills only if a probe finds a per-skill switch. Pi's and Copilot CLI's
+tool switches are per name, and fit as they are.
 
 ## Pull requests, in order
 
@@ -265,29 +288,47 @@ Codex, the reference implementation:
 10. The decision graduating `+skills`, citing PR 1's fixtures and PR 9's
     corpus. This is step 4.
 
-The other harnesses, each after its own ledger probe, one key per PR, all
-three trees:
+The other harnesses that work per run, each after its own ledger probe, one
+key per PR, all three trees:
 
 11. Claude Code: `skills.list` from `system/init`.
 12. OpenCode: `skills.list` from `skill.list`; then tools, if its probe
     finds a listing and a per-run switch.
 13. oxap's own loop: `run.tool_selection`, filtering its own registry.
-14. Hermes, DeepSeek harness, ACP, Pi and Copilot CLI: whatever their probes
-    prove can be done per run.
+14. Hermes, DeepSeek harness and ACP: whatever their probes prove can be
+    done per run.
+
+The session-scoped unit, after all of the above:
+
+15. Go, then Rust, then Zig (one PR each): `tool_choice` and `skill_choice`
+    on `session.open.request`, the `session.tool_selection` and
+    `session.skill_selection` keys, the state fields, validator rules,
+    fixtures, and the memory adapter executing them. Go's PR carries the
+    decision amending Decision 0022's deferral.
+
+The start-only harnesses, each after its own probe, all three trees:
+
+16. Pi: `session.tool_selection` from `--tools` / `--exclude-tools`.
+17. Copilot CLI: `session.tool_selection` from `--available-tools` /
+    `--excluded-tools`.
+18. Claude Code and Pi skills: `session.skill_selection`, only if a probe
+    finds a per-skill switch.
 
 HyperNeo, last, each after an oxap release carrying what it reads:
 
-15. List MCP sources by `protocol === "mcp"`, not `kind === "mcp"`: the hub
+19. List MCP sources by `protocol === "mcp"`, not `kind === "mcp"`: the hub
     reports `kind: "remote"`, so the panel's MCP list is empty today.
-16. Read tools and skills, passing `allow_degraded_features` for a degraded
+20. Read tools and skills, passing `allow_degraded_features` for a degraded
     key. Its hub reader takes only string inputs today and must accept that
     array.
-17. Send choices: lift the `harness_unsupported` refusal where a selection
-    key is advertised. On every submit, and on an open carrying a message,
-    send `tool_choice.disallowed` with the listed tools of every MCP source
-    turned off and `skill_choice.disallowed` with every skill turned off,
-    never on a steer. Show no off-switch for `unexcludable` names. A choice
-    reports `next_query`, a value HyperNeo already has.
+21. Send choices: lift the `harness_unsupported` refusal where a selection
+    key is advertised. Where a `run.*` key is, send on every submit and on an
+    open carrying a message: `tool_choice.disallowed` with the listed tools
+    of every MCP source turned off, and `skill_choice.disallowed` with every
+    skill turned off, never on a steer; the choice reports `next_query`.
+    Where only a `session.*` key is, send them on `session.open.request`; a
+    change to an open session reports `restart_required`. Both values
+    already exist in HyperNeo. Show no off-switch for `unexcludable` names.
 
 ## Not verified
 
