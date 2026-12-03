@@ -92,9 +92,11 @@ that a refusal is checkable in both directions. The rule, in a decision
 amending Decisions 0005, 0022 and 0023:
 
 - An `allowed` list that omits an `unexcludable` name is unsatisfiable,
-  because that name would stay callable whatever the list says. One that
-  names every `unexcludable` name is honoured: on Codex, the twelve
-  built-ins alone mean "no MCP tools this run".
+  because that name would stay callable whatever the list says. Naming
+  every `unexcludable` name satisfies this constraint; the catalog check
+  still applies to the list's other names, so an unknown name is still
+  refused when the catalog is known. On Codex, the twelve built-ins alone
+  are a valid list, meaning "no MCP tools this run".
 - Names in `unexcludable` count as listed for the catalog check of
   Decisions 0022 and 0023, because the endpoint advertises them.
 - A `disallowed` name that is in `unexcludable` is unsatisfiable.
