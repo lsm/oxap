@@ -650,7 +650,7 @@ pub const SessionRuntime = struct {
 
     fn sendRemoteSetting(self: *SessionRuntime, settings: anytype) error{ AgentAlreadyStreaming, UnavailableOverOap }!void {
         const remote = self.remote.?;
-        const json = std.json.Stringify.valueAlloc(self.allocator, .{ .oapx = settings }, .{}) catch return error.UnavailableOverOap;
+        const json = std.json.Stringify.valueAlloc(self.allocator, .{ .oxap = settings }, .{}) catch return error.UnavailableOverOap;
         defer self.allocator.free(json);
         remote.vtable.set_settings(remote.ctx, self.thinking_level, json) catch |err| return switch (err) {
             error.RunInProgress => error.AgentAlreadyStreaming,
