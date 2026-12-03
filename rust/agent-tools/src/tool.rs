@@ -81,14 +81,13 @@ pub fn operation(name: &str) -> Option<Operation> {
 }
 
 pub fn execute(call: &ToolCall) -> Option<ToolResult> {
-    let outcome = match call.name.as_str() {
-        "Read" => return Some(run_read(call)),
-        "Edit" => run_edit(&call.arguments),
-        "Write" => run_write(&call.arguments),
-        "Shell" => return Some(run_shell(call)),
+    Some(match call.name.as_str() {
+        "Read" => run_read(call),
+        "Edit" => run_edit(call),
+        "Write" => run_write(call),
+        "Shell" => run_shell(call),
         _ => return None,
-    };
-    Some(answer(call, outcome))
+    })
 }
 
 pub fn execute_in(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
@@ -100,13 +99,17 @@ pub fn execute_in(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
         "ShellJob" => run_job(jobs, &call.arguments),
         _ => return execute(call),
     };
-    Some(match outcome {
+    Some(text_answer(call, outcome))
+}
+
+fn text_answer(call: &ToolCall, outcome: Result<(String, Value), String>) -> ToolResult {
+    match outcome {
         Ok((body, details)) => ToolResult {
             details: Some(details),
             ..answer(call, Ok(vec![text(body)]))
         },
         Err(error) => answer(call, Err(error)),
-    })
+    }
 }
 
 pub(crate) fn answer(call: &ToolCall, outcome: Result<Vec<ContentPart>, String>) -> ToolResult {
@@ -207,7 +210,12 @@ fn text_result_with_artifact(
     })
 }
 
-pub(crate) fn run_write(arguments: &str) -> Result<Vec<ContentPart>, String> {
+pub(crate) fn run_write(call: &ToolCall) -> ToolResult {
+    text_answer(call, write_result(&call.arguments))
+}
+
+fn write_result(arguments: &str) -> Result<(String, Value), String> {
+    let started = Instant::now();
     let args = parse(arguments)?;
     let root = required(&args, "workspace_root")?;
     let path = required(&args, "path")?;
@@ -220,10 +228,25 @@ pub(crate) fn run_write(arguments: &str) -> Result<Vec<ContentPart>, String> {
         compact,
     )
     .map_err(name)?;
-    Ok(vec![text(output.text)])
+    let details = json!({
+        "ok": true,
+        "path": path,
+        "duration_ms": started.elapsed().as_millis(),
+        "raw_bytes": output.written_bytes,
+        "returned_bytes": output.text.len(),
+        "saved_bytes": output.written_bytes.saturating_sub(output.text.len()),
+        "compressed": false,
+        "written_bytes": output.written_bytes,
+    });
+    Ok((output.text, details))
 }
 
-pub(crate) fn run_edit(arguments: &str) -> Result<Vec<ContentPart>, String> {
+pub(crate) fn run_edit(call: &ToolCall) -> ToolResult {
+    text_answer(call, edit_result(&call.arguments))
+}
+
+fn edit_result(arguments: &str) -> Result<(String, Value), String> {
+    let started = Instant::now();
     let args = parse(arguments)?;
     let (root, path) = (required(&args, "workspace_root")?, required(&args, "path")?);
     let operation = required(&args, "operation")?;
@@ -275,9 +298,19 @@ pub(crate) fn run_edit(arguments: &str) -> Result<Vec<ContentPart>, String> {
     };
     let Edited { data, replacements } = edited.map_err(name)?;
     workspace::write(root, file, &data).map_err(name)?;
-    Ok(vec![text(format!(
-        "edited {path}: {replacements} replacement(s)"
-    ))])
+    let details = json!({
+        "ok": true,
+        "path": path,
+        "operation": operation,
+        "duration_ms": started.elapsed().as_millis(),
+        "raw_bytes": original.len(),
+        "returned_bytes": data.len(),
+        "replacement_count": replacements,
+    });
+    Ok((
+        format!("edited {path}: {replacements} replacement(s)"),
+        details,
+    ))
 }
 
 pub(crate) fn run_shell(call: &ToolCall) -> ToolResult {
