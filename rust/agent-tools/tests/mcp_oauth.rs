@@ -142,7 +142,7 @@ fn discover_prefers_the_challenge_scope_and_inserts_the_well_known_path_before_t
         _ => (404, String::new(), String::new()),
     });
     let challenge = format!(
-        "Bearer scope=\"files:read\", resource_metadata={}/resource",
+        "Bearer scope=\"files:read\", resource_metadata=\"{}/resource\"",
         server.origin
     );
     let metadata = discover(&format!("{}/mcp", server.origin), &challenge).unwrap();
