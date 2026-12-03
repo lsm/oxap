@@ -534,10 +534,15 @@ jobs:
       - name: Require oapx serve --stdio to answer exactly as goap serve --stdio
         env:
           OAP_OAPX_BIN: /tmp/oapx-hub/bin/oxap
-        run: go test ./go/cmd/goap/ -run 'TestHub(Stdio|Refuses|Addr)' -v
+        run: go test ./go/cmd/goap/ -run 'TestHub(Stdio|Refuses|Addr|OpenDirectory)' -v
 
       - name: Require oxap to refuse the retired hub launch forms
         run: python3 .claude/skills/verify/scripts/retired-hub-forms.py /tmp/oapx-hub/bin/oxap
+
+      - name: Verify the oxap HTTP Agent Service on signals and shutdown announcements
+        run: |
+          python3 .claude/skills/verify/scripts/zig-http-signals.py --oxap /tmp/oapx-hub/bin/oxap --output-dir /tmp/oxap-http-signals
+          python3 .claude/skills/verify/scripts/go-shutdown-announcement.py --oxap /tmp/oapx-hub/bin/oxap --output-dir /tmp/oxap-shutdown-announcement
 
       - name: Require oapx serve to refuse what it does not carry
         run: |
