@@ -320,6 +320,39 @@ fn a_streamed_reply_settles_completed_with_its_text() {
 }
 
 #[test]
+fn a_responses_request_posts_the_responses_body_and_settles_completed_with_its_text() {
+    let wire = "openai-responses";
+    let (base, seen) = serve(reply(
+        200,
+        concat!(
+            "data: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg_1\"}}\n\n",
+            "data: {\"type\":\"response.output_text.delta\",\"output_index\":0,\"delta\":\"hel\"}\n\n",
+            "data: {\"type\":\"response.output_text.delta\",\"output_index\":0,\"delta\":\"lo\"}\n\n",
+            "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}}\n\n",
+        ),
+    ));
+    let out = run(&runner_at(&base, wire), &hello(wire), &|| false);
+    let (kind, held) = settled(&out);
+    assert_eq!(kind, "inference.completed", "{held}");
+    assert!(held.to_string().contains("hello"), "{held}");
+    let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(
+        seen.head.starts_with("POST /v1/responses "),
+        "{}",
+        seen.head
+    );
+    assert_eq!(
+        header(&seen.head, "authorization"),
+        Some("Bearer sk-oap-test")
+    );
+    assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"));
+    let body: Value = serde_json::from_str(&seen.body).unwrap();
+    assert_eq!(body["model"], "deepseek-v4-pro", "{body}");
+    assert_eq!(body["stream"], true, "{body}");
+    assert!(body["input"].to_string().contains("hi"), "{body}");
+}
+
+#[test]
 fn a_refused_request_fails_with_the_providers_status_and_error() {
     let completions = "openai-completions";
     let anthropic = "anthropic-messages";
