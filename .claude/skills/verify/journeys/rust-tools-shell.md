@@ -3,7 +3,7 @@
 Run from the repository root:
 
 ```sh
-cargo test --manifest-path rust/Cargo.toml -p oxap-tools --test shell --test tool
+cargo test --manifest-path rust/Cargo.toml -p oxap-tools --test shell --test shell_spill --test tool
 ```
 
 `tests/shell.rs` ports the foreground cases of `zig/src/tools/shell.zig`
@@ -21,5 +21,13 @@ re-runs its own binary with `TMPDIR` pointing at a fresh directory: the
 command sees one `drwx------` `oap-cwd-*` directory there, and nothing is left
 after the run.
 
-The tests start only short-lived `sh`, `sleep`, `head`, `tr` and `ls`
+`tests/shell_spill.rs` ports Zig's spill of a large answer. It changes the
+process directory, so it is the only test in its binary. An answer of exactly
+20 KiB stays inline and writes nothing; one byte more is written to
+`.oxap/tool-artifacts/Shell_<call id>.txt` (other characters in the id become
+`_`) beneath the process directory. The call then answers with a line-aligned
+head and tail around one marker giving the omitted and total byte and line
+counts and the file's absolute path, and the file holds the full answer.
+
+The tests start only short-lived `sh`, `sleep`, `head`, `tr`, `printf`, `seq` and `ls`
 processes. Run the shared baseline in `SKILL.md` as well.

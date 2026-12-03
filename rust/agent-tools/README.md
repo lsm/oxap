@@ -40,8 +40,10 @@ gives the `Read`, `Edit`, `Write` and `Shell` definitions with Zig's names, desc
 schemas, and `execute` runs one `ToolCall` into the `ToolResult` the loop
 resolves it with. A failure is an error result reading `Tool execution failed:
 NAME`, NAME being the error Zig names for the same failure, and a call to any
-other tool is `None`, left to the caller. Output too large to inline is not yet
-spilled to an artifact as Zig does.
+other tool is `None`, left to the caller. A Shell answer over 20 KiB is
+written, as Zig writes it, to `.oxap/tool-artifacts/Shell_<call id>.txt` under
+the process directory, and the call answers with a line-aligned head and tail
+around a marker naming the file's absolute path.
 
 `shell` is the foreground half of the Shell tool, held to
 `zig/src/tools/shell.zig`. `run` checks the workspace root is an absolute

@@ -2,7 +2,7 @@ use oxap_provider::{ContentPart, Tool, ToolCall, ToolResult};
 
 use crate::{permission::Operation, tool};
 
-pub type Execute = fn(&str) -> Result<Vec<ContentPart>, String>;
+pub type Execute = fn(&ToolCall) -> Result<Vec<ContentPart>, String>;
 
 #[derive(Debug, Clone)]
 pub struct AgentTool {
@@ -29,7 +29,7 @@ impl AgentTool {
     }
 
     pub fn run(&self, call: &ToolCall) -> ToolResult {
-        tool::answer(call, (self.execute)(&call.arguments))
+        tool::answer(call, (self.execute)(call))
     }
 }
 
@@ -98,19 +98,19 @@ pub fn default_tools() -> Vec<AgentTool> {
             tool::read_tool(),
             "Read file with line hashes.",
             Operation::Read,
-            tool::run_read,
+            |call| tool::run_read(&call.arguments),
         ),
         entry(
             tool::edit_tool(),
             "Edit file; supports hash-anchored replacements.",
             Operation::Write,
-            tool::run_edit,
+            |call| tool::run_edit(&call.arguments),
         ),
         entry(
             tool::write_tool(),
             "Write file content.",
             Operation::Write,
-            tool::run_write,
+            |call| tool::run_write(&call.arguments),
         ),
     ]
 }

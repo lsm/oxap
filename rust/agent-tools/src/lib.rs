@@ -24,6 +24,8 @@ pub mod read;
 pub mod registry;
 #[cfg(unix)]
 pub mod shell;
+#[cfg(unix)]
+mod spill;
 pub mod text;
 #[cfg(unix)]
 pub mod tool;

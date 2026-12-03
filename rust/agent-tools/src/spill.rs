@@ -1,0 +1,72 @@
+use std::fs;
+use std::io;
+
+use crate::text::count_lines;
+
+const LIMIT: usize = 20 * 1024;
+const DIRECTORY: &str = ".oxap/tool-artifacts";
+
+pub(crate) fn spill(tool: &str, call_id: &str, output: Vec<u8>) -> io::Result<Vec<u8>> {
+    if output.len() <= LIMIT {
+        return Ok(output);
+    }
+    let safe: String = format!("{tool}:{call_id}")
+        .bytes()
+        .map(|c| match c {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' => c as char,
+            _ => '_',
+        })
+        .collect();
+    fs::create_dir_all(DIRECTORY)?;
+    let path = format!("{DIRECTORY}/{safe}.txt");
+    fs::write(&path, &output)?;
+    let shown = fs::canonicalize(&path).map_or(path, |p| p.to_string_lossy().into_owned());
+    Ok(summarize(&output, &shown))
+}
+
+fn summarize(text: &[u8], path: &str) -> Vec<u8> {
+    let half = LIMIT / 2;
+    let head = head_end(text, half);
+    let tail = tail_start(text, half).max(head);
+    let omitted = &text[head..tail];
+    let mut out = text[..head].to_vec();
+    if head > 0 && text[head - 1] != b'\n' {
+        out.push(b'\n');
+    }
+    out.extend_from_slice(
+        format!(
+            "... {} bytes, {} lines omitted. The full output ({} bytes, {} lines) is saved at {path}; read the rest with Shell, for example grep or sed -n on that file ...\n",
+            omitted.len(),
+            count_lines(omitted),
+            text.len(),
+            count_lines(text)
+        )
+        .as_bytes(),
+    );
+    out.extend_from_slice(&text[tail..]);
+    out
+}
+
+fn head_end(text: &[u8], budget: usize) -> usize {
+    if text.len() <= budget {
+        return text.len();
+    }
+    text[..budget]
+        .iter()
+        .rposition(|&c| c == b'\n')
+        .map_or(budget, |newline| newline + 1)
+}
+
+fn tail_start(text: &[u8], budget: usize) -> usize {
+    if text.len() <= budget {
+        return 0;
+    }
+    let start = text.len() - budget;
+    if text[start - 1] == b'\n' {
+        return start;
+    }
+    match text[start..].iter().position(|&c| c == b'\n') {
+        Some(newline) if start + newline + 1 < text.len() => start + newline + 1,
+        _ => start,
+    }
+}
