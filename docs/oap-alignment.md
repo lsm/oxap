@@ -7,14 +7,14 @@ The current first-party host is `oapx serve agent,provider --stdio`: one
 JSONL stdio process routes by OAP `profile` and exposes independent agent and
 model-provider cores. The agent default can be changed mid-session through
 `session.model.switch`; `+models` and local-stdio `+auth` are implemented.
-The agent core is the `oapx` adapter, the same loop the terminal UI runs. It
+The agent core is the `oxap` adapter, the same loop the terminal UI runs. It
 calls its models directly, or, with `OXAP_PROVIDER_SERVICE_URL` set, through the
 remote model-provider-core service, whose catalog it then offers. See Decisions
 [0027](../decisions/0027-composed-stdio-profiles.md),
 [0028](../decisions/0028-live-model-and-provider-control.md), and
 [0029](../decisions/0029-authentication-over-agent-control.md) for the current
 contract. Dynamic provider attachment remains optional and remote provider
-transport is follow-up work. The `oapx` adapter advertises
+transport is follow-up work. The `oxap` adapter advertises
 `action.tools.provide` (Decision 0011). Every SDK provides a request's tools at open and resolves their calls on an
 endpoint that advertises the feature and refuses them client-side on one that
 does not. The legacy wire is retired (#376).
@@ -197,7 +197,7 @@ own validator (`go run ./go/cmd/goap validate`; the command was
 
 The frame-by-frame shape of all three was pinned by golden-trace tests in
 `zig/src/protocol/oap/bridge.zig`, which went with the loop it tested when
-`oapx serve agent` moved to the `oapx` adapter; that adapter's tests now validate
+`oapx serve agent` moved to the `oxap` adapter; that adapter's tests now validate
 its traces.
 
 The endpoint also passes the OAP repository's own conformance harness end to

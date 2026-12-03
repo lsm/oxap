@@ -357,7 +357,7 @@ What has to stay alive is the process and one exit watch, not the agent. So for
 
 A third-party harness is different: its jobs live inside its process, so a live job
 still blocks a park there, and the fail-closed rule stands. Live MCP servers still
-block one too. Until the table moves, an `oapx` session with a live job stays
+block one too. Until the table moves, an `oxap` session with a live job stays
 resident, which is safe and merely costs memory.
 
 The job quota bounds how many commands run at once, so 100,000 agents do not mean

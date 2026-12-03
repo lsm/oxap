@@ -241,7 +241,7 @@ start and how it authenticates.
 
 | Backend | Runs | Pinned |
 | --- | --- | --- |
-| `oapx` | oxap's own loop, as the terminal UI builds it | — |
+| `oxap` | oxap's own loop, as the terminal UI builds it | — |
 | `claude` | a Claude Code child | 2.1.330 |
 | `codex` | a Codex app-server child | `rust-v0.171.0` |
 | `pi` | a Pi RPC child | `v1.6.0` |
@@ -332,7 +332,7 @@ provide authenticated cross-Pod exposure. Use the remote-service settings with
 `oxap serve agent --stdio`; the combined `agent,provider` role refuses them
 rather than exposing a different, local provider profile. Live
 `session.provider.attach` is not yet implemented.
-The `oapx`
+The `oxap`
 adapter serves client-provided tools (`action.tools.provide`, Decision 0011)
 and takes an agent run's reasoning level and output limit at open, so the SDKs
 provide a request's tools and answer the calls routed to them wherever the
@@ -684,7 +684,7 @@ rather than weaker ones. A client attaches one by `id` and
 nothing else — see "Tool sources" above for why the wire form is refused on
 that route.
 
-An `oapx` remote MCP source can also configure `headers` and bearer `auth`.
+An `oxap` remote MCP source can also configure `headers` and bearer `auth`.
 Each header value and the token may be a literal string or an environment
 reference, for example `"headers":{"X-Region":"west"}` and
 `"auth":{"env":"MCP_TOKEN"}`. Missing or empty referenced variables stop

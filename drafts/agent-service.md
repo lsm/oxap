@@ -103,9 +103,9 @@ memory reference adapter alone.
 **A hub may refuse an entry it does not build** (owner, 2026-10-17, #1133). An
 entry whose `type`, or whose way of reaching its harness, the hub has no adapter
 for is refused at load, naming the entry, before anything is served. `goap`
-refuses an `oapx` entry and a `codex` entry naming an `endpoint`, both of which
+refuses an `oxap` entry and a `codex` entry naming an `endpoint`, both of which
 only `oapx` builds; under Decision 0038 `goap` is internal and is not obliged to
-build them. A document naming either is an `oapx` document, as one carrying
+build them. A document naming either is an `oxap` document, as one carrying
 `model_provider` is, so `examples/oap-serve.json` names neither.
 
 The `copilot` type is built by `goap` and by the Rust hub, not by `oapx`: each
@@ -114,7 +114,7 @@ executable, arguments, explicit environment, working directory, model and
 journal capacity. The Zig hub has no registry constructor for this type and
 refuses the entry before serving, naming the entry and its type, even though Zig
 has an internal Copilot adapter. A document naming `copilot` is therefore not an
-`oapx` document, illustrated by `examples/oap-serve-go-copilot.json`, whose
+`oxap` document, illustrated by `examples/oap-serve-go-copilot.json`, whose
 `go-` prefix records that gap; the shared `examples/oap-serve.json` omits it.
 This is the same allowed availability difference as D27, in the other direction.
 The Rust hub's constructor is held to goap's by the `copilot` fixture of
@@ -127,7 +127,7 @@ response.
 
 `model_provider` names a catalog row as a claude, codex, or deepseek entry's model provider,
 and is `oapx`'s own under Decision 0038: Go and Rust refuse it as an unknown
-member, so a document carrying it is an `oapx` document. `oapx` translates it
+member, so a document carrying it is an `oxap` document. `oapx` translates it
 into Claude Code's official settings, recorded in the 2.1.282 ledger's
 *Model-provider settings* section, and nothing else: `ANTHROPIC_BASE_URL` is the
 row's catalogued `anthropic-messages` endpoint, without a trailing `/v1` the
@@ -751,7 +751,7 @@ and one counter across kinds`, `an adapter given tagged ids runs its prompt
 under a tagged run id` and `a registry given tagged ids mints tagged run ids
 per start and one without keeps them plain`; that a history is what turns the
 tag on is pinned only by the `tagged-run-ids` verify journey. Its opencode message ids already
-carry a per-adapter nonce, `msg_oap<16 hex><n>`, and its `oapx` entries a
+carry a per-adapter nonce, `msg_oap<16 hex><n>`, and its `oxap` entries a
 start-time stamp, `<kind>-<ms>-<n>`, so neither repeats across starts. A
 `goap` reopen re-delivers each prompt that never started, in admission order,
 as a new submit under a new run id. The run store records the new run's
@@ -829,7 +829,7 @@ opens. Zig: `a reopen withdrawing a prompt the endpoint does not hold is
 refused naming it before the backend opens`.
 
 `oapx serve` (Zig only) saves each
-session of an `oapx` entry by default the way the terminal UI saves its own, under
+session of an `oxap` entry by default the way the terminal UI saves its own, under
 `~/.oxap/sessions`, and load it back when the session is reopened, so such a
 session outlives the hub process and advertises `session.open.reopen`. Such a
 session reports its own id as its native id, and `work.read` reads its turns
@@ -837,7 +837,7 @@ from the saved transcript, also once the hub has restarted; reading never
 touches the recorder saving a live session. Credentials are never saved.
 `--no-save-oapx-sessions` turns this off, and so does a missing `HOME`, which
 `oapx serve` says on stderr; `--save-oapx-sessions` asks for it explicitly and
-refuses to start when it cannot open the store. Without saving, an `oapx` session
+refuses to start when it cannot open the store. Without saving, an `oxap` session
 lives only as long as the process, reports no native id, and is read from the
 hub's memory as before. Pinned by `a served oapx session's events are saved,
 read back without adopting it, and load back as its conversation once the store
@@ -2793,14 +2793,14 @@ are "stamped with the revision the lister served it under", and both name
 | **Stdio controls, 2026-10-06** | `oapx serve --stdio` now serves `submit`, `resolve`, `cancel` and `settings`, each through the `Frontend` function the daemon route calls (`submitControl`, `resolveControl`, `cancelControl`, `settingsControl`), so the two transports answer one implementation. Zig: `submit, resolve and cancel answer over stdio as they do over HTTP, each correlated to its request` and `the control ops refuse as the HTTP routes do`. `events` followed in the next change (the row above). |
 | **No longer refused, 2026-10-06** | A subscribing open was refused over stdio, because the op discarded the subscription the hub registered and stdio had no `events` to drain it. It now answers, then streams that subscription on the open's own id, as Go's `serveOpen` does; it counts against the frontend's subscription ceiling and is `busy` past it, and an answer too large to frame closes the subscription and is `response_too_large`, rolling an unnamed session back. Zig: `a subscribing open answers, then streams the session's envelopes on the open's own id` and `a subscribing open past the subscription ceiling is busy, and one whose answer cannot be framed streams nothing`. |
 
-### D27 — an `oapx` registry entry is served by `oapx serve` and refused by `goap serve` — CLOSED
+### D27 — an `oxap` registry entry is served by `oapx serve` and refused by `goap serve` — CLOSED
 
 | | |
 | --- | --- |
-| **The draft says** | A registry entry's `type` names an adapter the hub constructs; [the registry](#the-registry) lists `oapx` as Zig's own agent loop. |
-| **Go does** | Refuses the entry: `buildAdapter` has no `oapx` case, because there is no Go adapter over oapx's loop. |
+| **The draft says** | A registry entry's `type` names an adapter the hub constructs; [the registry](#the-registry) lists `oxap` as Zig's own agent loop. |
+| **Go does** | Refuses the entry: `buildAdapter` has no `oxap` case, because there is no Go adapter over oapx's loop. |
 | **Zig does** | Builds it from the same production runtime `oxap serve agent --backend oxap` uses. |
-| **Why it matters** | One document is not portable between the two hubs once it names an `oxap` entry, which is why `examples/oap-serve.json` does not name one. Closing it needs a Go adapter that spawns `oapx serve agent --backend oapx` over the endpoint binding, which is adapter work rather than hub work. |
+| **Why it matters** | One document is not portable between the two hubs once it names an `oxap` entry, which is why `examples/oap-serve.json` does not name one. Closing it needs a Go adapter that spawns `oxap serve agent --backend oxap` over the endpoint binding, which is adapter work rather than hub work. |
 | **Now** | Not a divergence: [the registry](#the-registry) lets a hub refuse an entry it does not build, and `goap`'s refusal is that rule (owner, 2026-10-17, #1133). |
 
 ### D28 — a control that finds its session closed answered `unknown_session` in Zig — CLOSED

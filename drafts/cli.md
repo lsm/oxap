@@ -21,7 +21,7 @@ not a second product.
 
 | verb | meaning | `oxap` (released) | `goap` (repository tool) |
 |---|---|---|---|
-| `tui [--context-window N]` | the terminal UI as an `agent-control-core` client: its runs go as envelopes through the in-process endpoint to the `oapx` backend; bare `oxap` starts it | yes | — |
+| `tui [--context-window N]` | the terminal UI as an `agent-control-core` client: its runs go as envelopes through the in-process endpoint to the `oxap` backend; bare `oxap` starts it | yes | — |
 | `tui --attach URL [--adapter NAME]` | the same client over a running `oxap serve --config` Agent HTTP listener: it opens a session on the named adapter (`oxap` by default), follows each run's SSE stream from its first event, and closes the session on exit. The model is chosen at open through `metadata.oxap.model`, since the hub has no switch route | experimental | — |
 | `oxap serve --config F` | start the Agent and/or Provider selected by a JSON or strict YAML service document | yes | — |
 | `serve agent [--backend B] [--config F] [--stdio]` | one agent loop over `agent-control-core`, raw envelopes per [endpoint-stdio](endpoint-stdio.md); no `--backend` means the binary's own loop: the `oxap` adapter the terminal UI also runs (endpoint `oxap.agent`), with `auth.*` beside it; with `OXAP_PROVIDER_SERVICE_URL` set it takes its catalog and inference from that remote provider service | native loop; harness backends as they are wired | the Go adapters (today `goap endpoint --adapter`) |
@@ -55,7 +55,7 @@ registry leniently.
 session settings below.
 
 Set `agent.provider: cohosted` explicitly to select the configured
-`provider.http` for built-in `oapx` Agent adapters. The Agent uses the
+`provider.http` for built-in `oxap` Agent adapters. The Agent uses the
 existing Model Provider client over that loopback listener, which resolves
 credentials on the Provider side. External adapters retain their configured
 model routes. Co-hosting raw stdio profiles leaves their credentials and
