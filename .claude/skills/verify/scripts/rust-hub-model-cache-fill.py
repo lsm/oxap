@@ -12,9 +12,6 @@ from pathlib import Path
 
 
 MODEL = "deepseek-v4-pro"
-REQUEST = json.dumps({"protocol": "oxap", "version": "0.2", "profile": "oxap.model-provider-core",
-                      "type": "provider.models.list.request", "id": "models",
-                      "payload": {"provider_id": "deepseek"}}).encode() + b"\n"
 FACTS = {"cost", "family", "release_date"}
 
 
@@ -40,11 +37,17 @@ def probe(binary, home, port, wait_for_metadata):
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     replies = 0
     first_listed = False
+    first_revision = None
+    revision = None
     facts = {}
     try:
         deadline = time.monotonic() + (12 if wait_for_metadata else 4)
         while (remaining := deadline - time.monotonic()) > 0:
-            process.stdin.write(REQUEST)
+            request_id = f"models-{replies + 1}"
+            request = {"protocol": "oxap", "version": "0.2", "profile": "oxap.model-provider-core",
+                       "type": "provider.models.list.request", "id": request_id,
+                       "payload": {"provider_id": "deepseek"}}
+            process.stdin.write(json.dumps(request).encode() + b"\n")
             process.stdin.flush()
             if not select.select([process.stdout], [], [], remaining)[0]:
                 break
@@ -52,11 +55,15 @@ def probe(binary, home, port, wait_for_metadata):
             if not line:
                 break
             reply = json.loads(line)
+            if reply.get("in_reply_to") != request_id:
+                break
             replies += 1
             models = reply.get("payload", {}).get("models", [])
             model = next((item for item in models if item["model_id"] == MODEL), {})
             if replies == 1:
                 first_listed = bool(model)
+                first_revision = reply.get("capability_revision")
+            revision = reply.get("capability_revision")
             facts = {key: model[key] for key in FACTS if key in model}
             if facts.keys() == FACTS or not wait_for_metadata:
                 break
@@ -70,7 +77,8 @@ def probe(binary, home, port, wait_for_metadata):
             process.wait()
         process.stdout.close()
     print(f"hub_exit={process.returncode} replies={replies} first_listed={first_listed} facts={sorted(facts)}")
-    return facts if process.returncode == 0 and first_listed else {}
+    revision_ok = bool(revision) and (replies == 1 or revision != first_revision)
+    return facts if process.returncode == 0 and first_listed and revision_ok else {}
 
 
 def main(binary, home, port):

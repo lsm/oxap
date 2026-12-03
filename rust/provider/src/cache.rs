@@ -61,18 +61,24 @@ impl ListingCache {
     }
 
     pub fn save(&self, name: &str, body: &[u8]) {
+        self.write(name, body);
+    }
+
+    pub(crate) fn write(&self, name: &str, body: &[u8]) -> bool {
         let (Some(dir), Some(path)) = (self.dir.as_ref(), self.path(name)) else {
-            return;
+            return false;
         };
         if create_private_dir(dir).is_err() {
-            return;
+            return false;
         }
         let suffix = TEMPORARY_SUFFIX.fetch_add(1, Ordering::Relaxed);
         let temporary = dir.join(format!("{name}.tmp.{}.{suffix}", std::process::id()));
         let written = private_file(&temporary, true).and_then(|mut file| file.write_all(body));
         if written.is_err() || fs::rename(&temporary, path).is_err() {
             let _ = fs::remove_file(&temporary);
+            return false;
         }
+        true
     }
 
     pub fn refusal_remembered(&self, name: &str) -> bool {
