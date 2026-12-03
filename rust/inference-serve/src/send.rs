@@ -7,8 +7,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     bearer_value, build_anthropic_body, build_anthropic_headers, build_openai_body,
-    conversation_id, error_detail, stream_anthropic, stream_openai, with_output_limit_hint, Event,
-    Model,
+    build_responses_body, conversation_id, error_detail, stream_anthropic, stream_openai,
+    stream_responses, with_output_limit_hint, Event, Model, ResponsesOptions, OPENAI_RESPONSES_API,
 };
 use reqwest::{Client, Response};
 use serde_json::{Map, Value};
@@ -52,11 +52,20 @@ impl Runner {
             }
         };
         let anthropic_wire = model.api == ANTHROPIC_WIRE;
+        let responses_wire = model.api == OPENAI_RESPONSES_API;
         let (body, wire_headers) = if anthropic_wire {
             let (body, _) = build_anthropic_body(&model, &conversation, &anthropic, &key);
             (body, build_anthropic_headers(&key, &[]))
         } else {
-            let body = build_openai_body(&model, &conversation, &options);
+            let body = if responses_wire {
+                let responses = ResponsesOptions {
+                    max_tokens: options.max_tokens,
+                    ..ResponsesOptions::default()
+                };
+                build_responses_body(&model, &conversation, &responses)
+            } else {
+                build_openai_body(&model, &conversation, &options)
+            };
             (body, vec![("authorization".into(), bearer_value(&key))])
         };
         let mut headers: Vec<(String, String)> = vec![
@@ -166,6 +175,10 @@ impl Runner {
             };
             let raw = move || String::from_utf8_lossy(&seen.borrow()).into_owned();
             stream_anthropic(model, &options, clock, body, cancelled, raw, &mut sink);
+        } else if responses_wire {
+            stream_responses(
+                model, &options, None, clock, status, response, cancelled, &mut sink,
+            );
         } else {
             stream_openai(model, &options, clock, response, cancelled, &mut sink);
         }

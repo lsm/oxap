@@ -64,7 +64,7 @@ impl Runner {
         };
         if !matches!(
             reference.wire.as_str(),
-            "openai-completions" | "anthropic-messages"
+            "openai-completions" | "anthropic-messages" | "openai-responses"
         ) {
             let message = format!(
                 "this endpoint does not serve the {} wire yet",

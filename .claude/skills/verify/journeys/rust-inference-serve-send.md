@@ -27,6 +27,11 @@ Both suites must pass. The Rust test must show:
   `claude-code/0.1.0` instead, as `zig/src/providers/openai_completions_api.zig`
   does.
 - A streamed reply settles `inference.completed` with its text.
+- An `openai-responses` model posts the Responses body (`model`, `stream`,
+  `input`) to `/v1/responses` with its bearer key and settles completed with
+  the streamed text, and `provider.describe` publishes it on the
+  `openai-responses` wire (`rust/serve/tests/provider.rs`). Temperature and
+  tool choice are not sent on this wire, as Zig's Responses body omits them.
 - A non-2xx reply fails naming the provider and status, with Go's code for
   that status.
 - A refusal whose error names `max_tokens`, `max_completion_tokens`,

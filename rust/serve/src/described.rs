@@ -13,6 +13,7 @@ fn wire(api: &str) -> Option<&'static str> {
     match api {
         "openai-completions" => Some("openai-chat-completions"),
         "anthropic-messages" => Some("anthropic-messages"),
+        "openai-responses" => Some("openai-responses"),
         _ => None,
     }
 }
