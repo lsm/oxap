@@ -1,9 +1,9 @@
 # Installing OXAP and moving from the OAP names
 
 OXAP is the new name of the project once called Open Agent Protocol (OAP).
-`v0.1.0-alpha.33` is the first release under the new names. The wire protocol
-does not change: an OXAP release speaks the same v0.1 envelopes as the
-releases before it. [Decision 0067](../decisions/0067-the-project-is-named-oxap.md)
+`v0.1.0-alpha.33` is the first release under the new names; through the 0.1
+alphas it spoke the same v0.1 envelopes as the releases before it. `v0.2.0`
+moves the wire to `oxap` 0.2 and refuses a 0.1 peer. [Decision 0067](../decisions/0067-the-project-is-named-oxap.md)
 records the names and the compatibility rules.
 
 ## Install
