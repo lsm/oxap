@@ -630,7 +630,7 @@ const AgentRegistry = struct {
             try self.memories.append(self.allocator, built);
             return built.adapter();
         }
-        if (std.mem.eql(u8, entry.kind, "oapx")) {
+        if (std.mem.eql(u8, entry.kind, "oxap")) {
             const production = try self.runtime();
             var options = production.options();
             if (self.provider_service) |service| {
@@ -664,7 +664,7 @@ const AgentRegistry = struct {
             if (self.saved) |saved| saved.attach(built);
             return built.adapter();
         }
-        try self.surface.refuse("{s} \"{s}\" is of type \"{s}\", which oxap does not know; it serves claude, codex, pi, acp, hermes, deepseek, opencode, memory and oapx", .{ self.surface.noun, entry.name, entry.kind });
+        try self.surface.refuse("{s} \"{s}\" is of type \"{s}\", which oxap does not know; it serves claude, codex, pi, acp, hermes, deepseek, opencode, memory and oxap", .{ self.surface.noun, entry.name, entry.kind });
         return error.BackendRefused;
     }
 };
@@ -971,14 +971,14 @@ const ConfiguredServer = struct {
     fn run(self: *ConfiguredServer) !void {
         try endpoint_signals.install();
         if (self.config.agent) |*agent| switch (agent.binding) {
-            .raw_stdio => |*entry| if (std.mem.eql(u8, entry.kind, "oapx") and entry.model.len == 0) {
+            .raw_stdio => |*entry| if (std.mem.eql(u8, entry.kind, "oxap") and entry.model.len == 0) {
                 entry.model = self.environ.get("OXAP_OAP_MODEL") orelse "";
             },
             else => {},
         };
         const provider = self.config.provider orelse {
             const binding = self.config.agent.?.binding;
-            if (binding != .raw_stdio or !std.mem.eql(u8, binding.raw_stdio.kind, "oapx")) return self.runAgent(null, null, self.stdout);
+            if (binding != .raw_stdio or !std.mem.eql(u8, binding.raw_stdio.kind, "oxap")) return self.runAgent(null, null, self.stdout);
             const remote = try remoteProviderFromEnv(self.arena);
             return self.runAgent(if (remote) |*config| config else null, null, self.stdout);
         };
@@ -1590,7 +1590,7 @@ fn printUsage(file: std.Io.File) !void {
         \\  oxap                                             Start the terminal UI
         \\  oxap tui [--context-window <tokens>]           The terminal UI, over OAP through the in-process endpoint; what oxap alone starts
         \\                                                   --context-window takes a whole number, optionally with k or m
-        \\  oxap tui --attach <url> [--adapter <name>]     The terminal UI over a running oxap serve's HTTP wire; adapter defaults to oapx
+        \\  oxap tui --attach <url> [--adapter <name>]     The terminal UI over a running oxap serve's HTTP wire; adapter defaults to oxap
         \\  oxap harness install opencode [--version <v>]   Install the catalog-pinned OpenCode
         \\  oxap opencode install                            Alias for oxap harness install opencode
         \\  oxap tui --backend opencode [--config <path>]  The terminal UI over an OpenCode server oxap starts, or the entry's endpoint
@@ -1636,7 +1636,7 @@ fn printUsage(file: std.Io.File) !void {
         \\                   or OpenCode server named by a --config entry;
         \\                   --config reads an oap-serve.json registry entry.
         \\                   --backend memory serves the in-memory reference script.
-        \\                   --backend oapx serves the built-in loop as the TUI builds it.
+        \\                   --backend oxap serves the built-in loop as the TUI builds it.
         \\  serve provider   Serve model-provider-core over stdio, one envelope per line
         \\                   Use --specimens to print one of every envelope it emits.
         \\                   Use --http for a loopback-only HTTP/SSE endpoint.
@@ -1669,7 +1669,7 @@ const TuiArgError = error{
 const TuiArgs = struct {
     context_window: ?u32 = null,
     attach: ?[]const u8 = null,
-    adapter: []const u8 = "oapx",
+    adapter: []const u8 = "oxap",
     adapter_named: bool = false,
     backend: ?[]const u8 = null,
     config: ?[]const u8 = null,
@@ -5889,12 +5889,12 @@ fn piBackendConfig(
         return error.BackendRefused;
     };
     if (entry.model_endpoint) |endpoint| {
-        const model_id = entry.model["oapx/".len..];
+        const model_id = entry.model["oxap/".len..];
         const directory = try piRouteDirectory(surface, arena, entry, endpoint, model_id, environ);
         const key = environ.get(endpoint.credential_env).?;
         return .{
             .executable = executable,
-            .args = try std.mem.concat(arena, []const u8, &.{ entry.args, &.{ "--provider", "oapx", "--model", model_id } }),
+            .args = try std.mem.concat(arena, []const u8, &.{ entry.args, &.{ "--provider", "oxap", "--model", model_id } }),
             .environment = try customChildEnvironment(arena, entry, endpoint, key, adapter_config.pi_endpoint_variable, directory),
             .stderr_redaction = .{ .value = key, .variable = endpoint.credential_env },
             .working_directory = entry.working_directory,
@@ -5922,7 +5922,7 @@ fn piRouteDirectory(
         return error.BackendRefused;
     }
     const rendered = try std.json.Stringify.valueAlloc(arena, .{
-        .providers = .{ .oapx = .{
+        .providers = .{ .oxap = .{
             .baseUrl = endpoint.base_url,
             .api = endpoint.wire,
             .apiKey = try std.fmt.allocPrint(arena, "${{{s}}}", .{endpoint.credential_env}),
@@ -6242,8 +6242,8 @@ fn opencodeBackendConfig(
     var config: opencode_adapter.Config = .{ .endpoint = "", .agent = entry.agent, .username = opencode_server.username };
     var environment = entry.environment;
     if (entry.model_endpoint) |endpoint| {
-        const model_id = entry.model["oapx/".len..];
-        config.model = .{ .id = model_id, .provider_id = "oapx" };
+        const model_id = entry.model["oxap/".len..];
+        config.model = .{ .id = model_id, .provider_id = "oxap" };
         const package = if (std.mem.eql(u8, endpoint.wire, "anthropic-messages"))
             "@opencode/ai/providers/anthropic-compatible"
         else if (std.mem.eql(u8, endpoint.wire, "openai-responses"))
@@ -6253,7 +6253,7 @@ fn opencodeBackendConfig(
         var models: std.json.ArrayHashMap(struct {}) = .{};
         try models.map.put(arena, model_id, .{});
         const overlay = try std.json.Stringify.valueAlloc(arena, .{
-            .providers = .{ .oapx = .{
+            .providers = .{ .oxap = .{
                 .package = package,
                 .settings = .{ .baseURL = endpoint.base_url, .apiKey = try std.fmt.allocPrint(arena, "{{env:{s}}}", .{endpoint.credential_env}) },
                 .models = models,
@@ -7020,7 +7020,7 @@ test "the hub's registry refuses an entry of a type it does not know, naming the
     complained_on.close(std.testing.io);
     const complained = try tmp.dir.readFileAlloc(std.testing.io, "stderr", allocator, .limited(4096));
     defer allocator.free(complained);
-    try std.testing.expectEqualStrings("oxap serve: adapter \"ghost\" is of type \"ghost\", which oxap does not know; it serves claude, codex, pi, acp, hermes, deepseek, opencode, memory and oapx\n", complained);
+    try std.testing.expectEqualStrings("oxap serve: adapter \"ghost\" is of type \"ghost\", which oxap does not know; it serves claude, codex, pi, acp, hermes, deepseek, opencode, memory and oxap\n", complained);
 }
 
 test "the hub's registry reports a known adapter's own requirement once, not as an unknown type" {
@@ -7239,7 +7239,7 @@ test "a backend oapx does not know, or a --config entry it cannot serve, is refu
     const allocator = std.testing.allocator;
     const unknown = try refusedBackend(allocator, "nonesuch", null);
     defer allocator.free(unknown);
-    try std.testing.expectEqualStrings("oxap serve agent: backend \"nonesuch\" is of type \"nonesuch\", which oxap does not know; it serves claude, codex, pi, acp, hermes, deepseek, opencode, memory and oapx\n", unknown);
+    try std.testing.expectEqualStrings("oxap serve agent: backend \"nonesuch\" is of type \"nonesuch\", which oxap does not know; it serves claude, codex, pi, acp, hermes, deepseek, opencode, memory and oxap\n", unknown);
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

@@ -378,8 +378,8 @@ fn readAdapter(reader: Reader, name: []const u8, value: std.json.Value, environ:
         if (std.mem.eql(u8, kind, "hermes") and hermesModelBlank(model))
             return reader.refuse("{s}: Hermes model_endpoint requires a model id", .{where});
         if ((pi or std.mem.eql(u8, kind, "opencode")) and
-            (!std.mem.startsWith(u8, model, "oapx/") or model.len == "oapx/".len))
-            return reader.refuse("{s}: model_endpoint requires model oapx/<model-id>", .{where});
+            (!std.mem.startsWith(u8, model, "oxap/") or model.len == "oxap/".len))
+            return reader.refuse("{s}: model_endpoint requires model oxap/<model-id>", .{where});
         if (pi) for (args) |arg| {
             const flag = arg[0 .. std.mem.indexOfScalar(u8, arg, '=') orelse arg.len];
             if (std.mem.eql(u8, flag, "--model") or std.mem.eql(u8, flag, "--provider") or std.mem.eql(u8, flag, "--api-key"))
@@ -417,14 +417,14 @@ fn readAdapter(reader: Reader, name: []const u8, value: std.json.Value, environ:
     };
 }
 
-const ServiceAdapterKind = enum { memory, oapx, claude, codex, pi, acp, hermes, deepseek, opencode };
+const ServiceAdapterKind = enum { memory, oxap, claude, codex, pi, acp, hermes, deepseek, opencode };
 
 fn validateServiceAdapter(reader: Reader, where: []const u8, name: []const u8, object: std.json.ObjectMap) Error!void {
     const kind = std.meta.stringToEnum(ServiceAdapterKind, name) orelse
         return reader.refuse("{s}: oxap does not know adapter type \"{s}\"", .{ where, name });
     const specific: []const []const u8 = switch (kind) {
         .memory => &.{},
-        .oapx => &.{ "environment", "model" },
+        .oxap => &.{ "environment", "model" },
         .claude => &.{ "executable", "args", "environment", "working_directory", "model", "allowed_tools", "unrestricted_tools", "model_provider", "model_endpoint" },
         .codex => &.{ "executable", "args", "environment", "working_directory", "model", "approval_policy", "sandbox", "endpoint", "model_provider", "model_endpoint" },
         .pi => &.{ "executable", "args", "environment", "working_directory", "model", "model_endpoint" },

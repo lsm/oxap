@@ -141,7 +141,7 @@ Per kind, `oapx` appends after the entry's own `environment`:
   including the user's own global and project config — untouched. Model
   *selection* is separate from definition: the hub launch today leaves the
   adapter's session-create model unset, so a routed entry's `model` member
-  (`oapx/<model-id>`, required) is what `oapx` passes at session create —
+  (`oxap/<model-id>`, required) is what `oxap` passes at session create —
   the adapter already sends that field when set — and a missing or malformed
   value (no `oapx/` prefix, empty id) is refused at startup.
 - `pi`: `PI_CODING_AGENT_DIR=<directory under the oapx state directory>`
@@ -150,7 +150,7 @@ Per kind, `oapx` appends after the entry's own `environment`:
   entry for the model after the `oapx/` prefix), plus the variable appended
   beside it, plus `--provider oapx --model <model-id>` appended after the
   entry's own `args` — the flags Pi documents for deterministic selection —
-  with the id taken from the required `oapx/<model-id>` `model` member and
+  with the id taken from the required `oxap/<model-id>` `model` member and
   malformed values refused as for OpenCode. The directory is content-addressed
   — `<state>/pi/<hash of the rendered models.json bytes>` — so any difference
   in what is written, wire included, gets its own directory: two routed pi

@@ -98,7 +98,7 @@
                         "type": {
                           "enum": [
                             "memory",
-                            "oapx",
+                            "oxap",
                             "claude",
                             "codex",
                             "pi",
@@ -117,7 +117,7 @@
             }
           ]
         },
-        "oapx": {
+        "oxap": {
           "anyOf": [
             {"type": "null"},
             {
@@ -131,7 +131,7 @@
                         "type": {
                           "enum": [
                             "memory",
-                            "oapx",
+                            "oxap",
                             "claude",
                             "codex",
                             "pi",
@@ -144,7 +144,7 @@
                       }
                     }
                   },
-                  "then": {"$ref": "#/$defs/oapxFields"}
+                  "then": {"$ref": "#/$defs/oxapFields"}
                 }
               ]
             }
@@ -164,7 +164,7 @@
                         "type": {
                           "enum": [
                             "memory",
-                            "oapx",
+                            "oxap",
                             "claude",
                             "codex",
                             "pi",
@@ -197,7 +197,7 @@
                         "type": {
                           "enum": [
                             "memory",
-                            "oapx",
+                            "oxap",
                             "claude",
                             "codex",
                             "pi",
@@ -230,7 +230,7 @@
                         "type": {
                           "enum": [
                             "memory",
-                            "oapx",
+                            "oxap",
                             "claude",
                             "codex",
                             "pi",
@@ -263,7 +263,7 @@
                         "type": {
                           "enum": [
                             "memory",
-                            "oapx",
+                            "oxap",
                             "claude",
                             "codex",
                             "pi",
@@ -296,7 +296,7 @@
                         "type": {
                           "enum": [
                             "memory",
-                            "oapx",
+                            "oxap",
                             "claude",
                             "codex",
                             "pi",
@@ -329,7 +329,7 @@
                         "type": {
                           "enum": [
                             "memory",
-                            "oapx",
+                            "oxap",
                             "claude",
                             "codex",
                             "pi",
@@ -362,7 +362,7 @@
                         "type": {
                           "enum": [
                             "memory",
-                            "oapx",
+                            "oxap",
                             "claude",
                             "codex",
                             "pi",
@@ -389,7 +389,7 @@
             "required": ["type"],
             "properties": {
               "type": {
-                "enum": ["memory", "oapx", "claude", "codex", "pi", "acp", "hermes", "deepseek", "opencode"]
+                "enum": ["memory", "oxap", "claude", "codex", "pi", "acp", "hermes", "deepseek", "opencode"]
               }
             }
           }
@@ -410,7 +410,7 @@
         "agent": {"$ref": "#/$defs/optionalString"},
         "model_provider": {"$ref": "#/$defs/optionalString"},
         "type": {
-          "enum": ["memory", "oapx", "claude", "codex", "pi", "acp", "hermes", "deepseek", "opencode", null, ""]
+          "enum": ["memory", "oxap", "claude", "codex", "pi", "acp", "hermes", "deepseek", "opencode", null, ""]
         },
         "any_directory": {"type": ["boolean", "null"], "default": false},
         "journal_capacity": {"type": ["integer", "null"], "minimum": 0, "maximum": 9223372036854775807, "default": 256},
@@ -429,8 +429,8 @@
           "then": {"$ref": "#/$defs/memoryFields"}
         },
         {
-          "if": {"required": ["type"], "properties": {"type": {"const": "oapx"}}},
-          "then": {"$ref": "#/$defs/oapxFields"}
+          "if": {"required": ["type"], "properties": {"type": {"const": "oxap"}}},
+          "then": {"$ref": "#/$defs/oxapFields"}
         },
         {
           "if": {"required": ["type"], "properties": {"type": {"const": "claude"}}},
@@ -471,7 +471,7 @@
     "memoryFields": {
       "propertyNames": {"enum": ["type", "any_directory", "journal_capacity", "agent_config", "system_prompt"]}
     },
-    "oapxFields": {
+    "oxapFields": {
       "propertyNames": {
         "enum": ["type", "any_directory", "journal_capacity", "agent_config", "system_prompt", "environment", "model"]
       }
@@ -576,7 +576,7 @@
       "allOf": [
         {
           "if": {"required": ["model_endpoint"]},
-          "then": {"required": ["model"], "properties": {"model": {"type": "string", "pattern": "^oapx/.+"}}}
+          "then": {"required": ["model"], "properties": {"model": {"type": "string", "pattern": "^oxap/.+"}}}
         },
         {"properties": {"model_endpoint": {"properties": {"auth": false}, "required": ["wire"]}}}
       ]
@@ -688,7 +688,7 @@
         },
         {
           "if": {"required": ["model_endpoint"]},
-          "then": {"required": ["model"], "properties": {"model": {"type": "string", "pattern": "^oapx/.+"}}}
+          "then": {"required": ["model"], "properties": {"model": {"type": "string", "pattern": "^oxap/.+"}}}
         },
         {"properties": {"model_endpoint": {"properties": {"auth": false}, "required": ["wire"]}}}
       ]

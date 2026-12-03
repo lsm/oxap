@@ -576,7 +576,7 @@ func (s *AgentService) oapBegin(ctx context.Context, req AgentRequest) (*oapAgen
 		sessionID: sessionID, runID: runID, modelRef: selectedModelRef, tools: req.Tools, permit: req.Permit, callNames: map[string]string{}}, nil
 }
 
-const oapxAgentEndpoint = "oapx.agent"
+const oxapAgentEndpoint = "oxap.agent"
 
 func declaredToolSource(sources []any) string {
 	first := ""
@@ -624,8 +624,8 @@ func oapOpenPayload(t *transport, sessionID string, req AgentRequest) (map[strin
 	if req.Permit != nil {
 		settings["permission_mode"] = "ask"
 	}
-	if t.agentEndpoint == oapxAgentEndpoint {
-		payload["metadata"] = map[string]any{"oapx": settings}
+	if t.agentEndpoint == oxapAgentEndpoint {
+		payload["metadata"] = map[string]any{"oxap": settings}
 	}
 	if req.Options == nil {
 		return payload, nil
@@ -640,8 +640,8 @@ func oapOpenPayload(t *transport, sessionID string, req AgentRequest) (map[strin
 		if *req.Options.MaxTokens < 1 || int64(*req.Options.MaxTokens) > math.MaxUint32 {
 			return nil, &ProtocolError{Code: CodeInvalidRequest, Message: "MaxTokens must be between 1 and 4294967295"}
 		}
-		if t.agentEndpoint != oapxAgentEndpoint {
-			return nil, &ProtocolError{Code: "unsupported_feature", Message: "only the oapx agent loop takes an output limit at open"}
+		if t.agentEndpoint != oxapAgentEndpoint {
+			return nil, &ProtocolError{Code: "unsupported_feature", Message: "only the oxap agent loop takes an output limit at open"}
 		}
 		settings["output"] = *req.Options.MaxTokens
 	}

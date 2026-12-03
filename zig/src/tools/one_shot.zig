@@ -221,7 +221,7 @@ pub fn serveConfig(arena: std.mem.Allocator, options: Options, registry: ?[]cons
         if (parsed.object.get("tool_sources")) |sources| try agent.put(arena, "tool_sources", sources);
     } else {
         var entry = std.json.ObjectMap.empty;
-        try entry.put(arena, "type", .{ .string = options.backend orelse "oapx" });
+        try entry.put(arena, "type", .{ .string = options.backend orelse "oxap" });
         if (options.backend) |backend| {
             if (isBuiltinHarness(backend)) {
                 var environment = std.json.Array.init(arena);

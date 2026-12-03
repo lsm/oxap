@@ -31,13 +31,12 @@ labels calls from: it lists the session's tools with `action.tools.list` once th
 session opens and shows each by its `annotations.title`, falling back to its name. A
 `/model refresh` hands the in-process endpoint the
 refreshed catalog beside the wire, and the session serves it from its next model
-switch under the same revision, which is why the `oapx` adapter advertises
+switch under the same revision, which is why the `oxap` adapter advertises
 `models.list` as `degraded`. The settings the protocol has no verb for (context
 window, output, permission mode, workspace root) travel in the open request's
-`metadata.oapx` with the thinking level (`metadata.oxap` is read first, and both
-disagreeing is refused). When the endpoint advertises
+`metadata.oxap` with the thinking level. When the endpoint advertises
 `session.reasoning` with `session_live`, all five change between runs on a
-`session.settings.update.request`, the four under `extensions.oapx` beside the
+`session.settings.update.request`, the four under `extensions.oxap` beside the
 current thinking level. Over `--attach` only the thinking level changes, through
 the hub's settings route; the other four stay fixed once the session opens.
 Automatic worktrees follow from that: the first turn creates the session's Git
@@ -49,7 +48,7 @@ back as `action.permission.resolve.request` naming the choice the user made: the
 `deny`, and passes an always answer to its loop, which remembers it for the session; an endpoint that does not offer them gets `approve` or `deny`. The model's questions (`user.input.*`) stay off: the
 open declines `user_input`, because the TUI has no prompt for them. A run's terminal
 event carries `usage.output_tokens`, and the oapx adapter adds the context the run
-filled as `extensions.oapx.context_tokens`, which the TUI shows on its context gauge
+filled as `extensions.oxap.context_tokens`, which the TUI shows on its context gauge
 once the run ends rather than per model call. Each assistant message also ends with a
 `content.completed` (Decision 0049) carrying that model call's own `usage`, and the TUI
 takes the message's input and output counts from it, so every message's rate is
@@ -58,7 +57,7 @@ measured, a run that calls tools included. From an endpoint that sends no
 assistant message; a run that spoke before a tool call keeps the per-message estimates
 rather than counting its tokens twice. Each `action.call.completed` or `failed` from the
 oapx adapter carries the loop's raw and returned bytes, its token estimate and its artifact
-count as `extensions.oapx.tool_usage`, which the TUI shows beside the call as `~N tok`; an
+count as `extensions.oxap.tool_usage`, which the TUI shows beside the call as `~N tok`; an
 endpoint that sends none leaves the call without one.
 A follow-up queued during a turn is submitted with `delivery: "queue"`, and the turn stays
 open until each reservation has been promoted and run, so it reads as one turn as it does

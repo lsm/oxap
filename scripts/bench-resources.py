@@ -205,9 +205,9 @@ class Agents:
     def open_call(self, session, mode="bypass", workspace=None):
         payload = {"session_id": session}
         if self.metadata is not None:
-            payload["metadata"] = {"oapx": dict(self.metadata, permission_mode=mode)}
+            payload["metadata"] = {"oxap": dict(self.metadata, permission_mode=mode)}
             if workspace:
-                payload["metadata"]["oapx"]["workspace_root"] = workspace
+                payload["metadata"]["oxap"]["workspace_root"] = workspace
         return "open", {"adapter": self.adapter, "request": envelope("session.open.request", payload)}
 
     def open(self, session, mode="bypass"):

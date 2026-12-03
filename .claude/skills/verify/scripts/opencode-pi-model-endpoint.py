@@ -37,7 +37,7 @@ def request(base, path, key, wire):
 
 class OpenCode(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    model = {"id": MODEL, "providerID": "oapx"}
+    model = {"id": MODEL, "providerID": "oxap"}
     session = "ses_fake00000000000000"
 
     def reply(self, data):
@@ -106,14 +106,14 @@ def pi_turn(base, path, key, wire):
             emit("response", **reply, data={
                 "thinkingLevel": "off", "steeringMode": "all", "followUpMode": "one-at-a-time",
                 "messageCount": count, "pendingMessageCount": 0, "sessionId": "native-session",
-                "isStreaming": False, "model": {"id": MODEL, "provider": "oapx"},
+                "isStreaming": False, "model": {"id": MODEL, "provider": "oxap"},
             })
             continue
         assert command == "prompt"
         request(base, path, key, wire)
         emit("response", **reply)
         assistant = {"role": "assistant", "content": [{"type": "text", "text": key}],
-                     "api": wire, "provider": "oapx", "model": MODEL, "stopReason": "stop",
+                     "api": wire, "provider": "oxap", "model": MODEL, "stopReason": "stop",
                      "usage": {"input": 1, "output": 1, "totalTokens": 2}, "timestamp": 1}
         emit("agent_start")
         emit("turn_start")
@@ -130,7 +130,7 @@ def child(kind, wire, base, fixture, args):
     package, path = WIRES[wire]
     if kind == "opencode":
         config = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"])
-        provider = config["providers"]["oapx"]
+        provider = config["providers"]["oxap"]
         assert provider["package"] == "@opencode/ai/providers/" + package
         assert provider["settings"] == {"baseURL": base, "apiKey": "{env:" + VARIABLE + "}"}
         assert MODEL in provider["models"]
@@ -145,12 +145,12 @@ def child(kind, wire, base, fixture, args):
             server.serve_forever()
         return
     if kind == "pi":
-        assert args[:5] == ["--no-session", "--provider", "oapx", "--model", MODEL]
+        assert args[:5] == ["--no-session", "--provider", "oxap", "--model", MODEL]
         directory = Path(os.environ["PI_CODING_AGENT_DIR"])
         assert directory.parent == Path.cwd().parent / "pi-home/.oxap/pi"
         rendered = (directory / "models.json").read_bytes()
         assert directory.name == hashlib.sha256(rendered).hexdigest()
-        provider = json.loads(rendered)["providers"]["oapx"]
+        provider = json.loads(rendered)["providers"]["oxap"]
         assert provider["baseUrl"] == base and provider["api"] == wire
         assert provider["apiKey"] == "${" + VARIABLE + "}"
         assert [model["id"] for model in provider["models"]] == [MODEL]

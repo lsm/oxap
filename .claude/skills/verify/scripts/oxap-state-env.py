@@ -195,8 +195,8 @@ def main():
     assert case(binary, "old env name", [".oxap"], old)[3] == []
     empty = lambda root: {"OXAP_DEBUG_PROVIDER_PAYLOAD": "", "OAPX_DEBUG_PROVIDER_PAYLOAD": str(root / "old.payload")}
     assert case(binary, "empty new env name", [".oxap"], empty)[3] == []
-    split = {"oxap": {"permission_mode": "ask", "workspace_root": "/"}}
-    assert case(binary, "disagreeing metadata", [".oxap"], settings=split)[:2] == ("open refused: InvalidSubmission", {".oxap": 0})
+    retired = {"oapx": {"permission_mode": "ask", "workspace_root": "/"}}
+    assert case(binary, "retired oapx metadata", [".oxap"], settings=retired)[:2] == ("run.completed", {".oxap": 1})
     assert empty_token(binary)
     print("ok")
 

@@ -17,7 +17,7 @@ const local_loop = @import("local_loop.zig");
 
 pub const LocalLoop = local_loop.LocalLoop;
 
-pub const endpoint_id = "oapx.agent";
+pub const endpoint_id = "oxap.agent";
 pub const capability_revision = "oapx-agent-v21";
 const native_source = "oapx";
 const native_sources = [_]oap_types.ToolSourceDescriptor{.{ .id = native_source, .kind = "native", .display_name = "oapx" }};
@@ -73,7 +73,7 @@ const features = unsaved_features ++ [_]contract.Feature{
 };
 
 pub const descriptor = contract.Descriptor{
-    .endpoint = .{ .id = endpoint_id, .name = "oapx agent loop", .version = protocol_version, .adapter = "in-process" },
+    .endpoint = .{ .id = endpoint_id, .name = "oxap agent loop", .version = protocol_version, .adapter = "in-process" },
     .capability_revision = capability_revision,
     .features = &features,
     .sources = &native_sources,
@@ -492,7 +492,6 @@ pub const Session = struct {
     cursor: []u8 = &.{},
 
     fn create(owner: *Adapter, arena: std.mem.Allocator, request: contract.OpenRequest, refusal: *contract.Refusal) contract.Failure!*Session {
-        try requireAgreeingSettings(request.metadata, refusal);
         const gpa = owner.allocator;
         const self = try gpa.create(Session);
         errdefer gpa.destroy(self);
@@ -2161,40 +2160,12 @@ pub const Session = struct {
     }
 };
 
-pub const settings_key = "oapx";
-pub const oxap_settings_key = "oxap";
+pub const settings_key = "oxap";
 
 fn settingsIn(metadata: ?std.json.Value) ?std.json.Value {
     const document = metadata orelse return null;
     if (document != .object) return null;
-    return document.object.get(oxap_settings_key) orelse document.object.get(settings_key);
-}
-
-fn requireAgreeingSettings(metadata: ?std.json.Value, refusal: *contract.Refusal) contract.Failure!void {
-    const document = metadata orelse return;
-    if (document != .object) return;
-    const ours = document.object.get(oxap_settings_key) orelse return;
-    const old = document.object.get(settings_key) orelse return;
-    if (!sameJson(ours, old)) return refusal.fail(error.InvalidSubmission, "metadata carries oxap and oapx settings that disagree; send one of them");
-}
-
-fn sameJson(a: std.json.Value, b: std.json.Value) bool {
-    if (std.meta.activeTag(a) != std.meta.activeTag(b)) return false;
-    return switch (a) {
-        .null => true,
-        .bool => |held| held == b.bool,
-        .integer => |held| held == b.integer,
-        .float => |held| held == b.float,
-        .number_string => |held| std.mem.eql(u8, held, b.number_string),
-        .string => |held| std.mem.eql(u8, held, b.string),
-        .array => |held| held.items.len == b.array.items.len and for (held.items, b.array.items) |left, right| {
-            if (!sameJson(left, right)) break false;
-        } else true,
-        .object => |held| held.count() == b.object.count() and for (held.keys(), held.values()) |key, value| {
-            const other = b.object.get(key) orelse break false;
-            if (!sameJson(value, other)) break false;
-        } else true,
-    };
+    return document.object.get(settings_key);
 }
 
 const CallEnd = struct {
@@ -2256,7 +2227,6 @@ const LiveSettings = struct {
 fn parseLiveSettings(arena: std.mem.Allocator, raw: []const u8, refusal: *contract.Refusal) contract.Failure!LiveSettings {
     var settings = LiveSettings{};
     const document = std.json.parseFromSliceLeaky(std.json.Value, arena, raw, .{}) catch return settings;
-    try requireAgreeingSettings(document, refusal);
     const named = settingsIn(document) orelse return settings;
     if (named != .object) return settings;
     const fields = named.object;

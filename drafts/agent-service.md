@@ -186,7 +186,7 @@ the member as unknown.
   state. Startup refuses these destination variables, numbered
   `OPENAI_API_KEY_2` and later siblings listed in `environment`, and URLs
   Hermes reclassifies away from Responses, including AWS Bedrock Runtime.
-- OpenCode and Pi require `model: "oapx/<model-id>"` and one of
+- OpenCode and Pi require `model: "oxap/<model-id>"` and one of
   `anthropic-messages`, `openai-completions`, or `openai-responses` in
   `wire`. OpenCode receives an inline `OPENCODE_CONFIG_CONTENT` layer and
   selects the model at session creation. A running OpenCode server cannot
@@ -213,13 +213,12 @@ its binding records that directory so a reopen, also after a restart, runs
 there again. Native lists and every other operation use the entry as written.
 Both trees serve it: Go builds the template in `LoadRegistry` and places one adapter per directory through `Registry.Place`.
 
-An entry of type **`oapx`** serves oapx's own agent loop, built the way
-`oapx serve agent --backend oapx` builds it: the providers, credentials and
+An entry of type **`oxap`** serves oxap's own agent loop, built the way
+`oxap serve agent --backend oxap` builds it: the providers, credentials and
 model catalog are the ones `~/.oxap`
-holds, shared by every `oapx` entry in the document, and each session gets its
-own runtime. A session's settings come from its open's `metadata.oxap`, or
-`metadata.oapx` when that is absent; an open carrying both that disagree is
-refused rather than one being chosen. The keys are the ones `oapx tui` sends — `thinking_level`,
+holds, shared by every `oxap` entry in the document, and each session gets its
+own runtime. A session's settings come from its open's `metadata.oxap`; `metadata.oapx`
+is not read. The keys are the ones `oxap tui` sends — `thinking_level`,
 `context_window`, `output`, `permission_mode`, `workspace_root` and
 `user_input` — plus `model`, a `provider/api@id` reference as the session's
 model catalog prints it, so two sessions on one hub can run different providers
@@ -1926,7 +1925,7 @@ nowhere to put a reason (D12).
   payload that will not decode), `unknown_adapter` (404), `session_exists`
   (409), `stale_capabilities` (409, with `expected_revision` and
   `current_revision` in `details`), `model_not_found` (400, with `model_id` in
-  `details`, an `oapx` open whose `metadata.oapx.model` its catalog lacks),
+  `details`, an `oxap` open whose `metadata.oxap.model` its catalog lacks),
   `unsupported_feature` (400, for a tool
   source it will not attach), `capability_degraded` (400, for a feature the
   request did not opt into), `session_closed` (409, a session that was already
@@ -2800,8 +2799,8 @@ are "stamped with the revision the lister served it under", and both name
 | --- | --- |
 | **The draft says** | A registry entry's `type` names an adapter the hub constructs; [the registry](#the-registry) lists `oapx` as Zig's own agent loop. |
 | **Go does** | Refuses the entry: `buildAdapter` has no `oapx` case, because there is no Go adapter over oapx's loop. |
-| **Zig does** | Builds it from the same production runtime `oapx serve agent --backend oapx` uses. |
-| **Why it matters** | One document is not portable between the two hubs once it names an `oapx` entry, which is why `examples/oap-serve.json` does not name one. Closing it needs a Go adapter that spawns `oapx serve agent --backend oapx` over the endpoint binding, which is adapter work rather than hub work. |
+| **Zig does** | Builds it from the same production runtime `oxap serve agent --backend oxap` uses. |
+| **Why it matters** | One document is not portable between the two hubs once it names an `oxap` entry, which is why `examples/oap-serve.json` does not name one. Closing it needs a Go adapter that spawns `oapx serve agent --backend oapx` over the endpoint binding, which is adapter work rather than hub work. |
 | **Now** | Not a divergence: [the registry](#the-registry) lets a hub refuse an entry it does not build, and `goap`'s refusal is that rule (owner, 2026-10-17, #1133). |
 
 ### D28 — a control that finds its session closed answered `unknown_session` in Zig — CLOSED
