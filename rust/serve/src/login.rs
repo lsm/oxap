@@ -1,5 +1,5 @@
 use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -57,7 +57,11 @@ pub fn run(args: &[String]) -> ExitCode {
         json!({"message": "Auth flow started."}),
         "Auth flow started.\n",
     );
-    let result = login.provider_auth().and_then(|auth| login.save(auth));
+    let home = std::env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| Failure::Failed("CredentialNotSaved".into(), "HOME is not set".into()));
+    let result = home.and_then(|home| login.save(&home, login.provider_auth()?));
     let (code, message) = match result {
         Ok(()) => {
             login.say("success", json!({}), "Login successful.\n");
@@ -200,23 +204,20 @@ impl Login {
         })
     }
 
-    fn save(&self, auth: ProviderAuth) -> Result<(), Failure> {
+    fn save(&self, home: &Path, auth: ProviderAuth) -> Result<(), Failure> {
         let failed = |error: String| Failure::Failed("CredentialNotSaved".into(), error);
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .ok_or_else(|| failed("HOME is not set".into()))?;
         let key = Catalog::embedded()
             .credential_key(&self.provider)
             .to_owned();
         if cfg!(target_os = "macos") {
-            AuthStore::save_provider(&home, &SystemKeychain, &keychain_service(), &key, auth)
+            AuthStore::save_provider(home, &SystemKeychain, &keychain_service(), &key, auth)
                 .map_err(|error| failed(error.to_string()))
         } else {
             let mut store =
-                AuthStore::load_file(&home).map_err(|error| failed(error.to_string()))?;
+                AuthStore::load_file(home).map_err(|error| failed(error.to_string()))?;
             store.providers.insert(key, auth);
             store
-                .save_file(&home)
+                .save_file(home)
                 .map_err(|error| failed(error.to_string()))
         }
     }
