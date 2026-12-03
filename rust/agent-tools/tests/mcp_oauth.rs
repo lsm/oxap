@@ -113,7 +113,10 @@ fn discover_returns_the_resource_and_its_authorization_server() {
     let origin = &server.origin;
     assert_eq!(metadata.resource, format!("{origin}/mcp"));
     assert_eq!(metadata.issuer, *origin);
-    assert_eq!(metadata.authorization_endpoint, format!("{origin}/authorize"));
+    assert_eq!(
+        metadata.authorization_endpoint,
+        format!("{origin}/authorize")
+    );
     assert_eq!(metadata.token_endpoint, format!("{origin}/token"));
     assert_eq!(
         metadata.registration_endpoint,

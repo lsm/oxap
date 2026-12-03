@@ -156,13 +156,18 @@ pub fn discover(endpoint: &str, challenge: &str) -> Result<Metadata, Error> {
     if resource != endpoint {
         return Err(Error::Resource);
     }
-    let scope = match (challenge_param(challenge, "scope")?, resource_doc.get("scopes_supported")) {
+    let scope = match (
+        challenge_param(challenge, "scope")?,
+        resource_doc.get("scopes_supported"),
+    ) {
         (Some(scope), _) => Some(scope.to_string()),
         (None, Some(Value::Array(items))) => {
             let scopes = items
                 .iter()
                 .map(|item| match item {
-                    Value::String(value) if !value.is_empty() && !value.contains(' ') => Ok(value.as_str()),
+                    Value::String(value) if !value.is_empty() && !value.contains(' ') => {
+                        Ok(value.as_str())
+                    }
                     _ => Err(Error::Metadata),
                 })
                 .collect::<Result<Vec<_>, _>>()?;
@@ -182,7 +187,9 @@ pub fn discover(endpoint: &str, challenge: &str) -> Result<Metadata, Error> {
         return Err(Error::Url);
     }
     let authority = issuer.find("://").ok_or(Error::Url)? + 3;
-    let split = issuer[authority..].find('/').map_or(issuer.len(), |at| authority + at);
+    let split = issuer[authority..]
+        .find('/')
+        .map_or(issuer.len(), |at| authority + at);
     let server_doc = fetch(&format!(
         "{}/.well-known/oauth-authorization-server{}",
         &issuer[..split],
