@@ -281,7 +281,7 @@ fn traceModel() ai_types.Model {
 }
 
 fn writeTrace(name: []const u8, trace: []const u8) !void {
-    const dir_path = compat.getEnvVarOwned(allocator, "OAP_LOOP_TRACE_OUT") catch return;
+    const dir_path = compat.getEnvVarOwned(allocator, "OXAP_LOOP_TRACE_OUT") catch return;
     defer allocator.free(dir_path);
     const path = try std.fmt.allocPrint(allocator, "{s}/{s}.jsonl", .{ dir_path, name });
     defer allocator.free(path);

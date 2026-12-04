@@ -705,7 +705,7 @@ The traces live in `zig/src/agent/loop_traces/`, one `.jsonl` file per scenario,
 `zig/src/agent/loop_traces.zig` holds the scenarios and fails on any difference. Each
 file lists the loop's events in order, then the model requests in order. Those are
 two lists because the old loop runs on its own thread, so a request has no fixed
-place among the queued events. Set `OAP_LOOP_TRACE_OUT` to a directory to write what
+place among the queued events. Set `OXAP_LOOP_TRACE_OUT` to a directory to write what
 a run produced, which is how a deliberate change updates a trace.
 
 Overflow and retry state (#1572, #1578, #1590) is already shaped as data and moves

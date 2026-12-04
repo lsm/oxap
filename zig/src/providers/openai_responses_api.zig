@@ -28,7 +28,7 @@ const AttemptAudit = struct {
     const Outcome = enum { success, http_error, transport_error, stream_error };
 
     fn init(allocator: std.mem.Allocator) AttemptAudit {
-        const value = compat.getEnvVarOwned(allocator, "OAP_ATTEMPT_AUDIT_ID") catch return .{};
+        const value = compat.getEnvVarOwned(allocator, "OXAP_ATTEMPT_AUDIT_ID") catch return .{};
         defer allocator.free(value);
         if (value.len == 0 or value.len > 64) return .{};
         for (value) |byte| switch (byte) {

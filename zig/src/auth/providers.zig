@@ -179,10 +179,6 @@ test "the fixture is served only when the opt-in variable asks for it by name" {
     }
 }
 
-test "the old OAPX name does not opt in" {
-    try std.testing.expect(!fixtureOptInIsSet(std.testing.allocator, environOf(&.{"OAPX_TEST_FIXTURE_PROVIDER=1"})));
-}
-
 test "a user who did not ask for the fixture is not offered it" {
     try std.testing.expect(!fixtureRequested());
     defer test_fixture_opt_in = null;

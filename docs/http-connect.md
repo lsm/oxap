@@ -35,7 +35,7 @@ validated loopback peer, keeping bearer credentials and content local.
 is the fallback. Lowercase names take precedence. An unusable proxy fails the request only
 when its route is selected, after destination exclusions are checked.
 
-`OAP_ATTEMPT_AUDIT_ID` enables JSONL on stderr for model POST attempts in the
+`OXAP_ATTEMPT_AUDIT_ID` enables JSONL on stderr for model POST attempts in the
 OpenAI/Codex Responses implementation (`openai-responses` and
 `openai-codex-responses`).
 Use a non-secret correlation label of 1–64 ASCII letters, digits, dots,

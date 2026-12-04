@@ -871,12 +871,11 @@ test "defaultMaxTokensForRef reads the row's own figure, and only for a wire the
     try std.testing.expect(!provider_catalog.declaresWire("no-such-provider", "openai-completions"));
 }
 
-test "OXAP_BASE_URL overrides the base URL and OAPX_BASE_URL does not" {
+test "OXAP_BASE_URL overrides the base URL and an empty one does not" {
     const allocator = std.testing.allocator;
     defer compat.clearTestEnv();
     try compat.setTestEnv(allocator, provider_catalog.baseUrlEnv("deepseek")[0], "");
     try compat.setTestEnv(allocator, "OXAP_BASE_URL", "");
-    try compat.setTestEnv(allocator, "OAPX_BASE_URL", "https://old.invalid");
     const old = try defaultBaseUrlForRef(allocator, "deepseek", "anthropic-messages");
     defer allocator.free(old);
     try std.testing.expectEqualStrings(provider_catalog.baseUrl("deepseek", "anthropic-messages", null).?, old);

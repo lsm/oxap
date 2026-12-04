@@ -984,7 +984,7 @@ const ConfiguredServer = struct {
                     try compat.stdio.writeAll(self.stderr, "oxap serve: remote-provider settings require a standalone raw Agent without a Provider binding\n");
                     return error.BackendRefused;
                 }
-                if (entry.model.len == 0) entry.model = self.environ.get("OXAP_OAP_MODEL") orelse "";
+                if (entry.model.len == 0) entry.model = self.environ.get("OXAP_MODEL") orelse "";
             },
             else => {},
         };
