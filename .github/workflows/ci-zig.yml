@@ -494,6 +494,9 @@ jobs:
           tar -C /tmp/oapx-hub/bin -czf /tmp/oxap-linux-x64.tar.gz oxap
           python3 .claude/skills/verify/scripts/oxap-package-smoke.py /tmp/oxap-linux-x64.tar.gz
 
+      - name: Verify the Zig hub skills catalog over stdio and HTTP
+        run: python3 .claude/skills/verify/scripts/zig-hub-skills.py /tmp/oapx-hub/bin/oxap
+
       - name: Verify oxap run reads the service configuration
         run: python3 .claude/skills/verify/scripts/oxap-run-config.py /tmp/oapx-hub/bin/oxap
 
