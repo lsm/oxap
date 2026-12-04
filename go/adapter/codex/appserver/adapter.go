@@ -119,6 +119,10 @@ func (client *processClient) Call(ctx context.Context, method string, params any
 	return client.Process.Client.Call(ctx, method, params, result)
 }
 
+func (client *processClient) CallQuery(ctx context.Context, method string, params any, result any) error {
+	return client.Process.Client.CallQuery(ctx, method, params, result)
+}
+
 func (client *processClient) Notify(ctx context.Context, method string, params any) error {
 	return client.Process.Client.Notify(ctx, method, params)
 }

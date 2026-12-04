@@ -8,7 +8,7 @@ use oxap_protocol::{
 use serde::Deserialize;
 use serde_json::{json, value::RawValue};
 
-use crate::adapter::{call_with_deadline, ENDPOINT_ID};
+use crate::adapter::{decode_reply, ENDPOINT_ID};
 use crate::session::{hold, Inner, Shared};
 
 const MAX_MCP_STATUS_PAGES: usize = 4;
@@ -75,13 +75,18 @@ impl Shared {
             if Instant::now() >= deadline {
                 return Err(Error::Harness("Codex MCP tool catalog timed out".into()));
             }
-            let page: Page = call_with_deadline(
-                self.client.as_ref(),
-                "mcpServerStatus/list",
+            let method = "mcpServerStatus/list";
+            let unavailable =
+                |_| Error::Harness("Codex could not list the thread's MCP tools".into());
+            let params = serde_json::value::to_raw_value(
                 &json!({"threadId": self.thread_id, "cursor": cursor}),
-                Some(deadline),
             )
-            .map_err(|_| Error::Harness("Codex could not list the thread's MCP tools".into()))?;
+            .map_err(|_| Error::Harness("Codex could not encode the MCP catalog query".into()))?;
+            let reply = self
+                .client
+                .call_query(method, params, deadline)
+                .map_err(unavailable)?;
+            let page: Page = decode_reply(method, &reply).map_err(unavailable)?;
             for server in page.data {
                 if server.name.is_empty() {
                     return Err(Error::Harness("Codex listed an unnamed MCP server".into()));

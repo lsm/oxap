@@ -38,17 +38,18 @@ func (closer pipeCloser) Close() error {
 
 func clientPipes(t *testing.T, capacity int) (*Client, *bufio.Reader, *io.PipeWriter) {
 	t.Helper()
-	return stallingClientPipes(t, capacity, 0)
+	return stallingClientPipes(t, capacity, 0, false)
 }
 
-func stallingClientPipes(t *testing.T, capacity int, stall time.Duration) (*Client, *bufio.Reader, *io.PipeWriter) {
+func stallingClientPipes(t *testing.T, capacity int, stall time.Duration, strict bool) (*Client, *bufio.Reader, *io.PipeWriter) {
 	t.Helper()
 	serverToClientReader, serverToClientWriter := io.Pipe()
 	clientToServerReader, clientToServerWriter := io.Pipe()
 	client := NewClient(serverToClientReader, clientToServerWriter, ClientOptions{
-		QueueCapacity:   capacity,
-		QueueStall:      stall,
-		CloseReadWriter: pipeCloser{in: serverToClientReader, out: clientToServerWriter},
+		StrictResponseIDs: strict,
+		QueueCapacity:     capacity,
+		QueueStall:        stall,
+		CloseReadWriter:   pipeCloser{in: serverToClientReader, out: clientToServerWriter},
 	})
 	t.Cleanup(func() {
 		_ = client.Close()
@@ -190,6 +191,43 @@ func TestClientCancellationAfterWriteClosesTransport(t *testing.T) {
 	}
 }
 
+func TestCancelledCatalogQueryLeavesTransportAndLaterCallsUsable(t *testing.T) {
+	client, reader, writer := stallingClientPipes(t, 8, 0, true)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() { result <- client.CallQuery(ctx, "mcpServerStatus/list", nil, nil) }()
+	expired := readWire(t, reader)
+	cancel()
+	if err := <-result; !errors.Is(err, context.Canceled) {
+		t.Fatalf("query: %v", err)
+	}
+
+	next, stop := context.WithTimeout(context.Background(), time.Second)
+	defer stop()
+	go func() {
+		var reply string
+		err := client.Call(next, "thread/read", nil, &reply)
+		if err == nil && reply != "current" {
+			err = errors.New("the late query response replaced the current response")
+		}
+		result <- err
+	}()
+	current := readWire(t, reader)
+	writeWire(t, writer, Response(expired.ID, json.RawMessage(`"late"`)))
+	writeWire(t, writer, Response(current.ID, json.RawMessage(`"current"`)))
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+
+	go func() { result <- client.CallQuery(next, "mcpServerStatus/list", nil, nil) }()
+	query := readWire(t, reader)
+	writeWire(t, writer, Response(query.ID, json.RawMessage(`{}`)))
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestClientCloseReportsErrClosedNotPipeError(t *testing.T) {
 	for iteration := range 100 {
 		client, _, _ := clientPipes(t, 8)
@@ -208,7 +246,7 @@ func TestClientCloseReportsErrClosedNotPipeError(t *testing.T) {
 }
 
 func TestClientHoldsABurstForASlowConsumerInsteadOfFailing(t *testing.T) {
-	client, _, writer := stallingClientPipes(t, 2, 5*time.Second)
+	client, _, writer := stallingClientPipes(t, 2, 5*time.Second, false)
 	const burst = 40
 	go func() {
 		for i := 0; i < burst; i++ {
@@ -231,7 +269,7 @@ func TestClientHoldsABurstForASlowConsumerInsteadOfFailing(t *testing.T) {
 }
 
 func TestClientQueueOverflowIsTerminal(t *testing.T) {
-	client, _, writer := stallingClientPipes(t, 1, 50*time.Millisecond)
+	client, _, writer := stallingClientPipes(t, 1, 50*time.Millisecond, false)
 	writeWire(t, writer, Notification("one", nil))
 	writeWire(t, writer, Notification("two", nil))
 	select {

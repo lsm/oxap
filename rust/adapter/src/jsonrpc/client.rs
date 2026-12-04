@@ -45,6 +45,7 @@ struct WriteRequest {
 
 struct State {
     pending: HashMap<RequestId, Sender<CallResult>>,
+    query_id: Option<RequestId>,
     incoming: HashMap<RequestId, ()>,
     closed: bool,
     err: Option<String>,
@@ -127,6 +128,7 @@ impl RpcClient {
             check: options.check_notification,
             state: Mutex::new(State {
                 pending: HashMap::new(),
+                query_id: None,
                 incoming: HashMap::new(),
                 closed: false,
                 err: None,
@@ -225,6 +227,63 @@ impl RpcClient {
         deadline: Option<Instant>,
     ) -> CallResult {
         self.call_id(self.reserve_request_id(), method, params, deadline, None)
+    }
+
+    pub fn call_query(
+        &self,
+        method: &str,
+        params: Option<Box<RawValue>>,
+        deadline: Instant,
+    ) -> CallResult {
+        if method.is_empty() {
+            return Err(self.fail(Fault::InvalidMessage(String::new())));
+        }
+        if Instant::now() >= deadline {
+            return Err(self.fail(Fault::DeadlineExceeded));
+        }
+        let id = self.reserve_request_id();
+        let (respond, response) = crossbeam_channel::bounded(1);
+        let message = Message::request(id.clone(), method, params);
+        {
+            let mut state = lock(&self.0.state);
+            if state.closed {
+                drop(state);
+                return Err(self.close_error());
+            }
+            if state.query_id.is_some() {
+                return Err(self.fail(Fault::Transport(
+                    self.text("previous query is still pending"),
+                )));
+            }
+            state.query_id = Some(id.clone());
+            state.pending.insert(id.clone(), respond);
+        }
+        let (started, _) = crossbeam_channel::bounded(1);
+        let (encoded, _) = crossbeam_channel::bounded(1);
+        let (result, _) = crossbeam_channel::bounded(1);
+        if let Err(error) = self.0.writes.try_send(WriteRequest {
+            message,
+            deadline: None,
+            started,
+            encoded,
+            result,
+        }) {
+            let mut state = lock(&self.0.state);
+            state.query_id = None;
+            state.pending.remove(&id);
+            drop(state);
+            return Err(match error {
+                TrySendError::Full(_) => {
+                    self.fail(Fault::Transport(self.text("write queue is full")))
+                }
+                TrySendError::Disconnected(_) => self.close_error(),
+            });
+        }
+        select! {
+            recv(response) -> outcome => outcome.unwrap_or_else(|_| Err(self.close_error())),
+            recv(deadline_channel(Some(deadline))) -> _ => Err(self.fail(Fault::DeadlineExceeded)),
+            recv(self.0.done_rx) -> _ => Err(self.close_error()),
+        }
     }
 
     pub fn call_id(
@@ -523,7 +582,13 @@ impl RpcClient {
                         .result
                         .unwrap_or_else(|| RawValue::from_string("null".into()).expect("null"))),
                 };
-                let respond = lock(&self.0.state).pending.remove(&id);
+                let respond = {
+                    let mut state = lock(&self.0.state);
+                    if state.query_id.as_ref() == Some(&id) {
+                        state.query_id = None;
+                    }
+                    state.pending.remove(&id)
+                };
                 match respond {
                     Some(respond) => {
                         let _ = respond.send(outcome);

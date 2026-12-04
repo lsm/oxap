@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
-use std::time::Instant;
 
 use oxap_adapter::gojson::{decode, go_quote, Decode};
 use oxap_adapter::runtime::Runtime;
@@ -354,18 +353,9 @@ pub(crate) fn call<T: Decode>(
     method: &str,
     params: &impl Serialize,
 ) -> Result<T, rpc::Error> {
-    call_with_deadline(client, method, params, None)
-}
-
-pub(crate) fn call_with_deadline<T: Decode>(
-    client: &dyn Client,
-    method: &str,
-    params: &impl Serialize,
-    deadline: Option<Instant>,
-) -> Result<T, rpc::Error> {
     let params = serde_json::value::to_raw_value(params)
         .map_err(|failure| error(Fault::Encode(failure.to_string())))?;
-    decode_reply(method, &client.call(method, params, deadline)?)
+    decode_reply(method, &client.call(method, params, None)?)
 }
 
 pub(crate) fn decode_reply<T: Decode>(

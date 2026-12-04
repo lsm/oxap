@@ -55,9 +55,15 @@ func (session *session) Tools(ctx context.Context, request protocol.ToolsListReq
 	cursors := make(map[string]bool)
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	call := session.client.Call
+	if query, ok := session.client.(interface {
+		CallQuery(context.Context, string, any, any) error
+	}); ok {
+		call = query.CallQuery
+	}
 	for pageIndex := range maxMCPStatusPages {
 		var page mcpStatusPage
-		if err := session.client.Call(ctx, "mcpServerStatus/list", params, &page); err != nil {
+		if err := call(ctx, "mcpServerStatus/list", params, &page); err != nil {
 			if ctx.Err() != nil {
 				return adapter.ToolCatalog{}, ctx.Err()
 			}
