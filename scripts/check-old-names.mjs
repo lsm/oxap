@@ -69,6 +69,11 @@ function renamedFrom(revision) {
   return sources;
 }
 
+function baselineRevision() {
+  const revision = execFileSync("git", ["log", "-1", "--format=%H", "--", BASELINE], { cwd: ROOT, encoding: "utf8" }).trim();
+  return revision === "" ? "HEAD" : revision;
+}
+
 function sorted(counts) {
   return Object.fromEntries(Object.keys(counts).sort().map((key) => [key, counts[key]]));
 }
@@ -105,7 +110,7 @@ function main(argv) {
   }
   const grown = [];
   const stale = [];
-  const moved = argv.includes("--write") ? renamedFrom("HEAD") : {};
+  const moved = argv.includes("--write") ? renamedFrom(baseIndex >= 0 ? argv[baseIndex + 1] : baselineRevision()) : {};
   for (const [path, count] of Object.entries(current)) {
     const allowed = baseline[path] ?? baseline[moved[path]] ?? 0;
     if (count > allowed) grown.push(`${path}: ${count} old names, baseline ${allowed}`);
