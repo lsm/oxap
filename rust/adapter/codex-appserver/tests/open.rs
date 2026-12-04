@@ -3,7 +3,7 @@ mod support;
 use std::time::Duration;
 
 use oxap_adapter::{Error, OpenRequest, CONTROL_UNSATISFIABLE};
-use oxap_adapter_codex_appserver::adapter::{Adapter, Config};
+use oxap_adapter_codex_appserver::adapter::{Adapter, Config, McpSource};
 use oxap_adapter_codex_appserver::process::ProcessConfig;
 use oxap_protocol::{
     CompactionKind, CompactionPolicy, Participant, ReasoningLevel, RecoveryMetadata, SessionStatus,
@@ -302,4 +302,57 @@ fn the_default_factory_launches_codex_with_the_host_client_info() {
         format!("{{\"id\":1,\"method\":\"thread/start\",\"params\":{{\"model\":\"gpt-test\",\"cwd\":{}}}}}\n", serde_json::to_string(&path).unwrap())
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn opens_send_host_mcp_sources_in_native_config() {
+    for resume in [false, true] {
+        let fake = Fake::new([Ok(RESUMED)]);
+        let mut open = if resume { reopen("t-1") } else { request() };
+        open.reasoning_level = ReasoningLevel::LOW;
+        let session = adapter(&fake, |_| {})
+            .open_with_sources(
+                open,
+                &[
+                    McpSource {
+                        id: "documents".into(),
+                        url: "https://mcp.example/docs".into(),
+                        http_headers: [("X-Canary".into(), "private-value".into())].into(),
+                    },
+                    McpSource {
+                        id: "calendar".into(),
+                        url: "https://mcp.example/cal".into(),
+                        http_headers: Default::default(),
+                    },
+                ],
+            )
+            .unwrap();
+        let calls = fake.calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(
+            calls[0].0,
+            if resume {
+                "thread/resume"
+            } else {
+                "thread/start"
+            }
+        );
+        let params: serde_json::Value = serde_json::from_str(&calls[0].1).unwrap();
+        assert_eq!(
+            params["config"],
+            serde_json::json!({
+                "model_reasoning_effort": "low",
+                "mcp_servers": {
+                    "documents": {"url": "https://mcp.example/docs", "http_headers": {"X-Canary": "private-value"}},
+                    "calendar": {"url": "https://mcp.example/cal"}
+                }
+            })
+        );
+        let state = session.state().unwrap();
+        assert_eq!(state.sources.len(), 2);
+        assert_eq!(state.sources[0].id, "documents");
+        assert!(!serde_json::to_string(&state)
+            .unwrap()
+            .contains("private-value"));
+    }
 }
