@@ -9,6 +9,7 @@ const jsonschema = @import("jsonschema");
 
 pub const endpoint_id = "reference.memory";
 pub const capability_revision = "reference-memory-v20";
+pub const raw_capability_revision = "reference-memory-v18";
 pub const model_primary = "reference-model-a";
 pub const model_secondary = "reference-model-b";
 pub const journal_capacity = 64;
@@ -30,9 +31,12 @@ const provided_name_pattern = "^[a-z][a-z0-9_]*$";
 const provided_dialect = "https://json-schema.org/draft/2020-12/schema";
 const attach_transports = [_][]const u8{ "process", "local" };
 
-const features = [_]contract.Feature{
+const skill_features = [_]contract.Feature{
     .{ .key = contract.feature_skills_list, .level = .emulated, .reason = "the reference adapter lists two scripted skills" },
     .{ .key = contract.feature_skill_selection, .level = .emulated, .scope = "run", .reason = "the policy disables scripted skills until the run settles" },
+};
+
+const base_features = [_]contract.Feature{
     .{ .key = "action.permissions", .level = .emulated, .reason = "the reference adapter exposes an interactive scripted gate" },
     .{
         .key = contract.feature_tool_sources_attach,
@@ -102,6 +106,8 @@ const scripted_catalog = [_]oap_types.ToolDefinition{.{
     .features = &scripted_features,
 }};
 
+const features = skill_features ++ base_features;
+
 pub const descriptor = contract.Descriptor{
     .endpoint = .{ .id = endpoint_id, .name = "Deterministic In-Memory Reference Adapter", .version = protocol_version, .adapter = "process-memory-script" },
     .capability_revision = capability_revision,
@@ -109,6 +115,13 @@ pub const descriptor = contract.Descriptor{
     .tools = &scripted_catalog,
     .sources = &declared_sources,
     .limits = .{ .max_active_runs_per_session = 2, .max_queued_runs_per_session = 1 },
+};
+
+const raw_descriptor = variant: {
+    var raw = descriptor;
+    raw.capability_revision = raw_capability_revision;
+    raw.features = &base_features;
+    break :variant raw;
 };
 
 const golden_question = contract.Question{ .id = "choice", .kind = .single_choice, .options = &.{"yes"} };
@@ -119,6 +132,7 @@ fn wallClock() i64 {
 
 pub const Adapter = struct {
     allocator: std.mem.Allocator,
+    served_descriptor: *const contract.Descriptor = &descriptor,
     ids: u64 = 0,
     tagged: ?*contract.TaggedIds = null,
     now_ms: *const fn () i64 = wallClock,
@@ -131,6 +145,10 @@ pub const Adapter = struct {
 
     pub fn init(allocator: std.mem.Allocator) Adapter {
         return .{ .allocator = allocator };
+    }
+
+    pub fn initRaw(allocator: std.mem.Allocator) Adapter {
+        return .{ .allocator = allocator, .served_descriptor = &raw_descriptor };
     }
 
     pub fn deinit(self: *Adapter) void {
@@ -182,9 +200,9 @@ pub const Adapter = struct {
     }
 
     fn probe(ptr: *anyopaque, refusal: *contract.Refusal) contract.Failure!contract.Descriptor {
-        _ = ptr;
+        const self: *Adapter = @ptrCast(@alignCast(ptr));
         _ = refusal;
-        return descriptor;
+        return self.served_descriptor.*;
     }
 
     fn open(ptr: *anyopaque, arena: std.mem.Allocator, request: contract.OpenRequest, refusal: *contract.Refusal) contract.Failure!contract.Session {
@@ -1295,7 +1313,7 @@ pub const Session = struct {
         try envelope.put("session_id", .{ .string = self.id });
         try envelope.put("run_id", .{ .string = run.id });
         if (run.calls_tool and carriesToolCall(kind)) try envelope.put("tool_call_id", .{ .string = run.tool_call_id });
-        try envelope.put("capability_revision", .{ .string = capability_revision });
+        try envelope.put("capability_revision", .{ .string = self.owner.served_descriptor.capability_revision });
         try self.store(run, try json_encode.valueAlloc(self.gpa, envelope.value()), sequence);
         run.next_sequence += 1;
         self.transcript_cursor = sequence;
@@ -1404,7 +1422,7 @@ pub const Session = struct {
         const definitions = try arena.alloc(wire.ToolDefinition, 1 + if (named.len > 0) self.provided.len else 0);
         definitions[0] = scripted_catalog[0];
         if (named.len > 0) @memcpy(definitions[1..], self.provided);
-        return .{ .revision = capability_revision, .response = .{
+        return .{ .revision = self.owner.served_descriptor.capability_revision, .response = .{
             .session_id = request.session_id,
             .sources = sources,
             .tools = definitions,
@@ -1420,7 +1438,7 @@ pub const Session = struct {
             .{ .name = scripted_skill, .description = "A scripted skill enabled by default.", .enabled = !excluded },
             .{ .name = "inactive_skill", .description = "A scripted skill disabled by default.", .enabled = false },
         });
-        return .{ .revision = capability_revision, .response = .{ .session_id = self.id, .skills = catalog } };
+        return .{ .revision = self.owner.served_descriptor.capability_revision, .response = .{ .session_id = self.id, .skills = catalog } };
     }
 
     fn models(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ModelsRequest, refusal: *contract.Refusal) contract.Failure!contract.Catalog {
@@ -1434,7 +1452,7 @@ pub const Session = struct {
         const providers = try arena.dupe(oap_types.ProviderDescriptor, &.{
             .{ .id = "reference", .display_name = "Reference Provider", .wire = "openai-chat-completions", .kind = "direct" },
         });
-        return .{ .revision = capability_revision, .response = .{
+        return .{ .revision = self.owner.served_descriptor.capability_revision, .response = .{
             .session_id = self.id,
             .current_model_id = if (self.current_model.len > 0) self.current_model else null,
             .models = catalog,

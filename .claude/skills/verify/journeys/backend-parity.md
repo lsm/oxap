@@ -23,13 +23,14 @@ Both comparisons still check all shared run events and native messages. Use `-ru
 `go test ./go/cmd/goap -count=1 -v` to isolate this fixture.
 
 The memory comparison requires `reference-memory-v19` on Go and Rust and
-`reference-memory-v20` on Zig, with `skills.list` and `run.skill_selection`
+`reference-memory-v18` on raw Zig, with `skills.list` and `run.skill_selection`
 absent on all three wires. It requires
 `run.tool_selection.constraints.unexcludable: ["scripted_tool"]` on Go and
 Rust, and checks that Zig omits it. Only the Zig comparison reconciles that
 member and the exact revisions. Remove the allowance when Zig implements
 selection constraints.
 
-The Zig multi-session hub advertises both skill features. Hub parity checks
+The Zig multi-session hub advertises both skill features at
+`reference-memory-v20`. Hub parity checks
 their exact declarations before comparing with the Go hub, which still omits
 them. The raw Zig endpoint continues to omit both.

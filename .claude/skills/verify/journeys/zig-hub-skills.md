@@ -14,3 +14,5 @@ and is disabled by either a submit or an opening message. The inactive skill
 stays disabled. A steer carrying a choice is refused and cancelling the run
 restores the default catalog. Each transport returns `unknown_session` for a missing session
 and exits successfully. The Linux hub differential CI job runs this journey.
+
+Raw stdio retains its own revision and refuses an open that cites the hub revision.

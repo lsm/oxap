@@ -61,7 +61,7 @@ func TestBackendsMatchOapx(t *testing.T) {
 			}
 			zigExchange := exchangeWithChild(t, dir, backend, scenario, oapx, true)
 			if backend == "memory" {
-				zigExpected.envelopes, zigExchange.envelopes = stagedMemoryParity(t, zigExpected.envelopes, zigExchange.envelopes, zigMemoryRevision)
+				zigExpected.envelopes, zigExchange.envelopes = stagedMemoryParity(t, zigExpected.envelopes, zigExchange.envelopes, zigRawMemoryRevision)
 			}
 			compareBackendExchanges(t, "oapx", zigExpected, zigExchange)
 			if rust != "" && rustHubServes(t, dir) {

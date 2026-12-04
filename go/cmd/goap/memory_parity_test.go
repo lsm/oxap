@@ -22,8 +22,8 @@ var memoryParityScenarios = map[string][]string{
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.open.request", "id": "o1", "payload": {"session_id": "demo", "tool_sources": [{"id": "att1", "kind": "process", "display_name": "Attached", "protocol": "mcp", "endpoint": "stdio:x", "command": "/bin/x", "environment": ["A=1"]}], "tools": [{"name": "lookup", "description": "Look it up.", "input_schema": {"type": "object"}, "execution_owner": "user", "source": "att1"}]}}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.open.request", "id": "o2", "payload": {"session_id": "bad", "tools": [{"name": "Bad-Name", "execution_owner": "user"}]}}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.open.request", "id": "o3", "payload": {"session_id": "bad2", "tool_sources": [{"id": "reference-mcp", "kind": "process"}]}}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "models.request", "id": "m1", "payload": {"session_id": "demo"}, "session_id": "demo", "capability_revision": "reference-memory-v20"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.tools.list.request", "id": "t1", "payload": {"session_id": "demo"}, "session_id": "demo", "capability_revision": "reference-memory-v20"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "models.request", "id": "m1", "payload": {"session_id": "demo"}, "session_id": "demo", "capability_revision": "reference-memory-v18"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.tools.list.request", "id": "t1", "payload": {"session_id": "demo"}, "session_id": "demo", "capability_revision": "reference-memory-v18"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.state.request", "id": "st0", "payload": {"session_id": "demo"}, "session_id": "demo"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "s1", "payload": {"session_id": "demo", "delivery": "auto", "messages": [{"role": "user", "content": [{"type": "text", "text": "run"}]}]}, "session_id": "demo"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.state.request", "id": "st1", "payload": {"session_id": "demo"}, "session_id": "demo"}`,
@@ -70,30 +70,30 @@ var memoryParityScenarios = map[string][]string{
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.open.request", "id": "o2", "payload": {"session_id": "bad", "tools": [{"name": "Bad-Name", "execution_owner": "user"}]}}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.open.request", "id": "o3", "payload": {"session_id": "bad2", "tool_sources": [{"id": "reference-mcp", "kind": "local"}]}}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.open.request", "id": "o4", "payload": {"session_id": "bad3", "tools": [{"name": "x", "execution_owner": "someone"}]}}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "models.request", "id": "m1", "payload": {"session_id": "demo"}, "session_id": "demo", "capability_revision": "reference-memory-v20"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.tools.list.request", "id": "t1", "payload": {"session_id": "demo"}, "session_id": "demo", "capability_revision": "reference-memory-v20"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.tools.list.request", "id": "t2", "payload": {}, "capability_revision": "reference-memory-v20"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "models.request", "id": "m1", "payload": {"session_id": "demo"}, "session_id": "demo", "capability_revision": "reference-memory-v18"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.tools.list.request", "id": "t1", "payload": {"session_id": "demo"}, "session_id": "demo", "capability_revision": "reference-memory-v18"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.tools.list.request", "id": "t2", "payload": {}, "capability_revision": "reference-memory-v18"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.state.request", "id": "st0", "payload": {"session_id": "demo"}, "session_id": "demo"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.open.request", "id": "o5", "payload": {"session_id": "demo", "tool_sources": [{"id": "att9", "kind": "local", "command": "/bin/sh"}]}}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "tc1", "payload": {"session_id": "demo", "delivery": "auto", "tool_choice": null, "messages": [{"role": "user", "content": "run"}]}, "session_id": "demo", "capability_revision": "reference-memory-v20"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "tc2", "payload": {"session_id": "demo", "delivery": "auto", "tool_choice": {"allowed": [], "disallowed": []}, "messages": [{"role": "user", "content": "run"}]}, "session_id": "demo", "capability_revision": "reference-memory-v20"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "tc3", "payload": {"session_id": "demo", "delivery": "auto", "tool_choice": {"allowed": null}, "messages": [{"role": "user", "content": "run"}]}, "session_id": "demo", "capability_revision": "reference-memory-v20"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "tc4", "payload": {"session_id": "demo", "delivery": "auto", "tool_choice": {}, "messages": [{"role": "user", "content": "run"}]}, "session_id": "demo", "capability_revision": "reference-memory-v20"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "tc5", "payload": {"session_id": "demo", "delivery": "auto", "tool_choice": {"other": []}, "messages": [{"role": "user", "content": "run"}]}, "session_id": "demo", "capability_revision": "reference-memory-v20"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "tc7", "payload": {"session_id": "demo", "delivery": "auto", "tool_choice": 5, "messages": [{"role": "user", "content": "run"}]}, "session_id": "demo", "capability_revision": "reference-memory-v20"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "tc1", "payload": {"session_id": "demo", "delivery": "auto", "tool_choice": null, "messages": [{"role": "user", "content": "run"}]}, "session_id": "demo", "capability_revision": "reference-memory-v18"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "tc2", "payload": {"session_id": "demo", "delivery": "auto", "tool_choice": {"allowed": [], "disallowed": []}, "messages": [{"role": "user", "content": "run"}]}, "session_id": "demo", "capability_revision": "reference-memory-v18"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "tc3", "payload": {"session_id": "demo", "delivery": "auto", "tool_choice": {"allowed": null}, "messages": [{"role": "user", "content": "run"}]}, "session_id": "demo", "capability_revision": "reference-memory-v18"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "tc4", "payload": {"session_id": "demo", "delivery": "auto", "tool_choice": {}, "messages": [{"role": "user", "content": "run"}]}, "session_id": "demo", "capability_revision": "reference-memory-v18"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "tc5", "payload": {"session_id": "demo", "delivery": "auto", "tool_choice": {"other": []}, "messages": [{"role": "user", "content": "run"}]}, "session_id": "demo", "capability_revision": "reference-memory-v18"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "tc7", "payload": {"session_id": "demo", "delivery": "auto", "tool_choice": 5, "messages": [{"role": "user", "content": "run"}]}, "session_id": "demo", "capability_revision": "reference-memory-v18"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "s1", "payload": {"session_id": "demo", "delivery": "auto", "messages": [{"role": "user", "content": [{"type": "text", "text": "run"}]}]}, "session_id": "demo"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.message.submit.request", "id": "s2", "payload": {"session_id": "demo", "delivery": "auto", "messages": [{"role": "user", "content": [{"type": "text", "text": "again"}]}]}, "session_id": "demo"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.state.request", "id": "st1", "payload": {"session_id": "demo"}, "session_id": "demo"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.resolve.request", "id": "rc0", "payload": {"session_id": "demo", "run_id": "run-1", "tool_call_id": "tool-call-4", "requested_by": "reference.memory", "responded_by": "intruder", "interaction_id": "call-5", "started": {}}, "session_id": "demo", "run_id": "run-1", "capability_revision": "reference-memory-v20"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.resolve.request", "id": "rc1", "payload": {"session_id": "demo", "run_id": "run-1", "tool_call_id": "tool-call-4", "requested_by": "reference.memory", "responded_by": "user", "interaction_id": "call-5", "started": {}}, "session_id": "demo", "run_id": "run-1", "capability_revision": "reference-memory-v20"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.resolve.request", "id": "rc2", "payload": {"session_id": "demo", "run_id": "run-1", "tool_call_id": "tool-call-4", "requested_by": "reference.memory", "responded_by": "user", "interaction_id": "call-5", "started": {}}, "session_id": "demo", "run_id": "run-1", "capability_revision": "reference-memory-v20"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.resolve.request", "id": "rc0", "payload": {"session_id": "demo", "run_id": "run-1", "tool_call_id": "tool-call-4", "requested_by": "reference.memory", "responded_by": "intruder", "interaction_id": "call-5", "started": {}}, "session_id": "demo", "run_id": "run-1", "capability_revision": "reference-memory-v18"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.resolve.request", "id": "rc1", "payload": {"session_id": "demo", "run_id": "run-1", "tool_call_id": "tool-call-4", "requested_by": "reference.memory", "responded_by": "user", "interaction_id": "call-5", "started": {}}, "session_id": "demo", "run_id": "run-1", "capability_revision": "reference-memory-v18"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.resolve.request", "id": "rc2", "payload": {"session_id": "demo", "run_id": "run-1", "tool_call_id": "tool-call-4", "requested_by": "reference.memory", "responded_by": "user", "interaction_id": "call-5", "started": {}}, "session_id": "demo", "run_id": "run-1", "capability_revision": "reference-memory-v18"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.state.request", "id": "st2", "payload": {"session_id": "demo"}, "session_id": "demo"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.resolve.request", "id": "rc3", "payload": {"session_id": "demo", "run_id": "run-1", "tool_call_id": "tool-call-4", "requested_by": "reference.memory", "responded_by": "user", "interaction_id": "call-5", "result": "found"}, "session_id": "demo", "run_id": "run-1", "capability_revision": "reference-memory-v20"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.resolve.request", "id": "rc4", "payload": {"session_id": "demo", "run_id": "run-1", "tool_call_id": "tool-call-4", "requested_by": "reference.memory", "responded_by": "user", "interaction_id": "call-5", "result": {"hits": 2}}, "session_id": "demo", "run_id": "run-1", "capability_revision": "reference-memory-v20"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.resolve.request", "id": "rc3", "payload": {"session_id": "demo", "run_id": "run-1", "tool_call_id": "tool-call-4", "requested_by": "reference.memory", "responded_by": "user", "interaction_id": "call-5", "result": "found"}, "session_id": "demo", "run_id": "run-1", "capability_revision": "reference-memory-v18"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.resolve.request", "id": "rc4", "payload": {"session_id": "demo", "run_id": "run-1", "tool_call_id": "tool-call-4", "requested_by": "reference.memory", "responded_by": "user", "interaction_id": "call-5", "result": {"hits": 2}}, "session_id": "demo", "run_id": "run-1", "capability_revision": "reference-memory-v18"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "user.input.resolve.request", "id": "ui1", "payload": {"interaction_id": "input-3", "session_id": "demo", "run_id": "run-1", "requested_by": "reference.memory", "responded_by": "user", "answers": [{"question_id": "choice", "selected_option_ids": ["yes"]}]}, "session_id": "demo", "run_id": "run-1"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.state.request", "id": "st3", "payload": {"session_id": "demo"}, "session_id": "demo"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "run.cancel.request", "id": "c9", "payload": {"session_id": "demo", "run_id": "run-6"}, "session_id": "demo", "run_id": "run-6"}`,
-		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.resolve.request", "id": "rc9", "payload": {"session_id": "demo", "run_id": "run-6", "tool_call_id": "tool-call-9", "requested_by": "reference.memory", "responded_by": "user", "interaction_id": "call-10", "started": {}}, "session_id": "demo", "run_id": "run-6", "capability_revision": "reference-memory-v20"}`,
+		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "action.call.resolve.request", "id": "rc9", "payload": {"session_id": "demo", "run_id": "run-6", "tool_call_id": "tool-call-9", "requested_by": "reference.memory", "responded_by": "user", "interaction_id": "call-10", "started": {}}, "session_id": "demo", "run_id": "run-6", "capability_revision": "reference-memory-v18"}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.open.request", "id": "o6", "payload": {"session_id": "demo", "tools": [{"name": "t1", "input_schema": {"type": "object"}, "execution_owner": "user"}, {"name": "t2", "input_schema": {"type": "object"}, "execution_owner": "user"}, {"name": "t3", "input_schema": {"type": "object"}, "execution_owner": "user"}, {"name": "t4", "input_schema": {"type": "object"}, "execution_owner": "user"}, {"name": "t5", "input_schema": {"type": "object"}, "execution_owner": "user"}, {"name": "t6", "input_schema": {"type": "object"}, "execution_owner": "user"}, {"name": "t7", "input_schema": {"type": "object"}, "execution_owner": "user"}, {"name": "t8", "input_schema": {"type": "object"}, "execution_owner": "user"}, {"name": "t9", "input_schema": {"type": "object"}, "execution_owner": "user"}]}}`,
 		`{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "session.state.request", "id": "st4", "payload": {"session_id": "demo"}, "session_id": "demo"}`,
 	},
@@ -138,7 +138,7 @@ func TestMemoryBackendMatchesOapx(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			want := normalizedExchange(t, exec.Command(goap, "serve", "agent"), memoryRequestsAt(lines, goMemoryRevision))
 			got := normalizedExchange(t, exec.Command(oapx, oxapServeConfig(t, memoryRegistry, map[string]any{"stdio": "raw", "adapter": "memory"})...), lines)
-			want, got = stagedMemoryParity(t, want, got, zigMemoryRevision)
+			want, got = stagedMemoryParity(t, want, got, zigRawMemoryRevision)
 			sort.Strings(want)
 			sort.Strings(got)
 			if strings.Join(want, "\n") != strings.Join(got, "\n") {
@@ -149,15 +149,16 @@ func TestMemoryBackendMatchesOapx(t *testing.T) {
 }
 
 const (
-	zigMemoryRevision  = "reference-memory-v20"
-	rustMemoryRevision = goMemoryRevision
-	goMemoryRevision   = "reference-memory-v19"
+	zigMemoryRevision    = "reference-memory-v20"
+	zigRawMemoryRevision = "reference-memory-v18"
+	rustMemoryRevision   = goMemoryRevision
+	goMemoryRevision     = "reference-memory-v19"
 )
 
 func memoryRequestsAt(lines []string, revision string) []string {
 	requests := slices.Clone(lines)
 	for i, line := range requests {
-		requests[i] = strings.ReplaceAll(line, `"capability_revision": "`+zigMemoryRevision+`"`, `"capability_revision": "`+revision+`"`)
+		requests[i] = strings.ReplaceAll(line, `"capability_revision": "`+zigRawMemoryRevision+`"`, `"capability_revision": "`+revision+`"`)
 	}
 	return requests
 }
@@ -173,9 +174,9 @@ func stagedMemoryParity(t *testing.T, goFrames, peerFrames []string, peerRevisio
 			}
 			if frame["type"] == "capabilities.response" {
 				payload, _ := frame["payload"].(map[string]any)
-				assertMemoryDescriptor(t, frame, payload, revision, peerRevision == zigMemoryRevision, false)
+				assertMemoryDescriptor(t, frame, payload, revision, peerRevision == zigRawMemoryRevision, false)
 			} else if _, hasRevision := frame["capability_revision"]; hasRevision {
-				assertMemoryRevision(t, frame, revision, peerRevision == zigMemoryRevision)
+				assertMemoryRevision(t, frame, revision, peerRevision == zigRawMemoryRevision)
 			}
 			encoded, err := json.Marshal(frame)
 			if err != nil {

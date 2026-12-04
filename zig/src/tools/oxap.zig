@@ -516,6 +516,7 @@ const AgentRegistry = struct {
     provider_models: ?[]ai_types.Model = null,
     saved: ?*ServedSessions = null,
     ids: ?*adapter_contract.TaggedIds = null,
+    raw_stdio: bool = false,
     memories: std.ArrayList(*memory_adapter.Adapter) = .empty,
     builtins: std.ArrayList(*oxap_adapter.Adapter) = .empty,
     claudes: std.ArrayList(*claude_adapter.Adapter) = .empty,
@@ -625,7 +626,10 @@ const AgentRegistry = struct {
         }
         if (std.mem.eql(u8, entry.kind, "memory")) {
             const built = try arena.create(memory_adapter.Adapter);
-            built.* = memory_adapter.Adapter.init(self.allocator);
+            built.* = if (self.raw_stdio)
+                memory_adapter.Adapter.initRaw(self.allocator)
+            else
+                memory_adapter.Adapter.init(self.allocator);
             built.tagged = self.ids;
             try self.memories.append(self.allocator, built);
             return built.adapter();
@@ -5884,7 +5888,7 @@ fn runRawAgent(
 ) !void {
     const surface = withSurface(endpoint_config_surface, arena, stderr);
     const tool_sources = try configuredSources(arena, configured_sources);
-    var registry = AgentRegistry{ .allocator = allocator, .environ = environ, .surface = surface, .configured_sources = tool_sources, .provider_service = provider_service };
+    var registry = AgentRegistry{ .allocator = allocator, .environ = environ, .surface = surface, .configured_sources = tool_sources, .provider_service = provider_service, .raw_stdio = true };
     defer registry.deinit();
     const served = try registry.make(arena, entry);
     var auth_state: StdioAgentAuth = undefined;
@@ -6042,7 +6046,7 @@ test "the memory backend answers capabilities as the reference endpoint and exit
     defer parsed.deinit();
     try std.testing.expectEqualStrings("q1", parsed.value.object.get("in_reply_to").?.string);
     try std.testing.expectEqualStrings("capabilities.response", parsed.value.object.get("type").?.string);
-    try std.testing.expectEqualStrings(memory_adapter.capability_revision, parsed.value.object.get("capability_revision").?.string);
+    try std.testing.expectEqualStrings(memory_adapter.raw_capability_revision, parsed.value.object.get("capability_revision").?.string);
     try std.testing.expectEqualStrings(memory_adapter.endpoint_id, parsed.value.object.get("payload").?.object.get("endpoint").?.object.get("id").?.string);
 }
 

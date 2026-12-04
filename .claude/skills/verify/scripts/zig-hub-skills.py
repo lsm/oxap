@@ -19,6 +19,7 @@ def envelope(kind, session_id, **payload):
 def check(call):
     caps = call("capabilities", "/adapters/memory/capabilities", adapter="memory")
     revision = caps["capability_revision"]
+    assert revision == "reference-memory-v20", caps
     features = caps["payload"]["features"]
     assert features["skills.list"]["level"] == "emulated", features
     assert features["run.skill_selection"]["scope"] == "run", features
@@ -64,7 +65,7 @@ def check(call):
         assert cancelled["type"] == "run.cancel.response", cancelled
         catalog(session_id, True)
     call("skills", "/sessions/missing/skills", session_id="missing", refusal="unknown_session")
-    return disabled
+    return revision, disabled
 
 
 def run(binary, root, transport):
@@ -130,6 +131,37 @@ def run(binary, root, transport):
                 process.kill()
 
 
+def check_raw_revision(binary, root, hub_revision):
+    config = root / "raw.json"
+    config.write_text(json.dumps({"agent": {
+        "stdio": "raw", "adapter": "memory", "adapters": {"memory": {"type": "memory"}},
+    }}))
+    raw_revision = "reference-memory-v18"
+    request = envelope("capabilities.request", "raw")
+    request["payload"] = {}
+    stale = {**envelope("session.open.request", "raw"), "capability_revision": hub_revision}
+    current = {**envelope("session.open.request", "raw"), "capability_revision": raw_revision,
+               "id": "open-current"}
+    env = {"PATH": os.environ["PATH"], "HOME": str(root), "TMPDIR": str(root), "NODE_ENV": "test"}
+    result = subprocess.run([binary, "serve", "--config", config], cwd=root, env=env, text=True,
+                            input="".join(json.dumps(frame) + "\n" for frame in (request, stale, current)),
+                            capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+    answers = {frame["in_reply_to"]: frame for line in result.stdout.splitlines()
+               if (frame := json.loads(line)).get("in_reply_to")}
+    caps = answers[request["id"]]
+    assert caps["capability_revision"] == raw_revision, caps
+    features = caps["payload"]["features"]
+    assert "skills.list" not in features and "run.skill_selection" not in features, features
+    denied = answers[stale["id"]]
+    assert denied["payload"]["code"] == "stale_capabilities", denied
+    assert denied["payload"]["details"]["current_revision"] == raw_revision, denied
+    opened = answers[current["id"]]
+    assert opened["type"] == "session.open.response", opened
+    assert opened["capability_revision"] == raw_revision, opened
+    print(f"raw: accepted {raw_revision}, refused {hub_revision}, endpoint exit={result.returncode}", flush=True)
+
+
 if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="zig-hub-skills-") as folder:
@@ -137,3 +169,4 @@ if __name__ == "__main__":
         stdio = run(binary, root, {"stdio": "multi_session"})
         http = run(binary, root, {"http": "127.0.0.1:0"})
         assert stdio == http, (stdio, http)
+        check_raw_revision(binary, root, stdio[0])
