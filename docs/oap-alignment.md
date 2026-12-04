@@ -55,7 +55,7 @@ Frame Routing, V1.1") defines the semantics summarized here.
   - Coordination: lsm/open-agent-protocol#3 (makai queued as the third OAP adapter,
   adapter-first; makai's goal is to eventually speak native OAP).
 - Ledger scope: the agent-protocol surface — `zig/src/protocol/agent/` (types,
-  envelope, server, runtime), the stdio host (`zig/src/tools/makai.zig`), and the TS
+  envelope, server, runtime), the stdio host (`zig/src/tools/oxap.zig`), and the TS
   SDK client (`typescript/src/execution_client.ts`). Provider, auth, and tool
   protocols are out of scope until their own passes. The native OAP endpoint added
   under `zig/src/protocol/oap/` (types, envelope, server, bridge) and the

@@ -288,7 +288,7 @@ Each names the entry, at startup:
   `OPENAI_API_KEY`. The journey's refusal case covers this list entry too.
 
 Scope: `zig/src/adapter/config.zig` (admit the member and its object's fields
-on the six kinds), `zig/src/tools/makai.zig` (the per-kind translation and
+on the six kinds), `zig/src/tools/oxap.zig` (the per-kind translation and
 refusals), tests beside the routing tests, a `drafts/agent-service.md` paragraph, and a
 verify journey. The journey's stub endpoint asserts the selected upstream and
 auth scheme, and a stub *child* that echoes a sentinel key value in its

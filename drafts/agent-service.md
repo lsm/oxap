@@ -1223,7 +1223,7 @@ and it is the one still open.
   `.method_not_allowed` for a known path with the wrong method, distinct from `.not_found`. That
   distinction is **not wired into the running hub**: no module imports `routes.zig` — `build.zig`
   builds `hub_routes_mod` for its standalone test only — and `runHubHttp`
-  (`zig/src/tools/makai.zig:1582-1594`) never calls `route()`, answering `.not_found` past the gates.
+  (`zig/src/tools/oxap.zig:1582-1594`) never calls `route()`, answering `.not_found` past the gates.
   So the running hub answers a wrong method on a known path `404`, and whether it should answer
   `405` is the open question; it is not settled here, so the open question is what the draft says a
   wrong method should answer. **It is recorded here as a separate question on purpose.** The
@@ -1361,7 +1361,7 @@ removed. **That was false, and was measured rather than assumed.** The pinning t
   failed when both bounds were removed, and a second claimed the budget was pinned at `:1417`. The
   first does not hold and the second contradicts the row above. Both are withdrawn.
 - **the `readBody` failure path answers completely, and the daemon gives up on a peer that stops** —
-  `makai.zig:1591` is the third and last `drain` call site, and the only one none of the rows above
+  `oxap.zig:1591` is the third and last `drain` call site, and the only one none of the rows above
   reached. `TestHubAddrAnswersACompleteTransportFailureWhenTheBodyStopsShort` reaches it with a head
   the gate admits (`Content-Type: application/json`, so `answer()` does not refuse and the request goes
   on to `readBody`), a declared 8 MiB, 4096 body bytes sent, and then a **TCP half-close**. `readBody`
@@ -1377,7 +1377,7 @@ removed. **That was false, and was measured rather than assumed.** The pinning t
   daemon waiting for the declared body would have said nothing and the read would have timed out.
   **Two negative controls fail it:** `readBody` treating a short body as complete answers `404`, and
   mapping `BodyTruncated` to a different refusal answers `413`. **The drain on this path is NOT
-  pinned, and the mutation says so: deleting `makai.zig:1591` outright leaves the test `EXIT=0`**
+  pinned, and the mutation says so: deleting `oxap.zig:1591` outright leaves the test `EXIT=0`**
   green, because after a half-close the drain's first read returns EOF immediately, so nothing about
   the drain reaches this client. So the **`content_length -| filled` arithmetic and this site's
   reachability are unproved** by this test, by the rows above, and by anything else on main, and no

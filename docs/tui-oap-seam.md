@@ -8,7 +8,7 @@ can actually answer. It is a map, not a plan — the step order lives in #375.
 `oapx` alone starts; `oapx --tui`, the local loop without OAP, was removed once
 the parity sweep showed no difference: the TUI's `SessionRuntime`
 (`zig/src/session/runtime.zig`, shared with the `oxap` adapter and so outside
-`zig/src/tui/`) takes an injected `RemoteExecution` (`zig/src/tui/oap_execution.zig`) that hosts
+`zig/src/tui/`) takes an injected `RemoteExecution` (`zig/src/tui/oxap_execution.zig`) that hosts
 `zig/src/adapter/endpoint.zig` with the `oxap` adapter in-process and turns its
 envelopes back into `SessionEvent`s. The agent loop itself is the adapter's: a
 `LocalLoop` (`zig/src/adapter/oxap/local_loop.zig`) owns the agent, its wrapped tools,
@@ -20,7 +20,7 @@ setting and token estimates) and `agent_compaction` (the summary header and the
 history split), plus the in-process provider bridge `App` hands the endpoint. A
 recorded TUI session — an approved tool call, a cancelled turn and a completed one —
 passes the Zig schema and semantic validators envelope for envelope
-(`oap_execution.zig`, recorded through `OapExecution.tap`). Recording it is what showed
+(`oxap_execution.zig`, recorded through `OxapExecution.tap`). Recording it is what showed
 the `oxap` adapter's tool listing named no source, which both validators read as
 `unmatched_tool_source` once the TUI started listing tools: the adapter now declares
 one native source, `oapx`, in its descriptor and attributes its own tools and calls to
@@ -254,7 +254,7 @@ accepts.
 `auth.providers` and `auth.login` are advertised `native` and are genuinely
 served: `zig/src/protocol/oap/auth_adapter.zig:173` dispatches
 `auth.providers.request`, `auth.login.start.request` and
-`auth.login.cancel.request`, and `zig/src/tools/makai.zig:9154` wires the adapter
+`auth.login.cancel.request`, and `StdioAgentAuth` in `zig/src/tools/oxap.zig` wires the adapter
 into the serve path. It is a separate adapter rather than a `server.zig` branch,
 which is why a capability list read alone does not show it.
 
@@ -352,11 +352,11 @@ This section pinned the removed endpoint's payloads against
 payloads are pinned instead by its own tests in `zig/src/adapter/oxap/adapter.zig`,
 which run every envelope through the schema and semantic validators.
 
-The TUI's side of the same wire is observable through `OapExecution.tap`, a
-`Tap` of a context and a `line` callback that sees every line `OapExecution`
+The TUI's side of the same wire is observable through `OxapExecution.tap`, a
+`Tap` of a context and a `line` callback that sees every line `OxapExecution`
 sends and every line it reads back, in that order. Its contract:
 
-- **The line is borrowed.** `OapExecution` frees it as soon as the callback
+- **The line is borrowed.** `OxapExecution` frees it as soon as the callback
   returns, so a tap that keeps a line copies it.
 - **It runs on whichever thread moved the line.** That is the caller's thread
   while a session opens, and the session's pump thread once it runs, so a tap

@@ -7,7 +7,7 @@ const opencode_server = @import("opencode_server");
 const opencode_install = @import("opencode_install");
 const client = @import("opencode_client");
 const httpapi = @import("opencode_httpapi");
-const oap_execution = @import("tui/oap_execution");
+const oxap_execution = @import("tui/oxap_execution");
 
 const listing_wait_ns: u64 = 20 * std.time.ns_per_s;
 const listing_poll_ns: u64 = 500 * std.time.ns_per_ms;
@@ -72,7 +72,7 @@ pub const Route = struct {
         allocator.destroy(self);
     }
 
-    pub fn away(self: *Route) oap_execution.Away {
+    pub fn away(self: *Route) oxap_execution.Away {
         return .{ .ctx = self, .open = open };
     }
 
@@ -95,7 +95,7 @@ pub const Route = struct {
         self.adapter.config.password = &server.password;
     }
 
-    fn open(ctx: *anyopaque, model: ai_types.Model) anyerror!oap_execution.Served {
+    fn open(ctx: *anyopaque, model: ai_types.Model) anyerror!oxap_execution.Served {
         const self: *Route = @ptrCast(@alignCast(ctx));
         try self.ensureServer();
         try self.choose(model);
@@ -146,8 +146,8 @@ fn modelsOf(allocator: std.mem.Allocator, listed: Listed) ![]ai_types.Model {
         const shaped = ai_types.Model{
             .id = try std.fmt.allocPrint(scratch.allocator(), "{s}/{s}", .{ row.providerID, row.id }),
             .name = if (row.name.len > 0) row.name else row.id,
-            .api = oap_execution.away_api,
-            .provider = oap_execution.away_api,
+            .api = oxap_execution.away_api,
+            .provider = oxap_execution.away_api,
             .base_url = "",
             .reasoning = false,
             .input = if (row.capabilities.input.len > 0) row.capabilities.input else &.{"text"},
@@ -179,7 +179,7 @@ test "OpenCode's listed models become its route's models, named by provider and 
     }
     try testing.expectEqual(@as(usize, 1), models.len);
     try testing.expectEqualStrings("opencode/mimo-v2.6-flash-free", models[0].id);
-    try testing.expectEqualStrings(oap_execution.away_api, models[0].api);
+    try testing.expectEqualStrings(oxap_execution.away_api, models[0].api);
     try testing.expectEqual(@as(u32, 200_000), models[0].context_window);
     try testing.expectEqual(@as(u32, 32_000), models[0].max_tokens);
     try testing.expectEqualStrings("image", models[0].input[1]);
@@ -232,8 +232,8 @@ test "an OpenCode that was refused once is not started again" {
 const models_fixture = ai_types.Model{
     .id = "opencode/mimo-v2.6-flash-free",
     .name = "MiMo",
-    .api = oap_execution.away_api,
-    .provider = oap_execution.away_api,
+    .api = oxap_execution.away_api,
+    .provider = oxap_execution.away_api,
     .base_url = "",
     .reasoning = false,
     .input = &.{"text"},

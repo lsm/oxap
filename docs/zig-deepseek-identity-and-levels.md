@@ -61,7 +61,7 @@ the lane's own and was not made while other lanes were mid-change.
 
 `xhigh` is sent as `max`. The OAP provider wire's `reasoningLevel` stops at
 `xhigh` (`schema/v0.1/provider.schema.json`), so a request that crosses it
-(`reasoningEffortName` in `oap_provider_bridge.zig`) asks for `max` as
+(`reasoningEffortName` in `oxap_provider_bridge.zig`) asks for `max` as
 `xhigh`. Mapping `xhigh` to `high`, as an earlier cut of this record did, left
 that path no level that asks DeepSeek for `max`. The TUI does not cross that
 wire: it streams through `provider_protocol_bridge.zig`, which now hands a

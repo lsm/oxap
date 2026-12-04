@@ -181,7 +181,7 @@ raw OAP envelopes, one per line, per `drafts/endpoint-stdio.md`.
 
 ## Architecture — Zig
 
-`zig/src/`: hosts (`tools/makai.zig`, which builds the `oxap` binary, and
+`zig/src/`: hosts (`tools/oxap.zig`, which builds the `oxap` binary, and
 `tui/`) over the agent layer (`agent/`, `tools/`) over
 `protocol/{auth,provider,agent,tool,oap}/` over `transport.zig` +
 `transports/` over the streaming core (`ai_types`, `event_stream`,

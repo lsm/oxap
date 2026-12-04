@@ -51,7 +51,7 @@ CASES = {
 
 
 def check_registries():
-    _, start, registry = (ROOT / "zig/src/tools/makai.zig").read_text().partition("const AgentRegistry = struct {")
+    _, start, registry = (ROOT / "zig/src/tools/oxap.zig").read_text().partition("const AgentRegistry = struct {")
     zig, end, _ = registry.partition("\n};")
     assert start and end, "could not locate the Zig Agent registry"
     go = (ROOT / "go/serve/registry.go").read_text().split("func buildAdapter(", 1)[1]
