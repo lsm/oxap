@@ -294,7 +294,7 @@ Priority: **high**
 Port stdio transport and CLI file operations to Zig 0.16 filesystem/stdio helpers separately from OAuth credential storage. This keeps transport/CLI review focused on byte I/O and user interaction rather than credential safety. Preserve current stdin/stdout semantics and CLI harness behavior.
 
 Suggested scope for one PR:
-- Migrate `zig/src/transports/stdio.zig` and targeted `zig/src/tools/makai.zig` file/stdio call sites.
+- Migrate `zig/src/transports/stdio.zig` and targeted `zig/src/tools/oxap.zig` file/stdio call sites.
 - Run transport and CLI-related tests.
 - Validate CLI output formatting, exit codes, and auth-flow prompts remain unchanged except where explicitly documented.
 - Avoid changes to OAuth storage.

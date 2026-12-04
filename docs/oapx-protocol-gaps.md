@@ -78,8 +78,8 @@ which reads turns rather than OAP entries:
 oapx's own loop can save and reload its transcript: it carries a transcript
 store and a history loader (`zig/src/adapter/oxap/adapter.zig:106`, `:109`,
 `:436`). But only the terminal UI wires them
-(`zig/src/tui/oap_execution.zig:186`). `oapx serve` builds the adapter
-without either (`zig/src/tools/makai.zig:322`), so a served oapx session
+(`zig/src/tui/oxap_execution.zig:186`). `oapx serve` builds the adapter
+without either (`zig/src/tools/oxap.zig:322`), so a served oapx session
 advertises "a session does not outlive the process"
 (`zig/src/adapter/oxap/adapter.zig:39`).
 
@@ -189,7 +189,7 @@ restart, which belongs with row 1's persistence decision.
 capability revision checked on every optional feature. Nothing in
 `zig/src` emits `capabilities.updated`, and under `serve` nothing needs to: the
 only caller of the oapx adapter's `setCatalog` is the terminal UI's own model
-refresh (`zig/src/tui/oap_execution.zig:1019`), so a served entry's catalog is
+refresh (`zig/src/tui/oxap_execution.zig:1019`), so a served entry's catalog is
 fixed when the entry is built. The loop's `models.list` reason says so
 (`zig/src/adapter/oxap/adapter.zig:55`); its "no capabilities.updated" applies
 to the terminal UI's refresh, which only the terminal UI observes.
@@ -327,7 +327,7 @@ Levels are the adapter's own feature table. "Model switch" is
 
 | Harness | Adapter | Sessions and resume | Tools | Permissions | Model switch | Missing | HyperNeo priority |
 |---|---|---|---|---|---|---|---|
-| oapx's own loop | `zig/src/adapter/oxap/adapter.zig:169`, served at `zig/src/tools/makai.zig:322` | live only under `serve`; reopen needs the history loader `serve` does not wire (`:64`, `:180`) | native, plus `action.tools.provide` (`:51`, `:54`); no tool sources (`:186`) | native (`:44`) | native (`:56`) | transcript persistence and reopen under `serve` (rows 1 and 2); tool sources (row 12); `capabilities.updated` (row 6) | **P0** |
+| oapx's own loop | `zig/src/adapter/oxap/adapter.zig:169`, served at `zig/src/tools/oxap.zig:322` | live only under `serve`; reopen needs the history loader `serve` does not wire (`:64`, `:180`) | native, plus `action.tools.provide` (`:51`, `:54`); no tool sources (`:186`) | native (`:44`) | native (`:56`) | transcript persistence and reopen under `serve` (rows 1 and 2); tool sources (row 12); `capabilities.updated` (row 6) | **P0** |
 | Codex app-server | `zig/src/adapter/codex/adapter.zig:129` | reopen native (`zig/src/adapter/codex/session.zig:1251`); native list and read | degraded, observed families (`:1233`) | native (`:1232`) | per run only, `run.model_selection` (`:1239`) | a session model switch; models list; `action.tools.provide` | P1 |
 | Copilot CLI (headless server) | none; the reducer is `zig/src/adapter/copilot/session.zig`, tools and permissions in review (#1166) | not wired | not wired | not wired | not wired; the native `session.model.switchTo` exists | the adapter, its catalog entry, corpus and `--backend` wiring | P1 |
 | OpenCode server | `zig/src/adapter/opencode/adapter.zig:146` | reopen native (`:38`); native list and read | native (`:21`) | native (`:20`) | none; models list degraded (`:24`) | model switch | P1 |

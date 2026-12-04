@@ -3,7 +3,7 @@ const ai_types = @import("ai_types");
 const agent_loop = @import("agent_loop");
 const session_runtime = @import("session_runtime");
 const tui_state = @import("tui_state");
-const tui_oap_execution = @import("tui/oap_execution");
+const tui_oxap_execution = @import("tui/oxap_execution");
 
 pub const over_oap_autocompact_refusal = "this session's endpoint does not take a compaction policy over OAP, so /autocompact does not reach it; run oxap without --attach or --backend to change it.";
 pub const between_runs_refusal = "the thinking level changes between runs over OAP; set it again once this run ends.";
@@ -746,11 +746,11 @@ const context_test_uncatalogued: ai_types.Model = .{
 };
 
 const OverOap = struct {
-    execution: *tui_oap_execution.OapExecution,
+    execution: *tui_oxap_execution.OxapExecution,
     runtime: session_runtime.SessionRuntime,
 
     fn init(self: *OverOap, models: []const ai_types.Model) !void {
-        self.execution = try tui_oap_execution.OapExecution.create(std.testing.allocator, .{ .models = models });
+        self.execution = try tui_oxap_execution.OxapExecution.create(std.testing.allocator, .{ .models = models });
         errdefer self.execution.destroy();
         self.runtime = try session_runtime.SessionRuntime.init(std.testing.allocator, .{ .models = models, .remote = self.execution.remote() });
     }
