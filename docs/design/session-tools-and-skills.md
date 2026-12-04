@@ -2,6 +2,8 @@
 
 Status: design, not implemented. Written 2026-12-02 and revised the same day
 after review, last to make it one protocol for every supported harness.
+Revised 2026-12-04: Codex run selection reattaches through an unload, after
+the PR 5 probe showed a loaded thread ignores a new `config`.
 
 ## Problem
 
@@ -223,12 +225,15 @@ The Codex adapter:
    the prefixed name would match nothing.
 3. Advertises `skills.list` at `native`, from `skills/list {cwds: [session
    directory]}`.
-4. Advertises `run.skill_selection` at `emulated`, `scope: "run"`, applied as
-   `skills.config` entries with `enabled: false`. It is `emulated`, not
-   `native`, because a run choice is applied through a session-level native
-   change, reattaching the thread with new `config`, as Decision 0003
-   requires to be disclosed. The key's `reason` names that mechanism.
-   `skills/list` takes no thread, so the adapter computes `enabled` itself:
+4. Advertises `run.skill_selection` at `degraded`, `scope: "run"`, applied as
+   `skills.config` entries with `enabled: false`. It is `degraded` because
+   an exclusion removes a skill only from the latest skill instructions: the
+   thread's history keeps the instructions of earlier turns, so a skill
+   enabled in an earlier run is still described there. The key's `reason`
+   says that and names the mechanism, reattaching the thread with new
+   `config`, as Decision 0003 requires to be disclosed.
+   `skills/list` takes no thread and does not reflect a thread's
+   `skills.config`, so the adapter computes `enabled` itself:
    the `skills/list` value with any entry the adapter itself wrote into
    `skills.config` taken out, then the started run's `skill_choice` applied.
    Between runs that is the harness's own value even though the thread
@@ -237,12 +242,19 @@ The Codex adapter:
    says so in its `reason`; it stays `degraded`, the lower level, because of its
    `unexcludable` built-ins.
 
-Both filters ride the `config` the adapter sends. When a run starts with a
-policy different from the `config` the thread was last attached with, the
-adapter calls `thread/resume` with the new `config` before `turn/start`.
-Queued runs may wait (Decision 0007), but at most one run is started, so no
-turn is in flight. If the resume fails, the run fails before `turn/start`,
-and the last-attached `config` stays the previous one. The Zig adapter
+Both filters ride the `config` the adapter sends, and Codex reads it only
+when it loads a thread: `thread/resume` on a loaded thread succeeds and
+keeps the old configuration. So the adapter launches `app-server` with
+`-c thread_unload_delay_secs=0`, and when a run starts with a policy
+different from the `config` of the thread's last confirmed load, it
+reattaches before `turn/start`: `thread/unsubscribe`, then `thread/closed`
+for that thread, then `thread/resume` with the new `config`. The
+`thread/closed` notification, not the resume reply, is what confirms the
+new `config` applies. Queued runs may wait (Decision 0007), but at most one
+run is started, so no turn is in flight. If any step fails, or
+`thread/closed` does not arrive within the adapter's request timeout, the
+run fails before `turn/start` and the adapter forgets the last confirmed
+load, so the next run reattaches. The Zig adapter
 already sends `mcp_servers` in `config`. The Go adapter sends only reasoning
 and compaction settings, and the Rust adapter sends no `mcp_servers`.
 
@@ -318,10 +330,12 @@ Codex, the reference implementation:
 7. All three trees: `action.tools.list` and `source` on attributed MCP calls.
 8. All three trees: `run.tool_selection` with `unexcludable`, plus the
    decision amending Decisions 0005, 0022 and 0023, citing its corpus cases.
-   One case shows the `config` carrying the raw name, and a run in which the
-   excluded MCP tool is never offered or called.
-9. All three trees: `skills.list` and `run.skill_selection`. This is
-   `+skills` step 3.
+   One case shows the reattach (`thread/unsubscribe`, `thread/closed`, then
+   `thread/resume` whose `config` carries the raw name), and a run in which
+   the excluded MCP tool is never offered or called. Another shows a run
+   failing before `turn/start` when `thread/closed` does not arrive.
+9. All three trees: `skills.list`, and `run.skill_selection` at `degraded`
+   on the same reattach. This is `+skills` step 3.
 10. The decision graduating `+skills`, citing PR 1's fixtures and PR 9's
     corpus. This is step 4.
 
@@ -370,8 +384,10 @@ HyperNeo, last, each after an oxap release carrying what it reads:
 
 ## Not verified
 
-The probe confirmed that Codex accepts the per-thread `config` overrides,
-not that they change what a resumed thread's next turn sees, which needs a
-model call. It did not check which skill scopes `skills.config` can disable.
-PR 5 is that check. The "not recorded" cells are unprobed. Line counts are
-estimates.
+PR 5's probe on 0.171.0 showed that the overrides change the next model
+request only after an unload, and that repo, user and system skills can be
+disabled; it set the unload delay in `config.toml`. Rerunning it with the
+`-c` launch override instead gave the same results. The admin skill scope is
+untested, and whether a model can still use a skill described in history,
+or read its file directly, is not established. The "not recorded" cells are
+unprobed. Line counts are estimates.
