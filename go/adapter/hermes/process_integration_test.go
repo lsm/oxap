@@ -26,19 +26,19 @@ const (
 
 func verifiedHermesPython(t *testing.T) string {
 	t.Helper()
-	binary := adaptertest.VerifiedBinary(t, "OAP_HERMES_BIN", "OAP_HERMES_SHA256", "the python interpreter that runs the pinned hermes-agent checkout")
+	binary := adaptertest.VerifiedBinary(t, "OXAP_HERMES_BIN", "OXAP_HERMES_SHA256", "the python interpreter that runs the pinned hermes-agent checkout")
 	return binary
 }
 
 func verifiedHermesRoot(t *testing.T) string {
 	t.Helper()
-	root := os.Getenv("OAP_HERMES_ROOT")
+	root := os.Getenv("OXAP_HERMES_ROOT")
 	if root == "" || !filepath.IsAbs(root) {
-		t.Fatal("OAP_HERMES_ROOT must be an absolute path to the pinned hermes-agent checkout (release " + pin.Source("hermes-agent").Tag + ")")
+		t.Fatal("OXAP_HERMES_ROOT must be an absolute path to the pinned hermes-agent checkout (release " + pin.Source("hermes-agent").Tag + ")")
 	}
 	entry := filepath.Join(root, "tui_gateway", "entry.py")
 	if _, err := os.Stat(entry); err != nil {
-		t.Fatalf("OAP_HERMES_ROOT does not contain tui_gateway/entry.py: %v", err)
+		t.Fatalf("OXAP_HERMES_ROOT does not contain tui_gateway/entry.py: %v", err)
 	}
 	return root
 }
@@ -68,8 +68,8 @@ func newPinnedHermes(t *testing.T, root string, environment []string, model stri
 }
 
 func TestHermesProcessSmoke(t *testing.T) {
-	if os.Getenv("OAP_HERMES_SMOKE") != "1" {
-		t.Skip("set OAP_HERMES_SMOKE=1 with absolute OAP_HERMES_BIN (python interpreter) and OAP_HERMES_ROOT (pinned hermes-agent checkout) to run; optionally set OAP_HERMES_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_HERMES_SMOKE") != "1" {
+		t.Skip("set OXAP_HERMES_SMOKE=1 with absolute OXAP_HERMES_BIN (python interpreter) and OXAP_HERMES_ROOT (pinned hermes-agent checkout) to run; optionally set OXAP_HERMES_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
 	implementation := newPinnedHermes(t, verifiedHermesRoot(t), hermesEnvironment(t, t.TempDir(), ""), "")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -105,8 +105,8 @@ func TestHermesProcessAgainstChatMock(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping opt-in Hermes process integration in short mode")
 	}
-	if os.Getenv("OAP_HERMES_INTEGRATION") != "1" {
-		t.Skip("set OAP_HERMES_INTEGRATION=1 with absolute OAP_HERMES_BIN (python interpreter) and OAP_HERMES_ROOT (pinned hermes-agent checkout) to run; optionally set OAP_HERMES_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_HERMES_INTEGRATION") != "1" {
+		t.Skip("set OXAP_HERMES_INTEGRATION=1 with absolute OXAP_HERMES_BIN (python interpreter) and OXAP_HERMES_ROOT (pinned hermes-agent checkout) to run; optionally set OXAP_HERMES_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
 	mock := providertest.New(t, providertest.Config{OpenAIKey: hermesMockSecret})
 	mock.Enqueue(providertest.OpenAIChatCompletion, providertest.Success)
@@ -197,8 +197,8 @@ func TestHermesProcessApprovalAgainstChatMock(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping opt-in Hermes process integration in short mode")
 	}
-	if os.Getenv("OAP_HERMES_INTEGRATION") != "1" {
-		t.Skip("set OAP_HERMES_INTEGRATION=1 with absolute OAP_HERMES_BIN (python interpreter) and OAP_HERMES_ROOT (pinned hermes-agent checkout) to run; optionally set OAP_HERMES_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_HERMES_INTEGRATION") != "1" {
+		t.Skip("set OXAP_HERMES_INTEGRATION=1 with absolute OXAP_HERMES_BIN (python interpreter) and OXAP_HERMES_ROOT (pinned hermes-agent checkout) to run; optionally set OXAP_HERMES_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
 	isolated := t.TempDir()
 	target := filepath.Join(isolated, "absent")
@@ -277,8 +277,8 @@ func TestHermesProcessTakesALiveReasoningLevel(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping opt-in Hermes process integration in short mode")
 	}
-	if os.Getenv("OAP_HERMES_INTEGRATION") != "1" {
-		t.Skip("set OAP_HERMES_INTEGRATION=1 with absolute OAP_HERMES_BIN (python interpreter) and OAP_HERMES_ROOT (pinned hermes-agent checkout) to run; optionally set OAP_HERMES_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_HERMES_INTEGRATION") != "1" {
+		t.Skip("set OXAP_HERMES_INTEGRATION=1 with absolute OXAP_HERMES_BIN (python interpreter) and OXAP_HERMES_ROOT (pinned hermes-agent checkout) to run; optionally set OXAP_HERMES_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
 	mock := providertest.New(t, providertest.Config{OpenAIKey: hermesMockSecret})
 	mock.Enqueue(providertest.OpenAIChatCompletion, providertest.Success)

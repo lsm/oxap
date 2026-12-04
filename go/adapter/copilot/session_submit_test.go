@@ -300,7 +300,7 @@ func TestExplicitQueueRejectsANinthReservationWithoutAnActiveRun(t *testing.T) {
 	}
 }
 
-func TestNativeRefusalDoesNotAdmitAnOAPRun(t *testing.T) {
+func TestNativeRefusalDoesNotAdmitAnOXAPRun(t *testing.T) {
 	s := emptySession(t, "refuse")
 	_, _, err := s.Submit(context.Background(), helloRequest())
 	var refusal *rpc.RemoteError

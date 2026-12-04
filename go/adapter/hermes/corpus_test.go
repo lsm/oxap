@@ -111,7 +111,7 @@ type hmCorpusCase struct {
 	Version      int                `json:"version"`
 	ID           string             `json:"id"`
 	Native       string             `json:"native"`
-	ExpectedOAP  string             `json:"expected_oap"`
+	ExpectedOXAP string             `json:"expected_oap"`
 	Mapping      string             `json:"mapping"`
 	Omissions    string             `json:"omissions"`
 	Provenance   hmCorpusProvenance `json:"provenance"`
@@ -154,7 +154,7 @@ type hmCorpusMapping struct {
 	Direction      string `json:"direction"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OAP            string `json:"oap,omitempty"`
+	OXAP           string `json:"oap,omitempty"`
 }
 type hmCorpusOmission struct {
 	Index  int    `json:"index"`
@@ -245,7 +245,7 @@ func runHermesCorpusCase(t *testing.T, root string, entry hmCorpusManifestCase) 
 	assertHermesClassifications(t, frames, decoded, mappings, omissions)
 	assertHermesCaseActions(t, definition, frames)
 	if definition.Reopen {
-		runHermesReopenCorpus(t, filepath.Join(dir, definition.ExpectedOAP), entry.LedgerFixtures, frames, decoded)
+		runHermesReopenCorpus(t, filepath.Join(dir, definition.ExpectedOXAP), entry.LedgerFixtures, frames, decoded)
 		return
 	}
 	var execution hmExecution
@@ -255,7 +255,7 @@ func runHermesCorpusCase(t *testing.T, root string, entry hmCorpusManifestCase) 
 		execution = runHermesFakeCase(t, definition, frames, decoded)
 	}
 	assertHermesLedgerEvidence(t, entry.LedgerFixtures, frames, decoded, &execution)
-	assertHermesExpected(t, filepath.Join(dir, definition.ExpectedOAP), execution.envelopes)
+	assertHermesExpected(t, filepath.Join(dir, definition.ExpectedOXAP), execution.envelopes)
 }
 
 func runHermesFakeCase(t *testing.T, definition hmCorpusCase, frames []hmFrame, decoded []hmDecodedFrame) hmExecution {
@@ -506,9 +506,9 @@ func runHermesProcessCase(t *testing.T, dir string, definition hmCorpusCase, fra
 	workspace := t.TempDir()
 	logPath := filepath.Join(workspace, "wire.log")
 	environment := []string{
-		"OAP_HM_FIXTURE_MODE=" + definition.ServerMode,
-		"OAP_HM_FIXTURE_LOG=" + logPath,
-		"OAP_HM_FIXTURE_SCRIPT=" + filepath.Join(dir, definition.Native),
+		"OXAP_HM_FIXTURE_MODE=" + definition.ServerMode,
+		"OXAP_HM_FIXTURE_LOG=" + logPath,
+		"OXAP_HM_FIXTURE_SCRIPT=" + filepath.Join(dir, definition.Native),
 	}
 	implementation, err := New(Config{Executable: self, Args: []string{"--hermes-fixture-server"}, Environment: environment, WorkingDirectory: workspace, Model: "hermes-test", Clock: &testClock{}, IDs: &testIDs{}, JournalCapacity: hmJournalCapacity(definition)})
 	if err != nil {
@@ -1292,15 +1292,15 @@ func assertHermesClassifications(t *testing.T, frames []hmFrame, decoded []hmDec
 		}
 		switch f.Classification {
 		case "mapped":
-			if omitted[i+1].Index != 0 || m.OAP == "" {
-				t.Fatalf("mapped frame %d must name its OAP projection and cannot be omitted", i+1)
+			if omitted[i+1].Index != 0 || m.OXAP == "" {
+				t.Fatalf("mapped frame %d must name its OXAP projection and cannot be omitted", i+1)
 			}
 		case "required-unmapped":
-			if omitted[i+1].Index != 0 || m.OAP != "" || f.Fidelity != "unsupported" {
+			if omitted[i+1].Index != 0 || m.OXAP != "" || f.Fidelity != "unsupported" {
 				t.Fatalf("required-unmapped frame %d has inconsistent mapping semantics", i+1)
 			}
 		case "observed-only":
-			if omitted[i+1].Index == 0 || m.OAP != "" {
+			if omitted[i+1].Index == 0 || m.OXAP != "" {
 				t.Fatalf("observed-only frame %d has inconsistent omission semantics", i+1)
 			}
 		default:
@@ -1371,7 +1371,7 @@ func hmEnvelopeCount(execution hmExecution, typ protocol.EnvelopeType) int {
 func hmLastEnvelope(t *testing.T, execution hmExecution) protocol.Envelope {
 	t.Helper()
 	if len(execution.envelopes) == 0 {
-		t.Fatal("case produced no OAP envelopes")
+		t.Fatal("case produced no OXAP envelopes")
 	}
 	return execution.envelopes[len(execution.envelopes)-1]
 }
@@ -1980,8 +1980,8 @@ func assertHermesExpected(t *testing.T, filename string, events []protocol.Envel
 	}
 	var expected []protocol.Envelope
 	if len(bytes.TrimSpace(data)) == 0 || bytes.Equal(bytes.TrimSpace(data), []byte("[]")) {
-		if os.Getenv("OAP_UPDATE_HERMES_CORPUS") != "1" {
-			t.Fatalf("%s empty; set OAP_UPDATE_HERMES_CORPUS=1", filename)
+		if os.Getenv("OXAP_UPDATE_HERMES_CORPUS") != "1" {
+			t.Fatalf("%s empty; set OXAP_UPDATE_HERMES_CORPUS=1", filename)
 		}
 		encoded, _ := json.MarshalIndent(events, "", "  ")
 		if err := os.WriteFile(filename, append(encoded, '\n'), 0o644); err != nil {
@@ -2062,7 +2062,7 @@ func assertHermesCorpusInventory(t *testing.T, root string, manifest hmCorpusMan
 	listed := map[string]bool{"manifest.json": true}
 	for _, e := range manifest.Cases {
 		d := hmLoadJSON[hmCorpusCase](t, filepath.Join(root, e.Path, "case.json"))
-		for _, name := range []string{"case.json", d.Native, d.ExpectedOAP, d.Mapping, d.Omissions} {
+		for _, name := range []string{"case.json", d.Native, d.ExpectedOXAP, d.Mapping, d.Omissions} {
 			if !hmSafeRelative(name) || filepath.Base(name) != name {
 				t.Fatalf("invalid corpus filename %q", name)
 			}
@@ -2135,9 +2135,9 @@ type hmServerParts struct {
 }
 
 func hmServeFixture() {
-	mode := os.Getenv("OAP_HM_FIXTURE_MODE")
-	logPath := os.Getenv("OAP_HM_FIXTURE_LOG")
-	script := os.Getenv("OAP_HM_FIXTURE_SCRIPT")
+	mode := os.Getenv("OXAP_HM_FIXTURE_MODE")
+	logPath := os.Getenv("OXAP_HM_FIXTURE_LOG")
+	script := os.Getenv("OXAP_HM_FIXTURE_SCRIPT")
 	if logPath == "" || script == "" {
 		os.Exit(2)
 	}

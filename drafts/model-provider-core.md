@@ -746,7 +746,7 @@ which the error table below files under Accept: a normal outcome that travels
 as a terminal, not a failure. It does not end as `inference.completed` with
 `stop_reason: aborted`. The Go runner, oxap and the Rust hub all settle a
 caller's `inference.cancel.request` this way, and the cancel parity test
-(`TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub`) holds the Zig and Rust
+(`TestInferenceCancelAndSyncMatchBetweenOxapAndRustHub`) holds the Zig and Rust
 trees to that shared trace.
 
 ### Cancellation

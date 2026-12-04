@@ -13,7 +13,7 @@ import (
 )
 
 func TestSyntheticProcessChild(t *testing.T) {
-	if os.Getenv("OAP_COPILOT_SYNTHETIC_CHILD") != "1" {
+	if os.Getenv("OXAP_COPILOT_SYNTHETIC_CHILD") != "1" {
 		return
 	}
 	wire := NewCodec(os.Stdin, os.Stdout, 0)
@@ -38,7 +38,7 @@ func TestSyntheticProcessChild(t *testing.T) {
 		result := map[string]any{"protocolVersion": 3}
 		if m.Method == "home" {
 			result["home"] = os.Getenv("HOME")
-			result["ambient"] = os.Getenv("OAP_COPILOT_AMBIENT_SENTINEL")
+			result["ambient"] = os.Getenv("OXAP_COPILOT_AMBIENT_SENTINEL")
 		}
 		body, _ = json.Marshal(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result})
 		if wire.Write(body) != nil {
@@ -54,7 +54,7 @@ func syntheticProcess(t *testing.T) (*Process, string) {
 		t.Fatal(err)
 	}
 	home := t.TempDir()
-	p, err := Start(ProcessConfig{Path: exe, Args: []string{"-test.run=^TestSyntheticProcessChild$"}, Dir: home, Env: []string{"HOME=" + home, "OAP_COPILOT_SYNTHETIC_CHILD=1"}})
+	p, err := Start(ProcessConfig{Path: exe, Args: []string{"-test.run=^TestSyntheticProcessChild$"}, Dir: home, Env: []string{"HOME=" + home, "OXAP_COPILOT_SYNTHETIC_CHILD=1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func syntheticProcess(t *testing.T) (*Process, string) {
 }
 
 func TestProcessUsesOnlyExplicitEnvironmentAndReapsChild(t *testing.T) {
-	t.Setenv("OAP_COPILOT_AMBIENT_SENTINEL", "must-not-leak")
+	t.Setenv("OXAP_COPILOT_AMBIENT_SENTINEL", "must-not-leak")
 	p, home := syntheticProcess(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

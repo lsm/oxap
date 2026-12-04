@@ -91,8 +91,8 @@ func newTracedHermes(t *testing.T, root string, environment []string, model stri
 }
 
 func TestHermesProcessReopensItsStoredSessionWithTheConversation(t *testing.T) {
-	if testing.Short() || os.Getenv("OAP_HERMES_INTEGRATION") != "1" {
-		t.Skip("set OAP_HERMES_INTEGRATION=1 with absolute OAP_HERMES_BIN (python interpreter) and OAP_HERMES_ROOT (pinned hermes-agent checkout) to run; optionally set OAP_HERMES_CAPTURE_DIR to record the native reload")
+	if testing.Short() || os.Getenv("OXAP_HERMES_INTEGRATION") != "1" {
+		t.Skip("set OXAP_HERMES_INTEGRATION=1 with absolute OXAP_HERMES_BIN (python interpreter) and OXAP_HERMES_ROOT (pinned hermes-agent checkout) to run; optionally set OXAP_HERMES_CAPTURE_DIR to record the native reload")
 	}
 	mock := providertest.New(t, providertest.Config{OpenAIKey: hermesMockSecret})
 	mock.Enqueue(providertest.OpenAIChatCompletion, providertest.Success)
@@ -187,7 +187,7 @@ func TestHermesProcessReopensItsStoredSessionWithTheConversation(t *testing.T) {
 		t.Fatalf("reopen of an unknown stored session = %v", err)
 	}
 
-	if dir := os.Getenv("OAP_HERMES_CAPTURE_DIR"); dir != "" {
+	if dir := os.Getenv("OXAP_HERMES_CAPTURE_DIR"); dir != "" {
 		var out bytes.Buffer
 		for _, frame := range reload {
 			out.Write(frame)

@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func oapBinary(t *testing.T) string {
+func goxapBinary(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
 		goTool := os.Getenv("OXAP_GO")
@@ -45,7 +45,7 @@ func oapBinary(t *testing.T) string {
 			buildErr = fmt.Errorf("no go toolchain on PATH: %w", err)
 			return
 		}
-		buildDir, buildErr = os.MkdirTemp("", "oap-e2e")
+		buildDir, buildErr = os.MkdirTemp("", "goxap-e2e")
 		if buildErr != nil {
 			return
 		}
@@ -82,7 +82,7 @@ type child struct {
 
 func spawn(t *testing.T, args ...string) *child {
 	t.Helper()
-	return spawnBinary(t, oapBinary(t), append([]string{"serve", "--stdio"}, args...))
+	return spawnBinary(t, goxapBinary(t), append([]string{"serve", "--stdio"}, args...))
 }
 
 func spawnBinary(t *testing.T, binary string, args []string) *child {
@@ -247,25 +247,25 @@ func TestStdioBinaryDrivesAFullSession(t *testing.T) {
 }
 
 func TestHubStdioDrivesAFullSessionAsGoxapDoes(t *testing.T) {
-	oapx := os.Getenv("OAP_OAPX_BIN")
-	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its stdio session with goxap's")
+	oxap := os.Getenv("OXAP_ZIG_BIN")
+	if oxap == "" {
+		t.Skip("set OXAP_ZIG_BIN to an oxap binary to compare its stdio session with goxap's")
 	}
-	if !filepath.IsAbs(oapx) {
-		t.Fatalf("OAP_OAPX_BIN must be absolute, got %q", oapx)
+	if !filepath.IsAbs(oxap) {
+		t.Fatalf("OXAP_ZIG_BIN must be absolute, got %q", oxap)
 	}
-	goxap := spawnBinary(t, oapBinary(t), hubFlags())
+	goxap := spawnBinary(t, goxapBinary(t), hubFlags())
 	driveFullSession(t, goxap)
-	zig := spawnBinary(t, oapx, oxapHubArgs(t, memoryRegistry))
+	zig := spawnBinary(t, oxap, oxapHubArgs(t, memoryRegistry))
 	driveFullSession(t, zig)
 
 	goLines, zigLines := normalisedTranscript(t, goxap.transcript), normalisedTranscript(t, zig.transcript)
 	if len(goLines) != len(zigLines) {
-		t.Errorf("goxap answered %d lines and oapx answered %d", len(goLines), len(zigLines))
+		t.Errorf("goxap answered %d lines and oxap answered %d", len(goLines), len(zigLines))
 	}
 	for i := 0; i < len(goLines) && i < len(zigLines); i++ {
 		if goLines[i] != zigLines[i] {
-			t.Errorf("line %d differs:\ngoxap: %s\noapx: %s", i, goLines[i], zigLines[i])
+			t.Errorf("line %d differs:\ngoxap: %s\noxap: %s", i, goLines[i], zigLines[i])
 		}
 	}
 }
@@ -462,7 +462,7 @@ func TestStdioBinaryFailsClosedOnAMalformedLine(t *testing.T) {
 }
 
 func TestStdioRefusesAListenAddress(t *testing.T) {
-	binary := oapBinary(t)
+	binary := goxapBinary(t)
 	output, err := exec.Command(binary, "serve", "--stdio", "--addr", "127.0.0.1:0").CombinedOutput()
 	if err == nil {
 		t.Fatalf("hub --stdio --addr succeeded: %s", output)

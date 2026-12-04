@@ -19,13 +19,13 @@ func TestPinnedCodexProcessAgainstResponsesMock(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping pinned Codex process integration in short mode")
 	}
-	if os.Getenv("OAP_CODEX_INTEGRATION") != "1" {
-		t.Skip("set OAP_CODEX_INTEGRATION=1, absolute OAP_CODEX_BIN, and OAP_CODEX_COMMIT to run; optionally set OAP_CODEX_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_CODEX_INTEGRATION") != "1" {
+		t.Skip("set OXAP_CODEX_INTEGRATION=1, absolute OXAP_CODEX_BIN, and OXAP_CODEX_COMMIT to run; optionally set OXAP_CODEX_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
-	if os.Getenv("OAP_CODEX_COMMIT") != CodexCommit {
-		t.Fatalf("OAP_CODEX_COMMIT must equal pinned commit %s", CodexCommit)
+	if os.Getenv("OXAP_CODEX_COMMIT") != CodexCommit {
+		t.Fatalf("OXAP_CODEX_COMMIT must equal pinned commit %s", CodexCommit)
 	}
-	binary := adaptertest.VerifiedBinary(t, "OAP_CODEX_BIN", "OAP_CODEX_SHA256", "the codex app-server built from the pinned commit")
+	binary := adaptertest.VerifiedBinary(t, "OXAP_CODEX_BIN", "OXAP_CODEX_SHA256", "the codex app-server built from the pinned commit")
 
 	mock := providertest.New(t, providertest.Config{OpenAIKey: "fixture-codex-key"})
 	mock.Enqueue(providertest.OpenAIResponses, providertest.Success)
@@ -70,7 +70,7 @@ sandbox_mode = "read-only"
 [model_providers.local-mock]
 name = "Local Responses mock"
 base_url = %q
-env_key = "OAP_CODEX_MOCK_KEY"
+env_key = "OXAP_CODEX_MOCK_KEY"
 wire_api = "responses"
 requires_openai_auth = false
 supports_websockets = false
@@ -83,7 +83,7 @@ stream_max_retries = 0
 	environment := []string{
 		"CODEX_HOME=" + codexHome,
 		"HOME=" + codexHome,
-		"OAP_CODEX_MOCK_KEY=fixture-codex-key",
+		"OXAP_CODEX_MOCK_KEY=fixture-codex-key",
 		"RUST_LOG=error",
 	}
 	if path := os.Getenv("PATH"); path != "" {
@@ -104,13 +104,13 @@ func TestPinnedCodexProcessTakesALiveReasoningLevel(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping pinned Codex process integration in short mode")
 	}
-	if os.Getenv("OAP_CODEX_INTEGRATION") != "1" {
-		t.Skip("set OAP_CODEX_INTEGRATION=1, absolute OAP_CODEX_BIN, and OAP_CODEX_COMMIT to run; optionally set OAP_CODEX_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_CODEX_INTEGRATION") != "1" {
+		t.Skip("set OXAP_CODEX_INTEGRATION=1, absolute OXAP_CODEX_BIN, and OXAP_CODEX_COMMIT to run; optionally set OXAP_CODEX_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
-	if os.Getenv("OAP_CODEX_COMMIT") != CodexCommit {
-		t.Fatalf("OAP_CODEX_COMMIT must equal pinned commit %s", CodexCommit)
+	if os.Getenv("OXAP_CODEX_COMMIT") != CodexCommit {
+		t.Fatalf("OXAP_CODEX_COMMIT must equal pinned commit %s", CodexCommit)
 	}
-	binary := adaptertest.VerifiedBinary(t, "OAP_CODEX_BIN", "OAP_CODEX_SHA256", "the codex app-server built from the pinned commit")
+	binary := adaptertest.VerifiedBinary(t, "OXAP_CODEX_BIN", "OXAP_CODEX_SHA256", "the codex app-server built from the pinned commit")
 	mock := providertest.New(t, providertest.Config{OpenAIKey: "fixture-codex-key"})
 	mock.Enqueue(providertest.OpenAIResponses, providertest.Success)
 	mock.Enqueue(providertest.OpenAIResponses, providertest.Success)

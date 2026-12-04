@@ -108,7 +108,7 @@ func TestPortScenariosAreWhatTheGoSessionEmits(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = append(got, '\n')
-	if os.Getenv("OAP_UPDATE_OPENCODE_PORT_GOLDENS") == "1" {
+	if os.Getenv("OXAP_UPDATE_OPENCODE_PORT_GOLDENS") == "1" {
 		if err := os.WriteFile(path, got, 0o644); err != nil {
 			t.Fatal(err)
 		}
