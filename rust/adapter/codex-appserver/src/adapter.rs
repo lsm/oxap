@@ -30,6 +30,7 @@ use crate::process::{ClientInfo, ProcessConfig, ProcessFactory};
 use crate::rpc::{self, error, Fault};
 use crate::selection::{feature as selection_feature, Selection};
 use crate::session::{Session, Shared, TurnRoute};
+use crate::skills;
 
 pub(crate) const ENDPOINT_ID: &str = "codex.app-server";
 const DEFAULT_JOURNAL_CAPACITY: usize = 256;
@@ -176,6 +177,7 @@ impl Adapter {
             config: settings,
             ephemeral: false,
         };
+        let mut skill_directory = start.cwd.clone();
         let mut selection = Selection::new(start.clone(), !thread_id.is_empty());
         if thread_id.is_empty() {
             if let Some(message) = &request.message {
@@ -187,10 +189,13 @@ impl Adapter {
                     )
                     .map_err(fail)?;
             }
+            let mut config = selection
+                .config(&*client, &selection.disabled)
+                .map_err(fail)?;
+            skills::add_config(&*client, &start.cwd, &mut config, &selection.skills)
+                .map_err(fail)?;
             let params = ThreadStartParams {
-                config: selection
-                    .config(&*client, &selection.disabled)
-                    .map_err(fail)?,
+                config,
                 ..start.clone()
             };
             let response: ThreadStartResponse = caller
@@ -204,6 +209,9 @@ impl Adapter {
                 })?;
             thread_id = response.thread.id;
             native_model = response.model;
+            if !response.cwd.is_empty() {
+                skill_directory = response.cwd;
+            }
             if thread_id.is_empty() {
                 return Err(fail(native_protocol("thread/start returned no thread id")));
             }
@@ -246,6 +254,9 @@ impl Adapter {
                     Error::Harness(format!("resume Codex thread: {detail}"))
                 }));
             }
+            if !response.cwd.is_empty() {
+                skill_directory = response.cwd;
+            }
             if !response.model.is_empty() {
                 model = response.model;
             }
@@ -285,6 +296,7 @@ impl Adapter {
             request.participant.id.clone(),
             TurnRoute {
                 model,
+                skill_directory,
                 selection: std::sync::Mutex::new(selection),
                 images: self.images().clone(),
                 revision: descriptor.capability_revision,
@@ -412,6 +424,11 @@ pub(crate) fn features() -> BTreeMap<String, FeatureSupport> {
             ..feature(SupportLevel::NATIVE, "turn/start carries the model for one turn")
         }),
         (FEATURE_INSTRUCTIONS, feature(SupportLevel::UNAVAILABLE, "this pin exposes no per-turn instruction override")),
+        ("run.skill_selection", FeatureSupport {
+            scope: SCOPE_RUN.into(),
+            ..feature(SupportLevel::DEGRADED, skills::REASON)
+        }),
+        ("skills.list", native()),
         (FEATURE_TOOL_SELECTION, selection_feature()),
         (FEATURE_STRUCTURED_OUTPUT, feature(SupportLevel::NATIVE, "turn/start.outputSchema constrains the turn's final assistant message")),
         ("run.streaming", native()),

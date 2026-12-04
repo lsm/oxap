@@ -14,7 +14,8 @@ use oxap_protocol::{
     MessageSubmitRequest, MessageSubmitResponse, ParticipantId, RequestedDeliveryMode,
     RunCancelResponse, RunId, RunStatus, SessionSettingsUpdateRequest,
     SessionSettingsUpdateResponse, SessionState, SessionStatus, SubmissionId, ToolCallId, Usage,
-    FEATURE_MODEL_SELECTION, FEATURE_STRUCTURED_OUTPUT, FEATURE_TOOL_SELECTION,
+    FEATURE_MODEL_SELECTION, FEATURE_SKILL_SELECTION, FEATURE_STRUCTURED_OUTPUT,
+    FEATURE_TOOL_SELECTION,
 };
 use oxap_validation::OutputSchema;
 use serde_json::value::RawValue;
@@ -29,6 +30,7 @@ use crate::selection::Selection;
 
 pub(crate) struct Run {
     pub(crate) model: String,
+    pub(crate) blocked_skills: Vec<String>,
     pub(crate) message_id: MessageId,
     pub(crate) started: bool,
     pub(crate) terminal: bool,
@@ -85,6 +87,7 @@ pub(crate) struct Inner {
 
 pub(crate) struct TurnRoute {
     pub(crate) model: String,
+    pub(crate) skill_directory: String,
     pub(crate) images: Arc<ImageModels>,
     pub(crate) revision: String,
     pub(crate) frame_limit: usize,
@@ -213,6 +216,7 @@ impl Shared {
                 FEATURE_MODEL_SELECTION,
                 FEATURE_STRUCTURED_OUTPUT,
                 FEATURE_TOOL_SELECTION,
+                FEATURE_SKILL_SELECTION,
             ],
         )?;
         let mut model = match &request.model_id {
@@ -239,7 +243,7 @@ impl Shared {
             || request
                 .allow_degraded_features
                 .iter()
-                .any(|key| key != FEATURE_TOOL_SELECTION)
+                .any(|key| key != FEATURE_TOOL_SELECTION && key != FEATURE_SKILL_SELECTION)
             || !request.metadata.is_empty()
         {
             return Err(Error::InvalidSubmission);
@@ -294,10 +298,10 @@ impl Shared {
         } else {
             None
         };
-        if self.needs_tool_policy(&request) {
+        if self.needs_run_policy(&request) {
             operating.starting = true;
             drop(operating);
-            let outcome = self.apply_tool_choice(&request, caller);
+            let outcome = self.apply_run_policy(&request, caller);
             operating = hold(&self.operating);
             self.finish_start(&mut operating);
             outcome?;
@@ -311,6 +315,7 @@ impl Shared {
             })
             .collect();
         let base = self.lock().thread_usage;
+        let blocked_skills = hold(&self.route.selection).skills.clone();
         let run_id = RunId::from(self.runtime.new_id("run"));
         let message_id = MessageId::from(self.runtime.new_id("message"));
         {
@@ -360,6 +365,7 @@ impl Shared {
                 run_id.clone(),
                 Run {
                     model: model.clone(),
+                    blocked_skills,
                     message_id,
                     started: false,
                     terminal: false,

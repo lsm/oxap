@@ -1,0 +1,15 @@
+{
+  "id": "skill-catalog",
+  "skill": "fixture-skill",
+  "host_disabled": "host-disabled",
+  "changes": [
+    {"unsubscribe": "unsubscribed", "close": "before-reply", "loaded": false, "resume": true, "excluded": true},
+    {"unsubscribe": "unsubscribed", "close": "before-reply", "loaded": false, "resume": true, "excluded": false}
+  ],
+  "catalog": {
+    "idle": true,
+    "baseline": true,
+    "selected": false,
+    "restored": true
+  }
+}

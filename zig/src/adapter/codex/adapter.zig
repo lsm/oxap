@@ -68,11 +68,11 @@ const attach_feature: contract.Feature = .{
 const attach_features = features ++ [_]contract.Feature{attach_feature};
 const image_attach_features = image_features ++ [_]contract.Feature{attach_feature};
 
-fn withoutSelection(comptime input: []const contract.Feature) [input.len - 1]contract.Feature {
-    var output: [input.len - 1]contract.Feature = undefined;
+fn withoutSelection(comptime input: []const contract.Feature) [input.len - 2]contract.Feature {
+    var output: [input.len - 2]contract.Feature = undefined;
     var index: usize = 0;
     for (input) |feature| {
-        if (std.mem.eql(u8, feature.key, "run.tool_selection")) continue;
+        if (std.mem.eql(u8, feature.key, "run.tool_selection") or std.mem.eql(u8, feature.key, contract.feature_skill_selection)) continue;
         output[index] = feature;
         index += 1;
     }
@@ -499,6 +499,8 @@ pub const Session = struct {
     sources: []oxap_types.ToolSourceDescriptor,
     base_mcp: ?std.json.Value = null,
     selection: []const u8 = "",
+    skill_selection: []const []const u8 = &.{},
+    skill_arena: std.heap.ArenaAllocator,
     catalog: []const std.json.Value = &.{},
     catalog_arena: std.heap.ArenaAllocator,
     config_loaded: bool = true,
@@ -521,7 +523,10 @@ pub const Session = struct {
         if (!request.reopen) {
             if (request.message_json) |raw| try self.prepareOpenChoice(arena, request, raw, refusal);
         }
-        self.reducer.openWithSources(try self.selectedMcp(arena, self.selection, refusal)) catch |err| return lift(err);
+        self.reducer.openWithPolicy(
+            try self.selectedMcp(arena, self.selection, refusal),
+            try self.selectedSkills(arena, self.skill_selection, refusal),
+        ) catch |err| return lift(err);
         try self.flush();
         const method = if (request.reopen) native.method_thread_resume else native.method_thread_start;
         switch (try self.awaitSettled(arena, method, refusal)) {
@@ -559,8 +564,14 @@ pub const Session = struct {
     fn prepareOpenChoice(self: *Session, arena: std.mem.Allocator, request: contract.OpenRequest, raw: []const u8, refusal: *contract.Refusal) contract.Failure!void {
         const opening = std.json.parseFromSliceLeaky(struct {
             tool_choice: ?std.json.Value = null,
+            skill_choice: ?SkillChoice = null,
             allow_degraded_features: []const []const u8 = &.{},
         }, arena, raw, .{ .ignore_unknown_fields = true }) catch |err| return lift(err);
+        if (opening.skill_choice) |choice| {
+            if (self.owner.config.control_socket.len != 0) return refusal.unsupported(contract.feature_skill_selection, contract.reason_unadvertised);
+            if (!contains(opening.allow_degraded_features, contract.feature_skill_selection)) return refusal.degraded(contract.feature_skill_selection);
+            try self.keepSkillChoice(try canonicalSkills(arena, choice.disallowed));
+        }
         const wanted = opening.tool_choice orelse return;
         if (self.owner.config.control_socket.len != 0) return refusal.unsupported("run.tool_selection", contract.reason_unadvertised);
         if (!contains(opening.allow_degraded_features, "run.tool_selection")) return refusal.degraded("run.tool_selection");
@@ -667,7 +678,7 @@ pub const Session = struct {
         return .{ .object = servers };
     }
 
-    fn applyToolChoice(self: *Session, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, refusal: *contract.Refusal) contract.Failure!void {
+    fn applyRunPolicy(self: *Session, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, refusal: *contract.Refusal) contract.Failure!void {
         if (self.reducer.closed or self.reducer.transport_closed) return error.SessionClosed;
         if (self.reducer.active != null) return error.RunActive;
         const filters = if (request.tool_choice_json) |raw| blk: {
@@ -680,11 +691,19 @@ pub const Session = struct {
             }
             break :blk try self.toolFilters(arena, choice, refusal);
         } else "";
-        if (self.config_loaded and std.mem.eql(u8, self.selection, filters)) return;
-        if (!self.reducer.saved) return refusal.fail(error.BackendFailed, "a first Codex run's tool choice must ride the open message");
+        const blocked = if (request.skill_choice_json) |raw| blk: {
+            const choice = std.json.parseFromSliceLeaky(SkillChoice, arena, raw, .{}) catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
+                return refusal.unsupported(contract.feature_skill_selection, contract.reason_unsatisfiable);
+            };
+            break :blk try canonicalSkills(arena, choice.disallowed);
+        } else &.{};
+        if (self.config_loaded and sameSkills(self.skill_selection, blocked) and std.mem.eql(u8, self.selection, filters)) return;
+        if (!self.reducer.saved) return refusal.fail(error.BackendFailed, "a first Codex run's choice must ride the open message");
 
         var host = self.reducer.hostPermissions();
         host.mcp_servers = try self.selectedMcp(arena, filters, refusal);
+        host.skill_config = try self.selectedSkills(arena, blocked, refusal);
         self.config_loaded = false;
         self.watch_close = true;
         self.saw_close = false;
@@ -714,7 +733,116 @@ pub const Session = struct {
         const previous = self.selection;
         self.selection = try keep.dupe(u8, filters);
         keep.free(previous);
+        try self.keepSkillChoice(blocked);
         self.config_loaded = true;
+    }
+
+    const SkillChoice = struct { disallowed: []const []const u8 };
+
+    fn canonicalSkills(arena: std.mem.Allocator, names: []const []const u8) ![]const []const u8 {
+        const sorted = try arena.dupe([]const u8, names);
+        std.mem.sort([]const u8, sorted, {}, lessName);
+        var count: usize = 0;
+        for (sorted) |name| {
+            if (count > 0 and std.mem.eql(u8, sorted[count - 1], name)) continue;
+            sorted[count] = name;
+            count += 1;
+        }
+        return sorted[0..count];
+    }
+
+    fn lessName(_: void, left: []const u8, right: []const u8) bool {
+        return std.mem.lessThan(u8, left, right);
+    }
+
+    fn sameSkills(left: []const []const u8, right: []const []const u8) bool {
+        if (left.len != right.len) return false;
+        for (left, right) |a, b| {
+            if (!std.mem.eql(u8, a, b)) return false;
+        }
+        return true;
+    }
+
+    fn keepSkillChoice(self: *Session, blocked: []const []const u8) !void {
+        _ = self.skill_arena.reset(.retain_capacity);
+        self.skill_selection = &.{};
+        const keep = self.skill_arena.allocator();
+        const names = try keep.alloc([]const u8, blocked.len);
+        for (blocked, names) |name, *out| out.* = try keep.dupe(u8, name);
+        self.skill_selection = names;
+    }
+
+    fn selectedSkills(self: *Session, arena: std.mem.Allocator, excluded: []const []const u8, refusal: *contract.Refusal) contract.Failure!?std.json.Value {
+        if (excluded.len == 0) return null;
+        var params: std.json.ObjectMap = .empty;
+        const cwd = if (self.reducer.skill_directory.len > 0) self.reducer.skill_directory else self.reducer.options.working_directory;
+        if (cwd.len > 0) try params.put(arena, "cwd", .{ .string = cwd });
+        const base = try self.policyCall(arena, "config/read", .{ .object = params }, refusal);
+        const host = native.pointer(base, &.{"config"}) orelse return error.BackendFailed;
+        if (host != .object) return error.BackendFailed;
+        var entries = std.json.Array.init(arena);
+        if (native.pointer(host, &.{ "skills", "config" })) |prior| {
+            if (prior != .array) return error.BackendFailed;
+            for (prior.array.items) |entry| {
+                if (!contains(excluded, native.text(entry, &.{"name"}))) try entries.append(entry);
+            }
+        }
+        for (excluded) |name| {
+            var entry: std.json.ObjectMap = .empty;
+            try entry.put(arena, "name", .{ .string = name });
+            try entry.put(arena, "enabled", .{ .bool = false });
+            try entries.append(.{ .object = entry });
+        }
+        var config: std.json.ObjectMap = .empty;
+        try config.put(arena, "config", .{ .array = entries });
+        return .{ .object = config };
+    }
+
+    fn skills(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SkillsListRequest, refusal: *contract.Refusal) contract.Failure!contract.SkillSet {
+        const self = cast(ptr);
+        if (self.ended or self.reducer.closed) return error.SessionClosed;
+        if (!std.mem.eql(u8, request.session_id, self.id)) return error.RunNotFound;
+        self.reducer.listSkills() catch |err| return lift(err);
+        try self.flush();
+        const deadline = monotonic() +| @min(self.owner.config.request_timeout_ns, 5 * std.time.ns_per_s);
+        const response = self.awaitMcpStatus(deadline, refusal) catch |err|
+            return refusal.fail(err, "Codex could not list the session's skills");
+        const data = native.pointer(response, &.{"data"}) orelse return error.BackendFailed;
+        if (data != .array or data.array.items.len != 1) return error.BackendFailed;
+        const directory = data.array.items[0];
+        if (native.pointer(directory, &.{"errors"})) |errors| {
+            if (errors != .array or errors.array.items.len > 0) return error.BackendFailed;
+        }
+        const rows = native.pointer(directory, &.{"skills"}) orelse return error.BackendFailed;
+        if (rows != .array) return error.BackendFailed;
+        const excluded = if (self.reducer.active) |index| blk: {
+            const run = self.reducer.runs.items[index];
+            break :blk if (run.started and !run.terminal) self.skill_selection else &.{};
+        } else &.{};
+        var index: std.StringArrayHashMapUnmanaged(oxap_types.SkillDescriptor) = .empty;
+        for (rows.array.items) |skill| {
+            const name = native.text(skill, &.{"name"});
+            const enabled = native.pointer(skill, &.{"enabled"}) orelse return error.BackendFailed;
+            if (name.len == 0 or enabled != .bool) return error.BackendFailed;
+            const entry = try index.getOrPut(arena, name);
+            const effective = enabled.bool and !contains(excluded, name);
+            if (entry.found_existing) {
+                entry.value_ptr.enabled = entry.value_ptr.enabled or effective;
+            } else {
+                entry.value_ptr.* = .{
+                    .name = try arena.dupe(u8, name),
+                    .description = try arena.dupe(u8, native.text(skill, &.{"description"})),
+                    .enabled = effective,
+                };
+            }
+        }
+        const listed = try arena.dupe(oxap_types.SkillDescriptor, index.values());
+        std.mem.sort(oxap_types.SkillDescriptor, listed, {}, struct {
+            fn less(_: void, left: oxap_types.SkillDescriptor, right: oxap_types.SkillDescriptor) bool {
+                return std.mem.lessThan(u8, left.name, right.name);
+            }
+        }.less);
+        return .{ .revision = self.reducer.options.revision, .response = .{ .session_id = self.id, .skills = listed } };
     }
 
     fn mcpServers(arena: std.mem.Allocator, sources: []const contract.ConfiguredSource) !?std.json.Value {
@@ -787,6 +915,7 @@ pub const Session = struct {
             .transport = transport,
             .source_arena = source_arena,
             .catalog_arena = std.heap.ArenaAllocator.init(gpa),
+            .skill_arena = std.heap.ArenaAllocator.init(gpa),
             .sources = sources,
             .reducer = session.Reducer.init(reducer_arena, .{
                 .session_id = id,
@@ -857,6 +986,7 @@ pub const Session = struct {
         .native_id = nativeId,
         .update_settings = updateSettings,
         .tools = tools,
+        .skills = skills,
         .tool_attribution = toolAttribution,
     };
 
@@ -983,6 +1113,7 @@ pub const Session = struct {
         gpa.destroy(self.reducer_arena);
         self.source_arena.deinit();
         self.catalog_arena.deinit();
+        self.skill_arena.deinit();
         gpa.free(self.id);
         gpa.free(self.participant);
         gpa.destroy(self);
@@ -1207,7 +1338,7 @@ pub const Session = struct {
         if (!std.mem.eql(u8, request.session_id, self.id) or request.messages.len == 0) return error.InvalidSubmission;
         if (!steering and request.delivery != .auto) return error.InvalidSubmission;
         for (request.allow_degraded_features) |key| {
-            if (!std.mem.eql(u8, key, "run.tool_selection")) return error.InvalidSubmission;
+            if (!std.mem.eql(u8, key, "run.tool_selection") and !std.mem.eql(u8, key, contract.feature_skill_selection)) return error.InvalidSubmission;
         }
         const target = if (steering) try self.steerTarget(request.target_run_id, refusal) else null;
         if (steering and envelope_id.len == 0) return error.InvalidSubmission;
@@ -1249,7 +1380,7 @@ pub const Session = struct {
             .scratch = arena,
             .frame_limit = if (encoded > 0) @min(self.owner.config.frame_limit, max_image_turn_frame) else self.owner.config.frame_limit,
         };
-        if (!steering) try self.applyToolChoice(arena, request, refusal);
+        if (!steering) try self.applyRunPolicy(arena, request, refusal);
         const send = if (target) |index| self.reducer.steer(index, submission, envelope_id) else self.reducer.submit(submission);
         send catch |err| return switch (err) {
             error.ModelNotFound => refusal.missingModel(request.model_id orelse ""),

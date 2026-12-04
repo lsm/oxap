@@ -176,6 +176,8 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		"session.message.submit":        {Level: protocol.SupportNative},
 		"session.message.delivery.auto": {Level: protocol.SupportNative},
 
+		protocol.FeatureSkillsList:       {Level: protocol.SupportNative},
+		protocol.FeatureSkillSelection:   {Level: protocol.SupportDegraded, Scope: protocol.ScopeRun, Reason: skillSelectionReason},
 		protocol.FeatureToolSelection:    toolSelectionFeature(),
 		protocol.FeatureToolsList:        {Level: protocol.SupportDegraded, Reason: "MCP tools only"},
 		protocol.FeatureModelSelection:   {Level: protocol.SupportNative, Scope: protocol.ScopeRun, Reason: "turn/start carries the model for one turn"},
@@ -272,12 +274,16 @@ func (implementation *Adapter) OpenWithSources(ctx context.Context, request adap
 	start := native.ThreadStartParams{Model: implementation.config.Model, Cwd: implementation.config.WorkingDirectory, ApprovalPolicy: implementation.config.ApprovalPolicy, Sandbox: implementation.config.Sandbox, Config: settings}
 	resume := native.ThreadResumeParams{ThreadID: threadID, Cwd: start.Cwd, ApprovalPolicy: start.ApprovalPolicy, Sandbox: start.Sandbox, Config: settings}
 	var selection toolSelection
+	skillDirectory := start.Cwd
 	if request.Message != nil && threadID == "" {
 		if err := selection.prepareOpen(ctx, implementation.config.Factory, start, request.Message.Submit(request.SessionID)); err != nil {
 			_ = client.Close()
 			return nil, err
 		}
 		start.Config, err = policyConfig(ctx, client, start.Cwd, settings, selection.disabled)
+		if err == nil {
+			start.Config, err = skillConfig(ctx, client, start.Cwd, start.Config, selection.skills)
+		}
 		if err != nil {
 			_ = client.Close()
 			return nil, err
@@ -294,6 +300,9 @@ func (implementation *Adapter) OpenWithSources(ctx context.Context, request adap
 		}
 		threadID = response.Thread.ID
 		nativeModel = response.Model
+		if response.Cwd != "" {
+			skillDirectory = response.Cwd
+		}
 		if threadID == "" {
 			_ = client.Close()
 			return nil, fmt.Errorf("%w: thread/start returned no thread id", ErrNativeProtocol)
@@ -326,6 +335,9 @@ func (implementation *Adapter) OpenWithSources(ctx context.Context, request adap
 			}
 			return nil, fmt.Errorf("resume Codex thread: %w", err)
 		}
+		if response.Cwd != "" {
+			skillDirectory = response.Cwd
+		}
 		if response.Model != "" {
 			model = response.Model
 		}
@@ -352,7 +364,7 @@ func (implementation *Adapter) OpenWithSources(ctx context.Context, request adap
 	session := &session{
 		client: client, clock: implementation.clock, ids: implementation.ids,
 		capacity: implementation.config.JournalCapacity, participant: request.Participant.ID,
-		threadID: threadID, model: model, images: implementation.images,
+		threadID: threadID, skillDirectory: skillDirectory, model: model, images: implementation.images,
 		frameLimit: frameLimit, revision: descriptor.CapabilityRevision,
 		state: protocol.SessionState{SessionID: sessionID, Status: protocol.SessionIdle, CurrentModelID: currentModel, UpdatedAtMS: now, Recovery: recovery, ReasoningLevel: level, CompactionPolicy: request.CompactionPolicy, Sources: publicSources},
 		runs:  make(map[protocol.RunID]*runState), turns: make(map[string]protocol.RunID),

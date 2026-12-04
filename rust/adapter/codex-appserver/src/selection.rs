@@ -18,6 +18,7 @@ use crate::native::{
 use crate::permissions::confirm;
 use crate::rpc::NotificationMessage;
 use crate::session::{hold, Shared};
+use crate::skills;
 use crate::tools::{list_mcp, mcp_tool_name, Server};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -51,6 +52,7 @@ pub(crate) struct Selection {
     start: ThreadStartParams,
     catalog: Vec<Server>,
     pub(crate) disabled: BTreeMap<String, BTreeSet<String>>,
+    pub(crate) skills: Vec<String>,
     loaded: bool,
     pub(crate) completed_turn: bool,
 }
@@ -71,6 +73,7 @@ impl Selection {
         caller: &Caller,
         request: MessageSubmitRequest,
     ) -> Result<(), Error> {
+        self.skills = skills::choice(&request)?;
         let Some(choice) = choice(&request)? else {
             return Ok(());
         };
@@ -204,7 +207,7 @@ fn desired_filters(
     Ok(disabled)
 }
 
-fn query(client: &dyn Client, method: &str, params: Value) -> Result<Value, Error> {
+pub(crate) fn query(client: &dyn Client, method: &str, params: Value) -> Result<Value, Error> {
     let params = to_raw_value(&params).map_err(Error::harness)?;
     let reply = client
         .call_query(method, params, Instant::now() + TIMEOUT)
@@ -214,21 +217,22 @@ fn query(client: &dyn Client, method: &str, params: Value) -> Result<Value, Erro
 }
 
 impl Shared {
-    pub(crate) fn needs_tool_policy(&self, request: &MessageSubmitRequest) -> bool {
-        if request.tool_choice.is_some() {
+    pub(crate) fn needs_run_policy(&self, request: &MessageSubmitRequest) -> bool {
+        if request.tool_choice.is_some() || request.skill_choice.is_some() {
             return true;
         }
         let selection = hold(&self.route.selection);
-        !selection.loaded || !selection.disabled.is_empty()
+        !selection.loaded || !selection.disabled.is_empty() || !selection.skills.is_empty()
     }
 
-    pub(crate) fn apply_tool_choice(
+    pub(crate) fn apply_run_policy(
         &self,
         request: &MessageSubmitRequest,
         caller: &Caller,
     ) -> Result<(), Error> {
         let mut selection = hold(&self.route.selection);
         let completed = self.lock().completed_turn;
+        let skills = skills::choice(request)?;
         let disabled = if let Some(choice) = choice(request)?.filter(|choice| {
             choice.allowed.is_some()
                 || choice
@@ -245,15 +249,22 @@ impl Shared {
         } else {
             BTreeMap::new()
         };
-        if selection.loaded && selection.disabled == disabled {
+        if selection.loaded && selection.disabled == disabled && selection.skills == skills {
             return Ok(());
         }
         if !completed {
             return Err(harness(
-                "a first Codex run's tool choice must ride the open message",
+                "a first Codex run's choice must ride the open message",
             ));
         }
-        let config = selection.config(&*self.client, &disabled)?;
+        let mut config = selection.config(&*self.client, &disabled)?;
+        skills::add_config(
+            &*self.client,
+            &self.route.skill_directory,
+            &mut config,
+            &skills,
+        )?;
+        selection.skills = skills;
         selection.loaded = false;
         selection.disabled = disabled;
         self.reattach(&selection, config, caller)?;

@@ -18,5 +18,6 @@ pub mod rpc;
 mod selection;
 pub mod session;
 mod settings;
+mod skills;
 mod tools;
 mod usage;

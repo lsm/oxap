@@ -33,30 +33,32 @@ type session struct {
 	ids      adapter.IDGenerator
 	capacity int
 
-	participant  protocol.ParticipantID
-	threadID     string
-	model        string
-	images       imageModels
-	frameLimit   int
-	revision     string
-	effort       string
-	threadUsage  native.TokenUsageBreakdown
-	state        protocol.SessionState
-	closed       bool
-	active       *runState
-	runs         map[protocol.RunID]*runState
-	turns        map[string]protocol.RunID
-	items        map[string]itemBinding
-	servedTools  map[string]string
-	interactions map[protocol.InteractionID]*interactionBinding
-	nextOrder    uint64
-	journal      []protocol.Envelope
-	stop         chan struct{}
+	participant    protocol.ParticipantID
+	threadID       string
+	skillDirectory string
+	model          string
+	images         imageModels
+	frameLimit     int
+	revision       string
+	effort         string
+	threadUsage    native.TokenUsageBreakdown
+	state          protocol.SessionState
+	closed         bool
+	active         *runState
+	runs           map[protocol.RunID]*runState
+	turns          map[string]protocol.RunID
+	items          map[string]itemBinding
+	servedTools    map[string]string
+	interactions   map[protocol.InteractionID]*interactionBinding
+	nextOrder      uint64
+	journal        []protocol.Envelope
+	stop           chan struct{}
 }
 
 type runState struct {
 	id             protocol.RunID
 	turnID         string
+	blockedSkills  []string
 	status         protocol.RunStatus
 	nextSequence   uint64
 	started        bool
@@ -122,7 +124,7 @@ func (session *session) Submit(ctx context.Context, submit adapter.SubmitRequest
 		return protocol.MessageSubmitResponse{}, nil, err
 	}
 
-	if err := adapter.RefuseUnadvertisedControls(request, protocol.FeatureModelSelection, protocol.FeatureStructuredOutput, protocol.FeatureToolSelection); err != nil {
+	if err := adapter.RefuseUnadvertisedControls(request, protocol.FeatureModelSelection, protocol.FeatureStructuredOutput, protocol.FeatureToolSelection, protocol.FeatureSkillSelection); err != nil {
 		return protocol.MessageSubmitResponse{}, nil, err
 	}
 
@@ -147,7 +149,9 @@ func (session *session) Submit(ctx context.Context, submit adapter.SubmitRequest
 	if request.Delivery != "" && request.Delivery != protocol.DeliveryAuto {
 		return protocol.MessageSubmitResponse{}, nil, fmt.Errorf("%w: delivery %q", adapter.ErrInvalidSubmission, request.Delivery)
 	}
-	if slices.ContainsFunc(request.AllowDegradedFeatures, func(key string) bool { return key != protocol.FeatureToolSelection }) || len(request.Metadata) != 0 {
+	if slices.ContainsFunc(request.AllowDegradedFeatures, func(key string) bool {
+		return key != protocol.FeatureToolSelection && key != protocol.FeatureSkillSelection
+	}) || len(request.Metadata) != 0 {
 		return protocol.MessageSubmitResponse{}, nil, fmt.Errorf("%w: degraded-feature consent and metadata are not supported", adapter.ErrInvalidSubmission)
 	}
 	input, hasImages, err := nativeInput(request.Messages)
@@ -185,7 +189,7 @@ func (session *session) Submit(ctx context.Context, submit adapter.SubmitRequest
 		client := session.client.(*processClient)
 		call = func() error { return client.Process.Client.CallPrepared(ctx, request, &nativeResponse) }
 	}
-	if err := session.applyToolChoice(ctx, request); err != nil {
+	if err := session.applyRunPolicy(ctx, request); err != nil {
 		return protocol.MessageSubmitResponse{}, nil, err
 	}
 	messageIDs := make([]protocol.MessageID, len(request.Messages))
@@ -198,7 +202,7 @@ func (session *session) Submit(ctx context.Context, submit adapter.SubmitRequest
 	run := &runState{
 		id: protocol.RunID(session.ids.NewID("run")), status: protocol.RunQueued,
 		nextSequence: 1, messageID: protocol.MessageID(session.ids.NewID("message")),
-		model: model, schema: schema, usageBase: base,
+		model: model, schema: schema, usageBase: base, blockedSkills: session.selection.skills,
 	}
 	stream := make(chan adapter.Result, liveStreamCapacity+1)
 	run.subscribers = append(run.subscribers, &subscriber{stream: stream})

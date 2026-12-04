@@ -32,6 +32,7 @@ func toolSelectionFeature() protocol.FeatureSupport {
 type toolSelection struct {
 	catalog       []mcpServerStatus
 	disabled      map[string][]string
+	skills        []string
 	loaded        bool
 	completedTurn bool
 }
@@ -92,6 +93,11 @@ func disabledTools(choice *protocol.ToolChoice, catalog []mcpServerStatus) (map[
 }
 
 func (selection *toolSelection) prepareOpen(ctx context.Context, factory ClientFactory, start native.ThreadStartParams, request protocol.MessageSubmitRequest) error {
+	var err error
+	selection.skills, err = readSkillChoice(request)
+	if err != nil {
+		return err
+	}
 	choice, err := readToolChoice(request)
 	if err != nil || choice == nil {
 		return err
@@ -165,7 +171,11 @@ func policyConfig(ctx context.Context, client Client, cwd string, base map[strin
 	return config, nil
 }
 
-func (session *session) applyToolChoice(ctx context.Context, request protocol.MessageSubmitRequest) error {
+func (session *session) applyRunPolicy(ctx context.Context, request protocol.MessageSubmitRequest) error {
+	skills, err := readSkillChoice(request)
+	if err != nil {
+		return err
+	}
 	choice, err := readToolChoice(request)
 	if err != nil {
 		return err
@@ -184,18 +194,23 @@ func (session *session) applyToolChoice(ctx context.Context, request protocol.Me
 			return err
 		}
 	}
-	if selection.loaded && maps.EqualFunc(selection.disabled, disabled, slices.Equal[[]string]) {
+	if selection.loaded && slices.Equal(selection.skills, skills) && maps.EqualFunc(selection.disabled, disabled, slices.Equal[[]string]) {
 		return nil
 	}
 	if !selection.completedTurn {
-		return errors.New("a first Codex run's tool choice must ride the open message")
+		return errors.New("a first Codex run's choice must ride the open message")
 	}
 	resume := session.threadResume
 	resume.Config, err = policyConfig(ctx, session.client, resume.Cwd, resume.Config, disabled)
 	if err != nil {
 		return err
 	}
+	resume.Config, err = skillConfig(ctx, session.client, session.skillDirectory, resume.Config, skills)
+	if err != nil {
+		return err
+	}
 	selection.loaded = false
+	selection.skills = skills
 	selection.disabled = disabled
 	return session.reattach(ctx, resume)
 }

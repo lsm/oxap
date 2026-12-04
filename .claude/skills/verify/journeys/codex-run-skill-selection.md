@@ -15,3 +15,9 @@ Require exit 0 for each hub. The catalog shows the fixture skill before the
 first run and after each run. A run that excludes the skill shows it disabled
 in the catalog and omits it from the current model instructions. The previous
 instructions still mention the skill. A plain subsequent run restores it.
+
+The [shared native replay](../../../../fixtures/adapters/codex-appserver-0.171.0-oxap-writes/skill-selection.json)
+runs in backend parity CI with the tool-selection corpus. It checks the
+degraded capability disclosure, native enabled value during the exclusion,
+effective catalog, resume config and restoration. It also checks that an
+unrelated host-disabled skill stays disabled and native paths stay private.

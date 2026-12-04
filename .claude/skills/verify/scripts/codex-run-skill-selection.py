@@ -34,6 +34,12 @@ def verify(binary, codex, root, server, stack, kind):
     skill = project / ".agents" / "skills" / SKILL
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text(f"---\nname: {SKILL}\ndescription: A fixture skill.\n---\nFixture.\n")
+    inactive = skill.with_name("host-disabled")
+    inactive.mkdir()
+    (inactive / "SKILL.md").write_text("---\nname: host-disabled\ndescription: A host-disabled skill.\n---\nFixture.\n")
+    with config.open("a") as output:
+        output.write('\n[[skills.config]]\nname = "host-disabled"\nenabled = false\n')
+        output.write(f'\n[[skills.config]]\npath = "{skill / "SKILL.md"}"\nenabled = true\n')
     registry = {"adapters": {"codex": {
         "type": "codex", "executable": str(codex), "model": "fixture", "working_directory": str(project),
         "approval_policy": "never", "sandbox": "read-only",
@@ -60,6 +66,7 @@ def verify(binary, codex, root, server, stack, kind):
         assert envelope["capability_revision"], envelope
         skills = [skill for skill in envelope["payload"]["skills"] if skill["name"] == SKILL]
         assert skills == [{"name": SKILL, "description": "A fixture skill.", "enabled": enabled}], skills
+        assert [skill["enabled"] for skill in envelope["payload"]["skills"] if skill["name"] == "host-disabled"] == [False]
 
     def run(label, excluded=False):
         payload = {"session_id": sid, "delivery": "auto", "messages": [{"role": "user", "content": label}]}
@@ -83,6 +90,7 @@ def verify(binary, codex, root, server, stack, kind):
         blocks.append([part["text"] for item in body["input"] if item.get("role") == "developer"
                        for part in item["content"] if part.get("text", "").startswith("<skills_instructions>")])
     assert len(blocks) == 3 and all(blocks), blocks
+    assert all("- host-disabled:" not in block for history in blocks for block in history), blocks
     assert [f"- {SKILL}:" in block[-1] for block in blocks] == [True, False, True], blocks
     assert any(f"- {SKILL}:" in prior for prior in blocks[1][:-1]), blocks
     hub.stop()
