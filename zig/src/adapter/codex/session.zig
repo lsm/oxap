@@ -322,7 +322,7 @@ fn structuredResult(allocator: std.mem.Allocator, schema: []const u8, final_text
 }
 
 pub const Reducer = struct {
-    attached_sources: []const oap.ToolSourceDescriptor = &.{},
+    attached_sources: []const @import("oxap_types").ToolSourceDescriptor = &.{},
     served_tools: ?contract.ToolAttribution = null,
     arena: *std.heap.ArenaAllocator,
     options: Options,
