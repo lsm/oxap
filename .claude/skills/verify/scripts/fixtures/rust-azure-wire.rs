@@ -20,6 +20,7 @@ fn main() {
     let base_url = std::env::args().nth(1).expect("loopback URL");
     let mode = std::env::args().nth(2).unwrap_or_default();
     let codex = mode.starts_with("codex");
+    let home = std::env::current_dir().expect("isolated home");
     let (provider, api) = if codex {
         ("openai-codex", OPENAI_CODEX_RESPONSES_API)
     } else {
@@ -60,6 +61,7 @@ fn main() {
             })
         })),
         codex_account_id: codex.then(|| "fixture-old-account".into()),
+        codex_version: codex.then(|| codex::client_version(&home)).flatten(),
         ..Runner::default()
     };
     if mode == "codex-granted" {
@@ -72,7 +74,6 @@ fn main() {
         );
     }
     if mode == "codex" {
-        let home = std::env::current_dir().expect("isolated home");
         let mut store = AuthStore::default();
         store.providers.insert(
             provider.into(),

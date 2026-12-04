@@ -280,6 +280,9 @@ pub fn environment_served() -> Arc<Served> {
                 |token, data| codex::refresh(&HttpTransport::new()?, token, data),
                 |access, account| (access, account),
             ),
+            codex_version: std::env::var_os("HOME")
+                .filter(|home| !home.is_empty())
+                .and_then(|home| codex::client_version(std::path::Path::new(&home))),
         },
     );
     served.wait(0, STARTUP_WAIT);
@@ -291,6 +294,7 @@ struct ProviderCredentials {
     copilot: Option<OAuthCredential>,
     anthropic: Option<OAuthCredential>,
     codex: Option<OAuthCredential<(String, Option<String>)>>,
+    codex_version: Option<String>,
 }
 
 fn system_credential<T: 'static>(
@@ -488,6 +492,7 @@ fn runner(
         copilot_credential: credentials.copilot,
         anthropic_credential: credentials.anthropic,
         codex_credential: credentials.codex,
+        codex_version: credentials.codex_version,
         codex_account_id,
         ..Runner::default()
     }

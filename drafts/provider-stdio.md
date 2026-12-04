@@ -40,7 +40,9 @@ catalog endpoint with the stored OAuth login and its account header when
 available. It renews expired stored logins before sending and uses the account
 from the renewed login. The Codex backend has no request-level output cap, so
 an explicit `max_output_tokens` is refused with `unsupported_feature`. Model
-discovery remains a separate step.
+discovery remains a separate step. Both stored logins and credential grants
+use the public model reference and send the Codex client `version`, read from
+the CLI model cache or `version.json`, with `0.0.0` as a fallback.
 
 The Rust hub renews an expired stored Anthropic login when discovering its
 models or before starting inference on Anthropic's catalog endpoint. An

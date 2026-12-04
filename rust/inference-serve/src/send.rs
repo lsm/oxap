@@ -221,6 +221,11 @@ impl Runner {
                 }
             }
         }
+        if model.api == OPENAI_CODEX_RESPONSES_API {
+            extra.retain(|name, _| !name.eq_ignore_ascii_case("version"));
+            let version = self.codex_version.as_deref().unwrap_or("0.0.0");
+            extra.insert("version".into(), version.into());
+        }
         if stored_codex && model.api == OPENAI_CODEX_RESPONSES_API {
             if let Some(account) = account {
                 extra.retain(|name, _| !name.eq_ignore_ascii_case("chatgpt-account-id"));

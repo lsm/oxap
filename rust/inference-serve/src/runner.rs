@@ -40,6 +40,7 @@ pub struct Runner {
     pub anthropic_credential: Option<OAuthCredential>,
     pub codex_credential: Option<OAuthCredential<(String, Option<String>)>>,
     pub codex_account_id: Option<String>,
+    pub codex_version: Option<String>,
     pub reload: Option<Box<dyn Fn() + Send + Sync>>,
     pub ids: Arc<Ids>,
     pub grants: Arc<Grants>,
@@ -307,8 +308,12 @@ impl Runner {
             stored: &|_: &str| None,
             cache: ListingCache::default(),
         };
+        let wire = match (reference.provider_id.as_str(), reference.wire.as_str()) {
+            (CODEX, OPENAI_RESPONSES_API) => OPENAI_CODEX_RESPONSES_API,
+            (_, wire) => wire,
+        };
         discoverer
-            .catalog_model(&reference.provider_id, &reference.wire, &reference.model_id)
+            .catalog_model(&reference.provider_id, wire, &reference.model_id)
             .map(|listed| listed.model)
     }
 

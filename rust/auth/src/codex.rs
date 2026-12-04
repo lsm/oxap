@@ -14,7 +14,7 @@ use crate::store::ProviderAuth;
 
 mod cli_import;
 
-pub use cli_import::import_cli;
+pub use cli_import::{client_version, import_cli};
 
 pub const CALLBACK_PORT: u16 = 1455;
 
