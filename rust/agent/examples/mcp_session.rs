@@ -210,20 +210,24 @@ mod probe {
                 vec![Message::User(UserContent::Text("Use the tools".into()))],
             )?;
             let mut requested = Vec::new();
-            let mut delegated = Vec::new();
+            let mut resolved = Vec::new();
             loop {
                 let event = run.events().recv_timeout(Duration::from_secs(3))?;
-                if let AgentEvent::ToolCallRequested(call) = event {
-                    requested.push(call.name.clone());
-                    if run.resolve_tool(&call.id, ToolResult::default()).is_ok() {
-                        delegated.push(call.name);
+                match event {
+                    AgentEvent::ToolCallRequested(call) => {
+                        requested.push(call.name);
+                        run.resolve_tool(&call.id, ToolResult::default())?;
                     }
-                } else if event.is_terminal() {
-                    break;
+                    AgentEvent::ToolCallResolved { call, result } => {
+                        assert_eq!(result.tool_call_id, call.id);
+                        resolved.push(call.name);
+                    }
+                    event if event.is_terminal() => break,
+                    _ => {}
                 }
             }
-            assert_eq!(requested, expected, "{answer:?}");
-            assert_eq!(delegated, ["native"], "{answer:?}");
+            assert_eq!(requested, ["native"], "{answer:?}");
+            assert_eq!(resolved, expected, "{answer:?}");
             let wanted_prompts = if answer.is_some() {
                 vec![
                     ("mcp_local_echo".to_string(), Operation::External),

@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, TryLockError};
+use std::time::Duration;
 
 use oxap_protocol::{ParticipantId, ToolDefinition, ToolSourceAttachment, ToolSourceDescriptor};
-use oxap_provider::{Message, ToolCall};
+use oxap_provider::{Message, Tool, ToolCall, ToolResult};
 use oxap_tools::mcp::bridge::{AttachmentRefusal, Bridge};
 use oxap_tools::mcp::{Error as McpError, ServerConfig};
 use oxap_tools::permission::Operation;
@@ -11,10 +12,10 @@ use serde_json::value::to_raw_value;
 use crate::{Cancel, Config, Gate, Run};
 
 pub struct McpSession {
-    bridge: Bridge,
+    dispatch: Arc<McpDispatch>,
     sources: Vec<ToolSourceDescriptor>,
     tools: Vec<ToolDefinition>,
-    operations: Arc<HashMap<String, Operation>>,
+    model_tools: Vec<Tool>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -53,16 +54,25 @@ impl McpSession {
                 })
             })
             .collect::<Result<Vec<_>, serde_json::Error>>()?;
+        let model_tools = bridge
+            .tools()
+            .iter()
+            .map(|tool| tool.definition.clone())
+            .collect();
         let operations = bridge
             .tools()
             .iter()
             .map(|tool| (tool.definition.name.clone(), tool.operation))
             .collect();
         Ok(Self {
-            bridge,
+            dispatch: Arc::new(McpDispatch {
+                bridge: Mutex::new(Some(bridge)),
+                operations,
+                closed: Cancel::new(),
+            }),
             sources,
             tools,
-            operations: Arc::new(operations),
+            model_tools,
         })
     }
 
@@ -91,30 +101,75 @@ impl McpSession {
                 tool_source: tool.source.clone(),
             });
         }
-        config.tools.extend(
-            self.bridge
-                .tools()
-                .iter()
-                .map(|tool| tool.definition.clone()),
-        );
-        if !self.operations.is_empty() {
-            config.gate = Some(Arc::new(McpGate {
-                operations: Arc::clone(&self.operations),
-                gate: config.gate.take(),
-            }));
+        if self.model_tools.is_empty() {
+            return Ok(Run::start(parent, config, prompts));
         }
-        Ok(Run::start(parent, config, prompts))
+        config.tools.extend(self.model_tools.iter().cloned());
+        config.gate = Some(Arc::new(McpGate {
+            dispatch: Arc::clone(&self.dispatch),
+            gate: config.gate.take(),
+        }));
+        Ok(Run::start_with_dispatch(
+            parent,
+            config,
+            prompts,
+            Some(Arc::clone(&self.dispatch)),
+        ))
+    }
+}
+
+impl Drop for McpSession {
+    fn drop(&mut self) {
+        self.dispatch.closed.cancel();
+        let bridge = self.dispatch.bridge.lock().unwrap().take();
+        drop(bridge);
+    }
+}
+
+pub(crate) struct McpDispatch {
+    bridge: Mutex<Option<Bridge>>,
+    operations: HashMap<String, Operation>,
+    closed: Cancel,
+}
+
+impl McpDispatch {
+    pub(crate) fn handles(&self, name: &str) -> bool {
+        self.operations.contains_key(name)
+    }
+
+    pub(crate) fn call(&self, call: &ToolCall, run: &Cancel) -> Result<ToolResult, String> {
+        let cancelled = || run.is_cancelled() || self.closed.is_cancelled();
+        let done = run.done();
+        while !cancelled() {
+            match self.bridge.try_lock() {
+                Ok(mut bridge) => {
+                    if let Some(bridge) = bridge.as_mut() {
+                        return bridge
+                            .call(call, &cancelled)
+                            .map_err(|error| error.to_string());
+                    }
+                    break;
+                }
+                Err(TryLockError::WouldBlock) => {
+                    let _ = done.recv_timeout(Duration::from_millis(10));
+                }
+                Err(TryLockError::Poisoned(error)) => {
+                    return Err(error.to_string());
+                }
+            }
+        }
+        Err("the MCP session is closed".into())
     }
 }
 
 struct McpGate {
-    operations: Arc<HashMap<String, Operation>>,
+    dispatch: Arc<McpDispatch>,
     gate: Option<Arc<dyn Gate>>,
 }
 
 impl Gate for McpGate {
     fn approves(&self, call: &ToolCall) -> bool {
-        match self.operations.get(&call.name) {
+        match self.dispatch.operations.get(&call.name) {
             Some(&operation) => self
                 .gate
                 .as_ref()
