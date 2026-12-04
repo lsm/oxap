@@ -1935,7 +1935,7 @@ test "handleAuth login end-to-end drives prompt loop through CLI wrapper" {
     try std.testing.expect(std.mem.find(
         u8,
         stdout_bytes,
-        "https://example.invalid/makai-test-fixture-login",
+        "https://example.invalid/oxap-test-fixture-login",
     ) != null);
     try std.testing.expect(std.mem.find(u8, stdout_bytes, "Login successful.") != null);
 
@@ -4506,7 +4506,7 @@ fn readHttpProviderBody(allocator: std.mem.Allocator, stream: *compat.net.Stream
     var lines = std.mem.splitSequence(u8, header.items, "\r\n");
     const request_line = lines.next() orelse return error.InvalidHttpRequest;
     if (!std.mem.startsWith(u8, request_line, "POST ")) return error.HttpMethodNotAllowed;
-    if (!std.mem.eql(u8, request_line, "POST /oap/v0.1/provider HTTP/1.1")) return error.HttpNotFound;
+    if (!std.mem.eql(u8, request_line, "POST " ++ oxap_provider_http_policy.ENDPOINT_PATH ++ " HTTP/1.1")) return error.HttpNotFound;
     var content_length: ?usize = null;
     var json_content_type = false;
     while (lines.next()) |line| {
@@ -5334,7 +5334,7 @@ fn routedCodex(
     const credential = try routedCredential(surface, arena, entry, row, environ, load_storage);
 
     const base = if (std.mem.endsWith(u8, request, "/responses")) request[0 .. request.len - "/responses".len] else request;
-    const provider = try std.fmt.allocPrint(arena, "oapx-{s}", .{id});
+    const provider = try std.fmt.allocPrint(arena, "oxap-{s}", .{id});
     return codexRoute(arena, entry, provider, row.display_name orelse id, base, credential.key);
 }
 
@@ -5404,7 +5404,7 @@ fn codexBackendConfig(
     const custom = entry.model_endpoint;
     const key = if (custom) |endpoint| environ.get(endpoint.credential_env).? else "";
     const route: CodexRoute = if (custom) |endpoint|
-        try codexRoute(arena, entry, "oapx-custom", "Custom endpoint", endpoint.base_url, key)
+        try codexRoute(arena, entry, "oxap-custom", "Custom endpoint", endpoint.base_url, key)
     else if (entry.model_provider.len > 0)
         try routedCodex(surface, arena, entry, environ, routeStorage)
     else
@@ -6216,15 +6216,15 @@ test "a codex entry naming a catalog provider points the child at that row's Res
     const want_args = [_][]const u8{
         "--enable-feature",
         "-c",
-        "model_provider=\"oapx-openai\"",
+        "model_provider=\"oxap-openai\"",
         "-c",
-        "model_providers.oapx-openai.name=\"OpenAI\"",
+        "model_providers.oxap-openai.name=\"OpenAI\"",
         "-c",
-        "model_providers.oapx-openai.base_url=\"https://api.openai.com/v1\"",
+        "model_providers.oxap-openai.base_url=\"https://api.openai.com/v1\"",
         "-c",
-        "model_providers.oapx-openai.env_key=\"OXAP_PROVIDER_API_KEY\"",
+        "model_providers.oxap-openai.env_key=\"OXAP_PROVIDER_API_KEY\"",
         "-c",
-        "model_providers.oapx-openai.wire_api=\"responses\"",
+        "model_providers.oxap-openai.wire_api=\"responses\"",
     };
     try std.testing.expectEqual(want_args.len, config.args.len);
     for (want_args, config.args) |want, got| try std.testing.expectEqualStrings(want, got);

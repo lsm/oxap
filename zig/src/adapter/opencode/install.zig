@@ -5,7 +5,7 @@ const compat = @import("compat");
 
 pub const download_base = "https://opencode.ai/files/bin/";
 pub const version = harness_pins.opencode_admits[0];
-pub const label = harness_pins.opencode_label;
+pub const label = harness_pins.opencode_endpoint_version;
 
 pub const Archive = enum { zip, tar_gz };
 

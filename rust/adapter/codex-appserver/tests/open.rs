@@ -295,7 +295,7 @@ fn the_default_factory_launches_codex_with_the_host_client_info() {
     session.close().unwrap();
     assert_eq!(
         std::fs::read_to_string(dir.join("initialize")).unwrap(),
-        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"open-agent-protocol\",\"version\":\"0.1\"}}}\n"
+        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"oxap\",\"version\":\"0.1\"}}}\n"
     );
     assert_eq!(
         std::fs::read_to_string(dir.join("start")).unwrap(),

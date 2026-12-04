@@ -55,7 +55,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         service.requests.append((request, self.headers.get('Authorization')))
         if service.mode == 'redirect':
             self.send_response(303)
-            self.send_header('Location', service.target + '/oap/v0.1/provider')
+            self.send_header('Location', service.target + '/oxap/v0.1/provider')
             self.send_header('Content-Length', '0')
             self.end_headers()
             return

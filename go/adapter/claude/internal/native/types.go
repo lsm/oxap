@@ -68,7 +68,7 @@ const (
 	ControlMCPMessage   = "mcp_message"
 
 	HookPreToolUse    = "PreToolUse"
-	ToolSelectionHook = "oap_tool_selection"
+	ToolSelectionHook = "oxap_tool_selection"
 )
 
 var ErrInvalidFrame = errors.New("claude native: invalid frame for a known type")

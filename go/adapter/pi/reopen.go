@@ -17,7 +17,7 @@ import (
 )
 
 const reopenSupportReason = "switch_session loads the bound session file; an absent, empty or mismatched file is refused"
-const reopenRecoveryReason = "Pi restored the bound conversation and reports the current model, thinking level and compaction switch; OAP runs and cursors remain process-local"
+const reopenRecoveryReason = "Pi restored the bound conversation and reports the current model, thinking level and compaction switch; OXAP runs and cursors remain process-local"
 
 type sessionBinding struct {
 	SessionID   string `json:"sessionId"`

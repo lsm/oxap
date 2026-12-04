@@ -14,7 +14,7 @@ pub const endpoint_id = session.endpoint_id;
 pub const capability_revision = harness_pins.pi_capability_revision;
 
 const reopen_support_reason = "switch_session loads the bound session file; an absent, empty or mismatched file is refused";
-const reopen_recovery_reason = "Pi restored the bound conversation and reports the current model, thinking level and compaction switch; OAP runs and cursors remain process-local";
+const reopen_recovery_reason = "Pi restored the bound conversation and reports the current model, thinking level and compaction switch; OXAP runs and cursors remain process-local";
 
 const Binding = struct {
     sessionId: []const u8,
@@ -65,7 +65,7 @@ const features = [_]contract.Feature{
     .{ .key = "session.message.delivery.queue", .level = .unavailable, .reason = "v0.1 admission cannot expose Pi queued prompt semantics safely" },
     .{ .key = "session.message.delivery.steer", .level = .emulated, .reason = "guidance rides Pi's native steer command and settles at the turn boundary Pi injects it" },
     .{ .key = "session.message.submit", .level = .emulated, .reason = "successful prompt response proves admission only" },
-    .{ .key = "session.open", .level = .emulated, .reason = "one ready Pi process is associated with one OAP session" },
+    .{ .key = "session.open", .level = .emulated, .reason = "one ready Pi process is associated with one OXAP session" },
     .{ .key = contract.feature_open_reopen, .level = .native, .reason = reopen_support_reason },
     .{ .key = "session.state", .level = .emulated, .reason = "adapter projection reconciled with get_state" },
     .{ .key = contract.feature_session_reasoning, .level = .native, .reason = "set_thinking_level once the process is ready and again between runs, confirmed by get_state; a level Pi does not run the model at is refused, and a live change restores the level it replaced", .modes = &.{ contract.mode_session_open, contract.mode_session_live } },

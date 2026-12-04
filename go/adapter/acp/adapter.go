@@ -178,7 +178,7 @@ func (a *Adapter) Probe(ctx context.Context) (base.Descriptor, error) {
 		return base.Descriptor{}, err
 	}
 	features := map[string]protocol.FeatureSupport{
-		"protocol.initialize":              {Level: protocol.SupportEmulated, Reason: "ACP initialize is normalized into the OAP adapter boundary"},
+		"protocol.initialize":              {Level: protocol.SupportEmulated, Reason: "ACP initialize is normalized into the OXAP adapter boundary"},
 		"capabilities":                     {Level: protocol.SupportEmulated, Reason: "effective support is synthesized conservatively from stable ACP v1 and adapter policy"},
 		"session.open":                     {Level: protocol.SupportNative},
 		protocol.FeatureOpenReopen:         {Level: protocol.SupportNative, Reason: reopenSupportReason},

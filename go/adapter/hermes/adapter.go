@@ -261,7 +261,7 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		"run.streaming":                  {Level: protocol.SupportNative, Reason: "immediate frames on stdio; post-scrubber provenance disclosed"},
 		"run.status":                     {Level: protocol.SupportEmulated},
 		"run.cancel":                     {Level: protocol.SupportDegraded, Reason: "session.interrupt intent; settlement via message.complete interrupted"},
-		"run.resume":                     {Level: protocol.SupportDegraded, Reason: "the native recovery family is not exercised; OAP resume replays the adapter journal"},
+		"run.resume":                     {Level: protocol.SupportDegraded, Reason: "the native recovery family is not exercised; OXAP resume replays the adapter journal"},
 		"run.reconciliation":             {Level: protocol.SupportDegraded, Reason: "session.info running/turn_started_at corroboration"},
 		"run.replay":                     {Level: protocol.SupportDegraded, Reason: "bounded adapter journal; gaps are explicit and the native events.since ring is not consulted"},
 		"action.tools":                   {Level: protocol.SupportDegraded, Reason: "tool.start/complete only; started synthesized; failures ride in result without a pinned discriminator"},

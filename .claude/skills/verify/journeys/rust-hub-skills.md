@@ -10,7 +10,8 @@ python3 .claude/skills/verify/scripts/hub-skills.py "$RUST_HUB" --rust
 ```
 
 Require five catalogs, three refusals, and exit 0 on each of wrapped stdio and
-HTTP. A skill choice in a submit or opening message disables the scripted skill
+HTTP. Capabilities carry OXAP request and response IDs. HTTP refusals carry OXAP
+error IDs. A skill choice in a submit or opening message disables the scripted skill
 for that run. Cancellation restores it. The inactive skill stays disabled.
 Steer rejects a choice, and listing an unknown session returns `unknown_session`.
 The catalog carries the hub revision. Raw stdio accepts its own revision and

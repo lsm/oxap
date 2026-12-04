@@ -113,8 +113,8 @@ fn provided_discovery_refuses_unsatisfiable_definitions_before_spawn() {
         (vec![foreign], "echo".to_owned(), "elsewhere"),
         (vec![tool("echo"), tool("echo")], "echo".to_owned(), ""),
         (
-            vec![tool("mcp__oap__echo")],
-            "mcp__oap__echo".to_owned(),
+            vec![tool("mcp__oxap__echo")],
+            "mcp__oxap__echo".to_owned(),
             "",
         ),
         (vec![tool("Bash")], "Bash".to_owned(), ""),
