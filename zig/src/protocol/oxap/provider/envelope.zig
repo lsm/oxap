@@ -1,8 +1,8 @@
 const std = @import("std");
 const json_writer = @import("json_writer");
-const oap_types = @import("oap_types");
-const oap_envelope = @import("oap_envelope");
-const types = @import("oap_provider_types");
+const oxap_types = @import("oxap_types");
+const oxap_envelope = @import("oxap_envelope");
+const types = @import("oxap_provider_types");
 
 pub const DecodeError = error{
     InvalidEnvelope,
@@ -163,7 +163,7 @@ fn writeProtocolError(w: *json_writer.JsonWriter, err: types.ProtocolError) !voi
     try w.endObject();
 }
 
-fn writeSnapshotPart(w: *json_writer.JsonWriter, part: oap_types.ContentPart) !void {
+fn writeSnapshotPart(w: *json_writer.JsonWriter, part: oxap_types.ContentPart) !void {
     switch (part) {
         .tool_call => |value| {
             try w.beginObject();
@@ -174,16 +174,16 @@ fn writeSnapshotPart(w: *json_writer.JsonWriter, part: oap_types.ContentPart) !v
                 try w.writeStringField("arguments_partial", partial);
             } else {
                 try w.writeKey("arguments_json");
-                try oap_envelope.writeJsonValueOrString(w, value.arguments_json);
+                try oxap_envelope.writeJsonValueOrString(w, value.arguments_json);
             }
             if (value.carry) |carry| try w.writeStringField("carry", carry);
             try w.endObject();
         },
-        else => try oap_envelope.serializeContentPart(w, part),
+        else => try oxap_envelope.serializeContentPart(w, part),
     }
 }
 
-fn writeSnapshotMessage(w: *json_writer.JsonWriter, message: oap_types.Message) !void {
+fn writeSnapshotMessage(w: *json_writer.JsonWriter, message: oxap_types.Message) !void {
     try w.beginObject();
     if (message.id) |id| try w.writeStringField("id", id);
     try w.writeStringField("role", @tagName(message.role));
@@ -199,7 +199,7 @@ fn writeSnapshotMessage(w: *json_writer.JsonWriter, message: oap_types.Message) 
     try w.endObject();
 }
 
-fn writeMessageArray(w: *json_writer.JsonWriter, key: []const u8, messages: []const oap_types.Message) !void {
+fn writeMessageArray(w: *json_writer.JsonWriter, key: []const u8, messages: []const oxap_types.Message) !void {
     try w.writeKey(key);
     try w.beginArray();
     for (messages) |message| try writeSnapshotMessage(w, message);
@@ -219,7 +219,7 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: types.Payload) !void {
             try w.beginArray();
             for (value.providers) |descriptor| try writeProviderDescriptor(w, descriptor);
             try w.endArray();
-            try oap_envelope.serializeStringArray(w, "protocol_versions", value.protocol_versions);
+            try oxap_envelope.serializeStringArray(w, "protocol_versions", value.protocol_versions);
             try w.endObject();
         },
         .provider_models_list_request => |value| {
@@ -280,7 +280,7 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: types.Payload) !void {
                     if (tool.description) |description| try w.writeStringField("description", description);
                     if (tool.input_schema_json) |schema| {
                         try w.writeKey("input_schema");
-                        try oap_envelope.writeJsonValueOrString(w, schema);
+                        try oxap_envelope.writeJsonValueOrString(w, schema);
                     }
                     try w.endObject();
                 }
@@ -310,7 +310,7 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: types.Payload) !void {
             }
             if (value.output_schema_json) |schema| {
                 try w.writeKey("output_schema");
-                try oap_envelope.writeJsonValueOrString(w, schema);
+                try oxap_envelope.writeJsonValueOrString(w, schema);
             }
             try w.writeBoolField("stream", value.stream);
             if (value.reasoning) |reasoning| {
@@ -325,11 +325,11 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: types.Payload) !void {
             if (value.headers.len > 0) try writeHeaders(w, value.headers);
             if (value.credential_ref) |ref| try w.writeStringField("credential_ref", ref);
             if (value.allow_degraded_features.len > 0) {
-                try oap_envelope.serializeStringArray(w, "allow_degraded_features", value.allow_degraded_features);
+                try oxap_envelope.serializeStringArray(w, "allow_degraded_features", value.allow_degraded_features);
             }
             if (value.metadata_json) |metadata| {
                 try w.writeKey("metadata");
-                try oap_envelope.writeJsonValueOrString(w, metadata);
+                try oxap_envelope.writeJsonValueOrString(w, metadata);
             }
             try w.endObject();
         },
@@ -380,7 +380,7 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: types.Payload) !void {
                 try w.writeStringField("tool_call_id", call.tool_call_id);
                 try w.writeStringField("name", call.name);
                 try w.writeKey("arguments_json");
-                try oap_envelope.writeJsonValueOrString(w, call.arguments_json);
+                try oxap_envelope.writeJsonValueOrString(w, call.arguments_json);
                 try w.endObject();
             }
             if (value.carry) |carry| try w.writeStringField("carry", carry);
@@ -390,10 +390,10 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: types.Payload) !void {
         .inference_completed => |value| {
             try w.beginObject();
             try w.writeKey("message");
-            try oap_envelope.serializeMessage(w, value.message);
+            try oxap_envelope.serializeMessage(w, value.message);
             try w.writeStringField("stop_reason", @tagName(value.stop_reason));
             if (value.usage) |usage| {
-                if (!usage.isEmpty()) try oap_envelope.serializeUsage(w, usage);
+                if (!usage.isEmpty()) try oxap_envelope.serializeUsage(w, usage);
             }
             try w.endObject();
         },
@@ -402,7 +402,7 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: types.Payload) !void {
             try w.writeKey("error");
             try writeProtocolError(w, value.err);
             if (value.usage) |usage| {
-                if (!usage.isEmpty()) try oap_envelope.serializeUsage(w, usage);
+                if (!usage.isEmpty()) try oxap_envelope.serializeUsage(w, usage);
             }
             try w.endObject();
         },
@@ -426,7 +426,7 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: types.Payload) !void {
             try w.writeKey("error");
             try writeProtocolError(w, value.err);
             if (value.protocol_versions.len > 0) {
-                try oap_envelope.serializeStringArray(w, "protocol_versions", value.protocol_versions);
+                try oxap_envelope.serializeStringArray(w, "protocol_versions", value.protocol_versions);
             }
             try w.endObject();
         },
@@ -443,35 +443,35 @@ pub fn deserializeEnvelope(line: []const u8, allocator: std.mem.Allocator) !type
     if (parsed.value != .object) return DecodeError.InvalidEnvelope;
     const root = parsed.value.object;
 
-    const protocol = try oap_envelope.requiredString(root, "protocol");
+    const protocol = try oxap_envelope.requiredString(root, "protocol");
     if (!std.mem.eql(u8, protocol, types.PROTOCOL)) return DecodeError.ProtocolMismatch;
 
-    const version = try oap_envelope.requiredString(root, "version");
+    const version = try oxap_envelope.requiredString(root, "version");
     if (!std.mem.eql(u8, version, types.VERSION)) return DecodeError.VersionMismatch;
 
-    const profile = try oap_envelope.requiredString(root, "profile");
+    const profile = try oxap_envelope.requiredString(root, "profile");
     if (!std.mem.eql(u8, profile, types.PROFILE)) return DecodeError.ProfileMismatch;
 
-    const type_name = try oap_envelope.requiredString(root, "type");
+    const type_name = try oxap_envelope.requiredString(root, "type");
     const tag = types.payloadTypeFromName(type_name) orelse return DecodeError.UnknownEnvelopeType;
 
     const payload_value = root.get("payload") orelse return DecodeError.MissingField;
     if (payload_value != .object) return DecodeError.InvalidField;
 
-    const id = try oap_envelope.requiredOwnedString(root, "id", allocator);
+    const id = try oxap_envelope.requiredOwnedString(root, "id", allocator);
     errdefer allocator.free(id);
 
-    const in_reply_to = try oap_envelope.optionalOwnedString(root, "in_reply_to", allocator);
+    const in_reply_to = try oxap_envelope.optionalOwnedString(root, "in_reply_to", allocator);
     errdefer if (in_reply_to) |value| allocator.free(value);
 
-    const inference_id = try oap_envelope.optionalOwnedString(root, "inference_id", allocator);
+    const inference_id = try oxap_envelope.optionalOwnedString(root, "inference_id", allocator);
     errdefer if (inference_id) |value| allocator.free(value);
 
-    const capability_revision = try oap_envelope.optionalOwnedString(root, "capability_revision", allocator);
+    const capability_revision = try oxap_envelope.optionalOwnedString(root, "capability_revision", allocator);
     errdefer if (capability_revision) |value| allocator.free(value);
 
-    const sequence = try oap_envelope.optionalUnsigned(root, "sequence");
-    const timestamp_ms = try oap_envelope.optionalInteger(root, "timestamp_ms");
+    const sequence = try oxap_envelope.optionalUnsigned(root, "sequence");
+    const timestamp_ms = try oxap_envelope.optionalInteger(root, "timestamp_ms");
 
     var payload = try deserializePayload(tag, payload_value.object, allocator);
     errdefer payload.deinit(allocator);
@@ -532,18 +532,18 @@ fn deserializeCompatibility(obj: std.json.ObjectMap) !types.CompatibilityFacts {
     const facts = value.object;
 
     return types.CompatibilityFacts{
-        .max_tokens_field = try oap_envelope.optionalEnum(types.MaxTokensField, facts, "max_tokens_field"),
-        .thinking_format = try oap_envelope.optionalEnum(types.ThinkingFormat, facts, "thinking_format"),
-        .usage_in_streaming = try oap_envelope.optionalEnum(types.UsageInStreaming, facts, "usage_in_streaming"),
-        .requires_assistant_after_tool_result = try oap_envelope.optionalBool(facts, "requires_assistant_after_tool_result"),
-        .requires_tool_result_name = try oap_envelope.optionalBool(facts, "requires_tool_result_name"),
-        .requires_thinking_as_text = try oap_envelope.optionalBool(facts, "requires_thinking_as_text"),
-        .supports_strict_mode = try oap_envelope.optionalBool(facts, "supports_strict_mode"),
-        .supports_store = try oap_envelope.optionalBool(facts, "supports_store"),
-        .supports_developer_role = try oap_envelope.optionalBool(facts, "supports_developer_role"),
-        .supports_reasoning_effort = try oap_envelope.optionalBool(facts, "supports_reasoning_effort"),
+        .max_tokens_field = try oxap_envelope.optionalEnum(types.MaxTokensField, facts, "max_tokens_field"),
+        .thinking_format = try oxap_envelope.optionalEnum(types.ThinkingFormat, facts, "thinking_format"),
+        .usage_in_streaming = try oxap_envelope.optionalEnum(types.UsageInStreaming, facts, "usage_in_streaming"),
+        .requires_assistant_after_tool_result = try oxap_envelope.optionalBool(facts, "requires_assistant_after_tool_result"),
+        .requires_tool_result_name = try oxap_envelope.optionalBool(facts, "requires_tool_result_name"),
+        .requires_thinking_as_text = try oxap_envelope.optionalBool(facts, "requires_thinking_as_text"),
+        .supports_strict_mode = try oxap_envelope.optionalBool(facts, "supports_strict_mode"),
+        .supports_store = try oxap_envelope.optionalBool(facts, "supports_store"),
+        .supports_developer_role = try oxap_envelope.optionalBool(facts, "supports_developer_role"),
+        .supports_reasoning_effort = try oxap_envelope.optionalBool(facts, "supports_reasoning_effort"),
         .tool_call_id_format = try optionalToolCallIdFormat(facts),
-        .cache_ttl_control = try oap_envelope.optionalBool(facts, "cache_ttl_control"),
+        .cache_ttl_control = try oxap_envelope.optionalBool(facts, "cache_ttl_control"),
     };
 }
 
@@ -570,24 +570,24 @@ fn deserializeSnapshotPart(
     value: std.json.Value,
     allocator: std.mem.Allocator,
     allow_partial: bool,
-) !oap_types.ContentPart {
+) !oxap_types.ContentPart {
     if (value == .object) {
         if (value.object.get("arguments_partial")) |partial| {
             if (!allow_partial) return DecodeError.PartialArgumentsInTerminal;
             if (partial != .string) return DecodeError.InvalidField;
             if (value.object.get("arguments_json") != null) return DecodeError.InvalidField;
 
-            const tool_call_id = try oap_envelope.requiredOwnedString(value.object, "tool_call_id", allocator);
+            const tool_call_id = try oxap_envelope.requiredOwnedString(value.object, "tool_call_id", allocator);
             errdefer allocator.free(tool_call_id);
-            const name = try oap_envelope.requiredOwnedString(value.object, "name", allocator);
+            const name = try oxap_envelope.requiredOwnedString(value.object, "name", allocator);
             errdefer allocator.free(name);
             const empty = try allocator.dupe(u8, "");
             errdefer allocator.free(empty);
             const owned_partial = try allocator.dupe(u8, partial.string);
             errdefer allocator.free(owned_partial);
-            const carry = try oap_envelope.optionalOwnedString(value.object, "carry", allocator);
+            const carry = try oxap_envelope.optionalOwnedString(value.object, "carry", allocator);
 
-            return oap_types.ContentPart{ .tool_call = .{
+            return oxap_types.ContentPart{ .tool_call = .{
                 .tool_call_id = tool_call_id,
                 .name = name,
                 .arguments_json = empty,
@@ -596,26 +596,26 @@ fn deserializeSnapshotPart(
             } };
         }
     }
-    return oap_envelope.deserializeContentPart(value, allocator);
+    return oxap_envelope.deserializeContentPart(value, allocator);
 }
 
 fn deserializeSnapshotMessage(
     value: std.json.Value,
     allocator: std.mem.Allocator,
     allow_partial: bool,
-) !oap_types.Message {
+) !oxap_types.Message {
     if (value != .object) return DecodeError.InvalidField;
     const obj = value.object;
 
     const content_value = obj.get("content") orelse return DecodeError.MissingField;
-    if (content_value != .array) return oap_envelope.deserializeMessage(value, allocator);
+    if (content_value != .array) return oxap_envelope.deserializeMessage(value, allocator);
 
-    const id = try oap_envelope.optionalOwnedString(obj, "id", allocator);
+    const id = try oxap_envelope.optionalOwnedString(obj, "id", allocator);
     errdefer if (id) |owned| allocator.free(owned);
-    const role = try oap_envelope.requiredEnum(oap_types.Role, obj, "role");
+    const role = try oxap_envelope.requiredEnum(oxap_types.Role, obj, "role");
 
     if (content_value.array.items.len == 0) return DecodeError.InvalidField;
-    const parts = try allocator.alloc(oap_types.ContentPart, content_value.array.items.len);
+    const parts = try allocator.alloc(oxap_types.ContentPart, content_value.array.items.len);
     var built: usize = 0;
     errdefer {
         for (parts[0..built]) |*part| part.deinit(allocator);
@@ -626,7 +626,7 @@ fn deserializeSnapshotMessage(
         built += 1;
     }
 
-    return oap_types.Message{ .id = id, .role = role, .content = .{ .parts = parts } };
+    return oxap_types.Message{ .id = id, .role = role, .content = .{ .parts = parts } };
 }
 
 fn deserializeMessageArrayWithPolicy(
@@ -634,11 +634,11 @@ fn deserializeMessageArrayWithPolicy(
     key: []const u8,
     allocator: std.mem.Allocator,
     allow_partial: bool,
-) !?[]oap_types.Message {
+) !?[]oxap_types.Message {
     const value = obj.get(key) orelse return null;
     if (value != .array) return DecodeError.InvalidField;
 
-    var list = std.ArrayList(oap_types.Message).empty;
+    var list = std.ArrayList(oxap_types.Message).empty;
     errdefer {
         for (list.items) |*message| message.deinit(allocator);
         list.deinit(allocator);
@@ -652,7 +652,7 @@ fn deserializeMessageArrayWithPolicy(
     return try list.toOwnedSlice(allocator);
 }
 
-fn deserializeMessageArray(obj: std.json.ObjectMap, key: []const u8, allocator: std.mem.Allocator) !?[]oap_types.Message {
+fn deserializeMessageArray(obj: std.json.ObjectMap, key: []const u8, allocator: std.mem.Allocator) !?[]oxap_types.Message {
     return deserializeMessageArrayWithPolicy(obj, key, allocator, true);
 }
 
@@ -662,12 +662,12 @@ fn deserializeProtocolError(value: std.json.Value, allocator: std.mem.Allocator)
 
     try rejectUnknownMembers(obj, &.{ "code", "message", "retriable", "details" });
 
-    const code = try oap_envelope.requiredEnum(types.ErrorCode, obj, "code");
-    const message = try oap_envelope.requiredOwnedString(obj, "message", allocator);
+    const code = try oxap_envelope.requiredEnum(types.ErrorCode, obj, "code");
+    const message = try oxap_envelope.requiredOwnedString(obj, "message", allocator);
     errdefer allocator.free(message);
-    const retriable = try oap_envelope.optionalBool(obj, "retriable");
+    const retriable = try oxap_envelope.optionalBool(obj, "retriable");
 
-    var details = std.ArrayList(oap_types.DetailEntry).empty;
+    var details = std.ArrayList(oxap_types.DetailEntry).empty;
     errdefer {
         for (details.items) |entry| {
             allocator.free(entry.key);
@@ -753,15 +753,15 @@ fn deserializePayload(
         .inference_sync_request => return types.Payload{ .inference_sync_request = .{} },
         .inference_cancel_response => {
             return types.Payload{ .inference_cancel_response = .{
-                .accepted = try oap_envelope.requiredBool(obj, "accepted"),
+                .accepted = try oxap_envelope.requiredBool(obj, "accepted"),
             } };
         },
         .provider_models_list_request => {
-            const provider_id = try oap_envelope.optionalOwnedString(obj, "provider_id", allocator);
+            const provider_id = try oxap_envelope.optionalOwnedString(obj, "provider_id", allocator);
             return types.Payload{ .provider_models_list_request = .{ .provider_id = provider_id } };
         },
         .inference_cancel_request => {
-            const reason = try oap_envelope.optionalOwnedString(obj, "reason", allocator);
+            const reason = try oxap_envelope.optionalOwnedString(obj, "reason", allocator);
             return types.Payload{ .inference_cancel_request = .{ .reason = reason } };
         },
         .inference_sync_response => {
@@ -769,12 +769,12 @@ fn deserializePayload(
             return types.Payload{ .inference_sync_response = .{ .snapshot = snapshot } };
         },
         .provider_credential_grant_request => {
-            const provider_id = try oap_envelope.requiredOwnedString(obj, "provider_id", allocator);
+            const provider_id = try oxap_envelope.requiredOwnedString(obj, "provider_id", allocator);
             errdefer allocator.free(provider_id);
-            const nonce = try oap_envelope.requiredOwnedString(obj, "nonce", allocator);
+            const nonce = try oxap_envelope.requiredOwnedString(obj, "nonce", allocator);
             errdefer allocator.free(nonce);
-            const ttl_ms = try oap_envelope.optionalUnsigned(obj, "ttl_ms");
-            const value = try oap_envelope.optionalOwnedString(obj, "value", allocator);
+            const ttl_ms = try oxap_envelope.optionalUnsigned(obj, "ttl_ms");
+            const value = try oxap_envelope.optionalOwnedString(obj, "value", allocator);
             return types.Payload{ .provider_credential_grant_request = .{
                 .provider_id = provider_id,
                 .nonce = nonce,
@@ -783,16 +783,16 @@ fn deserializePayload(
             } };
         },
         .provider_credential_grant_channel => {
-            const nonce = try oap_envelope.requiredOwnedString(obj, "nonce", allocator);
+            const nonce = try oxap_envelope.requiredOwnedString(obj, "nonce", allocator);
             errdefer allocator.free(nonce);
-            const channel = try oap_envelope.requiredOwnedString(obj, "channel", allocator);
+            const channel = try oxap_envelope.requiredOwnedString(obj, "channel", allocator);
             return types.Payload{ .provider_credential_grant_channel = .{ .nonce = nonce, .channel = channel } };
         },
         .provider_credential_grant_response => {
-            const accepted = try oap_envelope.requiredBool(obj, "accepted");
-            const credential_ref = try oap_envelope.optionalOwnedString(obj, "credential_ref", allocator);
+            const accepted = try oxap_envelope.requiredBool(obj, "accepted");
+            const credential_ref = try oxap_envelope.optionalOwnedString(obj, "credential_ref", allocator);
             errdefer if (credential_ref) |value| allocator.free(value);
-            const expires_at_ms = try oap_envelope.optionalInteger(obj, "expires_at_ms");
+            const expires_at_ms = try oxap_envelope.optionalInteger(obj, "expires_at_ms");
             var err: ?types.ProtocolError = null;
             errdefer if (err) |*value| value.deinit(allocator);
             if (obj.get("error")) |error_value| {
@@ -810,11 +810,11 @@ fn deserializePayload(
             } };
         },
         .inference_create_response => {
-            const accepted = try oap_envelope.requiredBool(obj, "accepted");
+            const accepted = try oxap_envelope.requiredBool(obj, "accepted");
             const honoured = blk: {
                 const value = obj.get("honoured") orelse break :blk null;
                 if (value != .object) return DecodeError.InvalidField;
-                break :blk try oap_envelope.optionalEnum(types.SnapshotPolicy, value.object, "include_snapshot");
+                break :blk try oxap_envelope.optionalEnum(types.SnapshotPolicy, value.object, "include_snapshot");
             };
             var err: ?types.ProtocolError = null;
             errdefer if (err) |*value| value.deinit(allocator);
@@ -831,17 +831,17 @@ fn deserializePayload(
             } };
         },
         .inference_started => {
-            const model_ref = try oap_envelope.requiredOwnedString(obj, "model_ref", allocator);
+            const model_ref = try oxap_envelope.requiredOwnedString(obj, "model_ref", allocator);
             errdefer allocator.free(model_ref);
-            const started = try oap_envelope.optionalInteger(obj, "started_at_ms") orelse return DecodeError.MissingField;
+            const started = try oxap_envelope.optionalInteger(obj, "started_at_ms") orelse return DecodeError.MissingField;
             return types.Payload{ .inference_started = .{ .model_ref = model_ref, .started_at_ms = started } };
         },
         .inference_part_started => {
             const part_index = try requiredPartIndex(obj);
-            const part_kind = try oap_envelope.requiredEnum(types.PartKind, obj, "part_kind");
-            const tool_call_id = try oap_envelope.optionalOwnedString(obj, "tool_call_id", allocator);
+            const part_kind = try oxap_envelope.requiredEnum(types.PartKind, obj, "part_kind");
+            const tool_call_id = try oxap_envelope.optionalOwnedString(obj, "tool_call_id", allocator);
             errdefer if (tool_call_id) |value| allocator.free(value);
-            const name = try oap_envelope.optionalOwnedString(obj, "name", allocator);
+            const name = try oxap_envelope.optionalOwnedString(obj, "name", allocator);
             errdefer if (name) |value| allocator.free(value);
             if (part_kind == .tool_call and (tool_call_id == null or name == null)) return DecodeError.MissingField;
             if (part_kind != .tool_call and (tool_call_id != null or name != null)) return DecodeError.InvalidField;
@@ -854,7 +854,7 @@ fn deserializePayload(
         },
         .inference_part_delta => {
             const part_index = try requiredPartIndex(obj);
-            const delta = try oap_envelope.requiredOwnedString(obj, "delta", allocator);
+            const delta = try oxap_envelope.requiredOwnedString(obj, "delta", allocator);
             errdefer allocator.free(delta);
             const snapshot = try deserializeMessageArray(obj, "snapshot", allocator);
             return types.Payload{ .inference_part_delta = .{
@@ -865,10 +865,10 @@ fn deserializePayload(
         },
         .inference_part_ended => {
             const part_index = try requiredPartIndex(obj);
-            const part_kind = try oap_envelope.requiredEnum(types.PartKind, obj, "part_kind");
+            const part_kind = try oxap_envelope.requiredEnum(types.PartKind, obj, "part_kind");
             var text: ?[]const u8 = null;
             errdefer if (text) |value| allocator.free(value);
-            var tool_call: ?oap_types.ToolCallPart = null;
+            var tool_call: ?oxap_types.ToolCallPart = null;
             errdefer if (tool_call) |*value| value.deinit(allocator);
 
             switch (part_kind) {
@@ -876,20 +876,20 @@ fn deserializePayload(
                     const call_value = obj.get("tool_call") orelse return DecodeError.MissingField;
                     if (call_value != .object) return DecodeError.InvalidField;
                     const call_obj = call_value.object;
-                    const call_id = try oap_envelope.requiredOwnedString(call_obj, "tool_call_id", allocator);
+                    const call_id = try oxap_envelope.requiredOwnedString(call_obj, "tool_call_id", allocator);
                     errdefer allocator.free(call_id);
-                    const name = try oap_envelope.requiredOwnedString(call_obj, "name", allocator);
+                    const name = try oxap_envelope.requiredOwnedString(call_obj, "name", allocator);
                     errdefer allocator.free(name);
                     const arguments_value = call_obj.get("arguments_json") orelse return DecodeError.MissingField;
-                    const arguments = try oap_envelope.ownedRawJson(arguments_value, allocator);
+                    const arguments = try oxap_envelope.ownedRawJson(arguments_value, allocator);
                     tool_call = .{ .tool_call_id = call_id, .name = name, .arguments_json = arguments };
                 },
                 .text, .reasoning => {
-                    text = try oap_envelope.requiredOwnedString(obj, "text", allocator);
+                    text = try oxap_envelope.requiredOwnedString(obj, "text", allocator);
                 },
             }
 
-            const carry = try oap_envelope.optionalOwnedString(obj, "carry", allocator);
+            const carry = try oxap_envelope.optionalOwnedString(obj, "carry", allocator);
             errdefer if (carry) |value| allocator.free(value);
             if (carry != null and part_kind == .text) return DecodeError.InvalidField;
 
@@ -907,11 +907,11 @@ fn deserializePayload(
             const message_value = obj.get("message") orelse return DecodeError.MissingField;
             var message = try deserializeSnapshotMessage(message_value, allocator, false);
             errdefer message.deinit(allocator);
-            const stop_reason = try oap_envelope.requiredEnum(types.StopReason, obj, "stop_reason");
-            var usage: ?oap_types.Usage = null;
+            const stop_reason = try oxap_envelope.requiredEnum(types.StopReason, obj, "stop_reason");
+            var usage: ?oxap_types.Usage = null;
             if (obj.get("usage")) |usage_value| {
                 if (usage_value != .object) return DecodeError.InvalidField;
-                usage = try oap_envelope.deserializeUsage(obj);
+                usage = try oxap_envelope.deserializeUsage(obj);
             }
             return types.Payload{ .inference_completed = .{
                 .message = message,
@@ -923,10 +923,10 @@ fn deserializePayload(
             const error_value = obj.get("error") orelse return DecodeError.MissingField;
             var err = try deserializeProtocolError(error_value, allocator);
             errdefer err.deinit(allocator);
-            var usage: ?oap_types.Usage = null;
+            var usage: ?oxap_types.Usage = null;
             if (obj.get("usage")) |usage_value| {
                 if (usage_value != .object) return DecodeError.InvalidField;
-                usage = try oap_envelope.deserializeUsage(obj);
+                usage = try oxap_envelope.deserializeUsage(obj);
             }
             return types.Payload{ .inference_failed = .{ .err = err, .usage = usage } };
         },
@@ -935,7 +935,7 @@ fn deserializePayload(
             var err = try deserializeProtocolError(error_value, allocator);
             errdefer err.deinit(allocator);
             const versions = if (obj.get("protocol_versions") != null)
-                try oap_envelope.deserializeStringArray(obj, "protocol_versions", allocator)
+                try oxap_envelope.deserializeStringArray(obj, "protocol_versions", allocator)
             else
                 &.{};
             return types.Payload{ .protocol_error = .{ .err = err, .protocol_versions = versions } };
@@ -947,13 +947,13 @@ fn deserializePayload(
 }
 
 fn requiredPartIndex(obj: std.json.ObjectMap) !u32 {
-    const value = try oap_envelope.optionalUnsigned(obj, "part_index") orelse return DecodeError.MissingField;
+    const value = try oxap_envelope.optionalUnsigned(obj, "part_index") orelse return DecodeError.MissingField;
     if (value > std.math.maxInt(u32)) return DecodeError.InvalidField;
     return @intCast(value);
 }
 
 fn optionalU32(obj: std.json.ObjectMap, key: []const u8) !?u32 {
-    const value = try oap_envelope.optionalUnsigned(obj, key) orelse return null;
+    const value = try oxap_envelope.optionalUnsigned(obj, key) orelse return null;
     if (value > std.math.maxInt(u32)) return DecodeError.InvalidField;
     return @intCast(value);
 }
@@ -968,7 +968,7 @@ fn optionalF32(obj: std.json.ObjectMap, key: []const u8) !?f32 {
 }
 
 fn deserializeCreateRequest(obj: std.json.ObjectMap, allocator: std.mem.Allocator) !types.Payload {
-    const model_ref = try oap_envelope.requiredOwnedString(obj, "model_ref", allocator);
+    const model_ref = try oxap_envelope.requiredOwnedString(obj, "model_ref", allocator);
     errdefer allocator.free(model_ref);
 
     const messages = try deserializeMessageArray(obj, "messages", allocator) orelse return DecodeError.MissingField;
@@ -994,11 +994,11 @@ fn deserializeCreateRequest(obj: std.json.ObjectMap, allocator: std.mem.Allocato
                     !std.mem.eql(u8, key, "input_schema")) return DecodeError.UnknownField;
             }
             if (item.object.get("input_schema") == null) return DecodeError.MissingField;
-            const name = try oap_envelope.requiredOwnedString(item.object, "name", allocator);
+            const name = try oxap_envelope.requiredOwnedString(item.object, "name", allocator);
             errdefer allocator.free(name);
-            const description = try oap_envelope.optionalOwnedString(item.object, "description", allocator);
+            const description = try oxap_envelope.optionalOwnedString(item.object, "description", allocator);
             errdefer if (description) |value| allocator.free(value);
-            const schema = try oap_envelope.optionalRawJson(item.object, "input_schema", allocator);
+            const schema = try oxap_envelope.optionalRawJson(item.object, "input_schema", allocator);
             errdefer if (schema) |value| allocator.free(value);
             try tools.append(allocator, .{
                 .name = name,
@@ -1022,14 +1022,14 @@ fn deserializeCreateRequest(obj: std.json.ObjectMap, allocator: std.mem.Allocato
                 } else return DecodeError.InvalidField;
             },
             .object => |choice_obj| {
-                const name = try oap_envelope.requiredOwnedString(choice_obj, "function", allocator);
+                const name = try oxap_envelope.requiredOwnedString(choice_obj, "function", allocator);
                 tool_choice = .{ .function = name };
             },
             else => return DecodeError.InvalidField,
         }
     }
 
-    const output_schema = try oap_envelope.optionalRawJson(obj, "output_schema", allocator);
+    const output_schema = try oxap_envelope.optionalRawJson(obj, "output_schema", allocator);
     errdefer if (output_schema) |value| allocator.free(value);
 
     var reasoning: ?types.ReasoningOptions = null;
@@ -1038,33 +1038,33 @@ fn deserializeCreateRequest(obj: std.json.ObjectMap, allocator: std.mem.Allocato
         if (reasoning_value != .object) return DecodeError.InvalidField;
         const reasoning_obj = reasoning_value.object;
         if (reasoning_obj.get("encrypted_carry") != null) return DecodeError.CarryInReasoningOptions;
-        const effort = try oap_envelope.optionalOwnedString(reasoning_obj, "effort", allocator);
+        const effort = try oxap_envelope.optionalOwnedString(reasoning_obj, "effort", allocator);
         errdefer if (effort) |value| allocator.free(value);
         reasoning = .{
-            .enabled = try oap_envelope.optionalBool(reasoning_obj, "enabled"),
+            .enabled = try oxap_envelope.optionalBool(reasoning_obj, "enabled"),
             .budget_tokens = try optionalU32(reasoning_obj, "budget_tokens"),
             .effort = effort,
         };
     }
 
-    const include_snapshot = try oap_envelope.optionalEnum(types.SnapshotPolicy, obj, "include_snapshot") orelse .never;
+    const include_snapshot = try oxap_envelope.optionalEnum(types.SnapshotPolicy, obj, "include_snapshot") orelse .never;
 
     const headers = try deserializeHeaders(obj, allocator, true);
     errdefer types.freeHeaders(allocator, headers);
 
-    const credential_ref = try oap_envelope.optionalOwnedString(obj, "credential_ref", allocator);
+    const credential_ref = try oxap_envelope.optionalOwnedString(obj, "credential_ref", allocator);
     errdefer if (credential_ref) |value| allocator.free(value);
 
-    const metadata = try oap_envelope.optionalRawJson(obj, "metadata", allocator);
+    const metadata = try oxap_envelope.optionalRawJson(obj, "metadata", allocator);
     errdefer if (metadata) |value| allocator.free(value);
 
     const max_output_tokens = try optionalU32(obj, "max_output_tokens");
     const temperature = try optionalF32(obj, "temperature");
     const top_p = try optionalF32(obj, "top_p");
-    const stream = try oap_envelope.optionalBool(obj, "stream") orelse true;
+    const stream = try oxap_envelope.optionalBool(obj, "stream") orelse true;
 
     const degraded = if (obj.get("allow_degraded_features") != null)
-        try oap_envelope.deserializeStringArray(obj, "allow_degraded_features", allocator)
+        try oxap_envelope.deserializeStringArray(obj, "allow_degraded_features", allocator)
     else
         &.{};
     errdefer types.freeStringList(allocator, degraded);
@@ -1104,16 +1104,16 @@ fn deserializeDescribeResponse(obj: std.json.ObjectMap, allocator: std.mem.Alloc
         if (item != .object) return DecodeError.InvalidField;
         const descriptor_obj = item.object;
 
-        const id = try oap_envelope.requiredOwnedString(descriptor_obj, "id", allocator);
+        const id = try oxap_envelope.requiredOwnedString(descriptor_obj, "id", allocator);
         errdefer allocator.free(id);
-        const display_name = try oap_envelope.optionalOwnedString(descriptor_obj, "display_name", allocator);
+        const display_name = try oxap_envelope.optionalOwnedString(descriptor_obj, "display_name", allocator);
         errdefer if (display_name) |value| allocator.free(value);
-        const wire = try oap_envelope.requiredEnum(types.Wire, descriptor_obj, "wire");
-        const wire_id = try oap_envelope.optionalOwnedString(descriptor_obj, "wire_id", allocator);
+        const wire = try oxap_envelope.requiredEnum(types.Wire, descriptor_obj, "wire");
+        const wire_id = try oxap_envelope.optionalOwnedString(descriptor_obj, "wire_id", allocator);
         errdefer if (wire_id) |value| allocator.free(value);
         if (wire_id != null and wire != .other) return DecodeError.InvalidField;
-        const framing = try oap_envelope.requiredEnum(types.Framing, descriptor_obj, "framing");
-        const endpoint = try oap_envelope.requiredOwnedString(descriptor_obj, "endpoint", allocator);
+        const framing = try oxap_envelope.requiredEnum(types.Framing, descriptor_obj, "framing");
+        const endpoint = try oxap_envelope.requiredOwnedString(descriptor_obj, "endpoint", allocator);
         errdefer allocator.free(endpoint);
         const headers = try deserializeHeaders(descriptor_obj, allocator, true);
         errdefer types.freeHeaders(allocator, headers);
@@ -1121,7 +1121,7 @@ fn deserializeDescribeResponse(obj: std.json.ObjectMap, allocator: std.mem.Alloc
 
         var policies = std.ArrayList(types.SnapshotPolicy).empty;
         errdefer policies.deinit(allocator);
-        const answers_sync = try oap_envelope.optionalBool(descriptor_obj, "answers_sync") orelse false;
+        const answers_sync = try oxap_envelope.optionalBool(descriptor_obj, "answers_sync") orelse false;
         if (descriptor_obj.get("snapshot_policies")) |list_value| {
             if (list_value != .array) return DecodeError.InvalidField;
             for (list_value.array.items) |policy_item| {
@@ -1131,9 +1131,9 @@ fn deserializeDescribeResponse(obj: std.json.ObjectMap, allocator: std.mem.Alloc
             }
         }
 
-        const credential_grant = try oap_envelope.optionalEnum(types.CredentialGrantChannel, descriptor_obj, "credential_grant") orelse .none;
-        const allows_anonymous = try oap_envelope.optionalBool(descriptor_obj, "allows_anonymous") orelse false;
-        const round_trips_carry = try oap_envelope.optionalBool(descriptor_obj, "round_trips_carry") orelse false;
+        const credential_grant = try oxap_envelope.optionalEnum(types.CredentialGrantChannel, descriptor_obj, "credential_grant") orelse .none;
+        const allows_anonymous = try oxap_envelope.optionalBool(descriptor_obj, "allows_anonymous") orelse false;
+        const round_trips_carry = try oxap_envelope.optionalBool(descriptor_obj, "round_trips_carry") orelse false;
         const context_window = try optionalU32(descriptor_obj, "context_window");
         const max_output_tokens = try optionalU32(descriptor_obj, "max_output_tokens");
         const grant_kinds = try deserializeGrantKinds(descriptor_obj, allocator);
@@ -1162,12 +1162,12 @@ fn deserializeDescribeResponse(obj: std.json.ObjectMap, allocator: std.mem.Alloc
     }
 
     const versions = if (obj.get("protocol_versions") != null)
-        try oap_envelope.deserializeStringArray(obj, "protocol_versions", allocator)
+        try oxap_envelope.deserializeStringArray(obj, "protocol_versions", allocator)
     else
         &.{};
     errdefer types.freeStringList(allocator, versions);
 
-    const profile_revision = try oap_envelope.optionalOwnedString(obj, "profile_revision", allocator);
+    const profile_revision = try oxap_envelope.optionalOwnedString(obj, "profile_revision", allocator);
     errdefer if (profile_revision) |value| allocator.free(value);
 
     const owned_providers = try providers.toOwnedSlice(allocator);
@@ -1193,15 +1193,15 @@ fn deserializeModelsListResponse(obj: std.json.ObjectMap, allocator: std.mem.All
         if (item != .object) return DecodeError.InvalidField;
         const entry_obj = item.object;
 
-        const model_ref = try oap_envelope.requiredOwnedString(entry_obj, "model_ref", allocator);
+        const model_ref = try oxap_envelope.requiredOwnedString(entry_obj, "model_ref", allocator);
         errdefer allocator.free(model_ref);
-        const model_id = try oap_envelope.requiredOwnedString(entry_obj, "model_id", allocator);
+        const model_id = try oxap_envelope.requiredOwnedString(entry_obj, "model_id", allocator);
         errdefer allocator.free(model_id);
-        const display_name = try oap_envelope.optionalOwnedString(entry_obj, "display_name", allocator);
+        const display_name = try oxap_envelope.optionalOwnedString(entry_obj, "display_name", allocator);
         errdefer if (display_name) |value| allocator.free(value);
-        const provider_id = try oap_envelope.requiredOwnedString(entry_obj, "provider_id", allocator);
+        const provider_id = try oxap_envelope.requiredOwnedString(entry_obj, "provider_id", allocator);
         errdefer allocator.free(provider_id);
-        const wire = try oap_envelope.requiredEnum(types.Wire, entry_obj, "wire");
+        const wire = try oxap_envelope.requiredEnum(types.Wire, entry_obj, "wire");
 
         var capabilities = std.ArrayList(types.ModelCapability).empty;
         errdefer capabilities.deinit(allocator);
@@ -1216,10 +1216,10 @@ fn deserializeModelsListResponse(obj: std.json.ObjectMap, allocator: std.mem.All
 
         const context_window = try optionalU32(entry_obj, "context_window");
         const max_output_tokens = try optionalU32(entry_obj, "max_output_tokens");
-        const lifecycle = try oap_envelope.optionalEnum(types.ModelLifecycle, entry_obj, "lifecycle");
-        const source = try oap_envelope.optionalEnum(types.ModelSource, entry_obj, "source");
-        const reasoning_default = try oap_envelope.optionalEnum(types.ReasoningLevel, entry_obj, "reasoning_default");
-        const auth_status = try oap_envelope.optionalEnum(types.AuthStatus, entry_obj, "auth_status") orelse .unknown;
+        const lifecycle = try oxap_envelope.optionalEnum(types.ModelLifecycle, entry_obj, "lifecycle");
+        const source = try oxap_envelope.optionalEnum(types.ModelSource, entry_obj, "source");
+        const reasoning_default = try oxap_envelope.optionalEnum(types.ReasoningLevel, entry_obj, "reasoning_default");
+        const auth_status = try oxap_envelope.optionalEnum(types.AuthStatus, entry_obj, "auth_status") orelse .unknown;
         const cost = try deserializeModelCost(entry_obj.get("cost"));
         const input_modalities = try decodePublishedEnumList(types.Modality, entry_obj, "input_modalities", allocator);
         errdefer allocator.free(input_modalities);
@@ -1228,9 +1228,9 @@ fn deserializeModelsListResponse(obj: std.json.ObjectMap, allocator: std.mem.All
         const owned_reasoning_levels = try decodePublishedEnumList(types.ReasoningLevel, entry_obj, "reasoning_levels", allocator);
         errdefer allocator.free(owned_reasoning_levels);
 
-        const release_date = try oap_envelope.optionalOwnedString(entry_obj, "release_date", allocator);
+        const release_date = try oxap_envelope.optionalOwnedString(entry_obj, "release_date", allocator);
         errdefer if (release_date) |value| allocator.free(value);
-        const family = try oap_envelope.optionalOwnedString(entry_obj, "family", allocator);
+        const family = try oxap_envelope.optionalOwnedString(entry_obj, "family", allocator);
         errdefer if (family) |value| allocator.free(value);
         const owned_capabilities = try capabilities.toOwnedSlice(allocator);
         errdefer allocator.free(owned_capabilities);
@@ -1274,7 +1274,7 @@ fn decodePublishedEnumList(
     if (obj.get(key)) |value| {
         if (value != .array or value.array.items.len == 0) return DecodeError.InvalidField;
     }
-    return oap_envelope.decodeEnumList(T, obj, key, allocator);
+    return oxap_envelope.decodeEnumList(T, obj, key, allocator);
 }
 
 fn deserializeModelCost(value: ?std.json.Value) !?types.ModelCost {
@@ -2137,7 +2137,7 @@ test "all twelve compatibility facts survive a round trip" {
 test "the agent control profile is refused on this wire" {
     const allocator = std.testing.allocator;
     const line =
-        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oxap_types.PROFILE ++
         "\",\"type\":\"provider.describe.request\",\"id\":\"m1\",\"payload\":{}}";
     try std.testing.expectError(DecodeError.ProfileMismatch, deserializeEnvelope(line, allocator));
 }

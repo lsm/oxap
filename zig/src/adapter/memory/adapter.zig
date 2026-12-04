@@ -1,7 +1,7 @@
 const repeat = @import("repeat").repeat;
 const std = @import("std");
 const contract = @import("contract");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const compat = @import("compat");
 const json_encode = @import("json_encode");
 const jsonschema = @import("jsonschema");
@@ -12,9 +12,9 @@ pub const model_primary = "reference-model-a";
 pub const model_secondary = "reference-model-b";
 pub const journal_capacity = 64;
 
-const protocol_name = oap_types.PROTOCOL;
-const protocol_version = oap_types.VERSION;
-const profile = oap_types.PROFILE;
+const protocol_name = oxap_types.PROTOCOL;
+const protocol_version = oxap_types.VERSION;
+const profile = oxap_types.PROFILE;
 const scripted_tool = "scripted_tool";
 const scripted_owner = "reference-adapter";
 const scripted_source = "reference-native";
@@ -79,17 +79,17 @@ const features = [_]contract.Feature{
     .{ .key = "user_input", .level = .emulated, .reason = "the reference adapter exposes an interactive scripted gate" },
 };
 
-const declared_sources = [_]oap_types.ToolSourceDescriptor{
+const declared_sources = [_]oxap_types.ToolSourceDescriptor{
     .{ .id = scripted_source, .kind = "native", .display_name = "Reference Adapter Script" },
     .{ .id = synthetic_mcp_source, .kind = "process", .display_name = "Reference Synthetic MCP Source", .protocol = "mcp", .endpoint = "stdio:reference-tool-source" },
 };
 
-var scripted_features = [_]oap_types.Feature{
+var scripted_features = [_]oxap_types.Feature{
     .{ .key = "action.permissions", .level = .emulated, .reason = "the scripted call is gated" },
     .{ .key = "action.tools.execute", .level = .emulated, .reason = "the reference adapter executes a fixed deterministic script" },
 };
 
-const scripted_catalog = [_]oap_types.ToolDefinition{.{
+const scripted_catalog = [_]oxap_types.ToolDefinition{.{
     .name = scripted_tool,
     .description = "The deterministic scripted tool the reference adapter calls.",
     .input_schema_json = scripted_schema,
@@ -203,7 +203,7 @@ fn textTokens(bytes: usize) u64 {
     return (@as(u64, bytes) + 3) / 4;
 }
 
-fn historyTokens(messages: []const oap_types.Message) u64 {
+fn historyTokens(messages: []const oxap_types.Message) u64 {
     var bytes: usize = 0;
     for (messages) |message| switch (message.content) {
         .text => |text| bytes += text.len,
@@ -266,7 +266,7 @@ const Settled = struct {
     message: []const u8 = "",
 };
 
-const PendingSteer = oap_types.PendingSteer;
+const PendingSteer = oxap_types.PendingSteer;
 
 const steer_reason_no_active_run = "no_active_run";
 const steer_reason_terminal = "terminal";
@@ -285,8 +285,8 @@ const Run = struct {
     input_id: []const u8,
     tool_call_id: []const u8,
     call_id: []const u8 = "",
-    provided: ?oap_types.ToolDefinition = null,
-    status: oap_types.RunStatus = .running,
+    provided: ?oxap_types.ToolDefinition = null,
+    status: oxap_types.RunStatus = .running,
     stage: Stage = .permission,
     started: bool = false,
     queued_admission: bool = false,
@@ -327,7 +327,7 @@ const Controls = struct {
     instructions: ?[]const u8 = null,
     structured: bool = false,
     calls_tool: bool = true,
-    elected: ?oap_types.ToolDefinition = null,
+    elected: ?oxap_types.ToolDefinition = null,
 };
 
 pub const Session = struct {
@@ -340,12 +340,12 @@ pub const Session = struct {
     recovered: bool = false,
     updated_at_ms: i64,
     transcript_cursor: u64 = 0,
-    attached: []oap_types.ToolSourceDescriptor = &.{},
-    provided: []oap_types.ToolDefinition = &.{},
+    attached: []oxap_types.ToolSourceDescriptor = &.{},
+    provided: []oxap_types.ToolDefinition = &.{},
     active: ?*Run = null,
     reserved: ?*Run = null,
     runs: std.ArrayList(*Run) = .empty,
-    settled: std.ArrayList(oap_types.RunPosition) = .empty,
+    settled: std.ArrayList(oxap_types.RunPosition) = .empty,
     journal: std.ArrayList(Journaled) = .empty,
     outbox: std.ArrayList(Journaled) = .empty,
     threshold: u64 = 0,
@@ -429,20 +429,20 @@ pub const Session = struct {
         return if (self.active) |run| run.live() else false;
     }
 
-    fn sessionSources(self: *Session, arena: std.mem.Allocator) ![]oap_types.ToolSourceDescriptor {
-        const sources = try arena.alloc(oap_types.ToolSourceDescriptor, declared_sources.len + self.attached.len);
+    fn sessionSources(self: *Session, arena: std.mem.Allocator) ![]oxap_types.ToolSourceDescriptor {
+        const sources = try arena.alloc(oxap_types.ToolSourceDescriptor, declared_sources.len + self.attached.len);
         @memcpy(sources[0..declared_sources.len], &declared_sources);
         @memcpy(sources[declared_sources.len..], self.attached);
         return sources;
     }
 
-    fn state(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oap_types.SessionState {
+    fn state(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oxap_types.SessionState {
         _ = refusal;
         return cast(ptr).snapshot(arena);
     }
 
-    fn snapshot(self: *Session, arena: std.mem.Allocator) contract.Failure!oap_types.SessionState {
-        var entries = std.ArrayList(oap_types.ActiveRun).empty;
+    fn snapshot(self: *Session, arena: std.mem.Allocator) contract.Failure!oxap_types.SessionState {
+        var entries = std.ArrayList(oxap_types.ActiveRun).empty;
         var started: ?*Run = null;
         var position: u64 = 0;
         for ([_]?*Run{ self.active, self.reserved }) |candidate| {
@@ -456,7 +456,7 @@ pub const Session = struct {
             position += 1;
             try entries.append(arena, try self.activeEntry(arena, run, position));
         }
-        var result = oap_types.SessionState{
+        var result = oxap_types.SessionState{
             .session_id = self.id,
             .status = .idle,
             .active_runs = entries.items,
@@ -477,7 +477,7 @@ pub const Session = struct {
         return result;
     }
 
-    fn activeEntry(self: *Session, arena: std.mem.Allocator, run: *Run, position: ?u64) !oap_types.ActiveRun {
+    fn activeEntry(self: *Session, arena: std.mem.Allocator, run: *Run, position: ?u64) !oxap_types.ActiveRun {
         _ = self;
         const pending: []const []const u8 = if (run.pending.len > 0) try arena.dupe([]const u8, &.{run.pending}) else &.{};
         const acknowledged: []const []const u8 = if (run.acknowledged and run.pending.len > 0 and std.mem.eql(u8, run.pending, run.call_id)) try arena.dupe([]const u8, &.{run.call_id}) else &.{};
@@ -517,7 +517,7 @@ pub const Session = struct {
         return names;
     }
 
-    fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+    fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         const self = cast(ptr);
         if (request.delivery == .steer) return self.steer(arena, request, envelope_id, refusal);
         var controls = try self.admitControls(arena, request, refusal);
@@ -565,7 +565,7 @@ pub const Session = struct {
             slot.* = if (message.id) |carried| carried else try self.owner.nextID(arena, "message");
         }
         const submission_id = try self.owner.nextID(arena, "submission");
-        var admission = oap_types.MessageSubmitResponse{
+        var admission = oxap_types.MessageSubmitResponse{
             .session_id = self.id,
             .accepted = true,
             .submission_id = submission_id,
@@ -588,7 +588,7 @@ pub const Session = struct {
         return admission;
     }
 
-    fn compact(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SessionCompactRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+    fn compact(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionCompactRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         _ = envelope_id;
         const self = cast(ptr);
         switch (request.delivery) {
@@ -636,7 +636,7 @@ pub const Session = struct {
         if (is_busy) self.reserved = run else self.active = run;
         self.updated_at_ms = self.owner.now_ms();
 
-        var admission = oap_types.MessageSubmitResponse{
+        var admission = oxap_types.MessageSubmitResponse{
             .session_id = self.id,
             .accepted = true,
             .submission_id = try self.owner.nextID(arena, "submission"),
@@ -694,7 +694,7 @@ pub const Session = struct {
         return true;
     }
 
-    fn steer(self: *Session, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+    fn steer(self: *Session, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         if (request.session_id.len == 0 or request.messages.len == 0) return error.InvalidSubmission;
         if (steerControlKey(request)) |key| {
             refusal.* = .{ .feature = key, .reason = contract.reason_unsatisfiable };
@@ -762,7 +762,7 @@ pub const Session = struct {
         return .{ .reason = steer_reason_no_active_run };
     }
 
-    fn steerControlKey(request: *const oap_types.MessageSubmitRequest) ?[]const u8 {
+    fn steerControlKey(request: *const oxap_types.MessageSubmitRequest) ?[]const u8 {
         const controls = [_]struct { key: []const u8, carried: bool }{
             .{ .key = "run.instructions", .carried = request.instructions != null },
             .{ .key = "run.model_selection", .carried = request.model_id != null },
@@ -818,7 +818,7 @@ pub const Session = struct {
         }
     }
 
-    fn admitControls(self: *Session, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, refusal: *contract.Refusal) contract.Failure!Controls {
+    fn admitControls(self: *Session, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, refusal: *contract.Refusal) contract.Failure!Controls {
         var controls = Controls{ .instructions = request.instructions };
         if (request.model_id) |model| {
             if (!std.mem.eql(u8, model, model_primary) and !std.mem.eql(u8, model, model_secondary)) return refusal.missingModel(model);
@@ -1053,7 +1053,7 @@ pub const Session = struct {
         return self.requestInput(run);
     }
 
-    fn resolveInput(self: *Session, run: *Run, answers: []const oap_types.InputAnswer) contract.Failure!void {
+    fn resolveInput(self: *Session, run: *Run, answers: []const oxap_types.InputAnswer) contract.Failure!void {
         var scratch = std.heap.ArenaAllocator.init(self.gpa);
         defer scratch.deinit();
         const a = scratch.allocator();
@@ -1102,10 +1102,10 @@ pub const Session = struct {
         try self.emit(run, "run.completed", completed.value(), true);
     }
 
-    fn resolveCall(ptr: *anyopaque, arena: std.mem.Allocator, request_id: []const u8, request: *const oap_types.CallResolveRequest, refusal: *contract.Refusal) contract.Failure!oap_types.CallResolveResponse {
+    fn resolveCall(ptr: *anyopaque, arena: std.mem.Allocator, request_id: []const u8, request: *const oxap_types.CallResolveRequest, refusal: *contract.Refusal) contract.Failure!oxap_types.CallResolveResponse {
         _ = refusal;
         const self = cast(ptr);
-        var answer = oap_types.CallResolveResponse{
+        var answer = oxap_types.CallResolveResponse{
             .interaction_id = request.interaction_id,
             .session_id = request.session_id,
             .run_id = request.run_id,
@@ -1162,7 +1162,7 @@ pub const Session = struct {
         return answer;
     }
 
-    fn refused(answer: oap_types.CallResolveResponse, reason: []const u8, settlement: ?[]const u8) oap_types.CallResolveResponse {
+    fn refused(answer: oxap_types.CallResolveResponse, reason: []const u8, settlement: ?[]const u8) oxap_types.CallResolveResponse {
         var refusal = answer;
         refusal.accepted = false;
         refusal.reason = reason;
@@ -1198,7 +1198,7 @@ pub const Session = struct {
         return self.requestInput(run);
     }
 
-    fn cancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.RunCancelResponse {
+    fn cancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.RunCancelResponse {
         _ = refusal;
         const self = cast(ptr);
         const run = self.findRun(run_id) orelse return error.RunNotFound;
@@ -1379,13 +1379,13 @@ pub const Session = struct {
         self.destroy();
     }
 
-    fn tools(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ToolsListRequest, refusal: *contract.Refusal) contract.Failure!contract.ToolSet {
+    fn tools(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.ToolsListRequest, refusal: *contract.Refusal) contract.Failure!contract.ToolSet {
         _ = refusal;
         const self = cast(ptr);
         const named = request.session_id orelse "";
         if (named.len > 0 and !std.mem.eql(u8, named, self.id)) return error.RunNotFound;
-        const sources = if (named.len > 0) try self.sessionSources(arena) else try arena.dupe(oap_types.ToolSourceDescriptor, &declared_sources);
-        const definitions = try arena.alloc(oap_types.ToolDefinition, 1 + if (named.len > 0) self.provided.len else 0);
+        const sources = if (named.len > 0) try self.sessionSources(arena) else try arena.dupe(oxap_types.ToolSourceDescriptor, &declared_sources);
+        const definitions = try arena.alloc(oxap_types.ToolDefinition, 1 + if (named.len > 0) self.provided.len else 0);
         definitions[0] = scripted_catalog[0];
         if (named.len > 0) @memcpy(definitions[1..], self.provided);
         return .{ .revision = capability_revision, .response = .{
@@ -1395,15 +1395,15 @@ pub const Session = struct {
         } };
     }
 
-    fn models(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ModelsRequest, refusal: *contract.Refusal) contract.Failure!contract.Catalog {
+    fn models(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.ModelsRequest, refusal: *contract.Refusal) contract.Failure!contract.Catalog {
         _ = refusal;
         const self = cast(ptr);
         if (request.session_id.len > 0 and !std.mem.eql(u8, request.session_id, self.id)) return error.InvalidSubmission;
-        const catalog = try arena.dupe(oap_types.ModelDescriptor, &.{
+        const catalog = try arena.dupe(oxap_types.ModelDescriptor, &.{
             .{ .id = model_primary, .display_name = "Reference Model A", .provider_id = "reference", .context_window = 8192, .default = true },
             .{ .id = model_secondary, .display_name = "Reference Model B", .provider_id = "reference", .context_window = 8192 },
         });
-        const providers = try arena.dupe(oap_types.ProviderDescriptor, &.{
+        const providers = try arena.dupe(oxap_types.ProviderDescriptor, &.{
             .{ .id = "reference", .display_name = "Reference Provider", .wire = "openai-chat-completions", .kind = "direct" },
         });
         return .{ .revision = capability_revision, .response = .{
@@ -1414,7 +1414,7 @@ pub const Session = struct {
         } };
     }
 
-    fn switchModel(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SessionModelSwitchRequest, refusal: *contract.Refusal) contract.Failure!contract.Switched {
+    fn switchModel(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionModelSwitchRequest, refusal: *contract.Refusal) contract.Failure!contract.Switched {
         const self = cast(ptr);
         if (!std.mem.eql(u8, request.session_id, self.id)) return error.InvalidSubmission;
         const chosen = if (std.mem.eql(u8, request.model_id, model_primary)) model_primary else if (std.mem.eql(u8, request.model_id, model_secondary)) model_secondary else return refusal.missingModel(request.model_id);
@@ -1427,7 +1427,7 @@ pub const Session = struct {
         };
     }
 
-    fn updateSettings(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) contract.Failure!contract.Updated {
+    fn updateSettings(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) contract.Failure!contract.Updated {
         const self = cast(ptr);
         if (!std.mem.eql(u8, request.session_id, self.id)) return error.InvalidSubmission;
         if (request.reasoning_level != null) return refusal.unsupportedField(contract.feature_session_reasoning, contract.reason_unadvertised, "reasoning_level");
@@ -1466,7 +1466,7 @@ pub const Session = struct {
         return .{ .events = suffix.items };
     }
 
-    fn admitProvidedTools(self: *Session, arena: std.mem.Allocator, carried: ?[]const u8, refusal: *contract.Refusal) contract.Failure![]oap_types.ToolDefinition {
+    fn admitProvidedTools(self: *Session, arena: std.mem.Allocator, carried: ?[]const u8, refusal: *contract.Refusal) contract.Failure![]oxap_types.ToolDefinition {
         const text = carried orelse return &.{};
         const keep = self.keep.allocator();
         const document = std.json.parseFromSliceLeaky(std.json.Value, keep, text, .{ .allocate = .alloc_always, .parse_numbers = false }) catch |err| {
@@ -1480,7 +1480,7 @@ pub const Session = struct {
             return refuseTool(arena, refusal, try keep.dupe(u8, stringOf(items[max_provided_tools], "name")), try std.fmt.allocPrint(keep, "at most {d} tools may be provided", .{max_provided_tools}));
         }
         const sources = try self.sessionSources(arena);
-        const provided = try keep.alloc(oap_types.ToolDefinition, items.len);
+        const provided = try keep.alloc(oxap_types.ToolDefinition, items.len);
         for (items, provided, 0..) |item, *slot, index| {
             if (item != .object) return refuseTool(arena, refusal, "", "a provided tool needs a name");
             const name = stringOf(item, "name");
@@ -1518,7 +1518,7 @@ fn refuseSource(arena: std.mem.Allocator, refusal: *contract.Refusal, source: []
     return error.UnsupportedFeature;
 }
 
-fn admitToolSources(keep: std.mem.Allocator, arena: std.mem.Allocator, carried: ?[]const u8, refusal: *contract.Refusal) contract.Failure![]oap_types.ToolSourceDescriptor {
+fn admitToolSources(keep: std.mem.Allocator, arena: std.mem.Allocator, carried: ?[]const u8, refusal: *contract.Refusal) contract.Failure![]oxap_types.ToolSourceDescriptor {
     const text = carried orelse return &.{};
     const document = std.json.parseFromSliceLeaky(std.json.Value, keep, text, .{ .allocate = .alloc_always }) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
@@ -1530,7 +1530,7 @@ fn admitToolSources(keep: std.mem.Allocator, arena: std.mem.Allocator, carried: 
     if (items.len > max_attached_sources) {
         return refuseSource(arena, refusal, stringOf(items[max_attached_sources], "id"), try std.fmt.allocPrint(keep, "at most {d} sources may be attached", .{max_attached_sources}));
     }
-    const attached = try keep.alloc(oap_types.ToolSourceDescriptor, items.len);
+    const attached = try keep.alloc(oxap_types.ToolSourceDescriptor, items.len);
     for (items, attached, 0..) |item, *slot, index| {
         const id = stringOf(item, "id");
         const kind = stringOf(item, "kind");
@@ -1569,22 +1569,22 @@ fn envName(entry: []const u8) []const u8 {
     return entry[0..cut];
 }
 
-fn toolFeatures(keep: std.mem.Allocator, carried: ?std.json.Value) ![]oap_types.Feature {
+fn toolFeatures(keep: std.mem.Allocator, carried: ?std.json.Value) ![]oxap_types.Feature {
     const value = carried orelse return &.{};
     if (value != .object) return &.{};
-    const result = try keep.alloc(oap_types.Feature, value.object.count());
+    const result = try keep.alloc(oxap_types.Feature, value.object.count());
     var filled: usize = 0;
     var it = value.object.iterator();
     while (it.next()) |declared| {
         const support = declared.value_ptr.*;
-        const level = std.meta.stringToEnum(oap_types.SupportLevel, stringOf(support, "level")) orelse continue;
+        const level = std.meta.stringToEnum(oxap_types.SupportLevel, stringOf(support, "level")) orelse continue;
         const modes = try featureModes(keep, support);
         const constraints_json = try featureObjectJson(keep, support, "constraints");
         const limits_json = try featureObjectJson(keep, support, "limits");
         result[filled] = .{ .key = declared.key_ptr.*, .level = level, .reason = optionalString(support, "reason"), .scope = optionalString(support, "scope"), .modes = modes, .constraints_json = constraints_json, .limits_json = limits_json };
         filled += 1;
     }
-    std.mem.sort(oap_types.Feature, result[0..filled], {}, lessFeature);
+    std.mem.sort(oxap_types.Feature, result[0..filled], {}, lessFeature);
     return result[0..filled];
 }
 
@@ -1614,7 +1614,7 @@ fn featureObjectJson(keep: std.mem.Allocator, support: std.json.Value, key: []co
     return try json_encode.valueAlloc(keep, .{ .object = sorted });
 }
 
-fn lessFeature(_: void, left: oap_types.Feature, right: oap_types.Feature) bool {
+fn lessFeature(_: void, left: oxap_types.Feature, right: oxap_types.Feature) bool {
     return std.mem.order(u8, left.key, right.key) == .lt;
 }
 
@@ -1633,14 +1633,14 @@ fn optionalString(value: std.json.Value, key: []const u8) ?[]const u8 {
     return if (text.len > 0) text else null;
 }
 
-fn sourceListed(sources: []const oap_types.ToolSourceDescriptor, id: []const u8) bool {
+fn sourceListed(sources: []const oxap_types.ToolSourceDescriptor, id: []const u8) bool {
     for (sources) |source| {
         if (std.mem.eql(u8, source.id, id)) return true;
     }
     return false;
 }
 
-fn providedNamed(tools: []const oap_types.ToolDefinition, name: []const u8) bool {
+fn providedNamed(tools: []const oxap_types.ToolDefinition, name: []const u8) bool {
     for (tools) |tool| {
         if (std.mem.eql(u8, tool.name, name)) return true;
     }
@@ -1784,9 +1784,9 @@ const Probe = struct {
         };
     }
 
-    fn resolveCall(self: *Probe, run_id: []const u8, call_id: []const u8, tool_call_id: []const u8, arm: []const u8) contract.Failure!oap_types.CallResolveResponse {
+    fn resolveCall(self: *Probe, run_id: []const u8, call_id: []const u8, tool_call_id: []const u8, arm: []const u8) contract.Failure!oxap_types.CallResolveResponse {
         var refusal = contract.Refusal{};
-        var request = oap_types.CallResolveRequest{ .interaction_id = call_id, .session_id = "s1", .run_id = run_id, .tool_call_id = tool_call_id, .requested_by = endpoint_id, .responded_by = "user" };
+        var request = oxap_types.CallResolveRequest{ .interaction_id = call_id, .session_id = "s1", .run_id = run_id, .tool_call_id = tool_call_id, .requested_by = endpoint_id, .responded_by = "user" };
         if (std.mem.eql(u8, arm, "started")) request.started = true;
         if (std.mem.eql(u8, arm, "result")) request.result_json = "{\"hits\":1}";
         if (std.mem.eql(u8, arm, "error")) request.err = .{ .code = "tool_failed", .message = "no hits" };
@@ -1803,22 +1803,22 @@ const Probe = struct {
         return self.arena.allocator();
     }
 
-    fn submitWith(self: *Probe, delivery: oap_types.RequestedDelivery, controls: oap_types.MessageSubmitRequest) contract.Failure!oap_types.MessageSubmitResponse {
+    fn submitWith(self: *Probe, delivery: oxap_types.RequestedDelivery, controls: oxap_types.MessageSubmitRequest) contract.Failure!oxap_types.MessageSubmitResponse {
         var request = controls;
         request.session_id = "s1";
         request.delivery = delivery;
-        request.messages = try self.a().dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "run" } }});
+        request.messages = try self.a().dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "run" } }});
         var refusal = contract.Refusal{};
         return self.session.submit(self.a(), &request, "", &refusal);
     }
 
-    fn submit(self: *Probe) !oap_types.MessageSubmitResponse {
+    fn submit(self: *Probe) !oxap_types.MessageSubmitResponse {
         return self.submitWith(.auto, .{ .session_id = "", .messages = &.{}, .delivery = .auto });
     }
 
-    fn submitText(self: *Probe, text: []const u8) contract.Failure!oap_types.MessageSubmitResponse {
-        var request = oap_types.MessageSubmitRequest{ .session_id = "s1", .delivery = .auto, .messages = &.{} };
-        request.messages = try self.a().dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = text } }});
+    fn submitText(self: *Probe, text: []const u8) contract.Failure!oxap_types.MessageSubmitResponse {
+        var request = oxap_types.MessageSubmitRequest{ .session_id = "s1", .delivery = .auto, .messages = &.{} };
+        request.messages = try self.a().dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = text } }});
         var refusal = contract.Refusal{};
         return self.session.submit(self.a(), &request, "", &refusal);
     }
@@ -1831,16 +1831,16 @@ const Probe = struct {
         return count;
     }
 
-    fn compact(self: *Probe, request: oap_types.SessionCompactRequest, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+    fn compact(self: *Probe, request: oxap_types.SessionCompactRequest, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         var asked = request;
         asked.session_id = "s1";
         return self.session.vtable.compact.?(self.session.ptr, self.a(), &asked, "compact-1", refusal);
     }
 
-    fn submitSteer(self: *Probe, target: ?[]const u8, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
-        var request = oap_types.MessageSubmitRequest{
+    fn submitSteer(self: *Probe, target: ?[]const u8, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
+        var request = oxap_types.MessageSubmitRequest{
             .session_id = "s1",
-            .messages = try self.a().dupe(oap_types.Message, &.{.{ .id = "guidance", .role = .user, .content = .{ .text = "wait" } }}),
+            .messages = try self.a().dupe(oxap_types.Message, &.{.{ .id = "guidance", .role = .user, .content = .{ .text = "wait" } }}),
             .delivery = .steer,
             .target_run_id = target,
         };
@@ -1875,14 +1875,14 @@ const Probe = struct {
 
     fn approve(self: *Probe, run_id: []const u8, interaction: []const u8, choice: []const u8) contract.Failure!void {
         var refusal = contract.Refusal{};
-        const request = oap_types.PermissionResolveRequest{ .interaction_id = interaction, .requested_by = endpoint_id, .responded_by = "user", .session_id = "s1", .run_id = run_id, .granted = std.mem.eql(u8, choice, "approve"), .choice_id = choice };
+        const request = oxap_types.PermissionResolveRequest{ .interaction_id = interaction, .requested_by = endpoint_id, .responded_by = "user", .session_id = "s1", .run_id = run_id, .granted = std.mem.eql(u8, choice, "approve"), .choice_id = choice };
         return self.session.resolve(self.a(), .{ .permission = &request }, &refusal);
     }
 
     fn answer(self: *Probe, run_id: []const u8, interaction: []const u8) contract.Failure!void {
         var refusal = contract.Refusal{};
-        const answers = try self.a().dupe(oap_types.InputAnswer, &.{.{ .question_id = "choice", .selected_option_ids = &.{"yes"} }});
-        const request = oap_types.UserInputResolveRequest{ .interaction_id = interaction, .requested_by = endpoint_id, .responded_by = "user", .session_id = "s1", .run_id = run_id, .answers = answers };
+        const answers = try self.a().dupe(oxap_types.InputAnswer, &.{.{ .question_id = "choice", .selected_option_ids = &.{"yes"} }});
+        const request = oxap_types.UserInputResolveRequest{ .interaction_id = interaction, .requested_by = endpoint_id, .responded_by = "user", .session_id = "s1", .run_id = run_id, .answers = answers };
         return self.session.resolve(self.a(), .{ .input = &request }, &refusal);
     }
 };
@@ -1925,9 +1925,9 @@ test "a resolution that is misaddressed, self-contradictory, or late is refused"
     try testing.expectError(error.InvalidResolution, probe.approve("run-1", "permission-9", "approve"));
     try testing.expectError(error.RunNotFound, probe.approve("run-9", "permission-2", "approve"));
     var refusal = contract.Refusal{};
-    const stranger = oap_types.PermissionResolveRequest{ .interaction_id = "permission-2", .requested_by = endpoint_id, .responded_by = "someone", .session_id = "s1", .run_id = "run-1", .granted = true, .choice_id = "approve" };
+    const stranger = oxap_types.PermissionResolveRequest{ .interaction_id = "permission-2", .requested_by = endpoint_id, .responded_by = "someone", .session_id = "s1", .run_id = "run-1", .granted = true, .choice_id = "approve" };
     try testing.expectError(error.InvalidResolution, probe.session.resolve(probe.a(), .{ .permission = &stranger }, &refusal));
-    const contradicted = oap_types.PermissionResolveRequest{ .interaction_id = "permission-2", .requested_by = endpoint_id, .responded_by = "user", .session_id = "s1", .run_id = "run-1", .granted = false, .choice_id = "approve" };
+    const contradicted = oxap_types.PermissionResolveRequest{ .interaction_id = "permission-2", .requested_by = endpoint_id, .responded_by = "user", .session_id = "s1", .run_id = "run-1", .granted = false, .choice_id = "approve" };
     try testing.expectError(error.InvalidResolution, probe.session.resolve(probe.a(), .{ .permission = &contradicted }, &refusal));
     try probe.approve("run-1", "permission-2", "deny");
     try testing.expectError(error.InteractionNotFound, probe.answer("run-1", "input-3"));
@@ -1940,11 +1940,11 @@ test "a cancel at the permission gate closes the gate and the call before the te
     _ = try probe.submit();
     var refusal = contract.Refusal{};
     const answered = try probe.session.cancel(probe.a(), "run-1", &refusal);
-    try testing.expectEqual(oap_types.RunStatus.cancelling, answered.status);
+    try testing.expectEqual(oxap_types.RunStatus.cancelling, answered.status);
     const kinds = try probe.types();
     try expectTypes(&.{ "run.status.updated", "action.permission.resolved", "action.call.cancelled", "run.cancelled" }, kinds[4..]);
     const again = try probe.session.cancel(probe.a(), "run-1", &refusal);
-    try testing.expectEqual(oap_types.RunStatus.cancelled, again.status);
+    try testing.expectEqual(oxap_types.RunStatus.cancelled, again.status);
 }
 
 test "a busy session queues one run, refuses a third, and promotes the queued run when the first settles" {
@@ -1953,7 +1953,7 @@ test "a busy session queues one run, refuses a third, and promotes the queued ru
     defer probe.deinit();
     _ = try probe.submit();
     const queued = try probe.submitWith(.auto, .{ .session_id = "", .messages = &.{}, .delivery = .auto });
-    try testing.expectEqual(oap_types.Admission.queued, queued.admission);
+    try testing.expectEqual(oxap_types.Admission.queued, queued.admission);
     try testing.expectEqualStrings("session_busy", queued.delivery_resolution.?);
     try testing.expectError(error.RunActive, probe.submit());
     var refusal = contract.Refusal{};
@@ -2045,7 +2045,7 @@ test "an unknown model, an unsatisfiable schema and a policy naming an unknown t
     var probe: Probe = undefined;
     try probe.init();
     defer probe.deinit();
-    const base = oap_types.MessageSubmitRequest{ .session_id = "", .messages = &.{}, .delivery = .auto };
+    const base = oxap_types.MessageSubmitRequest{ .session_id = "", .messages = &.{}, .delivery = .auto };
     var request = base;
     request.model_id = "nope";
     try testing.expectError(error.ModelNotFound, probe.submitWith(.auto, request));
@@ -2085,13 +2085,13 @@ fn submitAndSettle(allocator: std.mem.Allocator) !void {
     var refusal = contract.Refusal{};
     const session = try adapter.adapter().open(arena.allocator(), .{ .session_id = "s1", .participant = "user" }, &refusal);
     defer session.teardown();
-    const messages = try arena.allocator().dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "run" } }});
-    const request = oap_types.MessageSubmitRequest{ .session_id = "s1", .messages = messages, .delivery = .auto, .instructions = "Be brief." };
+    const messages = try arena.allocator().dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "run" } }});
+    const request = oxap_types.MessageSubmitRequest{ .session_id = "s1", .messages = messages, .delivery = .auto, .instructions = "Be brief." };
     _ = try session.submit(arena.allocator(), &request, "", &refusal);
     _ = try session.submit(arena.allocator(), &request, "", &refusal);
-    const steering = oap_types.MessageSubmitRequest{
+    const steering = oxap_types.MessageSubmitRequest{
         .session_id = "s1",
-        .messages = try arena.allocator().dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "wait" } }}),
+        .messages = try arena.allocator().dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "wait" } }}),
         .delivery = .steer,
         .target_run_id = "run-1",
     };
@@ -2156,7 +2156,7 @@ test "state reports the queued run, the pending call, the cursor, the sources an
     try testing.expectEqual(@as(usize, 2), busy.active_runs.len);
     try testing.expectEqualStrings("call-5", busy.active_runs[0].pending_interactions[0]);
     try testing.expectEqual(@as(?u64, 1), busy.active_runs[1].queue_position);
-    try testing.expectEqual(oap_types.RunStatus.queued, busy.active_runs[1].status);
+    try testing.expectEqual(oxap_types.RunStatus.queued, busy.active_runs[1].status);
     try testing.expectEqualStrings("3", busy.transcript_cursor.?);
     try testing.expectEqual(@as(usize, 3), busy.sources.len);
     _ = try probe.session.cancel(probe.a(), "run-1", &refusal);
@@ -2204,10 +2204,10 @@ fn provideAndSettle(allocator: std.mem.Allocator) !void {
     var refusal = contract.Refusal{};
     const session = try adapter.adapter().open(arena.allocator(), .{ .session_id = "s1", .participant = "user", .tools_json = provided_lookup, .tool_sources_json = attached_local }, &refusal);
     defer session.teardown();
-    const messages = try arena.allocator().dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "run" } }});
-    const request = oap_types.MessageSubmitRequest{ .session_id = "s1", .messages = messages, .delivery = .auto };
+    const messages = try arena.allocator().dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "run" } }});
+    const request = oxap_types.MessageSubmitRequest{ .session_id = "s1", .messages = messages, .delivery = .auto };
     const admitted = try session.submit(arena.allocator(), &request, "", &refusal);
-    var call = oap_types.CallResolveRequest{ .interaction_id = "call-5", .session_id = "s1", .run_id = admitted.run_id.?, .tool_call_id = "tool-call-4", .requested_by = endpoint_id, .responded_by = "user", .result_json = "{}" };
+    var call = oxap_types.CallResolveRequest{ .interaction_id = "call-5", .session_id = "s1", .run_id = admitted.run_id.?, .tool_call_id = "tool-call-4", .requested_by = endpoint_id, .responded_by = "user", .result_json = "{}" };
     _ = try session.vtable.resolve_call.?(session.ptr, arena.allocator(), "req-1", &call, &refusal);
     var state_refusal = contract.Refusal{};
     _ = try session.state(arena.allocator(), &state_refusal);
@@ -2237,7 +2237,7 @@ test "a provided tool keeps its annotations and its features sorted by key with 
 }
 
 test "an already_resolved refusal names its settlement only when there is one" {
-    const answer = oap_types.CallResolveResponse{ .interaction_id = "call-5", .session_id = "s1", .run_id = "run-1", .tool_call_id = "tool-call-4", .accepted = false };
+    const answer = oxap_types.CallResolveResponse{ .interaction_id = "call-5", .session_id = "s1", .run_id = "run-1", .tool_call_id = "tool-call-4", .accepted = false };
     try testing.expect(Session.refused(answer, "already_resolved", "").settlement_id == null);
     try testing.expect(Session.refused(answer, "already_resolved", null).settlement_id == null);
     try testing.expectEqualStrings("event-9", Session.refused(answer, "already_resolved", "event-9").settlement_id.?);
@@ -2245,7 +2245,7 @@ test "an already_resolved refusal names its settlement only when there is one" {
 
 test "the reference descriptor advertises steer advice at the emulated level" {
     try testing.expectEqualStrings("reference-memory-v17", capability_revision);
-    try testing.expectEqual(oap_types.SupportLevel.emulated, descriptor.level("session.message.delivery.steer"));
+    try testing.expectEqual(oxap_types.SupportLevel.emulated, descriptor.level("session.message.delivery.steer"));
 }
 
 test "a steer is admitted at the permission gate and applied at the input gate" {
@@ -2258,11 +2258,11 @@ test "a steer is admitted at the permission gate and applied at the input gate" 
 
     var refusal = contract.Refusal{};
     const steered = try probe.submitSteer(admitted.run_id.?, "steer-submit", &refusal);
-    try testing.expectEqual(oap_types.Admission.steered, steered.admission);
-    try testing.expectEqual(oap_types.EffectiveDelivery.steer, steered.effective_delivery);
-    try testing.expectEqual(oap_types.RequestedDelivery.steer, steered.requested_delivery);
+    try testing.expectEqual(oxap_types.Admission.steered, steered.admission);
+    try testing.expectEqual(oxap_types.EffectiveDelivery.steer, steered.effective_delivery);
+    try testing.expectEqual(oxap_types.RequestedDelivery.steer, steered.requested_delivery);
     try testing.expectEqualStrings("run-1", steered.run_id.?);
-    try testing.expectEqual(oap_types.RunStatus.running, steered.status.?);
+    try testing.expectEqual(oxap_types.RunStatus.running, steered.status.?);
     try testing.expectEqual(@as(u64, 4), steered.target_sequence.?);
     try testing.expectEqual(@as(usize, 1), steered.message_ids.len);
     try testing.expectEqualStrings("guidance", steered.message_ids[0]);
@@ -2358,9 +2358,9 @@ test "a steer carrying a run control is refused as unsatisfiable" {
     try probe.session.drain(probe.a(), &probe.seen);
     var refusal = contract.Refusal{};
 
-    var instructed = oap_types.MessageSubmitRequest{
+    var instructed = oxap_types.MessageSubmitRequest{
         .session_id = "s1",
-        .messages = try probe.a().dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "wait" } }}),
+        .messages = try probe.a().dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "wait" } }}),
         .delivery = .steer,
         .target_run_id = admitted.run_id.?,
         .instructions = "be brief",
@@ -2379,7 +2379,7 @@ test "a steer carrying a run control is refused as unsatisfiable" {
 
 test "the reference descriptor advertises compaction at the emulated level" {
     for ([_][]const u8{ "session.compact", "run.compaction" }) |key| {
-        try testing.expectEqual(oap_types.SupportLevel.emulated, descriptor.level(key));
+        try testing.expectEqual(oxap_types.SupportLevel.emulated, descriptor.level(key));
         for (features) |feature| {
             if (std.mem.eql(u8, feature.key, key)) try testing.expect(feature.reason.?.len > 0);
         }
@@ -2392,8 +2392,8 @@ test "a compaction on an idle session is a run of its own that settles compacted
     defer probe.deinit();
     var refusal = contract.Refusal{};
     const admitted = try probe.compact(.{ .session_id = "", .focus = "the parser" }, &refusal);
-    try testing.expectEqual(oap_types.Admission.started, admitted.admission);
-    try testing.expectEqual(oap_types.RequestedDelivery.auto, admitted.requested_delivery);
+    try testing.expectEqual(oxap_types.Admission.started, admitted.admission);
+    try testing.expectEqual(oxap_types.RequestedDelivery.auto, admitted.requested_delivery);
     try expectTypes(&.{ "run.started", "run.compaction.started", "run.compaction.ended", "run.completed" }, try probe.types());
     const ended = try probe.eventOfType("run.compaction.ended");
     const summary = ended.object.get("payload").?.object.get("summary").?.object.get("content").?.string;
@@ -2425,8 +2425,8 @@ test "a busy session queues a compaction and promotes it when the started run se
     _ = try probe.submit();
     var refusal = contract.Refusal{};
     const queued = try probe.compact(.{ .session_id = "" }, &refusal);
-    try testing.expectEqual(oap_types.Admission.queued, queued.admission);
-    try testing.expectEqual(oap_types.EffectiveDelivery.queue, queued.effective_delivery);
+    try testing.expectEqual(oxap_types.Admission.queued, queued.admission);
+    try testing.expectEqual(oxap_types.EffectiveDelivery.queue, queued.effective_delivery);
     try testing.expectEqualStrings("session_busy", queued.delivery_resolution.?);
     try testing.expectError(error.RunActive, probe.compact(.{ .session_id = "" }, &refusal));
     try probe.approve("run-1", "permission-2", "deny");
@@ -2440,7 +2440,7 @@ test "a steer or btw compaction is refused naming the delivery" {
     var probe: Probe = undefined;
     try probe.init();
     defer probe.deinit();
-    for ([_]oap_types.RequestedDelivery{ .steer, .btw }, [_][]const u8{ "session.message.delivery.steer", "session.message.delivery.btw" }) |delivery, key| {
+    for ([_]oxap_types.RequestedDelivery{ .steer, .btw }, [_][]const u8{ "session.message.delivery.steer", "session.message.delivery.btw" }) |delivery, key| {
         var refusal = contract.Refusal{};
         try testing.expectError(error.UnsupportedFeature, probe.compact(.{ .session_id = "", .delivery = delivery }, &refusal));
         try testing.expectEqualStrings(key, refusal.feature);
@@ -2457,10 +2457,10 @@ fn compactAndSettle(allocator: std.mem.Allocator) !void {
     var refusal = contract.Refusal{};
     const session = try adapter.adapter().open(arena.allocator(), .{ .session_id = "s1", .participant = "user" }, &refusal);
     defer session.teardown();
-    const messages = try arena.allocator().dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "run" } }});
-    const request = oap_types.MessageSubmitRequest{ .session_id = "s1", .messages = messages, .delivery = .auto };
+    const messages = try arena.allocator().dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "run" } }});
+    const request = oxap_types.MessageSubmitRequest{ .session_id = "s1", .messages = messages, .delivery = .auto };
     _ = try session.submit(arena.allocator(), &request, "", &refusal);
-    const compaction = oap_types.SessionCompactRequest{ .session_id = "s1", .focus = "the parser" };
+    const compaction = oxap_types.SessionCompactRequest{ .session_id = "s1", .focus = "the parser" };
     _ = try session.vtable.compact.?(session.ptr, arena.allocator(), &compaction, "compact-1", &refusal);
     _ = try session.cancel(arena.allocator(), "run-1", &refusal);
     var drained = std.ArrayList(contract.Event).empty;

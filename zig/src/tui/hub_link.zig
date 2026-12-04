@@ -1,10 +1,10 @@
 const std = @import("std");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const compat = @import("compat");
 
-const protocol_name = oap_types.PROTOCOL;
-const protocol_version = oap_types.VERSION;
-const profile = oap_types.PROFILE;
+const protocol_name = oxap_types.PROTOCOL;
+const protocol_version = oxap_types.VERSION;
+const profile = oxap_types.PROFILE;
 const request_timeout_ms: u64 = 30_000;
 const pollable = @import("builtin").os.tag != .windows;
 const max_answer_bytes: usize = 16 << 20;

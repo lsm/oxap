@@ -1,6 +1,6 @@
 const std = @import("std");
 const compat = @import("compat");
-const policy = @import("oap_provider_http_policy");
+const policy = @import("oxap_provider_http_policy");
 const sse_parser = @import("sse_parser");
 
 pub const MAX_RESPONSE_BYTES: usize = 1024 * 1024;

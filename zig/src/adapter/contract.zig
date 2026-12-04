@@ -1,5 +1,5 @@
 const std = @import("std");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 
 pub const transcript_page = @import("transcript_page.zig");
 
@@ -107,7 +107,7 @@ pub const Refusal = struct {
 
 pub const Feature = struct {
     key: []const u8,
-    level: oap_types.SupportLevel,
+    level: oxap_types.SupportLevel,
     reason: ?[]const u8 = null,
     scope: ?[]const u8 = null,
     modes: []const []const u8 = &.{},
@@ -116,15 +116,15 @@ pub const Feature = struct {
 };
 
 pub const Descriptor = struct {
-    endpoint: oap_types.Endpoint,
+    endpoint: oxap_types.Endpoint,
     capability_revision: []const u8,
     features: []const Feature,
     private_tool_sources: bool = false,
-    tools: []const oap_types.ToolDefinition = &.{},
-    sources: []const oap_types.ToolSourceDescriptor = &.{},
-    limits: ?oap_types.Limits = null,
+    tools: []const oxap_types.ToolDefinition = &.{},
+    sources: []const oxap_types.ToolSourceDescriptor = &.{},
+    limits: ?oxap_types.Limits = null,
 
-    pub fn level(self: Descriptor, key: []const u8) oap_types.SupportLevel {
+    pub fn level(self: Descriptor, key: []const u8) oxap_types.SupportLevel {
         for (self.features) |feature| {
             if (std.mem.eql(u8, feature.key, key)) return feature.level;
         }
@@ -173,17 +173,17 @@ pub const OpenRequest = struct {
 
 pub const Catalog = struct {
     revision: []const u8,
-    response: oap_types.ModelsResponse,
+    response: oxap_types.ModelsResponse,
 };
 
 pub const ToolSet = struct {
     revision: []const u8,
-    response: oap_types.ToolsListResponse,
+    response: oxap_types.ToolsListResponse,
 };
 
 pub const Resolution = union(enum) {
-    input: *const oap_types.UserInputResolveRequest,
-    permission: *const oap_types.PermissionResolveRequest,
+    input: *const oxap_types.UserInputResolveRequest,
+    permission: *const oxap_types.PermissionResolveRequest,
 };
 
 pub const Event = struct {
@@ -206,9 +206,9 @@ pub fn sequenceSessionEvent(allocator: std.mem.Allocator, line: []const u8, sess
         if (value != .string or value.string.len == 0) return error.BackendFailed;
     }
     for ([_]struct { key: []const u8, value: []const u8 }{
-        .{ .key = "protocol", .value = oap_types.PROTOCOL },
-        .{ .key = "version", .value = oap_types.VERSION },
-        .{ .key = "profile", .value = oap_types.PROFILE },
+        .{ .key = "protocol", .value = oxap_types.PROTOCOL },
+        .{ .key = "version", .value = oxap_types.VERSION },
+        .{ .key = "profile", .value = oxap_types.PROFILE },
     }) |field| {
         if (!std.mem.eql(u8, parsed.value.object.get(field.key).?.string, field.value)) return error.BackendFailed;
     }
@@ -233,13 +233,13 @@ pub const Gap = struct {
 };
 
 pub const Switched = struct {
-    response: oap_types.SessionModelSwitchResponse,
-    state: oap_types.SessionState,
+    response: oxap_types.SessionModelSwitchResponse,
+    state: oxap_types.SessionState,
 };
 
 pub const Updated = struct {
-    response: oap_types.SessionSettingsUpdateResponse,
-    state: oap_types.SessionState,
+    response: oxap_types.SessionSettingsUpdateResponse,
+    state: oxap_types.SessionState,
 };
 
 pub const StreamFailure = struct {
@@ -258,24 +258,24 @@ pub const Session = struct {
 
     pub const VTable = struct {
         id: *const fn (ptr: *anyopaque) []const u8,
-        state: *const fn (ptr: *anyopaque, arena: std.mem.Allocator, refusal: *Refusal) Failure!oap_types.SessionState,
-        submit: *const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *Refusal) Failure!oap_types.MessageSubmitResponse,
+        state: *const fn (ptr: *anyopaque, arena: std.mem.Allocator, refusal: *Refusal) Failure!oxap_types.SessionState,
+        submit: *const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *Refusal) Failure!oxap_types.MessageSubmitResponse,
         resolve: *const fn (ptr: *anyopaque, arena: std.mem.Allocator, resolution: Resolution, refusal: *Refusal) Failure!void,
-        cancel: *const fn (ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *Refusal) Failure!oap_types.RunCancelResponse,
-        cancel_task: ?*const fn (ptr: *anyopaque, task_id: []const u8, refusal: *Refusal) Failure!oap_types.TaskCancelResponse = null,
-        task_output: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, task_id: []const u8, from: ?u64, refusal: *Refusal) Failure!oap_types.TaskOutputResponse = null,
+        cancel: *const fn (ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *Refusal) Failure!oxap_types.RunCancelResponse,
+        cancel_task: ?*const fn (ptr: *anyopaque, task_id: []const u8, refusal: *Refusal) Failure!oxap_types.TaskCancelResponse = null,
+        task_output: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, task_id: []const u8, from: ?u64, refusal: *Refusal) Failure!oxap_types.TaskOutputResponse = null,
         pump: *const fn (ptr: *anyopaque, wait_ns: u64) Failure!bool,
         drain: *const fn (ptr: *anyopaque, allocator: std.mem.Allocator, out: *std.ArrayList(Event)) Failure!void,
         drain_mixed: ?*const fn (ptr: *anyopaque, allocator: std.mem.Allocator, out: *std.ArrayList(Event)) Failure!void = null,
         activity: *const fn (ptr: *anyopaque) Activity,
         close: *const fn (ptr: *anyopaque, force: bool) Failure!void,
         prepare_close: ?*const fn (ptr: *anyopaque, force: bool) Failure!void = null,
-        tools: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ToolsListRequest, refusal: *Refusal) Failure!ToolSet = null,
-        models: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ModelsRequest, refusal: *Refusal) Failure!Catalog = null,
-        switch_model: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SessionModelSwitchRequest, refusal: *Refusal) Failure!Switched = null,
-        update_settings: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SessionSettingsUpdateRequest, refusal: *Refusal) Failure!Updated = null,
-        compact: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SessionCompactRequest, envelope_id: []const u8, refusal: *Refusal) Failure!oap_types.MessageSubmitResponse = null,
-        resolve_call: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request_id: []const u8, request: *const oap_types.CallResolveRequest, refusal: *Refusal) Failure!oap_types.CallResolveResponse = null,
+        tools: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.ToolsListRequest, refusal: *Refusal) Failure!ToolSet = null,
+        models: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.ModelsRequest, refusal: *Refusal) Failure!Catalog = null,
+        switch_model: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionModelSwitchRequest, refusal: *Refusal) Failure!Switched = null,
+        update_settings: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionSettingsUpdateRequest, refusal: *Refusal) Failure!Updated = null,
+        compact: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionCompactRequest, envelope_id: []const u8, refusal: *Refusal) Failure!oxap_types.MessageSubmitResponse = null,
+        resolve_call: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request_id: []const u8, request: *const oxap_types.CallResolveRequest, refusal: *Refusal) Failure!oxap_types.CallResolveResponse = null,
         replay: ?*const fn (ptr: *anyopaque, allocator: std.mem.Allocator, run_id: []const u8, after: u64, refusal: *Refusal) Failure!Replay = null,
         readable: ?*const fn (ptr: *anyopaque) ?std.Io.File.Handle = null,
         set_ready: ?*const fn (ptr: *anyopaque, ready: ?Ready) void = null,
@@ -320,11 +320,11 @@ pub const Session = struct {
         return read(self.ptr);
     }
 
-    pub fn state(self: Session, arena: std.mem.Allocator, refusal: *Refusal) Failure!oap_types.SessionState {
+    pub fn state(self: Session, arena: std.mem.Allocator, refusal: *Refusal) Failure!oxap_types.SessionState {
         return self.vtable.state(self.ptr, arena, refusal);
     }
 
-    pub fn submit(self: Session, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *Refusal) Failure!oap_types.MessageSubmitResponse {
+    pub fn submit(self: Session, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *Refusal) Failure!oxap_types.MessageSubmitResponse {
         return self.vtable.submit(self.ptr, arena, request, envelope_id, refusal);
     }
 
@@ -332,7 +332,7 @@ pub const Session = struct {
         return self.vtable.resolve(self.ptr, arena, resolution, refusal);
     }
 
-    pub fn cancel(self: Session, arena: std.mem.Allocator, run_id: []const u8, refusal: *Refusal) Failure!oap_types.RunCancelResponse {
+    pub fn cancel(self: Session, arena: std.mem.Allocator, run_id: []const u8, refusal: *Refusal) Failure!oxap_types.RunCancelResponse {
         return self.vtable.cancel(self.ptr, arena, run_id, refusal);
     }
 
@@ -503,7 +503,7 @@ pub const Unavailable = struct {
 
 const RunControl = struct { key: []const u8, present: bool };
 
-fn runControls(request: *const oap_types.MessageSubmitRequest) [4]RunControl {
+fn runControls(request: *const oxap_types.MessageSubmitRequest) [4]RunControl {
     return .{
         .{ .key = "run.instructions", .present = request.instructions != null },
         .{ .key = "run.model_selection", .present = request.model_id != null },
@@ -512,14 +512,14 @@ fn runControls(request: *const oap_types.MessageSubmitRequest) [4]RunControl {
     };
 }
 
-pub fn refuseSteerControls(descriptor: Descriptor, request: *const oap_types.MessageSubmitRequest, refusal: *Refusal) Failure!void {
+pub fn refuseSteerControls(descriptor: Descriptor, request: *const oxap_types.MessageSubmitRequest, refusal: *Refusal) Failure!void {
     try refuseUnadvertisedControls(descriptor, request, refusal);
     for (runControls(request)) |control| {
         if (control.present) return refusal.unsupported(control.key, reason_unsatisfiable);
     }
 }
 
-pub fn refuseUnadvertisedControls(descriptor: Descriptor, request: *const oap_types.MessageSubmitRequest, refusal: *Refusal) Failure!void {
+pub fn refuseUnadvertisedControls(descriptor: Descriptor, request: *const oxap_types.MessageSubmitRequest, refusal: *Refusal) Failure!void {
     for (runControls(request)) |control| {
         if (!control.present) continue;
         switch (descriptor.level(control.key)) {
@@ -536,7 +536,7 @@ pub fn refuseUnadvertisedControls(descriptor: Descriptor, request: *const oap_ty
     }
 }
 
-fn deliveryFeature(delivery: oap_types.RequestedDelivery) ?[]const u8 {
+fn deliveryFeature(delivery: oxap_types.RequestedDelivery) ?[]const u8 {
     return switch (delivery) {
         .auto => null,
         .queue => "session.message.delivery.queue",
@@ -561,7 +561,7 @@ pub fn carriesEntries(raw: ?[]const u8) bool {
     return true;
 }
 
-pub fn refuseUnadvertisedOpenElections(descriptor: Descriptor, request: *const oap_types.SessionOpenRequest, refusal: *Refusal) Failure!void {
+pub fn refuseUnadvertisedOpenElections(descriptor: Descriptor, request: *const oxap_types.SessionOpenRequest, refusal: *Refusal) Failure!void {
     const elections = [_]struct { key: []const u8, present: bool }{
         .{ .key = feature_tool_sources_attach, .present = carriesEntries(request.tool_sources_json) },
         .{ .key = feature_open_subscribe, .present = request.subscribe },
@@ -608,7 +608,7 @@ pub fn refuseCredentialReferences(arena: std.mem.Allocator, raw: ?[]const u8, re
     }
 }
 
-pub fn refuseUnadvertisedLiveSettings(descriptor: Descriptor, request: *const oap_types.SessionSettingsUpdateRequest, refusal: *Refusal) Failure!void {
+pub fn refuseUnadvertisedLiveSettings(descriptor: Descriptor, request: *const oxap_types.SessionSettingsUpdateRequest, refusal: *Refusal) Failure!void {
     const settings = [_]struct { key: []const u8, field: []const u8, present: bool }{
         .{ .key = feature_session_reasoning, .field = "reasoning_level", .present = request.reasoning_level != null },
         .{ .key = feature_compaction_policy, .field = "compaction_policy", .present = request.compaction_policy_json != null },
@@ -623,7 +623,7 @@ pub fn refuseUnadvertisedLiveSettings(descriptor: Descriptor, request: *const oa
     }
 }
 
-pub fn refuseUnadvertisedOpen(descriptor: Descriptor, request: *const oap_types.SessionOpenRequest, refusal: *Refusal) Failure!void {
+pub fn refuseUnadvertisedOpen(descriptor: Descriptor, request: *const oxap_types.SessionOpenRequest, refusal: *Refusal) Failure!void {
     try refuseUnadvertisedOpenElections(descriptor, request, refusal);
     if (request.message_json != null) return refusal.unsupportedField(feature_submit, reason_unsatisfiable, "message");
 }
@@ -731,7 +731,7 @@ pub const Question = struct {
     }
 };
 
-pub fn validInputAnswer(question: Question, answer: oap_types.InputAnswer) bool {
+pub fn validInputAnswer(question: Question, answer: oxap_types.InputAnswer) bool {
     if (!std.mem.eql(u8, answer.question_id, question.id)) return false;
     const has_text = if (answer.text) |text| text.len > 0 else false;
     if (answer.text != null and answer.selected_option_ids.len != 0) return false;
@@ -763,7 +763,7 @@ const probe_descriptor = Descriptor{
     .features = &probe_features,
 };
 
-fn submitWith(model_id: ?[]const u8, instructions: ?[]const u8, output_schema: ?[]const u8, tool_choice: ?[]const u8, allowed: []const []const u8) oap_types.MessageSubmitRequest {
+fn submitWith(model_id: ?[]const u8, instructions: ?[]const u8, output_schema: ?[]const u8, tool_choice: ?[]const u8, allowed: []const []const u8) oxap_types.MessageSubmitRequest {
     return .{
         .session_id = "s",
         .messages = &.{},
@@ -814,8 +814,8 @@ test "open admits the request first, so whatever admit refuses is never opened" 
 }
 
 test "a descriptor reports a key it never listed as unavailable" {
-    try testing.expectEqual(oap_types.SupportLevel.native, probe_descriptor.level("run.model_selection"));
-    try testing.expectEqual(oap_types.SupportLevel.unavailable, probe_descriptor.level("run.tool_selection"));
+    try testing.expectEqual(oxap_types.SupportLevel.native, probe_descriptor.level("run.model_selection"));
+    try testing.expectEqual(oxap_types.SupportLevel.unavailable, probe_descriptor.level("run.tool_selection"));
 }
 
 test "an unadvertised run control is refused naming its key and the unadvertised reason" {
@@ -855,7 +855,7 @@ test "controls are judged in the order instructions, model, structured output, t
 test "a non-auto delivery is judged under its own key after the run controls, and auto is never gated" {
     var refusal = Refusal{};
     const bare = Descriptor{ .endpoint = .{ .id = "e" }, .capability_revision = "r", .features = &.{} };
-    const modes = [_]struct { delivery: oap_types.RequestedDelivery, key: []const u8 }{
+    const modes = [_]struct { delivery: oxap_types.RequestedDelivery, key: []const u8 }{
         .{ .delivery = .queue, .key = "session.message.delivery.queue" },
         .{ .delivery = .steer, .key = "session.message.delivery.steer" },
         .{ .delivery = .btw, .key = "session.message.delivery.btw" },
@@ -903,23 +903,23 @@ test "an open is refused for each election its descriptor does not carry" {
     var refusal = Refusal{};
     const bare = Descriptor{ .endpoint = .{ .id = "e" }, .capability_revision = "r", .features = &.{} };
 
-    const plain = oap_types.SessionOpenRequest{ .session_id = "s" };
+    const plain = oxap_types.SessionOpenRequest{ .session_id = "s" };
     try refuseUnadvertisedOpen(bare, &plain, &refusal);
 
-    const attaching = oap_types.SessionOpenRequest{ .tool_sources_json = "[{\"id\":\"x\"}]" };
+    const attaching = oxap_types.SessionOpenRequest{ .tool_sources_json = "[{\"id\":\"x\"}]" };
     try testing.expectError(error.UnsupportedFeature, refuseUnadvertisedOpen(bare, &attaching, &refusal));
     try testing.expectEqualStrings(feature_tool_sources_attach, refusal.feature);
     try testing.expectEqualStrings(reason_unadvertised, refusal.reason);
 
-    const providing = oap_types.SessionOpenRequest{ .tools_json = "[{\"name\":\"t\"}]" };
+    const providing = oxap_types.SessionOpenRequest{ .tools_json = "[{\"name\":\"t\"}]" };
     try testing.expectError(error.UnsupportedFeature, refuseUnadvertisedOpen(bare, &providing, &refusal));
     try testing.expectEqualStrings(feature_tools_provide, refusal.feature);
 
-    const subscribing = oap_types.SessionOpenRequest{ .subscribe = true };
+    const subscribing = oxap_types.SessionOpenRequest{ .subscribe = true };
     try testing.expectError(error.UnsupportedFeature, refuseUnadvertisedOpen(bare, &subscribing, &refusal));
     try testing.expectEqualStrings(feature_open_subscribe, refusal.feature);
 
-    const compound = oap_types.SessionOpenRequest{ .message_json = "{}" };
+    const compound = oxap_types.SessionOpenRequest{ .message_json = "{}" };
     try testing.expectError(error.UnsupportedFeature, refuseUnadvertisedOpen(bare, &compound, &refusal));
     try testing.expectEqualStrings(feature_submit, refusal.feature);
     try testing.expectEqualStrings(reason_unsatisfiable, refusal.reason);
@@ -928,18 +928,18 @@ test "an open is refused for each election its descriptor does not carry" {
 
 test "a degraded subscription at open needs the caller's consent" {
     var refusal = Refusal{};
-    const unconsented = oap_types.SessionOpenRequest{ .subscribe = true };
+    const unconsented = oxap_types.SessionOpenRequest{ .subscribe = true };
     try testing.expectError(error.CapabilityDegraded, refuseUnadvertisedOpen(probe_descriptor, &unconsented, &refusal));
     try testing.expectEqualStrings(feature_open_subscribe, refusal.feature);
 
-    const consented = oap_types.SessionOpenRequest{ .subscribe = true, .allow_degraded_features = &.{feature_open_subscribe} };
+    const consented = oxap_types.SessionOpenRequest{ .subscribe = true, .allow_degraded_features = &.{feature_open_subscribe} };
     try refuseUnadvertisedOpen(probe_descriptor, &consented, &refusal);
 }
 
 test "a session setting at open needs its feature to take it at open, and a degraded one the caller's consent" {
     var refusal = Refusal{};
     const live_only = [_]Feature{.{ .key = feature_session_reasoning, .level = .native, .modes = &.{"session_live"} }};
-    const asks_level = oap_types.SessionOpenRequest{ .reasoning_level = "high" };
+    const asks_level = oxap_types.SessionOpenRequest{ .reasoning_level = "high" };
     try testing.expectError(error.UnsupportedFeature, refuseUnadvertisedOpenElections(.{ .endpoint = .{ .id = "e" }, .capability_revision = "r", .features = &live_only }, &asks_level, &refusal));
     try testing.expectEqualStrings(feature_session_reasoning, refusal.feature);
     try testing.expectEqualStrings("reasoning_level", refusal.field);
@@ -950,9 +950,9 @@ test "a session setting at open needs its feature to take it at open, and a degr
     };
     const descriptor = Descriptor{ .endpoint = .{ .id = "e" }, .capability_revision = "r", .features = &at_open };
     try refuseUnadvertisedOpenElections(descriptor, &asks_level, &refusal);
-    const asks_policy = oap_types.SessionOpenRequest{ .compaction_policy_json = "{\"kind\":\"off\"}" };
+    const asks_policy = oxap_types.SessionOpenRequest{ .compaction_policy_json = "{\"kind\":\"off\"}" };
     try testing.expectError(error.CapabilityDegraded, refuseUnadvertisedOpenElections(descriptor, &asks_policy, &refusal));
-    const consents = oap_types.SessionOpenRequest{ .compaction_policy_json = "{\"kind\":\"off\"}", .allow_degraded_features = &.{feature_compaction_policy} };
+    const consents = oxap_types.SessionOpenRequest{ .compaction_policy_json = "{\"kind\":\"off\"}", .allow_degraded_features = &.{feature_compaction_policy} };
     try refuseUnadvertisedOpenElections(descriptor, &consents, &refusal);
 }
 
@@ -971,7 +971,7 @@ test "an input answer is valid only in the shape its question asks for" {
     const text = Question{ .id = "note", .kind = .text, .required = true };
     const single = Question{ .id = "pick", .kind = .single_choice, .options = &.{ "a", "b" } };
     const multi = Question{ .id = "many", .kind = .multi_choice, .options = &.{ "x", "y" } };
-    const cases = [_]struct { question: Question, answer: oap_types.InputAnswer, valid: bool }{
+    const cases = [_]struct { question: Question, answer: oxap_types.InputAnswer, valid: bool }{
         .{ .question = text, .answer = .{ .question_id = "note", .text = "hello" }, .valid = true },
         .{ .question = text, .answer = .{ .question_id = "note" }, .valid = false },
         .{ .question = text, .answer = .{ .question_id = "note", .text = "" }, .valid = false },
