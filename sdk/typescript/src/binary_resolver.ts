@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { constants as fsConstants, promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { getNoopLogger, type MakaiLogger } from "./logger";
+import { getNoopLogger, type OxapLogger } from "./logger";
 
 export type ModuleResolver = (specifier: string) => string;
 
@@ -10,7 +10,7 @@ type BinaryResolverBaseOptions = {
   cacheDir?: string;
   cwd?: string;
   resolveModule?: ModuleResolver;
-  logger?: MakaiLogger;
+  logger?: OxapLogger;
 };
 
 type BinaryPathResolverOptions = BinaryResolverBaseOptions & {
@@ -130,7 +130,7 @@ async function downloadToCache(url: string, targetPath: string, checksumSha256: 
   }
 }
 
-export async function resolveMakaiBinary(options: BinaryResolverOptions = {}): Promise<string> {
+export async function resolveOxapBinary(options: BinaryResolverOptions = {}): Promise<string> {
   const logger = options.logger ?? getNoopLogger();
 
   const explicitBinaryPath = firstNonEmpty(process.env[ENV_BINARY_PATH], options.binaryPath);
@@ -146,7 +146,7 @@ export async function resolveMakaiBinary(options: BinaryResolverOptions = {}): P
   if (binaryUrl) {
     const requiredChecksumSha256 = requireChecksumForUrl(binaryUrl, checksumSha256);
     const binaryName = binaryNameForPlatform();
-    const cacheDir = options.cacheDir ?? path.join(os.homedir(), ".cache", "makai", "bin");
+    const cacheDir = options.cacheDir ?? path.join(os.homedir(), ".cache", "oxap", "bin");
     const urlPathName = new URL(binaryUrl).pathname;
     const fileName = path.basename(urlPathName) || binaryName;
     const cachePath = path.join(cacheDir, fileName);

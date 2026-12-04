@@ -29,7 +29,7 @@ export interface ProviderAuthInfo {
   override_host?: string;
 }
 
-export type MakaiAuthEvent =
+export type OxapAuthEvent =
   | {
       type: "auth_url";
       flow_id: string;
@@ -65,33 +65,33 @@ export type MakaiAuthEvent =
     };
 
 export interface AuthFlowHandlers {
-  onEvent?: (event: MakaiAuthEvent) => void;
+  onEvent?: (event: OxapAuthEvent) => void;
 }
 
-export type MakaiAuthErrorKind =
+export type OxapAuthErrorKind =
   | "provider_error"
   | "cancelled"
   | "transport_error"
   | "unknown";
 
-export class MakaiAuthError extends Error {
-  public readonly kind: MakaiAuthErrorKind;
+export class OxapAuthError extends Error {
+  public readonly kind: OxapAuthErrorKind;
   public readonly code?: string;
   public readonly diagnostics?: TimeoutDiagnostics;
 
   constructor(
     message: string,
-    options: { kind?: MakaiAuthErrorKind; code?: string; diagnostics?: TimeoutDiagnostics } = {},
+    options: { kind?: OxapAuthErrorKind; code?: string; diagnostics?: TimeoutDiagnostics } = {},
   ) {
     super(message);
-    this.name = "MakaiAuthError";
+    this.name = "OxapAuthError";
     this.kind = options.kind ?? "unknown";
     this.code = options.code;
     this.diagnostics = options.diagnostics;
   }
 }
 
-export interface MakaiAuthApi {
+export interface OxapAuthApi {
   listProviders(): Promise<ProviderAuthInfo[]>;
   login(
     providerId: ProviderId,
@@ -109,14 +109,14 @@ const AUTH_EVENT_VARIANTS = [
 ] as const;
 type AuthEventVariant = (typeof AUTH_EVENT_VARIANTS)[number];
 
-export function flattenAuthEvent(payload: Record<string, unknown>): MakaiAuthEvent {
+export function flattenAuthEvent(payload: Record<string, unknown>): OxapAuthEvent {
   for (const variant of AUTH_EVENT_VARIANTS) {
     const value = payload[variant];
     if (value && typeof value === "object" && !Array.isArray(value)) {
       return normalizeAuthEvent(variant, value as Record<string, unknown>);
     }
   }
-  throw new MakaiAuthError(
+  throw new OxapAuthError(
     `unknown auth_event variant: ${JSON.stringify(payload)}`,
     { kind: "unknown" },
   );
@@ -125,12 +125,12 @@ export function flattenAuthEvent(payload: Record<string, unknown>): MakaiAuthEve
 function normalizeAuthEvent(
   variant: AuthEventVariant,
   data: Record<string, unknown>,
-): MakaiAuthEvent {
+): OxapAuthEvent {
   const flow_id = stringField(data, "flow_id");
   const provider_id = stringField(data, "provider_id");
   switch (variant) {
     case "auth_url": {
-      const event: Extract<MakaiAuthEvent, { type: "auth_url" }> = {
+      const event: Extract<OxapAuthEvent, { type: "auth_url" }> = {
         type: "auth_url",
         flow_id,
         provider_id,
@@ -164,7 +164,7 @@ function normalizeAuthEvent(
         provider_id,
       };
     case "error": {
-      const event: Extract<MakaiAuthEvent, { type: "error" }> = {
+      const event: Extract<OxapAuthEvent, { type: "error" }> = {
         type: "error",
         flow_id,
         provider_id,
@@ -180,7 +180,7 @@ function normalizeAuthEvent(
 function stringField(data: Record<string, unknown>, key: string): string {
   const value = data[key];
   if (typeof value !== "string") {
-    throw new MakaiAuthError(`auth_event field "${key}" missing or not a string`, {
+    throw new OxapAuthError(`auth_event field "${key}" missing or not a string`, {
       kind: "transport_error",
     });
   }

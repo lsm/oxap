@@ -6,22 +6,22 @@ import test from "node:test";
 import { startDemoServer } from "../demo/server";
 
 const sourceFixturesDir = path.resolve(__dirname, "../../sdk/typescript/test/fixtures");
-const oapFixture = path.join(sourceFixturesDir, "oap-server.js");
+const oxapFixture = path.join(sourceFixturesDir, "oxap-server.js");
 
 test("demo: serves UI and metadata", async (t) => {
-  const tempHome = await fs.mkdtemp(path.join(os.tmpdir(), "makai-demo-home-"));
+  const tempHome = await fs.mkdtemp(path.join(os.tmpdir(), "oxap-demo-home-"));
   t.after(() => fs.rm(tempHome, { recursive: true, force: true }));
   const running = await startDemoServer({
     port: 0,
     command: process.execPath,
-    args: [oapFixture],
+    args: [oxapFixture],
     homeDir: tempHome,
   });
   try {
     const indexRes = await fetch(`${running.url}/`);
     assert.equal(indexRes.status, 200);
     const html = await indexRes.text();
-    assert.equal(html.includes("Makai TS SDK Demo"), true);
+    assert.equal(html.includes("OXAP TS SDK Demo"), true);
 
     const metaRes = await fetch(`${running.url}/api/meta`);
     assert.equal(metaRes.status, 200);
@@ -36,8 +36,8 @@ test("demo: serves UI and metadata", async (t) => {
   }
 });
 
-test("demo: fixture chat works without configured Makai runtime", async (t) => {
-  const tempHome = await fs.mkdtemp(path.join(os.tmpdir(), "makai-demo-home-"));
+test("demo: fixture chat works without configured OXAP runtime", async (t) => {
+  const tempHome = await fs.mkdtemp(path.join(os.tmpdir(), "oxap-demo-home-"));
   t.after(() => fs.rm(tempHome, { recursive: true, force: true }));
   const running = await startDemoServer({
     port: 0,

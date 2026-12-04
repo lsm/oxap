@@ -80,13 +80,13 @@ The SDK spawns `oxap` with the `args` it is given, so the same server file
 selects a backend there:
 
 ```ts
-const client = await createMakaiClient({
+const client = await createOxapClient({
   args: ["serve", "--config", "claude.json"],
 });
 ```
 
 Such an endpoint serves the agent profile alone. Agent runs work as usual;
-`client.provider` and `client.models` fail with `OapUnsupportedFeatureError`
+`client.provider` and `client.models` fail with `OxapUnsupportedFeatureError`
 before sending anything. The SDK does not answer permission requests yet, so a
 run on a backend that asks one waits until a timeout or an abort ends it.
 

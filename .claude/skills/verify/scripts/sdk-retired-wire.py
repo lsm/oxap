@@ -59,10 +59,10 @@ func main() {
 '''
 
 TS = r'''
-const { createOapClient } = await import(process.argv[2]);
+const { createOxapClient } = await import(process.argv[2]);
 let client;
 try {
-  client = await createOapClient({ command: process.argv[3], args: process.argv.slice(4) });
+  client = await createOxapClient({ command: process.argv[3], args: process.argv.slice(4) });
   await client.models.list();
   console.log("accepted");
 } catch (error) {
@@ -145,7 +145,7 @@ def main():
     (output / "consumer.py").write_text(PYTHON)
     consumers = {
         "go": [str(output / "go/consumer")],
-        "typescript": ["node", str(output / "consumer.mjs"), str(ROOT / "dist/src/oap_client.js")],
+        "typescript": ["node", str(output / "consumer.mjs"), str(ROOT / "dist/src/oxap_client.js")],
         "python": [args.python_sdk, str(output / "consumer.py")],
     }
     if shutil.which("cargo"):

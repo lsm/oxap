@@ -7,7 +7,7 @@ async fn main() {
     let args: Vec<String> = std::env::args().collect();
     let other = args[2] == "--non-codex";
     let arguments = if other {
-        vec!["sdk/typescript/test/fixtures/oap-server.js".to_string()]
+        vec!["sdk/typescript/test/fixtures/oxap-server.js".to_string()]
     } else {
         args[2..].to_vec()
     };

@@ -12,7 +12,7 @@ test("real-binary smoke test removes its home when connection fails", (t) => {
     NODE_DISABLE_COMPILE_CACHE: "1", OXAP_SDK_BINARY_PATH: join(temporary, "missing-oapx") };
   delete env.NODE_TEST_CONTEXT;
   const result = spawnSync(process.execPath, ["--test",
-    new URL("../dist/test/makai_binary_smoke.test.js", import.meta.url).pathname,
+    new URL("../dist/test/oxap_binary_smoke.test.js", import.meta.url).pathname,
   ], { env, encoding: "utf8" });
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout + result.stderr, /ENOENT|not found|does not exist/);
