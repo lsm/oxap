@@ -148,6 +148,12 @@ def content_cases(binary, origin, zig):
         return (refused(frame, requests) and frame.get("type") == "inference.create.response"
                 and "round_trips_carry" in frame["payload"]["error"]["message"])
 
+    def result_carry_refused(frame, requests):
+        kind = "error" if zig else "inference.create.response"
+        code = "invalid_request" if zig else "unsupported_feature"
+        return (not requests and frame.get("type") == kind and frame.get("in_reply_to") == "inference.create"
+                and frame.get("payload", {}).get("error", {}).get("code") == code)
+
     result_text = 'done: "match"'
     return [
         content_probe(binary, origin, zig, "inline image", [{"role": "user", "content": [
@@ -172,6 +178,14 @@ def content_cases(binary, origin, zig):
             {"type": "tool_call", "tool_call_id": "call_a", "name": "lookup",
              "arguments_json": {}, "carry": "fixture-signature"},
         ]}], carry_refused),
+        content_probe(binary, origin, zig, "carry on tool result", [
+            {"role": "assistant", "content": [
+                {"type": "tool_call", "tool_call_id": "call_a", "name": "lookup", "arguments_json": {}},
+            ]},
+            {"role": "tool", "content": [
+                {"type": "tool_result", "tool_call_id": "call_a", "result": "done", "carry": "misplaced"},
+            ]},
+        ], result_carry_refused),
     ]
 
 
