@@ -10,9 +10,7 @@ zig build --build-file zig/build.zig test-unit-core test-unit-tools test-unit-pr
 
 Require 23/23 journey checks and exit 0. The journey launches the served agent
 with an isolated home and an empty credential environment, adding only the
-synthetic service token for authenticated cases, under both `OXAP_PROVIDER_SERVICE_TOKEN`
-and the retired `OAPX_PROVIDER_SERVICE_TOKEN`, which must be scrubbed the same way
-even though it is no longer read. A local synthetic service
+synthetic service token for authenticated cases under `OXAP_PROVIDER_SERVICE_TOKEN`. A local synthetic service
 observes discovery, models, SSE inference and cancellation requests. Each
 request must have the configured bearer header when set and omit it when unset.
 

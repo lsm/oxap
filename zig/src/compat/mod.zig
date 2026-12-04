@@ -122,7 +122,7 @@ fn getHomeDirFromEnviron(allocator: std.mem.Allocator, environ: std.process.Envi
     return std.mem.concat(allocator, u8, &.{ drive, path });
 }
 
-pub const provider_service_token_names = [_][]const u8{ "OXAP_PROVIDER_SERVICE_TOKEN", "OAPX_PROVIDER_SERVICE_TOKEN" };
+pub const provider_service_token_names = [_][]const u8{"OXAP_PROVIDER_SERVICE_TOKEN"};
 
 pub fn createEnvMap(allocator: std.mem.Allocator) !std.process.Environ.Map {
     var environment = try std.process.Environ.createMap(runtimeEnviron(), allocator);
