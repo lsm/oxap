@@ -22,12 +22,12 @@ const gracefulExitAllowance = 5 * time.Second
 
 func TestHelperProcess(t *testing.T) {
 
-	if os.Getenv("OAP_CODEX_RPC_HOLDER") == "1" {
+	if os.Getenv("OXAP_CODEX_RPC_HOLDER") == "1" {
 		time.Sleep(5 * time.Second)
 		os.Exit(0)
 	}
 
-	mode := os.Getenv("OAP_CODEX_RPC_HELPER")
+	mode := os.Getenv("OXAP_CODEX_RPC_HELPER")
 	if strings.Contains(strings.Join(os.Args, "\x00"), "--codex-emptyenv") {
 		if os.Getenv("CODEX_ENV_PROBE") != "" {
 			os.Exit(14)
@@ -69,7 +69,7 @@ func TestHelperProcess(t *testing.T) {
 	if mode == "hold-stdout" {
 
 		descendant := exec.Command(os.Args[0], "-test.run=TestHelperProcess", "--")
-		descendant.Env = append(os.Environ(), "OAP_CODEX_RPC_HOLDER=1")
+		descendant.Env = append(os.Environ(), "OXAP_CODEX_RPC_HOLDER=1")
 		descendant.Stdout = os.Stdout
 		descendant.Stderr = os.Stderr
 		if err := descendant.Start(); err != nil {
@@ -115,7 +115,7 @@ func helperConfig(mode string) ProcessConfig {
 	return ProcessConfig{
 		Path:            os.Args[0],
 		Args:            []string{"-test.run=TestHelperProcess", "--"},
-		Env:             append(os.Environ(), "OAP_CODEX_RPC_HELPER="+mode),
+		Env:             append(os.Environ(), "OXAP_CODEX_RPC_HELPER="+mode),
 		ClientInfo:      ClientInfo{Name: "open-agent-protocol", Version: "0.1"},
 		ShutdownTimeout: time.Second,
 	}

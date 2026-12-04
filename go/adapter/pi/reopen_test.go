@@ -78,7 +78,7 @@ func TestPiReopensTheBoundFileAndReportsResumedSettings(t *testing.T) {
 		t.Fatalf("calls=%+v", calls)
 	}
 	if _, _, err := session.Resume(context.Background(), base.ResumeRequest{RunID: "old-run"}); !errors.Is(err, base.ErrRunNotFound) {
-		t.Fatalf("old OAP run survived: %v", err)
+		t.Fatalf("old OXAP run survived: %v", err)
 	}
 }
 

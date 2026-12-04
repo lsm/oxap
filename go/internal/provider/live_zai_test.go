@@ -12,18 +12,18 @@ import (
 )
 
 func TestLiveZAIChinaCodingPlan(t *testing.T) {
-	if os.Getenv("OAP_LIVE_ZAI") != "1" {
-		t.Skip("set OAP_LIVE_ZAI=1 for explicit China Coding Plan evidence")
+	if os.Getenv("OXAP_LIVE_ZAI") != "1" {
+		t.Skip("set OXAP_LIVE_ZAI=1 for explicit China Coding Plan evidence")
 	}
-	credential := os.Getenv("OAP_ZAI_CODING_PLAN_KEY")
+	credential := os.Getenv("OXAP_ZAI_CODING_PLAN_KEY")
 	if credential == "" {
-		t.Fatal("OAP_ZAI_CODING_PLAN_KEY is required when OAP_LIVE_ZAI=1")
+		t.Fatal("OXAP_ZAI_CODING_PLAN_KEY is required when OXAP_LIVE_ZAI=1")
 	}
-	if os.Getenv("OAP_ZAI_CN_AUTHORIZED") != "1" {
-		t.Fatal("set OAP_ZAI_CN_AUTHORIZED=1 only after verifying this key is authorized for open.bigmodel.cn China Coding Plan")
+	if os.Getenv("OXAP_ZAI_CN_AUTHORIZED") != "1" {
+		t.Fatal("set OXAP_ZAI_CN_AUTHORIZED=1 only after verifying this key is authorized for open.bigmodel.cn China Coding Plan")
 	}
 	ids := []string{"zai-cn-responses-control", "zai-cn-responses-glm-5.3-flash"}
-	if os.Getenv("OAP_LIVE_ZAI_ALL_WIRES") == "1" {
+	if os.Getenv("OXAP_LIVE_ZAI_ALL_WIRES") == "1" {
 		ids = append(ids, "zai-cn-anthropic", "zai-cn-chat")
 	}
 	for _, id := range ids {

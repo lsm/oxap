@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	conversationCaptureVariable = "OAP_CODEX_CONVERSATION_CAPTURE"
-	conversationUpdateVariable  = "OAP_UPDATE_CODEX_CONVERSATION"
+	conversationCaptureVariable = "OXAP_CODEX_CONVERSATION_CAPTURE"
+	conversationUpdateVariable  = "OXAP_UPDATE_CODEX_CONVERSATION"
 	conversationText            = "hello <codex> & friends\u2028\u00e9"
 )
 

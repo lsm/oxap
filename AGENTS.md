@@ -369,7 +369,7 @@ No tree spells a pin: Go reads `harnesses.Current("<id>")`, Zig reads the
 `oxap_harness::current("<id>")`, and `goxap check`
 fails on any Go, Zig or Rust string literal equal to a catalog value. The shared
 descriptor uses `capability_revision`. If the catalog records a distinct
-`zig_capability_revision`, `TestBackendsMatchOapx` checks the expected Zig
+`zig_capability_revision`, `TestBackendsMatchOxap` checks the expected Zig
 descriptor and the shared behavior. Move an upstream pin by adding a version
 and a new corpus directory, never by editing one in place.
 
@@ -386,9 +386,9 @@ Corpus coverage is **not** uniform: what each manifest pins, what counts as a
 blank expectation, and how much of the codec is exercised differ per adapter.
 The README gate table and each `corpus_test.go` are the record.
 
-Real-process gates are skipped unless `OAP_<HARNESS>_SMOKE=1` or
-`OAP_<HARNESS>_INTEGRATION=1` is set with an absolute `OAP_<HARNESS>_BIN`, and
-every gate additionally accepts an optional `OAP_<HARNESS>_SHA256` binding the
+Real-process gates are skipped unless `OXAP_<HARNESS>_SMOKE=1` or
+`OXAP_<HARNESS>_INTEGRATION=1` is set with an absolute `OXAP_<HARNESS>_BIN`, and
+every gate additionally accepts an optional `OXAP_<HARNESS>_SHA256` binding the
 exact artifact digest. Both rules live in `adaptertest.VerifiedBinary`, which is
 the only implementation — a new gate gets them by calling it, and must, because
 a gate that resolves its own binary is how two adapters came to ignore a digest

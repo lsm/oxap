@@ -109,9 +109,20 @@ setting: `oxap` sets it in the environment of a Codex child it starts. The SDKs
 read only `OXAP_SDK_BINARY_PATH`, `OXAP_SDK_BINARY_URL` and
 `OXAP_SDK_BINARY_SHA256`; the old `OAP_SDK_BINARY_*` names are ignored.
 
+Go harness checks and developer tools now use the `OXAP_` prefix for their
+opt-in variables. For example, change `OAP_PI_SMOKE` and `OAP_PI_BIN` to
+`OXAP_PI_SMOKE` and `OXAP_PI_BIN`. For Go parity checks, change
+`OAP_OAPX_BIN` to `OXAP_ZIG_BIN` and `OAP_RUST_HUB_BIN` to
+`OXAP_RUST_HUB_BIN`.
+
 When an SDK looks for the binary on its own, it looks only for the name `oxap`.
 The TypeScript SDK also finds it in the installed `@oxap/cli-<os>-<arch>`
 package.
+
+Go conformance reports use `OXAP` in the trace check and malformed-envelope
+diagnostic. The Go feature-matrix report uses `oxap_sha` instead of `oap_sha`,
+and the Claude overhead report uses `oxap_p50_p95_us` instead of
+`oap_p50_p95_us`.
 
 ## Where state lives
 

@@ -27,7 +27,7 @@ var (
 )
 
 func TestMain(m *testing.M) {
-	if mode := os.Getenv("OAP_CONFORMANCE_HELPER"); mode != "" {
+	if mode := os.Getenv("OXAP_CONFORMANCE_HELPER"); mode != "" {
 		os.Exit(runHelperEndpoint(mode))
 	}
 	code := m.Run()
@@ -37,7 +37,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func oapBinary(t *testing.T) string {
+func goxapBinary(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
 		goTool := os.Getenv("OXAP_GO")
@@ -76,9 +76,9 @@ func oapBinary(t *testing.T) string {
 }
 
 func TestRunnerAcceptsTheReferenceEndpoint(t *testing.T) {
-	oap := oapBinary(t)
+	goxap := goxapBinary(t)
 	report, err := Run(context.Background(), Options{
-		Command: []string{oap, "serve", "agent", "--backend", "memory"},
+		Command: []string{goxap, "serve", "agent", "--backend", "memory"},
 		Stderr:  io.Discard,
 	})
 	if err != nil {
@@ -139,8 +139,8 @@ func helperCommand(t *testing.T, mode string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	os.Setenv("OAP_CONFORMANCE_HELPER", mode)
-	t.Cleanup(func() { os.Unsetenv("OAP_CONFORMANCE_HELPER") })
+	os.Setenv("OXAP_CONFORMANCE_HELPER", mode)
+	t.Cleanup(func() { os.Unsetenv("OXAP_CONFORMANCE_HELPER") })
 	return []string{self}
 }
 
@@ -472,8 +472,8 @@ func handleHelperRequest(request protocol.Envelope, revision, mode string, emit 
 }
 
 func TestReplayRefusesACursorItCannotHonour(t *testing.T) {
-	oap := oapBinary(t)
-	client, err := Spawn(context.Background(), oap, []string{"serve", "agent", "--backend", "memory"}, io.Discard)
+	goxap := goxapBinary(t)
+	client, err := Spawn(context.Background(), goxap, []string{"serve", "agent", "--backend", "memory"}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,8 +512,8 @@ func TestReplayRefusesACursorItCannotHonour(t *testing.T) {
 }
 
 func TestIdleEndpointStopsOnSignal(t *testing.T) {
-	oap := oapBinary(t)
-	cmd := exec.Command(oap, "endpoint", "--adapter", "memory")
+	goxap := goxapBinary(t)
+	cmd := exec.Command(goxap, "endpoint", "--adapter", "memory")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -571,7 +571,7 @@ func TestRunnerAcceptsAnEndpointThatStreamsBeforeAcknowledging(t *testing.T) {
 			diagnostic.Code, diagnostic.Message)
 	}
 	for _, check := range report.Checks {
-		if !check.Passed && check.Name == "the exchange validates as an OAP trace" {
+		if !check.Passed && check.Name == "the exchange validates as an OXAP trace" {
 			t.Fatalf("the assembled trace was rejected: %s", check.Detail)
 		}
 	}

@@ -179,16 +179,16 @@ func cancelAndSyncTrace(t *testing.T, binary string, rustHub bool) []map[string]
 	return served.trace
 }
 
-func TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub(t *testing.T) {
-	oapx, hub := os.Getenv("OAP_OAPX_BIN"), os.Getenv("OAP_RUST_HUB_BIN")
-	if oapx == "" || hub == "" {
-		t.Skip("set OAP_OAPX_BIN and OAP_RUST_HUB_BIN to compare their cancel and sync traces")
+func TestInferenceCancelAndSyncMatchBetweenOxapAndRustHub(t *testing.T) {
+	oxap, hub := os.Getenv("OXAP_ZIG_BIN"), os.Getenv("OXAP_RUST_HUB_BIN")
+	if oxap == "" || hub == "" {
+		t.Skip("set OXAP_ZIG_BIN and OXAP_RUST_HUB_BIN to compare their cancel and sync traces")
 	}
-	if !filepath.IsAbs(oapx) || !filepath.IsAbs(hub) {
-		t.Fatalf("OAP_OAPX_BIN and OAP_RUST_HUB_BIN must be absolute, got %q and %q", oapx, hub)
+	if !filepath.IsAbs(oxap) || !filepath.IsAbs(hub) {
+		t.Fatalf("OXAP_ZIG_BIN and OXAP_RUST_HUB_BIN must be absolute, got %q and %q", oxap, hub)
 	}
 	served := cancelAndSyncTrace(t, hub, true)
-	want := normalizedTrace(cancelAndSyncTrace(t, oapx, false))
+	want := normalizedTrace(cancelAndSyncTrace(t, oxap, false))
 	if got := normalizedTrace(served); !reflect.DeepEqual(want, got) {
 		t.Fatalf("the traces differ:\n%s", traceDifference(want, got))
 	}
