@@ -2,6 +2,8 @@
 
 Status: design, not implemented. Written 2026-12-02 and revised the same day
 after review, last to make it one protocol for every supported harness.
+Revised 2026-12-04: Codex run selection reattaches through an unload, after
+the PR 5 probe showed a loaded thread ignores a new `config`.
 
 ## Problem
 
@@ -166,7 +168,7 @@ Copilot 1.0.114 (its pin), Claude Code 2.1.332 (pin 2.1.330) and Pi 1.0.4
 
 | Harness | List tools | List skills | Turn a tool off per run | Turn a skill off per run |
 | --- | --- | --- | --- | --- |
-| Codex app-server | native for MCP tools (`mcpServerStatus/list`); built-ins not listable, so `degraded` | native (`skills/list`) | emulated for MCP tools (per-thread `config`, reattached before the run); built-ins `unexcludable` | emulated (per-thread `skills.config`, reattached before the run) |
+| Codex app-server | native for MCP tools (`mcpServerStatus/list`); built-ins not listable, so `degraded` | native (`skills/list`) | emulated for MCP tools (per-thread `config`, reattached before the run); built-ins `unexcludable`, so `degraded` | emulated, `degraded`: per-thread `skills.config`, reattached before the run; earlier skill instructions stay in history |
 | Claude Code | native, `degraded` (`system/init`, none before the first turn); already advertised | not recorded: the pinned corpus's `system/init` carries `slash_commands`, no `skills` | emulated for any tool (`PreToolUse` hook); already advertised | not possible per run: `--disable-slash-commands` turns all off at start |
 | oxap's own loop | native; already advertised | n/a: the loop has no skills | native once built: the loop owns its tool registry | n/a |
 | OpenCode | not recorded (`mcp.list` lists MCP servers) | native (`skill.list`) | not recorded (agents carry `allow`/`deny`/`ask` permission rules) | not recorded |
@@ -223,26 +225,63 @@ The Codex adapter:
    the prefixed name would match nothing.
 3. Advertises `skills.list` at `native`, from `skills/list {cwds: [session
    directory]}`.
-4. Advertises `run.skill_selection` at `emulated`, `scope: "run"`, applied as
-   `skills.config` entries with `enabled: false`. It is `emulated`, not
-   `native`, because a run choice is applied through a session-level native
-   change, reattaching the thread with new `config`, as Decision 0003
-   requires to be disclosed. The key's `reason` names that mechanism.
-   `skills/list` takes no thread, so the adapter computes `enabled` itself:
-   the `skills/list` value with any entry the adapter itself wrote into
-   `skills.config` taken out, then the started run's `skill_choice` applied.
+4. Advertises `run.skill_selection` at `degraded`, `scope: "run"`, applied as
+   `skills.config` entries with `enabled: false`. It is `degraded` because
+   an exclusion removes a skill only from the latest skill instructions: the
+   thread's history keeps the instructions of earlier turns, so a skill
+   enabled in an earlier run is still described there. The key's `reason`
+   says that and names the mechanism, reattaching the thread with new
+   `config`, as Decision 0003 requires to be disclosed.
+   `skills/list` takes no thread and does not reflect a thread's
+   `skills.config`, so the adapter computes `enabled` itself: the
+   `skills/list` value with the started run's `skill_choice` applied.
    Between runs that is the harness's own value even though the thread
    still carries the last run's filter; no turn runs until the next run's
    resume replaces it. `run.tool_selection` uses the same mechanism and
    says so in its `reason`; it stays `degraded`, the lower level, because of its
    `unexcludable` built-ins.
 
-Both filters ride the `config` the adapter sends. When a run starts with a
-policy different from the `config` the thread was last attached with, the
-adapter calls `thread/resume` with the new `config` before `turn/start`.
-Queued runs may wait (Decision 0007), but at most one run is started, so no
-turn is in flight. If the resume fails, the run fails before `turn/start`,
-and the last-attached `config` stays the previous one. The Zig adapter
+Both filters ride the `config` the adapter sends, and Codex reads it only
+when it loads a thread: `thread/resume` on a loaded thread succeeds and
+keeps the old configuration. So the adapter launches `app-server` with
+`-c thread_unload_delay_secs=0` and keeps one fact, the `config` of the
+thread's current load. It sets that fact only when a `thread/start` or
+`thread/resume` succeeds and clears it when a reattach starts. When a run starts with a policy that
+differs from that fact, or with no fact, the adapter reattaches before
+`turn/start`:
+
+1. `thread/unsubscribe`, accepting any status. The adapter watches for
+   that thread's `thread/closed` from before it sends this request, so a
+   close that arrives ahead of the reply counts for step 2.
+2. Only if the status was `unsubscribed`, wait up to the adapter's request
+   timeout for `thread/closed` for that thread. A timeout goes on to step 3.
+   `notSubscribed` and `notLoaded` go straight to step 3.
+3. `thread/loaded/list`. If it still lists the thread, the run fails.
+4. `thread/resume` with the new `config`. If it fails, the run fails.
+
+A failed run fails before `turn/start`, and the next run reattaches from
+step 1 again. No step depends on what an earlier attempt saw, so a timed-out
+close, a late `thread/closed` (which the adapter ignores outside a reattach), or
+a failed resume needs no second notification: step 1 reports `notLoaded` or
+`notSubscribed`, nothing waits, and step 3 decides. Step 3 confirms only the unload. That a
+resume of an unloaded thread applies the new `config` is the PR 5 probe's
+evidence. Queued runs may wait (Decision 0007), but at most one run is
+started, so no turn is in flight.
+
+A thread with no completed turn has no rollout, so after an unload
+`thread/resume` refuses it (`no rollout found`). So the adapter puts the
+open message's choices, when it carries any, into the `thread/start`
+`config`, and a first run whose policy still differs from that fact fails
+before `turn/start`, under the timing rule above, without unloading. The
+key's `reason` says that a first run's choice must ride the open message.
+The adapter never replaces the thread: its id, which the hub records at
+open and a reopen resumes (Decision 0040), stays the session's native id.
+
+An entry that relays to a running app-server through an `endpoint` (Zig's
+`codex-bridge`) cannot pass `-c` and runs whatever version that server is,
+so it advertises neither `run.tool_selection` nor `run.skill_selection`.
+
+The Zig adapter
 already sends `mcp_servers` in `config`. The Go adapter sends only reasoning
 and compaction settings, and the Rust adapter sends no `mcp_servers`.
 
@@ -313,15 +352,33 @@ Codex, the reference implementation:
    scopes `skills.config` can disable, and whether `skills/list` reflects a
    thread's `skills.config`. This gates 8 and 9. If it fails,
    revise this design first.
+   Done: a loaded thread kept its old `config`, an unloaded one applied the
+   new one, and `skills/list` did not reflect it. Steps 8 and 9 use the
+   unload reattach above instead.
 6. Go and Rust Codex adapters send `mcp_servers` in `config` (about 80 each;
    no corpus case attaches a source, so no case changes).
 7. All three trees: `action.tools.list` and `source` on attributed MCP calls.
 8. All three trees: `run.tool_selection` with `unexcludable`, plus the
    decision amending Decisions 0005, 0022 and 0023, citing its corpus cases.
-   One case shows the `config` carrying the raw name, and a run in which the
-   excluded MCP tool is never offered or called.
-9. All three trees: `skills.list` and `run.skill_selection`. This is
-   `+skills` step 3.
+   Cases: the four-step reattach, with `thread/resume` whose `config`
+   carries the raw name, then a run in which the excluded MCP tool is never
+   offered or called; a timed-out close that fails the run while the thread
+   stays listed, then a late `thread/closed` and a next run whose
+   unsubscribe reports `notLoaded` and which resumes and starts; the same
+   timeout, then a next run whose unsubscribe reports `notSubscribed`, which
+   waits for nothing and fails or resumes on the loaded list alone; and a
+   failed resume, then a next run whose unsubscribe reports `notLoaded` and
+   which resumes and starts; an open message with a choice, whose
+   `thread/start` `config` carries it and whose run starts without a
+   reattach; and a first run after a plain open with a choice, which fails
+   before `turn/start` with no unload.
+9. All three trees: `skills.list`, and `run.skill_selection` at `degraded`
+   on the same reattach. This is `+skills` step 3. Cases: a run excluding a
+   skill, whose resume `config` disables it and whose `skills.list` shows it
+   disabled while native `skills/list` still reports it enabled, under a
+   descriptor whose `reason` says earlier skill instructions stay in history;
+   a later run with no `skill_choice` that reattaches with the skill enabled;
+   and `skills.list` between runs showing the harness's own value.
 10. The decision graduating `+skills`, citing PR 1's fixtures and PR 9's
     corpus. This is step 4.
 
@@ -370,8 +427,16 @@ HyperNeo, last, each after an oxap release carrying what it reads:
 
 ## Not verified
 
-The probe confirmed that Codex accepts the per-thread `config` overrides,
-not that they change what a resumed thread's next turn sees, which needs a
-model call. It did not check which skill scopes `skills.config` can disable.
-PR 5 is that check. The "not recorded" cells are unprobed. Line counts are
-estimates.
+PR 5's probe on 0.171.0 showed that the overrides change the next model
+request only after an unload, and that repo, user and system skills can be
+disabled; it set the unload delay in `config.toml`. Rerunning it with the
+`-c` launch override instead gave the same results; after each confirmed
+close, `thread/loaded/list` omitted the thread and a second unsubscribe
+reported `notLoaded`. On a thread with no turn, the same unload left
+`thread/resume` refused with `no rollout found`, while a `thread/start`
+with the restricted `config` offered only the control tool and no skills in
+its first request. The `notSubscribed` path and a timed-out close were
+not reproduced; their status comes from the generated schema. The admin skill scope is
+untested, and whether a model can still use a skill described in history,
+or read its file directly, is not established. The "not recorded" cells are
+unprobed. Line counts are estimates.
