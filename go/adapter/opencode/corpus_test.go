@@ -101,7 +101,7 @@ type opencodeCorpusMapping struct {
 	Source         string `json:"source"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OXAP           string `json:"oap,omitempty"`
+	OXAP           string `json:"oxap,omitempty"`
 }
 type opencodeCorpusOmission struct {
 	Index  int    `json:"index"`

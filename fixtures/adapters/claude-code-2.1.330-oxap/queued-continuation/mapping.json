@@ -5,7 +5,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "protocol.initialize (emulated readiness exchange)"
+    "oxap": "protocol.initialize (emulated readiness exchange)"
   },
   {
     "index": 2,
@@ -13,7 +13,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "readiness receipt"
+    "oxap": "readiness receipt"
   },
   {
     "index": 3,
@@ -21,7 +21,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.message.submit (auto to start)"
+    "oxap": "session.message.submit (auto to start)"
   },
   {
     "index": 4,
@@ -29,7 +29,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "state refresh (CurrentModelID)"
+    "oxap": "state refresh (CurrentModelID)"
   },
   {
     "index": 5,
@@ -37,7 +37,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "admission convergence (run.started by construction)"
+    "oxap": "admission convergence (run.started by construction)"
   },
   {
     "index": 6,
@@ -45,7 +45,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "content.delta(text)"
+    "oxap": "content.delta(text)"
   },
   {
     "index": 7,
@@ -53,7 +53,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "deferred terminal (queued continuation)"
+    "oxap": "deferred terminal (queued continuation)"
   },
   {
     "index": 8,
@@ -61,7 +61,7 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "deterministic reducer barrier"
+    "oxap": "deterministic reducer barrier"
   },
   {
     "index": 9,
@@ -69,7 +69,7 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "session state assertion"
+    "oxap": "session state assertion"
   },
   {
     "index": 10,
@@ -77,7 +77,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run terminal (closing result)"
+    "oxap": "run terminal (closing result)"
   },
   {
     "index": 11,
@@ -85,7 +85,7 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "submission reap and stream drain"
+    "oxap": "submission reap and stream drain"
   },
   {
     "index": 12,
@@ -93,6 +93,6 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "session close via stdin EOF"
+    "oxap": "session close via stdin EOF"
   }
 ]

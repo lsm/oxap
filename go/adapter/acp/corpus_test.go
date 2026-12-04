@@ -95,7 +95,7 @@ type acpCorpusMapping struct {
 	Method         string `json:"method"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OXAP           string `json:"oap,omitempty"`
+	OXAP           string `json:"oxap,omitempty"`
 }
 type acpCorpusOmission struct {
 	Index  int    `json:"index"`

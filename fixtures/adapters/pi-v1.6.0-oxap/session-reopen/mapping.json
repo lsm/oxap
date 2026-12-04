@@ -5,7 +5,7 @@
     "direction": "host-to-pi",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.reopen or recovered session.state"
+    "oxap": "session.open.reopen or recovered session.state"
   },
   {
     "index": 2,
@@ -13,7 +13,7 @@
     "direction": "pi-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.reopen or recovered session.state"
+    "oxap": "session.open.reopen or recovered session.state"
   },
   {
     "index": 3,
@@ -21,7 +21,7 @@
     "direction": "host-to-pi",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.reopen or recovered session.state"
+    "oxap": "session.open.reopen or recovered session.state"
   },
   {
     "index": 4,
@@ -29,7 +29,7 @@
     "direction": "pi-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.reopen or recovered session.state"
+    "oxap": "session.open.reopen or recovered session.state"
   },
   {
     "index": 5,
@@ -37,7 +37,7 @@
     "direction": "host-to-pi",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.reopen or recovered session.state"
+    "oxap": "session.open.reopen or recovered session.state"
   },
   {
     "index": 6,
@@ -45,7 +45,7 @@
     "direction": "pi-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.reopen or recovered session.state"
+    "oxap": "session.open.reopen or recovered session.state"
   },
   {
     "index": 7,
@@ -53,7 +53,7 @@
     "direction": "host-to-pi",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.reopen or recovered session.state"
+    "oxap": "session.open.reopen or recovered session.state"
   },
   {
     "index": 8,
@@ -61,6 +61,6 @@
     "direction": "pi-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.reopen or recovered session.state"
+    "oxap": "session.open.reopen or recovered session.state"
   }
 ]

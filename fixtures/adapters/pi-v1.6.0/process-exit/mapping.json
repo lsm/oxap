@@ -12,6 +12,6 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "transport failure projection"
+    "oxap": "transport failure projection"
   }
 ]

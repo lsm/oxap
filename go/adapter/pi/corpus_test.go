@@ -108,7 +108,7 @@ type piCorpusMapping struct {
 	Direction      string `json:"direction"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OXAP           string `json:"oap,omitempty"`
+	OXAP           string `json:"oxap,omitempty"`
 }
 type piCorpusOmission struct {
 	Index  int    `json:"index"`

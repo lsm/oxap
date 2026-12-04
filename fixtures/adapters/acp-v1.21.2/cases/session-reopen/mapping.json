@@ -4,21 +4,21 @@
     "method": "initialize",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.request"
+    "oxap": "session.open.request"
   },
   {
     "index": 2,
     "method": "response:result",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "session.open.request"
+    "oxap": "session.open.request"
   },
   {
     "index": 3,
     "method": "session/load",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.request"
+    "oxap": "session.open.request"
   },
   {
     "index": 4,
@@ -43,6 +43,6 @@
     "method": "response:result",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "session.open.response"
+    "oxap": "session.open.response"
   }
 ]

@@ -5,7 +5,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "protocol.initialize (emulated readiness exchange)"
+    "oxap": "protocol.initialize (emulated readiness exchange)"
   },
   {
     "index": 2,
@@ -13,7 +13,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "readiness receipt"
+    "oxap": "readiness receipt"
   },
   {
     "index": 3,
@@ -21,7 +21,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.message.submit (auto to start)"
+    "oxap": "session.message.submit (auto to start)"
   },
   {
     "index": 4,
@@ -29,7 +29,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "state refresh (CurrentModelID)"
+    "oxap": "state refresh (CurrentModelID)"
   },
   {
     "index": 5,
@@ -37,7 +37,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "admission convergence (run.started by construction)"
+    "oxap": "admission convergence (run.started by construction)"
   },
   {
     "index": 6,
@@ -45,7 +45,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "content.delta(text)"
+    "oxap": "content.delta(text)"
   },
   {
     "index": 7,
@@ -53,7 +53,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run terminal"
+    "oxap": "run terminal"
   },
   {
     "index": 8,
@@ -61,7 +61,7 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "submission reap and stream drain"
+    "oxap": "submission reap and stream drain"
   },
   {
     "index": 9,
@@ -69,7 +69,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.message.submit (auto to start)"
+    "oxap": "session.message.submit (auto to start)"
   },
   {
     "index": 10,
@@ -77,7 +77,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "state refresh (CurrentModelID)"
+    "oxap": "state refresh (CurrentModelID)"
   },
   {
     "index": 11,
@@ -85,7 +85,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "admission convergence (run.started by construction)"
+    "oxap": "admission convergence (run.started by construction)"
   },
   {
     "index": 12,
@@ -93,7 +93,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run terminal (limit stop)"
+    "oxap": "run terminal (limit stop)"
   },
   {
     "index": 13,
@@ -101,7 +101,7 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "submission reap and stream drain"
+    "oxap": "submission reap and stream drain"
   },
   {
     "index": 14,
@@ -109,7 +109,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.message.submit (auto to start)"
+    "oxap": "session.message.submit (auto to start)"
   },
   {
     "index": 15,
@@ -117,7 +117,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "state refresh (CurrentModelID)"
+    "oxap": "state refresh (CurrentModelID)"
   },
   {
     "index": 16,
@@ -132,7 +132,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "admission convergence (run.started by construction)"
+    "oxap": "admission convergence (run.started by construction)"
   },
   {
     "index": 18,
@@ -140,7 +140,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run.failed (claude_api_429)"
+    "oxap": "run.failed (claude_api_429)"
   },
   {
     "index": 19,
@@ -148,7 +148,7 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "submission reap and stream drain"
+    "oxap": "submission reap and stream drain"
   },
   {
     "index": 20,
@@ -156,7 +156,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.message.submit (auto to start)"
+    "oxap": "session.message.submit (auto to start)"
   },
   {
     "index": 21,
@@ -164,7 +164,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "state refresh (CurrentModelID)"
+    "oxap": "state refresh (CurrentModelID)"
   },
   {
     "index": 22,
@@ -172,7 +172,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "admission convergence (run.started by construction)"
+    "oxap": "admission convergence (run.started by construction)"
   },
   {
     "index": 23,
@@ -180,7 +180,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run.failed (claude_error_during_execution)"
+    "oxap": "run.failed (claude_error_during_execution)"
   },
   {
     "index": 24,
@@ -188,7 +188,7 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "submission reap and stream drain"
+    "oxap": "submission reap and stream drain"
   },
   {
     "index": 25,
@@ -196,6 +196,6 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "session close via stdin EOF"
+    "oxap": "session close via stdin EOF"
   }
 ]

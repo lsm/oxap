@@ -5,7 +5,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "protocol.initialize (emulated readiness exchange)"
+    "oxap": "protocol.initialize (emulated readiness exchange)"
   },
   {
     "index": 2,
@@ -13,7 +13,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "readiness receipt"
+    "oxap": "readiness receipt"
   },
   {
     "index": 3,
@@ -21,7 +21,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.message.submit (auto to start)"
+    "oxap": "session.message.submit (auto to start)"
   },
   {
     "index": 4,
@@ -29,7 +29,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "state refresh (CurrentModelID)"
+    "oxap": "state refresh (CurrentModelID)"
   },
   {
     "index": 5,
@@ -37,7 +37,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run.started (the compaction is the run's first act, before the echo) and run.compaction.started (threshold)"
+    "oxap": "run.started (the compaction is the run's first act, before the echo) and run.compaction.started (threshold)"
   },
   {
     "index": 6,
@@ -45,7 +45,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run.compaction.ended (completed)"
+    "oxap": "run.compaction.ended (completed)"
   },
   {
     "index": 7,
@@ -67,7 +67,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "admission corroboration (the run started at the compacting status)"
+    "oxap": "admission corroboration (the run started at the compacting status)"
   },
   {
     "index": 10,
@@ -75,7 +75,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "content.delta(text)"
+    "oxap": "content.delta(text)"
   },
   {
     "index": 11,
@@ -83,7 +83,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run terminal"
+    "oxap": "run terminal"
   },
   {
     "index": 12,
@@ -91,7 +91,7 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "submission reap and stream drain"
+    "oxap": "submission reap and stream drain"
   },
   {
     "index": 13,
@@ -99,7 +99,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.message.submit (auto to start)"
+    "oxap": "session.message.submit (auto to start)"
   },
   {
     "index": 14,
@@ -107,7 +107,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "state refresh (CurrentModelID)"
+    "oxap": "state refresh (CurrentModelID)"
   },
   {
     "index": 15,
@@ -115,7 +115,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run.started and run.compaction.started (threshold)"
+    "oxap": "run.started and run.compaction.started (threshold)"
   },
   {
     "index": 16,
@@ -123,7 +123,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run.compaction.ended (failed, compact_error)"
+    "oxap": "run.compaction.ended (failed, compact_error)"
   },
   {
     "index": 17,
@@ -131,7 +131,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "admission corroboration"
+    "oxap": "admission corroboration"
   },
   {
     "index": 18,
@@ -139,7 +139,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run.failed (claude_api_400)"
+    "oxap": "run.failed (claude_api_400)"
   },
   {
     "index": 19,
@@ -147,7 +147,7 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "submission reap and stream drain"
+    "oxap": "submission reap and stream drain"
   },
   {
     "index": 20,
@@ -155,6 +155,6 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "session close via stdin EOF"
+    "oxap": "session close via stdin EOF"
   }
 ]

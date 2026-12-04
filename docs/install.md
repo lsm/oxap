@@ -76,6 +76,7 @@ verification scripts that took a `--goap` argument now take `--goxap`.
 **Adapter replays.** Checkout tooling now reads `expected-oxap.json` and
 `prefix-oxap.json`. Case metadata uses `expected_oxap` and `prefix_oxap`.
 Synthetic control frames use the `oxap-control` action and `oxap_control` type.
+Mapping entries and annotated native frames use the `oxap` projection key.
 Update scripts that load or generate those files and frames.
 
 **TypeScript.** Import from `@oxap/sdk` instead of `oap-sdk`, and from

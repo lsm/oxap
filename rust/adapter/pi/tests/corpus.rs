@@ -176,7 +176,7 @@ struct Mapping {
     classification: String,
     fidelity: String,
     #[serde(default)]
-    oap: String,
+    oxap: String,
 }
 
 #[derive(Deserialize)]
@@ -327,11 +327,11 @@ fn assert_classifications(
         );
         let omission = omitted.get(&index);
         let consistent = match step.classification.as_str() {
-            "mapped" => omission.is_none() && !mapping.oap.is_empty(),
+            "mapped" => omission.is_none() && !mapping.oxap.is_empty(),
             "required-unmapped" => {
-                omission.is_none() && mapping.oap.is_empty() && step.fidelity == "unsupported"
+                omission.is_none() && mapping.oxap.is_empty() && step.fidelity == "unsupported"
             }
-            "observed-only" => omission.is_some_and(|o| o.kind == kind) && mapping.oap.is_empty(),
+            "observed-only" => omission.is_some_and(|o| o.kind == kind) && mapping.oxap.is_empty(),
             other => panic!("frame {index} has invalid classification {other:?}"),
         };
         assert!(consistent, "frame {index} classification is inconsistent");
