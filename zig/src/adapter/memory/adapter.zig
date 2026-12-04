@@ -2069,6 +2069,27 @@ test "model selection, instructions and a satisfiable output schema shape the ru
     try testing.expect(std.mem.indexOf(u8, completed, "\"model_id\":\"reference-model-b\"") != null);
 }
 
+test "memory refuses to exclude its mandatory scripted tool" {
+    var probe: Probe = undefined;
+    try probe.init();
+    defer probe.deinit();
+    const refusals = [_][]const u8{ "{\"allowed\":[]}", "{\"disallowed\":[\"unknown\",\"scripted_tool\"]}" };
+    for (refusals) |policy| {
+        const request = oap_types.MessageSubmitRequest{
+            .session_id = "s1",
+            .messages = &.{.{ .role = .user, .content = .{ .text = "run" } }},
+            .delivery = .auto,
+            .tool_choice_json = policy,
+        };
+        var refusal = contract.Refusal{};
+        try testing.expectError(error.UnsupportedFeature, probe.session.submit(probe.a(), &request, "", &refusal));
+        try testing.expectEqualStrings("run.tool_selection", refusal.feature);
+        try testing.expectEqualStrings("unsatisfiable", refusal.reason);
+        try testing.expectEqualStrings("scripted_tool", refusal.tool);
+    }
+    try testing.expectEqual(contract.Activity.idle, probe.session.activity());
+}
+
 test "an unknown model, an unsatisfiable schema and a policy naming an unknown tool are each refused under their key" {
     var probe: Probe = undefined;
     try probe.init();
