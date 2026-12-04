@@ -55,8 +55,7 @@ for line in sys.stdin:
 def replay_recording(binary, fixture):
     native = [json.loads(line)["raw"] for line in
               (fixture / "native.jsonl").read_text().splitlines()]
-    expected_file, = fixture.glob("expected-*.json")
-    expected = json.loads(expected_file.read_text())
+    expected = json.loads((fixture / "expected-oxap.json").read_text())
     final = next(frame["payload"]["final_response"]["content"]
                  for frame in expected if frame["type"] == "run.completed")
     lifecycle = run(binary, native)
