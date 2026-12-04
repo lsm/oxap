@@ -14,7 +14,8 @@ SCENARIO = ROOT / "go/cmd/goxap/testdata/parity/pi/scenario.jsonl"
 def run(binary, fixture):
     native = [json.loads(line)["raw"] for line in
               (fixture / "native.jsonl").read_text().splitlines()]
-    expected = json.loads((fixture / "expected-oap.json").read_text())
+    expected_file, = fixture.glob("expected-*.json")
+    expected = json.loads(expected_file.read_text())
     final = next(frame["payload"]["final_response"]["content"]
                  for frame in expected if frame["type"] == "run.completed")
     with tempfile.TemporaryDirectory(prefix="pi-run-zig.") as directory:
