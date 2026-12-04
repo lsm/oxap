@@ -829,9 +829,11 @@ pub const Session = struct {
             if (entry.found_existing) {
                 entry.value_ptr.enabled = entry.value_ptr.enabled or effective;
             } else {
+                const owned_name = try arena.dupe(u8, name);
+                const description = try arena.dupe(u8, native.text(skill, &.{"description"}));
                 entry.value_ptr.* = .{
-                    .name = try arena.dupe(u8, name),
-                    .description = try arena.dupe(u8, native.text(skill, &.{"description"})),
+                    .name = owned_name,
+                    .description = description,
                     .enabled = effective,
                 };
             }
