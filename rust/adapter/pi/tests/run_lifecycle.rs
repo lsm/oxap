@@ -20,7 +20,7 @@ fn event(line: &str) -> Event {
 fn settlement_uses_only_the_nonretrying_end_from_the_rpc_process() {
     let fixture = r#"read line
 printf '%s\n' '{"type":"response","id":"req_1","command":"get_state","success":true,"data":{"sessionId":"s","thinkingLevel":"off","steeringMode":"all","followUpMode":"all"}}'
-printf '%s\n' '{"type":"turn_end","message":null,"toolResults":[]}' '{"type":"agent_start"}' '{"type":"agent_end","messages":[],"willRetry":true}' '{"type":"agent_end","messages":[{"role":"assistant"}],"willRetry":false}' '{"type":"agent_settled"}' '{"type":"agent_settled"}'
+printf '%s\n' '{"type":"turn_end","message":null,"toolResults":[]}' '{"type":"agent_start"}' '{"type":"agent_end","messages":[],"willRetry":true}' '{"type":"agent_end","messages":[{"role":"assistant","api":"a","provider":"p","model":"m","usage":{},"stopReason":"stop","timestamp":1,"content":"from Pi"}],"willRetry":false}' '{"type":"agent_settled"}' '{"type":"agent_settled"}'
 while IFS= read -r line; do :; done"#;
     let launch = ProcessConfig {
         path: "/bin/sh".into(),
@@ -33,29 +33,33 @@ while IFS= read -r line; do :; done"#;
     let inbound = process.inbound();
     let mut lifecycle = RunLifecycle::default();
     let mut seen = Vec::new();
+    let mut reducer = RunSettlement::default();
+    let mut outcomes = Vec::new();
     for _ in 0..6 {
         let Inbound::Event(event) = inbound.recv_timeout(Duration::from_secs(3)).unwrap() else {
             panic!("expected an event from Pi");
         };
         for notice in lifecycle.observe(event) {
-            seen.push(match notice {
+            seen.push(match &notice {
                 LifecycleNotice::Started => "started",
                 LifecycleNotice::Event(event) => {
                     assert_eq!(event.kind, "turn_end");
                     "turn_end"
                 }
                 LifecycleNotice::Retrying => "retrying",
-                LifecycleNotice::Settled(Some(messages)) => {
-                    assert_eq!(messages.len(), 1);
-                    assert_eq!(messages[0].get(), r#"{"role":"assistant"}"#);
-                    "settled"
-                }
+                LifecycleNotice::Settled(Some(_)) => "settled",
                 other => panic!("unexpected notice {other:?}"),
             });
+            outcomes.extend(reducer.observe(notice, false));
         }
     }
     process.close().unwrap();
     assert_eq!(seen, ["started", "turn_end", "retrying", "settled"]);
+    let [Settlement::Completed(message)] = outcomes.as_slice() else {
+        panic!("expected one completion, got {outcomes:?}");
+    };
+    assert_eq!(message.content.get(), r#""from Pi""#);
+    println!("fixture Pi process: closed=1 completed=1 text=from Pi");
 }
 
 #[test]
