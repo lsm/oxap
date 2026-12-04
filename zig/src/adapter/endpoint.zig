@@ -310,7 +310,15 @@ pub const Endpoint = struct {
         switch (request.payload) {
             .initialize_request => |*payload| try self.initialize(arena, &request, payload, descriptor),
             .capabilities_request => try self.capabilities(arena, &request, descriptor),
-            .session_open_request => |*payload| try self.open(arena, &request, payload, openMetadata(root), descriptor, refusal),
+            .session_open_request => |*payload| {
+                const body = root.get("payload").?.object;
+                if (body.get("message")) |message| {
+                    if (message == .object and message.object.contains("skill_choice")) {
+                        return refusal.unsupported(contract.feature_skill_selection, contract.reason_unadvertised);
+                    }
+                }
+                try self.open(arena, &request, payload, openMetadata(root), descriptor, refusal);
+            },
             .session_state_request => try self.state(arena, &request, refusal),
             .session_model_switch_request => |*payload| try self.switchModel(arena, &request, payload, refusal),
             .session_settings_update_request => |*payload| try self.updateSettings(arena, &request, payload, descriptor, refusal),
@@ -323,6 +331,7 @@ pub const Endpoint = struct {
             .permission_resolve_request => |*payload| try self.resolvePermission(arena, &request, payload, refusal),
             .call_resolve_request => |*payload| try self.resolveCall(arena, &request, payload, refusal),
             .models_request => |*payload| try self.models(arena, &request, payload, refusal),
+            .skills_list_request => return refusal.unsupported(contract.feature_skills_list, contract.reason_unadvertised),
             .tools_list_request => |*payload| try self.tools(arena, &request, payload, refusal),
             else => {
                 const message = try std.fmt.allocPrint(arena, "this endpoint serves no {s}", .{declared_type});
@@ -569,18 +578,7 @@ pub const Endpoint = struct {
     }
 
     fn capabilities(self: *Endpoint, arena: std.mem.Allocator, request: *const oxap_types.Envelope, descriptor: contract.Descriptor) Served!void {
-        const features = try arena.alloc(oxap_types.Feature, descriptor.features.len);
-        for (descriptor.features, features) |declared, *feature| {
-            feature.* = .{
-                .key = declared.key,
-                .level = declared.level,
-                .scope = declared.scope,
-                .reason = declared.reason,
-                .modes = declared.modes,
-                .constraints_json = declared.constraints_json,
-                .limits_json = declared.limits_json,
-            };
-        }
+        const features = try contract.servedFeatures(arena, descriptor.features);
         const bindings = try arena.dupe(oxap_types.Binding, &.{.{ .kind = "stdio", .serialization = "jsonl" }});
         const sources = try arena.dupe(oxap_types.ToolSourceDescriptor, descriptor.sources);
         const catalog = try arena.dupe(oxap_types.ToolDefinition, descriptor.tools);
@@ -744,6 +742,7 @@ pub const Endpoint = struct {
     fn submit(self: *Endpoint, arena: std.mem.Allocator, request: *const oxap_types.Envelope, payload: *const oxap_types.MessageSubmitRequest, descriptor: contract.Descriptor, refusal: *contract.Refusal) Served!void {
         const entry = try self.entryFor(arena, request);
         try self.requireScope(arena, payload.session_id, entry);
+        if (payload.skill_choice_json != null) return refusal.unsupported(contract.feature_skill_selection, contract.reason_unadvertised);
         try contract.refuseUnadvertisedControls(descriptor, payload, refusal);
         const admission = try entry.session.submit(arena, payload, request.id, refusal);
         try self.respond(arena, request, .{

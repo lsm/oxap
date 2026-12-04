@@ -1481,13 +1481,14 @@ pub fn build(b: *std.Build) void {
         }),
     });
 
+    const memory_wire_mod = protocol_oxap_types_mod;
     const memory_adapter_mod = b.createModule(.{
         .root_source_file = b.path("src/adapter/memory/adapter.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
             .{ .name = "contract", .module = adapter_contract_mod },
-            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
+            .{ .name = "oxap_types", .module = memory_wire_mod },
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "json_encode", .module = json_encode_mod },
             .{ .name = "jsonschema", .module = jsonschema_mod },
@@ -1495,6 +1496,22 @@ pub fn build(b: *std.Build) void {
     });
     memory_adapter_mod.addImport("repeat", repeat_mod);
     const memory_adapter_test = b.addTest(.{ .root_module = memory_adapter_mod });
+
+    const memory_skills_example = b.addExecutable(.{
+        .name = "memory-skills-example",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/adapter/memory/skills_example.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "memory", .module = memory_adapter_mod },
+                .{ .name = "contract", .module = adapter_contract_mod },
+                .{ .name = "oxap_types", .module = memory_wire_mod },
+            },
+        }),
+    });
+    b.step("run-memory-skills-example", "Run the memory skills adapter consumer").dependOn(&b.addRunArtifact(memory_skills_example).step);
 
     const hub_mod = b.createModule(.{
         .root_source_file = b.path("src/hub/hub.zig"),

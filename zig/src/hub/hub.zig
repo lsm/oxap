@@ -1250,6 +1250,7 @@ pub const Hub = struct {
     fn submitReplacing(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal, replaces: ?[]const u8) Failure!oxap_types.MessageSubmitResponse {
         const entry = try self.awake(arena, session_id);
         if (!std.mem.eql(u8, request.session_id, session_id)) return error.ScopeMismatch;
+        if (request.skill_choice_json != null) return refusal.unsupported(contract.feature_skill_selection, contract.reason_unadvertised);
         const prompt = if (self.runs == null) null else oxap_envelope.serializePayloadAlloc(.{ .message_submit_request = request.* }, arena) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidSubmission;
         const admission = entry.session.submit(arena, request, envelope_id, refusal) catch |err| switch (err) {
             error.SessionClosed => {
@@ -5301,15 +5302,15 @@ test "a subscribing open is gated on the revision the host asked for" {
     const matched = try hub.open(arena, "memory", .{
         .session_id = "matched",
         .subscribe = true,
-        .capability_revision = "reference-memory-v17",
+        .capability_revision = "reference-memory-v18",
     });
-    try testing.expectEqualStrings("reference-memory-v17", matched.revision);
+    try testing.expectEqualStrings("reference-memory-v18", matched.revision);
 
     const unstated = try hub.open(arena, "memory", .{
         .session_id = "unstated",
         .subscribe = true,
     });
-    try testing.expectEqualStrings("reference-memory-v17", unstated.revision);
+    try testing.expectEqualStrings("reference-memory-v18", unstated.revision);
 }
 
 test "the revision gate fires for a subscribing, reopening or attaching open, and for no other" {
