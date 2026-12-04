@@ -12,9 +12,9 @@ import { sessionControlSchemaCases } from './fixtures/session-control-schema-con
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 test('public client declarations enforce transport and shutdown cardinality and core payloads', async (t) => {
-  const temporary = mkdtempSync(join(tmpdir(), 'oap-ts-schema-precision-'));
+  const temporary = mkdtempSync(join(tmpdir(), 'oxap-ts-schema-precision-'));
   t.after(() => rmSync(temporary, { recursive: true, force: true }));
-  const evidence = process.env.OAP_TS_SCHEMA_PRECISION_OUTPUT;
+  const evidence = process.env.OXAP_TS_SCHEMA_PRECISION_OUTPUT;
   const consumer = join(temporary, 'consumer');
   mkdirSync(consumer);
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));

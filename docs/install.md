@@ -74,7 +74,9 @@ new path.
 export becomes `Oxap*`, and the `OAP_*` constants become `OXAP_*`. Both
 `createMakaiClient` and `createOapClient` become `createOxapClient`, and
 `resolveMakaiBinary` becomes `resolveOxapBinary`. A downloaded binary is
-cached under `~/.cache/oxap/bin` instead of `~/.cache/makai/bin`.
+cached under `~/.cache/oxap/bin` instead of `~/.cache/makai/bin`. In
+`@oxap/client`, `OapClient`, `OapSession` and `OapError` become `OxapClient`,
+`OxapSession` and `OxapError`; `AgentServiceClient` is unchanged.
 
 **Python.** Install `oxap-sdk` and change `import oap_sdk` to
 `import oxap_sdk`. There is no `oap_sdk` compatibility module, because that

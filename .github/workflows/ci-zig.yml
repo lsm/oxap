@@ -622,7 +622,7 @@ jobs:
 
       - name: Run the clients/ts suite, the one ci.yml runs against goap serve, against oapx serve
         env:
-          OAP_TS_AGENT_SERVICE: /tmp/oapx-hub/bin/oxap
+          OXAP_TS_AGENT_SERVICE: /tmp/oapx-hub/bin/oxap
         run: npm test
 
   rust-sdk:

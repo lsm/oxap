@@ -2,7 +2,7 @@ export const uint64TypeCases = [
   { name: 'uniform-bigint', accepts: true, source: `
 import { parseEnvelope, serializeEnvelope, OverflowError } from '@oxap/client';
 import type { Envelope, Usage, ActiveRun, ModelEventPosition, RunPosition, SettledRun,
-  MessageSubmitResponse, RunCompactionStartedPayload, RunCompactionEndedPayload, OapSession } from '@oxap/client';
+  MessageSubmitResponse, RunCompactionStartedPayload, RunCompactionEndedPayload, OxapSession } from '@oxap/client';
 const usage: Usage = { input_tokens: 0n, output_tokens: 1n, total_tokens: 1n,
   cache_read_input_tokens: 0n, cache_write_input_tokens: 0n, reasoning_tokens: 1n };
 const sum: bigint = usage.input_tokens! + usage.output_tokens!;
@@ -17,15 +17,15 @@ const admission: MessageSubmitResponse = { session_id: 's', accepted: true, subm
 const started: RunCompactionStartedPayload = { session_id: 's', run_id: 'r', compaction_id: 'c', reason: 'requested', history_tokens: 0n };
 const ended: RunCompactionEndedPayload = { session_id: 's', run_id: 'r', compaction_id: 'c', outcome: 'completed', history_tokens: 1n };
 const cursor: bigint = new OverflowError('r', 0n, '').lastSequence;
-function replay(session: OapSession) { return session.eventsAfter('r', 0n); }
+function replay(session: OxapSession) { return session.eventsAfter('r', 0n); }
 void [sum, position, genesis, settled, active, admission, started, ended, cursor, replay];
 console.log(serializeEnvelope(parseEnvelope(serializeEnvelope(envelope))));
 ` },
   { name: 'number-usage-refused', accepts: false, source: `import type { Usage } from '@oxap/client';
 const value: Usage = { input_tokens: 0 };
 void value;` },
-  { name: 'number-cursor-refused', accepts: false, source: `import type { OapSession } from '@oxap/client';
-function replay(session: OapSession) { return session.eventsAfter('r', 0); }
+  { name: 'number-cursor-refused', accepts: false, source: `import type { OxapSession } from '@oxap/client';
+function replay(session: OxapSession) { return session.eventsAfter('r', 0); }
 void replay;` },
 ] as const;
 
@@ -45,7 +45,7 @@ for (const site of sites) for (const field of fields) for (const token of tokens
   const count = payload(parsed).usage[field];
   rows.push({ site, field, token, type: typeof count, value: String(count) });
 }
-if (process.env.OAP_TS_UINT64_OUTPUT) writeFileSync(process.env.OAP_TS_UINT64_OUTPUT + '/runtime.json', JSON.stringify(rows, null, 2));
+if (process.env.OXAP_TS_UINT64_OUTPUT) writeFileSync(process.env.OXAP_TS_UINT64_OUTPUT + '/runtime.json', JSON.stringify(rows, null, 2));
 console.log(JSON.stringify(rows));
 for (const row of rows) { assert.equal(row.type, 'bigint', row.site + '.' + row.field); assert.equal(row.value, row.token); }
 for (const site of sites) for (const field of fields) for (const token of tokens) {
@@ -197,7 +197,7 @@ try {
   await assert.rejects(async () => {
     for await (const envelope of session.eventsAfter('r', AFTER, { signal: AbortSignal.timeout(5000) })) void envelope;
   }, error => error instanceof ReplayGapError && error.requestedAfter === AFTER && error.oldestAvailable === MAX - 1n && error.latestAvailable === MAX);
-  if (process.env.OAP_TS_UINT64_OUTPUT) writeFileSync(process.env.OAP_TS_UINT64_OUTPUT + '/transport.json', JSON.stringify({ calls, input: String(MAX), sequences: received.map(e => String(e.sequence)) }, null, 2));
+  if (process.env.OXAP_TS_UINT64_OUTPUT) writeFileSync(process.env.OXAP_TS_UINT64_OUTPUT + '/transport.json', JSON.stringify({ calls, input: String(MAX), sequences: received.map(e => String(e.sequence)) }, null, 2));
   console.log('PASS: real loopback HTTP exchange, SSE counts, exact resume/header, mismatched frame id, overflow and gap cursors');
 } finally {
   server.closeAllConnections?.();

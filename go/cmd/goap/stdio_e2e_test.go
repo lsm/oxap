@@ -36,7 +36,7 @@ func TestMain(m *testing.M) {
 func oapBinary(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
-		goTool := os.Getenv("OAP_GO")
+		goTool := os.Getenv("OXAP_GO")
 		if goTool == "" {
 			goTool = "go"
 		}

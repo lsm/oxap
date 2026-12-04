@@ -1,5 +1,5 @@
 
-import type { OapClient } from './client.js';
+import type { OxapClient } from './client.js';
 import { ServerError } from './errors.js';
 import { EventStream, type EventsOptions } from './events.js';
 import {
@@ -43,12 +43,12 @@ export type ToolCatalog = { revision: string; tools: ToolsListResponse };
 
 export type OpenOptions = { sessionId?: string; participant?: string };
 
-export class OapSession {
+export class OxapSession {
   private outstanding = new Set<string>();
   private held = new Map<string, Map<EventStream, Envelope[]>>();
 
   constructor(
-    private readonly client: OapClient,
+    private readonly client: OxapClient,
     private readonly sessionId: string,
     private readonly adapterName: string,
     private readonly participant: string,
