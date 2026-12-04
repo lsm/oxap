@@ -29,10 +29,10 @@ const kimi_env_key = provider_catalog.credentialEnv(kimi_provider_id)[0];
 const kimi_region_env = provider_catalog.regionEnv(kimi_provider_id) orelse
     @compileError("providers/catalog.json records no region_env for kimi");
 const codex_models_cache_name = "models_cache.json";
-const makai_catalog_dir_name = "model_catalog";
-const makai_codex_catalog_name = "openai-codex.json";
-const makai_anthropic_catalog_name = "anthropic.json";
-const makai_copilot_catalog_name = "github-copilot.json";
+const catalog_dir_name = "model_catalog";
+const codex_catalog_name = "openai-codex.json";
+const anthropic_catalog_name = "anthropic.json";
+const copilot_catalog_name = "github-copilot.json";
 const anthropic_provider_id = "anthropic";
 const anthropic_api_name = "anthropic-messages";
 const anthropic_base_url = provider_catalog.baseUrlOrCompileError(anthropic_provider_id, anthropic_api_name, null);
@@ -387,7 +387,7 @@ fn listCopilotModels(
             if (fetchCopilotModelsCatalog(allocator, creds.access, base_url)) |body| {
                 defer allocator.free(body);
                 if (listedCopilotModels(allocator, body, notes)) |models| {
-                    saveMakaiCatalog(allocator, makai_copilot_catalog_name, body) catch {};
+                    saveOxapCatalog(allocator, copilot_catalog_name, body) catch {};
                     return models;
                 } else |err| note(notes, github_copilot_provider_id, "the model list did not parse ({t})", .{err});
             } else |err| note(notes, github_copilot_provider_id, "GET {s}/models failed ({t})", .{ base_url, err });
@@ -397,7 +397,7 @@ fn listCopilotModels(
 }
 
 fn loadCachedCopilotModels(allocator: std.mem.Allocator, max_age_ms: ?i64) !?[]DiscoveredModel {
-    const path = makaiCatalogPath(allocator, makai_copilot_catalog_name) catch return null;
+    const path = oxapCatalogPath(allocator, copilot_catalog_name) catch return null;
     defer allocator.free(path);
     if (max_age_ms) |max_age| {
         const modified = compat.fs.modifiedMillis(compat.fs.getCwd(), path) catch return null;
@@ -1439,7 +1439,7 @@ fn refusalMarkerName(allocator: std.mem.Allocator, id: []const u8, region: ?[]co
 }
 
 fn refusalIsFresh(allocator: std.mem.Allocator, name: []const u8, max_age_ms: i64) bool {
-    const path = makaiCatalogPath(allocator, name) catch return false;
+    const path = oxapCatalogPath(allocator, name) catch return false;
     defer allocator.free(path);
     const modified = compat.fs.modifiedMillis(compat.fs.getCwd(), path) catch return false;
     const now = if (test_refusal_marker_age_ms) |age| modified + age else compat.time.nowMillis();
@@ -1447,7 +1447,7 @@ fn refusalIsFresh(allocator: std.mem.Allocator, name: []const u8, max_age_ms: i6
 }
 
 fn refusalIsRemembered(allocator: std.mem.Allocator, name: []const u8) bool {
-    const path = makaiCatalogPath(allocator, name) catch return false;
+    const path = oxapCatalogPath(allocator, name) catch return false;
     defer allocator.free(path);
     return compat.fs.fileKind(compat.fs.getCwd(), path) == .file;
 }
@@ -1455,7 +1455,7 @@ fn refusalIsRemembered(allocator: std.mem.Allocator, name: []const u8) bool {
 const key_refusal_marker = "key";
 
 fn rememberRefusal(allocator: std.mem.Allocator, name: []const u8, key_refused: bool) void {
-    const path = makaiCatalogPath(allocator, name) catch return;
+    const path = oxapCatalogPath(allocator, name) catch return;
     defer allocator.free(path);
     if (std.fs.path.dirname(path)) |dir| {
         compat.fs.createDir(compat.fs.getCwd(), dir) catch {};
@@ -1464,7 +1464,7 @@ fn rememberRefusal(allocator: std.mem.Allocator, name: []const u8, key_refused: 
 }
 
 fn rememberedKeyRefusal(allocator: std.mem.Allocator, name: []const u8) bool {
-    const path = makaiCatalogPath(allocator, name) catch return false;
+    const path = oxapCatalogPath(allocator, name) catch return false;
     defer allocator.free(path);
     const body = compat.fs.readFileAlloc(allocator, compat.fs.getCwd(), path, key_refusal_marker.len + 1) catch return false;
     defer allocator.free(body);
@@ -1472,7 +1472,7 @@ fn rememberedKeyRefusal(allocator: std.mem.Allocator, name: []const u8) bool {
 }
 
 fn forgetRefusal(allocator: std.mem.Allocator, name: []const u8) void {
-    const path = makaiCatalogPath(allocator, name) catch return;
+    const path = oxapCatalogPath(allocator, name) catch return;
     defer allocator.free(path);
     compat.fs.removeFile(path);
 }
@@ -1564,7 +1564,7 @@ fn discoverCatalogModelsCacheThenProbe(
 
     if (parseCatalogModels(allocator, body)) |models| {
         if (models.len > 0) {
-            saveMakaiCatalog(allocator, name, body) catch {};
+            saveOxapCatalog(allocator, name, body) catch {};
             return .{ .models = models, .fetched = true };
         }
         freeDiscoveredModels(allocator, models);
@@ -1709,7 +1709,7 @@ fn discoverCustomModels(
         defer allocator.free(body);
         if (parseCatalogModels(allocator, body)) |models| {
             if (models.len > 0) {
-                saveMakaiCatalog(allocator, name, body) catch {};
+                saveOxapCatalog(allocator, name, body) catch {};
                 return models;
             }
             freeDiscoveredModels(allocator, models);
@@ -1721,7 +1721,7 @@ fn discoverCustomModels(
 }
 
 fn loadCachedCatalogModels(allocator: std.mem.Allocator, name: []const u8, max_age_ms: ?i64) !?[]DiscoveredModel {
-    const path = makaiCatalogPath(allocator, name) catch return null;
+    const path = oxapCatalogPath(allocator, name) catch return null;
     defer allocator.free(path);
     if (max_age_ms) |max_age| {
         const modified = compat.fs.modifiedMillis(compat.fs.getCwd(), path) catch return null;
@@ -1941,7 +1941,7 @@ fn containsString(items: []const std.json.Value, wanted: []const u8) bool {
 fn saveModelsDevSubset(allocator: std.mem.Allocator, root: std.json.Value) void {
     const subset = modelsDevSubset(allocator, root) catch return;
     defer allocator.free(subset);
-    saveMakaiCatalog(allocator, models_dev_cache_name, subset) catch {};
+    saveOxapCatalog(allocator, models_dev_cache_name, subset) catch {};
 }
 
 fn parseModelsDev(allocator: std.mem.Allocator, body: []const u8) !std.json.Parsed(std.json.Value) {
@@ -1954,7 +1954,7 @@ fn parseModelsDev(allocator: std.mem.Allocator, body: []const u8) !std.json.Pars
 }
 
 fn loadCachedModelsDev(allocator: std.mem.Allocator) ?std.json.Parsed(std.json.Value) {
-    const path = makaiCatalogPath(allocator, models_dev_cache_name) catch return null;
+    const path = oxapCatalogPath(allocator, models_dev_cache_name) catch return null;
     defer allocator.free(path);
     const data = compat.fs.readFileAlloc(allocator, compat.fs.getCwd(), path, max_models_dev_bytes) catch return null;
     defer allocator.free(data);
@@ -2305,7 +2305,7 @@ fn loadAnthropicModels(allocator: std.mem.Allocator, storage: ?*oauth_storage.Au
         defer allocator.free(body);
         if (parseAnthropicModels(allocator, body, dev)) |models| {
             if (models.len > 0) {
-                saveMakaiCatalog(allocator, makai_anthropic_catalog_name, body) catch {};
+                saveOxapCatalog(allocator, anthropic_catalog_name, body) catch {};
                 return models;
             }
             allocator.free(models);
@@ -2328,7 +2328,7 @@ test "catalogIsFresh accepts caches younger than the window and rejects older on
 }
 
 fn loadCachedAnthropicModels(allocator: std.mem.Allocator, max_age_ms: ?i64, dev: ?*const std.json.ObjectMap) !?[]ai_types.Model {
-    const path = makaiCatalogPath(allocator, makai_anthropic_catalog_name) catch return null;
+    const path = oxapCatalogPath(allocator, anthropic_catalog_name) catch return null;
     defer allocator.free(path);
     if (max_age_ms) |max_age| {
         const modified = compat.fs.modifiedMillis(compat.fs.getCwd(), path) catch return null;
@@ -2488,7 +2488,7 @@ fn loadOpenAICodexModels(allocator: std.mem.Allocator, mode: CatalogLoadMode, st
 
         if (fetchCodexModelsCatalog(allocator, access_token, account_id, client_version)) |body| {
             defer allocator.free(body);
-            saveMakaiCodexCatalog(allocator, body) catch {};
+            saveOxapCodexCatalog(allocator, body) catch {};
             return try parseCodexModelsCacheWithOptions(allocator, body, .{
                 .account_id = account_id,
                 .client_version = client_version,
@@ -2509,7 +2509,7 @@ fn loadOpenAICodexModels(allocator: std.mem.Allocator, mode: CatalogLoadMode, st
 
 fn loadCachedCodexModels(allocator: std.mem.Allocator, account_id: ?[]const u8) !?[]ai_types.Model {
     const paths = [_]?[]u8{
-        makaiCodexCatalogPath(allocator) catch null,
+        oxapCodexCatalogPath(allocator) catch null,
         codexModelsCachePath(allocator) catch null,
     };
     defer {
@@ -2547,32 +2547,32 @@ fn codexModelsCachePath(allocator: std.mem.Allocator) ![]u8 {
     return try std.fs.path.join(allocator, &.{ codex_home, codex_models_cache_name });
 }
 
-fn makaiCodexCatalogPath(allocator: std.mem.Allocator) ![]u8 {
-    return makaiCatalogPath(allocator, makai_codex_catalog_name);
+fn oxapCodexCatalogPath(allocator: std.mem.Allocator) ![]u8 {
+    return oxapCatalogPath(allocator, codex_catalog_name);
 }
 
-fn makaiCatalogPath(allocator: std.mem.Allocator, name: []const u8) ![]u8 {
+fn oxapCatalogPath(allocator: std.mem.Allocator, name: []const u8) ![]u8 {
     const home = try compat.getEnvVarOwned(allocator, "HOME");
     defer allocator.free(home);
-    return try std.fs.path.join(allocator, &.{ home, compat.state.dir_name, makai_catalog_dir_name, name });
+    return try std.fs.path.join(allocator, &.{ home, compat.state.dir_name, catalog_dir_name, name });
 }
 
-fn makaiCatalogDirPath(allocator: std.mem.Allocator) ![]u8 {
+fn oxapCatalogDirPath(allocator: std.mem.Allocator) ![]u8 {
     const home = try compat.getEnvVarOwned(allocator, "HOME");
     defer allocator.free(home);
-    return try std.fs.path.join(allocator, &.{ home, compat.state.dir_name, makai_catalog_dir_name });
+    return try std.fs.path.join(allocator, &.{ home, compat.state.dir_name, catalog_dir_name });
 }
 
-fn saveMakaiCodexCatalog(allocator: std.mem.Allocator, data: []const u8) !void {
-    return saveMakaiCatalog(allocator, makai_codex_catalog_name, data);
+fn saveOxapCodexCatalog(allocator: std.mem.Allocator, data: []const u8) !void {
+    return saveOxapCatalog(allocator, codex_catalog_name, data);
 }
 
-fn saveMakaiCatalog(allocator: std.mem.Allocator, name: []const u8, data: []const u8) !void {
-    const dir_path = try makaiCatalogDirPath(allocator);
+fn saveOxapCatalog(allocator: std.mem.Allocator, name: []const u8, data: []const u8) !void {
+    const dir_path = try oxapCatalogDirPath(allocator);
     defer allocator.free(dir_path);
     try compat.fs.createDir(compat.fs.getCwd(), dir_path);
 
-    const path = try makaiCatalogPath(allocator, name);
+    const path = try oxapCatalogPath(allocator, name);
     defer allocator.free(path);
 
     const tmp_path = try std.fmt.allocPrint(allocator, "{s}.tmp.{d}.{x}", .{ path, compat.time.nowMillis(), compat.random.int(u64) });
@@ -4430,7 +4430,7 @@ test "a cached listing is read back for a row, freshness and all" {
 
     const name = try catalogRowCacheName(allocator, "xiaomi-token-plan-cn", null);
     defer allocator.free(name);
-    const dir = try makaiCatalogDirPath(allocator);
+    const dir = try oxapCatalogDirPath(allocator);
     defer allocator.free(dir);
     try compat.fs.createDir(compat.fs.getCwd(), dir);
     const cache_path = try std.fs.path.join(allocator, &.{ dir, name });

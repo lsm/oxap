@@ -60,7 +60,7 @@ model routes. Co-hosting raw stdio profiles leaves their credentials and
 model selection independent.
 
 Native model clients and TLS remote-provider clients honor the standard HTTP,
-HTTPS and fallback proxy environment variables. `OAP_ATTEMPT_AUDIT_ID` enables OpenAI/Codex Responses
+HTTPS and fallback proxy environment variables. `OXAP_ATTEMPT_AUDIT_ID` enables OpenAI/Codex Responses
 model-attempt JSONL on stderr with a bounded non-secret correlation label.
 Each record has only the label, a process-wide attempt number and a fixed
 outcome. See
@@ -168,7 +168,7 @@ optional session settings. Raw Agent stdio refuses them.
 A type `oxap` adapter entry takes an optional `model`, a model ref
 `provider/api@model` its catalog lists, as the session's starting model; a
 session may still choose another at open. When the entry is the raw-stdio
-`agent` and names no `model`, `OXAP_OAP_MODEL` supplies it. Raw Provider stdio takes an optional
+`agent` and names no `model`, `OXAP_MODEL` supplies it. Raw Provider stdio takes an optional
 `specimens: true`, which answers specimen requests per
 [provider-stdio](provider-stdio.md); Provider HTTP refuses it.
 

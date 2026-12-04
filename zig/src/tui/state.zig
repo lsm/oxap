@@ -30,7 +30,7 @@ pub fn autoCompactPolicyJson(buffer: []u8, setting: AutoCompactSetting) ![]const
     };
 }
 
-test "autocompact settings become the compaction policies OAP names" {
+test "autocompact settings become the compaction policies OXAP names" {
     var buffer: [96]u8 = undefined;
     try std.testing.expectEqualStrings("{\"kind\":\"off\"}", try autoCompactPolicyJson(&buffer, .off));
     try std.testing.expectEqualStrings("{\"kind\":\"auto\"}", try autoCompactPolicyJson(&buffer, .auto));
@@ -3332,15 +3332,15 @@ test "Composer submission stores history and user transcript" {
     var state = AppState.init(std.testing.allocator);
     defer state.deinit();
 
-    try state.composer.buffer.appendSlice(std.testing.allocator, " hello makai ");
+    try state.composer.buffer.appendSlice(std.testing.allocator, " hello oxap ");
     const submitted = (try state.submitComposer()).?;
     defer std.testing.allocator.free(submitted);
 
-    try std.testing.expectEqualStrings("hello makai", submitted);
+    try std.testing.expectEqualStrings("hello oxap", submitted);
     try std.testing.expectEqual(@as(usize, 1), state.composer.history.items.len);
     try std.testing.expectEqual(@as(usize, 1), state.transcript.items.len);
     try std.testing.expectEqual(TranscriptKind.user, state.transcript.items[0].kind);
-    try std.testing.expectEqualStrings("hello makai", state.transcript.items[0].text.items);
+    try std.testing.expectEqualStrings("hello oxap", state.transcript.items[0].text.items);
 }
 
 test "Composer history navigation recalls entries and restores draft" {

@@ -198,6 +198,53 @@ func (s *Session) Tools(ctx context.Context, options ...ToolsOption) (ToolCatalo
 	return listing, nil
 }
 
+type SkillsOption func(*protocol.SkillsListRequest)
+
+func AllowDegradedSkills(keys ...string) SkillsOption {
+	return func(request *protocol.SkillsListRequest) {
+		request.AllowDegradedFeatures = append(request.AllowDegradedFeatures, keys...)
+	}
+}
+
+type SkillCatalog struct {
+	Revision string
+
+	Skills protocol.SkillsListResponse
+}
+
+func (s *Session) Skills(ctx context.Context, options ...SkillsOption) (SkillCatalog, error) {
+	var listing SkillCatalog
+	request := protocol.SkillsListRequest{SessionID: s.id}
+	for _, option := range options {
+		option(&request)
+	}
+	path := s.path("/skills")
+	if len(request.AllowDegradedFeatures) > 0 {
+		query := url.Values{}
+		for _, key := range request.AllowDegradedFeatures {
+			query.Add("allow_degraded", key)
+		}
+		path += "?" + query.Encode()
+	}
+	response, err := s.client.exchange(ctx, http.MethodGet, path, nil, protocol.TypeSkillsListResponse)
+	if err != nil {
+		return SkillCatalog{}, err
+	}
+
+	if response.CapabilityRevision == "" {
+		return SkillCatalog{}, fmt.Errorf("client: %s response carries no capability revision", s.path("/skills"))
+	}
+	if err := response.DecodePayload(&listing.Skills); err != nil {
+		return SkillCatalog{}, err
+	}
+
+	if err := s.bindResponse(s.path("/skills"), response, listing.Skills.SessionID, true); err != nil {
+		return SkillCatalog{}, err
+	}
+	listing.Revision = response.CapabilityRevision
+	return listing, nil
+}
+
 func (s *Session) ResolvePermission(ctx context.Context, request protocol.PermissionResolveRequest) error {
 	if err := s.scope(&request.SessionID); err != nil {
 		return err

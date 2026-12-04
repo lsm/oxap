@@ -55,7 +55,7 @@ Frame Routing, V1.1") defines the semantics summarized here.
   - Coordination: lsm/open-agent-protocol#3 (makai queued as the third OAP adapter,
   adapter-first; makai's goal is to eventually speak native OAP).
 - Ledger scope: the agent-protocol surface — `zig/src/protocol/agent/` (types,
-  envelope, server, runtime), the stdio host (`zig/src/tools/makai.zig`), and the TS
+  envelope, server, runtime), the stdio host (`zig/src/tools/oxap.zig`), and the TS
   SDK client (`typescript/src/execution_client.ts`). Provider, auth, and tool
   protocols are out of scope until their own passes. The native OAP endpoint added
   under `zig/src/protocol/oap/` (types, envelope, server, bridge) and the
@@ -239,7 +239,7 @@ silent adapter-side compensation. None is compensated for in the code.
 4. **A submission needs a model the core has no place to carry.** OAP
    `session.open.request` has no model field, and makai cannot start a run
    without a `model_ref`. The endpoint takes a process default (`--oap --model`,
-   or `OXAP_OAP_MODEL`) and reports it as `current_model_id`; a submission with
+   or `OXAP_MODEL`) and reports it as `current_model_id`; a submission with
    neither is refused `model_not_found`. Needs either an OAP session-level
    default-model control or acceptance that the default is endpoint
    configuration.

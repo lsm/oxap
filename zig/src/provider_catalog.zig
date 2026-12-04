@@ -465,7 +465,7 @@ pub fn conversationId(allocator: std.mem.Allocator, session_id: ?[]const u8, con
         }
         break;
     }
-    return std.fmt.allocPrint(allocator, "oapx-{x:0>16}", .{hasher.final()});
+    return std.fmt.allocPrint(allocator, "oxap-{x:0>16}", .{hasher.final()});
 }
 
 pub fn declaresWire(provider_id: []const u8, wire: []const u8) bool {

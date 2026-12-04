@@ -373,7 +373,16 @@ impl Endpoint {
     }
 
     fn probe(&self) -> Result<oxap_adapter::Descriptor, WireError> {
-        block_on(self.hub.probe(&self.adapter)).map_err(hub_refusal)
+        let mut descriptor = block_on(self.hub.probe(&self.adapter)).map_err(hub_refusal)?;
+        descriptor
+            .capabilities
+            .features
+            .remove(oxap_protocol::FEATURE_SKILLS_LIST);
+        descriptor
+            .capabilities
+            .features
+            .remove(oxap_protocol::FEATURE_SKILL_SELECTION);
+        Ok(descriptor)
     }
 
     fn reply(
@@ -739,6 +748,12 @@ impl Endpoint {
         let request = envelope
             .decode_payload::<oxap_protocol::MessageSubmitRequest>()
             .map_err(|err| wire("invalid_payload", err))?;
+        if request.skill_choice.is_some() {
+            return Err(hub_refusal(crate::gate::unadvertised(
+                oxap_protocol::FEATURE_SKILL_SELECTION,
+                "",
+            )));
+        }
         let subscription = self.hub.subscribe(entry.id()).map_err(hub_refusal)?;
         let admission = block_on(entry.submit(oxap_adapter::SubmitRequest {
             request,

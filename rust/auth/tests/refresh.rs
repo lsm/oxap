@@ -229,6 +229,7 @@ fn concurrent_refusals_reuse_the_replacement_saved_for_the_original_access() {
             SERVICE,
             "github-copilot",
             Some("original"),
+            |_| true,
             |_, _| {
                 exchange_count.fetch_add(1, Ordering::Relaxed);
                 Ok(replacement.clone())

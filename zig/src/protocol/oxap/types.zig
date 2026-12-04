@@ -96,6 +96,7 @@ pub const RunControl = enum {
     model_id,
     instructions,
     tool_choice,
+    skill_choice,
     output_schema,
 
     pub fn capabilityKey(self: RunControl) []const u8 {
@@ -103,6 +104,7 @@ pub const RunControl = enum {
             .model_id => "run.model_selection",
             .instructions => "run.instructions",
             .tool_choice => "run.tool_selection",
+            .skill_choice => "run.skill_selection",
             .output_schema => "run.structured_output",
         };
     }
@@ -275,6 +277,56 @@ pub const Participant = struct {
     }
 };
 
+pub const ToolChoice = struct {
+    allowed: ?[]const []const u8 = null,
+    disallowed: []const []const u8 = &.{},
+
+    pub const Defect = struct {
+        tool: []const u8,
+        reason: []const u8,
+    };
+
+    pub fn unsatisfiable(self: ToolChoice, catalog: []const []const u8, known: bool, unexcludable: []const []const u8) ?Defect {
+        if (self.allowed) |allowed| {
+            if (known) {
+                for (allowed) |name| {
+                    if (!names(catalog, name) and !names(unexcludable, name)) {
+                        return .{ .tool = name, .reason = "allowed names a tool outside the catalog" };
+                    }
+                }
+            }
+            for (unexcludable) |name| {
+                if (!names(allowed, name)) return .{ .tool = name, .reason = "allowed omits an unexcludable tool" };
+            }
+        }
+        if (deniedUnexcludable(self.disallowed, unexcludable)) |name| {
+            return .{ .tool = name, .reason = "disallowed names an unexcludable tool" };
+        }
+        return null;
+    }
+
+    pub fn permits(self: ToolChoice, name: []const u8) bool {
+        if (self.allowed) |allowed| {
+            if (!names(allowed, name)) return false;
+        }
+        return !names(self.disallowed, name);
+    }
+};
+
+pub fn deniedUnexcludable(disallowed: []const []const u8, unexcludable: []const []const u8) ?[]const u8 {
+    for (disallowed) |name| {
+        if (names(unexcludable, name)) return name;
+    }
+    return null;
+}
+
+fn names(listed: []const []const u8, name: []const u8) bool {
+    for (listed) |candidate| {
+        if (std.mem.eql(u8, candidate, name)) return true;
+    }
+    return false;
+}
+
 pub const Feature = struct {
     key: []const u8,
     level: SupportLevel,
@@ -378,6 +430,42 @@ pub const ToolsListResponse = struct {
         allocator.free(self.sources);
         for (self.tools) |*entry| entry.deinit(allocator);
         allocator.free(self.tools);
+    }
+};
+
+pub const SkillsListRequest = struct {
+    session_id: []const u8,
+    allow_degraded_features: []const []const u8 = &.{},
+
+    pub fn deinit(self: *SkillsListRequest, allocator: std.mem.Allocator) void {
+        allocator.free(self.session_id);
+        freeStringList(allocator, self.allow_degraded_features);
+    }
+
+    pub fn allowsDegraded(self: *const SkillsListRequest, key: []const u8) bool {
+        return containsKey(self.allow_degraded_features, key);
+    }
+};
+
+pub const SkillDescriptor = struct {
+    name: []const u8,
+    description: []const u8,
+    enabled: bool,
+
+    pub fn deinit(self: SkillDescriptor, allocator: std.mem.Allocator) void {
+        allocator.free(self.name);
+        allocator.free(self.description);
+    }
+};
+
+pub const SkillsListResponse = struct {
+    session_id: []const u8,
+    skills: []const SkillDescriptor,
+
+    pub fn deinit(self: *SkillsListResponse, allocator: std.mem.Allocator) void {
+        allocator.free(self.session_id);
+        for (self.skills) |entry| entry.deinit(allocator);
+        allocator.free(self.skills);
     }
 };
 
@@ -1015,6 +1103,7 @@ pub const MessageSubmitRequest = struct {
     model_id: ?[]const u8 = null,
     instructions: ?[]const u8 = null,
     tool_choice_json: ?[]const u8 = null,
+    skill_choice_json: ?[]const u8 = null,
     output_schema_json: ?[]const u8 = null,
     target_run_id: ?[]const u8 = null,
     allow_degraded_features: []const []const u8 = &.{},
@@ -1027,6 +1116,7 @@ pub const MessageSubmitRequest = struct {
         if (self.target_run_id) |value| allocator.free(value);
         if (self.instructions) |value| allocator.free(value);
         if (self.tool_choice_json) |value| allocator.free(value);
+        if (self.skill_choice_json) |value| allocator.free(value);
         if (self.output_schema_json) |value| allocator.free(value);
         freeStringList(allocator, self.allow_degraded_features);
     }
@@ -1040,6 +1130,7 @@ pub const MessageSubmitRequest = struct {
             .model_id => self.model_id,
             .instructions => self.instructions,
             .tool_choice => self.tool_choice_json,
+            .skill_choice => self.skill_choice_json,
             .output_schema => self.output_schema_json,
         };
     }
@@ -1286,6 +1377,8 @@ pub const Payload = union(enum) {
     user_input_requested: UserInputEvent,
     user_input_resolved: UserInputEvent,
     capabilities_updated: CapabilitiesUpdated,
+    skills_list_request: SkillsListRequest,
+    skills_list_response: SkillsListResponse,
     tools_list_request: ToolsListRequest,
     tools_list_response: ToolsListResponse,
     error_response: ProtocolError,
@@ -1340,6 +1433,8 @@ pub const Payload = union(enum) {
             .user_input_requested => |*value| value.deinit(allocator),
             .user_input_resolved => |*value| value.deinit(allocator),
             .capabilities_updated => |*value| value.deinit(allocator),
+            .skills_list_request => |*value| value.deinit(allocator),
+            .skills_list_response => |*value| value.deinit(allocator),
             .tools_list_request => |*value| value.deinit(allocator),
             .tools_list_response => |*value| value.deinit(allocator),
             .error_response => |*value| value.deinit(allocator),
@@ -1396,6 +1491,8 @@ pub const Payload = union(enum) {
             .user_input_requested => "user.input.requested",
             .user_input_resolved => "user.input.resolved",
             .capabilities_updated => "capabilities.updated",
+            .skills_list_request => "skills.list.request",
+            .skills_list_response => "skills.list.response",
             .tools_list_request => "action.tools.list.request",
             .tools_list_response => "action.tools.list.response",
             .error_response => "error.response",

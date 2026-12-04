@@ -24,24 +24,24 @@ const provider_catalog = @import("provider_catalog");
 const provider_credential = @import("provider_credential");
 const auth_providers = @import("auth/providers");
 
-const oap_conformance = @import("oap_conformance");
-const oap_auth_adapter = @import("oap_auth_adapter");
-const agent_oap_provider_bridge = @import("agent_oap_provider_bridge");
-const oap_remote_provider_transport = @import("oap_remote_provider_transport");
-const oap_provider_http_policy = @import("oap_provider_http_policy");
+const oxap_conformance = @import("oxap_conformance");
+const oxap_auth_adapter = @import("oxap_auth_adapter");
+const agent_oxap_provider_bridge = @import("agent_oxap_provider_bridge");
+const oxap_remote_provider_transport = @import("oxap_remote_provider_transport");
+const oxap_provider_http_policy = @import("oxap_provider_http_policy");
 const pre_transform = @import("pre_transform");
 const semantic = @import("semantic");
 const provider_semantic = @import("provider_semantic");
 const validator = @import("validator");
 const decode = @import("decode");
-const oap_provider_types = @import("oap_provider_types");
-const oap_provider_envelope = @import("oap_provider_envelope");
-const oap_provider_server = @import("oap_provider_server");
-const oap_provider_catalog = @import("oap_provider_catalog");
-const oap_provider_runtime = @import("oap_provider_runtime");
-const oap_provider_grant_channel = @import("oap_provider_grant_channel");
+const oxap_provider_types = @import("oxap_provider_types");
+const oxap_provider_envelope = @import("oxap_provider_envelope");
+const oxap_provider_server = @import("oxap_provider_server");
+const oxap_provider_catalog = @import("oxap_provider_catalog");
+const oxap_provider_runtime = @import("oxap_provider_runtime");
+const oxap_provider_grant_channel = @import("oxap_provider_grant_channel");
 const auth_resolver = @import("auth_resolver");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const adapter_endpoint = @import("adapter_endpoint");
 const adapter_contract = @import("adapter_contract");
 const adapter_config = @import("adapter_config");
@@ -55,7 +55,7 @@ const opencode_server = @import("opencode_server");
 const opencode_install = @import("opencode_install");
 const hermes_adapter = @import("hermes_adapter");
 const memory_adapter = @import("memory_adapter");
-const oapx_adapter = @import("oapx_adapter");
+const oxap_adapter = @import("oxap_adapter");
 const hub = @import("hub");
 const hub_stdio = @import("hub_stdio");
 const hub_daemon = @import("hub_daemon");
@@ -96,12 +96,12 @@ fn modelFromCanonicalRef(allocator: std.mem.Allocator, ref: []const u8) !ai_type
     var parsed = model_ref.parseModelRef(allocator, ref) catch return error.InvalidModelRef;
     errdefer parsed.deinit(allocator);
 
-    if (oap_provider_types.parseModelRef(ref)) |oap_ref| {
+    if (oxap_provider_types.parseModelRef(ref)) |oap_ref| {
         if (try servedOapModel(allocator, oap_ref.provider_id, oap_ref.wire, oap_ref.wire_id, oap_ref.model_id)) |served| {
             parsed.deinit(allocator);
             return served;
         }
-        const api = oap_provider_catalog.apiForWire(oap_ref.wire, oap_ref.wire_id) orelse return error.InvalidModelRef;
+        const api = oxap_provider_catalog.apiForWire(oap_ref.wire, oap_ref.wire_id) orelse return error.InvalidModelRef;
         if (provider_catalog.provider(oap_ref.provider_id) != null and !provider_catalog.declaresWire(oap_ref.provider_id, api)) return error.InvalidModelRef;
         const owned_api = try allocator.dupe(u8, api);
         allocator.free(parsed.api);
@@ -334,7 +334,7 @@ const ServedSessions = struct {
         self.* = undefined;
     }
 
-    fn attach(self: *ServedSessions, adapter: *oapx_adapter.Adapter) void {
+    fn attach(self: *ServedSessions, adapter: *oxap_adapter.Adapter) void {
         self.startWriter() catch {};
         adapter.history = .{ .ctx = self, .load = load, .read = read, .entries = entries, .stamp = stamp };
         adapter.transcripts = .{ .ctx = self, .save = saveTranscript };
@@ -423,13 +423,13 @@ const ServedSessions = struct {
         return try cloneMessages(arena, loaded.messages.items);
     }
 
-    fn entries(ctx: *anyopaque, arena: std.mem.Allocator, session_id: []const u8) anyerror![]const oapx_adapter.transcript.SavedEntry {
+    fn entries(ctx: *anyopaque, arena: std.mem.Allocator, session_id: []const u8) anyerror![]const oxap_adapter.transcript.SavedEntry {
         const self: *ServedSessions = @ptrCast(@alignCast(ctx));
         self.flush();
         self.recorders_mutex.lockUncancelable(hubIo());
         defer self.recorders_mutex.unlock(hubIo());
         const stored = try self.store.readEntries(arena, session_id);
-        const saved = try arena.alloc(oapx_adapter.transcript.SavedEntry, stored.len);
+        const saved = try arena.alloc(oxap_adapter.transcript.SavedEntry, stored.len);
         for (stored, saved) |entry, *slot| slot.* = switch (entry.item) {
             .message => |message| .{ .offset = entry.offset, .at_ms = entry.at_ms, .message = message },
             .compaction => |summary| .{ .offset = entry.offset, .at_ms = entry.at_ms, .compaction = summary },
@@ -437,7 +437,7 @@ const ServedSessions = struct {
         return saved;
     }
 
-    fn stamp(ctx: *anyopaque, session_id: []const u8) anyerror!?oapx_adapter.SavedStamp {
+    fn stamp(ctx: *anyopaque, session_id: []const u8) anyerror!?oxap_adapter.SavedStamp {
         const self: *ServedSessions = @ptrCast(@alignCast(ctx));
         self.flush();
         self.recorders_mutex.lockUncancelable(hubIo());
@@ -511,13 +511,14 @@ const AgentRegistry = struct {
     configured_sources: []const adapter_contract.ConfiguredSource = &.{},
     session_tool_sources: bool = false,
     production: ?*tui_app.ProductionRuntime = null,
-    provider_service: ?*const oap_remote_provider_transport.Config = null,
-    provider_bridge: agent_oap_provider_bridge.InProcessOapProviderBridge = undefined,
+    provider_service: ?*const oxap_remote_provider_transport.Config = null,
+    provider_bridge: agent_oxap_provider_bridge.InProcessOxapProviderBridge = undefined,
     provider_models: ?[]ai_types.Model = null,
     saved: ?*ServedSessions = null,
     ids: ?*adapter_contract.TaggedIds = null,
+    raw_stdio: bool = false,
     memories: std.ArrayList(*memory_adapter.Adapter) = .empty,
-    builtins: std.ArrayList(*oapx_adapter.Adapter) = .empty,
+    builtins: std.ArrayList(*oxap_adapter.Adapter) = .empty,
     claudes: std.ArrayList(*claude_adapter.Adapter) = .empty,
     codexes: std.ArrayList(*codex_adapter.Adapter) = .empty,
     hermeses: std.ArrayList(*hermes_adapter.Adapter) = .empty,
@@ -625,7 +626,10 @@ const AgentRegistry = struct {
         }
         if (std.mem.eql(u8, entry.kind, "memory")) {
             const built = try arena.create(memory_adapter.Adapter);
-            built.* = memory_adapter.Adapter.init(self.allocator);
+            built.* = if (self.raw_stdio)
+                memory_adapter.Adapter.initRaw(self.allocator)
+            else
+                memory_adapter.Adapter.init(self.allocator);
             built.tagged = self.ids;
             try self.memories.append(self.allocator, built);
             return built.adapter();
@@ -635,8 +639,8 @@ const AgentRegistry = struct {
             var options = production.options();
             if (self.provider_service) |service| {
                 if (self.provider_models == null) {
-                    self.provider_models = try oap_remote_provider_transport.discoverModels(self.allocator, service);
-                    self.provider_bridge = agent_oap_provider_bridge.InProcessOapProviderBridge.init(service.factory());
+                    self.provider_models = try oxap_remote_provider_transport.discoverModels(self.allocator, service);
+                    self.provider_bridge = agent_oxap_provider_bridge.InProcessOxapProviderBridge.init(service.factory());
                 }
                 options.models = self.provider_models.?;
                 options.protocol = self.provider_bridge.protocolClient();
@@ -655,8 +659,8 @@ const AgentRegistry = struct {
                 }
                 options.initial_model = .{ .id = chosen.model_id, .provider = chosen.provider_id, .api = chosen.api };
             }
-            const built = try arena.create(oapx_adapter.Adapter);
-            built.* = oapx_adapter.Adapter.init(self.allocator, options);
+            const built = try arena.create(oxap_adapter.Adapter);
+            built.* = oxap_adapter.Adapter.init(self.allocator, options);
             built.environment = entry.environment;
             built.configured_sources = self.configured_sources;
             errdefer built.deinit();
@@ -786,7 +790,7 @@ const MultiSessionOptions = struct {
     save_sessions: ?bool = null,
     park_after_ns: u64 = default_park_after_ns,
     configured: bool = false,
-    provider_service: ?*const oap_remote_provider_transport.Config = null,
+    provider_service: ?*const oxap_remote_provider_transport.Config = null,
 };
 
 fn loadServiceConfig(arena: std.mem.Allocator, path: []const u8, environ: *const std.process.Environ.Map, stderr: std.Io.File) !adapter_config.ServiceConfig {
@@ -975,12 +979,12 @@ const ConfiguredServer = struct {
                 const remote_url: []const u8 = self.environ.get("OXAP_PROVIDER_SERVICE_URL") orelse "";
                 const remote_security: []const u8 = self.environ.get("OXAP_PROVIDER_SERVICE_SECURITY") orelse "";
                 if (self.config.provider != null and
-                    (remote_url.len != 0 or remote_security.len != 0 or self.environ.get(compat.provider_service_token_names[0]) != null))
+                    (remote_url.len != 0 or remote_security.len != 0 or self.environ.get(compat.provider_service_token_name) != null))
                 {
                     try compat.stdio.writeAll(self.stderr, "oxap serve: remote-provider settings require a standalone raw Agent without a Provider binding\n");
                     return error.BackendRefused;
                 }
-                if (entry.model.len == 0) entry.model = self.environ.get("OXAP_OAP_MODEL") orelse "";
+                if (entry.model.len == 0) entry.model = self.environ.get("OXAP_MODEL") orelse "";
             },
             else => {},
         };
@@ -1004,7 +1008,7 @@ const ConfiguredServer = struct {
                 var listener = try bindProviderHttp(self.allocator, http.address);
                 defer compat.net.closeServer(&listener);
                 if (self.config.agent == null) return serveProviderHttp(self.allocator, &listener, .signal);
-                const service: oap_remote_provider_transport.Config = .{
+                const service: oxap_remote_provider_transport.Config = .{
                     .base_url = try std.fmt.allocPrint(self.arena, "http://{s}", .{http.address}),
                     .security = .loopback,
                 };
@@ -1018,7 +1022,7 @@ const ConfiguredServer = struct {
         if (self.failure) |failure| return failure;
     }
 
-    fn runAgent(self: *ConfiguredServer, service: ?*const oap_remote_provider_transport.Config, provider_stdio: ?adapter_config.RawProvider, notices: std.Io.File) !void {
+    fn runAgent(self: *ConfiguredServer, service: ?*const oxap_remote_provider_transport.Config, provider_stdio: ?adapter_config.RawProvider, notices: std.Io.File) !void {
         const agent = self.config.agent.?;
         return switch (agent.binding) {
             .raw_stdio => |entry| runRawAgent(self.allocator, self.arena, self.environ, entry, agent.registry.tool_sources, service, provider_stdio, self.stdin, notices, self.stderr),
@@ -1072,7 +1076,7 @@ fn runServeConfig(allocator: std.mem.Allocator, path: []const u8, stdin: std.Io.
 
 const validate_read_limit = 64 * 1024 * 1024;
 
-const provider_profile = oap_provider_types.PROFILE;
+const provider_profile = oxap_provider_types.PROFILE;
 
 fn namesProviderProfile(trace: []std.json.Value) bool {
     for (trace) |envelope| {
@@ -1115,8 +1119,8 @@ fn runConformance(
     var environment = std.ArrayList([]const u8).empty;
     defer environment.deinit(allocator);
     var session: []const u8 = "conformance";
-    var probe_budget_ms: i64 = oap_conformance.default_probe_budget_ms;
-    var exit_grace_ms: i64 = oap_conformance.default_exit_grace_ms;
+    var probe_budget_ms: i64 = oxap_conformance.default_probe_budget_ms;
+    var exit_grace_ms: i64 = oxap_conformance.default_exit_grace_ms;
 
     var index: usize = 0;
     while (index < args.len) : (index += 1) {
@@ -1193,7 +1197,7 @@ fn runConformance(
         return true;
     };
 
-    var report = oap_conformance.run(allocator, .{
+    var report = oxap_conformance.run(allocator, .{
         .command = named,
         .args = endpoint_args.items,
         .environment = environment.items,
@@ -1610,7 +1614,7 @@ fn parseTuiArgs(args: []const []const u8) TuiArgError!TuiArgs {
     return parsed;
 }
 
-fn runTuiOverOap(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, stderr: std.Io.File) !void {
+fn runTuiOverOxap(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, stderr: std.Io.File) !void {
     const parsed = parseTuiArgs(args) catch |err| {
         switch (err) {
             error.MissingContextWindow => try compat.stdio.writeAll(stderr, "--context-window takes a token count\n\n"),
@@ -1988,7 +1992,7 @@ pub fn main(init: std.process.Init) !void {
     if (!stateless and try refuseUnmigratedState(init.arena.allocator(), stderr)) std.process.exit(1);
 
     if (args.len <= 1) {
-        runTuiOverOap(allocator, init.io, &.{}, stderr) catch |err| switch (err) {
+        runTuiOverOxap(allocator, init.io, &.{}, stderr) catch |err| switch (err) {
             error.InvalidArgument => return error.InvalidArgument,
             else => return err,
         };
@@ -2038,7 +2042,7 @@ pub fn main(init: std.process.Init) !void {
     }
 
     if (std.mem.eql(u8, args[1], "tui")) {
-        runTuiOverOap(allocator, init.io, args[2..], stderr) catch |err| switch (err) {
+        runTuiOverOxap(allocator, init.io, args[2..], stderr) catch |err| switch (err) {
             error.InvalidArgument => return error.InvalidArgument,
             error.BackendRefused => std.process.exit(1),
             else => return err,
@@ -2241,7 +2245,7 @@ const OAP_PROVIDER_PROFILE_REVISION = "ea5e5b9b29dc27a3e84eb6fe6a0f5055fb437988"
 const OAP_PROVIDER_EXHAUSTED_MESSAGE = "oxap serve: out of memory decoding a line on stdin; the endpoint is stopping rather than continuing in an unknown state\n";
 
 test "the only failure that escapes handleLine is the one the stderr message names" {
-    const E = @typeInfo(@typeInfo(@TypeOf(oap_provider_server.Server.handleLine)).@"fn".return_type.?).error_union.error_set;
+    const E = @typeInfo(@typeInfo(@TypeOf(oxap_provider_server.Server.handleLine)).@"fn".return_type.?).error_union.error_set;
     const escaping = @typeInfo(E).error_set.error_names.?;
     try std.testing.expectEqual(@as(usize, 1), escaping.len);
     try std.testing.expectEqualStrings("OutOfMemory", escaping[0]);
@@ -2250,17 +2254,17 @@ test "the only failure that escapes handleLine is the one the stderr message nam
 fn oapProviderCompatibility(
     provider_id: []const u8,
     flags: provider_base_url.ProxyCompatFlags,
-) oap_provider_types.CompatibilityFacts {
-    return oap_provider_runtime.mapCompatibility(
+) oxap_provider_types.CompatibilityFacts {
+    return oxap_provider_runtime.mapCompatibility(
         provider_base_url.transparentProxyCompatForFlags(provider_id, flags),
     ).facts;
 }
 
-fn oapFallbackCatalogState() ?oap_provider_types.ModelCatalogState {
+fn oapFallbackCatalogState() ?oxap_provider_types.ModelCatalogState {
     return .{ .observed_at_ms = null, .complete = false };
 }
 
-const oap_served_output_modalities = [_]oap_provider_types.Modality{.text};
+const oap_served_output_modalities = [_]oxap_provider_types.Modality{.text};
 
 const oap_test_mixed_models = [_]ai_types.Model{
     .{ .id = "a1", .name = "A1", .api = "anthropic-messages", .provider = "anthropic", .base_url = "https://a.test", .reasoning = true, .input = &oap_test_text_input, .cost = .{ .input = 0, .output = 0, .cache_read = 0, .cache_write = 0 }, .context_window = 100_000, .max_tokens = 4_096 },
@@ -2270,8 +2274,8 @@ const oap_test_mixed_models = [_]ai_types.Model{
     .{ .id = "x1", .name = "X1", .api = "no-wire-api", .provider = "acme", .base_url = "https://x.test", .reasoning = false, .input = &oap_test_text_input, .cost = .{ .input = 0, .output = 0, .cache_read = 0, .cache_write = 0 }, .context_window = 8_000, .max_tokens = 1_024 },
 };
 
-fn oapTestProviderServer(allocator: std.mem.Allocator) oap_provider_server.Server {
-    return oap_provider_server.Server.init(allocator, .{
+fn oapTestProviderServer(allocator: std.mem.Allocator) oxap_provider_server.Server {
+    return oxap_provider_server.Server.init(allocator, .{
         .capability_revision = VERSION,
         .grant_channel = .unsupported,
         .accepts_inference = true,
@@ -2342,26 +2346,26 @@ test "the provider endpoint serves one row per provider and wire it loaded model
     try std.testing.expect(anthropic.round_trips_carry);
     const kimi_messages = server.providers.items[1];
     try std.testing.expectEqualStrings("kimi", kimi_messages.id);
-    try std.testing.expectEqual(oap_provider_types.Wire.@"anthropic-messages", kimi_messages.wire);
+    try std.testing.expectEqual(oxap_provider_types.Wire.@"anthropic-messages", kimi_messages.wire);
     try std.testing.expectEqualStrings("https://k.test", kimi_messages.endpoint);
     try std.testing.expect(!kimi_messages.round_trips_carry);
     const kimi_completions = server.providers.items[2];
     try std.testing.expectEqualStrings("kimi", kimi_completions.id);
-    try std.testing.expectEqual(oap_provider_types.Wire.@"openai-chat-completions", kimi_completions.wire);
+    try std.testing.expectEqual(oxap_provider_types.Wire.@"openai-chat-completions", kimi_completions.wire);
     try std.testing.expectEqualStrings("https://k.test/v1", kimi_completions.endpoint);
 
     const refs = [_][]const u8{ "anthropic/anthropic-messages@a1", "anthropic/anthropic-messages@a2", "kimi/anthropic-messages@k1", "kimi/openai-chat-completions@k2" };
     try std.testing.expectEqual(refs.len, server.models.items.len);
     for (refs, server.models.items) |ref, entry| {
         try std.testing.expectEqualStrings(ref, entry.model_ref);
-        try std.testing.expectEqual(@as(?oap_provider_types.ModelSource, null), entry.source);
-        try std.testing.expectEqual(oap_provider_types.AuthStatus.unknown, entry.auth_status);
+        try std.testing.expectEqual(@as(?oxap_provider_types.ModelSource, null), entry.source);
+        try std.testing.expectEqual(oxap_provider_types.AuthStatus.unknown, entry.auth_status);
         for (oap_served_base_capabilities) |capability| {
-            try std.testing.expect(std.mem.indexOfScalar(oap_provider_types.ModelCapability, entry.capabilities, capability) != null);
+            try std.testing.expect(std.mem.indexOfScalar(oxap_provider_types.ModelCapability, entry.capabilities, capability) != null);
         }
     }
-    try std.testing.expect(std.mem.indexOfScalar(oap_provider_types.ModelCapability, server.models.items[0].capabilities, .reasoning) != null);
-    try std.testing.expect(std.mem.indexOfScalar(oap_provider_types.ModelCapability, server.models.items[1].capabilities, .reasoning) == null);
+    try std.testing.expect(std.mem.indexOfScalar(oxap_provider_types.ModelCapability, server.models.items[0].capabilities, .reasoning) != null);
+    try std.testing.expect(std.mem.indexOfScalar(oxap_provider_types.ModelCapability, server.models.items[1].capabilities, .reasoning) == null);
 }
 
 test "two unnamed wires under one provider are two rows, each listing only its own models" {
@@ -2394,7 +2398,7 @@ test "a served model reads as signed in only when its endpoint takes no credenti
     var checked: usize = 0;
     for (server.models.items) |entry| {
         const anonymous = std.mem.eql(u8, entry.provider_id, "ollama");
-        const expected: oap_provider_types.AuthStatus = if (anonymous) .authenticated else .unknown;
+        const expected: oxap_provider_types.AuthStatus = if (anonymous) .authenticated else .unknown;
         try std.testing.expectEqual(expected, entry.auth_status);
         checked += 1;
     }
@@ -2407,7 +2411,7 @@ test "a served model accepts an inference that carries tools" {
     defer server.deinit();
     try populateOapProviderCatalog(allocator, &server);
     const line =
-        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oxap_provider_types.PROFILE ++
         "\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{\"model_ref\":\"anthropic/anthropic-messages@claude-sonnet-4-5\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"tools\":[{\"name\":\"lookup\",\"input_schema\":{\"type\":\"object\"}}]}}";
     try server.handleLine(line);
     var refused = false;
@@ -2441,7 +2445,7 @@ fn countingServedLoad(allocator: std.mem.Allocator, refusals: *model_catalog.Key
     return cloneOapModels(allocator, &oap_test_served_models);
 }
 
-fn oapUnservedCode(provider_id: []const u8) ?oap_provider_types.ErrorCode {
+fn oapUnservedCode(provider_id: []const u8) ?oxap_provider_types.ErrorCode {
     const refusal = oapUnservedRefusal(provider_id) orelse return null;
     return refusal.code;
 }
@@ -2761,10 +2765,10 @@ test "an unserved catalog provider that needs a credential is refused as credent
     served_oap_models.last_stale_reload_ms.store(std.math.minInt(i64), .seq_cst);
     defer served_oap_models.last_stale_reload_ms.store(std.math.minInt(i64), .seq_cst);
 
-    try std.testing.expectEqual(@as(?oap_provider_types.ErrorCode, .credential_missing), oapUnservedCode("anthropic"));
-    try std.testing.expectEqual(@as(?oap_provider_types.ErrorCode, .credential_missing), oapUnservedCode("deepseek"));
-    try std.testing.expectEqual(@as(?oap_provider_types.ErrorCode, null), oapUnservedCode("ollama"));
-    try std.testing.expectEqual(@as(?oap_provider_types.ErrorCode, null), oapUnservedCode("no-such-provider"));
+    try std.testing.expectEqual(@as(?oxap_provider_types.ErrorCode, .credential_missing), oapUnservedCode("anthropic"));
+    try std.testing.expectEqual(@as(?oxap_provider_types.ErrorCode, .credential_missing), oapUnservedCode("deepseek"));
+    try std.testing.expectEqual(@as(?oxap_provider_types.ErrorCode, null), oapUnservedCode("ollama"));
+    try std.testing.expectEqual(@as(?oxap_provider_types.ErrorCode, null), oapUnservedCode("no-such-provider"));
     try std.testing.expect(served_oap_models.claimStaleReload(0, served_oap_stale_reload_interval_ms));
     served_oap_models.last_stale_reload_ms.store(std.math.minInt(i64), .seq_cst);
 
@@ -2773,9 +2777,9 @@ test "an unserved catalog provider that needs a credential is refused as credent
     try std.testing.expect(!rowAwaitsCredential(.{ .id = "unwired", .auth = &.{.api_key}, .wires = &.{"no-such-wire"} }));
 
     try compat.setTestEnv(allocator, provider_catalog.credentialEnv("anthropic")[1], "sk-ant-present");
-    try std.testing.expectEqual(@as(?oap_provider_types.ErrorCode, .provider_unavailable), oapUnservedCode("anthropic"));
+    try std.testing.expectEqual(@as(?oxap_provider_types.ErrorCode, .provider_unavailable), oapUnservedCode("anthropic"));
     try std.testing.expect(!served_oap_models.claimStaleReload(compat.time.nowMillis(), served_oap_stale_reload_interval_ms));
-    try std.testing.expectEqual(@as(?oap_provider_types.ErrorCode, .credential_missing), oapUnservedCode("deepseek"));
+    try std.testing.expectEqual(@as(?oxap_provider_types.ErrorCode, .credential_missing), oapUnservedCode("deepseek"));
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -2784,8 +2788,8 @@ test "an unserved catalog provider that needs a credential is refused as credent
     const home = try tmp.dir.realPathFileAlloc(std.testing.io, ".", allocator);
     defer allocator.free(home);
     try compat.setTestEnv(allocator, "HOME", home);
-    try std.testing.expectEqual(@as(?oap_provider_types.ErrorCode, .provider_unavailable), oapUnservedCode("deepseek"));
-    try std.testing.expectEqual(@as(?oap_provider_types.ErrorCode, .credential_missing), oapUnservedCode("openai"));
+    try std.testing.expectEqual(@as(?oxap_provider_types.ErrorCode, .provider_unavailable), oapUnservedCode("deepseek"));
+    try std.testing.expectEqual(@as(?oxap_provider_types.ErrorCode, .credential_missing), oapUnservedCode("openai"));
 
     defer {
         served_oap_models.deinit();
@@ -2793,9 +2797,9 @@ test "an unserved catalog provider that needs a credential is refused as credent
     }
     try served_oap_models.reload(allocator, refusingServedLoad);
     served_oap_models.last_stale_reload_ms.store(std.math.minInt(i64), .seq_cst);
-    try std.testing.expectEqual(@as(?oap_provider_types.ErrorCode, .credential_rejected), oapUnservedCode("deepseek"));
+    try std.testing.expectEqual(@as(?oxap_provider_types.ErrorCode, .credential_rejected), oapUnservedCode("deepseek"));
     try std.testing.expect(served_oap_models.claimStaleReload(compat.time.nowMillis(), served_oap_stale_reload_interval_ms));
-    try std.testing.expectEqual(@as(?oap_provider_types.ErrorCode, .provider_unavailable), oapUnservedCode("anthropic"));
+    try std.testing.expectEqual(@as(?oxap_provider_types.ErrorCode, .provider_unavailable), oapUnservedCode("anthropic"));
 }
 
 fn refusingServedLoad(allocator: std.mem.Allocator, refusals: *model_catalog.KeyRefusals) anyerror![]ai_types.Model {
@@ -2903,15 +2907,15 @@ test "a reload advertises the grant channel the endpoint was started with, and n
     var closed_applied: u64 = 0;
     try std.testing.expect(try applyServedOapReload(allocator, &closed, &cache, &closed_applied));
     for (closed.providers.items) |descriptor| {
-        try std.testing.expectEqual(oap_provider_types.CredentialGrantChannel.none, descriptor.credential_grant);
+        try std.testing.expectEqual(oxap_provider_types.CredentialGrantChannel.none, descriptor.credential_grant);
         try std.testing.expectEqual(@as(usize, 0), descriptor.grant_kinds.len);
     }
 
-    var open = oap_provider_server.Server.init(allocator, .{ .accepts_inference = true, .grant_channel = .out_of_band });
+    var open = oxap_provider_server.Server.init(allocator, .{ .accepts_inference = true, .grant_channel = .out_of_band });
     defer open.deinit();
     var open_applied: u64 = 0;
     try std.testing.expect(try applyServedOapReload(allocator, &open, &cache, &open_applied));
-    const expected: oap_provider_types.CredentialGrantChannel = if (oap_provider_grant_channel.GrantChannel.supported) .out_of_band else .none;
+    const expected: oxap_provider_types.CredentialGrantChannel = if (oxap_provider_grant_channel.GrantChannel.supported) .out_of_band else .none;
     for (open.providers.items) |descriptor| try std.testing.expectEqual(expected, descriptor.credential_grant);
 }
 
@@ -2937,9 +2941,9 @@ test "a finished reload replaces the providers the endpoint serves, once per gen
     try std.testing.expect(!try applyServedOapReload(allocator, &server, &cache, &applied));
 }
 
-fn servedOapDescribeRevision(allocator: std.mem.Allocator, server: *oap_provider_server.Server) ![]u8 {
+fn servedOapDescribeRevision(allocator: std.mem.Allocator, server: *oxap_provider_server.Server) ![]u8 {
     const line =
-        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oxap_provider_types.PROFILE ++
         "\",\"type\":\"provider.describe.request\",\"id\":\"q\",\"payload\":{}}";
     try server.handleLine(line);
     const out = server.popOutbound() orelse return error.MissingDescribeResponse;
@@ -2951,7 +2955,7 @@ fn servedOapDescribeRevision(allocator: std.mem.Allocator, server: *oap_provider
 
 test "a reload that changes what the provider endpoint serves changes its capability revision, and one serving the same catalog keeps it" {
     const allocator = std.testing.allocator;
-    var server = oap_provider_server.Server.init(allocator, servedOapProviderOptions(.unsupported));
+    var server = oxap_provider_server.Server.init(allocator, servedOapProviderOptions(.unsupported));
     defer server.deinit();
     oap_served_models_for_test = oap_test_served_models[1..2];
     defer oap_served_models_for_test = null;
@@ -3000,7 +3004,7 @@ test "an inference for a model the endpoint does not serve fails as model_not_fo
         const line = try std.fmt.allocPrint(
             allocator,
             "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{{\"model_ref\":\"{s}\",\"messages\":[{{\"role\":\"user\",\"content\":\"hi\"}}]}}}}",
-            .{ oap_provider_types.PROFILE, ref },
+            .{ oxap_provider_types.PROFILE, ref },
         );
         defer allocator.free(line);
         try server.handleLine(line);
@@ -3025,9 +3029,9 @@ test "the served rows publish no lifecycle, because none states one" {
     try provider_catalog.blankEnvironment(allocator);
     defer compat.clearTestEnv();
 
-    var server = oap_provider_server.Server.init(allocator, .{
+    var server = oxap_provider_server.Server.init(allocator, .{
         .capability_revision = VERSION,
-        .grant_channel = if (oap_provider_grant_channel.GrantChannel.supported) .out_of_band else .unsupported,
+        .grant_channel = if (oxap_provider_grant_channel.GrantChannel.supported) .out_of_band else .unsupported,
         .accepts_inference = true,
         .resolves_own_credentials = true,
         .profile_revision = OAP_PROVIDER_PROFILE_REVISION,
@@ -3044,7 +3048,7 @@ test "the served rows publish no lifecycle, because none states one" {
         }
     }
 
-    const request = try std.fmt.allocPrint(allocator, "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"provider.models.list.request\",\"id\":\"q1\",\"payload\":{{}}}}", .{oap_provider_types.PROFILE});
+    const request = try std.fmt.allocPrint(allocator, "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"provider.models.list.request\",\"id\":\"q1\",\"payload\":{{}}}}", .{oxap_provider_types.PROFILE});
     defer allocator.free(request);
     try server.handleLine(request);
 
@@ -3058,17 +3062,17 @@ test "the served rows publish no lifecycle, because none states one" {
     }
 }
 
-fn populateOapProviderCatalog(allocator: std.mem.Allocator, server: *oap_provider_server.Server) !void {
+fn populateOapProviderCatalog(allocator: std.mem.Allocator, server: *oxap_provider_server.Server) !void {
     const models = try loadServedOapModels(allocator);
     defer model_catalog.deinitModels(allocator, models);
     try populateOapProviderCatalogFrom(allocator, server, models);
     try populateAwaitingOapProviders(allocator, server);
 }
 
-fn populateOapProviderCatalogFrom(allocator: std.mem.Allocator, server: *oap_provider_server.Server, models: []const ai_types.Model) !void {
+fn populateOapProviderCatalogFrom(allocator: std.mem.Allocator, server: *oxap_provider_server.Server, models: []const ai_types.Model) !void {
     const proxy_flags = try provider_base_url.proxyCompatFlagsFromEnv(allocator);
     for (models, 0..) |model, index| {
-        const mapping = oap_provider_catalog.mapApiToWire(model.api) orelse continue;
+        const mapping = oxap_provider_catalog.mapApiToWire(model.api) orelse continue;
         if (servedBefore(models[0..index], model.provider, mapping)) continue;
 
         var context_window: u32 = 0;
@@ -3076,8 +3080,8 @@ fn populateOapProviderCatalogFrom(allocator: std.mem.Allocator, server: *oap_pro
         var reasons = false;
         for (models[index..]) |sibling| {
             if (!std.mem.eql(u8, sibling.provider, model.provider)) continue;
-            const sibling_mapping = oap_provider_catalog.mapApiToWire(sibling.api) orelse continue;
-            if (!oap_provider_catalog.sameWire(sibling_mapping, mapping)) continue;
+            const sibling_mapping = oxap_provider_catalog.mapApiToWire(sibling.api) orelse continue;
+            if (!oxap_provider_catalog.sameWire(sibling_mapping, mapping)) continue;
             context_window = @max(context_window, sibling.context_window);
             max_output_tokens = @max(max_output_tokens, sibling.max_tokens);
             reasons = reasons or sibling.reasoning;
@@ -3089,8 +3093,8 @@ fn populateOapProviderCatalogFrom(allocator: std.mem.Allocator, server: *oap_pro
         const endpoint = try allocator.dupe(u8, model.base_url);
         errdefer if (!provider_transferred) allocator.free(endpoint);
         const policies = try allocator.dupe(
-            oap_provider_types.SnapshotPolicy,
-            oap_provider_server.IMPLEMENTED_SNAPSHOT_POLICIES,
+            oxap_provider_types.SnapshotPolicy,
+            oxap_provider_server.IMPLEMENTED_SNAPSHOT_POLICIES,
         );
         errdefer if (!provider_transferred) allocator.free(policies);
         const wire_id = if (mapping.wire_id) |value| try allocator.dupe(u8, value) else null;
@@ -3099,9 +3103,9 @@ fn populateOapProviderCatalogFrom(allocator: std.mem.Allocator, server: *oap_pro
         };
         const grant = servedOapGrant(server.options.grant_channel);
         const grant_kinds = if (grant == .none)
-            try allocator.dupe(oap_provider_types.GrantKind, &.{})
+            try allocator.dupe(oxap_provider_types.GrantKind, &.{})
         else
-            try allocator.dupe(oap_provider_types.GrantKind, &.{.static});
+            try allocator.dupe(oxap_provider_types.GrantKind, &.{.static});
         errdefer if (!provider_transferred) allocator.free(grant_kinds);
 
         try server.addProvider(.{
@@ -3112,7 +3116,7 @@ fn populateOapProviderCatalogFrom(allocator: std.mem.Allocator, server: *oap_pro
             .endpoint = endpoint,
             .allows_anonymous = model.allows_anonymous,
             .snapshot_policies = policies,
-            .answers_sync = oap_provider_server.IMPLEMENTS_SYNC,
+            .answers_sync = oxap_provider_server.IMPLEMENTS_SYNC,
             .compatibility = oapProviderCompatibility(model.provider, proxy_flags),
             .credential_grant = grant,
             .grant_kinds = grant_kinds,
@@ -3122,7 +3126,7 @@ fn populateOapProviderCatalogFrom(allocator: std.mem.Allocator, server: *oap_pro
         });
         provider_transferred = true;
 
-        const entries = try oap_provider_catalog.ownedModelEntriesForWire(allocator, models, model.provider, mapping, .discovered);
+        const entries = try oxap_provider_catalog.ownedModelEntriesForWire(allocator, models, model.provider, mapping, .discovered);
         var added: usize = 0;
         defer {
             for (entries[added..]) |*entry| entry.deinit(allocator);
@@ -3134,20 +3138,20 @@ fn populateOapProviderCatalogFrom(allocator: std.mem.Allocator, server: *oap_pro
             entry.capabilities = declared;
             entry.source = null;
             entry.auth_status = if (model.allows_anonymous) .authenticated else .unknown;
-            entry.output_modalities = try allocator.dupe(oap_provider_types.Modality, &oap_served_output_modalities);
+            entry.output_modalities = try allocator.dupe(oxap_provider_types.Modality, &oap_served_output_modalities);
             try server.addModel(entry.*);
             added += 1;
         }
     }
 }
 
-fn populateAwaitingOapProviders(allocator: std.mem.Allocator, server: *oap_provider_server.Server) !void {
+fn populateAwaitingOapProviders(allocator: std.mem.Allocator, server: *oxap_provider_server.Server) !void {
     for (provider_catalog.all) |row| {
         if (!rowAwaitsCredential(row)) continue;
         if (server.findProvider(row.id) != null) continue;
         const wire = provider_catalog.firstImplementedWire(row) orelse continue;
-        const mapping = oap_provider_catalog.mapApiToWire(wire.id) orelse continue;
-        const resolved_api = oap_provider_catalog.apiForWire(mapping.wire, mapping.wire_id) orelse continue;
+        const mapping = oxap_provider_catalog.mapApiToWire(wire.id) orelse continue;
+        const resolved_api = oxap_provider_catalog.apiForWire(mapping.wire, mapping.wire_id) orelse continue;
         if (!provider_catalog.declaresWire(row.id, resolved_api)) continue;
         const base = provider_catalog.baseUrl(row.id, wire.id, provider_catalog.defaultRegion(row.id)) orelse continue;
 
@@ -3156,7 +3160,7 @@ fn populateAwaitingOapProviders(allocator: std.mem.Allocator, server: *oap_provi
         errdefer if (!transferred) allocator.free(id);
         const endpoint = try allocator.dupe(u8, base);
         errdefer if (!transferred) allocator.free(endpoint);
-        const policies = try allocator.dupe(oap_provider_types.SnapshotPolicy, oap_provider_server.IMPLEMENTED_SNAPSHOT_POLICIES);
+        const policies = try allocator.dupe(oxap_provider_types.SnapshotPolicy, oxap_provider_server.IMPLEMENTED_SNAPSHOT_POLICIES);
         errdefer if (!transferred) allocator.free(policies);
         const wire_id = if (mapping.wire_id) |value| try allocator.dupe(u8, value) else null;
         errdefer if (!transferred) {
@@ -3170,38 +3174,38 @@ fn populateAwaitingOapProviders(allocator: std.mem.Allocator, server: *oap_provi
             .endpoint = endpoint,
             .allows_anonymous = false,
             .snapshot_policies = policies,
-            .answers_sync = oap_provider_server.IMPLEMENTS_SYNC,
+            .answers_sync = oxap_provider_server.IMPLEMENTS_SYNC,
             .credential_grant = servedOapGrant(server.options.grant_channel),
         });
         transferred = true;
     }
 }
 
-const oap_served_base_capabilities = [_]oap_provider_types.ModelCapability{ .chat, .streaming, .tools };
+const oap_served_base_capabilities = [_]oxap_provider_types.ModelCapability{ .chat, .streaming, .tools };
 
-fn servedOapCapabilities(allocator: std.mem.Allocator, found: []const oap_provider_types.ModelCapability) ![]const oap_provider_types.ModelCapability {
-    var list = std.ArrayList(oap_provider_types.ModelCapability).empty;
+fn servedOapCapabilities(allocator: std.mem.Allocator, found: []const oxap_provider_types.ModelCapability) ![]const oxap_provider_types.ModelCapability {
+    var list = std.ArrayList(oxap_provider_types.ModelCapability).empty;
     errdefer list.deinit(allocator);
     try list.appendSlice(allocator, &oap_served_base_capabilities);
     for (found) |capability| {
-        if (std.mem.indexOfScalar(oap_provider_types.ModelCapability, list.items, capability) == null) try list.append(allocator, capability);
+        if (std.mem.indexOfScalar(oxap_provider_types.ModelCapability, list.items, capability) == null) try list.append(allocator, capability);
     }
     return list.toOwnedSlice(allocator);
 }
 
-fn servedOapGrant(channel: oap_provider_server.GrantChannel) oap_provider_types.CredentialGrantChannel {
+fn servedOapGrant(channel: oxap_provider_server.GrantChannel) oxap_provider_types.CredentialGrantChannel {
     return switch (channel) {
-        .out_of_band => if (oap_provider_grant_channel.GrantChannel.supported) .out_of_band else .none,
+        .out_of_band => if (oxap_provider_grant_channel.GrantChannel.supported) .out_of_band else .none,
         .on_envelope => .on_envelope,
         .unsupported => .none,
     };
 }
 
-fn servedBefore(earlier: []const ai_types.Model, provider_id: []const u8, mapping: oap_provider_catalog.WireMapping) bool {
+fn servedBefore(earlier: []const ai_types.Model, provider_id: []const u8, mapping: oxap_provider_catalog.WireMapping) bool {
     for (earlier) |model| {
         if (!std.mem.eql(u8, model.provider, provider_id)) continue;
-        const earlier_mapping = oap_provider_catalog.mapApiToWire(model.api) orelse continue;
-        if (oap_provider_catalog.sameWire(earlier_mapping, mapping)) return true;
+        const earlier_mapping = oxap_provider_catalog.mapApiToWire(model.api) orelse continue;
+        if (oxap_provider_catalog.sameWire(earlier_mapping, mapping)) return true;
     }
     return false;
 }
@@ -3312,7 +3316,7 @@ fn servedOapReloadThread() void {
     served_oap_models.runReloads(std.heap.page_allocator, loadProductionServedModels);
 }
 
-fn startServingOapCatalog(allocator: std.mem.Allocator, server: *oap_provider_server.Server) !u64 {
+fn startServingOapCatalog(allocator: std.mem.Allocator, server: *oxap_provider_server.Server) !u64 {
     const before = served_oap_models.generation.load(.seq_cst);
     startServedOapReload();
     if (!@import("builtin").is_test) {
@@ -3323,7 +3327,7 @@ fn startServingOapCatalog(allocator: std.mem.Allocator, server: *oap_provider_se
     return served_oap_models.generation.load(.seq_cst);
 }
 
-fn servedOapProviderOptions(grant_channel: oap_provider_server.GrantChannel) oap_provider_server.Options {
+fn servedOapProviderOptions(grant_channel: oxap_provider_server.GrantChannel) oxap_provider_server.Options {
     return .{
         .unserved_refusal = oapUnservedRefusal,
         .awaiting_declares = oapAwaitingDeclares,
@@ -3338,7 +3342,7 @@ fn servedOapProviderOptions(grant_channel: oap_provider_server.GrantChannel) oap
     };
 }
 
-fn applyServedOapReload(allocator: std.mem.Allocator, server: *oap_provider_server.Server, cache: *ServedOapModels, applied: *u64) !bool {
+fn applyServedOapReload(allocator: std.mem.Allocator, server: *oxap_provider_server.Server, cache: *ServedOapModels, applied: *u64) !bool {
     const current = cache.generation.load(.seq_cst);
     if (current == applied.*) return false;
     const models = try cache.snapshot(allocator);
@@ -3351,8 +3355,8 @@ fn applyServedOapReload(allocator: std.mem.Allocator, server: *oap_provider_serv
 }
 
 fn oapSessionHeader(model_ref_value: []const u8) ?[]const u8 {
-    const parsed = oap_provider_types.parseModelRef(model_ref_value) orelse return null;
-    const api = oap_provider_catalog.apiForWire(parsed.wire, parsed.wire_id) orelse return null;
+    const parsed = oxap_provider_types.parseModelRef(model_ref_value) orelse return null;
+    const api = oxap_provider_catalog.apiForWire(parsed.wire, parsed.wire_id) orelse return null;
     return provider_catalog.sessionHeader(parsed.provider_id, api);
 }
 
@@ -3363,7 +3367,7 @@ test "the served session header is the one the catalog names for that provider a
     try std.testing.expect(oapSessionHeader("not-a-ref") == null);
 }
 
-fn oapUnservedRefusal(provider_id: []const u8) ?oap_provider_server.UnservedRefusal {
+fn oapUnservedRefusal(provider_id: []const u8) ?oxap_provider_server.UnservedRefusal {
     const row = provider_catalog.provider(provider_id) orelse return null;
     if (!rowAwaitsCredential(row)) return null;
     if (!oapCredentialResolves(std.heap.page_allocator, provider_id)) {
@@ -3409,13 +3413,13 @@ fn cloneOapModels(allocator: std.mem.Allocator, models: []const ai_types.Model) 
     return cloned;
 }
 
-fn servedOapModel(allocator: std.mem.Allocator, provider_id: []const u8, wire: oap_provider_types.Wire, wire_id: ?[]const u8, model_id: []const u8) !?ai_types.Model {
+fn servedOapModel(allocator: std.mem.Allocator, provider_id: []const u8, wire: oxap_provider_types.Wire, wire_id: ?[]const u8, model_id: []const u8) !?ai_types.Model {
     const models = try loadServedOapModels(allocator);
     defer model_catalog.deinitModels(allocator, models);
     for (models) |model| {
         if (!std.mem.eql(u8, model.provider, provider_id)) continue;
         if (!std.mem.eql(u8, model.id, model_id)) continue;
-        const mapping = oap_provider_catalog.mapApiToWire(model.api) orelse continue;
+        const mapping = oxap_provider_catalog.mapApiToWire(model.api) orelse continue;
         if (mapping.wire != wire) continue;
         if (wire == .other and !sameWireId(mapping.wire_id, wire_id)) continue;
         return try ai_types.cloneModel(allocator, model);
@@ -3423,7 +3427,7 @@ fn servedOapModel(allocator: std.mem.Allocator, provider_id: []const u8, wire: o
     return null;
 }
 
-fn awaitingOapModel(allocator: std.mem.Allocator, server: *oap_provider_server.Server, provider_id: []const u8, model_ref_text: []const u8) !?ai_types.Model {
+fn awaitingOapModel(allocator: std.mem.Allocator, server: *oxap_provider_server.Server, provider_id: []const u8, model_ref_text: []const u8) !?ai_types.Model {
     if (server.findAwaitingProvider(provider_id) == null) return null;
     var model = modelFromCanonicalRef(allocator, model_ref_text) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -3435,10 +3439,10 @@ fn awaitingOapModel(allocator: std.mem.Allocator, server: *oap_provider_server.S
     return model;
 }
 
-fn oapAwaitingDeclares(model_ref_text: []const u8, capability: oap_provider_types.ModelCapability) bool {
-    const parsed = oap_provider_types.parseModelRef(model_ref_text) orelse return false;
+fn oapAwaitingDeclares(model_ref_text: []const u8, capability: oxap_provider_types.ModelCapability) bool {
+    const parsed = oxap_provider_types.parseModelRef(model_ref_text) orelse return false;
     if (capability == .reasoning) return isReasoningModelRef(parsed.provider_id, parsed.model_id);
-    return std.mem.indexOfScalar(oap_provider_types.ModelCapability, &oap_served_base_capabilities, capability) != null;
+    return std.mem.indexOfScalar(oxap_provider_types.ModelCapability, &oap_served_base_capabilities, capability) != null;
 }
 
 fn sameWireId(served: ?[]const u8, named: ?[]const u8) bool {
@@ -3504,7 +3508,7 @@ fn oapProviderStreamIdleTtlMs(allocator: std.mem.Allocator) i64 {
 
 const OapGrantChannel = struct {
     nonce: []const u8,
-    channel: oap_provider_grant_channel.GrantChannel,
+    channel: oxap_provider_grant_channel.GrantChannel,
 
     fn deinit(self: *OapGrantChannel, allocator: std.mem.Allocator) void {
         self.channel.deinit();
@@ -3526,7 +3530,7 @@ const OapGrantedValue = struct {
 
 fn announceOapGrants(
     allocator: std.mem.Allocator,
-    server: *oap_provider_server.Server,
+    server: *oxap_provider_server.Server,
     channels: *std.ArrayList(OapGrantChannel),
     ordinal: *u64,
 ) !bool {
@@ -3535,7 +3539,7 @@ fn announceOapGrants(
         const nonce = try allocator.dupe(u8, grant.nonce);
         errdefer allocator.free(nonce);
 
-        var channel = oap_provider_grant_channel.GrantChannel.open(allocator, ordinal.*) catch {
+        var channel = oxap_provider_grant_channel.GrantChannel.open(allocator, ordinal.*) catch {
             try server.refuseGrant(nonce, "the endpoint could not open a credential channel");
             allocator.free(nonce);
             did_work = true;
@@ -3554,7 +3558,7 @@ fn announceOapGrants(
 
 fn pumpOapGrants(
     allocator: std.mem.Allocator,
-    server: *oap_provider_server.Server,
+    server: *oxap_provider_server.Server,
     channels: *std.ArrayList(OapGrantChannel),
     granted: *std.ArrayList(OapGrantedValue),
     now_ms: i64,
@@ -3637,9 +3641,9 @@ const RunningOapInference = struct {
 };
 
 fn failOapInference(
-    server: *oap_provider_server.Server,
+    server: *oxap_provider_server.Server,
     inference_id: []const u8,
-    code: oap_provider_types.ErrorCode,
+    code: oxap_provider_types.ErrorCode,
     message: []const u8,
 ) !void {
     try server.settleFailed(inference_id, code, message, null);
@@ -3681,7 +3685,7 @@ fn resolveOapCredential(
 const missing_credential_message = "this provider needs a credential and none resolved";
 const unrefreshed_credential_message = "the stored credential could not be refreshed";
 
-const OapStartFailure = struct { code: oap_provider_types.ErrorCode, message: []const u8 };
+const OapStartFailure = struct { code: oxap_provider_types.ErrorCode, message: []const u8 };
 
 fn oapStartFailure(err: anyerror) OapStartFailure {
     return switch (err) {
@@ -3780,14 +3784,14 @@ fn startDeferredOapStream(
 fn startOapInference(
     allocator: std.mem.Allocator,
     registry: *api_registry.ApiRegistry,
-    server: *oap_provider_server.Server,
+    server: *oxap_provider_server.Server,
     running: *std.ArrayList(RunningOapInference),
     inference_id: []const u8,
     granted: []const OapGrantedValue,
 ) !void {
     const inference = server.findInference(inference_id) orelse return;
 
-    const parsed = oap_provider_server.Server.parseModelRef(inference.model_ref) orelse {
+    const parsed = oxap_provider_server.Server.parseModelRef(inference.model_ref) orelse {
         try failOapInference(server, inference_id, .invalid_request, "model_ref is not parseable");
         return;
     };
@@ -3881,7 +3885,7 @@ fn startOapInference(
 
 fn pumpOapInferences(
     allocator: std.mem.Allocator,
-    server: *oap_provider_server.Server,
+    server: *oxap_provider_server.Server,
     running: *std.ArrayList(RunningOapInference),
     idle_ttl_ms: i64,
 ) !bool {
@@ -3915,7 +3919,7 @@ fn pumpOapInferences(
             const terminal = event == .done or event == .@"error";
             if (terminal) settled = true;
             if (aborted) continue;
-            oap_provider_runtime.pumpEvent(server, entry.inference_id, event) catch {
+            oxap_provider_runtime.pumpEvent(server, entry.inference_id, event) catch {
                 if (terminal) {
                     server.abandonOpenPart(entry.inference_id);
                     server.settleFailed(
@@ -3955,16 +3959,16 @@ fn pumpOapInferences(
 }
 
 fn settleOapInference(
-    server: *oap_provider_server.Server,
+    server: *oxap_provider_server.Server,
     entry: *const RunningOapInference,
 ) !void {
     if (entry.stream.getError()) |message| {
-        const code: oap_provider_types.ErrorCode = if (std.mem.eql(u8, message, missing_credential_message))
+        const code: oxap_provider_types.ErrorCode = if (std.mem.eql(u8, message, missing_credential_message))
             .credential_missing
         else if (std.mem.eql(u8, message, unrefreshed_credential_message))
             .credential_expired
         else
-            oap_provider_runtime.failureCode(message);
+            oxap_provider_runtime.failureCode(message);
         try server.settleFailed(entry.inference_id, code, message, null);
         return;
     }
@@ -3979,7 +3983,7 @@ fn settleOapInference(
         return;
     };
 
-    const usage = oap_types.Usage{
+    const usage = oxap_types.Usage{
         .input_tokens = result.usage.input,
         .cache_read_input_tokens = if (result.usage.cache_read > 0) result.usage.cache_read else null,
         .cache_write_input_tokens = if (result.usage.cache_write > 0) result.usage.cache_write else null,
@@ -4002,7 +4006,7 @@ fn settleOapInference(
 
     try server.settleCompletedFromResult(
         entry.inference_id,
-        oap_provider_runtime.mapStopReason(result.stop_reason),
+        oxap_provider_runtime.mapStopReason(result.stop_reason),
         usage,
         result.content,
     );
@@ -4098,11 +4102,11 @@ fn dupeHeaderPairs(allocator: std.mem.Allocator, given: []const ai_types.HeaderP
     return copied;
 }
 
-fn oapRoleIsSystem(role: oap_types.Role) bool {
+fn oapRoleIsSystem(role: oxap_types.Role) bool {
     return role == .system or role == .developer;
 }
 
-fn oapMessageText(allocator: std.mem.Allocator, message: oap_types.Message) ![]const u8 {
+fn oapMessageText(allocator: std.mem.Allocator, message: oxap_types.Message) ![]const u8 {
     return switch (message.content) {
         .text => |value| try allocator.dupe(u8, value),
         .parts => |parts| blk: {
@@ -4121,7 +4125,7 @@ fn oapMessageText(allocator: std.mem.Allocator, message: oap_types.Message) ![]c
 
 fn buildOapInferenceTools(
     allocator: std.mem.Allocator,
-    source: []const oap_provider_types.ToolDefinition,
+    source: []const oxap_provider_types.ToolDefinition,
 ) !?[]const ai_types.Tool {
     if (source.len == 0) return null;
     const out = try allocator.alloc(ai_types.Tool, source.len);
@@ -4142,7 +4146,7 @@ fn buildOapInferenceTools(
     return out;
 }
 
-fn applyOapReasoning(options: *ai_types.StreamOptions, reasoning: ?oap_provider_types.ReasoningOptions) void {
+fn applyOapReasoning(options: *ai_types.StreamOptions, reasoning: ?oxap_provider_types.ReasoningOptions) void {
     const source = reasoning orelse return;
     if (source.enabled) |enabled| {
         options.thinking_enabled = enabled;
@@ -4163,7 +4167,7 @@ const OapModelIdentity = struct {
 
 fn buildOapInferenceContext(
     allocator: std.mem.Allocator,
-    source: []const oap_types.Message,
+    source: []const oxap_types.Message,
     identity: OapModelIdentity,
 ) !ai_types.Context {
     var system = std.ArrayList(u8).empty;
@@ -4245,7 +4249,7 @@ fn buildOapInferenceContext(
     };
 }
 
-fn oapMessageToolResults(message: oap_types.Message) ?[]const oap_types.ContentPart {
+fn oapMessageToolResults(message: oxap_types.Message) ?[]const oxap_types.ContentPart {
     const parts = switch (message.content) {
         .parts => |value| value,
         else => return null,
@@ -4256,7 +4260,7 @@ fn oapMessageToolResults(message: oap_types.Message) ?[]const oap_types.ContentP
     return null;
 }
 
-fn oapToolNameForCall(source: []const oap_types.Message, tool_call_id: []const u8) []const u8 {
+fn oapToolNameForCall(source: []const oxap_types.Message, tool_call_id: []const u8) []const u8 {
     for (source) |message| {
         const parts = switch (message.content) {
             .parts => |value| value,
@@ -4272,8 +4276,8 @@ fn oapToolNameForCall(source: []const oap_types.Message, tool_call_id: []const u
 
 fn buildOapToolResult(
     allocator: std.mem.Allocator,
-    part: oap_types.ToolResultPart,
-    source: []const oap_types.Message,
+    part: oxap_types.ToolResultPart,
+    source: []const oxap_types.Message,
 ) !ai_types.ToolResultMessage {
     const id = try allocator.dupe(u8, part.tool_call_id);
     errdefer allocator.free(id);
@@ -4295,7 +4299,7 @@ fn buildOapToolResult(
 
 fn oapAssistantContent(
     allocator: std.mem.Allocator,
-    message: oap_types.Message,
+    message: oxap_types.Message,
 ) ![]ai_types.AssistantContent {
     var blocks = std.ArrayList(ai_types.AssistantContent).empty;
     errdefer {
@@ -4410,7 +4414,7 @@ const HttpProviderRuntime = struct {
     allocator: std.mem.Allocator,
     mutex: std.Io.Mutex = .init,
     registry: api_registry.ApiRegistry,
-    server: oap_provider_server.Server,
+    server: oxap_provider_server.Server,
     running: std.ArrayList(RunningOapInference) = .empty,
     exchanges: std.ArrayList(*HttpProviderExchange) = .empty,
     idle_ttl_ms: i64,
@@ -4422,7 +4426,7 @@ const HttpProviderRuntime = struct {
         var runtime = HttpProviderRuntime{
             .allocator = allocator,
             .registry = api_registry.ApiRegistry.init(allocator),
-            .server = oap_provider_server.Server.init(allocator, servedOapProviderOptions(.unsupported)),
+            .server = oxap_provider_server.Server.init(allocator, servedOapProviderOptions(.unsupported)),
             .idle_ttl_ms = oapProviderStreamIdleTtlMs(allocator),
         };
         errdefer runtime.deinit();
@@ -4443,7 +4447,7 @@ const HttpProviderRuntime = struct {
         while (self.server.popOutbound()) |line| {
             var delivered = false;
             defer if (!delivered) self.allocator.free(line);
-            var env = try oap_provider_envelope.deserializeEnvelope(line, self.allocator);
+            var env = try oxap_provider_envelope.deserializeEnvelope(line, self.allocator);
             defer env.deinit(self.allocator);
             var target: ?*HttpProviderExchange = null;
             if (env.in_reply_to) |request_id| {
@@ -4585,12 +4589,12 @@ fn pumpHttpProvider(runtime: *HttpProviderRuntime) void {
 }
 
 fn cancelHttpProviderInference(runtime: *HttpProviderRuntime, inference_id: []const u8) void {
-    const cancel: oap_provider_types.Envelope = .{
+    const cancel: oxap_provider_types.Envelope = .{
         .id = "http-abandon",
         .inference_id = inference_id,
         .payload = .{ .inference_cancel_request = .{ .reason = "HTTP stream closed" } },
     };
-    const line = oap_provider_envelope.serializeEnvelope(cancel, runtime.allocator) catch return;
+    const line = oxap_provider_envelope.serializeEnvelope(cancel, runtime.allocator) catch return;
     defer runtime.allocator.free(line);
     runtime.mutex.lockUncancelable(httpProviderIo());
     defer runtime.mutex.unlock(httpProviderIo());
@@ -4620,7 +4624,7 @@ fn handleHttpProviderConnectionFallible(runtime: *HttpProviderRuntime, stream: *
         return;
     };
     defer allocator.free(body);
-    var request = oap_provider_envelope.deserializeEnvelope(body, allocator) catch {
+    var request = oxap_provider_envelope.deserializeEnvelope(body, allocator) catch {
         var parsed_json = std.json.parseFromSlice(std.json.Value, allocator, body, .{}) catch {
             try writeHttpProviderStatus(stream, "400 Bad Request");
             return;
@@ -4773,12 +4777,12 @@ test "HTTP provider runtime advertises managed credentials and routes discovery"
     try runtime.server.handleLine(request);
     try runtime.dispatch(&exchange);
     try std.testing.expectEqual(@as(usize, 1), exchange.frames.items.len);
-    var response = try oap_provider_envelope.deserializeEnvelope(exchange.frames.items[0].line, allocator);
+    var response = try oxap_provider_envelope.deserializeEnvelope(exchange.frames.items[0].line, allocator);
     defer response.deinit(allocator);
     try std.testing.expectEqualStrings("http-test-describe", response.in_reply_to.?);
     try std.testing.expect(response.payload == .provider_describe_response);
     for (response.payload.provider_describe_response.providers) |provider| {
-        try std.testing.expectEqual(oap_provider_types.CredentialGrantChannel.none, provider.credential_grant);
+        try std.testing.expectEqual(oxap_provider_types.CredentialGrantChannel.none, provider.credential_grant);
     }
 }
 
@@ -4811,11 +4815,11 @@ test "HTTP provider returns OAP errors for decode-failed envelopes" {
         "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"oxap.model-provider-core\",\"type\":\"inference.create.request\",\"id\":\"missing-field\",\"payload\":{}}",
     };
     const ids = [_][]const u8{ "wrong-profile", "unknown-type", "missing-field" };
-    const codes = [_]oap_provider_types.ErrorCode{ .protocol_violation, .invalid_request, .invalid_request };
+    const codes = [_]oxap_provider_types.ErrorCode{ .protocol_violation, .invalid_request, .invalid_request };
     for (requests, ids, codes) |request, id, code| {
         const answer = try httpProviderDecodeError(&runtime, request);
         defer allocator.free(answer);
-        var parsed = try oap_provider_envelope.deserializeEnvelope(answer, allocator);
+        var parsed = try oxap_provider_envelope.deserializeEnvelope(answer, allocator);
         defer parsed.deinit(allocator);
         try std.testing.expectEqualStrings(id, parsed.in_reply_to.?);
         try std.testing.expect(parsed.payload == .protocol_error);
@@ -4837,7 +4841,7 @@ fn runProviderStdio(
     defer registry.deinit();
     try register_builtins.registerBuiltInApiProviders(&registry);
 
-    var server = oap_provider_server.Server.init(allocator, servedOapProviderOptions(if (oap_provider_grant_channel.GrantChannel.supported) .out_of_band else .unsupported));
+    var server = oxap_provider_server.Server.init(allocator, servedOapProviderOptions(if (oxap_provider_grant_channel.GrantChannel.supported) .out_of_band else .unsupported));
     defer server.deinit();
     if (agent != null) unblockOutput(stdout);
     var output = bounded_output.Output.init(stdout, if (agent != null) backend_write_stall_ns else std.math.maxInt(u64));
@@ -4967,7 +4971,7 @@ fn runProviderStdio(
 fn drainOapProviderOutbound(
     stdout: *bounded_output.Output,
     allocator: std.mem.Allocator,
-    server: *oap_provider_server.Server,
+    server: *oxap_provider_server.Server,
 ) !bool {
     var wrote = false;
     while (server.popOutbound()) |line| {
@@ -4989,7 +4993,7 @@ fn isProviderOapLine(allocator: std.mem.Allocator, line: []const u8) !bool {
     const profile = parsed.value.object.get("profile") orelse return false;
     if (profile != .string) return false;
     if (std.mem.eql(u8, profile.string, provider_profile)) return true;
-    return oap_types.isRetired(parsed.value.object) and std.mem.eql(u8, profile.string, oap_types.RETIRED_PROTOCOL ++ ".model-provider-core");
+    return oxap_types.isRetired(parsed.value.object) and std.mem.eql(u8, profile.string, oxap_types.RETIRED_PROTOCOL ++ ".model-provider-core");
 }
 
 fn oapInputEnded(stream: *transport.ByteStream) bool {
@@ -5000,33 +5004,31 @@ fn oapInputDrained(stream: *transport.ByteStream) bool {
     return stream.isDone() and !stream.hasPending();
 }
 
-fn remoteProviderFromEnv(arena: std.mem.Allocator) !?oap_remote_provider_transport.Config {
+fn remoteProviderFromEnv(arena: std.mem.Allocator) !?oxap_remote_provider_transport.Config {
     const remote_url = try provider_base_url.envOwnedOrNull(arena, "OXAP_PROVIDER_SERVICE_URL");
     const remote_security_text = try provider_base_url.envOwnedOrNull(arena, "OXAP_PROVIDER_SERVICE_SECURITY");
-    const remote_token = compat.getEnvVarOwned(arena, compat.provider_service_token_names[0]) catch |err| switch (err) {
+    const remote_token = compat.getEnvVarOwned(arena, compat.provider_service_token_name) catch |err| switch (err) {
         error.EnvironmentVariableMissing => null,
         else => return err,
     };
     if (comptime @hasField(std.process.Environ.Block, "slice")) {
         for (compat.runtimeEnviron().block.view().slice) |entry| {
             const text = std.mem.span(entry);
-            inline for (compat.provider_service_token_names) |name| {
-                const prefix = name ++ "=";
-                if (std.mem.startsWith(u8, text, prefix)) {
-                    std.crypto.secureZero(u8, @constCast(text[prefix.len..]));
-                }
+            const equals = std.mem.indexOfScalar(u8, text, '=') orelse continue;
+            if (compat.isProviderServiceTokenName(text[0..equals])) {
+                std.crypto.secureZero(u8, @constCast(text[equals + 1 ..]));
             }
         }
     }
     if (remote_token != null and remote_url == null) return error.ProviderServiceUrlRequired;
-    try oap_provider_http_policy.validateToken(remote_token);
+    try oxap_provider_http_policy.validateToken(remote_token);
     const url = remote_url orelse {
         if (remote_security_text != null) return error.ProviderServiceUrlRequired;
         return null;
     };
     const security_text = remote_security_text orelse return error.ProviderServiceSecurityRequired;
-    const security = std.meta.stringToEnum(oap_provider_http_policy.Security, security_text) orelse return error.InvalidProviderServiceSecurity;
-    _ = try oap_provider_http_policy.validateBaseUrl(url, security);
+    const security = std.meta.stringToEnum(oxap_provider_http_policy.Security, security_text) orelse return error.InvalidProviderServiceSecurity;
+    _ = try oxap_provider_http_policy.validateBaseUrl(url, security);
     return .{ .base_url = url, .security = security, .token = remote_token };
 }
 
@@ -5038,12 +5040,12 @@ const served_features = [_]adapter_contract.Feature{
 
 const StdioAgentAuth = struct {
     server: AuthProtocolServer,
-    adapter: oap_auth_adapter.Adapter,
+    adapter: oxap_auth_adapter.Adapter,
 
     fn init(self: *StdioAgentAuth, allocator: std.mem.Allocator) void {
         self.server = AuthProtocolServer.init(allocator, .{ .answers_prompts = false });
-        self.adapter = oap_auth_adapter.Adapter.init(allocator, &self.server);
-        self.adapter.setCapabilityRevision(oapx_adapter.capability_revision);
+        self.adapter = oxap_auth_adapter.Adapter.init(allocator, &self.server);
+        self.adapter.setCapabilityRevision(oxap_adapter.capability_revision);
     }
 
     fn deinit(self: *StdioAgentAuth) void {
@@ -5069,7 +5071,7 @@ fn catalogues(models: []const ai_types.Model, wanted: model_ref.ParsedModelRef) 
 fn writeOapAuthOutbound(
     stdout: *bounded_output.Output,
     allocator: std.mem.Allocator,
-    adapter: *oap_auth_adapter.Adapter,
+    adapter: *oxap_auth_adapter.Adapter,
 ) !bool {
     var wrote = false;
     while (adapter.popOutbound()) |line| {
@@ -5876,7 +5878,7 @@ fn runRawAgent(
     environ: *const std.process.Environ.Map,
     entry: adapter_config.AdapterEntry,
     configured_sources: []const adapter_config.ToolSource,
-    provider_service: ?*const oap_remote_provider_transport.Config,
+    provider_service: ?*const oxap_remote_provider_transport.Config,
     provider_stdio: ?adapter_config.RawProvider,
     stdin: std.Io.File,
     stdout: std.Io.File,
@@ -5884,7 +5886,7 @@ fn runRawAgent(
 ) !void {
     const surface = withSurface(endpoint_config_surface, arena, stderr);
     const tool_sources = try configuredSources(arena, configured_sources);
-    var registry = AgentRegistry{ .allocator = allocator, .environ = environ, .surface = surface, .configured_sources = tool_sources, .provider_service = provider_service };
+    var registry = AgentRegistry{ .allocator = allocator, .environ = environ, .surface = surface, .configured_sources = tool_sources, .provider_service = provider_service, .raw_stdio = true };
     defer registry.deinit();
     const served = try registry.make(arena, entry);
     var auth_state: StdioAgentAuth = undefined;
@@ -6042,7 +6044,7 @@ test "the memory backend answers capabilities as the reference endpoint and exit
     defer parsed.deinit();
     try std.testing.expectEqualStrings("q1", parsed.value.object.get("in_reply_to").?.string);
     try std.testing.expectEqualStrings("capabilities.response", parsed.value.object.get("type").?.string);
-    try std.testing.expectEqualStrings(memory_adapter.capability_revision, parsed.value.object.get("capability_revision").?.string);
+    try std.testing.expectEqualStrings(memory_adapter.raw_capability_revision, parsed.value.object.get("capability_revision").?.string);
     try std.testing.expectEqualStrings(memory_adapter.endpoint_id, parsed.value.object.get("payload").?.object.get("endpoint").?.object.get("id").?.string);
 }
 
@@ -6324,8 +6326,8 @@ fn firstRunId(arena: std.mem.Allocator, tagged: bool) ![]const u8 {
     defer core.deinit();
     try core.register("memory", served);
     _ = try core.open(arena, "memory", .{ .session_id = "s" });
-    const messages = try arena.dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "x" } }});
-    const request = oap_types.MessageSubmitRequest{ .session_id = "s", .messages = messages, .delivery = .auto };
+    const messages = try arena.dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "x" } }});
+    const request = oxap_types.MessageSubmitRequest{ .session_id = "s", .messages = messages, .delivery = .auto };
     const admitted = try core.submit(arena, "s", &request, "");
     const run_id = try arena.dupe(u8, admitted.run_id.?);
     const sweep = core.closeSessions();
@@ -6379,10 +6381,10 @@ test "a stdio hub's shutdown announcement passes through the credential redactio
     defer frontend.deinit();
     _ = try core.open(arena, "memory", .{ .session_id = "secret-session" });
     try frontend.handleLine("{\"id\":1,\"op\":\"events\",\"session_id\":\"secret-session\"}");
-    const messages = try arena.dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "x" } }});
-    const running = oap_types.MessageSubmitRequest{ .session_id = "secret-session", .messages = messages, .delivery = .auto };
+    const messages = try arena.dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "x" } }});
+    const running = oxap_types.MessageSubmitRequest{ .session_id = "secret-session", .messages = messages, .delivery = .auto };
     _ = try core.submit(arena, "secret-session", &running, "");
-    const queued = oap_types.MessageSubmitRequest{ .session_id = "secret-session", .messages = messages, .delivery = .queue };
+    const queued = oxap_types.MessageSubmitRequest{ .session_id = "secret-session", .messages = messages, .delivery = .queue };
     _ = try core.submit(arena, "secret-session", &queued, "");
     try frontend.handleLine("{\"id\":2,\"op\":\"shutdown\",\"request\":{\"mode\":\"graceful\"}}");
 
@@ -6639,7 +6641,7 @@ test "unavailable names the surface it was called for" {
 test "every provider the oap endpoint advertises accepts an inference" {
     const allocator = std.testing.allocator;
 
-    var server = oap_provider_server.Server.init(allocator, .{
+    var server = oxap_provider_server.Server.init(allocator, .{
         .capability_revision = VERSION,
         .grant_channel = .unsupported,
         .accepts_inference = true,
@@ -6662,7 +6664,7 @@ test "every provider the oap endpoint advertises accepts an inference" {
         const line = try std.fmt.allocPrint(
             allocator,
             "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q{d}\",\"payload\":{s}}}",
-            .{ oap_provider_types.PROFILE, index, payload },
+            .{ oxap_provider_types.PROFILE, index, payload },
         );
         defer allocator.free(line);
         try server.handleLine(line);
@@ -6689,7 +6691,7 @@ test "a failed start releases the inference it could not run" {
     var registry = api_registry.ApiRegistry.init(allocator);
     defer registry.deinit();
 
-    var server = oap_provider_server.Server.init(allocator, .{
+    var server = oxap_provider_server.Server.init(allocator, .{
         .capability_revision = VERSION,
         .grant_channel = .unsupported,
         .accepts_inference = true,
@@ -6706,7 +6708,7 @@ test "a failed start releases the inference it could not run" {
     const line = try std.fmt.allocPrint(
         allocator,
         "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{{\"model_ref\":\"{s}\",\"messages\":[{{\"role\":\"user\",\"content\":\"hi\"}}]}}}}",
-        .{ oap_provider_types.PROFILE, entry.model_ref },
+        .{ oxap_provider_types.PROFILE, entry.model_ref },
     );
     defer allocator.free(line);
     try server.handleLine(line);
@@ -6731,10 +6733,10 @@ test "a failed start releases the inference it could not run" {
 
 fn settleTestInference(
     allocator: std.mem.Allocator,
-    server: *oap_provider_server.Server,
+    server: *oxap_provider_server.Server,
     cancel_first: bool,
     failure: []const u8,
-) !oap_provider_types.ErrorCode {
+) !oxap_provider_types.ErrorCode {
     var running = std.ArrayList(RunningOapInference).empty;
     defer {
         for (running.items) |*entry| entry.deinit(allocator);
@@ -6750,34 +6752,34 @@ fn settleTestInference(
     var parsed = try std.json.parseFromSlice(std.json.Value, allocator, out, .{});
     defer parsed.deinit();
     const code = parsed.value.object.get("payload").?.object.get("error").?.object.get("code").?.string;
-    return oap_provider_types.ErrorCode.parse(code).?;
+    return oxap_provider_types.ErrorCode.parse(code).?;
 }
 
 test "a cancelled inference settles as aborted and a failed one does not" {
     const allocator = std.testing.allocator;
 
-    var cancelled_server = oap_provider_server.Server.init(allocator, .{ .accepts_inference = true, .resolves_own_credentials = true });
+    var cancelled_server = oxap_provider_server.Server.init(allocator, .{ .accepts_inference = true, .resolves_own_credentials = true });
     defer cancelled_server.deinit();
     try populateOapProviderCatalog(allocator, &cancelled_server);
     const cancelled_code = try settleTestInference(allocator, &cancelled_server, true, "request cancelled");
-    try std.testing.expectEqual(oap_provider_types.ErrorCode.aborted, cancelled_code);
-    try std.testing.expectEqual(oap_provider_types.ErrorAction.accept, cancelled_code.action());
+    try std.testing.expectEqual(oxap_provider_types.ErrorCode.aborted, cancelled_code);
+    try std.testing.expectEqual(oxap_provider_types.ErrorAction.accept, cancelled_code.action());
 
-    var failed_server = oap_provider_server.Server.init(allocator, .{ .accepts_inference = true, .resolves_own_credentials = true });
+    var failed_server = oxap_provider_server.Server.init(allocator, .{ .accepts_inference = true, .resolves_own_credentials = true });
     defer failed_server.deinit();
     try populateOapProviderCatalog(allocator, &failed_server);
     const failed_code = try settleTestInference(allocator, &failed_server, false, "request cancelled");
-    try std.testing.expectEqual(oap_provider_types.ErrorCode.provider_unavailable, failed_code);
-    try std.testing.expectEqual(oap_provider_types.ErrorAction.retry, failed_code.action());
+    try std.testing.expectEqual(oxap_provider_types.ErrorCode.provider_unavailable, failed_code);
+    try std.testing.expectEqual(oxap_provider_types.ErrorAction.retry, failed_code.action());
 }
 
 fn runSilentTestInference(
     allocator: std.mem.Allocator,
-    server: *oap_provider_server.Server,
+    server: *oxap_provider_server.Server,
     running: *std.ArrayList(RunningOapInference),
 ) !*event_stream.AssistantMessageStream {
     const line =
-        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oxap_provider_types.PROFILE ++
         "\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{\"model_ref\":\"ollama/other:ollama-chat@llama3\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}}";
     try server.handleLine(line);
     while (server.popOutbound()) |out| allocator.free(out);
@@ -6817,7 +6819,7 @@ fn runSilentTestInference(
 
 test "a cancel settles an inference as aborted while its provider stays silent" {
     const allocator = std.testing.allocator;
-    var server = oap_provider_server.Server.init(allocator, .{ .accepts_inference = true, .resolves_own_credentials = true });
+    var server = oxap_provider_server.Server.init(allocator, .{ .accepts_inference = true, .resolves_own_credentials = true });
     defer server.deinit();
     try populateOapProviderCatalog(allocator, &server);
     var running = std.ArrayList(RunningOapInference).empty;
@@ -6830,7 +6832,7 @@ test "a cancel settles an inference as aborted while its provider stays silent" 
     const cancel = try std.fmt.allocPrint(
         allocator,
         "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.cancel.request\",\"id\":\"x1\",\"inference_id\":\"{s}\",\"payload\":{{}}}}",
-        .{ oap_provider_types.PROFILE, running.items[0].inference_id },
+        .{ oxap_provider_types.PROFILE, running.items[0].inference_id },
     );
     defer allocator.free(cancel);
     try server.handleLine(cancel);
@@ -6853,18 +6855,18 @@ test "a cancel settles an inference as aborted while its provider stays silent" 
 
 test "an inference the provider refuses with HTTP 401 settles as a refused credential, which is not retried" {
     const allocator = std.testing.allocator;
-    var server = oap_provider_server.Server.init(allocator, .{ .accepts_inference = true, .resolves_own_credentials = true });
+    var server = oxap_provider_server.Server.init(allocator, .{ .accepts_inference = true, .resolves_own_credentials = true });
     defer server.deinit();
     try populateOapProviderCatalog(allocator, &server);
     const code = try settleTestInference(allocator, &server, false, "ollama request failed: HTTP 401");
-    try std.testing.expectEqual(oap_provider_types.ErrorCode.credential_rejected, code);
-    try std.testing.expectEqual(oap_provider_types.ErrorAction.authenticate, code.action());
+    try std.testing.expectEqual(oxap_provider_types.ErrorCode.credential_rejected, code);
+    try std.testing.expectEqual(oxap_provider_types.ErrorAction.authenticate, code.action());
 }
 
 test "the host drops a granted secret when the grant passes its expiry" {
     const allocator = std.testing.allocator;
 
-    var server = oap_provider_server.Server.init(allocator, .{
+    var server = oxap_provider_server.Server.init(allocator, .{
         .capability_revision = VERSION,
         .grant_channel = .out_of_band,
         .accepts_inference = true,
@@ -6888,7 +6890,7 @@ test "the host drops a granted secret when the grant passes its expiry" {
     var ordinal: u64 = 78000;
 
     const request =
-        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oxap_provider_types.PROFILE ++
         "\",\"type\":\"provider.credential.grant.request\",\"id\":\"g1\",\"payload\":{\"provider_id\":\"anthropic\",\"nonce\":\"n-exp\"}}";
     try server.handleLine(request);
 
@@ -6899,7 +6901,7 @@ test "the host drops a granted secret when the grant passes its expiry" {
     defer parsed.deinit();
     const channel_path = parsed.value.object.get("payload").?.object.get("channel").?.string;
 
-    try oap_provider_grant_channel.connectAndWrite(channel_path, "n-exp\nsk-expiring-secret");
+    try oxap_provider_grant_channel.connectAndWrite(channel_path, "n-exp\nsk-expiring-secret");
 
     var rounds: usize = 0;
     while (rounds < 200 and granted.items.len == 0) : (rounds += 1) {
@@ -6918,7 +6920,7 @@ test "the host drops a granted secret when the grant passes its expiry" {
 test "a granted credential crosses the side channel and reaches the inference" {
     const allocator = std.testing.allocator;
 
-    var server = oap_provider_server.Server.init(allocator, .{
+    var server = oxap_provider_server.Server.init(allocator, .{
         .capability_revision = VERSION,
         .grant_channel = .out_of_band,
         .accepts_inference = true,
@@ -6941,7 +6943,7 @@ test "a granted credential crosses the side channel and reaches the inference" {
     var ordinal: u64 = 77000;
 
     const request =
-        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oxap_provider_types.PROFILE ++
         "\",\"type\":\"provider.credential.grant.request\",\"id\":\"g1\",\"payload\":{\"provider_id\":\"anthropic\",\"nonce\":\"n-123\"}}";
     try server.handleLine(request);
 
@@ -6954,7 +6956,7 @@ test "a granted credential crosses the side channel and reaches the inference" {
     defer parsed.deinit();
     const channel_path = parsed.value.object.get("payload").?.object.get("channel").?.string;
 
-    try oap_provider_grant_channel.connectAndWrite(channel_path, "n-123\nsk-granted-secret");
+    try oxap_provider_grant_channel.connectAndWrite(channel_path, "n-123\nsk-granted-secret");
 
     var rounds: usize = 0;
     while (rounds < 200 and granted.items.len == 0) : (rounds += 1) {
@@ -6972,7 +6974,7 @@ test "a granted credential crosses the side channel and reaches the inference" {
     const create = try std.fmt.allocPrint(
         allocator,
         "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"q1\",\"payload\":{{\"model_ref\":\"anthropic/anthropic-messages@claude-sonnet-4-5\",\"messages\":[{{\"role\":\"user\",\"content\":\"hi\"}}],\"credential_ref\":\"{s}\"}}}}",
-        .{ oap_provider_types.PROFILE, reference },
+        .{ oxap_provider_types.PROFILE, reference },
     );
     defer allocator.free(create);
     try server.handleLine(create);
@@ -6991,7 +6993,7 @@ test "a granted credential crosses the side channel and reaches the inference" {
 test "a descriptor claims the carry round trip only where the provider declares reasoning" {
     const allocator = std.testing.allocator;
 
-    var server = oap_provider_server.Server.init(allocator, .{
+    var server = oxap_provider_server.Server.init(allocator, .{
         .capability_revision = VERSION,
         .grant_channel = .unsupported,
         .accepts_inference = true,
@@ -7037,13 +7039,13 @@ test "the signature lookup finds a carry only on the block that carries one" {
         .timestamp = 0,
     };
 
-    try std.testing.expect(oap_provider_runtime.thinkingSignature(partial, 0) == null);
-    const signature = oap_provider_runtime.thinkingSignature(partial, 1) orelse return error.TestExpectedSignature;
+    try std.testing.expect(oxap_provider_runtime.thinkingSignature(partial, 0) == null);
+    const signature = oxap_provider_runtime.thinkingSignature(partial, 1) orelse return error.TestExpectedSignature;
     try std.testing.expectEqualStrings("sig-abc", signature);
-    try std.testing.expect(oap_provider_runtime.thinkingSignature(partial, 7) == null);
+    try std.testing.expect(oxap_provider_runtime.thinkingSignature(partial, 7) == null);
 }
 
-fn buildContextUnderFailure(allocator: std.mem.Allocator, source: []const oap_types.Message) !void {
+fn buildContextUnderFailure(allocator: std.mem.Allocator, source: []const oxap_types.Message) !void {
     var context = try buildOapInferenceContext(allocator, source, .{
         .provider = "anthropic",
         .api = "anthropic-messages",
@@ -7053,7 +7055,7 @@ fn buildContextUnderFailure(allocator: std.mem.Allocator, source: []const oap_ty
 }
 
 test "building an inference context leaks nothing and frees nothing twice under allocation failure" {
-    var parts = [_]oap_types.ContentPart{
+    var parts = [_]oxap_types.ContentPart{
         .{ .reasoning = .{ .text = "prior thinking", .carry = "SIG-MARKER" } },
         .{ .text = "spoken" },
         .{ .tool_call = .{
@@ -7063,7 +7065,7 @@ test "building an inference context leaks nothing and frees nothing twice under 
             .carry = "TOOL-SIG",
         } },
     };
-    const source = [_]oap_types.Message{
+    const source = [_]oxap_types.Message{
         .{ .role = .system, .content = .{ .text = "be brief" } },
         .{ .role = .user, .content = .{ .text = "first question" } },
         .{ .role = .assistant, .content = .{ .parts = parts[0..] } },
@@ -7080,11 +7082,11 @@ test "building an inference context leaks nothing and frees nothing twice under 
 test "a replayed carry survives the transform that feeds the provider" {
     const allocator = std.testing.allocator;
 
-    var parts = [_]oap_types.ContentPart{
+    var parts = [_]oxap_types.ContentPart{
         .{ .reasoning = .{ .text = "prior thinking", .carry = "SIG-MARKER" } },
         .{ .text = "prior answer" },
     };
-    const source = [_]oap_types.Message{
+    const source = [_]oxap_types.Message{
         .{ .role = .assistant, .content = .{ .parts = parts[0..] } },
     };
 
@@ -7114,12 +7116,12 @@ test "a replayed carry survives the transform that feeds the provider" {
 test "the inbound half puts a replayed carry back on the block it belongs to" {
     const allocator = std.testing.allocator;
 
-    var parts = [_]oap_types.ContentPart{
+    var parts = [_]oxap_types.ContentPart{
         .{ .reasoning = .{ .text = "first", .carry = "sig-one" } },
         .{ .text = "spoken" },
         .{ .reasoning = .{ .text = "second", .carry = "sig-two" } },
     };
-    const messages = [_]oap_types.Message{
+    const messages = [_]oxap_types.Message{
         .{ .role = .assistant, .content = .{ .parts = parts[0..] } },
     };
 
@@ -7193,7 +7195,7 @@ test "describe names a draft revision that identifies a state rather than a stre
     }
     try std.testing.expect(OAP_PROVIDER_PROFILE_REVISION.len > 0);
 
-    var server = oap_provider_server.Server.init(allocator, .{
+    var server = oxap_provider_server.Server.init(allocator, .{
         .capability_revision = VERSION,
         .grant_channel = .unsupported,
         .accepts_inference = true,
@@ -7203,7 +7205,7 @@ test "describe names a draft revision that identifies a state rather than a stre
     defer server.deinit();
 
     const line =
-        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oap_provider_types.PROFILE ++
+        "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oxap_provider_types.PROFILE ++
         "\",\"type\":\"provider.describe.request\",\"id\":\"q1\",\"payload\":{}}";
     try server.handleLine(line);
 
@@ -7218,7 +7220,7 @@ test "describe names a draft revision that identifies a state rather than a stre
 }
 
 fn populateCatalogUnderFailure(allocator: std.mem.Allocator) !void {
-    var server = oap_provider_server.Server.init(allocator, .{
+    var server = oxap_provider_server.Server.init(allocator, .{
         .capability_revision = VERSION,
         .grant_channel = .unsupported,
         .accepts_inference = true,
@@ -7239,16 +7241,16 @@ test "populating the oap catalogue leaks nothing when an allocation fails" {
 test "every capability the oap endpoint implements is advertised and honoured" {
     const allocator = std.testing.allocator;
 
-    inline for (@typeInfo(oap_provider_types.SnapshotPolicy).@"enum".field_names) |name| {
-        const policy = @field(oap_provider_types.SnapshotPolicy, name);
+    inline for (@typeInfo(oxap_provider_types.SnapshotPolicy).@"enum".field_names) |name| {
+        const policy = @field(oxap_provider_types.SnapshotPolicy, name);
         var implemented = false;
-        for (oap_provider_server.IMPLEMENTED_SNAPSHOT_POLICIES) |candidate| {
+        for (oxap_provider_server.IMPLEMENTED_SNAPSHOT_POLICIES) |candidate| {
             if (candidate == policy) implemented = true;
         }
         try std.testing.expect(implemented);
     }
 
-    var server = oap_provider_server.Server.init(allocator, .{
+    var server = oxap_provider_server.Server.init(allocator, .{
         .capability_revision = VERSION,
         .grant_channel = .unsupported,
         .accepts_inference = true,
@@ -7260,16 +7262,16 @@ test "every capability the oap endpoint implements is advertised and honoured" {
     try std.testing.expect(server.providers.items.len > 0);
 
     for (server.providers.items) |descriptor| {
-        try std.testing.expectEqual(oap_provider_server.IMPLEMENTS_SYNC, descriptor.answers_sync);
+        try std.testing.expectEqual(oxap_provider_server.IMPLEMENTS_SYNC, descriptor.answers_sync);
         try std.testing.expectEqual(
-            oap_provider_server.IMPLEMENTED_SNAPSHOT_POLICIES.len,
+            oxap_provider_server.IMPLEMENTED_SNAPSHOT_POLICIES.len,
             descriptor.snapshot_policies.len,
         );
     }
 
     var counter: usize = 0;
     for (server.models.items) |entry| {
-        for (oap_provider_server.IMPLEMENTED_SNAPSHOT_POLICIES) |policy| {
+        for (oxap_provider_server.IMPLEMENTED_SNAPSHOT_POLICIES) |policy| {
             counter += 1;
             const payload = try std.fmt.allocPrint(
                 allocator,
@@ -7281,7 +7283,7 @@ test "every capability the oap endpoint implements is advertised and honoured" {
             const line = try std.fmt.allocPrint(
                 allocator,
                 "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"inference.create.request\",\"id\":\"s{d}\",\"payload\":{s}}}",
-                .{ oap_provider_types.PROFILE, counter, payload },
+                .{ oxap_provider_types.PROFILE, counter, payload },
             );
             defer allocator.free(line);
             try server.handleLine(line);

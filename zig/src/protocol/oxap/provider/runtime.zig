@@ -1,7 +1,7 @@
 const std = @import("std");
 const ai_types = @import("ai_types");
-const types = @import("oap_provider_types");
-const server_mod = @import("oap_provider_server");
+const types = @import("oxap_provider_types");
+const server_mod = @import("oxap_provider_server");
 
 pub const Server = server_mod.Server;
 
@@ -244,7 +244,7 @@ test "an absent compat block states no facts rather than guessing defaults" {
     try std.testing.expect(!mapping.usage_in_streaming_undecidable);
 }
 
-const envelope = @import("oap_provider_envelope");
+const envelope = @import("oxap_provider_envelope");
 
 fn scriptedServer(allocator: std.mem.Allocator) !Server {
     var server = Server.init(allocator, .{ .accepts_inference = true });

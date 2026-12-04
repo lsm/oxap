@@ -1,13 +1,13 @@
 const std = @import("std");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const harness_pins = @import("harness_pins");
 const contract = @import("contract");
 const rpc = @import("rpc.zig");
 
 pub const capability_revision = harness_pins.pi_capability_revision;
-pub const protocol_name = oap_types.PROTOCOL;
-pub const protocol_version = oap_types.VERSION;
-pub const profile = oap_types.PROFILE;
+pub const protocol_name = oxap_types.PROTOCOL;
+pub const protocol_version = oxap_types.VERSION;
+pub const profile = oxap_types.PROFILE;
 
 pub const Error = error{
     InvalidResolution,

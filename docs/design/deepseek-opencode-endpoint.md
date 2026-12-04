@@ -44,7 +44,7 @@ open is measured below, not blocking.
 ## Design
 
 Extend the `model_provider` member to `deepseek` entries, reusing the routing
-`claude` and `codex` entries already have (`zig/src/tools/makai.zig`,
+`claude` and `codex` entries already have (`zig/src/tools/oxap.zig`,
 `routedRow` / `routedCredential` / `routedClaudeEnvironment`). The member
 stays `oapx`'s own: Go and Rust keep refusing it as an unknown member, so a
 document carrying it remains an `oxap` document, exactly as for claude and
@@ -74,7 +74,7 @@ startup, refusing the entry (naming it) on every failure:
   IO destination below the harness, and changes nothing the OAP wire reports.
 
 Scope: `zig/src/adapter/config.zig` (admit the member on a third type and
-reword its refusal), `zig/src/tools/makai.zig`
+reword its refusal), `zig/src/tools/oxap.zig`
 (`deepseekBackendConfig` gains the routed-environment branch), tests beside
 the claude routing tests, and a `drafts/agent-service.md` paragraph in the same PR. Go
 and Rust change nothing.

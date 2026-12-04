@@ -14,7 +14,7 @@ use crate::store::ProviderAuth;
 
 mod cli_import;
 
-pub use cli_import::import_cli;
+pub use cli_import::{client_version, import_cli};
 
 pub const CALLBACK_PORT: u16 = 1455;
 
@@ -254,6 +254,18 @@ fn jwt_claims(token: &str) -> Option<Value> {
 
 fn account_id(object: &Map<String, Value>) -> Option<&str> {
     text(object, "account_id").filter(|id| !id.is_empty())
+}
+
+pub fn stored_account_id(auth: &ProviderAuth) -> Option<String> {
+    let ProviderAuth::OAuth {
+        provider_data: Some(data),
+        ..
+    } = auth
+    else {
+        return None;
+    };
+    let data: Value = serde_json::from_str(data).ok()?;
+    account_id(data.as_object()?).map(str::to_owned)
 }
 
 fn find_account(value: &Value) -> Option<&str> {

@@ -4,8 +4,8 @@ const harness_pins = @import("harness_pins");
 const contract = @import("contract");
 const rpc = @import("rpc");
 const native = @import("native");
-const oap = @import("oap_types");
-const ContextUsage = oap.ContextUsage;
+const oxap = @import("oxap_types");
+const ContextUsage = oxap.ContextUsage;
 
 pub const codex_commit = harness_pins.codex_app_server_endpoint_version;
 pub const capability_revision = harness_pins.codex_app_server_capability_revision;
@@ -13,9 +13,9 @@ pub const adapter_name = "codex-appserver-stdio";
 pub const endpoint_id = "codex.app-server";
 pub const endpoint_name = "Codex app-server Adapter";
 pub const execution_owner = "codex.app-server";
-pub const protocol_name = oap.PROTOCOL;
-pub const protocol_version = oap.VERSION;
-pub const profile = oap.PROFILE;
+pub const protocol_name = oxap.PROTOCOL;
+pub const protocol_version = oxap.VERSION;
+pub const profile = oxap.PROFILE;
 pub const client_name = "open-agent-protocol";
 pub const client_version = "0.1";
 
@@ -79,7 +79,7 @@ pub const Admission = struct {
     model_id: []const u8,
     message_ids: []const []const u8,
     target_sequence: ?u64 = null,
-    status: oap.RunStatus = .running,
+    status: oxap.RunStatus = .running,
 };
 
 pub const CancelResult = struct {
@@ -143,7 +143,7 @@ pub const Resolution = struct {
 };
 
 const Steer = struct {
-    identity: oap.PendingSteer,
+    identity: oxap.PendingSteer,
     admitted: bool = false,
     observed: bool = false,
 };
@@ -243,7 +243,7 @@ const Call = union(enum) {
     thread_start,
     thread_resume,
     turn_start: usize,
-    turn_steer: struct { index: usize, target_sequence: u64, status: oap.RunStatus },
+    turn_steer: struct { index: usize, target_sequence: u64, status: oxap.RunStatus },
     turn_interrupt: usize,
 };
 
@@ -525,10 +525,10 @@ pub const Reducer = struct {
         return message_ids;
     }
 
-    pub fn steerState(self: *const Reducer, arena: std.mem.Allocator) ![]oap.ActiveRun {
+    pub fn steerState(self: *const Reducer, arena: std.mem.Allocator) ![]oxap.ActiveRun {
         const run = self.runs.items[self.active orelse return &.{}];
         if (run.steers.items.len == 0) return &.{};
-        var pending: std.ArrayList(oap.PendingSteer) = .empty;
+        var pending: std.ArrayList(oxap.PendingSteer) = .empty;
         errdefer {
             for (pending.items) |entry| entry.deinit(arena);
             pending.deinit(arena);
@@ -557,7 +557,7 @@ pub const Reducer = struct {
         }
         const id = try arena.dupe(u8, run.id);
         errdefer arena.free(id);
-        const snapshot = try arena.alloc(oap.ActiveRun, 1);
+        const snapshot = try arena.alloc(oxap.ActiveRun, 1);
         errdefer arena.free(snapshot);
         const relationship = try arena.dupe(u8, "primary");
         errdefer arena.free(relationship);
@@ -571,7 +571,7 @@ pub const Reducer = struct {
         }
         snapshot[0] = .{
             .run_id = id,
-            .status = std.meta.stringToEnum(oap.RunStatus, run.status) orelse .running,
+            .status = std.meta.stringToEnum(oxap.RunStatus, run.status) orelse .running,
             .relationship = relationship,
             .as_of_sequence = run.next_sequence - 1,
             .admitted_submit_requests = anchors,
@@ -588,7 +588,7 @@ pub const Reducer = struct {
         const params = try native.turnSteerParams(scratch, self.thread_id, run.turn_id, request_id, parts);
         const frame = try rpc.encode(scratch, .{ .request = .{ .id = self.next_request, .method = native.method_turn_steer, .params = params } });
         if (frame.len > submission.frame_limit) return error.FrameTooLarge;
-        const identity: oap.PendingSteer = .{
+        const identity: oxap.PendingSteer = .{
             .submission_id = try self.nextID("submission"),
             .request_id = try arena.dupe(u8, request_id),
             .message_ids = try self.messageIDs(submission.messages),
@@ -597,7 +597,7 @@ pub const Reducer = struct {
         try self.queueCall(.{ .turn_steer = .{
             .index = index,
             .target_sequence = run.next_sequence - 1,
-            .status = std.meta.stringToEnum(oap.RunStatus, run.status) orelse .running,
+            .status = std.meta.stringToEnum(oxap.RunStatus, run.status) orelse .running,
         } }, frame);
         run.steers.appendAssumeCapacity(.{ .identity = identity });
     }

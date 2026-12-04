@@ -40,7 +40,7 @@ home holds afterwards, and which payload dump was written:
 - `empty new env name`: `OXAP_DEBUG_PROVIDER_PAYLOAD` is empty and the `OAPX_`
   one is set; nothing is written.
 - `empty new token`: an empty `OXAP_PROVIDER_SERVICE_TOKEN` is refused as
-  invalid, whatever `OAPX_PROVIDER_SERVICE_TOKEN` holds.
+  invalid.
 - `retired oapx metadata`: the open also carries `oapx` settings asking for
   `ask` mode, which are not read, so the run completes under the `oxap` ones.
 

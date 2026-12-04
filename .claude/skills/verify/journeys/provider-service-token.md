@@ -5,14 +5,14 @@ Build the product and run the synthetic HTTP journey on the designated test host
 ```sh
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
 python3 .claude/skills/verify/scripts/provider-service-token.py --binary zig/zig-out/bin/oxap --output-dir /tmp/oap-service-token-evidence
-zig build --build-file zig/build.zig test-unit-core test-unit-tools test-unit-protocol test-unit-agent-bridge test-unit-makai-cli -Doptimize=ReleaseSafe --summary all
+zig build --build-file zig/build.zig test-unit-core test-unit-tools test-unit-protocol test-unit-agent-bridge test-unit-oxap-cli -Doptimize=ReleaseSafe --summary all
 ```
 
 Require 23/23 journey checks and exit 0. The journey launches the served agent
 with an isolated home and an empty credential environment, adding only the
 synthetic service token for authenticated cases, under both `OXAP_PROVIDER_SERVICE_TOKEN`
-and the retired `OAPX_PROVIDER_SERVICE_TOKEN`, which must be scrubbed the same way
-even though it is no longer read. A local synthetic service
+and `STALE_PROVIDER_SERVICE_TOKEN`: every variable ending `_PROVIDER_SERVICE_TOKEN`
+must be scrubbed the same way, though only the first is read. A local synthetic service
 observes discovery, models, SSE inference and cancellation requests. Each
 request must have the configured bearer header when set and omit it when unset.
 

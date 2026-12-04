@@ -1474,9 +1474,9 @@ test "oauth_storage_saveToFile_rename_failure_leaves_target_unchanged_and_cleans
     const home = previous_home.home;
     defer restoreHomeForTest(std.testing.allocator, previous_home);
 
-    const makai_path = try std.fs.path.join(std.testing.allocator, &.{ home, compat.state.dir_name });
-    defer std.testing.allocator.free(makai_path);
-    try compat.fs.createDir(compat.fs.getCwd(), makai_path);
+    const oxap_path = try std.fs.path.join(std.testing.allocator, &.{ home, compat.state.dir_name });
+    defer std.testing.allocator.free(oxap_path);
+    try compat.fs.createDir(compat.fs.getCwd(), oxap_path);
 
     const blocker_path = try std.fs.path.join(std.testing.allocator, &.{ home, compat.state.dir_name, auth_file_name });
     defer std.testing.allocator.free(blocker_path);
@@ -1512,9 +1512,9 @@ test "oauth_storage_loadFromFile_cleans_stale_temp_files" {
     const home = previous_home.home;
     defer restoreHomeForTest(std.testing.allocator, previous_home);
 
-    const makai_path = try std.fs.path.join(std.testing.allocator, &.{ home, compat.state.dir_name });
-    defer std.testing.allocator.free(makai_path);
-    try compat.fs.createDir(compat.fs.getCwd(), makai_path);
+    const oxap_path = try std.fs.path.join(std.testing.allocator, &.{ home, compat.state.dir_name });
+    defer std.testing.allocator.free(oxap_path);
+    try compat.fs.createDir(compat.fs.getCwd(), oxap_path);
 
     const stale_tmp = try staleAuthTempName(std.testing.allocator, "stale");
     defer std.testing.allocator.free(stale_tmp);
@@ -1536,9 +1536,9 @@ test "oauth_storage_saveToFile_replaces_existing_file_without_requiring_temp_cle
     const home = previous_home.home;
     defer restoreHomeForTest(std.testing.allocator, previous_home);
 
-    const makai_path = try std.fs.path.join(std.testing.allocator, &.{ home, compat.state.dir_name });
-    defer std.testing.allocator.free(makai_path);
-    try compat.fs.createDir(compat.fs.getCwd(), makai_path);
+    const oxap_path = try std.fs.path.join(std.testing.allocator, &.{ home, compat.state.dir_name });
+    defer std.testing.allocator.free(oxap_path);
+    try compat.fs.createDir(compat.fs.getCwd(), oxap_path);
 
     const auth_path = try std.fs.path.join(std.testing.allocator, &.{ home, compat.state.dir_name, auth_file_name });
     defer std.testing.allocator.free(auth_path);
@@ -1583,11 +1583,11 @@ test "oauth_storage_saveToFile_does_not_require_directory_iteration" {
     const home = previous_home.home;
     defer restoreHomeForTest(std.testing.allocator, previous_home);
 
-    const makai_path = try std.fs.path.join(std.testing.allocator, &.{ home, compat.state.dir_name });
-    defer std.testing.allocator.free(makai_path);
-    try compat.fs.createDir(compat.fs.getCwd(), makai_path);
-    try compat.fs.getCwd().setFilePermissions(defaultIo(), makai_path, @enumFromInt(0o300), .{});
-    defer compat.fs.getCwd().setFilePermissions(defaultIo(), makai_path, @enumFromInt(0o700), .{}) catch {};
+    const oxap_path = try std.fs.path.join(std.testing.allocator, &.{ home, compat.state.dir_name });
+    defer std.testing.allocator.free(oxap_path);
+    try compat.fs.createDir(compat.fs.getCwd(), oxap_path);
+    try compat.fs.getCwd().setFilePermissions(defaultIo(), oxap_path, @enumFromInt(0o300), .{});
+    defer compat.fs.getCwd().setFilePermissions(defaultIo(), oxap_path, @enumFromInt(0o700), .{}) catch {};
 
     var storage = AuthStorage{
         .providers = std.StringHashMap(ProviderAuth).init(std.testing.allocator),
@@ -2228,11 +2228,10 @@ test "refreshing a granted credential under allocation failure frees it exactly 
     try std.testing.checkAllAllocationFailures(std.heap.smp_allocator, Case.run, .{});
 }
 
-test "OXAP_KEYCHAIN_SERVICE redirects the keychain service and OAPX_KEYCHAIN_SERVICE does not" {
+test "OXAP_KEYCHAIN_SERVICE redirects the keychain service and an empty one does not" {
     const allocator = std.testing.allocator;
     defer compat.clearTestEnv();
     try compat.setTestEnv(allocator, "OXAP_KEYCHAIN_SERVICE", "");
-    try compat.setTestEnv(allocator, "OAPX_KEYCHAIN_SERVICE", "old-service");
     const old = try keychainServiceName(allocator);
     defer allocator.free(old);
     try std.testing.expectEqualStrings(keychain_service, old);

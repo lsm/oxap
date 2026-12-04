@@ -268,8 +268,8 @@ malformed argument are three results, not three failures.
 
 ## Served as `goap serve agent` with no backend
 
-`oapx serve agent` without `--backend` builds a `StdioProtocolLoop`
-(`zig/src/tools/makai.zig:8886`) and runs its own loop; with `--backend` it
+`oapx serve agent` without `--backend` runs its own loop
+(`runRawAgent` in `zig/src/tools/oxap.zig`); with `--backend` it
 runs an adapter. The Go `serve agent` always runs an adapter — the flag
 defaults to `memory` (`go/cmd/goap/endpoint.go:39`), so there is no
 no-backend case to fill. The third step gives it one: `goap serve agent` with

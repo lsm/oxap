@@ -1,5 +1,5 @@
 const std = @import("std");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const harness_pins = @import("harness_pins");
 const goquote = @import("goquote");
 const gojson = @import("gojson");
@@ -8,9 +8,9 @@ const contract = @import("contract");
 pub const capability_revision = harness_pins.deepseek_harness_capability_revision;
 pub const endpoint_id = "deepseek.harness";
 pub const execution_owner = "deepseek-harness";
-const protocol_name = oap_types.PROTOCOL;
-const protocol_version = oap_types.VERSION;
-const profile = oap_types.PROFILE;
+const protocol_name = oxap_types.PROTOCOL;
+const protocol_version = oxap_types.VERSION;
+const profile = oxap_types.PROFILE;
 
 pub const Error = error{ InvalidFrame, OutOfMemory, SessionUnusable, SessionClosed, RunActive, NoRunToOverlap, OverlapWasAccepted, UnrepresentableArguments, AlreadyInitialized };
 
@@ -2463,9 +2463,9 @@ test "the endpoint an action call names as its requester is the one the caller s
 
     var supplied: Reducer = undefined;
     try admittedAs(scratch, .{}, &supplied);
-    supplied.endpoint = "makai.agent-control";
+    supplied.endpoint = "oxap.agent-control";
     try applyEvent(&supplied, try parse(scratch, "{\"type\":\"tool/call\",\"data\":{\"turn\":1,\"step\":1,\"callId\":\"c1\",\"name\":\"read\",\"arguments\":\"{}\"}}"));
-    try std.testing.expectEqualStrings("makai.agent-control", citedBy(&supplied, "action.call.requested", "requested_by") orelse return error.NoActionCall);
+    try std.testing.expectEqualStrings("oxap.agent-control", citedBy(&supplied, "action.call.requested", "requested_by") orelse return error.NoActionCall);
 }
 
 test "the revision every envelope cites is the one the caller supplied" {
@@ -2481,12 +2481,12 @@ test "the revision every envelope cites is the one the caller supplied" {
 
     var supplied: Reducer = undefined;
     try admittedAs(scratch, .{}, &supplied);
-    supplied.revision = "makai-oap-core-v1";
+    supplied.revision = "oxap-core-v1";
     try applyEvent(&supplied, try parse(scratch, "{\"type\":\"tool/call\",\"data\":{\"turn\":1,\"step\":1,\"callId\":\"c1\",\"name\":\"read\",\"arguments\":\"{}\"}}"));
 
     const last = supplied.emitted.items[supplied.emitted.items.len - 1];
     try std.testing.expectEqualStrings("action.call.started", last.object.get("type").?.string);
-    try std.testing.expectEqualStrings("makai-oap-core-v1", last.object.get("capability_revision").?.string);
+    try std.testing.expectEqualStrings("oxap-core-v1", last.object.get("capability_revision").?.string);
 }
 
 test "absent params are refused the way decoding an empty document is, after the method is known" {

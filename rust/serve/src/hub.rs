@@ -393,6 +393,7 @@ impl Hub {
         let entry = Arc::new(HubSession {
             id: state.session_id.clone(),
             adapter: adapter.into(),
+            implementation,
             session,
             closed: AtomicBool::new(false),
             hub: Arc::downgrade(&self.shared),
@@ -590,12 +591,7 @@ impl Hub {
             .registry
             .lookup(name)
             .ok_or_else(|| HubError::UnknownAdapter(name.into()))?;
-        let mut descriptor = adapter.probe().await?;
-        descriptor.capabilities.features.remove(FEATURE_SKILLS_LIST);
-        descriptor
-            .capabilities
-            .features
-            .remove(FEATURE_SKILL_SELECTION);
+        let descriptor = adapter.probe().await?;
         if descriptor.capability_revision.is_empty() {
             return Err(Error::harness("adapter descriptor carries no capability revision").into());
         }
@@ -696,6 +692,7 @@ impl Drop for Reserved<'_> {
 pub struct HubSession {
     id: SessionId,
     adapter: String,
+    implementation: Arc<dyn oxap_adapter::Adapter>,
     session: Box<dyn oxap_adapter::Session>,
     closed: AtomicBool,
     hub: Weak<Shared>,
@@ -988,7 +985,19 @@ impl HubSession {
             });
         }
         if submit.request.skill_choice.is_some() {
-            return Err(crate::gate::unadvertised(FEATURE_SKILL_SELECTION, ""));
+            self.require_skill_support(
+                FEATURE_SKILL_SELECTION,
+                &submit.request.allow_degraded_features,
+            )
+            .await?;
+            if submit.request.delivery == oxap_protocol::RequestedDeliveryMode::STEER {
+                return Err(Error::UnsupportedControl(Box::new(UnsupportedControl {
+                    feature: FEATURE_SKILL_SELECTION.into(),
+                    reason: CONTROL_UNSATISFIABLE,
+                    ..UnsupportedControl::default()
+                }))
+                .into());
+            }
         }
         let mut reserved = Reserved(Some(self));
         self.with_live(Live::reserve);
@@ -1101,6 +1110,66 @@ impl HubSession {
             return Err(Error::Harness(format!(
                 "serve: adapter served a model catalog scoped to session {:?}, want {:?}",
                 catalog.models.session_id.as_str(),
+                self.id.as_str()
+            ))
+            .into());
+        }
+        Ok(catalog)
+    }
+
+    async fn require_skill_support(
+        &self,
+        feature: &str,
+        allow_degraded: &[String],
+    ) -> Result<(), HubError> {
+        let descriptor = self.implementation.probe().await?;
+        let support = descriptor
+            .capabilities
+            .effective_support(feature)
+            .filter(|support| {
+                !support.level.is_empty()
+                    && support.level != oxap_protocol::SupportLevel::UNAVAILABLE
+            })
+            .ok_or_else(|| crate::gate::unadvertised(feature, ""))?;
+        if support.level == oxap_protocol::SupportLevel::DEGRADED
+            && !allow_degraded.iter().any(|key| key == feature)
+        {
+            return Err(Error::DegradedControl(feature.into()).into());
+        }
+        Ok(())
+    }
+
+    pub async fn skills(
+        &self,
+        mut request: oxap_protocol::SkillsListRequest,
+    ) -> Result<oxap_adapter::SkillCatalog, HubError> {
+        if !request.session_id.as_str().is_empty() && request.session_id != self.id {
+            return Err(HubError::ScopeMismatch {
+                payload: request.session_id,
+                addressed: self.id.clone(),
+            });
+        }
+        request.session_id = self.id.clone();
+        let lister = self
+            .session
+            .skill_lister()
+            .ok_or_else(|| crate::gate::unadvertised(FEATURE_SKILLS_LIST, ""))?;
+        self.require_skill_support(FEATURE_SKILLS_LIST, &request.allow_degraded_features)
+            .await?;
+        let catalog = lister
+            .skills(request)
+            .await
+            .inspect_err(|err| self.closed_by(err))?;
+        if catalog.revision.is_empty() {
+            return Err(Error::harness(
+                "serve: adapter served a skill catalog with no capability revision",
+            )
+            .into());
+        }
+        if catalog.skills.session_id != self.id {
+            return Err(Error::harness(format!(
+                "serve: adapter served a skill catalog scoped to session {:?}, want {:?}",
+                catalog.skills.session_id.as_str(),
                 self.id.as_str()
             ))
             .into());

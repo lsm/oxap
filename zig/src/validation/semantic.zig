@@ -1,6 +1,7 @@
 const std = @import("std");
 const jsonschema = @import("jsonschema");
 const re2 = @import("re2");
+const wire = @import("oxap_types");
 
 pub const code_unmatched_steer = "unmatched_steer";
 pub const code_duplicate_steer = "duplicate_steer";
@@ -43,6 +44,7 @@ pub const code_unsatisfiable_control = "unsatisfiable_control";
 pub const code_unapplied_control = "unapplied_control";
 const refused_by_policy = "refused_by_policy";
 pub const code_duplicate_tool_name = "duplicate_tool_name";
+pub const code_duplicate_skill_name = "duplicate_skill_name";
 pub const code_model_not_in_catalog = "model_not_in_catalog";
 pub const code_duplicate_model_id = "duplicate_model_id";
 pub const code_duplicate_provider = "duplicate_provider";
@@ -100,7 +102,7 @@ pub const implemented = [_][]const u8{
     code_transcript_gap_mismatch,         code_unmatched_response,              code_missing_response,
     code_duplicate_response,              code_unhonoured_capability,           code_auth_flow_order,
     code_missing_auth_terminal,           code_unknown_participant,             code_undisclosed_selection_scope,
-    code_unmatched_provider,              code_premature_session_mutation,
+    code_unmatched_provider,              code_premature_session_mutation,      code_duplicate_skill_name,
 };
 
 pub fn isImplemented(code: []const u8) bool {
@@ -480,6 +482,7 @@ const Controls = struct {
     schema: ?std.json.Value = null,
     fixed_result: ?std.json.Value = null,
     choice: ?ToolChoice = null,
+    excluded_skills: []const []const u8 = &.{},
     catalog: []const []const u8 = &.{},
     catalog_known: bool = false,
     calls: std.StringArrayHashMapUnmanaged(bool) = .empty,
@@ -506,7 +509,7 @@ const Pending = struct {
     limit_refusal: ?Expectation = null,
     model_query: bool = false,
     served: bool = false,
-    tools_query: bool = false,
+    catalog_query: bool = false,
     subscribe_served: bool = false,
     list_limit: ?u64 = null,
     list_cursor: bool = false,
@@ -518,11 +521,7 @@ const Pending = struct {
     session: []const u8 = "",
 };
 
-const ToolChoice = struct {
-    allowed: []const []const u8 = &.{},
-    disallowed: []const []const u8 = &.{},
-    has_allowed: bool = false,
-};
+const ToolChoice = wire.ToolChoice;
 
 const ModelCatalog = struct {
     revision: []const u8 = "",
@@ -594,6 +593,7 @@ const session_scoped_requests = [_][]const u8{
     "session.message.submit.request",  "session.compact.request",      "session.state.request",
     "transcript.load.request",         "session.model.switch.request", "session.settings.update.request",
     "session.provider.attach.request", "models.request",               "session.open.request",
+    "skills.list.request",
 };
 
 const run_scoped_requests = [_][]const u8{
@@ -605,6 +605,7 @@ const session_scoped_responses = [_][]const u8{
     "session.state.response",   "session.state.updated",            "session.model.switch.response",
     "transcript.load.response", "session.settings.update.response", "session.provider.attach.response",
     "models.response",          "session.open.response",            "action.tools.list.response",
+    "skills.list.response",
 };
 
 const run_scoped_responses = [_][]const u8{
@@ -1068,9 +1069,15 @@ pub const Machine = struct {
             try self.sessionOpenRequest(index, envelope, payload);
             return;
         }
-        if (std.mem.eql(u8, declared, "action.tools.list.request")) {
-            try self.gatedRequest(index, envelope, payload, feature_tools_list, "/payload");
-            if (self.submits.get(field(envelope, "id"))) |query| query.tools_query = true;
+        if (std.mem.eql(u8, declared, "action.tools.list.request") or std.mem.eql(u8, declared, "skills.list.request")) {
+            const key = if (std.mem.eql(u8, declared, "skills.list.request")) feature_skills_list else feature_tools_list;
+            try self.gatedRequest(index, envelope, payload, key, "/payload");
+            if (self.submits.get(field(envelope, "id"))) |query| query.catalog_query = true;
+            return;
+        }
+        if (std.mem.eql(u8, declared, "skills.list.response")) {
+            try self.gatedResponse(index, envelope, .control);
+            try self.checkSkillsList(index, payload);
             return;
         }
         if (std.mem.eql(u8, declared, "action.tools.list.response")) {
@@ -1315,6 +1322,26 @@ pub const Machine = struct {
         }
     }
 
+    fn checkSkillsList(self: *Machine, index: usize, payload: std.json.Value) !void {
+        const skills = member(payload, "skills") orelse return;
+        if (skills != .array) return;
+        const session = memberString(payload, "session_id");
+        var names: std.StringHashMapUnmanaged(void) = .empty;
+        defer names.deinit(self.allocator);
+        for (skills.array.items) |skill| {
+            const name = memberString(skill, "name");
+            const seen = try names.getOrPut(self.allocator, name);
+            if (seen.found_existing) try self.add(code_duplicate_skill_name, index);
+            if (!memberBool(skill, "enabled")) continue;
+            for (self.runs.values()) |run| {
+                if (run.started and !run.terminal and std.mem.eql(u8, run.session, session) and listedIn(run.controls.excluded_skills, name)) {
+                    try self.add(code_unapplied_control, index);
+                    break;
+                }
+            }
+        }
+    }
+
     fn checkDeclaredToolSources(self: *Machine, index: usize, declared: ?std.json.Value) !void {
         const tools = declared orelse return;
         if (tools != .array) return;
@@ -1426,6 +1453,11 @@ pub const Machine = struct {
             if (affirmative(level) and !self.disclosedMode(feature_providers_attach, mode_session_live)) {
                 try self.add(code_undisclosed_attach_modes, index);
             }
+        }
+        if (affirmative(self.features.get(feature_skill_selection) orelse "") and
+            !std.mem.eql(u8, self.scopes.get(feature_skill_selection) orelse "", "run"))
+        {
+            try self.add(code_undisclosed_selection_scope, index);
         }
         if (affirmative(self.features.get("run.tool_selection") orelse "")) {
             const scope = self.scopes.get("run.tool_selection") orelse "";
@@ -2710,6 +2742,7 @@ pub const Machine = struct {
             .{ .key = feature_model_selection, .member = "model_id" },
             .{ .key = feature_instructions, .member = "instructions" },
             .{ .key = feature_tool_selection, .member = "tool_choice" },
+            .{ .key = feature_skill_selection, .member = "skill_choice" },
             .{ .key = feature_structured_output, .member = "output_schema" },
         };
         var any = false;
@@ -2844,6 +2877,20 @@ pub const Machine = struct {
             return null;
         }
         if (std.mem.eql(u8, key, feature_instructions)) return null;
+        if (std.mem.eql(u8, key, feature_skill_selection)) {
+            const choice = member(payload, "skill_choice") orelse return null;
+            const excluded = member(choice, "disallowed") orelse return null;
+            const disallowed = stringList(self.arena.allocator(), excluded) catch |err| switch (err) {
+                error.NotThePolicy => return null,
+                else => return err,
+            };
+            if (wire.deniedUnexcludable(disallowed, try self.unexcludable(key))) |name| {
+                pending.satisfies = false;
+                return unsatisfiableAs(key, "/payload/skill_choice/disallowed", "skill", name);
+            }
+            pending.controls.excluded_skills = disallowed;
+            return null;
+        }
         if (std.mem.eql(u8, key, feature_tool_selection)) {
             const raw = member(payload, "tool_choice") orelse return null;
             const policy = toolChoicePolicy(self.arena.allocator(), raw) catch {
@@ -2852,15 +2899,15 @@ pub const Machine = struct {
             };
             const session_catalog = try self.sessionCatalog(pending.session, pending.provided);
             const known = self.catalog_known and duplicateToolName(session_catalog) == null;
-            pending.controls.choice = policy;
-            pending.controls.catalog = session_catalog;
-            pending.controls.catalog_known = known;
-            if (try self.toolChoiceDefect(session_catalog, policy, known)) |defect| {
+            const mandatory = try self.unexcludable(key);
+            if (policy.unsatisfiable(session_catalog, known, mandatory)) |defect| {
                 pending.satisfies = false;
-                const detail: []const u8 = if (defect.tool.len == 0) "" else "tool";
-                return unsatisfiableAs(key, defect.pointer, detail, defect.tool);
+                const pointer = if (policy.allowed != null) "/payload/tool_choice/allowed" else "/payload/tool_choice/disallowed";
+                return unsatisfiableAs(key, pointer, "tool", defect.tool);
             }
-            pending.satisfies = true;
+            pending.controls.choice = policy;
+            pending.controls.catalog = if (mandatory.len == 0) session_catalog else try std.mem.concat(self.arena.allocator(), []const u8, &.{ session_catalog, mandatory });
+            pending.controls.catalog_known = known;
             return null;
         }
         if (std.mem.eql(u8, key, feature_structured_output)) {
@@ -2881,7 +2928,15 @@ pub const Machine = struct {
         return null;
     }
 
-    const ChoiceDefect = struct { pointer: []const u8, tool: []const u8 = "" };
+    fn unexcludable(self: *Machine, key: []const u8) ![]const []const u8 {
+        const support = self.supports.get(key) orelse return &.{};
+        const constraints = member(support, "constraints") orelse return &.{};
+        const raw = member(constraints, "unexcludable") orelse return &.{};
+        return stringList(self.arena.allocator(), raw) catch |err| switch (err) {
+            error.NotThePolicy => &.{},
+            else => return err,
+        };
+    }
 
     fn sessionCatalog(self: *Machine, session: []const u8, provided: []const []const u8) ![]const []const u8 {
         var names = std.ArrayList([]const u8).empty;
@@ -2894,14 +2949,6 @@ pub const Machine = struct {
             if (!listedIn(names.items, name)) try names.append(self.allocator, name);
         }
         return self.arena.allocator().dupe([]const u8, names.items);
-    }
-
-    fn toolChoiceDefect(_: *Machine, catalog: []const []const u8, policy: ToolChoice, known: bool) !?ChoiceDefect {
-        if (!known) return null;
-        for (policy.allowed) |name| {
-            if (!listedIn(catalog, name)) return .{ .pointer = "/payload/tool_choice/allowed", .tool = name };
-        }
-        return null;
     }
 
     fn raise(self: *Machine, expectation: Expectation, index: usize) !void {
@@ -3070,7 +3117,7 @@ pub const Machine = struct {
         const pending = self.submits.get(request) orelse return false;
         const raised = member(payload, "error") orelse std.json.Value{ .null = {} };
         if (pending.subscribe_served and refusesSubscribe(raised)) try self.add(code_unhonoured_capability, index);
-        if (pending.tools_query and pending.served) try self.add(code_unhonoured_capability, index);
+        if (pending.catalog_query and pending.served) try self.add(code_unhonoured_capability, index);
         if (self.requests.get(request)) |asked| {
             if (std.mem.eql(u8, asked.declared, "session.open.request") and
                 openLevelRefusal(memberString(raised, "code"))) return true;
@@ -5321,6 +5368,7 @@ const feature_model_switch = "session.model.switch";
 const feature_content_image = "content.image";
 const feature_providers_attach = "action.providers.attach";
 const feature_tools_list = "action.tools.list";
+const feature_skills_list = "skills.list";
 const feature_tool_sources_attach = "action.tool_sources.attach";
 const mode_session_open = "session_open";
 const mode_session_live = "session_live";
@@ -5348,6 +5396,7 @@ const feature_session_reasoning = "session.reasoning";
 const feature_compaction_policy = "session.compaction.policy";
 const feature_instructions = "run.instructions";
 const feature_tool_selection = "run.tool_selection";
+const feature_skill_selection = "run.skill_selection";
 const feature_structured_output = "run.structured_output";
 const error_unsupported_feature = "unsupported_feature";
 const error_capability_degraded = "capability_degraded";
@@ -5472,9 +5521,7 @@ fn exemptFromRevision(declared: []const u8) bool {
 
 fn permits(choice: ToolChoice, name: []const u8, catalog: []const []const u8, known: bool) bool {
     if (known and !listedIn(catalog, name)) return false;
-    if (choice.has_allowed and !listedIn(choice.allowed, name)) return false;
-    if (listedIn(choice.disallowed, name)) return false;
-    return true;
+    return choice.permits(name);
 }
 
 fn numeric(value: std.json.Value) ?f64 {
@@ -5623,7 +5670,6 @@ fn toolChoicePolicy(allocator: std.mem.Allocator, raw: std.json.Value) !ToolChoi
     if (allowed != null and disallowed != null) return ToolChoiceDefect.NotThePolicy;
     if (allowed) |value| {
         policy.allowed = try stringList(allocator, value);
-        policy.has_allowed = true;
     }
     if (disallowed) |value| {
         policy.disallowed = try stringList(allocator, value);
@@ -5800,6 +5846,7 @@ fn controlPointer(key: []const u8) []const u8 {
     if (std.mem.eql(u8, key, feature_model_selection)) return "/payload/model_id";
     if (std.mem.eql(u8, key, feature_instructions)) return "/payload/instructions";
     if (std.mem.eql(u8, key, feature_tool_selection)) return "/payload/tool_choice";
+    if (std.mem.eql(u8, key, feature_skill_selection)) return "/payload/skill_choice";
     if (std.mem.eql(u8, key, feature_structured_output)) return "/payload/output_schema";
     return "/payload";
 }

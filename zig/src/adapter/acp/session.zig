@@ -1,5 +1,5 @@
 const std = @import("std");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const harness_pins = @import("harness_pins");
 const contract = @import("contract");
 const rpc = @import("rpc");
@@ -7,9 +7,9 @@ const gojson = @import("gojson");
 const goquote = @import("goquote");
 
 pub const capability_revision = harness_pins.acp_capability_revision;
-pub const protocol_name = oap_types.PROTOCOL;
-pub const protocol_version = oap_types.VERSION;
-pub const profile = oap_types.PROFILE;
+pub const protocol_name = oxap_types.PROTOCOL;
+pub const protocol_version = oxap_types.VERSION;
+pub const profile = oxap_types.PROFILE;
 pub const endpoint_id = "acp.v1";
 pub const harness_owner = "acp-agent";
 
@@ -2369,11 +2369,11 @@ test "the endpoint and the revision an envelope cites are the ones the caller su
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
 
-    var supplied = Reducer.init(&arena, .{ .endpoint = "makai.agent-control", .revision = "makai-oap-core-v1" });
+    var supplied = Reducer.init(&arena, .{ .endpoint = "oxap.agent-control", .revision = "oxap-core-v1" });
     supplied.open();
     try supplied.submit(1);
 
-    try testing.expectEqualStrings("makai-oap-core-v1", supplied.envelopes.items[0].object.get("capability_revision").?.string);
+    try testing.expectEqualStrings("oxap-core-v1", supplied.envelopes.items[0].object.get("capability_revision").?.string);
 
     var stock = Reducer.init(&arena, .{});
     stock.open();

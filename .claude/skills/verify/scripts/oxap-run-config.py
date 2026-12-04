@@ -57,7 +57,7 @@ def main():
         model = run("malformed model", ["--model", "not-a-ref", "hello"])
         assert model.returncode == 1 and "model takes a model ref" in model.stderr
 
-        env_model = run("malformed OXAP_OAP_MODEL", ["hello"], {"OXAP_OAP_MODEL": "not-a-ref"})
+        env_model = run("malformed OXAP_MODEL", ["hello"], {"OXAP_MODEL": "not-a-ref"})
         assert env_model.returncode == 1 and "model takes a model ref" in env_model.stderr
 
         remote = run("remote provider security", ["hello"],

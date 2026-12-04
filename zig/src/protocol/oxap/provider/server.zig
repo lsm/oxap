@@ -1,7 +1,7 @@
 const std = @import("std");
-const oap_types = @import("oap_types");
-const types = @import("oap_provider_types");
-const envelope = @import("oap_provider_envelope");
+const oxap_types = @import("oxap_types");
+const types = @import("oxap_provider_types");
+const envelope = @import("oxap_provider_envelope");
 const json_writer = @import("json_writer");
 const compat = @import("compat");
 const ai_content = @import("ai_types");
@@ -53,7 +53,7 @@ pub const GrantedCredential = struct {
 pub const ActiveInference = struct {
     id: []const u8,
     model_ref: []const u8,
-    messages: []oap_types.Message = &.{},
+    messages: []oxap_types.Message = &.{},
     max_output_tokens: ?u32 = null,
     temperature: ?f32 = null,
     include_snapshot: types.SnapshotPolicy,
@@ -67,7 +67,7 @@ pub const ActiveInference = struct {
     open_part_kind: types.PartKind = .text,
     open_tool_call_id: ?[]const u8 = null,
     open_tool_name: ?[]const u8 = null,
-    closed_parts: std.ArrayList(oap_types.ContentPart),
+    closed_parts: std.ArrayList(oxap_types.ContentPart),
     text: std.ArrayList(u8),
     terminal_emitted: bool = false,
     cancel_requested: bool = false,
@@ -544,12 +544,12 @@ pub const Server = struct {
 
     const specimen_error_message = "a specimen instance of this envelope, not a real failure";
 
-    fn specimenMessage(self: *Self) !oap_types.Message {
+    fn specimenMessage(self: *Self) !oxap_types.Message {
         const text = try self.allocator.dupe(u8, "specimen");
         errdefer self.allocator.free(text);
-        const parts = try self.allocator.alloc(oap_types.ContentPart, 1);
+        const parts = try self.allocator.alloc(oxap_types.ContentPart, 1);
         parts[0] = .{ .text = text };
-        return oap_types.Message{ .role = .assistant, .content = .{ .parts = parts } };
+        return oxap_types.Message{ .role = .assistant, .content = .{ .parts = parts } };
     }
 
     fn pushSpecimenFor(self: *Self, type_name: []const u8, request_id: []const u8) !void {
@@ -663,7 +663,7 @@ pub const Server = struct {
             const declared_id = declaredId(line, self.allocator);
             defer if (declared_id) |value| self.allocator.free(value);
             if (declared_id != null and declared_id.?.len > 0 and declaresRetired(line, self.allocator)) {
-                return self.emitError(.unsupported_version, oap_types.RETIRED_MESSAGE, declared_id);
+                return self.emitError(.unsupported_version, oxap_types.RETIRED_MESSAGE, declared_id);
             }
             try self.emitDecodeError(err, declared_id);
             return;
@@ -687,7 +687,7 @@ pub const Server = struct {
         const message = switch (err) {
             error.OutOfMemory => "the endpoint could not allocate to decode this envelope",
             envelope.DecodeError.CredentialInHeaders => "a credential must not travel in request headers; use provider.credential.grant.request",
-            envelope.DecodeError.ProfileMismatch => "this endpoint serves " ++ oap_types.PROTOCOL ++ " " ++ oap_types.VERSION ++ " model-provider-core only",
+            envelope.DecodeError.ProfileMismatch => "this endpoint serves " ++ oxap_types.PROTOCOL ++ " " ++ oxap_types.VERSION ++ " model-provider-core only",
             envelope.DecodeError.VersionMismatch => "unsupported protocol version",
             envelope.DecodeError.UnknownEnvelopeType => "unrecognized envelope type for this profile",
             envelope.DecodeError.UnknownField => "this payload carries a member the profile does not define",
@@ -912,7 +912,7 @@ pub const Server = struct {
         return types.parseModelRef(model_ref);
     }
 
-    fn messagesCarryPartialArguments(messages: []const oap_types.Message) bool {
+    fn messagesCarryPartialArguments(messages: []const oxap_types.Message) bool {
         for (messages) |message| {
             const parts = switch (message.content) {
                 .parts => |value| value,
@@ -931,7 +931,7 @@ pub const Server = struct {
         return options.enabled orelse false;
     }
 
-    fn messagesReplayACarry(messages: []const oap_types.Message) bool {
+    fn messagesReplayACarry(messages: []const oxap_types.Message) bool {
         for (messages) |message| {
             const parts = switch (message.content) {
                 .parts => |value| value,
@@ -1194,7 +1194,7 @@ pub const Server = struct {
             .tool_choice = tool_choice,
             .reasoning = reasoning,
             .session = owned_session,
-            .closed_parts = std.ArrayList(oap_types.ContentPart).empty,
+            .closed_parts = std.ArrayList(oxap_types.ContentPart).empty,
             .text = std.ArrayList(u8).empty,
         });
         self.pending_starts.appendAssumeCapacity(queued);
@@ -1225,7 +1225,7 @@ pub const Server = struct {
         inference.next_sequence += 1;
     }
 
-    fn snapshotIfDue(self: *Self, inference: *ActiveInference, at_part_end: bool) !?[]oap_types.Message {
+    fn snapshotIfDue(self: *Self, inference: *ActiveInference, at_part_end: bool) !?[]oxap_types.Message {
         const due = switch (inference.include_snapshot) {
             .never => false,
             .on_part_end => at_part_end,
@@ -1240,8 +1240,8 @@ pub const Server = struct {
         self: *Self,
         inference: *ActiveInference,
         include_open_part: bool,
-    ) !?[]oap_types.Message {
-        var parts = std.ArrayList(oap_types.ContentPart).empty;
+    ) !?[]oxap_types.Message {
+        var parts = std.ArrayList(oxap_types.ContentPart).empty;
         errdefer {
             for (parts.items) |*part| part.deinit(self.allocator);
             parts.deinit(self.allocator);
@@ -1292,7 +1292,7 @@ pub const Server = struct {
 
         const empty_text = try self.allocator.dupe(u8, "");
         errdefer if (!content_transferred) self.allocator.free(empty_text);
-        const messages = try self.allocator.alloc(oap_types.Message, 1);
+        const messages = try self.allocator.alloc(oxap_types.Message, 1);
         const content = contentFromParts(self.allocator, owned_parts, empty_text);
         content_transferred = true;
         messages[0] = .{ .role = .assistant, .content = content };
@@ -1491,13 +1491,13 @@ pub const Server = struct {
         self: *Self,
         inference_id: []const u8,
         stop_reason: types.StopReason,
-        usage: ?oap_types.Usage,
+        usage: ?oxap_types.Usage,
     ) !void {
         const inference = self.findInference(inference_id) orelse return error.UnknownInference;
         if (inference.terminal_emitted) return error.TerminalAlreadyEmitted;
         if (inference.open_part != null) return error.PartStillOpen;
 
-        var parts = std.ArrayList(oap_types.ContentPart).empty;
+        var parts = std.ArrayList(oxap_types.ContentPart).empty;
         errdefer {
             for (parts.items) |*part| part.deinit(self.allocator);
             parts.deinit(self.allocator);
@@ -1534,14 +1534,14 @@ pub const Server = struct {
         self: *Self,
         inference_id: []const u8,
         stop_reason: types.StopReason,
-        usage: ?oap_types.Usage,
+        usage: ?oxap_types.Usage,
         content: []const ai_content.AssistantContent,
     ) !void {
         const inference = self.findInference(inference_id) orelse return error.UnknownInference;
         if (inference.terminal_emitted) return error.TerminalAlreadyEmitted;
         if (inference.open_part != null) return error.PartStillOpen;
 
-        var parts = std.ArrayList(oap_types.ContentPart).empty;
+        var parts = std.ArrayList(oxap_types.ContentPart).empty;
         errdefer {
             for (parts.items) |*part| part.deinit(self.allocator);
             parts.deinit(self.allocator);
@@ -1627,7 +1627,7 @@ pub const Server = struct {
         inference_id: []const u8,
         code: types.ErrorCode,
         message: []const u8,
-        usage: ?oap_types.Usage,
+        usage: ?oxap_types.Usage,
     ) !void {
         const inference = self.findInference(inference_id) orelse return error.UnknownInference;
         if (inference.terminal_emitted) return error.TerminalAlreadyEmitted;
@@ -1709,7 +1709,7 @@ pub const Server = struct {
         const reply = try self.allocator.dupe(u8, env.id);
         errdefer self.allocator.free(reply);
 
-        var snapshot: ?[]oap_types.Message = null;
+        var snapshot: ?[]oxap_types.Message = null;
         errdefer if (snapshot) |messages| {
             for (messages) |*message| message.deinit(self.allocator);
             self.allocator.free(messages);
@@ -1784,7 +1784,7 @@ fn cloneReasoning(allocator: std.mem.Allocator, source: ?types.ReasoningOptions)
 fn declaresRetired(line: []const u8, allocator: std.mem.Allocator) bool {
     var parsed = std.json.parseFromSlice(std.json.Value, allocator, line, .{}) catch return false;
     defer parsed.deinit();
-    return parsed.value == .object and oap_types.isRetired(parsed.value.object);
+    return parsed.value == .object and oxap_types.isRetired(parsed.value.object);
 }
 
 fn declaredId(line: []const u8, allocator: std.mem.Allocator) ?[]const u8 {
@@ -1856,7 +1856,7 @@ pub fn cloneHeaders(
     return out;
 }
 
-fn messageCarriesImage(message: oap_types.Message) bool {
+fn messageCarriesImage(message: oxap_types.Message) bool {
     const parts = switch (message.content) {
         .text => return false,
         .parts => |value| value,
@@ -1867,7 +1867,7 @@ fn messageCarriesImage(message: oap_types.Message) bool {
     return false;
 }
 
-fn messageCarriesUnforwardablePart(message: oap_types.Message) bool {
+fn messageCarriesUnforwardablePart(message: oxap_types.Message) bool {
     return switch (message.content) {
         .text => message.role == .tool,
         .parts => |parts| blk: {
@@ -1890,9 +1890,9 @@ fn messageCarriesUnforwardablePart(message: oap_types.Message) bool {
 
 fn contentFromParts(
     allocator: std.mem.Allocator,
-    parts: []oap_types.ContentPart,
+    parts: []oxap_types.ContentPart,
     empty_text: []const u8,
-) oap_types.Content {
+) oxap_types.Content {
     if (parts.len > 0) {
         allocator.free(empty_text);
         return .{ .parts = parts };
@@ -1903,9 +1903,9 @@ fn contentFromParts(
 
 pub fn cloneMessages(
     allocator: std.mem.Allocator,
-    messages: []const oap_types.Message,
-) ![]oap_types.Message {
-    const out = try allocator.alloc(oap_types.Message, messages.len);
+    messages: []const oxap_types.Message,
+) ![]oxap_types.Message {
+    const out = try allocator.alloc(oxap_types.Message, messages.len);
     var built: usize = 0;
     errdefer {
         for (out[0..built]) |*message| message.deinit(allocator);
@@ -1914,10 +1914,10 @@ pub fn cloneMessages(
     for (messages, 0..) |message, index| {
         const id = if (message.id) |value| try allocator.dupe(u8, value) else null;
         errdefer if (id) |value| allocator.free(value);
-        const content: oap_types.Content = switch (message.content) {
+        const content: oxap_types.Content = switch (message.content) {
             .text => |value| .{ .text = try allocator.dupe(u8, value) },
             .parts => |parts| blk: {
-                const cloned = try allocator.alloc(oap_types.ContentPart, parts.len);
+                const cloned = try allocator.alloc(oxap_types.ContentPart, parts.len);
                 var parts_built: usize = 0;
                 errdefer {
                     for (cloned[0..parts_built]) |*part| part.deinit(allocator);
@@ -1936,7 +1936,7 @@ pub fn cloneMessages(
     return out;
 }
 
-fn clonePart(allocator: std.mem.Allocator, part: oap_types.ContentPart) !oap_types.ContentPart {
+fn clonePart(allocator: std.mem.Allocator, part: oxap_types.ContentPart) !oxap_types.ContentPart {
     return switch (part) {
         .text => |value| .{ .text = try allocator.dupe(u8, value) },
         .reasoning => |value| blk: {
@@ -2509,7 +2509,7 @@ test "the agent control profile is refused and the refusal names the caller's en
     const line = try std.fmt.allocPrint(
         allocator,
         "{{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"{s}\",\"type\":\"capabilities.request\",\"id\":\"q9\",\"payload\":{{}}}}",
-        .{oap_types.PROFILE},
+        .{oxap_types.PROFILE},
     );
     defer allocator.free(line);
     try server.handleLine(line);

@@ -16,7 +16,7 @@ func firstRunID(t *testing.T, historyPath string) protocol.RunID {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	registry, err := loadRegistry("", historyPath)
+	registry, err := loadRegistry("", historyPath, false)
 	if err != nil {
 		t.Fatal(err)
 	}

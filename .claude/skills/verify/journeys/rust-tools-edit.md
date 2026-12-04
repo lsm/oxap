@@ -3,8 +3,12 @@
 Run from the repository root:
 
 ```sh
-cargo test --manifest-path rust/Cargo.toml -p oxap-tools --test edit
+cargo run --locked --manifest-path rust/Cargo.toml -p oxap-tools --example write_edit_result
 ```
+
+The registered Edit tool prints `edited note.txt: 2 replacement(s)` with
+details showing a 12-byte input, an 8-byte result and two replacements. The
+example checks the resulting file. Expect exit 0.
 
 `tests/edit.rs` ports the cases of `zig/src/tools/edit.zig` through
 `oxap_tools::tool::execute`, the way the agent loop calls it. `tools()` lists

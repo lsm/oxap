@@ -1,10 +1,10 @@
 const std = @import("std");
 const provider_catalog = @import("provider_catalog");
 
-const types = @import("oap_provider_types");
+const types = @import("oxap_provider_types");
 const ai_types = @import("ai_types");
 
-pub const OAPX_API_NAMES = [_][]const u8{
+pub const OXAP_API_NAMES = [_][]const u8{
     "anthropic-messages",
     "openai-completions",
     "openai-responses",
@@ -56,7 +56,7 @@ pub fn apiForWire(wire: types.Wire, wire_id: ?[]const u8) ?[]const u8 {
         .@"openai-responses" => "openai-responses",
         .other => {
             const id = wire_id orelse return null;
-            for (OAPX_API_NAMES) |api| {
+            for (OXAP_API_NAMES) |api| {
                 const mapping = mapApiToWire(api) orelse continue;
                 if (mapping.wire == .other and std.mem.eql(u8, mapping.wire_id.?, id)) return api;
             }
@@ -76,7 +76,7 @@ pub fn hasNamedWire(api: []const u8) bool {
 
 fn unnamedWireApis(buffer: [][]const u8) [][]const u8 {
     var count: usize = 0;
-    for (OAPX_API_NAMES) |api| {
+    for (OXAP_API_NAMES) |api| {
         if (hasNamedWire(api)) continue;
         buffer[count] = api;
         count += 1;
@@ -85,7 +85,7 @@ fn unnamedWireApis(buffer: [][]const u8) [][]const u8 {
 }
 
 test "every registered api's wire leads back to an api on that same wire" {
-    for (OAPX_API_NAMES) |api| {
+    for (OXAP_API_NAMES) |api| {
         const mapping = mapApiToWire(api).?;
         const back = apiForWire(mapping.wire, mapping.wire_id) orelse return error.WireHasNoApi;
         const again = mapApiToWire(back).?;
@@ -99,7 +99,7 @@ test "every registered api's wire leads back to an api on that same wire" {
 
 test "every registered api is describable and five earn a named wire" {
     var named: usize = 0;
-    for (OAPX_API_NAMES) |api| {
+    for (OXAP_API_NAMES) |api| {
         try std.testing.expect(isExpressible(api));
         if (hasNamedWire(api)) named += 1;
     }
@@ -107,7 +107,7 @@ test "every registered api is describable and five earn a named wire" {
 }
 
 test "the three that name no wire are the ones no second implementer speaks" {
-    var buffer: [OAPX_API_NAMES.len][]const u8 = undefined;
+    var buffer: [OXAP_API_NAMES.len][]const u8 = undefined;
     const unnamed = unnamedWireApis(&buffer);
 
     try std.testing.expectEqual(@as(usize, 3), unnamed.len);
@@ -128,7 +128,7 @@ test "two endpoints share the responses wire and are told apart by provider" {
 
 test "ndjson is reachable now that an unnamed wire can carry it" {
     var ndjson_sources: usize = 0;
-    for (OAPX_API_NAMES) |api| {
+    for (OXAP_API_NAMES) |api| {
         const mapping = mapApiToWire(api) orelse continue;
         if (mapping.framing == .ndjson) ndjson_sources += 1;
     }

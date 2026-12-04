@@ -16,6 +16,12 @@ its client once. A resume keeps the model and effort Codex reports, and a
 reopen reports itself recovered. The default factory launches the configured
 executable with `open-agent-protocol` as its client name.
 
+An embedding host can pass resolved remote MCP endpoints and private HTTP
+headers to `Adapter::open_with_sources` (`OpenWithSources` in Go). Supply the
+sources again when reopening. Both adapters send them to Codex under
+`config.mcp_servers` and publish the IDs and endpoints in session state.
+Headers travel over the private app-server pipe.
+
 `Session::submit` starts a Codex turn for user text and answers with the run
 it admitted. It refuses what Go refuses before any native call, and a
 `turn/start` with no turn id closes the session. Codex's `turn/started`

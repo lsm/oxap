@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strings"
 	"time"
 
@@ -209,6 +210,13 @@ func (s *Server) capabilities(ctx context.Context, e protocol.Envelope) (protoco
 		return protocol.Envelope{}, err
 	}
 	capabilities := descriptor.Capabilities
+	_, listsSkills := capabilities.Features[protocol.FeatureSkillsList]
+	_, selectsSkills := capabilities.Features[protocol.FeatureSkillSelection]
+	if listsSkills || selectsSkills {
+		capabilities.Features = maps.Clone(capabilities.Features)
+		delete(capabilities.Features, protocol.FeatureSkillsList)
+		delete(capabilities.Features, protocol.FeatureSkillSelection)
+	}
 	if s.hub.Binding() != nil {
 		features := make(map[string]protocol.FeatureSupport, len(capabilities.Features)+1)
 		for key, support := range capabilities.Features {
@@ -424,6 +432,9 @@ func (s *Server) submit(ctx context.Context, streams context.Context, e protocol
 	var request protocol.MessageSubmitRequest
 	if err := e.DecodePayload(&request); err != nil {
 		return protocol.Envelope{}, nil, &refusal{code: "invalid_payload", message: err.Error()}
+	}
+	if request.SkillChoice != nil {
+		return protocol.Envelope{}, nil, &base.UnsupportedControlError{Feature: protocol.FeatureSkillSelection, Reason: base.ControlUnadvertised}
 	}
 	subscription, err := s.hub.Subscribe(streams, entry.ID())
 	if err != nil {

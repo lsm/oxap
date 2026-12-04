@@ -1,8 +1,8 @@
 const std = @import("std");
 
 const replay_id = "conformance-replay-1";
-const oap_types = @import("types");
-const oap_envelope = @import("envelope");
+const oxap_types = @import("types");
+const oxap_envelope = @import("envelope");
 const endpoint_client = @import("endpoint_client");
 const json_writer = @import("json_writer");
 
@@ -110,11 +110,11 @@ const Identity = struct {
     profile: []const u8,
 };
 
-const current_identity: Identity = .{ .protocol = oap_types.PROTOCOL, .version = oap_types.VERSION, .profile = oap_types.PROFILE };
+const current_identity: Identity = .{ .protocol = oxap_types.PROTOCOL, .version = oxap_types.VERSION, .profile = oxap_types.PROFILE };
 const retired_identity: Identity = .{
-    .protocol = oap_types.RETIRED_PROTOCOL,
-    .version = oap_types.RETIRED_VERSION,
-    .profile = oap_types.RETIRED_PROTOCOL ++ ".agent-control-core",
+    .protocol = oxap_types.RETIRED_PROTOCOL,
+    .version = oxap_types.RETIRED_VERSION,
+    .profile = oxap_types.RETIRED_PROTOCOL ++ ".agent-control-core",
 };
 
 fn lineBudget(line_deadline_ms: i64) std.Io.Timeout {
@@ -252,8 +252,8 @@ const Runner = struct {
     allocator: std.mem.Allocator,
     client: endpoint_client.Client = undefined,
     report: Report,
-    responses: std.ArrayList(oap_types.Envelope) = .empty,
-    events: std.ArrayList(oap_types.Envelope) = .empty,
+    responses: std.ArrayList(oxap_types.Envelope) = .empty,
+    events: std.ArrayList(oxap_types.Envelope) = .empty,
     controls: std.ArrayList(ControlFrame) = .empty,
     run_events: std.ArrayList([]const u8) = .empty,
     session: []const u8,
@@ -364,7 +364,7 @@ const Runner = struct {
         }
     }
 
-    fn takeAnswer(self: *Runner, id: []const u8) ?oap_types.Envelope {
+    fn takeAnswer(self: *Runner, id: []const u8) ?oxap_types.Envelope {
         for (self.responses.items, 0..) |*candidate, index| {
             const reply = candidate.in_reply_to orelse continue;
             if (std.mem.eql(u8, reply, id)) return self.responses.orderedRemove(index);
@@ -372,7 +372,7 @@ const Runner = struct {
         return null;
     }
 
-    fn answer(self: *Runner, id: []const u8, deadline: Deadline) !oap_types.Envelope {
+    fn answer(self: *Runner, id: []const u8, deadline: Deadline) !oxap_types.Envelope {
         while (true) {
             if (self.takeAnswer(id)) |found| return found;
             if (!deadline.expired()) {
@@ -402,7 +402,7 @@ const Runner = struct {
             };
             return;
         }
-        var envelope = try oap_envelope.deserializeEnvelope(frame.envelope, self.allocator);
+        var envelope = try oxap_envelope.deserializeEnvelope(frame.envelope, self.allocator);
         if (envelope.in_reply_to != null) {
             self.responses.append(self.allocator, envelope) catch |err| {
                 envelope.deinit(self.allocator);
@@ -442,7 +442,7 @@ const Runner = struct {
                     };
                 },
                 .envelope => |envelope_line| {
-                    var envelope = try oap_envelope.deserializeEnvelope(envelope_line, self.allocator);
+                    var envelope = try oxap_envelope.deserializeEnvelope(envelope_line, self.allocator);
                     if (envelope.in_reply_to != null) {
                         self.responses.append(self.allocator, envelope) catch |err| {
                             envelope.deinit(self.allocator);
@@ -460,7 +460,7 @@ const Runner = struct {
         return error.ControlUnanswered;
     }
 
-    fn nextEvent(self: *Runner, deadline: Deadline) !oap_types.Envelope {
+    fn nextEvent(self: *Runner, deadline: Deadline) !oxap_types.Envelope {
         while (self.events.items.len == 0) {
             if (!deadline.expired()) {
                 try self.pullUntil(deadline);
@@ -472,19 +472,19 @@ const Runner = struct {
         return self.events.orderedRemove(0);
     }
 
-    fn probe(self: *Runner, payload: oap_types.Payload, run_id: ?[]const u8, revision: []const u8) ![]const u8 {
+    fn probe(self: *Runner, payload: oxap_types.Payload, run_id: ?[]const u8, revision: []const u8) ![]const u8 {
         var owned = payload;
         defer owned.deinit(self.allocator);
         const id = try self.nextId("request");
         errdefer self.allocator.free(id);
-        const envelope: oap_types.Envelope = .{
+        const envelope: oxap_types.Envelope = .{
             .id = id,
             .payload = owned,
             .session_id = self.session,
             .run_id = run_id,
             .capability_revision = if (revision.len == 0) null else revision,
         };
-        const line = try oap_envelope.serializeEnvelope(envelope, self.allocator);
+        const line = try oxap_envelope.serializeEnvelope(envelope, self.allocator);
         defer self.allocator.free(line);
         try self.client.write(line);
         return id;
@@ -513,7 +513,7 @@ const Runner = struct {
         return id;
     }
 
-    fn request(self: *Runner, payload: oap_types.Payload, run_id: ?[]const u8, deadline: Deadline) !oap_types.Envelope {
+    fn request(self: *Runner, payload: oxap_types.Payload, run_id: ?[]const u8, deadline: Deadline) !oxap_types.Envelope {
         const id = try self.probe(payload, run_id, self.revision);
         defer self.allocator.free(id);
 
@@ -546,8 +546,8 @@ const Runner = struct {
         var init_handed_off = false;
         errdefer if (!init_handed_off) {
             for (init_fields[0..init_built]) |copy| self.allocator.free(copy);
-            if (versions_owned) oap_types.freeStringList(self.allocator, versions);
-            if (profiles_owned) oap_types.freeStringList(self.allocator, profiles);
+            if (versions_owned) oxap_types.freeStringList(self.allocator, versions);
+            if (profiles_owned) oxap_types.freeStringList(self.allocator, profiles);
         };
         init_fields[0] = try self.allocator.dupe(u8, "conformance");
         init_built = 1;
@@ -556,9 +556,9 @@ const Runner = struct {
         const participant_id = init_fields[0];
         const participant_name = init_fields[1];
 
-        versions = try oap_types.dupeStringList(self.allocator, &.{oap_types.VERSION});
+        versions = try oxap_types.dupeStringList(self.allocator, &.{oxap_types.VERSION});
         versions_owned = true;
-        profiles = try oap_types.dupeStringList(self.allocator, &.{oap_types.PROFILE});
+        profiles = try oxap_types.dupeStringList(self.allocator, &.{oxap_types.PROFILE});
         profiles_owned = true;
 
         init_handed_off = true;
@@ -847,7 +847,7 @@ const Runner = struct {
         defer self.allocator.free(never);
         const id = try self.nextId("request");
         defer self.allocator.free(id);
-        const envelope: oap_types.Envelope = .{
+        const envelope: oxap_types.Envelope = .{
             .id = id,
             .payload = .{ .session_open_request = .{
                 .session_id = never,
@@ -857,7 +857,7 @@ const Runner = struct {
             .session_id = never,
             .capability_revision = if (self.revision.len == 0) null else self.revision,
         };
-        const line = try oap_envelope.serializeEnvelope(envelope, self.allocator);
+        const line = try oxap_envelope.serializeEnvelope(envelope, self.allocator);
         defer self.allocator.free(line);
         try self.client.write(line);
 
@@ -1050,10 +1050,10 @@ const Runner = struct {
         return named;
     }
 
-    fn scriptedMessages(self: *Runner) ![]oap_types.Message {
+    fn scriptedMessages(self: *Runner) ![]oxap_types.Message {
         const text = try self.allocator.dupe(u8, "drive one scripted run");
         errdefer self.allocator.free(text);
-        const messages = try self.allocator.alloc(oap_types.Message, 1);
+        const messages = try self.allocator.alloc(oxap_types.Message, 1);
         errdefer self.allocator.free(messages);
         messages[0] = .{ .role = .user, .content = .{ .text = text } };
         return messages;
@@ -1068,7 +1068,7 @@ const Runner = struct {
                 return;
             }) orelse return;
             if (frame == .control) continue;
-            var envelope = oap_envelope.deserializeEnvelope(frame.envelope, self.allocator) catch |err| {
+            var envelope = oxap_envelope.deserializeEnvelope(frame.envelope, self.allocator) catch |err| {
                 try self.fail("frames the endpoint writes after the run completes decode", @errorName(err));
                 return;
             };
@@ -1135,7 +1135,7 @@ const Runner = struct {
         }
     }
 
-    fn answerPermission(self: *Runner, gate: *const oap_types.PermissionEvent, deadline: Deadline) !void {
+    fn answerPermission(self: *Runner, gate: *const oxap_types.PermissionEvent, deadline: Deadline) !void {
         if (gate.choices.len == 0) return error.NoChoicesOffered;
 
         const fields = [_][]const u8{
@@ -1157,7 +1157,7 @@ const Runner = struct {
             built += 1;
         }
 
-        const payload: oap_types.Payload = .{ .permission_resolve_request = .{
+        const payload: oxap_types.Payload = .{ .permission_resolve_request = .{
             .interaction_id = copies[0],
             .requested_by = copies[1],
             .responded_by = copies[2],
@@ -1171,7 +1171,7 @@ const Runner = struct {
         resolved.deinit(self.allocator);
     }
 
-    fn answerInput(self: *Runner, gate: *const oap_types.UserInputEvent, deadline: Deadline) !void {
+    fn answerInput(self: *Runner, gate: *const oxap_types.UserInputEvent, deadline: Deadline) !void {
         const fields = [_][]const u8{
             gate.interaction_id,
             gate.requested_by,
@@ -1181,7 +1181,7 @@ const Runner = struct {
         };
         var copies: [fields.len][]const u8 = undefined;
         var built: usize = 0;
-        var answers: []oap_types.InputAnswer = &.{};
+        var answers: []oxap_types.InputAnswer = &.{};
         var answered: usize = 0;
         var handed_off = false;
         errdefer if (!handed_off) {
@@ -1194,7 +1194,7 @@ const Runner = struct {
             built += 1;
         }
 
-        answers = try self.allocator.alloc(oap_types.InputAnswer, gate.questions.len);
+        answers = try self.allocator.alloc(oxap_types.InputAnswer, gate.questions.len);
         for (gate.questions) |question| {
             answers[answered] = .{ .question_id = undefined, .text = null, .selected_option_ids = &.{} };
             answers[answered].question_id = try self.allocator.dupe(u8, question.id);
@@ -1208,7 +1208,7 @@ const Runner = struct {
             }
         }
 
-        const payload: oap_types.Payload = .{ .user_input_resolve_request = .{
+        const payload: oxap_types.Payload = .{ .user_input_resolve_request = .{
             .interaction_id = copies[0],
             .requested_by = copies[1],
             .responded_by = copies[2],
@@ -1995,7 +1995,7 @@ test "an event already buffered when the budget runs out is still delivered" {
         runner.events.deinit(std.testing.allocator);
     }
 
-    const envelope = try oap_envelope.deserializeEnvelope(
+    const envelope = try oxap_envelope.deserializeEnvelope(
         \\{"protocol":"oxap","version":"0.2","profile":"oxap.agent-control-core","type":"run.started","id":"b1","sequence":1,"run_id":"run-1","payload":{"session_id":"conformance","run_id":"run-1","status":"running"}}
     ++ "\n",
         std.testing.allocator,

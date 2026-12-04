@@ -1,23 +1,23 @@
 const std = @import("std");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 
-pub const PROTOCOL = oap_types.PROTOCOL;
-pub const VERSION = oap_types.VERSION;
+pub const PROTOCOL = oxap_types.PROTOCOL;
+pub const VERSION = oxap_types.VERSION;
 pub const PROFILE = PROTOCOL ++ ".model-provider-core";
 
 pub const SUPPORTED_PROTOCOL_VERSIONS = [_][]const u8{VERSION};
 
-pub const Role = oap_types.Role;
-pub const ContentPart = oap_types.ContentPart;
-pub const ToolCallPart = oap_types.ToolCallPart;
-pub const ToolResultPart = oap_types.ToolResultPart;
-pub const Content = oap_types.Content;
-pub const Message = oap_types.Message;
-pub const Usage = oap_types.Usage;
-pub const DetailEntry = oap_types.DetailEntry;
+pub const Role = oxap_types.Role;
+pub const ContentPart = oxap_types.ContentPart;
+pub const ToolCallPart = oxap_types.ToolCallPart;
+pub const ToolResultPart = oxap_types.ToolResultPart;
+pub const Content = oxap_types.Content;
+pub const Message = oxap_types.Message;
+pub const Usage = oxap_types.Usage;
+pub const DetailEntry = oxap_types.DetailEntry;
 
-pub const freeStringList = oap_types.freeStringList;
-pub const dupeStringList = oap_types.dupeStringList;
+pub const freeStringList = oxap_types.freeStringList;
+pub const dupeStringList = oxap_types.dupeStringList;
 
 pub const Wire = enum {
     @"openai-responses",
@@ -209,7 +209,7 @@ pub const ErrorAction = enum {
     accept,
 };
 
-pub const ProtocolError = oap_types.ProtocolErrorOf(ErrorCode);
+pub const ProtocolError = oxap_types.ProtocolErrorOf(ErrorCode);
 
 pub const MaxTokensField = enum {
     max_tokens,
@@ -881,7 +881,7 @@ test "every payload tag round-trips through its wire name" {
 
 test "the profile names the model provider core and not agent control" {
     try std.testing.expectEqualStrings("oxap.model-provider-core", PROFILE);
-    try std.testing.expect(!std.mem.eql(u8, PROFILE, oap_types.PROFILE));
+    try std.testing.expect(!std.mem.eql(u8, PROFILE, oxap_types.PROFILE));
 }
 
 fn typeNameForTag(tag: std.meta.Tag(Payload)) []const u8 {

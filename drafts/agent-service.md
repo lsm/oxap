@@ -335,7 +335,7 @@ once and both transports obey it; the tables below say which shapes differ.
   `TestCancelRejections`, `TestModelsRouteRefusesAMisscopedCatalog`,
   `TestHubRefusesAMisScopedToolCatalog`.
 - **A response to a request that carries no envelope mints its own correlation
-  id.** `state`, `tools`, `models` and `capabilities` have no request envelope
+  id.** `state`, `tools`, `skills`, `models` and `capabilities` have no request envelope
   to reply to, so the hub writes `in_reply_to: "oap-request-N"`. A client
   correlates those on its own request id, not on `in_reply_to`.
   Pinned: `TestStateEndpoint`, `TestToolsRouteServesTheSessionCatalog`,
@@ -929,6 +929,7 @@ error. That is stated because the four reasons are the whole set.
 | `GET /sessions/history` | `history` | `{"sessions":[...],"next_cursor":…}` | see [history](#history) |
 | `GET /sessions/{id}/state` | `state` | `session.state.response` | `unknown_session` 404, `state_failed` 500, `internal` 500 |
 | `GET /sessions/{id}/tools` | `tools` | `action.tools.list.response` | see [tools](#tools) |
+| `GET /sessions/{id}/skills` | `skills` | `skills.list.response` | see [skills](#skills) |
 | `GET /sessions/{id}/models` | `models` | `models.response` | see [models](#models) |
 | `POST /sessions/{id}/submit` | `submit` | `session.message.submit.response`, or `session.compact.response` for a compaction | see [submit](#submit) |
 | `POST /sessions/{id}/resolve` | `resolve` | the matching resolve response | see [resolve](#resolve) |
@@ -1177,9 +1178,9 @@ needs a whole-body deadline, which is not what either tree has.
 the same for a path no pattern matches, and the draft's codes are
 `invalid_request`, `unknown_adapter` and `unknown_session` — none of which is
 "this URL does not exist". So the answer carries no `error.response` envelope.
-The fifteen core routes and the seven work routes are written in both trees (D30 closed): Zig dispatches each to the same
-`Frontend` operation the stdio op runs, so an answer's shape is shared rather
-than written twice. A path that is a route asked with another method answers
+The three hubs share sixteen core routes and seven work routes (D30 closed).
+Zig dispatches each route to the same `Frontend` operation as its stdio counterpart.
+A path that is a route asked with another method answers
 `405 Method Not Allowed` with an `Allow` header naming the one it takes —
 `GET, HEAD` for a `GET` route, since Go's mux serves `HEAD` on every `GET`
 pattern — which is what Go's method-qualified patterns answer, and a `HEAD` is
@@ -1223,7 +1224,7 @@ and it is the one still open.
   `.method_not_allowed` for a known path with the wrong method, distinct from `.not_found`. That
   distinction is **not wired into the running hub**: no module imports `routes.zig` — `build.zig`
   builds `hub_routes_mod` for its standalone test only — and `runHubHttp`
-  (`zig/src/tools/makai.zig:1582-1594`) never calls `route()`, answering `.not_found` past the gates.
+  (`zig/src/tools/oxap.zig:1582-1594`) never calls `route()`, answering `.not_found` past the gates.
   So the running hub answers a wrong method on a known path `404`, and whether it should answer
   `405` is the open question; it is not settled here, so the open question is what the draft says a
   wrong method should answer. **It is recorded here as a separate question on purpose.** The
@@ -1361,7 +1362,7 @@ removed. **That was false, and was measured rather than assumed.** The pinning t
   failed when both bounds were removed, and a second claimed the budget was pinned at `:1417`. The
   first does not hold and the second contradicts the row above. Both are withdrawn.
 - **the `readBody` failure path answers completely, and the daemon gives up on a peer that stops** —
-  `makai.zig:1591` is the third and last `drain` call site, and the only one none of the rows above
+  `oxap.zig:1591` is the third and last `drain` call site, and the only one none of the rows above
   reached. `TestHubAddrAnswersACompleteTransportFailureWhenTheBodyStopsShort` reaches it with a head
   the gate admits (`Content-Type: application/json`, so `answer()` does not refuse and the request goes
   on to `readBody`), a declared 8 MiB, 4096 body bytes sent, and then a **TCP half-close**. `readBody`
@@ -1377,7 +1378,7 @@ removed. **That was false, and was measured rather than assumed.** The pinning t
   daemon waiting for the declared body would have said nothing and the read would have timed out.
   **Two negative controls fail it:** `readBody` treating a short body as complete answers `404`, and
   mapping `BodyTruncated` to a different refusal answers `413`. **The drain on this path is NOT
-  pinned, and the mutation says so: deleting `makai.zig:1591` outright leaves the test `EXIT=0`**
+  pinned, and the mutation says so: deleting `oxap.zig:1591` outright leaves the test `EXIT=0`**
   green, because after a half-close the drain's first read returns EOF immediately, so nothing about
   the drain reaches this client. So the **`content_length -| filled` arithmetic and this site's
   reachability are unproved** by this test, by the rows above, and by anything else on main, and no
@@ -1776,8 +1777,9 @@ never connects overflows exactly as a slow consumer does, and the adopter reads
 
 ## The operations
 
-The transports share seventeen ops and [`shutdown`](#shutdown-and-exit-on-stdio),
-which uses `POST /shutdown` over HTTP. The stdio hubs also serve
+The transports share eighteen ops, including [`skills`](#skills), and
+[`shutdown`](#shutdown-and-exit-on-stdio), which uses `POST /shutdown` over HTTP.
+The stdio hubs also serve
 [`session.model.switch`](#sessionmodelswitch). See [D38](#d38--session-model-switch-has-no-http-route)
 for HTTP.
 Each row gives the request line's parameters, the answer, and the errors. A
@@ -2107,6 +2109,20 @@ hold is read through its latest binding, closed ones included. Over HTTP it is
 - **pinned by:** `TestToolsOpMatchesHTTP`, `TestToolsRouteServesTheSessionCatalog`,
   `TestToolsRouteRefusesAnEndpointWithNoCatalog`, `TestHubRefusesAMisScopedToolCatalog`,
   `TestHubRefusesACatalogItCannotBindToADescriptor`, `TestHubRepairsAnAbsentToolList`.
+
+### `skills`
+
+- **params:** `session_id` and `allow_degraded_features`, as for `models`.
+- **answer:** a session-scoped `skills.list.response` envelope with the catalog
+  revision and each skill's name, description, and effective enabled state.
+- **errors:** `unknown_session` (404), `unsupported_feature` (400, with
+  `feature` and `reason` in `details`), `capability_degraded` (400),
+  `session_closed` (409), `skills_failed` (502), `internal` (500).
+- **pinned by:** the [Zig hub skills journey](../.claude/skills/verify/journeys/zig-hub-skills.md)
+  and the [Go](../.claude/skills/verify/journeys/go-hub-skills.md) and
+  [Rust](../.claude/skills/verify/journeys/rust-hub-skills.md) journeys.
+  They drive both transports against the memory adapter and exercise Go
+  `Session.Skills` and TypeScript `session.skills()`.
 
 ### `submit`
 
