@@ -1278,7 +1278,7 @@ test "a reopen resumes the bound stored session and reports the model it ran und
     defer fake.deinit(testing.allocator);
     var adapter = Adapter.init(testing.allocator, fake.config());
     var refusal = contract.Refusal{};
-    const opened = try adapter.adapter().open(held, .{ .session_id = "oap-session", .participant = "user", .reopen = true, .native_session_id = "stored-1" }, &refusal);
+    const opened = try adapter.adapter().open(held, .{ .session_id = "oxap-session", .participant = "user", .reopen = true, .native_session_id = "stored-1" }, &refusal);
     defer opened.teardown();
     const state_value = try opened.state(held, &refusal);
     try testing.expect(state_value.recovered);

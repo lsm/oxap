@@ -1355,7 +1355,7 @@ fn mockStream(
     mock.last_thinking_level = options.thinking_level;
     mock.last_message_count = context.messages.len;
     const system_prompt = context.system_prompt.slice();
-    mock.saw_workspace_prompt = std.mem.indexOf(u8, system_prompt, "Default workspace root: /tmp/makai-workspace") != null and
+    mock.saw_workspace_prompt = std.mem.indexOf(u8, system_prompt, "Default workspace root: /tmp/oxap-workspace") != null and
         std.mem.indexOf(u8, system_prompt, "`workspace_root`") != null;
 
     const stream = try allocator.create(event_stream.AssistantMessageEventStream);
@@ -1545,7 +1545,7 @@ fn cdReportingTool(
     _ = on_update_ctx;
     _ = on_update;
     const details = try std.json.Stringify.valueAlloc(allocator, .{
-        .working_directory = "/tmp/makai-workspace/sub",
+        .working_directory = "/tmp/oxap-workspace/sub",
         .working_directory_observed = true,
     }, .{});
     const content = try allocator.alloc(ai_types.UserContentPart, 1);
@@ -1701,7 +1701,7 @@ test "local runtime includes startup cwd as default workspace root in provider p
     const runtime_loop = try LoopRuntime.init(std.testing.allocator, .{
         .protocol = makeProtocol(&mock),
         .models = &models,
-        .workspace_root = "/tmp/makai-workspace",
+        .workspace_root = "/tmp/oxap-workspace",
         .run_async = false,
     });
     defer runtime_loop.deinit();
@@ -2811,7 +2811,7 @@ test "a shell result moves the working directory and leaves the prompt alone" {
         .protocol = makeProtocol(&mock),
         .models = &models,
         .tools = &tools,
-        .workspace_root = "/tmp/makai-workspace",
+        .workspace_root = "/tmp/oxap-workspace",
         .run_async = false,
     });
     defer runtime_loop.deinit();
@@ -2820,11 +2820,11 @@ test "a shell result moves the working directory and leaves the prompt alone" {
     var handle = runtime.createSession();
     try handle.start();
     try handle.submitTurn("move");
-    try std.testing.expectEqualStrings("/tmp/makai-workspace/sub", runtime.workingDirectory());
+    try std.testing.expectEqualStrings("/tmp/oxap-workspace/sub", runtime.workingDirectory());
 }
 
 test "only a command that moved moves the session, and the result says where it is" {
-    const runtime_loop = try LoopRuntime.init(std.testing.allocator, .{ .workspace_root = "/tmp/makai-workspace" });
+    const runtime_loop = try LoopRuntime.init(std.testing.allocator, .{ .workspace_root = "/tmp/oxap-workspace" });
     defer runtime_loop.deinit();
     const runtime = &runtime_loop.runtime;
 
@@ -2832,20 +2832,20 @@ test "only a command that moved moves the session, and the result says where it 
     parts[0] = .{ .text = .{ .text = try std.testing.allocator.dupe(u8, "stdout:\n\nstderr:\n") } };
     var result = agent.AgentToolResult{ .content = OwnedSlice(ai_types.UserContentPart).initOwned(parts) };
     defer result.deinit(std.testing.allocator);
-    const details = "{\"working_directory\":\"/tmp/makai-workspace/sub\",\"working_directory_observed\":true}";
+    const details = "{\"working_directory\":\"/tmp/oxap-workspace/sub\",\"working_directory_observed\":true}";
 
-    runtime_loop.loop.adoptReportedWorkingDirectory("{\"workspace_root\":\"/tmp/makai-workspace/sub\"}", details, &result);
-    try std.testing.expectEqualStrings("/tmp/makai-workspace", runtime.workingDirectory());
+    runtime_loop.loop.adoptReportedWorkingDirectory("{\"workspace_root\":\"/tmp/oxap-workspace/sub\"}", details, &result);
+    try std.testing.expectEqualStrings("/tmp/oxap-workspace", runtime.workingDirectory());
     try std.testing.expectEqualStrings("stdout:\n\nstderr:\n", result.content.slice()[0].text.text);
 
-    runtime_loop.loop.adoptReportedWorkingDirectory("{\"workspace_root\":\"/tmp/makai-workspace\"}", details, &result);
-    try std.testing.expectEqualStrings("/tmp/makai-workspace/sub", runtime.workingDirectory());
-    try std.testing.expect(std.mem.endsWith(u8, result.content.slice()[0].text.text, "\ncwd: /tmp/makai-workspace/sub"));
+    runtime_loop.loop.adoptReportedWorkingDirectory("{\"workspace_root\":\"/tmp/oxap-workspace\"}", details, &result);
+    try std.testing.expectEqualStrings("/tmp/oxap-workspace/sub", runtime.workingDirectory());
+    try std.testing.expect(std.mem.endsWith(u8, result.content.slice()[0].text.text, "\ncwd: /tmp/oxap-workspace/sub"));
 
-    const big = "{\"raw_bytes\":40000,\"compressed\":true,\"details\":{\"working_directory\":\"/tmp/makai-workspace/big\",\"working_directory_observed\":true}}";
-    runtime_loop.loop.adoptReportedWorkingDirectory("{\"workspace_root\":\"/tmp/makai-workspace\"}", big, &result);
-    try std.testing.expectEqualStrings("/tmp/makai-workspace/big", runtime.workingDirectory());
-    try std.testing.expect(std.mem.endsWith(u8, result.content.slice()[0].text.text, "\ncwd: /tmp/makai-workspace/big"));
+    const big = "{\"raw_bytes\":40000,\"compressed\":true,\"details\":{\"working_directory\":\"/tmp/oxap-workspace/big\",\"working_directory_observed\":true}}";
+    runtime_loop.loop.adoptReportedWorkingDirectory("{\"workspace_root\":\"/tmp/oxap-workspace\"}", big, &result);
+    try std.testing.expectEqualStrings("/tmp/oxap-workspace/big", runtime.workingDirectory());
+    try std.testing.expect(std.mem.endsWith(u8, result.content.slice()[0].text.text, "\ncwd: /tmp/oxap-workspace/big"));
 }
 
 test "runtime ends a run whose last reply finished without an output-limit warning" {
