@@ -28,6 +28,7 @@ use crate::native::{
 use crate::permissions::confirm;
 use crate::process::{ClientInfo, ProcessConfig, ProcessFactory};
 use crate::rpc::{self, error, Fault};
+use crate::selection::{feature as selection_feature, Selection};
 use crate::session::{Session, Shared, TurnRoute};
 
 pub(crate) const ENDPOINT_ID: &str = "codex.app-server";
@@ -75,6 +76,9 @@ impl Adapter {
         }
         let factory = config.factory.clone().unwrap_or_else(|| {
             let mut process = config.process.clone();
+            process
+                .args
+                .extend(["-c".into(), "thread_unload_delay_secs=0".into()]);
             process.client_info = ClientInfo {
                 name: "open-agent-protocol".into(),
                 version: CLIENT_VERSION.into(),
@@ -164,13 +168,29 @@ impl Adapter {
         let mut native_model = String::new();
         let mut level = request.reasoning_level.clone();
         let mut recovery = None;
+        let start = ThreadStartParams {
+            model: self.config.model.clone(),
+            cwd: self.config.process.dir.clone(),
+            approval_policy: self.config.approval_policy.clone(),
+            sandbox: self.config.sandbox.clone(),
+            config: settings,
+            ephemeral: false,
+        };
+        let mut selection = Selection::new(start.clone(), !thread_id.is_empty());
         if thread_id.is_empty() {
+            if let Some(message) = &request.message {
+                selection
+                    .prepare_open(
+                        &*self.factory,
+                        &client,
+                        caller,
+                        message.submit(request.session_id.clone()),
+                    )
+                    .map_err(fail)?;
+            }
             let params = ThreadStartParams {
-                model: self.config.model.clone(),
-                cwd: self.config.process.dir.clone(),
-                approval_policy: self.config.approval_policy.clone(),
-                sandbox: self.config.sandbox.clone(),
-                config: settings,
+                config: selection.config(),
+                ..start.clone()
             };
             let response: ThreadStartResponse = caller
                 .call(&client, || call(&*client, METHOD_THREAD_START, &params))
@@ -192,7 +212,7 @@ impl Adapter {
                 cwd: self.config.process.dir.clone(),
                 approval_policy: self.config.approval_policy.clone(),
                 sandbox: self.config.sandbox.clone(),
-                config: settings,
+                config: start.config.clone(),
             };
             let response: ThreadResumeResponse = caller
                 .call(&client, || call(&*client, METHOD_THREAD_RESUME, &params))
@@ -264,6 +284,7 @@ impl Adapter {
             request.participant.id.clone(),
             TurnRoute {
                 model,
+                selection: std::sync::Mutex::new(selection),
                 images: self.images().clone(),
                 revision: descriptor.capability_revision,
                 frame_limit: if self.config.process.frame_limit == 0 {
@@ -390,7 +411,7 @@ pub(crate) fn features() -> BTreeMap<String, FeatureSupport> {
             ..feature(SupportLevel::NATIVE, "turn/start carries the model for one turn")
         }),
         (FEATURE_INSTRUCTIONS, feature(SupportLevel::UNAVAILABLE, "this pin exposes no per-turn instruction override")),
-        (FEATURE_TOOL_SELECTION, feature(SupportLevel::UNAVAILABLE, "this pin exposes no per-turn tool policy")),
+        (FEATURE_TOOL_SELECTION, selection_feature()),
         (FEATURE_STRUCTURED_OUTPUT, feature(SupportLevel::NATIVE, "turn/start.outputSchema constrains the turn's final assistant message")),
         ("run.streaming", native()),
         ("run.status", native()),

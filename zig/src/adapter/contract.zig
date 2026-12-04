@@ -174,6 +174,7 @@ pub fn copyToolAttribution(arena: std.mem.Allocator, attribution: ?ToolAttributi
 }
 
 pub const OpenRequest = struct {
+    message_json: ?[]const u8 = null,
     tool_attribution: ?ToolAttribution = null,
     session_id: []const u8 = "",
     participant: []const u8,

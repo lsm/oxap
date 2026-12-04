@@ -60,6 +60,7 @@ func ElectionGate(ctx context.Context, hub *Hub, name string, revision string, r
 }
 
 func OpenCompound(ctx context.Context, hub *Hub, name string, open base.OpenRequest, compound CompoundOpen) (CompoundResult, error) {
+	open.Message = compound.Message
 	entry, state, err := hub.openIn(ctx, name, compound.Directory, open, nil)
 	if err != nil {
 		return CompoundResult{}, err

@@ -354,7 +354,7 @@ jobs:
           cache: false
 
       - name: Build oapx
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oapx-parity
+        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-parity
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -364,9 +364,16 @@ jobs:
 
       - name: Compare the served Zig, Go, and Rust backends
         env:
-          OAP_OAPX_BIN: /tmp/oapx-parity/bin/oxap
+          OAP_OAPX_BIN: /tmp/oxap-parity/bin/oxap
           OAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oap-rust-hub
         run: bash .claude/skills/verify/scripts/backend-parity.sh
+
+      - name: Replay Codex run tool selection in each backend
+        run: |
+          go build -o /tmp/oxap-go-tool-selection ./go/cmd/goxap
+          python3 .claude/skills/verify/scripts/codex-tool-selection-replay.py /tmp/oxap-go-tool-selection --kind go
+          python3 .claude/skills/verify/scripts/codex-tool-selection-replay.py rust/target/debug/oap-rust-hub --kind rust
+          python3 .claude/skills/verify/scripts/codex-tool-selection-replay.py /tmp/oxap-parity/bin/oxap --kind zig
 
       - name: Setup Node for SDK command parity
         uses: actions/setup-node@v4
@@ -384,10 +391,10 @@ jobs:
           python-version: "3.11"
 
       - name: Compare Zig and Rust auth usage
-        run: python3 .claude/skills/verify/scripts/rust-auth-usage.py /tmp/oapx-parity/bin/oxap rust/target/debug/oap-rust-hub
+        run: python3 .claude/skills/verify/scripts/rust-auth-usage.py /tmp/oxap-parity/bin/oxap rust/target/debug/oap-rust-hub
 
       - name: Require command exit evidence through every public SDK
-        run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oapx-parity/bin/oxap --output-dir /tmp/oap-sdk-command
+        run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oxap-parity/bin/oxap --output-dir /tmp/oap-sdk-command
 
       - name: Verify Rust skill catalogs, provider model metadata and stored Copilot discovery
         run: |
@@ -400,7 +407,7 @@ jobs:
 
       - name: Require the Go inference layer to serve the trace oapx and the Rust hub serve
         env:
-          OAP_OAPX_BIN: /tmp/oapx-parity/bin/oxap
+          OAP_OAPX_BIN: /tmp/oxap-parity/bin/oxap
           OAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oap-rust-hub
         run: go test ./go/internal/inferenceserve/ -run 'TestInferenceTracesMatch(Oapx|RustHub)|TestRustHubCatalogMatchesOapx|TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub' -v
 

@@ -29,6 +29,7 @@ pub use refuse::*;
 
 #[derive(Clone, Debug, Default)]
 pub struct OpenRequest {
+    pub message: Option<oxap_protocol::OpenMessage>,
     pub session_id: SessionId,
     pub participant: Participant,
     pub metadata: serde_json::Map<String, Value>,

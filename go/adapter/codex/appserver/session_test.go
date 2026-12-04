@@ -1095,7 +1095,6 @@ func TestSubmitRefusesUnadvertisedControls(t *testing.T) {
 		feature string
 	}{
 		"instructions": {request: protocol.MessageSubmitRequest{Instructions: protocol.ControlValue("be terse")}, feature: protocol.FeatureInstructions},
-		"tool choice":  {request: protocol.MessageSubmitRequest{ToolChoice: json.RawMessage(`{"allowed":[]}`)}, feature: protocol.FeatureToolSelection},
 	} {
 		client, session, _ := openFake(t)
 		request := testCase.request

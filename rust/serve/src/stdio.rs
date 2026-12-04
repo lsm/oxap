@@ -1030,6 +1030,7 @@ pub(crate) fn open(
         metadata.insert(key.clone(), value);
     }
     let opening = oxap_adapter::OpenRequest {
+        message: asked.message.clone(),
         session_id: asked.session_id.clone().unwrap_or_default(),
         participant: oxap_protocol::Participant {
             id: crate::DEFAULT_PARTICIPANT.into(),
