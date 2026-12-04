@@ -7075,10 +7075,24 @@ fn buildContextUnderFailure(allocator: std.mem.Allocator, source: []const oxap_t
         .api = "anthropic-messages",
         .model_id = "claude-sonnet-4-5",
     });
-    context.deinit(allocator);
+    defer context.deinit(allocator);
+
+    try std.testing.expectEqual(@as(usize, 4), context.messages.len);
+    try std.testing.expect(context.messages[2] == .tool_result);
+    try std.testing.expectEqualStrings("c1", context.messages[2].tool_result.tool_call_id);
+    for ([_][2]usize{ .{ 0, 1 }, .{ 3, 0 } }) |location| {
+        const message = context.messages[location[0]];
+        try std.testing.expect(message == .user and message.user.content == .parts);
+        const content = message.user.content.parts;
+        try std.testing.expectEqual(@as(usize, 2), content.len);
+        const part = content[location[1]];
+        try std.testing.expect(part == .image);
+        try std.testing.expectEqualStrings("aGk=", part.image.data);
+        try std.testing.expectEqualStrings("image/png", part.image.mime_type);
+    }
 }
 
-test "building an inference context leaks nothing and frees nothing twice under allocation failure" {
+test "inference context releases inline images and tool results on allocation failure" {
     var parts = [_]oxap_types.ContentPart{
         .{ .reasoning = .{ .text = "prior thinking", .carry = "SIG-MARKER" } },
         .{ .text = "spoken" },
