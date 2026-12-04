@@ -68,14 +68,18 @@ def check(call):
     return revision, disabled
 
 
-def run(binary, root, transport):
+def run(binary, root, transport, go):
     config = root / "service.json"
     config.write_text(json.dumps({"agent": {
         **transport, "adapters": {"memory": {"type": "memory"}},
         "session_history": "", "save_sessions": False, "park_after": 0,
     }}))
     env = {"PATH": os.environ["PATH"], "HOME": str(root), "TMPDIR": str(root), "NODE_ENV": "test"}
-    with subprocess.Popen([binary, "serve", "--config", config], cwd=root, env=env,
+    if go:
+        args = [binary, "serve", "--stdio" if "stdio" in transport else "--addr=127.0.0.1:0"]
+    else:
+        args = [binary, "serve", "--config", config]
+    with subprocess.Popen(args, cwd=root, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           bufsize=0) as process:
         def read():
@@ -133,7 +137,7 @@ def run(binary, root, transport):
                 process.kill()
 
 
-def check_raw_revision(binary, root, hub_revision):
+def check_raw_revision(binary, root, hub_revision, go):
     config = root / "raw.json"
     config.write_text(json.dumps({"agent": {
         "stdio": "raw", "adapter": "memory", "adapters": {"memory": {"type": "memory"}},
@@ -145,7 +149,8 @@ def check_raw_revision(binary, root, hub_revision):
     current = {**envelope("session.open.request", "raw"), "capability_revision": raw_revision,
                "id": "open-current"}
     env = {"PATH": os.environ["PATH"], "HOME": str(root), "TMPDIR": str(root), "NODE_ENV": "test"}
-    result = subprocess.run([binary, "serve", "--config", config], cwd=root, env=env, text=True,
+    args = [binary, "serve", "agent"] if go else [binary, "serve", "--config", config]
+    result = subprocess.run(args, cwd=root, env=env, text=True,
                             input="".join(json.dumps(frame) + "\n" for frame in (request, stale, current)),
                             capture_output=True, timeout=15)
     assert result.returncode == 0, result.stderr
@@ -168,9 +173,10 @@ def check_raw_revision(binary, root, hub_revision):
 
 if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve()
-    with tempfile.TemporaryDirectory(prefix="zig-hub-skills-") as folder:
+    go = sys.argv[2:] == ["--go"]
+    with tempfile.TemporaryDirectory(prefix="hub-skills-") as folder:
         root = Path(folder)
-        stdio = run(binary, root, {"stdio": "multi_session"})
-        http = run(binary, root, {"http": "127.0.0.1:0"})
+        stdio = run(binary, root, {"stdio": "multi_session"}, go)
+        http = run(binary, root, {"http": "127.0.0.1:0"}, go)
         assert stdio == http, (stdio, http)
-        check_raw_revision(binary, root, stdio[0])
+        check_raw_revision(binary, root, stdio[0], go)
