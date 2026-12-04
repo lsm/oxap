@@ -8,7 +8,7 @@ import tempfile
 
 
 EXCHANGE = runpy.run_path(str(Path(__file__).with_name("claude-model-endpoint.py")))["exchange"]
-FIXTURE = Path(__file__).resolve().parents[4] / "go/cmd/goap/testdata/parity/deepseek-switch"
+FIXTURE = Path(__file__).resolve().parents[4] / "go/cmd/goxap/testdata/parity/deepseek-switch"
 PRO = "deepseek-v4-pro"
 FLASH = "deepseek-v4-flash"
 SWITCH = "session.model.switch"

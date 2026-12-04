@@ -81,7 +81,7 @@ fn a_config_the_rust_hub_cannot_serve_as_written_is_refused_naming_why() {
 }
 
 #[test]
-fn a_null_reads_as_absent_wherever_goap_reads_it_so() {
+fn a_null_reads_as_absent_wherever_goxap_reads_it_so() {
     assert!(loaded("document", "null").unwrap().names().is_empty());
     assert!(
         loaded("members", r#"{"adapters":null,"tool_sources":null}"#)

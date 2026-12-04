@@ -54,9 +54,9 @@ async function startAgentService(t: TestContext): Promise<string> {
   if (binary === '') {
     assert.ok(go);
     const workdir = mkdtempSync(join(tmpdir(), 'oxap-ts-'));
-    binary = join(workdir, 'goap');
+    binary = join(workdir, 'goxap');
     t.after(() => rmSync(workdir, { recursive: true, force: true }));
-    const build = spawnSync(go.binary, ['build', '-o', binary, './go/cmd/goap'], {
+    const build = spawnSync(go.binary, ['build', '-o', binary, './go/cmd/goxap'], {
       cwd: repoRoot,
       env: go.env,
       encoding: 'utf8',

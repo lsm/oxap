@@ -62,8 +62,8 @@ class Process:
         return code
 
 
-def hub_journey(goap, root):
-    hub = Process([goap, "hub", "--stdio"], root, "hub")
+def hub_journey(goxap, root):
+    hub = Process([goxap, "hub", "--stdio"], root, "hub")
     number = 0
 
     def call(op, **fields):
@@ -224,19 +224,19 @@ def http_journey(binary, root, service_config=False):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--goap")
+    parser.add_argument("--goxap")
     parser.add_argument("--oxap")
     parser.add_argument("--output-dir", required=True)
     args = parser.parse_args()
     output = Path(args.output_dir)
     output.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="oap-go-shutdown."))
-    assert args.goap or args.oxap, "name --goap, --oxap or both"
-    if args.goap:
-        goap = str(Path(args.goap).resolve())
-        (output / "hub-lines.json").write_text(json.dumps(hub_journey(goap, root), indent=2))
-        (output / "agent-lines.json").write_text(json.dumps(agent_journey(goap, root), indent=2))
-        (output / "http-frames.json").write_text(json.dumps(http_journey(goap, root), indent=2))
+    assert args.goxap or args.oxap, "name --goxap, --oxap or both"
+    if args.goxap:
+        goxap = str(Path(args.goxap).resolve())
+        (output / "hub-lines.json").write_text(json.dumps(hub_journey(goxap, root), indent=2))
+        (output / "agent-lines.json").write_text(json.dumps(agent_journey(goxap, root), indent=2))
+        (output / "http-frames.json").write_text(json.dumps(http_journey(goxap, root), indent=2))
     if args.oxap:
         oxap = str(Path(args.oxap).resolve())
         (output / "oxap-agent-lines.json").write_text(json.dumps(agent_journey(oxap, root, service_config=True), indent=2))

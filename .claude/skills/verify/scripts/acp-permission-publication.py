@@ -153,7 +153,7 @@ def main():
     missing = output / "missing-resolution.json"
     missing.write_text(json.dumps(broken, indent=2) + "\n")
     for name, command in [
-        ("go", ["go", "run", "./go/cmd/goap", "validate", "--format=json"]),
+        ("go", ["go", "run", "./go/cmd/goxap", "validate", "--format=json"]),
         ("rust", ["cargo", "run", "--quiet", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation", "--example", "validate", "--"]),
         ("zig", [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format=json"]),
     ]:

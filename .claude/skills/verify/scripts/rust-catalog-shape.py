@@ -24,7 +24,7 @@ def run(command, output, label):
 
 def build(language, output, label):
     command = {
-        "go": ["go", "build", "-o", str(output / "goap"), "./go/cmd/goap"],
+        "go": ["go", "build", "-o", str(output / "goxap"), "./go/cmd/goxap"],
         "rust": ["cargo", "build", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation", "--example", "validate"],
         "zig": ["zig", "build", "--build-file", "zig/build.zig", "-Doptimize=ReleaseSafe"],
     }[language]
@@ -89,7 +89,7 @@ def replay(language, output, label, case):
     path = output / f"{label}.input.json"
     path.write_text(json.dumps(trace, indent=2) + "\n")
     command = {
-        "go": [str(output / "goap"), "validate", "--format", "json"],
+        "go": [str(output / "goxap"), "validate", "--format", "json"],
         "rust": [str(ROOT / "rust/target/debug/examples/validate")],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format", "json"],
     }[language]

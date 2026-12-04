@@ -97,12 +97,12 @@ def consumers(output):
 def verify(output):
     helpers = consumers(output)
     run(CARGO + ["-p", "oxap-validation", "--example", "validate"], output, "build-rust-validator")
-    goap = output / "goap"
-    run(["go", "build", "-o", str(goap), "./go/cmd/goap"], output, "build-go-validator")
+    goxap = output / "goxap"
+    run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], output, "build-go-validator")
     run(["zig", "build", "--build-file", "zig/build.zig", "-Doptimize=ReleaseSafe"], output, "build-zig")
     validators = {
         "rust": [str(ROOT / "rust/target/debug/examples/validate")],
-        "go": [str(goap), "validate"],
+        "go": [str(goxap), "validate"],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate"],
     }
     comparisons = 0

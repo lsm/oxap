@@ -7,7 +7,7 @@ import subprocess
 import threading
 
 ROOT = Path(__file__).resolve().parents[4]
-FIXTURE = ROOT / "go/cmd/goap/testdata/parity/deepseek"
+FIXTURE = ROOT / "go/cmd/goxap/testdata/parity/deepseek"
 
 
 def runtime(out):

@@ -64,8 +64,8 @@ def main():
     words = html.unescape(re.sub(r"<[^>]+>", "", page))
     assert "Agent mode and provenance validation" in words, words
     assert "Nested pack declarations and empty agent units" in words, words
-    goap = output / "goap"
-    build = run(["go", "build", "-o", str(goap), "./go/cmd/goap"], "go-build")
+    goxap = output / "goxap"
+    build = run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], "go-build")
     assert build.returncode == 0, build.stderr
     consumer = ROOT / "rust/target/debug/pack-corpus-entries-consumer"
     fixtures = json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
@@ -143,7 +143,7 @@ def main():
         (directory / "types.json").write_text("{}")
         (directory / "manifest.json").write_text(json.dumps(deepcopy(manifest)))
         rust = run([str(consumer), str(directory)], label + ".rust")
-        go = run([str(goap), "validate", "--format", "json", "--pack", str(directory), str(ROOT / "fixtures/valid/core-completed.json")], label + ".go")
+        go = run([str(goxap), "validate", "--format", "json", "--pack", str(directory), str(ROOT / "fixtures/valid/core-completed.json")], label + ".go")
         data = json.loads(rust.stdout)
         assert data["stage"] == stage, data
         assert data["accepted"] == accepted, (label, data)
@@ -173,7 +173,7 @@ def main():
         (directory / "types.json").write_text("{}")
         (directory / "manifest.json").write_text(json.dumps({"version": 1, "fixtures": [entry]}))
         rust = run([str(consumer), str(directory)], label + ".rust")
-        go = run([str(goap), "validate", "--format", "json", "--pack", str(directory), str(ROOT / "fixtures/valid/core-completed.json")], label + ".go")
+        go = run([str(goxap), "validate", "--format", "json", "--pack", str(directory), str(ROOT / "fixtures/valid/core-completed.json")], label + ".go")
         data = json.loads(rust.stdout)
         assert go.returncode == 1 and reason in go.stderr, (label, go.stdout, go.stderr)
         if options.complete:
@@ -191,7 +191,7 @@ def main():
             label = fixture["id"]
             directories = [ROOT / "fixtures" / path for path in [fixture["path"], *fixture.get("packs", [])]]
             rust = run([str(consumer), *map(str, directories)], label + ".rust")
-            command = [str(goap), "validate", "--format", "json"]
+            command = [str(goxap), "validate", "--format", "json"]
             for directory in directories:
                 command += ["--pack", str(directory)]
             go = run(command + [str(ROOT / "fixtures/valid/core-completed.json")], label + ".go")
@@ -228,7 +228,7 @@ def main():
             (directory / "pack.json").write_text(json.dumps(descriptor))
             (directory / "types.json").write_text("{}")
             rust = run([str(consumer), str(directory)], label + ".rust")
-            go = run([str(goap), "validate", "--format", "json", "--pack", str(directory), str(ROOT / "fixtures/valid/core-completed.json")], label + ".go")
+            go = run([str(goxap), "validate", "--format", "json", "--pack", str(directory), str(ROOT / "fixtures/valid/core-completed.json")], label + ".go")
             data = json.loads(rust.stdout)
             assert rust.returncode == go.returncode == (0 if accepted else 1), (label, data, go.stdout, go.stderr)
             if not accepted:

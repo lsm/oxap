@@ -165,8 +165,8 @@ def main():
         path = output / f"re2-match-{index}.trace.json"
         path.write_text(json.dumps(trace))
         replay(f"re2-match-{index}", path, ["undisclosed_provide_limit"] if matches else [])
-    go_binary = output / "goap"
-    built = command(["go", "build", "-o", str(go_binary), "./go/cmd/goap"])
+    go_binary = output / "goxap"
+    built = command(["go", "build", "-o", str(go_binary), "./go/cmd/goxap"])
     (output / "go-build.log").write_text(built.stdout + built.stderr)
     assert built.returncode == 0, built.stderr
     result = command([str(go_binary), "validate", "--format=json", *[p for p, _, _ in compared]])

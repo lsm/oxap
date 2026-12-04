@@ -44,10 +44,10 @@ def consumer(python, raw, output, label, site="completed"):
 
 
 def validators(output):
-    run(["go", "build", "-o", str(output / "goap"), "./go/cmd/goap"], output, "go-build")
+    run(["go", "build", "-o", str(output / "goxap"), "./go/cmd/goxap"], output, "go-build")
     run(["cargo", "build", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation",
          "--example", "validate"], output, "rust-build")
-    commands = {"go": [str(output / "goap"), "validate", "--format", "json"],
+    commands = {"go": [str(output / "goxap"), "validate", "--format", "json"],
                 "rust": [str(ROOT / "rust/target/debug/examples/validate")],
                 "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate"]}
     template = json.loads((ROOT / "fixtures/valid/core-completed.json").read_text())

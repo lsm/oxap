@@ -205,7 +205,7 @@ def replay(language, output, label, case):
     trace, expected = case
     path = output / (label + '.input.json');path.write_text(json.dumps(trace,indent=2)+'\n')
     command = {
-      'go':[str(output/'goap'),'validate','--format','json'],
+      'go':[str(output/'goxap'),'validate','--format','json'],
       'rust':[str(ROOT/'rust/target/debug/examples/validate')],
       'zig':[str(ROOT/'zig/zig-out/bin/oxap'),'validate','--format','json'],
     }[language]

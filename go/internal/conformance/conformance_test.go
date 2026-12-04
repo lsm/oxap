@@ -58,11 +58,11 @@ func oapBinary(t *testing.T) string {
 			buildErr = err
 			return
 		}
-		binary = filepath.Join(buildDir, "goap")
-		build := exec.Command(resolved, "build", "-o", binary, "./go/cmd/goap")
+		binary = filepath.Join(buildDir, "goxap")
+		build := exec.Command(resolved, "build", "-o", binary, "./go/cmd/goxap")
 		build.Dir = root
 		if output, err := build.CombinedOutput(); err != nil {
-			buildErr = fmt.Errorf("build goap: %v: %s", err, output)
+			buildErr = fmt.Errorf("build goxap: %v: %s", err, output)
 			return
 		}
 	})

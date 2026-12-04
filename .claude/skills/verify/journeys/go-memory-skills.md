@@ -5,7 +5,7 @@ the repository root:
 
 ```sh
 go run .claude/skills/verify/scripts/go-memory-skills.go
-go run ./go/cmd/goap check
+go run ./go/cmd/goxap check
 ```
 
 The consumer checks both scripted skills in three catalogs. The enabled skill

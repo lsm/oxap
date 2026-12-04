@@ -49,11 +49,11 @@ func oapBinary(t *testing.T) string {
 		if buildErr != nil {
 			return
 		}
-		binary := filepath.Join(buildDir, "goap")
-		build := exec.Command(resolved, "build", "-o", binary, "./go/cmd/goap")
+		binary := filepath.Join(buildDir, "goxap")
+		build := exec.Command(resolved, "build", "-o", binary, "./go/cmd/goxap")
 		build.Dir = repositoryRoot()
 		if output, err := build.CombinedOutput(); err != nil {
-			buildErr = fmt.Errorf("build goap: %v: %s", err, output)
+			buildErr = fmt.Errorf("build goxap: %v: %s", err, output)
 			return
 		}
 		builtBinary = binary
@@ -246,26 +246,26 @@ func TestStdioBinaryDrivesAFullSession(t *testing.T) {
 	}
 }
 
-func TestHubStdioDrivesAFullSessionAsGoapDoes(t *testing.T) {
+func TestHubStdioDrivesAFullSessionAsGoxapDoes(t *testing.T) {
 	oapx := os.Getenv("OAP_OAPX_BIN")
 	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its stdio session with goap's")
+		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its stdio session with goxap's")
 	}
 	if !filepath.IsAbs(oapx) {
 		t.Fatalf("OAP_OAPX_BIN must be absolute, got %q", oapx)
 	}
-	goap := spawnBinary(t, oapBinary(t), hubFlags())
-	driveFullSession(t, goap)
+	goxap := spawnBinary(t, oapBinary(t), hubFlags())
+	driveFullSession(t, goxap)
 	zig := spawnBinary(t, oapx, oxapHubArgs(t, memoryRegistry))
 	driveFullSession(t, zig)
 
-	goLines, zigLines := normalisedTranscript(t, goap.transcript), normalisedTranscript(t, zig.transcript)
+	goLines, zigLines := normalisedTranscript(t, goxap.transcript), normalisedTranscript(t, zig.transcript)
 	if len(goLines) != len(zigLines) {
-		t.Errorf("goap answered %d lines and oapx answered %d", len(goLines), len(zigLines))
+		t.Errorf("goxap answered %d lines and oapx answered %d", len(goLines), len(zigLines))
 	}
 	for i := 0; i < len(goLines) && i < len(zigLines); i++ {
 		if goLines[i] != zigLines[i] {
-			t.Errorf("line %d differs:\ngoap: %s\noapx: %s", i, goLines[i], zigLines[i])
+			t.Errorf("line %d differs:\ngoxap: %s\noapx: %s", i, goLines[i], zigLines[i])
 		}
 	}
 }

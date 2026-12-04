@@ -11,7 +11,7 @@ each check one tree. The served check compares them over stdio:
 
 ```sh
 zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oapx"
-OAP_OAPX_BIN="$EVIDENCE/oapx/bin/oxap" go test ./go/cmd/goap/ \
+OAP_OAPX_BIN="$EVIDENCE/oapx/bin/oxap" go test ./go/cmd/goxap/ \
   -run 'TestBackendsMatchOapx/deepseek-switch' -count=1 -v
 ```
 
@@ -31,10 +31,10 @@ All three stdio hubs expose a separate transport operation for a held
 session. Run the same scenario against each binary:
 
 ```sh
-go build -o "$EVIDENCE/goap" ./go/cmd/goap
+go build -o "$EVIDENCE/goxap" ./go/cmd/goxap
 CARGO_TARGET_DIR="$EVIDENCE/rust" cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
 python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/oapx/bin/oxap"
-python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/goap" --verb hub
+python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/goxap" --verb hub
 python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/rust/debug/oap-rust-hub" --verb serve
 ```
 

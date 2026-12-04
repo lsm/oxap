@@ -4,7 +4,7 @@ The parity job drives the same requests through the Zig, Go and Rust
 endpoints where their adapter support overlaps. When they disagree, a
 decision, a draft or a corpus decides (Decision 0032).
 
-`goap check` already covers the fixtures, the schemas and the reference
+`goxap check` already covers the fixtures, the schemas and the reference
 adapter, and the per-harness corpora already cover each adapter's native wire
 against recorded frames. So the job is not "does each tree work". It is the
 narrower question those cannot answer: **given the same request, do the
@@ -106,7 +106,7 @@ never `sequence`.
 ## What it is not for
 
 - **It is not conformance.** A tree can agree with the other tree and both be
-  wrong; that is what `goap validate` and the conformance corpus are for.
+  wrong; that is what `goxap validate` and the conformance corpus are for.
 - **It is not the harness's coverage.** A harness whose adapter agrees with
   the other adapter may still be driven wrongly; the corpora record the real
   wire and the per-adapter tests drive the adapter.
@@ -126,7 +126,7 @@ zig build --build-file zig/build.zig install --prefix /tmp/oapx
 cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
 OAP_OAPX_BIN=/tmp/oapx/bin/oxap OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
   bash .claude/skills/verify/scripts/backend-parity.sh
-OAP_OAPX_BIN=/tmp/oapx/bin/oxap go test ./go/cmd/goap/ \
+OAP_OAPX_BIN=/tmp/oapx/bin/oxap go test ./go/cmd/goxap/ \
   -run TestMemoryBackendMatchesOapx
 OAP_OAPX_BIN=/tmp/oapx/bin/oxap go test ./go/internal/inferenceserve/ \
   -run TestInferenceTracesMatchOapx

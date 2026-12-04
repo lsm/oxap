@@ -224,7 +224,7 @@ def main():
     (output/'reference.go').write_text(GO)
     peer.run(['gofmt','-w',str(output/'reference.go')],output/'gofmt.log')
     peer.run(['go','build','-o',str(output/'reference'),str(output/'reference.go')],output/'go-build.log')
-    peer.run(['go','build','-o',str(output/'goap'),'./go/cmd/goap'],output/'goap-build.log')
+    peer.run(['go','build','-o',str(output/'goxap'),'./go/cmd/goxap'],output/'goxap-build.log')
     peer.run(['cargo','build','--manifest-path','rust/Cargo.toml','-p','oxap-validation','--example','validate'],output/'validator-build.log')
     agent=Path(__file__).with_name('fixtures')/'acp-attachments-agent.py'
     for name,(request,native,expected) in scenarios().items():
@@ -260,7 +260,7 @@ def main():
         for index,frames in traces(observed['rust'],request):
             validated += 1
             path=case/f'trace-{index}.json';path.write_text(json.dumps(frames,ensure_ascii=False,indent=2))
-            for language,command in [('go',[str(output/'goap'),'validate']),('rust',[str(ROOT/'rust/target/debug/examples/validate')]),('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
+            for language,command in [('go',[str(output/'goxap'),'validate']),('rust',[str(ROOT/'rust/target/debug/examples/validate')]),('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
                 peer.run(command+[str(path)],case/f'validate-{index}-{language}.log')
         if name=='captured':
             host=[item['frame'] for item in wires['rust'] if item['from']=='host']

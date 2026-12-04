@@ -164,7 +164,7 @@ func TestHubAddrSignalProofReportsADaemonThatIgnoresTheSignalAsAlive(t *testing.
 		t.Fatalf("no go toolchain on PATH: %v", err)
 	}
 	binary := filepath.Join(t.TempDir(), "fakehub")
-	build := exec.Command(resolved, "build", "-o", binary, "./go/cmd/goap/testdata/fakehub")
+	build := exec.Command(resolved, "build", "-o", binary, "./go/cmd/goxap/testdata/fakehub")
 	build.Dir = repositoryRoot()
 	if output, buildErr := build.CombinedOutput(); buildErr != nil {
 		t.Fatalf("build the fake daemon: %v: %s", buildErr, output)

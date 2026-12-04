@@ -51,7 +51,7 @@ SDKs internally.
 - **Agent harness authors.** Put an existing runtime behind the same endpoint
   with a pinned adapter (`claude`, `codex`, `pi`, `acp`, `hermes`, `deepseek`,
   `opencode`), or implement the profile natively and judge it with
-  `go run ./go/cmd/goap conformance`.
+  `go run ./go/cmd/goxap conformance`.
 - **Model providers and inference services.** Serve `model-provider-core`
   over stdio or the HTTP binding. The `oxap` loop is itself a client of the
   profile, so a remote provider service can stand in for the local one.
@@ -358,7 +358,7 @@ An entry of type `oxap` serves `oxap`'s own agent loop as the terminal UI builds
 the same model catalog, workspace tools and permission engine —
 through the adapter in `zig/src/adapter/oxap/`, so a session gets every
 catalogued provider and the loop's tools, and cancelling a run leaves the
-session open; it passes `goap conformance` against a live model. It is the
+session open; it passes `goxap conformance` against a live model. It is the
 adapter the terminal UI moves onto (#375). The host selects ask or bypass
 mode. In ask mode, tool permissions reach the
 client as `action.permission.requested` and wait for one matching response from
@@ -380,7 +380,7 @@ summarizes the history with the session's model; the session's compaction
 policy sets the threshold at which the loop compacts between the turns of a
 run.
 `--backend memory` serves the in-memory reference script and answers exactly as
-`goap`'s does: CI runs `goap conformance` against it and a parity job that
+`goxap`'s does: CI runs `goxap conformance` against it and a parity job that
 feeds both trees the same traffic and requires identical output. What that job
 is the last check on, and what the corpora cover instead, is written down in
 [docs/parity-job.md](docs/parity-job.md). What each cannot do through this path
@@ -423,13 +423,13 @@ Protocol artifacts:
 - [Illustrative protocol envelopes](examples/README.md)
 - [The system map](docs/oap-system-map.html) — what the pieces are and where the port stands, as one page. Open it in a browser; GitHub serves an `.html` file as source.
 - `fixtures/`: normative executable conformance traces
-- `fixtures/packs/`: extension packs, loadable with `go run ./go/cmd/goap validate -pack`
+- `fixtures/packs/`: extension packs, loadable with `go run ./go/cmd/goxap validate -pack`
 - `schema/v0.1/`: JSON Schema bundle for agent control and model provider profiles
 
 Executable core (Go 1.26 or later, the `go.mod` floor; CI runs 1.27.x):
 
 ```sh
-go run ./go/cmd/goap check
+go run ./go/cmd/goxap check
 ```
 
 The command validates positive and negative fixtures and drives the deterministic
@@ -437,10 +437,10 @@ in-memory reference adapter. The reference adapter proves the public adapter
 boundary and bounded process-memory recovery; it is not a production harness or
 a durable persistence implementation.
 
-### Validating a trace (`goap validate`)
+### Validating a trace (`goxap validate`)
 
 ```sh
-go run ./go/cmd/goap validate [--format=human|json] [-mode strict|tolerant] [-pack <dir>]... <trace.json>...
+go run ./go/cmd/goxap validate [--format=human|json] [-mode strict|tolerant] [-pack <dir>]... <trace.json>...
 ```
 
 `-mode strict` (the default) compiles the bundle exactly as published: an
@@ -622,10 +622,10 @@ Start the product's Agent Service with
 many sessions over HTTP and SSE or multi-session stdio. See the
 [Agent Service binding](drafts/agent-service.md) and
 [server migration guide](docs/server-config-migration.md).
-`goap serve` runs the corresponding daemon from the Go tree using `go run`.
+`goxap serve` runs the corresponding daemon from the Go tree using `go run`.
 
 
-`goap serve` exposes the adapter registry over HTTP + Server-Sent Events so any
+`goxap serve` exposes the adapter registry over HTTP + Server-Sent Events so any
 client — not only Go hosts — can drive any OAP adapter. The daemon is a thin
 HTTP+SSE codec (`serve/servehttp`) over the embeddable `serve` package; its
 wire behavior is the contract the `client` package proves:
@@ -634,11 +634,11 @@ wire behavior is the contract the `client` package proves:
 wants the hub driven inside its own test binary imports `go/serve` and calls it
 directly — no socket, no port, no second process. `oxap serve` is the product's
 daemon, and the two are held to one wire by CI rather than by assumption:
-`go/cmd/goap`'s differential drives both over stdio and compares every line,
+`go/cmd/goxap`'s differential drives both over stdio and compares every line,
 and `clients/ts`'s suite runs against each over HTTP + SSE.
 
 ```sh
-go run ./go/cmd/goap serve [--config examples/oap-serve.json] [--addr 127.0.0.1:6270]
+go run ./go/cmd/goxap serve [--config examples/oap-serve.json] [--addr 127.0.0.1:6270]
 ```
 
 Without `--config` the daemon serves the built-in memory reference adapter
@@ -760,13 +760,13 @@ and closes every session inside a bounded window — active runs that refuse
 Close are cancelled first — so child agent processes are settled rather than
 orphaned.
 
-### Subprocess embedding (`goap serve --stdio`)
+### Subprocess embedding (`goxap serve --stdio`)
 
 A host that would rather spawn a child process than manage a port gets the
 same surface over newline-delimited JSON on the process's own pipes:
 
 ```sh
-go run ./go/cmd/goap serve --stdio [--config examples/oap-serve.json]
+go run ./go/cmd/goxap serve --stdio [--config examples/oap-serve.json]
 ```
 
 Spawning the process is the authorization, so there is no port, no TLS and no
@@ -943,7 +943,7 @@ boundary, exactly as `servehttp` does against the bundled schema.
 
 Pick the tier that fits: `adapter.Session` directly for one embedded session
 (a single run stream with a single consumer, replay through `Resume`);
-`serve` for multi-adapter, multi-session hosts in process; `goap serve` plus
+`serve` for multi-adapter, multi-session hosts in process; `goxap serve` plus
 `client` for out-of-process or non-Go consumers over HTTP + SSE.
 
 ### Depending on the Go library
@@ -970,10 +970,10 @@ The public packages are the ones a program should import: `protocol`,
 `harness`, `providercatalog`, `serve` with its three bindings (`servehttp`,
 `serveendpoint`, `servestdio`), `validation`, and the embedded-data packages
 `harnesses`, `providers` and `schema`. Everything else lives under
-`go/internal`, and `goap check` fails on a package that is in neither set, so
+`go/internal`, and `goxap check` fails on a package that is in neither set, so
 the list cannot drift by adding a directory.
 [`docs/go-library.md`](docs/go-library.md) says what each of those is for and
-which file in `goap` uses it, which is where to start when the signature alone
+which file in `goxap` uses it, which is where to start when the signature alone
 does not answer the question.
 [`docs/go-agent-loop.md`](docs/go-agent-loop.md) covers the agent loop the Go
 tree is growing its own (#370): what `oxap`'s loop does, which parts the Go
@@ -991,7 +991,7 @@ answer interactions itself.
 ### Go client (`client`)
 
 The `client` package is the far-side conformance proof for that wire: a public
-Go client that drives `goap serve` over HTTP + SSE, and the template later
+Go client that drives `goxap serve` over HTTP + SSE, and the template later
 clients (TypeScript) copy. It speaks verbatim schema/v0.1 envelopes, consumes
 the event stream through a real `text/event-stream` parser, and resolves
 interactive gates as participant `user` by default:
@@ -1061,7 +1061,7 @@ Which upstream versions each adapter is proven against lives once, in
 its status (one `current`; `supported`, `floor`, `retired`), endpoint version,
 capability revision, ledgers, corpus, and artifact digests per platform.
 Go and Zig both read their pins from it, so moving a pin touches no source
-file. `goap check` fails offline when the catalog disagrees with a ledger or a
+file. `goxap check` fails offline when the catalog disagrees with a ledger or a
 corpus's expectations, or when Go or Zig source spells a pin value as a literal.
 
 Provider catalog:
@@ -1092,7 +1092,7 @@ rather than that it is empty, and no credential is ever catalogued. A row with n
 `status` is `supported`, and a `withheld` row keeps its id reserved, so a
 `providers.json` entry still cannot shadow it.
 
-Go embeds the file and `goap check` fails when a row is malformed, when one id is
+Go embeds the file and `goxap check` fails when a row is malformed, when one id is
 catalogued twice, when an `offering` or `status` is not a known value, or when Go
 or Zig source
 outside test code spells a catalogued base URL as a literal. Zig does not parse it at run time: `build.zig` turns the
@@ -1121,17 +1121,17 @@ Every adapter in this repository translates a harness *into* OAP. An endpoint
 is the other direction: one agent loop that speaks OAP itself.
 
 `drafts/endpoint-stdio.md` is the binding — OAP envelopes, one per line, over
-stdin and stdout. It is deliberately narrower than `goap serve --stdio`, which
+stdin and stdout. It is deliberately narrower than `goxap serve --stdio`, which
 exposes a hub; an implementer should not have to build a registry, fourteen ops
 and multiplexed subscriptions to be conformant.
 
 ```sh
-go run ./go/cmd/goap serve agent --backend memory # the reference endpoint: one adapter, raw envelopes
-go run ./go/cmd/goap conformance                  # drive that reference endpoint and judge it
-go run ./go/cmd/goap conformance --command "some-agent --oap" # drive somebody else's
+go run ./go/cmd/goxap serve agent --backend memory # the reference endpoint: one adapter, raw envelopes
+go run ./go/cmd/goxap conformance                  # drive that reference endpoint and judge it
+go run ./go/cmd/goxap conformance --command "some-agent --oap" # drive somebody else's
 ```
 
-`oxap serve --config` can serve a raw Agent endpoint. `goap` is this
+`oxap serve --config` can serve a raw Agent endpoint. `goxap` is this
 repository's own tool.
 
 The Rust Unix process runner is `oxap_conformance::run`. Its `Options` select
@@ -1148,9 +1148,9 @@ The binding carries cursor replay as a transport control frame — the same
 place the HTTP binding puts it, where `?after=` and `Last-Event-ID` are not
 envelopes either.
 
-`goap conformance` spawns the command as a process, drives a scripted session
+`goxap conformance` spawns the command as a process, drives a scripted session
 over the binding, assembles every envelope it sent and received into a trace,
-and hands that trace to the same validator `goap validate` uses. The runner
+and hands that trace to the same validator `goxap validate` uses. The runner
 drives; the validator judges. Driving a process rather than linking a library
 is what keeps the runner usable against an endpoint written in any language.
 
@@ -1213,7 +1213,7 @@ Provider compatibility is tested independently from harness conformance. Inspect
 the credential-free China Coding Plan presets with:
 
 ```sh
-go run ./go/cmd/goap providers zai-cn
+go run ./go/cmd/goxap providers zai-cn
 ```
 
 Ordinary tests use fake credentials and loopback provider servers. Credentialed
@@ -1316,7 +1316,7 @@ prebuilt-only, so it cannot be pinned as evidence.
 
 ### Real-process gate coverage
 
-CI runs `gofmt`, `go vet`, the full and race suites, and `goap check` on every
+CI runs `gofmt`, `go vet`, the full and race suites, and `goxap check` on every
 push and pull request. The real-process gates above are **not** run in CI:
 they need pinned third-party binaries, are skip-by-default, and require an
 explicit opt-in variable plus an absolute binary path (and optionally a
@@ -1340,7 +1340,7 @@ sanitized native frames through the production codec and drives the
 production reducer, so codec and reducer regressions are caught without any
 external process.
 
-Go callers can use `go/adapter/copilot.New`, and goap or the Rust hub can serve the
+Go callers can use `go/adapter/copilot.New`, and goxap or the Rust hub can serve the
 configuration [`examples/oap-serve-go-copilot.json`](examples/oap-serve-go-copilot.json). The adapter pins CLI 1.0.114 over headless stdio,
 checks the reported version/protocol before opening, and supports text auto/queue
 delivery, streaming, state, bounded in-memory replay and Copilot-owned tools.

@@ -62,7 +62,7 @@ def run(command, output, label, expected=0):
 def validators(output):
     template = json.loads((ROOT / "fixtures/valid/core-completed.json").read_text())
     commands = {
-        "go": ["go", "run", "./go/cmd/goap", "validate", "--format", "json"],
+        "go": ["go", "run", "./go/cmd/goxap", "validate", "--format", "json"],
         "rust": ["cargo", "run", "--quiet", "--manifest-path", "rust/Cargo.toml",
                  "-p", "oxap-validation", "--example", "validate", "--"],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate"],

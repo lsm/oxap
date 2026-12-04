@@ -14,10 +14,10 @@ func TestEveryCatalogHarnessHasAGoAdapterPin(t *testing.T) {
 	}
 	for _, entry := range catalog.Harnesses {
 		if _, ok := adapterPins[entry.ID]; !ok {
-			t.Errorf("goap check compares no Go adapter against %s", entry.ID)
+			t.Errorf("goxap check compares no Go adapter against %s", entry.ID)
 		}
 	}
 	if len(adapterPins) != len(catalog.Harnesses) {
-		t.Errorf("goap check pins %d adapters against %d harnesses", len(adapterPins), len(catalog.Harnesses))
+		t.Errorf("goxap check pins %d adapters against %d harnesses", len(adapterPins), len(catalog.Harnesses))
 	}
 }

@@ -12,10 +12,10 @@ PACKED = runpy.run_path(str(Path(__file__).with_name("rust-packed-traces.py")))
 
 
 def build(output):
-    goap = output / "goap"
-    subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], cwd=ROOT, check=True,
+    goxap = output / "goxap"
+    subprocess.run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], cwd=ROOT, check=True,
                    timeout=600)
-    return goap, PACKED["build_native"](output)
+    return goxap, PACKED["build_native"](output)
 
 
 
@@ -26,9 +26,9 @@ def shape(diagnostics, packed=False):
                   for d in diagnostics or [])
 
 
-def judge(goap, rust, fixtures, provider, packs, mode, output, label):
+def judge(goxap, rust, fixtures, provider, packs, mode, output, label):
     paths = [str(ROOT / "fixtures" / f["path"]) for f in fixtures]
-    go_args = [str(goap), "validate", "--format", "json", "--mode", mode]
+    go_args = [str(goxap), "validate", "--format", "json", "--mode", mode]
     rust_args = [str(rust)]
     if mode == "tolerant":
         rust_args.append("--tolerant")
@@ -57,7 +57,7 @@ def main():
     parser.add_argument("--output-dir", required=True)
     output = Path(parser.parse_args().output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
-    goap, rust = build(output)
+    goxap, rust = build(output)
     manifest = json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
     gaps = set(json.loads((ROOT / "fixtures/known-gaps.json").read_text())["rust"])
     locations = json.loads(Path(__file__).with_name("rust-location-gaps.json").read_text())
@@ -79,10 +79,10 @@ def main():
     listed_agreeing = []
     agreed = 0
     for fixture in load_fixtures:
-        PACKED["load_refusal"](goap, rust, fixture, output)
+        PACKED["load_refusal"](goxap, rust, fixture, output)
         agreed += 1
     for index, ((provider, packs, mode), fixtures) in enumerate(sorted(groups.items())):
-        for fixture, go, rs in judge(goap, rust, fixtures, provider, packs, mode, output,
+        for fixture, go, rs in judge(goxap, rust, fixtures, provider, packs, mode, output,
                                      f"group-{index}"):
             declared = sorted(set(fixture.get("codes", [])))
             codes_agree = sorted({code for _, code, _, _ in go}) == declared == sorted(

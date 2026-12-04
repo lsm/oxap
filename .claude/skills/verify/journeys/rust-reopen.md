@@ -28,7 +28,7 @@ The focused assertions distinguish the reopen-loading reason from other
 a weakened reopen rule. A message exemption does not exempt its anchors.
 
 The same example judges a `model-provider-core` trace with `--provider` first,
-as `goap validate --provider` does; `oapx validate` routes a provider trace by
+as `goxap validate --provider` does; `oapx validate` routes a provider trace by
 the profile it declares. Replay every provider fixture through all three:
 
 ```sh

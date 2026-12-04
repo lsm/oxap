@@ -335,7 +335,7 @@ fn allowlisted(environment: []const []const u8, name: []const u8) ?[]const u8 {
     return found;
 }
 
-test "an allowlisted name listed twice resolves to its last value, as goap's map does" {
+test "an allowlisted name listed twice resolves to its last value, as goxap's map does" {
     try testing.expectEqualStrings("2", allowlisted(&.{ "K=1", "OTHER=x", "K=2" }, "K").?);
     try testing.expect(allowlisted(&.{"K"}, "K") == null);
 }

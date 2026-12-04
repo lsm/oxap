@@ -82,10 +82,10 @@ def main():
     root = Path(tempfile.mkdtemp(prefix="oap-run-records."))
     history = root / "sessions.jsonl"
     runs = Path(str(history) + ".runs")
-    goap = root / "goap"
-    built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], capture_output=True, text=True)
+    goxap = root / "goxap"
+    built = subprocess.run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], capture_output=True, text=True)
     assert built.returncode == 0, built.stderr
-    hub = Hub([str(goap), "serve", "--stdio", "--session-history", str(history)], root)
+    hub = Hub([str(goxap), "serve", "--stdio", "--session-history", str(history)], root)
     session = "run-records"
     try:
         reply = hub.call("open", adapter="memory", request=envelope("session.open.request", {"session_id": session}))

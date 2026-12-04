@@ -99,7 +99,7 @@ def main():
     (output / 'reference.go').write_text(GO)
     peer.run(['gofmt', '-w', str(output / 'reference.go')], output / 'gofmt.log')
     peer.run(['go', 'build', '-o', str(output / 'reference'), str(output / 'reference.go')], output / 'go-build.log')
-    peer.run(['go', 'build', '-o', str(output / 'goap'), './go/cmd/goap'], output / 'goap-build.log')
+    peer.run(['go', 'build', '-o', str(output / 'goxap'), './go/cmd/goxap'], output / 'goxap-build.log')
     peer.run(['cargo', 'build', '--manifest-path', 'rust/Cargo.toml', '-p', 'oxap-validation', '--example', 'validate'], output / 'validator-build.log')
     options = [dict(id='picker', category='model', currentValue='restored', options=[dict(value='restored', name='Restored')]),
                dict(id='effort', category='thought_level', currentValue='deep', options=[dict(value='deep', name='High')])]
@@ -151,7 +151,7 @@ def main():
         if 'failure' not in observed['rust']:
             trace_path = case / 'trace.json'
             trace_path.write_text(json.dumps(trace(observed['rust'])))
-            for validator, command in [('go', [str(output / 'goap'), 'validate']), ('rust', [str(ROOT / 'rust/target/debug/examples/validate')]), ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate'])]:
+            for validator, command in [('go', [str(output / 'goxap'), 'validate']), ('rust', [str(ROOT / 'rust/target/debug/examples/validate')]), ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate'])]:
                 peer.run(command + [str(trace_path)], case / f'{validator}-validation.log')
         print(f'PASS {name}: public Go/Rust state, events and structured refusal agree; parsed native wire matches; children reaped', flush=True)
     print(f'PASS capability-gated reload. Evidence: {output}', flush=True)

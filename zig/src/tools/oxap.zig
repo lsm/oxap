@@ -1316,8 +1316,8 @@ fn lineOf(items: []const decode.Item, index: usize) usize {
     return if (index < items.len) items[index].line else 0;
 }
 
-const partial_semantic_note = "semantic rules partial: this validator has not ported every rule; goap validate checks them all";
-const partial_load_note = "pack load checks partial: a descriptor whose id, version or schemas is the wrong shape is refused, a schemas path is checked to stay relative, lexically contained and beneath the pack root with symlinks resolved, and a declared name outside the pack's own id or an id overlapping another's is refused; a refusal now fails the whole load and prints its codes, so no pack is silently dropped. Other descriptor fields are not shape-checked, so a wrong-shaped payload_members or envelope_types reads as absent, a payload_members entry missing payload_type, member or an object schema contributes no member, and a schema ref that is absent or not a string is skipped without a refusal. A ref that names a file the pack does not contribute, or a pointer that does not resolve or does not land on an object, is refused with no code and the load fails; a branch whose resolved schema carries no type const is refused pack_branch_unpinned, and one whose const names a type other than its own declared type is refused pack_branch_undeclared_type. A schema ref carrying no fragment is judged against the document itself, so it is accepted when that document carries the pin and refused pack_branch_unpinned when it does not; a cited name that climbs out is refused with no code. A cited name spelled with a leading separator is not a spelling the descriptor's schemas lists, but it normalises to the same name that is registered, so the branch resolves and is accepted; a declared type with no usable (absent or non-string) schema is skipped for its branch rather than refused, though its type is still registered. The rest of Decision 0004's load refusals do not run, and a pack's payload members are not widened, so a pack goap refuses may be accepted here and a trace carrying a declared member is refused schema_invalid in strict mode; in tolerant mode the core schemas are widened and the member subschema is not run on its own, so a declared member can pass unchecked";
+const partial_semantic_note = "semantic rules partial: this validator has not ported every rule; goxap validate checks them all";
+const partial_load_note = "pack load checks partial: a descriptor whose id, version or schemas is the wrong shape is refused, a schemas path is checked to stay relative, lexically contained and beneath the pack root with symlinks resolved, and a declared name outside the pack's own id or an id overlapping another's is refused; a refusal now fails the whole load and prints its codes, so no pack is silently dropped. Other descriptor fields are not shape-checked, so a wrong-shaped payload_members or envelope_types reads as absent, a payload_members entry missing payload_type, member or an object schema contributes no member, and a schema ref that is absent or not a string is skipped without a refusal. A ref that names a file the pack does not contribute, or a pointer that does not resolve or does not land on an object, is refused with no code and the load fails; a branch whose resolved schema carries no type const is refused pack_branch_unpinned, and one whose const names a type other than its own declared type is refused pack_branch_undeclared_type. A schema ref carrying no fragment is judged against the document itself, so it is accepted when that document carries the pin and refused pack_branch_unpinned when it does not; a cited name that climbs out is refused with no code. A cited name spelled with a leading separator is not a spelling the descriptor's schemas lists, but it normalises to the same name that is registered, so the branch resolves and is accepted; a declared type with no usable (absent or non-string) schema is skipped for its branch rather than refused, though its type is still registered. The rest of Decision 0004's load refusals do not run, and a pack's payload members are not widened, so a pack goxap refuses may be accepted here and a trace carrying a declared member is refused schema_invalid in strict mode; in tolerant mode the core schemas are widened and the member subschema is not run on its own, so a declared member can pass unchecked";
 
 fn writeHumanReport(out: *std.ArrayList(u8), allocator: std.mem.Allocator, path: []const u8, verdict: ValidateVerdict) !void {
     switch (verdict) {
@@ -6538,7 +6538,7 @@ test "naming one pack twice, however it is spelled, loads one pack" {
     }
 }
 
-test "validate says the pack load checks are not the ones goap runs" {
+test "validate says the pack load checks are not the ones goxap runs" {
     const allocator = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -6590,7 +6590,7 @@ test "validate refuses a flag it has never heard of, by the name it was given" {
     try std.testing.expectEqualStrings("oxap validate: --bogus: unavailable: oxap validate does not carry this flag\n", complained);
 }
 
-test "validate names the goap flag it is refusing rather than a generic one" {
+test "validate names the goxap flag it is refusing rather than a generic one" {
     try std.testing.expectEqualStrings("the override is not carried; a trace declaring the profile routes itself, in #367", validateFlagRefusal("--provider").?);
 }
 

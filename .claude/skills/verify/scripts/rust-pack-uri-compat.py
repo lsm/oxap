@@ -26,8 +26,8 @@ def main():
     (project / "src/main.rs").write_text(RESOURCES["CONSUMER"])
     build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"), "--target-dir", str(ROOT / "rust/target")], "consumer-build")
     assert build.returncode == 0, build.stderr
-    goap = output / "goap"
-    build = run(["go", "build", "-o", str(goap), "./go/cmd/goap"], "go-build")
+    goxap = output / "goxap"
+    build = run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], "go-build")
     assert build.returncode == 0, build.stderr
     build = run(["zig", "build", "--build-file", "zig/build.zig", "-Doptimize=ReleaseSafe"], "zig-build")
     assert build.returncode == 0, build.stderr
@@ -62,7 +62,7 @@ def main():
         }
         (directory / "pack.json").write_text(json.dumps(descriptor))
         rust = run([str(ROOT / "rust/target/debug/pack-uri-consumer"), str(directory)], label + ".rust")
-        go = run([str(goap), "validate", "--pack", str(directory), "--format", "json", str(ROOT / "fixtures/valid/core-completed.json")], label + ".go")
+        go = run([str(goxap), "validate", "--pack", str(directory), "--format", "json", str(ROOT / "fixtures/valid/core-completed.json")], label + ".go")
         zig = run([str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--pack", str(directory), "--format", "json", str(ROOT / "fixtures/valid/core-completed.json")], label + ".zig")
         rust_data = json.loads(rust.stdout)
         go_reports = json.loads(go.stdout)
