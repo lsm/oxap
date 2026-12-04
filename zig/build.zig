@@ -10,7 +10,7 @@ pub fn build(b: *std.Build) void {
     const test_unit_reactor_step = b.step("test-unit-reactor", "Run the reactor primitive tests");
     test_unit_reactor_step.dependOn(&b.addRunArtifact(reactor_test).step);
     const manifest: struct {
-        name: @TypeOf(.makai),
+        name: @TypeOf(.oxap),
         version: []const u8,
         minimum_zig_version: []const u8,
         dependencies: struct { zigzag: struct { path: []const u8 } },
