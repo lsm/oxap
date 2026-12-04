@@ -267,3 +267,41 @@ fn malformed_message_ends_and_candidates_end_the_run_once() {
         );
     }
 }
+
+#[test]
+fn message_durations_must_be_numbers_or_null() {
+    let settled = r#"{"type":"agent_settled"}"#;
+    for duration in ["12.5", "null", r#""slow""#, "{}"] {
+        let assistant = format!(
+            r#"{{"role":"assistant","api":"a","provider":"p","model":"m","usage":{{}},"stopReason":"stop","timestamp":1,"content":[],"durationMs":{duration}}}"#
+        );
+        let tool_result = format!(
+            r#"{{"role":"toolResult","toolCallId":"t","toolName":"read","content":[],"isError":false,"timestamp":2,"durationMs":{duration}}}"#
+        );
+        let message_end = format!(r#"{{"type":"message_end","message":{assistant}}}"#);
+        let fallback = r#"{"type":"agent_end","willRetry":false,"messages":[]}"#;
+        let candidate = format!(
+            r#"{{"type":"agent_end","willRetry":false,"messages":[{assistant},{tool_result}]}}"#
+        );
+        for (frames, code) in [
+            (
+                vec![message_end.as_str(), fallback, settled],
+                "pi_invalid_message_end",
+            ),
+            (
+                vec![candidate.as_str(), settled],
+                "pi_invalid_final_message",
+            ),
+        ] {
+            let outcomes = run_settlement(&frames, false);
+            if matches!(duration, "12.5" | "null") {
+                assert!(matches!(outcomes.as_slice(), [Settlement::Completed(_)]));
+            } else {
+                assert!(
+                    matches!(outcomes.as_slice(), [Settlement::Failed { code: actual, .. }] if *actual == code),
+                    "{duration}: {outcomes:?}"
+                );
+            }
+        }
+    }
+}
