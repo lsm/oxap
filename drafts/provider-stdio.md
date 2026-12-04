@@ -71,6 +71,10 @@ user input after the results. An
 endpoint whose provider descriptor sets `round_trips_carry: false` refuses
 replayed tool calls with a `carry` before contacting the provider.
 
+Replay of assistant `reasoning` parts differs by endpoint. Rust refuses them
+with `unsupported_feature`. Zig passes them to the provider adapter as thinking
+blocks, subject to the provider's carry and reasoning requirements.
+
 It is a **spawn binding**: the caller starts the process and owns its lifetime.
 That is what makes a side channel possible at all, and it is why an HTTP binding
 needs a different answer for credentials.
