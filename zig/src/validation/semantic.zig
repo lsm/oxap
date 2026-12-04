@@ -1,6 +1,7 @@
 const std = @import("std");
 const jsonschema = @import("jsonschema");
 const re2 = @import("re2");
+const wire = @import("oxap_types");
 
 pub const code_unmatched_steer = "unmatched_steer";
 pub const code_duplicate_steer = "duplicate_steer";
@@ -520,11 +521,7 @@ const Pending = struct {
     session: []const u8 = "",
 };
 
-const ToolChoice = struct {
-    allowed: []const []const u8 = &.{},
-    disallowed: []const []const u8 = &.{},
-    has_allowed: bool = false,
-};
+const ToolChoice = wire.ToolChoice;
 
 const ModelCatalog = struct {
     revision: []const u8 = "",
@@ -2883,11 +2880,15 @@ pub const Machine = struct {
         if (std.mem.eql(u8, key, feature_skill_selection)) {
             const choice = member(payload, "skill_choice") orelse return null;
             const excluded = member(choice, "disallowed") orelse return null;
-            pending.controls.excluded_skills = stringList(self.arena.allocator(), excluded) catch |err| switch (err) {
+            const disallowed = stringList(self.arena.allocator(), excluded) catch |err| switch (err) {
                 error.NotThePolicy => return null,
                 else => return err,
             };
-            pending.satisfies = true;
+            if (wire.deniedUnexcludable(disallowed, try self.unexcludable(key))) |name| {
+                pending.satisfies = false;
+                return unsatisfiableAs(key, "/payload/skill_choice/disallowed", "skill", name);
+            }
+            pending.controls.excluded_skills = disallowed;
             return null;
         }
         if (std.mem.eql(u8, key, feature_tool_selection)) {
@@ -2898,15 +2899,15 @@ pub const Machine = struct {
             };
             const session_catalog = try self.sessionCatalog(pending.session, pending.provided);
             const known = self.catalog_known and duplicateToolName(session_catalog) == null;
-            pending.controls.choice = policy;
-            pending.controls.catalog = session_catalog;
-            pending.controls.catalog_known = known;
-            if (try self.toolChoiceDefect(session_catalog, policy, known)) |defect| {
+            const mandatory = try self.unexcludable(key);
+            if (policy.unsatisfiable(session_catalog, known, mandatory)) |defect| {
                 pending.satisfies = false;
-                const detail: []const u8 = if (defect.tool.len == 0) "" else "tool";
-                return unsatisfiableAs(key, defect.pointer, detail, defect.tool);
+                const pointer = if (policy.allowed != null) "/payload/tool_choice/allowed" else "/payload/tool_choice/disallowed";
+                return unsatisfiableAs(key, pointer, "tool", defect.tool);
             }
-            pending.satisfies = true;
+            pending.controls.choice = policy;
+            pending.controls.catalog = if (mandatory.len == 0) session_catalog else try std.mem.concat(self.arena.allocator(), []const u8, &.{ session_catalog, mandatory });
+            pending.controls.catalog_known = known;
             return null;
         }
         if (std.mem.eql(u8, key, feature_structured_output)) {
@@ -2927,7 +2928,15 @@ pub const Machine = struct {
         return null;
     }
 
-    const ChoiceDefect = struct { pointer: []const u8, tool: []const u8 = "" };
+    fn unexcludable(self: *Machine, key: []const u8) ![]const []const u8 {
+        const support = self.supports.get(key) orelse return &.{};
+        const constraints = member(support, "constraints") orelse return &.{};
+        const raw = member(constraints, "unexcludable") orelse return &.{};
+        return stringList(self.arena.allocator(), raw) catch |err| switch (err) {
+            error.NotThePolicy => &.{},
+            else => return err,
+        };
+    }
 
     fn sessionCatalog(self: *Machine, session: []const u8, provided: []const []const u8) ![]const []const u8 {
         var names = std.ArrayList([]const u8).empty;
@@ -2940,14 +2949,6 @@ pub const Machine = struct {
             if (!listedIn(names.items, name)) try names.append(self.allocator, name);
         }
         return self.arena.allocator().dupe([]const u8, names.items);
-    }
-
-    fn toolChoiceDefect(_: *Machine, catalog: []const []const u8, policy: ToolChoice, known: bool) !?ChoiceDefect {
-        if (!known) return null;
-        for (policy.allowed) |name| {
-            if (!listedIn(catalog, name)) return .{ .pointer = "/payload/tool_choice/allowed", .tool = name };
-        }
-        return null;
     }
 
     fn raise(self: *Machine, expectation: Expectation, index: usize) !void {
@@ -5520,9 +5521,7 @@ fn exemptFromRevision(declared: []const u8) bool {
 
 fn permits(choice: ToolChoice, name: []const u8, catalog: []const []const u8, known: bool) bool {
     if (known and !listedIn(catalog, name)) return false;
-    if (choice.has_allowed and !listedIn(choice.allowed, name)) return false;
-    if (listedIn(choice.disallowed, name)) return false;
-    return true;
+    return choice.permits(name);
 }
 
 fn numeric(value: std.json.Value) ?f64 {
@@ -5671,7 +5670,6 @@ fn toolChoicePolicy(allocator: std.mem.Allocator, raw: std.json.Value) !ToolChoi
     if (allowed != null and disallowed != null) return ToolChoiceDefect.NotThePolicy;
     if (allowed) |value| {
         policy.allowed = try stringList(allocator, value);
-        policy.has_allowed = true;
     }
     if (disallowed) |value| {
         policy.disallowed = try stringList(allocator, value);

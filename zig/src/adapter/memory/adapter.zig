@@ -8,7 +8,7 @@ const json_encode = @import("json_encode");
 const jsonschema = @import("jsonschema");
 
 pub const endpoint_id = "reference.memory";
-pub const capability_revision = "reference-memory-v18";
+pub const capability_revision = "reference-memory-v19";
 pub const model_primary = "reference-model-a";
 pub const model_secondary = "reference-model-b";
 pub const journal_capacity = 64;
@@ -17,6 +17,7 @@ const protocol_name = oap_types.PROTOCOL;
 const protocol_version = oap_types.VERSION;
 const profile = oap_types.PROFILE;
 const scripted_tool = "scripted_tool";
+const unexcludable_tools = &[_][]const u8{scripted_tool};
 const scripted_skill = "scripted_skill";
 const scripted_owner = "reference-adapter";
 const scripted_source = "reference-native";
@@ -68,7 +69,7 @@ const features = [_]contract.Feature{
         .reason = "the scripted result is fixed, so only a schema that object satisfies is admitted",
         .constraints_json = "{\"fixed_result\":{\"ok\":true}}",
     },
-    .{ .key = "run.tool_selection", .level = .emulated, .scope = "run", .reason = "the policy filters the scripted tool and is not retained past the run" },
+    .{ .key = "run.tool_selection", .level = .emulated, .scope = "run", .reason = "the policy filters the scripted tool and is not retained past the run", .constraints_json = "{\"unexcludable\":[\"" ++ scripted_tool ++ "\"]}" },
     .{ .key = contract.feature_session_compact, .level = .emulated, .reason = "a compaction run replaces the scripted history with a fixed summary that names the focus, and has no model to write it" },
     .{ .key = contract.feature_compaction_policy, .level = .emulated, .reason = "auto compacts at 80% of the reference model's window, share and tokens set the threshold, off never compacts on its own except for overflow past the reference window, and an update takes effect at the next run's start", .modes = &.{ contract.mode_session_open, contract.mode_session_live } },
     .{ .key = "session.message.delivery.auto", .level = .native },
@@ -850,13 +851,9 @@ pub const Session = struct {
                     return error.UnsupportedFeature;
                 },
             };
-            if (parsed.allowed) |allowed| {
-                for (allowed) |name| {
-                    if (!listed(catalog, name)) {
-                        refusal.* = .{ .feature = "run.tool_selection", .reason = contract.reason_unsatisfiable, .tool = name, .detail = "allowed names a tool outside the catalog" };
-                        return error.UnsupportedFeature;
-                    }
-                }
+            if (parsed.unsatisfiable(catalog, true, unexcludable_tools)) |defect| {
+                refusal.* = .{ .feature = "run.tool_selection", .reason = contract.reason_unsatisfiable, .tool = defect.tool, .detail = defect.reason };
+                return error.UnsupportedFeature;
             }
             choice = parsed;
         }
@@ -2053,20 +2050,42 @@ test "a replay re-delivers the suffix after a cursor, refuses a future cursor, a
     try testing.expectEqual(@as(u64, 0), gap.gap.oldest_available);
 }
 
-test "model selection, instructions and a satisfiable output schema shape the run; a disallowed tool skips the gate" {
+test "model selection, instructions and a satisfiable output schema shape the run with a mandatory tool" {
     var probe: Probe = undefined;
     try probe.init();
     defer probe.deinit();
-    const admitted = try probe.submitWith(.auto, .{ .session_id = "", .messages = &.{}, .delivery = .auto, .model_id = model_secondary, .instructions = "Be brief.", .output_schema_json = "{\"type\":\"object\",\"required\":[\"ok\"]}", .tool_choice_json = "{\"disallowed\":[\"scripted_tool\"]}" });
+    const admitted = try probe.submitWith(.auto, .{ .session_id = "", .messages = &.{}, .delivery = .auto, .model_id = model_secondary, .instructions = "Be brief.", .output_schema_json = "{\"type\":\"object\",\"required\":[\"ok\"]}", .tool_choice_json = "{\"disallowed\":[\"unknown\"]}" });
     try testing.expectEqualStrings(model_secondary, admitted.model_id.?);
     const kinds = try probe.types();
-    try expectTypes(&.{ "run.started", "content.delta", "user.input.requested", "run.status.updated" }, kinds);
-    try testing.expect(std.mem.indexOf(u8, probe.seen.items[1].line, "Be brief. I will answer without the scripted tool.") != null);
+    try expectTypes(&.{ "run.started", "content.delta", "action.call.requested", "action.permission.requested" }, kinds);
+    try testing.expect(std.mem.indexOf(u8, probe.seen.items[1].line, "Be brief. I will use the scripted tool.") != null);
+    try probe.approve(admitted.run_id.?, "permission-2", "approve");
     try probe.answer(admitted.run_id.?, "input-3");
     try probe.session.drain(probe.a(), &probe.seen);
     const completed = probe.seen.items[probe.seen.items.len - 1].line;
     try testing.expect(std.mem.indexOf(u8, completed, "\"result\":{\"ok\":true}") != null);
     try testing.expect(std.mem.indexOf(u8, completed, "\"model_id\":\"reference-model-b\"") != null);
+}
+
+test "memory refuses to exclude its mandatory scripted tool" {
+    var probe: Probe = undefined;
+    try probe.init();
+    defer probe.deinit();
+    const refusals = [_][]const u8{ "{\"allowed\":[]}", "{\"disallowed\":[\"unknown\",\"scripted_tool\"]}" };
+    for (refusals) |policy| {
+        var messages = [_]wire.Message{.{ .role = .user, .content = .{ .text = "run" } }};
+        var refusal = contract.Refusal{};
+        try testing.expectError(error.UnsupportedFeature, probe.session.submit(probe.a(), &.{
+            .session_id = "s1",
+            .messages = &messages,
+            .delivery = .auto,
+            .tool_choice_json = policy,
+        }, "", &refusal));
+        try testing.expectEqualStrings("run.tool_selection", refusal.feature);
+        try testing.expectEqualStrings("unsatisfiable", refusal.reason);
+        try testing.expectEqualStrings("scripted_tool", refusal.tool);
+    }
+    try testing.expectEqual(contract.Activity.idle, probe.session.activity());
 }
 
 test "an unknown model, an unsatisfiable schema and a policy naming an unknown tool are each refused under their key" {
@@ -2272,7 +2291,7 @@ test "an already_resolved refusal names its settlement only when there is one" {
 }
 
 test "the reference descriptor advertises steer advice at the emulated level" {
-    try testing.expectEqualStrings("reference-memory-v18", capability_revision);
+    try testing.expectEqualStrings("reference-memory-v19", capability_revision);
     try testing.expectEqual(oap_types.SupportLevel.emulated, descriptor.level("session.message.delivery.steer"));
 }
 
