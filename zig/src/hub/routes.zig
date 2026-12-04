@@ -309,7 +309,7 @@ test "every route in the table resolves to its own verb and carries the name the
         .{ .method = "GET", .path = "/sessions/s-1/events", .want = .events, .parameter = "s-1" },
         .{ .method = "GET", .path = "/sessions/s-1/transcript", .want = .transcript, .parameter = "s-1" },
     };
-    try testing.expectEqual(@as(usize, 15), cases.len);
+    try testing.expectEqual(@as(usize, 16), cases.len);
     for (cases) |case| {
         var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena_state.deinit();
