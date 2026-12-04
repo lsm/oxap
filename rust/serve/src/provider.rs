@@ -254,9 +254,12 @@ pub fn environment_served() -> Arc<Served> {
                 .unwrap_or_default()
         },
         ProviderCredentials {
-            copilot: system_credential(COPILOT, copilot::allows_inference_url, |token, data| {
-                copilot::refresh(&HttpTransport::new()?, token, data)
-            }),
+            copilot: system_credential(
+                COPILOT,
+                copilot::allows_inference_url,
+                |token, data| copilot::refresh(&HttpTransport::new()?, token, data),
+                |access, _| access,
+            ),
             anthropic: system_credential(
                 "anthropic",
                 |_, url| Catalog::embedded().matches_oauth_base_url("anthropic", url),
@@ -269,7 +272,17 @@ pub fn environment_served() -> Arc<Served> {
                         provider_data: None,
                     })
                 },
+                |access, _| access,
             ),
+            codex: system_credential(
+                "openai-codex",
+                |_, url| Catalog::embedded().matches_oauth_base_url("openai-codex", url),
+                |token, data| codex::refresh(&HttpTransport::new()?, token, data),
+                |access, account| (access, account),
+            ),
+            codex_version: std::env::var_os("HOME")
+                .filter(|home| !home.is_empty())
+                .and_then(|home| codex::client_version(std::path::Path::new(&home))),
         },
     );
     served.wait(0, STARTUP_WAIT);
@@ -280,19 +293,22 @@ pub fn environment_served() -> Arc<Served> {
 struct ProviderCredentials {
     copilot: Option<OAuthCredential>,
     anthropic: Option<OAuthCredential>,
+    codex: Option<OAuthCredential<(String, Option<String>)>>,
+    codex_version: Option<String>,
 }
 
-fn system_credential(
+fn system_credential<T: 'static>(
     id: &'static str,
     allows: fn(Option<&str>, &str) -> bool,
     refresh: fn(&str, Option<&str>) -> Result<ProviderAuth, LoginError>,
-) -> Option<OAuthCredential> {
+    output: fn(String, Option<String>) -> T,
+) -> Option<OAuthCredential<T>> {
     static RENEWAL: LazyLock<RefreshLock> = LazyLock::new(RefreshLock::default);
     let home = PathBuf::from(std::env::var_os("HOME").filter(|home| !home.is_empty())?);
     let service = keychain_service();
     Some(Arc::new(move |url, rejected| {
-        RENEWAL
-            .access_for_inference(
+        let auth = RENEWAL
+            .oauth_for_inference(
                 &home,
                 &service,
                 id,
@@ -305,7 +321,16 @@ fn system_credential(
                     io::Error::new(io::ErrorKind::PermissionDenied, error)
                 }
                 _ => io::Error::other(error),
-            })
+            })?;
+        let account = (id == "openai-codex")
+            .then(|| codex::stored_account_id(&auth))
+            .flatten();
+        match auth {
+            ProviderAuth::OAuth { access, .. } => Ok(output(access, account)),
+            ProviderAuth::ApiKey { .. } => {
+                Err(io::Error::other(RefreshError::NoStoredLogin(id.to_owned())))
+            }
+        }
     }))
 }
 
@@ -454,6 +479,10 @@ fn runner(
         false => Discovery::default(),
     };
     found.models.extend(copilot_models(&catalog, &store));
+    let codex_account_id = store
+        .providers
+        .get("openai-codex")
+        .and_then(codex::stored_account_id);
     Runner {
         catalog,
         environment,
@@ -462,6 +491,9 @@ fn runner(
         stored: Some(Box::new(move |id| stored_credential(&store, id))),
         copilot_credential: credentials.copilot,
         anthropic_credential: credentials.anthropic,
+        codex_credential: credentials.codex,
+        codex_version: credentials.codex_version,
+        codex_account_id,
         ..Runner::default()
     }
 }

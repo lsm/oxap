@@ -12,7 +12,8 @@ use oxap_provider::{
     google_request_url, ollama_request_url, retry_after_millis, stream_anthropic, stream_azure,
     stream_google, stream_ollama, stream_openai, stream_responses, with_output_limit_hint,
     Attempts, ContentPart, Context, Event, Message, Model, ResponsesOptions, UserContent,
-    AZURE_OPENAI_RESPONSES_API, GOOGLE_GENERATIVE_API, OPENAI_RESPONSES_API,
+    AZURE_OPENAI_RESPONSES_API, GOOGLE_GENERATIVE_API, OPENAI_CODEX_RESPONSES_API,
+    OPENAI_RESPONSES_API,
 };
 use reqwest::{Client, Response};
 use serde_json::{Map, Value};
@@ -20,7 +21,7 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::envelope::{Envelope, CODE_PROVIDER_UNAVAILABLE};
 use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR, REASON_CANCELLED};
-use crate::runner::{Launch, Runner, ANTHROPIC, CODE_CREDENTIAL_EXPIRED, COPILOT};
+use crate::runner::{Launch, Runner, ANTHROPIC, CODEX, CODE_CREDENTIAL_EXPIRED, COPILOT};
 use crate::state::State;
 use crate::usage::{failure_code, CODE_CREDENTIAL_REJECTED};
 
@@ -44,7 +45,7 @@ enum Wire {
 fn wire_of(api: &str) -> Wire {
     match api {
         ANTHROPIC_WIRE => Wire::Anthropic,
-        OPENAI_RESPONSES_API => Wire::Responses,
+        OPENAI_RESPONSES_API | OPENAI_CODEX_RESPONSES_API => Wire::Responses,
         AZURE_OPENAI_RESPONSES_API => Wire::Azure,
         GOOGLE_GENERATIVE_API | GOOGLE_GEMINI_CLI_API => Wire::Google,
         OLLAMA_API => Wire::Ollama,
@@ -139,7 +140,7 @@ impl Runner {
             anthropic,
             mut key,
             stored_oauth,
-            headers: extra,
+            headers: mut extra,
         } = launch;
         let mut fail = |state: &Mutex<State>, code: &str, message: &str| {
             if let Ok(envelope) = held(state).failed(code, message) {
@@ -170,19 +171,36 @@ impl Runner {
             return;
         };
         let stored_copilot = stored_oauth && model.provider == COPILOT;
-        let renewal = match model.provider.as_str() {
-            COPILOT if stored_copilot => self.copilot_credential.as_ref(),
-            ANTHROPIC if stored_oauth => self.anthropic_credential.as_ref(),
+        let stored_codex = stored_oauth && model.provider == CODEX;
+        let credential_url = if stored_copilot { &url } else { base_url };
+        let mut account = self.codex_account_id.clone();
+        let resolve_login = |rejected: Option<&str>| match model.provider.as_str() {
+            CODEX if stored_codex => self
+                .codex_credential
+                .as_ref()
+                .map(|renew| renew(base_url, rejected)),
+            COPILOT if stored_copilot => self
+                .copilot_credential
+                .as_ref()
+                .map(|renew| renew(credential_url, rejected).map(|access| (access, None))),
+            ANTHROPIC if stored_oauth => self
+                .anthropic_credential
+                .as_ref()
+                .map(|renew| renew(credential_url, None).map(|access| (access, None))),
             _ => None,
         };
-        let credential_url = if stored_copilot { &url } else { base_url };
-        if let Some(credential) = renewal {
-            match credential(credential_url, None) {
+        let login = resolve_login(None);
+        let mut retry_rejected = (stored_copilot || stored_codex) && login.is_some();
+        if let Some(login) = login {
+            match login {
                 _ if cancelled() => {
                     fail(&state, CODE_ABORTED, aborted);
                     return;
                 }
-                Ok(access) => key = access,
+                Ok((access, account_id)) => {
+                    key = access;
+                    account = account_id;
+                }
                 Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
                     fail(
                         &state,
@@ -205,7 +223,17 @@ impl Runner {
                 }
             }
         }
-        let mut renewal = renewal.filter(|_| model.provider == COPILOT);
+        if model.api == OPENAI_CODEX_RESPONSES_API {
+            extra.retain(|name, _| !name.eq_ignore_ascii_case("version"));
+            let version = self.codex_version.as_deref().unwrap_or("0.0.0");
+            extra.insert("version".into(), version.into());
+        }
+        if stored_codex && model.api == OPENAI_CODEX_RESPONSES_API {
+            if let Some(account) = account {
+                extra.retain(|name, _| !name.eq_ignore_ascii_case("chatgpt-account-id"));
+                extra.insert("chatgpt-account-id".into(), account);
+            }
+        }
         let bearer = || vec![("authorization".to_owned(), bearer_value(&key))];
         let (body, wire_headers) = match wire {
             Wire::Anthropic => {
@@ -259,36 +287,50 @@ impl Runner {
         let mut attempts = Attempts::new(self.max_retry_delay_ms, self.max_rate_limit_retries);
         let sent = loop {
             let sent = runtime.block_on(unless_cancelled(
-                send(&url, body.to_string(), &headers, stored_copilot),
+                send(
+                    &url,
+                    body.to_string(),
+                    &headers,
+                    stored_copilot || stored_codex,
+                ),
                 cancelled,
             ));
-            let retry_credential = match &sent {
-                Some(Ok(response)) if matches!(response.status().as_u16(), 401 | 403) => {
-                    renewal.take()
-                }
-                _ => None,
-            };
-            if let Some(credential) = retry_credential {
+            if retry_rejected
+                && matches!(&sent, Some(Ok(response)) if matches!(response.status().as_u16(), 401 | 403))
+            {
+                retry_rejected = false;
                 if cancelled() {
                     break None;
                 }
-                match credential(&url, Some(&key)) {
+                match resolve_login(Some(&key)) {
                     _ if cancelled() => break None,
-                    Ok(access) if access != key => {
+                    Some(Ok((access, account))) if access != key => {
                         set(
                             &mut headers,
                             "authorization".into(),
                             bearer_value(&access),
                             true,
                         );
+                        if stored_codex && model.api == OPENAI_CODEX_RESPONSES_API {
+                            headers.retain(|(name, _)| {
+                                !name.eq_ignore_ascii_case("chatgpt-account-id")
+                            });
+                            if let Some(account) = account {
+                                headers.push(("chatgpt-account-id".into(), account));
+                            }
+                        }
                         continue;
                     }
-                    Ok(_) => {}
-                    Err(_) => {
+                    Some(Ok(_)) | None => {}
+                    Some(Err(_)) => {
                         fail(
                             &state,
                             CODE_CREDENTIAL_REJECTED,
-                            "could not renew the rejected GitHub Copilot login",
+                            if stored_codex {
+                                "could not renew the rejected Codex login"
+                            } else {
+                                "could not renew the rejected GitHub Copilot login"
+                            },
                         );
                         return;
                     }
@@ -424,10 +466,10 @@ async fn send(
     url: &str,
     body: String,
     headers: &[(String, String)],
-    stored_copilot: bool,
+    stay_on_origin: bool,
 ) -> reqwest::Result<Response> {
     let mut client = Client::builder();
-    if stored_copilot {
+    if stay_on_origin {
         client = client.redirect(reqwest::redirect::Policy::none());
     }
     let mut request = client.build()?.post(url).body(body);

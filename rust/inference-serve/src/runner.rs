@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     allows_anonymous, AnthropicOptions, Context, Discoverer, ListedModel, ListingCache, Model,
-    StreamOptions, AZURE_OPENAI_RESPONSES_API, OPENAI_RESPONSES_API,
+    StreamOptions, AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API, OPENAI_RESPONSES_API,
 };
 use oxap_provider_catalog::{Catalog, EnvironmentValue, Provider, Source, StoredCredential};
 
@@ -22,9 +22,11 @@ pub const CODE_CREDENTIAL_MISSING: &str = "credential_missing";
 pub const CODE_CREDENTIAL_EXPIRED: &str = "credential_expired";
 pub(crate) const COPILOT: &str = "github-copilot";
 pub(crate) const ANTHROPIC: &str = "anthropic";
+pub(crate) const CODEX: &str = "openai-codex";
 
 type StoredLookup = Box<dyn Fn(&str) -> Option<StoredCredential> + Send + Sync>;
-pub type OAuthCredential = Arc<dyn Fn(&str, Option<&str>) -> io::Result<String> + Send + Sync>;
+pub type OAuthCredential<T = String> =
+    Arc<dyn Fn(&str, Option<&str>) -> io::Result<T> + Send + Sync>;
 pub type CopilotCredential = OAuthCredential;
 
 #[derive(Default)]
@@ -36,6 +38,9 @@ pub struct Runner {
     pub stored: Option<StoredLookup>,
     pub copilot_credential: Option<CopilotCredential>,
     pub anthropic_credential: Option<OAuthCredential>,
+    pub codex_credential: Option<OAuthCredential<(String, Option<String>)>>,
+    pub codex_account_id: Option<String>,
+    pub codex_version: Option<String>,
     pub reload: Option<Box<dyn Fn() + Send + Sync>>,
     pub ids: Arc<Ids>,
     pub grants: Arc<Grants>,
@@ -164,6 +169,18 @@ impl Runner {
                 return None;
             }
         };
+        let model = awaiting.or_else(|| self.model(&reference));
+        if request.max_output_tokens > 0
+            && model
+                .as_ref()
+                .is_some_and(|model| model.api == OPENAI_CODEX_RESPONSES_API)
+        {
+            refuse(
+                CODE_UNSUPPORTED_FEATURE,
+                "Codex Responses does not carry max_output_tokens",
+            );
+            return None;
+        }
         let mut state = State::new(self.ids.clone(), &self.new_id(), &request.model_ref);
         emit(state.accepted(request_id, "never").ok()?);
         let mut fail = |state: &mut State, code: &str, message: &str| {
@@ -171,7 +188,7 @@ impl Runner {
                 emit(envelope);
             }
         };
-        let Some(model) = awaiting.or_else(|| self.model(&reference)) else {
+        let Some(model) = model else {
             fail(
                 &mut state,
                 CODE_MODEL_NOT_FOUND,
@@ -181,21 +198,20 @@ impl Runner {
         };
         let (key, stored_oauth) = match granted {
             Granted::Live(key) => (Some(key), false),
-            _ => {
-                self.credential(&reference.provider_id)
-                    .map_or((None, false), |credential| {
-                        let oauth = credential.source == Source::OAuth;
-                        if oauth
-                            && model.provider == ANTHROPIC
-                            && !model.base_url.as_deref().is_some_and(|url| {
-                                self.catalog.matches_oauth_base_url(ANTHROPIC, url)
-                            })
-                        {
-                            return (None, false);
-                        }
-                        (Some(credential.key), oauth)
-                    })
-            }
+            _ => self
+                .credential(&reference.provider_id)
+                .map_or((None, false), |credential| {
+                    let oauth = credential.source == Source::OAuth;
+                    if oauth
+                        && matches!(model.provider.as_str(), ANTHROPIC | CODEX)
+                        && !model.base_url.as_deref().is_some_and(|url| {
+                            self.catalog.matches_oauth_base_url(&model.provider, url)
+                        })
+                    {
+                        return (None, false);
+                    }
+                    (Some(credential.key), oauth)
+                }),
         };
         if key.is_none() && !allows_anonymous(&model) {
             fail(
@@ -292,8 +308,12 @@ impl Runner {
             stored: &|_: &str| None,
             cache: ListingCache::default(),
         };
+        let wire = match (reference.provider_id.as_str(), reference.wire.as_str()) {
+            (CODEX, OPENAI_RESPONSES_API) => OPENAI_CODEX_RESPONSES_API,
+            (_, wire) => wire,
+        };
         discoverer
-            .catalog_model(&reference.provider_id, &reference.wire, &reference.model_id)
+            .catalog_model(&reference.provider_id, wire, &reference.model_id)
             .map(|listed| listed.model)
     }
 
@@ -345,7 +365,10 @@ impl Runner {
 
 fn wire_matches(reference: &ModelRef, model: &Model) -> bool {
     model.api == reference.wire
-        || (model.api == AZURE_OPENAI_RESPONSES_API && reference.wire == OPENAI_RESPONSES_API)
+        || (matches!(
+            model.api.as_str(),
+            AZURE_OPENAI_RESPONSES_API | OPENAI_CODEX_RESPONSES_API
+        ) && reference.wire == OPENAI_RESPONSES_API)
 }
 
 fn awaits_credential(row: &Provider) -> bool {

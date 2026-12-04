@@ -2,7 +2,10 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
 use oxap_inference_serve::{Runner, CODE_MODEL_NOT_FOUND, PROFILE, PROTOCOL, VERSION};
-use oxap_provider::{CompatOptions, ListedModel, AZURE_OPENAI_RESPONSES_API, OPENAI_RESPONSES_API};
+use oxap_provider::{
+    CompatOptions, ListedModel, AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API,
+    OPENAI_RESPONSES_API,
+};
 use serde_json::{json, Map, Value};
 
 pub(crate) const DESCRIBE: &str = "provider.describe.request";
@@ -13,7 +16,9 @@ fn wire(api: &str) -> Option<&'static str> {
     match api {
         "openai-completions" => Some("openai-chat-completions"),
         "anthropic-messages" => Some("anthropic-messages"),
-        OPENAI_RESPONSES_API | AZURE_OPENAI_RESPONSES_API => Some(OPENAI_RESPONSES_API),
+        OPENAI_RESPONSES_API | AZURE_OPENAI_RESPONSES_API | OPENAI_CODEX_RESPONSES_API => {
+            Some(OPENAI_RESPONSES_API)
+        }
         "google-generative-ai" => Some("other:google-generative-ai"),
         "google-gemini-cli" => Some("other:google-gemini-cli"),
         "ollama" => Some("other:ollama-chat"),
