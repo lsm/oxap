@@ -29,6 +29,8 @@ Check all of these before saying the matrix works:
   `unsupported`; `unsupported` appears only where a refusal test passed.
 - `out/harness-feature-matrix.json` records, for each cell, the harness pin,
   capability revision, test id, fixture path and the actual test status.
+- The JSON report records the supplied commit in `oxap_sha`, and the
+  Markdown report labels it `OXAP commit`.
 - `out/matrix-test-evidence.jsonl` holds the filtered `go test -json` events
   for the bound tests only.
 - A skipped, missing, renamed or failing bound test makes the tool exit

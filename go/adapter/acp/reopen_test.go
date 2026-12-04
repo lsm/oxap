@@ -115,7 +115,7 @@ func TestACPReopenLoadsTheBindingAndReportsReturnedSettingsWithoutReplayingHisto
 			}
 			s := opened.(*session)
 			if s.NativeSessionID() != "bound-native" || len(s.runs) != 0 || len(s.journal) != 0 {
-				t.Fatal("reload changed identity or invented OAP history")
+				t.Fatal("reload changed identity or invented OXAP history")
 			}
 		})
 	}

@@ -185,7 +185,7 @@ func TestPortGoldensAreWhatTheGoAdapterSendsAndAdvertises(t *testing.T) {
 	}
 	got = append(got, '\n')
 	path := filepath.FromSlash(portGoldensPath)
-	if os.Getenv("OAP_UPDATE_OPENCODE_PORT_GOLDENS") == "1" {
+	if os.Getenv("OXAP_UPDATE_OPENCODE_PORT_GOLDENS") == "1" {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -195,7 +195,7 @@ func TestPortGoldensAreWhatTheGoAdapterSendsAndAdvertises(t *testing.T) {
 	}
 	want, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("%v; set OAP_UPDATE_OPENCODE_PORT_GOLDENS=1 to record", err)
+		t.Fatalf("%v; set OXAP_UPDATE_OPENCODE_PORT_GOLDENS=1 to record", err)
 	}
 	if !bytes.Equal(want, got) {
 		t.Fatalf("%s drifted from the Go adapter\nwant: %s\ngot:  %s", portGoldensPath, want, got)

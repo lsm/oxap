@@ -61,7 +61,7 @@ func TestPublicAdapterOpensThePinnedSyntheticServerAndRuns(t *testing.T) {
 func TestCancelIsRefusedAsUnadvertisedAndWritesNothingNative(t *testing.T) {
 	methodLog := filepath.Join(t.TempDir(), "methods.log")
 	config := factoryConfig(t, "")
-	config.Environment = append(config.Environment, "OAP_COPILOT_METHOD_LOG="+methodLog)
+	config.Environment = append(config.Environment, "OXAP_COPILOT_METHOD_LOG="+methodLog)
 	a, err := New(config)
 	if err != nil {
 		t.Fatal(err)
@@ -168,7 +168,7 @@ func TestConfigurationRequiresAnExecutableAndAbsoluteDirectory(t *testing.T) {
 	}
 }
 
-func TestOneAdapterMintsSeparateOAPSessionIdentities(t *testing.T) {
+func TestOneAdapterMintsSeparateOXAPSessionIdentities(t *testing.T) {
 	a, err := New(factoryConfig(t, ""))
 	if err != nil {
 		t.Fatal(err)

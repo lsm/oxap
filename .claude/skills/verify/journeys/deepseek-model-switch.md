@@ -11,8 +11,8 @@ each check one tree. The served check compares them over stdio:
 
 ```sh
 zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oapx"
-OAP_OAPX_BIN="$EVIDENCE/oapx/bin/oxap" go test ./go/cmd/goxap/ \
-  -run 'TestBackendsMatchOapx/deepseek-switch' -count=1 -v
+OXAP_ZIG_BIN="$EVIDENCE/oapx/bin/oxap" go test ./go/cmd/goxap/ \
+  -run 'TestBackendsMatchOxap/deepseek-switch' -count=1 -v
 ```
 
 The `deepseek-switch` fixture opens with `reasoning_level: high`, switches to
@@ -24,7 +24,7 @@ with `reason: unsatisfiable` and `field: model_id`, and an idempotent success.
 Both must also write the same lines to their children: two `initialize`
 frames carrying `reasoningEffort: high`, one per model, and a `shutdown` to
 the first runtime only after the second has answered. A `--- PASS` line for
-the subtest is the result; a skip means `OAP_OAPX_BIN` was not set and proves
+the subtest is the result; a skip means `OXAP_ZIG_BIN` was not set and proves
 nothing.
 
 All three stdio hubs expose a separate transport operation for a held

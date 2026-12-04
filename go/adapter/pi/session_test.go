@@ -1991,7 +1991,7 @@ func TestASteerDuringAnExtensionDialogCapturesTheOpenInteraction(t *testing.T) {
 		t.Fatal(err)
 	}
 	if result := validation.MustNew().ValidateBytes(trace, "pi-steer-dialog"); !result.Valid() {
-		t.Fatalf("the steered capture failed OAP validation: %v\ntrace: %s", result.Diagnostics, trace)
+		t.Fatalf("the steered capture failed OXAP validation: %v\ntrace: %s", result.Diagnostics, trace)
 	}
 
 	blind := state
@@ -2007,7 +2007,7 @@ func TestASteerDuringAnExtensionDialogCapturesTheOpenInteraction(t *testing.T) {
 	}
 	result := validation.MustNew().ValidateBytes(blindTrace, "pi-steer-dialog-blind")
 	if result.Valid() {
-		t.Fatal("a capture that omits the open interaction passed OAP validation")
+		t.Fatal("a capture that omits the open interaction passed OXAP validation")
 	}
 	found := false
 	for _, diagnostic := range result.Diagnostics {
@@ -2249,7 +2249,7 @@ func compactTrace(t *testing.T, request protocol.SessionCompactRequest, admissio
 		t.Fatal(err)
 	}
 	if result := validation.MustNew().ValidateBytes(encoded, "pi-compaction"); !result.Valid() {
-		t.Fatalf("compaction trace failed OAP validation: %v\n%s", result.Diagnostics, encoded)
+		t.Fatalf("compaction trace failed OXAP validation: %v\n%s", result.Diagnostics, encoded)
 	}
 }
 

@@ -84,7 +84,7 @@ func requireValidTrace(t *testing.T, descriptor adapter.Descriptor, parts ...[]p
 		t.Fatal(err)
 	}
 	if result := validation.MustNew().ValidateBytes(encoded, "memory-compaction"); !result.Valid() {
-		t.Fatalf("memory compaction trace failed OAP validation: %v\ntrace: %s", result.Diagnostics, encoded)
+		t.Fatalf("memory compaction trace failed OXAP validation: %v\ntrace: %s", result.Diagnostics, encoded)
 	}
 }
 

@@ -21,26 +21,26 @@ import (
 	"github.com/lsm/oxap/harnesses"
 )
 
-func TestBackendsMatchOapx(t *testing.T) {
-	oapx := os.Getenv("OAP_OAPX_BIN")
-	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its served backends with goxap's")
+func TestBackendsMatchOxap(t *testing.T) {
+	oxap := os.Getenv("OXAP_ZIG_BIN")
+	if oxap == "" {
+		t.Skip("set OXAP_ZIG_BIN to an oxap binary to compare its served backends with goxap's")
 	}
-	if !filepath.IsAbs(oapx) {
-		t.Fatalf("OAP_OAPX_BIN must be absolute, got %q", oapx)
+	if !filepath.IsAbs(oxap) {
+		t.Fatalf("OXAP_ZIG_BIN must be absolute, got %q", oxap)
 	}
-	rust := os.Getenv("OAP_RUST_HUB_BIN")
+	rust := os.Getenv("OXAP_RUST_HUB_BIN")
 	if rust != "" && !filepath.IsAbs(rust) {
-		t.Fatalf("OAP_RUST_HUB_BIN must be absolute, got %q", rust)
+		t.Fatalf("OXAP_RUST_HUB_BIN must be absolute, got %q", rust)
 	}
-	goxap := oapBinary(t)
+	goxap := goxapBinary(t)
 	cases, err := filepath.Glob(filepath.Join("testdata", "parity", "*"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	compared := 0
 	for _, dir := range cases {
-		if !oapxServes(t, dir) {
+		if !oxapServes(t, dir) {
 			continue
 		}
 		compared++
@@ -58,11 +58,11 @@ func TestBackendsMatchOapx(t *testing.T) {
 			if filepath.Base(dir) == "codex" {
 				zigExpected.envelopes = codexSteerExpectations(t, goExchange.envelopes)
 			}
-			zigExchange := exchangeWithChild(t, dir, backend, scenario, oapx, true)
+			zigExchange := exchangeWithChild(t, dir, backend, scenario, oxap, true)
 			if backend == "memory" {
 				assertMemoryFrames(t, zigExchange.envelopes)
 			}
-			compareBackendExchanges(t, "oapx", zigExpected, zigExchange)
+			compareBackendExchanges(t, "oxap", zigExpected, zigExchange)
 			if rust != "" && rustHubServes(t, dir) {
 				t.Run("rust", func(t *testing.T) {
 					rustExchange := exchangeWithChild(t, dir, backend, scenario, rust, false)
@@ -75,7 +75,7 @@ func TestBackendsMatchOapx(t *testing.T) {
 		})
 	}
 	if compared == 0 {
-		t.Fatal("no parity fixture serves only types oapx serves, so nothing was compared")
+		t.Fatal("no parity fixture serves only types oxap serves, so nothing was compared")
 	}
 }
 
@@ -138,7 +138,7 @@ func compareBackendExchanges(t *testing.T, peer string, goExchange, peerExchange
 	}
 }
 
-func oapxServes(t *testing.T, dir string) bool {
+func oxapServes(t *testing.T, dir string) bool {
 	t.Helper()
 	return servesOnly(t, dir, "claude", "codex", "pi", "acp", "hermes", "deepseek", "opencode", "memory", "oxap")
 }
@@ -503,12 +503,12 @@ func TestChildLinesCompareDataNotBytes(t *testing.T) {
 	}
 	missing, extra := childLineDifference(t, escaped+"\n", plain+"\n")
 	if len(missing)+len(extra) != 0 {
-		t.Fatalf("the same data in different bytes compared unequal: only goxap %v, only oapx %v\ngoxap %q\noapx %q", missing, extra, escaped, plain)
+		t.Fatalf("the same data in different bytes compared unequal: only goxap %v, only oxap %v\ngoxap %q\noxap %q", missing, extra, escaped, plain)
 	}
 	changed := "{\"id\":\"req_1\",\"params\":{\"text\":\"a<b>c&d\u2028f\"}}"
 	missing, extra = childLineDifference(t, escaped+"\n", changed+"\n")
 	if len(missing) != 1 || len(extra) != 1 {
-		t.Fatalf("different data compared equal: only goxap %v, only oapx %v", missing, extra)
+		t.Fatalf("different data compared equal: only goxap %v, only oxap %v", missing, extra)
 	}
 	if _, extra := childLineDifference(t, "--- GET\n", "--- GET\n/api/session/ses_1/event\n"); len(extra) != 1 {
 		t.Fatalf("a request the other tree never made compared equal: %v", extra)
@@ -516,7 +516,7 @@ func TestChildLinesCompareDataNotBytes(t *testing.T) {
 	withID := "{\"id\":\"msg_oap0000000000000001\",\"params\":{\"text\":\"a<b>c&d\"}}"
 	otherID := "{\"id\":\"msg_oap0000000000000002\",\"params\":{\"text\":\"a<b>c&d\"}}"
 	if missing, extra := childLineDifference(t, withID+"\n", otherID+"\n"); len(missing) != 1 || len(extra) != 1 {
-		t.Fatalf("two trees minting different ids compared equal: only goxap %v, only oapx %v", missing, extra)
+		t.Fatalf("two trees minting different ids compared equal: only goxap %v, only oxap %v", missing, extra)
 	}
 }
 

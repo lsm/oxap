@@ -13,7 +13,7 @@ import (
 )
 
 func TestClaudeProcessHelper(t *testing.T) {
-	if os.Getenv("OAP_CLAUDE_RPC_HELPER") == "" {
+	if os.Getenv("OXAP_CLAUDE_RPC_HELPER") == "" {
 		return
 	}
 	message, err := NewDecoder(os.Stdin, DefaultFrameLimit).Decode()
@@ -32,7 +32,7 @@ func claudeHelperConfig() ProcessConfig {
 	return ProcessConfig{
 		Path:        os.Args[0],
 		Args:        []string{"-test.run=TestClaudeProcessHelper", "--"},
-		Env:         append(os.Environ(), "OAP_CLAUDE_RPC_HELPER=1"),
+		Env:         append(os.Environ(), "OXAP_CLAUDE_RPC_HELPER=1"),
 		ExitTimeout: 2 * time.Second,
 	}
 }
