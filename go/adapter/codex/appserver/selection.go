@@ -239,9 +239,10 @@ func (session *session) reattach(ctx context.Context, resume native.ThreadResume
 		cancel()
 	}
 	ctxCheck, cancelCheck := context.WithTimeout(ctx, selectionTimeout)
-	defer cancelCheck()
 	var loaded struct{ Data []string }
-	if err := queryCall(session.client)(ctxCheck, "thread/loaded/list", map[string]any{}, &loaded); err != nil || loaded.Data == nil || slices.Contains(loaded.Data, session.threadID) {
+	err := queryCall(session.client)(ctxCheck, "thread/loaded/list", map[string]any{}, &loaded)
+	cancelCheck()
+	if err != nil || loaded.Data == nil || slices.Contains(loaded.Data, session.threadID) {
 		return errors.New("Codex could not confirm the thread unloaded before applying the run policy")
 	}
 	level := session.snapshot().ReasoningLevel
@@ -251,8 +252,10 @@ func (session *session) reattach(ctx context.Context, resume native.ThreadResume
 		config["model_reasoning_effort"] = codexEffort(level)
 		resume.Config = config
 	}
+	ctxResume, cancelResume := context.WithTimeout(ctx, selectionTimeout)
+	defer cancelResume()
 	var result native.ThreadResumeResponse
-	if err := session.client.Call(ctxCheck, native.MethodThreadResume, resume, &result); err != nil ||
+	if err := session.client.Call(ctxResume, native.MethodThreadResume, resume, &result); err != nil ||
 		result.Thread.ID != session.threadID || confirmsHostPermissions(resume, result) != nil {
 		return errors.New("Codex could not reattach the thread with the run policy")
 	}
