@@ -12,6 +12,7 @@ while IFS= read -r line; do
     id=native-session
     streaming=false
     case "${PI_RPC_MODE:-idle}:$count" in
+        crashed:2) exit 17 ;;
         streaming:1) streaming=true ;;
         unexpected:2) printf '%s\n' '{"type":"agent_start"}' ;;
         changed:"${PI_RPC_CHANGED_AFTER:-2}") id=foreign-session ;;

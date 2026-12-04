@@ -1,6 +1,7 @@
 #![cfg(unix)]
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use futures::executor::block_on;
 use oxap_adapter::{Adapter, Error, OpenRequest};
@@ -144,4 +145,22 @@ fn an_event_during_state_refuses_the_read_and_closes_without_a_timeout() {
     assert_eq!(closed, Ok(()));
     assert!(state.is_err(), "{state:?}");
     assert_eq!(commands(&root), ["get_state", "get_state", "eof"]);
+}
+
+#[test]
+fn state_reports_a_child_crash_as_a_process_failure() {
+    let root = TempDir::new().unwrap();
+    let adapter = fixture(&root, "crashed");
+    let session = block_on(adapter.open(request())).unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        let error = block_on(session.state()).unwrap_err();
+        assert_ne!(error, Error::SessionClosed);
+        if error == Error::Harness("exit status 17".into()) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{error}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
