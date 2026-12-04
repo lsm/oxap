@@ -1,5 +1,5 @@
 
-import { OapSession } from './session.js';
+import { OxapSession } from './session.js';
 import { ServerError } from './errors.js';
 import {
   PROTOCOL,
@@ -129,11 +129,11 @@ function randomPrefix(): string {
   return Math.random().toString(16).slice(2, 10);
 }
 
-export function dial(addr: string, options: DialOptions = {}): OapClient {
-  return new OapClient(addr, options);
+export function dial(addr: string, options: DialOptions = {}): OxapClient {
+  return new OxapClient(addr, options);
 }
 
-export class OapClient {
+export class OxapClient {
   private readonly base: string;
   private readonly fetchLike: FetchLike;
   private readonly participant: string;
@@ -279,7 +279,7 @@ export class OapClient {
       toolSources?: ToolSourceAttachment[];
       allowDegradedFeatures?: string[];
     } = {},
-  ): Promise<OapSession> {
+  ): Promise<OxapSession> {
     const requestPayload: SessionOpenRequest = options.sessionId ? { session_id: options.sessionId } : {};
     if (options.toolSources?.length) requestPayload.tool_sources = options.toolSources;
     if (options.allowDegradedFeatures?.length) {
@@ -305,7 +305,7 @@ export class OapClient {
         `client: open response payload names session "${opened.session_id}", envelope "${envelope.session_id ?? ''}"`,
       );
     }
-    return new OapSession(this, opened.session_id, adapter, options.participant ?? this.participant);
+    return new OxapSession(this, opened.session_id, adapter, options.participant ?? this.participant);
   }
 
   envelope(type: string, requestPayload: unknown): Envelope {

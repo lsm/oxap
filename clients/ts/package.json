@@ -1,7 +1,7 @@
 {
   "name": "@oxap/client",
   "version": "0.2.0",
-  "description": "TypeScript client for the oxap serve and goap serve daemons: Open Agent Protocol agent-control-core over HTTP + SSE",
+  "description": "TypeScript client for the oxap serve and goap serve daemons: OXAP agent-control-core over HTTP + SSE",
   "license": "CC0-1.0",
   "repository": {
     "type": "git",
