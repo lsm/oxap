@@ -174,21 +174,23 @@ impl Runner {
         let stored_codex = stored_oauth && model.provider == CODEX;
         let credential_url = if stored_copilot { &url } else { base_url };
         let mut account = self.codex_account_id.clone();
-        let login = match model.provider.as_str() {
+        let resolve_login = |rejected: Option<&str>| match model.provider.as_str() {
             CODEX if stored_codex => self
                 .codex_credential
                 .as_ref()
-                .map(|renew| renew(base_url, None)),
+                .map(|renew| renew(base_url, rejected)),
             COPILOT if stored_copilot => self
                 .copilot_credential
                 .as_ref()
-                .map(|renew| renew(credential_url, None).map(|access| (access, None))),
+                .map(|renew| renew(credential_url, rejected).map(|access| (access, None))),
             ANTHROPIC if stored_oauth => self
                 .anthropic_credential
                 .as_ref()
                 .map(|renew| renew(credential_url, None).map(|access| (access, None))),
             _ => None,
         };
+        let login = resolve_login(None);
+        let mut retry_rejected = (stored_copilot || stored_codex) && login.is_some();
         if let Some(login) = login {
             match login {
                 _ if cancelled() => {
@@ -232,7 +234,6 @@ impl Runner {
                 extra.insert("chatgpt-account-id".into(), account);
             }
         }
-        let mut renewal = self.copilot_credential.as_ref().filter(|_| stored_copilot);
         let bearer = || vec![("authorization".to_owned(), bearer_value(&key))];
         let (body, wire_headers) = match wire {
             Wire::Anthropic => {
@@ -294,33 +295,42 @@ impl Runner {
                 ),
                 cancelled,
             ));
-            let retry_credential = match &sent {
-                Some(Ok(response)) if matches!(response.status().as_u16(), 401 | 403) => {
-                    renewal.take()
-                }
-                _ => None,
-            };
-            if let Some(credential) = retry_credential {
+            if retry_rejected
+                && matches!(&sent, Some(Ok(response)) if matches!(response.status().as_u16(), 401 | 403))
+            {
+                retry_rejected = false;
                 if cancelled() {
                     break None;
                 }
-                match credential(&url, Some(&key)) {
+                match resolve_login(Some(&key)) {
                     _ if cancelled() => break None,
-                    Ok(access) if access != key => {
+                    Some(Ok((access, account))) if access != key => {
                         set(
                             &mut headers,
                             "authorization".into(),
                             bearer_value(&access),
                             true,
                         );
+                        if stored_codex && model.api == OPENAI_CODEX_RESPONSES_API {
+                            headers.retain(|(name, _)| {
+                                !name.eq_ignore_ascii_case("chatgpt-account-id")
+                            });
+                            if let Some(account) = account {
+                                headers.push(("chatgpt-account-id".into(), account));
+                            }
+                        }
                         continue;
                     }
-                    Ok(_) => {}
-                    Err(_) => {
+                    Some(Ok(_)) | None => {}
+                    Some(Err(_)) => {
                         fail(
                             &state,
                             CODE_CREDENTIAL_REJECTED,
-                            "could not renew the rejected GitHub Copilot login",
+                            if stored_codex {
+                                "could not renew the rejected Codex login"
+                            } else {
+                                "could not renew the rejected GitHub Copilot login"
+                            },
                         );
                         return;
                     }
@@ -456,10 +466,10 @@ async fn send(
     url: &str,
     body: String,
     headers: &[(String, String)],
-    stored_copilot: bool,
+    stay_on_origin: bool,
 ) -> reqwest::Result<Response> {
     let mut client = Client::builder();
-    if stored_copilot {
+    if stay_on_origin {
         client = client.redirect(reqwest::redirect::Policy::none());
     }
     let mut request = client.build()?.post(url).body(body);

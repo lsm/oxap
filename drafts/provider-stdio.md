@@ -38,8 +38,10 @@ Configured Codex Responses models in the Rust inference runner use the public
 `openai-responses` wire. The runner sends the Codex Responses body to the
 catalog endpoint with the stored OAuth login and its account header when
 available. It renews expired stored logins before sending and uses the account
-from the renewed login. The Codex backend has no request-level output cap, so
-an explicit `max_output_tokens` is refused with `unsupported_feature`. Model
+from the renewed login. After HTTP 401 or 403, it renews a rejected stored login
+and retries once with the renewed token and account. The Codex backend has no
+request-level output cap, so an explicit `max_output_tokens` is refused with
+`unsupported_feature`. Model
 discovery remains a separate step. Both stored logins and credential grants
 use the public model reference and send the Codex client `version`, read from
 the CLI model cache or `version.json`, with `0.0.0` as a fallback.
