@@ -141,7 +141,7 @@ fn an_empty_key_sends_no_authorization() {
 }
 
 #[test]
-fn an_opencode_go_request_names_its_session_and_identifies_oapx_and_a_zen_one_does_neither() {
+fn an_opencode_go_request_names_its_session_and_identifies_oxap_and_a_zen_one_does_neither() {
     let go = model(
         "opencode-go",
         "openai-responses",
@@ -162,7 +162,7 @@ fn an_opencode_go_request_names_its_session_and_identifies_oapx_and_a_zen_one_do
 }
 
 #[test]
-fn a_session_header_endpoint_without_a_conversation_still_identifies_oapx() {
+fn a_session_header_endpoint_without_a_conversation_still_identifies_oxap() {
     let go = model(
         "opencode-go",
         "openai-responses",

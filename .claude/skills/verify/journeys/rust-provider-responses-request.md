@@ -24,7 +24,7 @@ The `responses_request` test must pass and show that:
 - a key goes out as `authorization: Bearer`, an empty key sends none, and
   `content-type: application/json` is always there;
 - an OpenCode Go request names its conversation on `x-opencode-session` and
-  sends the oapx user agent, and an OpenCode Zen one sends neither;
+  sends the oxap user agent, and an OpenCode Zen one sends neither;
 - a model header is added only when no header of that name (any case) is set.
 
 The conversation id is the caller's: deriving one from the context when no
