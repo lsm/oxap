@@ -12,8 +12,8 @@ mod probe {
         ToolSourceAttachment, TOOL_SOURCE_MCP, TOOL_SOURCE_PROCESS, TOOL_SOURCE_REMOTE,
     };
     use oxap_provider::{
-        AssistantMessage, ContentPart, Event, Message, Model, StopReason, TextPart, Tool, ToolCall,
-        ToolResult, UserContent,
+        AssistantBlock, AssistantMessage, ContentPart, Event, Message, Model, StopReason, TextPart,
+        Tool, ToolCall, ToolResult, UserContent,
     };
     use oxap_tools::mcp::ServerConfig;
     use oxap_tools::permission::{Approval, Engine, Operation};
@@ -22,7 +22,7 @@ mod probe {
     #[derive(Default)]
     struct ModelProbe {
         tools: Mutex<Vec<Tool>>,
-        calls: Vec<ContentPart>,
+        calls: Vec<AssistantBlock>,
     }
 
     impl Streamer for ModelProbe {
@@ -152,7 +152,7 @@ mod probe {
             calls: names
                 .iter()
                 .map(|&name| {
-                    ContentPart::ToolCall(ToolCall {
+                    AssistantBlock::ToolCall(ToolCall {
                         id: name.into(),
                         name: name.into(),
                         arguments: r#"{"path":"receipt.txt"}"#.into(),
