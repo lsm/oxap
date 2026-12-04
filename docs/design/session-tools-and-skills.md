@@ -168,7 +168,7 @@ Copilot 1.0.114 (its pin), Claude Code 2.1.332 (pin 2.1.330) and Pi 1.0.4
 
 | Harness | List tools | List skills | Turn a tool off per run | Turn a skill off per run |
 | --- | --- | --- | --- | --- |
-| Codex app-server | native for MCP tools (`mcpServerStatus/list`); built-ins not listable, so `degraded` | native (`skills/list`) | emulated for MCP tools (per-thread `config`, reattached before the run); built-ins `unexcludable` | emulated (per-thread `skills.config`, reattached before the run) |
+| Codex app-server | native for MCP tools (`mcpServerStatus/list`); built-ins not listable, so `degraded` | native (`skills/list`) | emulated for MCP tools (per-thread `config`, reattached before the run); built-ins `unexcludable` | emulated, `degraded`: per-thread `skills.config`, reattached before the run; earlier skill instructions stay in history |
 | Claude Code | native, `degraded` (`system/init`, none before the first turn); already advertised | not recorded: the pinned corpus's `system/init` carries `slash_commands`, no `skills` | emulated for any tool (`PreToolUse` hook); already advertised | not possible per run: `--disable-slash-commands` turns all off at start |
 | oxap's own loop | native; already advertised | n/a: the loop has no skills | native once built: the loop owns its tool registry | n/a |
 | OpenCode | not recorded (`mcp.list` lists MCP servers) | native (`skill.list`) | not recorded (agents carry `allow`/`deny`/`ask` permission rules) | not recorded |
@@ -245,16 +245,26 @@ The Codex adapter:
 Both filters ride the `config` the adapter sends, and Codex reads it only
 when it loads a thread: `thread/resume` on a loaded thread succeeds and
 keeps the old configuration. So the adapter launches `app-server` with
-`-c thread_unload_delay_secs=0`, and when a run starts with a policy
-different from the `config` of the thread's last confirmed load, it
-reattaches before `turn/start`: `thread/unsubscribe`, then `thread/closed`
-for that thread, then `thread/resume` with the new `config`. The
-`thread/closed` notification, not the resume reply, is what confirms the
-new `config` applies. Queued runs may wait (Decision 0007), but at most one
-run is started, so no turn is in flight. If any step fails, or
-`thread/closed` does not arrive within the adapter's request timeout, the
-run fails before `turn/start` and the adapter forgets the last confirmed
-load, so the next run reattaches. The Zig adapter
+`-c thread_unload_delay_secs=0` and keeps one fact, the `config` of the
+thread's current load. It sets that fact only when a resume succeeds and
+clears it when a reattach starts. When a run starts with a policy that
+differs from that fact, or with no fact, the adapter reattaches before
+`turn/start`:
+
+1. `thread/unsubscribe`, accepting any status.
+2. Unless the status was `notLoaded`, wait up to the adapter's request
+   timeout for `thread/closed` for that thread.
+3. `thread/loaded/list`. If it still lists the thread, the run fails.
+4. `thread/resume` with the new `config`. If it fails, the run fails.
+
+A failed run fails before `turn/start`, and the next run reattaches from
+step 1 again. No step depends on what an earlier attempt saw, so a timed-out
+close, a late `thread/closed` (which the adapter ignores outside step 2), or
+a failed resume needs no second notification: step 1 reports `notLoaded` or
+`notSubscribed`, and step 3 decides. Step 3 confirms only the unload. That a
+resume of an unloaded thread applies the new `config` is the PR 5 probe's
+evidence. Queued runs may wait (Decision 0007), but at most one run is
+started, so no turn is in flight. The Zig adapter
 already sends `mcp_servers` in `config`. The Go adapter sends only reasoning
 and compaction settings, and the Rust adapter sends no `mcp_servers`.
 
@@ -330,12 +340,19 @@ Codex, the reference implementation:
 7. All three trees: `action.tools.list` and `source` on attributed MCP calls.
 8. All three trees: `run.tool_selection` with `unexcludable`, plus the
    decision amending Decisions 0005, 0022 and 0023, citing its corpus cases.
-   One case shows the reattach (`thread/unsubscribe`, `thread/closed`, then
-   `thread/resume` whose `config` carries the raw name), and a run in which
-   the excluded MCP tool is never offered or called. Another shows a run
-   failing before `turn/start` when `thread/closed` does not arrive.
+   Cases: the four-step reattach, with `thread/resume` whose `config`
+   carries the raw name, then a run in which the excluded MCP tool is never
+   offered or called; a timed-out close that fails the run while the thread
+   stays listed, then a late `thread/closed` and a next run that reattaches
+   and starts; and a failed resume, then a next run whose unsubscribe reports
+   `notLoaded` and which resumes and starts.
 9. All three trees: `skills.list`, and `run.skill_selection` at `degraded`
-   on the same reattach. This is `+skills` step 3.
+   on the same reattach. This is `+skills` step 3. Cases: a run excluding a
+   skill, whose resume `config` disables it and whose `skills.list` shows it
+   disabled while native `skills/list` still reports it enabled, under a
+   descriptor whose `reason` says earlier skill instructions stay in history;
+   a later run with no `skill_choice` that reattaches with the skill enabled;
+   and `skills.list` between runs showing the harness's own value.
 10. The decision graduating `+skills`, citing PR 1's fixtures and PR 9's
     corpus. This is step 4.
 
@@ -387,7 +404,10 @@ HyperNeo, last, each after an oxap release carrying what it reads:
 PR 5's probe on 0.171.0 showed that the overrides change the next model
 request only after an unload, and that repo, user and system skills can be
 disabled; it set the unload delay in `config.toml`. Rerunning it with the
-`-c` launch override instead gave the same results. The admin skill scope is
+`-c` launch override instead gave the same results; after each confirmed
+close, `thread/loaded/list` omitted the thread and a second unsubscribe
+reported `notLoaded`. The `notSubscribed` path and a timed-out close were
+not reproduced; their status comes from the generated schema. The admin skill scope is
 untested, and whether a model can still use a skill described in history,
 or read its file directly, is not established. The "not recorded" cells are
 unprobed. Line counts are estimates.
