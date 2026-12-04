@@ -269,11 +269,13 @@ evidence. Queued runs may wait (Decision 0007), but at most one run is
 started, so no turn is in flight.
 
 A thread with no completed turn has no rollout, so after an unload
-`thread/resume` refuses it (`no rollout found`). For such a thread the
-adapter does not reattach: it calls `thread/start` with the new `config`,
-then `thread/unsubscribe` on the old thread, and the session's native id
-becomes the new thread's. Nothing is lost, since the old thread has no
-history and could never be resumed.
+`thread/resume` refuses it (`no rollout found`). So the adapter puts the
+open message's choices, when it carries any, into the `thread/start`
+`config`, and a first run whose policy still differs from that fact fails
+before `turn/start`, under the timing rule above, without unloading. The
+key's `reason` says that a first run's choice must ride the open message.
+The adapter never replaces the thread: its id, which the hub records at
+open and a reopen resumes (Decision 0040), stays the session's native id.
 
 An entry that relays to a running app-server through an `endpoint` (Zig's
 `codex-bridge`) cannot pass `-c` and runs whatever version that server is,
@@ -366,8 +368,10 @@ Codex, the reference implementation:
    timeout, then a next run whose unsubscribe reports `notSubscribed`, which
    waits for nothing and fails or resumes on the loaded list alone; and a
    failed resume, then a next run whose unsubscribe reports `notLoaded` and
-   which resumes and starts; and a first run with a choice, which replaces
-   the turnless thread through `thread/start` instead.
+   which resumes and starts; an open message with a choice, whose
+   `thread/start` `config` carries it and whose run starts without a
+   reattach; and a first run after a plain open with a choice, which fails
+   before `turn/start` with no unload.
 9. All three trees: `skills.list`, and `run.skill_selection` at `degraded`
    on the same reattach. This is `+skills` step 3. Cases: a run excluding a
    skill, whose resume `config` disables it and whose `skills.list` shows it
@@ -429,7 +433,7 @@ disabled; it set the unload delay in `config.toml`. Rerunning it with the
 `-c` launch override instead gave the same results; after each confirmed
 close, `thread/loaded/list` omitted the thread and a second unsubscribe
 reported `notLoaded`. On a thread with no turn, the same unload left
-`thread/resume` refused with `no rollout found`, while a new `thread/start`
+`thread/resume` refused with `no rollout found`, while a `thread/start`
 with the restricted `config` offered only the control tool and no skills in
 its first request. The `notSubscribed` path and a timed-out close were
 not reproduced; their status comes from the generated schema. The admin skill scope is
