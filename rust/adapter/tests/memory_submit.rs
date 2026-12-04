@@ -32,50 +32,22 @@ fn a_submission_starts_the_script_and_waits_at_its_permission_gate() {
 }
 
 #[test]
-fn a_tool_choice_decides_whether_the_script_calls_its_tool() {
-    for (policy, calls) in [
-        (r#"{"disallowed":["scripted_tool"]}"#, 0),
-        (r#"{"allowed":[]}"#, 0),
-        (r#"{"allowed":["scripted_tool"]}"#, 1),
+fn the_scripted_tool_cannot_be_excluded() {
+    let session = session(64);
+    for policy in [
+        r#"{"disallowed":["unknown","scripted_tool"]}"#,
+        r#"{"allowed":[]}"#,
     ] {
-        let session = session(64);
         let request = MessageSubmitRequest {
             tool_choice: raw(policy),
             ..plain()
         };
-        let (_, mut stream) = submit(&session, request);
-        let events = drain(&mut stream);
-        let made = events
-            .iter()
-            .filter(|event| event.envelope_type == EnvelopeType::ACTION_CALL_REQUESTED)
-            .count();
-        assert_eq!(made, calls, "{policy}");
+        let control = refusal(try_submit(&session, request).err().expect("policy admitted"));
+        assert_eq!(control.feature, FEATURE_TOOL_SELECTION);
+        assert_eq!(control.reason, CONTROL_UNSATISFIABLE);
+        assert_eq!(control.tool, "scripted_tool");
+        assert!(idle(&session));
     }
-    let session = session(64);
-    let request = MessageSubmitRequest {
-        tool_choice: raw(r#"{"allowed":[]}"#),
-        instructions: Some("Be terse.".into()),
-        ..plain()
-    };
-    let (_, mut stream) = submit(&session, request);
-    let events = drain(&mut stream);
-    types_and_sequence(
-        &events,
-        &[
-            EnvelopeType::RUN_STARTED,
-            EnvelopeType::CONTENT_DELTA,
-            EnvelopeType::USER_INPUT_REQUESTED,
-            EnvelopeType::RUN_STATUS_UPDATED,
-        ],
-        1,
-    );
-    let delta: ContentDeltaPayload = events[1].decode_payload().unwrap();
-    assert!(
-        delta.part.text.starts_with("Be terse."),
-        "{}",
-        delta.part.text
-    );
-    assert!(events[2].tool_call_id.is_none());
 }
 
 #[test]
