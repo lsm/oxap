@@ -1,11 +1,12 @@
 # Rust hub skills
 
-From the repository root, hold the shared Verify lock and run:
+From the repository root, hold the shared Verify lock. Build the Rust endpoint
+using the [backend parity job](../../../../.github/workflows/ci-zig.yml) and
+set `RUST_HUB` to the resulting binary.
 
 ```sh
-cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
 npm --prefix clients/ts run build
-python3 .claude/skills/verify/scripts/hub-skills.py rust/target/debug/oap-rust-hub --rust
+python3 .claude/skills/verify/scripts/hub-skills.py "$RUST_HUB" --rust
 ```
 
 Require five catalogs, three refusals, and exit 0 on each of wrapped stdio and
