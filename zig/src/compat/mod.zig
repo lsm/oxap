@@ -1,4 +1,3 @@
-
 const std = @import("std");
 
 pub const time = @import("time.zig");
@@ -122,11 +121,20 @@ fn getHomeDirFromEnviron(allocator: std.mem.Allocator, environ: std.process.Envi
     return std.mem.concat(allocator, u8, &.{ drive, path });
 }
 
-pub const provider_service_token_names = [_][]const u8{"OXAP_PROVIDER_SERVICE_TOKEN"};
+pub const provider_service_token_name = "OXAP_PROVIDER_SERVICE_TOKEN";
+
+pub fn isProviderServiceTokenName(name: []const u8) bool {
+    return std.mem.endsWith(u8, name, "_PROVIDER_SERVICE_TOKEN");
+}
 
 pub fn createEnvMap(allocator: std.mem.Allocator) !std.process.Environ.Map {
     var environment = try std.process.Environ.createMap(runtimeEnviron(), allocator);
-    for (provider_service_token_names) |name| _ = environment.swapRemove(name);
+    var index: usize = environment.count();
+    while (index > 0) {
+        index -= 1;
+        const name = environment.keys()[index];
+        if (isProviderServiceTokenName(name)) _ = environment.orderedRemove(name);
+    }
     return environment;
 }
 
@@ -202,4 +210,11 @@ test "windows home resolution fails without USERPROFILE and HOMEDRIVE/HOMEPATH" 
             getHomeDirFromEnviron(allocator, drive_env),
         );
     } else return error.SkipZigTest;
+}
+
+test "every name ending _PROVIDER_SERVICE_TOKEN is a provider service token, whatever its prefix" {
+    try std.testing.expect(isProviderServiceTokenName(provider_service_token_name));
+    try std.testing.expect(isProviderServiceTokenName("STALE_PROVIDER_SERVICE_TOKEN"));
+    try std.testing.expect(!isProviderServiceTokenName("OXAP_PROVIDER_SERVICE_URL"));
+    try std.testing.expect(!isProviderServiceTokenName("PROVIDER_SERVICE_TOKEN"));
 }

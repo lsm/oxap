@@ -98,7 +98,8 @@ cancellation. The token is configured out of band and stays in HTTP transport
 metadata. Envelopes, traces, logs and error text exclude its value. A configured
 token requires a service URL and an RFC 6750 b64token value. Its alphabet is
 ASCII letters, digits and `-._~+/`, followed by optional trailing `=` padding.
-Inherited child environments omit `OXAP_PROVIDER_SERVICE_TOKEN`. Invalid
+Inherited child environments omit every variable ending
+`_PROVIDER_SERVICE_TOKEN`, `OXAP_PROVIDER_SERVICE_TOKEN` and any leftover one alike. Invalid
 configuration is a typed startup refusal. Authenticated requests refuse
 redirects, including redirects to a different origin. POSIX startup overwrites
 the token value in the original agent environment after copying it for transport.

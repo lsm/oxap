@@ -979,7 +979,7 @@ const ConfiguredServer = struct {
                 const remote_url: []const u8 = self.environ.get("OXAP_PROVIDER_SERVICE_URL") orelse "";
                 const remote_security: []const u8 = self.environ.get("OXAP_PROVIDER_SERVICE_SECURITY") orelse "";
                 if (self.config.provider != null and
-                    (remote_url.len != 0 or remote_security.len != 0 or self.environ.get(compat.provider_service_token_names[0]) != null))
+                    (remote_url.len != 0 or remote_security.len != 0 or self.environ.get(compat.provider_service_token_name) != null))
                 {
                     try compat.stdio.writeAll(self.stderr, "oxap serve: remote-provider settings require a standalone raw Agent without a Provider binding\n");
                     return error.BackendRefused;
@@ -5007,18 +5007,16 @@ fn oapInputDrained(stream: *transport.ByteStream) bool {
 fn remoteProviderFromEnv(arena: std.mem.Allocator) !?oxap_remote_provider_transport.Config {
     const remote_url = try provider_base_url.envOwnedOrNull(arena, "OXAP_PROVIDER_SERVICE_URL");
     const remote_security_text = try provider_base_url.envOwnedOrNull(arena, "OXAP_PROVIDER_SERVICE_SECURITY");
-    const remote_token = compat.getEnvVarOwned(arena, compat.provider_service_token_names[0]) catch |err| switch (err) {
+    const remote_token = compat.getEnvVarOwned(arena, compat.provider_service_token_name) catch |err| switch (err) {
         error.EnvironmentVariableMissing => null,
         else => return err,
     };
     if (comptime @hasField(std.process.Environ.Block, "slice")) {
         for (compat.runtimeEnviron().block.view().slice) |entry| {
             const text = std.mem.span(entry);
-            inline for (compat.provider_service_token_names) |name| {
-                const prefix = name ++ "=";
-                if (std.mem.startsWith(u8, text, prefix)) {
-                    std.crypto.secureZero(u8, @constCast(text[prefix.len..]));
-                }
+            const equals = std.mem.indexOfScalar(u8, text, '=') orelse continue;
+            if (compat.isProviderServiceTokenName(text[0..equals])) {
+                std.crypto.secureZero(u8, @constCast(text[equals + 1 ..]));
             }
         }
     }

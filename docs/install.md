@@ -98,9 +98,7 @@ downloaded binaries are cached under `~/.cache/oxap/bin` instead of
 From 0.2 the runtime reads only `OXAP_*` names, for example `OXAP_BASE_URL`,
 `OXAP_PROVIDER_SERVICE_URL`, `OXAP_PROVIDER_SERVICE_SECURITY`,
 `OXAP_PROVIDER_SERVICE_TOKEN` and `OXAP_KEYCHAIN_SERVICE`; an old `OAPX_*`
-variable is ignored, so rename any you still set. An old
-`OAPX_PROVIDER_SERVICE_TOKEN` is also no longer removed from the environment of
-a child `oxap` starts, so unset it. `OXAP_OAP_MODEL` is now `OXAP_MODEL`,
+variable is ignored, so rename any you still set. `OXAP_OAP_MODEL` is now `OXAP_MODEL`,
 `OAP_ATTEMPT_AUDIT_ID` is `OXAP_ATTEMPT_AUDIT_ID` and `OAP_LOOP_TRACE_OUT` is
 `OXAP_LOOP_TRACE_OUT`. An empty
 `OXAP_PROVIDER_SERVICE_TOKEN` is refused. `OXAP_PROVIDER_API_KEY` is not a
