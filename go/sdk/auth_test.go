@@ -7,8 +7,8 @@ import (
 	"github.com/lsm/oxap/go/protocol"
 )
 
-func TestAuthListProvidersOnTheOAPWireCarriesTheKinds(t *testing.T) {
-	client := newTestClient(t, scenarioOAP)
+func TestAuthListProvidersOnTheOXAPWireCarriesTheKinds(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
 
 	providers, err := client.Auth.ListProviders(testContext(t))
 	if err != nil {
@@ -34,7 +34,7 @@ func TestAuthListProvidersOnTheOAPWireCarriesTheKinds(t *testing.T) {
 }
 
 func TestAuthLoginRequiresAProviderID(t *testing.T) {
-	client := newTestClient(t, scenarioOAP)
+	client := newTestClient(t, scenarioOXAP)
 
 	err := client.Auth.Login(testContext(t), "", LoginHandlers{})
 	var authErr *AuthError

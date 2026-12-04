@@ -155,15 +155,15 @@ func (s *ModelsService) List(ctx context.Context, req ListModelsRequest) (*ListM
 			return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "model entry is not an object"}
 		}
 		model := jsonObject(entry)
-		source, err := oapModelSource(model)
+		source, err := oxapModelSource(model)
 		if err != nil {
 			return nil, err
 		}
-		lifecycle, err := oapModelLifecycle(model)
+		lifecycle, err := oxapModelLifecycle(model)
 		if err != nil {
 			return nil, err
 		}
-		auth, err := oapModelAuth(model)
+		auth, err := oxapModelAuth(model)
 		if err != nil {
 			return nil, err
 		}

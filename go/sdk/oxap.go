@@ -13,25 +13,25 @@ import (
 )
 
 const (
-	oapProtocol = protocol.Protocol
-	oapVersion  = protocol.Version
-	oapAgent    = protocol.Profile
-	oapProvider = protocol.ProviderProfile
+	oxapProtocol = protocol.Protocol
+	oxapVersion  = protocol.Version
+	oxapAgent    = protocol.Profile
+	oxapProvider = protocol.ProviderProfile
 )
 
 const sdkParticipant = "sdk"
 
-func oapFrame(profile, kind string, payload any) protocol.Envelope {
-	return protocol.Envelope{Protocol: oapProtocol, Version: oapVersion, Profile: profile,
+func oxapFrame(profile, kind string, payload any) protocol.Envelope {
+	return protocol.Envelope{Protocol: oxapProtocol, Version: oxapVersion, Profile: profile,
 		Type: protocol.EnvelopeType(kind), ID: protocol.EnvelopeID(newULID()), Payload: mustMarshal(payload)}
 }
 
 func providerFrame(kind string, payload any) protocol.ProviderEnvelope {
-	return protocol.ProviderEnvelope{Protocol: oapProtocol, Version: oapVersion, Profile: oapProvider,
+	return protocol.ProviderEnvelope{Protocol: oxapProtocol, Version: oxapVersion, Profile: oxapProvider,
 		Type: protocol.EnvelopeType(kind), ID: protocol.EnvelopeID(newULID()), Payload: mustMarshal(payload)}
 }
 
-func oapExchange(ctx context.Context, sub *subscription, timeout time.Duration, id protocol.EnvelopeID, operation string, send func() error) (*inbound, error) {
+func oxapExchange(ctx context.Context, sub *subscription, timeout time.Duration, id protocol.EnvelopeID, operation string, send func() error) (*inbound, error) {
 	sub.correlate(string(id))
 	defer sub.uncorrelate(string(id))
 	if err := send(); err != nil {
@@ -55,8 +55,8 @@ func oapExchange(ctx context.Context, sub *subscription, timeout time.Duration, 
 	}
 }
 
-func oapRequest(ctx context.Context, t *transport, sub *subscription, timeout time.Duration, request protocol.Envelope) (protocol.Envelope, error) {
-	answer, err := oapExchange(ctx, sub, timeout, request.ID, string(request.Type), func() error { return t.sendEnvelope(request) })
+func oxapRequest(ctx context.Context, t *transport, sub *subscription, timeout time.Duration, request protocol.Envelope) (protocol.Envelope, error) {
+	answer, err := oxapExchange(ctx, sub, timeout, request.ID, string(request.Type), func() error { return t.sendEnvelope(request) })
 	if err != nil {
 		return protocol.Envelope{}, err
 	}
@@ -67,7 +67,7 @@ func oapRequest(ctx context.Context, t *transport, sub *subscription, timeout ti
 }
 
 func providerRequest(ctx context.Context, t *transport, sub *subscription, timeout time.Duration, request protocol.ProviderEnvelope) (protocol.ProviderEnvelope, error) {
-	answer, err := oapExchange(ctx, sub, timeout, request.ID, string(request.Type), func() error { return t.sendProviderEnvelope(request) })
+	answer, err := oxapExchange(ctx, sub, timeout, request.ID, string(request.Type), func() error { return t.sendProviderEnvelope(request) })
 	if err != nil {
 		return protocol.ProviderEnvelope{}, err
 	}
@@ -89,25 +89,25 @@ func payloadObject(raw json.RawMessage) jsonObject {
 	return payload
 }
 
-func oapFailure(payload jsonObject, providerID string) error {
+func oxapFailure(payload jsonObject, providerID string) error {
 	if nested := payload.obj("error"); nested != nil {
 		payload = nested
 	}
 	code := payload.str("code")
-	message := payload.strOrDefault("OAP request failed", "message")
+	message := payload.strOrDefault("OXAP request failed", "message")
 	if strings.HasPrefix(code, "credential_") || code == "auth_required" {
 		return newAuthRequiredError(providerID, message)
 	}
 	return &StreamError{Kind: KindProviderError, Code: code, Message: message, ProviderID: providerID}
 }
 
-func oapModelParts(ref string) (string, string, string) {
+func oxapModelParts(ref string) (string, string, string) {
 	left, model, _ := strings.Cut(ref, "@")
 	provider, wire, _ := strings.Cut(left, "/")
 	return provider, wire, model
 }
 
-func oapMessages(messages []Message) ([]map[string]any, error) {
+func oxapMessages(messages []Message) ([]map[string]any, error) {
 	out := make([]map[string]any, 0, len(messages))
 	for _, message := range messages {
 		if message.Role == "" {
@@ -120,7 +120,7 @@ func oapMessages(messages []Message) ([]map[string]any, error) {
 				switch part.Type {
 				case PartText:
 					if part.TextSignature != "" {
-						return nil, &ProtocolError{Code: "unsupported_feature", Message: "text signature has no OAP 0.1 projection"}
+						return nil, &ProtocolError{Code: "unsupported_feature", Message: "text signature has no OXAP 0.2 projection"}
 					}
 					parts = append(parts, map[string]any{"type": "text", "text": part.Text})
 				case PartThinking:
@@ -147,18 +147,18 @@ func oapMessages(messages []Message) ([]map[string]any, error) {
 					parts = append(parts, call)
 				case PartToolResult:
 					if part.DetailsJSON != "" {
-						return nil, &ProtocolError{Code: "unsupported_feature", Message: "tool result details_json has no OAP 0.1 projection"}
+						return nil, &ProtocolError{Code: "unsupported_feature", Message: "tool result details_json has no OXAP 0.2 projection"}
 					}
 					result := make([]map[string]any, 0, len(part.Content))
 					for _, nested := range part.Content {
 						if nested.Type != PartText {
-							return nil, &ProtocolError{Code: "unsupported_feature", Message: "nested non-text tool result content has no OAP 0.1 projection"}
+							return nil, &ProtocolError{Code: "unsupported_feature", Message: "nested non-text tool result content has no OXAP 0.2 projection"}
 						}
 						result = append(result, map[string]any{"type": "text", "text": nested.Text})
 					}
 					parts = append(parts, map[string]any{"type": "tool_result", "tool_call_id": part.ToolCallID, "result": result, "is_error": part.IsError})
 				default:
-					return nil, &ProtocolError{Code: "unsupported_feature", Message: "this content part has no OAP 0.1 projection"}
+					return nil, &ProtocolError{Code: "unsupported_feature", Message: "this content part has no OXAP 0.2 projection"}
 				}
 			}
 			if message.Role == RoleTool && message.ToolCallID != "" {
@@ -186,14 +186,14 @@ func oapMessages(messages []Message) ([]map[string]any, error) {
 			entry["content"] = message.Text
 		}
 		if message.Name != "" && message.Role != RoleTool {
-			return nil, &ProtocolError{Code: "unsupported_feature", Message: "named non-tool messages have no OAP 0.1 projection"}
+			return nil, &ProtocolError{Code: "unsupported_feature", Message: "named non-tool messages have no OXAP 0.2 projection"}
 		}
 		out = append(out, entry)
 	}
 	return out, nil
 }
 
-func oapTools(tools []Tool) ([]map[string]any, error) {
+func oxapTools(tools []Tool) ([]map[string]any, error) {
 	out := make([]map[string]any, 0, len(tools))
 	for _, tool := range tools {
 		var schema any
@@ -205,14 +205,14 @@ func oapTools(tools []Tool) ([]map[string]any, error) {
 	return out, nil
 }
 
-func oapUsage(payload jsonObject) (*Usage, error) {
+func oxapUsage(payload jsonObject) (*Usage, error) {
 	raw, reported := payload["usage"]
 	if !reported {
 		return nil, nil
 	}
 	value, ok := raw.(map[string]any)
 	if !ok {
-		return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP usage must be an object"}
+		return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP usage must be an object"}
 	}
 	usage := &Usage{}
 	for _, field := range []struct {
@@ -233,24 +233,24 @@ func oapUsage(payload jsonObject) (*Usage, error) {
 		number, numeric := raw.(json.Number)
 		count, err := strconv.ParseUint(string(number), 10, 64)
 		if !numeric || err != nil {
-			return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP usage " + field.name + " must be an unsigned 64-bit count"}
+			return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP usage " + field.name + " must be an unsigned 64-bit count"}
 		}
 		*field.count = &count
 	}
 	return usage, nil
 }
 
-func oapResponse(payload jsonObject, modelRef, messageKey string) (*CompletionResponse, error) {
-	provider, wire, model := oapModelParts(modelRef)
+func oxapResponse(payload jsonObject, modelRef, messageKey string) (*CompletionResponse, error) {
+	provider, wire, model := oxapModelParts(modelRef)
 	message := payload.obj(messageKey)
 	if message == nil || message.str("role") != string(RoleAssistant) {
-		return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP completion omitted an assistant message"}
+		return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP completion omitted an assistant message"}
 	}
-	parsed, err := oapResponseMessage(message["content"])
+	parsed, err := oxapResponseMessage(message["content"])
 	if err != nil {
 		return nil, err
 	}
-	usage, err := oapUsage(payload)
+	usage, err := oxapUsage(payload)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +260,7 @@ func oapResponse(payload jsonObject, modelRef, messageKey string) (*CompletionRe
 	return result, nil
 }
 
-func oapResponseMessage(content any) (ResponseMessage, error) {
+func oxapResponseMessage(content any) (ResponseMessage, error) {
 	message := ResponseMessage{Role: RoleAssistant}
 	if text, ok := content.(string); ok {
 		message.Text = text
@@ -268,57 +268,57 @@ func oapResponseMessage(content any) (ResponseMessage, error) {
 	}
 	rawParts, ok := content.([]any)
 	if !ok || len(rawParts) == 0 {
-		return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP assistant content is not text or a nonempty part list"}
+		return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP assistant content is not text or a nonempty part list"}
 	}
 	message.Parts = make([]ContentPart, 0, len(rawParts))
 	for _, raw := range rawParts {
 		entry, ok := raw.(map[string]any)
 		if !ok {
-			return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP assistant part is not an object"}
+			return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP assistant part is not an object"}
 		}
 		part := jsonObject(entry)
 		switch part.str("type") {
 		case "text":
 			text, ok := part["text"].(string)
 			if !ok {
-				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP text part omitted text"}
+				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP text part omitted text"}
 			}
 			message.Text += text
 			message.Parts = append(message.Parts, ContentPart{Type: PartText, Text: text})
 		case "reasoning":
 			thinking, ok := part["reasoning"].(string)
 			if !ok {
-				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP reasoning part omitted reasoning"}
+				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP reasoning part omitted reasoning"}
 			}
 			message.Parts = append(message.Parts, ContentPart{Type: PartThinking, Thinking: thinking, ThinkingSignature: part.str("carry")})
 		case "image":
 			image := part.obj("image")
 			if image == nil {
-				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP image part omitted image"}
+				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP image part omitted image"}
 			}
 			if url := image.str("url"); url != "" {
 				message.Parts = append(message.Parts, ContentPart{Type: PartImage, ImageURL: url})
 			} else if data, media := image.str("data"), image.str("media_type"); data != "" && media != "" {
 				message.Parts = append(message.Parts, ContentPart{Type: PartImage, Data: data, MimeType: media})
 			} else {
-				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP image has no supported source"}
+				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP image has no supported source"}
 			}
 		case "tool_call":
 			if part.str("tool_call_id") == "" || part.str("name") == "" {
-				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP tool call omitted identity"}
+				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP tool call omitted identity"}
 			}
 			arguments, present := part["arguments_json"]
 			if !present {
-				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP tool call omitted arguments_json"}
+				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP tool call omitted arguments_json"}
 			}
 			encoded, err := json.Marshal(arguments)
 			if err != nil {
-				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP tool call arguments could not be encoded"}
+				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP tool call arguments could not be encoded"}
 			}
 			message.Parts = append(message.Parts, ContentPart{Type: PartToolCall, ToolCallID: part.str("tool_call_id"), Name: part.str("name"), ArgumentsJSON: string(encoded), ToolCallCarry: part.str("carry")})
 		case "tool_result":
 			if part.str("tool_call_id") == "" {
-				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP tool result omitted identity"}
+				return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP tool result omitted identity"}
 			}
 			result := ContentPart{Type: PartToolResult, ToolCallID: part.str("tool_call_id")}
 			result.IsError, _ = part.boolean("is_error")
@@ -329,26 +329,26 @@ func oapResponseMessage(content any) (ResponseMessage, error) {
 				for _, raw := range value {
 					textPart, ok := raw.(map[string]any)
 					if !ok || textPart["type"] != "text" {
-						return message, &ProtocolError{Code: "unsupported_feature", Message: "OAP tool result contains unrepresentable content"}
+						return message, &ProtocolError{Code: "unsupported_feature", Message: "OXAP tool result contains unrepresentable content"}
 					}
 					text, ok := textPart["text"].(string)
 					if !ok {
-						return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP tool result text is malformed"}
+						return message, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP tool result text is malformed"}
 					}
 					result.Content = append(result.Content, ContentPart{Type: PartText, Text: text})
 				}
 			default:
-				return message, &ProtocolError{Code: "unsupported_feature", Message: "OAP tool result contains an unrepresentable JSON value"}
+				return message, &ProtocolError{Code: "unsupported_feature", Message: "OXAP tool result contains an unrepresentable JSON value"}
 			}
 			message.Parts = append(message.Parts, result)
 		default:
-			return message, &ProtocolError{Code: "unsupported_feature", Message: "OAP assistant part has no Go SDK projection"}
+			return message, &ProtocolError{Code: "unsupported_feature", Message: "OXAP assistant part has no Go SDK projection"}
 		}
 	}
 	return message, nil
 }
 
-type oapAgentState struct {
+type oxapAgentState struct {
 	ctx       context.Context
 	transport *transport
 	sub       *subscription
@@ -368,13 +368,13 @@ func (s *AgentService) OpenSession(ctx context.Context, sessionID string) (strin
 	if sessionID != "" {
 		payload["session_id"] = sessionID
 	}
-	request := oapFrame(oapAgent, "session.open.request", payload)
+	request := oxapFrame(oxapAgent, "session.open.request", payload)
 	if sessionID != "" {
 		request.SessionID = protocol.SessionID(sessionID)
 	}
 	sub := s.transport.subscribeStream(string(request.ID))
 	defer sub.close()
-	response, err := oapRequest(ctx, s.transport, sub, s.timeout, request)
+	response, err := oxapRequest(ctx, s.transport, sub, s.timeout, request)
 	if err != nil {
 		return "", err
 	}
@@ -414,11 +414,11 @@ func (s *AgentService) SessionModels(ctx context.Context, req SessionModelsReque
 	if len(req.AllowDegradedFeatures) > 0 {
 		payload["allow_degraded_features"] = req.AllowDegradedFeatures
 	}
-	request := oapFrame(oapAgent, "models.request", payload)
+	request := oxapFrame(oxapAgent, "models.request", payload)
 	request.SessionID = protocol.SessionID(sessionID)
 	sub := s.transport.subscribeStream(string(request.ID))
 	defer sub.close()
-	response, err := oapRequest(ctx, s.transport, sub, s.timeout, request)
+	response, err := oxapRequest(ctx, s.transport, sub, s.timeout, request)
 	if err != nil {
 		return nil, "", err
 	}
@@ -459,11 +459,11 @@ func (s *AgentService) AttachProvider(ctx context.Context, sessionID string, pro
 	if provider.ServiceID != "" {
 		binding["service_id"] = provider.ServiceID
 	}
-	request := oapFrame(oapAgent, "session.provider.attach.request", map[string]any{"session_id": sessionID, "provider": binding})
+	request := oxapFrame(oxapAgent, "session.provider.attach.request", map[string]any{"session_id": sessionID, "provider": binding})
 	request.SessionID = protocol.SessionID(sessionID)
 	sub := s.transport.subscribeStream(string(request.ID))
 	defer sub.close()
-	response, err := oapRequest(ctx, s.transport, sub, s.timeout, request)
+	response, err := oxapRequest(ctx, s.transport, sub, s.timeout, request)
 	if err != nil {
 		return "", err
 	}
@@ -493,11 +493,11 @@ func (s *AgentService) SwitchSessionModel(ctx context.Context, req SessionModelS
 	if len(req.AllowDegradedFeatures) > 0 {
 		payload["allow_degraded_features"] = req.AllowDegradedFeatures
 	}
-	request := oapFrame(oapAgent, "session.model.switch.request", payload)
+	request := oxapFrame(oxapAgent, "session.model.switch.request", payload)
 	request.SessionID = protocol.SessionID(sessionID)
 	sub := s.transport.subscribeStream(string(request.ID))
 	defer sub.close()
-	response, err := oapRequest(ctx, s.transport, sub, s.timeout, request)
+	response, err := oxapRequest(ctx, s.transport, sub, s.timeout, request)
 	if err != nil {
 		return nil, err
 	}
@@ -508,7 +508,7 @@ func (s *AgentService) SwitchSessionModel(ctx context.Context, req SessionModelS
 	return &ModelSwitchResult{SessionID: p.str("session_id"), ModelID: p.str("model_id"), PreviousModelID: p.str("previous_model_id")}, nil
 }
 
-func (s *AgentService) oapBegin(ctx context.Context, req AgentRequest) (*oapAgentState, error) {
+func (s *AgentService) oxapBegin(ctx context.Context, req AgentRequest) (*oxapAgentState, error) {
 	if req.Options != nil && req.Options.Temperature != nil {
 		return nil, &ProtocolError{Code: "unsupported_feature", Message: "the agent loop takes no temperature"}
 	}
@@ -523,7 +523,7 @@ func (s *AgentService) oapBegin(ctx context.Context, req AgentRequest) (*oapAgen
 	if req.Options != nil && req.Options.SessionID != "" {
 		sessionID = req.Options.SessionID
 	}
-	messages, err := oapMessages(req.Messages)
+	messages, err := oxapMessages(req.Messages)
 	if err != nil {
 		return nil, err
 	}
@@ -534,13 +534,13 @@ func (s *AgentService) oapBegin(ctx context.Context, req AgentRequest) (*oapAgen
 			sub.close()
 		}
 	}()
-	opening, err := oapOpenPayload(s.transport, sessionID, req)
+	opening, err := oxapOpenPayload(s.transport, sessionID, req)
 	if err != nil {
 		return nil, err
 	}
-	open := oapFrame(oapAgent, "session.open.request", opening)
+	open := oxapFrame(oxapAgent, "session.open.request", opening)
 	open.SessionID = protocol.SessionID(sessionID)
-	opened, err := oapRequest(ctx, s.transport, sub, s.timeout, open)
+	opened, err := oxapRequest(ctx, s.transport, sub, s.timeout, open)
 	if err != nil {
 		return nil, err
 	}
@@ -554,9 +554,9 @@ func (s *AgentService) oapBegin(ctx context.Context, req AgentRequest) (*oapAgen
 	if req.ModelRef != "" {
 		payload["model_id"] = req.ModelRef
 	}
-	submit := oapFrame(oapAgent, "session.message.submit.request", payload)
+	submit := oxapFrame(oxapAgent, "session.message.submit.request", payload)
 	submit.SessionID = protocol.SessionID(sessionID)
-	admission, err := oapRequest(ctx, s.transport, sub, s.timeout, submit)
+	admission, err := oxapRequest(ctx, s.transport, sub, s.timeout, submit)
 	if err != nil {
 		return nil, err
 	}
@@ -572,7 +572,7 @@ func (s *AgentService) oapBegin(ctx context.Context, req AgentRequest) (*oapAgen
 	if selectedModelRef == "" {
 		selectedModelRef = envelopePayload(admission).str("model_id")
 	}
-	return &oapAgentState{ctx: ctx, transport: s.transport, sub: sub, idle: s.idle,
+	return &oxapAgentState{ctx: ctx, transport: s.transport, sub: sub, idle: s.idle,
 		sessionID: sessionID, runID: runID, modelRef: selectedModelRef, tools: req.Tools, permit: req.Permit, callNames: map[string]string{}}, nil
 }
 
@@ -599,7 +599,7 @@ func declaredToolSource(sources []any) string {
 	return first
 }
 
-func oapOpenPayload(t *transport, sessionID string, req AgentRequest) (map[string]any, error) {
+func oxapOpenPayload(t *transport, sessionID string, req AgentRequest) (map[string]any, error) {
 	payload := map[string]any{"session_id": sessionID}
 	if req.Options != nil && len(req.Options.Headers) > 0 {
 		return nil, &ProtocolError{Code: "unsupported_feature", Message: "request headers reach a provider only on a direct provider call"}
@@ -608,7 +608,7 @@ func oapOpenPayload(t *transport, sessionID string, req AgentRequest) (map[strin
 		return nil, &ProtocolError{Code: "unsupported_feature", Message: "this endpoint does not advertise action.tools.provide, so it cannot run client tools"}
 	}
 	if len(req.Tools) > 0 {
-		provided, err := oapTools(req.Tools)
+		provided, err := oxapTools(req.Tools)
 		if err != nil {
 			return nil, err
 		}
@@ -653,7 +653,7 @@ var (
 	denyChoiceIDs  = []string{"deny", "decline", "reject", "reject_once"}
 )
 
-func (state *oapAgentState) resolvePermission(p jsonObject) error {
+func (state *oxapAgentState) resolvePermission(p jsonObject) error {
 	request := PermissionRequest{ToolCallID: p.str("tool_call_id"), Title: p.str("title"), Description: p.str("description")}
 	request.ToolName = state.callNames[request.ToolCallID]
 	if arguments, present := p["arguments_json"]; present && arguments != nil {
@@ -696,13 +696,13 @@ func (state *oapAgentState) resolvePermission(p jsonObject) error {
 		"choice_id":      wanted,
 		"granted":        granted,
 	}
-	resolve := oapFrame(oapAgent, "action.permission.resolve.request", answer)
+	resolve := oxapFrame(oxapAgent, "action.permission.resolve.request", answer)
 	resolve.SessionID = protocol.SessionID(state.sessionID)
 	resolve.RunID = protocol.RunID(state.runID)
 	return state.transport.sendEnvelope(resolve)
 }
 
-func (state *oapAgentState) resolveCall(p jsonObject) error {
+func (state *oxapAgentState) resolveCall(p jsonObject) error {
 	invocation := ToolInvocation{ToolCallID: p.str("tool_call_id"), ToolName: p.str("name"), ArgumentsJSON: "{}"}
 	if arguments, present := p["arguments_json"]; present && arguments != nil {
 		if text, isText := arguments.(string); isText {
@@ -735,13 +735,13 @@ func (state *oapAgentState) resolveCall(p jsonObject) error {
 			answer["result"] = result
 		}
 	}
-	resolve := oapFrame(oapAgent, "action.call.resolve.request", answer)
+	resolve := oxapFrame(oxapAgent, "action.call.resolve.request", answer)
 	resolve.SessionID = protocol.SessionID(state.sessionID)
 	resolve.RunID = protocol.RunID(state.runID)
 	return state.transport.sendEnvelope(resolve)
 }
 
-func oapModelLifecycle(model jsonObject) (*ModelLifecycle, error) {
+func oxapModelLifecycle(model jsonObject) (*ModelLifecycle, error) {
 	raw, stated := model["lifecycle"]
 	if !stated {
 		return nil, nil
@@ -762,7 +762,7 @@ func oapModelLifecycle(model jsonObject) (*ModelLifecycle, error) {
 	}
 }
 
-func oapModelSource(model jsonObject) (*ModelSource, error) {
+func oxapModelSource(model jsonObject) (*ModelSource, error) {
 	raw, stated := model["source"]
 	if !stated {
 		return nil, nil
@@ -783,7 +783,7 @@ func oapModelSource(model jsonObject) (*ModelSource, error) {
 	return &mapped, nil
 }
 
-func oapModelAuth(model jsonObject) (AuthStatus, error) {
+func oxapModelAuth(model jsonObject) (AuthStatus, error) {
 	held, present := model["auth_status"]
 	if !present {
 		return AuthUnknown, nil
@@ -799,9 +799,9 @@ func oapModelAuth(model jsonObject) (AuthStatus, error) {
 	return "", &ProtocolError{Code: CodeMalformedResponse, Message: "auth_status is outside the enum"}
 }
 
-func (s *AuthService) oapCancelFlow(flowID string) {
+func (s *AuthService) oxapCancelFlow(flowID string) {
 	if flowID == "" {
 		return
 	}
-	s.transport.sendEnvelopeBestEffort(oapFrame(oapAgent, "auth.login.cancel.request", map[string]any{"flow_id": flowID}))
+	s.transport.sendEnvelopeBestEffort(oxapFrame(oxapAgent, "auth.login.cancel.request", map[string]any{"flow_id": flowID}))
 }

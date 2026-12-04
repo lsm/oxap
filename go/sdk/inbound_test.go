@@ -141,7 +141,7 @@ func TestAHandshakeAnswerTheProtocolPackageCannotReadFailsAsMalformed(t *testing
 	}
 	handshake <- in
 	err = tr.awaitHandshake(context.Background(), handshake, &Options{})
-	if err == nil || !strings.Contains(err.Error(), "malformed OAP envelope protocol.initialize.response") {
+	if err == nil || !strings.Contains(err.Error(), "malformed OXAP envelope protocol.initialize.response") {
 		t.Fatalf("an unreadable handshake answer gave %v", err)
 	}
 }
@@ -149,24 +149,24 @@ func TestAHandshakeAnswerTheProtocolPackageCannotReadFailsAsMalformed(t *testing
 func TestAnAgentRequestAnsweredOutsideTheAgentProfileIsAProtocolError(t *testing.T) {
 	written := &capturedWrites{}
 	tr := wiredTransport(written)
-	request := oapFrame(oapAgent, "auth.providers.request", map[string]any{})
+	request := oxapFrame(oxapAgent, "auth.providers.request", map[string]any{})
 	sub := tr.subscribeStream(string(request.ID))
 	answerOnceSent(t, tr, written, func(map[string]any) []string {
 		return []string{`{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider-core","type":"auth.providers.response","id":"r1","in_reply_to":"` + string(request.ID) + `","payload":{"providers":[]}}`}
 	})
-	_, err := oapRequest(context.Background(), tr, sub, 2*time.Second, request)
+	_, err := oxapRequest(context.Background(), tr, sub, 2*time.Second, request)
 	var protocolErr *ProtocolError
 	if !errors.As(err, &protocolErr) || !strings.Contains(protocolErr.Message, "outside the agent profile") {
 		t.Fatalf("a provider-profile answer to an agent request answered %v", err)
 	}
 }
 
-func TestAnOAPLineOutsideBothProfilesIsBrokenAndStillRoutable(t *testing.T) {
+func TestAnOXAPLineOutsideBothProfilesIsBrokenAndStillRoutable(t *testing.T) {
 	for name, c := range map[string]struct{ line, reason string }{
 		"a misspelled profile": {`{"protocol":"oxap","version":"0.2","profile":"oxap.model-provider","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`, `profile "oxap.model-provider" is not an oxap 0.2 profile`},
 		"no profile":           {`{"protocol":"oxap","version":"0.2","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`, `profile "" is not an oxap 0.2 profile`},
-		"another protocol":     {`{"protocol":"other","version":"0.1","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`, "OAP frame is on other 0.1, not oxap 0.2"},
-		"another version":      {`{"protocol":"oxap","version":"0.1","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`, "OAP frame is on oxap 0.1, not oxap 0.2"},
+		"another protocol":     {`{"protocol":"other","version":"0.1","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`, "OXAP frame is on other 0.1, not oxap 0.2"},
+		"another version":      {`{"protocol":"oxap","version":"0.1","profile":"oxap.model-provider-core","type":"inference.part.delta","id":"e1","in_reply_to":"r0","inference_id":"inf-1","sequence":1,"payload":{}}`, "OXAP frame is on oxap 0.1, not oxap 0.2"},
 	} {
 		in := readLine(t, c.line)
 		if in.broken == nil || in.agent != nil || in.provider != nil {
@@ -189,7 +189,7 @@ func TestAnAuthFlowEventTheProtocolPackageCannotReadFailsTheLoginNamingWhy(t *te
 	})
 	started := time.Now()
 	err := (&AuthService{transport: tr, timeout: 5 * time.Second}).Login(context.Background(), "P1", LoginHandlers{})
-	if err == nil || !strings.Contains(err.Error(), "malformed OAP envelope auth.login.event") || time.Since(started) > 2*time.Second {
+	if err == nil || !strings.Contains(err.Error(), "malformed OXAP envelope auth.login.event") || time.Since(started) > 2*time.Second {
 		t.Fatalf("an unreadable flow event answered %v after %v, want the malformed envelope at once", err, time.Since(started))
 	}
 }
