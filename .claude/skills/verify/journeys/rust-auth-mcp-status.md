@@ -5,7 +5,7 @@ verification. From the repository root:
 
 ```sh
 NODE_ENV=test python3 .claude/skills/verify/scripts/rust-auth-mcp-status.py \
-  zig/zig-out/bin/oxap rust/target/debug/oap-rust-hub
+  zig/zig-out/bin/oxap rust/target/debug/oxap-rust-hub
 ```
 
 A Rust login against the loopback OAuth fixture creates the credentials under

@@ -5,7 +5,7 @@ From the repository root, run:
 
 ```sh
 NODE_ENV=test python3 .claude/skills/verify/scripts/rust-auth-usage.py \
-  zig/zig-out/bin/oxap rust/target/debug/oap-rust-hub
+  zig/zig-out/bin/oxap rust/target/debug/oxap-rust-hub
 ```
 
 Expect 12 calls with exit 1 in both CLIs and zero mismatches. Missing and

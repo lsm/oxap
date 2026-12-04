@@ -11,7 +11,7 @@ import (
 func TestBackendsMatchRustHub(t *testing.T) {
 	rust := os.Getenv("OXAP_RUST_HUB_BIN")
 	if rust == "" {
-		t.Skip("set OXAP_RUST_HUB_BIN to an oap-rust-hub binary to compare its served backends with goxap's")
+		t.Skip("set OXAP_RUST_HUB_BIN to an oxap-rust-hub binary to compare its served backends with goxap's")
 	}
 	if !filepath.IsAbs(rust) {
 		t.Fatalf("OXAP_RUST_HUB_BIN must be absolute, got %q", rust)
@@ -39,11 +39,11 @@ func TestBackendsMatchRustHub(t *testing.T) {
 				assertMemoryFrames(t, goExchange.envelopes)
 				assertMemoryFrames(t, rustExchange.envelopes)
 			}
-			compareBackendExchanges(t, "oap-rust-hub", goExchange, rustExchange)
+			compareBackendExchanges(t, "oxap-rust-hub", goExchange, rustExchange)
 		})
 	}
 	if compared == 0 {
-		t.Fatal("no parity fixture serves only adapters oap-rust-hub has, so nothing was compared")
+		t.Fatal("no parity fixture serves only adapters oxap-rust-hub has, so nothing was compared")
 	}
 }
 

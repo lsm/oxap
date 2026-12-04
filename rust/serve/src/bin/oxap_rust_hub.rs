@@ -11,7 +11,7 @@ use oxap_serve::provider;
 use oxap_serve::stdio::{serve_signalled, Signals, StdioOptions};
 use oxap_serve::{tagged_ids, Hub, HubOptions, Registry, RegistryOptions};
 
-const USAGE: &str = "usage: oap-rust-hub serve [--addr=A | --stdio] [--session-history=PATH] [--config=F] serves many sessions; oap-rust-hub serve agent [--backend=B] [--config=F] [--stdio] [--session-history=PATH] serves one; oap-rust-hub serve provider --stdio [--specimens] serves model-provider-core";
+const USAGE: &str = "usage: oxap-rust-hub serve [--addr=A | --stdio] [--session-history=PATH] [--config=F] serves many sessions; oxap-rust-hub serve agent [--backend=B] [--config=F] [--stdio] [--session-history=PATH] serves one; oxap-rust-hub serve provider --stdio [--specimens] serves model-provider-core";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -49,11 +49,11 @@ fn main() -> ExitCode {
             && !(agent && name == "--backend")
             && !(!agent && name == "--addr")
         {
-            eprintln!("oap-rust-hub: unknown flag {flag:?}\n{USAGE}");
+            eprintln!("oxap-rust-hub: unknown flag {flag:?}\n{USAGE}");
             return ExitCode::from(2);
         }
         let Some(value) = value.or_else(|| flags.next().cloned()) else {
-            eprintln!("oap-rust-hub: flag {name} needs a value\n{USAGE}");
+            eprintln!("oxap-rust-hub: flag {name} needs a value\n{USAGE}");
             return ExitCode::from(2);
         };
         match name {
@@ -64,11 +64,11 @@ fn main() -> ExitCode {
         }
     }
     if stdio && addr.is_some() {
-        eprintln!("oap-rust-hub: serve --stdio takes no listen address; --addr and --stdio are mutually exclusive");
+        eprintln!("oxap-rust-hub: serve --stdio takes no listen address; --addr and --stdio are mutually exclusive");
         return ExitCode::from(2);
     }
     let mut options = HubOptions {
-        report: Some(Arc::new(|line| eprintln!("oap-rust-hub: {line}"))),
+        report: Some(Arc::new(|line| eprintln!("oxap-rust-hub: {line}"))),
         ..HubOptions::default()
     };
     let mut registry_options = RegistryOptions::default();
@@ -77,14 +77,14 @@ fn main() -> ExitCode {
         match FileStore::open(Path::new(&path)) {
             Ok(store) => options.bindings = Some(Arc::new(store)),
             Err(err) => {
-                eprintln!("oap-rust-hub: session history {path:?}: {err}");
+                eprintln!("oxap-rust-hub: session history {path:?}: {err}");
                 return ExitCode::FAILURE;
             }
         }
         match RunsFile::open(Path::new(&format!("{path}.runs"))) {
             Ok(runs) => options.runs = Some(Arc::new(runs)),
             Err(err) => {
-                eprintln!("oap-rust-hub: run records {path:?}.runs: {err}");
+                eprintln!("oxap-rust-hub: run records {path:?}.runs: {err}");
                 return ExitCode::FAILURE;
             }
         }
@@ -99,7 +99,7 @@ fn main() -> ExitCode {
         ) {
             Ok(registry) => registry,
             Err(err) => {
-                eprintln!("oap-rust-hub: {err}");
+                eprintln!("oxap-rust-hub: {err}");
                 return ExitCode::FAILURE;
             }
         },
@@ -143,12 +143,12 @@ fn main() -> ExitCode {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     for (session, err) in hub.close_sessions() {
-        eprintln!("oap-rust-hub: close session {}: {err}", session.as_str());
+        eprintln!("oxap-rust-hub: close session {}: {err}", session.as_str());
     }
     match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("oap-rust-hub: {err}");
+            eprintln!("oxap-rust-hub: {err}");
             ExitCode::FAILURE
         }
     }
@@ -159,21 +159,23 @@ fn serve_provider(flags: &[String]) -> ExitCode {
     given.sort_unstable();
     let specimens = given == ["--specimens", "--stdio"];
     if !specimens && given != ["--stdio"] {
-        eprintln!("oap-rust-hub: serve provider takes --stdio and optionally --specimens\n{USAGE}");
+        eprintln!(
+            "oxap-rust-hub: serve provider takes --stdio and optionally --specimens\n{USAGE}"
+        );
         return ExitCode::from(2);
     }
     let mut served = provider::ProviderStdio::default();
     served.specimens = specimens;
     let stop = served.stopper();
     if let Err(err) = ctrlc::set_handler(stop) {
-        eprintln!("oap-rust-hub: signals are not relayed: {err}");
+        eprintln!("oxap-rust-hub: signals are not relayed: {err}");
     }
     let runner = provider::environment_served();
     let input = std::io::BufReader::new(std::io::stdin());
     match served.serve_reloading(runner, input, std::io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("oap-rust-hub: {err}");
+            eprintln!("oxap-rust-hub: {err}");
             ExitCode::FAILURE
         }
     }
@@ -201,7 +203,7 @@ fn relay(
         });
     });
     if let Err(err) = relayed {
-        eprintln!("oap-rust-hub: signals are not relayed: {err}");
+        eprintln!("oxap-rust-hub: signals are not relayed: {err}");
     }
 }
 
@@ -213,7 +215,7 @@ fn serve_on(signals: &http::Signals, hub: &Hub, addr: &str) -> Result<(), String
     let bound = listener.local_addr().map_err(|err| err.to_string())?;
     println!("listening on http://{bound}");
     eprintln!(
-        "oap-rust-hub: serving adapters: {} (restart kills all sessions)",
+        "oxap-rust-hub: serving adapters: {} (restart kills all sessions)",
         hub.registry().names().join(", ")
     );
     let host = addr.rsplit_once(':').map_or(addr, |(host, _)| host);
@@ -247,11 +249,11 @@ fn signal_line(count: usize, answer: &oxap_protocol::EndpointShutdownResponse) -
     };
     if count == 1 {
         format!(
-            "oap-rust-hub: shutting down gracefully; still active: {listed}; {} queued run(s) held for the next start; {} lost; signal again to force",
+            "oxap-rust-hub: shutting down gracefully; still active: {listed}; {} queued run(s) held for the next start; {} lost; signal again to force",
             answer.held.len(),
             answer.lost.len()
         )
     } else {
-        format!("oap-rust-hub: forced shutdown; cut off: {listed}")
+        format!("oxap-rust-hub: forced shutdown; cut off: {listed}")
     }
 }

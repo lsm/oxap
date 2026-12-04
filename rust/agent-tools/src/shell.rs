@@ -126,7 +126,7 @@ impl Marker {
         getrandom::fill(&mut bytes).ok()?;
         let [low, high] =
             [&bytes[..8], &bytes[8..]].map(|half| u64::from_le_bytes(half.try_into().unwrap()));
-        let name = format!("oap-cwd-{low:016x}{high:016x}");
+        let name = format!("oxap-cwd-{low:016x}{high:016x}");
         let dir = root.join(&name);
         DirBuilder::new().mode(0o700).create(&dir).ok()?;
         Some(Marker { dir, name })

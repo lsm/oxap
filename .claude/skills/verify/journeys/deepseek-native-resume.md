@@ -5,8 +5,8 @@ Follow the shared Verify setup and run from the repository root.
 ```sh
 zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oxap"
 go build -o "$EVIDENCE/goxap" ./go/cmd/goxap
-CARGO_TARGET_DIR="$EVIDENCE/rust" cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-python3 .claude/skills/verify/scripts/deepseek-native-resume.py --binary "$EVIDENCE/oxap/bin/oxap" --goxap "$EVIDENCE/goxap" --rust-hub "$EVIDENCE/rust/debug/oap-rust-hub"
+CARGO_TARGET_DIR="$EVIDENCE/rust" cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
+python3 .claude/skills/verify/scripts/deepseek-native-resume.py --binary "$EVIDENCE/oxap/bin/oxap" --goxap "$EVIDENCE/goxap" --rust-hub "$EVIDENCE/rust/debug/oxap-rust-hub"
 ```
 
 The fake runtime stores each session's prompts on disk and grants an exclusive

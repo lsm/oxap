@@ -6,10 +6,10 @@ the same synthetic journey against each one. CI runs it without credentials.
 ```sh
 zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oxap"
 go build -o "$EVIDENCE/goxap" ./go/cmd/goxap
-cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
+cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
 python3 .claude/skills/verify/scripts/codex-inline-images.py "$EVIDENCE/oxap/bin/oxap"
 python3 .claude/skills/verify/scripts/codex-inline-images.py "$EVIDENCE/goxap" --hub go
-python3 .claude/skills/verify/scripts/codex-inline-images.py rust/target/debug/oap-rust-hub --hub rust
+python3 .claude/skills/verify/scripts/codex-inline-images.py rust/target/debug/oxap-rust-hub --hub rust
 ```
 
 The stdio hub must use the app-server model catalog, preserve the order of the

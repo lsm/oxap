@@ -463,7 +463,7 @@ impl AgentServiceClient {
 
     pub fn with_envelope_validation(mut self) -> Result<Self, Error> {
         let validator = Validator::tolerant()
-            .map_err(|err| Error::Protocol(format!("client: compile OAP schema: {err}")))?;
+            .map_err(|err| Error::Protocol(format!("client: compile OXAP schema: {err}")))?;
         self.validator = Some(Arc::new(validator));
         Ok(self)
     }

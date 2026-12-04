@@ -62,7 +62,7 @@ def main():
     for args in CASES:
         expected = usage(invoke(zig, args), "oxap")
         assert expected == (1, "", "Usage:", SYNOPSES, "error: InvalidArgument"), expected
-        actual = usage(invoke(rust, args), "oap-rust-hub")
+        actual = usage(invoke(rust, args), "oxap-rust-hub")
         matches = actual == expected
         print(f"auth {' '.join(args)}: Zig={expected[0]} Rust={actual[0]} "
               f"{'same usage' if matches else 'different usage'}")

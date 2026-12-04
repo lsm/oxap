@@ -18,7 +18,7 @@ start directory, unobserved, when the command exits early or is killed. The
 command sees no positional parameters, an `EXIT` trap's output reaches the
 answer, and `IFS` left set does not change the exit status. The marker test
 re-runs its own binary with `TMPDIR` pointing at a fresh directory: the
-command sees one `drwx------` `oap-cwd-*` directory there, and nothing is left
+command sees one `drwx------` `oxap-cwd-*` directory there, and nothing is left
 after the run.
 
 `tests/shell_spill.rs` ports Zig's spill of a large answer. It changes the
@@ -33,7 +33,8 @@ The registered Shell consumer exercises the public Rust result. Its inline
 reply has Shell details and no artifact. The large reply adds compression
 counts and one reference with a relative URI.
 The journey reads that URI and compares every saved byte with the original.
-Expect two exits of 0 and 40,017 recovered bytes.
+The inline command also checks the marker directory exists during execution
+and is removed afterwards. Expect two exits of 0 and 40,017 recovered bytes.
 
 Shell spills by size. The agent's compact-output setting applies to tools
 that declare the option, so it leaves Shell arguments as supplied.

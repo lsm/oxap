@@ -359,7 +359,7 @@ func TestInferenceTracesMatchOxap(t *testing.T) {
 func TestInferenceTracesMatchRustHub(t *testing.T) {
 	binary := os.Getenv("OXAP_RUST_HUB_BIN")
 	if binary == "" {
-		t.Skip("set OXAP_RUST_HUB_BIN to an oap-rust-hub binary to compare its inference traces with this layer's")
+		t.Skip("set OXAP_RUST_HUB_BIN to an oxap-rust-hub binary to compare its inference traces with this layer's")
 	}
 	if !filepath.IsAbs(binary) {
 		t.Fatalf("OXAP_RUST_HUB_BIN must be absolute, got %q", binary)

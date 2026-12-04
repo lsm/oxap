@@ -23,7 +23,7 @@ impl Daemon {
     }
 
     fn start_with(flags: &[&str]) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_oap-rust-hub"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"))
             .args(["serve", "--stdio"])
             .args(flags)
             .stdin(Stdio::piped())
@@ -158,14 +158,14 @@ fn a_first_signal_drains_naming_the_live_run_and_a_second_forces_the_hub_out() {
     daemon.signal("INT");
     assert_eq!(
         daemon.logged("shutting down gracefully"),
-        format!("oap-rust-hub: shutting down gracefully; still active: s/{run}; 0 queued run(s) held for the next start; 0 lost; signal again to force")
+        format!("oxap-rust-hub: shutting down gracefully; still active: s/{run}; 0 queued run(s) held for the next start; 0 lost; signal again to force")
     );
     daemon.send(&open(3, "t"));
     assert_eq!(daemon.answer(3)["error"]["code"], "shutting_down");
     daemon.signal("TERM");
     assert_eq!(
         daemon.logged("forced"),
-        format!("oap-rust-hub: forced shutdown; cut off: s/{run}")
+        format!("oxap-rust-hub: forced shutdown; cut off: s/{run}")
     );
     assert!(daemon.exits_with_input_open().success());
 }
@@ -173,7 +173,7 @@ fn a_first_signal_drains_naming_the_live_run_and_a_second_forces_the_hub_out() {
 #[test]
 fn a_first_signal_counts_the_queued_runs_it_held_for_the_next_start() {
     let history = std::env::temp_dir().join(format!(
-        "oap-rust-hub-signal-held-{}-{}",
+        "oxap-rust-hub-signal-held-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -191,7 +191,7 @@ fn a_first_signal_counts_the_queued_runs_it_held_for_the_next_start() {
     let _ = std::fs::remove_file(format!("{}.runs", history.display()));
     assert_eq!(
         logged,
-        format!("oap-rust-hub: shutting down gracefully; still active: s/{run}; 1 queued run(s) held for the next start; 0 lost; signal again to force")
+        format!("oxap-rust-hub: shutting down gracefully; still active: s/{run}; 1 queued run(s) held for the next start; 0 lost; signal again to force")
     );
     assert!(exited.success());
 }
@@ -204,7 +204,7 @@ fn a_signal_with_nothing_running_stops_the_hub_at_once() {
     daemon.signal("TERM");
     assert_eq!(
         daemon.logged("shutting down"),
-        "oap-rust-hub: shutting down gracefully; still active: none; 0 queued run(s) held for the next start; 0 lost; signal again to force"
+        "oxap-rust-hub: shutting down gracefully; still active: none; 0 queued run(s) held for the next start; 0 lost; signal again to force"
     );
     assert!(daemon.exits_with_input_open().success());
 }
