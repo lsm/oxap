@@ -79,7 +79,7 @@ def assert_response(reply, request):
 
 def mixed(start, agent, provider, capabilities, describe):
     count = 0
-    path = '/oap/v0.1/provider'
+    path = '/oxap/v0.1/provider'
     for agent_mode, provider_mode in [
         (None, 'http'), ('http', 'raw'), ('raw', 'http'), ('multi_session', 'http'), ('http', 'http')
     ]:
@@ -211,8 +211,8 @@ def inference_journeys(run, start, home, provider):
             first = 'synthetic/openai-completions@synthetic-model'
             for configured, extra, expected in [({}, {}, 'synthetic-model'),
                                                 ({'model': other}, {}, 'other-model'),
-                                                ({}, {'OXAP_OAP_MODEL': other}, 'other-model'),
-                                                ({'model': first}, {'OXAP_OAP_MODEL': other}, 'synthetic-model')]:
+                                                ({}, {'OXAP_MODEL': other}, 'other-model'),
+                                                ({'model': first}, {'OXAP_MODEL': other}, 'synthetic-model')]:
                 loop = {**direct, 'adapters': {'loop': {'type': 'oxap', **configured}}}
                 result = run({'agent': loop}, open_session, submit, extra=extra)
                 assert result.returncode == 0, result
@@ -223,7 +223,7 @@ def inference_journeys(run, start, home, provider):
             for configured, extra, diagnostic in [
                 ({'model': 'synthetic/openai-completions@missing'}, {}, 'catalog does not list'),
                 ({'model': 'other-model'}, {}, 'takes a model ref'),
-                ({}, {'OXAP_OAP_MODEL': 'other-model'}, 'takes a model ref'),
+                ({}, {'OXAP_MODEL': 'other-model'}, 'takes a model ref'),
             ]:
                 loop = {**direct, 'adapters': {'loop': {'type': 'oxap', **configured}}}
                 result = run({'agent': loop}, open_session, extra=extra)
@@ -339,7 +339,7 @@ def main():
         assert_response(answer, describe)
 
         for broken, diagnostic in [
-            ('malformed', 'stdin carried a line that is not an OAP envelope'),
+            ('malformed', 'stdin carried a line that is not an OXAP envelope'),
             ({key: value for key, value in capabilities.items() if key != 'id'},
              'stdin carried an envelope with no id'),
         ]:

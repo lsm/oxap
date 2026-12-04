@@ -5,16 +5,16 @@ host and replay a credential-free Codex app-server fixture through each stdio hu
 
 ```sh
 zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oxap"
-go build -o "$EVIDENCE/goap" ./go/cmd/goap
-cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub \
+go build -o "$EVIDENCE/goxap" ./go/cmd/goxap
+cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub \
   --target-dir "$EVIDENCE/rust"
 python3 .claude/skills/verify/scripts/codex-subagent-events.py "$EVIDENCE/oxap/bin/oxap" \
   --output-dir "$EVIDENCE/codex-subagent-zig"
-python3 .claude/skills/verify/scripts/codex-subagent-events.py "$EVIDENCE/goap" --runtime go \
+python3 .claude/skills/verify/scripts/codex-subagent-events.py "$EVIDENCE/goxap" --runtime go \
   --output-dir "$EVIDENCE/codex-subagent-go"
-python3 .claude/skills/verify/scripts/codex-subagent-events.py "$EVIDENCE/rust/debug/oap-rust-hub" --runtime rust \
+python3 .claude/skills/verify/scripts/codex-subagent-events.py "$EVIDENCE/rust/debug/oxap-rust-hub" --runtime rust \
   --output-dir "$EVIDENCE/codex-subagent-rust"
-"$EVIDENCE/goap" validate "$EVIDENCE"/codex-subagent-*/trace.json
+"$EVIDENCE/goxap" validate "$EVIDENCE"/codex-subagent-*/trace.json
 ```
 
 Expect a clean hub exit and six action lifecycles on one completed parent run.

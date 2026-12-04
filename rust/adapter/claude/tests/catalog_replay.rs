@@ -189,7 +189,7 @@ fn replay(path: &Path, definition: &Value, native: &Path, mut expected: Value, h
         let frame: Value = serde_json::from_str(text).unwrap();
         let mut raw = frame["raw"].clone();
         let action = frame["action"].as_str().unwrap();
-        let control = raw["op"].as_str().unwrap_or_default();
+        let control = frame["raw"]["op"].as_str().unwrap_or_default();
         if session.is_none() && (action == "submit" || action == "oap-control") {
             session = Some(Arc::from(complete(opening.take().unwrap()).unwrap()));
         }
@@ -203,6 +203,18 @@ fn replay(path: &Path, definition: &Value, native: &Path, mut expected: Value, h
                     stream,
                     events: vec![],
                 });
+            }
+        }
+        if historical {
+            match raw["request"]["subtype"].as_str() {
+                Some("initialize") if raw["request"].get("hooks").is_some() => {
+                    raw["request"]["hooks"]["PreToolUse"][0]["hookCallbackIds"][0] =
+                        json!("oxap_tool_selection");
+                }
+                Some("hook_callback") => {
+                    raw["request"]["callback_id"] = json!("oxap_tool_selection");
+                }
+                _ => {}
             }
         }
         match action {
@@ -466,7 +478,8 @@ fn catalog_cases_match_the_shared_trace() {
         }
         assert!(replayed_versions.insert(label));
         let manifest = read(&dir.join("manifest.json"));
-        assert_eq!(manifest["tag"], label);
+        let cli_version = &version.component("cli").unwrap().version;
+        assert_eq!(manifest["tag"], cli_version.as_str());
         let cases = manifest["cases"].as_array().unwrap();
         assert!(!cases.is_empty());
         let mut ids = HashSet::new();

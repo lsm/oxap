@@ -6,8 +6,8 @@ complete baseline and broader Rust suite under that mutex, with this journey:
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-serve --test acp_registry -- --nocapture
 cargo build --manifest-path rust/Cargo.toml -p oxap-serve
-python3 .claude/skills/verify/scripts/rust-acp-registry.py --binary rust/target/debug/oap-rust-hub --output-dir "$EVIDENCE/acp-registry"
-go run ./go/cmd/goap validate "$EVIDENCE/acp-registry/accepted.trace.json"
+python3 .claude/skills/verify/scripts/rust-acp-registry.py --binary rust/target/debug/oxap-rust-hub --output-dir "$EVIDENCE/acp-registry"
+go run ./go/cmd/goxap validate "$EVIDENCE/acp-registry/accepted.trace.json"
 cargo run --manifest-path rust/Cargo.toml -p oxap-validation --example validate -- "$EVIDENCE/acp-registry/accepted.trace.json"
 zig/zig-out/bin/oxap validate "$EVIDENCE/acp-registry/accepted.trace.json"
 ```
@@ -16,7 +16,7 @@ The integration test skips the POSIX Python journey on non-Unix hosts or when
 python3 is absent. The standalone invocation above must run and report PASS.
 Keep signed failing CLI reproduction `756f728755` before the registration fix.
 
-The script drives `oap-rust-hub serve agent` through an explicitly named ACP
+The script drives `oxap-rust-hub serve agent` through an explicitly named ACP
 entry containing executable, args, environment and an absolute working_directory.
 It observes real child cwd, a literal and a resolved synthetic environment value,
 the returned descriptor, and a host-named session with native identity in

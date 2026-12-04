@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 
@@ -39,11 +40,14 @@ def main():
         submit("allow", {"allowed": ["scripted_tool"]}),
     ]
     with TemporaryDirectory(prefix="oap-unexcludable-") as work:
-        binary = Path(work) / "goap"
-        subprocess.run(["go", "build", "-o", binary, "./go/cmd/goap"], check=True, timeout=120)
+        command = sys.argv[1:]
+        if not command:
+            binary = Path(work) / "goxap"
+            subprocess.run(["go", "build", "-o", binary, "./go/cmd/goxap"], check=True, timeout=120)
+            command = [binary, "serve", "agent"]
         env = {"PATH": os.environ["PATH"], "HOME": work, "TMPDIR": work,
                "NODE_ENV": "test", "OXAP_KEYCHAIN_SERVICE": work}
-        process = subprocess.run([binary, "serve", "agent"], cwd=work, env=env,
+        process = subprocess.run(command, cwd=work, env=env,
                                  input="".join(json.dumps(request) + "\n" for request in requests),
                                  text=True, capture_output=True, timeout=30, check=True)
 

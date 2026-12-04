@@ -12,14 +12,14 @@ use rustix::fs::{open, Mode, OFlags};
 
 use crate::{process, workspace::normalize};
 
-const END_DIRECTORY_SCRIPT: &str = "__oap_cmd=$1
-__oap_path=$2
+const END_DIRECTORY_SCRIPT: &str = "__oxap_cmd=$1
+__oxap_path=$2
 set --
-eval \"$__oap_cmd\"
-__oap_rc=$?
+eval \"$__oxap_cmd\"
+__oxap_rc=$?
 set +x
-{ pwd > \"$__oap_path\"; } 2>/dev/null
-exit \"$__oap_rc\"";
+{ pwd > \"$__oxap_path\"; } 2>/dev/null
+exit \"$__oxap_rc\"";
 const MARKER_BYTES: u64 = 4096;
 
 #[derive(Debug)]
@@ -126,7 +126,7 @@ impl Marker {
         getrandom::fill(&mut bytes).ok()?;
         let [low, high] =
             [&bytes[..8], &bytes[8..]].map(|half| u64::from_le_bytes(half.try_into().unwrap()));
-        let name = format!("oap-cwd-{low:016x}{high:016x}");
+        let name = format!("oxap-cwd-{low:016x}{high:016x}");
         let dir = root.join(&name);
         DirBuilder::new().mode(0o700).create(&dir).ok()?;
         Some(Marker { dir, name })

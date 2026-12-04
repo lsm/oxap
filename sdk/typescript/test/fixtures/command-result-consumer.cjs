@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
-const { createOapClient } = require(require('node:path').join(process.cwd(), 'dist/src/oap_client.js'));
+const { createOxapClient } = require(require('node:path').join(process.cwd(), 'dist/src/oxap_client.js'));
 (async () => {
   const other = process.argv[3] === '--non-codex';
-  const args = other ? ['sdk/typescript/test/fixtures/oap-server.js'] : process.argv.slice(3);
-  const client = await createOapClient({ command: process.argv[2], args });
+  const args = other ? ['sdk/typescript/test/fixtures/oxap-server.js'] : process.argv.slice(3);
+  const client = await createOxapClient({ command: process.argv[2], args });
   const events = [];
   try {
     for await (const event of client.agent.stream({ model_ref: other ? 'fixture/openai-responses@bash-no-exit' : 'fixture/openai-responses@glm-test', messages: [{ role: 'user', content: 'read the code' }] })) {

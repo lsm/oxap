@@ -197,12 +197,12 @@ for line in sys.stdin:
             ..oxap_conformance::Options::default()
         }).unwrap();
         assert!(report.passed, "checks {:?}. Diagnostics {:?}", report.checks, report.diagnostics);
-        assert_eq!(report.checks.len(), 27);
+        assert_eq!(report.checks.len(), 28);
         assert!(report.diagnostics.is_empty());
         assert!(!report.trace.is_empty());
         let serialized = serde_json::to_value(&report).unwrap();
         assert!(serialized.get("trace").is_none());
-        println!("complete native report passed all 27 checks, including the Rust validator, EOF and fatal inputs");
+        println!("complete native report passed all 28 checks, including the Rust validator, EOF and fatal inputs");
         println!("PASS: real endpoint/process/Client/Runner exchange and EOF; shared budgets; bootstrap/model/list/run/refusal/replay checks; fatal framing; streamed gates and terminal; malformed-object rejection; trace ordering; exact cursors");
 }
 '''
@@ -234,21 +234,27 @@ def main():
     )
     target = ROOT / "rust/target"
     for name, command in [
-        ("endpoint", ["cargo", "build", "--manifest-path", str(ROOT / "rust/Cargo.toml"), "-p", "oxap-serve", "--bin", "oap-rust-hub"]),
+        ("endpoint", ["cargo", "build", "--manifest-path", str(ROOT / "rust/Cargo.toml"), "-p", "oxap-serve", "--bin", "oxap-rust-hub"]),
         ("consumer", ["cargo", "build", "--offline", "--manifest-path", str(manifest), "--target-dir", str(target)]),
         ("runner", ["cargo", "build", "--manifest-path", str(ROOT / "rust/Cargo.toml"), "-p", "oxap-conformance", "--example", "endpoint_conformance"]),
-        ("go", ["go", "build", "-o", str(out / "goap"), "./go/cmd/goap"]),
+        ("go", ["go", "build", "-o", str(out / "goxap"), "./go/cmd/goxap"]),
     ]:
         result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=300)
         (out / f"{name}-build.txt").write_text(result.stdout + result.stderr)
         assert result.returncode == 0, f"{name} build failed; inspect retained build log"
     with tempfile.TemporaryDirectory(prefix="oap-conformance-home-") as home:
-        env = {"PATH": os.environ["PATH"], "HOME": home, "XDG_DATA_HOME": home + "/data", "XDG_CONFIG_HOME": home + "/config"}
+        env = {"PATH": os.environ["PATH"], "HOME": home, "XDG_DATA_HOME": home + "/data", "XDG_CONFIG_HOME": home + "/config", "NODE_ENV": "test"}
+        hub = str(target / "debug/oxap-rust-hub")
+        usage = subprocess.run([hub], env=env, capture_output=True, text=True, timeout=30)
+        (out / "hub-usage.txt").write_text(usage.stdout + usage.stderr)
+        assert usage.returncode == 2 and "usage: oxap-rust-hub serve" in usage.stderr, usage.stderr
+        assert "oxap-rust-hub auth providers" in usage.stderr, usage.stderr
+        print(f"hub usage: exit={usage.returncode}, serve and auth commands use oxap-rust-hub")
         example = str(target / "debug/examples/endpoint_conformance")
         for name, command in [
-            ("consumer", [str(target / "debug/oap-conformance-wire-proof"), str(target / "debug/oap-rust-hub")]),
-            ("rust-report", [example, str(target / "debug/oap-rust-hub"), "serve", "agent"]),
-            ("go-report", [example, str(out / "goap"), "serve", "agent"]),
+            ("consumer", [str(target / "debug/oap-conformance-wire-proof"), hub]),
+            ("rust-report", [example, hub, "serve", "agent"]),
+            ("go-report", [example, str(out / "goxap"), "serve", "agent"]),
             ("refusal-report", [example, "python3", "-u", "-c", REFUSAL_ENDPOINT]),
         ]:
             with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
@@ -275,8 +281,9 @@ def main():
                         report = json.loads(observed)
                         assert report["passed"] == expected and "trace" not in report
                         if expected:
-                            assert len(report["checks"]) == 27 and not report.get("diagnostics")
-                            print(f"{name}: native CLI passed 27 checks, Rust validation, EOF and fatal input contracts")
+                            assert len(report["checks"]) == 28 and not report.get("diagnostics")
+                            assert any(check["name"] == "the exchange validates as an OXAP trace" and check["passed"] for check in report["checks"])
+                            print(f"{name}: native CLI passed 28 checks, Rust validation, EOF and fatal input contracts")
                         else:
                             assert any(not check["passed"] for check in report["checks"])
                             print("refusal-report: native CLI reported failed checks and exited 1")

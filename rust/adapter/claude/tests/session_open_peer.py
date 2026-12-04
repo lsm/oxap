@@ -411,10 +411,10 @@ if mode in {"submit-text", "submit-parts", "submit-abandon"} or mode.startswith(
             send_control(request_id, "can_use_tool", tool_name="Read", tool_use_id="tool",
                          input={"file_path": "fixture.txt"})
 
-        send_control("hook", "hook_callback", callback_id="oap_tool_selection",
+        send_control("hook", "hook_callback", callback_id="oxap_tool_selection",
                      input={"hook_event_name": "PreToolUse"})
         read_reply("hook", subtype="success", response={})
-        send_control("invalid-hook", "hook_callback", callback_id="oap_tool_selection",
+        send_control("invalid-hook", "hook_callback", callback_id="oxap_tool_selection",
                      input={"hook_event_name": "PostToolUse"})
         read_reply("invalid-hook", subtype="error", error="claude adapter: unregistered hook callback")
         ask("before-echo")

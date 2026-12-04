@@ -601,13 +601,9 @@ fn writeImageUrlPart(writer: *json_writer.JsonWriter, img: ai_types.ImageContent
     try writer.writeStringField("type", "image_url");
     try writer.writeKey("image_url");
     try writer.beginObject();
-    try writer.writeKey("url");
-    try writer.buffer.appendSlice(allocator, "\"data:");
-    try writer.buffer.appendSlice(allocator, img.mime_type);
-    try writer.buffer.appendSlice(allocator, ";base64,");
-    try writer.buffer.appendSlice(allocator, img.data);
-    try writer.buffer.append(allocator, '"');
-    writer.needs_comma = true;
+    const url = try std.fmt.allocPrint(allocator, "data:{s};base64,{s}", .{ img.mime_type, img.data });
+    defer allocator.free(url);
+    try writer.writeStringField("url", url);
     try writer.endObject();
     try writer.endObject();
 }
@@ -1306,7 +1302,7 @@ fn pushEvent(stream: *event_stream.AssistantMessageEventStream, event: ai_types.
     _ = stream.pushBlocking(event);
 }
 
-const client_user_agent = "oapx/" ++ version;
+const client_user_agent = "oxap/" ++ version;
 
 fn sessionHeaderFor(model: ai_types.Model) ?[]const u8 {
     return provider_catalog.sessionHeader(model.provider, request_wire.id);
@@ -2018,7 +2014,7 @@ test "OpenCode Go gets a conversation id, the session's when there is one, else 
     defer allocator.free(c);
     try std.testing.expectEqualStrings(a, b);
     try std.testing.expect(!std.mem.eql(u8, a, c));
-    try std.testing.expect(std.mem.startsWith(u8, a, "oapx-"));
+    try std.testing.expect(std.mem.startsWith(u8, a, "oxap-"));
 
     const image_a = [_]ai_types.UserContentPart{.{ .image = .{ .data = "aaaa", .mime_type = "image/png" } }};
     const image_b = [_]ai_types.UserContentPart{.{ .image = .{ .data = "bbbb", .mime_type = "image/png" } }};
@@ -2034,7 +2030,7 @@ test "OpenCode Go gets a conversation id, the session's when there is one, else 
     defer allocator.free(sp);
     try std.testing.expect(!std.mem.eql(u8, pa, pb));
     try std.testing.expect(!std.mem.eql(u8, sp, a));
-    try std.testing.expect(std.mem.startsWith(u8, client_user_agent, "oapx/"));
+    try std.testing.expect(std.mem.startsWith(u8, client_user_agent, "oxap/"));
 }
 
 fn thinkingLevelToString(level: ai_types.ThinkingLevel) []const u8 {

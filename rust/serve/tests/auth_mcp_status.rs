@@ -10,7 +10,7 @@ const ENDPOINT: &str = "https://example.invalid/mcp";
 const VALID_DATA: &str = r#"{"issuer":"issuer","token_endpoint":"token","client_id":"client","resource":"https://example.invalid/mcp"}"#;
 
 fn status(home: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_oap-rust-hub"))
+    Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"))
         .args(["auth", "mcp-status"])
         .args(args)
         .env_clear()

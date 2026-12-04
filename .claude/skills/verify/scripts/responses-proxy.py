@@ -65,7 +65,7 @@ def model_case(binary, home, pair, output, proxy_name, audit_id, retry=False, co
         if bypass:
             env['no_proxy'] = 'localhost'
         if audit_id is not None:
-            env['OAP_ATTEMPT_AUDIT_ID'] = audit_id
+            env['OXAP_ATTEMPT_AUDIT_ID'] = audit_id
         child = subprocess.Popen([str(binary)], env=env, cwd=home, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         lines = []
 
@@ -150,7 +150,7 @@ def remote_case(binary, home, output, security, pair, denied=False):
             env = original(*args, **kwargs)
             env['HTTP_PROXY'] = f'http://synthetic:proxy@127.0.0.1:{proxy.server_port}'
             env['HTTPS_PROXY'] = env['HTTP_PROXY']
-            env['OAP_ATTEMPT_AUDIT_ID'] = 'remote-fixture'
+            env['OXAP_ATTEMPT_AUDIT_ID'] = 'remote-fixture'
             env['OXAP_PROVIDER_SERVICE_SECURITY'] = security
             if security == 'tls':
                 env['OXAP_PROVIDER_SERVICE_URL'] = f'https://localhost:{origin.server_port}'

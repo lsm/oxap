@@ -75,6 +75,19 @@ fn find_replace_replaces_every_occurrence_and_reports_the_count() {
         json!({"operation": "find_replace", "find": "world", "replace": "zig"}),
     );
     assert_eq!(text(&got), ("edited a.txt: 2 replacement(s)", false));
+    let mut details = got.details.unwrap();
+    assert!(details
+        .as_object_mut()
+        .unwrap()
+        .remove("duration_ms")
+        .unwrap()
+        .is_u64());
+    assert_eq!(
+        details,
+        json!({"ok": true, "path": "a.txt", "operation": "find_replace",
+            "raw_bytes": 16, "returned_bytes": 12, "replacement_count": 2})
+    );
+    assert!(got.artifacts.is_empty());
     assert_eq!(file(&root), "aaa zig zig\n");
     let got = edit(
         &root,
@@ -104,6 +117,7 @@ fn line_replace_insert_and_delete_rewrite_whole_lines() {
         json!({"operation": "insert", "start_line": 2, "content": "INSERTED"}),
     );
     assert_eq!(text(&got), ("edited a.txt: 0 replacement(s)", false));
+    assert_eq!(got.details.unwrap()["replacement_count"], 0);
     assert_eq!(file(&root), "one\nINSERTED\ntwo\nthree\n");
     edit(&root, json!({"operation": "delete", "start_line": 2}));
     assert_eq!(file(&root), "one\ntwo\nthree\n");

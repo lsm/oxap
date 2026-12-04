@@ -3,6 +3,7 @@ use std::io;
 
 use oxap_provider::ArtifactReference;
 
+use crate::artifact::{ArtifactInput, ArtifactStore, Error};
 use crate::text::count_lines;
 
 const LIMIT: usize = 20 * 1024;
@@ -12,11 +13,39 @@ pub(crate) fn spill(
     tool: &str,
     call_id: &str,
     output: Vec<u8>,
-) -> io::Result<(Vec<u8>, Option<ArtifactReference>)> {
+    store: Option<&ArtifactStore>,
+) -> Result<(Vec<u8>, Option<ArtifactReference>), Error> {
     if output.len() <= LIMIT {
         return Ok((output, None));
     }
     let artifact_id = format!("{tool}:{call_id}");
+    if let Some(store) = store {
+        let stored = store.write(ArtifactInput {
+            content: &output,
+            mime_type: "text/plain",
+            description: &artifact_id,
+        })?;
+        let summary = summarize(&output, &stored.uri, "Recover it by artifact ID.");
+        let reference = ArtifactReference {
+            artifact_id: stored.artifact_id,
+            uri: Some(stored.uri),
+            mime_type: stored.mime_type,
+            byte_size: Some(stored.byte_size),
+            sha256: Some(stored.sha256),
+            description: stored.description,
+        };
+        return Ok((summary, Some(reference)));
+    }
+    let (reference, shown) = save_file(artifact_id, &output)?;
+    let summary = summarize(
+        &output,
+        &shown,
+        "read the rest with Shell, for example grep or sed -n on that file",
+    );
+    Ok((summary, Some(reference)))
+}
+
+fn save_file(artifact_id: String, output: &[u8]) -> io::Result<(ArtifactReference, String)> {
     let safe: String = artifact_id
         .bytes()
         .map(|c| match c {
@@ -26,7 +55,7 @@ pub(crate) fn spill(
         .collect();
     fs::create_dir_all(DIRECTORY)?;
     let path = format!("{DIRECTORY}/{safe}.txt");
-    fs::write(&path, &output)?;
+    fs::write(&path, output)?;
     let shown =
         fs::canonicalize(&path).map_or_else(|_| path.clone(), |p| p.to_string_lossy().into_owned());
     let reference = ArtifactReference {
@@ -35,10 +64,10 @@ pub(crate) fn spill(
         byte_size: Some(output.len() as u64),
         ..ArtifactReference::default()
     };
-    Ok((summarize(&output, &shown), Some(reference)))
+    Ok((reference, shown))
 }
 
-fn summarize(text: &[u8], path: &str) -> Vec<u8> {
+fn summarize(text: &[u8], path: &str, recovery: &str) -> Vec<u8> {
     let half = LIMIT / 2;
     let head = head_end(text, half);
     let tail = tail_start(text, half).max(head);
@@ -49,7 +78,7 @@ fn summarize(text: &[u8], path: &str) -> Vec<u8> {
     }
     out.extend_from_slice(
         format!(
-            "... {} bytes, {} lines omitted. The full output ({} bytes, {} lines) is saved at {path}; read the rest with Shell, for example grep or sed -n on that file ...\n",
+            "... {} bytes, {} lines omitted. The full output ({} bytes, {} lines) is saved at {path}; {recovery} ...\n",
             omitted.len(),
             count_lines(omitted),
             text.len(),

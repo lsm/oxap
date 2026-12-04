@@ -44,6 +44,8 @@ pub const FEATURE_SESSION_COMPACT: &str = "session.compact";
 pub const FEATURE_RUN_COMPACTION: &str = "run.compaction";
 pub const FEATURE_TOOL_SELECTION: &str = "run.tool_selection";
 pub const FEATURE_STRUCTURED_OUTPUT: &str = "run.structured_output";
+pub const FEATURE_SKILLS_LIST: &str = "skills.list";
+pub const FEATURE_SKILL_SELECTION: &str = "run.skill_selection";
 pub const FEATURE_TOOLS_LIST: &str = "action.tools.list";
 pub const FEATURE_TOOL_SOURCES_ATTACH: &str = "action.tool_sources.attach";
 pub const FEATURE_OPEN_SUBSCRIBE: &str = "session.open.subscribe";
@@ -66,8 +68,16 @@ pub const SCOPE_SESSION: &str = "session";
 pub const SCOPE_RESTART: &str = "restart";
 
 pub const CONSTRAINT_FIXED_RESULT: &str = "fixed_result";
+pub const CONSTRAINT_UNEXCLUDABLE: &str = "unexcludable";
 
 impl FeatureSupport {
+    pub fn unexcludable(&self) -> Vec<String> {
+        self.constraints
+            .get(CONSTRAINT_UNEXCLUDABLE)
+            .and_then(|raw| serde_json::from_str(raw.get()).ok())
+            .unwrap_or_default()
+    }
+
     fn limit<T: serde::de::DeserializeOwned>(&self, name: &str) -> Option<T> {
         serde_json::from_str(self.limits.get(name)?.get()).ok()
     }

@@ -1,7 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
-const oap_types = @import("oap_types");
-const oap_envelope = @import("oap_envelope");
+const oxap_types = @import("oxap_types");
+const oxap_envelope = @import("oxap_envelope");
 const json_encode = @import("json_encode");
 const contract = @import("contract");
 const compat = @import("compat");
@@ -172,6 +172,7 @@ pub const Daemon = struct {
             .state => |id| self.outcome(arena, try self.frontend.state(arena, id), .{ .session_id = id }),
             .models => |id| self.outcome(arena, try self.frontend.models(arena, id, try queryValues(arena, request.split.query, "allow_degraded")), .{ .session_id = id }),
             .tools => |id| self.outcome(arena, try self.frontend.tools(arena, id, try queryValues(arena, request.split.query, "allow_degraded")), .{ .session_id = id }),
+            .skills => |id| self.outcome(arena, try self.frontend.skills(arena, id, try queryValues(arena, request.split.query, "allow_degraded")), .{ .session_id = id }),
             .close => |id| self.closing(arena, id),
             .open => |name| self.open(arena, name, request.body),
             .submit => |id| self.submit(arena, id, request.body),
@@ -224,10 +225,10 @@ pub const Daemon = struct {
 
     fn refusal(self: *Daemon, arena: std.mem.Allocator, given: hub_stdio.Refusal, correlation: Correlation) !Reply {
         const refused = if (correlation.in_reply_to == null and std.mem.eql(u8, given.code, "unsupported_version")) uncorrelated_retired else given;
-        const id = try std.fmt.allocPrint(arena, "oap-error-{d}", .{self.next()});
-        const in_reply_to = correlation.in_reply_to orelse try std.fmt.allocPrint(arena, "oap-request-{d}", .{self.next()});
+        const id = try std.fmt.allocPrint(arena, "oxap-error-{d}", .{self.next()});
+        const in_reply_to = correlation.in_reply_to orelse try std.fmt.allocPrint(arena, "oxap-request-{d}", .{self.next()});
         const message = try hub_stdio.trim(arena, refused.message);
-        const body = try oap_envelope.serializeEnvelope(.{
+        const body = try oxap_envelope.serializeEnvelope(.{
             .id = id,
             .in_reply_to = in_reply_to,
             .session_id = correlation.session_id,
@@ -248,9 +249,9 @@ pub const Daemon = struct {
         }
     }
 
-    fn answered(self: *Daemon, arena: std.mem.Allocator, envelope: oap_types.Envelope) !Reply {
+    fn answered(self: *Daemon, arena: std.mem.Allocator, envelope: oxap_types.Envelope) !Reply {
         _ = self;
-        return .{ .answer = .{ .status = ok_status, .body = try oap_envelope.serializeEnvelope(envelope, arena) } };
+        return .{ .answer = .{ .status = ok_status, .body = try oxap_envelope.serializeEnvelope(envelope, arena) } };
     }
 
     fn closing(self: *Daemon, arena: std.mem.Allocator, id: []const u8) !Reply {
@@ -1324,7 +1325,7 @@ test "the two listings answer plain JSON, and a probe answers an envelope correl
     const probed = try fixture.answer("GET", "/adapters/memory/capabilities", "");
     try testing.expectEqualStrings("200 OK", probed.status);
     try testing.expectEqualStrings("capabilities.response", try fixture.kind(probed));
-    try testing.expect(std.mem.startsWith(u8, (try fixture.json(probed)).get("in_reply_to").?.string, "oap-request-"));
+    try testing.expect(std.mem.startsWith(u8, (try fixture.json(probed)).get("in_reply_to").?.string, "oxap-request-"));
 
     const unknown = try fixture.answer("GET", "/adapters/nope/capabilities", "");
     try testing.expectEqualStrings("404 Not Found", unknown.status);

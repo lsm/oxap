@@ -31,13 +31,15 @@ use session::Inner;
 use crate::{
     Adapter, Admitter, BoxFuture, CallResolution, CallResolver, Catalog, CompactRequest, Compactor,
     Descriptor, Error, EventStream, InteractionResolution, ModelLister, ModelSwitcher, OpenRequest,
-    Recovery, ResumeRequest, Session, SettingsUpdater, SubmitRequest, ToolCatalog, ToolLister,
+    Recovery, ResumeRequest, Session, SettingsUpdater, SkillCatalog, SkillLister, SubmitRequest,
+    ToolCatalog, ToolLister,
 };
 
 pub const DEFAULT_JOURNAL_CAPACITY: usize = 64;
 pub const MODEL_PRIMARY: &str = "reference-model-a";
 pub const MODEL_SECONDARY: &str = "reference-model-b";
-pub const CAPABILITY_REVISION: &str = "reference-memory-v17";
+pub const CAPABILITY_REVISION: &str = "reference-memory-v20";
+const RAW_CAPABILITY_REVISION: &str = "reference-memory-v19";
 pub const FIXED_RESULT: &str = r#"{"ok":true}"#;
 pub const SCRIPTED_TOOL: &str = "scripted_tool";
 pub const SCRIPTED_TOOL_OWNER: &str = "reference-adapter";
@@ -45,6 +47,7 @@ pub const SCRIPTED_SOURCE: &str = "reference-native";
 pub const SYNTHETIC_MCP_SOURCE: &str = "reference-mcp";
 pub const ENDPOINT_ID: &str = "reference.memory";
 
+const UNEXCLUDABLE_TOOLS: [&str; 1] = [SCRIPTED_TOOL];
 const MAX_PROVIDED_TOOLS: usize = 2;
 const PROVIDED_NAME_PATTERN: &str = "^[a-z][a-z0-9_]*$";
 const PROVIDED_DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -181,6 +184,7 @@ struct KeptSession {
 }
 
 pub struct Memory {
+    revision: &'static str,
     clock: Arc<dyn Clock>,
     ids: Arc<dyn IdGenerator>,
     capacity: usize,
@@ -303,6 +307,13 @@ impl SettingsUpdater for MemorySession {
     }
 }
 
+impl SkillLister for MemorySession {
+    fn skills(&self, request: SkillsListRequest) -> BoxFuture<'_, SkillCatalog> {
+        let result = self.lock().skills(request);
+        Box::pin(async move { result })
+    }
+}
+
 impl ToolLister for MemorySession {
     fn tools(&self, request: ToolsListRequest) -> BoxFuture<'_, ToolCatalog> {
         let result = MemorySession::tools(self, &request);
@@ -373,6 +384,10 @@ impl Session for MemorySession {
         Some(self)
     }
 
+    fn skill_lister(&self) -> Option<&dyn SkillLister> {
+        Some(self)
+    }
+
     fn tool_lister(&self) -> Option<&dyn ToolLister> {
         Some(self)
     }
@@ -388,12 +403,21 @@ impl Session for MemorySession {
 
 impl Memory {
     pub fn new(config: Config) -> Self {
+        Self::with_revision(config, CAPABILITY_REVISION)
+    }
+
+    pub fn new_raw(config: Config) -> Self {
+        Self::with_revision(config, RAW_CAPABILITY_REVISION)
+    }
+
+    fn with_revision(config: Config, revision: &'static str) -> Self {
         let capacity = if config.journal_capacity == 0 {
             DEFAULT_JOURNAL_CAPACITY
         } else {
             config.journal_capacity
         };
         Self {
+            revision,
             clock: config.clock.unwrap_or_else(|| Arc::new(WallClock)),
             ids: config
                 .ids
@@ -475,6 +499,7 @@ impl Memory {
             ..SessionState::default()
         };
         Ok(MemorySession(Arc::new(Mutex::new(Inner {
+            revision: self.revision,
             clock: self.clock.clone(),
             ids: self.ids.clone(),
             kept: self.closed.clone(),

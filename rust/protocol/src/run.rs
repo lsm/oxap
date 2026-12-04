@@ -291,6 +291,26 @@ pub struct ToolsListResponse {
     pub tools: Vec<ToolDefinition>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsListRequest {
+    pub session_id: SessionId,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_degraded_features: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillsListResponse {
+    pub session_id: SessionId,
+    pub skills: Vec<SkillDescriptor>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillDescriptor {
+    pub name: String,
+    pub description: String,
+    pub enabled: bool,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ActionCallPayload {

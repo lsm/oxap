@@ -30,9 +30,23 @@ credentials; the caller holds the conversation.
 The Rust provider hub recognizes an existing Codex CLI login when its own
 store has no `openai-codex` entry. It uses `CODEX_HOME` or defaults to
 `$HOME/.codex`. The import stays in memory and is read again on provider
-reload. On macOS, both Zig and Rust check the Keychain before the login file.
+reload and before inference. The CLI owns renewal of its login. If an imported
+token expires or the provider rejects it, the hub needs a fresh token from the
+CLI. On macOS, both Zig and Rust check the Keychain before the login file.
 They derive the account as Codex CLI does, from the resolved Codex home path.
 If the path cannot be resolved, they use it as supplied.
+
+Configured Codex Responses models in the Rust inference runner use the public
+`openai-responses` wire. The runner sends the Codex Responses body to the
+catalog endpoint with the stored OAuth login and its account header when
+available. It renews expired stored logins before sending and uses the account
+from the renewed login. After HTTP 401 or 403, it renews a rejected stored login
+and retries once with the renewed token and account. The Codex backend has no
+request-level output cap, so an explicit `max_output_tokens` is refused with
+`unsupported_feature`. Model discovery remains a separate step. Both stored
+logins and credential grants
+use the public model reference and send the Codex client `version`, read from
+the CLI model cache or `version.json`, with `0.0.0` as a fallback.
 
 The Rust hub renews an expired stored Anthropic login when discovering its
 models or before starting inference on Anthropic's catalog endpoint. An
@@ -45,6 +59,23 @@ Configured Azure deployments in the Rust inference runner are described as
 `openai-responses`. The model reference uses that wire, and the request goes
 to the Azure `/openai/v1/responses` endpoint with `api-key` authentication.
 Deployment discovery remains outside the provider stdio binding.
+
+On the Rust and Zig endpoints, a user turn can carry inline images alongside
+text. Each image supplies `data` and `media_type`. URL images and images in
+system, developer or assistant messages are refused with `unsupported_feature`.
+Callers can replay assistant tool calls and send their results in user or tool
+messages. The endpoint keeps the call ID and result value. When forwarding a
+result as text, it uses the contents of a string directly and serializes other
+values as JSON. It forwards any text or inline images in the same message as
+user input after the results. An
+endpoint whose provider descriptor sets `round_trips_carry: false` refuses
+replayed tool calls with a `carry` before contacting the provider. A carry
+on a tool result is invalid. Both endpoints report `invalid_request` during
+envelope validation.
+
+Replay of assistant `reasoning` parts differs by endpoint. Rust refuses them
+with `unsupported_feature`. Zig passes them to the provider adapter as thinking
+blocks, subject to the provider's carry and reasoning requirements.
 
 It is a **spawn binding**: the caller starts the process and owns its lifetime.
 That is what makes a side channel possible at all, and it is why an HTTP binding

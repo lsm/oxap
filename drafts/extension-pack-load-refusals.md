@@ -8,14 +8,14 @@ be corrected when the code changes — not to justify it.
 Governing text: `decisions/0004-extension-packs.md` §130-155 (core validity, two
 passes, branch pinning) and §174-190 (load refusals). The peer/spec rule that
 applies throughout: **Decision 0032** — a Zig/Go divergence is either aligned or
-recorded here. Nothing below is asserted to match `goap`; where the two differ,
+recorded here. Nothing below is asserted to match `goxap`; where the two differ,
 the difference is written down.
 
 ## Refusals, with their codes
 
 A recorded refusal fails the whole load. Branches, members and types are all
 emptied, so a pack that is refused also stops the semantic machine from seeing
-its declared vocabulary. The loader runs goap's phases in goap's order and stops
+its declared vocabulary. The loader runs goxap's phases in goxap's order and stops
 at the first phase that refuses: prefix-freedom, declarations, schema paths,
 dependencies, references, branches, the pack's own corpus. The per-code status, with the decision text
 behind each code, is in
@@ -44,7 +44,7 @@ behind each code, is in
 | *(no code)* | an envelope type with no string `schema`; a gate naming neither a type nor a payload member, both or neither of `capability` and `ungated`, a capability inside the namespace but absent from `capability_keys`, a type the pack does not declare, or a key already gated; a payload member with no `schema`; a `schema` ref naming a file the descriptor does not contribute, a pointer that resolves to nothing or lands on a non-object, or a cited name that climbs out |
 | *(no code, `InvalidPackDescriptor`)* | a descriptor that is not an object; a non-string `id` or `version`; a non-array `schemas`; a non-string item in `schemas`, `capability_keys` or `error_codes` |
 
-The last phase reads a pack's fixture manifest, as goap's corpus check does:
+The last phase reads a pack's fixture manifest, as goxap's corpus check does:
 
 | code | what is refused |
 |---|---|
@@ -52,22 +52,22 @@ The last phase reads a pack's fixture manifest, as goap's corpus check does:
 | `ext_claim_without_pack` | a fixture claiming an `ext:<id>/<version>` unit no loaded pack carries |
 | *(no code)* | a pack that declares capability keys and ships no manifest; a manifest that cannot be read or decoded; a fixture with no units; a fixture claiming another loaded pack's unit; a capability key with no `semantic-invalid` fixture covering its `gate` and its `honour` aspects under the pack's own unit |
 
-Of goap's manifest checks, the loader ports only these. The rest of
+Of goxap's manifest checks, the loader ports only these. The rest of
 `LoadManifestWith` (fixture kinds, phases, codes, coverage aspects, modes, named
 packs, the fixture files themselves), and the validation of the pack's corpus
 traces against the loaded packs, are not run, and that is a Zig port gap of the
 same kind as the descriptor schema below.
 
-The uncoded refusals carry no code **on purpose**. goap records no code for the
+The uncoded refusals carry no code **on purpose**. goxap records no code for the
 same shapes, so inventing one would make oapx louder than its peer and put a word
 in the vocabulary `fixtures/manifest.json` does not have. When oapx prints an
 uncoded refusal on stderr it renders the label `unresolved-schema-reference`;
-goap prints its refusal message instead. The *code* is identical, the label is
+goxap prints its refusal message instead. The *code* is identical, the label is
 not, and the label is the CLI's doing rather than the loader's.
 
 ## The descriptor schema is not applied
 
-goap validates every `pack.json` against `schema/v0.1/pack.schema.json` before
+goxap validates every `pack.json` against `schema/v0.1/pack.schema.json` before
 any coded check, and refuses a descriptor the schema rejects, uncoded. oapx does
 not apply that schema. The schema is part of the normative bundle and Decision
 0004 makes the descriptor the declaration the loader checks (L84–90), so this is
@@ -83,10 +83,10 @@ schema rejects reaches oapx's own checks and meets one of three fates:
   a gate that also says `ungated: true` loads as ungated; repeated values where the
   schema demands `uniqueItems`; a string `id` that is not reverse-DNS, an empty
   `version`, and an absent or empty `schemas`.
-- **Refused uncoded.** The shape reaches a check that records no code, as goap's
+- **Refused uncoded.** The shape reaches a check that records no code, as goxap's
   schema failure records none: a non-string `schema` on a type, or a gate with no
   `capability` whose `ungated` is a string, which leaves it naming neither mode.
-- **Refused with a code goap does not give.** The shape reaches a coded check
+- **Refused with a code goxap does not give.** The shape reaches a coded check
   before anything refuses it uncoded: a type with no string `type` and a payload
   member with no string `member` are `pack_unprefixed_name`; a payload member with
   no string `payload_type` is `pack_member_target_unknown`; a non-string or
@@ -101,7 +101,7 @@ schema rejects reaches oapx's own checks and meets one of three fates:
 A branch's `schema` ref is resolved at load against the parsed value of the very
 bytes that were registered, and the branch is appended only if the ref resolves
 and the definition it names pins `type` to a `const` equal to that branch's own
-declared type. Two rules, both taken from `goap`'s loader rather than invented:
+declared type. Two rules, both taken from `goxap`'s loader rather than invented:
 
 - **Objects only.** `resolvePointer` requires a map at every step and returns nil
   on an array, so a branch citation never traverses one. Measured: `#/$defs/arr/0`
@@ -153,7 +153,7 @@ A citation whose cleaned name **climbs out** — `../types.schema.json#/$defs/th
 is refused **uncoded** (rendered `unresolved-schema-reference` on stderr) and
 yields no verdict. It is not a successful skip. Measured on `origin/main`.
 
-Both rows above are our own loader's outcomes. Neither is taken from `goap`, which
+Both rows above are our own loader's outcomes. Neither is taken from `goxap`, which
 is consulted only for where a peer-parity claim is made and is recorded as such.
 
 ## The registry key and the cited name
@@ -186,7 +186,7 @@ These shapes load and **contribute**, so they are not on the skipped list:
   spelling and the registered key are the same string after normalisation and the
   lookup succeeds; the branch is appended and the pack contributes it.
 
-  **This is a recorded divergence from `goap`, not a shared outcome.** `goap`
+  **This is a recorded divergence from `goxap`, not a shared outcome.** `goxap`
   *refuses* the same citation, uncoded, and the whole load fails. Registration
   there keys the document by `p.Base + filepath.ToSlash(filepath.Clean(rel))`
   (`go/validation/pack.go:736`), and `filepath.Clean("types.schema.json")` keeps no
@@ -196,7 +196,7 @@ These shapes load and **contribute**, so they are not on the skipped list:
   the leading slash, so the key misses and `resolveBranch` returns the uncoded
   "schema is not one the descriptor contributes" refusal
   (`go/validation/pack.go:997-1000`), which `LoadPacks` turns into a failed load
-  (`go/validation/pack.go:204-205`). oapx accepts where `goap` refuses; this
+  (`go/validation/pack.go:204-205`). oapx accepts where `goxap` refuses; this
   asymmetry is the divergence Decision 0032 requires recording here, and it is
   recorded rather than aligned in this cut.
 

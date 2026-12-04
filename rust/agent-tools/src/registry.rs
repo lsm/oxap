@@ -104,13 +104,13 @@ pub fn default_tools() -> Vec<AgentTool> {
             tool::edit_tool(),
             "Edit file; supports hash-anchored replacements.",
             Operation::Write,
-            |call| tool::answer(call, tool::run_edit(&call.arguments)),
+            tool::run_edit,
         ),
         entry(
             tool::write_tool(),
             "Write file content.",
             Operation::Write,
-            |call| tool::answer(call, tool::run_write(&call.arguments)),
+            tool::run_write,
         ),
     ]
 }

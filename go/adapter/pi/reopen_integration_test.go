@@ -131,8 +131,8 @@ func recordingPiFactory(trace *piTrace) ProcessFactory {
 }
 
 func TestPiProcessReopensItsFileWithTheConversation(t *testing.T) {
-	if testing.Short() || os.Getenv("OAP_PI_INTEGRATION") != "1" {
-		t.Skip("set OAP_PI_INTEGRATION=1 and a verified pinned Pi binary to run")
+	if testing.Short() || os.Getenv("OXAP_PI_INTEGRATION") != "1" {
+		t.Skip("set OXAP_PI_INTEGRATION=1 and a verified pinned Pi binary to run")
 	}
 	binary := verifiedPiBinary(t)
 	root := t.TempDir()
@@ -144,7 +144,7 @@ func TestPiProcessReopensItsFileWithTheConversation(t *testing.T) {
 	mock := providertest.New(t, providertest.Config{OpenAIKey: piMockSecret})
 	mock.Enqueue(providertest.OpenAIResponses, providertest.Success)
 	mock.Enqueue(providertest.OpenAIResponses, providertest.Success)
-	models := map[string]any{"providers": map[string]any{"oap-loopback": map[string]any{"baseUrl": mock.OpenAIBaseURL(), "api": "openai-responses", "apiKey": "$OAP_PI_MOCK_KEY", "models": []map[string]any{{"id": "fixture-model", "name": "OAP loopback fixture", "reasoning": true}}}}}
+	models := map[string]any{"providers": map[string]any{"oap-loopback": map[string]any{"baseUrl": mock.OpenAIBaseURL(), "api": "openai-responses", "apiKey": "$OXAP_PI_MOCK_KEY", "models": []map[string]any{{"id": "fixture-model", "name": "OAP loopback fixture", "reasoning": true}}}}}
 	raw, err := json.Marshal(models)
 	if err != nil {
 		t.Fatal(err)
@@ -209,7 +209,7 @@ func TestPiProcessReopensItsFileWithTheConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	firstLine := bytes.SplitN(header, []byte("\n"), 2)[0]
-	if dir := os.Getenv("OAP_PI_CAPTURE_DIR"); dir != "" {
+	if dir := os.Getenv("OXAP_PI_CAPTURE_DIR"); dir != "" {
 		if !filepath.IsAbs(dir) {
 			t.Fatal("capture path must be absolute")
 		}

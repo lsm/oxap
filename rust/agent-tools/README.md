@@ -52,7 +52,7 @@ media type and byte count for an image.
 directory, then runs the command through `process::run` with `/bin/sh -c`,
 inside Zig's wrapper script: the command is `eval`ed with no positional
 parameters, and the shell's logical `pwd` is written afterwards to a marker
-file in a fresh `0700` `oap-cwd-*` directory under `TMPDIR` (or `/tmp`), which
+file in a fresh `0700` `oxap-cwd-*` directory under `TMPDIR` (or `/tmp`), which
 is removed once read. That directory is the reported working directory when
 the shell exited normally and wrote it; otherwise the start directory is
 reported, unobserved. A Shell call times out after `timeout_ms`, 30 seconds by
@@ -142,8 +142,8 @@ answers once.
 `zig/src/tools/process_runner.zig`. `run` starts it in its own process group
 with stdin closed, in the given directory, filling in `HOME`, `USER` and
 `LOGNAME` from the user database when the environment lacks them and leaving
-out every variable ending `_PROVIDER_SERVICE_TOKEN`, so neither the live nor
-the retired token name reaches it, as `drafts/provider-http.md` requires. It returns
+out every variable ending `_PROVIDER_SERVICE_TOKEN`, so no token, whatever
+its prefix, reaches it, as `drafts/provider-http.md` requires. It returns
 the exit status with stdout and stderr once the leader has exited and the
 pipes have closed, or gone quiet for one 100 ms poll, so a background writer
 holding a pipe does not hold the run. A timeout, a cancel, or more than 16 MiB
@@ -253,6 +253,8 @@ match and S256 PKCE when methods are listed. Every URL must be https, or plain
 http on loopback when the endpoint itself is loopback; fetches follow no
 redirect, stop at 5 seconds and refuse bodies over 256 KiB. The scope is the
 challenge's, else `scopes_supported` joined by spaces.
+The CLI distinguishes failed HTTP requests and statuses from malformed JSON,
+duplicate fields and invalid response objects without printing response bodies.
 
 `mcp_oauth_login::login` is the sign-in of `zig/src/tools/mcp_oauth_login.zig`.
 An `initialize` POST must answer 401 with a challenge, which `discover` reads.
@@ -261,7 +263,7 @@ redirect of a loopback `CallbackListener`, shows the authorization URL with an
 S256 challenge, `state` and `resource`, waits for the code and exchanges it
 with the verifier for a Bearer token. It returns the credentials without
 storing them and without a `Debug` impl, so no token reaches a log.
-Run `oap-rust-hub auth mcp-login --endpoint <url>` and open the URL it prints.
+Run `oxap-rust-hub auth mcp-login --endpoint <url>` and open the URL it prints.
 The CLI prints `authenticated` after `CredentialStore::login` saves the login
 under `mcp:<endpoint>` in the same store and entry format as Zig.
 The HTTP bridge prefers configured Authorization

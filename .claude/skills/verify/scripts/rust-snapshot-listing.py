@@ -29,8 +29,8 @@ def main():
                         "--no-deps", "--format-version", "1"], "cargo-metadata")
     assert metadata.returncode == 0, metadata.stderr
     rust = Path(json.loads(metadata.stdout)["target_directory"]) / "debug/examples/validate"
-    go = output / "goap"
-    built = command(["go", "build", "-o", str(go), "./go/cmd/goap"], "go-build")
+    go = output / "goxap"
+    built = command(["go", "build", "-o", str(go), "./go/cmd/goxap"], "go-build")
     assert built.returncode == 0, built.stderr
     fixtures = ROOT / "fixtures"
     manifest = json.loads((fixtures / "manifest.json").read_text())["fixtures"]

@@ -351,7 +351,7 @@ def main():
     run(['cargo','build','--offline','--manifest-path',str(consumer/'Cargo.toml'),'--target-dir',str(ROOT/'rust/target')], output/'rust-build.log')
     (output/'reference.go').write_text(GO)
     run(['go','build','-o',str(output/'go-reference'),str(output/'reference.go')], output/'go-build.log')
-    run(['go','build','-o',str(output/'goap'),'./go/cmd/goap'], output/'goap-build.log')
+    run(['go','build','-o',str(output/'goxap'),'./go/cmd/goxap'], output/'goxap-build.log')
     cases=['complete','bad-config','empty','max-tokens','max-requests','refusal','unknown-stop','remote-error','malformed','foreign','unknown-update','bad-chunk','overflow','abandon','multi-message','tool','cancelled']
     unavailable={'cancelled':'acp_unavailable_cancellation'}
     with tempfile.TemporaryDirectory(prefix='oap-text-engine-') as temporary:
@@ -391,7 +391,7 @@ def main():
             path=case/'trace.json'
             path.write_text(json.dumps(assembled,indent=2))
             commands={
-                'go':[str(output/'goap'),'validate','--format','json',str(path)],
+                'go':[str(output/'goxap'),'validate','--format','json',str(path)],
                 'rust':['cargo','run','--quiet','--manifest-path','rust/Cargo.toml','-p','oxap-validation','--example','validate','--',str(path)],
                 'zig':[str(ROOT/'zig/zig-out/bin/oxap'),'validate',str(path)],
             }

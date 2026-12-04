@@ -15,7 +15,7 @@ import (
 )
 
 func TestDeepseekProcessHelper(t *testing.T) {
-	if os.Getenv("OAP_DSH_RPC_HELPER") == "" {
+	if os.Getenv("OXAP_DSH_RPC_HELPER") == "" {
 		return
 	}
 	scanner := bufio.NewScanner(os.Stdin)
@@ -35,7 +35,7 @@ func deepseekHelperConfig(dir string) ProcessConfig {
 	return ProcessConfig{
 		Path:            os.Args[0],
 		Args:            []string{"-test.run=TestDeepseekProcessHelper", "--"},
-		Env:             append(os.Environ(), "OAP_DSH_RPC_HELPER=1"),
+		Env:             append(os.Environ(), "OXAP_DSH_RPC_HELPER=1"),
 		ShutdownTimeout: 2 * time.Second,
 		Initialize:      native.InitializeParams{Cwd: dir, Provider: "p", Model: "m"},
 	}

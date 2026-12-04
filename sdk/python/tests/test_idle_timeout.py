@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from typing import Dict
 
-from oxap_sdk import MakaiStreamError, connect
+from oxap_sdk import OxapStreamError, connect
 
 
 SLOW_HOST = r'''
@@ -83,7 +83,7 @@ class QuietRunTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_refused_submit_fails_at_once_instead_of_waiting_for_a_run_with_no_idle_limit(self) -> None:
         async with connect(command=sys.executable, args=["-u", "-c", SLOW_HOST], env=self.host(0.8),
                            response_timeout=5) as client:
-            with self.assertRaises(MakaiStreamError) as refused:
+            with self.assertRaises(OxapStreamError) as refused:
                 await asyncio.wait_for(client.agent.run(model_ref="fixture/other:test@reject",
                                                         messages=[{"role": "user", "content": "think"}]), 3)
             self.assertEqual(refused.exception.code, "session_busy")
@@ -99,7 +99,7 @@ class QuietRunTests(unittest.IsolatedAsyncioTestCase):
     async def test_an_idle_timeout_cancels_an_agent_run_that_goes_quiet_too_long(self) -> None:
         async with connect(command=sys.executable, args=["-u", "-c", SLOW_HOST], env=self.host(0.8),
                            response_timeout=5, idle_timeout=0.2) as client:
-            with self.assertRaises(MakaiStreamError):
+            with self.assertRaises(OxapStreamError):
                 await client.agent.run(model_ref="fixture/other:test@ok",
                                        messages=[{"role": "user", "content": "think"}])
             self.assertTrue(await self.cancelled_after("run.cancel.request"))
@@ -107,7 +107,7 @@ class QuietRunTests(unittest.IsolatedAsyncioTestCase):
     async def test_an_idle_timeout_cancels_an_inference_that_goes_quiet_too_long(self) -> None:
         async with connect(command=sys.executable, args=["-u", "-c", SLOW_HOST], env=self.host(0.8),
                            response_timeout=5, idle_timeout=0.2) as client:
-            with self.assertRaises(MakaiStreamError):
+            with self.assertRaises(OxapStreamError):
                 await client.provider.complete(model_ref="fixture/other:test@ok",
                                                messages=[{"role": "user", "content": "think"}])
             self.assertTrue(await self.cancelled_after("inference.cancel.request"))

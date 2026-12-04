@@ -165,8 +165,8 @@ def main():
         cleanup.callback(server.closing.set)
         root = Path(tempfile.mkdtemp(prefix="oap-redelivery.")).resolve()
         if args.hub is None:
-            goap = root / "goap"
-            built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], cwd=ROOT, capture_output=True, text=True)
+            goxap = root / "goxap"
+            built = subprocess.run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], cwd=ROOT, capture_output=True, text=True)
             assert built.returncode == 0, built.stderr
         registry = {"adapters": {"opencode": {
             "type": "opencode", "working_directory": str(root), "endpoint": f"http://127.0.0.1:{server.server_port}"}}}
@@ -176,7 +176,7 @@ def main():
             registry = {"agent": {"stdio": "multi_session", "session_history": str(history), **registry}}
             command = [str(args.hub.resolve()), "serve", "--config", str(root / "hub.json")]
         else:
-            command = [str(goap), "serve", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(history)]
+            command = [str(goxap), "serve", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(history)]
         (root / "hub.json").write_text(json.dumps(registry))
 
         first = Hub(command, root, "first", out)

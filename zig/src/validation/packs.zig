@@ -1247,7 +1247,7 @@ test "a schema ref that resolves to nothing is refused, and the same ref made to
     }
 }
 
-test "a branch pointer resolves through objects only, as goap's loader resolves it" {
+test "a branch pointer resolves through objects only, as goxap's loader resolves it" {
     const allocator = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

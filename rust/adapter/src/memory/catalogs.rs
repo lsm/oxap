@@ -3,10 +3,8 @@ use oxap_protocol::*;
 use super::admit::{compaction_threshold, effective_policy, session_sources};
 use super::descriptor::features;
 use super::session::Inner;
-use super::{
-    declared_sources, scripted_catalog, CAPABILITY_REVISION, MODEL_PRIMARY, MODEL_SECONDARY,
-};
-use crate::{refuse_unadvertised_live_settings, Catalog, Error, ToolCatalog};
+use super::{declared_sources, scripted_catalog, MODEL_PRIMARY, MODEL_SECONDARY};
+use crate::{refuse_unadvertised_live_settings, Catalog, Error, SkillCatalog, ToolCatalog};
 
 pub fn model_catalog() -> Vec<ModelDescriptor> {
     let model = |id: &str, name: &str, default: bool| ModelDescriptor {
@@ -51,7 +49,7 @@ impl Inner {
             return Err(Error::InvalidSubmission);
         }
         Ok(Catalog {
-            revision: CAPABILITY_REVISION.to_owned(),
+            revision: self.revision.to_owned(),
             models: ModelsResponse {
                 session_id: self.state.session_id.clone(),
                 current_model_id: self.state.current_model_id.clone(),
@@ -89,7 +87,7 @@ impl Inner {
         request: &SessionSettingsUpdateRequest,
     ) -> Result<(SessionSettingsUpdateResponse, SessionState), Error> {
         let advertised = CapabilityDescriptor {
-            features: features(),
+            features: features(self.revision),
             ..CapabilityDescriptor::default()
         };
         refuse_unadvertised_live_settings(request, &advertised)?;
@@ -111,6 +109,43 @@ impl Inner {
         Ok((response, self.state.clone()))
     }
 
+    pub(super) fn skills(&self, request: SkillsListRequest) -> Result<SkillCatalog, Error> {
+        self.open()?;
+        if request.session_id != self.state.session_id {
+            return Err(Error::RunNotFound);
+        }
+        let choice = self
+            .active
+            .as_deref()
+            .map(|id| self.run(id))
+            .filter(|run| run.started && !run.terminal)
+            .and_then(|run| run.controls.skill_choice.as_ref());
+        let skills = vec![
+            SkillDescriptor {
+                name: "scripted_skill".into(),
+                description: "A scripted skill enabled by default.".into(),
+                enabled: choice.is_none_or(|policy| {
+                    !policy
+                        .disallowed
+                        .iter()
+                        .any(|name| name == "scripted_skill")
+                }),
+            },
+            SkillDescriptor {
+                name: "inactive_skill".into(),
+                description: "A scripted skill disabled by default.".into(),
+                enabled: false,
+            },
+        ];
+        Ok(SkillCatalog {
+            revision: self.revision.into(),
+            skills: SkillsListResponse {
+                session_id: request.session_id,
+                skills,
+            },
+        })
+    }
+
     pub(super) fn tools(&self, request: &ToolsListRequest) -> Result<ToolCatalog, Error> {
         self.open()?;
         let scoped = request
@@ -129,7 +164,7 @@ impl Inner {
             None => declared_sources(),
         };
         Ok(ToolCatalog {
-            revision: CAPABILITY_REVISION.to_owned(),
+            revision: self.revision.to_owned(),
             tools: ToolsListResponse {
                 session_id: request.session_id.clone(),
                 sources,

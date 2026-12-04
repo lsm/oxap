@@ -96,18 +96,18 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     target = output / "target"
     run(["cargo", "build", "--locked", "--manifest-path", str(ROOT / "rust/Cargo.toml"),
-         "-p", "oxap-serve", "--bin", "oap-rust-hub", "-p", "oxap-client",
+         "-p", "oxap-serve", "--bin", "oxap-rust-hub", "-p", "oxap-client",
          "--example", "session", "--target-dir", str(target)], output / "cargo.log")
-    goap = output / "goap"
-    run(["go", "build", "-o", str(goap), "./go/cmd/goap"], output / "go.log", cwd=ROOT)
+    goxap = output / "goxap"
+    run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], output / "go.log", cwd=ROOT)
     example = target / "debug/examples/session"
     with tempfile.TemporaryDirectory(prefix="oap-client-session-") as temporary:
         root = Path(temporary)
         config = root / "hub.json"
         config.write_text(json.dumps({"adapters": {"memory": {"type": "memory"}}}))
-        probe("rust", [str(target / "debug/oap-rust-hub"), "serve", f"--config={config}"],
+        probe("rust", [str(target / "debug/oxap-rust-hub"), "serve", f"--config={config}"],
               example, output, root)
-        probe("go", [str(goap), "serve", f"--config={config}"], example, output, root)
+        probe("go", [str(goxap), "serve", f"--config={config}"], example, output, root)
     for label, seen in results.items():
         session = "s-validated" if label.endswith("validated") else "s-client"
         expected = [line.format(session=session) for line in EXPECTED]

@@ -57,7 +57,7 @@ func observe(client *sdk.Client, agent, stream bool) (*sdk.Usage, error) {
 func main() {
     client, err := sdk.New(context.Background(), &sdk.Options{
         BinaryPath:os.Args[1], Args:[]string{}, Env:[]string{
-            "OAP_SDK_GO_FAKE_HOST=oap-combined", "OAP_SDK_GO_FAKE_USAGE="+os.Args[2], "GORACE=atexit_sleep_ms=0"}})
+            "OXAP_SDK_GO_FAKE_HOST=oxap-combined", "OXAP_SDK_GO_FAKE_USAGE="+os.Args[2], "GORACE=atexit_sleep_ms=0"}})
     if err != nil { panic(err) }
     defer client.Close()
     var output []map[string]any
@@ -89,7 +89,7 @@ def run(command, output, label):
 def validators(output):
     template = json.loads((ROOT / "fixtures/valid/core-completed.json").read_text())
     commands = {
-        "go": ["go", "run", "./go/cmd/goap", "validate", "--format", "json"],
+        "go": ["go", "run", "./go/cmd/goxap", "validate", "--format", "json"],
         "rust": ["cargo", "run", "--quiet", "--manifest-path", "rust/Cargo.toml",
                  "-p", "oxap-validation", "--example", "validate", "--"],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate"],

@@ -5,9 +5,9 @@ endpoints from the same source tree under the verify skill's isolated setup.
 
 ```sh
 zig build --build-file zig/build.zig install --prefix "$EVIDENCE/zig" -Doptimize=ReleaseSafe
-cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-OAP_OAPX_BIN="$EVIDENCE/zig/bin/oxap" \
-OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
+OXAP_ZIG_BIN="$EVIDENCE/zig/bin/oxap" \
+OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
   bash .claude/skills/verify/scripts/backend-parity.sh
 ```
 
@@ -19,15 +19,15 @@ runs in-process.
 
 For Codex, the Zig comparison expects the cataloged steer revision, the
 native feature, and an `invalid_steer_target` refusal for idle steering.
-Both comparisons still check all shared run events and native messages. Use `-run '^TestBackendsMatchOapx$/^codex$'` with
-`go test ./go/cmd/goap -count=1 -v` to isolate this fixture.
+Both comparisons still check all shared run events and native messages. Use `-run '^TestBackendsMatchOxap$/^codex$'` with
+`go test ./go/cmd/goxap -count=1 -v` to isolate this fixture.
 
-During the Go skills and selection constraints rollout the memory comparison asserts
-`reference-memory-v19` on Go, `reference-memory-v17` on Rust and Zig, and
-the absence of `skills.list` and `run.skill_selection` on all three wires.
-It requires `run.tool_selection.constraints.unexcludable: ["scripted_tool"]`
-on Go and checks that neither Rust nor Zig discloses it. It reconciles only
-that member and the exact revisions before comparing exchanges. The raw
-endpoint, stdio hub and Rust HTTP hub checks use the same assertions.
-Remove each revision allowance when its peer catches up, and replace the
-absence assertion when the hub skills routes ship.
+The memory comparison requires `reference-memory-v19` and
+`run.tool_selection.constraints.unexcludable: ["scripted_tool"]` on all
+three wires. It also requires `skills.list` and `run.skill_selection` to
+be absent from the raw endpoints.
+
+All three multi-session hubs advertise both skill features at
+`reference-memory-v20`. The wrapped stdio and HTTP parity checks compare the
+full descriptors. The hub skills journeys check the same full catalog on both
+transports after the hub acknowledges the session open.

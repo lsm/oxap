@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
-import { createOapClient, MakaiProtocolError, type MakaiModelsApi } from "../src";
+import { createOxapClient, OxapProtocolError, type OxapModelsApi } from "../src";
 
 const fixturesDir = path.resolve(__dirname, "../../sdk/typescript/test/fixtures");
-const oapFixtureScript = path.join(fixturesDir, "oap-server.js");
+const oxapFixtureScript = path.join(fixturesDir, "oxap-server.js");
 
-async function withOapModels<T>(
+async function withOxapModels<T>(
   entry: string,
-  use: (api: MakaiModelsApi) => Promise<T>,
+  use: (api: OxapModelsApi) => Promise<T>,
 ): Promise<T> {
-  const client = await createOapClient({
+  const client = await createOxapClient({
     command: process.execPath,
-    args: [oapFixtureScript],
-    env: { ...process.env, OAP_FIXTURE_ENTRY: entry },
+    args: [oxapFixtureScript],
+    env: { ...process.env, OXAP_FIXTURE_ENTRY: entry },
   });
   try {
     return await use(client.models);
@@ -24,30 +24,30 @@ async function withOapModels<T>(
 
 async function refusesNonObjectEntry(
   entry: string,
-  use: (api: MakaiModelsApi) => Promise<unknown>,
+  use: (api: OxapModelsApi) => Promise<unknown>,
 ): Promise<void> {
   let caught: unknown;
   try {
-    await withOapModels(entry, use);
+    await withOxapModels(entry, use);
   } catch (error) {
     caught = error;
   }
   assert.ok(
-    caught instanceof MakaiProtocolError,
+    caught instanceof OxapProtocolError,
     `a non-object entry must be refused, got ${String(caught)}`,
   );
   assert.equal(
-    (caught as MakaiProtocolError).code,
+    (caught as OxapProtocolError).code,
     "malformed_response",
     "a refusal must carry the malformed_response code",
   );
   assert.match(
-    (caught as MakaiProtocolError).message,
+    (caught as OxapProtocolError).message,
     /model entry must be an object/,
   );
 }
 
-test("the OAP catalog refuses a non-object entry instead of dropping it", async () => {
+test("the OXAP catalog refuses a non-object entry instead of dropping it", async () => {
   await refusesNonObjectEntry("nonobject", (api) => api.list());
 });
 
@@ -56,7 +56,7 @@ test("a malformed entry after a valid one is still refused", async () => {
 });
 
 test("the model_id filter really does skip the valid fixture row", async () => {
-  const models = await withOapModels(
+  const models = await withOxapModels(
     "default",
     async (api) => (await api.list({ model_id: "no-such-model" })).models,
   );
@@ -74,7 +74,7 @@ test("a malformed entry is refused even when a local filter skipped the valid ro
 });
 
 test("the unfiltered catalog still lists the fixture model", async () => {
-  const models = await withOapModels("default", async (api) => (await api.list()).models);
+  const models = await withOxapModels("default", async (api) => (await api.list()).models);
   assert.equal(models.length, 1);
   assert.equal(models[0].model_id, "mock");
 });

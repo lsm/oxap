@@ -2,15 +2,15 @@ use oxap_sdk::{AuthStatus, ListModelsRequest};
 
 async fn client_with(shape: &str) -> oxap_sdk::Client {
     oxap_sdk::ClientBuilder::new()
-        .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+        .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
         .args([format!("--catalog-shape={shape}")])
         .connect()
         .await
-        .expect("connects to the fake OAP server")
+        .expect("connects to the fake OXAP server")
 }
 
 #[tokio::test]
-async fn an_omitted_auth_status_reads_as_unknown_through_the_oap_path() {
+async fn an_omitted_auth_status_reads_as_unknown_through_the_oxap_path() {
     let client = client_with("absent-auth").await;
     let listed = client
         .models()
@@ -33,7 +33,7 @@ async fn an_omitted_auth_status_reads_as_unknown_through_the_oap_path() {
 }
 
 #[tokio::test]
-async fn every_stated_auth_status_survives_the_oap_reader() {
+async fn every_stated_auth_status_survives_the_oxap_reader() {
     for (literal, want) in [
         ("authenticated", AuthStatus::Authenticated),
         ("login_required", AuthStatus::LoginRequired),
@@ -86,7 +86,7 @@ async fn a_malformed_auth_status_is_refused_even_when_a_local_filter_would_skip_
         );
         let message = result.err().map(|err| err.to_string()).unwrap_or_default();
         assert!(
-            message.contains("malformed") || message.contains("OAP model entry is malformed"),
+            message.contains("malformed") || message.contains("OXAP model entry is malformed"),
             "{shape} must be refused as a protocol error, got {message}"
         );
     }

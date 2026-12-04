@@ -12,7 +12,7 @@ import (
 )
 
 const reopenSupportReason = "GET /api/session/:id attaches to the bound server session and follows its events from the attach on; an unknown or running session is refused"
-const reopenRecoveryReason = "OpenCode attached to the bound server session and reports the model it records; OAP runs and cursors remain process-local"
+const reopenRecoveryReason = "OpenCode attached to the bound server session and reports the model it records; OXAP runs and cursors remain process-local"
 
 func (s *session) NativeSessionID() string {
 	s.mu.Lock()

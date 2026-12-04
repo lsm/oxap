@@ -13,8 +13,8 @@ from typing import Any, Dict, Iterator, List
 import pytest
 
 from conftest import FIXTURE_SERVER, process_alive
-from oxap_sdk.errors import MakaiProtocolError
-from oxap_sdk.sync import SyncMakaiClient, connect_sync
+from oxap_sdk.errors import OxapProtocolError
+from oxap_sdk.sync import SyncOxapClient, connect_sync
 from oxap_sdk.types import MessageEnd, TextDelta
 
 MODEL_REF = "anthropic/anthropic-messages@claude-sonnet-4-5"
@@ -67,12 +67,12 @@ CONFIG: Dict[str, Any] = {
 
 
 @pytest.fixture
-def sync_client() -> Iterator[SyncMakaiClient]:
-    with tempfile.TemporaryDirectory(prefix="makai-sync-tests-") as directory:
+def sync_client() -> Iterator[SyncOxapClient]:
+    with tempfile.TemporaryDirectory(prefix="oxap-sync-tests-") as directory:
         config_path = Path(directory) / "config.json"
         config_path.write_text(json.dumps(CONFIG), encoding="utf-8")
         env = dict(os.environ)
-        env["OAP_SDK_FAKE_CONFIG"] = str(config_path)
+        env["OXAP_SDK_FAKE_CONFIG"] = str(config_path)
         env.pop("OXAP_SDK_BINARY_PATH", None)
         client = connect_sync(command=sys.executable, args=[FIXTURE_SERVER], env=env)
         try:
@@ -81,26 +81,26 @@ def sync_client() -> Iterator[SyncMakaiClient]:
             client.close()
 
 
-def test_models_list(sync_client: SyncMakaiClient) -> None:
+def test_models_list(sync_client: SyncOxapClient) -> None:
     result = sync_client.models.list()
     assert [model.model_ref for model in result.models] == [MODEL_REF]
 
 
-def test_models_resolve(sync_client: SyncMakaiClient) -> None:
+def test_models_resolve(sync_client: SyncOxapClient) -> None:
     model = sync_client.models.resolve(
         provider_id="anthropic", model_id="claude-sonnet-4-5"
     )
     assert model.display_name == "Claude Sonnet 4.5"
 
 
-def test_provider_complete(sync_client: SyncMakaiClient) -> None:
+def test_provider_complete(sync_client: SyncOxapClient) -> None:
     response = sync_client.provider.complete(
         model_ref=MODEL_REF, messages=[{"role": "user", "content": "hi"}]
     )
     assert response.text == "sync works"
 
 
-def test_provider_stream_is_a_plain_iterator(sync_client: SyncMakaiClient) -> None:
+def test_provider_stream_is_a_plain_iterator(sync_client: SyncOxapClient) -> None:
     events = list(
         sync_client.provider.stream(
             model_ref=MODEL_REF, messages=[{"role": "user", "content": "hi"}]
@@ -111,7 +111,7 @@ def test_provider_stream_is_a_plain_iterator(sync_client: SyncMakaiClient) -> No
     assert isinstance(events[-1], MessageEnd)
 
 
-def test_breaking_out_of_a_sync_stream_closes_it(sync_client: SyncMakaiClient) -> None:
+def test_breaking_out_of_a_sync_stream_closes_it(sync_client: SyncOxapClient) -> None:
     collected: List[str] = []
     for event in sync_client.provider.stream(
         model_ref=MODEL_REF, messages=[{"role": "user", "content": "hi"}]
@@ -122,26 +122,26 @@ def test_breaking_out_of_a_sync_stream_closes_it(sync_client: SyncMakaiClient) -
     assert collected == ["sync "]
 
 
-def test_auth_list_providers(sync_client: SyncMakaiClient) -> None:
+def test_auth_list_providers(sync_client: SyncOxapClient) -> None:
     providers = sync_client.auth.list_providers()
     assert providers[0].id == "anthropic"
 
 
-def test_errors_propagate_unchanged(sync_client: SyncMakaiClient) -> None:
-    with pytest.raises(MakaiProtocolError, match="model not found or ambiguous"):
+def test_errors_propagate_unchanged(sync_client: SyncOxapClient) -> None:
+    with pytest.raises(OxapProtocolError, match="model not found or ambiguous"):
         sync_client.models.resolve(provider_id="anthropic", model_id="missing")
 
 
-def test_agent_models_alias(sync_client: SyncMakaiClient) -> None:
+def test_agent_models_alias(sync_client: SyncOxapClient) -> None:
     assert sync_client.agent.models.list().models[0].model_ref == MODEL_REF
 
 
 def test_close_terminates_the_child() -> None:
-    with tempfile.TemporaryDirectory(prefix="makai-sync-tests-") as directory:
+    with tempfile.TemporaryDirectory(prefix="oxap-sync-tests-") as directory:
         config_path = Path(directory) / "config.json"
         config_path.write_text(json.dumps(CONFIG), encoding="utf-8")
         env = dict(os.environ)
-        env["OAP_SDK_FAKE_CONFIG"] = str(config_path)
+        env["OXAP_SDK_FAKE_CONFIG"] = str(config_path)
         env.pop("OXAP_SDK_BINARY_PATH", None)
         client = connect_sync(command=sys.executable, args=[FIXTURE_SERVER], env=env)
         pid = client.transport.pid
@@ -151,11 +151,11 @@ def test_close_terminates_the_child() -> None:
 
 
 def test_context_manager_closes() -> None:
-    with tempfile.TemporaryDirectory(prefix="makai-sync-tests-") as directory:
+    with tempfile.TemporaryDirectory(prefix="oxap-sync-tests-") as directory:
         config_path = Path(directory) / "config.json"
         config_path.write_text(json.dumps(CONFIG), encoding="utf-8")
         env = dict(os.environ)
-        env["OAP_SDK_FAKE_CONFIG"] = str(config_path)
+        env["OXAP_SDK_FAKE_CONFIG"] = str(config_path)
         env.pop("OXAP_SDK_BINARY_PATH", None)
         with connect_sync(command=sys.executable, args=[FIXTURE_SERVER], env=env) as client:
             pid = client.transport.pid
@@ -166,11 +166,11 @@ def test_context_manager_closes() -> None:
 
 def test_close_is_idempotent() -> None:
     """Closing inside a ``with`` block and letting ``__exit__`` close again."""
-    with tempfile.TemporaryDirectory(prefix="makai-sync-tests-") as directory:
+    with tempfile.TemporaryDirectory(prefix="oxap-sync-tests-") as directory:
         config_path = Path(directory) / "config.json"
         config_path.write_text(json.dumps(CONFIG), encoding="utf-8")
         env = dict(os.environ)
-        env["OAP_SDK_FAKE_CONFIG"] = str(config_path)
+        env["OXAP_SDK_FAKE_CONFIG"] = str(config_path)
         env.pop("OXAP_SDK_BINARY_PATH", None)
         with connect_sync(command=sys.executable, args=[FIXTURE_SERVER], env=env) as client:
             pid = client.transport.pid
@@ -182,11 +182,11 @@ def test_close_is_idempotent() -> None:
 
 def test_an_abandoned_stream_does_not_raise_after_the_client_is_closed() -> None:
     """The generator's finalizer must not run teardown on a dead loop."""
-    with tempfile.TemporaryDirectory(prefix="makai-sync-tests-") as directory:
+    with tempfile.TemporaryDirectory(prefix="oxap-sync-tests-") as directory:
         config_path = Path(directory) / "config.json"
         config_path.write_text(json.dumps(CONFIG), encoding="utf-8")
         env = dict(os.environ)
-        env["OAP_SDK_FAKE_CONFIG"] = str(config_path)
+        env["OXAP_SDK_FAKE_CONFIG"] = str(config_path)
         env.pop("OXAP_SDK_BINARY_PATH", None)
         client = connect_sync(command=sys.executable, args=[FIXTURE_SERVER], env=env)
         stream = client.provider.stream(

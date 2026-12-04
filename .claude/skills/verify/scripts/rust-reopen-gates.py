@@ -17,8 +17,8 @@ def main():
     output = Path(parser.parse_args().output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
     rust = NATIVE["build_native"](output)
-    goap = output / "goap"
-    built = NATIVE["run"](["go", "build", "-o", goap, "./go/cmd/goap"], output, "go-build")
+    goxap = output / "goxap"
+    built = NATIVE["run"](["go", "build", "-o", goxap, "./go/cmd/goxap"], output, "go-build")
     assert built.returncode == 0, built.stderr
     results, disagreements = [], []
 
@@ -26,7 +26,7 @@ def main():
         path = output / (label + ".json")
         path.write_text(json.dumps(trace))
         for mode in modes:
-            go = NATIVE["run"]([goap, "validate", "--format", "json", "--mode", mode, path], output, label + "." + mode + ".go")
+            go = NATIVE["run"]([goxap, "validate", "--format", "json", "--mode", mode, path], output, label + "." + mode + ".go")
             rs = NATIVE["run"]([rust, *(["--tolerant"] if mode == "tolerant" else []), path], output, label + "." + mode + ".rust")
             g, r = json.loads(go.stdout)[0], json.loads(rs.stdout)
             gd, rd = g.get("diagnostics") or [], r.get("diagnostics") or []

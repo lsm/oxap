@@ -54,7 +54,7 @@ fn the_reopen_case_loads_its_bound_session_with_the_recorded_wire_and_state() {
         .unwrap()
         .to_owned();
     assert_eq!(definition["identity_map"][&native_id], "session");
-    let directory = std::env::temp_dir().join(format!("oap-acp-reopen-{}", std::process::id()));
+    let directory = std::env::temp_dir().join(format!("oxap-acp-reopen-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
     let _workspace = Workspace(directory.clone());
@@ -140,7 +140,7 @@ fn the_reopen_agent_fails_a_request_after_the_recording_ends() {
     )
     .unwrap();
     let directory =
-        std::env::temp_dir().join(format!("oap-acp-reopen-late-{}", std::process::id()));
+        std::env::temp_dir().join(format!("oxap-acp-reopen-late-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
     let _workspace = Workspace(directory.clone());

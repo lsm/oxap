@@ -1,7 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const contract = @import("contract");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const process = @import("process");
 const compat = @import("compat");
 const json_encode = @import("json_encode");
@@ -17,7 +17,7 @@ pub const protocol_version: i64 = 4;
 const features = [_]contract.Feature{
     .{ .key = "protocol.initialize", .level = .emulated, .reason = "the adapter checks the server's protocol version with ping and creates the native session" },
     .{ .key = "capabilities", .level = .emulated, .reason = "a conservative descriptor for the pinned headless server" },
-    .{ .key = "session.open", .level = .native, .reason = "session.create in one headless server per OAP session" },
+    .{ .key = "session.open", .level = .native, .reason = "session.create in one headless server per OXAP session" },
     .{ .key = "session.state", .level = .emulated, .reason = "adapter-owned projection of the runs it admitted" },
     .{ .key = contract.feature_submit, .level = .emulated, .reason = "session.send answers a message id at once; the run starts at its own user.message" },
     .{ .key = "session.message.delivery.auto", .level = .emulated, .reason = "start when no run is open, otherwise queue behind it, as session.send enqueues" },
@@ -344,11 +344,11 @@ pub const Session = struct {
         return null;
     }
 
-    fn state(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oap_types.SessionState {
+    fn state(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oxap_types.SessionState {
         _ = refusal;
         const self = cast(ptr);
         if (self.ended) return error.SessionClosed;
-        var entries = std.ArrayList(oap_types.ActiveRun).empty;
+        var entries = std.ArrayList(oxap_types.ActiveRun).empty;
         var executing: ?[]const u8 = null;
         var position: u64 = 0;
         for (self.reducer.runs.items) |run| {
@@ -362,11 +362,11 @@ pub const Session = struct {
             executing = run_id;
             try entries.append(arena, .{ .run_id = run_id, .status = .running, .relationship = "primary" });
         }
-        const status: oap_types.SessionStatus = if (executing != null) .running else if (entries.items.len > 0) .queued else .idle;
+        const status: oxap_types.SessionStatus = if (executing != null) .running else if (entries.items.len > 0) .queued else .idle;
         return .{ .session_id = self.id, .status = status, .active_run_id = executing, .active_runs = entries.items, .updated_at_ms = wallClock() };
     }
 
-    fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+    fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         _ = envelope_id;
         const self = cast(ptr);
         try contract.refuseUnadvertisedControls(descriptor, request, refusal);
@@ -449,7 +449,7 @@ pub const Session = struct {
         return error.InteractionNotFound;
     }
 
-    fn cancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.RunCancelResponse {
+    fn cancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.RunCancelResponse {
         _ = ptr;
         _ = arena;
         _ = run_id;
@@ -598,12 +598,12 @@ const Probe = struct {
         return opened;
     }
 
-    fn submit(self: *Probe, text: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+    fn submit(self: *Probe, text: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         return self.deliver(text, .auto, refusal);
     }
 
-    fn deliver(self: *Probe, text: []const u8, delivery: oap_types.RequestedDelivery, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
-        const messages = try self.arena.allocator().dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = text } }});
+    fn deliver(self: *Probe, text: []const u8, delivery: oxap_types.RequestedDelivery, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
+        const messages = try self.arena.allocator().dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = text } }});
         return self.handle.?.submit(self.arena.allocator(), &.{ .session_id = "s1", .messages = messages, .delivery = delivery }, "", refusal);
     }
 
@@ -635,7 +635,7 @@ test "an open checks the protocol version and creates the native session, and a 
     var refusal = contract.Refusal{};
     const opened = try probe.open(&refusal);
     const admitted = try probe.submit("hi", &refusal);
-    try testing.expectEqual(oap_types.Admission.started, admitted.admission);
+    try testing.expectEqual(oxap_types.Admission.started, admitted.admission);
     try testing.expectEqualStrings("m-1", admitted.submission_id);
     var seen = std.ArrayList(contract.Event).empty;
     const completed = try probe.pumpUntil("run.completed", &seen);
@@ -679,14 +679,14 @@ test "separate user messages keep a boundary in the native prompt" {
     defer probe.deinit();
     var refusal = contract.Refusal{};
     const opened = try probe.open(&refusal);
-    var messages = [_]oap_types.Message{
+    var messages = [_]oxap_types.Message{
         .{ .role = .user, .content = .{ .text = "hello" } },
         .{ .role = .user, .content = .{ .text = "world" } },
     };
     _ = try opened.submit(probe.arena.allocator(), &.{ .session_id = "s1", .messages = &messages, .delivery = .auto }, "", &refusal);
     const written = try probe.fake.written(probe.arena.allocator());
     try testing.expect(std.mem.indexOf(u8, written, "\"prompt\":\"hello\\n\\nworld\"") != null);
-    var empty_messages = [_]oap_types.Message{
+    var empty_messages = [_]oxap_types.Message{
         .{ .role = .user, .content = .{ .text = "" } },
         .{ .role = .user, .content = .{ .text = "" } },
     };
@@ -705,11 +705,11 @@ test "a second prompt queues behind the open run, and a server that exits fails 
     _ = try probe.open(&refusal);
     const first = try probe.submit("one", &refusal);
     const second = try probe.submit("two", &refusal);
-    try testing.expectEqual(oap_types.Admission.started, first.admission);
-    try testing.expectEqual(oap_types.Admission.queued, second.admission);
-    try testing.expectEqual(oap_types.EffectiveDelivery.queue, second.effective_delivery);
+    try testing.expectEqual(oxap_types.Admission.started, first.admission);
+    try testing.expectEqual(oxap_types.Admission.queued, second.admission);
+    try testing.expectEqual(oxap_types.EffectiveDelivery.queue, second.effective_delivery);
     const held = try probe.handle.?.state(probe.arena.allocator(), &refusal);
-    try testing.expectEqual(oap_types.SessionStatus.running, held.status);
+    try testing.expectEqual(oxap_types.SessionStatus.running, held.status);
     try testing.expectEqualStrings(first.run_id.?, held.active_run_id.?);
     try testing.expectEqual(@as(usize, 2), held.active_runs.len);
     try testing.expectEqualStrings(second.run_id.?, held.active_runs[1].run_id);
@@ -744,10 +744,10 @@ test "a prompt the server refuses or answers without a message id is not admitte
     try probe.handle.?.drain(probe.arena.allocator(), &drained);
     try testing.expectEqual(@as(usize, 0), drained.items.len);
     const idle = try probe.handle.?.state(probe.arena.allocator(), &refusal);
-    try testing.expectEqual(oap_types.SessionStatus.idle, idle.status);
+    try testing.expectEqual(oxap_types.SessionStatus.idle, idle.status);
     try testing.expectEqual(@as(usize, 0), idle.active_runs.len);
     const third = try probe.submit("three", &refusal);
-    try testing.expectEqual(oap_types.Admission.started, third.admission);
+    try testing.expectEqual(oxap_types.Admission.started, third.admission);
 }
 
 test "an explicit queue on an idle session is a reservation Copilot promotes at once, and steer is refused" {
@@ -762,9 +762,9 @@ test "an explicit queue on an idle session is a reservation Copilot promotes at 
     var refusal = contract.Refusal{};
     _ = try probe.open(&refusal);
     const reserved = try probe.deliver("one", .queue, &refusal);
-    try testing.expectEqual(oap_types.Admission.queued, reserved.admission);
-    try testing.expectEqual(oap_types.EffectiveDelivery.queue, reserved.effective_delivery);
-    try testing.expectEqual(oap_types.RequestedDelivery.queue, reserved.requested_delivery);
+    try testing.expectEqual(oxap_types.Admission.queued, reserved.admission);
+    try testing.expectEqual(oxap_types.EffectiveDelivery.queue, reserved.effective_delivery);
+    try testing.expectEqual(oxap_types.RequestedDelivery.queue, reserved.requested_delivery);
     try testing.expectEqualStrings("session_idle", reserved.delivery_resolution.?);
     var seen = std.ArrayList(contract.Event).empty;
     const started = try probe.pumpUntil("run.started", &seen);
@@ -858,7 +858,7 @@ test "a submission carrying a run control the descriptor does not advertise is r
     defer probe.deinit();
     var refusal = contract.Refusal{};
     _ = try probe.open(&refusal);
-    const messages = try probe.arena.allocator().dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "hi" } }});
+    const messages = try probe.arena.allocator().dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "hi" } }});
     try testing.expectError(error.UnsupportedFeature, probe.handle.?.submit(probe.arena.allocator(), &.{ .session_id = "s1", .messages = messages, .delivery = .auto, .instructions = "be terse" }, "", &refusal));
     try testing.expectEqualStrings("run.instructions", refusal.feature);
     const idle = try probe.handle.?.state(probe.arena.allocator(), &refusal);

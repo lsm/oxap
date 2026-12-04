@@ -1,7 +1,7 @@
 .{
-    .name = .makai,
+    .name = .oxap,
     .minimum_zig_version = "0.17.0",
-    .version = "0.1.0-alpha.48",
+    .version = "0.2.0",
     .dependencies = .{
         .zigzag = .{
             .path = "vendor/zigzag",
@@ -15,5 +15,5 @@
         "vendor",
         "docs",
     },
-    .fingerprint = 0x2810735ca1ee9efd,
+    .fingerprint = 0x34002a7bcf7571af,
 }

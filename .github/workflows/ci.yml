@@ -50,6 +50,12 @@ jobs:
         run: test -z "$(gofmt -l .)"
       - name: Check comment policy
         run: go run ./go/tools/nocomment --check
+      - name: Check old project names
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          node scripts/check-old-names.mjs --base "$BASE_SHA"
       - name: Vet
         run: go vet ./...
       - name: Test
@@ -57,7 +63,7 @@ jobs:
       - name: Race test
         run: go test -race ./...
       - name: Check executable core
-        run: go run ./go/cmd/goap check
+        run: go run ./go/cmd/goxap check
       - name: Record adapter evidence
         if: always()
         run: |
@@ -96,12 +102,12 @@ jobs:
         run: zig build --build-file zig/build.zig install --prefix /tmp/oapx-go-sdk
       - name: Verify turn delivery for every registered harness
         run: |
-          go build -o "$RUNNER_TEMP/goap" ./go/cmd/goap
-          cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub \
+          go build -o "$RUNNER_TEMP/goxap" ./go/cmd/goxap
+          cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub \
             --target-dir "$RUNNER_TEMP/harness-rust"
           python3 -B .claude/skills/verify/scripts/harness-delivery.py \
-            --oxap /tmp/oapx-go-sdk/bin/oxap --goap "$RUNNER_TEMP/goap" \
-            --rust-hub "$RUNNER_TEMP/harness-rust/debug/oap-rust-hub" \
+            --oxap /tmp/oapx-go-sdk/bin/oxap --goxap "$RUNNER_TEMP/goxap" \
+            --rust-hub "$RUNNER_TEMP/harness-rust/debug/oxap-rust-hub" \
             --output-dir "$RUNNER_TEMP/harness-delivery"
       - name: Upload harness delivery wire traces
         if: always()
@@ -114,9 +120,9 @@ jobs:
           replay=.claude/skills/verify/scripts/codex-subagent-events.py
           evidence="$RUNNER_TEMP/codex-subagent-events"
           python3 "$replay" /tmp/oapx-go-sdk/bin/oxap --output-dir "$evidence/zig"
-          python3 "$replay" "$RUNNER_TEMP/goap" --runtime go --output-dir "$evidence/go"
-          python3 "$replay" "$RUNNER_TEMP/harness-rust/debug/oap-rust-hub" --runtime rust --output-dir "$evidence/rust"
-          "$RUNNER_TEMP/goap" validate "$evidence/"*/trace.json
+          python3 "$replay" "$RUNNER_TEMP/goxap" --runtime go --output-dir "$evidence/go"
+          python3 "$replay" "$RUNNER_TEMP/harness-rust/debug/oxap-rust-hub" --runtime rust --output-dir "$evidence/rust"
+          "$RUNNER_TEMP/goxap" validate "$evidence/"*/trace.json
       - name: Verify Codex session tool sources
         run: python3 .claude/skills/verify/scripts/codex-session-tool-sources.py /tmp/oapx-go-sdk/bin/oxap
       - name: Prepare configured SDK launch verification

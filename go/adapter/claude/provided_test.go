@@ -48,11 +48,11 @@ func argvAfter(argv []string, flag string) []string {
 
 func TestProvidedToolsArePreAllowedByTheirMCPNamesAfterAnyAllowlistAndUnderAnUnrestrictedPosture(t *testing.T) {
 	allowed := providedArgvFor(t, AllowTools("Read"), providedTool("echo"), providedTool("look"))
-	if got := argvAfter(allowed, "--allowedTools"); !slices.Equal(got, []string{"Read", "mcp__oap__echo", "mcp__oap__look"}) {
+	if got := argvAfter(allowed, "--allowedTools"); !slices.Equal(got, []string{"Read", "mcp__oxap__echo", "mcp__oxap__look"}) {
 		t.Fatalf("allowed posture --allowedTools = %q in %q", got, allowed)
 	}
 	open := providedArgvFor(t, UnrestrictedTools(), providedTool("echo"))
-	if got := argvAfter(open, "--allowedTools"); !slices.Equal(got, []string{"mcp__oap__echo"}) {
+	if got := argvAfter(open, "--allowedTools"); !slices.Equal(got, []string{"mcp__oxap__echo"}) {
 		t.Fatalf("unrestricted posture --allowedTools = %q in %q", got, open)
 	}
 	if none := providedArgvFor(t, UnrestrictedTools()); slices.Contains(none, "--allowedTools") {
@@ -65,7 +65,7 @@ func TestTheInitializeRequestNamesTheProvidedServerOnlyWhenToolsAreProvided(t *t
 		tools []protocol.ToolDefinition
 		want  string
 	}{
-		{[]protocol.ToolDefinition{providedTool("echo")}, `,"sdkMcpServers":["oap"]}`},
+		{[]protocol.ToolDefinition{providedTool("echo")}, `,"sdkMcpServers":["oxap"]}`},
 		{nil, `]}]}}`},
 	} {
 		peer := newWirePeer(t)
@@ -129,11 +129,11 @@ func TestTheProvidedServerAnswersTheCLIsMCPInitializePingToolsListAndAnythingEls
 		peer.send(`{"type":"control_request","request_id":"` + id + `","request":{"subtype":"mcp_message","server_name":"` + server + `","message":` + message + `}}`)
 	}
 	for _, testCase := range []struct{ id, server, message, want string }{
-		{"m1", "oap", `{"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}},"jsonrpc":"2.0","id":0}`, `{"id":0,"jsonrpc":"2.0","result":{"capabilities":{"tools":{}},"protocolVersion":"2025-06-18","serverInfo":{"name":"oap","version":"0.1"}}}`},
-		{"m2", "oap", `{"jsonrpc":"2.0","method":"notifications/initialized"}`, `{}`},
-		{"m3", "oap", `{"method":"tools/list","jsonrpc":"2.0","id":1}`, `{"id":1,"jsonrpc":"2.0","result":{"tools":[{"description":"echo it","inputSchema":{"type":"object","properties":{"text":{"type":"string"}}},"name":"echo"}]}}`},
-		{"m4", "oap", `{"method":"resources/list","jsonrpc":"2.0","id":2}`, `{"error":{"code":-32601,"message":"method not found"},"id":2,"jsonrpc":"2.0"}`},
-		{"m5", "oap", `{"method":"ping","jsonrpc":"2.0","id":"p"}`, `{"id":"p","jsonrpc":"2.0","result":{}}`},
+		{"m1", "oxap", `{"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}},"jsonrpc":"2.0","id":0}`, `{"id":0,"jsonrpc":"2.0","result":{"capabilities":{"tools":{}},"protocolVersion":"2025-06-18","serverInfo":{"name":"oxap","version":"0.1"}}}`},
+		{"m2", "oxap", `{"jsonrpc":"2.0","method":"notifications/initialized"}`, `{}`},
+		{"m3", "oxap", `{"method":"tools/list","jsonrpc":"2.0","id":1}`, `{"id":1,"jsonrpc":"2.0","result":{"tools":[{"description":"echo it","inputSchema":{"type":"object","properties":{"text":{"type":"string"}}},"name":"echo"}]}}`},
+		{"m4", "oxap", `{"method":"resources/list","jsonrpc":"2.0","id":2}`, `{"error":{"code":-32601,"message":"method not found"},"id":2,"jsonrpc":"2.0"}`},
+		{"m5", "oxap", `{"method":"ping","jsonrpc":"2.0","id":"p"}`, `{"id":"p","jsonrpc":"2.0","result":{}}`},
 		{"m6", "other", `{"method":"tools/list","jsonrpc":"2.0","id":3}`, "error"},
 	} {
 		send(testCase.id, testCase.server, testCase.message)
@@ -157,7 +157,7 @@ func TestAnOpenWithToolsIsRefusedWhileProvidingThemIsUnadvertised(t *testing.T) 
 
 func TestAnSDKMCPServerIsRefusedWhenNoToolIsProvided(t *testing.T) {
 	_, peer := openProvided(t)
-	peer.send(`{"type":"control_request","request_id":"m1","request":{"subtype":"mcp_message","server_name":"oap","message":{"method":"tools/list","jsonrpc":"2.0","id":1}}}`)
+	peer.send(`{"type":"control_request","request_id":"m1","request":{"subtype":"mcp_message","server_name":"oxap","message":{"method":"tools/list","jsonrpc":"2.0","id":1}}}`)
 	if got := mcpAnswer(t, peer, "m1"); got != "error" {
 		t.Fatalf("answered %s", got)
 	}
@@ -229,7 +229,7 @@ func servedCatalog(t *testing.T, session *Session) []protocol.ToolDefinition {
 
 func TestAProvidedToolIsListedUnderItsOwnNameOwnedByTheOpenerAndTheServerThatCarriesItIsNotASource(t *testing.T) {
 	session := &Session{state: protocol.SessionState{SessionID: "session", Status: protocol.SessionIdle}, provided: []protocol.ToolDefinition{providedTool("echo")}}
-	session.projectCatalogLocked(listedInit(t, []string{"Bash", "mcp__oap__echo", "mcp__oap__other", "mcp__files__read"}, "oap", "files"))
+	session.projectCatalogLocked(listedInit(t, []string{"Bash", "mcp__oxap__echo", "mcp__oxap__other", "mcp__files__read"}, "oxap", "files"))
 	for _, source := range session.catalogSources {
 		if source.ID == mcpSourcePrefix+providedServer {
 			t.Fatalf("the provided server is a source: %+v", session.catalogSources)
@@ -240,7 +240,7 @@ func TestAProvidedToolIsListedUnderItsOwnNameOwnedByTheOpenerAndTheServerThatCar
 	for index, tool := range served {
 		names[index] = tool.Name + "/" + string(tool.ExecutionOwner)
 	}
-	if want := []string{"Bash/claude-code", "echo/user", "mcp__oap__other/claude-code", "mcp__files__read/claude-code"}; !slices.Equal(names, want) {
+	if want := []string{"Bash/claude-code", "echo/user", "mcp__oxap__other/claude-code", "mcp__files__read/claude-code"}; !slices.Equal(names, want) {
 		t.Fatalf("catalog = %q, want %q", names, want)
 	}
 	if served[1].Description != "echo it" || served[1].Source != nativeToolSource {
@@ -248,16 +248,16 @@ func TestAProvidedToolIsListedUnderItsOwnNameOwnedByTheOpenerAndTheServerThatCar
 	}
 
 	plain := &Session{state: protocol.SessionState{SessionID: "session", Status: protocol.SessionIdle}}
-	plain.projectCatalogLocked(listedInit(t, []string{"mcp__oap__echo"}, "oap"))
-	if unprovided := servedCatalog(t, plain); unprovided[0].Name != "mcp__oap__echo" || unprovided[0].ExecutionOwner != harnessOwner || unprovided[0].Source != mcpSourcePrefix+"oap" {
+	plain.projectCatalogLocked(listedInit(t, []string{"mcp__oxap__echo"}, "oxap"))
+	if unprovided := servedCatalog(t, plain); unprovided[0].Name != "mcp__oxap__echo" || unprovided[0].ExecutionOwner != harnessOwner || unprovided[0].Source != mcpSourcePrefix+"oxap" {
 		t.Fatalf("an unprovided oap tool = %+v", unprovided[0])
 	}
 }
 
 func TestAProvidedToolKeepsItsNameOverASameNamedNativeToolWhicheverInitListsFirst(t *testing.T) {
-	for _, tools := range [][]string{{"Lookup", "mcp__oap__Lookup"}, {"mcp__oap__Lookup", "Lookup"}} {
+	for _, tools := range [][]string{{"Lookup", "mcp__oxap__Lookup"}, {"mcp__oxap__Lookup", "Lookup"}} {
 		session := &Session{state: protocol.SessionState{SessionID: "session", Status: protocol.SessionIdle}, provided: []protocol.ToolDefinition{providedTool("Lookup")}}
-		session.projectCatalogLocked(listedInit(t, tools, "oap"))
+		session.projectCatalogLocked(listedInit(t, tools, "oxap"))
 		served := servedCatalog(t, session)
 		if len(served) != 1 || served[0].Name != "Lookup" || served[0].ExecutionOwner != "user" {
 			t.Fatalf("%q: catalog = %+v", tools, served)
@@ -278,7 +278,7 @@ func TestTheRunsToolChoiceNamesAProvidedToolBare(t *testing.T) {
 		_ = json.Unmarshal(message.Response.Response, &decision)
 		return decision.HookSpecificOutput.PermissionDecision
 	}
-	if got := hook("toolu_p", "mcp__oap__echo"); got != "deny" {
+	if got := hook("toolu_p", "mcp__oxap__echo"); got != "deny" {
 		t.Fatalf("the provided tool's hook decided %q", got)
 	}
 	if got := hook("toolu_b", "Bash"); got != "" {
@@ -287,11 +287,11 @@ func TestTheRunsToolChoiceNamesAProvidedToolBare(t *testing.T) {
 }
 
 func providedToolUse(id string) string {
-	return `{"type":"assistant","message":{"id":"msg_1","model":"claude-test","content":[{"type":"tool_use","id":"` + id + `","name":"mcp__oap__echo","input":{"text":"hi"}}],"stop_reason":null,"usage":{"input_tokens":7}},"parent_tool_use_id":null,"session_id":"` + peerSession + `","uuid":"a-` + id + `"}`
+	return `{"type":"assistant","message":{"id":"msg_1","model":"claude-test","content":[{"type":"tool_use","id":"` + id + `","name":"mcp__oxap__echo","input":{"text":"hi"}}],"stop_reason":null,"usage":{"input_tokens":7}},"parent_tool_use_id":null,"session_id":"` + peerSession + `","uuid":"a-` + id + `"}`
 }
 
 func providedCall(peer *wirePeer, requestID, toolUseID string) {
-	peer.send(`{"type":"control_request","request_id":"` + requestID + `","request":{"subtype":"mcp_message","server_name":"oap","message":{"method":"tools/call","params":{"name":"echo","arguments":{"text":"hi"},"_meta":{"claudecode/toolUseId":"` + toolUseID + `","progressToken":2}},"jsonrpc":"2.0","id":7}}}`)
+	peer.send(`{"type":"control_request","request_id":"` + requestID + `","request":{"subtype":"mcp_message","server_name":"oxap","message":{"method":"tools/call","params":{"name":"echo","arguments":{"text":"hi"},"_meta":{"claudecode/toolUseId":"` + toolUseID + `","progressToken":2}},"jsonrpc":"2.0","id":7}}}`)
 }
 
 type providedRun struct {
@@ -502,7 +502,7 @@ func TestAProvidedCallTheCLISettlesFirstOrARunLeavesOpenIsCancelledAndStaysResol
 
 func TestAProvidedCallTheRunsToolChoiceExcludesIsNeverRequestedOfTheOpener(t *testing.T) {
 	run := startProvided(t, `{"disallowed":["echo"]}`)
-	run.peer.send(`{"type":"control_request","request_id":"hook-p","request":{"subtype":"hook_callback","callback_id":"` + native.ToolSelectionHook + `","input":{"hook_event_name":"PreToolUse","tool_name":"mcp__oap__echo","tool_input":{},"tool_use_id":"toolu_p"},"tool_use_id":"toolu_p"}}`)
+	run.peer.send(`{"type":"control_request","request_id":"hook-p","request":{"subtype":"hook_callback","callback_id":"` + native.ToolSelectionHook + `","input":{"hook_event_name":"PreToolUse","tool_name":"mcp__oxap__echo","tool_input":{},"tool_use_id":"toolu_p"},"tool_use_id":"toolu_p"}}`)
 	message, _ := run.peer.written()
 	var decision native.HookDeny
 	if json.Unmarshal(message.Response.Response, &decision) != nil || decision.HookSpecificOutput.PermissionDecision != "deny" {

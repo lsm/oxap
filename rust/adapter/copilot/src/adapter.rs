@@ -118,7 +118,7 @@ impl Adapter {
         let features: BTreeMap<String, FeatureSupport> = [
             ("protocol.initialize", feature(SupportLevel::EMULATED, "the adapter checks the server's protocol version with ping and creates the native session")),
             ("capabilities", feature(SupportLevel::EMULATED, "a conservative descriptor for the pinned headless server")),
-            ("session.open", feature(SupportLevel::NATIVE, "session.create in one headless server per OAP session")),
+            ("session.open", feature(SupportLevel::NATIVE, "session.create in one headless server per OXAP session")),
             ("session.state", feature(SupportLevel::EMULATED, "adapter-owned projection of the runs it admitted")),
             ("session.message.submit", feature(SupportLevel::EMULATED, "session.send answers a message id at once; the run starts at its own user.message")),
             ("session.message.delivery.auto", feature(SupportLevel::EMULATED, "start when no run is open, otherwise queue behind it, as session.send enqueues")),

@@ -140,7 +140,7 @@ fn a_create_is_refused_before_anything_is_allocated_when_it_cannot_be_served() {
 }
 
 #[test]
-fn a_provider_this_endpoint_does_not_serve_is_refused_as_oapx_refuses_it() {
+fn a_provider_this_endpoint_does_not_serve_is_refused_as_oxap_refuses_it() {
     let unserved = |edit: &dyn Fn(&mut Runner)| {
         let mut runner = serving_deepseek();
         runner.models.clear();
@@ -239,7 +239,7 @@ fn a_model_the_provider_does_not_serve_is_accepted_then_fails_before_any_credent
 }
 
 #[test]
-fn a_served_provider_with_no_credential_is_accepted_then_fails_as_oapx_does() {
+fn a_served_provider_with_no_credential_is_accepted_then_fails_as_oxap_does() {
     let mut runner = serving_deepseek();
     runner.environment.clear();
     let (out, _) = outcome(

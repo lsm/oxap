@@ -9,11 +9,22 @@ cargo build --locked --manifest-path rust/Cargo.toml -p oxap-agent --example mcp
 NODE_ENV=test python3 .claude/skills/verify/scripts/rust-mcp-endpoint.py rust/target/debug/examples/mcp_endpoint rust/target/debug/examples/mcp_session
 ```
 
-Require exit 0, `PASS`, and an `agent_exit=0` line with
-`sources=local,remote model_tools=native,mcp_local_probe,mcp_remote_echo isolated=native collision=refused requests=4`.
+Require exit 0, `PASS`, `agent_exit=0`, and five HTTP requests. The consumer
+prints these observations:
+
+```text
+sources=local,remote model_tools=native,mcp_local_probe,mcp_local_echo,mcp_remote_echo isolated=native collision=refused
+permissions=external-asked,destructive-refused,no-gate-refused,native-allowed
+calls=process,http cancellation=observed close=process,http
+```
+
 The recording model receives the same MCP names, descriptions and schemas as the
 session catalog, alongside its original tool. A second session gets only its
 original tool, and a collision is refused before the model is called. The HTTP
-fixture sees initialize, initialized, list, and session deletion on drop.
-The native session run requires no tool invocation or credentials. The separate
-bridge runs in the same script exercise tool invocation.
+fixture sees initialize, initialized, list, the approved tool call, and
+session deletion. The destructive tool produces a refusal without a prompt.
+The two external tools prompt when an approver is configured and produce the
+result from their own source when approved. Without a gate, all MCP tools are
+refused. The caller still answers the native tool. The process fixture observes
+cancellation for the pending request ID. Dropping the session reaps the
+process while the caller still holds the run.

@@ -22,7 +22,6 @@ The `conversation` test must pass and show that:
 - a different first message, the same text split into parts, a different
   image, or a different system prompt gives a different id.
 
-Divergence from Zig: Zig hashes with Wyhash and prefixes `oapx-`; Rust uses
-64-bit FNV-1a, which needs no dependency and is fixed by definition, and
-prefixes `oxap-`. The id only has to be stable within one runtime, so the two
+Divergence from Zig: both prefix `oxap-`, but Zig hashes with Wyhash and Rust
+uses 64-bit FNV-1a, which needs no dependency and is fixed by definition. The id only has to be stable within one runtime, so the two
 trees need not agree on its value.

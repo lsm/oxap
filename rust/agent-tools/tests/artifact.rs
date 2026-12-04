@@ -30,7 +30,7 @@ fn writes_zig_blob_index_and_reference() {
     let store = ArtifactStore::open(root.path()).unwrap();
     let result = store.write(ArtifactInput::new(b"abc")).unwrap();
     assert_eq!(result.artifact_id, ABC_ID);
-    assert_eq!(result.uri, format!("makai-artifact://{ABC_ID}"));
+    assert_eq!(result.uri, format!("oxap-artifact://{ABC_ID}"));
     assert_eq!(result.sha256, ABC_ID);
     assert_eq!(result.byte_size, 3);
     assert_eq!(
@@ -189,7 +189,7 @@ fn reads_verified_bytes_and_persists_access_time() {
     let read = store.read(ABC_ID).unwrap();
     assert_eq!(read.content, b"abc");
     assert_eq!(read.reference.artifact_id, ABC_ID);
-    assert_eq!(read.reference.uri, format!("makai-artifact://{ABC_ID}"));
+    assert_eq!(read.reference.uri, format!("oxap-artifact://{ABC_ID}"));
     assert_eq!(read.reference.mime_type.as_deref(), Some("text/plain"));
     assert_eq!(read.reference.sha256, ABC_ID);
     assert_eq!(read.reference.byte_size, 3);

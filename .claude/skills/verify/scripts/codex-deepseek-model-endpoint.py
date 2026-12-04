@@ -25,8 +25,8 @@ def upstream(kind, fixture, args):
         key = os.environ["OXAP_PROVIDER_API_KEY"]
         settings = dict(value.split("=", 1) for flag, value in zip(args, args[1:]) if flag == "-c")
         assert args[0] == "--fixture-option"
-        assert settings["model_provider"] == '"oapx-custom"'
-        prefix = "model_providers.oapx-custom."
+        assert settings["model_provider"] == '"oxap-custom"'
+        prefix = "model_providers.oxap-custom."
         assert settings[prefix + "env_key"] == '"OXAP_PROVIDER_API_KEY"'
         assert settings[prefix + "wire_api"] == '"responses"'
         base = json.loads(settings[prefix + "base_url"])
@@ -48,7 +48,7 @@ def upstream(kind, fixture, args):
 
 
 def verify(binary, root, base, kind, key):
-    fixture = ROOT / "go/cmd/goap/testdata/parity" / kind
+    fixture = ROOT / "go/cmd/goxap/testdata/parity" / kind
     child = root / "native.sh"
     script = (fixture / "child.sh").read_text()
     if kind == "codex":

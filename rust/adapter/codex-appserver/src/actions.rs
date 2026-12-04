@@ -15,7 +15,7 @@ fn name(item: &Item) -> String {
         "subAgentActivity" => "codex.subagent.activity".into(),
         "collabAgentToolCall" if !item.tool.is_empty() => format!("codex.collab.{}", item.tool),
         "mcpToolCall" if item.server.is_empty() && item.tool.is_empty() => "mcp.tool".into(),
-        "mcpToolCall" => format!("mcp.{}.{}", item.server, item.tool),
+        "mcpToolCall" => crate::tools::mcp_tool_name(&item.server, &item.tool),
         _ => String::new(),
     }
 }
@@ -89,6 +89,7 @@ fn payload(inner: &Inner, binding: &Binding, with_arguments: bool) -> ActionCall
         requested_by: Some(ENDPOINT_ID.into()),
         execution_owner: ENDPOINT_ID.into(),
         name: binding.name.clone(),
+        source: binding.source.clone(),
         arguments_json: with_arguments.then(|| binding.arguments.clone()),
         ..ActionCallPayload::default()
     }
@@ -108,6 +109,11 @@ impl Shared {
             let binding = Binding {
                 run: id.clone(),
                 tool_call: ToolCallId::from(self.runtime.new_id("tool-call")),
+                source: if item.kind == "mcpToolCall" {
+                    inner.mcp_source(&item.server, &name)
+                } else {
+                    String::new()
+                },
                 name,
                 arguments: arguments(&item),
                 native_item: native_item.map(RawValue::to_owned),

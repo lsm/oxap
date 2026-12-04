@@ -121,14 +121,14 @@ func startTransport(ctx context.Context, command string, opts *Options) (*transp
 	if err := cmd.Start(); err != nil {
 		return nil, transportErrorf(err, "cannot start runtime %q: %v", command, err)
 	}
-	t.logger.Debug("oap sdk: runtime started", "command", command, "args", args, "pid", cmd.Process.Pid)
+	t.logger.Debug("oxap sdk: runtime started", "command", command, "args", args, "pid", cmd.Process.Pid)
 
 	handshake := make(chan *inbound, 1)
 	go t.readLoop(stdout, handshake)
-	if err := t.sendEnvelope(oapFrame(oapAgent, "protocol.initialize.request", map[string]any{
-		"participant":       map[string]any{"id": sdkParticipant, "name": "OAP Go SDK"},
-		"protocol_versions": []string{oapVersion},
-		"profiles":          []string{oapAgent},
+	if err := t.sendEnvelope(oxapFrame(oxapAgent, "protocol.initialize.request", map[string]any{
+		"participant":       map[string]any{"id": sdkParticipant, "name": "OXAP Go SDK"},
+		"protocol_versions": []string{oxapVersion},
+		"profiles":          []string{oxapAgent},
 	})); err != nil {
 		_ = t.close()
 		return nil, err
@@ -138,16 +138,16 @@ func startTransport(ctx context.Context, command string, opts *Options) (*transp
 		_ = t.close()
 		return nil, err
 	}
-	request := oapFrame(oapAgent, "capabilities.request", map[string]any{})
+	request := oxapFrame(oxapAgent, "capabilities.request", map[string]any{})
 	sub := t.subscribeStream(string(request.ID))
-	response, err := oapRequest(ctx, t, sub, opts.handshakeTimeout(), request)
+	response, err := oxapRequest(ctx, t, sub, opts.handshakeTimeout(), request)
 	sub.close()
 	if err != nil || response.Type != "capabilities.response" || response.CapabilityRevision == "" {
 		_ = t.close()
 		if err != nil {
 			return nil, err
 		}
-		return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "OAP capabilities response omitted capability_revision"}
+		return nil, &ProtocolError{Code: CodeMalformedResponse, Message: "OXAP capabilities response omitted capability_revision"}
 	}
 	t.agentRevision = response.CapabilityRevision
 	described := envelopePayload(response)
@@ -182,7 +182,7 @@ func (t *transport) awaitHandshake(ctx context.Context, handshake <-chan *inboun
 			if actual != expected {
 				return fmt.Errorf("%w: expected %q, got %q", ErrProtocolVersion, expected, actual)
 			}
-			t.logger.Debug("oap: initialize complete", "protocol_version", actual)
+			t.logger.Debug("oxap: initialize complete", "protocol_version", actual)
 			return nil
 		case "error", "error.response":
 			payload := in.body()
@@ -224,13 +224,13 @@ func (t *transport) readLoop(stdout io.ReadCloser, handshake chan<- *inbound) {
 	for {
 		in, err := reader.nextInbound()
 		if errors.Is(err, errMalformedFrame) {
-			t.logger.Warn("oap sdk: discarding malformed frame from runtime")
+			t.logger.Warn("oxap sdk: discarding malformed frame from runtime")
 			continue
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) && !errors.Is(err, os.ErrClosed) && !isPipeClosed(err) {
 				t.readErr.Store(&err)
-				t.logger.Error("oap sdk: runtime read failed", "error", err)
+				t.logger.Error("oxap sdk: runtime read failed", "error", err)
 			}
 			return
 		}
@@ -246,7 +246,7 @@ func (t *transport) readLoop(stdout io.ReadCloser, handshake chan<- *inbound) {
 
 func (t *transport) dispatch(in *inbound) {
 	kind, replyTo, sessionID, inferenceID := in.kind(), in.replyTo(), in.session(), in.inference()
-	t.logger.Debug("oap sdk: frame received",
+	t.logger.Debug("oxap sdk: frame received",
 		"type", kind, "session_id", sessionID,
 		"sequence", in.sequence(), "in_reply_to", replyTo)
 
@@ -278,7 +278,7 @@ func (t *transport) dispatch(in *inbound) {
 	t.mu.Unlock()
 
 	if target == nil {
-		t.logger.Debug("oap sdk: dropping unroutable frame", "type", kind,
+		t.logger.Debug("oxap sdk: dropping unroutable frame", "type", kind,
 			"session_id", sessionID, "in_reply_to", replyTo)
 		return
 	}
@@ -286,7 +286,7 @@ func (t *transport) dispatch(in *inbound) {
 }
 
 func (t *transport) sendEnvelope(env protocol.Envelope) error {
-	if env.Profile == oapAgent && env.Type != protocol.TypeProtocolInitializeRequest && env.Type != protocol.TypeCapabilitiesRequest {
+	if env.Profile == oxapAgent && env.Type != protocol.TypeProtocolInitializeRequest && env.Type != protocol.TypeCapabilitiesRequest {
 		env.CapabilityRevision = t.agentRevision
 	}
 	return t.write(mustMarshal(env), env.Type, "", string(env.SessionID), 0)
@@ -313,7 +313,7 @@ func (t *transport) write(encoded []byte, frameType any, streamID, sessionID str
 		return t.terminalError("send")
 	}
 
-	t.logger.Debug("oap sdk: frame sent",
+	t.logger.Debug("oxap sdk: frame sent",
 		"type", frameType, "stream_id", streamID, "session_id", sessionID, "sequence", sequence)
 	if _, err := t.stdin.Write(line); err != nil {
 		if terminal := t.terminalErrorIfDown(); terminal != nil {
@@ -326,13 +326,13 @@ func (t *transport) write(encoded []byte, frameType any, streamID, sessionID str
 
 func (t *transport) sendEnvelopeBestEffort(env protocol.Envelope) {
 	if err := t.sendEnvelope(env); err != nil {
-		t.logger.Debug("oap sdk: best-effort envelope not sent", "type", env.Type, "error", err)
+		t.logger.Debug("oxap sdk: best-effort envelope not sent", "type", env.Type, "error", err)
 	}
 }
 
 func (t *transport) sendProviderEnvelopeBestEffort(env protocol.ProviderEnvelope) {
 	if err := t.sendProviderEnvelope(env); err != nil {
-		t.logger.Debug("oap sdk: best-effort envelope not sent", "type", env.Type, "error", err)
+		t.logger.Debug("oxap sdk: best-effort envelope not sent", "type", env.Type, "error", err)
 	}
 }
 
@@ -446,7 +446,7 @@ func (t *transport) terminalErrorIfDown() error {
 func (t *transport) close() error {
 	t.closeOnce.Do(func() {
 		t.closing.Store(true)
-		t.logger.Debug("oap sdk: closing transport")
+		t.logger.Debug("oxap sdk: closing transport")
 
 		closeErr := t.stdin.Close()
 
@@ -461,7 +461,7 @@ func (t *transport) close() error {
 		select {
 		case <-t.exited:
 		case <-timer.C:
-			t.logger.Debug("oap sdk: runtime did not exit in time, killing")
+			t.logger.Debug("oxap sdk: runtime did not exit in time, killing")
 			if t.cmd.Process != nil {
 				killed = true
 				_ = t.cmd.Process.Kill()
@@ -520,7 +520,7 @@ func (s *subscription) deliver(in *inbound) {
 	default:
 		s.overflow.Store(true)
 		s.signal()
-		s.transport.logger.Error("oap sdk: route queue overflowed, frame dropped",
+		s.transport.logger.Error("oxap sdk: route queue overflowed, frame dropped",
 			"route", s.kind.String(), "id", s.id, "type", in.kind())
 	}
 }

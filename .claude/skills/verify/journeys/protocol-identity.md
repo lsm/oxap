@@ -8,7 +8,7 @@ merge candidate, or on the same tree built on a build host.
 ```sh
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
 python3 .claude/skills/verify/scripts/protocol-identity.py zig/zig-out/bin/oxap
-go run ./go/cmd/goap conformance --command "go run ./go/cmd/goap serve agent"
+go run ./go/cmd/goxap conformance --command "go run ./go/cmd/goxap serve agent"
 ```
 
 The script starts `oxap serve --config` with raw Agent and Provider stdio over

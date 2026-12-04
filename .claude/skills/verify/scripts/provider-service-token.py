@@ -55,7 +55,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         service.requests.append((request, self.headers.get('Authorization')))
         if service.mode == 'redirect':
             self.send_response(303)
-            self.send_header('Location', service.target + '/oap/v0.1/provider')
+            self.send_header('Location', service.target + '/oxap/v0.1/provider')
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
@@ -156,12 +156,12 @@ def running(service):
 def environment(home, url=None, token=None):
     env = {'HOME': str(home), 'PATH': '/usr/bin:/bin', 'NODE_ENV': 'test',
            'OXAP_KEYCHAIN_SERVICE': 'oap-synthetic-service-token',
-           'OAP_TOKEN_CHILD_CHECK': 'present'}
+           'OXAP_TOKEN_CHILD_CHECK': 'present'}
     if url is not None:
         env.update(OXAP_PROVIDER_SERVICE_URL=url, OXAP_PROVIDER_SERVICE_SECURITY='loopback')
     if token is not None:
         env['OXAP_PROVIDER_SERVICE_TOKEN'] = token
-        env['OAPX_PROVIDER_SERVICE_TOKEN'] = token
+        env['STALE_PROVIDER_SERVICE_TOKEN'] = token
     return env
 
 
@@ -236,7 +236,7 @@ def dialogue(binary, home, service, token, output):
         assert response['type'] == 'session.message.submit.response', 'submission refused'
         if service.mode == 'shell':
             completed = until(lambda item: item.get('type') == 'action.call.completed')
-            assert 'OAP_TOKEN_CHILD_CHECK=present' in json.dumps(completed), 'shell env did not execute'
+            assert 'OXAP_TOKEN_CHILD_CHECK=present' in json.dumps(completed), 'shell env did not execute'
             until(lambda item: item.get('type') == 'run.completed')
         else:
             assert service.created.wait(10), 'inference did not reach the service'

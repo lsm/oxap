@@ -157,14 +157,14 @@ def main():
     args = parser.parse_args()
     output = Path(args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
-    goap = output / "goap"
-    subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], cwd=ROOT, check=True, timeout=120)
-    for label, binary in [("go", goap), ("zig", args.oapx.resolve())]:
+    goxap = output / "goxap"
+    subprocess.run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], cwd=ROOT, check=True, timeout=120)
+    for label, binary in [("go", goxap), ("zig", args.oapx.resolve())]:
         destination = output / label
         destination.mkdir()
         replay(binary, destination, label == "zig")
     commands = {
-        "go": [str(goap), "validate", "--format", "json"],
+        "go": [str(goxap), "validate", "--format", "json"],
         "zig": [str(args.oapx.resolve()), "validate", "--format", "json"],
         "rust": ["cargo", "run", "--quiet", "--manifest-path", "rust/Cargo.toml",
                  "-p", "oxap-validation", "--example", "validate", "--"],

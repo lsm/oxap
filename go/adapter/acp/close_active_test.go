@@ -96,7 +96,7 @@ func testCloseAbandonedACPProcess(t *testing.T, mode string) {
 	}
 	var process *rpc.Process
 	a, err := New(Config{WorkingDirectory: t.TempDir(), AbortActiveOnClose: true, Factory: ClientFactoryFunc(func(ctx context.Context) (Client, rpc.InitializeResponse, error) {
-		process, err = rpc.Start(ctx, rpc.ProcessConfig{Path: binary, Args: []string{"-test.run=^TestAbandonedACPHelper$"}, Env: append(os.Environ(), "OAP_ABANDONED_ACP_HELPER="+mode), ShutdownTimeout: 100 * time.Millisecond})
+		process, err = rpc.Start(ctx, rpc.ProcessConfig{Path: binary, Args: []string{"-test.run=^TestAbandonedACPHelper$"}, Env: append(os.Environ(), "OXAP_ABANDONED_ACP_HELPER="+mode), ShutdownTimeout: 100 * time.Millisecond})
 		if err != nil {
 			return nil, rpc.InitializeResponse{}, err
 		}
@@ -148,7 +148,7 @@ func testCloseAbandonedACPProcess(t *testing.T, mode string) {
 }
 
 func TestAbandonedACPHelper(t *testing.T) {
-	if os.Getenv("OAP_ABANDONED_ACP_HELPER") == "" {
+	if os.Getenv("OXAP_ABANDONED_ACP_HELPER") == "" {
 		return
 	}
 	scanner := bufio.NewScanner(os.Stdin)
@@ -179,7 +179,7 @@ func TestAbandonedACPHelper(t *testing.T) {
 			os.Exit(3)
 		}
 	}
-	if os.Getenv("OAP_ABANDONED_ACP_HELPER") == "late-response" {
+	if os.Getenv("OXAP_ABANDONED_ACP_HELPER") == "late-response" {
 		_ = encoder.Encode(map[string]any{"jsonrpc": "2.0", "id": promptID, "result": map[string]any{"stopReason": "end_turn"}})
 	}
 	for {

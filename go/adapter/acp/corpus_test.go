@@ -60,7 +60,7 @@ type acpCorpusCase struct {
 	Version      int               `json:"version"`
 	ID           string            `json:"id"`
 	Native       string            `json:"native"`
-	ExpectedOAP  string            `json:"expected_oap"`
+	ExpectedOXAP string            `json:"expected_oap"`
 	Mapping      string            `json:"mapping"`
 	Omissions    string            `json:"omissions"`
 	Provenance   acpProvenance     `json:"provenance"`
@@ -95,7 +95,7 @@ type acpCorpusMapping struct {
 	Method         string `json:"method"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OAP            string `json:"oap,omitempty"`
+	OXAP           string `json:"oap,omitempty"`
 }
 type acpCorpusOmission struct {
 	Index  int    `json:"index"`
@@ -517,7 +517,7 @@ func acpPaths(t *testing.T, dir string, definition acpCorpusCase) acpCasePaths {
 		}
 		return filepath.Join(dir, name)
 	}
-	return acpCasePaths{resolve("native", definition.Native), resolve("expected", definition.ExpectedOAP), resolve("mapping", definition.Mapping), resolve("omissions", definition.Omissions)}
+	return acpCasePaths{resolve("native", definition.Native), resolve("expected", definition.ExpectedOXAP), resolve("mapping", definition.Mapping), resolve("omissions", definition.Omissions)}
 }
 func acpLoadJSON[T any](t *testing.T, filename string) T {
 	t.Helper()
@@ -538,8 +538,8 @@ func acpLoadJSON[T any](t *testing.T, filename string) T {
 }
 func acpWriteExpected(t *testing.T, filename string, events []protocol.Envelope) {
 	t.Helper()
-	if os.Getenv("OAP_UPDATE_ACP_CORPUS") != "1" {
-		t.Fatalf("%s empty; set OAP_UPDATE_ACP_CORPUS=1", filename)
+	if os.Getenv("OXAP_UPDATE_ACP_CORPUS") != "1" {
+		t.Fatalf("%s empty; set OXAP_UPDATE_ACP_CORPUS=1", filename)
 	}
 	data, _ := json.MarshalIndent(events, "", "  ")
 	if err := os.WriteFile(filename, append(data, '\n'), 0o644); err != nil {

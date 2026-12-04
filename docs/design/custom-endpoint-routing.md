@@ -126,7 +126,7 @@ Per kind, `oxap` appends after the entry's own `environment`:
 - `claude`: `ANTHROPIC_BASE_URL=<base_url>` and, by `auth`,
   `ANTHROPIC_API_KEY=<key>` or `ANTHROPIC_AUTH_TOKEN=<key>`.
 - `codex`: the same `-c` settings a catalog row produces, under the fixed
-  provider id `oapx-custom` — `model_providers.oapx-custom.base_url=<base_url>`,
+  provider id `oxap-custom` — `model_providers.oxap-custom.base_url=<base_url>`,
   `env_key="OXAP_PROVIDER_API_KEY"`, `wire_api="responses"` — with
   `OXAP_PROVIDER_API_KEY=<key>` appended.
 - `deepseek`: `DEEPSEEK_BASE_URL=<base_url>` and `DEEPSEEK_API_KEY=<key>`.
@@ -288,7 +288,7 @@ Each names the entry, at startup:
   `OPENAI_API_KEY`. The journey's refusal case covers this list entry too.
 
 Scope: `zig/src/adapter/config.zig` (admit the member and its object's fields
-on the six kinds), `zig/src/tools/makai.zig` (the per-kind translation and
+on the six kinds), `zig/src/tools/oxap.zig` (the per-kind translation and
 refusals), tests beside the routing tests, a `drafts/agent-service.md` paragraph, and a
 verify journey. The journey's stub endpoint asserts the selected upstream and
 auth scheme, and a stub *child* that echoes a sentinel key value in its

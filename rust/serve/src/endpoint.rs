@@ -335,6 +335,12 @@ impl Endpoint {
         if *kind == EnvelopeType::MODELS_REQUEST {
             return self.models(envelope);
         }
+        if *kind == EnvelopeType::SKILLS_LIST_REQUEST {
+            return Err(hub_refusal(crate::gate::unadvertised(
+                oxap_protocol::FEATURE_SKILLS_LIST,
+                "",
+            )));
+        }
         if *kind == EnvelopeType::ACTION_TOOLS_LIST_REQUEST {
             return self.tools(envelope);
         }
@@ -363,11 +369,23 @@ impl Endpoint {
     }
 
     fn next_id(&self, kind: &str) -> String {
-        format!("oap-{kind}-{}", self.ids.fetch_add(1, Ordering::SeqCst) + 1)
+        format!(
+            "oxap-{kind}-{}",
+            self.ids.fetch_add(1, Ordering::SeqCst) + 1
+        )
     }
 
     fn probe(&self) -> Result<oxap_adapter::Descriptor, WireError> {
-        block_on(self.hub.probe(&self.adapter)).map_err(hub_refusal)
+        let mut descriptor = block_on(self.hub.probe(&self.adapter)).map_err(hub_refusal)?;
+        descriptor
+            .capabilities
+            .features
+            .remove(oxap_protocol::FEATURE_SKILLS_LIST);
+        descriptor
+            .capabilities
+            .features
+            .remove(oxap_protocol::FEATURE_SKILL_SELECTION);
+        Ok(descriptor)
     }
 
     fn reply(
@@ -733,6 +751,12 @@ impl Endpoint {
         let request = envelope
             .decode_payload::<oxap_protocol::MessageSubmitRequest>()
             .map_err(|err| wire("invalid_payload", err))?;
+        if request.skill_choice.is_some() {
+            return Err(hub_refusal(crate::gate::unadvertised(
+                oxap_protocol::FEATURE_SKILL_SELECTION,
+                "",
+            )));
+        }
         let subscription = self.hub.subscribe(entry.id()).map_err(hub_refusal)?;
         let admission = block_on(entry.submit(oxap_adapter::SubmitRequest {
             request,

@@ -77,10 +77,10 @@ func TestOpenCodeServerEndsTheRunAsDeclinedWhenThePermissionIsRejected(t *testin
 
 func answerLivePermission(t *testing.T, choice string) ([]protocol.Envelope, protocol.PermissionRequestedPayload) {
 	t.Helper()
-	if os.Getenv("OAP_OPENCODE_INTEGRATION") != "1" {
-		t.Skip("set OAP_OPENCODE_INTEGRATION=1 and absolute OAP_OPENCODE_BIN to run the pinned server gate; optionally set OAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_OPENCODE_INTEGRATION") != "1" {
+		t.Skip("set OXAP_OPENCODE_INTEGRATION=1 and absolute OXAP_OPENCODE_BIN to run the pinned server gate; optionally set OXAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
-	binary := adaptertest.VerifiedBinary(t, "OAP_OPENCODE_BIN", "OAP_OPENCODE_SHA256", "an opencode "+PinnedTag+" binary")
+	binary := adaptertest.VerifiedBinary(t, "OXAP_OPENCODE_BIN", "OXAP_OPENCODE_SHA256", "an opencode "+PinnedTag+" binary")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	config := `{"provider":{"fixture":{"npm":"@ai-sdk/openai-compatible","name":"fixture","options":{"baseURL":` + strconv.Quote(shellCallingProvider(t)) + `,"apiKey":"fixture"},"models":{"model":{"name":"model"}}}},"model":"fixture/model","small_model":"fixture/model","permissions":[{"action":"shell","resource":"*","effect":"ask"}]}`

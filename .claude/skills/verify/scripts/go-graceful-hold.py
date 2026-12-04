@@ -75,7 +75,7 @@ def records(path):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--goap")
+    parser.add_argument("--goxap")
     parser.add_argument("--output-dir", required=True)
     args = parser.parse_args()
     output = Path(args.output_dir)
@@ -83,12 +83,12 @@ def main():
     root = Path(tempfile.mkdtemp(prefix="oap-go-graceful-hold."))
     history = root / "sessions.jsonl"
     runs = Path(str(history) + ".runs")
-    goap = args.goap
-    if goap is None:
-        goap = str(root / "goap")
-        built = subprocess.run(["go", "build", "-o", goap, "./go/cmd/goap"], capture_output=True, text=True)
+    goxap = args.goxap
+    if goxap is None:
+        goxap = str(root / "goxap")
+        built = subprocess.run(["go", "build", "-o", goxap, "./go/cmd/goxap"], capture_output=True, text=True)
         assert built.returncode == 0, built.stderr
-    hub = Hub([str(Path(goap).resolve()), "hub", "--stdio", "--session-history", str(history)], root)
+    hub = Hub([str(Path(goxap).resolve()), "hub", "--stdio", "--session-history", str(history)], root)
     session = "graceful-hold"
     try:
         reply = hub.call("open", adapter="memory", request=envelope("session.open.request", {"session_id": session}))

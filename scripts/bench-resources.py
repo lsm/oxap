@@ -969,10 +969,10 @@ def report_lines(results, targets, scenarios, counts, host_class, revision, cap,
 def build(targets, scratch):
     binaries = {}
     if "go" in targets:
-        binaries["go"] = Path(scratch) / "goap"
-        subprocess.run(["go", "build", "-o", str(binaries["go"]), "./go/cmd/goap"], cwd=ROOT, check=True)
+        binaries["go"] = Path(scratch) / "goxap"
+        subprocess.run(["go", "build", "-o", str(binaries["go"]), "./go/cmd/goxap"], cwd=ROOT, check=True)
     if "rust" in targets:
-        subprocess.run(["cargo", "build", "--release", "-p", "oxap-serve", "--bin", "oap-rust-hub"], cwd=ROOT / "rust", check=True)
+        subprocess.run(["cargo", "build", "--release", "-p", "oxap-serve", "--bin", "oxap-rust-hub"], cwd=ROOT / "rust", check=True)
     if {"zig", "zig-loop"} & set(targets):
         subprocess.run(["zig", "build", "--build-file", "zig/build.zig", "-Doptimize=ReleaseSafe"], cwd=ROOT, check=True)
     return binaries
@@ -1003,7 +1003,7 @@ def main():
     parser.add_argument("--idle-settle", type=float, default=10, help="seconds for empty-session startup work and thread retirement to settle")
     parser.add_argument("--out", help="directory for results.json and results.md")
     parser.add_argument("--no-build", action="store_true", help="use existing zig-out and rust/target/release binaries")
-    parser.add_argument("--go", help="a prebuilt goap binary")
+    parser.add_argument("--go", help="a prebuilt goxap binary")
     parser.add_argument("--loop-binary", help="run the zig-loop target on this binary, which takes oapx's serve arguments")
     parser.add_argument("--report", help="write a scaling.jsonl report that `zig build bench-compare` reads")
     parser.add_argument("--host-class", default="local", help="the report's host class, as the micro benchmarks take it")
@@ -1032,7 +1032,7 @@ def main():
     try:
         built = {} if arguments.no_build else build(targets, scratch)
         sources = {"zig": ROOT / "zig/zig-out/bin/oxap", "zig-loop": Path(arguments.loop_binary) if arguments.loop_binary else ROOT / "zig/zig-out/bin/oxap",
-                   "rust": ROOT / "rust/target/release/oap-rust-hub",
+                   "rust": ROOT / "rust/target/release/oxap-rust-hub",
                    "go": Path(arguments.go) if arguments.go else built.get("go")}
         binaries = {}
         for target in targets:

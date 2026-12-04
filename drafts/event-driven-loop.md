@@ -3,7 +3,7 @@
 Status: adopted plan. The owner chose this design on 2026-11-05, with the
 decisions listed at the end. Stages 0 and 1 are done, and stage 2 comes next.
 
-Scope: the Zig runtime (`zig/src/agent`, `adapter/oapx`, `hub`, `providers`,
+Scope: the Zig runtime (`zig/src/agent`, `adapter/oxap`, `hub`, `providers`,
 `tools`). The loop itself changes no wire behaviour. [Slow commands](#slow-commands)
 needs triggered runs on the wire, and the Parking section names the protocol
 questions that parking raises, which would need their own decision.
@@ -705,7 +705,7 @@ The traces live in `zig/src/agent/loop_traces/`, one `.jsonl` file per scenario,
 `zig/src/agent/loop_traces.zig` holds the scenarios and fails on any difference. Each
 file lists the loop's events in order, then the model requests in order. Those are
 two lists because the old loop runs on its own thread, so a request has no fixed
-place among the queued events. Set `OAP_LOOP_TRACE_OUT` to a directory to write what
+place among the queued events. Set `OXAP_LOOP_TRACE_OUT` to a directory to write what
 a run produced, which is how a deliberate change updates a trace.
 
 Overflow and retry state (#1572, #1578, #1590) is already shaped as data and moves

@@ -8,11 +8,13 @@ python3 .claude/skills/verify/scripts/rust-conformance-wire.py --output-dir /tmp
 ```
 
 Require `consumer.txt` to show the standalone public `run` API passing all
-twenty-seven checks, including Rust trace validation, EOF and fatal framing.
+twenty-eight checks, including Rust trace validation, EOF and fatal framing.
+The script also checks the hub's usage and auth command names before running
+the consumers.
 The same script builds the repository `endpoint_conformance` Cargo example
 and drives both rebuilt Rust and Go memory endpoints through its normal
 command entry point. Require `rust-report.json` and `go-report.json` to contain
-twenty-seven passing checks, `passed: true`, no diagnostics and no serialized
+twenty-eight passing checks, `passed: true`, no diagnostics and no serialized
 trace. Both commands must exit 0. `refusal-report.json` must contain failed
 checks and `passed: false`, and its command must exit 1.
 

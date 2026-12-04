@@ -22,17 +22,17 @@ records where each tree stands against it. Rule-level validator coverage is in
 | Pack loading (20 codes) | partial: 5; #1261 adds 10 | done | missing |
 | Harness catalog and pins | done | done | done: `oxap-harness` reads the catalog and runs every catalog drift rule (#1442) |
 | Adapters: acp, claude, codex, deepseek, hermes, opencode, pi | done (shared corpora) | done (shared corpora) | missing |
-| Adapter: copilot | done | done: `go/adapter/copilot`, replaying its corpus | done: `oxap-adapter-copilot`, replaying the same corpus and served by `oap-rust-hub` |
-| Memory reference adapter | done | done | done: `oxap_adapter::memory`, which `oap-rust-hub serve agent` serves through every `goap conformance` check and the memory parity fixture |
+| Adapter: copilot | done | done: `go/adapter/copilot`, replaying its corpus | done: `oxap-adapter-copilot`, replaying the same corpus and served by `oxap-rust-hub` |
+| Memory reference adapter | done | done | done: `oxap_adapter::memory`, which `oxap-rust-hub serve agent` serves through every `goxap conformance` check and the memory parity fixture |
 | Hub, stdio | done | done | done |
-| Hub, HTTP and SSE | done | done | partial: the gates, the read-only routes, tools, models, open with its held subscription, submit, resolve, cancel with task cancel, task output, settings, close, SSE events, transcript, the work routes and shutdown; `oap-rust-hub serve --addr` serves them on a loopback allowlist; `TestHubHTTPAnswersGoapAndRustTheSame` holds 36 requests to goap's answers; SIGINT and SIGTERM map as in Go |
-| `serve agent` endpoint | done | done | done: `oxap_serve::endpoint`, served by `oap-rust-hub serve agent`, passes every `goap conformance` check in CI and maps SIGINT and SIGTERM as Go does |
-| Conformance runner | partial: asks no `session.list` | done | done: `oxap_conformance::run`, which CI drives against both `oap-rust-hub serve agent` and `goap serve agent` |
+| Hub, HTTP and SSE | done | done | partial: the gates, the read-only routes, tools, models, open with its held subscription, submit, resolve, cancel with task cancel, task output, settings, close, SSE events, transcript, the work routes and shutdown; `oxap-rust-hub serve --addr` serves them on a loopback allowlist; `TestHubHTTPAnswersGoxapAndRustTheSame` holds 36 requests to goxap's answers; SIGINT and SIGTERM map as in Go |
+| `serve agent` endpoint | done | done | done: `oxap_serve::endpoint`, served by `oxap-rust-hub serve agent`, passes every `goxap conformance` check in CI and maps SIGINT and SIGTERM as Go does |
+| Conformance runner | partial: asks no `session.list` | done | done: `oxap_conformance::run`, which CI drives against both `oxap-rust-hub serve agent` and `goxap serve agent` |
 | Binding and run stores | done | done | done: `oxap-binding`'s file and memory session histories and run store (#1473); the hub records opens, closes and refusals (#1489) |
 | `transcript.load` (Decision 0051) | done | partial: hub route pending | partial: the stdio op and the HTTP route; no Rust adapter has a reader yet |
 | Shutdown (Decision 0050) | partial: signals and restart recovery pending | partial: same | partial: the stdio op, `POST /shutdown`, the endpoint's request and its signals, the stdio and HTTP hubs' signals; restart recovery pending |
 | Client SDK | n/a (oapx is the runtime) | done | done (delegates to oapx) |
-| Agent loop and provider runtime | done | done | partial: `oap-rust-hub serve provider --stdio` serves `inference.create` through `oxap-inference-serve`, held to the Go runner's traces in CI, `provider.describe` and `provider.models.list` over environment and stored credentials, held to oxap's answers by `TestRustHubCatalogMatchesOapx`, and `inference.cancel` and `inference.sync`, held to oxap's by `TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub`. Builds with the secure socket backend serve out-of-band credential grants. The agent loop remains partial |
+| Agent loop and provider runtime | done | done | partial: `oxap-rust-hub serve provider --stdio` serves `inference.create` through `oxap-inference-serve`, held to the Go runner's traces in CI, `provider.describe` and `provider.models.list` over environment and stored credentials, held to oxap's answers by `TestRustHubCatalogMatchesOxap`, and `inference.cancel` and `inference.sync`, held to oxap's by `TestInferenceCancelAndSyncMatchBetweenOxapAndRustHub`. Builds with the secure socket backend serve out-of-band credential grants. The agent loop remains partial |
 
 Totals over the 19 rows that apply to all three trees (the SDK row does not
 apply to Zig): Zig 14 done, 5 partial, 0 missing; Go 16 done, 3 partial, 0
@@ -44,9 +44,9 @@ missing; Rust 10 done, 5 partial, 4 missing.
 | --- | --- | --- | --- |
 | `fixtures/manifest.json`, 785 traces | gates judge 669; skip codes not yet implemented | all 785, exact codes | 68 decode and schema traces only |
 | Adapter corpora, byte for byte | yes | yes | no |
-| Hub differential (`goap` vs `oapx` stdio) | yes | yes | yes, against `oap-rust-hub`, every scenario |
-| HTTP hub differential (`goap serve --addr` vs Rust) | no | yes | yes, `TestHubHTTPAnswersGoapAndRustTheSame` against `oap-rust-hub serve --addr` |
-| Served backend parity (`TestBackendsMatchOapx`) | yes | yes | partial: `TestBackendsMatchRustHub` holds `oap-rust-hub serve agent` to goap on the memory, acp, claude, deepseek, codex, copilot and hermes fixtures; pi and opencode are not served yet |
+| Hub differential (`goxap` vs `oapx` stdio) | yes | yes | yes, against `oxap-rust-hub`, every scenario |
+| HTTP hub differential (`goxap serve --addr` vs Rust) | no | yes | yes, `TestHubHTTPAnswersGoxapAndRustTheSame` against `oxap-rust-hub serve --addr` |
+| Served backend parity (`TestBackendsMatchOxap`) | yes | yes | partial: `TestBackendsMatchRustHub` holds `oxap-rust-hub serve agent` to goxap on the memory, acp, claude, deepseek, codex, copilot and hermes fixtures; pi and opencode are not served yet |
 
 The Zig semantic gate skips any code Zig has not implemented, so a green Zig
 gate does not mean Zig agrees with Go on every trace. No check compares all

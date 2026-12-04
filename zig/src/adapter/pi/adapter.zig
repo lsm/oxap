@@ -2,7 +2,7 @@ const std = @import("std");
 const harness_pins = @import("harness_pins");
 const builtin = @import("builtin");
 const contract = @import("contract");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const process = @import("process");
 const compat = @import("compat");
 const json_encode = @import("json_encode");
@@ -14,7 +14,7 @@ pub const endpoint_id = session.endpoint_id;
 pub const capability_revision = harness_pins.pi_capability_revision;
 
 const reopen_support_reason = "switch_session loads the bound session file; an absent, empty or mismatched file is refused";
-const reopen_recovery_reason = "Pi restored the bound conversation and reports the current model, thinking level and compaction switch; OAP runs and cursors remain process-local";
+const reopen_recovery_reason = "Pi restored the bound conversation and reports the current model, thinking level and compaction switch; OXAP runs and cursors remain process-local";
 
 const Binding = struct {
     sessionId: []const u8,
@@ -65,7 +65,7 @@ const features = [_]contract.Feature{
     .{ .key = "session.message.delivery.queue", .level = .unavailable, .reason = "v0.1 admission cannot expose Pi queued prompt semantics safely" },
     .{ .key = "session.message.delivery.steer", .level = .emulated, .reason = "guidance rides Pi's native steer command and settles at the turn boundary Pi injects it" },
     .{ .key = "session.message.submit", .level = .emulated, .reason = "successful prompt response proves admission only" },
-    .{ .key = "session.open", .level = .emulated, .reason = "one ready Pi process is associated with one OAP session" },
+    .{ .key = "session.open", .level = .emulated, .reason = "one ready Pi process is associated with one OXAP session" },
     .{ .key = contract.feature_open_reopen, .level = .native, .reason = reopen_support_reason },
     .{ .key = "session.state", .level = .emulated, .reason = "adapter projection reconciled with get_state" },
     .{ .key = contract.feature_session_reasoning, .level = .native, .reason = "set_thinking_level once the process is ready and again between runs, confirmed by get_state; a level Pi does not run the model at is refused, and a live change restores the level it replaced", .modes = &.{ contract.mode_session_open, contract.mode_session_live } },
@@ -337,7 +337,7 @@ pub const Session = struct {
         .update_settings = updateSettings,
     };
 
-    fn updateSettings(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) contract.Failure!contract.Updated {
+    fn updateSettings(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) contract.Failure!contract.Updated {
         const self = cast(ptr);
         try contract.refuseUnadvertisedLiveSettings(descriptor, request, refusal);
         const compaction = try compactionEnabled(arena, request.compaction_policy_json, refusal);
@@ -345,7 +345,7 @@ pub const Session = struct {
         if (!std.mem.eql(u8, request.session_id, self.id)) return error.RunNotFound;
         if (self.live() != null) return error.RunActive;
         const kept = self.owned();
-        var response = oap_types.SessionSettingsUpdateResponse{ .session_id = self.id };
+        var response = oxap_types.SessionSettingsUpdateResponse{ .session_id = self.id };
         if (request.reasoning_level) |level| {
             const before = try self.command(arena, "get_state", null, &.{}, refusal);
             const previous = try arena.dupe(u8, textOf(before, "thinkingLevel"));
@@ -623,7 +623,7 @@ pub const Session = struct {
         return cast(ptr).id;
     }
 
-    fn state(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oap_types.SessionState {
+    fn state(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oxap_types.SessionState {
         const self = cast(ptr);
         if (self.ended or self.unusable) return error.SessionClosed;
         const state_data = try self.command(arena, "get_state", null, &.{}, refusal);
@@ -656,7 +656,7 @@ pub const Session = struct {
         };
     }
 
-    fn nativeContent(self: *Session, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest) contract.Failure!NativeContent {
+    fn nativeContent(self: *Session, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest) contract.Failure!NativeContent {
         var texts = std.ArrayList([]const u8).empty;
         var images = std.ArrayList(NativeImage).empty;
         for (request.messages) |message| {
@@ -679,12 +679,12 @@ pub const Session = struct {
         return .{ .text = try std.mem.join(self.owned(), "\n\n", texts.items), .images = try images.toOwnedSlice(arena) };
     }
 
-    fn pendingSteerEntries(self: *Session, arena: std.mem.Allocator, reducer: ?*session.Reducer) contract.Failure![]oap_types.ActiveRun {
+    fn pendingSteerEntries(self: *Session, arena: std.mem.Allocator, reducer: ?*session.Reducer) contract.Failure![]oxap_types.ActiveRun {
         _ = self;
         const running = reducer orelse return &.{};
         const pending = running.pendingSteers();
         if (pending.len == 0) return &.{};
-        const carried = try arena.alloc(oap_types.PendingSteer, pending.len);
+        const carried = try arena.alloc(oxap_types.PendingSteer, pending.len);
         for (pending, carried) |pending_steer, *slot| {
             slot.* = .{ .submission_id = try arena.dupe(u8, pending_steer.submission_id), .request_id = try arena.dupe(u8, pending_steer.request_id) };
         }
@@ -695,7 +695,7 @@ pub const Session = struct {
             for (anchors, slot) |anchor, *at| at.* = try arena.dupe(u8, anchor);
             carried_anchors = slot;
         }
-        const entry = try arena.alloc(oap_types.ActiveRun, 1);
+        const entry = try arena.alloc(oxap_types.ActiveRun, 1);
         entry[0] = .{
             .run_id = try arena.dupe(u8, running.run_id),
             .status = reducerStatus(running),
@@ -708,14 +708,14 @@ pub const Session = struct {
         return entry;
     }
 
-    fn reducerStatus(reducer: *session.Reducer) oap_types.RunStatus {
+    fn reducerStatus(reducer: *session.Reducer) oxap_types.RunStatus {
         const status = reducer.runStatus();
         if (std.mem.eql(u8, status, "cancelling")) return .cancelling;
         if (std.mem.eql(u8, status, "waiting_for_input")) return .waiting_for_input;
         return .running;
     }
 
-    fn steer(self: *Session, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+    fn steer(self: *Session, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         if (request.session_id.len == 0 or request.messages.len == 0) return error.InvalidSubmission;
         try contract.refuseUnadvertisedControls(descriptor, request, refusal);
         if (self.ended or self.unusable) return error.SessionClosed;
@@ -778,7 +778,7 @@ pub const Session = struct {
         };
     }
 
-    fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+    fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         const self = cast(ptr);
         if (request.delivery == .steer) return self.steer(arena, request, envelope_id, refusal);
         if (request.session_id.len == 0 or request.messages.len == 0 or request.delivery != .auto) return error.InvalidSubmission;
@@ -843,7 +843,7 @@ pub const Session = struct {
         };
     }
 
-    fn compact(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SessionCompactRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+    fn compact(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionCompactRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         _ = envelope_id;
         const self = cast(ptr);
         switch (request.delivery) {
@@ -971,7 +971,7 @@ pub const Session = struct {
         return null;
     }
 
-    fn cancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.RunCancelResponse {
+    fn cancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.RunCancelResponse {
         const self = cast(ptr);
         if (self.ended or self.unusable) return error.SessionClosed;
         if (self.statuses.contains(run_id)) return error.RunTerminal;
@@ -1201,9 +1201,9 @@ const Probe = struct {
         return opened;
     }
 
-    fn submit(self: *Probe, text: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
-        const messages = try self.arena.allocator().dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = text } }});
-        const request = oap_types.MessageSubmitRequest{ .session_id = "s1", .messages = messages, .delivery = .auto };
+    fn submit(self: *Probe, text: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
+        const messages = try self.arena.allocator().dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = text } }});
+        const request = oxap_types.MessageSubmitRequest{ .session_id = "s1", .messages = messages, .delivery = .auto };
         return self.handle.?.submit(self.arena.allocator(), &request, "", refusal);
     }
 
@@ -1377,12 +1377,12 @@ test "a submission carrying an inline image reaches Pi as Go's images command" {
     defer probe.deinit();
     var refusal = contract.Refusal{};
     _ = try probe.open(&refusal);
-    var parts = [_]oap_types.ContentPart{
+    var parts = [_]oxap_types.ContentPart{
         .{ .text = "look" },
         .{ .image = .{ .data = "aGk=", .media_type = "image/png" } },
     };
-    const messages = try probe.arena.allocator().dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .parts = &parts } }});
-    var request = oap_types.MessageSubmitRequest{ .session_id = "s1", .messages = messages, .delivery = .auto };
+    const messages = try probe.arena.allocator().dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .parts = &parts } }});
+    var request = oxap_types.MessageSubmitRequest{ .session_id = "s1", .messages = messages, .delivery = .auto };
     _ = try probe.handle.?.submit(probe.arena.allocator(), &request, "", &refusal);
     const written = try probe.fake.written(probe.arena.allocator());
     try testing.expectEqualStrings(
@@ -1435,8 +1435,8 @@ test "a confirm dialog becomes a user input interaction, a malformed answer is r
     try testing.expectEqual(contract.Activity.waiting, probe.handle.?.activity());
     const payload = try probe.payloadOf(asked);
     const selected = try probe.arena.allocator().dupe([]const u8, &.{"yes"});
-    const answers = try probe.arena.allocator().dupe(oap_types.InputAnswer, &.{.{ .question_id = "value", .selected_option_ids = selected }});
-    const request = oap_types.UserInputResolveRequest{
+    const answers = try probe.arena.allocator().dupe(oxap_types.InputAnswer, &.{.{ .question_id = "value", .selected_option_ids = selected }});
+    const request = oxap_types.UserInputResolveRequest{
         .interaction_id = payload.get("interaction_id").?.string,
         .requested_by = payload.get("requested_by").?.string,
         .responded_by = payload.get("responded_by").?.string,
@@ -1444,13 +1444,13 @@ test "a confirm dialog becomes a user input interaction, a malformed answer is r
         .run_id = payload.get("run_id").?.string,
         .answers = answers,
     };
-    for ([_]oap_types.InputAnswer{
+    for ([_]oxap_types.InputAnswer{
         .{ .question_id = "other", .selected_option_ids = selected },
         .{ .question_id = "value", .text = "yes", .selected_option_ids = selected },
         .{ .question_id = "value", .selected_option_ids = try probe.arena.allocator().dupe([]const u8, &.{"maybe"}) },
     }) |wrong| {
         var refused = request;
-        refused.answers = try probe.arena.allocator().dupe(oap_types.InputAnswer, &.{wrong});
+        refused.answers = try probe.arena.allocator().dupe(oxap_types.InputAnswer, &.{wrong});
         try testing.expectError(error.InvalidResolution, probe.handle.?.resolve(probe.arena.allocator(), .{ .input = &refused }, &refusal));
     }
     try testing.expect(std.mem.indexOf(u8, try probe.fake.written(probe.arena.allocator()), "extension_ui_response") == null);
@@ -1474,8 +1474,8 @@ test "a required text dialog rejects empty input unwritten and preserves a Unico
     var seen = std.ArrayList(contract.Event).empty;
     const payload = try probe.payloadOf(try probe.pumpUntil("user.input.requested", &seen));
     try testing.expect(payload.get("questions").?.array.items[0].object.get("required").?.bool);
-    var answers = [_]oap_types.InputAnswer{.{ .question_id = "value", .text = "" }};
-    const request = oap_types.UserInputResolveRequest{
+    var answers = [_]oxap_types.InputAnswer{.{ .question_id = "value", .text = "" }};
+    const request = oxap_types.UserInputResolveRequest{
         .interaction_id = payload.get("interaction_id").?.string,
         .requested_by = payload.get("requested_by").?.string,
         .responded_by = payload.get("responded_by").?.string,
@@ -1501,9 +1501,9 @@ test "a cancel sends abort once and answers cancelling" {
     _ = try probe.open(&refusal);
     const admitted = try probe.submit("long", &refusal);
     const first = try probe.handle.?.cancel(probe.arena.allocator(), admitted.run_id.?, &refusal);
-    try testing.expectEqual(oap_types.RunStatus.cancelling, first.status);
+    try testing.expectEqual(oxap_types.RunStatus.cancelling, first.status);
     const again = try probe.handle.?.cancel(probe.arena.allocator(), admitted.run_id.?, &refusal);
-    try testing.expectEqual(oap_types.RunStatus.cancelling, again.status);
+    try testing.expectEqual(oxap_types.RunStatus.cancelling, again.status);
     const written = try probe.fake.written(probe.arena.allocator());
     try testing.expectEqual(@as(usize, 1), std.mem.count(u8, written, "\"type\":\"abort\""));
     try testing.expectError(error.RunNotFound, probe.handle.?.cancel(probe.arena.allocator(), "run-unknown", &refusal));
@@ -1526,7 +1526,7 @@ test "a cancel that settles the run inside the abort still answers cancelling" {
 
     const cancelled = try probe.handle.?.cancel(probe.arena.allocator(), admitted.run_id.?, &refusal);
     try testing.expect(cancelled.accepted);
-    try testing.expectEqual(oap_types.RunStatus.cancelling, cancelled.status);
+    try testing.expectEqual(oxap_types.RunStatus.cancelling, cancelled.status);
     _ = try probe.pumpUntil("run.completed", &seen);
 }
 
@@ -1617,7 +1617,7 @@ test "the child runs with extensions disabled, and an explicit extension argumen
     _ = try probe.open(&refusal);
     const argv = try probe.fake.tmp.dir.readFileAlloc(testing.io, "argv.log", probe.arena.allocator(), .limited(4096));
     try testing.expectEqualStrings("--mode rpc --no-extensions\n", argv);
-    try testing.expectEqual(oap_types.SupportLevel.unavailable, descriptor.level("action.permissions"));
+    try testing.expectEqual(oxap_types.SupportLevel.unavailable, descriptor.level("action.permissions"));
 
     var refused: Probe = undefined;
     try refused.init(fake_prelude ++ fake_idle);
@@ -1660,8 +1660,8 @@ test "a dialog raised before agent_start surfaces once the run starts and its an
     var seen = std.ArrayList(contract.Event).empty;
     const asked = try probe.pumpUntil("user.input.requested", &seen);
     const payload = try probe.payloadOf(asked);
-    const answers = try probe.arena.allocator().dupe(oap_types.InputAnswer, &.{.{ .question_id = "value", .selected_option_ids = try probe.arena.allocator().dupe([]const u8, &.{"no"}) }});
-    const request = oap_types.UserInputResolveRequest{
+    const answers = try probe.arena.allocator().dupe(oxap_types.InputAnswer, &.{.{ .question_id = "value", .selected_option_ids = try probe.arena.allocator().dupe([]const u8, &.{"no"}) }});
+    const request = oxap_types.UserInputResolveRequest{
         .interaction_id = payload.get("interaction_id").?.string,
         .requested_by = payload.get("requested_by").?.string,
         .responded_by = payload.get("responded_by").?.string,
@@ -1706,12 +1706,12 @@ test "a state request reads get_state again, idle and mid-run, and answers the a
     var refusal = contract.Refusal{};
     _ = try probe.open(&refusal);
     const idle = try probe.handle.?.state(probe.arena.allocator(), &refusal);
-    try testing.expectEqual(oap_types.SessionStatus.idle, idle.status);
+    try testing.expectEqual(oxap_types.SessionStatus.idle, idle.status);
     try testing.expectEqualStrings("fixture/model", idle.current_model_id.?);
     try testing.expect(idle.transcript_cursor == null);
     const admitted = try probe.submit("long", &refusal);
     const running = try probe.handle.?.state(probe.arena.allocator(), &refusal);
-    try testing.expectEqual(oap_types.SessionStatus.running, running.status);
+    try testing.expectEqual(oxap_types.SessionStatus.running, running.status);
     try testing.expectEqualStrings(admitted.run_id.?, running.active_run_id.?);
     try testing.expectEqualStrings("1", running.transcript_cursor.?);
     const written = try probe.fake.written(probe.arena.allocator());
@@ -1765,7 +1765,7 @@ fn expectRefusedGetState(data: []const u8, message: []const u8) !void {
     try testing.expectError(error.BackendFailed, probe.handle.?.state(probe.arena.allocator(), &refusal));
     try testing.expectEqualStrings(message, refusal.message);
     const after = try probe.handle.?.state(probe.arena.allocator(), &refusal);
-    try testing.expectEqual(oap_types.SessionStatus.idle, after.status);
+    try testing.expectEqual(oxap_types.SessionStatus.idle, after.status);
 }
 
 test "a get_state naming no session is refused at open and on a state request, which leaves the session usable" {
@@ -1803,8 +1803,8 @@ const fake_steer_state =
     \\
 ;
 
-fn steerRequest(arena: std.mem.Allocator, target: ?[]const u8) !oap_types.MessageSubmitRequest {
-    const messages = try arena.dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "adjust" } }});
+fn steerRequest(arena: std.mem.Allocator, target: ?[]const u8) !oxap_types.MessageSubmitRequest {
+    const messages = try arena.dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "adjust" } }});
     return .{ .session_id = "s1", .messages = messages, .delivery = .steer, .target_run_id = target };
 }
 
@@ -1818,9 +1818,9 @@ test "a steer reaches Pi as its own command, admits against the started run and 
 
     var request = try steerRequest(probe.arena.allocator(), admitted.run_id);
     const steered = try probe.handle.?.submit(probe.arena.allocator(), &request, "steer-request", &refusal);
-    try testing.expectEqual(oap_types.RequestedDelivery.steer, steered.requested_delivery);
-    try testing.expectEqual(oap_types.EffectiveDelivery.steer, steered.effective_delivery);
-    try testing.expectEqual(oap_types.Admission.steered, steered.admission);
+    try testing.expectEqual(oxap_types.RequestedDelivery.steer, steered.requested_delivery);
+    try testing.expectEqual(oxap_types.EffectiveDelivery.steer, steered.effective_delivery);
+    try testing.expectEqual(oxap_types.Admission.steered, steered.admission);
     try testing.expectEqual(@as(?u64, 1), steered.target_sequence);
     try testing.expectEqualStrings(admitted.run_id.?, steered.run_id.?);
     try testing.expectEqual(@as(usize, 1), steered.message_ids.len);
@@ -1936,7 +1936,7 @@ test "a steer during an extension dialog reports the waiting status" {
 
     var request = try steerRequest(probe.arena.allocator(), admitted.run_id);
     const steered = try probe.handle.?.submit(probe.arena.allocator(), &request, "steer-request", &refusal);
-    try testing.expectEqual(oap_types.RunStatus.waiting_for_input, steered.status.?);
+    try testing.expectEqual(oxap_types.RunStatus.waiting_for_input, steered.status.?);
 
     const state = try probe.handle.?.state(probe.arena.allocator(), &refusal);
     try testing.expectEqual(@as(usize, 1), state.active_runs.len);
@@ -1978,7 +1978,7 @@ test "a steer refuses a run control as unadvertised" {
 
 const fake_compaction_result = "{\"summary\":\"the summary\",\"firstKeptEntryId\":\"e1\",\"tokensBefore\":20,\"estimatedTokensAfter\":5,\"usage\":{},\"details\":{}}";
 
-fn compactRequest(focus: ?[]const u8) oap_types.SessionCompactRequest {
+fn compactRequest(focus: ?[]const u8) oxap_types.SessionCompactRequest {
     return .{ .session_id = "s1", .focus = focus };
 }
 
@@ -1994,7 +1994,7 @@ test "a compaction request runs Pi's compact command as a run of its own, with t
     _ = try probe.open(&refusal);
     const request = compactRequest("keep the plan");
     const admitted = try probe.handle.?.vtable.compact.?(probe.handle.?.ptr, probe.arena.allocator(), &request, "compact", &refusal);
-    try testing.expectEqual(oap_types.Admission.started, admitted.admission);
+    try testing.expectEqual(oxap_types.Admission.started, admitted.admission);
     var seen = std.ArrayList(contract.Event).empty;
     const completed = try probe.pumpUntil("run.completed", &seen);
     const kinds = [_][]const u8{ "run.started", "run.compaction.started", "run.compaction.ended", "run.completed" };
@@ -2046,7 +2046,7 @@ test "a cancelled compaction aborts Pi and settles cancelled" {
     const request = compactRequest(null);
     const admitted = try probe.handle.?.vtable.compact.?(probe.handle.?.ptr, probe.arena.allocator(), &request, "compact", &refusal);
     const cancelled = try probe.handle.?.cancel(probe.arena.allocator(), admitted.run_id.?, &refusal);
-    try testing.expectEqual(oap_types.RunStatus.cancelling, cancelled.status);
+    try testing.expectEqual(oxap_types.RunStatus.cancelling, cancelled.status);
     var seen = std.ArrayList(contract.Event).empty;
     _ = try probe.pumpUntil("run.cancelled", &seen);
     var outcome: []const u8 = "";
@@ -2119,7 +2119,7 @@ test "Pi reopens its recorded file and reports the restored settings without OAP
     defer opened.teardown();
     const state_value = try opened.state(held, &refusal);
     try testing.expectEqualStrings("oap-session", state_value.session_id);
-    try testing.expectEqual(oap_types.SessionStatus.idle, state_value.status);
+    try testing.expectEqual(oxap_types.SessionStatus.idle, state_value.status);
     try testing.expect(state_value.recovered);
     try testing.expectEqualStrings(reopen_recovery_reason, state_value.recovery_reason.?);
     try testing.expectEqualStrings("fixture/restored", state_value.current_model_id.?);

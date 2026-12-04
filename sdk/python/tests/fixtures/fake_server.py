@@ -5,7 +5,7 @@ file each. It answers ``protocol.initialize.request`` and
 ``capabilities.request`` itself, then replies to every other envelope from the
 config.
 
-The config path comes from ``OAP_SDK_FAKE_CONFIG``. Recognised keys:
+The config path comes from ``OXAP_SDK_FAKE_CONFIG``. Recognised keys:
 
 ``handshake``
     ``"ready"`` (default), ``"error"``, ``"bad_version"``, ``"silent"``, or
@@ -63,7 +63,7 @@ def envelope(profile: str, kind: str, payload: Dict[str, Any], **members: Any) -
 
 
 def load_config() -> Dict[str, Any]:
-    path = os.environ.get("OAP_SDK_FAKE_CONFIG")
+    path = os.environ.get("OXAP_SDK_FAKE_CONFIG")
     if not path:
         return {}
     with open(path, encoding="utf-8") as handle:

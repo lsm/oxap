@@ -12,7 +12,7 @@ impl Drop for Scratch {
 }
 
 fn scratch(name: &str) -> (Scratch, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("oap-binding-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("oxap-binding-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let path = dir.join("nested").join("bindings.jsonl");
     (Scratch(dir), path)
@@ -22,7 +22,7 @@ fn sample() -> Record {
     Record::from_open(
         "session-1",
         "memory",
-        "memory-oap-v1",
+        "memory-oxap-v1",
         "a-model",
         "/home/op",
         "/work/repo",

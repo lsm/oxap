@@ -496,11 +496,11 @@ test "a long output keeps a line-aligned head and tail around a marker naming th
     var text = std.ArrayList(u8).empty;
     defer text.deinit(std.testing.allocator);
     for (0..400) |i| try text.print(std.testing.allocator, "line {d:0>4}\n", .{i});
-    const summary = try summarizeArtifactBackedOutput(std.testing.allocator, text.items, 400, "/work/.oapx/tool-artifacts/Shell_call.txt");
+    const summary = try summarizeArtifactBackedOutput(std.testing.allocator, text.items, 400, "/work/.oxap/tool-artifacts/Shell_call.txt");
     defer std.testing.allocator.free(summary);
     try std.testing.expect(std.mem.startsWith(u8, summary, "line 0000\n"));
     try std.testing.expect(std.mem.endsWith(u8, summary, "line 0399\n"));
-    try std.testing.expect(std.mem.indexOf(u8, summary, "is saved at /work/.oapx/tool-artifacts/Shell_call.txt") != null);
+    try std.testing.expect(std.mem.indexOf(u8, summary, "is saved at /work/.oxap/tool-artifacts/Shell_call.txt") != null);
     try std.testing.expect(std.mem.indexOf(u8, summary, "(4000 bytes, 400 lines)") != null);
     var lines = std.mem.splitScalar(u8, summary, '\n');
     while (lines.next()) |line| {
@@ -671,7 +671,7 @@ test "artifact helper uses ArtifactStore backend when provided" {
     try std.testing.expectEqual(@as(?[]const u8, null), made.artifact_path);
     try std.testing.expectEqual(@as(usize, 1), made.result.artifacts.slice().len);
     const artifact = made.result.artifacts.slice()[0];
-    try std.testing.expect(std.mem.startsWith(u8, artifact.getUri().?, "makai-artifact://"));
+    try std.testing.expect(std.mem.startsWith(u8, artifact.getUri().?, "oxap-artifact://"));
 
     var stored = try store.read(artifact.artifact_id);
     defer stored.deinit(allocator);

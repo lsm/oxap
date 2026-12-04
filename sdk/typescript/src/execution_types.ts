@@ -1,7 +1,7 @@
 import type { ApiId, ProviderId, ReasoningLevel } from "./models_types";
 import type { AuthFlowHandlers } from "./auth_protocol";
 import type { TimeoutDiagnostics } from "./timeout_diagnostics";
-import type { MakaiLogger } from "./logger";
+import type { OxapLogger } from "./logger";
 
 export type AuthRetryPolicy = "manual" | "auto_once";
 
@@ -147,7 +147,7 @@ export interface ProviderCompleteRequest {
 
 export type ProviderCompleteResponse = CompletionResponse;
 
-export interface MakaiAgentApi {
+export interface OxapAgentApi {
   run(request: AgentRunRequest): Promise<AgentRunResponse>;
   stream(request: AgentRunRequest): AsyncIterable<AgentStreamEvent>;
   switchModel(sessionId: string, modelId: string): Promise<void>;
@@ -155,22 +155,22 @@ export interface MakaiAgentApi {
   streamSelected(sessionId: string, messages: ChatMessage[]): AsyncIterable<AgentStreamEvent>;
 }
 
-export interface MakaiProviderApi {
+export interface OxapProviderApi {
   complete(request: ProviderCompleteRequest): Promise<ProviderCompleteResponse>;
   stream(request: ProviderCompleteRequest): AsyncIterable<ProviderStreamEvent>;
 }
 
-export type MakaiStreamErrorKind = "provider_error" | "transport_error" | "aborted" | "unknown";
+export type OxapStreamErrorKind = "provider_error" | "transport_error" | "aborted" | "unknown";
 
-export class MakaiStreamError extends Error {
-  public readonly kind: MakaiStreamErrorKind;
+export class OxapStreamError extends Error {
+  public readonly kind: OxapStreamErrorKind;
   public readonly code?: string;
   public readonly provider_id?: string;
   public readonly diagnostics?: TimeoutDiagnostics;
 
-  constructor(message: string, options: { kind?: MakaiStreamErrorKind; code?: string; provider_id?: string; diagnostics?: TimeoutDiagnostics } = {}) {
+  constructor(message: string, options: { kind?: OxapStreamErrorKind; code?: string; provider_id?: string; diagnostics?: TimeoutDiagnostics } = {}) {
     super(message);
-    this.name = "MakaiStreamError";
+    this.name = "OxapStreamError";
     this.kind = options.kind ?? "unknown";
     this.code = options.code;
     this.provider_id = options.provider_id;
@@ -178,18 +178,18 @@ export class MakaiStreamError extends Error {
   }
 }
 
-export class MakaiAuthRequiredError extends MakaiStreamError {
+export class OxapAuthRequiredError extends OxapStreamError {
   public readonly code = "auth_required";
   public readonly provider_id: ProviderId;
 
   constructor(providerId: ProviderId, message = `authentication required for provider ${providerId}`) {
     super(message, { kind: "provider_error", code: "auth_required", provider_id: providerId });
-    this.name = "MakaiAuthRequiredError";
+    this.name = "OxapAuthRequiredError";
     this.provider_id = providerId;
   }
 }
 
-export interface MakaiClientOptions {
+export interface OxapClientOptions {
   auth?: {
     auth_retry_policy?: AuthRetryPolicy;
     handlers?: AuthFlowHandlers;
@@ -197,5 +197,5 @@ export interface MakaiClientOptions {
   responseTimeoutMs?: number;
   idleTimeoutMs?: number;
   frameTimeoutMs?: number;
-  logger?: MakaiLogger;
+  logger?: OxapLogger;
 }

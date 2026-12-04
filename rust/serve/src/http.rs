@@ -726,6 +726,7 @@ impl Served {
             ["sessions"] => ("GET", "sessions", "", ""),
             ["sessions", "history"] => ("GET", "history", "", ""),
             ["sessions", id, "state"] => ("GET", "state", *id, ""),
+            ["sessions", id, "skills"] => ("GET", "skills", *id, ""),
             ["sessions", id, "tools"] => ("GET", "tools", *id, ""),
             ["sessions", id, "models"] => ("GET", "models", *id, ""),
             ["sessions", id, "events"] => ("GET", "events", *id, ""),
@@ -786,7 +787,7 @@ impl Served {
             cursor: asked.query("cursor").unwrap_or_default().to_owned(),
             ..stdio::Request::default()
         };
-        if matches!(op, "tools" | "models") {
+        if matches!(op, "tools" | "skills" | "models") {
             request.allow_degraded_features = asked
                 .query
                 .iter()
@@ -1181,7 +1182,7 @@ impl Served {
     ) -> Answer {
         let next = |kind: &str| {
             let next = self.ids.fetch_add(1, Ordering::SeqCst) + 1;
-            format!("oap-{kind}-{next}")
+            format!("oxap-{kind}-{next}")
         };
         let mut payload =
             serde_json::json!({ "error": { "code": error.code, "message": error.message } });
@@ -1251,7 +1252,7 @@ pub(crate) fn status_of(code: &str) -> u16 {
         | "stale_capabilities"
         | "resolution_rejected"
         | "no_run_to_resume" => 409,
-        "open_failed" | "tools_failed" => 502,
+        "open_failed" | "tools_failed" | "skills_failed" => 502,
         "internal" | "probe_failed" | "state_failed" | "history_failed" => 500,
         _ => 400,
     }

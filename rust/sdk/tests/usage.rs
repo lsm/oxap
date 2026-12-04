@@ -32,7 +32,7 @@ async fn observe(client: &Client, agent: bool, stream: bool) -> Result<Value, Er
 
 async fn fixture(raw: &str) -> Client {
     ClientBuilder::new()
-        .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+        .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
         .args([format!("--usage={raw}")])
         .env_clear()
         .connect()

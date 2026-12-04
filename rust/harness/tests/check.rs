@@ -227,7 +227,7 @@ fn an_adapter_pinned_to_a_harness_the_catalog_lacks_fails() {
     held.insert(
         "makai".into(),
         AdapterPin {
-            capability_revision: "makai-oap-v1".into(),
+            capability_revision: "makai-oxap-v1".into(),
             corpus: "fixtures/adapters/makai".into(),
         },
     );

@@ -1,5 +1,5 @@
 const std = @import("std");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const harness_pins = @import("harness_pins");
 const contract = @import("contract");
 const rpc = @import("rpc");
@@ -8,15 +8,15 @@ const json_encode = @import("json_encode");
 pub const capability_revision = harness_pins.claude_code_capability_revision;
 pub const cost_extension = "com.anthropic.claude-code.cost";
 pub const structured_output_extension = "com.anthropic.claude-code.structured_output";
-const protocol_name = oap_types.PROTOCOL;
-pub const protocol_version = oap_types.VERSION;
-pub const profile = oap_types.PROFILE;
+const protocol_name = oxap_types.PROTOCOL;
+pub const protocol_version = oxap_types.VERSION;
+pub const profile = oxap_types.PROFILE;
 pub const endpoint_id = "claude-code.cli";
 pub const harness_owner = "claude-code";
 pub const native_source = "claude-code-native";
 pub const mcp_tool_prefix = "mcp__";
 pub const mcp_source_prefix = "mcp:";
-pub const provided_server = "oap";
+pub const provided_server = "oxap";
 pub const provided_version = "0.1";
 pub const provided_prefix = mcp_tool_prefix ++ provided_server ++ "__";
 
@@ -1626,7 +1626,7 @@ test "a provided tool is listed under its own name, owned by the opener also aft
     var reducer = Reducer.init(&arena, .{ .responder = "host", .provided = &.{"echo"} });
     reducer.open();
     try observeText(&reducer, scratch,
-        \\{"type":"system","session_id":"s","subtype":"init","model":"model-a","tools":["Bash","mcp__oap__echo","mcp__oap__other","mcp__files__read"],"mcp_servers":[{"name":"oap","source":"sdk"},{"name":"files"}],"uuid":"i1"}
+        \\{"type":"system","session_id":"s","subtype":"init","model":"model-a","tools":["Bash","mcp__oxap__echo","mcp__oxap__other","mcp__files__read"],"mcp_servers":[{"name":"oxap","source":"sdk"},{"name":"files"}],"uuid":"i1"}
     );
     try testing.expectEqual(@as(usize, 1), reducer.servers.items.len);
     try testing.expectEqualStrings("files", reducer.servers.items[0]);
@@ -1635,7 +1635,7 @@ test "a provided tool is listed under its own name, owned by the opener also aft
     try testing.expectEqualStrings("echo", served[1].name);
     try testing.expectEqualStrings(native_source, served[1].source);
     try testing.expectEqualStrings("host", served[1].owner);
-    try testing.expectEqualStrings("mcp__oap__other", served[2].name);
+    try testing.expectEqualStrings("mcp__oxap__other", served[2].name);
     try testing.expectEqualStrings(harness_owner, served[2].owner);
     try testing.expectEqualStrings(harness_owner, served[0].owner);
     var compact_arena = std.heap.ArenaAllocator.init(testing.allocator);
@@ -1648,11 +1648,11 @@ test "a provided tool is listed under its own name, owned by the opener also aft
     var plain = Reducer.init(&arena, .{});
     plain.open();
     try observeText(&plain, scratch,
-        \\{"type":"system","session_id":"s","subtype":"init","model":"model-a","tools":["mcp__oap__echo"],"mcp_servers":[{"name":"oap"}],"uuid":"i2"}
+        \\{"type":"system","session_id":"s","subtype":"init","model":"model-a","tools":["mcp__oxap__echo"],"mcp_servers":[{"name":"oxap"}],"uuid":"i2"}
     );
     try testing.expectEqual(@as(usize, 1), plain.servers.items.len);
     const unprovided = (try plain.listTools()).?;
-    try testing.expectEqualStrings("mcp__oap__echo", unprovided[0].name);
+    try testing.expectEqualStrings("mcp__oxap__echo", unprovided[0].name);
     try testing.expectEqualStrings(harness_owner, unprovided[0].owner);
 }
 
@@ -1661,9 +1661,9 @@ test "a provided tool keeps its name over a same-named native tool whichever ini
     defer arena.deinit();
     const scratch = arena.allocator();
     for ([_][]const u8{
-        \\{"type":"system","session_id":"s","subtype":"init","model":"m","tools":["Lookup","mcp__oap__Lookup"],"mcp_servers":[{"name":"oap"}],"uuid":"i1"}
+        \\{"type":"system","session_id":"s","subtype":"init","model":"m","tools":["Lookup","mcp__oxap__Lookup"],"mcp_servers":[{"name":"oxap"}],"uuid":"i1"}
         ,
-        \\{"type":"system","session_id":"s","subtype":"init","model":"m","tools":["mcp__oap__Lookup","Lookup"],"mcp_servers":[{"name":"oap"}],"uuid":"i1"}
+        \\{"type":"system","session_id":"s","subtype":"init","model":"m","tools":["mcp__oxap__Lookup","Lookup"],"mcp_servers":[{"name":"oxap"}],"uuid":"i1"}
         ,
     }) |init| {
         var reducer = Reducer.init(&arena, .{ .responder = "host", .provided = &.{"Lookup"} });
@@ -1682,7 +1682,7 @@ test "a provided tool keeps its name over a same-named native tool whichever ini
     try observeText(&chosen, scratch,
         \\{"type":"stream_event","session_id":"s","event":{"type":"message_start"},"uuid":"e1","user_message_uuid":"turn-1"}
     );
-    try testing.expect(!chosen.excludes("mcp__oap__echo"));
+    try testing.expect(!chosen.excludes("mcp__oxap__echo"));
     try testing.expect(chosen.excludes("Bash"));
 }
 
@@ -3047,7 +3047,7 @@ fn providedRun(arena: *std.heap.ArenaAllocator, tool_use_id: []const u8, policy:
     try observeText(&reducer, scratch,
         \\{"type":"stream_event","session_id":"s","event":{"type":"message_start"},"uuid":"e1","user_message_uuid":"turn-1"}
     );
-    const frame = try std.fmt.allocPrint(scratch, "{{\"type\":\"assistant\",\"message\":{{\"id\":\"msg_1\",\"model\":\"m\",\"content\":[{{\"type\":\"tool_use\",\"id\":\"{s}\",\"name\":\"mcp__oap__echo\",\"input\":{{\"text\":\"hi\"}}}}]}},\"parent_tool_use_id\":null,\"session_id\":\"s\",\"uuid\":\"a1\",\"user_message_uuid\":\"turn-1\"}}", .{tool_use_id});
+    const frame = try std.fmt.allocPrint(scratch, "{{\"type\":\"assistant\",\"message\":{{\"id\":\"msg_1\",\"model\":\"m\",\"content\":[{{\"type\":\"tool_use\",\"id\":\"{s}\",\"name\":\"mcp__oxap__echo\",\"input\":{{\"text\":\"hi\"}}}}]}},\"parent_tool_use_id\":null,\"session_id\":\"s\",\"uuid\":\"a1\",\"user_message_uuid\":\"turn-1\"}}", .{tool_use_id});
     try observeText(&reducer, scratch, frame);
     return reducer;
 }
@@ -3173,8 +3173,8 @@ test "the endpoint an action call names as its requester is the one the caller s
     var stock = try callingRun(&arena, .{});
     try testing.expectEqualStrings(endpoint_id, citedBy(&stock, "action.call.requested", "requested_by") orelse return error.NoActionCall);
 
-    var supplied = try callingRun(&arena, .{ .endpoint = "makai.agent-control" });
-    try testing.expectEqualStrings("makai.agent-control", citedBy(&supplied, "action.call.requested", "requested_by") orelse return error.NoActionCall);
+    var supplied = try callingRun(&arena, .{ .endpoint = "oxap.agent-control" });
+    try testing.expectEqualStrings("oxap.agent-control", citedBy(&supplied, "action.call.requested", "requested_by") orelse return error.NoActionCall);
 }
 
 test "the revision every envelope cites is the one the caller supplied" {
@@ -3186,10 +3186,10 @@ test "the revision every envelope cites is the one the caller supplied" {
         try testing.expectEqualStrings(capability_revision, envelope.object.get("capability_revision").?.string);
     }
 
-    var supplied = try callingRun(&arena, .{ .revision = "makai-oap-core-v1" });
+    var supplied = try callingRun(&arena, .{ .revision = "oxap-core-v1" });
     try testing.expect(supplied.envelopes.items.len > 1);
     for (supplied.envelopes.items) |envelope| {
-        try testing.expectEqualStrings("makai-oap-core-v1", envelope.object.get("capability_revision").?.string);
+        try testing.expectEqualStrings("oxap-core-v1", envelope.object.get("capability_revision").?.string);
     }
     try testing.expect(citedBy(&supplied, "run.failed", "error") == null);
 }

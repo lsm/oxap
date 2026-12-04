@@ -158,3 +158,46 @@ calls the tool twice in each session. `accept` is asked both times,
 `tools/call`, and `decline` is asked both times and reaches no call.
 Go and Rust do not map it yet, so the descriptor's `action.permissions` reason
 is unchanged until all three do.
+
+## Run-scoped tool and skill configuration probe
+
+On the pinned 0.171.0 binary, a subscribed, idle thread accepted
+`thread/resume` with a new `config` and kept its existing runtime
+configuration. Its next model request still offered both MCP tools and all
+three selected skills. A successful resume reply alone cannot establish that
+a run's exclusions took effect.
+
+With `thread_unload_delay_secs = 0`, `thread/unsubscribe` followed by
+`thread/closed` confirmed unloading. Resuming the same thread ID then
+applied `mcp_servers.sample.disabled_tools = ["sample_tool"]` and
+`skills.config = [{name, enabled: false}, ...]`. The next Responses request
+offered only the control tool from that MCP server, and its latest skill
+instructions omitted one repo, one user, and one bundled system skill.
+The earlier skill instructions remained in the request's conversation history.
+After another unload, resuming with the original config restored both tools
+and all three skills in the current instructions.
+
+In every phase, `skills/list {cwds, forceReload: true}` still reported the
+same three skills enabled. That request has no thread ID and did not reflect
+the thread's overrides. The admin scope was untested. The probe measures what
+Codex sends to the model. It does not establish whether a model can still use
+a skill from history or read its file directly.
+
+The loaded-thread transition in design step 5 fails. Revise the design before
+implementing either run-selection capability. The revision needs a confirmed
+unload boundary and a decision about skill instructions retained in history.
+
+Run from the repository root with Python 3.11+ and the release binary on PATH:
+
+```sh
+(
+  mkdir /tmp/oap-verify.lock || exit 1
+  trap 'rmdir /tmp/oap-verify.lock' EXIT
+  python3 research/codex-thread-config-probe.py "$(command -v codex)"
+)
+```
+
+The probe starts Codex with an isolated home and uses loopback MCP and
+Responses fixtures. The macOS arm64 release archive matched the SHA-256
+above. The probe observed four model requests, two confirmed unloads, one
+thread ID, and app-server exit 0.

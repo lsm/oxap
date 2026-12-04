@@ -294,7 +294,7 @@ struct Codex {
 impl Codex {
     fn open(name: &str, script: &str, shutdown: Duration) -> Self {
         let dir =
-            std::env::temp_dir().join(format!("oap-codex-contract-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("oxap-codex-contract-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let adapter = Adapter::new(Config {

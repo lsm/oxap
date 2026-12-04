@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { createOapClient } from "../src";
+import { createOxapClient } from "../src";
 
-const fixture = join(process.cwd(), "sdk/typescript/test/fixtures/oap-server.js");
+const fixture = join(process.cwd(), "sdk/typescript/test/fixtures/oxap-server.js");
 
 test("a model entry carries the facts the provider published", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture] });
+  const client = await createOxapClient({ command: process.execPath, args: [fixture] });
   try {
     const listed = await client.models.list();
     const model = listed.models[0];
@@ -24,7 +24,7 @@ test("a model entry carries the facts the provider published", async () => {
 });
 
 test("an absent fact stays absent rather than becoming an empty value", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture] });
+  const client = await createOxapClient({ command: process.execPath, args: [fixture] });
   try {
     const listed = await client.models.list();
     const model = listed.models[0];

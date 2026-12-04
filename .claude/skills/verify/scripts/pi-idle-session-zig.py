@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[4]
-SCENARIO = ROOT / "go/cmd/goap/testdata/parity/pi/scenario.jsonl"
+SCENARIO = ROOT / "go/cmd/goxap/testdata/parity/pi/scenario.jsonl"
 PEER = ROOT / "rust/adapter/pi/tests/fixtures/session-open.sh"
 
 

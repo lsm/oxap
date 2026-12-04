@@ -14,7 +14,7 @@ The script runs `oxap serve --config` with a `session_history` path and a tempor
 HOME, opens a session, starts a run that waits on a permission, queues a second
 prompt, then reads `<path>.runs` and checks its CRC framing. It must hold
 `admitted` and `started` for the running run and `admitted` with the submit
-request for the queued one, in that order, as `goap hub` writes them. After
+request for the queued one, in that order, as `goxap hub` writes them. After
 both runs are cancelled no run may be open; the Zig store compacts by appending,
 so the file can still hold the settled records. With `--shutdown` it asks for a graceful
 shutdown instead, which cancels the queued run, must list it under `held` in

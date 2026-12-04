@@ -10,7 +10,7 @@ const reducer_blind_control_ops = [_][]const u8{ "close", "assert-state", "resum
 
 const hook_callback_subtype = "hook_callback";
 
-const current_version = harness_pins.claude_code_label;
+const current_version = harness_pins.claude_code_admits[0];
 
 fn containsName(names: []const []const u8, candidate: []const u8) bool {
     for (names) |name| {

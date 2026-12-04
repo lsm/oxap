@@ -24,6 +24,10 @@
       "level": "degraded",
       "reason": "only pinned command, file-change, and MCP item families are normalized"
     },
+    "action.tools.list": {
+      "level": "degraded",
+      "reason": "MCP tools only"
+    },
     "capabilities": {
       "level": "native"
     },
@@ -102,7 +106,7 @@
     },
     "user_input": {
       "level": "degraded",
-      "reason": "Codex option questions normalize to OAP single-choice input"
+      "reason": "Codex option questions normalize to OXAP single-choice input"
     }
   }
 }

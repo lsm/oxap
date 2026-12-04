@@ -164,7 +164,7 @@ pub fn initializeRequest(arena: std.mem.Allocator, request_id: []const u8, serve
     return std.mem.concat(arena, u8, &.{ "{\"request\":{\"hooks\":{\"PreToolUse\":[{\"matcher\":null,\"hookCallbackIds\":[\"" ++ tool_selection_hook ++ "\"]}]}", servers, ",\"subtype\":\"initialize\"},\"request_id\":", id, ",\"type\":\"control_request\"}" });
 }
 
-pub const tool_selection_hook = "oap_tool_selection";
+pub const tool_selection_hook = "oxap_tool_selection";
 pub const pre_tool_use = "PreToolUse";
 
 pub fn hookContinue(arena: std.mem.Allocator, request_id: []const u8) ![]const u8 {
@@ -399,11 +399,11 @@ test "provided tools are pre-allowed by their MCP names, after any allowlist and
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allowed = try spawnFor(arena.allocator(), .{ .executable = "/bin/claude", .tools = .{ .allowed = &.{"Read"} }, .provided = &.{ "echo", "look" } });
-    const want_allowed = [_][]const u8{ "--tools", "Read", "--allowedTools", "Read", "mcp__oap__echo", "mcp__oap__look" };
+    const want_allowed = [_][]const u8{ "--tools", "Read", "--allowedTools", "Read", "mcp__oxap__echo", "mcp__oxap__look" };
     try std.testing.expectEqual(want_allowed.len, allowed.args.len - fixed_argv.len);
     for (want_allowed, allowed.args[fixed_argv.len..]) |expected, got| try std.testing.expectEqualStrings(expected, got);
     const open = try spawnFor(arena.allocator(), .{ .executable = "/bin/claude", .tools = .unrestricted, .provided = &.{"echo"} });
-    const want_open = [_][]const u8{ "--allowedTools", "mcp__oap__echo" };
+    const want_open = [_][]const u8{ "--allowedTools", "mcp__oxap__echo" };
     try std.testing.expectEqual(want_open.len, open.args.len - fixed_argv.len);
     for (want_open, open.args[fixed_argv.len..]) |expected, got| try std.testing.expectEqualStrings(expected, got);
     const none = try spawnFor(arena.allocator(), .{ .executable = "/bin/claude", .tools = .unrestricted });
@@ -413,7 +413,7 @@ test "provided tools are pre-allowed by their MCP names, after any allowlist and
 test "the initialize request names the provided server only when tools are provided" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    try std.testing.expectEqualStrings("{\"request\":{\"hooks\":{\"PreToolUse\":[{\"matcher\":null,\"hookCallbackIds\":[\"oap_tool_selection\"]}]},\"sdkMcpServers\":[\"oap\"],\"subtype\":\"initialize\"},\"request_id\":\"req_1\",\"type\":\"control_request\"}", try initializeRequest(arena.allocator(), "req_1", true));
+    try std.testing.expectEqualStrings("{\"request\":{\"hooks\":{\"PreToolUse\":[{\"matcher\":null,\"hookCallbackIds\":[\"oxap_tool_selection\"]}]},\"sdkMcpServers\":[\"oxap\"],\"subtype\":\"initialize\"},\"request_id\":\"req_1\",\"type\":\"control_request\"}", try initializeRequest(arena.allocator(), "req_1", true));
     try std.testing.expect(std.mem.indexOf(u8, try initializeRequest(arena.allocator(), "req_1", false), "sdkMcpServers") == null);
 }
 
@@ -727,7 +727,7 @@ test "the control frames are the ones the pinned marshal produces, keys sorted" 
     const scratch = arena.allocator();
 
     try std.testing.expectEqualStrings(
-        "{\"request\":{\"hooks\":{\"PreToolUse\":[{\"matcher\":null,\"hookCallbackIds\":[\"oap_tool_selection\"]}]},\"subtype\":\"initialize\"},\"request_id\":\"req_1\",\"type\":\"control_request\"}",
+        "{\"request\":{\"hooks\":{\"PreToolUse\":[{\"matcher\":null,\"hookCallbackIds\":[\"oxap_tool_selection\"]}]},\"subtype\":\"initialize\"},\"request_id\":\"req_1\",\"type\":\"control_request\"}",
         try initializeRequest(scratch, "req_1", false),
     );
     try std.testing.expectEqualStrings(

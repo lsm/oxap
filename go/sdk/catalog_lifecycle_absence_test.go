@@ -6,21 +6,21 @@ import (
 
 func lifecycleList(t *testing.T, shape string) (*ListModelsResponse, error) {
 	t.Helper()
-	client := newTestClient(t, scenarioOAP, "OAPX_TEST_CATALOG_LIFECYCLE="+shape)
+	client := newTestClient(t, scenarioOXAP, "OXAP_TEST_CATALOG_LIFECYCLE="+shape)
 	defer client.Close()
 	return client.Models.List(testContext(t), ListModelsRequest{})
 }
 
 func lifecycleListFilteringDeprecated(t *testing.T, shape string, includeDeprecated bool) (*ListModelsResponse, error) {
 	t.Helper()
-	client := newTestClient(t, scenarioOAP, "OAPX_TEST_CATALOG_LIFECYCLE="+shape)
+	client := newTestClient(t, scenarioOXAP, "OXAP_TEST_CATALOG_LIFECYCLE="+shape)
 	defer client.Close()
 	return client.Models.List(testContext(t), ListModelsRequest{IncludeDeprecated: &includeDeprecated})
 }
 
 func lifecycleResolve(t *testing.T, shape string) (*ModelDescriptor, error) {
 	t.Helper()
-	client := newTestClient(t, scenarioOAP, "OAPX_TEST_CATALOG_LIFECYCLE="+shape)
+	client := newTestClient(t, scenarioOXAP, "OXAP_TEST_CATALOG_LIFECYCLE="+shape)
 	defer client.Close()
 	return client.Models.Resolve(testContext(t), ResolveModelRequest{ModelID: shape})
 }

@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use oxap_provider::{
-    AssistantContent, ContentPart, Context, Message, StopReason, TextPart, Tool, ToolChoice,
-    UserContent,
+    AssistantContent, ContentPart, Context, ImagePart, Message, StopReason, TextPart, Tool,
+    ToolCall, ToolChoice, ToolResult, UserContent,
 };
 use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
@@ -11,7 +11,7 @@ use serde_json::Value;
 pub const CODE_INVALID_REQUEST: &str = "invalid_request";
 pub const CODE_UNSUPPORTED_FEATURE: &str = "unsupported_feature";
 
-const REFUSAL_TEXT_ONLY: &str = "this endpoint forwards text content only";
+const REFUSAL_IMAGE: &str = "this endpoint forwards only inline images in user or tool messages";
 const REFUSAL_MISPLACED_PART: &str = "a reasoning or tool_call part belongs to an assistant message, a tool_result to a user or tool message, and a tool-role message must carry one";
 
 #[derive(Debug, Default, Deserialize)]
@@ -62,12 +62,48 @@ pub struct Prepared {
     pub conversation: Context,
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Part {
+    Text {
+        text: String,
+    },
+    Image {
+        image: InlineImage,
+    },
+    ToolCall {
+        tool_call_id: String,
+        name: String,
+        arguments_json: Value,
+        carry: Option<String>,
+    },
+    ToolResult(ResultPart),
+    Reasoning,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResultPart {
+    tool_call_id: String,
+    result: Value,
+    #[serde(default)]
+    is_error: bool,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
-struct PartText {
-    #[serde(rename = "type")]
-    kind: String,
-    text: String,
+struct InlineImage {
+    url: Option<String>,
+    data: String,
+    media_type: String,
+}
+
+impl InlineImage {
+    fn supported(&self) -> bool {
+        self.url.is_none() && !self.data.is_empty() && !self.media_type.is_empty()
+    }
 }
 
 #[derive(Deserialize)]
@@ -116,9 +152,6 @@ impl CreateRequest {
         if let Some(reason) = self.unforwarded() {
             return Err(unsupported(reason));
         }
-        if let Some(reason) = message_refusal(&self.messages) {
-            return Err(unsupported(reason));
-        }
         let conversation = self.conversation().map_err(|reason| unsupported(&reason))?;
         if self.output_schema.is_some() {
             return Err(unsupported(
@@ -159,28 +192,97 @@ impl CreateRequest {
 
     fn conversation(&self) -> Result<Context, String> {
         let mut conversation = Context::default();
+        let mut tool_names = BTreeMap::new();
         for message in &self.messages {
-            let text = text_of(message.content.as_deref())?;
-            match message.role.as_str() {
+            let role = message.role.as_str();
+            let parts = parts_of(message.content.as_deref())?;
+            check_placement(role, &parts)?;
+            let mut content = Vec::new();
+            let mut text = String::new();
+            let mut has_result = false;
+            for part in parts {
+                match part {
+                    Part::Text { text: value } => {
+                        text.push_str(&value);
+                        content.push(ContentPart::Text(TextPart { text: value }));
+                    }
+                    Part::Image { image } => content.push(ContentPart::Image(ImagePart {
+                        data: image.data,
+                        media_type: image.media_type,
+                    })),
+                    Part::ToolCall { carry: Some(_), .. } => {
+                        return Err("this provider does not round-trip a carry; see round_trips_carry on its descriptor".into());
+                    }
+                    Part::ToolCall {
+                        tool_call_id,
+                        name,
+                        arguments_json,
+                        carry: None,
+                    } => {
+                        tool_names.insert(tool_call_id.clone(), name.clone());
+                        content.push(ContentPart::ToolCall(ToolCall {
+                            id: tool_call_id,
+                            name,
+                            arguments: json_text(arguments_json),
+                            thought_signature: None,
+                        }));
+                    }
+                    Part::ToolResult(ResultPart {
+                        tool_call_id,
+                        result,
+                        is_error,
+                    }) => {
+                        let tool_name = tool_names.get(&tool_call_id).cloned().unwrap_or_default();
+                        conversation.messages.push(Message::ToolResult(ToolResult {
+                            tool_call_id,
+                            tool_name,
+                            parts: vec![ContentPart::Text(TextPart {
+                                text: json_text(result),
+                            })],
+                            is_error,
+                            ..ToolResult::default()
+                        }));
+                        has_result = true;
+                    }
+                    Part::Reasoning => {
+                        return Err("this endpoint does not carry a reasoning part yet".into())
+                    }
+                    Part::Unknown => {
+                        return Err("this endpoint does not carry this content part".into())
+                    }
+                }
+            }
+            match role {
                 "system" | "developer" => {
                     conversation.system_prompt = Some(match conversation.system_prompt.take() {
                         Some(joined) => format!("{joined}\n\n{text}"),
                         None => text,
                     })
                 }
-                "user" => conversation
-                    .messages
-                    .push(Message::User(UserContent::Text(text))),
+                "user" | "tool" => {
+                    if content
+                        .iter()
+                        .any(|part| matches!(part, ContentPart::Image(_)))
+                    {
+                        conversation
+                            .messages
+                            .push(Message::User(UserContent::Parts(content)));
+                    } else if !has_result || !text.is_empty() {
+                        conversation
+                            .messages
+                            .push(Message::User(UserContent::Text(text)));
+                    }
+                }
                 "assistant" => conversation
                     .messages
                     .push(Message::Assistant(AssistantContent {
-                        parts: vec![ContentPart::Text(TextPart { text })],
+                        parts: content,
                         stop_reason: StopReason::Stop,
                         api: String::new(),
                         provider: String::new(),
                         model: String::new(),
                     })),
-                role => return Err(format!("this endpoint does not carry a {role} message yet")),
+                _ => return Err(format!("this endpoint does not carry a {role} message yet")),
             }
         }
         conversation.tools = self
@@ -214,58 +316,44 @@ fn tool_choice_of(raw: Option<&RawValue>) -> Option<Option<ToolChoice>> {
     }
 }
 
-fn parts_of(content: Option<&RawValue>) -> Option<Vec<PartText>> {
-    serde_json::from_str::<Option<Vec<PartText>>>(content?.get())
-        .ok()
-        .map(Option::unwrap_or_default)
+fn parts_of(content: Option<&RawValue>) -> Result<Vec<Part>, String> {
+    let raw = content.map_or("", RawValue::get);
+    if let Ok(text) = serde_json::from_str::<Option<String>>(raw) {
+        return Ok(vec![Part::Text {
+            text: text.unwrap_or_default(),
+        }]);
+    }
+    serde_json::from_str(raw).map_err(|_| "this endpoint cannot read the message content".into())
 }
 
-fn message_refusal(messages: &[RequestMessage]) -> Option<&'static str> {
-    for message in messages {
-        let Some(parts) = parts_of(message.content.as_deref()) else {
-            if message.role == "tool" {
-                return Some(REFUSAL_MISPLACED_PART);
-            }
-            continue;
-        };
-        if parts.iter().any(|part| part.kind == "image") {
-            return Some(REFUSAL_TEXT_ONLY);
-        }
-        let mut carries_result = false;
-        for part in &parts {
-            match part.kind.as_str() {
-                "reasoning" | "tool_call" if message.role != "assistant" => {
-                    return Some(REFUSAL_MISPLACED_PART)
-                }
-                "tool_result" if message.role != "user" && message.role != "tool" => {
-                    return Some(REFUSAL_MISPLACED_PART)
-                }
-                "tool_result" => carries_result = true,
-                _ => {}
-            }
-        }
-        if message.role == "tool" && !carries_result {
-            return Some(REFUSAL_MISPLACED_PART);
-        }
+fn check_placement(role: &str, parts: &[Part]) -> Result<(), String> {
+    let user_input = matches!(role, "user" | "tool");
+    if parts
+        .iter()
+        .any(|part| matches!(part, Part::Image { image } if !user_input || !image.supported()))
+    {
+        return Err(REFUSAL_IMAGE.into());
     }
-    None
-}
-
-fn text_of(content: Option<&RawValue>) -> Result<String, String> {
-    if let Some(Ok(text)) = content.map(|raw| serde_json::from_str::<Option<String>>(raw.get())) {
-        return Ok(text.unwrap_or_default());
-    }
-    let parts = parts_of(content)
-        .ok_or_else(|| "this endpoint carries only text content yet".to_owned())?;
-    let mut joined = String::new();
+    let mut carries_result = false;
     for part in parts {
-        if part.kind != "text" {
-            return Err(format!(
-                "this endpoint does not carry a {} part yet",
-                part.kind
-            ));
+        match part {
+            Part::Reasoning | Part::ToolCall { .. } if role != "assistant" => {
+                return Err(REFUSAL_MISPLACED_PART.into());
+            }
+            Part::ToolResult(_) if !user_input => return Err(REFUSAL_MISPLACED_PART.into()),
+            Part::ToolResult(_) => carries_result = true,
+            _ => {}
         }
-        joined.push_str(&part.text);
     }
-    Ok(joined)
+    if role == "tool" && !carries_result {
+        return Err(REFUSAL_MISPLACED_PART.into());
+    }
+    Ok(())
+}
+
+fn json_text(value: Value) -> String {
+    match value {
+        Value::String(text) => text,
+        value => value.to_string(),
+    }
 }

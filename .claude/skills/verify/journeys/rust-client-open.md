@@ -16,7 +16,7 @@ session its envelope does not. The `validation` tests check that
 `with_envelope_validation` refuses a success or `error.response` envelope the
 schema rejects, on every call, while a plain client accepts the same bytes.
 
-The script builds `oap-rust-hub`, the `open` example and `goap`, starts each
+The script builds `oxap-rust-hub`, the `open` example and `goxap`, starts each
 hub with a memory adapter, and runs the example against it. Require exit 0, the
 PASS line, and for both hubs `opened s-client memory`, `minted true memory`,
 `duplicate 409 session_exists` and `unknown 404 unknown_adapter`. `rust.json`

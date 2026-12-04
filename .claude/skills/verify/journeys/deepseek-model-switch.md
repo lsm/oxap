@@ -11,8 +11,8 @@ each check one tree. The served check compares them over stdio:
 
 ```sh
 zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oapx"
-OAP_OAPX_BIN="$EVIDENCE/oapx/bin/oxap" go test ./go/cmd/goap/ \
-  -run 'TestBackendsMatchOapx/deepseek-switch' -count=1 -v
+OXAP_ZIG_BIN="$EVIDENCE/oapx/bin/oxap" go test ./go/cmd/goxap/ \
+  -run 'TestBackendsMatchOxap/deepseek-switch' -count=1 -v
 ```
 
 The `deepseek-switch` fixture opens with `reasoning_level: high`, switches to
@@ -24,18 +24,18 @@ with `reason: unsatisfiable` and `field: model_id`, and an idempotent success.
 Both must also write the same lines to their children: two `initialize`
 frames carrying `reasoningEffort: high`, one per model, and a `shutdown` to
 the first runtime only after the second has answered. A `--- PASS` line for
-the subtest is the result; a skip means `OAP_OAPX_BIN` was not set and proves
+the subtest is the result; a skip means `OXAP_ZIG_BIN` was not set and proves
 nothing.
 
 All three stdio hubs expose a separate transport operation for a held
 session. Run the same scenario against each binary:
 
 ```sh
-go build -o "$EVIDENCE/goap" ./go/cmd/goap
-CARGO_TARGET_DIR="$EVIDENCE/rust" cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
+go build -o "$EVIDENCE/goxap" ./go/cmd/goxap
+CARGO_TARGET_DIR="$EVIDENCE/rust" cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
 python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/oapx/bin/oxap"
-python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/goap" --verb hub
-python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/rust/debug/oap-rust-hub" --verb serve
+python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/goxap" --verb hub
+python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/rust/debug/oxap-rust-hub" --verb serve
 ```
 
 The fixture opens a Pro session, switches it to Flash, and completes its

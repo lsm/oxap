@@ -11,7 +11,7 @@ assert Path(os.environ["HOME"]) == Path.cwd()
 assert set(os.environ) <= {"HOME", "PATH", "MODE", "NODE_ENV", "LC_CTYPE"}
 mode = os.environ["MODE"]
 binding = sys.argv[sys.argv.index("--session-id") + 1]
-qualified = "mcp__oap__echo"
+qualified = "mcp__oxap__echo"
 
 
 def read():
@@ -37,7 +37,7 @@ def control(identifier, request, expected):
 
 def mcp_call(identifier):
     send("control_request", request_id=identifier, request={
-        "subtype": "mcp_message", "server_name": "oap", "message": {
+        "subtype": "mcp_message", "server_name": "oxap", "message": {
             "jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {
                 "name": "echo", "arguments": {"text": "hi"},
                 "_meta": {"claudecode/toolUseId": "toolu_echo"},
@@ -56,7 +56,7 @@ def expect_mcp(identifier, **payload):
 
 initialize = read()
 assert initialize["request"]["subtype"] == "initialize"
-assert initialize["request"]["sdkMcpServers"] == ["oap"]
+assert initialize["request"]["sdkMcpServers"] == ["oxap"]
 send("control_response", response={
     "subtype": "success", "request_id": initialize["request_id"], "response": {},
 })
@@ -64,19 +64,19 @@ turn = read()
 assert turn["type"] == "user" and turn["message"]["content"] == "go"
 uuid = turn["uuid"]
 observe("system", subtype="init", user_message_uuid=uuid, model="fixture",
-        tools=[qualified], mcp_servers=[{"name": "oap"}])
+        tools=[qualified], mcp_servers=[{"name": "oxap"}])
 observe("assistant", uuid="assistant", parent_tool_use_id=None,
         message={"id": "msg", "role": "assistant", "model": "fixture", "content": [
             {"type": "tool_use", "id": "toolu_echo", "name": qualified, "input": {"text": "hi"}},
         ]})
 if mode in {"held", "cancel-held"}:
     mcp_call("call")
-    control("barrier", {"subtype": "mcp_message", "server_name": "oap", "message": {
+    control("barrier", {"subtype": "mcp_message", "server_name": "oxap", "message": {
         "jsonrpc": "2.0", "id": 8, "method": "ping",
     }}, {"mcp_response": {"jsonrpc": "2.0", "id": 8, "result": {}}})
 if mode == "denied":
     reason = "echo is excluded by this run's tool_choice"
-    control("hook", {"subtype": "hook_callback", "callback_id": "oap_tool_selection", "input": {
+    control("hook", {"subtype": "hook_callback", "callback_id": "oxap_tool_selection", "input": {
         "hook_event_name": "PreToolUse", "tool_name": qualified, "tool_use_id": "toolu_echo",
     }}, {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                 "permissionDecisionReason": reason}})

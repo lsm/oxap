@@ -3,11 +3,11 @@ use std::sync::Arc;
 use oxap_adapter::{
     Adapter as AdapterContract, BoxFuture, Descriptor, Error, EventStream, InteractionResolution,
     OpenRequest, Recovery, ResumeRequest, Session as SessionContract, SettingsUpdater,
-    SubmitRequest,
+    SubmitRequest, ToolCatalog, ToolLister,
 };
 use oxap_protocol::{
     MessageSubmitResponse, RunCancelResponse, RunId, SessionSettingsUpdateRequest,
-    SessionSettingsUpdateResponse, SessionState,
+    SessionSettingsUpdateResponse, SessionState, ToolsListRequest,
 };
 
 use crate::adapter::Adapter;
@@ -48,7 +48,7 @@ impl AdapterContract for Adapter {
         let adapter = self.clone();
         background(move |caller| {
             adapter
-                .open_as(request, caller)
+                .open_as(request, caller, &[])
                 .map(|session| Box::new(session) as Box<dyn SessionContract>)
         })
     }
@@ -92,8 +92,19 @@ impl SessionContract for Session {
         Some(self.shared.native_session_id())
     }
 
+    fn tool_lister(&self) -> Option<&dyn ToolLister> {
+        Some(self)
+    }
+
     fn settings_updater(&self) -> Option<&dyn SettingsUpdater> {
         Some(self)
+    }
+}
+
+impl ToolLister for Session {
+    fn tools(&self, request: ToolsListRequest) -> BoxFuture<'_, ToolCatalog> {
+        let shared = self.shared.clone();
+        background(move |_| shared.tools(request))
     }
 }
 

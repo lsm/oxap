@@ -1,10 +1,10 @@
 const std = @import("std");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const native = @import("native");
 
-pub const protocol_name = oap_types.PROTOCOL;
-pub const protocol_version = oap_types.VERSION;
-pub const profile = oap_types.PROFILE;
+pub const protocol_name = oxap_types.PROTOCOL;
+pub const protocol_version = oxap_types.VERSION;
+pub const profile = oxap_types.PROFILE;
 pub const cost_extension = "com.github.copilot.cost";
 pub const routed_model_extension = "com.github.copilot.routed_model";
 pub const endpoint_id = "copilot.headless";
@@ -762,7 +762,7 @@ test "a prompt starts its run at its own user.message, streams, and completes at
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const scratch = arena.allocator();
-    var reducer = Reducer.init(&arena, .{ .session_id = "s1", .native_id = "ses", .revision = "copilot-test-oap-v1" });
+    var reducer = Reducer.init(&arena, .{ .session_id = "s1", .native_id = "ses", .revision = "copilot-test-oxap-v1" });
     const admission = try reducer.admit("s1");
     try testing.expectEqualStrings("started", admission.admission);
     try reducer.bind(admission.run_id, "m-ours");
@@ -1124,7 +1124,7 @@ test "subagent events do not enter the root run" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const scratch = arena.allocator();
-    var reducer = Reducer.init(&arena, .{ .session_id = "s1", .native_id = "ses", .revision = "copilot-test-oap-v1" });
+    var reducer = Reducer.init(&arena, .{ .session_id = "s1", .native_id = "ses", .revision = "copilot-test-oxap-v1" });
     const admission = try reducer.admit("s1");
     try reducer.bind(admission.run_id, "m1");
     try feed(&reducer, scratch, "user.message", "{\"messageId\":\"m1\"}");

@@ -170,7 +170,7 @@ def empty_token(binary):
         environment = {"PATH": "/usr/bin:/bin", "HOME": str(root / "home"), "TMPDIR": str(root),
                        "OXAP_KEYCHAIN_SERVICE": "oxap-probe-" + uuid.uuid4().hex,
                        "OXAP_PROVIDER_SERVICE_URL": "http://127.0.0.1:9", "OXAP_PROVIDER_SERVICE_SECURITY": "loopback",
-                       "OXAP_PROVIDER_SERVICE_TOKEN": "", "OAPX_PROVIDER_SERVICE_TOKEN": "probe-token"}
+                       "OXAP_PROVIDER_SERVICE_TOKEN": ""}
         config = root / "server.json"
         config.write_text(json.dumps({"agent": {"stdio": "raw", "adapter": "loop", "adapters": {"loop": {"type": "oxap"}}}}))
         done = subprocess.run([str(binary), "serve", "--config", str(config)], stdin=subprocess.DEVNULL, capture_output=True,

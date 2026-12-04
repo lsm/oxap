@@ -71,7 +71,7 @@ def run(command, output, label):
 def validators(output):
     template = json.loads((ROOT / "fixtures/valid/core-completed.json").read_text())
     commands = {
-        "go": ["go", "run", "./go/cmd/goap", "validate", "--format", "json"],
+        "go": ["go", "run", "./go/cmd/goxap", "validate", "--format", "json"],
         "rust": ["cargo", "run", "--quiet", "--manifest-path", "rust/Cargo.toml",
                  "-p", "oxap-validation", "--example", "validate", "--"],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate"],
@@ -120,10 +120,10 @@ def main():
         '[dependencies]\nfutures="0.3"\nserde_json="1"\ntokio={version="1",features=["macros","rt"]}\n'
         + f'oxap-sdk={{path={json.dumps(str(ROOT / "rust/sdk"))}}}\n')
     run(["cargo", "build", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-sdk",
-         "--bin", "oap-protocol-fake"], output, "fixture-build")
+         "--bin", "oxap-protocol-fake"], output, "fixture-build")
     run(["cargo", "build", "--offline", "--manifest-path", str(consumer / "Cargo.toml"),
          "--target-dir", str(ROOT / "rust/target")], output, "consumer-build")
-    fixture = ROOT / "rust/target/debug/oap-protocol-fake"
+    fixture = ROOT / "rust/target/debug/oxap-protocol-fake"
     delayed_fixture = output / "delayed-fixture"
     delayed_fixture.write_text(f"#!{sys.executable}\nimport os, sys, time\n"
                                "time.sleep(2)\n"
@@ -155,7 +155,7 @@ def main():
     for index, raw in enumerate(["null", '{"input_tokens":null}', '{"input_tokens":-1}', '{"total_tokens":"3"}',
                                  '{"output_tokens":18446744073709551616}', "[]"]):
         values = json.loads(run([str(ROOT / "rust/target/debug/usage-consumer"),
-                                 str(ROOT / "rust/target/debug/oap-protocol-fake"), raw],
+                                 str(ROOT / "rust/target/debug/oxap-protocol-fake"), raw],
                                 output, f"invalid-{index}"))
         assert len(values) == 4 and all(value.get("error") == "malformed_response" for value in values), values
         print(f"public Rust consumer rejects {raw}: {values}", flush=True)

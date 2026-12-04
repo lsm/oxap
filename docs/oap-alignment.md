@@ -55,7 +55,7 @@ Frame Routing, V1.1") defines the semantics summarized here.
   - Coordination: lsm/open-agent-protocol#3 (makai queued as the third OAP adapter,
   adapter-first; makai's goal is to eventually speak native OAP).
 - Ledger scope: the agent-protocol surface — `zig/src/protocol/agent/` (types,
-  envelope, server, runtime), the stdio host (`zig/src/tools/makai.zig`), and the TS
+  envelope, server, runtime), the stdio host (`zig/src/tools/oxap.zig`), and the TS
   SDK client (`typescript/src/execution_client.ts`). Provider, auth, and tool
   protocols are out of scope until their own passes. The native OAP endpoint added
   under `zig/src/protocol/oap/` (types, envelope, server, bridge) and the
@@ -132,7 +132,7 @@ Worked from `lsm/open-agent-protocol` @ `main`:
 - `decisions/0005-run-controls.md` — the fail-closed run-control gate.
 - `schema/v0.1/*.json` — the normative envelope and payload schemas.
 - the executable validator, then `cmd/oap validate`, now
-  `goap validate` — the validator the conformance evidence below was gathered
+  `goxap validate` — the validator the conformance evidence below was gathered
   with. Decision 0032 renamed the binary and ended the oracle framing, so the
   "oracle" this section once claimed is now a peer validator on both sides.
 
@@ -174,7 +174,7 @@ rather than silently ignored.
 ### Identity domains in native mode
 
 The OAP `session_id` is **not** the native session id. The bridge allocates a
-fresh native NanoID per OAP session and keeps a two-way map. That is deliberate:
+fresh native NanoID per OXAP session and keeps a two-way map. That is deliberate:
 OAP ids are opaque non-empty strings while makai's are a fixed 21-character
 alphabet, so aliasing them would let a caller's id choice decide whether the
 native server accepts a session. Envelope `id` is a fresh ULID per frame;
@@ -184,7 +184,7 @@ ULIDs; the native envelope `message_id` is never exposed as an OAP identity.
 ### Conformance evidence
 
 Three traces produced by the real binary were validated with the OAP repository's
-own validator (`go run ./go/cmd/goap validate`; the command was
+own validator (`go run ./go/cmd/goxap validate`; the command was
 `go run ./go/cmd/oap validate` when this was recorded), all `PASS`:
 
 1. a completed run (initialize, capabilities, session open, session state,
@@ -201,7 +201,7 @@ The frame-by-frame shape of all three was pinned by golden-trace tests in
 its traces.
 
 The endpoint also passes the OAP repository's own conformance harness end to
-end — `go run ./go/cmd/goap conformance --command "oapx serve agent --stdio"`
+end — `go run ./go/cmd/goxap conformance --command "oapx serve agent --stdio"`
 (the recorded command was `go run ./go/cmd/oap conformance --command "makai --oap
 --model <ref>"`, before Decision 0018 made makai first-party and Decision 0032
 renamed the validator; `--model <ref>` is no longer needed because `oapx`
@@ -239,7 +239,7 @@ silent adapter-side compensation. None is compensated for in the code.
 4. **A submission needs a model the core has no place to carry.** OAP
    `session.open.request` has no model field, and makai cannot start a run
    without a `model_ref`. The endpoint takes a process default (`--oap --model`,
-   or `OXAP_OAP_MODEL`) and reports it as `current_model_id`; a submission with
+   or `OXAP_MODEL`) and reports it as `current_model_id`; a submission with
    neither is refused `model_not_found`. Needs either an OAP session-level
    default-model control or acceptance that the default is endpoint
    configuration.

@@ -1,10 +1,10 @@
 const std = @import("std");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const compat = @import("compat");
 
-const protocol_name = oap_types.PROTOCOL;
-const protocol_version = oap_types.VERSION;
-const profile = oap_types.PROFILE;
+const protocol_name = oxap_types.PROTOCOL;
+const protocol_version = oxap_types.VERSION;
+const profile = oxap_types.PROFILE;
 const request_timeout_ms: u64 = 30_000;
 const pollable = @import("builtin").os.tag != .windows;
 const max_answer_bytes: usize = 16 << 20;
@@ -704,7 +704,7 @@ test "a models request carries its degraded consent to the hub as the query the 
     defer compat.net.closeServer(&fake.listener);
     const base = try std.fmt.allocPrint(a, "http://127.0.0.1:{d}", .{compat.net.listenAddress(&fake.listener).getPort()});
     const thread = try std.Thread.spawn(.{}, FakeHub.serve, .{&fake});
-    const link = try HubLink.create(testing.allocator, base, "oapx");
+    const link = try HubLink.create(testing.allocator, base, "oxap");
     defer link.destroy();
     link.session_id = try testing.allocator.dupe(u8, "s1");
     try link.handleLine("{" ++ envelope_head ++ ",\"type\":\"models.request\",\"id\":\"models-1\",\"session_id\":\"s1\",\"payload\":{\"session_id\":\"s1\",\"allow_degraded_features\":[\"models.list\"]}}");
@@ -728,7 +728,7 @@ test "a tools listing goes to the hub's tools route with its degraded consent, a
     defer compat.net.closeServer(&fake.listener);
     const base = try std.fmt.allocPrint(a, "http://127.0.0.1:{d}", .{compat.net.listenAddress(&fake.listener).getPort()});
     const thread = try std.Thread.spawn(.{}, FakeHub.serve, .{&fake});
-    const link = try HubLink.create(testing.allocator, base, "oapx");
+    const link = try HubLink.create(testing.allocator, base, "oxap");
     defer link.destroy();
     link.session_id = try testing.allocator.dupe(u8, "s1");
     try link.handleLine("{" ++ envelope_head ++ ",\"type\":\"action.tools.list.request\",\"id\":\"tools-1\",\"session_id\":\"s1\",\"payload\":{\"session_id\":\"s1\",\"allow_degraded_features\":[\"action.tools.list\"]}}");

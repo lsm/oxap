@@ -38,7 +38,7 @@ refused, falls back to the absent file instead of asking. A shared signed
 identity is what lets both read one item. The gated integration tests use the same session:
 
 ```sh
-(cd rust && OAP_RUST_KEYCHAIN_INTEGRATION=1 cargo test -p oxap-auth --test system_keychain)
+(cd rust && OXAP_RUST_KEYCHAIN_INTEGRATION=1 cargo test -p oxap-auth --test system_keychain)
 ```
 
 They name their service for the run and delete both accounts on every exit.

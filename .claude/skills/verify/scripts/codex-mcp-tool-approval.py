@@ -120,6 +120,22 @@ def verify(binary, codex, root, server):
             reply = hub.call("open", adapter="codex", request=HUB["envelope"]("session.open.request", {
                 "session_id": session, "tool_sources": [{"id": "tools", "kind": "remote", "credential_ref": grant(session)}]}))
             assert reply.get("ok"), f"open {session} failed: {reply.get('error')}"
+            denied_catalog = hub.call("tools", session_id=session)
+            assert denied_catalog["error"]["details"]["feature"] == "action.tools.list", denied_catalog
+
+            def catalog():
+                answer = hub.call("tools", session_id=session, allow_degraded_features=["action.tools.list"])
+                assert answer["ok"], answer
+                listed = answer["result"]
+                assert listed["payload"]["session_id"] == session
+                assert listed["capability_revision"] == revision
+                assert listed["payload"]["sources"] == reply["result"]["payload"]["sources"]
+                tool, = listed["payload"]["tools"]
+                assert tool["name"] == f"mcp.tools.{session}_tool" and tool["source"] == "tools", tool
+                assert tool["input_schema"] == {"type": "object"} and tool["description"] == "Fixture tool", tool
+
+            if session != "allowed":
+                catalog()
             assert hub.call("events", session_id=session)["ok"]
             request = HUB["envelope"]("session.message.submit.request", {
                 "session_id": session, "delivery": "auto",
@@ -157,6 +173,15 @@ def verify(binary, codex, root, server):
             output = json.dumps(server.tool_outputs.get(session, []))
             print(f"{session}: choice={choice} permission requests={len(answered)} resolved={len(set(outcomes))} tools/call={calls} terminal={terminal}")
             assert terminal == "run.completed", f"{session} settled {terminal}"
+            events = [frame["envelope"] for frame in hub.seen if frame.get("envelope", {}).get("session_id") == session]
+            actions = [event["payload"] for event in events if event["type"].startswith("action.call.")]
+            assert len(actions) == CALLS * 3, actions
+            assert all(action["source"] == "tools" and action["name"] == f"mcp.tools.{session}_tool"
+                       for action in actions), actions
+            if session == "allowed":
+                catalog()
+            print(f"{session}: opted-in catalog=1; attributed action events={len(actions)}")
+
             assert len(answered) == asks, f"{session}: {len(answered)} permission requests, expected {asks}"
             assert calls == (CALLS if granted else 0), f"{session}: {calls} calls reached the server"
             assert output.count(f"{session} tool ran") == (CALLS if granted else 0)

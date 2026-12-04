@@ -472,13 +472,13 @@ test "a frame past the limit is refused rather than delivered in pieces" {
 test "the child sees exactly the environment it was given and nothing ambient" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
-    const transport = try shell("env", .{ .executable = "", .environment = &.{"OAP_TRANSPORT_PROBE=kept"} });
+    const transport = try shell("env", .{ .executable = "", .environment = &.{"OXAP_TRANSPORT_PROBE=kept"} });
     defer transport.deinit();
 
     const frames = try drain(transport, arena.allocator());
     var saw_probe = false;
     for (frames) |frame| {
-        if (std.mem.startsWith(u8, frame, "OAP_TRANSPORT_PROBE=")) saw_probe = true;
+        if (std.mem.startsWith(u8, frame, "OXAP_TRANSPORT_PROBE=")) saw_probe = true;
         try testing.expect(!std.mem.startsWith(u8, frame, "PATH="));
     }
     try testing.expect(saw_probe);

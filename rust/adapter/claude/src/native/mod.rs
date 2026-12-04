@@ -66,7 +66,7 @@ pub const CONTROL_HOOK_CALLBACK: &str = "hook_callback";
 pub const CONTROL_MCP_MESSAGE: &str = "mcp_message";
 
 pub const HOOK_PRE_TOOL_USE: &str = "PreToolUse";
-pub const TOOL_SELECTION_HOOK: &str = "oap_tool_selection";
+pub const TOOL_SELECTION_HOOK: &str = "oxap_tool_selection";
 
 pub const STATUS_COMPACTING: &str = "compacting";
 pub const COMPACT_RESULT_SUCCESS: &str = "success";

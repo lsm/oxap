@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dial } from '../src/client.js';
-import { OapSession } from '../src/session.js';
+import { OxapSession } from '../src/session.js';
 import { ServerError, serverCode } from '../src/errors.js';
 import { EnvelopeType, PROTOCOL, PROFILE, VERSION } from '../src/protocol.js';
 import { FakeTransport, sentEnvelopeId, testEnvelope } from './transport.js';
@@ -53,7 +53,7 @@ test('capabilities returns the revision and descriptor', async () => {
         testEnvelope({
           type: EnvelopeType.CapabilitiesResponse,
           id: 'resp-1',
-          inReplyTo: 'oap-request-1',
+          inReplyTo: 'oxap-request-1',
           capabilityRevision: 'reference-memory-v11',
           payload: { endpoint: { id: 'reference.memory', name: 'Memory' }, protocol_versions: ['0.2'] },
         }),
@@ -122,9 +122,9 @@ test('open without a session id lets the adapter mint one', async () => {
   assert.equal(sent.session_id, undefined);
 });
 
-function openedSession(transport: FakeTransport, sessionId = 's-1'): OapSession {
+function openedSession(transport: FakeTransport, sessionId = 's-1'): OxapSession {
   const client = dial(BASE, { fetch: transport.fetch });
-  return new OapSession(client, sessionId, 'memory', 'user');
+  return new OxapSession(client, sessionId, 'memory', 'user');
 }
 
 test('submit fills the payload scope and returns the admission', async () => {
@@ -262,7 +262,7 @@ test('cancel returns the acknowledgement and state returns the snapshot', async 
         testEnvelope({
           type: EnvelopeType.SessionStateResponse,
           id: 'resp-2',
-          inReplyTo: 'oap-request-2',
+          inReplyTo: 'oxap-request-2',
           sessionId: 's-1',
           payload: { session_id: 's-1', status: 'idle' },
         }),
@@ -363,7 +363,7 @@ test('a state response scoped to another session is refused', async () => {
         testEnvelope({
           type: EnvelopeType.SessionStateResponse,
           id: 'resp-2',
-          inReplyTo: 'oap-request-2',
+          inReplyTo: 'oxap-request-2',
           sessionId: 's-other',
           payload: { session_id: 's-other', status: 'idle' },
         }),
@@ -594,7 +594,7 @@ test('a catalog scoped to another session is refused', async () => {
         testEnvelope({
           type: EnvelopeType.ActionToolsListResponse,
           id: 'resp-2',
-          inReplyTo: 'oap-request-2',
+          inReplyTo: 'oxap-request-2',
           sessionId: 's-other',
           capabilityRevision: 'reference-memory-v11',
           payload: {
@@ -618,7 +618,7 @@ test('a catalog payload naming another session is refused', async () => {
         testEnvelope({
           type: EnvelopeType.ActionToolsListResponse,
           id: 'resp-2',
-          inReplyTo: 'oap-request-2',
+          inReplyTo: 'oxap-request-2',
           sessionId: 's-1',
           capabilityRevision: 'reference-memory-v11',
           payload: { session_id: 's-other', tools: [] },
@@ -638,7 +638,7 @@ function catalogTransport(payload: Record<string, unknown>, revision = 'referenc
         testEnvelope({
           type: EnvelopeType.ActionToolsListResponse,
           id: 'resp-2',
-          inReplyTo: 'oap-request-2',
+          inReplyTo: 'oxap-request-2',
           sessionId: 's-1',
           capabilityRevision: revision || undefined,
           payload,

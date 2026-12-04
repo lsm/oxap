@@ -93,13 +93,13 @@ async fn garbage_lines_are_discarded_without_breaking_the_stream() {
 #[tokio::test]
 async fn a_missing_binary_is_a_clear_transport_error() {
     let error = ClientBuilder::new()
-        .command("/definitely/not/here/makai")
+        .command("/definitely/not/here/oxap")
         .connect()
         .await
         .unwrap_err();
     assert!(matches!(error, Error::Transport { .. }), "{error:?}");
     assert!(
-        error.to_string().contains("/definitely/not/here/makai"),
+        error.to_string().contains("/definitely/not/here/oxap"),
         "{error}"
     );
 }
@@ -189,7 +189,7 @@ async fn closing_the_client_reaps_the_child() {
     let pid_file = tempfile::NamedTempFile::new().expect("temp file");
     let client = common::fake_builder("ok")
         .env(
-            "OAP_SDK_FAKE_PID_FILE",
+            "OXAP_SDK_FAKE_PID_FILE",
             pid_file.path().display().to_string(),
         )
         .connect()
@@ -211,7 +211,7 @@ async fn dropping_the_client_terminates_the_child() {
     let pid = {
         let _client = common::fake_builder("ok")
             .env(
-                "OAP_SDK_FAKE_PID_FILE",
+                "OXAP_SDK_FAKE_PID_FILE",
                 pid_file.path().display().to_string(),
             )
             .connect()
@@ -238,7 +238,7 @@ async fn dropping_a_client_mid_stream_terminates_the_child() {
     let pid = {
         let client = common::fake_builder("provider_slow")
             .env(
-                "OAP_SDK_FAKE_PID_FILE",
+                "OXAP_SDK_FAKE_PID_FILE",
                 pid_file.path().display().to_string(),
             )
             .connect()
@@ -339,7 +339,7 @@ async fn the_builder_controls_the_child_environment() {
         .command(common::fake_binary())
         .args(Vec::<String>::new())
         .env_clear()
-        .env("OAP_SDK_FAKE_SCENARIO", "handshake_error")
+        .env("OXAP_SDK_FAKE_SCENARIO", "handshake_error")
         .handshake_timeout(Duration::from_millis(2_000))
         .connect()
         .await

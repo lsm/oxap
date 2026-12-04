@@ -8,6 +8,7 @@ use rustix::io::Errno;
 use serde_json::{json, Map, Value};
 
 use crate::{
+    artifact::{self, ArtifactStore},
     edit::{self, Edited},
     jobs::{self, Jobs},
     permission::Operation,
@@ -81,14 +82,21 @@ pub fn operation(name: &str) -> Option<Operation> {
 }
 
 pub fn execute(call: &ToolCall) -> Option<ToolResult> {
-    let outcome = match call.name.as_str() {
-        "Read" => return Some(run_read(call)),
-        "Edit" => run_edit(&call.arguments),
-        "Write" => run_write(&call.arguments),
-        "Shell" => return Some(run_shell(call)),
+    execute_builtin(call, None)
+}
+
+pub fn execute_with_artifact_store(call: &ToolCall, store: &ArtifactStore) -> Option<ToolResult> {
+    execute_builtin(call, Some(store))
+}
+
+fn execute_builtin(call: &ToolCall, store: Option<&ArtifactStore>) -> Option<ToolResult> {
+    Some(match call.name.as_str() {
+        "Read" => read_in(call, store),
+        "Edit" => run_edit(call),
+        "Write" => run_write(call),
+        "Shell" => shell_in(None, call, store),
         _ => return None,
-    };
-    Some(answer(call, outcome))
+    })
 }
 
 pub fn execute_in(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
@@ -96,17 +104,21 @@ pub fn execute_in(jobs: &Jobs, call: &ToolCall) -> Option<ToolResult> {
         "Shell" if in_background(&call.arguments) => {
             run_background(jobs, &call.id, &call.arguments)
         }
-        "Shell" => return Some(shell_in(Some(jobs), call)),
+        "Shell" => return Some(shell_in(Some(jobs), call, None)),
         "ShellJob" => run_job(jobs, &call.arguments),
         _ => return execute(call),
     };
-    Some(match outcome {
+    Some(text_answer(call, outcome))
+}
+
+fn text_answer(call: &ToolCall, outcome: Result<(String, Value), String>) -> ToolResult {
+    match outcome {
         Ok((body, details)) => ToolResult {
             details: Some(details),
             ..answer(call, Ok(vec![text(body)]))
         },
         Err(error) => answer(call, Err(error)),
-    })
+    }
 }
 
 pub(crate) fn answer(call: &ToolCall, outcome: Result<Vec<ContentPart>, String>) -> ToolResult {
@@ -124,10 +136,14 @@ pub(crate) fn answer(call: &ToolCall, outcome: Result<Vec<ContentPart>, String>)
 }
 
 pub(crate) fn run_read(call: &ToolCall) -> ToolResult {
-    read_result(call).unwrap_or_else(|error| answer(call, Err(error)))
+    read_in(call, None)
 }
 
-fn read_result(call: &ToolCall) -> Result<ToolResult, String> {
+fn read_in(call: &ToolCall, store: Option<&ArtifactStore>) -> ToolResult {
+    read_result(call, store).unwrap_or_else(|error| answer(call, Err(error)))
+}
+
+fn read_result(call: &ToolCall, store: Option<&ArtifactStore>) -> Result<ToolResult, String> {
     let started = Instant::now();
     let args = parse(&call.arguments)?;
     let root = required(&args, "workspace_root")?;
@@ -152,7 +168,7 @@ fn read_result(call: &ToolCall) -> Result<ToolResult, String> {
                 "offset": offset,
                 "limit": limit,
             });
-            text_result_with_artifact(call, "Read", body, details)
+            text_result_with_artifact(call, "Read", body, details, store)
         }
         Content::Image { media_type, data } => {
             let details = json!({
@@ -182,10 +198,14 @@ fn text_result_with_artifact(
     tool: &str,
     output: Vec<u8>,
     details: Value,
+    store: Option<&ArtifactStore>,
 ) -> Result<ToolResult, String> {
     let raw_bytes = output.len();
     let (output, artifact) =
-        spill::spill(tool, &call.id, output).map_err(|io| name(Error::Io(io)))?;
+        spill::spill(tool, &call.id, output, store).map_err(|error| match error {
+            artifact::Error::Io(io) => name(Error::Io(io)),
+            other => format!("{other:?}"),
+        })?;
     let details = match &artifact {
         Some(reference) => json!({
             "raw_bytes": raw_bytes,
@@ -207,7 +227,12 @@ fn text_result_with_artifact(
     })
 }
 
-pub(crate) fn run_write(arguments: &str) -> Result<Vec<ContentPart>, String> {
+pub(crate) fn run_write(call: &ToolCall) -> ToolResult {
+    text_answer(call, write_result(&call.arguments))
+}
+
+fn write_result(arguments: &str) -> Result<(String, Value), String> {
+    let started = Instant::now();
     let args = parse(arguments)?;
     let root = required(&args, "workspace_root")?;
     let path = required(&args, "path")?;
@@ -220,10 +245,25 @@ pub(crate) fn run_write(arguments: &str) -> Result<Vec<ContentPart>, String> {
         compact,
     )
     .map_err(name)?;
-    Ok(vec![text(output.text)])
+    let details = json!({
+        "ok": true,
+        "path": path,
+        "duration_ms": started.elapsed().as_millis(),
+        "raw_bytes": output.written_bytes,
+        "returned_bytes": output.text.len(),
+        "saved_bytes": output.written_bytes.saturating_sub(output.text.len()),
+        "compressed": false,
+        "written_bytes": output.written_bytes,
+    });
+    Ok((output.text, details))
 }
 
-pub(crate) fn run_edit(arguments: &str) -> Result<Vec<ContentPart>, String> {
+pub(crate) fn run_edit(call: &ToolCall) -> ToolResult {
+    text_answer(call, edit_result(&call.arguments))
+}
+
+fn edit_result(arguments: &str) -> Result<(String, Value), String> {
+    let started = Instant::now();
     let args = parse(arguments)?;
     let (root, path) = (required(&args, "workspace_root")?, required(&args, "path")?);
     let operation = required(&args, "operation")?;
@@ -275,20 +315,34 @@ pub(crate) fn run_edit(arguments: &str) -> Result<Vec<ContentPart>, String> {
     };
     let Edited { data, replacements } = edited.map_err(name)?;
     workspace::write(root, file, &data).map_err(name)?;
-    Ok(vec![text(format!(
-        "edited {path}: {replacements} replacement(s)"
-    ))])
+    let details = json!({
+        "ok": true,
+        "path": path,
+        "operation": operation,
+        "duration_ms": started.elapsed().as_millis(),
+        "raw_bytes": original.len(),
+        "returned_bytes": data.len(),
+        "replacement_count": replacements,
+    });
+    Ok((
+        format!("edited {path}: {replacements} replacement(s)"),
+        details,
+    ))
 }
 
 pub(crate) fn run_shell(call: &ToolCall) -> ToolResult {
-    shell_in(None, call)
+    shell_in(None, call, None)
 }
 
-fn shell_in(jobs: Option<&Jobs>, call: &ToolCall) -> ToolResult {
-    shell_result(jobs, call).unwrap_or_else(|reason| answer(call, Err(reason)))
+fn shell_in(jobs: Option<&Jobs>, call: &ToolCall, store: Option<&ArtifactStore>) -> ToolResult {
+    shell_result(jobs, call, store).unwrap_or_else(|reason| answer(call, Err(reason)))
 }
 
-fn shell_result(jobs: Option<&Jobs>, call: &ToolCall) -> Result<ToolResult, String> {
+fn shell_result(
+    jobs: Option<&Jobs>,
+    call: &ToolCall,
+    store: Option<&ArtifactStore>,
+) -> Result<ToolResult, String> {
     let started = Instant::now();
     let args = parse(&call.arguments)?;
     if args.get("run_in_background").and_then(Value::as_bool) == Some(true) {
@@ -326,7 +380,7 @@ fn shell_result(jobs: Option<&Jobs>, call: &ToolCall) -> Result<ToolResult, Stri
             output.extend_from_slice(&shelled.stdout);
             output.extend_from_slice(b"\nstderr:\n");
             output.extend_from_slice(&shelled.stderr);
-            return text_result_with_artifact(call, "Shell", output, details);
+            return text_result_with_artifact(call, "Shell", output, details, store);
         }
         Err(shell::Error::WorkspaceRootMustBeAbsolute) => {
             return Err("WorkspaceRootMustBeAbsolute".into())

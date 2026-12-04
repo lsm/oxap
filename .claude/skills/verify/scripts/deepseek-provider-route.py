@@ -9,7 +9,7 @@ import uuid
 
 
 ROOT = Path(__file__).resolve().parents[4]
-FIXTURE = ROOT / "go/cmd/goap/testdata/parity/deepseek"
+FIXTURE = ROOT / "go/cmd/goxap/testdata/parity/deepseek"
 
 
 def main():

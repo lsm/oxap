@@ -155,10 +155,10 @@ def main():
                 if (case/'pid').exists() and not ownership.absent(int((case/'pid').read_text())):
                     os.killpg(child.pid, signal.SIGKILL)
             print(f'PASS {mode}: public submit, native wire, reaped child and joined threads {counts}', flush=True)
-    run(['go','build','-o',str(output/'goap'),'./go/cmd/goap'], output/'goap-build.log')
+    run(['go','build','-o',str(output/'goxap'),'./go/cmd/goxap'], output/'goxap-build.log')
     run(['cargo','build','--manifest-path','rust/Cargo.toml','-p','oxap-validation','--example','validate'], output/'validator-build.log')
     trace = str(output/'complete/trace.json')
-    for name, command in [('go',[str(output/'goap'),'validate']), ('rust',[str(ROOT/'rust/target/debug/examples/validate')]), ('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
+    for name, command in [('go',[str(output/'goxap'),'validate']), ('rust',[str(ROOT/'rust/target/debug/examples/validate')]), ('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
         run(command+[trace], output/f'validate-{name}.log')
     print(f'PASS normal Rust submit trace accepted by all three validators. Evidence: {output}', flush=True)
 

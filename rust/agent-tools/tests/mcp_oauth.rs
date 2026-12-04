@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use oxap_tools::mcp_oauth::{discover, safe_url, Error, Metadata};
+use oxap_tools::mcp_oauth::{discover, safe_url, Error, Metadata, ResponseError};
 use serde_json::{json, Value};
 
 type Route = Box<dyn Fn(&str, &str) -> (u16, String, String) + Send + Sync>;
@@ -202,7 +202,10 @@ fn discover_rejects_metadata_over_256_kib() {
         doc["padding"] = json!("x".repeat(256 * 1024 + 1));
         doc
     });
-    assert!(matches!(run(&server), Err(Error::Metadata)));
+    assert!(matches!(
+        run(&server),
+        Err(Error::Response(ResponseError::Request))
+    ));
     assert_eq!(requests(&server), 2);
 }
 
@@ -225,7 +228,10 @@ fn discover_gives_up_on_a_server_slower_than_five_seconds() {
             _ => ok(server_doc(origin)),
         }
     });
-    assert!(matches!(run(&server), Err(Error::Metadata)));
+    assert!(matches!(
+        run(&server),
+        Err(Error::Response(ResponseError::Timeout))
+    ));
     assert_eq!(requests(&server), 1);
 }
 

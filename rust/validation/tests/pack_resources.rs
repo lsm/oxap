@@ -64,7 +64,7 @@ fn resources_retain_schema_documents_and_contained_manifest_paths() {
 #[test]
 fn a_member_needs_its_own_valid_gate() {
     let directory =
-        std::env::temp_dir().join(format!("oap-pack-member-gates-{}", std::process::id()));
+        std::env::temp_dir().join(format!("oxap-pack-member-gates-{}", std::process::id()));
     std::fs::create_dir(&directory).unwrap();
     let mut observed = Vec::new();
     for mixed in [false, true] {

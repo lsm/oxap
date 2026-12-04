@@ -1619,7 +1619,7 @@ impl Request {
 
 fn next_id(ids: &Ids, kind: &str) -> String {
     let next = ids.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-    format!("oap-{kind}-{next}")
+    format!("oxap-{kind}-{next}")
 }
 
 fn session(hub: &Hub, id: &str) -> Result<std::sync::Arc<crate::HubSession>, WireError> {
@@ -2290,6 +2290,22 @@ pub(crate) fn dispatch(hub: &Hub, request: &Request, ids: &Ids, limit: usize) ->
                 ids,
                 oxap_protocol::EnvelopeType::MODELS_RESPONSE,
                 &catalog.models,
+                entry.id(),
+                catalog.revision,
+            )
+        }
+        "skills" => {
+            request.only(&["session_id", "allow_degraded_features"])?;
+            let entry = session(hub, &request.session_id)?;
+            let catalog = block_on(entry.skills(oxap_protocol::SkillsListRequest {
+                session_id: entry.id().clone(),
+                allow_degraded_features: request.allow_degraded_features.clone(),
+            }))
+            .map_err(|err| catalog_refusal(err, "skills_failed"))?;
+            listing(
+                ids,
+                oxap_protocol::EnvelopeType::SKILLS_LIST_RESPONSE,
+                &catalog.skills,
                 entry.id(),
                 catalog.revision,
             )
