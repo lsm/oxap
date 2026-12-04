@@ -15,6 +15,6 @@ inactive skill stays disabled in all four catalogs. A steer carrying skill
 choice returns `run.skill_selection unsatisfiable`. The validator CLI must
 match the exact diagnostic codes and exit status of the 19 shared fixtures.
 
-The library descriptor advertises both skill capabilities. The served
-descriptor omits them until the skills routes ship. Check all three served
-backends with the [backend parity journey](backend-parity.md).
+The raw endpoint still omits both skill capabilities. The hub serves them over
+[stdio and HTTP](zig-hub-skills.md). Check all three raw endpoints with the
+[backend parity journey](backend-parity.md).

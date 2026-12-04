@@ -13,6 +13,7 @@ SCRIPTS = pathlib.Path(__file__).resolve().parent
 JOURNEYS = [
     ("two-adapter Agent Service and raw Agent selection", "service-config.py"),
     ("interleaved raw Agent and Provider requests", "serve-config.py"),
+    ("Zig hub skill catalogs over stdio and HTTP", "zig-hub-skills.py"),
     ("retired launch forms refused", "retired-hub-forms.py"),
     ("OXAP_* settings only and old-state diagnosis", "oxap-state-env.py"),
 ]

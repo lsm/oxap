@@ -11,5 +11,6 @@ Require exit 0. The consumer starts a memory hub on each transport and reads
 the same two skills over stdio `skills` and HTTP `GET /sessions/{id}/skills`.
 The catalog carries the advertised revision. The scripted skill starts enabled
 and is disabled by either a submit or an opening message. The inactive skill
-stays disabled. Each transport returns `unknown_session` for a missing session
+stays disabled. A steer carrying a choice is refused and cancelling the run
+restores the default catalog. Each transport returns `unknown_session` for a missing session
 and exits successfully. The Linux hub differential CI job runs this journey.

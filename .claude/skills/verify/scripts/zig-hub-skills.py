@@ -48,7 +48,21 @@ def check(call):
             admitted = call("submit", "/sessions/submit/submit", session_id=session_id,
                             request=envelope("session.message.submit.request", session_id, **message))
             assert admitted["type"] == "session.message.submit.response", admitted
+            run_id = admitted["payload"]["run_id"]
+        else:
+            run_id = opened["payload"]["active_run_id"]
         disabled = catalog(session_id, False)
+        steering = {**message, "delivery": "steer"}
+        problem = call("submit", f"/sessions/{session_id}/submit", session_id=session_id,
+                       request=envelope("session.message.submit.request", session_id, **steering),
+                       refusal="unsupported_feature")
+        assert problem["details"]["feature"] == "run.skill_selection", problem
+        assert problem["details"]["reason"] == "unsatisfiable", problem
+        cancel = envelope("run.cancel.request", session_id, run_id=run_id)
+        cancel["run_id"] = run_id
+        cancelled = call("cancel", f"/sessions/{session_id}/cancel", session_id=session_id, request=cancel)
+        assert cancelled["type"] == "run.cancel.response", cancelled
+        catalog(session_id, True)
     call("skills", "/sessions/missing/skills", session_id="missing", refusal="unknown_session")
     return disabled
 
@@ -84,9 +98,11 @@ def run(binary, root, transport):
                                    {"Content-Type": "application/json"} if request else {})
                 response = connection.getresponse()
                 wire = json.loads(response.read())
-                assert response.status == (404 if refusal else 200), (response.status, wire)
+                status = {"unknown_session": 404, "unsupported_feature": 400}.get(refusal, 200)
+                assert response.status == status, (response.status, wire)
                 if refusal:
                     assert wire["payload"]["code"] == refusal, wire
+                    return wire["payload"]
                 return wire
             serial += 1
             process.stdin.write((json.dumps({"id": serial, "op": op, **params}) + "\n").encode())
@@ -94,7 +110,7 @@ def run(binary, root, transport):
             assert wire["id"] == serial, wire
             if refusal:
                 assert wire["error"]["code"] == refusal, wire
-                return wire
+                return wire["error"]
             assert wire["ok"], wire
             return wire["result"]
 
@@ -105,7 +121,7 @@ def run(binary, root, transport):
             else:
                 process.stdin.close()
             assert process.wait(timeout=10) == 0, process.returncode
-            print(f"{next(iter(transport))}: 3 catalogs, 1 refusal, hub exit={process.returncode}", flush=True)
+            print(f"{next(iter(transport))}: 5 catalogs, 3 refusals, hub exit={process.returncode}", flush=True)
             return observed
         finally:
             if "http" in transport:

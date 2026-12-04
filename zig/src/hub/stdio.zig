@@ -2,6 +2,8 @@ const repeat = @import("repeat").repeat;
 const std = @import("std");
 const oap_types = @import("oap_types");
 const oap_envelope = @import("oap_envelope");
+const wire = oap_types;
+const wire_codec = oap_envelope;
 const json_encode = @import("json_encode");
 const json_writer = @import("json_writer");
 const contract = @import("contract");
@@ -23,6 +25,7 @@ pub const op_sessions = "sessions";
 pub const op_state = "state";
 pub const op_models = "models";
 pub const op_tools = "tools";
+pub const op_skills = "skills";
 pub const op_open = "open";
 pub const op_submit = "submit";
 pub const op_resolve = "resolve";
@@ -337,6 +340,7 @@ pub const refusal_statuses = [_]struct { code: []const u8, status: []const u8 }{
     .{ .code = "state_failed", .status = "500 Internal Server Error" },
     .{ .code = "history_failed", .status = "500 Internal Server Error" },
     .{ .code = "tools_failed", .status = "502 Bad Gateway" },
+    .{ .code = "skills_failed", .status = "502 Bad Gateway" },
     .{ .code = "internal", .status = "500 Internal Server Error" },
     .{ .code = "probe_failed", .status = "500 Internal Server Error" },
     .{ .code = "open_failed", .status = "502 Bad Gateway" },
@@ -1099,6 +1103,10 @@ pub const Frontend = struct {
         if (std.mem.eql(u8, request.op, op_tools)) {
             if (try request.only(arena, session_and_degraded)) |refusal| return .{ .refused = refusal };
             return self.tools(arena, request.session_id, request.allow_degraded_features);
+        }
+        if (std.mem.eql(u8, request.op, op_skills)) {
+            if (try request.only(arena, session_and_degraded)) |refusal| return .{ .refused = refusal };
+            return self.skills(arena, request.session_id orelse "", request.allow_degraded_features);
         }
         return .{ .refused = .{ .code = "unknown_op", .message = try std.fmt.allocPrint(arena, "no op \"{s}\"", .{request.op}) } };
     }
@@ -2021,7 +2029,7 @@ pub const Frontend = struct {
         };
         self.next_envelope += 1;
         const answer_id = try std.fmt.allocPrint(arena, "oap-response-{d}", .{self.next_envelope});
-        const declared = try contract.servedFeatures(arena, descriptor.features);
+        const declared = try contract.servedFeatures(arena, descriptor.features, true);
         const definitions = try arena.dupe(oap_types.ToolDefinition, descriptor.tools);
         const sources = try arena.dupe(oap_types.ToolSourceDescriptor, descriptor.sources);
         const payload = oap_types.CapabilitiesResponse{
@@ -2638,6 +2646,11 @@ pub const Frontend = struct {
         return .{ .answer_line = try oap_envelope.serializeEnvelope(envelope, arena) };
     }
 
+    fn requestId(self: *Frontend, arena: std.mem.Allocator) ![]const u8 {
+        self.next_envelope += 1;
+        return std.fmt.allocPrint(arena, "oap-request-{d}", .{self.next_envelope});
+    }
+
     pub fn tools(self: *Frontend, arena: std.mem.Allocator, session_id: ?[]const u8, degraded: []const []const u8) !Outcome {
         const served = self.hub.tools(arena, session_id orelse "", &.{
             .session_id = session_id,
@@ -2647,16 +2660,34 @@ pub const Frontend = struct {
         };
         self.next_envelope += 1;
         const answer_id = try std.fmt.allocPrint(arena, "oap-response-{d}", .{self.next_envelope});
-        self.next_envelope += 1;
-        const correlation = try std.fmt.allocPrint(arena, "oap-request-{d}", .{self.next_envelope});
-        const envelope = oap_types.Envelope{
+        const correlation = try self.requestId(arena);
+        const envelope = wire.Envelope{
             .id = answer_id,
             .in_reply_to = correlation,
             .session_id = served.tools.session_id orelse (session_id orelse ""),
             .capability_revision = served.revision,
             .payload = .{ .tools_list_response = served.tools },
         };
-        return .{ .answer_line = try oap_envelope.serializeEnvelope(envelope, arena) };
+        return .{ .answer_line = try wire_codec.serializeEnvelope(envelope, arena) };
+    }
+
+    pub fn skills(self: *Frontend, arena: std.mem.Allocator, session_id: []const u8, degraded: []const []const u8) !Outcome {
+        const served = self.hub.skills(arena, &.{
+            .session_id = session_id,
+            .allow_degraded_features = degraded,
+        }) catch |err| {
+            return .{ .refused = try self.catalogRefusal(arena, err, session_id, contract.feature_skills_list, "skills_failed") };
+        };
+        const answer_id = try self.responseId(arena);
+        const correlation = try self.requestId(arena);
+        const envelope = wire.Envelope{
+            .id = answer_id,
+            .in_reply_to = correlation,
+            .session_id = session_id,
+            .capability_revision = served.revision,
+            .payload = .{ .skills_list_response = served.response },
+        };
+        return .{ .answer_line = try wire_codec.serializeEnvelope(envelope, arena) };
     }
 
     pub fn closeSession(self: *Frontend, arena: std.mem.Allocator, session_id: []const u8) !Outcome {
@@ -2863,7 +2894,7 @@ fn capabilityValue(arena: std.mem.Allocator, descriptor: contract.Descriptor) !s
     try object.put(arena, "endpoint", try endpointValue(arena, descriptor.endpoint));
     try object.put(arena, "protocol_versions", try jsonStrings(arena, &.{oap_types.VERSION}));
     try object.put(arena, "profiles", try jsonStrings(arena, &.{oap_types.PROFILE}));
-    try object.put(arena, "features", try featureMapValue(arena, try contract.servedFeatures(arena, descriptor.features)));
+    try object.put(arena, "features", try featureMapValue(arena, try contract.servedFeatures(arena, descriptor.features, true)));
     if (descriptor.tools.len > 0) try object.put(arena, "tools", try catalogValue(arena, descriptor.tools));
     if (descriptor.sources.len > 0) try object.put(arena, "sources", try sourcesValue(arena, descriptor.sources));
     if (descriptor.limits) |limits| try object.put(arena, "limits", try limitsValue(arena, limits));
@@ -5389,12 +5420,12 @@ test "every code the draft names has a status, or is one the draft leaves undefi
         "unsupported_media_type", "request_read",        "unrecognized_host",
         "cross_origin_request",   "history_failed",      "malformed_json",
         "schema_invalid",         "type_mismatch",       "invalid_payload",
-        "shutting_down",          "unsupported_version",
+        "shutting_down",          "unsupported_version", "skills_failed",
     };
     for (named) |code| {
         try testing.expect(statusForRefusal(code) != null);
     }
-    try testing.expectEqual(@as(usize, 35), refusal_statuses.len);
+    try testing.expectEqual(@as(usize, 36), refusal_statuses.len);
 }
 
 test "an unnamed refusal code carries no status, so the wire rule can refuse it" {
@@ -5421,6 +5452,7 @@ test "every code the transport can answer carries the status the draft pins" {
         .{ .code = "internal", .status = "500 Internal Server Error" },
         .{ .code = "probe_failed", .status = "500 Internal Server Error" },
         .{ .code = "tools_failed", .status = "502 Bad Gateway" },
+        .{ .code = "skills_failed", .status = "502 Bad Gateway" },
         .{ .code = "open_failed", .status = "502 Bad Gateway" },
         .{ .code = "run_not_found", .status = "404 Not Found" },
         .{ .code = "invalid_submission", .status = "400 Bad Request" },
@@ -5443,8 +5475,8 @@ test "every code the transport can answer carries the status the draft pins" {
     for (named) |entry| {
         try testing.expectEqualStrings(entry.status, statusForRefusal(entry.code).?);
     }
-    try testing.expectEqual(@as(usize, 35), refusal_statuses.len);
-    try testing.expectEqual(@as(usize, 35), named.len);
+    try testing.expectEqual(@as(usize, 36), refusal_statuses.len);
+    try testing.expectEqual(@as(usize, 36), named.len);
 }
 
 const many_detail_keys = [_][]const u8{

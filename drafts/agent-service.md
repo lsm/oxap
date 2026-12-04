@@ -335,7 +335,7 @@ once and both transports obey it; the tables below say which shapes differ.
   `TestCancelRejections`, `TestModelsRouteRefusesAMisscopedCatalog`,
   `TestHubRefusesAMisScopedToolCatalog`.
 - **A response to a request that carries no envelope mints its own correlation
-  id.** `state`, `tools`, `models` and `capabilities` have no request envelope
+  id.** `state`, `tools`, `skills`, `models` and `capabilities` have no request envelope
   to reply to, so the hub writes `in_reply_to: "oap-request-N"`. A client
   correlates those on its own request id, not on `in_reply_to`.
   Pinned: `TestStateEndpoint`, `TestToolsRouteServesTheSessionCatalog`,
@@ -929,6 +929,7 @@ error. That is stated because the four reasons are the whole set.
 | `GET /sessions/history` | `history` | `{"sessions":[...],"next_cursor":…}` | see [history](#history) |
 | `GET /sessions/{id}/state` | `state` | `session.state.response` | `unknown_session` 404, `state_failed` 500, `internal` 500 |
 | `GET /sessions/{id}/tools` | `tools` | `action.tools.list.response` | see [tools](#tools) |
+| `GET /sessions/{id}/skills` | `skills` | `skills.list.response` | see [skills](#skills) |
 | `GET /sessions/{id}/models` | `models` | `models.response` | see [models](#models) |
 | `POST /sessions/{id}/submit` | `submit` | `session.message.submit.response`, or `session.compact.response` for a compaction | see [submit](#submit) |
 | `POST /sessions/{id}/resolve` | `resolve` | the matching resolve response | see [resolve](#resolve) |
@@ -2107,6 +2108,17 @@ hold is read through its latest binding, closed ones included. Over HTTP it is
 - **pinned by:** `TestToolsOpMatchesHTTP`, `TestToolsRouteServesTheSessionCatalog`,
   `TestToolsRouteRefusesAnEndpointWithNoCatalog`, `TestHubRefusesAMisScopedToolCatalog`,
   `TestHubRefusesACatalogItCannotBindToADescriptor`, `TestHubRepairsAnAbsentToolList`.
+
+### `skills`
+
+- **params:** `session_id` and `allow_degraded_features`, as for `models`.
+- **answer:** a session-scoped `skills.list.response` envelope with the catalog
+  revision and each skill's name, description, and effective enabled state.
+- **errors:** `unknown_session` (404), `unsupported_feature` (400, with
+  `feature` and `reason` in `details`), `capability_degraded` (400),
+  `session_closed` (409), `skills_failed` (502), `internal` (500).
+- **pinned by:** the [Zig hub skills journey](../.claude/skills/verify/journeys/zig-hub-skills.md),
+  which serves the memory catalog over stdio and HTTP.
 
 ### `submit`
 

@@ -172,6 +172,7 @@ pub const Daemon = struct {
             .state => |id| self.outcome(arena, try self.frontend.state(arena, id), .{ .session_id = id }),
             .models => |id| self.outcome(arena, try self.frontend.models(arena, id, try queryValues(arena, request.split.query, "allow_degraded")), .{ .session_id = id }),
             .tools => |id| self.outcome(arena, try self.frontend.tools(arena, id, try queryValues(arena, request.split.query, "allow_degraded")), .{ .session_id = id }),
+            .skills => |id| self.outcome(arena, try self.frontend.skills(arena, id, try queryValues(arena, request.split.query, "allow_degraded")), .{ .session_id = id }),
             .close => |id| self.closing(arena, id),
             .open => |name| self.open(arena, name, request.body),
             .submit => |id| self.submit(arena, id, request.body),

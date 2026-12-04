@@ -184,11 +184,11 @@ pub const ToolSet = struct {
     response: wire.ToolsListResponse,
 };
 
-pub fn servedFeatures(arena: std.mem.Allocator, features: []const Feature) ![]wire.Feature {
+pub fn servedFeatures(arena: std.mem.Allocator, features: []const Feature, include_skills: bool) ![]wire.Feature {
     const declared = try arena.alloc(wire.Feature, features.len);
     var count: usize = 0;
     for (features) |feature| {
-        if (std.mem.eql(u8, feature.key, feature_skills_list) or std.mem.eql(u8, feature.key, feature_skill_selection)) continue;
+        if (!include_skills and (std.mem.eql(u8, feature.key, feature_skills_list) or std.mem.eql(u8, feature.key, feature_skill_selection))) continue;
         declared[count] = .{
             .key = feature.key,
             .level = feature.level,

@@ -2,6 +2,7 @@ const repeat = @import("repeat").repeat;
 const std = @import("std");
 const builtin = @import("builtin");
 const oap_types = @import("oap_types");
+const wire = oap_types;
 pub const config = @import("config");
 pub const session_tool_sources = @import("session_tool_sources.zig");
 const contract = @import("contract");
@@ -1250,7 +1251,15 @@ pub const Hub = struct {
     fn submitReplacing(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal, replaces: ?[]const u8) Failure!oap_types.MessageSubmitResponse {
         const entry = try self.awake(arena, session_id);
         if (!std.mem.eql(u8, request.session_id, session_id)) return error.ScopeMismatch;
-        if (request.skill_choice_json != null) return refusal.unsupported(contract.feature_skill_selection, contract.reason_unadvertised);
+        if (request.skill_choice_json != null) {
+            const key = contract.feature_skill_selection;
+            switch ((try self.probe(entry.adapter_name)).level(key)) {
+                .unavailable => return refusal.unsupported(key, contract.reason_unadvertised),
+                .degraded => if (!request.allowsDegraded(key)) return refusal.degraded(key),
+                .native, .emulated => {},
+            }
+            if (request.delivery == .steer) return refusal.unsupported(key, contract.reason_unsatisfiable);
+        }
         const prompt = if (self.runs == null) null else oap_envelope.serializePayloadAlloc(.{ .message_submit_request = request.* }, arena) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidSubmission;
         const admission = entry.session.submit(arena, request, envelope_id, refusal) catch |err| switch (err) {
             error.SessionClosed => {
@@ -1671,7 +1680,7 @@ pub const Hub = struct {
         return .{ .models = served.response, .revision = served.revision };
     }
 
-    pub fn tools(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.ToolsListRequest) Failure!ToolSet {
+    pub fn tools(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const wire.ToolsListRequest) Failure!ToolSet {
         const entry = try self.awake(arena, session_id);
         if (request.session_id) |named| {
             if (!std.mem.eql(u8, named, session_id)) return error.ScopeMismatch;
@@ -1690,6 +1699,28 @@ pub const Hub = struct {
         }
         if (catalog.revision.len == 0) return error.CatalogUnlabelled;
         return .{ .tools = catalog.response, .revision = catalog.revision };
+    }
+
+    pub fn skills(self: *Hub, arena: std.mem.Allocator, request: *const wire.SkillsListRequest) Failure!contract.SkillSet {
+        const entry = try self.awake(arena, request.session_id);
+        const lister = entry.session.vtable.skills orelse return error.UnsupportedFeature;
+        const key = contract.feature_skills_list;
+        switch ((try self.probe(entry.adapter_name)).level(key)) {
+            .unavailable => return error.UnsupportedFeature,
+            .degraded => if (!request.allowsDegraded(key)) return error.CapabilityDegraded,
+            .native, .emulated => {},
+        }
+        var refusal = contract.Refusal{};
+        const catalog = lister(entry.session.ptr, arena, request, &refusal) catch |err| switch (err) {
+            error.SessionClosed => {
+                self.releaseSession(entry);
+                return error.SessionClosed;
+            },
+            else => |failure| return failure,
+        };
+        if (!std.mem.eql(u8, catalog.response.session_id, request.session_id)) return error.CatalogMisScoped;
+        if (catalog.revision.len == 0) return error.CatalogUnlabelled;
+        return catalog;
     }
 
     pub fn sessions(self: *Hub, arena: std.mem.Allocator) ![]Status {
@@ -5302,15 +5333,15 @@ test "a subscribing open is gated on the revision the host asked for" {
     const matched = try hub.open(arena, "memory", .{
         .session_id = "matched",
         .subscribe = true,
-        .capability_revision = "reference-memory-v18",
+        .capability_revision = "reference-memory-v20",
     });
-    try testing.expectEqualStrings("reference-memory-v18", matched.revision);
+    try testing.expectEqualStrings("reference-memory-v20", matched.revision);
 
     const unstated = try hub.open(arena, "memory", .{
         .session_id = "unstated",
         .subscribe = true,
     });
-    try testing.expectEqualStrings("reference-memory-v18", unstated.revision);
+    try testing.expectEqualStrings("reference-memory-v20", unstated.revision);
 }
 
 test "the revision gate fires for a subscribing, reopening or attaching open, and for no other" {
