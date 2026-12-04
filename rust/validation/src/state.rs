@@ -223,6 +223,11 @@ fn request_scope(e: &Envelope) -> (String, String) {
     } else if *t == EnvelopeType::USER_INPUT_CANCEL_REQUEST {
         let p: UserInputCancelRequest = payload(e);
         (s(&p.session_id), s(&p.run_id))
+    } else if *t == EnvelopeType::SKILLS_LIST_REQUEST {
+        (
+            s(&payload::<SkillsListRequest>(e).session_id),
+            String::new(),
+        )
     } else if *t == EnvelopeType::ACTION_TOOLS_LIST_REQUEST {
         let session = os(&payload::<ToolsListRequest>(e).session_id);
         (
@@ -287,6 +292,11 @@ fn response_scope(e: &Envelope) -> (String, String) {
     {
         let p: UserInputResolveResponse = payload(e);
         (s(&p.session_id), s(&p.run_id))
+    } else if *t == EnvelopeType::SKILLS_LIST_RESPONSE {
+        (
+            s(&payload::<SkillsListResponse>(e).session_id),
+            String::new(),
+        )
     } else if *t == EnvelopeType::ACTION_TOOLS_LIST_RESPONSE {
         (
             os(&payload::<ToolsListResponse>(e).session_id),
