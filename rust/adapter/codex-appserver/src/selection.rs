@@ -230,6 +230,7 @@ impl Shared {
         request: &MessageSubmitRequest,
         caller: &Caller,
     ) -> Result<(), Error> {
+        let _listing = hold(&self.listing);
         let mut selection = hold(&self.route.selection);
         let completed = self.lock().completed_turn;
         let skills = skills::choice(request)?;

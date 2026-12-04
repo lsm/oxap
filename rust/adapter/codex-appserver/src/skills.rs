@@ -11,7 +11,7 @@ use serde_json::{json, value::to_raw_value, Value};
 
 use crate::client::Client;
 use crate::selection::query;
-use crate::session::Shared;
+use crate::session::{hold, Shared};
 
 pub(crate) const REASON: &str = "Reattaches the thread with skill filters. Earlier skill instructions stay in history. A first run's choice must ride the open message.";
 
@@ -80,6 +80,7 @@ struct NativeDirectory {
 
 impl Shared {
     pub(crate) fn skills(&self, request: SkillsListRequest) -> Result<SkillCatalog, Error> {
+        let _listing = hold(&self.listing);
         if self.state()?.session_id != request.session_id {
             return Err(Error::RunNotFound);
         }

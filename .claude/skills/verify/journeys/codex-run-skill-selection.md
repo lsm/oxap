@@ -21,3 +21,5 @@ runs in backend parity CI with the tool-selection corpus. It checks the
 degraded capability disclosure, native enabled value during the exclusion,
 effective catalog, resume config and restoration. It also checks that an
 unrelated host-disabled skill stays disabled and native paths stay private.
+For Go and Rust it also requests skills while a native tools reply is pending
+and requires both catalogs to succeed.

@@ -66,6 +66,10 @@ func skillConfig(ctx context.Context, client Client, cwd string, base map[string
 }
 
 func (session *session) Skills(ctx context.Context, request protocol.SkillsListRequest) (adapter.SkillCatalog, error) {
+	session.listMu.Lock()
+	defer session.listMu.Unlock()
+	session.opMu.Lock()
+	defer session.opMu.Unlock()
 	state, err := session.State(ctx)
 	if err != nil {
 		return adapter.SkillCatalog{}, err
