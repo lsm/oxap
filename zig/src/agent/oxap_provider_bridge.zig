@@ -34,7 +34,7 @@ pub const InProcessOxapProviderBridge = struct {
     }
 
     pub fn protocolClient(self: *InProcessOxapProviderBridge) agent_types.ProtocolClient {
-        return .{ .stream_fn = streamViaOap, .ctx = self };
+        return .{ .stream_fn = streamViaOxap, .ctx = self };
     }
 };
 
@@ -55,7 +55,7 @@ const ThreadContext = struct {
     }
 };
 
-fn streamViaOap(
+fn streamViaOxap(
     raw_ctx: ?*anyopaque,
     model: ai_types.Model,
     context: ai_types.Context,
@@ -786,16 +786,16 @@ test "bridge retains terminal tool calls and typed credential failures" {
         .context_window = 1024,
         .max_tokens = 128,
     };
-    const oap_parts = [_]oxap_types.ContentPart{.{ .tool_call = .{
+    const oxap_parts = [_]oxap_types.ContentPart{.{ .tool_call = .{
         .tool_call_id = "call-1",
         .name = "shell_execute",
         .arguments_json = "{\"command\":\"ls\"}",
     } }};
-    const oap_message: oxap_types.Message = .{
+    const oxap_message: oxap_types.Message = .{
         .role = .assistant,
-        .content = .{ .parts = @constCast(&oap_parts) },
+        .content = .{ .parts = @constCast(&oxap_parts) },
     };
-    var terminal = try assistantMessage(allocator, model, oap_message, .tool_use, .{ .input_tokens = 4, .output_tokens = 2 });
+    var terminal = try assistantMessage(allocator, model, oxap_message, .tool_use, .{ .input_tokens = 4, .output_tokens = 2 });
     defer terminal.deinit(allocator);
     try std.testing.expectEqual(ai_types.StopReason.tool_use, terminal.stop_reason);
     try std.testing.expectEqualStrings("shell_execute", terminal.content[0].tool_call.name);
