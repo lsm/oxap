@@ -628,7 +628,7 @@ pub const SessionRuntime = struct {
     }
 
     pub fn reopenSaved(self: *SessionRuntime, session_id: []const u8, workspace_root: ?[]const u8) !void {
-        const remote = self.remote orelse return error.UnavailableOverOap;
+        const remote = self.remote orelse return error.UnavailableOverOxap;
         if (self.stream_active) return error.AgentAlreadyStreaming;
         if (self.started) {
             remote.vtable.stop(remote.ctx);
@@ -637,35 +637,35 @@ pub const SessionRuntime = struct {
         var settings = self.remoteSettings(session_id);
         if (workspace_root) |root| settings.workspace_root = root;
         remote.vtable.start(remote.ctx, .{ .ctx = self, .push = pushRemote }, settings) catch |err| {
-            self.started = err == error.OapReopenRefused;
+            self.started = err == error.OxapReopenRefused;
             return err;
         };
         if (workspace_root) |root| try self.adoptWorkspaceRoot(root);
         self.started = true;
     }
 
-    fn openOverOap(self: *const SessionRuntime) bool {
+    fn openOverOxap(self: *const SessionRuntime) bool {
         return self.remote != null and self.started;
     }
 
-    fn sendRemoteSetting(self: *SessionRuntime, settings: anytype) error{ AgentAlreadyStreaming, UnavailableOverOap }!void {
+    fn sendRemoteSetting(self: *SessionRuntime, settings: anytype) error{ AgentAlreadyStreaming, UnavailableOverOxap }!void {
         const remote = self.remote.?;
-        const json = std.json.Stringify.valueAlloc(self.allocator, .{ .oxap = settings }, .{}) catch return error.UnavailableOverOap;
+        const json = std.json.Stringify.valueAlloc(self.allocator, .{ .oxap = settings }, .{}) catch return error.UnavailableOverOxap;
         defer self.allocator.free(json);
         remote.vtable.set_settings(remote.ctx, self.thinking_level, json) catch |err| return switch (err) {
             error.RunInProgress => error.AgentAlreadyStreaming,
-            else => error.UnavailableOverOap,
+            else => error.UnavailableOverOxap,
         };
     }
 
-    pub fn setContextWindow(self: *SessionRuntime, window: ?u32) error{ AboveMaximum, AgentAlreadyStreaming, UnavailableOverOap }!void {
+    pub fn setContextWindow(self: *SessionRuntime, window: ?u32) error{ AboveMaximum, AgentAlreadyStreaming, UnavailableOverOxap }!void {
         if (self.loopBusy()) return error.AgentAlreadyStreaming;
         if (window) |held| {
             if (self.contextWindowMaximum()) |ceiling| {
                 if (held > ceiling) return error.AboveMaximum;
             }
         }
-        if (self.openOverOap()) try self.sendRemoteSetting(.{ .context_window = window });
+        if (self.openOverOxap()) try self.sendRemoteSetting(.{ .context_window = window });
         self.context_window = window;
         self.suspended_context_window = null;
         self.context_window_refused = null;
@@ -752,7 +752,7 @@ pub const SessionRuntime = struct {
 
     pub fn setThinkingLevel(self: *SessionRuntime, level: ai_types.ThinkingLevel) !void {
         const normalized = normalizeThinkingLevel(level);
-        if (self.openOverOap()) try self.remote.?.vtable.set_reasoning(self.remote.?.ctx, normalized);
+        if (self.openOverOxap()) try self.remote.?.vtable.set_reasoning(self.remote.?.ctx, normalized);
         self.thinking_level = normalized;
         if (self.loop) |loop| loop.vtable.set_thinking_level(loop.ctx, normalized);
     }
@@ -761,14 +761,14 @@ pub const SessionRuntime = struct {
         return self.output;
     }
 
-    pub fn setOutput(self: *SessionRuntime, setting: agent.OutputSetting) error{ AboveMaximum, AgentAlreadyStreaming, UnavailableOverOap }!void {
+    pub fn setOutput(self: *SessionRuntime, setting: agent.OutputSetting) error{ AboveMaximum, AgentAlreadyStreaming, UnavailableOverOxap }!void {
         if (self.loopBusy()) return error.AgentAlreadyStreaming;
         if (setting == .tokens) {
             if (self.currentModel()) |model| {
                 if (model.max_tokens > 0 and setting.tokens > model.max_tokens) return error.AboveMaximum;
             }
         }
-        if (self.openOverOap()) switch (setting) {
+        if (self.openOverOxap()) switch (setting) {
             .tokens => |count| try self.sendRemoteSetting(.{ .output = count }),
             else => try self.sendRemoteSetting(.{ .output = @tagName(setting) }),
         };
@@ -777,7 +777,7 @@ pub const SessionRuntime = struct {
     }
 
     pub fn setPermissionMode(self: *SessionRuntime, mode: PermissionMode) !void {
-        if (self.openOverOap()) try self.sendRemoteSetting(.{ .permission_mode = @tagName(mode) });
+        if (self.openOverOxap()) try self.sendRemoteSetting(.{ .permission_mode = @tagName(mode) });
         self.permission_mode = mode;
         if (try self.boundLoop()) |loop| try loop.vtable.set_permission_mode(loop.ctx, mode);
     }
@@ -796,7 +796,7 @@ pub const SessionRuntime = struct {
     }
 
     pub fn setWorkspaceRoot(self: *SessionRuntime, root: []const u8) !void {
-        if (self.openOverOap()) try self.sendRemoteSetting(.{ .workspace_root = root });
+        if (self.openOverOxap()) try self.sendRemoteSetting(.{ .workspace_root = root });
         if (self.loopBusy()) return error.AgentAlreadyStreaming;
         try self.adoptWorkspaceRoot(root);
         if (try self.boundLoop()) |loop| try loop.vtable.set_workspace_root(loop.ctx);
@@ -969,7 +969,7 @@ pub const SessionRuntime = struct {
 
     pub fn replaceMessages(self: *SessionRuntime, messages: []const ai_types.Message) !void {
         if (self.remote != null) {
-            if (messages.len > 0) return error.UnavailableOverOap;
+            if (messages.len > 0) return error.UnavailableOverOxap;
             return;
         }
         if (!self.started) try self.start();
@@ -985,7 +985,7 @@ pub const SessionRuntime = struct {
     pub fn compact(self: *SessionRuntime, options: CompactOptions) !void {
         if (self.remote) |remote| {
             if (!self.started) try self.start();
-            if (!remote.vtable.compacts(remote.ctx)) return error.UnavailableOverOap;
+            if (!remote.vtable.compacts(remote.ctx)) return error.UnavailableOverOxap;
             if (self.stream_active) return error.AgentAlreadyStreaming;
             if (!remote.vtable.compactable(remote.ctx)) return error.NothingToCompact;
             if (self.currentModel() == null and remote.vtable.records_session(remote.ctx)) return error.NoModelConfigured;
@@ -1018,7 +1018,7 @@ pub const SessionRuntime = struct {
     }
 
     pub fn setCompactionPolicy(self: *SessionRuntime, policy_json: []const u8) !void {
-        const remote = self.remote orelse return error.NotOverOap;
+        const remote = self.remote orelse return error.NotOverOxap;
         if (!self.started) try self.start();
         try remote.vtable.set_compaction_policy(remote.ctx, policy_json);
     }
@@ -1042,7 +1042,7 @@ pub const SessionRuntime = struct {
     }
 
     pub fn resumeSession(self: *SessionRuntime) !void {
-        if (self.remote != null) return error.UnavailableOverOap;
+        if (self.remote != null) return error.UnavailableOverOxap;
         if (!self.started) try self.start();
         const loop = try self.boundLoop() orelse return error.RuntimeNotStarted;
         try loop.vtable.resume_session(loop.ctx);

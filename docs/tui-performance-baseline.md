@@ -101,7 +101,7 @@ All timings are wall-clock (`time.monotonic`) measured at the PTY master:
 
 - `startup.first_output_ms` — process spawn to the first output byte batch.
 - `startup.first_frame_ms` — process spawn to the first frame whose rendered
-  plaintext contains the welcome banner (`Makai TUI`). The driver answers the
+  plaintext contains the welcome banner (`oxap TUI`). The driver answers the
   TUI's startup capability probes (mode-2027 and primary device attributes)
   so this measures application work rather than queries timing out against a
   non-responsive terminal.

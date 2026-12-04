@@ -1614,7 +1614,7 @@ fn parseTuiArgs(args: []const []const u8) TuiArgError!TuiArgs {
     return parsed;
 }
 
-fn runTuiOverOap(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, stderr: std.Io.File) !void {
+fn runTuiOverOxap(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, stderr: std.Io.File) !void {
     const parsed = parseTuiArgs(args) catch |err| {
         switch (err) {
             error.MissingContextWindow => try compat.stdio.writeAll(stderr, "--context-window takes a token count\n\n"),
@@ -1992,7 +1992,7 @@ pub fn main(init: std.process.Init) !void {
     if (!stateless and try refuseUnmigratedState(init.arena.allocator(), stderr)) std.process.exit(1);
 
     if (args.len <= 1) {
-        runTuiOverOap(allocator, init.io, &.{}, stderr) catch |err| switch (err) {
+        runTuiOverOxap(allocator, init.io, &.{}, stderr) catch |err| switch (err) {
             error.InvalidArgument => return error.InvalidArgument,
             else => return err,
         };
@@ -2042,7 +2042,7 @@ pub fn main(init: std.process.Init) !void {
     }
 
     if (std.mem.eql(u8, args[1], "tui")) {
-        runTuiOverOap(allocator, init.io, args[2..], stderr) catch |err| switch (err) {
+        runTuiOverOxap(allocator, init.io, args[2..], stderr) catch |err| switch (err) {
             error.InvalidArgument => return error.InvalidArgument,
             error.BackendRefused => std.process.exit(1),
             else => return err,

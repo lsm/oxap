@@ -19,7 +19,7 @@ const SessionEvent = session_events.SessionEvent;
 const protocol_name = oxap_types.PROTOCOL;
 const protocol_version = oxap_types.VERSION;
 const profile = oxap_types.PROFILE;
-const participant = "oapx.tui";
+const participant = "oxap.tui";
 const idle_sleep_ns = 2 * std.time.ns_per_ms;
 const startup_attempts = 2000;
 pub const in_process_frame_limit: usize = 64 << 20;
@@ -315,10 +315,10 @@ pub const OxapExecution = struct {
         }
         const prior_open = settings.resume_session_id != null and self.session_id.len > 0;
         self.startSession(sink, settings) catch |err| {
-            if (!prior_open or err == error.OapReopenRefused or self.thread != null) return err;
+            if (!prior_open or err == error.OxapReopenRefused or self.thread != null) return err;
             self.stopping.store(false, .release);
             self.thread = std.Thread.spawn(.{}, run, .{self}) catch return err;
-            return error.OapReopenRefused;
+            return error.OxapReopenRefused;
         };
     }
 
@@ -339,8 +339,8 @@ pub const OxapExecution = struct {
             try self.exchange(a, "capabilities.request", empty.value(), false)
         else
             try self.exchange(a, "protocol.initialize.request", initialize.value(), false);
-        const revision = initialized.object.get("capability_revision") orelse return error.OapInitializeFailed;
-        if (revision != .string) return error.OapInitializeFailed;
+        const revision = initialized.object.get("capability_revision") orelse return error.OxapInitializeFailed;
+        if (revision != .string) return error.OxapInitializeFailed;
         const kept_revision = try self.allocator.dupe(u8, revision.string);
         self.allocator.free(self.revision);
         self.revision = kept_revision;
@@ -375,7 +375,7 @@ pub const OxapExecution = struct {
         if (settings.resume_session_id) |saved| if (self.ownLoop() != null and std.mem.eql(u8, saved, self.session_id)) {
             self.stopping.store(false, .release);
             self.thread = try std.Thread.spawn(.{}, run, .{self});
-            if (!std.mem.eql(u8, settings.workspace_root, self.opened_root)) return error.OapReopenRefused;
+            if (!std.mem.eql(u8, settings.workspace_root, self.opened_root)) return error.OxapReopenRefused;
             return;
         };
         if (settings.resume_session_id) |saved| {
@@ -384,10 +384,10 @@ pub const OxapExecution = struct {
             if (self.ownLoop()) |held| if (held.history) |loader| {
                 const found = loader.load(loader.ctx, a, saved) catch null;
                 if (found == null) {
-                    if (self.session_id.len == 0) return error.OapReopenNotSaved;
+                    if (self.session_id.len == 0) return error.OxapReopenNotSaved;
                     self.stopping.store(false, .release);
                     self.thread = try std.Thread.spawn(.{}, run, .{self});
-                    return error.OapReopenRefused;
+                    return error.OxapReopenRefused;
                 }
                 reopened_history = found.?.len > 0;
             };
@@ -398,9 +398,9 @@ pub const OxapExecution = struct {
             if (settings.resume_session_id != null and left.len > 0) {
                 self.stopping.store(false, .release);
                 self.thread = try std.Thread.spawn(.{}, run, .{self});
-                return error.OapReopenRefused;
+                return error.OxapReopenRefused;
             }
-            if (err != error.OapRequestRefused or self.hub == null or settings.model == null or settings.resume_session_id != null) return err;
+            if (err != error.OxapRequestRefused or self.hub == null or settings.model == null or settings.resume_session_id != null) return err;
             _ = settings_map.map.swapRemove("model");
             try metadata.put(oxap_adapter.settings_key, settings_map.value());
             try open.put("metadata", metadata.value());
@@ -409,10 +409,10 @@ pub const OxapExecution = struct {
             self.notice(.{ .system_warning = .{ .message = OwnedSlice(u8).initOwned(message) } });
             break :retry reopened;
         };
-        const payload = opened.object.get("payload") orelse return error.OapOpenFailed;
-        if (payload != .object) return error.OapOpenFailed;
-        const session_id = payload.object.get("session_id") orelse return error.OapOpenFailed;
-        if (session_id != .string) return error.OapOpenFailed;
+        const payload = opened.object.get("payload") orelse return error.OxapOpenFailed;
+        if (payload != .object) return error.OxapOpenFailed;
+        const session_id = payload.object.get("session_id") orelse return error.OxapOpenFailed;
+        if (session_id != .string) return error.OxapOpenFailed;
         const kept_session = try self.allocator.dupe(u8, session_id.string);
         const kept_root = try self.allocator.dupe(u8, settings.workspace_root);
         self.allocator.free(self.opened_root);
@@ -453,8 +453,8 @@ pub const OxapExecution = struct {
             try switch_map.put("session_id", .{ .string = self.session_id });
             try switch_map.put("model_id", .{ .string = wanted });
             _ = self.exchange(a, "session.model.switch.request", switch_map.value(), true) catch |err| switch (err) {
-                error.OapRequestRefused => {
-                    const message = try std.fmt.allocPrint(self.allocator, "{s} is not in the OAP session's catalog, so the session runs on its own default model; refresh or restart oxap tui to pick it up", .{wanted});
+                error.OxapRequestRefused => {
+                    const message = try std.fmt.allocPrint(self.allocator, "{s} is not in the OXAP session's catalog, so the session runs on its own default model; refresh or restart oxap tui to pick it up", .{wanted});
                     self.notice(.{ .system_warning = .{ .message = OwnedSlice(u8).initOwned(message) } });
                 },
                 else => return err,
@@ -477,13 +477,13 @@ pub const OxapExecution = struct {
                 const reply_to = parsed.object.get("in_reply_to") orelse continue;
                 if (reply_to != .string or !std.mem.eql(u8, reply_to.string, id)) continue;
                 const answered = parsed.object.get("type") orelse continue;
-                if (answered == .string and std.mem.eql(u8, answered.string, "error.response")) return error.OapRequestRefused;
+                if (answered == .string and std.mem.eql(u8, answered.string, "error.response")) return error.OxapRequestRefused;
                 return parsed;
             }
             _ = try self.pumpLink();
             compat.time.sleepNs(std.time.ns_per_ms);
         }
-        return error.OapRequestUnanswered;
+        return error.OxapRequestUnanswered;
     }
 
     fn submit(ctx: *anyopaque, text: []const u8) anyerror!void {
@@ -544,7 +544,7 @@ pub const OxapExecution = struct {
 
     fn steer(ctx: *anyopaque, text: []const u8) anyerror!void {
         const self = cast(ctx);
-        if (!self.live_steer) return error.UnavailableOverOap;
+        if (!self.live_steer) return error.UnavailableOverOxap;
         if (self.compacting) return error.CompactionInProgress;
         var scratch = std.heap.ArenaAllocator.init(self.allocator);
         defer scratch.deinit();
@@ -953,8 +953,8 @@ pub const OxapExecution = struct {
     }
 
     fn moveSession(self: *OxapExecution, served: ?Served, model: ?ai_types.Model) !void {
-        const sink = self.sink orelse return error.OapNotStarted;
-        var settings = self.settings orelse return error.OapNotStarted;
+        const sink = self.sink orelse return error.OxapNotStarted;
+        var settings = self.settings orelse return error.OxapNotStarted;
         settings.model = model;
         self.halt();
         var kept = self.takeKept();
@@ -1034,7 +1034,7 @@ pub const OxapExecution = struct {
 
     fn setReasoning(ctx: *anyopaque, level: ai_types.ThinkingLevel) anyerror!void {
         const self = cast(ctx);
-        if (!self.live_reasoning) return error.UnavailableOverOap;
+        if (!self.live_reasoning) return error.UnavailableOverOxap;
         if (self.turn_open.load(.acquire) or queuedCount(ctx) > 0) return error.RunInProgress;
         var scratch = std.heap.ArenaAllocator.init(self.allocator);
         defer scratch.deinit();
@@ -1052,7 +1052,7 @@ pub const OxapExecution = struct {
 
     fn setSettings(ctx: *anyopaque, level: ai_types.ThinkingLevel, settings_json: []const u8) anyerror!void {
         const self = cast(ctx);
-        if (!self.live_reasoning or self.hub != null) return error.UnavailableOverOap;
+        if (!self.live_reasoning or self.hub != null) return error.UnavailableOverOxap;
         if (self.turn_open.load(.acquire) or queuedCount(ctx) > 0) return error.RunInProgress;
         var scratch = std.heap.ArenaAllocator.init(self.allocator);
         defer scratch.deinit();
@@ -1089,7 +1089,7 @@ pub const OxapExecution = struct {
 
     fn compact(ctx: *anyopaque, focus: []const u8) anyerror!void {
         const self = cast(ctx);
-        if (!self.live_compaction) return error.UnavailableOverOap;
+        if (!self.live_compaction) return error.UnavailableOverOxap;
         if (self.turn_open.load(.acquire) or queuedCount(ctx) > 0) return error.RunInProgress;
         var scratch = std.heap.ArenaAllocator.init(self.allocator);
         defer scratch.deinit();
@@ -1115,7 +1115,7 @@ pub const OxapExecution = struct {
 
     fn setCompactionPolicy(ctx: *anyopaque, policy_json: []const u8) anyerror!void {
         const self = cast(ctx);
-        if (!self.live_policy) return error.UnavailableOverOap;
+        if (!self.live_policy) return error.UnavailableOverOxap;
         self.lockInbound();
         const already = std.mem.eql(u8, self.sent_policy, policy_json);
         self.inbound_mutex.unlock();
@@ -1262,11 +1262,11 @@ pub const OxapExecution = struct {
             self.inbound_mutex.unlock();
             if (answer) |held| return switch (held) {
                 .answered => |shutdown_state| shutdown_state,
-                .refused => error.OapRequestRefused,
+                .refused => error.OxapRequestRefused,
             };
             compat.time.sleepNs(std.time.ns_per_ms);
         }
-        return error.OapRequestUnanswered;
+        return error.OxapRequestUnanswered;
     }
 
     fn shutdownComplete(ctx: *anyopaque) bool {
@@ -1380,7 +1380,7 @@ pub const OxapExecution = struct {
     }
 
     fn carryCallUsage(self: *OxapExecution, ended: anytype, root: std.json.ObjectMap) !void {
-        const usage = oapxExtension(root, "tool_usage") orelse return;
+        const usage = oxapExtension(root, "tool_usage") orelse return;
         if (usage != .object) return;
         ended.raw_total_bytes = tokenCount(usage.object, "raw_bytes");
         ended.returned_total_bytes = tokenCount(usage.object, "returned_bytes");
@@ -1875,7 +1875,7 @@ fn tokenCount(usage: std.json.ObjectMap, key: []const u8) u64 {
     return if (tokens == .integer and tokens.integer > 0) @intCast(tokens.integer) else 0;
 }
 
-fn oapxExtension(root: std.json.ObjectMap, key: []const u8) ?std.json.Value {
+fn oxapExtension(root: std.json.ObjectMap, key: []const u8) ?std.json.Value {
     const extensions = root.get("extensions") orelse return null;
     if (extensions != .object) return null;
     const ours = extensions.object.get(oxap_adapter.settings_key) orelse return null;
@@ -1884,12 +1884,12 @@ fn oapxExtension(root: std.json.ObjectMap, key: []const u8) ?std.json.Value {
 }
 
 fn contextTokens(root: std.json.ObjectMap) ?u64 {
-    const tokens = oapxExtension(root, "context_tokens") orelse return null;
+    const tokens = oxapExtension(root, "context_tokens") orelse return null;
     return if (tokens == .integer and tokens.integer >= 0) @intCast(tokens.integer) else null;
 }
 
 fn resultText(root: std.json.ObjectMap) ?std.json.Value {
-    const text = oapxExtension(root, "result_text") orelse return null;
+    const text = oxapExtension(root, "result_text") orelse return null;
     return if (text == .string) text else null;
 }
 
@@ -2112,7 +2112,7 @@ fn remoteRuntime(script: *Script, execution: **OxapExecution, thinking: ai_types
     });
 }
 
-test "a turn submitted to a runtime over OAP streams back as the events the terminal UI renders" {
+test "a turn submitted to a runtime over OXAP streams back as the events the terminal UI renders" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .high);
@@ -2156,7 +2156,7 @@ test "a runtime with no model of its own refuses a turn it would run in process,
     try testing.expectEqualStrings("over the wire", seen.text.items);
 }
 
-test "a session over OAP labels its tools with the title the endpoint lists for each" {
+test "a session over OXAP labels its tools with the title the endpoint lists for each" {
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
     const labelled = [_]agent_types.AgentTool{.{
@@ -2189,7 +2189,7 @@ test "a session over OAP labels its tools with the title the endpoint lists for 
     try testing.expectEqualStrings("Echo Back", label.?);
 }
 
-test "a turn over OAP reports its output tokens and the context it filled to the status bar" {
+test "a turn over OXAP reports its output tokens and the context it filled to the status bar" {
     var script = Script{ .output_tokens = 42 };
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .off);
@@ -2206,7 +2206,7 @@ test "a turn over OAP reports its output tokens and the context it filled to the
     try testing.expect(seen.context_tokens.? > 0);
 }
 
-test "a run over OAP with an earlier assistant message counts each message's output tokens from its own completion, not the run's total" {
+test "a run over OXAP with an earlier assistant message counts each message's output tokens from its own completion, not the run's total" {
     var script = Script{ .output_tokens = 42, .preamble_tokens = 5, .tool_first = true, .preamble = "let me check" };
     const models = [_]ai_types.Model{scripted_model};
     const execution = try OxapExecution.create(testing.allocator, .{
@@ -2232,7 +2232,7 @@ test "a run over OAP with an earlier assistant message counts each message's out
     try testing.expectEqualSlices(u64, &.{ 5, 42 }, seen.message_tokens.items);
 }
 
-test "a reply over OAP that stops at its output token limit warns the user as the local runtime does" {
+test "a reply over OXAP that stops at its output token limit warns the user as the local runtime does" {
     var script = Script{ .stop_reason = .length };
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .off);
@@ -2254,7 +2254,7 @@ test "a reply over OAP that stops at its output token limit warns the user as th
     try testing.expectEqual(@as(usize, 0), next.warnings);
 }
 
-test "cancelling a turn over OAP ends it cancelled and the next turn runs on the same session" {
+test "cancelling a turn over OXAP ends it cancelled and the next turn runs on the same session" {
     var script = Script{ .wait_for_cancel = true };
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -2398,7 +2398,7 @@ fn waitForSteer(execution: *OxapExecution) void {
     }
 }
 
-test "a follow-up queued during a turn over OAP runs after it inside the same turn" {
+test "a follow-up queued during a turn over OXAP runs after it inside the same turn" {
     var script = Script{ .hold_first = true };
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -2423,7 +2423,7 @@ test "a follow-up queued during a turn over OAP runs after it inside the same tu
     try testing.expectEqual(@as(usize, 0), runtime.queuedCounts().follow_up);
 }
 
-test "clearing a follow-up queued over OAP cancels its reservation, so the turn ends after the first run" {
+test "clearing a follow-up queued over OXAP cancels its reservation, so the turn ends after the first run" {
     var script = Script{ .hold_first = true };
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -2457,7 +2457,7 @@ test "clearing a follow-up queued over OAP cancels its reservation, so the turn 
     try testing.expectEqual(@as(usize, 2), script.calls);
 }
 
-test "a follow-up sent while no turn runs over OAP starts one" {
+test "a follow-up sent while no turn runs over OXAP starts one" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -2473,7 +2473,7 @@ test "a follow-up sent while no turn runs over OAP starts one" {
     try testing.expectEqual(@as(usize, 1), script.calls);
 }
 
-test "the first message of a turn over OAP comes back as the user's message, as the local loop reports it" {
+test "the first message of a turn over OXAP comes back as the user's message, as the local loop reports it" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -2514,7 +2514,7 @@ test "reopening the open session under another workspace is refused, since the o
     defer testing.allocator.free(open_id);
     const root = try testing.allocator.dupe(u8, runtime.workingDirectory());
     defer testing.allocator.free(root);
-    try testing.expectError(error.OapReopenRefused, runtime.reopenSaved(open_id, "/tmp/another-workspace"));
+    try testing.expectError(error.OxapReopenRefused, runtime.reopenSaved(open_id, "/tmp/another-workspace"));
     try testing.expectEqualStrings(root, runtime.workingDirectory());
     try testing.expect(runtime.started);
     try runtime.reopenSaved(open_id, root);
@@ -2534,7 +2534,7 @@ test "a reopen that fails once the open session has stopped keeps a session pump
     var unprintable = scripted_model;
     unprintable.provider = "";
     OxapExecution.stop(execution);
-    try testing.expectError(error.OapReopenRefused, OxapExecution.start(execution, execution.sink.?, .{
+    try testing.expectError(error.OxapReopenRefused, OxapExecution.start(execution, execution.sink.?, .{
         .model = unprintable,
         .thinking_level = .low,
         .context_window = null,
@@ -2585,7 +2585,7 @@ test "a refused reopen before any session opened leaves the runtime unstarted, s
     var saved = SavedTranscript{ .missing = true };
     execution.setHistory(.{ .ctx = &saved, .load = SavedTranscript.load });
 
-    try testing.expectError(error.OapReopenNotSaved, runtime.reopenSaved("saved-session", null));
+    try testing.expectError(error.OxapReopenNotSaved, runtime.reopenSaved("saved-session", null));
     try testing.expect(!runtime.started);
     try runtime.submitTurn("a fresh start");
     var seen = Seen{};
@@ -2594,7 +2594,7 @@ test "a refused reopen before any session opened leaves the runtime unstarted, s
     try testing.expectEqual(@as(?session_events.SessionEndReason, .completed), seen.end);
 }
 
-test "a saved session reopened over OAP compacts before any new turn, as the transcript it loaded is history" {
+test "a saved session reopened over OXAP compacts before any new turn, as the transcript it loaded is history" {
     var script = Script{ .reply = "the session so far" };
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -2613,7 +2613,7 @@ test "a saved session reopened over OAP compacts before any new turn, as the tra
     try testing.expectEqual(@as(?CompactionOutcome, .completed), seen.outcome);
 }
 
-test "a saved session reopened over OAP carries its transcript into the next run" {
+test "a saved session reopened over OXAP carries its transcript into the next run" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -2631,7 +2631,7 @@ test "a saved session reopened over OAP carries its transcript into the next run
     try drainTurn(&runtime, &seen);
     try testing.expectEqual(@as(?session_events.SessionEndReason, .completed), seen.end);
     try testing.expectEqual(@as(usize, 2), script.last_context_messages);
-    try testing.expectError(error.OapReopenRefused, runtime.reopenSaved("never-saved", null));
+    try testing.expectError(error.OxapReopenRefused, runtime.reopenSaved("never-saved", null));
     try testing.expectEqualStrings("saved-session", execution.session_id);
 
     try runtime.submitTurn("still on the open session");
@@ -2641,7 +2641,7 @@ test "a saved session reopened over OAP carries its transcript into the next run
     try testing.expectEqual(@as(?session_events.SessionEndReason, .completed), kept.end);
 }
 
-test "a model a catalog refresh adds can be switched to over OAP, and the next run uses it" {
+test "a model a catalog refresh adds can be switched to over OXAP, and the next run uses it" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -2662,13 +2662,13 @@ test "a model a catalog refresh adds can be switched to over OAP, and the next r
     try testing.expectEqualStrings("fresh-model", script.last_model[0..script.last_model_len]);
 }
 
-test "a runtime over OAP refuses what the protocol path cannot carry yet" {
+test "a runtime over OXAP refuses what the protocol path cannot carry yet" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
-    try testing.expectError(error.UnavailableOverOap, runtime.resumeSession());
+    try testing.expectError(error.UnavailableOverOxap, runtime.resumeSession());
 }
 
 test "a submit the endpoint cannot frame ends the turn in an error instead of leaving it streaming" {
@@ -2695,7 +2695,7 @@ test "a submit the endpoint cannot frame ends the turn in an error instead of le
     try testing.expectEqual(@as(?session_events.SessionEndReason, .completed), next.end);
 }
 
-test "settings changed on an open OAP session reach the endpoint and the next run, not only the terminal's own state" {
+test "settings changed on an open OXAP session reach the endpoint and the next run, not only the terminal's own state" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -2718,7 +2718,7 @@ test "settings changed on an open OAP session reach the endpoint and the next ru
     try testing.expectEqual(@as(?u32, 512), script.last_max_tokens);
 }
 
-test "a setting change over OAP is refused when the session cannot take a live settings update" {
+test "a setting change over OXAP is refused when the session cannot take a live settings update" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -2727,14 +2727,14 @@ test "a setting change over OAP is refused when the session cannot take a live s
 
     try runtime.start();
     execution.live_reasoning = false;
-    try testing.expectError(error.UnavailableOverOap, runtime.setPermissionMode(.ask));
-    try testing.expectError(error.UnavailableOverOap, runtime.setContextWindow(4096));
-    try testing.expectError(error.UnavailableOverOap, runtime.setOutput(.max));
-    try testing.expectError(error.UnavailableOverOap, runtime.setWorkspaceRoot("/elsewhere"));
+    try testing.expectError(error.UnavailableOverOxap, runtime.setPermissionMode(.ask));
+    try testing.expectError(error.UnavailableOverOxap, runtime.setContextWindow(4096));
+    try testing.expectError(error.UnavailableOverOxap, runtime.setOutput(.max));
+    try testing.expectError(error.UnavailableOverOxap, runtime.setWorkspaceRoot("/elsewhere"));
     try testing.expectEqual(session_runtime.PermissionMode.bypass, runtime.permissionMode());
 }
 
-test "a thinking level changed on an open OAP session reaches the next run through a live settings update" {
+test "a thinking level changed on an open OXAP session reaches the next run through a live settings update" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -2753,7 +2753,7 @@ test "a thinking level changed on an open OAP session reaches the next run throu
     try testing.expectEqual(ai_types.ThinkingLevel.max, script.last_thinking);
 }
 
-test "a thinking level change is refused over OAP when the session advertises reasoning only at open" {
+test "a thinking level change is refused over OXAP when the session advertises reasoning only at open" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -2765,11 +2765,11 @@ test "a thinking level change is refused over OAP when the session advertises re
     defer described.deinit();
     execution.live_reasoning = advertisesLive(described.value, "session.reasoning");
     try testing.expect(!execution.live_reasoning);
-    try testing.expectError(error.UnavailableOverOap, runtime.setThinkingLevel(.max));
+    try testing.expectError(error.UnavailableOverOxap, runtime.setThinkingLevel(.max));
     try testing.expectEqual(ai_types.ThinkingLevel.low, runtime.thinkingLevel());
 }
 
-test "an open-time model the OAP session does not list leaves the session usable on its own default" {
+test "an open-time model the OXAP session does not list leaves the session usable on its own default" {
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
     var missing = scripted_model;
@@ -2882,7 +2882,7 @@ const Recorder = struct {
     }
 };
 
-test "a TUI session over OAP with an approved tool call, a cancelled turn and a completed one is a trace the validator accepts" {
+test "a TUI session over OXAP with an approved tool call, a cancelled turn and a completed one is a trace the validator accepts" {
     var script = Script{ .tool_first = true };
     const models = [_]ai_types.Model{scripted_model};
     var recorder = Recorder{};
@@ -2954,7 +2954,7 @@ test "a TUI session over OAP with an approved tool call, a cancelled turn and a 
     try recorder.validate();
 }
 
-test "an in-process session hands the loop's own records over, tool calls and results included, which the OAP events cannot rebuild" {
+test "an in-process session hands the loop's own records over, tool calls and results included, which the OXAP events cannot rebuild" {
     var script = Script{ .tool_first = true };
     const models = [_]ai_types.Model{scripted_model};
     const execution = try OxapExecution.create(testing.allocator, .{
@@ -3027,21 +3027,21 @@ test "a session with no in-process endpoint has no records to hand over" {
     try testing.expect(runtime.takeEndpointRecord() == null);
 }
 
-test "in ask mode over OAP the model's tool call waits for the user's approval and then runs" {
+test "in ask mode over OXAP the model's tool call waits for the user's approval and then runs" {
     const outcome = try askedTurn(.approve);
     try testing.expectEqual(@as(?session_events.SessionEndReason, .completed), outcome.end);
     try testing.expectEqual(@as(usize, 1), outcome.approvals);
     try testing.expectEqual(@as(usize, 1), outcome.ran);
 }
 
-test "in ask mode over OAP a denied tool call never runs and the turn still ends" {
+test "in ask mode over OXAP a denied tool call never runs and the turn still ends" {
     const outcome = try askedTurn(.reject);
     try testing.expectEqual(@as(?session_events.SessionEndReason, .completed), outcome.end);
     try testing.expectEqual(@as(usize, 1), outcome.approvals);
     try testing.expectEqual(@as(usize, 0), outcome.ran);
 }
 
-test "a completed call over OAP shows the loop's own result text, as the local loop shows it" {
+test "a completed call over OXAP shows the loop's own result text, as the local loop shows it" {
     var script = Script{ .tool_first = true };
     const models = [_]ai_types.Model{scripted_model};
     const execution = try OxapExecution.create(testing.allocator, .{
@@ -3083,7 +3083,7 @@ test "a completed call over OAP shows the loop's own result text, as the local l
     try testing.expect(text_seen);
 }
 
-test "a completed call over OAP carries the loop's byte counts and token estimate, which the TUI shows beside the call" {
+test "a completed call over OXAP carries the loop's byte counts and token estimate, which the TUI shows beside the call" {
     var script = Script{ .tool_first = true };
     const models = [_]ai_types.Model{scripted_model};
     const execution = try OxapExecution.create(testing.allocator, .{
@@ -3125,7 +3125,7 @@ test "a completed call over OAP carries the loop's byte counts and token estimat
     try testing.expect(estimated_tokens > 0);
 }
 
-test "another endpoint's result shaped like text and details is shown as it came, since only the oapx extension carries the text" {
+test "another endpoint's result shaped like text and details is shown as it came, since only the oxap extension carries the text" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -3212,7 +3212,7 @@ test "a failed call's events free what they built at every allocation that fails
     try std.testing.checkAllAllocationFailures(std.heap.smp_allocator, failedCallEvents, .{});
 }
 
-test "a denied call over OAP shows the loop's own result text beside its details, as the local loop shows it" {
+test "a denied call over OXAP shows the loop's own result text beside its details, as the local loop shows it" {
     var script = Script{ .tool_first = true };
     const models = [_]ai_types.Model{scripted_model};
     const execution = try OxapExecution.create(testing.allocator, .{
@@ -3256,7 +3256,7 @@ test "a denied call over OAP shows the loop's own result text beside its details
     try testing.expect(text_seen);
 }
 
-test "a switch to a model the OAP session does not list is refused until a catalog refresh lists it" {
+test "a switch to a model the OXAP session does not list is refused until a catalog refresh lists it" {
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
     var unlisted = scripted_model;
@@ -3502,11 +3502,11 @@ test "an OpenCode model that cannot be reached leaves the session where it was" 
 }
 
 test "an OpenCode endpoint that refuses the session hands the loop's own session back, still running" {
-    try expectUnmoved(.{ .refuse_sessions = true }, error.OapRequestRefused);
+    try expectUnmoved(.{ .refuse_sessions = true }, error.OxapRequestRefused);
 }
 
 test "an OpenCode session that opens but cannot list its models hands back the loop's session, history and all" {
-    try expectUnmoved(.{ .refuse_models = true }, error.OapRequestRefused);
+    try expectUnmoved(.{ .refuse_models = true }, error.OxapRequestRefused);
 }
 
 const Refusing = struct { refuse: bool = false, refuse_sessions: bool = false, refuse_models: bool = false };
@@ -3601,7 +3601,7 @@ test "a stopped execution restarts with a live pump" {
     try testing.expectEqual(@as(?session_events.SessionEndReason, .completed), seen.end);
 }
 
-test "a model refresh during a turn over OAP is refused rather than switching the running session" {
+test "a model refresh during a turn over OXAP is refused rather than switching the running session" {
     var script = Script{ .wait_for_cancel = true };
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -3776,7 +3776,7 @@ test "a reservation not yet admitted is never taken by the current run's own sta
     try testing.expectEqual(@as(usize, 1), execution.queued_runs.items.len);
 }
 
-test "a thinking level change over OAP waits for the open turn to end instead of committing early" {
+test "a thinking level change over OXAP waits for the open turn to end instead of committing early" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -3836,7 +3836,7 @@ fn drainCompactions(runtime: *session_runtime.SessionRuntime, seen: *Compactions
     return error.TestTurnNeverEnded;
 }
 
-test "a compaction over OAP runs the endpoint's compaction and ends on its summary" {
+test "a compaction over OXAP runs the endpoint's compaction and ends on its summary" {
     var script = Script{ .reply = "the session so far" };
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -3867,7 +3867,7 @@ test "a compaction over OAP runs the endpoint's compaction and ends on its summa
     try testing.expectEqual(@as(?session_events.SessionEndReason, .completed), after.end);
 }
 
-test "a compaction over OAP with nothing to compact is refused before anything is sent, as the local loop refuses it" {
+test "a compaction over OXAP with nothing to compact is refused before anything is sent, as the local loop refuses it" {
     var script = Script{ .reply = "the session so far" };
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -3930,8 +3930,8 @@ test "a compaction and a policy are refused before anything is sent when the ses
     try runtime.start();
     execution.live_compaction = false;
     execution.live_policy = false;
-    try testing.expectError(error.UnavailableOverOap, runtime.compact(.{}));
-    try testing.expectError(error.UnavailableOverOap, runtime.setCompactionPolicy("{\"kind\":\"off\"}"));
+    try testing.expectError(error.UnavailableOverOxap, runtime.compact(.{}));
+    try testing.expectError(error.UnavailableOverOxap, runtime.setCompactionPolicy("{\"kind\":\"off\"}"));
     try testing.expect(runtime.isIdle());
     try testing.expectEqual(@as(usize, 0), execution.sent_policy.len);
 }
@@ -3959,7 +3959,7 @@ test "a compaction in flight refuses a follow-up, a refused settings update forg
     try testing.expectEqual(@as(usize, 0), execution.sent_policy.len);
 }
 
-test "a steer sent during a turn over OAP joins it at the next turn boundary and is shown once applied" {
+test "a steer sent during a turn over OXAP joins it at the next turn boundary and is shown once applied" {
     var script = Script{ .hold_first = true };
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -3986,7 +3986,7 @@ test "a steer sent during a turn over OAP joins it at the next turn boundary and
     try testing.expectEqual(@as(u64, 1), runtime.steersConsumedCount());
 }
 
-test "a steer sent while no turn runs over OAP starts one and counts as settled" {
+test "a steer sent while no turn runs over OXAP starts one and counts as settled" {
     var script = Script{};
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
@@ -4003,7 +4003,7 @@ test "a steer sent while no turn runs over OAP starts one and counts as settled"
     try testing.expectEqual(@as(u64, 1), runtime.steersConsumedCount());
 }
 
-test "a steer still waiting when the turn is cancelled over OAP settles without a warning" {
+test "a steer still waiting when the turn is cancelled over OXAP settles without a warning" {
     var script = Script{ .wait_for_cancel = true };
     var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
