@@ -2018,7 +2018,7 @@ test "OpenCode Go gets a conversation id, the session's when there is one, else 
     defer allocator.free(c);
     try std.testing.expectEqualStrings(a, b);
     try std.testing.expect(!std.mem.eql(u8, a, c));
-    try std.testing.expect(std.mem.startsWith(u8, a, "oapx-"));
+    try std.testing.expect(std.mem.startsWith(u8, a, "oxap-"));
 
     const image_a = [_]ai_types.UserContentPart{.{ .image = .{ .data = "aaaa", .mime_type = "image/png" } }};
     const image_b = [_]ai_types.UserContentPart{.{ .image = .{ .data = "bbbb", .mime_type = "image/png" } }};
