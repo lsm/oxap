@@ -165,6 +165,8 @@ fn requests_marshal_with_go_s_member_names_and_omit_what_go_omits() {
         "{}"
     );
     let start = ThreadStartParams {
+        ephemeral: false,
+
         model: "gpt".into(),
         cwd: "/w".into(),
         approval_policy: "on-request".into(),

@@ -14,7 +14,7 @@ use oxap_protocol::{
     MessageSubmitRequest, MessageSubmitResponse, ParticipantId, RequestedDeliveryMode,
     RunCancelResponse, RunId, RunStatus, SessionSettingsUpdateRequest,
     SessionSettingsUpdateResponse, SessionState, SessionStatus, SubmissionId, ToolCallId, Usage,
-    FEATURE_MODEL_SELECTION, FEATURE_STRUCTURED_OUTPUT,
+    FEATURE_MODEL_SELECTION, FEATURE_STRUCTURED_OUTPUT, FEATURE_TOOL_SELECTION,
 };
 use oxap_validation::OutputSchema;
 use serde_json::value::RawValue;
@@ -25,6 +25,7 @@ use crate::client::Client;
 use crate::images::{append_content, unsupported_image, ImageModels, MAX_IMAGE_TURN_FRAME};
 use crate::native::{TokenUsageBreakdown, TurnStartParams, TurnStartResponse, METHOD_TURN_START};
 use crate::rpc::{Inbound, IncomingRequest, Message, DIALECT};
+use crate::selection::Selection;
 
 pub(crate) struct Run {
     pub(crate) model: String,
@@ -79,6 +80,7 @@ pub(crate) struct Inner {
     pub(crate) next_order: u64,
     pub(crate) thread_usage: TokenUsageBreakdown,
     pub(crate) effort: String,
+    pub(crate) completed_turn: bool,
 }
 
 pub(crate) struct TurnRoute {
@@ -86,6 +88,7 @@ pub(crate) struct TurnRoute {
     pub(crate) images: Arc<ImageModels>,
     pub(crate) revision: String,
     pub(crate) frame_limit: usize,
+    pub(crate) selection: Mutex<Selection>,
 }
 
 pub(crate) struct Shared {
@@ -98,6 +101,7 @@ pub(crate) struct Shared {
     pub(crate) operating: Mutex<Operating>,
     pub(crate) listing: Mutex<()>,
     idle: Condvar,
+    pub(crate) thread_closed: Mutex<Option<Sender<()>>>,
     inner: Mutex<Inner>,
     stop: Mutex<Option<Sender<()>>>,
     pub(crate) stopped: Receiver<()>,
@@ -146,8 +150,10 @@ impl Shared {
         state: SessionState,
     ) -> Self {
         let (stop, stopped) = crossbeam_channel::bounded(0);
+        let completed_turn = hold(&route.selection).completed_turn;
         Self {
             client,
+            thread_closed: Mutex::default(),
             thread_id,
             participant,
             route,
@@ -168,6 +174,7 @@ impl Shared {
                 next_order: 0,
                 thread_usage: TokenUsageBreakdown::default(),
                 effort: String::new(),
+                completed_turn,
             }),
             stop: Mutex::new(Some(stop)),
             stopped,
@@ -202,7 +209,11 @@ impl Shared {
         caller.here()?;
         refuse_unadvertised_controls(
             &request,
-            &[FEATURE_MODEL_SELECTION, FEATURE_STRUCTURED_OUTPUT],
+            &[
+                FEATURE_MODEL_SELECTION,
+                FEATURE_STRUCTURED_OUTPUT,
+                FEATURE_TOOL_SELECTION,
+            ],
         )?;
         let mut model = match &request.model_id {
             Some(model) if model.is_empty() => return Err(Error::ModelNotFound(String::new())),
@@ -225,7 +236,10 @@ impl Shared {
         if request.session_id != session_id
             || request.messages.is_empty()
             || !(request.delivery.is_empty() || request.delivery == RequestedDeliveryMode::AUTO)
-            || !request.allow_degraded_features.is_empty()
+            || request
+                .allow_degraded_features
+                .iter()
+                .any(|key| key != FEATURE_TOOL_SELECTION)
             || !request.metadata.is_empty()
         {
             return Err(Error::InvalidSubmission);
@@ -280,6 +294,14 @@ impl Shared {
         } else {
             None
         };
+        if self.needs_tool_policy(&request) {
+            operating.starting = true;
+            drop(operating);
+            let outcome = self.apply_tool_choice(&request, caller);
+            operating = hold(&self.operating);
+            self.finish_start(&mut operating);
+            outcome?;
+        }
         let message_ids = request
             .messages
             .iter()
@@ -373,13 +395,17 @@ impl Shared {
                 stream,
             ))
         })();
+        self.finish_start(&mut operating);
+        std::mem::forget(starting);
+        outcome
+    }
+
+    fn finish_start(&self, operating: &mut Operating) {
         for message in std::mem::take(&mut operating.deferred) {
             self.handle(message);
         }
         operating.starting = false;
         self.idle.notify_all();
-        std::mem::forget(starting);
-        outcome
     }
 
     pub fn resume(&self, request: ResumeRequest) -> Result<(Recovery, EventStream), Error> {

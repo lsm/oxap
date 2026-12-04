@@ -15,6 +15,7 @@ pub mod native;
 pub mod permissions;
 pub mod process;
 pub mod rpc;
+mod selection;
 pub mod session;
 mod settings;
 mod tools;

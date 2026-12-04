@@ -20,6 +20,10 @@ import (
 )
 
 type session struct {
+	threadResume native.ThreadResumeParams
+	selection    toolSelection
+	threadClosed chan struct{}
+
 	mu       sync.Mutex
 	opMu     sync.Mutex
 	emitMu   sync.Mutex
@@ -118,7 +122,7 @@ func (session *session) Submit(ctx context.Context, submit adapter.SubmitRequest
 		return protocol.MessageSubmitResponse{}, nil, err
 	}
 
-	if err := adapter.RefuseUnadvertisedControls(request, protocol.FeatureModelSelection, protocol.FeatureStructuredOutput); err != nil {
+	if err := adapter.RefuseUnadvertisedControls(request, protocol.FeatureModelSelection, protocol.FeatureStructuredOutput, protocol.FeatureToolSelection); err != nil {
 		return protocol.MessageSubmitResponse{}, nil, err
 	}
 
@@ -143,7 +147,7 @@ func (session *session) Submit(ctx context.Context, submit adapter.SubmitRequest
 	if request.Delivery != "" && request.Delivery != protocol.DeliveryAuto {
 		return protocol.MessageSubmitResponse{}, nil, fmt.Errorf("%w: delivery %q", adapter.ErrInvalidSubmission, request.Delivery)
 	}
-	if len(request.AllowDegradedFeatures) != 0 || len(request.Metadata) != 0 {
+	if slices.ContainsFunc(request.AllowDegradedFeatures, func(key string) bool { return key != protocol.FeatureToolSelection }) || len(request.Metadata) != 0 {
 		return protocol.MessageSubmitResponse{}, nil, fmt.Errorf("%w: degraded-feature consent and metadata are not supported", adapter.ErrInvalidSubmission)
 	}
 	input, hasImages, err := nativeInput(request.Messages)
@@ -180,6 +184,9 @@ func (session *session) Submit(ctx context.Context, submit adapter.SubmitRequest
 		}
 		client := session.client.(*processClient)
 		call = func() error { return client.Process.Client.CallPrepared(ctx, request, &nativeResponse) }
+	}
+	if err := session.applyToolChoice(ctx, request); err != nil {
+		return protocol.MessageSubmitResponse{}, nil, err
 	}
 	messageIDs := make([]protocol.MessageID, len(request.Messages))
 	for index, message := range request.Messages {
@@ -852,6 +859,14 @@ func permissionChoices(decisions map[string]bool) []protocol.PermissionChoice {
 }
 
 func (session *session) handleNotification(notification rpc.NotificationMessage) {
+	switch notification.Method {
+	case "thread/closed":
+		session.observeThreadClosed(notification.Params)
+		return
+	case native.MethodTurnStarted, native.MethodTurnCompleted, native.MethodAgentDelta, native.MethodReasoningDelta, native.MethodItemStarted, native.MethodItemCompleted, native.MethodTokenUsage:
+	default:
+		return
+	}
 	session.opMu.Lock()
 	defer session.opMu.Unlock()
 	switch notification.Method {
@@ -1137,6 +1152,7 @@ func (session *session) onCompleted(value native.TurnCompletedNotification) {
 	if run == nil || !session.prepareEvent(run) {
 		return
 	}
+	session.selection.completedTurn = true
 	session.closePendingInteractions(run, value.Turn.Status)
 	session.closePendingActions(run, value.Turn.Status)
 	switch value.Turn.Status {

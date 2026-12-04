@@ -15,17 +15,56 @@ import (
 
 const maxMCPStatusPages = 4
 
-type mcpStatusPage struct {
-	Data []struct {
-		Name       string
-		HTTPOrigin string
-		Tools      map[string]struct {
-			Name        string
-			Description string
-			InputSchema json.RawMessage
-		}
+type mcpServerStatus struct {
+	Name       string
+	HTTPOrigin string
+	Tools      map[string]struct {
+		Name        string
+		Description string
+		InputSchema json.RawMessage
 	}
-	NextCursor string
+}
+
+func queryCall(client Client) func(context.Context, string, any, any) error {
+	if query, ok := client.(interface {
+		CallQuery(context.Context, string, any, any) error
+	}); ok {
+		return query.CallQuery
+	}
+	return client.Call
+}
+
+func listMCP(ctx context.Context, client Client, thread string) ([]mcpServerStatus, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	params := map[string]string{"threadId": thread}
+	cursors := make(map[string]bool)
+	var servers []mcpServerStatus
+	for range maxMCPStatusPages {
+		var page struct {
+			Data       []mcpServerStatus
+			NextCursor string
+		}
+		if err := queryCall(client)(ctx, "mcpServerStatus/list", params, &page); err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, errors.New("Codex could not list the thread's MCP tools")
+		}
+		if page.Data == nil {
+			return nil, errors.New("Codex returned no MCP catalog data")
+		}
+		servers = append(servers, page.Data...)
+		if page.NextCursor == "" {
+			return servers, nil
+		}
+		if cursors[page.NextCursor] {
+			return nil, errors.New("Codex repeated an MCP catalog cursor")
+		}
+		cursors[page.NextCursor] = true
+		params["cursor"] = page.NextCursor
+	}
+	return nil, errors.New("Codex MCP tool catalog exceeded the page limit")
 }
 
 func (session *session) Tools(ctx context.Context, request protocol.ToolsListRequest) (adapter.ToolCatalog, error) {
@@ -51,62 +90,38 @@ func (session *session) Tools(ctx context.Context, request protocol.ToolsListReq
 		sources[source.ID] = true
 	}
 	attribution := make(map[string]string)
-	params := map[string]string{"threadId": session.threadID}
-	cursors := make(map[string]bool)
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	call := session.client.Call
-	if query, ok := session.client.(interface {
-		CallQuery(context.Context, string, any, any) error
-	}); ok {
-		call = query.CallQuery
+	session.opMu.Lock()
+	servers := session.selection.catalog
+	if session.selection.loaded && len(session.selection.disabled) == 0 {
+		servers, err = listMCP(ctx, session.client, session.threadID)
 	}
-	for pageIndex := range maxMCPStatusPages {
-		var page mcpStatusPage
-		if err := call(ctx, "mcpServerStatus/list", params, &page); err != nil {
-			if ctx.Err() != nil {
-				return adapter.ToolCatalog{}, ctx.Err()
+	session.opMu.Unlock()
+	if err != nil {
+		return adapter.ToolCatalog{}, err
+	}
+	for _, server := range servers {
+		if server.Name == "" || server.Tools == nil {
+			return adapter.ToolCatalog{}, errors.New("Codex listed an invalid MCP server")
+		}
+		if !sources[server.Name] {
+			kind := protocol.ToolSourceProcess
+			if server.HTTPOrigin != "" {
+				kind = protocol.ToolSourceRemote
 			}
-			return adapter.ToolCatalog{}, errors.New("Codex could not list the thread's MCP tools")
+			response.Sources = append(response.Sources, protocol.ToolSourceDescriptor{ID: server.Name, Kind: kind, Protocol: "mcp"})
+			sources[server.Name] = true
 		}
-		if page.Data == nil {
-			return adapter.ToolCatalog{}, errors.New("Codex returned no MCP catalog data")
-		}
-		for _, server := range page.Data {
-			if server.Name == "" || server.Tools == nil {
-				return adapter.ToolCatalog{}, errors.New("Codex listed an invalid MCP server")
+		for _, tool := range server.Tools {
+			name := mcpToolName(server.Name, tool.Name)
+			if tool.Name == "" || !bytes.HasPrefix(bytes.TrimSpace(tool.InputSchema), []byte("{")) || attribution[name] != "" {
+				return adapter.ToolCatalog{}, errors.New("Codex listed an invalid or duplicate MCP tool")
 			}
-			if !sources[server.Name] {
-				kind := protocol.ToolSourceProcess
-				if server.HTTPOrigin != "" {
-					kind = protocol.ToolSourceRemote
-				}
-				response.Sources = append(response.Sources, protocol.ToolSourceDescriptor{ID: server.Name, Kind: kind, Protocol: "mcp"})
-				sources[server.Name] = true
-			}
-			for _, tool := range server.Tools {
-				name := mcpToolName(server.Name, tool.Name)
-				if tool.Name == "" || !bytes.HasPrefix(bytes.TrimSpace(tool.InputSchema), []byte("{")) || attribution[name] != "" {
-					return adapter.ToolCatalog{}, errors.New("Codex listed an invalid or duplicate MCP tool")
-				}
-				response.Tools = append(response.Tools, protocol.ToolDefinition{
-					Name: name, Description: tool.Description, InputSchema: tool.InputSchema,
-					ExecutionOwner: endpointID, Source: server.Name,
-				})
-				attribution[name] = server.Name
-			}
+			response.Tools = append(response.Tools, protocol.ToolDefinition{
+				Name: name, Description: tool.Description, InputSchema: tool.InputSchema,
+				ExecutionOwner: endpointID, Source: server.Name,
+			})
+			attribution[name] = server.Name
 		}
-		if page.NextCursor == "" {
-			break
-		}
-		if pageIndex == maxMCPStatusPages-1 {
-			return adapter.ToolCatalog{}, errors.New("Codex MCP tool catalog exceeded the page limit")
-		}
-		if cursors[page.NextCursor] {
-			return adapter.ToolCatalog{}, errors.New("Codex repeated an MCP catalog cursor")
-		}
-		cursors[page.NextCursor] = true
-		params["cursor"] = page.NextCursor
 	}
 	slices.SortFunc(response.Tools, func(a, b protocol.ToolDefinition) int { return strings.Compare(a.Name, b.Name) })
 	session.mu.Lock()

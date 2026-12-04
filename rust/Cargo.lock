@@ -1155,6 +1155,7 @@ version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
  "futures",
+ "futures-channel",
  "oxap-adapter",
  "oxap-harness",
  "oxap-protocol",

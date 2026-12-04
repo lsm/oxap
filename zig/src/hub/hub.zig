@@ -94,6 +94,7 @@ pub const SubscribeOptions = struct {
 };
 
 pub const OpenRequest = struct {
+    message_json: ?[]const u8 = null,
     session_id: []const u8 = "",
     participant: []const u8 = default_participant,
     metadata: ?std.json.Value = null,
@@ -126,6 +127,7 @@ pub const OpenRequest = struct {
         return .{
             .session_id = self.session_id,
             .participant = self.participant,
+            .message_json = self.message_json,
             .metadata = self.metadata,
             .allow_degraded_features = self.allow_degraded_features,
             .tools_json = self.tools_json,

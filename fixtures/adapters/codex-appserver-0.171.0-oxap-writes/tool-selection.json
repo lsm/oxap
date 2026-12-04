@@ -1,0 +1,32 @@
+{
+  "scenarios": [
+    {
+      "id": "early-close",
+      "changes": [
+        {"unsubscribe": "unsubscribed", "close": "before-reply", "loaded": false, "resume": true, "starts": true}
+      ]
+    },
+    {
+      "id": "timeout-then-not-loaded",
+      "changes": [
+        {"unsubscribe": "unsubscribed", "close": "late", "loaded": true, "starts": false},
+        {"unsubscribe": "notLoaded", "loaded": false, "resume": true, "starts": true}
+      ]
+    },
+    {
+      "id": "timeout-then-not-subscribed",
+      "changes": [
+        {"unsubscribe": "unsubscribed", "loaded": true, "starts": false},
+        {"unsubscribe": "notSubscribed", "loaded": true, "starts": false},
+        {"unsubscribe": "notSubscribed", "loaded": false, "resume": true, "starts": true}
+      ]
+    },
+    {
+      "id": "resume-failure",
+      "changes": [
+        {"unsubscribe": "unsubscribed", "close": "before-reply", "loaded": false, "resume": false, "starts": false},
+        {"unsubscribe": "notLoaded", "loaded": false, "resume": true, "starts": true}
+      ]
+    }
+  ]
+}

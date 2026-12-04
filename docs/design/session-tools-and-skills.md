@@ -360,6 +360,11 @@ Codex, the reference implementation:
 7. All three trees: `action.tools.list` and `source` on attributed MCP calls.
 8. All three trees: `run.tool_selection` with `unexcludable`, plus the
    decision amending Decisions 0005, 0022 and 0023, citing its corpus cases.
+   For an open message with a tool choice, discover MCP names in a separate
+   ephemeral thread with the exact open configuration, including private MCP
+   sources. Stop discovery without running a turn, then start the session's
+   real thread with the resulting filters. An incomplete discovery fails the
+   open before the real thread starts.
    Cases: the four-step reattach, with `thread/resume` whose `config`
    carries the raw name, then a run in which the excluded MCP tool is never
    offered or called; a timed-out close that fails the run while the thread

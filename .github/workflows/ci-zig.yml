@@ -370,6 +370,13 @@ jobs:
           OXAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oxap-rust-hub
         run: bash .claude/skills/verify/scripts/backend-parity.sh
 
+      - name: Replay Codex run tool selection in each backend
+        run: |
+          go build -o /tmp/oxap-go-tool-selection ./go/cmd/goxap
+          python3 .claude/skills/verify/scripts/codex-tool-selection-replay.py /tmp/oxap-go-tool-selection --kind go
+          python3 .claude/skills/verify/scripts/codex-tool-selection-replay.py rust/target/debug/oxap-rust-hub --kind rust
+          python3 .claude/skills/verify/scripts/codex-tool-selection-replay.py "$ZIG_PARITY_BIN" --kind zig
+
       - name: Setup Node for SDK command parity
         uses: actions/setup-node@v4
         with:
