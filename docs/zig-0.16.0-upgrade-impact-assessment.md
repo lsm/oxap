@@ -100,7 +100,7 @@ Affected Makai areas:
   - `zig/src/utils/oauth/anthropic.zig` response-reading call sites
 - File and stdio APIs:
   - `zig/src/transports/stdio.zig:8`, `:37`, `:145`, `:172`
-  - `zig/src/tools/makai.zig` uses `std.fs.File` extensively for CLI I/O.
+  - `zig/src/tools/oxap.zig` uses `std.fs.File` extensively for CLI I/O.
 - Networking:
   - `zig/src/transports/websocket.zig:16`, `:93`, `:98`
   - `zig/src/utils/oauth/callback_server.zig:7`, `:14`, `:95`
@@ -157,7 +157,7 @@ Makai patterns:
 
 - `std.fs.cwd()` in `zig/src/utils/oauth/storage.zig:52`, `:123`, `:134`, `:198`
 - `std.fs.openFileAbsolute` in `zig/test/e2e/test_helpers.zig:282`, `:366`, `:479`, `:599`
-- `std.fs.File` in CLI harness and stdio abstractions, especially `zig/src/tools/makai.zig`
+- `std.fs.File` in CLI harness and stdio abstractions, especially `zig/src/tools/oxap.zig`
 - `file.readToEndAlloc(...)` in `zig/src/utils/oauth/storage.zig:62` and test helper files
 - Heuristic `std.fs.File` receiver `.writeAll(...)` calls appear 91 times across 6 production files. This includes `file.writeAll(...)`, `stdout_file.writeAll(...)`, `stdin_write.writeAll(...)`, and `self.file.writeAll(...)` patterns where the receiver is declared as or wraps `std.fs.File`.
 - A narrower literal `file.writeAll(...)` scan finds only 16 calls across 4 production files and undercounts filesystem migration scope.
@@ -242,7 +242,7 @@ Representative files:
 
 - `zig/src/event_stream.zig:176`, `:182`, `:488`, `:498`
 - `zig/src/utils/retry.zig:24`, `:394`, `:596`, `:598`, `:617`
-- `zig/src/tools/makai.zig` multiple polling loops and test harness threads
+- `zig/src/tools/oxap.zig` multiple polling loops and test harness threads
 - Provider stream thread launchers in all provider files
 
 Expected work:
@@ -278,7 +278,7 @@ Representative files:
 
 - `zig/src/tool_call_tracker.zig:372`
 - `zig/src/transport.zig:1389`, `:1390`, `:1480`, `:1481`, `:1482`
-- `zig/src/tools/makai.zig:817`, `:818`, `:1434`, `:1435`, `:1436`, `:1490`, `:1495`, `:1498-1501`, `:1522`
+- `zig/src/tools/oxap.zig:817`, `:818`, `:1434`, `:1435`, `:1436`, `:1490`, `:1495`, `:1498-1501`, `:1522`
 - `zig/src/tools/auth_cli.zig:560`, `:679`, `:734`
 - `zig/src/providers/sse_parser.zig:102`
 - `zig/src/transports/websocket.zig:648`, `:653`, `:657`
@@ -393,7 +393,7 @@ Makai patterns:
 - `std.json`: 144 occurrences
 - `std.json.parseFromSlice` and `parseFromSliceLeaky` throughout providers, protocol envelopes, OAuth, transports, CLI tests
 - `std.json.Stringify.valueAlloc` in:
-  - `zig/src/tools/makai.zig:282`
+  - `zig/src/tools/oxap.zig:282`
   - `zig/src/tools/auth_cli.zig:507`, `:519`, `:521`
 
 Expected work:
@@ -428,7 +428,7 @@ Release note basis: `std.process.Child.*` moved to `std.process.spawn` / `std.pr
 
 Makai usage:
 
-- `std.process.argsAlloc` / `argsFree` in `zig/src/tools/makai.zig:1534-1535`
+- `std.process.argsAlloc` / `argsFree` in `zig/src/tools/oxap.zig:1534-1535`
 - `std.process.exit` in login tools
 - `std.process.getEnvVarOwned` in providers, tests, and OAuth helpers
 - No scan hits for `std.process.Child` or `execv`.

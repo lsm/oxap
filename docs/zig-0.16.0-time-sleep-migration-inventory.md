@@ -76,7 +76,7 @@ The full breakdown is below. Counts were produced via ripgrep on the
 - `zig/src/utils/aws_sigv4.zig` (1)
 - `zig/src/utils/pre_transform.zig` (1)
 - `zig/src/tools/auth_cli.zig` (3)
-- `zig/src/tools/makai.zig` (8)
+- `zig/src/tools/oxap.zig` (8)
 
 ## `std.Thread.sleep` call sites
 
@@ -90,7 +90,7 @@ The full breakdown is below. Counts were produced via ripgrep on the
 - `zig/src/utils/oauth/github_copilot.zig` (2)
 - `zig/src/utils/oauth/callback_server.zig` (1)
 - `zig/src/tools/auth_cli.zig` (2)
-- `zig/src/tools/makai.zig` (8)
+- `zig/src/tools/oxap.zig` (8)
 
 ## Migration guidance for Phase 2 work item 13
 

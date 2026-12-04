@@ -26,14 +26,14 @@ pub const Transport = struct {
     }
 };
 
-pub const InProcessOapProviderBridge = struct {
+pub const InProcessOxapProviderBridge = struct {
     factory: TransportFactory,
 
-    pub fn init(factory: TransportFactory) InProcessOapProviderBridge {
+    pub fn init(factory: TransportFactory) InProcessOxapProviderBridge {
         return .{ .factory = factory };
     }
 
-    pub fn protocolClient(self: *InProcessOapProviderBridge) agent_types.ProtocolClient {
+    pub fn protocolClient(self: *InProcessOxapProviderBridge) agent_types.ProtocolClient {
         return .{ .stream_fn = streamViaOap, .ctx = self };
     }
 };
@@ -62,7 +62,7 @@ fn streamViaOap(
     options: agent_types.ProtocolOptions,
     allocator: std.mem.Allocator,
 ) anyerror!*event_stream.AssistantMessageEventStream {
-    const bridge: *InProcessOapProviderBridge = @ptrCast(@alignCast(raw_ctx));
+    const bridge: *InProcessOxapProviderBridge = @ptrCast(@alignCast(raw_ctx));
     const stream = try allocator.create(event_stream.AssistantMessageEventStream);
     errdefer allocator.destroy(stream);
     stream.* = event_stream.AssistantMessageEventStream.init(allocator);
@@ -655,7 +655,7 @@ test "bridge sends OAP inference and yields streamed provider events" {
         }
     };
 
-    var bridge = InProcessOapProviderBridge.init(.{ .open_fn = Mock.open });
+    var bridge = InProcessOxapProviderBridge.init(.{ .open_fn = Mock.open });
     const protocol = bridge.protocolClient();
     const model: ai_types.Model = .{
         .id = "test-model",
@@ -745,7 +745,7 @@ test "bridge sends provider cancellation when its stream completes early" {
     };
 
     var mock = Mock{};
-    var bridge = InProcessOapProviderBridge.init(.{ .ctx = &mock, .open_fn = Mock.open });
+    var bridge = InProcessOxapProviderBridge.init(.{ .ctx = &mock, .open_fn = Mock.open });
     const protocol = bridge.protocolClient();
     const model: ai_types.Model = .{
         .id = "test-model",
