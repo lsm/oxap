@@ -64,7 +64,7 @@ source is restored in `finally`; after successful probes the helper rebuilds,
 reruns the consumers and replays all controls again. If interrupted, inspect
 source restoration before continuing and rebuild before using compiled output.
 Run the complete verify baseline and the full client suite/integration tests
-without `OAP_TS_SKIP_INTEGRATION`; its PTY journey uses isolated, denied-network
+without `OXAP_TS_SKIP_INTEGRATION`; its PTY journey uses isolated, denied-network
 fixture state. No real provider, account or credential is exercised.
 
 ## Session model-switch and provider-attach declarations

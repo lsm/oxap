@@ -22,6 +22,6 @@ python3 .claude/skills/verify/scripts/sdk-config-launch.py check "$EVIDENCE/sdk-
 
 Record the suite exit status, executed and skipped tests, and the count of
 configured children with their config files removed. The TypeScript
-`clients/ts` integration uses `OAP_TS_AGENT_SERVICE` pointing at the real
+`clients/ts` integration uses `OXAP_TS_AGENT_SERVICE` pointing at the real
 binary to open and subscribe a session over the configured HTTP Agent
 Service and verify its exit status. Run the auth smoke cases on Linux CI.
