@@ -185,13 +185,14 @@ pub struct Run {
 
 impl Run {
     pub fn start(parent: Cancel, config: Config, prompts: Vec<Message>) -> Run {
-        Self::start_with_dispatch(
-            parent,
-            config,
-            prompts,
-            #[cfg(unix)]
-            None,
-        )
+        #[cfg(unix)]
+        {
+            Self::start_with_dispatch(parent, config, prompts, None)
+        }
+        #[cfg(not(unix))]
+        {
+            Self::start_with_dispatch(parent, config, prompts)
+        }
     }
 
     pub(crate) fn start_with_dispatch(
