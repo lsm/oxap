@@ -82,7 +82,7 @@ daemon client). The latter builds `./go/cmd/goap`; set `OAP_GO` if `go` is not o
 `PATH`, or `OAP_TS_SKIP_INTEGRATION=1` to skip it.
 
 `OXAP_SDK_BINARY_PATH` is what gates the SDKs' real-binary coverage. Every test
-in `sdk/typescript/test/makai_binary_smoke.test.ts` and in
+in `sdk/typescript/test/oxap_binary_smoke.test.ts` and in
 `go/sdk/binary_smoke_test.go` skips when it is unset, so both SDKs pass green
 with zero end-to-end binary coverage. A binary found through `zig-out` or an
 `@oxap/cli-*` platform package does not switch the TypeScript tests on, and

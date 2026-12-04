@@ -268,10 +268,10 @@ All failures are one `Error` enum, mirroring the TypeScript error classes:
 
 | TypeScript | Rust |
 | --- | --- |
-| `MakaiStreamError` | `Error::Stream { kind, code, provider_id, message }` |
-| `MakaiAuthRequiredError` | `Error::AuthRequired { provider_id, message }` |
-| `MakaiProtocolError` | `Error::Protocol { code, message }` |
-| `MakaiAuthError` | `Error::Auth { kind, code, message }` |
+| `OxapStreamError` | `Error::Stream { kind, code, provider_id, message }` |
+| `OxapAuthRequiredError` | `Error::AuthRequired { provider_id, message }` |
+| `OxapProtocolError` | `Error::Protocol { code, message }` |
+| `OxapAuthError` | `Error::Auth { kind, code, message }` |
 | *(untyped in TS)* | `Error::Transport { message }` — spawn, handshake, binary resolution |
 | *(untyped in TS)* | `Error::InvalidRequest { message }` — rejected before anything is sent |
 
@@ -332,4 +332,4 @@ zig build install --prefix /tmp/oxap-rs
 OXAP_SDK_BINARY_PATH=/tmp/oxap-rs/bin/oxap cargo test
 ```
 
-Without `OXAP_SDK_BINARY_PATH` the `real_binary` tests skip, mirroring `sdk/typescript/test/makai_binary_smoke.test.ts`.
+Without `OXAP_SDK_BINARY_PATH` the `real_binary` tests skip, mirroring `sdk/typescript/test/oxap_binary_smoke.test.ts`.

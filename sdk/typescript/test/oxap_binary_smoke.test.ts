@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createMakaiClient, MakaiAuthError } from "../src";
+import { createOxapClient, OxapAuthError } from "../src";
 
 const binaryPath = process.env.OXAP_SDK_BINARY_PATH;
 
@@ -13,7 +13,7 @@ test("e2e: connect to configured Agent and Provider profiles", async (t) => {
     return;
   }
 
-  const client = await createMakaiClient({
+  const client = await createOxapClient({
     resolver: { binaryPath },
     handshakeTimeoutMs: 5000,
   });
@@ -26,9 +26,9 @@ test("e2e: a manual login fails closed and persists no credentials", async (t) =
     return;
   }
 
-  const tempHome = await fs.mkdtemp(path.join(os.tmpdir(), "oapx-auth-home-"));
+  const tempHome = await fs.mkdtemp(path.join(os.tmpdir(), "oxap-auth-home-"));
   t.after(() => fs.rm(tempHome, { recursive: true, force: true }));
-  const client = await createMakaiClient({
+  const client = await createOxapClient({
     resolver: { binaryPath },
     env: { ...process.env, HOME: tempHome, OXAP_TEST_FIXTURE_PROVIDER: "1" },
     handshakeTimeoutMs: 5000,
@@ -36,7 +36,7 @@ test("e2e: a manual login fails closed and persists no credentials", async (t) =
   try {
     await assert.rejects(
       () => client.auth.login("test-fixture"),
-      (error: unknown) => error instanceof MakaiAuthError && error.code === "auth_input_unavailable",
+      (error: unknown) => error instanceof OxapAuthError && error.code === "auth_input_unavailable",
     );
     await assert.rejects(() => fs.access(path.join(tempHome, ".oxap", "auth.json")));
   } finally {
@@ -50,7 +50,7 @@ test("e2e: a runtime that was not asked for the fixture does not serve it", asyn
     return;
   }
 
-  const client = await createMakaiClient({
+  const client = await createOxapClient({
     resolver: { binaryPath },
     handshakeTimeoutMs: 5000,
   });

@@ -4,42 +4,41 @@ export {
   raceWithAbort,
 } from "./abort_signal";
 
-export { resolveMakaiBinary, type BinaryResolverOptions, type ModuleResolver } from "./binary_resolver";
+export { resolveOxapBinary, type BinaryResolverOptions, type ModuleResolver } from "./binary_resolver";
 
 export {
-  MakaiAuthError,
+  OxapAuthError,
   flattenAuthEvent,
   type AuthFlowHandlers,
   type AuthStatus,
-  type MakaiAuthApi,
-  type MakaiAuthErrorKind,
-  type MakaiAuthEvent,
+  type OxapAuthApi,
+  type OxapAuthErrorKind,
+  type OxapAuthEvent,
   type ProviderAuthInfo,
   type AuthKind,
   type ProviderId,
 } from "./auth_protocol";
 
 export {
-  createMakaiClient,
-  type CreateMakaiClientOptions,
-  type MakaiAgentModelsApi,
-  type MakaiClient,
+  type CreateOxapClientOptions,
+  type OxapAgentModelsApi,
+  type OxapClient,
 } from "./execution_client";
 
 export {
-  createOapClient,
-  OapStdioTransport,
-  OapUnsupportedFeatureError,
-  OAP_PROTOCOL,
-  OAP_VERSION,
-  OAP_AGENT_PROFILE,
-  OAP_PROVIDER_PROFILE,
-  type OapEnvelope,
-} from "./oap_client";
+  createOxapClient,
+  OxapStdioTransport,
+  OxapUnsupportedFeatureError,
+  OXAP_PROTOCOL,
+  OXAP_VERSION,
+  OXAP_AGENT_PROFILE,
+  OXAP_PROVIDER_PROFILE,
+  type OxapEnvelope,
+} from "./oxap_client";
 
 export {
-  MakaiAuthRequiredError,
-  MakaiStreamError,
+  OxapAuthRequiredError,
+  OxapStreamError,
   type AgentRunRequest,
   type AgentRunResponse,
   type AgentStreamEvent,
@@ -48,10 +47,10 @@ export {
   type CompletionResponse,
   type ContentPart,
   type ImageContentPart,
-  type MakaiAgentApi,
-  type MakaiClientOptions,
-  type MakaiProviderApi,
-  type MakaiStreamErrorKind,
+  type OxapAgentApi,
+  type OxapClientOptions,
+  type OxapProviderApi,
+  type OxapStreamErrorKind,
   type ProviderCompleteRequest,
   type ProviderCompleteResponse,
   type ProviderStreamEvent,
@@ -73,17 +72,17 @@ export {
 } from "./timeout_diagnostics";
 
 export {
-  type MakaiLogger,
+  type OxapLogger,
   getNoopLogger,
   isNoopLogger,
 } from "./logger";
 
 export {
-  MakaiProtocolError,
+  OxapProtocolError,
   type ApiId,
   type ListModelsRequest,
   type ListModelsResponse,
-  type MakaiModelsApi,
+  type OxapModelsApi,
   type Modality,
   type ModelCapability,
   type ModelCatalog,

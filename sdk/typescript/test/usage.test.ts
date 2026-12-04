@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { join } from "node:path";
-import { createOapClient, MakaiProtocolError, type MakaiClient } from "../src/index";
+import { createOxapClient, OxapProtocolError, type OxapClient } from "../src/index";
 
-const fixture = join(process.cwd(), "sdk/typescript/test/fixtures/oap-server.js");
+const fixture = join(process.cwd(), "sdk/typescript/test/fixtures/oxap-server.js");
 const fields = {
   input_tokens: "input", output_tokens: "output", total_tokens: "total",
   cache_read_input_tokens: "cache_read", cache_write_input_tokens: "cache_write", reasoning_tokens: "reasoning",
 } as const;
 
-async function observe(client: MakaiClient, agent: boolean, stream: boolean): Promise<unknown> {
+async function observe(client: OxapClient, agent: boolean, stream: boolean): Promise<unknown> {
   const request = { model_ref: "fixture/openai-responses@mock", messages: [{ role: "user" as const, content: "usage" }] };
   if (agent) {
     if (!stream) return (await client.agent.run(request)).usage;
@@ -22,7 +22,7 @@ async function observe(client: MakaiClient, agent: boolean, stream: boolean): Pr
 }
 
 async function consumer(raw: string, expected: unknown): Promise<void> {
-  const client = await createOapClient({ command: process.execPath, args: [fixture], env: { OAP_FIXTURE_USAGE: raw } });
+  const client = await createOxapClient({ command: process.execPath, args: [fixture], env: { OXAP_FIXTURE_USAGE: raw } });
   try {
     for (const agent of [false, true]) for (const stream of [false, true]) {
       assert.deepEqual(await observe(client, agent, stream), expected, `agent=${agent} stream=${stream} usage=${raw}`);
@@ -65,10 +65,10 @@ test("public APIs refuse null, invalid and non-integer-spelling counts with type
   }
   for (const raw of cases) {
     for (const agent of [false, true]) for (const stream of [false, true]) {
-      const client = await createOapClient({ command: process.execPath, args: [fixture], env: { OAP_FIXTURE_USAGE: raw } });
+      const client = await createOxapClient({ command: process.execPath, args: [fixture], env: { OXAP_FIXTURE_USAGE: raw } });
       try {
         await assert.rejects(() => observe(client, agent, stream), (error: unknown) =>
-          error instanceof MakaiProtocolError && error.code === "malformed_response", `agent=${agent} stream=${stream} usage=${raw}`);
+          error instanceof OxapProtocolError && error.code === "malformed_response", `agent=${agent} stream=${stream} usage=${raw}`);
       } finally { await client.close(); }
     }
   }

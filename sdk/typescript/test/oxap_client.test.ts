@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { join } from "node:path";
-import { createOapClient, OapUnsupportedFeatureError } from "../src/oap_client";
-import { MakaiAuthRequiredError } from "../src/execution_types";
+import { createOxapClient, OxapUnsupportedFeatureError } from "../src/oxap_client";
+import { OxapAuthRequiredError } from "../src/execution_types";
 
-const fixture = join(process.cwd(), "sdk/typescript/test/fixtures/oap-server.js");
+const fixture = join(process.cwd(), "sdk/typescript/test/fixtures/oxap-server.js");
 
-test("combined OAP stdio exposes provider models, inference, and agent runs", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture] });
+test("combined OXAP stdio exposes provider models, inference, and agent runs", async () => {
+  const client = await createOxapClient({ command: process.execPath, args: [fixture] });
   try {
     const models = await client.models.list();
     assert.equal(models.models[0]?.model_ref, "fixture/openai-responses@mock");
@@ -34,17 +34,17 @@ test("combined OAP stdio exposes provider models, inference, and agent runs", as
   }
 });
 
-test("agent tools and settings travel over OAP, and temperature and provider callbacks are refused", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture] });
+test("agent tools and settings travel over OXAP, and temperature and provider callbacks are refused", async () => {
+  const client = await createOxapClient({ command: process.execPath, args: [fixture] });
   try {
     const invoked: unknown[] = [];
     const lookup = { name: "lookup", description: "look a word up", parameters_schema_json: "{}", execute: (args: Record<string, unknown>, context: { tool_call_id: string }) => {
       invoked.push([args, context.tool_call_id]);
-      return "open agent protocol";
+      return "a native tool";
     } };
     const ran = await client.agent.run({ model_ref: "fixture/openai-responses@tool", messages: [{ role: "user", content: "hello" }], tools: [lookup] });
-    assert.equal(ran.message.content, "lookup owned by sdk from oapx said open agent protocol (error undefined) as sdk");
-    assert.deepEqual(invoked, [[{ word: "oap" }, "call-1"]]);
+    assert.equal(ran.message.content, "lookup owned by sdk from oxap said a native tool (error undefined) as sdk");
+    assert.deepEqual(invoked, [[{ word: "oxap" }, "call-1"]]);
     const kinds: string[] = [];
     for await (const event of client.agent.stream({ model_ref: "fixture/openai-responses@tool", messages: [{ role: "user", content: "hello" }], tools: [lookup] })) kinds.push(event.type);
     assert.deepEqual(kinds, ["agent_start", "tool_execution_start", "tool_execution_end", "agent_end"]);
@@ -61,21 +61,21 @@ test("agent tools and settings travel over OAP, and temperature and provider cal
     assert.equal(later.length, 2, "a run without tools uses the callbacks the latest run on the session supplied");
     assert.equal(invoked.length, 6, "a later run on a session uses the tools it was opened with");
     await assert.rejects(() => client.agent.run({ ...reused, options: { session_id: "tooled", reasoning_effort: "high" } }),
-      (error: unknown) => error instanceof OapUnsupportedFeatureError);
+      (error: unknown) => error instanceof OxapUnsupportedFeatureError);
     const tuned = { model_ref: "fixture/openai-responses@settings", messages: [{ role: "user" as const, content: "hello" }] };
     await client.agent.run({ ...tuned, options: { session_id: "tuned", reasoning_effort: "high", max_tokens: 32 } });
     assert.equal((await client.agent.run({ ...tuned, options: { session_id: "tuned", max_tokens: 32 } })).message.content, "reasoning=high output=32 user_input=false participant=sdk");
     await client.agent.run({ ...tuned, tools: [], options: { session_id: "tuned", reasoning_effort: "high" } });
     await assert.rejects(() => client.agent.run({ ...tuned, options: { session_id: "tuned", max_tokens: 64 } }),
-      (error: unknown) => error instanceof OapUnsupportedFeatureError);
+      (error: unknown) => error instanceof OxapUnsupportedFeatureError);
     const settings = await client.agent.run({ model_ref: "fixture/openai-responses@settings", messages: [{ role: "user", content: "hello" }], options: { max_tokens: 32, reasoning_effort: "ultra" } });
     assert.equal(settings.message.content, "reasoning=ultra output=32 user_input=false participant=sdk");
     await assert.rejects(() => client.agent.run({ model_ref: "fixture/openai-responses@settings", messages: [{ role: "user", content: "hello" }], options: { max_tokens: 0 } }),
       (error: unknown) => error instanceof Error && (error as { code?: string }).code === "invalid_request");
     await assert.rejects(() => client.agent.run({ model_ref: "fixture/openai-responses@settings", messages: [{ role: "user", content: "hello" }], options: { reasoning_effort: "minimal" } }),
-      (error: unknown) => error instanceof OapUnsupportedFeatureError);
+      (error: unknown) => error instanceof OxapUnsupportedFeatureError);
     await assert.rejects(() => client.agent.run({ model_ref: "fixture/openai-responses@settings", messages: [{ role: "user", content: "hello" }], options: { headers: { "x-opencode-session": "video-7" } } }),
-      (error: unknown) => error instanceof OapUnsupportedFeatureError);
+      (error: unknown) => error instanceof OxapUnsupportedFeatureError);
     const aborting = new AbortController();
     const hanging = { name: "lookup", description: "never answers", parameters_schema_json: "{}", execute: () => { aborting.abort(); return new Promise<string>(() => {}); } };
     await assert.rejects(() => client.agent.run({ model_ref: "fixture/openai-responses@tool", messages: [{ role: "user", content: "hello" }], tools: [hanging], options: { signal: aborting.signal } }),
@@ -84,43 +84,43 @@ test("agent tools and settings travel over OAP, and temperature and provider cal
       model_ref: "fixture/openai-responses@mock",
       messages: [{ role: "user", content: "hello" }],
       options: { temperature: 0.5 },
-    }), (error: unknown) => error instanceof OapUnsupportedFeatureError && error.code === "unsupported_feature");
+    }), (error: unknown) => error instanceof OxapUnsupportedFeatureError && error.code === "unsupported_feature");
     await assert.rejects(() => client.provider.complete({
       model_ref: "fixture/openai-responses@mock",
       messages: [{ role: "user", content: "hello" }],
       tools: [{ name: "local", description: "local", parameters_schema_json: "{}", execute: () => "ok" }],
-    }), (error: unknown) => error instanceof OapUnsupportedFeatureError);
+    }), (error: unknown) => error instanceof OxapUnsupportedFeatureError);
   } finally {
     await client.close();
   }
 });
 
 test("an agent-only endpoint connects, runs agents, and refuses the provider and models APIs", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture], env: { ...process.env, OAP_FIXTURE_AGENT_ONLY: "1" } });
+  const client = await createOxapClient({ command: process.execPath, args: [fixture], env: { ...process.env, OXAP_FIXTURE_AGENT_ONLY: "1" } });
   try {
     const messages = [{ role: "user" as const, content: "hello" }];
     assert.equal((await client.agent.run({ model_ref: "fixture/openai-responses@mock", messages })).message.content, "agent works");
-    await assert.rejects(() => client.models.list(), (error: unknown) => error instanceof OapUnsupportedFeatureError);
-    await assert.rejects(() => client.provider.complete({ model_ref: "fixture/openai-responses@mock", messages }), (error: unknown) => error instanceof OapUnsupportedFeatureError);
+    await assert.rejects(() => client.models.list(), (error: unknown) => error instanceof OxapUnsupportedFeatureError);
+    await assert.rejects(() => client.provider.complete({ model_ref: "fixture/openai-responses@mock", messages }), (error: unknown) => error instanceof OxapUnsupportedFeatureError);
   } finally {
     await client.close();
   }
 });
 
 test("a provider describe that fails for any reason but a refusal fails the connection", async () => {
-  await assert.rejects(() => createOapClient({ command: process.execPath, args: [fixture], env: { ...process.env, OAP_FIXTURE_DESCRIBE_FAILS: "1" } }).then(async (client) => { await client.close(); return client; }),
+  await assert.rejects(() => createOxapClient({ command: process.execPath, args: [fixture], env: { ...process.env, OXAP_FIXTURE_DESCRIBE_FAILS: "1" } }).then(async (client) => { await client.close(); return client; }),
     (error: unknown) => error instanceof Error && error.message === "provider registry unavailable");
 });
 
 test("a malformed provider describe fails the connection rather than reading as agent-only", async () => {
   for (const line of ["{\"broken\":", "[1,2,3]", "42", "true", "null"]) {
-    await assert.rejects(() => createOapClient({ command: process.execPath, args: [fixture], env: { ...process.env, OAP_FIXTURE_DESCRIBE_GARBAGE: line } }).then(async (client) => { await client.close(); return client; }),
-      (error: unknown) => error instanceof Error && (error as { code?: string }).code === "malformed_response" && error.message === "invalid OAP frame", line);
+    await assert.rejects(() => createOxapClient({ command: process.execPath, args: [fixture], env: { ...process.env, OXAP_FIXTURE_DESCRIBE_GARBAGE: line } }).then(async (client) => { await client.close(); return client; }),
+      (error: unknown) => error instanceof Error && (error as { code?: string }).code === "malformed_response" && error.message === "invalid OXAP frame", line);
   }
 });
 
 test("a reply on the retired wire fails the connection and names both wires", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture], env: { ...process.env, OAP_FIXTURE_RETIRED: "1" } });
+  const client = await createOxapClient({ command: process.execPath, args: [fixture], env: { ...process.env, OXAP_FIXTURE_RETIRED: "1" } });
   try {
     await assert.rejects(() => client.models.list(),
       (error: unknown) => error instanceof Error && (error as { code?: string }).code === "version_mismatch"
@@ -132,36 +132,36 @@ test("a reply on the retired wire fails the connection and names both wires", as
 
 test("a quiet stream outlives the reply timeout, and only an idle timeout the caller set ends it", async () => {
   const messages = [{ role: "user" as const, content: "hello" }];
-  const patient = await createOapClient({ command: process.execPath, args: [fixture], responseTimeoutMs: 150 });
+  const patient = await createOxapClient({ command: process.execPath, args: [fixture], responseTimeoutMs: 150 });
   try {
     assert.equal((await patient.agent.run({ model_ref: "fixture/openai-responses@slow", messages })).message.content, "slow agent");
     assert.equal((await patient.provider.complete({ model_ref: "fixture/openai-responses@slow", messages })).message.content, "slow provider");
   } finally {
     await patient.close();
   }
-  const failing = await createOapClient({ command: process.execPath, args: [fixture] });
+  const failing = await createOxapClient({ command: process.execPath, args: [fixture] });
   try {
-    await assert.rejects(() => failing.provider.complete({ model_ref: "fixture/openai-responses@accepted-then-malformed", messages, options: { signal: AbortSignal.timeout(2000) } }), /invalid OAP frame/);
+    await assert.rejects(() => failing.provider.complete({ model_ref: "fixture/openai-responses@accepted-then-malformed", messages, options: { signal: AbortSignal.timeout(2000) } }), /invalid OXAP frame/);
   } finally {
     await failing.close();
   }
-  const impatient = await createOapClient({ command: process.execPath, args: [fixture], idleTimeoutMs: 150 });
+  const impatient = await createOxapClient({ command: process.execPath, args: [fixture], idleTimeoutMs: 150 });
   try {
-    await assert.rejects(() => impatient.agent.run({ model_ref: "fixture/openai-responses@slow", messages }), /timed out waiting for OAP event after 150ms/);
-    await assert.rejects(() => impatient.provider.complete({ model_ref: "fixture/openai-responses@slow", messages }), /timed out waiting for OAP event after 150ms/);
+    await assert.rejects(() => impatient.agent.run({ model_ref: "fixture/openai-responses@slow", messages }), /timed out waiting for OXAP event after 150ms/);
+    await assert.rejects(() => impatient.provider.complete({ model_ref: "fixture/openai-responses@slow", messages }), /timed out waiting for OXAP event after 150ms/);
   } finally {
     await impatient.close();
   }
 });
 
 test("an endpoint that would ignore tools or an output limit has them refused client-side", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture], env: { ...process.env, OAP_FIXTURE_BARE: "1" } });
+  const client = await createOxapClient({ command: process.execPath, args: [fixture], env: { ...process.env, OXAP_FIXTURE_BARE: "1" } });
   try {
     const messages = [{ role: "user" as const, content: "hello" }];
     await assert.rejects(() => client.agent.run({ model_ref: "fixture/openai-responses@tool", messages, tools: [{ name: "lookup", description: "", parameters_schema_json: "{}", execute: () => "ok" }] }),
-      (error: unknown) => error instanceof OapUnsupportedFeatureError);
+      (error: unknown) => error instanceof OxapUnsupportedFeatureError);
     await assert.rejects(() => client.agent.run({ model_ref: "fixture/openai-responses@settings", messages, options: { max_tokens: 10 } }),
-      (error: unknown) => error instanceof OapUnsupportedFeatureError);
+      (error: unknown) => error instanceof OxapUnsupportedFeatureError);
     const plain = await client.agent.run({ model_ref: "fixture/openai-responses@settings", messages });
     assert.match(String(plain.message.content), /output=undefined user_input=undefined/);
   } finally {
@@ -170,20 +170,20 @@ test("an endpoint that would ignore tools or an output limit has them refused cl
 });
 
 test("an auth failure after a client tool ran is not retried, so the tool runs once", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture], auth: { auth_retry_policy: "auto_once" } });
+  const client = await createOxapClient({ command: process.execPath, args: [fixture], auth: { auth_retry_policy: "auto_once" } });
   try {
     let calls = 0;
     await assert.rejects(() => client.agent.run({ model_ref: "fixture/openai-responses@tool-then-login", messages: [{ role: "user", content: "hello" }],
       tools: [{ name: "lookup", description: "", parameters_schema_json: "{}", execute: () => { calls += 1; return "ok"; } }] }),
-      (error: unknown) => error instanceof MakaiAuthRequiredError);
+      (error: unknown) => error instanceof OxapAuthRequiredError);
     assert.equal(calls, 1);
   } finally {
     await client.close();
   }
 });
 
-test("OAP auth discovery, URL, progress, and terminal completion", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture] });
+test("OXAP auth discovery, URL, progress, and terminal completion", async () => {
+  const client = await createOxapClient({ command: process.execPath, args: [fixture] });
   try {
     assert.equal((await client.auth.listProviders())[0]?.auth_status, "login_required");
     const seen: string[] = [];
@@ -197,9 +197,9 @@ test("OAP auth discovery, URL, progress, and terminal completion", async () => {
   }
 });
 
-test("OAP provider and agent auto-once login retry only after auth rejection", async () => {
+test("OXAP provider and agent auto-once login retry only after auth rejection", async () => {
   for (const channel of ["provider", "agent"] as const) {
-    const client = await createOapClient({ command: process.execPath, args: [fixture], auth: {
+    const client = await createOxapClient({ command: process.execPath, args: [fixture], auth: {
       auth_retry_policy: "auto_once",
     } });
     try {
@@ -213,8 +213,8 @@ test("OAP provider and agent auto-once login retry only after auth rejection", a
   }
 });
 
-test("OAP browser login needs no prompt handler", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture] });
+test("OXAP browser login needs no prompt handler", async () => {
+  const client = await createOxapClient({ command: process.execPath, args: [fixture] });
   try {
     await client.auth.login("fixture");
   } finally {
@@ -222,8 +222,8 @@ test("OAP browser login needs no prompt handler", async () => {
   }
 });
 
-test("OAP manual prompt fails closed", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture] });
+test("OXAP manual prompt fails closed", async () => {
+  const client = await createOxapClient({ command: process.execPath, args: [fixture] });
   try {
     await assert.rejects(() => client.auth.login("manual"),
       (error: unknown) => error instanceof Error && "code" in error && error.code === "auth_input_unavailable");
@@ -232,8 +232,8 @@ test("OAP manual prompt fails closed", async () => {
   }
 });
 
-test("direct OAP completion preserves structured assistant parts and hides partial tool arguments", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture] });
+test("direct OXAP completion preserves structured assistant parts and hides partial tool arguments", async () => {
+  const client = await createOxapClient({ command: process.execPath, args: [fixture] });
   const request = { model_ref: "fixture/openai-responses@structured", messages: [{ role: "user" as const, content: "hello" }] };
   try {
     const completed = await client.provider.complete(request);
@@ -252,7 +252,7 @@ test("direct OAP completion preserves structured assistant parts and hides parti
 });
 
 test("reasoning off asks the endpoint to disable reasoning rather than sending nothing", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture] });
+  const client = await createOxapClient({ command: process.execPath, args: [fixture] });
   try {
     for (const [effort, enabled] of [["off", false], ["low", true]] as const) {
       const completed = await client.provider.complete({
@@ -266,8 +266,8 @@ test("reasoning off asks the endpoint to disable reasoning rather than sending n
   } finally { await client.close(); }
 });
 
-test("direct OAP request uses JSON input_schema and metadata, and correlates tool result follow-up", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture] });
+test("direct OXAP request uses JSON input_schema and metadata, and correlates tool result follow-up", async () => {
+  const client = await createOxapClient({ command: process.execPath, args: [fixture] });
   try {
     const completed = await client.provider.complete({
       model_ref: "fixture/openai-responses@echo",
@@ -289,28 +289,28 @@ test("direct OAP request uses JSON input_schema and metadata, and correlates too
   } finally { await client.close(); }
 });
 
-test("OAP credential_rejected is a typed auth-required error", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture] });
+test("OXAP credential_rejected is a typed auth-required error", async () => {
+  const client = await createOxapClient({ command: process.execPath, args: [fixture] });
   try {
     await assert.rejects(() => client.provider.complete({
       model_ref: "fixture/openai-responses@credential-rejected", messages: [{ role: "user", content: "hello" }],
-    }), (error: unknown) => error instanceof MakaiAuthRequiredError && error.provider_id === "fixture");
+    }), (error: unknown) => error instanceof OxapAuthRequiredError && error.provider_id === "fixture");
   } finally { await client.close(); }
 });
 
-test("malformed OAP frames do not disclose their contents in diagnostics", async () => {
-  const client = await createOapClient({ command: process.execPath, args: [fixture] });
+test("malformed OXAP frames do not disclose their contents in diagnostics", async () => {
+  const client = await createOxapClient({ command: process.execPath, args: [fixture] });
   try {
     await assert.rejects(() => client.provider.complete({
       model_ref: "fixture/openai-responses@malformed-frame", messages: [{ role: "user", content: "hello" }],
-    }), (error: unknown) => error instanceof Error && error.message === "invalid OAP frame" && !error.message.includes("secret-code"));
+    }), (error: unknown) => error instanceof Error && error.message === "invalid OXAP frame" && !error.message.includes("secret-code"));
   } finally { await client.close(); }
 });
 
-test("real combined oapx exposes both profiles and auth status without login or inference", {
-  skip: !process.env.OAP_SDK_OAP_BINARY_PATH,
+test("real combined oxap exposes both profiles and auth status without login or inference", {
+  skip: !process.env.OXAP_SDK_OXAP_BINARY_PATH,
 }, async () => {
-  const client = await createOapClient({ command: process.env.OAP_SDK_OAP_BINARY_PATH });
+  const client = await createOxapClient({ command: process.env.OXAP_SDK_OXAP_BINARY_PATH });
   try {
     assert.ok((await client.auth.listProviders()).length > 0);
     assert.ok((await client.models.list({ include_login_required: true })).models.length > 0);

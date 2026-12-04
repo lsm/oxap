@@ -12,12 +12,12 @@ ROOT = Path(__file__).resolve().parents[4]
 FIELDS = {"input_tokens": "input", "output_tokens": "output", "total_tokens": "total",
           "cache_read_input_tokens": "cache_read", "cache_write_input_tokens": "cache_write",
           "reasoning_tokens": "reasoning"}
-SOURCE = r'''const { createOapClient, MakaiProtocolError } = require(process.argv[2]);
+SOURCE = r'''const { createOxapClient, OxapProtocolError } = require(process.argv[2]);
 (async () => {
   const request = { model_ref: "fixture/openai-responses@mock", messages: [{ role: "user", content: "usage" }] };
   const output = [];
   for (const agent of [false, true]) for (const stream of [false, true]) {
-    const client = await createOapClient({ command: process.execPath, args: [process.argv[3]], env: { OAP_FIXTURE_USAGE: process.argv[4] } });
+    const client = await createOxapClient({ command: process.execPath, args: [process.argv[3]], env: { OXAP_FIXTURE_USAGE: process.argv[4] } });
     const entry = { agent, stream };
     try {
         const api = agent ? client.agent : client.provider;
@@ -33,7 +33,7 @@ SOURCE = r'''const { createOapClient, MakaiProtocolError } = require(process.arg
           if (!completed) throw new Error("missing terminal");
         }
       } catch (error) {
-        if (!(error instanceof MakaiProtocolError)) throw error;
+        if (!(error instanceof OxapProtocolError)) throw error;
         entry.error = error.code;
     } finally { await client.close(); }
     output.push(entry);
@@ -109,7 +109,7 @@ def main():
     source.write_text(SOURCE)
     run(["npm", "run", "build:sdk"], output, "build")
     command = ["node", str(source), str(ROOT / "dist/src/index.js"),
-               str(ROOT / "sdk/typescript/test/fixtures/oap-server.js")]
+               str(ROOT / "sdk/typescript/test/fixtures/oxap-server.js")]
     cases = [("absent", None), ("{}", {})]
     for field, name in FIELDS.items():
         for value in [0, 2**53-1, 2**53, 2**64-1]:

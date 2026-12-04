@@ -137,40 +137,39 @@ try {
   writeFileSync(
     join(workDir, "consumer.ts"),
     `import {
-  createMakaiClient,
-  createOapClient,
-  resolveMakaiBinary,
+  createOxapClient,
+  resolveOxapBinary,
   isAbortError,
   getNoopLogger,
-  MakaiProtocolError,
+  OxapProtocolError,
   type ChatMessage,
   type UsageSummary,
   type ProviderStreamEvent,
-  type MakaiClient,
-  type OapEnvelope,
+  type OxapClient,
+  type OxapEnvelope,
 } from "@oxap/sdk";
 
 const messages: ChatMessage[] = [{ role: "user", content: "hello" }];
 const usage: UsageSummary = { input: 1, output: 2 };
-const frame: OapEnvelope = { protocol: "oxap", version: "0.2", profile: "oxap.agent-control-core", type: "ping", id: "1", payload: {} };
+const frame: OxapEnvelope = { protocol: "oxap", version: "0.2", profile: "oxap.agent-control-core", type: "ping", id: "1", payload: {} };
 
 function describeEvent(event: ProviderStreamEvent): string {
   return event.type;
 }
 describeEvent({ type: "error", message: "boom" });
 
-const protocolError: MakaiProtocolError = new MakaiProtocolError("bad frame");
+const protocolError: OxapProtocolError = new OxapProtocolError("bad frame");
 if (!(protocolError instanceof Error)) {
-  throw new Error("MakaiProtocolError is not an Error");
+  throw new Error("OxapProtocolError is not an Error");
 }
 
 async function main(): Promise<void> {
-  const client: MakaiClient = await createMakaiClient({ logger: getNoopLogger() });
-  const models = (await createOapClient()).models;
+  const client: OxapClient = await createOxapClient({ logger: getNoopLogger() });
+  const models = (await createOxapClient()).models;
   void client;
   void models;
   void frame;
-  void (await resolveMakaiBinary());
+  void (await resolveOxapBinary());
 
   const abortErr = new Error("cancelled");
   abortErr.name = "AbortError";
@@ -199,7 +198,7 @@ export {};
   console.log("requiring installed package at runtime...");
   run(
     process.execPath,
-    ["-e", "const makai = require('@oxap/sdk'); if (typeof makai.createMakaiClient !== 'function') { throw new Error('createMakaiClient is not a function'); }"],
+    ["-e", "const sdk = require('@oxap/sdk'); if (typeof sdk.createOxapClient !== 'function') { throw new Error('createOxapClient is not a function'); }"],
     { cwd: workDir, stdio: "inherit" }
   );
 } finally {

@@ -27,7 +27,7 @@ options.resolveModule = (specifier) => {
   }
   throw new Error(`Cannot find module '${specifier}'`);
 };
-sdk.resolveMakaiBinary(options).then(
+sdk.resolveOxapBinary(options).then(
   (resolved) => console.log(resolved),
   (error) => { console.log(`error: ${error.message}`); process.exit(3); },
 );

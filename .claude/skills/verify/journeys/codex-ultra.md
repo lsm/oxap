@@ -28,7 +28,7 @@ the focused SDK consumers on the build host:
 ```sh
 go test ./go/sdk -run '^TestOAPCombinedFakeHost$'
 npm run build:sdk
-node --test dist/test/oap_client.test.js dist/test/model_facts.test.js
+node --test dist/test/oxap_client.test.js dist/test/model_facts.test.js
 PYTHONPATH=sdk/python/src python3 sdk/python/tests/test_oap_wire.py OAPWireTests.test_combined_profile_models_provider_and_agent
 cargo test --locked --manifest-path rust/Cargo.toml -p oxap-sdk --test oap_client
 ```

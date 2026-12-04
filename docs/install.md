@@ -70,8 +70,11 @@ old repository URL and old tags are never rewritten. Each new version needs the
 new path.
 
 **TypeScript.** Import from `@oxap/sdk` instead of `oap-sdk`, and from
-`@oxap/client` instead of `oap-client`. Exported names such as `MakaiClient`
-and the `Oap*` types do not change.
+`@oxap/client` instead of `oap-client`. In 0.2 every `Makai*` and `Oap*`
+export becomes `Oxap*`, and the `OAP_*` constants become `OXAP_*`. Both
+`createMakaiClient` and `createOapClient` become `createOxapClient`, and
+`resolveMakaiBinary` becomes `resolveOxapBinary`. A downloaded binary is
+cached under `~/.cache/oxap/bin` instead of `~/.cache/makai/bin`.
 
 **Python.** Install `oxap-sdk` and change `import oap_sdk` to
 `import oxap_sdk`. There is no `oap_sdk` compatibility module, because that

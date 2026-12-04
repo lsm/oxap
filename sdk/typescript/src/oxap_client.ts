@@ -5,21 +5,21 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface, type Interface as ReadlineInterface } from "node:readline";
 import { ulid } from "ulid";
-import { resolveMakaiBinary } from "./binary_resolver";
+import { resolveOxapBinary } from "./binary_resolver";
 import { isAbortError, raceWithAbort } from "./abort_signal";
-import { AUTH_KINDS, AUTH_STATUSES, MakaiAuthError, type AuthFlowHandlers, type AuthKind, type MakaiAuthApi, type MakaiAuthEvent, type ProviderAuthInfo } from "./auth_protocol";
-import { MakaiAuthRequiredError, MakaiStreamError, type AgentRunRequest, type AgentRunResponse, type AgentStreamEvent, type ChatMessage, type CompletionResponse, type ContentPart, type MakaiProviderApi, type ProviderCompleteRequest, type ProviderStreamEvent, type ToolDefinition, type UsageSummary, type UnrepresentableUsageCount } from "./execution_types";
-import { MakaiProtocolError, type ListModelsRequest, type ListModelsResponse, type MakaiModelsApi, type ModelDescriptor, type ModelCost, type ModelLifecycle, type ModelSource, type ResolveModelRequest, type ResolveModelResponse } from "./models_types";
-import type { CreateMakaiClientOptions, MakaiAgentModelsApi, MakaiClient } from "./execution_client";
+import { AUTH_KINDS, AUTH_STATUSES, OxapAuthError, type AuthFlowHandlers, type AuthKind, type OxapAuthApi, type OxapAuthEvent, type ProviderAuthInfo } from "./auth_protocol";
+import { OxapAuthRequiredError, OxapStreamError, type AgentRunRequest, type AgentRunResponse, type AgentStreamEvent, type ChatMessage, type CompletionResponse, type ContentPart, type OxapProviderApi, type ProviderCompleteRequest, type ProviderStreamEvent, type ToolDefinition, type UsageSummary, type UnrepresentableUsageCount } from "./execution_types";
+import { OxapProtocolError, type ListModelsRequest, type ListModelsResponse, type OxapModelsApi, type ModelDescriptor, type ModelCost, type ModelLifecycle, type ModelSource, type ResolveModelRequest, type ResolveModelResponse } from "./models_types";
+import type { CreateOxapClientOptions, OxapAgentModelsApi, OxapClient } from "./execution_client";
 
-export const OAP_PROTOCOL = "oxap";
-export const OAP_VERSION = "0.2";
-export const OAP_AGENT_PROFILE = `${OAP_PROTOCOL}.agent-control-core` as const;
-export const OAP_PROVIDER_PROFILE = `${OAP_PROTOCOL}.model-provider-core` as const;
+export const OXAP_PROTOCOL = "oxap";
+export const OXAP_VERSION = "0.2";
+export const OXAP_AGENT_PROFILE = `${OXAP_PROTOCOL}.agent-control-core` as const;
+export const OXAP_PROVIDER_PROFILE = `${OXAP_PROTOCOL}.model-provider-core` as const;
 
-export type OapEnvelope = {
-  protocol: typeof OAP_PROTOCOL;
-  version: typeof OAP_VERSION;
+export type OxapEnvelope = {
+  protocol: typeof OXAP_PROTOCOL;
+  version: typeof OXAP_VERSION;
   profile: string;
   type: string;
   id: string;
@@ -32,39 +32,39 @@ export type OapEnvelope = {
   capability_revision?: string;
 };
 
-export class OapUnsupportedFeatureError extends Error {
+export class OxapUnsupportedFeatureError extends Error {
   readonly code = "unsupported_feature";
   constructor(readonly feature: string) {
-    super(`OAP endpoint does not support ${feature}`);
-    this.name = "OapUnsupportedFeatureError";
+    super(`OXAP endpoint does not support ${feature}`);
+    this.name = "OxapUnsupportedFeatureError";
   }
 }
 
-type Pending = { resolve: (frame: OapEnvelope) => void; reject: (error: Error) => void; timer: NodeJS.Timeout };
+type Pending = { resolve: (frame: OxapEnvelope) => void; reject: (error: Error) => void; timer: NodeJS.Timeout };
 
 class FrameQueue {
-  private frames: OapEnvelope[] = [];
-  private waiting: Array<{ resolve: (frame: OapEnvelope) => void; reject: (error: Error) => void; timer?: NodeJS.Timeout; signal?: AbortSignal; onAbort?: () => void }> = [];
+  private frames: OxapEnvelope[] = [];
+  private waiting: Array<{ resolve: (frame: OxapEnvelope) => void; reject: (error: Error) => void; timer?: NodeJS.Timeout; signal?: AbortSignal; onAbort?: () => void }> = [];
   private closed?: Error;
 
-  push(frame: OapEnvelope): void {
+  push(frame: OxapEnvelope): void {
     const next = this.waiting.shift();
     if (next) { clearTimeout(next.timer); if (next.signal && next.onAbort) next.signal.removeEventListener("abort", next.onAbort); next.resolve(frame); }
     else this.frames.push(frame);
   }
 
-  next(timeoutMs: number | undefined, signal?: AbortSignal): Promise<OapEnvelope> {
+  next(timeoutMs: number | undefined, signal?: AbortSignal): Promise<OxapEnvelope> {
     if (signal?.aborted) return Promise.reject(abortError());
     const frame = this.frames.shift();
     if (frame) return Promise.resolve(frame);
     if (this.closed) return Promise.reject(this.closed);
-    return new Promise<OapEnvelope>((resolve, reject) => {
+    return new Promise<OxapEnvelope>((resolve, reject) => {
       const waiter = { resolve, reject, timer: undefined as NodeJS.Timeout | undefined, signal, onAbort: undefined as (() => void) | undefined };
       const remove = (): void => { const index = this.waiting.indexOf(waiter); if (index >= 0) this.waiting.splice(index, 1); if (signal && waiter.onAbort) signal.removeEventListener("abort", waiter.onAbort); };
       if (timeoutMs !== undefined) {
         waiter.timer = setTimeout(() => {
           remove();
-          reject(new Error(`timed out waiting for OAP event after ${timeoutMs}ms`));
+          reject(new Error(`timed out waiting for OXAP event after ${timeoutMs}ms`));
         }, timeoutMs);
       }
       if (signal) {
@@ -81,12 +81,12 @@ class FrameQueue {
   }
 }
 
-export class OapStdioTransport {
+export class OxapStdioTransport {
   private child?: ChildProcessWithoutNullStreams;
   private reader?: ReadlineInterface;
   private pending = new Map<string, Pending>();
   private subscriptions = new Map<string, FrameQueue>();
-  private orphaned = new Map<string, OapEnvelope[]>();
+  private orphaned = new Map<string, OxapEnvelope[]>();
   private closed?: Error;
   agentRevision?: string;
   agentEndpoint = "";
@@ -99,31 +99,31 @@ export class OapStdioTransport {
   async connect(): Promise<void> {
     this.child = spawn(this.command, this.args, { cwd: this.options.cwd, env: this.options.env, stdio: "pipe" });
     this.child.on("error", (error) => this.fail(error));
-    this.child.on("exit", (code, signal) => this.fail(new Error(`OAP process exited (code=${code}, signal=${signal})`)));
+    this.child.on("exit", (code, signal) => this.fail(new Error(`OXAP process exited (code=${code}, signal=${signal})`)));
     this.child.stderr.resume();
     this.reader = createInterface({ input: this.child.stdout });
     this.reader.on("line", (line) => this.receive(line));
     try {
-      const initialized = await this.request(OAP_AGENT_PROFILE, "protocol.initialize.request", {
-        protocol_versions: [OAP_VERSION], profiles: [OAP_AGENT_PROFILE], participant: { id: "sdk" },
+      const initialized = await this.request(OXAP_AGENT_PROFILE, "protocol.initialize.request", {
+        protocol_versions: [OXAP_VERSION], profiles: [OXAP_AGENT_PROFILE], participant: { id: "sdk" },
       }, {}, this.options.handshakeTimeoutMs);
-      if (initialized.type !== "protocol.initialize.response" || initialized.payload.protocol_version !== OAP_VERSION || initialized.payload.profile !== OAP_AGENT_PROFILE) {
-        throw new MakaiProtocolError("OAP agent initialization did not negotiate agent-control-core", "protocol_mismatch");
+      if (initialized.type !== "protocol.initialize.response" || initialized.payload.protocol_version !== OXAP_VERSION || initialized.payload.profile !== OXAP_AGENT_PROFILE) {
+        throw new OxapProtocolError("OXAP agent initialization did not negotiate agent-control-core", "protocol_mismatch");
       }
-      const capabilities = await this.request(OAP_AGENT_PROFILE, "capabilities.request", {}, {}, this.options.handshakeTimeoutMs);
-      if (capabilities.type !== "capabilities.response") throw new MakaiProtocolError("OAP agent did not return capabilities", "protocol_mismatch");
+      const capabilities = await this.request(OXAP_AGENT_PROFILE, "capabilities.request", {}, {}, this.options.handshakeTimeoutMs);
+      if (capabilities.type !== "capabilities.response") throw new OxapProtocolError("OXAP agent did not return capabilities", "protocol_mismatch");
       this.agentRevision = capabilities.capability_revision;
       this.agentEndpoint = isRecord(capabilities.payload.endpoint) ? str(capabilities.payload.endpoint.id) : "";
       this.agentFeatures = new Set(isRecord(capabilities.payload.features)
         ? Object.entries(capabilities.payload.features).filter(([, support]) => !(isRecord(support) && support.level === "unavailable")).map(([name]) => name)
         : []);
       this.agentSource = declaredToolSource(capabilities.payload.sources);
-      const described = await this.request(OAP_PROVIDER_PROFILE, "provider.describe.request", {}, {}, this.options.handshakeTimeoutMs).catch((error: unknown) => {
-        const refused = error instanceof OapUnsupportedFeatureError || (error instanceof MakaiProtocolError && (error.code === "invalid_request" || error.code === "unsupported_request"));
+      const described = await this.request(OXAP_PROVIDER_PROFILE, "provider.describe.request", {}, {}, this.options.handshakeTimeoutMs).catch((error: unknown) => {
+        const refused = error instanceof OxapUnsupportedFeatureError || (error instanceof OxapProtocolError && (error.code === "invalid_request" || error.code === "unsupported_request"));
         if (refused && !this.closed) return undefined;
         throw error;
       });
-      if (described && described.type !== "provider.describe.response") throw new MakaiProtocolError("OAP provider did not return a descriptor", "protocol_mismatch");
+      if (described && described.type !== "provider.describe.response") throw new OxapProtocolError("OXAP provider did not return a descriptor", "protocol_mismatch");
       this.servesProvider = described !== undefined;
     } catch (error) {
       await this.close();
@@ -131,9 +131,9 @@ export class OapStdioTransport {
     }
   }
 
-  request(profile: string, type: string, payload: Record<string, unknown>, scope: Partial<OapEnvelope> = {}, timeoutMs = this.options.timeoutMs): Promise<OapEnvelope> {
+  request(profile: string, type: string, payload: Record<string, unknown>, scope: Partial<OxapEnvelope> = {}, timeoutMs = this.options.timeoutMs): Promise<OxapEnvelope> {
     const id = ulid();
-    return new Promise<OapEnvelope>((resolve, reject) => {
+    return new Promise<OxapEnvelope>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`timed out waiting for ${type} response after ${timeoutMs}ms`));
@@ -147,15 +147,15 @@ export class OapStdioTransport {
     });
   }
 
-  send(profile: string, type: string, payload: Record<string, unknown>, scope: Partial<OapEnvelope> = {}): string {
-    if (!this.child || this.closed) throw this.closed ?? new Error("OAP transport is not connected");
+  send(profile: string, type: string, payload: Record<string, unknown>, scope: Partial<OxapEnvelope> = {}): string {
+    if (!this.child || this.closed) throw this.closed ?? new Error("OXAP transport is not connected");
     const id = scope.id ?? ulid();
-    const envelope: OapEnvelope = {
-      protocol: OAP_PROTOCOL, version: OAP_VERSION, profile, type, id, payload,
+    const envelope: OxapEnvelope = {
+      protocol: OXAP_PROTOCOL, version: OXAP_VERSION, profile, type, id, payload,
       ...(scope.inference_id ? { inference_id: scope.inference_id } : {}),
       ...(scope.session_id ? { session_id: scope.session_id } : {}),
       ...(scope.run_id ? { run_id: scope.run_id } : {}),
-      ...(profile === OAP_AGENT_PROFILE && this.agentRevision && type !== "protocol.initialize.request" && type !== "capabilities.request" ? { capability_revision: this.agentRevision } : {}),
+      ...(profile === OXAP_AGENT_PROFILE && this.agentRevision && type !== "protocol.initialize.request" && type !== "capabilities.request" ? { capability_revision: this.agentRevision } : {}),
     };
     this.child.stdin.write(`${JSON.stringify(envelope)}\n`);
     return id;
@@ -163,7 +163,7 @@ export class OapStdioTransport {
 
   subscribe(profile: string, kind: "session" | "inference" | "flow", id: string): FrameQueue {
     const key = `${profile}|${kind}|${id}`;
-    if (this.subscriptions.has(key)) throw new Error(`OAP route already subscribed: ${key}`);
+    if (this.subscriptions.has(key)) throw new Error(`OXAP route already subscribed: ${key}`);
     const queue = new FrameQueue();
     if (this.closed) { queue.close(this.closed); return queue; }
     this.subscriptions.set(key, queue);
@@ -177,26 +177,26 @@ export class OapStdioTransport {
   }
 
   private receive(line: string): void {
-    let frame: OapEnvelope;
+    let frame: OxapEnvelope;
     try {
       const decoded = parseLossless(line);
       if (isRecord(decoded) && isRecord(decoded.payload) && Object.hasOwn(decoded.payload, "usage")) {
         decoded.payload.usage = wireUsage(decoded.payload.usage);
       }
-      frame = ordinaryNumbers(decoded) as OapEnvelope;
-      if (!isRecord(frame)) throw new Error("invalid OAP envelope");
-      if (frame.protocol !== OAP_PROTOCOL || frame.version !== OAP_VERSION) {
-        throw new MakaiProtocolError(`OAP frame is on ${String(frame.protocol)} ${String(frame.version)}, not ${OAP_PROTOCOL} ${OAP_VERSION}`, "version_mismatch");
+      frame = ordinaryNumbers(decoded) as OxapEnvelope;
+      if (!isRecord(frame)) throw new Error("invalid OXAP envelope");
+      if (frame.protocol !== OXAP_PROTOCOL || frame.version !== OXAP_VERSION) {
+        throw new OxapProtocolError(`OXAP frame is on ${String(frame.protocol)} ${String(frame.version)}, not ${OXAP_PROTOCOL} ${OXAP_VERSION}`, "version_mismatch");
       }
-      if (!([OAP_AGENT_PROFILE, OAP_PROVIDER_PROFILE] as readonly string[]).includes(frame.profile) || typeof frame.type !== "string" || typeof frame.id !== "string" || !isRecord(frame.payload)) {
-        throw new Error("invalid OAP envelope");
+      if (!([OXAP_AGENT_PROFILE, OXAP_PROVIDER_PROFILE] as readonly string[]).includes(frame.profile) || typeof frame.type !== "string" || typeof frame.id !== "string" || !isRecord(frame.payload)) {
+        throw new Error("invalid OXAP envelope");
       }
-    } catch (error) { this.fail(error instanceof MakaiProtocolError ? error : new MakaiProtocolError("invalid OAP frame", "malformed_response")); return; }
+    } catch (error) { this.fail(error instanceof OxapProtocolError ? error : new OxapProtocolError("invalid OXAP frame", "malformed_response")); return; }
     if (frame.in_reply_to) {
       const pending = this.pending.get(frame.in_reply_to);
       if (pending) { this.pending.delete(frame.in_reply_to); clearTimeout(pending.timer); pending.resolve(frame); return; }
     }
-    const flowId = frame.profile === OAP_AGENT_PROFILE ? str(frame.payload.flow_id) : "";
+    const flowId = frame.profile === OXAP_AGENT_PROFILE ? str(frame.payload.flow_id) : "";
     const kind = frame.inference_id ? "inference" : frame.session_id ? "session" : flowId ? "flow" : undefined;
     const routeId = frame.inference_id ?? frame.session_id ?? flowId;
     if (kind && routeId) {
@@ -224,7 +224,7 @@ export class OapStdioTransport {
     if (!child) return;
     this.child = undefined;
     this.reader?.close();
-    this.fail(new Error("OAP transport closed"));
+    this.fail(new Error("OXAP transport closed"));
     child.stdin.end();
     if (child.exitCode === null && child.signalCode === null) {
       await new Promise<void>((resolve) => {
@@ -251,15 +251,15 @@ function declaredToolSource(sources: unknown): string {
   }
   return first;
 }
-function payload(frame: OapEnvelope): Record<string, unknown> { return frame.payload; }
-function protocolError(frame: OapEnvelope): Error {
+function payload(frame: OxapEnvelope): Record<string, unknown> { return frame.payload; }
+function protocolError(frame: OxapEnvelope): Error {
   const error = isRecord(frame.payload.error) ? frame.payload.error : frame.payload;
-  if (error.code === "unsupported_feature") return new OapUnsupportedFeatureError(str(error.message) || frame.type);
-  return new MakaiProtocolError(str(error.message) || `${frame.type} failed`, str(error.code) || undefined);
+  if (error.code === "unsupported_feature") return new OxapUnsupportedFeatureError(str(error.message) || frame.type);
+  return new OxapProtocolError(str(error.message) || `${frame.type} failed`, str(error.code) || undefined);
 }
-function unsupported(feature: string): never { throw new OapUnsupportedFeatureError(feature); }
+function unsupported(feature: string): never { throw new OxapUnsupportedFeatureError(feature); }
 function authFailure(error: unknown): boolean {
-  const code = error instanceof MakaiStreamError || error instanceof MakaiProtocolError ? error.code : undefined;
+  const code = error instanceof OxapStreamError || error instanceof OxapProtocolError ? error.code : undefined;
   return code === "auth_required" || code === "credential_missing" || code === "credential_expired" || code === "credential_rejected" || code === "auth_expired";
 }
 function providerFromRef(modelRef: string): string | undefined {
@@ -267,7 +267,7 @@ function providerFromRef(modelRef: string): string | undefined {
   return slash > 0 ? modelRef.slice(0, slash) : undefined;
 }
 
-function toOapMessages(messages: ChatMessage[]): Array<{ role: ChatMessage["role"]; content: string | Record<string, unknown>[] }> {
+function toOxapMessages(messages: ChatMessage[]): Array<{ role: ChatMessage["role"]; content: string | Record<string, unknown>[] }> {
   return messages.map((message) => {
     const content = typeof message.content === "string" ? message.content : message.content.map((part) => {
       switch (part.type) {
@@ -279,9 +279,9 @@ function toOapMessages(messages: ChatMessage[]): Array<{ role: ChatMessage["role
       }
     });
     if (message.role === "tool") {
-      if (!message.tool_call_id) throw new MakaiProtocolError("tool message requires tool_call_id on OAP", "invalid_request");
+      if (!message.tool_call_id) throw new OxapProtocolError("tool message requires tool_call_id on OXAP", "invalid_request");
       if (Array.isArray(content) && content.length === 1 && content[0]?.type === "tool_result") {
-        if (content[0].tool_call_id !== message.tool_call_id) throw new MakaiProtocolError("tool result id disagrees with message tool_call_id", "invalid_request");
+        if (content[0].tool_call_id !== message.tool_call_id) throw new OxapProtocolError("tool result id disagrees with message tool_call_id", "invalid_request");
         return { role: "tool", content };
       }
       return { role: "tool", content: [{ type: "tool_result", tool_call_id: message.tool_call_id, result: content }] };
@@ -290,7 +290,7 @@ function toOapMessages(messages: ChatMessage[]): Array<{ role: ChatMessage["role
   });
 }
 
-function fromOapContent(content: unknown): string | ContentPart[] {
+function fromOxapContent(content: unknown): string | ContentPart[] {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content.flatMap((raw): ContentPart[] => {
@@ -302,15 +302,15 @@ function fromOapContent(content: unknown): string | ContentPart[] {
     if (raw.type === "image") {
       const value = isRecord(raw.image) ? raw.image : {};
       if (typeof value.data === "string" && typeof value.media_type === "string") return [{ type: "image", data: value.data, mime_type: value.media_type }];
-      unsupported("URL image content in an OAP response");
+      unsupported("URL image content in an OXAP response");
     }
-    unsupported(`OAP response content part ${str(raw.type) || "unknown"}`);
+    unsupported(`OXAP response content part ${str(raw.type) || "unknown"}`);
   });
 }
 
 function parseInputSchema(raw: string): unknown {
   try { return JSON.parse(raw); }
-  catch { throw new MakaiProtocolError("tool parameters_schema_json is not valid JSON", "invalid_request"); }
+  catch { throw new OxapProtocolError("tool parameters_schema_json is not valid JSON", "invalid_request"); }
 }
 
 const USAGE_FIELDS = {
@@ -319,14 +319,14 @@ const USAGE_FIELDS = {
 } as const;
 
 function wireUsage(value: unknown): Record<string, unknown> {
-  if (!isRecord(value) || isLosslessNumber(value)) throw new MakaiProtocolError("OAP usage must be an object", "malformed_response");
+  if (!isRecord(value) || isLosslessNumber(value)) throw new OxapProtocolError("OXAP usage must be an object", "malformed_response");
   const result: Record<string, unknown> = {};
   const unrepresentable: UnrepresentableUsageCount[] = [];
   for (const field of Object.keys(USAGE_FIELDS) as Array<keyof typeof USAGE_FIELDS>) {
     if (!Object.hasOwn(value, field)) continue;
     const raw = value[field];
     if (!isLosslessNumber(raw) || !/^(0|[1-9][0-9]*)$/.test(raw.value) || BigInt(raw.value) > 18446744073709551615n) {
-      throw new MakaiProtocolError(`OAP usage ${field} must be an unsigned 64-bit integer`, "malformed_response");
+      throw new OxapProtocolError(`OXAP usage ${field} must be an unsigned 64-bit integer`, "malformed_response");
     }
     if (BigInt(raw.value) > BigInt(Number.MAX_SAFE_INTEGER)) {
       unrepresentable.push({ code: "unrepresentable_count", field, value: raw.value });
@@ -368,8 +368,8 @@ function modelParts(modelRef: string): { provider_id: string; api: string; model
   return { provider_id: match[1], api: match[2], model_id: match[3] };
 }
 
-class OapProviderApi implements MakaiProviderApi {
-  constructor(private readonly transport: OapStdioTransport, private readonly idleTimeoutMs: number | undefined, private readonly authRetryPolicy?: string, private readonly auth?: MakaiAuthApi, private readonly authHandlers?: AuthFlowHandlers) {}
+class StdioProviderApi implements OxapProviderApi {
+  constructor(private readonly transport: OxapStdioTransport, private readonly idleTimeoutMs: number | undefined, private readonly authRetryPolicy?: string, private readonly auth?: OxapAuthApi, private readonly authHandlers?: AuthFlowHandlers) {}
 
   async complete(request: ProviderCompleteRequest): Promise<CompletionResponse> {
     if (!this.transport.servesProvider) unsupported("the model-provider-core profile");
@@ -382,7 +382,7 @@ class OapProviderApi implements MakaiProviderApi {
         final = { message: event.message ?? { role: "assistant", content: text }, usage: event.usage, stop_reason: event.stop_reason, ...ref };
       }
     }
-    if (!final) throw new MakaiStreamError("inference ended without inference.completed", { kind: "transport_error" });
+    if (!final) throw new OxapStreamError("inference ended without inference.completed", { kind: "transport_error" });
     return final;
   }
 
@@ -405,12 +405,12 @@ class OapProviderApi implements MakaiProviderApi {
             retried = true;
             try { await this.auth.login(providerId, this.authHandlers, { signal: request.options?.signal }); }
             catch (loginError) {
-              if (request.options?.signal?.aborted) throw new MakaiStreamError("provider inference aborted", { kind: "aborted" });
-              throw new MakaiAuthRequiredError(providerId, error instanceof Error ? error.message : "authentication required");
+              if (request.options?.signal?.aborted) throw new OxapStreamError("provider inference aborted", { kind: "aborted" });
+              throw new OxapAuthRequiredError(providerId, error instanceof Error ? error.message : "authentication required");
             }
             continue;
           }
-          if (providerId) throw new MakaiAuthRequiredError(providerId, error instanceof Error ? error.message : "authentication required");
+          if (providerId) throw new OxapAuthRequiredError(providerId, error instanceof Error ? error.message : "authentication required");
         }
         throw error;
       }
@@ -422,8 +422,8 @@ class OapProviderApi implements MakaiProviderApi {
     const signal = request.options?.signal;
     if (signal?.aborted) throw abortError();
     if (request.tools?.some((tool) => tool.execute)) unsupported("client-executed tools on direct provider inference");
-    const create = await this.transport.request(OAP_PROVIDER_PROFILE, "inference.create.request", {
-      model_ref: request.model_ref, messages: toOapMessages(request.messages), stream: true,
+    const create = await this.transport.request(OXAP_PROVIDER_PROFILE, "inference.create.request", {
+      model_ref: request.model_ref, messages: toOxapMessages(request.messages), stream: true,
       ...(request.tools?.length ? { tools: request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: parseInputSchema(tool.parameters_schema_json) })) } : {}),
       ...(request.options?.max_tokens !== undefined ? { max_output_tokens: request.options.max_tokens } : {}),
       ...(request.options?.temperature !== undefined ? { temperature: request.options.temperature } : {}),
@@ -431,14 +431,14 @@ class OapProviderApi implements MakaiProviderApi {
       ...(request.options?.metadata ? { metadata: request.options.metadata } : {}),
       ...(request.options?.headers && Object.keys(request.options.headers).length ? { headers: request.options.headers } : {}),
     });
-    if (create.type !== "inference.create.response") throw new MakaiProtocolError(`unexpected ${create.type}`, "malformed_response");
+    if (create.type !== "inference.create.response") throw new OxapProtocolError(`unexpected ${create.type}`, "malformed_response");
     if (create.payload.accepted !== true) {
       const err = isRecord(create.payload.error) ? create.payload.error : {};
-      throw new MakaiStreamError(str(err.message) || "inference rejected", { kind: "provider_error", code: str(err.code) || undefined });
+      throw new OxapStreamError(str(err.message) || "inference rejected", { kind: "provider_error", code: str(err.code) || undefined });
     }
     const inferenceId = create.inference_id;
-    if (!inferenceId) throw new MakaiProtocolError("inference.create.response has no inference_id", "malformed_response");
-    const queue = this.transport.subscribe(OAP_PROVIDER_PROFILE, "inference", inferenceId);
+    if (!inferenceId) throw new OxapProtocolError("inference.create.response has no inference_id", "malformed_response");
+    const queue = this.transport.subscribe(OXAP_PROVIDER_PROFILE, "inference", inferenceId);
     const ref = modelParts(request.model_ref);
     const partKinds = new Map<number, string>();
     let settled = false;
@@ -456,7 +456,7 @@ class OapProviderApi implements MakaiProviderApi {
           const kind = partKinds.get(typeof data.part_index === "number" ? data.part_index : -1);
           if (kind === "reasoning") yield { type: "thinking_delta", delta: str(data.delta) };
           else if (kind === "text") yield { type: "text_delta", delta: str(data.delta) };
-          else if (kind !== "tool_call") throw new MakaiProtocolError("inference delta has no known part kind", "malformed_response");
+          else if (kind !== "tool_call") throw new OxapProtocolError("inference delta has no known part kind", "malformed_response");
           continue;
         }
         if (frame.type === "inference.part.ended" && data.part_kind === "tool_call" && isRecord(data.tool_call)) {
@@ -466,51 +466,51 @@ class OapProviderApi implements MakaiProviderApi {
         if (frame.type === "inference.completed") {
           settled = true;
           const finalMessage = isRecord(data.message) ? data.message : {};
-          yield { type: "message_end", usage: usage(data.usage), stop_reason: str(data.stop_reason), message: { role: "assistant", content: fromOapContent(finalMessage.content) } };
+          yield { type: "message_end", usage: usage(data.usage), stop_reason: str(data.stop_reason), message: { role: "assistant", content: fromOxapContent(finalMessage.content) } };
           return;
         }
         if (frame.type === "inference.failed") {
           settled = true;
           const err = isRecord(data.error) ? data.error : {};
-          throw new MakaiStreamError(str(err.message) || "inference failed", { kind: "provider_error", code: str(err.code) || undefined });
+          throw new OxapStreamError(str(err.message) || "inference failed", { kind: "provider_error", code: str(err.code) || undefined });
         }
       }
     } finally {
-      this.transport.unsubscribe(OAP_PROVIDER_PROFILE, "inference", inferenceId);
+      this.transport.unsubscribe(OXAP_PROVIDER_PROFILE, "inference", inferenceId);
       if (!settled) {
-        try { this.transport.send(OAP_PROVIDER_PROFILE, "inference.cancel.request", { reason: "client stopped" }, { inference_id: inferenceId }); } catch {}
+        try { this.transport.send(OXAP_PROVIDER_PROFILE, "inference.cancel.request", { reason: "client stopped" }, { inference_id: inferenceId }); } catch {}
       }
     }
   }
 }
 
-function oapModelLifecycle(value: unknown): { lifecycle?: ModelLifecycle } {
+function oxapModelLifecycle(value: unknown): { lifecycle?: ModelLifecycle } {
   if (value === undefined) {
     return {};
   }
   if (value === "stable" || value === "preview" || value === "deprecated") {
     return { lifecycle: value };
   }
-  throw new MakaiProtocolError(
+  throw new OxapProtocolError(
     "provider model entry lifecycle must be stable, preview or deprecated when present",
     "malformed_response",
   );
 }
 
-function oapModelAuthStatus(value: unknown): { auth_status: ModelDescriptor["auth_status"] } {
+function oxapModelAuthStatus(value: unknown): { auth_status: ModelDescriptor["auth_status"] } {
   if (value === undefined) {
     return { auth_status: "unknown" };
   }
   if (typeof value === "string" && (AUTH_STATUSES as readonly string[]).includes(value)) {
     return { auth_status: value as ModelDescriptor["auth_status"] };
   }
-  throw new MakaiProtocolError(
+  throw new OxapProtocolError(
     "provider model entry auth_status must be one of authenticated, login_required, expired, refreshing, login_in_progress, failed or unknown when present",
     "malformed_response",
   );
 }
 
-function oapModelSource(value: unknown): { source?: ModelSource } {
+function oxapModelSource(value: unknown): { source?: ModelSource } {
   if (value === undefined) {
     return {};
   }
@@ -520,26 +520,26 @@ function oapModelSource(value: unknown): { source?: ModelSource } {
   if (value === "fallback") {
     return { source: "static_fallback" };
   }
-  throw new MakaiProtocolError(
+  throw new OxapProtocolError(
     "provider model entry source must be discovered or fallback when present",
     "malformed_response",
   );
 }
 
-class OapModelsApi implements MakaiModelsApi {
-  constructor(private readonly transport: OapStdioTransport) {}
+class StdioModelsApi implements OxapModelsApi {
+  constructor(private readonly transport: OxapStdioTransport) {}
   async list(request: ListModelsRequest = {}): Promise<ListModelsResponse> {
     if (!this.transport.servesProvider) unsupported("the model-provider-core profile");
-    const frame = await this.transport.request(OAP_PROVIDER_PROFILE, "provider.models.list.request", request.provider_id ? { provider_id: request.provider_id } : {});
-    if (frame.type !== "provider.models.list.response" || !Array.isArray(frame.payload.models)) throw new MakaiProtocolError("invalid provider.models.list.response", "malformed_response");
+    const frame = await this.transport.request(OXAP_PROVIDER_PROFILE, "provider.models.list.request", request.provider_id ? { provider_id: request.provider_id } : {});
+    if (frame.type !== "provider.models.list.response" || !Array.isArray(frame.payload.models)) throw new OxapProtocolError("invalid provider.models.list.response", "malformed_response");
     const models: ModelDescriptor[] = frame.payload.models.map((raw) => {
-      if (!isRecord(raw)) throw new MakaiProtocolError("provider model entry must be an object", "malformed_response");
+      if (!isRecord(raw)) throw new OxapProtocolError("provider model entry must be an object", "malformed_response");
       return ({
       model_ref: str(raw.model_ref), model_id: str(raw.model_id), display_name: str(raw.display_name) || str(raw.model_id),
-      provider_id: str(raw.provider_id), api: str(raw.wire), ...oapModelAuthStatus(raw.auth_status),
-      ...oapModelLifecycle(raw.lifecycle),
+      provider_id: str(raw.provider_id), api: str(raw.wire), ...oxapModelAuthStatus(raw.auth_status),
+      ...oxapModelLifecycle(raw.lifecycle),
       capabilities: Array.isArray(raw.capabilities) ? raw.capabilities.filter((v): v is ModelDescriptor["capabilities"][number] => typeof v === "string") : [],
-      ...oapModelSource(raw.source),
+      ...oxapModelSource(raw.source),
       ...(typeof raw.context_window === "number" ? { context_window: raw.context_window } : {}),
       ...(typeof raw.max_output_tokens === "number" ? { max_output_tokens: raw.max_output_tokens } : {}),
       ...(isRecord(raw.cost) ? { cost: modelCost(raw.cost) } : {}),
@@ -561,22 +561,22 @@ class OapModelsApi implements MakaiModelsApi {
   async resolve(request: ResolveModelRequest): Promise<ResolveModelResponse> {
     const listed = await this.list({ provider_id: request.provider_id, api: request.api, model_id: request.model_id, include_deprecated: true, include_login_required: true });
     const model = listed.models[0];
-    if (!model) throw new MakaiProtocolError("model not found", "model_not_found");
+    if (!model) throw new OxapProtocolError("model not found", "model_not_found");
     return { model };
   }
 }
 
-class OapAuthApi implements MakaiAuthApi {
-  constructor(private readonly transport: OapStdioTransport, private readonly timeoutMs: number, private readonly defaults?: AuthFlowHandlers) {}
+class StdioAuthApi implements OxapAuthApi {
+  constructor(private readonly transport: OxapStdioTransport, private readonly timeoutMs: number, private readonly defaults?: AuthFlowHandlers) {}
 
   async listProviders(): Promise<ProviderAuthInfo[]> {
-    const frame = await this.transport.request(OAP_AGENT_PROFILE, "auth.providers.request", {});
+    const frame = await this.transport.request(OXAP_AGENT_PROFILE, "auth.providers.request", {});
     if (frame.type !== "auth.providers.response" || !Array.isArray(frame.payload.providers)) {
-      throw new MakaiProtocolError("invalid auth.providers.response", "malformed_response");
+      throw new OxapProtocolError("invalid auth.providers.response", "malformed_response");
     }
     return frame.payload.providers.map((raw) => {
       if (!isRecord(raw) || !str(raw.id) || !str(raw.name) || !AUTH_STATUSES.some((status) => status === raw.auth_status)) {
-        throw new MakaiProtocolError("invalid auth provider descriptor", "malformed_response");
+        throw new OxapProtocolError("invalid auth provider descriptor", "malformed_response");
       }
       const kinds = raw.auth_kinds;
       return {
@@ -593,51 +593,51 @@ class OapAuthApi implements MakaiAuthApi {
 
   async login(providerId: string, handlers?: AuthFlowHandlers, options?: { signal?: AbortSignal }): Promise<{ status: "success" }> {
     const signal = options?.signal;
-    if (signal?.aborted) throw new MakaiAuthError("auth login aborted", { kind: "cancelled" });
-    const started = await this.transport.request(OAP_AGENT_PROFILE, "auth.login.start.request", { provider_id: providerId });
+    if (signal?.aborted) throw new OxapAuthError("auth login aborted", { kind: "cancelled" });
+    const started = await this.transport.request(OXAP_AGENT_PROFILE, "auth.login.start.request", { provider_id: providerId });
     if (started.type !== "auth.login.start.response" || !str(started.payload.flow_id)) {
-      throw new MakaiProtocolError("invalid auth.login.start.response", "malformed_response");
+      throw new OxapProtocolError("invalid auth.login.start.response", "malformed_response");
     }
     const flowId = str(started.payload.flow_id);
-    const queue = this.transport.subscribe(OAP_AGENT_PROFILE, "flow", flowId);
+    const queue = this.transport.subscribe(OXAP_AGENT_PROFILE, "flow", flowId);
     const effective = handlers ?? this.defaults;
-    const notify = (event: MakaiAuthEvent): void => {
+    const notify = (event: OxapAuthEvent): void => {
       try { effective?.onEvent?.(event); }
-      catch (error) { throw new MakaiAuthError(error instanceof Error ? error.message : String(error), { kind: "unknown" }); }
+      catch (error) { throw new OxapAuthError(error instanceof Error ? error.message : String(error), { kind: "unknown" }); }
     };
     let settled = false;
     let sequence = 0;
     try {
       while (true) {
-        let frame: OapEnvelope;
+        let frame: OxapEnvelope;
         try { frame = await queue.next(this.timeoutMs, signal); }
         catch (error) {
-          if (isAbortError(error)) throw new MakaiAuthError("auth login aborted", { kind: "cancelled" });
+          if (isAbortError(error)) throw new OxapAuthError("auth login aborted", { kind: "cancelled" });
           throw error;
         }
         if (!Number.isInteger(frame.sequence) || frame.sequence !== sequence + 1) {
-          throw new MakaiProtocolError("auth flow sequence is not contiguous", "malformed_response");
+          throw new OxapProtocolError("auth flow sequence is not contiguous", "malformed_response");
         }
         sequence = frame.sequence;
         const data = frame.payload;
         if (str(data.flow_id) !== flowId || str(data.provider_id) !== providerId) {
-          throw new MakaiProtocolError("auth flow identity mismatch", "malformed_response");
+          throw new OxapProtocolError("auth flow identity mismatch", "malformed_response");
         }
         if (frame.type === "auth.login.event") {
-          let event: MakaiAuthEvent;
+          let event: OxapAuthEvent;
           if (data.kind === "url" && str(data.url)) {
             event = { type: "auth_url", flow_id: flowId, provider_id: providerId, url: str(data.url), ...(typeof data.instructions === "string" ? { instructions: data.instructions } : {}) };
           } else if (data.kind === "prompt") {
-            throw new MakaiAuthError("manual login input cannot be sent over OAP", { kind: "provider_error", code: "auth_input_unavailable" });
+            throw new OxapAuthError("manual login input cannot be sent over OXAP", { kind: "provider_error", code: "auth_input_unavailable" });
           } else if (data.kind === "progress" && str(data.message)) {
             event = { type: "progress", flow_id: flowId, provider_id: providerId, message: str(data.message) };
           } else {
-            throw new MakaiProtocolError("invalid auth.login.event", "malformed_response");
+            throw new OxapProtocolError("invalid auth.login.event", "malformed_response");
           }
           notify(event);
           continue;
         }
-        if (frame.type !== "auth.login.completed") throw new MakaiProtocolError(`unexpected auth flow frame: ${frame.type}`, "malformed_response");
+        if (frame.type !== "auth.login.completed") throw new OxapProtocolError(`unexpected auth flow frame: ${frame.type}`, "malformed_response");
         settled = true;
         if (data.status === "success") {
           notify({ type: "success", flow_id: flowId, provider_id: providerId });
@@ -646,14 +646,14 @@ class OapAuthApi implements MakaiAuthApi {
         const err = isRecord(data.error) ? data.error : {};
         const message = str(err.message) || (data.status === "cancelled" ? "auth login cancelled" : "auth login failed");
         notify({ type: "error", flow_id: flowId, provider_id: providerId, message, ...(str(err.code) ? { code: str(err.code) } : {}) });
-        if (data.status === "cancelled") throw new MakaiAuthError(message, { kind: "cancelled", code: str(err.code) || undefined });
-        if (data.status === "failed") throw new MakaiAuthError(message, { kind: "provider_error", code: str(err.code) || undefined });
-        throw new MakaiProtocolError("invalid auth.login.completed status", "malformed_response");
+        if (data.status === "cancelled") throw new OxapAuthError(message, { kind: "cancelled", code: str(err.code) || undefined });
+        if (data.status === "failed") throw new OxapAuthError(message, { kind: "provider_error", code: str(err.code) || undefined });
+        throw new OxapProtocolError("invalid auth.login.completed status", "malformed_response");
       }
     } finally {
-      this.transport.unsubscribe(OAP_AGENT_PROFILE, "flow", flowId);
+      this.transport.unsubscribe(OXAP_AGENT_PROFILE, "flow", flowId);
       if (!settled) {
-        try { this.transport.send(OAP_AGENT_PROFILE, "auth.login.cancel.request", { flow_id: flowId }); } catch {}
+        try { this.transport.send(OXAP_AGENT_PROFILE, "auth.login.cancel.request", { flow_id: flowId }); } catch {}
       }
     }
   }
@@ -697,11 +697,11 @@ function declaredTools(tools: ToolDefinition[] | undefined): string {
     .sort((left, right) => String(left[0]).localeCompare(String(right[0]))));
 }
 
-class OapAgentApi {
-  readonly models: MakaiModelsApi;
+class StdioAgentApi {
+  readonly models: OxapModelsApi;
   private readonly selectedModels = new Map<string, string>();
   private readonly openSessions = new Map<string, OpenSession>();
-  constructor(private readonly transport: OapStdioTransport, private readonly idleTimeoutMs: number | undefined, models: MakaiModelsApi, private readonly authRetryPolicy?: string, private readonly auth?: MakaiAuthApi, private readonly authHandlers?: AuthFlowHandlers) { this.models = models; }
+  constructor(private readonly transport: OxapStdioTransport, private readonly idleTimeoutMs: number | undefined, models: OxapModelsApi, private readonly authRetryPolicy?: string, private readonly auth?: OxapAuthApi, private readonly authHandlers?: AuthFlowHandlers) { this.models = models; }
 
   async run(request: AgentRunRequest): Promise<AgentRunResponse> {
     let text = "";
@@ -710,7 +710,7 @@ class OapAgentApi {
       if (event.type === "text_delta") text += event.delta;
       if (event.type === "agent_end") end = event;
     }
-    if (!end) throw new MakaiStreamError("agent run ended without run.completed", { kind: "transport_error" });
+    if (!end) throw new OxapStreamError("agent run ended without run.completed", { kind: "transport_error" });
     return { message: end.message ?? { role: "assistant", content: text }, usage: end.usage, stop_reason: end.stop_reason, ...modelParts(request.model_ref || end.model_id || "") };
   }
 
@@ -743,12 +743,12 @@ class OapAgentApi {
             retried = true;
             try { await this.auth.login(providerId, this.authHandlers, { signal: request.options?.signal }); }
             catch {
-              if (request.options?.signal?.aborted) throw new MakaiStreamError("agent run aborted", { kind: "aborted" });
-              throw new MakaiAuthRequiredError(providerId, error instanceof Error ? error.message : "authentication required");
+              if (request.options?.signal?.aborted) throw new OxapStreamError("agent run aborted", { kind: "aborted" });
+              throw new OxapAuthRequiredError(providerId, error instanceof Error ? error.message : "authentication required");
             }
             continue;
           }
-          if (providerId) throw new MakaiAuthRequiredError(providerId, error instanceof Error ? error.message : "authentication required");
+          if (providerId) throw new OxapAuthRequiredError(providerId, error instanceof Error ? error.message : "authentication required");
         }
         throw error;
       }
@@ -760,7 +760,7 @@ class OapAgentApi {
     if (request.options?.reasoning_effort === "minimal") unsupported("minimal reasoning, which the agent loop runs as low");
     if (request.options?.headers && Object.keys(request.options.headers).length) unsupported("request headers on an agent run; they reach a provider only on a direct provider call");
     const maxTokens = request.options?.max_tokens;
-    if (maxTokens !== undefined && (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 4_294_967_295)) throw new MakaiProtocolError("max_tokens must be an integer between 1 and 4294967295", "invalid_request");
+    if (maxTokens !== undefined && (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 4_294_967_295)) throw new OxapProtocolError("max_tokens must be an integer between 1 and 4294967295", "invalid_request");
     if (request.tools?.length && !this.transport.agentFeatures.has("action.tools.provide")) unsupported("client tools on an endpoint that does not advertise action.tools.provide");
     const readsOxapSettings = this.transport.agentEndpoint === OXAP_AGENT_ENDPOINT;
     if (maxTokens !== undefined && !readsOxapSettings) unsupported("an output limit on an endpoint other than the oxap agent loop");
@@ -777,26 +777,26 @@ class OapAgentApi {
         this.openSessions.set(sessionId, session);
       }
     } else {
-      const opened = await this.transport.request(OAP_AGENT_PROFILE, "session.open.request", {
+      const opened = await this.transport.request(OXAP_AGENT_PROFILE, "session.open.request", {
         session_id: sessionId,
         ...(request.tools?.length ? { tools: request.tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: parseInputSchema(tool.parameters_schema_json), execution_owner: SDK_PARTICIPANT, ...(this.transport.agentSource ? { source: this.transport.agentSource } : {}) })) } : {}),
         ...(request.options?.reasoning_effort ? { reasoning_level: request.options.reasoning_effort } : {}),
         ...(readsOxapSettings ? { metadata: { oxap: { user_input: false, ...(maxTokens !== undefined ? { output: maxTokens } : {}) } } } : {}),
       }, { session_id: sessionId });
-      if (opened.type !== "session.open.response") throw new MakaiProtocolError(`unexpected ${opened.type}`, "malformed_response");
+      if (opened.type !== "session.open.response") throw new OxapProtocolError(`unexpected ${opened.type}`, "malformed_response");
       session = { declared: declaredTools(request.tools), reasoning, maxTokens, tools: request.tools ?? [] };
       this.openSessions.set(sessionId, session);
     }
     const tools = session.tools;
-    const queue = this.transport.subscribe(OAP_AGENT_PROFILE, "session", sessionId);
+    const queue = this.transport.subscribe(OXAP_AGENT_PROFILE, "session", sessionId);
     let runId: string | undefined;
     let settled = false;
     try {
-      const submitted = await this.transport.request(OAP_AGENT_PROFILE, "session.message.submit.request", {
-        session_id: sessionId, messages: toOapMessages(request.messages),
+      const submitted = await this.transport.request(OXAP_AGENT_PROFILE, "session.message.submit.request", {
+        session_id: sessionId, messages: toOxapMessages(request.messages),
         ...(request.model_ref ? { model_id: request.model_ref } : {}), delivery: "auto",
       }, { session_id: sessionId });
-      if (submitted.type !== "session.message.submit.response" || submitted.payload.accepted !== true) throw new MakaiProtocolError(`unexpected ${submitted.type}`, "malformed_response");
+      if (submitted.type !== "session.message.submit.response" || submitted.payload.accepted !== true) throw new OxapProtocolError(`unexpected ${submitted.type}`, "malformed_response");
       runId = str(submitted.payload.run_id);
       while (true) {
         if (request.options?.signal?.aborted) {
@@ -811,12 +811,12 @@ class OapAgentApi {
             progress.toolsRan = true;
             const answer = await raceWithAbort(resolveProvidedCall(data, tools, sessionId, runId ?? ""), request.options?.signal, "agent run aborted")
               .catch((error: unknown) => { throw isAbortError(error) ? abortError() : error; });
-            this.transport.send(OAP_AGENT_PROFILE, "action.call.resolve.request", answer, { session_id: sessionId, run_id: runId ?? "" });
+            this.transport.send(OXAP_AGENT_PROFILE, "action.call.resolve.request", answer, { session_id: sessionId, run_id: runId ?? "" });
           }
           continue;
         }
         if (frame.type === "action.call.resolve.response") {
-          if (data.accepted === false && str(data.reason) !== "already_resolved") throw new MakaiProtocolError(`the endpoint refused a tool result: ${str(data.reason)}`, "malformed_response");
+          if (data.accepted === false && str(data.reason) !== "already_resolved") throw new OxapProtocolError(`the endpoint refused a tool result: ${str(data.reason)}`, "malformed_response");
           continue;
         }
         if (frame.type === "action.call.started") { yield { type: "tool_execution_start", tool_call_id: str(data.tool_call_id), tool_name: str(data.name) }; continue; }
@@ -836,36 +836,36 @@ class OapAgentApi {
         if (frame.type === "run.completed") {
           settled = true;
           const finalMessage = isRecord(data.final_response) ? data.final_response : {};
-          yield { type: "agent_end", stop_reason: str(data.stop_reason), usage: usage(data.usage), model_id: str(data.model_id), message: { role: "assistant", content: fromOapContent(finalMessage.content) } };
+          yield { type: "agent_end", stop_reason: str(data.stop_reason), usage: usage(data.usage), model_id: str(data.model_id), message: { role: "assistant", content: fromOxapContent(finalMessage.content) } };
           return;
         }
         if (frame.type === "run.failed") {
           settled = true;
           const err = isRecord(data.error) ? data.error : {};
-          throw new MakaiStreamError(str(err.message) || "agent run failed", { kind: "provider_error", code: str(err.code) || undefined });
+          throw new OxapStreamError(str(err.message) || "agent run failed", { kind: "provider_error", code: str(err.code) || undefined });
         }
-        if (frame.type === "run.cancelled") { settled = true; throw new MakaiStreamError("agent run cancelled", { kind: "aborted" }); }
+        if (frame.type === "run.cancelled") { settled = true; throw new OxapStreamError("agent run cancelled", { kind: "aborted" }); }
       }
     } finally {
-      this.transport.unsubscribe(OAP_AGENT_PROFILE, "session", sessionId);
+      this.transport.unsubscribe(OXAP_AGENT_PROFILE, "session", sessionId);
       if (runId && !settled) {
-        try { this.transport.send(OAP_AGENT_PROFILE, "run.cancel.request", { session_id: sessionId, run_id: runId }, { session_id: sessionId, run_id: runId }); } catch {}
+        try { this.transport.send(OXAP_AGENT_PROFILE, "run.cancel.request", { session_id: sessionId, run_id: runId }, { session_id: sessionId, run_id: runId }); } catch {}
       }
     }
   }
 
   async switchModel(sessionId: string, modelId: string): Promise<void> {
-    const response = await this.transport.request(OAP_AGENT_PROFILE, "session.model.switch.request", { session_id: sessionId, model_id: modelId }, { session_id: sessionId });
-    if (response.type !== "session.model.switch.response") throw new MakaiProtocolError(`unexpected ${response.type}`, "malformed_response");
+    const response = await this.transport.request(OXAP_AGENT_PROFILE, "session.model.switch.request", { session_id: sessionId, model_id: modelId }, { session_id: sessionId });
+    if (response.type !== "session.model.switch.response") throw new OxapProtocolError(`unexpected ${response.type}`, "malformed_response");
     this.selectedModels.set(sessionId, modelId);
   }
 }
 
-export async function createOapClient(options: CreateMakaiClientOptions = {}): Promise<MakaiClient> {
+export async function createOxapClient(options: CreateOxapClientOptions = {}): Promise<OxapClient> {
   const resolver = options.logger ? { ...options.resolver, logger: options.logger } : options.resolver ?? {};
-  const command = options.command ?? await resolveMakaiBinary(resolver);
+  const command = options.command ?? await resolveOxapBinary(resolver);
   let directory: string | undefined;
-  let transport: OapStdioTransport;
+  let transport: OxapStdioTransport;
   try {
     let args = options.args;
     if (args === undefined) {
@@ -874,7 +874,7 @@ export async function createOapClient(options: CreateMakaiClientOptions = {}): P
       await writeFile(path, `{"agent":{"stdio":"raw","adapter":"builtin","adapters":{"builtin":{"type":"oxap"}}},"provider":{"stdio":"raw"}}`, { mode: 0o600 });
       args = ["serve", "--config", path];
     }
-    transport = new OapStdioTransport(command, args, {
+    transport = new OxapStdioTransport(command, args, {
       cwd: options.cwd, env: options.env, timeoutMs: options.responseTimeoutMs ?? options.frameTimeoutMs ?? 30_000,
       handshakeTimeoutMs: options.handshakeTimeoutMs ?? 10_000,
     });
@@ -882,12 +882,12 @@ export async function createOapClient(options: CreateMakaiClientOptions = {}): P
   } finally {
     if (directory !== undefined) await rm(directory, { recursive: true, force: true });
   }
-  const models = new OapModelsApi(transport);
-  const auth = new OapAuthApi(transport, options.frameTimeoutMs ?? 30_000, options.auth?.handlers);
+  const models = new StdioModelsApi(transport);
+  const auth = new StdioAuthApi(transport, options.frameTimeoutMs ?? 30_000, options.auth?.handlers);
   return {
     auth, models,
-    provider: new OapProviderApi(transport, options.idleTimeoutMs, options.auth?.auth_retry_policy, auth, options.auth?.handlers),
-    agent: new OapAgentApi(transport, options.idleTimeoutMs, models, options.auth?.auth_retry_policy, auth, options.auth?.handlers) as MakaiAgentModelsApi,
+    provider: new StdioProviderApi(transport, options.idleTimeoutMs, options.auth?.auth_retry_policy, auth, options.auth?.handlers),
+    agent: new StdioAgentApi(transport, options.idleTimeoutMs, models, options.auth?.auth_retry_policy, auth, options.auth?.handlers) as OxapAgentModelsApi,
     close: () => transport.close(),
   };
 }

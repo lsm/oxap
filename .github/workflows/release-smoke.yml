@@ -286,9 +286,9 @@ jobs:
           test "$(npx --no-install oxap --version)" = "oxap-$VERSION-linux-x64"
           node --input-type=module -e 'await import("@oxap/client")'
           HOME="$RUNNER_TEMP/home" node -e '
-            const { createMakaiClient } = require("@oxap/sdk");
+            const { createOxapClient } = require("@oxap/sdk");
             (async () => {
-              const client = await createMakaiClient();
+              const client = await createOxapClient();
               const providers = await client.auth.listProviders();
               await client.close();
               if (!Array.isArray(providers) || providers.length === 0) throw new Error("no providers listed");
