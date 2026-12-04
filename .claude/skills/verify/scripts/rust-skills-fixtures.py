@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 root = Path(__file__).resolve().parents[4]
 fixtures = root / "fixtures"
@@ -11,9 +12,10 @@ command = [
     "cargo", "run", "--quiet", "--locked", "--manifest-path", "rust/Cargo.toml",
     "-p", "oxap-validation", "--example", "validate", "--",
 ]
+prefixes = tuple(sys.argv[1:]) or ("skill-choice-", "skills-list-")
 count = 0
 for fixture in manifest["fixtures"]:
-    if not fixture["id"].startswith(("skill-choice-", "skills-list-")):
+    if not fixture["id"].startswith(prefixes):
         continue
     result = subprocess.run(
         command + [str(fixtures / fixture["path"])],
@@ -28,4 +30,4 @@ for fixture in manifest["fixtures"]:
     assert codes == expected and result.returncode == int(bool(expected)), report
     count += 1
 assert count > 0
-print(f"PASS {count} Rust skills fixtures")
+print(f"PASS {count} Rust selection fixtures")

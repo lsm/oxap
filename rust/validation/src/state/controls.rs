@@ -192,7 +192,7 @@ pub(super) fn describe_refusal(err: &ProtocolError) -> String {
     if let Some(reason) = detail(err, "reason") {
         description = format!("{description}/{reason}");
     }
-    for name in ["feature", "model_id", "tool", "field", "source"] {
+    for name in ["feature", "model_id", "tool", "skill", "field", "source"] {
         if let Some(value) = detail(err, name) {
             description = format!("{description} {name}={value}");
         }
@@ -1180,6 +1180,12 @@ impl State {
                 message,
             })
         };
+        let unexcludable = || {
+            self.feature_supports
+                .get(key)
+                .map(FeatureSupport::unexcludable)
+                .unwrap_or_default()
+        };
         let controls = &mut pending.controls;
         match key {
             FEATURE_MODEL_SELECTION => {
@@ -1222,6 +1228,21 @@ impl State {
             }
             FEATURE_INSTRUCTIONS => Ok(true),
             FEATURE_SKILL_SELECTION => {
+                let unexcludable = unexcludable();
+                if let Some((index, name)) = p
+                    .skill_choice
+                    .iter()
+                    .flat_map(|choice| &choice.disallowed)
+                    .enumerate()
+                    .find(|(_, name)| unexcludable.contains(name))
+                {
+                    return Err(defect(
+                        &format!("/payload/skill_choice/disallowed/{index}"),
+                        "skill",
+                        name.clone(),
+                        "disallowed names an unexcludable skill".to_owned(),
+                    ));
+                }
                 controls.skill_choice = p.skill_choice.clone();
                 Ok(true)
             }
@@ -1250,19 +1271,21 @@ impl State {
                     .as_deref()
                     .is_some_and(|catalog| duplicate_tool_name(catalog).is_none());
                 let catalog = catalog.unwrap_or_default();
-                let found = policy.unsatisfiable(&catalog, known);
-                controls.catalog = catalog;
-                controls.catalog_known = known;
-                controls.choice = Some(policy);
-                match found {
-                    Some(found) => Err(defect(
+                let unexcludable = unexcludable();
+                if let Some(found) =
+                    policy.unsatisfiable_with_constraints(&catalog, known, &unexcludable)
+                {
+                    return Err(defect(
                         &found.pointer,
                         "tool",
                         found.tool,
                         found.reason.to_owned(),
-                    )),
-                    None => Ok(true),
+                    ));
                 }
+                controls.catalog = catalog.into_iter().chain(unexcludable).collect();
+                controls.catalog_known = known;
+                controls.choice = Some(policy);
+                Ok(true)
             }
             FEATURE_STRUCTURED_OUTPUT => {
                 let raw = p

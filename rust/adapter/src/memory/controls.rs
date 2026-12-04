@@ -1,7 +1,7 @@
 use oxap_protocol::*;
 use oxap_validation::OutputSchema;
 
-use super::{scripted_catalog, FIXED_RESULT, MODEL_PRIMARY, MODEL_SECONDARY};
+use super::{scripted_catalog, FIXED_RESULT, MODEL_PRIMARY, MODEL_SECONDARY, UNEXCLUDABLE_TOOLS};
 use crate::{Error, UnsupportedControl, CONTROL_UNSATISFIABLE};
 
 #[derive(Clone, Default)]
@@ -76,7 +76,11 @@ pub(super) fn admit(
             FEATURE_TOOL_SELECTION,
             unsatisfiable(FEATURE_TOOL_SELECTION, err.to_string()),
         )),
-        Ok(Some(policy)) => match policy.unsatisfiable(&catalog(provided), true) {
+        Ok(Some(policy)) => match policy.unsatisfiable_with_constraints(
+            &catalog(provided),
+            true,
+            &UNEXCLUDABLE_TOOLS.map(str::to_owned),
+        ) {
             Some(defect) => {
                 let control = UnsupportedControl {
                     feature: FEATURE_TOOL_SELECTION.to_owned(),
@@ -241,12 +245,6 @@ mod tests {
             Some(r#"{"type":"object"}"#)
         );
         assert!(controls.calls_tool && controls.elected.name == super::super::SCRIPTED_TOOL);
-        for policy in [r#"{"disallowed":["scripted_tool"]}"#, r#"{"allowed":[]}"#] {
-            assert!(
-                !admit(&[], &request(policy, "")).unwrap().calls_tool,
-                "{policy}"
-            );
-        }
     }
 
     #[test]

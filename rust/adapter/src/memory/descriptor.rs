@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use oxap_protocol::*;
 
 use super::{
-    attach_support, declared_sources, provide_support, raw, scripted_catalog, support, Memory,
-    CAPABILITY_REVISION, ENDPOINT_ID, FIXED_RESULT,
+    attach_support, declared_sources, json, provide_support, raw, scripted_catalog, support,
+    Memory, CAPABILITY_REVISION, ENDPOINT_ID, FIXED_RESULT, UNEXCLUDABLE_TOOLS,
 };
 use crate::{Descriptor, JournalDescriptor};
 
@@ -53,7 +53,12 @@ pub(super) fn features() -> BTreeMap<String, FeatureSupport> {
         (FEATURE_SESSION_MODEL_SWITCH, emulated("the reference adapter changes the session default within its fixed catalog")),
         (FEATURE_MODELS_LIST, native("the reference adapter serves its fixed catalog, which is exactly the set its model gate admits")),
         (FEATURE_INSTRUCTIONS, emulated("instructions are prepended to the scripted text so their effect is observable")),
-        (FEATURE_TOOL_SELECTION, run_scoped("the policy filters the scripted tool and is not retained past the run")),
+        (FEATURE_TOOL_SELECTION, FeatureSupport {
+            constraints: BTreeMap::from([(
+                CONSTRAINT_UNEXCLUDABLE.to_owned(), json(UNEXCLUDABLE_TOOLS),
+            )]),
+            ..run_scoped("the policy filters the scripted tool and is not retained past the run")
+        }),
         (FEATURE_STRUCTURED_OUTPUT, FeatureSupport {
             constraints: BTreeMap::from([(CONSTRAINT_FIXED_RESULT.to_owned(), raw(FIXED_RESULT))]),
             ..emulated("the scripted result is fixed, so only a schema that object satisfies is admitted")
