@@ -5,8 +5,8 @@ Date: 2026-10-18
 Base protocol: `oxap` version `0.2`
 Profile: `oxap.agent-control-core`
 Prompt: the last clause of
-[issue #1177](https://github.com/lsm/open-agent-protocol/issues/1177), split
-out of [#1179](https://github.com/lsm/open-agent-protocol/pull/1179)
+[issue #1177](https://github.com/lsm/oxap/issues/1177), split
+out of [#1179](https://github.com/lsm/oxap/pull/1179)
 
 When a harness changes a session's canonical state on its own, with no OAP
 request behind the change, the endpoint should publish the change. Today the

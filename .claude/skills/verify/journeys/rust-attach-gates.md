@@ -4,7 +4,7 @@ Run from the repository root, with no concurrent Rust builds during mutations:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test attach_gates
-python3 .claude/skills/verify/scripts/rust-attach-gates.py --mutation-check --output-dir /tmp/oap-attach-gates-<unique-name>
+python3 .claude/skills/verify/scripts/rust-attach-gates.py --mutation-check --output-dir /tmp/oxap-attach-gates-<unique-name>
 ```
 
 The script builds the public Go, Rust and ReleaseSafe Zig validators and replays

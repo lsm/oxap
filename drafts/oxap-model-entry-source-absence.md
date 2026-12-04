@@ -1,4 +1,4 @@
-# OAP model entry: absence of `source`
+# OXAP model entry: absence of `source`
 
 ## What changed
 
@@ -41,7 +41,7 @@ That separation held, and it is now history rather than a plan. #673 landed
 the `source` half first; this document's companion change, the `lifecycle`
 half, is what follows it. After both, both members are
 `?ModelLifecycle = null` and `?ModelSource = null`, and the `lifecycle`
-correction described in `drafts/oap-model-entry-absence.md` is #665.
+correction described in `drafts/oxap-model-entry-absence.md` is #665.
 
 **The SDK readers were decided separately, and they have now landed.** When
 this was written, `sdk/typescript` still mapped the OAP wire into the native

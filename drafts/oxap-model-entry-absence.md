@@ -1,4 +1,4 @@
-# OAP model entry: absence of optional facts
+# OXAP model entry: absence of optional facts
 
 ## What changed
 

@@ -1,9 +1,9 @@
-# Served oapx parking default
+# Served oxap parking default
 
 Build ReleaseSafe with the shared setup in `SKILL.md`, then run:
 
 ```sh
-NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-park-default.py /tmp/oap-park-default-<unique-name>
+NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-park-default.py /tmp/oxap-park-default-<unique-name>
 ```
 
 Require exit 0 and `PASS`. Two isolated hubs each serve one memory-adapter

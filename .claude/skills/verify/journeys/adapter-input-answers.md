@@ -5,7 +5,7 @@ harness, provider, credentials or service is involved. Run from the repository
 root:
 
 ```sh
-python3 .claude/skills/verify/scripts/adapter-input-answers.py --output-dir /tmp/oap-input-answers-<unique>
+python3 .claude/skills/verify/scripts/adapter-input-answers.py --output-dir /tmp/oxap-input-answers-<unique>
 ```
 
 The public Rust example and Go reference call the real adapter helpers and
@@ -51,7 +51,7 @@ This does not relax schema validation of received envelopes.
 With no concurrent Rust/Go builds, verify the six independent source changes:
 
 ```sh
-python3 .claude/skills/verify/scripts/adapter-input-answers.py --mutation-check --output-dir /tmp/oap-input-answers-mutations-<unique>
+python3 .claude/skills/verify/scripts/adapter-input-answers.py --mutation-check --output-dir /tmp/oxap-input-answers-mutations-<unique>
 ```
 
 Each helper/serializer regression must fail runtime assertions. Compilation

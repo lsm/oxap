@@ -37,7 +37,7 @@ def stop(process):
 
 
 def serve_provider():
-    spec = importlib.util.spec_from_file_location("session_restart", ROOT / ".claude/skills/verify/scripts/oapx-session-restart.py")
+    spec = importlib.util.spec_from_file_location("session_restart", ROOT / ".claude/skills/verify/scripts/oxap-session-restart.py")
     restart = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(restart)
     restart.REPLY = "synthetic reply " * 4

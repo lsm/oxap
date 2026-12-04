@@ -10,7 +10,7 @@ import threading
 import urllib.parse
 import urllib.request
 
-Server = runpy.run_path(str(Path(__file__).with_name("oapx-mcp-oauth-login.py")))["Server"]
+Server = runpy.run_path(str(Path(__file__).with_name("oxap-mcp-oauth-login.py")))["Server"]
 
 REQUESTS = [
     ("POST", "/mcp"),

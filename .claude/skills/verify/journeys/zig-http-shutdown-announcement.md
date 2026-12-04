@@ -5,7 +5,7 @@ rule 3), build `oxap` with `zig build --build-file zig/build.zig
 -Doptimize=ReleaseSafe`, then run the Go journey's HTTP part against it:
 
 ```sh
-python3 .claude/skills/verify/scripts/go-shutdown-announcement.py --oxap zig/zig-out/bin/oxap --output-dir /tmp/oap-zig-shutdown-<unique-name>
+python3 .claude/skills/verify/scripts/go-shutdown-announcement.py --oxap zig/zig-out/bin/oxap --output-dir /tmp/oxap-zig-shutdown-<unique-name>
 ```
 
 One `oxap serve --config` process with an `agent.http` binding on

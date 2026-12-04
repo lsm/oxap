@@ -7,3 +7,5 @@ pub mod process;
 pub mod reopen;
 pub mod rpc;
 pub mod rpc_client;
+
+mod session;

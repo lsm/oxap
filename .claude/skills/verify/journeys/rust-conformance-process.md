@@ -3,7 +3,7 @@
 Use shared setup from `SKILL.md` and run the public consumer
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-conformance-wire.py --output-dir /tmp/oap-conformance-process-<unique-name>
+python3 .claude/skills/verify/scripts/rust-conformance-wire.py --output-dir /tmp/oxap-conformance-process-<unique-name>
 ```
 
 Inspect `consumer.txt` for the rebuilt Rust endpoint's initialize and

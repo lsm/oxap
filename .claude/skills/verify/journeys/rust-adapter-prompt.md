@@ -4,7 +4,7 @@ Run from the repository root with only synthetic sessions/envelopes and the
 in-memory adapter:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-adapter-prompt.py --output-dir /tmp/oap-adapter-prompt-<unique>
+python3 .claude/skills/verify/scripts/rust-adapter-prompt.py --output-dir /tmp/oxap-adapter-prompt-<unique>
 ```
 
 The `oxap-adapter` public exports `run_to_terminal` and `message_text` are the
@@ -50,7 +50,7 @@ explicit follow-up slices, not whole-helper parity.
 With no concurrent Rust builds, mutation-check the outcome assertions:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-adapter-prompt.py --mutation-check --output-dir /tmp/oap-adapter-prompt-mutations-<unique>
+python3 .claude/skills/verify/scripts/rust-adapter-prompt.py --mutation-check --output-dir /tmp/oxap-adapter-prompt-mutations-<unique>
 ```
 
 The script temporarily removes input/permission payload decoding and changes

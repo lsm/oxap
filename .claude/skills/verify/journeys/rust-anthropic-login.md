@@ -6,7 +6,7 @@ After changing `rust/auth/src/anthropic.rs` or the shared token exchange in
 
 ```sh
 (cd rust && cargo test -p oxap-auth --test anthropic)
-python3 .claude/skills/verify/scripts/rust-anthropic-login.py --output-dir /tmp/oap-anthropic-login-<unique-name>
+python3 .claude/skills/verify/scripts/rust-anthropic-login.py --output-dir /tmp/oxap-anthropic-login-<unique-name>
 ```
 
 The script builds a standalone consumer of `oxap-auth` whose token transport is

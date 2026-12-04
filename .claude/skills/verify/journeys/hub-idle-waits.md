@@ -7,7 +7,7 @@ repository root.
 zig build --build-file zig/build.zig test-unit-hub test-unit-stdio-host -Doptimize=ReleaseSafe -j4
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe -j4
 python3 .claude/skills/verify/scripts/hub-idle-waits.py --output-dir "$EVIDENCE/signals"
-python3 .claude/skills/verify/scripts/oapx-session-restart.py --auto-park --output-dir "$EVIDENCE/restart"
+python3 .claude/skills/verify/scripts/oxap-session-restart.py --auto-park --output-dir "$EVIDENCE/restart"
 python3 scripts/bench-resources.py --targets zig-loop --scenarios empty --n 10,1500 --idle-window 5 --no-build --out "$EVIDENCE/idle"
 ```
 

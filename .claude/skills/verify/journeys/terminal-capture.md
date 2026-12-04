@@ -3,7 +3,7 @@
 From the repository root, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/terminal-capture.py --output-dir /tmp/oap-terminal-capture-check
+python3 .claude/skills/verify/scripts/terminal-capture.py --output-dir /tmp/oxap-terminal-capture-check
 ```
 
 The consumer builds and invokes the Go, Rust and Zig validator CLIs. A snapshot

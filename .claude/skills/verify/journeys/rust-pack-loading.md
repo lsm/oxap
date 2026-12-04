@@ -14,7 +14,7 @@ Run from the repository root:
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test pack_declarations
 cargo doc --manifest-path rust/Cargo.toml -p oxap-validation --no-deps
-python3 .claude/skills/verify/scripts/rust-pack-declarations.py --output-dir /tmp/oap-pack-declarations-<unique>
+python3 .claude/skills/verify/scripts/rust-pack-declarations.py --output-dir /tmp/oxap-pack-declarations-<unique>
 ```
 
 The journey builds a separate consumer of the public Rust crate, reads positive
@@ -43,7 +43,7 @@ Reference ownership is checked by the third slice. Compilation and corpus valida
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test pack_resources
-python3 .claude/skills/verify/scripts/rust-pack-resources.py --output-dir /tmp/oap-pack-resources-<unique>
+python3 .claude/skills/verify/scripts/rust-pack-resources.py --output-dir /tmp/oxap-pack-resources-<unique>
 ```
 
 The external consumer compares eighteen shared load refusals plus synthetic
@@ -63,7 +63,7 @@ Identifiers stay in the owning pack namespace.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test pack_references
-python3 .claude/skills/verify/scripts/rust-pack-resources.py --references --output-dir /tmp/oap-pack-references-<unique>
+python3 .claude/skills/verify/scripts/rust-pack-resources.py --references --output-dir /tmp/oxap-pack-references-<unique>
 ```
 
 The external consumer includes the shared external-reference and escaping-ID
@@ -74,7 +74,7 @@ compilation and typed corpus validation are added in separate following slices.
 ### URI parsing compatibility
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-pack-uri-compat.py --output-dir /tmp/oap-pack-uri-compat-<unique>
+python3 .claude/skills/verify/scripts/rust-pack-uri-compat.py --output-dir /tmp/oxap-pack-uri-compat-<unique>
 ```
 
 Inspect `results.json` and retained raw outputs. Go and Zig accept three raw
@@ -94,7 +94,7 @@ immutable construction data.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test pack_compilation
-python3 .claude/skills/verify/scripts/rust-pack-compiled.py --output-dir /tmp/oap-pack-compiled-<unique>
+python3 .claude/skills/verify/scripts/rust-pack-compiled.py --output-dir /tmp/oxap-pack-compiled-<unique>
 ```
 
 The external consumer exercises shared load refusals and packed schema fixtures,
@@ -120,7 +120,7 @@ zero/default meaning, including null string-list elements.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test pack_corpus_entries
-python3 .claude/skills/verify/scripts/rust-pack-corpus-entries.py --output-dir /tmp/oap-pack-corpus-entries-<unique>
+python3 .claude/skills/verify/scripts/rust-pack-corpus-entries.py --output-dir /tmp/oxap-pack-corpus-entries-<unique>
 ```
 
 The external public consumer compares typed field failures, null controls,
@@ -146,7 +146,7 @@ It preserves the narrower staged operation for existing consumers.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test pack_corpus
-python3 .claude/skills/verify/scripts/rust-pack-corpus-entries.py --complete --output-dir /tmp/oap-pack-loader-complete-<unique>
+python3 .claude/skills/verify/scripts/rust-pack-corpus-entries.py --complete --output-dir /tmp/oxap-pack-loader-complete-<unique>
 ```
 
 The complete consumer must agree with Go on every prior typed expectation case,
@@ -169,7 +169,7 @@ the library. The external consumer now calls this operation for each envelope.
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test pack_schema_validation
 go test ./go/validation -run '^TestPackedPrimaryDiagnostic' -count=1
-python3 .claude/skills/verify/scripts/rust-pack-compiled.py --output-dir /tmp/oap-pack-schema-operation-<unique>
+python3 .claude/skills/verify/scripts/rust-pack-compiled.py --output-dir /tmp/oxap-pack-schema-operation-<unique>
 ```
 
 All schema/load verdicts must agree with Go. Member errors must point into the
@@ -191,7 +191,7 @@ Tolerant mode is exercised in `rust-tolerant.md`.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test packed_traces
-python3 .claude/skills/verify/scripts/rust-packed-traces.py --zig zig/zig-out/bin/oxap --output-dir /tmp/oap-native-packed-<unique>
+python3 .claude/skills/verify/scripts/rust-packed-traces.py --zig zig/zig-out/bin/oxap --output-dir /tmp/oxap-native-packed-<unique>
 ```
 
 The separate public consumer constructs `Validator::with_packs` and compares

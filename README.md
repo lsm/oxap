@@ -1,9 +1,8 @@
 # OXAP
 
-**OXAP** is the new name of Open Agent Protocol (OAP). The command is `oxap`;
-from 0.2 the old `oapx` alias is gone. [docs/install.md](docs/install.md)
-lists the new package names and how to move from the old ones, and
-[Decision 0067](decisions/0067-the-project-is-named-oxap.md) records them.
+The command is `oxap`. See the [install and migration guide](docs/install.md)
+for package names and upgrade steps.
+[Decision 0067](decisions/0067-the-project-is-named-oxap.md) records the rename.
 The wire is now version 0.2: envelopes carry the protocol value `oxap` and
 the `oxap.` profiles, and the 0.1 `open-agent-protocol` wire is retired.
 
@@ -17,7 +16,7 @@ fixtures, SDKs in Go, Python, Rust and TypeScript, and `oxap` — a single
 binary that serves both profiles, runs its own agent loop, and adapts
 third-party harnesses onto the same wire.
 
-![Diagram: clients — the terminal UI, the SDKs, any OAP client — drive an agent over agent-control-core, served by oxap's built-in loop or a pinned harness adapter; the loop's model IO crosses model-provider-core to catalogued model providers.](docs/oap-overview.svg)
+![Diagram: clients — the terminal UI, the SDKs, any OXAP client — drive an agent over agent-control-core, served by oxap's built-in loop or a pinned harness adapter; the loop's model IO crosses model-provider-core to catalogued model providers.](docs/oxap-overview.svg)
 
 The first conformance target is an agent-control core covering the boundary
 between a control layer and an agent loop: capabilities, session state, message
@@ -421,7 +420,7 @@ Current drafts:
 Protocol artifacts:
 
 - [Illustrative protocol envelopes](examples/README.md)
-- [The system map](docs/oap-system-map.html) — what the pieces are and where the port stands, as one page. Open it in a browser; GitHub serves an `.html` file as source.
+- [The system map](docs/oxap-system-map.html) — what the pieces are and where the port stands, as one page. Open it in a browser; GitHub serves an `.html` file as source.
 - `fixtures/`: normative executable conformance traces
 - `fixtures/packs/`: extension packs, loadable with `go run ./go/cmd/goxap validate -pack`
 - `schema/v0.1/`: JSON Schema bundle for agent control and model provider profiles

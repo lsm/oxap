@@ -5,7 +5,7 @@ which needs `cargo`:
 
 ```sh
 (cd rust && cargo test -p oxap-auth --test copilot)
-python3 .claude/skills/verify/scripts/rust-copilot-login.py --output-dir /tmp/oap-copilot-login-<unique-name>
+python3 .claude/skills/verify/scripts/rust-copilot-login.py --output-dir /tmp/oxap-copilot-login-<unique-name>
 ```
 
 The script builds a standalone consumer of `oxap-auth` whose transport is a

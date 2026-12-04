@@ -4,7 +4,7 @@ Use the shared toolchain setup from `SKILL.md`, then run from the repository roo
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-client --test client
-python3 .claude/skills/verify/scripts/rust-client-discovery.py --output-dir /tmp/oap-client-discovery-<unique>
+python3 .claude/skills/verify/scripts/rust-client-discovery.py --output-dir /tmp/oxap-client-discovery-<unique>
 ```
 
 The tests start the Rust Hub in process and a one-reply stub server. They cover

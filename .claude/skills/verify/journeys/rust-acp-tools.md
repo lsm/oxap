@@ -4,8 +4,8 @@ Follow shared prerequisites and the verification mutex in SKILL.md. Run from
 this checkout's root with the ReleaseSafe validator built.
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-results.py --suite tools --output-dir /tmp/oap-tools-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-text.py --output-dir /tmp/oap-tools-engine-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-results.py --suite tools --output-dir /tmp/oxap-tools-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-text.py --output-dir /tmp/oxap-tools-engine-<unique>
 (cd rust && cargo test -p oxap-adapter-acp)
 ```
 

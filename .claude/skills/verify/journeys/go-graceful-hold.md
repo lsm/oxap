@@ -4,7 +4,7 @@ After changing what a Go hub graceful shutdown does with queued prompts
 (Decision 0050 rule 2), run:
 
 ```sh
-python3 .claude/skills/verify/scripts/go-graceful-hold.py --output-dir /tmp/oap-go-graceful-hold-<unique-name>
+python3 .claude/skills/verify/scripts/go-graceful-hold.py --output-dir /tmp/oxap-go-graceful-hold-<unique-name>
 ```
 
 The script builds `goxap` (or takes `--goxap <path>`) and runs one

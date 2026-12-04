@@ -3,7 +3,7 @@
 From the repository root, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/redelivery-state.py --output-dir /tmp/oap-redelivery-state-<unique>
+python3 .claude/skills/verify/scripts/redelivery-state.py --output-dir /tmp/oxap-redelivery-state-<unique>
 ```
 
 The helper builds and directly invokes Go's `goxap validate`, Rust's public
@@ -43,7 +43,7 @@ For repeatable source mutation checks, run with no other builds or edits in this
 worktree:
 
 ```sh
-python3 .claude/skills/verify/scripts/redelivery-state.py --mutation-check --output-dir /tmp/oap-redelivery-mutations-<unique>
+python3 .claude/skills/verify/scripts/redelivery-state.py --mutation-check --output-dir /tmp/oxap-redelivery-mutations-<unique>
 ```
 
 Use `--language go`, `--language rust` or `--language zig` to run one tree.

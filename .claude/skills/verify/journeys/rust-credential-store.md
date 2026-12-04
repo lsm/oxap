@@ -5,7 +5,7 @@ ReleaseSafe:
 
 ```sh
 (cd rust && cargo test -p oxap-auth)
-python3 .claude/skills/verify/scripts/rust-credential-store.py --output-dir /tmp/oap-credential-store-<unique-name>
+python3 .claude/skills/verify/scripts/rust-credential-store.py --output-dir /tmp/oxap-credential-store-<unique-name>
 ```
 
 The script builds a standalone Rust consumer of `oxap-auth` that writes an

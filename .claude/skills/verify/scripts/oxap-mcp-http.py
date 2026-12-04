@@ -14,7 +14,7 @@ import time
 import threading
 import uuid
 
-spec = importlib.util.spec_from_file_location('stdio_journey', Path(__file__).with_name('oapx-mcp-stdio.py'))
+spec = importlib.util.spec_from_file_location('stdio_journey', Path(__file__).with_name('oxap-mcp-stdio.py'))
 stdio = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(stdio)
 base = stdio.base
@@ -22,7 +22,7 @@ base = stdio.base
 class Mcp(http.server.BaseHTTPRequestHandler):
     methods = []
     ping_answered = threading.Event()
-    stateful = os.environ.get('OAP_VERIFY_MCP_STATELESS') != '1'
+    stateful = os.environ.get('OXAP_VERIFY_MCP_STATELESS') != '1'
     def log_message(self, *args):
         pass
     def do_POST(self):
@@ -45,7 +45,7 @@ class Mcp(http.server.BaseHTTPRequestHandler):
         elif method == 'tools/list':
             result = {'tools':[{'name':'echo','description':'Echo input','inputSchema':{'type':'object','properties':{'text':{'type':'string'}}}}]}
         elif method == 'tools/call':
-            time.sleep(float(os.environ.get('OAP_VERIFY_MCP_DELAY', '0')))
+            time.sleep(float(os.environ.get('OXAP_VERIFY_MCP_DELAY', '0')))
             result = {'content':[{'type':'text','text':'echoed:' + request['params']['arguments']['text']}]}
         else:
             raise AssertionError(method)
@@ -81,9 +81,9 @@ def main():
         mcp = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Mcp)
         unconfigured = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Unconfigured)
         scheme = 'http'
-        if os.environ.get('OAP_VERIFY_TLS_CERT'):
+        if os.environ.get('OXAP_VERIFY_TLS_CERT'):
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            context.load_cert_chain(os.environ['OAP_VERIFY_TLS_CERT'], os.environ['OAP_VERIFY_TLS_KEY'])
+            context.load_cert_chain(os.environ['OXAP_VERIFY_TLS_CERT'], os.environ['OXAP_VERIFY_TLS_KEY'])
             mcp.socket = context.wrap_socket(mcp.socket, server_side=True)
             scheme = 'https'
         threads = [threading.Thread(target=s.serve_forever, daemon=True) for s in (provider, mcp, unconfigured)]
@@ -117,7 +117,7 @@ def main():
             feature = capabilities['payload']['features']['action.tool_sources.attach']
             assert 'remote' in feature['modes'] and 'remote' in feature['limits']['transports'], feature
             request = base.envelope('session.open.request', {'session_id':'http-proof','tool_sources':[{'id':'demo','kind':'remote'}], 'metadata':{'oxap':{'permission_mode':'bypass'}}})
-            if os.environ.get('OAP_VERIFY_TLS_EXPECT_REFUSAL'):
+            if os.environ.get('OXAP_VERIFY_TLS_EXPECT_REFUSAL'):
                 try:
                     hub.call('open', adapter='loop', request=request)
                 except AssertionError as error:

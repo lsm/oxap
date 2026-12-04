@@ -7,7 +7,7 @@ fixtures, mutate each response's revision, and delay each response until after
 a refresh that withdraws the feature to prove rejection is semantic:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-refresh-window.py --output-dir /tmp/oap-rust-refresh-<unique-name>
+python3 .claude/skills/verify/scripts/rust-refresh-window.py --output-dir /tmp/oxap-rust-refresh-<unique-name>
 ```
 
 The positive traces must report empty diagnostics and exit 0. Their mutated
@@ -23,7 +23,7 @@ Replay every steer fixture through both CLIs, the Rust `validate` example and
 `goxap validate --format json`:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-steer-parity.py --output-dir /tmp/oap-rust-steer-<unique-name>
+python3 .claude/skills/verify/scripts/rust-steer-parity.py --output-dir /tmp/oxap-rust-steer-<unique-name>
 ```
 
 Every steer fixture not listed as a Rust known gap must draw the same code set

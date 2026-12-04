@@ -128,7 +128,7 @@ def mixed(start, agent, provider, capabilities, describe):
 
 
 def inference_journeys(run, start, home, provider):
-    fixture = runpy.run_path(str(Path(__file__).with_name('oapx-session-restart.py')))
+    fixture = runpy.run_path(str(Path(__file__).with_name('oxap-session-restart.py')))
     upstream_type = fixture['Provider']
     model_ref = 'synthetic/openai-chat-completions@synthetic-model'
     peer = home / 'peer.py'

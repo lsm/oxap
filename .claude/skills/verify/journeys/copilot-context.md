@@ -4,7 +4,7 @@ Use the shared macOS build and credential isolation setup from `SKILL.md`.
 After building ReleaseSafe, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/copilot-context.py --output-dir /tmp/oap-copilot-context-<unique-name>
+python3 .claude/skills/verify/scripts/copilot-context.py --output-dir /tmp/oxap-copilot-context-<unique-name>
 ```
 
 For a release archive, pass `--binary /absolute/path/to/extracted/oapx` to
