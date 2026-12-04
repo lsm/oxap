@@ -58,7 +58,7 @@ class UsageTests(unittest.TestCase):
                 for value in observe(raw):
                     self.assertNotIn("usage", value)
                     self.assertEqual(value.get("error"), "malformed_response", value)
-                    self.assertEqual(value.get("error_type"), "MakaiProtocolError", value)
+                    self.assertEqual(value.get("error_type"), "OxapProtocolError", value)
 
     def test_negative_zero_tokens_are_typed_protocol_errors(self) -> None:
         cases = ['{"' + field + '":-0}' for field in FIELDS]
@@ -68,7 +68,7 @@ class UsageTests(unittest.TestCase):
                 for value in observe(raw):
                     self.assertNotIn("usage", value)
                     self.assertEqual(value.get("error"), "malformed_response", value)
-                    self.assertEqual(value.get("error_type"), "MakaiProtocolError", value)
+                    self.assertEqual(value.get("error_type"), "OxapProtocolError", value)
 
     def test_negative_zero_in_tool_results_keeps_ordinary_json_decoding(self) -> None:
         values = observe("ordinary-negative-zero")
@@ -85,7 +85,7 @@ class UsageTests(unittest.TestCase):
                     for value in selected:
                         self.assertNotIn("usage", value)
                         self.assertEqual(value.get("error"), "malformed_response", value)
-                        self.assertEqual(value.get("error_type"), "MakaiProtocolError", value)
+                        self.assertEqual(value.get("error_type"), "OxapProtocolError", value)
 
     def test_valid_usage_keeps_content_and_failure_behavior(self) -> None:
         for site in ("content.completed", "run.failed", "run.cancelled", "inference.failed"):
@@ -98,4 +98,4 @@ class UsageTests(unittest.TestCase):
                             self.assertIsNone(value.get("usage", "missing"), value)
                         else:
                             self.assertEqual(value.get("error"), None if site == "run.cancelled" else "endpoint_error", value)
-                            self.assertIn(value.get("error_type"), ("MakaiStreamError", "StreamError"), value)
+                            self.assertIn(value.get("error_type"), ("OxapStreamError", "StreamError"), value)

@@ -161,7 +161,7 @@ Content = Union[str, List[ContentPart]]
 class ChatMessage(TypedDict):
     """One conversation turn.
 
-    OAP preserves ``system`` and ``developer`` roles.
+    OXAP preserves ``system`` and ``developer`` roles.
     """
 
     role: Role
@@ -190,7 +190,7 @@ ToolExecutor = Callable[
 class ToolDefinition:
     """A tool the model may call.
 
-    ``parameters_schema_json`` is a JSON Schema string; the OAP provider path
+    ``parameters_schema_json`` is a JSON Schema string; the OXAP provider path
     parses it to ``input_schema`` and returns calls to the caller. On an agent
     run the tool is provided to the session at open, and ``execute`` answers
     each call the endpoint routes to the SDK.
@@ -206,8 +206,7 @@ class ToolDefinition:
 class RunOptions:
     """Per-request knobs.
 
-    ``session_id`` names an OAP agent session; in explicit Makai V1 it remains
-    a one-run correlation key. On an agent run ``reasoning_effort`` becomes the
+    ``session_id`` names an OXAP agent session. On an agent run ``reasoning_effort`` becomes the
     session's reasoning level and ``max_tokens`` the oxap output limit, both
     at open; ``temperature`` fails explicitly, since the loop takes none. On an auto-once
     auth retry, a fresh session id is used for the retried attempt. ``headers``

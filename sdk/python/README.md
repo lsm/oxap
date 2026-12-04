@@ -1,14 +1,14 @@
-# OAP Python SDK
+# OXAP Python SDK
 
-`oxap-sdk` (imported as `oxap_sdk`) uses one combined OAP 0.1 stdio endpoint by default:
+`oxap-sdk` (imported as `oxap_sdk`) uses one combined OXAP 0.2 stdio endpoint by default:
 
 ```text
 oxap serve --config <generated-server.json>
 ```
 
-It multiplexes `agent-control-core` and `model-provider-core` profiles over that connection. The public `MakaiClient` name remains for source compatibility.
+It multiplexes `agent-control-core` and `model-provider-core` profiles over that connection. The public `OxapClient` name remains for source compatibility.
 
-The package requires Python 3.11+. Install from a checkout with `pip install ./sdk/python` (it is not yet published to PyPI). It was called `oap-sdk` / `oap_sdk` before; no `oap_sdk` module is kept, so change the import. The `oap-sdk` project on PyPI is unrelated.
+The package requires Python 3.11+. Install from a checkout with `pip install ./sdk/python` (it is not yet published to PyPI).
 
 ## Connect and call a provider
 
@@ -31,7 +31,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-`client.models` reads the direct provider profile's catalog. Treat returned `model_ref` values as opaque. `client.provider.stream(...)` yields `MessageStart`, content deltas, tool-call events, and `MessageEnd` or `StreamError`. If leaving a stream early, close its async generator so the SDK sends a best-effort cancellation. Direct provider tool definitions map to OAP `input_schema`; tool calls are returned to the caller, not executed in the SDK.
+`client.models` reads the direct provider profile's catalog. Treat returned `model_ref` values as opaque. `client.provider.stream(...)` yields `MessageStart`, content deltas, tool-call events, and `MessageEnd` or `StreamError`. If leaving a stream early, close its async generator so the SDK sends a best-effort cancellation. Direct provider tool definitions map to OXAP `input_schema`; tool calls are returned to the caller, not executed in the SDK.
 
 ## Breaking changes
 
@@ -45,11 +45,11 @@ usage and any supplied `total`, including the full uint64 maximum
 (`18446744073709551615`). The SDK does not infer a missing total from partial
 counts. An absent usage object remains `None`; `{}` becomes `Usage()` with all
 counters unknown. Present null usage or counters, negative, non-integer and
-out-of-range counts raise `MakaiProtocolError` with code `malformed_response`.
+out-of-range counts raise `OxapProtocolError` with code `malformed_response`.
 
 Usage counters follow Decision 0065: absence is unknown, `0` is measured zero,
 and accepted counts are exact integers through `18446744073709551615`.
-A raw `-0` count is refused with `MakaiProtocolError(code="malformed_response")`
+A raw `-0` count is refused with `OxapProtocolError(code="malformed_response")`
 on provider and agent unary and streaming APIs. The transport retains that
 noncanonical integer token for the strict usage decoder instead of accepting
 JSON's integer-zero normalization. Usage is checked before content/failure
@@ -75,13 +75,13 @@ async with oxap_sdk.connect() as client:
     )
 ```
 
-The optional `client.agent.attach_provider(session_id, {"id": ..., "provider_id": ..., "service_id": ...})` operation attaches an operator-configured OAP provider service to one session. A host without the extension returns typed `unsupported_feature`; there is no implicit attachment. Remote provider services are follow-up work. `switch_model` affects future runs, not an active run.
+The optional `client.agent.attach_provider(session_id, {"id": ..., "provider_id": ..., "service_id": ...})` operation attaches an operator-configured OXAP provider service to one session. A host without the extension returns typed `unsupported_feature`; there is no implicit attachment. Remote provider services are follow-up work. `switch_model` affects future runs, not an active run.
 
 `tools=` on `client.agent.run` or `.stream` are provided to the session at open (`action.tools.provide`), owned by the SDK's participant `sdk`. When the model calls one, the SDK runs its `execute` callback and answers with `action.call.resolve.request`: the returned text as the result, or the exception's message as an error. A tool without `execute` is answered with an error. Against an endpoint that does not advertise `action.tools.provide`, a run with tools raises `unsupported_feature` before the open rather than having its tools ignored, and once a tool has run, an `auto_once` auth failure is raised rather than retried, so the tool is not run twice. `.stream` yields `tool_execution_start` and `tool_execution_end` for every call, the endpoint's own tools included. Agent `RunOptions.reasoning_effort` becomes the session's reasoning level and `.max_tokens` (an integer from 1 to 4294967295, else `invalid_request`) the oxap output limit, both at open, the output limit only on the `oxap.agent` endpoint that reads it (elsewhere `unsupported_feature`); `.temperature` and `reasoning_effort="minimal"` raise `unsupported_feature`, since the agent loop takes no temperature and runs minimal as low. The open also turns off the loop's `request_user_input` tool, which the SDK cannot answer. `.metadata` maps to submit metadata.
 
 ## Authentication
 
-`client.auth.list_providers()` and `.login()` use agent-profile `+auth` on the local stdio connection. The runtime owns credentials; no login code or prompt answer travels in an OAP envelope. A manual-code flow without host-owned input fails with `auth_input_unavailable`. `openai-codex` offers two ways at once: its URL is the ChatGPT sign-in, which returns to a `localhost:1455` callback the runtime listens on, and its instructions also give `https://auth.openai.com/codex/device` and a one-time code for signing in from any other device, which needs device code login turned on in ChatGPT's security settings (or by a workspace admin). Whichever finishes first completes the login. `anthropic` signs in through a browser on the same computer: its URL returns to a `localhost` callback the runtime listens on (macOS and Linux). Where no browser can reach that computer, give the runtime a Claude subscription token, such as one from `claude setup-token`, as `ANTHROPIC_AUTH_TOKEN` in its environment.
+`client.auth.list_providers()` and `.login()` use agent-profile `+auth` on the local stdio connection. The runtime owns credentials; no login code or prompt answer travels in an OXAP envelope. A manual-code flow without host-owned input fails with `auth_input_unavailable`. `openai-codex` offers two ways at once: its URL is the ChatGPT sign-in, which returns to a `localhost:1455` callback the runtime listens on, and its instructions also give `https://auth.openai.com/codex/device` and a one-time code for signing in from any other device, which needs device code login turned on in ChatGPT's security settings (or by a workspace admin). Whichever finishes first completes the login. `anthropic` signs in through a browser on the same computer: its URL returns to a `localhost` callback the runtime listens on (macOS and Linux). Where no browser can reach that computer, give the runtime a Claude subscription token, such as one from `claude setup-token`, as `ANTHROPIC_AUTH_TOKEN` in its environment.
 
 ```python
 handlers = oxap_sdk.AuthFlowHandlers(
@@ -94,10 +94,10 @@ await client.auth.login("anthropic", handlers)
 
 ## Configuration and errors
 
-`connect()` accepts `command`, `args`, `cwd`, `env`, a `BinaryResolverOptions`, `auth`, and timeouts in seconds. `response_timeout` bounds each request's reply, the acceptance of a run or inference included, and never a running run; `idle_timeout`, off by default, cancels a run or inference that sends no event for that long. The default launcher owns a temporary config through initialization. Explicit `args` are passed through as supplied. Binary resolution honors `OXAP_SDK_BINARY_PATH`, an explicit path, `OXAP_SDK_BINARY_URL` or a URL option with a checksum from `OXAP_SDK_BINARY_SHA256` or `checksum_sha256`, local `zig-out/bin/oxap` and `zig/zig-out/bin/oxap`, then `oxap` on `PATH`. The old `OAP_SDK_BINARY_*` names are not read, and a binary named `oapx` is never found.
+`connect()` accepts `command`, `args`, `cwd`, `env`, a `BinaryResolverOptions`, `auth`, and timeouts in seconds. `response_timeout` bounds each request's reply, the acceptance of a run or inference included, and never a running run; `idle_timeout`, off by default, cancels a run or inference that sends no event for that long. The default launcher owns a temporary config through initialization. Explicit `args` are passed through as supplied. Binary resolution honors `OXAP_SDK_BINARY_PATH`, an explicit path, `OXAP_SDK_BINARY_URL` or a URL option with a checksum from `OXAP_SDK_BINARY_SHA256` or `checksum_sha256`, local `zig-out/bin/oxap` and `zig/zig-out/bin/oxap`, then `oxap` on `PATH`.
 
 `oxap_sdk.connect_sync()` supplies the same API through a blocking wrapper for scripts; do not call it inside a running event loop. The async and sync clients own their child process and should be closed.
 
-Failures are typed as `MakaiStreamError`, `MakaiAuthRequiredError`, `MakaiProtocolError`, or `MakaiAuthError`. Unsupported operations carry code `unsupported_feature`. The `Makai` class names remain for compatibility.
+Failures are typed as `OxapStreamError`, `OxapAuthRequiredError`, `OxapProtocolError`, or `OxapAuthError`. Unsupported operations carry code `unsupported_feature`.
 
-Run `uv run --with pytest --with pytest-asyncio pytest -q` from `sdk/python` to run the suite. OAP fake-host tests require no credentials.
+Run `uv run --with pytest --with pytest-asyncio pytest -q` from `sdk/python` to run the suite. OXAP fake-host tests require no credentials.

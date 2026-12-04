@@ -78,8 +78,11 @@ cached under `~/.cache/oxap/bin` instead of `~/.cache/makai/bin`.
 
 **Python.** Install `oxap-sdk` and change `import oap_sdk` to
 `import oxap_sdk`. There is no `oap_sdk` compatibility module, because that
-name would collide with the unrelated PyPI package. Class names such as
-`MakaiClient` do not change.
+name would collide with the unrelated PyPI package. From 0.2 the `Makai*`
+classes are `Oxap*` (`MakaiClient` is `OxapClient`, `SyncMakaiClient` is
+`SyncOxapClient`, and the errors likewise), `resolve_makai_binary` is
+`resolve_oxap_binary`, and downloaded binaries are cached under
+`~/.cache/oxap/bin` instead of `~/.cache/makai/bin`.
 
 **Rust.** Rename the dependency, for example `oap-sdk` to `oxap-sdk` in
 `Cargo.toml`, and the crate paths in code with it (`oap_sdk::` to

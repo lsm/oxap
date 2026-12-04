@@ -11,7 +11,7 @@ from typing import Any, List
 import pytest
 
 from conftest import FIXTURE_SERVER, FakeServerFactory, process_alive
-from oxap_sdk.errors import TIMEOUT_CODE, MakaiStreamError
+from oxap_sdk.errors import TIMEOUT_CODE, OxapStreamError
 from oxap_sdk.transport import Frame, StdioTransport
 
 
@@ -28,21 +28,21 @@ async def test_handshake_succeeds(fake: FakeServerFactory) -> None:
 
 
 async def test_handshake_rejects_version_mismatch(fake: FakeServerFactory) -> None:
-    with pytest.raises(MakaiStreamError) as excinfo:
+    with pytest.raises(OxapStreamError) as excinfo:
         await fake.transport({"handshake": "bad_version"})
     assert excinfo.value.code == "version_mismatch"
     assert "expected 0.2, got 99" in excinfo.value.message
 
 
 async def test_handshake_maps_error_frame(fake: FakeServerFactory) -> None:
-    with pytest.raises(MakaiStreamError) as excinfo:
+    with pytest.raises(OxapStreamError) as excinfo:
         await fake.transport({"handshake": "error"})
     assert excinfo.value.code == "version_mismatch"
     assert "unsupported protocol" in excinfo.value.message
 
 
 async def test_handshake_rejects_garbage_line(fake: FakeServerFactory) -> None:
-    with pytest.raises(MakaiStreamError, match="invalid JSON frame"):
+    with pytest.raises(OxapStreamError, match="invalid JSON frame"):
         await fake.transport({"handshake": "garbage"})
 
 
@@ -56,7 +56,7 @@ async def test_malformed_stdout_does_not_log_sensitive_bytes(caplog: Any) -> Non
         command=sys.executable, args=["-u", "-c", program]
     )
     with caplog.at_level("WARNING", logger="oxap_sdk.transport"):
-        with pytest.raises(MakaiStreamError) as failure:
+        with pytest.raises(OxapStreamError) as failure:
             await transport.connect()
     assert sensitive not in str(failure.value)
     assert sensitive not in caplog.text
@@ -64,7 +64,7 @@ async def test_malformed_stdout_does_not_log_sensitive_bytes(caplog: Any) -> Non
 
 
 async def test_handshake_times_out_on_silent_server(fake: FakeServerFactory) -> None:
-    with pytest.raises(MakaiStreamError, match="handshake timed out"):
+    with pytest.raises(OxapStreamError, match="handshake timed out"):
         await fake.transport({"handshake": "silent"}, handshake_timeout=0.3)
 
 
@@ -72,17 +72,17 @@ async def test_handshake_timeout_kills_the_child(fake: FakeServerFactory) -> Non
     transport = StdioTransport(
         command=sys.executable,
         args=[FIXTURE_SERVER],
-        env={"OAP_SDK_FAKE_CONFIG": fake.write_config({"handshake": "silent"}), "PATH": "/usr/bin"},
+        env={"OXAP_SDK_FAKE_CONFIG": fake.write_config({"handshake": "silent"}), "PATH": "/usr/bin"},
         handshake_timeout=0.3,
     )
-    with pytest.raises(MakaiStreamError):
+    with pytest.raises(OxapStreamError):
         await transport.connect()
     assert transport.pid is None
 
 
 async def test_spawn_failure_is_typed(fake: FakeServerFactory) -> None:
     transport = StdioTransport(command="/definitely/not/a/binary", args=[])
-    with pytest.raises(MakaiStreamError, match="failed to spawn"):
+    with pytest.raises(OxapStreamError, match="failed to spawn"):
         await transport.connect()
 
 
@@ -97,7 +97,7 @@ async def test_default_config_is_removed_on_spawn_failure(monkeypatch: pytest.Mo
         raise FileNotFoundError(command)
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fail)
-    with pytest.raises(MakaiStreamError, match="failed to spawn"):
+    with pytest.raises(OxapStreamError, match="failed to spawn"):
         await StdioTransport(command="/missing").connect()
     assert len(paths) == 1 and not paths[0].exists()
 
@@ -120,7 +120,7 @@ async def test_a_frame_on_the_retired_wire_fails_the_transport(fake: FakeServerF
     )
     async with transport.route(request_id="RETIRED") as route:
         await transport.send(probe_envelope("RETIRED"))
-        with pytest.raises(MakaiStreamError) as excinfo:
+        with pytest.raises(OxapStreamError) as excinfo:
             await route.next_frame(2.0)
     assert excinfo.value.code == "version_mismatch"
     assert "open-agent-protocol 0.1, not oxap 0.2" in excinfo.value.message
@@ -178,7 +178,7 @@ async def test_unroutable_frames_are_dropped_and_counted(fake: FakeServerFactory
 async def test_duplicate_route_is_rejected(fake: FakeServerFactory) -> None:
     transport = await fake.transport({})
     async with transport.route(request_id="DUP"):
-        with pytest.raises(MakaiStreamError, match="already open"):
+        with pytest.raises(OxapStreamError, match="already open"):
             async with transport.route(request_id="DUP"):
                 pass
 
@@ -194,7 +194,7 @@ async def test_route_requires_exactly_one_key(fake: FakeServerFactory) -> None:
 async def test_next_frame_times_out(fake: FakeServerFactory) -> None:
     transport = await fake.transport({})
     async with transport.route(request_id="QUIET") as route:
-        with pytest.raises(MakaiStreamError, match="timed out waiting for frame"):
+        with pytest.raises(OxapStreamError, match="timed out waiting for frame"):
             await route.next_frame(0.2)
 
 
@@ -202,7 +202,7 @@ async def test_child_death_fails_open_routes(fake: FakeServerFactory) -> None:
     transport = await fake.transport({"exit_after": 1})
     async with transport.route(request_id="DOOMED") as route:
         await transport.send(probe_envelope("DOOMED"))
-        with pytest.raises(MakaiStreamError, match="exited"):
+        with pytest.raises(OxapStreamError, match="exited"):
             await route.next_frame(3.0)
 
 
@@ -221,7 +221,7 @@ async def test_child_death_fails_every_open_route(fake: FakeServerFactory) -> No
     await asyncio.sleep(0.1)
     await transport.send(probe_envelope("TRIGGER"))
     errors = await asyncio.gather(*waiters)
-    assert all(isinstance(error, MakaiStreamError) for error in errors)
+    assert all(isinstance(error, OxapStreamError) for error in errors)
 
 
 async def test_close_terminates_the_child(fake: FakeServerFactory) -> None:
@@ -246,7 +246,7 @@ async def test_close_is_idempotent(fake: FakeServerFactory) -> None:
 async def test_send_after_close_is_typed(fake: FakeServerFactory) -> None:
     transport = await fake.transport({})
     await transport.close()
-    with pytest.raises(MakaiStreamError, match="not connected"):
+    with pytest.raises(OxapStreamError, match="not connected"):
         await transport.send({"type": "probe"})
 
 
@@ -278,7 +278,7 @@ async def test_invalid_json_after_handshake_is_skipped(fake: FakeServerFactory) 
 
 
 async def test_async_context_manager_closes(fake: FakeServerFactory) -> None:
-    env = {"OAP_SDK_FAKE_CONFIG": fake.write_config({}), "PATH": "/usr/bin"}
+    env = {"OXAP_SDK_FAKE_CONFIG": fake.write_config({}), "PATH": "/usr/bin"}
     async with StdioTransport(command=sys.executable, args=[FIXTURE_SERVER], env=env) as transport:
         pid = transport.pid
         assert pid is not None
@@ -296,7 +296,7 @@ async def test_concurrent_connects_do_not_spawn_two_children(
     import os
 
     env = dict(os.environ)
-    env["OAP_SDK_FAKE_CONFIG"] = fake.write_config({})
+    env["OXAP_SDK_FAKE_CONFIG"] = fake.write_config({})
     env.pop("OXAP_SDK_BINARY_PATH", None)
     transport = StdioTransport(command=sys.executable, args=[FIXTURE_SERVER], env=env)
 
@@ -333,11 +333,11 @@ async def test_an_oversized_frame_tears_the_transport_down(
     assert pid is not None
     async with transport.route(request_id="HUGE") as route:
         await transport.send(probe_envelope("HUGE"))
-        with pytest.raises(MakaiStreamError, match="oversized frame"):
+        with pytest.raises(OxapStreamError, match="oversized frame"):
             await route.next_frame(3.0)
 
     assert not transport.connected
-    with pytest.raises(MakaiStreamError, match="not connected"):
+    with pytest.raises(OxapStreamError, match="not connected"):
         await transport.send(probe_envelope("LATER"))
     for _ in range(50):
         if not process_alive(pid):
@@ -360,12 +360,12 @@ async def test_a_child_that_exits_marks_the_transport_disconnected(
     transport = await fake.transport({"exit_after": 1})
     async with transport.route(request_id="GONE") as route:
         await transport.send(probe_envelope("GONE"))
-        with pytest.raises(MakaiStreamError, match="exited"):
+        with pytest.raises(OxapStreamError, match="exited"):
             await route.next_frame(3.0)
 
     assert not transport.connected
     assert transport.pid is None
-    with pytest.raises(MakaiStreamError, match="not connected"):
+    with pytest.raises(OxapStreamError, match="not connected"):
         await transport.send(probe_envelope("AFTER"))
 
 
@@ -379,7 +379,7 @@ async def test_close_during_connect_does_not_orphan_the_child(
     raised 'not connected' with the child still running.
     """
     env = dict(os.environ)
-    env["OAP_SDK_FAKE_CONFIG"] = fake.write_config({})
+    env["OXAP_SDK_FAKE_CONFIG"] = fake.write_config({})
     env.pop("OXAP_SDK_BINARY_PATH", None)
     transport = StdioTransport(command=sys.executable, args=[FIXTURE_SERVER], env=env)
 
@@ -393,7 +393,7 @@ async def test_close_during_connect_does_not_orphan_the_child(
         return process
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", exec_then_close)
-    with pytest.raises(MakaiStreamError, match="closed while connecting"):
+    with pytest.raises(OxapStreamError, match="closed while connecting"):
         await transport.connect()
     monkeypatch.undo()
 
@@ -418,7 +418,7 @@ async def test_a_frame_timeout_is_identified_by_code_not_message(
     """
     transport = await fake.transport({})
     async with transport.route(request_id="QUIET") as route:
-        with pytest.raises(MakaiStreamError) as excinfo:
+        with pytest.raises(OxapStreamError) as excinfo:
             await route.next_frame(0.2)
 
     assert excinfo.value.code == TIMEOUT_CODE

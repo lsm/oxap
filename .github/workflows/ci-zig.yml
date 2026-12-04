@@ -789,7 +789,7 @@ jobs:
   # run the suite. Without that variable every test in
   # sdk/python/tests/test_real_binary.py skips, so the E2E lane sets it explicitly.
   #
-  # OAP_SDK_TEST_REAL_AUTH is deliberately NOT set: the auth-protocol E2E test
+  # OXAP_SDK_TEST_REAL_AUTH is deliberately NOT set: the auth-protocol E2E test
   # stays opt-in. On macOS an unsigned local build blocks on a Keychain access
   # prompt and auth_providers_request never answers. Linux reads
   # ~/.oxap/auth.json instead and should be fine, but that has not been
@@ -843,7 +843,7 @@ jobs:
         working-directory: sdk/python
         env:
           OXAP_SDK_BINARY_PATH: ${{ runner.temp }}/python-sdk-launch/oxap
-          OAP_SDK_TEST_REAL_AUTH: "1"
+          OXAP_SDK_TEST_REAL_AUTH: "1"
         run: python -m pytest -ra
 
       - name: Verify SDK config cleanup

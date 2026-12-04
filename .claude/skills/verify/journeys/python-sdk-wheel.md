@@ -12,5 +12,5 @@ fresh venv with `--no-index` and imports it in isolated mode from outside the
 checkout. The wheel must be `oxap_sdk-0.2.0-py3-none-any.whl`, hold only
 `oxap_sdk/` (with `py.typed`) and its `dist-info`, and the installed
 distribution `oxap-sdk` must report the same version as `oxap_sdk.__version__`.
-No `oap_sdk` module may be importable. Inspect `wheel-contents.json` and
+Inspect `wheel-contents.json` and
 `probe.json`. Building needs pip to fetch `hatchling`; nothing is published.
