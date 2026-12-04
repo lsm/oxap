@@ -206,18 +206,21 @@ impl CreateRequest {
                         data: image.data,
                         media_type: image.media_type,
                     })),
+                    Part::ToolCall { carry: Some(_), .. } => {
+                        return Err("this provider does not round-trip a carry; see round_trips_carry on its descriptor".into());
+                    }
                     Part::ToolCall {
                         tool_call_id,
                         name,
                         arguments_json,
-                        carry,
+                        carry: None,
                     } => {
                         tool_names.insert(tool_call_id.clone(), name.clone());
                         content.push(ContentPart::ToolCall(ToolCall {
                             id: tool_call_id,
                             name,
                             arguments: json_text(arguments_json),
-                            thought_signature: carry,
+                            thought_signature: None,
                         }));
                     }
                     Part::ToolResult {
