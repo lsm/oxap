@@ -29,7 +29,7 @@ text accepts an explicit empty text field; required text and malformed choices
 remain refused. Run the public helper and actual adapter call-site contracts:
 
 ```sh
-zig test --dep oap_types -Mroot=zig/src/adapter/contract.zig -Moap_types=zig/src/protocol/oap/types.zig
+zig test --dep oap_types -Mroot=zig/src/adapter/contract.zig -Moap_types=zig/src/protocol/oxap/types.zig
 zig build --build-file zig/build.zig test-unit-adapter -Doptimize=ReleaseSafe -j4
 ```
 

@@ -157,7 +157,7 @@ pub fn build(b: *std.Build) void {
     const semantic_gate_test = b.addTest(.{ .root_module = semantic_gate_mod });
 
     const protocol_oap_types_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/types.zig"),
+        .root_source_file = b.path("src/protocol/oxap/types.zig"),
         .target = target,
         .optimize = optimize,
     });
@@ -436,7 +436,7 @@ pub fn build(b: *std.Build) void {
     const claude_session_test = b.addTest(.{ .root_module = claude_session_mod });
 
     const oap_endpoint_client_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/endpoint_client.zig"),
+        .root_source_file = b.path("src/protocol/oxap/endpoint_client.zig"),
         .target = target,
         .optimize = optimize,
     });
@@ -1284,7 +1284,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_envelope_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/envelope.zig"),
+        .root_source_file = b.path("src/protocol/oxap/envelope.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1296,7 +1296,7 @@ pub fn build(b: *std.Build) void {
     protocol_oap_envelope_mod.addImport("repeat", repeat_mod);
 
     const oap_conformance_runner_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/conformance_runner.zig"),
+        .root_source_file = b.path("src/protocol/oxap/conformance_runner.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1690,7 +1690,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_types_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/types.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/types.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1699,7 +1699,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_envelope_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/envelope.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/envelope.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1711,7 +1711,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_server_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/server.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/server.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1725,7 +1725,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_catalog_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/catalog.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/catalog.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1736,7 +1736,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_grant_channel_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/grant_channel.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/grant_channel.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1745,13 +1745,13 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_http_policy_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/http_policy.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/http_policy.zig"),
         .target = target,
         .optimize = optimize,
     });
 
     const protocol_oap_provider_http_client_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/http_client.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/http_client.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1762,7 +1762,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_runtime_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/runtime.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/runtime.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1816,7 +1816,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_auth_adapter_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/auth_adapter.zig"),
+        .root_source_file = b.path("src/protocol/oxap/auth_adapter.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
