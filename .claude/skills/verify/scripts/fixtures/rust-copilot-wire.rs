@@ -33,7 +33,7 @@ impl copilot::CopilotTransport for TokenEndpoint {
     }
 }
 
-fn renewal_runner(runner: &mut Runner, mode: &str) -> (PathBuf, Arc<TokenEndpoint>) {
+fn renewal_runner(runner: &mut Runner, mode: &str, data: &str) -> (PathBuf, Arc<TokenEndpoint>) {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
     let mut store = AuthStore::default();
     store.providers.insert(
@@ -46,7 +46,7 @@ fn renewal_runner(runner: &mut Runner, mode: &str) -> (PathBuf, Arc<TokenEndpoin
             } else {
                 4_102_444_800_000
             },
-            provider_data: Some(r#"{"models":["fixture-model"]}"#.into()),
+            provider_data: Some(data.into()),
         },
     );
     store.save_file(&home).expect("write isolated sign-in");
@@ -57,12 +57,13 @@ fn renewal_runner(runner: &mut Runner, mode: &str) -> (PathBuf, Arc<TokenEndpoin
     let resolve = endpoint.clone();
     let path = home.clone();
     let lock = RefreshLock::default();
-    runner.copilot_credential = Some(Arc::new(move |rejected| {
+    runner.copilot_credential = Some(Arc::new(move |url, rejected| {
         lock.access_for_inference(
             &path,
             "fixture",
             "github-copilot",
             rejected,
+            |data| copilot::allows_inference_url(data, url),
             |token, data| copilot::refresh(resolve.as_ref(), token, data),
         )
         .map_err(io::Error::other)
@@ -106,9 +107,10 @@ fn main() {
         max_retry_delay_ms: Some(0),
         ..Runner::default()
     };
+    let data = format!(r#"{{"baseUrl":"{base_url}","models":["fixture-model"]}}"#);
     let renewal = std::env::args()
         .nth(2)
-        .map(|mode| renewal_runner(&mut runner, &mode));
+        .map(|mode| renewal_runner(&mut runner, &mode, &data));
     ProviderStdio::default()
         .serve(
             Arc::new(runner),
@@ -120,8 +122,8 @@ fn main() {
         let store = AuthStore::load_file(&home).expect("read isolated sign-in");
         assert!(matches!(
             &store.providers["github-copilot"],
-            ProviderAuth::OAuth { refresh, provider_data: Some(data), .. }
-                if refresh == "fixture-github" && data == r#"{"models":["fixture-model"]}"#
+            ProviderAuth::OAuth { refresh, provider_data: Some(saved), .. }
+                if refresh == "fixture-github" && saved == &data
         ));
         let renewed = matches!(
             &store.providers["github-copilot"],

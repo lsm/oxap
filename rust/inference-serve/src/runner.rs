@@ -24,7 +24,7 @@ pub(crate) const COPILOT: &str = "github-copilot";
 pub(crate) const ANTHROPIC: &str = "anthropic";
 
 type StoredLookup = Box<dyn Fn(&str) -> Option<StoredCredential> + Send + Sync>;
-pub type OAuthCredential = Arc<dyn Fn(Option<&str>) -> io::Result<String> + Send + Sync>;
+pub type OAuthCredential = Arc<dyn Fn(&str, Option<&str>) -> io::Result<String> + Send + Sync>;
 pub type CopilotCredential = OAuthCredential;
 
 #[derive(Default)]

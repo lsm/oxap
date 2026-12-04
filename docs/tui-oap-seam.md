@@ -11,7 +11,7 @@ the parity sweep showed no difference: the TUI's `SessionRuntime`
 `zig/src/tui/`) takes an injected `RemoteExecution` (`zig/src/tui/oap_execution.zig`) that hosts
 `zig/src/adapter/endpoint.zig` with the `oxap` adapter in-process and turns its
 envelopes back into `SessionEvent`s. The agent loop itself is the adapter's: a
-`LocalLoop` (`zig/src/adapter/oapx/local_loop.zig`) owns the agent, its wrapped tools,
+`LocalLoop` (`zig/src/adapter/oxap/local_loop.zig`) owns the agent, its wrapped tools,
 approvals and compaction transcripts, and plugs into a `SessionRuntime` through its `Loop`
 interface, so the runtime the TUI holds carries no agent of its own. Nothing under
 `zig/src/tui/` imports the `agent` module: what it still reads from the agent layer
@@ -349,7 +349,7 @@ An unallowlisted name is refused before the server starts.
 
 This section pinned the removed endpoint's payloads against
 `zig/src/tui/oap_ops_parity.zig`, both read at `cbfa3b96d6`. The `oxap` adapter's
-payloads are pinned instead by its own tests in `zig/src/adapter/oapx/adapter.zig`,
+payloads are pinned instead by its own tests in `zig/src/adapter/oxap/adapter.zig`,
 which run every envelope through the schema and semantic validators.
 
 The TUI's side of the same wire is observable through `OapExecution.tap`, a

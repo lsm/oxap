@@ -55,7 +55,7 @@ const opencode_server = @import("opencode_server");
 const opencode_install = @import("opencode_install");
 const hermes_adapter = @import("hermes_adapter");
 const memory_adapter = @import("memory_adapter");
-const oapx_adapter = @import("oapx_adapter");
+const oxap_adapter = @import("oxap_adapter");
 const hub = @import("hub");
 const hub_stdio = @import("hub_stdio");
 const hub_daemon = @import("hub_daemon");
@@ -334,7 +334,7 @@ const ServedSessions = struct {
         self.* = undefined;
     }
 
-    fn attach(self: *ServedSessions, adapter: *oapx_adapter.Adapter) void {
+    fn attach(self: *ServedSessions, adapter: *oxap_adapter.Adapter) void {
         self.startWriter() catch {};
         adapter.history = .{ .ctx = self, .load = load, .read = read, .entries = entries, .stamp = stamp };
         adapter.transcripts = .{ .ctx = self, .save = saveTranscript };
@@ -423,13 +423,13 @@ const ServedSessions = struct {
         return try cloneMessages(arena, loaded.messages.items);
     }
 
-    fn entries(ctx: *anyopaque, arena: std.mem.Allocator, session_id: []const u8) anyerror![]const oapx_adapter.transcript.SavedEntry {
+    fn entries(ctx: *anyopaque, arena: std.mem.Allocator, session_id: []const u8) anyerror![]const oxap_adapter.transcript.SavedEntry {
         const self: *ServedSessions = @ptrCast(@alignCast(ctx));
         self.flush();
         self.recorders_mutex.lockUncancelable(hubIo());
         defer self.recorders_mutex.unlock(hubIo());
         const stored = try self.store.readEntries(arena, session_id);
-        const saved = try arena.alloc(oapx_adapter.transcript.SavedEntry, stored.len);
+        const saved = try arena.alloc(oxap_adapter.transcript.SavedEntry, stored.len);
         for (stored, saved) |entry, *slot| slot.* = switch (entry.item) {
             .message => |message| .{ .offset = entry.offset, .at_ms = entry.at_ms, .message = message },
             .compaction => |summary| .{ .offset = entry.offset, .at_ms = entry.at_ms, .compaction = summary },
@@ -437,7 +437,7 @@ const ServedSessions = struct {
         return saved;
     }
 
-    fn stamp(ctx: *anyopaque, session_id: []const u8) anyerror!?oapx_adapter.SavedStamp {
+    fn stamp(ctx: *anyopaque, session_id: []const u8) anyerror!?oxap_adapter.SavedStamp {
         const self: *ServedSessions = @ptrCast(@alignCast(ctx));
         self.flush();
         self.recorders_mutex.lockUncancelable(hubIo());
@@ -517,7 +517,7 @@ const AgentRegistry = struct {
     saved: ?*ServedSessions = null,
     ids: ?*adapter_contract.TaggedIds = null,
     memories: std.ArrayList(*memory_adapter.Adapter) = .empty,
-    builtins: std.ArrayList(*oapx_adapter.Adapter) = .empty,
+    builtins: std.ArrayList(*oxap_adapter.Adapter) = .empty,
     claudes: std.ArrayList(*claude_adapter.Adapter) = .empty,
     codexes: std.ArrayList(*codex_adapter.Adapter) = .empty,
     hermeses: std.ArrayList(*hermes_adapter.Adapter) = .empty,
@@ -655,8 +655,8 @@ const AgentRegistry = struct {
                 }
                 options.initial_model = .{ .id = chosen.model_id, .provider = chosen.provider_id, .api = chosen.api };
             }
-            const built = try arena.create(oapx_adapter.Adapter);
-            built.* = oapx_adapter.Adapter.init(self.allocator, options);
+            const built = try arena.create(oxap_adapter.Adapter);
+            built.* = oxap_adapter.Adapter.init(self.allocator, options);
             built.environment = entry.environment;
             built.configured_sources = self.configured_sources;
             errdefer built.deinit();
@@ -5043,7 +5043,7 @@ const StdioAgentAuth = struct {
     fn init(self: *StdioAgentAuth, allocator: std.mem.Allocator) void {
         self.server = AuthProtocolServer.init(allocator, .{ .answers_prompts = false });
         self.adapter = oap_auth_adapter.Adapter.init(allocator, &self.server);
-        self.adapter.setCapabilityRevision(oapx_adapter.capability_revision);
+        self.adapter.setCapabilityRevision(oxap_adapter.capability_revision);
     }
 
     fn deinit(self: *StdioAgentAuth) void {
