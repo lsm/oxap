@@ -6,7 +6,7 @@
 oxap serve --config <generated-server.json>
 ```
 
-It multiplexes `agent-control-core` and `model-provider-core` profiles over that connection. The public `OxapClient` name remains for source compatibility.
+It multiplexes `agent-control-core` and `model-provider-core` profiles over that connection.
 
 The package requires Python 3.11+. Install from a checkout with `pip install ./sdk/python` (it is not yet published to PyPI).
 

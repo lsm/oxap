@@ -362,7 +362,7 @@
   ".claude/skills/verify/scripts/zig-http-signals.py": 1,
   ".claude/skills/verify/scripts/zig-provider-silent-cancel.py": 3,
   ".claude/skills/verify/scripts/zig-run-records.py": 1,
-  ".github/workflows/ci-zig.yml": 169,
+  ".github/workflows/ci-zig.yml": 167,
   ".github/workflows/ci.yml": 16,
   ".github/workflows/release-binaries.yml": 1,
   ".github/workflows/release-smoke.yml": 28,
