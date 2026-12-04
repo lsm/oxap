@@ -16,16 +16,22 @@ ROOT = Path(__file__).resolve().parents[4]
 class Peer(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        rejected = self.headers.get("authorization") == "Bearer fixture-rejected"
         self.server.observed.append({
             "path": self.path,
             "api_key": self.headers.get("api-key") == "fixture-credential",
             "bearer_sent": "authorization" in self.headers,
             "fixture_bearer": self.headers.get("authorization") == "Bearer fixture-credential",
             "fixture_account": self.headers.get("chatgpt-account-id") == "fixture-account",
+            "rejected_bearer": rejected,
+            "old_account": self.headers.get("chatgpt-account-id") == "fixture-old-account",
             "account_sent": "chatgpt-account-id" in self.headers,
             "version": self.headers.get("version"),
             "body": body,
         })
+        if rejected:
+            self.send_error(self.server.rejection_status)
+            return
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -113,6 +119,20 @@ def probe(binary, output, codex):
                     [str(binary), base_url, "codex-granted"],
                     input=grant_request, text=True, capture_output=True, timeout=15, cwd=home, env=env,
                 )
+                grant_posts = len(peer.observed) - stored_posts - blocked_posts
+                rejected = {}
+                for status in (401, 403):
+                    peer.rejection_status = status
+                    start = len(peer.observed)
+                    retried = subprocess.run(
+                        [str(binary), base_url, "codex-rejected"],
+                        input=inference, text=True, capture_output=True, timeout=15, cwd=home, env=env,
+                    )
+                    rejected[status] = {
+                        "exit": retried.returncode,
+                        "replies": [json.loads(line) for line in retried.stdout.splitlines()],
+                        "posts": peer.observed[start:],
+                    }
         finally:
             peer.shutdown()
             thread.join()
@@ -122,6 +142,7 @@ def probe(binary, output, codex):
     if codex:
         results["withheld"] = [json.loads(line) for line in blocked.stdout.splitlines()]
         results["granted"] = [json.loads(line) for line in granted.stdout.splitlines()]
+        results["rejected"] = rejected
     (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     (output / "stderr.log").write_text(result.stderr)
     described = replies[0].get("payload", {}).get("providers", [])
@@ -153,11 +174,19 @@ def probe(binary, output, codex):
                                       and failure["type"] == "inference.failed"
                                       and failure["payload"]["error"]["code"] == "credential_missing")
         grant_terminal = results["granted"][-1]
-        checks["public_grant_reference"] = (granted.returncode == 0 and stored_posts == 1 and len(posts) == 2
+        checks["public_grant_reference"] = (granted.returncode == 0 and stored_posts == 1 and grant_posts == 1
                                              and posts[1]["fixture_bearer"]
                                              and not posts[1]["account_sent"]
                                              and posts[1]["version"] == "1.2.3"
                                              and grant_terminal["type"] == "inference.completed")
+        for status, retry in rejected.items():
+            attempts = retry["posts"]
+            checks[f"renew_after_{status}"] = (
+                retry["exit"] == 0 and len(attempts) == 2
+                and attempts[0]["rejected_bearer"] and attempts[0]["old_account"]
+                and attempts[1]["fixture_bearer"] and attempts[1]["fixture_account"]
+                and retry["replies"][-1]["type"] == "inference.completed"
+            )
     else:
         checks["request"] = checks["request"] and len(posts) == 1
     print(f"endpoint_exit={result.returncode} posts={len(posts)} terminal={last['type']} {checks}")

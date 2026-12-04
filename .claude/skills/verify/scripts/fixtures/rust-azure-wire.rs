@@ -20,6 +20,12 @@ fn main() {
     let base_url = std::env::args().nth(1).expect("loopback URL");
     let mode = std::env::args().nth(2).unwrap_or_default();
     let codex = mode.starts_with("codex");
+    let rejected = mode == "codex-rejected";
+    let access = if rejected {
+        "fixture-rejected"
+    } else {
+        "fixture-expired"
+    };
     let home = std::env::current_dir().expect("isolated home");
     let (provider, api) = if codex {
         ("openai-codex", OPENAI_CODEX_RESPONSES_API)
@@ -57,7 +63,7 @@ fn main() {
         stored: Some(Box::new(move |id| {
             (id == provider).then(|| StoredCredential {
                 api_key: (!codex).then(|| "fixture-credential".into()),
-                oauth_access: codex.then(|| "fixture-expired".into()),
+                oauth_access: codex.then(|| access.into()),
             })
         })),
         codex_account_id: codex.then(|| "fixture-old-account".into()),
@@ -73,14 +79,14 @@ fn main() {
             "grant:openai-codex:1"
         );
     }
-    if mode == "codex" {
+    if mode == "codex" || rejected {
         let mut store = AuthStore::default();
         store.providers.insert(
             provider.into(),
             ProviderAuth::OAuth {
-                access: "fixture-expired".into(),
+                access: access.into(),
                 refresh: "fixture-refresh".into(),
-                expires: 0,
+                expires: if rejected { i64::MAX } else { 0 },
                 provider_data: Some(r#"{"account_id":"fixture-old-account"}"#.into()),
             },
         );
