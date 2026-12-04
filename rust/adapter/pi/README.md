@@ -53,3 +53,8 @@ the `session` header carrying the bound id. Header members match
 case-insensitively, the last of a key wins, and unknown members are ignored.
 Each invalid UTF-8 byte in the header reads as U+FFFD, as in Go. Every refusal
 is an unsatisfiable `session.open.reopen`.
+
+The run lifecycle reducer passes observations through after `agent_start`,
+keeps a non-retrying `agent_end` as the settlement candidate, and releases it
+at `agent_settled`. It can be driven directly with the decoded RPC events.
+Session submit and OXAP run event emission land in later slices.

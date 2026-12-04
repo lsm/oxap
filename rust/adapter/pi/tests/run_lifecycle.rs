@@ -19,7 +19,7 @@ fn event(line: &str) -> Event {
 fn settlement_uses_only_the_nonretrying_end_from_the_rpc_process() {
     let fixture = r#"read line
 printf '%s\n' '{"type":"response","id":"req_1","command":"get_state","success":true,"data":{"sessionId":"s","thinkingLevel":"off","steeringMode":"all","followUpMode":"all"}}'
-printf '%s\n' '{"type":"turn_end","message":null,"toolResults":[]}' '{"type":"agent_start"}' '{"type":"agent_end","messages":[],"willRetry":true}' '{"type":"agent_end","messages":[],"willRetry":false}' '{"type":"agent_settled"}' '{"type":"agent_settled"}'
+printf '%s\n' '{"type":"turn_end","message":null,"toolResults":[]}' '{"type":"agent_start"}' '{"type":"agent_end","messages":[],"willRetry":true}' '{"type":"agent_end","messages":[{"role":"assistant"}],"willRetry":false}' '{"type":"agent_settled"}' '{"type":"agent_settled"}'
 while IFS= read -r line; do :; done"#;
     let launch = ProcessConfig {
         path: "/bin/sh".into(),
@@ -44,9 +44,9 @@ while IFS= read -r line; do :; done"#;
                     "turn_end"
                 }
                 LifecycleNotice::Retrying => "retrying",
-                LifecycleNotice::Settled(Some(candidate)) => {
-                    let value: serde_json::Value = serde_json::from_str(&candidate.raw).unwrap();
-                    assert_eq!(value["willRetry"], false);
+                LifecycleNotice::Settled(Some(messages)) => {
+                    assert_eq!(messages.len(), 1);
+                    assert_eq!(messages[0].get(), r#"{"role":"assistant"}"#);
                     "settled"
                 }
                 other => panic!("unexpected notice {other:?}"),
@@ -121,4 +121,42 @@ fn a_retry_clears_an_earlier_end_and_a_malformed_end_stops_the_reducer() {
             ..
         }]
     ));
+}
+
+#[test]
+fn recorded_pi_runs_hold_the_final_candidate_through_settlement() {
+    let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join(&oxap_adapter_pi::adapter::pin().corpus);
+    for (case, expected, retries) in [
+        ("completed-text", "hello", 0),
+        ("retry-compaction", "recovered", 1),
+    ] {
+        let mut lifecycle = RunLifecycle::default();
+        let mut notices = lifecycle.observe(event(r#"{"type":"agent_start"}"#));
+        let native = std::fs::read_to_string(corpus.join(case).join("native.jsonl")).unwrap();
+        for line in native.lines() {
+            let frame: serde_json::Value = serde_json::from_str(line).unwrap();
+            notices.extend(lifecycle.observe(event(&frame["raw"].to_string())));
+        }
+        assert!(matches!(notices.first(), Some(LifecycleNotice::Started)));
+        assert_eq!(
+            notices
+                .iter()
+                .filter(|notice| matches!(notice, LifecycleNotice::Retrying))
+                .count(),
+            retries
+        );
+        let mut settlements = notices.into_iter().filter_map(|notice| match notice {
+            LifecycleNotice::Settled(candidate) => Some(candidate.unwrap()),
+            LifecycleNotice::Failed { code, message } => panic!("{code}: {message}"),
+            _ => None,
+        });
+        let messages = settlements.next().unwrap();
+        let message: serde_json::Value =
+            serde_json::from_str(messages.last().unwrap().get()).unwrap();
+        assert_eq!(message["content"][0]["text"], expected, "{case}");
+        assert!(settlements.next().is_none(), "{case}");
+        println!("{case}: started=1 settled=1 text={expected}");
+    }
 }
