@@ -4,7 +4,7 @@ Run the public-library tests and the shared public-CLI replay from the root:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test tool_catalog
-python3 .claude/skills/verify/scripts/rust-tool-catalog.py --mutation-check --output-dir /tmp/oap-tool-catalog-<unique-name>
+python3 .claude/skills/verify/scripts/rust-tool-catalog.py --mutation-check --output-dir /tmp/oxap-tool-catalog-<unique-name>
 ```
 
 The replay builds Go, Rust and ReleaseSafe Zig and sends each the same synthetic

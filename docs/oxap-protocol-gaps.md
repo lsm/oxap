@@ -1,4 +1,4 @@
-# oapx protocol gaps for a model backend
+# oxap protocol gaps for a model backend
 
 What `oapx` implements of the OAP surface a control layer needs to use it as a
 model backend without losing capabilities, checked against `main` on
@@ -7,7 +7,7 @@ its order: the items that let a hub or daemon restart without losing a
 session's context come first, because its plan's PR 10 and PR 12 depend on
 them.
 
-`docs/oap-alignment.md` is the starting point but is historical: its
+`docs/oxap-alignment.md` is the starting point but is historical: its
 *Deferred scope* list predates the hub, the session history, reopen and the
 work verbs, and several of its entries have since landed. This document
 replaces that list as the record of what is missing.
@@ -153,7 +153,7 @@ is checked (`decisions/0041-cancel-acceptance-is-judged-when-the-cancel-is-check
 
 **Implementation.** oapx's own loop: native, "cancelling a run leaves its
 session open" (`zig/src/adapter/oxap/adapter.zig:48`). The historical
-conflict, that a cancel closed the session (`docs/oap-alignment.md`,
+conflict, that a cancel closed the session (`docs/oxap-alignment.md`,
 *Conflicts raised*), no longer holds. For harnesses, Codex is native
 (`zig/src/adapter/codex/session.zig:1237`). Claude Code, ACP, Hermes, OpenCode
 and Pi are degraded, because each harness settles a cancel asynchronously.

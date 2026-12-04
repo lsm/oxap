@@ -4,7 +4,7 @@ Run from the repository root:
 
 ```sh
 (cd rust && cargo test -p oxap-validation --test catalog_shape)
-python3 .claude/skills/verify/scripts/rust-catalog-shape.py --output-dir /tmp/oap-catalog-shape-<unique-name>
+python3 .claude/skills/verify/scripts/rust-catalog-shape.py --output-dir /tmp/oxap-catalog-shape-<unique-name>
 ```
 
 The helper rebuilds Go's `goxap validate`, Rust's public `validate` example and
@@ -26,7 +26,7 @@ window is needed for these response-local judgments.
 With no other build or edit in the worktree, run the repeatable source mutations:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-catalog-shape.py --mutation-check --output-dir /tmp/oap-catalog-shape-mutations-<unique-name>
+python3 .claude/skills/verify/scripts/rust-catalog-shape.py --mutation-check --output-dir /tmp/oxap-catalog-shape-mutations-<unique-name>
 ```
 
 Each mutation must produce its exact changed public CLI result; compiler errors

@@ -3,7 +3,7 @@
 After changing Codex command normalization, rebuild `oapx`, then run:
 
 ```sh
-python3 .claude/skills/verify/scripts/codex-command-result.py --output-dir /tmp/oap-codex-command-<unique-name>
+python3 .claude/skills/verify/scripts/codex-command-result.py --output-dir /tmp/oxap-codex-command-<unique-name>
 ```
 
 This launches each real CLI against a credential-free native app-server fixture

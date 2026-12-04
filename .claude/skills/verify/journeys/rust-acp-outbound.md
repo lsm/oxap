@@ -4,7 +4,7 @@ Follow shared setup and the verification mutex in SKILL.md. Run from the
 repository root.
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-outbound.py --output-dir /tmp/oap-outbound-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-outbound.py --output-dir /tmp/oxap-outbound-<unique>
 (cd rust && cargo test -p oxap-adapter-acp --test outbound)
 ```
 

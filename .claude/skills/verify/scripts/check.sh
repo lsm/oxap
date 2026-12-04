@@ -2,9 +2,9 @@
 set -euo pipefail
 script_dir=$(cd "$(dirname "$0")" && pwd)
 cd "$script_dir/../../../.."
-artifacts=${OAP_VERIFY_ARTIFACTS:-$(mktemp -d "${TMPDIR:-/tmp}/oap-verify.XXXXXX")}
-if [[ -z ${OAP_VERIFY_ARTIFACTS:-} ]]; then
-    OAP_VERIFY_ARTIFACTS="$artifacts" bash "$script_dir/check.sh" 2>&1 | tee "$artifacts/check.log"
+artifacts=${OXAP_VERIFY_ARTIFACTS:-$(mktemp -d "${TMPDIR:-/tmp}/oxap-verify.XXXXXX")}
+if [[ -z ${OXAP_VERIFY_ARTIFACTS:-} ]]; then
+    OXAP_VERIFY_ARTIFACTS="$artifacts" bash "$script_dir/check.sh" 2>&1 | tee "$artifacts/check.log"
     exit "${PIPESTATUS[0]}"
 fi
 printf 'Artifacts: %s\n' "$artifacts"

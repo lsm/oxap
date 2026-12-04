@@ -4,7 +4,7 @@ From the repository root, run:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test compaction_pairing
-python3 .claude/skills/verify/scripts/rust-compaction-pairing.py --output-dir /tmp/oap-compaction-pairing-<unique>
+python3 .claude/skills/verify/scripts/rust-compaction-pairing.py --output-dir /tmp/oxap-compaction-pairing-<unique>
 ```
 
 The helper builds Go's public validator, Rust's public `validate` example and
@@ -33,7 +33,7 @@ or provider is accessed.
 With no concurrent build or edit in this worktree, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-compaction-pairing.py --mutation-check --output-dir /tmp/oap-compaction-mutations-<unique>
+python3 .claude/skills/verify/scripts/rust-compaction-pairing.py --mutation-check --output-dir /tmp/oxap-compaction-mutations-<unique>
 ```
 
 Each mutation must compile and produce its exact changed public result.

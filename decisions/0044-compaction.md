@@ -27,7 +27,7 @@ while a compaction runs, extending 0013's `invalid_steer_target` reason
 vocabulary by one reason (below), so it settles with 0013 rather than ahead
 of it
 Gated by: [Decision 0003](0003-staged-unit-graduation.md)
-Tracks: #613, and gap G6 of [`docs/tui-oap-seam.md`](../docs/tui-oap-seam.md)
+Tracks: #613, and gap G6 of [`docs/tui-oxap-seam.md`](../docs/tui-oxap-seam.md)
 
 ## Context
 

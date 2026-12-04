@@ -2,7 +2,7 @@ name: Release Smoke
 
 # Checks what a release ships rather than what the tree builds: the archives on
 # the GitHub Release, verified against SHA256SUMS.txt, and the npm package a
-# user installs. Every other SDK job builds oapx from source, so a broken asset or
+# user installs. Every other SDK job builds oxap from source, so a broken asset or
 # an unpublished package passed CI for three releases in a row.
 #
 # A release published with GITHUB_TOKEN raises no event another workflow can

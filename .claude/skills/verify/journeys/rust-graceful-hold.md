@@ -5,7 +5,7 @@ After changing what a Rust hub graceful shutdown does with queued prompts
 --bin oxap-rust-hub` in `rust/`, then run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-graceful-hold.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oap-rust-graceful-hold-<unique-name>
+python3 .claude/skills/verify/scripts/rust-graceful-hold.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oxap-rust-graceful-hold-<unique-name>
 ```
 
 One `oxap-rust-hub serve --stdio --session-history <path>` process holds a run

@@ -5,7 +5,7 @@ build `oxap` with `zig build --build-file zig/build.zig -Doptimize=ReleaseSafe`,
 then run:
 
 ```sh
-python3 .claude/skills/verify/scripts/zig-http-signals.py --oxap zig/zig-out/bin/oxap --output-dir /tmp/oap-zig-http-signals-<unique-name>
+python3 .claude/skills/verify/scripts/zig-http-signals.py --oxap zig/zig-out/bin/oxap --output-dir /tmp/oxap-zig-http-signals-<unique-name>
 ```
 
 One `oxap serve --config` process, an `agent.http` binding on `127.0.0.1:0`

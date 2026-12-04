@@ -4,7 +4,7 @@ From the repository root, run:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test open_settings
-python3 .claude/skills/verify/scripts/rust-open-settings.py --output-dir /tmp/oap-open-settings-<unique>
+python3 .claude/skills/verify/scripts/rust-open-settings.py --output-dir /tmp/oxap-open-settings-<unique>
 ```
 
 The helper builds Go's public validator, Rust's public `validate` example and
@@ -37,7 +37,7 @@ correct refusals and repaired traces remain valid.
 With no concurrent edit or build in this worktree, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-open-settings.py --mutation-check --output-dir /tmp/oap-open-settings-mutations-<unique>
+python3 .claude/skills/verify/scripts/rust-open-settings.py --mutation-check --output-dir /tmp/oxap-open-settings-mutations-<unique>
 ```
 
 Every mutation must compile and produce its exact changed public result,
@@ -64,7 +64,7 @@ For live updates and compaction diagnostics, compare the public expected/actual
 values and related request/run identities too:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-compaction-live-settings.py --output-dir /tmp/oap-live-settings-details-<unique>
+python3 .claude/skills/verify/scripts/rust-compaction-live-settings.py --output-dir /tmp/oxap-live-settings-details-<unique>
 ```
 
 Inspect `results.json` and raw outputs. Every declared verdict and structured

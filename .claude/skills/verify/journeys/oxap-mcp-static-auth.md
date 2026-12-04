@@ -3,10 +3,10 @@
 Build ReleaseSafe with the shared setup, then run:
 
 ```sh
-NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-static-auth.py "$EVIDENCE/mcp-static-auth"
-NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-oauth-login.py zig/zig-out/bin/oxap static
-NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-oauth-login.py zig/zig-out/bin/oxap static-rejected
-NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-oauth-login.py zig/zig-out/bin/oxap oauth-header
+NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-static-auth.py "$EVIDENCE/mcp-static-auth"
+NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-oauth-login.py zig/zig-out/bin/oxap static
+NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-oauth-login.py zig/zig-out/bin/oxap static-rejected
+NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-oauth-login.py zig/zig-out/bin/oxap oauth-header
 ```
 
 Require exit 0 and `PASS` for literal header values and environment-backed

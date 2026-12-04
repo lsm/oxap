@@ -5,7 +5,7 @@ rule 5), build `oxap-rust-hub` with `cargo build -p oxap-serve --bin
 oxap-rust-hub` in `rust/`, then run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-run-withdraw.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oap-rust-run-withdraw-<unique-name>
+python3 .claude/skills/verify/scripts/rust-run-withdraw.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oxap-rust-run-withdraw-<unique-name>
 ```
 
 Like the re-delivery journey, the script stands in for the crash inside one

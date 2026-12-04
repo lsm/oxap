@@ -8,7 +8,7 @@ import { chromium } from 'playwright'
 const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(site, '.vitepress/dist')
 const base = '/oxap/'
-const output = process.env.OAP_DOCS_ARTIFACTS
+const output = process.env.OXAP_DOCS_ARTIFACTS
 if (output) await mkdir(output, { recursive: true })
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.md': 'text/plain', '.txt': 'text/plain' }
 const server = createServer(async (req, res) => {
@@ -41,6 +41,8 @@ try {
   await page.goto(`${url}source/README.html`)
   await page.locator('.mermaid svg').first().waitFor()
   assert.ok(await page.locator('main img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)))
+  await page.goto(`${url}source/drafts/oxap-model-entry-absence.html`)
+  await page.getByRole('heading', { name: /^OXAP model entry/ }).first().waitFor()
   await page.goto(`${url}reference/schema/session.schema.html`)
   await page.getByRole('heading', { name: /^Declared examples/ }).first().waitFor()
   await page.goto(`${url}source/docs/go-library.html`)
@@ -76,7 +78,7 @@ try {
   const target = exported.match(/\]\(([^)]+0067[^)]+\.md)\)/)[1]
   assert.equal((await page.request.get(new URL(target, url).href)).status(), 200)
   assert.deepEqual(failures, [])
-  const result = 'PASS: desktop/mobile navigation, deep links, local search, Open conflict C41, schema + raw JSON, LLM URLs and no-JS body under repository base'
+  const result = 'PASS: desktop/mobile navigation, renamed draft, deep links, local search, Open conflict C41, schema + raw JSON, LLM URLs and no-JS body under repository base'
   console.log(result)
   if (output) await writeFile(path.join(output, 'browser-result.txt'), `${result}\n`)
 } finally {

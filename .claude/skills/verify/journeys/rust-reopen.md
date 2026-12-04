@@ -5,7 +5,7 @@ unrecovered and running-run fixtures through the Rust public validator example,
 Go CLI and rebuilt oapx:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-reopen.py --output-dir /tmp/oap-rust-reopen-<unique-name>
+python3 .claude/skills/verify/scripts/rust-reopen.py --output-dir /tmp/oxap-rust-reopen-<unique-name>
 ```
 
 Idle recovered sessions and recovered queued runs must pass. Missing recovery
@@ -16,7 +16,7 @@ and the carried-message exception. Mutation-check those tests in this worktree
 with no concurrent Rust builds:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-reopen.py --mutation-check --output-dir /tmp/oap-rust-reopen-mutations-<unique-name>
+python3 .claude/skills/verify/scripts/rust-reopen.py --mutation-check --output-dir /tmp/oxap-rust-reopen-mutations-<unique-name>
 (cd rust && cargo test -p oxap-validation --test reopen)
 ```
 
@@ -32,7 +32,7 @@ as `goxap validate --provider` does; `oapx validate` routes a provider trace by
 the profile it declares. Replay every provider fixture through all three:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-provider-parity.py --output-dir /tmp/oap-rust-provider-<unique-name>
+python3 .claude/skills/verify/scripts/rust-provider-parity.py --output-dir /tmp/oxap-rust-provider-<unique-name>
 ```
 
 Rust and Go must report the same phase, code, envelope and pointer for every

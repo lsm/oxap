@@ -3,7 +3,7 @@
 Use the shared toolchain/build setup in `SKILL.md`, then run:
 
 ```sh
-bash .claude/skills/verify/scripts/hub-signal-cancellation.sh /tmp/oap-hub-signal-<unique-name>
+bash .claude/skills/verify/scripts/hub-signal-cancellation.sh /tmp/oxap-hub-signal-<unique-name>
 ```
 
 The script uses an empty temporary HOME/data/config and one Go scheduler thread

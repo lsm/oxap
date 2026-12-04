@@ -5,7 +5,7 @@ After changing how the Go hub or `goxap serve agent` announces a shutdown
 then run:
 
 ```sh
-python3 .claude/skills/verify/scripts/go-shutdown-announcement.py --goxap <dir>/goxap --output-dir /tmp/oap-go-shutdown-<unique-name>
+python3 .claude/skills/verify/scripts/go-shutdown-announcement.py --goxap <dir>/goxap --output-dir /tmp/oxap-go-shutdown-<unique-name>
 ```
 
 First one `goxap hub --stdio` process opens two memory sessions, `busy` and

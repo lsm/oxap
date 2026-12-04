@@ -5,7 +5,7 @@ repository root:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test reopen_gates --test reopen
-python3 .claude/skills/verify/scripts/rust-reopen-gates.py --output-dir /tmp/oap-reopen-gates-<unique>
+python3 .claude/skills/verify/scripts/rust-reopen-gates.py --output-dir /tmp/oxap-reopen-gates-<unique>
 ```
 
 The external Rust consumer and Go CLI must agree in strict and tolerant modes on

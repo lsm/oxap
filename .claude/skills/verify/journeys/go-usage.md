@@ -3,7 +3,7 @@
 After changing Go's token usage types or JSON mapping, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/go-usage.py --output-dir /tmp/oap-go-usage-<unique-name>
+python3 .claude/skills/verify/scripts/go-usage.py --output-dir /tmp/oxap-go-usage-<unique-name>
 ```
 
 The script runs a standalone Go consumer importing the public `protocol.Usage`

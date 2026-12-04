@@ -3,10 +3,10 @@
 Build ReleaseSafe with the shared setup, then run:
 
 ```sh
-NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-oauth-login.py zig/zig-out/bin/oxap challenge
-NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-oauth-login.py zig/zig-out/bin/oxap metadata
-NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-oauth-login.py zig/zig-out/bin/oxap none
-NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-oauth-login.py zig/zig-out/bin/oxap served
+NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-oauth-login.py zig/zig-out/bin/oxap challenge
+NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-oauth-login.py zig/zig-out/bin/oxap metadata
+NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-oauth-login.py zig/zig-out/bin/oxap none
+NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-oauth-login.py zig/zig-out/bin/oxap served
 ```
 
 Require exit 0 and `PASS` for both scope sources, absent scope, and the served

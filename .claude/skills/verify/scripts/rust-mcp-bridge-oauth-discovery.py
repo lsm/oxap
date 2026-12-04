@@ -8,7 +8,7 @@ import tempfile
 import threading
 import uuid
 
-fixture_path = Path(__file__).with_name("oapx-mcp-oauth-discovery.py")
+fixture_path = Path(__file__).with_name("oxap-mcp-oauth-discovery.py")
 spec = importlib.util.spec_from_file_location("zig_oauth_fixture", fixture_path)
 fixture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixture)

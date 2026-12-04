@@ -3,7 +3,7 @@
 After changing journey discovery or the skill layout, run from the repository root:
 
 ```sh
-python3 .claude/skills/verify/scripts/journey-merges.py --output-dir /tmp/oap-journey-merges-<unique-name>
+python3 .claude/skills/verify/scripts/journey-merges.py --output-dir /tmp/oxap-journey-merges-<unique-name>
 ```
 
 The script copies the current skill and journey files into a temporary Git
@@ -18,7 +18,7 @@ both orders and exits 1.
 Check that Python optimization cannot disable these checks:
 
 ```sh
-python3 .claude/skills/verify/scripts/journey-merges-mutations.py --output-dir /tmp/oap-journey-mutations-<unique-name>
+python3 .claude/skills/verify/scripts/journey-merges-mutations.py --output-dir /tmp/oxap-journey-mutations-<unique-name>
 ```
 
 The script supplies real Git merge trees with one journey removed, shared skill

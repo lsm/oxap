@@ -4,8 +4,8 @@ Follow shared setup and the mutex in SKILL.md. Run from the repository root
 with the ReleaseSafe validator built. Use fresh output directories.
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-permission-projection.py --consumer session_permissions --output-dir /tmp/oap-session-permissions-native-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-session-permissions.py --output-dir /tmp/oap-session-permissions-ownership-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-permission-projection.py --consumer session_permissions --output-dir /tmp/oxap-session-permissions-native-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-session-permissions.py --output-dir /tmp/oxap-session-permissions-ownership-<unique>
 ```
 
 The first command opens the normal public Rust Adapter and Session, submits

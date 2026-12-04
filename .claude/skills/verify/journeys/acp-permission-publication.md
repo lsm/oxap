@@ -3,7 +3,7 @@
 Build the ReleaseSafe `oapx` binary, then run from the repository root:
 
 ```sh
-python3 .claude/skills/verify/scripts/acp-permission-publication.py --output-dir /tmp/oap-acp-permission-check
+python3 .claude/skills/verify/scripts/acp-permission-publication.py --output-dir /tmp/oxap-acp-permission-check
 go test -race ./go/adapter/acp -run '^TestPromptSettlementResolvesAPermissionWhosePublisherIsPaused$' -count=1 -v
 GOMAXPROCS=8 go test -race ./go/adapter/acp -run '^Test(PromptSettlementResolvesAPermissionWhosePublisherIsPaused|PendingPermissionsAreSettledInTheOrderTheyStarted)$' -count=300
 ```

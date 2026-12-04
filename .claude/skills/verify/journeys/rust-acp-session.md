@@ -3,8 +3,8 @@
 After the baseline builds the ReleaseSafe binary, run from the repository root:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-session.py --output-dir /tmp/oap-acp-session-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-foundation.py --output-dir /tmp/oap-acp-foundation-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-session.py --output-dir /tmp/oxap-acp-session-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-foundation.py --output-dir /tmp/oxap-acp-foundation-<unique>
 (cd rust && cargo test -p oxap-adapter-acp)
 ```
 
