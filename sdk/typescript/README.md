@@ -2,7 +2,7 @@
 
 TypeScript SDK published as `@oxap/sdk`. The default client spawns `oxap serve --config <generated-server.json>` and speaks OXAP 0.2 on both profiles: agent sessions and authentication on `agent-control-core`, direct inference and provider model discovery on `model-provider-core`.
 
-`createOxapClient()` is the preferred entry point. `createOxapClient()` remains an alias for it.
+`createOxapClient()` is the entry point.
 
 ## Installation
 
@@ -260,7 +260,7 @@ void main();
 
 ## Configuration
 
-`createOxapClient(...)` and `createOxapClient(...)` accept stdio transport and binary resolver options.
+`createOxapClient(...)` accepts stdio transport and binary resolver options.
 
 ### Explicit binary path
 
@@ -311,8 +311,7 @@ void main();
 ```
 
 Environment variable equivalents are `OXAP_SDK_BINARY_URL` and
-`OXAP_SDK_BINARY_SHA256`; each outranks its resolver option. The old
-`OXAP_SDK_BINARY_*` names are not read.
+`OXAP_SDK_BINARY_SHA256`; each outranks its resolver option.
 
 ### PATH lookup and local builds
 
