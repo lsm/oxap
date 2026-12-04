@@ -544,7 +544,6 @@
   "rust/adapter/codex-appserver/tests/contract.rs": 1,
   "rust/adapter/codex-appserver/tests/corpus.rs": 2,
   "rust/adapter/codex-appserver/tests/go_approvals.json": 3,
-  "rust/adapter/codex-appserver/tests/go_capabilities.json": 1,
   "rust/adapter/codex-appserver/tests/go_inputs.json": 4,
   "rust/adapter/codex-appserver/tests/open.rs": 2,
   "rust/adapter/codex-appserver/tests/process.rs": 3,
