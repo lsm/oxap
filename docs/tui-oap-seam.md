@@ -254,7 +254,7 @@ accepts.
 `auth.providers` and `auth.login` are advertised `native` and are genuinely
 served: `zig/src/protocol/oap/auth_adapter.zig:173` dispatches
 `auth.providers.request`, `auth.login.start.request` and
-`auth.login.cancel.request`, and `zig/src/tools/oxap.zig:9154` wires the adapter
+`auth.login.cancel.request`, and `StdioAgentAuth` in `zig/src/tools/oxap.zig` wires the adapter
 into the serve path. It is a separate adapter rather than a `server.zig` branch,
 which is why a capability list read alone does not show it.
 
