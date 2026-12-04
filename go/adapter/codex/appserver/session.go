@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -270,7 +271,7 @@ func (session *session) UpdateSettings(ctx context.Context, request protocol.Ses
 		response.ReasoningLevel = request.ReasoningLevel
 	}
 	session.state.UpdatedAtMS = session.clock.Now().UnixMilli()
-	return response, session.state, nil
+	return response, session.snapshot(), nil
 }
 
 func nativeInput(messages []protocol.Message) ([]native.UserInput, bool, error) {
@@ -306,6 +307,12 @@ func nativeInput(messages []protocol.Message) ([]native.UserInput, bool, error) 
 	return input, total > 0, nil
 }
 
+func (session *session) snapshot() protocol.SessionState {
+	state := session.state
+	state.Sources = slices.Clone(state.Sources)
+	return state
+}
+
 func (session *session) State(ctx context.Context) (protocol.SessionState, error) {
 	if err := ctx.Err(); err != nil {
 		return protocol.SessionState{}, err
@@ -313,9 +320,9 @@ func (session *session) State(ctx context.Context) (protocol.SessionState, error
 	session.mu.Lock()
 	defer session.mu.Unlock()
 	if session.closed {
-		return session.state, adapter.ErrSessionClosed
+		return session.snapshot(), adapter.ErrSessionClosed
 	}
-	return session.state, nil
+	return session.snapshot(), nil
 }
 
 func (session *session) Resolve(ctx context.Context, resolution adapter.InteractionResolution) error {
@@ -535,7 +542,7 @@ func (session *session) Resume(ctx context.Context, request adapter.ResumeReques
 			suffix = append(suffix, envelope)
 		}
 	}
-	recovery := adapter.Recovery{State: session.state, RunID: run.id, RequestedAfter: request.AfterSequence, ReplayedFrom: request.AfterSequence, ReplayedThrough: request.AfterSequence}
+	recovery := adapter.Recovery{State: session.snapshot(), RunID: run.id, RequestedAfter: request.AfterSequence, ReplayedFrom: request.AfterSequence, ReplayedThrough: request.AfterSequence}
 	stream := make(chan adapter.Result, len(suffix)+33)
 	if request.AfterSequence < latest && (oldest == 0 || request.AfterSequence+1 < oldest) {
 		recovery.ReplayGap = &adapter.ReplayGap{RequestedAfter: request.AfterSequence, OldestAvailable: oldest, LatestAvailable: latest}

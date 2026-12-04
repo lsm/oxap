@@ -48,7 +48,7 @@ impl AdapterContract for Adapter {
         let adapter = self.clone();
         background(move |caller| {
             adapter
-                .open_as(request, caller)
+                .open_as(request, caller, &[])
                 .map(|session| Box::new(session) as Box<dyn SessionContract>)
         })
     }
