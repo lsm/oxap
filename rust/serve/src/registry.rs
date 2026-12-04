@@ -24,6 +24,21 @@ pub struct RegistryOptions {
     pub ids: Option<Arc<dyn IdGenerator>>,
 }
 
+impl RegistryOptions {
+    pub(crate) fn memory(&self, journal_capacity: usize, raw: bool) -> Memory {
+        let config = Config {
+            ids: self.ids.clone(),
+            journal_capacity,
+            ..Config::default()
+        };
+        if raw {
+            Memory::new_raw(config)
+        } else {
+            Memory::new(config)
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Registry {
     adapters: BTreeMap<String, Arc<dyn Adapter>>,
@@ -41,14 +56,14 @@ impl Registry {
     }
 
     pub fn default_registry_with(options: RegistryOptions) -> Self {
+        Self::memory_registry(options, false)
+    }
+
+    pub fn memory_registry(options: RegistryOptions, raw: bool) -> Self {
         let mut registry = Self::new();
-        registry.adapters.insert(
-            "memory".into(),
-            Arc::new(Memory::new(Config {
-                ids: options.ids,
-                ..Config::default()
-            })),
-        );
+        registry
+            .adapters
+            .insert("memory".into(), Arc::new(options.memory(0, raw)));
         registry
     }
 

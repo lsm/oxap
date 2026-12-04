@@ -56,6 +56,8 @@ var httpParityRequests = []httpParityRequest{
 	{method: "GET", path: "/sessions/s/state"},
 	{method: "GET", path: "/sessions/ghost/state"},
 	{method: "GET", path: "/sessions/s/tools"},
+	{method: "GET", path: "/sessions/s/skills?allow_degraded=skills.list&allow_degraded=run.skill_selection"},
+	{method: "GET", path: "/sessions/ghost/skills"},
 	{method: "GET", path: "/sessions/s/models"},
 	{method: "GET", path: "/sessions/s/transcript"},
 	{method: "GET", path: "/sessions/s/transcript?limit=501"},
@@ -90,8 +92,8 @@ func TestHubHTTPAnswersGoapAndRustTheSame(t *testing.T) {
 	want := httpExchange(t, oapBinary(t), "--session-history=")
 	got := httpExchange(t, rust)
 	for index, request := range httpParityRequests {
-		assertMemoryHub(t, want[index], hubMemoryRevision, true)
-		assertMemoryHub(t, got[index], memoryRevision, false)
+		assertMemoryHub(t, want[index])
+		assertMemoryHub(t, got[index])
 		if !reflect.DeepEqual(want[index], got[index]) {
 			t.Errorf("%s %s answers differently\n--- goap\n%v\n--- oap-rust-hub\n%v", request.method, request.path, want[index], got[index])
 		}

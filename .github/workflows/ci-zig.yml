@@ -389,9 +389,11 @@ jobs:
       - name: Require command exit evidence through every public SDK
         run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oapx-parity/bin/oxap --output-dir /tmp/oap-sdk-command
 
-      - name: Verify Rust provider model metadata and stored Copilot discovery
+      - name: Verify Rust skill catalogs, provider model metadata and stored Copilot discovery
         run: |
           rust_hub=rust/target/debug/oap-rust-hub
+          npm --prefix clients/ts run build
+          python3 .claude/skills/verify/scripts/hub-skills.py "$rust_hub" --rust
           python3 .claude/skills/verify/scripts/rust-hub-model-metadata.py "$rust_hub"
           python3 .claude/skills/verify/scripts/rust-copilot-stored-models.py "$rust_hub" \
             --output-dir "$RUNNER_TEMP/copilot-stored-models"

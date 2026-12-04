@@ -279,7 +279,7 @@ func normalisedTranscript(t *testing.T, lines []string) []string {
 		if err := json.Unmarshal([]byte(line), &parsed); err != nil {
 			t.Fatalf("line %q: %v", line, err)
 		}
-		assertMemoryHub(t, parsed, hubMemoryRevision, false)
+		assertMemoryHub(t, parsed)
 		aliasMinted(parsed, aliases)
 		encoded, err := json.MarshalIndent(parsed, "", "  ")
 		if err != nil {

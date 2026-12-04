@@ -3,9 +3,7 @@ use oxap_protocol::*;
 use super::admit::{compaction_threshold, effective_policy, session_sources};
 use super::descriptor::features;
 use super::session::Inner;
-use super::{
-    declared_sources, scripted_catalog, CAPABILITY_REVISION, MODEL_PRIMARY, MODEL_SECONDARY,
-};
+use super::{declared_sources, scripted_catalog, MODEL_PRIMARY, MODEL_SECONDARY};
 use crate::{refuse_unadvertised_live_settings, Catalog, Error, SkillCatalog, ToolCatalog};
 
 pub fn model_catalog() -> Vec<ModelDescriptor> {
@@ -51,7 +49,7 @@ impl Inner {
             return Err(Error::InvalidSubmission);
         }
         Ok(Catalog {
-            revision: CAPABILITY_REVISION.to_owned(),
+            revision: self.revision.to_owned(),
             models: ModelsResponse {
                 session_id: self.state.session_id.clone(),
                 current_model_id: self.state.current_model_id.clone(),
@@ -89,7 +87,7 @@ impl Inner {
         request: &SessionSettingsUpdateRequest,
     ) -> Result<(SessionSettingsUpdateResponse, SessionState), Error> {
         let advertised = CapabilityDescriptor {
-            features: features(),
+            features: features(self.revision),
             ..CapabilityDescriptor::default()
         };
         refuse_unadvertised_live_settings(request, &advertised)?;
@@ -140,7 +138,7 @@ impl Inner {
             },
         ];
         Ok(SkillCatalog {
-            revision: CAPABILITY_REVISION.into(),
+            revision: self.revision.into(),
             skills: SkillsListResponse {
                 session_id: request.session_id,
                 skills,
@@ -166,7 +164,7 @@ impl Inner {
             None => declared_sources(),
         };
         Ok(ToolCatalog {
-            revision: CAPABILITY_REVISION.to_owned(),
+            revision: self.revision.to_owned(),
             tools: ToolsListResponse {
                 session_id: request.session_id.clone(),
                 sources,

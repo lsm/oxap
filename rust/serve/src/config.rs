@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use oxap_adapter::memory::{Config, Memory};
 use oxap_adapter::runtime::Runtime;
 use oxap_protocol::ToolSourceAttachment;
 use serde_json::Value;
@@ -102,6 +101,15 @@ impl Registry {
         environ: impl Fn(&str) -> Option<String>,
         options: RegistryOptions,
     ) -> Result<Self, ConfigError> {
+        Self::load_registry(path, environ, options, false)
+    }
+
+    pub fn load_registry(
+        path: &Path,
+        environ: impl Fn(&str) -> Option<String>,
+        options: RegistryOptions,
+        raw: bool,
+    ) -> Result<Self, ConfigError> {
         let runtime = match options.ids.clone() {
             Some(ids) => Runtime::default().with_ids(move |kind| ids.new_id(kind)),
             None => Runtime::default(),
@@ -154,11 +162,7 @@ impl Registry {
                 entry.kind.clone()
             };
             let built: Arc<dyn oxap_adapter::Adapter> = match kind.as_str() {
-                "memory" => Arc::new(Memory::new(Config {
-                    journal_capacity: entry.journal_capacity as usize,
-                    ids: options.ids.clone(),
-                    ..Config::default()
-                })),
+                "memory" => Arc::new(options.memory(entry.journal_capacity as usize, raw)),
                 "acp" => {
                     if entry.journal_capacity != 0 {
                         return Err(refuse(
