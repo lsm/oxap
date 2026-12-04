@@ -2,6 +2,7 @@ const repeat = @import("repeat").repeat;
 const std = @import("std");
 const contract = @import("contract");
 const oap_types = @import("oap_types");
+const wire = oap_types;
 const compat = @import("compat");
 const json_encode = @import("json_encode");
 const jsonschema = @import("jsonschema");
@@ -1394,13 +1395,13 @@ pub const Session = struct {
         self.destroy();
     }
 
-    fn tools(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ToolsListRequest, refusal: *contract.Refusal) contract.Failure!contract.ToolSet {
+    fn tools(ptr: *anyopaque, arena: std.mem.Allocator, request: *const wire.ToolsListRequest, refusal: *contract.Refusal) contract.Failure!contract.ToolSet {
         _ = refusal;
         const self = cast(ptr);
         const named = request.session_id orelse "";
         if (named.len > 0 and !std.mem.eql(u8, named, self.id)) return error.RunNotFound;
-        const sources = if (named.len > 0) try self.sessionSources(arena) else try arena.dupe(oap_types.ToolSourceDescriptor, &declared_sources);
-        const definitions = try arena.alloc(oap_types.ToolDefinition, 1 + if (named.len > 0) self.provided.len else 0);
+        const sources = if (named.len > 0) try self.sessionSources(arena) else try arena.dupe(wire.ToolSourceDescriptor, &declared_sources);
+        const definitions = try arena.alloc(wire.ToolDefinition, 1 + if (named.len > 0) self.provided.len else 0);
         definitions[0] = scripted_catalog[0];
         if (named.len > 0) @memcpy(definitions[1..], self.provided);
         return .{ .revision = capability_revision, .response = .{
@@ -1410,12 +1411,12 @@ pub const Session = struct {
         } };
     }
 
-    fn skills(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SkillsListRequest, refusal: *contract.Refusal) contract.Failure!contract.SkillSet {
+    fn skills(ptr: *anyopaque, arena: std.mem.Allocator, request: *const wire.SkillsListRequest, refusal: *contract.Refusal) contract.Failure!contract.SkillSet {
         _ = refusal;
         const self = cast(ptr);
         if (!std.mem.eql(u8, request.session_id, self.id)) return error.RunNotFound;
         const excluded = if (self.active) |run| run.started and !run.terminal and run.scripted_skill_excluded else false;
-        const catalog = try arena.dupe(oap_types.SkillDescriptor, &.{
+        const catalog = try arena.dupe(wire.SkillDescriptor, &.{
             .{ .name = scripted_skill, .description = "A scripted skill enabled by default.", .enabled = !excluded },
             .{ .name = "inactive_skill", .description = "A scripted skill disabled by default.", .enabled = false },
         });

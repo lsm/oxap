@@ -1,7 +1,7 @@
 const std = @import("std");
 const contract = @import("contract");
 const memory = @import("memory");
-const wire = @import("oap_types");
+const wire = @import("oxap_types");
 
 pub fn main() !void {
     const gpa = std.heap.page_allocator;

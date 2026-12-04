@@ -3,6 +3,7 @@ const std = @import("std");
 const json_encode = @import("json_encode");
 const json_writer = @import("json_writer");
 const oap_types = @import("oap_types");
+const wire = oap_types;
 
 pub const DecodeError = error{
     InvalidEnvelope,
@@ -2371,12 +2372,12 @@ fn deserializeToolDefinition(value: std.json.Value, allocator: std.mem.Allocator
     };
 }
 
-fn deserializeSkillsList(obj: std.json.ObjectMap, allocator: std.mem.Allocator) !oap_types.SkillsListResponse {
+fn deserializeSkillsList(obj: std.json.ObjectMap, allocator: std.mem.Allocator) !wire.SkillsListResponse {
     const session_id = try requiredOwnedString(obj, "session_id", allocator);
     errdefer allocator.free(session_id);
     const items = obj.get("skills") orelse return DecodeError.MissingField;
     if (items != .array) return DecodeError.InvalidField;
-    const skills = try allocator.alloc(oap_types.SkillDescriptor, items.array.items.len);
+    const skills = try allocator.alloc(wire.SkillDescriptor, items.array.items.len);
     errdefer allocator.free(skills);
     var filled: usize = 0;
     errdefer for (skills[0..filled]) |skill| skill.deinit(allocator);
@@ -2391,12 +2392,12 @@ fn deserializeSkillsList(obj: std.json.ObjectMap, allocator: std.mem.Allocator) 
     return .{ .session_id = session_id, .skills = skills };
 }
 
-fn deserializeToolsList(obj: std.json.ObjectMap, allocator: std.mem.Allocator) !oap_types.ToolsListResponse {
+fn deserializeToolsList(obj: std.json.ObjectMap, allocator: std.mem.Allocator) !wire.ToolsListResponse {
     const listed = obj.get("tools") orelse return DecodeError.MissingField;
     if (listed != .array) return DecodeError.InvalidField;
     const session_id = try optionalOwnedString(obj, "session_id", allocator);
     errdefer if (session_id) |owned| allocator.free(owned);
-    const sources: []oap_types.ToolSourceDescriptor = if (obj.get("sources")) |declared|
+    const sources: []wire.ToolSourceDescriptor = if (obj.get("sources")) |declared|
         try deserializeSources(declared, allocator)
     else
         &.{};
@@ -2404,7 +2405,7 @@ fn deserializeToolsList(obj: std.json.ObjectMap, allocator: std.mem.Allocator) !
         for (sources) |*entry| entry.deinit(allocator);
         allocator.free(sources);
     }
-    const tools = try allocator.alloc(oap_types.ToolDefinition, listed.array.items.len);
+    const tools = try allocator.alloc(wire.ToolDefinition, listed.array.items.len);
     var filled: usize = 0;
     errdefer {
         for (tools[0..filled]) |*entry| entry.deinit(allocator);

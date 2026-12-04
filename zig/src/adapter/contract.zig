@@ -1,5 +1,6 @@
 const std = @import("std");
 const oap_types = @import("oap_types");
+const wire = oap_types;
 
 pub const transcript_page = @import("transcript_page.zig");
 
@@ -175,16 +176,16 @@ pub const OpenRequest = struct {
 
 pub const Catalog = struct {
     revision: []const u8,
-    response: oap_types.ModelsResponse,
+    response: wire.ModelsResponse,
 };
 
 pub const ToolSet = struct {
     revision: []const u8,
-    response: oap_types.ToolsListResponse,
+    response: wire.ToolsListResponse,
 };
 
-pub fn servedFeatures(arena: std.mem.Allocator, features: []const Feature) ![]oap_types.Feature {
-    const declared = try arena.alloc(oap_types.Feature, features.len);
+pub fn servedFeatures(arena: std.mem.Allocator, features: []const Feature) ![]wire.Feature {
+    const declared = try arena.alloc(wire.Feature, features.len);
     var count: usize = 0;
     for (features) |feature| {
         if (std.mem.eql(u8, feature.key, feature_skills_list) or std.mem.eql(u8, feature.key, feature_skill_selection)) continue;
@@ -204,7 +205,7 @@ pub fn servedFeatures(arena: std.mem.Allocator, features: []const Feature) ![]oa
 
 pub const SkillSet = struct {
     revision: []const u8,
-    response: oap_types.SkillsListResponse,
+    response: wire.SkillsListResponse,
 };
 
 pub const Resolution = union(enum) {
@@ -296,7 +297,7 @@ pub const Session = struct {
         activity: *const fn (ptr: *anyopaque) Activity,
         close: *const fn (ptr: *anyopaque, force: bool) Failure!void,
         prepare_close: ?*const fn (ptr: *anyopaque, force: bool) Failure!void = null,
-        skills: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SkillsListRequest, refusal: *Refusal) Failure!SkillSet = null,
+        skills: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const wire.SkillsListRequest, refusal: *Refusal) Failure!SkillSet = null,
         tools: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ToolsListRequest, refusal: *Refusal) Failure!ToolSet = null,
         models: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ModelsRequest, refusal: *Refusal) Failure!Catalog = null,
         switch_model: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SessionModelSwitchRequest, refusal: *Refusal) Failure!Switched = null,

@@ -1481,13 +1481,14 @@ pub fn build(b: *std.Build) void {
         }),
     });
 
+    const memory_wire_mod = protocol_oap_types_mod;
     const memory_adapter_mod = b.createModule(.{
         .root_source_file = b.path("src/adapter/memory/adapter.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
             .{ .name = "contract", .module = adapter_contract_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oap_types", .module = memory_wire_mod },
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "json_encode", .module = json_encode_mod },
             .{ .name = "jsonschema", .module = jsonschema_mod },
@@ -1506,7 +1507,7 @@ pub fn build(b: *std.Build) void {
             .imports = &.{
                 .{ .name = "memory", .module = memory_adapter_mod },
                 .{ .name = "contract", .module = adapter_contract_mod },
-                .{ .name = "oap_types", .module = protocol_oap_types_mod },
+                .{ .name = "oxap_types", .module = memory_wire_mod },
             },
         }),
     });
