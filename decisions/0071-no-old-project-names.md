@@ -54,7 +54,9 @@ No old spelling is read as a fallback or accepted as an alias.
 ## Enforcement
 
 `scripts/check-old-names.mjs` counts old spellings in every tracked file's
-path and contents. `scripts/old-names-baseline.json` records the count per
+path and contents, except `decisions/`, `CHANGELOG.md` and `docs/install.md`.
+The release writes `CHANGELOG.md` from pull request titles, so it may name what
+a pull request retires. `scripts/old-names-baseline.json` records the count per
 file, and CI fails when a file has more than its baseline or when a pull
 request raises the baseline. Each rename shrinks the baseline with `--write`.
 The work is done when the baseline holds only the exceptions above.

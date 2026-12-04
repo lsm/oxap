@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const BASELINE = "scripts/old-names-baseline.json";
+const EXEMPT = new Set([BASELINE, "CHANGELOG.md", "docs/install.md"]);
+const EXEMPT_PREFIXES = ["decisions/"];
 const INSENSITIVE = /oapx|makai|open[\s_-]?agent[\s_-]?protocol|goap|(?<![A-Za-z])oap/gi;
 const CAMEL = /(?<=[a-z0-9])(?:Oap|OAP)/g;
 
@@ -15,7 +18,7 @@ export function countOldNames(text) {
 function trackedFiles() {
   return execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 })
     .split("\0")
-    .filter((path) => path.length > 0 && path !== BASELINE);
+    .filter((path) => path.length > 0 && !EXEMPT.has(path) && !EXEMPT_PREFIXES.some((prefix) => path.startsWith(prefix)));
 }
 
 function scan() {
@@ -109,4 +112,4 @@ function main(argv) {
   process.stdout.write(`old names: ${Object.keys(current).length} files, ${total} names, none added\n`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main(process.argv.slice(2));
