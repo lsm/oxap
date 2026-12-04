@@ -210,7 +210,7 @@ fn the_marker_directory_is_private_while_the_command_runs_and_gone_after() {
         return;
     };
     let (_dir, root) = root();
-    let pattern = format!("{}/oap-cwd-*", Path::new(&base).display());
+    let pattern = format!("{}/oxap-cwd-*", Path::new(&base).display());
     let listed = shell(&root, &format!("ls -ld {pattern}"));
     let listed = String::from_utf8(listed.stdout).unwrap();
     assert_eq!(listed.lines().count(), 1, "{listed}");

@@ -2,7 +2,7 @@
 name = "oxap-validation"
 version = "0.1.0"
 edition = "2021"
-description = "Open Agent Protocol trace validator"
+description = "OXAP trace validator"
 repository = "https://github.com/lsm/oxap"
 license = "CC0-1.0"
 publish = false

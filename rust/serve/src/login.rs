@@ -12,10 +12,10 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 pub const AUTH_SYNOPSIS: &str = concat!(
-    "  oap-rust-hub auth providers [--json]\n",
-    "  oap-rust-hub auth login --provider <id> [--json]\n",
-    "  oap-rust-hub auth mcp-login --endpoint <url>\n",
-    "  oap-rust-hub auth mcp-status --endpoint <url>",
+    "  oxap-rust-hub auth providers [--json]\n",
+    "  oxap-rust-hub auth login --provider <id> [--json]\n",
+    "  oxap-rust-hub auth mcp-login --endpoint <url>\n",
+    "  oxap-rust-hub auth mcp-status --endpoint <url>",
 );
 
 const FIXTURE: &str = "test-fixture";

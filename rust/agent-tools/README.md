@@ -52,7 +52,7 @@ media type and byte count for an image.
 directory, then runs the command through `process::run` with `/bin/sh -c`,
 inside Zig's wrapper script: the command is `eval`ed with no positional
 parameters, and the shell's logical `pwd` is written afterwards to a marker
-file in a fresh `0700` `oap-cwd-*` directory under `TMPDIR` (or `/tmp`), which
+file in a fresh `0700` `oxap-cwd-*` directory under `TMPDIR` (or `/tmp`), which
 is removed once read. That directory is the reported working directory when
 the shell exited normally and wrote it; otherwise the start directory is
 reported, unobserved. A Shell call times out after `timeout_ms`, 30 seconds by
@@ -263,7 +263,7 @@ redirect of a loopback `CallbackListener`, shows the authorization URL with an
 S256 challenge, `state` and `resource`, waits for the code and exchanges it
 with the verifier for a Bearer token. It returns the credentials without
 storing them and without a `Debug` impl, so no token reaches a log.
-Run `oap-rust-hub auth mcp-login --endpoint <url>` and open the URL it prints.
+Run `oxap-rust-hub auth mcp-login --endpoint <url>` and open the URL it prints.
 The CLI prints `authenticated` after `CredentialStore::login` saves the login
 under `mcp:<endpoint>` in the same store and entry format as Zig.
 The HTTP bridge prefers configured Authorization
