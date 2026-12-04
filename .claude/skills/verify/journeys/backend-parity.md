@@ -29,4 +29,5 @@ be absent from the raw endpoints.
 
 All three multi-session hubs advertise both skill features at
 `reference-memory-v20`. The wrapped stdio and HTTP parity checks compare the
-full descriptors and the session skill catalogs.
+full descriptors. The hub skills journeys check the same full catalog on both
+transports after the hub acknowledges the session open.

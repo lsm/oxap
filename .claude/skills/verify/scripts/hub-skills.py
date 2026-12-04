@@ -35,9 +35,10 @@ def check(call):
         assert response["capability_revision"] == revision, response
         payload = response["payload"]
         assert payload["session_id"] == session_id, payload
-        assert {entry["name"]: entry["enabled"] for entry in payload["skills"]} == {
-            "scripted_skill": enabled, "inactive_skill": False,
-        }, payload
+        assert payload["skills"] == [
+            {"name": "scripted_skill", "description": "A scripted skill enabled by default.", "enabled": enabled},
+            {"name": "inactive_skill", "description": "A scripted skill disabled by default.", "enabled": False},
+        ], payload
         return payload
 
     for session_id, opening in (("submit", {}), ("opening", {"message": message})):

@@ -51,11 +51,6 @@ var hubParityScenarios = map[string][]string{
 		`{"id":27,"op":"work.list","request":{"search":7}}`,
 		`{"id":28,"op":"work.list","request":{"directory":"/nowhere","search":"pie"}}`,
 	},
-	"skill catalogs are scoped to a session": {
-		`{"id":1,"op":"open","adapter":"memory","request":{` + openEnvelopeFields + `"id":"open-skills","payload":{"session_id":"skills"}}}`,
-		`{"id":2,"op":"skills","session_id":"skills","allow_degraded_features":["skills.list","run.skill_selection"]}`,
-		`{"id":3,"op":"skills","session_id":"absent"}`,
-	},
 	"the five ops this wire serves": {
 		`{"id":1,"op":"adapters"}`,
 		`{"id":2,"op":"sessions"}`,
@@ -125,6 +120,7 @@ var hubParityScenarios = map[string][]string{
 		`{"id":4,"op":"tools"}`,
 		`{"id":5,"op":"models","run_id":"r1"}`,
 		`{"id":6,"op":"tools","adapter":"memory"}`,
+		`{"id":7,"op":"skills","session_id":"absent"}`,
 	},
 	"a null parameter is supplied, and a wrongly typed one is not read": {
 		`{"id":1,"op":"adapters","adapter":null}`,
