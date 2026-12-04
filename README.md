@@ -356,7 +356,7 @@ install` downloads the OpenCode build the catalog pins for this platform from
 sha256 is not the pinned one, and unpacks it under `~/.oxap/opencode/<version>`.
 An entry of type `oxap` serves `oxap`'s own agent loop as the terminal UI builds it —
 the same model catalog, workspace tools and permission engine —
-through the adapter in `zig/src/adapter/oapx/`, so a session gets every
+through the adapter in `zig/src/adapter/oxap/`, so a session gets every
 catalogued provider and the loop's tools, and cancelling a run leaves the
 session open; it passes `goap conformance` against a live model. It is the
 adapter the terminal UI moves onto (#375). The host selects ask or bypass

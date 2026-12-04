@@ -2108,8 +2108,8 @@ pub fn build(b: *std.Build) void {
     });
     session_runtime_mod.addImport("repeat", repeat_mod);
 
-    const oapx_adapter_mod = b.createModule(.{
-        .root_source_file = b.path("src/adapter/oapx/adapter.zig"),
+    const oxap_adapter_mod = b.createModule(.{
+        .root_source_file = b.path("src/adapter/oxap/adapter.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -2132,13 +2132,13 @@ pub fn build(b: *std.Build) void {
             .{ .name = "owned_slice", .module = owned_slice_mod },
         },
     });
-    oapx_adapter_mod.addImport("repeat", repeat_mod);
-    oapx_adapter_mod.addImport("jsonschema", jsonschema_mod);
-    oapx_adapter_mod.addImport("oap_provider_types", protocol_oap_provider_types_mod);
-    oapx_adapter_mod.addImport("oap_provider_catalog", protocol_oap_provider_catalog_mod);
-    oapx_adapter_mod.addImport("endpoint", adapter_endpoint_mod);
-    oapx_adapter_mod.addImport("semantic", semantic_mod);
-    const oapx_adapter_test = b.addTest(.{ .root_module = oapx_adapter_mod });
+    oxap_adapter_mod.addImport("repeat", repeat_mod);
+    oxap_adapter_mod.addImport("jsonschema", jsonschema_mod);
+    oxap_adapter_mod.addImport("oap_provider_types", protocol_oap_provider_types_mod);
+    oxap_adapter_mod.addImport("oap_provider_catalog", protocol_oap_provider_catalog_mod);
+    oxap_adapter_mod.addImport("endpoint", adapter_endpoint_mod);
+    oxap_adapter_mod.addImport("semantic", semantic_mod);
+    const oxap_adapter_test = b.addTest(.{ .root_module = oxap_adapter_mod });
     const tui_hub_link_mod = b.createModule(.{
         .root_source_file = b.path("src/tui/hub_link.zig"),
         .target = target,
@@ -2166,7 +2166,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "session_events", .module = session_events_mod },
             .{ .name = "adapter_endpoint", .module = adapter_endpoint_mod },
             .{ .name = "adapter_contract", .module = adapter_contract_mod },
-            .{ .name = "oapx_adapter", .module = oapx_adapter_mod },
+            .{ .name = "oxap_adapter", .module = oxap_adapter_mod },
             .{ .name = "hub_link", .module = tui_hub_link_mod },
             .{ .name = "memory_adapter", .module = memory_adapter_mod },
             .{ .name = "owned_slice", .module = owned_slice_mod },
@@ -2385,7 +2385,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "tui_fixture", .module = tui_fixture_mod },
             .{ .name = "tui_tests_mock_transport", .module = tui_tests_mock_transport_mod },
             .{ .name = "tui_tests_fixtures", .module = tui_tests_fixtures_mod },
-            .{ .name = "oapx_adapter", .module = oapx_adapter_mod },
+            .{ .name = "oxap_adapter", .module = oxap_adapter_mod },
         },
     });
 
@@ -2922,7 +2922,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "opencode_install", .module = opencode_install_mod },
             .{ .name = "hermes_adapter", .module = hermes_adapter_mod },
             .{ .name = "memory_adapter", .module = memory_adapter_mod },
-            .{ .name = "oapx_adapter", .module = oapx_adapter_mod },
+            .{ .name = "oxap_adapter", .module = oxap_adapter_mod },
             .{ .name = "hub", .module = hub_mod },
             .{ .name = "hub_http", .module = hub_http_mod },
             .{ .name = "hub_stdio", .module = hub_stdio_mod },
@@ -3047,8 +3047,8 @@ pub fn build(b: *std.Build) void {
     test_unit_adapter_step.dependOn(&b.addRunArtifact(deepseek_adapter_test).step);
     test_step.dependOn(&b.addRunArtifact(memory_adapter_test).step);
     test_unit_adapter_step.dependOn(&b.addRunArtifact(memory_adapter_test).step);
-    test_step.dependOn(&isolatedHomeRun(b, oapx_adapter_test, "test/oapx_adapter_test").step);
-    test_unit_adapter_step.dependOn(&isolatedHomeRun(b, oapx_adapter_test, "test-unit-adapter/oapx_adapter_test").step);
+    test_step.dependOn(&isolatedHomeRun(b, oxap_adapter_test, "test/oxap_adapter_test").step);
+    test_unit_adapter_step.dependOn(&isolatedHomeRun(b, oxap_adapter_test, "test-unit-adapter/oxap_adapter_test").step);
     test_step.dependOn(&isolatedHomeRun(b, tui_oap_execution_test, "test/tui_oap_execution_test").step);
     test_step.dependOn(&isolatedHomeRun(b, tui_opencode_route_test, "test/tui_opencode_route_test").step);
     test_step.dependOn(&isolatedHomeRun(b, tui_hub_link_test, "test/tui_hub_link_test").step);

@@ -10,7 +10,7 @@ const CompactionEnd = @TypeOf(@as(session_events.SessionEvent, undefined).compac
 const CompactionOutcome = @FieldType(CompactionEnd, "outcome");
 const adapter_endpoint = @import("adapter_endpoint");
 const adapter_contract = @import("adapter_contract");
-const oapx_adapter = @import("oapx_adapter");
+const oxap_adapter = @import("oxap_adapter");
 const hub_link = @import("hub_link");
 const OwnedSlice = @import("owned_slice").OwnedSlice;
 
@@ -39,7 +39,7 @@ pub const Tap = struct {
 pub const OapExecution = struct {
     allocator: std.mem.Allocator,
     tap: ?Tap = null,
-    adapter: ?*oapx_adapter.Adapter = null,
+    adapter: ?*oxap_adapter.Adapter = null,
     endpoint: ?adapter_endpoint.Endpoint = null,
     home: ?adapter_endpoint.Endpoint = null,
     away: ?Away = null,
@@ -138,16 +138,16 @@ pub const OapExecution = struct {
     };
 
     pub fn create(allocator: std.mem.Allocator, options: session_runtime.SessionRuntimeOptions) !*OapExecution {
-        const adapter = try allocator.create(oapx_adapter.Adapter);
+        const adapter = try allocator.create(oxap_adapter.Adapter);
         errdefer allocator.destroy(adapter);
-        adapter.* = oapx_adapter.Adapter.init(allocator, options);
+        adapter.* = oxap_adapter.Adapter.init(allocator, options);
         const self = try allocator.create(OapExecution);
         self.* = .{ .allocator = allocator, .adapter = adapter, .endpoint = adapter_endpoint.Endpoint.init(allocator, adapter.adapter(), .{ .frame_limit = in_process_frame_limit }) };
         adapter.recorder = .{ .ctx = self, .record = record };
         return self;
     }
 
-    fn ownLoop(self: *const OapExecution) ?*oapx_adapter.Adapter {
+    fn ownLoop(self: *const OapExecution) ?*oxap_adapter.Adapter {
         if (self.home != null) return null;
         return self.adapter;
     }
@@ -156,7 +156,7 @@ pub const OapExecution = struct {
         self.away = away;
     }
 
-    pub fn setHistory(self: *OapExecution, loader: oapx_adapter.HistoryLoader) void {
+    pub fn setHistory(self: *OapExecution, loader: oxap_adapter.HistoryLoader) void {
         if (self.adapter) |held| held.history = loader;
     }
 
@@ -191,7 +191,7 @@ pub const OapExecution = struct {
         return cast(ctx).ownLoop() != null;
     }
 
-    pub fn setTranscripts(self: *OapExecution, store: oapx_adapter.TranscriptStore) void {
+    pub fn setTranscripts(self: *OapExecution, store: oxap_adapter.TranscriptStore) void {
         if (self.adapter) |held| held.transcripts = store;
     }
 
@@ -368,7 +368,7 @@ pub const OapExecution = struct {
             if (settings.model) |model| try settings_map.put("model", .{ .string = try modelRef(a, model) });
         }
         var metadata = Map.init(a);
-        try metadata.put(oapx_adapter.settings_key, settings_map.value());
+        try metadata.put(oxap_adapter.settings_key, settings_map.value());
         var open = Map.init(a);
         try open.put("metadata", metadata.value());
         var reopened_history = settings.resume_session_id != null;
@@ -402,7 +402,7 @@ pub const OapExecution = struct {
             }
             if (err != error.OapRequestRefused or self.hub == null or settings.model == null or settings.resume_session_id != null) return err;
             _ = settings_map.map.swapRemove("model");
-            try metadata.put(oapx_adapter.settings_key, settings_map.value());
+            try metadata.put(oxap_adapter.settings_key, settings_map.value());
             try open.put("metadata", metadata.value());
             const reopened = try self.exchange(a, "session.open.request", open.value(), true);
             const message = try std.fmt.allocPrint(self.allocator, "the hub refused to open the session on {s}, so it runs on the hub's default model", .{try modelRef(a, settings.model.?)});
@@ -1878,7 +1878,7 @@ fn tokenCount(usage: std.json.ObjectMap, key: []const u8) u64 {
 fn oapxExtension(root: std.json.ObjectMap, key: []const u8) ?std.json.Value {
     const extensions = root.get("extensions") orelse return null;
     if (extensions != .object) return null;
-    const ours = extensions.object.get(oapx_adapter.settings_key) orelse return null;
+    const ours = extensions.object.get(oxap_adapter.settings_key) orelse return null;
     if (ours != .object) return null;
     return ours.object.get(key);
 }
