@@ -74,7 +74,7 @@ type piCorpusCase struct {
 	Version          int                `json:"version"`
 	ID               string             `json:"id"`
 	Native           string             `json:"native"`
-	ExpectedOXAP     string             `json:"expected_oap"`
+	ExpectedOXAP     string             `json:"expected_oxap"`
 	Mapping          string             `json:"mapping"`
 	Omissions        string             `json:"omissions"`
 	Provenance       piCorpusProvenance `json:"provenance"`

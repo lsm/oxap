@@ -29,6 +29,6 @@
   {"index":28,"type":"sync:wait-submit","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"deterministic submission barrier"},
   {"index":29,"type":"event/message.complete","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"run.failed[hermes_error]"},
   {"index":30,"type":"sync:wait-submit","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"deterministic submission barrier"},
-  {"index":31,"type":"oap_control:assert-state","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"reducer-owned session state"},
-  {"index":32,"type":"oap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session close via stdin EOF"}
+  {"index":31,"type":"oxap_control:assert-state","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"reducer-owned session state"},
+  {"index":32,"type":"oxap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session close via stdin EOF"}
 ]

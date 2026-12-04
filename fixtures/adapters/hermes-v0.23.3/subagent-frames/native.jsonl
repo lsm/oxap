@@ -8,4 +8,4 @@
 {"action":"observe","classification":"observed-only","direction":"gateway-to-host","fidelity":"native","raw":{"jsonrpc":"2.0","method":"event","params":{"type":"subagent.complete","session_id":"sess0001","seq":5,"payload":{"subagent_id":"sa1","status":"failed","summary":"child errored"}}}}
 {"action":"observe","classification":"mapped","direction":"gateway-to-host","fidelity":"normalized","raw":{"jsonrpc":"2.0","method":"event","params":{"type":"message.complete","session_id":"sess0001","seq":6,"payload":{"text":"mirror summary"}}}}
 {"action":"wait-submit","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"harness_sync","op":"wait-submit"}}
-{"action":"oap-control","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"oap_control","op":"close"}}
+{"action":"oxap-control","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"oxap_control","op":"close"}}

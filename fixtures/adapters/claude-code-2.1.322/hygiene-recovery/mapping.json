@@ -79,7 +79,7 @@
   },
   {
     "index": 11,
-    "type": "oap_control:resume",
+    "type": "oxap_control:resume",
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
@@ -87,7 +87,7 @@
   },
   {
     "index": 12,
-    "type": "oap_control:resume",
+    "type": "oxap_control:resume",
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
@@ -95,7 +95,7 @@
   },
   {
     "index": 13,
-    "type": "oap_control:close",
+    "type": "oxap_control:close",
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",

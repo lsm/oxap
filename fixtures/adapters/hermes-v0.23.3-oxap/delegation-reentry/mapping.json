@@ -37,6 +37,6 @@
   {"index":36,"type":"event/status.update","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":37,"type":"event/sessions.changed","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":38,"type":"sync:wait-submit","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"deterministic submission barrier"},
-  {"index":39,"type":"oap_control:submit-closed","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session unusable after a gateway-initiated turn"},
-  {"index":40,"type":"oap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session.close"}
+  {"index":39,"type":"oxap_control:submit-closed","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session unusable after a gateway-initiated turn"},
+  {"index":40,"type":"oxap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session.close"}
 ]

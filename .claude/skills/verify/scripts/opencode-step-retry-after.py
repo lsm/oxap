@@ -106,7 +106,7 @@ def main():
     current = next(v for v in catalog["versions"] if v["status"] == "current")
     fixture = ROOT / current["corpus"] / "step-failure"
     native = [json.loads(line)["raw"] for line in (fixture / "native.jsonl").read_text().splitlines()]
-    expected = json.loads((fixture / "expected-oap.json").read_text())[-1]["payload"]
+    expected = json.loads((fixture / "expected-oxap.json").read_text())[-1]["payload"]
     scenario = {frame["type"]: frame for frame in map(json.loads, SCENARIO.read_text().splitlines())}
     requests = (scenario["session.open.request"], scenario["session.message.submit.request"])
     frames = [(event["type"].removeprefix("session."), event["data"]) for event in native]

@@ -124,7 +124,7 @@ struct Case {
     version: u32,
     id: String,
     native: String,
-    expected_oap: String,
+    expected_oxap: String,
     mapping: String,
     omissions: String,
     provenance: Provenance,
@@ -493,7 +493,7 @@ fn every_corpus_frame_decodes_and_every_outbound_command_re_encodes_byte_for_byt
         for name in [
             "case.json",
             &case.native,
-            &case.expected_oap,
+            &case.expected_oxap,
             &case.mapping,
             &case.omissions,
         ] {
@@ -521,7 +521,7 @@ fn every_corpus_frame_decodes_and_every_outbound_command_re_encodes_byte_for_byt
         assert_actions(&case, &steps);
         assert_ledger_evidence(&entry.ledger_fixtures, &steps, &decoded);
         if case.codec_only || case.prompt_failure {
-            let expected = std::fs::read_to_string(dir.join(&case.expected_oap)).unwrap();
+            let expected = std::fs::read_to_string(dir.join(&case.expected_oxap)).unwrap();
             assert_eq!(
                 expected.trim(),
                 "null",

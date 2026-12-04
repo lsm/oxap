@@ -140,7 +140,7 @@ type ccCorpusCase struct {
 	Version      int                `json:"version"`
 	ID           string             `json:"id"`
 	Native       string             `json:"native"`
-	ExpectedOXAP string             `json:"expected_oap"`
+	ExpectedOXAP string             `json:"expected_oxap"`
 	Mapping      string             `json:"mapping"`
 	Omissions    string             `json:"omissions"`
 	Provenance   ccCorpusProvenance `json:"provenance"`
@@ -408,7 +408,7 @@ func runClaudeScriptedCase(t *testing.T, definition ccCorpusCase, frames []ccFra
 			}
 		case "observe", "decode-error":
 			peer.send(string(ccWireBytes(t, frame.Raw)))
-		case "oap-control":
+		case "oxap-control":
 			control := decoded[i].Control
 			switch control.Op {
 			case "resolve":
@@ -672,7 +672,7 @@ func ccLoadFrames(t *testing.T, filename string) ([]ccFrame, []ccDecodedFrame) {
 			ccDecodeStrict(t, frame.Raw, &control, fmt.Sprintf("%s frame %d", filename, i+1))
 			switch control.Type {
 			case "process_exit":
-			case "oap_control":
+			case "oxap_control":
 				switch control.Op {
 				case "resolve":
 					if control.Decision != "allow" && control.Decision != "deny" {
@@ -845,7 +845,7 @@ func assertClaudeCaseActions(t *testing.T, frames []ccFrame) {
 		case "host-to-cli":
 			valid = map[string]bool{"submit": true, "expect-write": true}
 		case "harness-control":
-			valid = map[string]bool{"oap-control": true, "process-exit": true, "drain": true, "wait-run": true}
+			valid = map[string]bool{"oxap-control": true, "process-exit": true, "drain": true, "wait-run": true}
 		}
 		if valid == nil || !valid[frame.Action] {
 			t.Fatalf("frame %d has unknown action %q for %q", i+1, frame.Action, frame.Direction)
@@ -865,7 +865,7 @@ func ccFrameType(frame ccFrame, decoded ccDecodedFrame) string {
 		if decoded.Control.Type == "harness_sync" {
 			return "sync:" + decoded.Control.Op
 		}
-		return "oap_control:" + decoded.Control.Op
+		return "oxap_control:" + decoded.Control.Op
 	case "host-to-cli":
 		if decoded.Message == nil {
 			return "write:unknown"

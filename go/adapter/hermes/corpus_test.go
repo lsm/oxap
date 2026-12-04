@@ -111,7 +111,7 @@ type hmCorpusCase struct {
 	Version      int                `json:"version"`
 	ID           string             `json:"id"`
 	Native       string             `json:"native"`
-	ExpectedOXAP string             `json:"expected_oap"`
+	ExpectedOXAP string             `json:"expected_oxap"`
 	Mapping      string             `json:"mapping"`
 	Omissions    string             `json:"omissions"`
 	Provenance   hmCorpusProvenance `json:"provenance"`
@@ -370,7 +370,7 @@ func runHermesFakeCase(t *testing.T, definition hmCorpusCase, frames []hmFrame, 
 			if call.method != message.Method || !hmJSONEqual(call.params, message.Params) {
 				t.Fatalf("frame %d: adapter wrote %s %s, want %s %s", i+1, call.method, call.params, message.Method, message.Params)
 			}
-		case "oap-control":
+		case "oxap-control":
 			control := decoded[i].Control
 			switch control.Op {
 			case "resolve":
@@ -568,7 +568,7 @@ func runHermesProcessCase(t *testing.T, dir string, definition hmCorpusCase, fra
 				admission, stream, err := session.Submit(context.Background(), base.SubmitRequest{Request: protocol.MessageSubmitRequest{SessionID: "session", Delivery: protocol.DeliveryAuto, Messages: []protocol.Message{{Role: protocol.RoleUser, Content: protocol.TextContent("hello")}}}})
 				channel <- hmSubmit{admission, stream, err}
 			}()
-		case "oap-control":
+		case "oxap-control":
 			if decoded[i].Control.Op != "close" {
 				t.Fatalf("frame %d: control %q is not valid for the process harness", i+1, decoded[i].Control.Op)
 			}
@@ -1122,7 +1122,7 @@ func hmLoadFrames(t *testing.T, filename string) ([]hmFrame, []hmDecodedFrame) {
 				if control.Error == "" {
 					t.Fatalf("frame %d invalid process-exit control", i+1)
 				}
-			case "oap_control":
+			case "oxap_control":
 				switch control.Op {
 				case "resolve":
 					if !hmGateKind(control.Kind) || (control.Answer == "") == (len(control.Answers) == 0) {
@@ -1206,7 +1206,7 @@ func assertHermesCaseActions(t *testing.T, definition hmCorpusCase, frames []hmF
 		case "host-to-gateway":
 			valid = map[string]bool{"submit": true, "open": true, "expect-write": true}
 		case "harness-control":
-			valid = map[string]bool{"process-exit": true, "oap-control": true, "wait-submit": true}
+			valid = map[string]bool{"process-exit": true, "oxap-control": true, "wait-submit": true}
 		}
 		if valid == nil || !valid[frame.Action] {
 			t.Fatalf("frame %d has unknown action %q for %q", i+1, frame.Action, frame.Direction)
@@ -1215,7 +1215,7 @@ func assertHermesCaseActions(t *testing.T, definition hmCorpusCase, frames []hmF
 	if definition.ServerMode != "" {
 		for i, frame := range frames {
 			switch frame.Action {
-			case "open", "submit", "auto", "decode-error", "oap-control":
+			case "open", "submit", "auto", "decode-error", "oxap-control":
 			default:
 				t.Fatalf("frame %d action %q is not valid for the process harness", i+1, frame.Action)
 			}
@@ -1223,7 +1223,7 @@ func assertHermesCaseActions(t *testing.T, definition hmCorpusCase, frames []hmF
 	} else {
 		for i, frame := range frames {
 			switch frame.Action {
-			case "submit", "reply", "reply-error", "observe", "expect-write", "oap-control", "process-exit", "wait-submit":
+			case "submit", "reply", "reply-error", "observe", "expect-write", "oxap-control", "process-exit", "wait-submit":
 			default:
 				t.Fatalf("frame %d action %q requires the process harness", i+1, frame.Action)
 			}
@@ -1243,7 +1243,7 @@ func hmFrameType(frame hmFrame, decoded hmDecodedFrame) string {
 		if decoded.Control.Type == "harness_sync" {
 			return "sync:" + decoded.Control.Op
 		}
-		return "oap_control:" + decoded.Control.Op
+		return "oxap_control:" + decoded.Control.Op
 	case "host-to-gateway":
 		if decoded.Message != nil && decoded.Message.Kind == rpc.MessageResponse {
 			return "answer:" + decoded.RequestMethod

@@ -158,7 +158,7 @@ fn reopen_case() -> (String, Value) {
     let case: Value =
         serde_json::from_str(&fs::read_to_string(corpus.join("case.json")).unwrap()).unwrap();
     let expected =
-        serde_json::from_str(&fs::read_to_string(corpus.join("expected-oap.json")).unwrap())
+        serde_json::from_str(&fs::read_to_string(corpus.join("expected-oxap.json")).unwrap())
             .unwrap();
     (
         case["identity_map"]["native_session_id"]
@@ -408,7 +408,7 @@ fn claude_admission_waits_for_corroboration() {
                 Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("../../..")
                     .join(&pin().corpus)
-                    .join("admission-corroboration/expected-oap.json"),
+                    .join("admission-corroboration/expected-oxap.json"),
             )
             .unwrap(),
         )
@@ -1511,7 +1511,7 @@ fn expected_run_events(case: &str) -> Vec<Value> {
         .join("../../..")
         .join(&pin().corpus)
         .join(case)
-        .join("expected-oap.json");
+        .join("expected-oxap.json");
     serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }
 

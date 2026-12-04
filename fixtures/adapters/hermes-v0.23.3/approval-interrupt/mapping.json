@@ -11,7 +11,7 @@
   {"index":10,"type":"event/thinking.delta","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":11,"type":"event/tool.start","direction":"gateway-to-host","classification":"mapped","fidelity":"synthesized","oap":"action.call.requested + action.call.started"},
   {"index":12,"type":"server-request:approval","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"user.input.requested(single_choice)"},
-  {"index":13,"type":"oap_control:cancel","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"run.cancel"},
+  {"index":13,"type":"oxap_control:cancel","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"run.cancel"},
   {"index":14,"type":"request:session.interrupt","direction":"host-to-gateway","classification":"mapped","fidelity":"native","oap":"run.cancel"},
   {"index":15,"type":"event/request.cancel","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"user.input.resolved(cancelled)"},
   {"index":16,"type":"response:session.interrupt","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"run.cancel.response (intent)"},
@@ -20,5 +20,5 @@
   {"index":19,"type":"event/session.info","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":20,"type":"event/sessions.changed","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":21,"type":"sync:wait-submit","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"deterministic submission barrier"},
-  {"index":22,"type":"oap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session close via stdin EOF"}
+  {"index":22,"type":"oxap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session close via stdin EOF"}
 ]

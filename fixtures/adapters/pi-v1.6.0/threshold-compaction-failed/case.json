@@ -2,7 +2,7 @@
   "version": 1,
   "id": "threshold-compaction-failed",
   "native": "native.jsonl",
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "mapping": "mapping.json",
   "omissions": "omissions.json",
   "provenance": {

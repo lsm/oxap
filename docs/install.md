@@ -73,6 +73,11 @@ Run the checkout-only Go command with `go run ./go/cmd/goxap` in place of
 `go run ./go/cmd/goap`. Its help and log prefix now say `goxap`. Repository
 verification scripts that took a `--goap` argument now take `--goxap`.
 
+**Adapter replays.** Checkout tooling now reads `expected-oxap.json` and
+`prefix-oxap.json`. Case metadata uses `expected_oxap` and `prefix_oxap`.
+Synthetic control frames use the `oxap-control` action and `oxap_control` type.
+Update scripts that load or generate those files and frames.
+
 **TypeScript.** Import from `@oxap/sdk` instead of `oap-sdk`, and from
 `@oxap/client` instead of `oap-client`. In 0.2 every `Makai*` and `Oap*`
 export becomes `Oxap*`, and the `OAP_*` constants become `OXAP_*`. Both

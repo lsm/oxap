@@ -10,5 +10,5 @@
   {"index":9,"type":"event/message.interim","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":10,"type":"event/message.complete","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"run.completed(usage)"},
   {"index":11,"type":"sync:wait-submit","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"deterministic submission barrier"},
-  {"index":12,"type":"oap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session close via stdin EOF"}
+  {"index":12,"type":"oxap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session close via stdin EOF"}
 ]

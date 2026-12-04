@@ -86,7 +86,7 @@ func replayFrom(t *testing.T, corpus, name string) {
 	if err := scan.Err(); err != nil {
 		t.Fatal(err)
 	}
-	want, err := os.ReadFile(filepath.Join(dir, "expected-oap.json"))
+	want, err := os.ReadFile(filepath.Join(dir, "expected-oxap.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -30,12 +30,12 @@ def main():
     for case in manifest["cases"]:
         directory = corpus / case["path"]
         metadata = json.loads((directory / "case.json").read_text())
-        events = json.loads((directory / "expected-oap.json").read_text())
+        events = json.loads((directory / "expected-oxap.json").read_text())
         if metadata.get("codec_only"):
             assert events is None, case["id"]
             print("Zig codec rejection", case["id"], "passed", flush=True)
             continue
-        prefix = json.loads((directory / metadata["prefix_oap"]).read_text())
+        prefix = json.loads((directory / metadata["prefix_oxap"]).read_text())
         trace = output / (case["id"] + ".json")
         trace.write_text(json.dumps(prefix + events, indent=2) + "\n")
         for label, command in [("go", ["go", "run", "./go/cmd/goxap", "validate", str(trace)]),

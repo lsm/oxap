@@ -162,7 +162,7 @@ func checkVersion(tree fs.FS, harness Harness, version Version, labels map[strin
 	case err != nil:
 		add(CodeCorpusRevision, "corpus %s: %v", version.Corpus, err)
 	case len(carried) == 0:
-		add(CodeCorpusRevision, "corpus %s carries no capability revision in any expected-oap.json", version.Corpus)
+		add(CodeCorpusRevision, "corpus %s carries no capability revision in any expected-oxap.json", version.Corpus)
 	default:
 		for _, revision := range carried {
 			if revision != want {
@@ -205,7 +205,7 @@ func corpusRevisions(tree fs.FS, corpus string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		if entry.IsDir() || entry.Name() != "expected-oap.json" {
+		if entry.IsDir() || entry.Name() != "expected-oxap.json" {
 			return nil
 		}
 		data, err := fs.ReadFile(tree, name)

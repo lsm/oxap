@@ -5,7 +5,7 @@
     "run.streaming": "native",
     "session.message.submit": "degraded"
   },
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "working-directory-change",
   "identity_map": {
     "child.sessionId": "adapter_child_settlement_identity",

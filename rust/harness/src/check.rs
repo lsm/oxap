@@ -244,7 +244,7 @@ fn check_version(
         Err(err) => add(Code::CorpusRevision, format!("corpus {corpus}: {err}")),
         Ok(carried) if carried.is_empty() => add(
             Code::CorpusRevision,
-            format!("corpus {corpus} carries no capability revision in any expected-oap.json"),
+            format!("corpus {corpus} carries no capability revision in any expected-oxap.json"),
         ),
         Ok(carried) => {
             for revision in carried.into_iter().filter(|revision| revision != want) {
@@ -296,7 +296,7 @@ fn corpus_revisions(dir: &Path) -> Result<BTreeSet<String>, String> {
             }
             if path
                 .file_name()
-                .is_none_or(|name| name != "expected-oap.json")
+                .is_none_or(|name| name != "expected-oxap.json")
             {
                 continue;
             }

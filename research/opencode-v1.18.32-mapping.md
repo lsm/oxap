@@ -96,7 +96,7 @@ forward from `opencode-v1.18.29/`. No case was re-recorded:
   above, and none of these files names a version.
 - `manifest.json` and each `case.json` name the new tag, commit and commit tree.
   The cited blobs are unchanged because the files are.
-- Each `expected-oap.json` differs only in `endpoint.version` and
+- Each `expected-oxap.json` differs only in `endpoint.version` and
   `capability_revision`, which the adapter derives from the catalog.
 
 The v1.18.29 native lines were not live recordings either; they are the

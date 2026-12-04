@@ -437,7 +437,7 @@ impl Case {
                     replay.admit();
                     self.go(index);
                 }
-                "oap-control" => {
+                "oxap-control" => {
                     self.at(index);
                     self.control(&mut replay, raw);
                     self.go(index);
@@ -520,7 +520,7 @@ impl Case {
     }
 
     fn expected(&self) -> Value {
-        let name = self.definition["expected_oap"].as_str().unwrap();
+        let name = self.definition["expected_oxap"].as_str().unwrap();
         match read(&self.source.join(name)) {
             Value::Null => Value::Array(Vec::new()),
             trace => trace,
@@ -528,7 +528,7 @@ impl Case {
     }
 
     fn expected_bytes(&self) -> String {
-        let name = self.definition["expected_oap"].as_str().unwrap();
+        let name = self.definition["expected_oxap"].as_str().unwrap();
         match compact(&std::fs::read_to_string(self.source.join(name)).unwrap()).as_str() {
             "null" => "[]".into(),
             trace => trace.into(),

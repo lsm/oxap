@@ -65,7 +65,7 @@
   },
   {
     "index": 9,
-    "type": "oap_control:assert-state",
+    "type": "oxap_control:assert-state",
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
@@ -113,7 +113,7 @@
   },
   {
     "index": 15,
-    "type": "oap_control:assert-state",
+    "type": "oxap_control:assert-state",
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
@@ -121,7 +121,7 @@
   },
   {
     "index": 16,
-    "type": "oap_control:close",
+    "type": "oxap_control:close",
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",

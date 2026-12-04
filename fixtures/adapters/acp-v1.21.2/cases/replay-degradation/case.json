@@ -6,7 +6,7 @@
     "run.streaming": "native",
     "session.open": "native"
   },
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "replay-degradation",
   "identity_map": {
     "native-message": "acp-message-native-message",

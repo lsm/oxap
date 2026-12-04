@@ -2,7 +2,7 @@
   "advertised_capabilities": {
     "run.streaming": "native"
   },
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "streaming-provenance",
   "identity_map": {
     "_block request_id (8 hex)": "interaction identity (expire siblings share it)",

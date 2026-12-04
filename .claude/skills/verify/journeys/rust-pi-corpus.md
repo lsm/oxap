@@ -17,7 +17,7 @@ production `encode`; the bytes must equal the recorded line exactly. Mapping,
 omission, action and ledger-label evidence follow Go's `TestPiEvidenceCorpus`.
 
 It does not yet replay a case through a session and compare the OAP trace with
-`expected-oap.json`; the Rust session does not exist yet. Extend this journey
+`expected-oxap.json`; the Rust session does not exist yet. Extend this journey
 when it does.
 
 To see it bite, swap two keys in any host-to-Pi `raw` object of a corpus

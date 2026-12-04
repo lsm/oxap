@@ -14,7 +14,7 @@ fn corpus_file(name: &str) -> std::path::PathBuf {
 }
 
 fn expected() -> Vec<Value> {
-    serde_json::from_slice(&std::fs::read(corpus_file("expected-oap.json")).unwrap()).unwrap()
+    serde_json::from_slice(&std::fs::read(corpus_file("expected-oxap.json")).unwrap()).unwrap()
 }
 
 #[test]

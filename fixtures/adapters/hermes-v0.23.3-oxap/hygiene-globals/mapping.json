@@ -9,5 +9,5 @@
   {"index":8,"type":"event/message.delta","direction":"gateway-to-host","classification":"mapped","fidelity":"normalized","oap":"content.delta(text); contiguous seq unaffected by globals"},
   {"index":9,"type":"event/message.complete","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"run.completed(usage)"},
   {"index":10,"type":"sync:wait-submit","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"deterministic submission barrier"},
-  {"index":11,"type":"oap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session close via stdin EOF"}
+  {"index":11,"type":"oxap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session close via stdin EOF"}
 ]

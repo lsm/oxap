@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const BASELINE = "scripts/old-names-baseline.json";
 const EXEMPT = new Set([BASELINE, "CHANGELOG.md", "docs/install.md"]);
-const EXEMPT_PREFIXES = ["decisions/", "fixtures/adapters/", "research/"];
+const COMPARE_TO_BASE = ["fixtures/adapters/", "research/"];
 const INSENSITIVE = /oapx|makai|open[\s_-]?agent[\s_-]?protocol|goap|(?<![A-Za-z])oap/gi;
 const CAMEL = /(?<=[a-z0-9])(?:Oap|OAP)/g;
 
@@ -18,23 +18,50 @@ export function countOldNames(text) {
 function trackedFiles() {
   return execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 })
     .split("\0")
-    .filter((path) => path.length > 0 && !EXEMPT.has(path) && !EXEMPT_PREFIXES.some((prefix) => path.startsWith(prefix)));
+    .filter((path) => path.length > 0 && !EXEMPT.has(path) && !path.startsWith("decisions/"));
+}
+
+function countFile(path, bytes) {
+  return countOldNames(path) + (bytes.subarray(0, 8000).includes(0) ? 0 : countOldNames(bytes.toString("utf8")));
 }
 
 function scan() {
   const counts = {};
   for (const path of trackedFiles()) {
-    let count = countOldNames(path);
     let bytes;
     try {
       bytes = readFileSync(resolve(ROOT, path));
     } catch {
       bytes = Buffer.alloc(0);
     }
-    if (!bytes.subarray(0, 8000).includes(0)) count += countOldNames(bytes.toString("utf8"));
+    const count = countFile(path, bytes);
     if (count > 0) counts[path] = count;
   }
   return counts;
+}
+
+function compareToBase(path) {
+  return COMPARE_TO_BASE.some((prefix) => path.startsWith(prefix));
+}
+
+function historicalGrowth(current, revision, sources) {
+  const changed = execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", revision, "--", ...COMPARE_TO_BASE], {
+    cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28,
+  }).split("\0");
+  const basePaths = new Set(execFileSync("git", ["ls-tree", "-r", "--name-only", "-z", revision, "--", ...COMPARE_TO_BASE], {
+    cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28,
+  }).split("\0"));
+  const grown = [];
+  for (const path of changed) {
+    const count = current[path] ?? 0;
+    if (count === 0) continue;
+    const source = sources[path] ?? path;
+    const before = basePaths.has(source)
+      ? countFile(source, execFileSync("git", ["show", `${revision}:${source}`], { cwd: ROOT, maxBuffer: 1 << 28 }))
+      : 0;
+    if (count > before) grown.push(`${path}: ${count} old names, base ${before}`);
+  }
+  return grown;
 }
 
 function readBaseline() {
@@ -79,8 +106,18 @@ function sorted(counts) {
 }
 
 function main(argv) {
-  const current = scan();
+  const observed = scan();
+  const current = Object.fromEntries(Object.entries(observed).filter(([path]) => !compareToBase(path)));
   const seeded = readBaseline();
+  const baseIndex = argv.indexOf("--base");
+  const revision = baseIndex >= 0 ? argv[baseIndex + 1] : "HEAD";
+  const sources = renamedFrom(revision);
+  const grown = historicalGrowth(observed, revision, sources);
+  if (grown.length > 0) {
+    process.stderr.write(`old project names added; use oxap, OXAP and Oxap instead:\n${grown.join("\n")}\n`);
+    process.exitCode = 1;
+    return;
+  }
   if (seeded === null && argv.includes("--write")) {
     writeFileSync(resolve(ROOT, BASELINE), `${JSON.stringify(sorted(current), null, 2)}\n`);
     process.stdout.write(`seeded baseline: ${Object.keys(current).length} files\n`);
@@ -92,11 +129,9 @@ function main(argv) {
     return;
   }
   const baseline = seeded;
-  const baseIndex = argv.indexOf("--base");
   if (baseIndex >= 0) {
-    const previous = baseBaseline(argv[baseIndex + 1]);
+    const previous = baseBaseline(revision);
     if (previous !== null) {
-      const sources = renamedFrom(argv[baseIndex + 1]);
       const before = (path) => previous[path] ?? previous[sources[path]] ?? 0;
       const raised = Object.entries(baseline)
         .filter(([path, count]) => count > before(path))
@@ -108,9 +143,8 @@ function main(argv) {
       }
     }
   }
-  const grown = [];
   const stale = [];
-  const moved = argv.includes("--write") ? renamedFrom(baseIndex >= 0 ? argv[baseIndex + 1] : baselineRevision()) : {};
+  const moved = argv.includes("--write") ? (baseIndex >= 0 ? sources : renamedFrom(baselineRevision())) : {};
   for (const [path, count] of Object.entries(current)) {
     const allowed = baseline[path] ?? baseline[moved[path]] ?? 0;
     if (count > allowed) grown.push(`${path}: ${count} old names, baseline ${allowed}`);

@@ -7,4 +7,4 @@
 {"action":"drain","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"deterministic reducer barrier","raw":{"type":"harness_sync","op":"drain"}}
 {"action":"process-exit","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"transport failure settles the started run","raw":{"type":"process_exit"}}
 {"action":"wait-run","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"submission reap and stream drain","raw":{"type":"harness_sync","op":"wait-run"}}
-{"action":"oap-control","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session close via stdin EOF","raw":{"type":"oap_control","op":"close"}}
+{"action":"oxap-control","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session close via stdin EOF","raw":{"type":"oxap_control","op":"close"}}

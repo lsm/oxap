@@ -7,4 +7,4 @@
 {"action":"observe","classification":"mapped","direction":"gateway-to-host","fidelity":"normalized","raw":{"jsonrpc":"2.0","method":"event","params":{"type":"message.delta","session_id":"sess0001","seq":4,"payload":{"text":"Hi"}}}}
 {"action":"observe","classification":"mapped","direction":"gateway-to-host","fidelity":"native","raw":{"jsonrpc":"2.0","method":"event","params":{"type":"message.complete","session_id":"sess0001","seq":5,"payload":{"text":"done","usage":{"model":"m","input":3,"output":5,"reasoning":1,"prompt":3,"completion":5,"total":8,"calls":2},"status":"complete"}}}}
 {"action":"wait-submit","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"harness_sync","op":"wait-submit"}}
-{"action":"oap-control","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"oap_control","op":"close"}}
+{"action":"oxap-control","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"oxap_control","op":"close"}}

@@ -64,7 +64,7 @@ type corpusCase struct {
 	Version      int    `json:"version"`
 	ID           string `json:"id"`
 	Native       string `json:"native"`
-	ExpectedOXAP string `json:"expected_oap"`
+	ExpectedOXAP string `json:"expected_oxap"`
 	Mapping      string `json:"mapping"`
 	Omissions    string `json:"omissions"`
 
@@ -374,7 +374,7 @@ func casePaths(t *testing.T, dir string, definition corpusCase) corpusCasePaths 
 	}
 	return corpusCasePaths{
 		native:       resolve("native", definition.Native),
-		expectedOXAP: resolve("expected_oap", definition.ExpectedOXAP),
+		expectedOXAP: resolve("expected_oxap", definition.ExpectedOXAP),
 		mapping:      resolve("mapping", definition.Mapping),
 		omissions:    resolve("omissions", definition.Omissions),
 	}

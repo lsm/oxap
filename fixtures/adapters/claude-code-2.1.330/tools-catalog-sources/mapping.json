@@ -17,7 +17,7 @@
   },
   {
     "index": 3,
-    "type": "oap_control:assert-catalog",
+    "type": "oxap_control:assert-catalog",
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
@@ -81,7 +81,7 @@
   },
   {
     "index": 11,
-    "type": "oap_control:assert-catalog",
+    "type": "oxap_control:assert-catalog",
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
@@ -145,7 +145,7 @@
   },
   {
     "index": 19,
-    "type": "oap_control:close",
+    "type": "oxap_control:close",
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",

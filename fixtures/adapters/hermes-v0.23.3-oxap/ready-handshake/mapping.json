@@ -17,5 +17,5 @@
   {"index":16,"type":"event/message.complete","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"run.completed / run.failed"},
   {"index":17,"type":"event/session.info","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":18,"type":"event/status.update","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
-  {"index":19,"type":"oap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session.close (stdin EOF)"}
+  {"index":19,"type":"oxap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session.close (stdin EOF)"}
 ]

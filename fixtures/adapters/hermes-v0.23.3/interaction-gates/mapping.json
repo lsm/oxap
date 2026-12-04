@@ -11,7 +11,7 @@
   {"index":10,"type":"event/thinking.delta","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":11,"type":"event/tool.start","direction":"gateway-to-host","classification":"mapped","fidelity":"synthesized","oap":"action.call.requested + action.call.started"},
   {"index":12,"type":"server-request:approval","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"user.input.requested(single_choice)"},
-  {"index":13,"type":"oap_control:resolve","direction":"harness-control","classification":"mapped","fidelity":"native","oap":"user.input.resolve"},
+  {"index":13,"type":"oxap_control:resolve","direction":"harness-control","classification":"mapped","fidelity":"native","oap":"user.input.resolve"},
   {"index":14,"type":"answer:approval","direction":"host-to-gateway","classification":"mapped","fidelity":"native","oap":"server-request response (approval)"},
   {"index":15,"type":"event/tool.complete","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"action.call.completed"},
   {"index":16,"type":"event/thinking.delta","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
@@ -20,7 +20,7 @@
   {"index":19,"type":"event/thinking.delta","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":20,"type":"event/tool.start","direction":"gateway-to-host","classification":"mapped","fidelity":"synthesized","oap":"action.call.requested + action.call.started"},
   {"index":21,"type":"server-request:clarify","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"user.input.requested(choice or text)"},
-  {"index":22,"type":"oap_control:resolve","direction":"harness-control","classification":"mapped","fidelity":"native","oap":"user.input.resolve"},
+  {"index":22,"type":"oxap_control:resolve","direction":"harness-control","classification":"mapped","fidelity":"native","oap":"user.input.resolve"},
   {"index":23,"type":"answer:clarify","direction":"host-to-gateway","classification":"mapped","fidelity":"native","oap":"server-request response (clarify)"},
   {"index":24,"type":"event/tool.complete","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"action.call.completed"},
   {"index":25,"type":"event/thinking.delta","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
@@ -29,7 +29,7 @@
   {"index":28,"type":"event/thinking.delta","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":29,"type":"event/tool.start","direction":"gateway-to-host","classification":"mapped","fidelity":"synthesized","oap":"action.call.requested + action.call.started"},
   {"index":30,"type":"server-request:sudo","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"user.input.requested(text)"},
-  {"index":31,"type":"oap_control:resolve","direction":"harness-control","classification":"mapped","fidelity":"native","oap":"user.input.resolve"},
+  {"index":31,"type":"oxap_control:resolve","direction":"harness-control","classification":"mapped","fidelity":"native","oap":"user.input.resolve"},
   {"index":32,"type":"answer:sudo","direction":"host-to-gateway","classification":"mapped","fidelity":"native","oap":"server-request response (sudo)"},
   {"index":33,"type":"event/tool.complete","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"action.call.completed"},
   {"index":34,"type":"event/thinking.delta","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
@@ -38,7 +38,7 @@
   {"index":37,"type":"event/thinking.delta","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":38,"type":"event/tool.start","direction":"gateway-to-host","classification":"mapped","fidelity":"synthesized","oap":"action.call.requested + action.call.started"},
   {"index":39,"type":"server-request:secret","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"user.input.requested(text)"},
-  {"index":40,"type":"oap_control:resolve","direction":"harness-control","classification":"mapped","fidelity":"native","oap":"user.input.resolve"},
+  {"index":40,"type":"oxap_control:resolve","direction":"harness-control","classification":"mapped","fidelity":"native","oap":"user.input.resolve"},
   {"index":41,"type":"answer:secret","direction":"host-to-gateway","classification":"mapped","fidelity":"native","oap":"server-request response (secret)"},
   {"index":42,"type":"event/tool.complete","direction":"gateway-to-host","classification":"mapped","fidelity":"native","oap":"action.call.completed"},
   {"index":43,"type":"event/thinking.delta","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
@@ -50,5 +50,5 @@
   {"index":49,"type":"event/session.info","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":50,"type":"event/sessions.changed","direction":"gateway-to-host","classification":"observed-only","fidelity":"native"},
   {"index":51,"type":"sync:wait-submit","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"deterministic submission barrier"},
-  {"index":52,"type":"oap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session close via stdin EOF"}
+  {"index":52,"type":"oxap_control:close","direction":"harness-control","classification":"mapped","fidelity":"synthesized","oap":"session close via stdin EOF"}
 ]

@@ -3,7 +3,7 @@
     "run.streaming": "native"
   },
   "codec_only": true,
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "framing-strictness",
   "identity_map": {
     "child.sessionId": "adapter_child_settlement_identity",
