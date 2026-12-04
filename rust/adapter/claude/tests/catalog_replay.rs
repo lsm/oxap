@@ -189,7 +189,7 @@ fn replay(path: &Path, definition: &Value, native: &Path, mut expected: Value, h
         let frame: Value = serde_json::from_str(text).unwrap();
         let mut raw = frame["raw"].clone();
         let action = frame["action"].as_str().unwrap();
-        let control = raw["op"].as_str().unwrap_or_default();
+        let control = frame["raw"]["op"].as_str().unwrap_or_default();
         if session.is_none() && (action == "submit" || action == "oap-control") {
             session = Some(Arc::from(complete(opening.take().unwrap()).unwrap()));
         }
