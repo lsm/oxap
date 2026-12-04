@@ -679,6 +679,10 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: oap_types.Payload) !voi
             try w.writeStringField("delivery", @tagName(value.delivery));
             if (value.model_id) |model_id| try w.writeStringField("model_id", model_id);
             if (value.instructions) |instructions| try w.writeStringField("instructions", instructions);
+            if (value.skill_choice_json) |skill_choice| {
+                try w.writeKey("skill_choice");
+                try writeJsonValueOrString(w, skill_choice);
+            }
             if (value.tool_choice_json) |tool_choice| {
                 try w.writeKey("tool_choice");
                 try writeJsonValueOrString(w, tool_choice);
@@ -876,6 +880,25 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: oap_types.Payload) !voi
                 try w.writeStringField("settlement_id", settlement);
                 try w.endObject();
             }
+        },
+        .skills_list_request => |value| {
+            try w.writeStringField("session_id", value.session_id);
+            if (value.allow_degraded_features.len > 0) {
+                try serializeStringArray(w, "allow_degraded_features", value.allow_degraded_features);
+            }
+        },
+        .skills_list_response => |value| {
+            try w.writeStringField("session_id", value.session_id);
+            try w.writeKey("skills");
+            try w.beginArray();
+            for (value.skills) |skill| {
+                try w.beginObject();
+                try w.writeStringField("name", skill.name);
+                try w.writeStringField("description", skill.description);
+                try w.writeBoolField("enabled", skill.enabled);
+                try w.endObject();
+            }
+            try w.endArray();
         },
         .tools_list_request => |value| {
             if (value.session_id) |session_id| try w.writeStringField("session_id", session_id);
@@ -2154,6 +2177,17 @@ fn deserializePayload(
         errdefer if (reason) |owned| allocator.free(owned);
         return .{ .capabilities_updated = .{ .previous_revision = previous_revision, .reason = reason } };
     }
+    if (std.mem.eql(u8, type_str, "skills.list.request")) {
+        const session_id = try requiredOwnedString(obj, "session_id", allocator);
+        errdefer allocator.free(session_id);
+        return .{ .skills_list_request = .{
+            .session_id = session_id,
+            .allow_degraded_features = if (obj.contains("allow_degraded_features")) try deserializeStringArray(obj, "allow_degraded_features", allocator) else &.{},
+        } };
+    }
+    if (std.mem.eql(u8, type_str, "skills.list.response")) {
+        return .{ .skills_list_response = try deserializeSkillsList(obj, allocator) };
+    }
     if (std.mem.eql(u8, type_str, "action.tools.list.request")) {
         const session_id = try optionalOwnedString(obj, "session_id", allocator);
         errdefer if (session_id) |owned| allocator.free(owned);
@@ -2335,6 +2369,26 @@ fn deserializeToolDefinition(value: std.json.Value, allocator: std.mem.Allocator
         .features = features,
         .annotations_json = annotations_json,
     };
+}
+
+fn deserializeSkillsList(obj: std.json.ObjectMap, allocator: std.mem.Allocator) !oap_types.SkillsListResponse {
+    const session_id = try requiredOwnedString(obj, "session_id", allocator);
+    errdefer allocator.free(session_id);
+    const items = obj.get("skills") orelse return DecodeError.MissingField;
+    if (items != .array) return DecodeError.InvalidField;
+    const skills = try allocator.alloc(oap_types.SkillDescriptor, items.array.items.len);
+    errdefer allocator.free(skills);
+    var filled: usize = 0;
+    errdefer for (skills[0..filled]) |skill| skill.deinit(allocator);
+    for (items.array.items, skills) |item, *skill| {
+        if (item != .object) return DecodeError.InvalidField;
+        const enabled = try requiredBool(item.object, "enabled");
+        const name = try requiredOwnedString(item.object, "name", allocator);
+        errdefer allocator.free(name);
+        skill.* = .{ .name = name, .description = try requiredOwnedString(item.object, "description", allocator), .enabled = enabled };
+        filled += 1;
+    }
+    return .{ .session_id = session_id, .skills = skills };
 }
 
 fn deserializeToolsList(obj: std.json.ObjectMap, allocator: std.mem.Allocator) !oap_types.ToolsListResponse {
@@ -2581,6 +2635,8 @@ pub fn deserializeSubmitRequest(
     } else null;
     errdefer if (instructions) |owned| allocator.free(owned);
 
+    const skill_choice_json = if (obj.get("skill_choice")) |value| try json_encode.valueAlloc(allocator, value) else null;
+    errdefer if (skill_choice_json) |owned| allocator.free(owned);
     const tool_choice_json = try optionalRawJson(obj, "tool_choice", allocator);
     errdefer if (tool_choice_json) |owned| allocator.free(owned);
     const output_schema_json = try optionalRawJson(obj, "output_schema", allocator);
@@ -2604,6 +2660,7 @@ pub fn deserializeSubmitRequest(
         .model_id = model_id,
         .instructions = instructions,
         .tool_choice_json = tool_choice_json,
+        .skill_choice_json = skill_choice_json,
         .output_schema_json = output_schema_json,
         .target_run_id = target_run_id,
         .allow_degraded_features = allow_degraded,
@@ -3437,6 +3494,9 @@ test "every new payload decoder frees what it built when an allocation fails" {
             "\"requested_by\":\"e\",\"responded_by\":\"u\",\"result\":{\"x\":2},\"error\":{\"code\":\"c\",\"message\":\"m\",\"details\":{\"k\":\"v\"}}}}",
         prefix ++ "action.call.resolve.response\",\"payload\":{\"interaction_id\":\"i\",\"session_id\":\"s\",\"run_id\":\"r\",\"tool_call_id\":\"t\"," ++
             "\"accepted\":false,\"reason\":\"already_resolved\",\"details\":{\"settlement_id\":\"z\"}}}",
+        prefix ++ "skills.list.request\",\"payload\":{\"session_id\":\"s\",\"allow_degraded_features\":[\"skills.list\"]}}",
+        prefix ++ "skills.list.response\",\"payload\":{\"session_id\":\"s\",\"skills\":[{\"name\":\"scripted_skill\",\"description\":\"scripted\",\"enabled\":true}]}}",
+        prefix ++ "session.message.submit.request\",\"payload\":{\"session_id\":\"s\",\"messages\":[{\"role\":\"user\",\"content\":\"go\"}],\"delivery\":\"auto\",\"skill_choice\":{\"disallowed\":[\"scripted_skill\"]}}}",
         prefix ++ "action.tools.list.request\",\"payload\":{\"session_id\":\"s\",\"allow_degraded_features\":[\"action.tools.list\"]}}",
         prefix ++ "action.tools.list.response\",\"payload\":{\"session_id\":\"s\",\"sources\":[{\"id\":\"n\",\"kind\":\"native\",\"display_name\":\"d\"}]," ++
             "\"tools\":[{\"name\":\"Bash\",\"description\":\"run\",\"input_schema\":{\"type\":\"object\"},\"execution_owner\":\"o\",\"source\":\"n\"," ++

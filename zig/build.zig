@@ -1496,6 +1496,22 @@ pub fn build(b: *std.Build) void {
     memory_adapter_mod.addImport("repeat", repeat_mod);
     const memory_adapter_test = b.addTest(.{ .root_module = memory_adapter_mod });
 
+    const memory_skills_example = b.addExecutable(.{
+        .name = "memory-skills-example",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/adapter/memory/skills_example.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "memory", .module = memory_adapter_mod },
+                .{ .name = "contract", .module = adapter_contract_mod },
+                .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            },
+        }),
+    });
+    b.step("run-memory-skills-example", "Run the memory skills adapter consumer").dependOn(&b.addRunArtifact(memory_skills_example).step);
+
     const hub_mod = b.createModule(.{
         .root_source_file = b.path("src/hub/hub.zig"),
         .target = target,

@@ -11,6 +11,7 @@
     "unexcludable-advertised-name-accepted",
     "unexcludable-allowlist-omission-refused",
     "unexcludable-missing-tool-admitted",
+    "unexcludable-skill-denylist-refused",
     "unexcludable-tool-denylist-refused",
     "unexcludable-unknown-name-refused"
   ],

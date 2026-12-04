@@ -58,6 +58,8 @@ pub const feature_task_cancel = "session.task.cancel";
 pub const feature_task_output = "session.task.output";
 pub const feature_transcript_load = "transcript.load";
 pub const feature_tools_list = "action.tools.list";
+pub const feature_skills_list = "skills.list";
+pub const feature_skill_selection = "run.skill_selection";
 pub const feature_tools_provide = "action.tools.provide";
 pub const feature_tool_sources_attach = "action.tool_sources.attach";
 pub const feature_open_subscribe = "session.open.subscribe";
@@ -181,6 +183,30 @@ pub const ToolSet = struct {
     response: oap_types.ToolsListResponse,
 };
 
+pub fn servedFeatures(arena: std.mem.Allocator, features: []const Feature) ![]oap_types.Feature {
+    const declared = try arena.alloc(oap_types.Feature, features.len);
+    var count: usize = 0;
+    for (features) |feature| {
+        if (std.mem.eql(u8, feature.key, feature_skills_list) or std.mem.eql(u8, feature.key, feature_skill_selection)) continue;
+        declared[count] = .{
+            .key = feature.key,
+            .level = feature.level,
+            .scope = feature.scope,
+            .reason = feature.reason,
+            .modes = feature.modes,
+            .constraints_json = feature.constraints_json,
+            .limits_json = feature.limits_json,
+        };
+        count += 1;
+    }
+    return declared[0..count];
+}
+
+pub const SkillSet = struct {
+    revision: []const u8,
+    response: oap_types.SkillsListResponse,
+};
+
 pub const Resolution = union(enum) {
     input: *const oap_types.UserInputResolveRequest,
     permission: *const oap_types.PermissionResolveRequest,
@@ -270,6 +296,7 @@ pub const Session = struct {
         activity: *const fn (ptr: *anyopaque) Activity,
         close: *const fn (ptr: *anyopaque, force: bool) Failure!void,
         prepare_close: ?*const fn (ptr: *anyopaque, force: bool) Failure!void = null,
+        skills: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SkillsListRequest, refusal: *Refusal) Failure!SkillSet = null,
         tools: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ToolsListRequest, refusal: *Refusal) Failure!ToolSet = null,
         models: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ModelsRequest, refusal: *Refusal) Failure!Catalog = null,
         switch_model: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SessionModelSwitchRequest, refusal: *Refusal) Failure!Switched = null,
@@ -503,12 +530,13 @@ pub const Unavailable = struct {
 
 const RunControl = struct { key: []const u8, present: bool };
 
-fn runControls(request: *const oap_types.MessageSubmitRequest) [4]RunControl {
+fn runControls(request: *const oap_types.MessageSubmitRequest) [5]RunControl {
     return .{
         .{ .key = "run.instructions", .present = request.instructions != null },
         .{ .key = "run.model_selection", .present = request.model_id != null },
         .{ .key = "run.structured_output", .present = request.output_schema_json != null },
         .{ .key = "run.tool_selection", .present = request.tool_choice_json != null },
+        .{ .key = feature_skill_selection, .present = request.skill_choice_json != null },
     };
 }
 

@@ -23,7 +23,7 @@ Both comparisons still check all shared run events and native messages. Use `-ru
 `go test ./go/cmd/goap -count=1 -v` to isolate this fixture.
 
 The memory comparison requires `reference-memory-v19` on Go,
-`reference-memory-v18` on Rust and `reference-memory-v17` on Zig, with
+`reference-memory-v18` on Rust and Zig, with
 `skills.list` and `run.skill_selection` absent on all three wires.
 It requires `run.tool_selection.constraints.unexcludable: ["scripted_tool"]`
 on Go and checks that Rust and Zig omit it. The raw endpoint and hubs
