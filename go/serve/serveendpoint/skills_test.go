@@ -13,7 +13,7 @@ import (
 )
 
 func TestEndpointRefusesStagedSkills(t *testing.T) {
-	registry, err := serve.DefaultRegistry()
+	registry, err := serve.DefaultRegistryWith(serve.RegistryOptions{RawMemory: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestEndpointRefusesStagedSkills(t *testing.T) {
 		}, "demo"),
 	}
 	for i := 2; i < len(requests); i++ {
-		requests[i] = strings.TrimSuffix(requests[i], "}") + `,"capability_revision":"` + adapter.CapabilityRevision + `"}`
+		requests[i] = strings.TrimSuffix(requests[i], "}") + `,"capability_revision":"` + adapter.RawMemoryRevision + `"}`
 	}
 	out := &syncBuffer{}
 	if err := server.Run(context.Background(), strings.NewReader(strings.Join(requests, "\n")+"\n"), out); err != nil {

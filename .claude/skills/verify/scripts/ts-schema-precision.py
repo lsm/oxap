@@ -28,7 +28,7 @@ def run(command, output, label, environment=None):
 
 def consumers(output, expect_success=True):
     output.mkdir(parents=True, exist_ok=False)
-    environment = dict(os.environ, OAP_TS_SCHEMA_PRECISION_OUTPUT=str(output / "consumer"))
+    environment = dict(os.environ, OXAP_TS_SCHEMA_PRECISION_OUTPUT=str(output / "consumer"))
     commands = [
         ["npm", "--prefix", "clients/ts", "run", "build"],
         ["node", "--test", "clients/ts/dist/test/schema-precision.test.js"],
@@ -46,9 +46,9 @@ def consumers(output, expect_success=True):
 
 
 def validators(output):
-    goap = output / "goap"
+    goxap = output / "goxap"
     builds = [
-        ["go", "build", "-o", str(goap), "./go/cmd/goap"],
+        ["go", "build", "-o", str(goxap), "./go/cmd/goxap"],
         ["cargo", "build", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation", "--example", "validate"],
         ["zig", "build", "--build-file", "zig/build.zig", "-Doptimize=ReleaseSafe"],
     ]
@@ -57,7 +57,7 @@ def validators(output):
         if status:
             raise RuntimeError(f"validator build exited {status}: {stdout} {stderr}")
     return {
-        "go": [str(goap), "validate", "--format", "json"],
+        "go": [str(goxap), "validate", "--format", "json"],
         "rust": [str(ROOT / "rust/target/debug/examples/validate")],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format", "json"],
     }
@@ -168,7 +168,7 @@ def mutation_checks(commands, output):
 
 
 def uint64_checks(output):
-    environment = dict(os.environ, OAP_TS_UINT64_OUTPUT=str(output / "consumer"))
+    environment = dict(os.environ, OXAP_TS_UINT64_OUTPUT=str(output / "consumer"))
     for index, command in enumerate([
         ["npm", "--prefix", "clients/ts", "run", "build"],
         ["node", "--test", "clients/ts/dist/test/uint64.test.js"],

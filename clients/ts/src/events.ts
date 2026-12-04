@@ -1,5 +1,5 @@
 
-import type { FetchResponse, OapClient, StreamReader } from './client.js';
+import type { FetchResponse, OxapClient, StreamReader } from './client.js';
 import {
   AbortedError,
   DisconnectError,
@@ -14,7 +14,7 @@ import {
 import { SSEParser, type SSEFrame } from './sse.js';
 import { decodeSignal as decodeSignalJSON } from './wire.js';
 import { EnvelopeType, parseEnvelope, type Envelope } from './protocol.js';
-import type { OapSession } from './session.js';
+import type { OxapSession } from './session.js';
 
 const SIGNAL_OVERFLOW = 'oxap-overflow';
 const SIGNAL_GAP = 'oxap-replay-gap';
@@ -60,8 +60,8 @@ interface Connection {
 export class EventStream implements AsyncIterable<Envelope> {
   readonly ready: Promise<void>;
 
-  private readonly session: OapSession;
-  private readonly client: OapClient;
+  private readonly session: OxapSession;
+  private readonly client: OxapClient;
   private readonly signal?: AbortSignal;
   private readonly strict: boolean;
   private readonly startAfter: bigint | null;
@@ -85,8 +85,8 @@ export class EventStream implements AsyncIterable<Envelope> {
   private wakePromise: Promise<void> | null = null;
 
   constructor(
-    session: OapSession,
-    client: OapClient,
+    session: OxapSession,
+    client: OxapClient,
     options: EventsOptions,
     cursor: { startAfter: bigint | null; runId: string },
   ) {

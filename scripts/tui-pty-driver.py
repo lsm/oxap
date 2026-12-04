@@ -75,7 +75,7 @@ import time
 import unicodedata
 
 FIXTURE_ENV_VAR = "OXAP_TUI_FIXTURE"
-WELCOME_MARKER = b"Makai TUI"
+WELCOME_MARKER = b"oxap TUI"
 MODEL_PICKER_MARKER = b"Select model"
 SESSION_PICKER_MARKER = b"Sessions"
 STREAMING_MARKERS = (b"streaming", b"waiting for", b"running")
@@ -186,6 +186,7 @@ class VtScreen:
         return [" "] * self.cols
 
     def feed(self, data):
+        """Update the screen and return the plain text of the bytes consumed."""
         self.buf += data
         b = self.buf
         i = 0
@@ -225,6 +226,8 @@ class VtScreen:
                     i = end
                     continue
                 if nxt in (0x28, 0x29, 0x2A, 0x2B):
+                    if i + 2 >= n:
+                        break
                     i += 3
                     continue
                 if nxt == 0x37:
@@ -264,6 +267,7 @@ class VtScreen:
                 continue
             i += 1
         self.buf = b[i:]
+        return plain_text(b[:i])
 
     def _put(self, char):
         width = cell_width(char)
@@ -411,7 +415,7 @@ class PtySession:
         self.height = args.height
         self.fixture_text = args.fixture_text if fixture_text is None else fixture_text
         self.owns_home = home is None
-        self.home = home if home is not None else tempfile.mkdtemp(prefix="makai-pty-home-")
+        self.home = home if home is not None else tempfile.mkdtemp(prefix="oxap-pty-home-")
         self.chunks = []
         self.plain = b""
         self.screen = VtScreen(self.width, self.height)
@@ -480,8 +484,7 @@ class PtySession:
         if self.first_output_ms is None:
             self.first_output_ms = (now - self.spawned_at) * 1000.0
         self.chunks.append((now, chunk))
-        self.plain += plain_text(chunk)
-        self.screen.feed(chunk)
+        self.plain += self.screen.feed(chunk)
         self.answerTerminalProbes(chunk)
         return now
 
@@ -1266,7 +1269,7 @@ def scenario_approval_allow(args):
 
 
 def scenario_tool_loss_reconcile(args):
-    home = tempfile.mkdtemp(prefix="makai-pty-home-tool-loss-")
+    home = tempfile.mkdtemp(prefix="oxap-pty-home-tool-loss-")
     try:
         sessions_dir = os.path.join(home, ".oxap", "sessions")
         os.makedirs(sessions_dir, exist_ok=True)
@@ -1338,7 +1341,7 @@ def scenario_tool_loss_reconcile(args):
 
 
 def scenario_tool_loss_flush_release(args):
-    home = tempfile.mkdtemp(prefix="makai-pty-home-flush-release-")
+    home = tempfile.mkdtemp(prefix="oxap-pty-home-flush-release-")
     try:
         sessions_dir = os.path.join(home, ".oxap", "sessions")
         os.makedirs(sessions_dir, exist_ok=True)
@@ -1398,7 +1401,7 @@ def scenario_tool_loss_flush_release(args):
 
 
 def scenario_session_roundtrip(args):
-    home = tempfile.mkdtemp(prefix="makai-pty-home-roundtrip-")
+    home = tempfile.mkdtemp(prefix="oxap-pty-home-roundtrip-")
     save_dir = os.path.join(args.output_dir, "session-roundtrip", "save")
     resume_dir = os.path.join(args.output_dir, "session-roundtrip", "resume")
     shutil.rmtree(os.path.join(args.output_dir, "session-roundtrip"), ignore_errors=True)
@@ -1489,8 +1492,8 @@ def scenario_session_commands(args):
 
 
 def scenario_auto_worktree(args):
-    home = tempfile.mkdtemp(prefix="makai-pty-home-worktree-")
-    repo = tempfile.mkdtemp(prefix="makai-pty-repo-")
+    home = tempfile.mkdtemp(prefix="oxap-pty-home-worktree-")
+    repo = tempfile.mkdtemp(prefix="oxap-pty-repo-")
     try:
         os.makedirs(os.path.join(home, ".oxap"))
         with open(os.path.join(home, ".oxap", "config.json"), "w") as handle:
@@ -1582,7 +1585,7 @@ def session_events(home):
 
 def run_fake_provider_scenario(args, name, api, keyed=False, tls=False):
     expected = "".join(f"fp{i} " for i in range(FAKE_PROVIDER_DELTAS)).strip()
-    home = tempfile.mkdtemp(prefix=f"makai-pty-home-{name}-")
+    home = tempfile.mkdtemp(prefix=f"oxap-pty-home-{name}-")
     scheme = "https" if tls else "http"
     key = "pty-fake-key-value" if keyed else None
     provider = None
@@ -1665,7 +1668,7 @@ def scenario_provider_https(args):
 
 
 def scenario_hub_attach(args):
-    hub_home = tempfile.mkdtemp(prefix="makai-pty-hub-")
+    hub_home = tempfile.mkdtemp(prefix="oxap-pty-hub-")
     config = os.path.join(hub_home, "server.json")
     with open(config, "w") as handle:
         json.dump({"agent": {"http": "127.0.0.1:0", "adapters": {"memory": {"type": "memory"}}}}, handle)
@@ -1856,7 +1859,7 @@ def run_sweep_scenario(args, repo_root, name):
 
 def main():
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    parser = argparse.ArgumentParser(description="Drive the Makai TUI through a pseudo-terminal and measure it.")
+    parser = argparse.ArgumentParser(description="Drive the oxap TUI through a pseudo-terminal and measure it.")
     parser.add_argument("--binary", default=os.path.join(repo_root, "zig", "zig-out", "bin", "oxap"))
     parser.add_argument("--output-dir", default="tui-pty-out")
     parser.add_argument("--width", type=int, default=100)
@@ -1870,7 +1873,7 @@ def main():
     args = parser.parse_args()
     if sys.platform == "darwin":
         parser.error(
-            "macOS is rejected: makai reads the login keychain (ai.hyperneo.oap / Codex Auth) "
+            "macOS is rejected: oxap reads the login keychain (ai.hyperneo.oap / Codex Auth) "
             "regardless of HOME, so this driver cannot isolate a credential-free run there "
             "(issue #263 tracks a file-only auth mode); run on Linux/CI"
         )

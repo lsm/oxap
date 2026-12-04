@@ -16,6 +16,7 @@ func TestTheRouteTableIsComplete(t *testing.T) {
 		{http.MethodGet, "/sessions/history"},
 		{http.MethodGet, "/sessions/absent/state"},
 		{http.MethodGet, "/sessions/absent/tools"},
+		{http.MethodGet, "/sessions/absent/skills"},
 		{http.MethodGet, "/sessions/absent/models"},
 		{http.MethodPost, "/sessions/absent/submit"},
 		{http.MethodPost, "/sessions/absent/resolve"},

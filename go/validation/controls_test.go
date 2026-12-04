@@ -76,6 +76,21 @@ func TestUnsatisfiableToolChoiceNamesTheFirstOffendingEntry(t *testing.T) {
 	}
 }
 
+func TestSkillChoiceRefusalDiagnosticShowsTheReportedSkill(t *testing.T) {
+	features := `{"run.skill_selection":{"level":"emulated","scope":"run","constraints":{"unexcludable":["required-skill"]}}}`
+	controls := `,"skill_choice":{"disallowed":["required-skill"]}`
+	refusal := refusalEnvelope("unsupported_feature", map[string]any{
+		"feature": "run.skill_selection", "reason": "unsatisfiable", "skill": "other-skill",
+	})
+	result := MustNew().ValidateBytes(controlsTrace(features, controls, refusal), "wrong-skill")
+	for _, diagnostic := range result.Diagnostics {
+		if diagnostic.Code == CodeUnsatisfiableControl && strings.Contains(diagnostic.Actual, "skill=other-skill") {
+			return
+		}
+	}
+	t.Fatalf("expected the diagnostic to show the reported skill, got %+v", result.Diagnostics)
+}
+
 func TestControlGateLeavesUnrelatedRefusalsAlone(t *testing.T) {
 	v := MustNew()
 	features := `{"run.instructions":{"level":"emulated"}}`

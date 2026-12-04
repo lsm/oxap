@@ -61,7 +61,7 @@ func observedUsage(client *Client, agent, stream bool) (*Usage, error) {
 func usageClient(t *testing.T, raw string) *Client {
 	t.Helper()
 	client, err := newTestClientWithOptions(t, &Options{BinaryPath: os.Args[0],
-		Env: []string{envFakeHost + "=" + scenarioOAP, "OAP_SDK_GO_FAKE_USAGE=" + raw, "GORACE=atexit_sleep_ms=0"}})
+		Env: []string{envFakeHost + "=" + scenarioOXAP, "OXAP_SDK_GO_FAKE_USAGE=" + raw, "GORACE=atexit_sleep_ms=0"}})
 	if err != nil {
 		t.Fatal(err)
 	}

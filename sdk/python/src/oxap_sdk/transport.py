@@ -1,4 +1,4 @@
-"""Profiled OAP 0.1 newline-delimited stdio transport.
+"""Profiled OXAP 0.2 newline-delimited stdio transport.
 
 The default connection sends ``protocol.initialize.request`` to a combined
 ``oxap serve --config <generated-server.json>`` host. One reader routes correlated replies and
@@ -21,8 +21,8 @@ from types import TracebackType
 from typing import Any, Dict, Mapping, Optional, Sequence, Type
 
 from ._protocol import AGENT, PROTOCOL, VERSION
-from .binary import BinaryResolverOptions, resolve_makai_binary
-from .errors import TIMEOUT_CODE, MakaiStreamError
+from .binary import BinaryResolverOptions, resolve_oxap_binary
+from .errors import TIMEOUT_CODE, OxapStreamError
 
 __all__ = ["Frame", "StdioTransport", "FrameRoute"]
 
@@ -111,12 +111,12 @@ class FrameRoute:
         """Return the next frame for this route.
 
         Raises:
-            MakaiStreamError: on timeout, or when the child process died.
+            OxapStreamError: on timeout, or when the child process died.
         """
         try:
             item = await asyncio.wait_for(self._queue.get(), timeout)
         except asyncio.TimeoutError as exc:
-            raise MakaiStreamError(
+            raise OxapStreamError(
                 f"timed out waiting for frame for {self.key} after {int((timeout or 0) * 1000)}ms",
                 kind="transport_error",
                 code=TIMEOUT_CODE,
@@ -190,7 +190,7 @@ def _declared_tool_source(sources: Any) -> str:
     return first
 
 class StdioTransport:
-    """Owns the combined OAP child process and routes."""
+    """Owns the combined OXAP child process and routes."""
 
     def __init__(
         self,
@@ -240,7 +240,7 @@ class StdioTransport:
         return self._process.pid if self._process is not None else None
 
     async def connect(self) -> None:
-        """Spawn the child and complete the OAP initialize handshake.
+        """Spawn the child and complete the OXAP initialize handshake.
 
         Serialized: the first suspension point used to be the spawn itself, so
         two concurrent calls could both pass the connected check, both spawn a
@@ -258,7 +258,7 @@ class StdioTransport:
         if command is None:
             # Resolution may download a binary over HTTP with a 120s timeout;
             # running it inline would stall every other task on this loop.
-            command = await asyncio.to_thread(resolve_makai_binary, self._resolver)
+            command = await asyncio.to_thread(resolve_oxap_binary, self._resolver)
         if self._args is not None:
             await self._spawn_and_initialize(command, self._args)
             return
@@ -286,7 +286,7 @@ class StdioTransport:
                 limit=_MAX_LINE_BYTES,
             )
         except (OSError, ValueError) as exc:
-            raise MakaiStreamError(
+            raise OxapStreamError(
                 f"failed to spawn oxap binary {command!r}: {exc}", kind="transport_error"
             ) from exc
 
@@ -296,16 +296,16 @@ class StdioTransport:
             # would leave a live child behind a transport that refuses every
             # send until someone calls close() a second time.
             await _reap_child(process)
-            raise MakaiStreamError(
+            raise OxapStreamError(
                 "transport was closed while connecting", kind="transport_error"
             )
 
         self._process = process
         loop = asyncio.get_running_loop()
         self._handshake = loop.create_future()
-        self._reader_task = asyncio.create_task(self._read_loop(), name="oap-stdio-reader")
+        self._reader_task = asyncio.create_task(self._read_loop(), name="oxap-stdio-reader")
 
-        # OAP does not emit a spontaneous ready frame. Initialize the agent
+        # OXAP does not emit a spontaneous ready frame. Initialize the agent
         # profile over the same connection used for subsequent requests.
         from ._ids import new_ulid
 
@@ -318,7 +318,7 @@ class StdioTransport:
             "type": "protocol.initialize.request",
             "id": initialize_id,
             "payload": {
-                "participant": {"id": "sdk", "name": "OAP Python SDK"},
+                "participant": {"id": "sdk", "name": "OXAP Python SDK"},
                 "protocol_versions": [VERSION],
                 "profiles": [AGENT],
             },
@@ -328,7 +328,7 @@ class StdioTransport:
             await asyncio.wait_for(self._handshake, self._handshake_timeout)
         except asyncio.TimeoutError as exc:
             await self.close()
-            raise MakaiStreamError(
+            raise OxapStreamError(
                 f"stdio handshake timed out after {int(self._handshake_timeout * 1000)}ms",
                 kind="transport_error",
             ) from exc
@@ -344,7 +344,7 @@ class StdioTransport:
                 capabilities = await route.next_frame(self._handshake_timeout)
             revision = capabilities.get("capability_revision")
             if capabilities.get("type") != "capabilities.response" or not isinstance(revision, str) or not revision:
-                raise MakaiStreamError("OAP capabilities response omitted capability_revision", kind="transport_error")
+                raise OxapStreamError("OXAP capabilities response omitted capability_revision", kind="transport_error")
             self._agent_revision = revision
             described = capabilities.get("payload")
             if isinstance(described, dict):
@@ -365,7 +365,7 @@ class StdioTransport:
         """Write one frame to the child's stdin."""
         process = self._process
         if process is None or process.stdin is None or self._closed:
-            raise MakaiStreamError("transport is not connected", kind="transport_error")
+            raise OxapStreamError("transport is not connected", kind="transport_error")
         if (frame.get("profile") == AGENT
                 and frame.get("type") not in ("protocol.initialize.request", "capabilities.request")
                 and self._agent_revision):
@@ -376,8 +376,8 @@ class StdioTransport:
                 process.stdin.write(line)
                 await process.stdin.drain()
             except (BrokenPipeError, ConnectionResetError, RuntimeError) as exc:
-                raise MakaiStreamError(
-                    f"failed to write frame to makai stdin: {exc}", kind="transport_error"
+                raise OxapStreamError(
+                    f"failed to write frame to oxap stdin: {exc}", kind="transport_error"
                 ) from exc
 
     async def send_best_effort(self, frame: Frame) -> None:
@@ -391,7 +391,7 @@ class StdioTransport:
 
     def route(self, *, session_id: Optional[str] = None,
               request_id: Optional[str] = None, inference_id: Optional[str] = None) -> _RouteHandle:
-        """Open a frame route for an OAP request or scoped event stream.
+        """Open a frame route for an OXAP request or scoped event stream.
 
         Use as ``async with transport.route(request_id=...) as route:`` and send
         the request inside the block.
@@ -409,7 +409,7 @@ class StdioTransport:
         routes = self._route_table(kind)
         existing = routes.get(key)
         if existing is not None:
-            raise MakaiStreamError(
+            raise OxapStreamError(
                 f"a {kind} route for {key} is already open on this transport",
                 kind="transport_error",
             )
@@ -461,7 +461,7 @@ class StdioTransport:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
 
-        self._fail_all(MakaiStreamError("transport closed", kind="transport_error"))
+        self._fail_all(OxapStreamError("transport closed", kind="transport_error"))
 
     def _route_table(self, kind: str) -> Dict[str, FrameRoute]:
         return {
@@ -492,8 +492,8 @@ class StdioTransport:
                     line = await stdout.readline()
                 except (asyncio.LimitOverrunError, ValueError) as exc:
                     self._abandon(
-                        MakaiStreamError(
-                            f"makai emitted an oversized frame: {exc}", kind="transport_error"
+                        OxapStreamError(
+                            f"oxap emitted an oversized frame: {exc}", kind="transport_error"
                         )
                     )
                     return
@@ -511,8 +511,8 @@ class StdioTransport:
                     self._on_invalid_line(len(line), "non_object_json")
                     continue
                 if frame.get("protocol") != PROTOCOL or frame.get("version") != VERSION:
-                    self._abandon(MakaiStreamError(
-                        f"OAP frame is on {frame.get('protocol')} {frame.get('version')}, "
+                    self._abandon(OxapStreamError(
+                        f"OXAP frame is on {frame.get('protocol')} {frame.get('version')}, "
                         f"not {PROTOCOL} {VERSION}",
                         kind="transport_error", code="version_mismatch"))
                     return
@@ -522,13 +522,13 @@ class StdioTransport:
         except Exception as exc:  # pragma: no cover - defensive
             logger.debug("reader loop failed: %r", exc)
             self._abandon(
-                MakaiStreamError(f"stdio reader failed: {exc}", kind="transport_error")
+                OxapStreamError(f"stdio reader failed: {exc}", kind="transport_error")
             )
             return
 
         code = await process.wait() if process.returncode is None else process.returncode
         self._abandon(
-            MakaiStreamError(
+            OxapStreamError(
                 f"oxap process exited (code={code}) before the request completed",
                 kind="transport_error",
             )
@@ -541,7 +541,7 @@ class StdioTransport:
         handshake = self._handshake
         if handshake is not None and not handshake.done():
             handshake.set_exception(
-                MakaiStreamError(
+                OxapStreamError(
                     f"invalid JSON frame (category={category}, bytes={byte_count})",
                     kind="transport_error",
                 )
@@ -594,7 +594,7 @@ class StdioTransport:
             # malformed or ambiguous frame) carries no routing key, so no
             # caller can observe it. Surface it rather than swallowing it.
             logger.warning(
-                "makai reported a host-level error: code=%r message=%r",
+                "oxap reported a host-level error: code=%r message=%r",
                 frame.get("code"),
                 frame.get("message"),
             )
@@ -615,7 +615,7 @@ class StdioTransport:
                 payload = nested_error
             code = payload.get("code")
             handshake.set_exception(
-                MakaiStreamError(
+                OxapStreamError(
                     str(payload.get("message") or "stdio initialization failed"),
                     kind="transport_error",
                     code=code if isinstance(code, str) else None,
@@ -624,7 +624,7 @@ class StdioTransport:
             return
         if frame.get("in_reply_to") != getattr(self, "_initialize_id", None) or frame_type != "protocol.initialize.response":
             handshake.set_exception(
-                MakaiStreamError(
+                OxapStreamError(
                     f"unexpected handshake frame type: {frame_type}", kind="transport_error"
                 )
             )
@@ -634,7 +634,7 @@ class StdioTransport:
         version = str(payload.get("protocol_version", ""))
         if version != self._expected_protocol_version:
             handshake.set_exception(
-                MakaiStreamError(
+                OxapStreamError(
                     "protocol version mismatch "
                     f"(expected {self._expected_protocol_version}, got {version})",
                     kind="transport_error",
@@ -644,7 +644,7 @@ class StdioTransport:
             return
         handshake.set_result(None)
 
-    def _abandon(self, error: MakaiStreamError) -> None:
+    def _abandon(self, error: OxapStreamError) -> None:
         """Give up on the connection from inside the reader loop.
 
         The reader stops consuming stdout on these paths, so leaving the
@@ -661,7 +661,7 @@ class StdioTransport:
         self._fail_all(error)
         if process is not None:
             self._teardown_task = asyncio.create_task(
-                _reap_child(process), name="makai-stdio-teardown"
+                _reap_child(process), name="oxap-stdio-teardown"
             )
 
     def _fail_all(self, error: BaseException) -> None:

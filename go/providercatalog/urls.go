@@ -231,7 +231,7 @@ func CheckPinned(catalog Catalog, pinned PinnedCatalog) []Finding {
 	if len(pinned.Endpoints) != len(resolved.Endpoints) {
 		return []Finding{{
 			Code: CodeStaleURLs,
-			Detail: fmt.Sprintf("%s pins %d endpoints, the catalog resolves %d; run goap providers catalog-urls --format=json > providers/%s",
+			Detail: fmt.Sprintf("%s pins %d endpoints, the catalog resolves %d; run goxap providers catalog-urls --format=json > providers/%s",
 				PinnedFile, len(pinned.Endpoints), len(resolved.Endpoints), PinnedFile),
 		}}
 	}
@@ -242,7 +242,7 @@ func CheckPinned(catalog Catalog, pinned PinnedCatalog) []Finding {
 		return []Finding{{
 			Provider: want.ID,
 			Code:     CodeStaleURLs,
-			Detail: fmt.Sprintf("%s pins %s on %s in %s as %+v, the catalog resolves %+v; run goap providers catalog-urls --format=json > providers/%s",
+			Detail: fmt.Sprintf("%s pins %s on %s in %s as %+v, the catalog resolves %+v; run goxap providers catalog-urls --format=json > providers/%s",
 				PinnedFile, want.ID, want.Wire, regionOrDefault(want.Region), pinned.Endpoints[index], want, PinnedFile),
 		}}
 	}

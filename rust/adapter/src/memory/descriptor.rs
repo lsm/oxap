@@ -3,12 +3,12 @@ use std::collections::BTreeMap;
 use oxap_protocol::*;
 
 use super::{
-    attach_support, declared_sources, provide_support, raw, scripted_catalog, support, Memory,
-    CAPABILITY_REVISION, ENDPOINT_ID, FIXED_RESULT,
+    attach_support, declared_sources, json, provide_support, raw, scripted_catalog, support,
+    Memory, ENDPOINT_ID, FIXED_RESULT, RAW_CAPABILITY_REVISION, UNEXCLUDABLE_TOOLS,
 };
 use crate::{Descriptor, JournalDescriptor};
 
-pub(super) fn features() -> BTreeMap<String, FeatureSupport> {
+pub(super) fn features(revision: &str) -> BTreeMap<String, FeatureSupport> {
     let native = |reason: &str| support(SupportLevel::NATIVE, reason);
     let emulated = |reason: &str| support(SupportLevel::EMULATED, reason);
     let degraded = |reason: &str| support(SupportLevel::DEGRADED, reason);
@@ -42,6 +42,8 @@ pub(super) fn features() -> BTreeMap<String, FeatureSupport> {
         ("run.replay", degraded("older cursors can expire and no cross-process replay is claimed")),
         ("action.tools", emulated("the reference adapter projects the scripted tool lifecycle")),
         ("action.tools.execute", emulated("the reference adapter executes a fixed deterministic script")),
+        (FEATURE_SKILLS_LIST, emulated("the reference adapter lists two scripted skills")),
+        (FEATURE_SKILL_SELECTION, run_scoped("the policy disables scripted skills until the run settles")),
         (FEATURE_TOOLS_LIST, emulated("the reference catalog is the scripted tool plus the session's attached sources")),
         (FEATURE_TOOL_SOURCES_ATTACH, attach_support()),
         (FEATURE_TOOLS_PROVIDE, provide_support()),
@@ -51,13 +53,22 @@ pub(super) fn features() -> BTreeMap<String, FeatureSupport> {
         (FEATURE_SESSION_MODEL_SWITCH, emulated("the reference adapter changes the session default within its fixed catalog")),
         (FEATURE_MODELS_LIST, native("the reference adapter serves its fixed catalog, which is exactly the set its model gate admits")),
         (FEATURE_INSTRUCTIONS, emulated("instructions are prepended to the scripted text so their effect is observable")),
-        (FEATURE_TOOL_SELECTION, run_scoped("the policy filters the scripted tool and is not retained past the run")),
+        (FEATURE_TOOL_SELECTION, FeatureSupport {
+            constraints: BTreeMap::from([(
+                CONSTRAINT_UNEXCLUDABLE.to_owned(), json(UNEXCLUDABLE_TOOLS),
+            )]),
+            ..run_scoped("the policy filters the scripted tool and is not retained past the run")
+        }),
         (FEATURE_STRUCTURED_OUTPUT, FeatureSupport {
             constraints: BTreeMap::from([(CONSTRAINT_FIXED_RESULT.to_owned(), raw(FIXED_RESULT))]),
             ..emulated("the scripted result is fixed, so only a schema that object satisfies is admitted")
         }),
     ]
     .into_iter()
+    .filter(|(key, _)| {
+        revision != RAW_CAPABILITY_REVISION
+            || !matches!(*key, FEATURE_SKILLS_LIST | FEATURE_SKILL_SELECTION)
+    })
     .map(|(key, support)| (key.to_owned(), support))
     .collect()
 }
@@ -75,7 +86,7 @@ impl Memory {
                 endpoint,
                 protocol_versions: vec![VERSION.to_owned()],
                 profiles: vec![PROFILE.to_owned()],
-                features: features(),
+                features: features(self.revision),
                 tools: scripted_catalog(),
                 sources: declared_sources(),
                 limits: Some(CapabilityLimits {
@@ -84,7 +95,7 @@ impl Memory {
                 }),
                 ..CapabilityDescriptor::default()
             },
-            capability_revision: CAPABILITY_REVISION.to_owned(),
+            capability_revision: self.revision.to_owned(),
             journal: JournalDescriptor {
                 scope: "session".to_owned(),
                 persistence: "process_memory".to_owned(),

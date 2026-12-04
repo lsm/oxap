@@ -41,6 +41,8 @@ const (
 
 var providedNameRE = regexp.MustCompile(providedNamePattern)
 
+var scriptedUnexcludable = []string{scriptedTool}
+
 var provideSupport = protocol.FeatureSupport{
 	Level: protocol.SupportEmulated,
 	Limits: map[string]json.RawMessage{
@@ -88,7 +90,10 @@ var attachSupport = protocol.FeatureSupport{
 	Reason: "sources are described and published back; the reference adapter runs no client for them",
 }
 
-const CapabilityRevision = "reference-memory-v18"
+const (
+	CapabilityRevision = "reference-memory-v20"
+	RawMemoryRevision  = "reference-memory-v19"
+)
 
 var errTerminalWon = fmt.Errorf("adapter: terminal event already emitted")
 
@@ -104,12 +109,14 @@ type Config struct {
 	Clock           Clock
 	IDs             IDGenerator
 	JournalCapacity int
+	Raw             bool
 }
 
 type Memory struct {
 	clock    Clock
 	ids      IDGenerator
 	capacity int
+	revision string
 
 	closedMu sync.Mutex
 	closed   map[protocol.SessionID]keptSession
@@ -128,7 +135,11 @@ func NewMemory(config Config) *Memory {
 	if capacity <= 0 {
 		capacity = defaultJournalCapacity
 	}
-	return &Memory{clock: clock, ids: ids, capacity: capacity, closed: map[protocol.SessionID]keptSession{}}
+	revision := CapabilityRevision
+	if config.Raw {
+		revision = RawMemoryRevision
+	}
+	return &Memory{revision: revision, clock: clock, ids: ids, capacity: capacity, closed: map[protocol.SessionID]keptSession{}}
 }
 
 func (m *Memory) Probe(context.Context) (Descriptor, error) {
@@ -156,8 +167,8 @@ func (m *Memory) Probe(context.Context) (Descriptor, error) {
 		"action.tools":                   {Level: protocol.SupportEmulated, Reason: "the reference adapter projects the scripted tool lifecycle"},
 		"action.tools.execute":           {Level: protocol.SupportEmulated, Reason: "the reference adapter executes a fixed deterministic script"},
 
-		protocol.FeatureSkillsList:        {Level: protocol.SupportEmulated, Reason: "the reference catalog contains two scripted skills"},
-		protocol.FeatureSkillSelection:    {Level: protocol.SupportEmulated, Scope: protocol.ScopeRun, Reason: "the scripted skill denylist applies for one run"},
+		protocol.FeatureSkillsList:        {Level: protocol.SupportEmulated, Reason: "the reference adapter lists two scripted skills"},
+		protocol.FeatureSkillSelection:    {Level: protocol.SupportEmulated, Scope: protocol.ScopeRun, Reason: "the policy disables scripted skills until the run settles"},
 		protocol.FeatureToolsList:         {Level: protocol.SupportEmulated, Reason: "the reference catalog is the scripted tool plus the session's attached sources"},
 		protocol.FeatureToolSourcesAttach: attachSupport,
 		protocol.FeatureToolsProvide:      provideSupport,
@@ -170,15 +181,20 @@ func (m *Memory) Probe(context.Context) (Descriptor, error) {
 		protocol.FeatureModelsList:   {Level: protocol.SupportNative, Reason: "the reference adapter serves its fixed catalog, which is exactly the set its model gate admits"},
 		protocol.FeatureInstructions: {Level: protocol.SupportEmulated, Reason: "instructions are prepended to the scripted text so their effect is observable"},
 		protocol.FeatureToolSelection: {
-			Level:  protocol.SupportEmulated,
-			Scope:  protocol.ScopeRun,
-			Reason: "the policy filters the scripted tool and is not retained past the run",
+			Level:       protocol.SupportEmulated,
+			Scope:       protocol.ScopeRun,
+			Reason:      "the policy filters the scripted tool and is not retained past the run",
+			Constraints: map[string]json.RawMessage{protocol.ConstraintUnexcludable: mustJSON(scriptedUnexcludable)},
 		},
 		protocol.FeatureStructuredOutput: {
 			Level:       protocol.SupportEmulated,
 			Constraints: map[string]json.RawMessage{protocol.ConstraintFixedResult: json.RawMessage(fixedResult)},
 			Reason:      "the scripted result is fixed, so only a schema that object satisfies is admitted",
 		},
+	}
+	if m.revision == RawMemoryRevision {
+		delete(features, protocol.FeatureSkillsList)
+		delete(features, protocol.FeatureSkillSelection)
 	}
 	endpoint := protocol.EndpointDescriptor{ID: endpointID, Name: "Deterministic In-Memory Reference Adapter", Version: protocol.Version, Adapter: "process-memory-script"}
 	return Descriptor{
@@ -196,7 +212,7 @@ func (m *Memory) Probe(context.Context) (Descriptor, error) {
 				MaxQueuedRunsPerSession: protocol.Limit(1),
 			},
 		},
-		CapabilityRevision:         CapabilityRevision,
+		CapabilityRevision:         m.revision,
 		Journal:                    JournalDescriptor{Scope: "session", Persistence: "process_memory", Replay: protocol.SupportDegraded, Capacity: m.capacity},
 		MaxActiveRunsPerSession:    2,
 		InteractiveGates:           true,
@@ -1134,7 +1150,7 @@ func (s *memorySession) Models(ctx context.Context, request protocol.ModelsReque
 	}
 
 	return Catalog{
-		Revision: CapabilityRevision,
+		Revision: s.owner.revision,
 		Models: protocol.ModelsResponse{
 			SessionID:      s.state.SessionID,
 			CurrentModelID: s.state.CurrentModelID,
@@ -1251,7 +1267,7 @@ func (s *memorySession) admitControls(request protocol.MessageSubmitRequest) (ad
 	case err != nil:
 		refuse(protocol.FeatureToolSelection, &UnsupportedControlError{Feature: protocol.FeatureToolSelection, Reason: ControlUnsatisfiable, Detail: err.Error()})
 	case policy != nil:
-		if defect := policy.Unsatisfiable(s.catalog(), true); defect != nil {
+		if defect := policy.UnsatisfiableWithConstraints(s.catalog(), true, scriptedUnexcludable); defect != nil {
 			refuse(protocol.FeatureToolSelection, &UnsupportedControlError{Feature: protocol.FeatureToolSelection, Reason: ControlUnsatisfiable, Tool: defect.Tool, Detail: defect.Reason})
 		} else {
 			controls.choice = policy
@@ -1349,7 +1365,7 @@ func (s *memorySession) Skills(ctx context.Context, request protocol.SkillsListR
 			}
 		}
 	}
-	return SkillCatalog{Revision: CapabilityRevision, Skills: protocol.SkillsListResponse{SessionID: request.SessionID, Skills: skills}}, nil
+	return SkillCatalog{Revision: s.owner.revision, Skills: protocol.SkillsListResponse{SessionID: request.SessionID, Skills: skills}}, nil
 }
 
 func (s *memorySession) Tools(ctx context.Context, request protocol.ToolsListRequest) (ToolCatalog, error) {
@@ -1374,7 +1390,7 @@ func (s *memorySession) Tools(ctx context.Context, request protocol.ToolsListReq
 
 		tools = append(tools, s.provided...)
 	}
-	return ToolCatalog{Revision: CapabilityRevision, Tools: protocol.ToolsListResponse{
+	return ToolCatalog{Revision: s.owner.revision, Tools: protocol.ToolsListResponse{
 		SessionID: request.SessionID,
 		Sources:   sources,
 		Tools:     tools,
@@ -1863,7 +1879,7 @@ func (s *memorySession) publishSettling(run *memoryRun, typ protocol.EnvelopeTyp
 	envelope.TimestampMS = &now
 	envelope.SessionID = s.state.SessionID
 	envelope.RunID = run.id
-	envelope.CapabilityRevision = CapabilityRevision
+	envelope.CapabilityRevision = s.owner.revision
 	switch typ {
 	case protocol.TypeActionCallRequested, protocol.TypeActionCallStarted, protocol.TypeActionCallProgress, protocol.TypeActionCallCompleted, protocol.TypeActionCallFailed, protocol.TypeActionCallCancelled, protocol.TypeActionPermissionRequested, protocol.TypeUserInputRequested:
 

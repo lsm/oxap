@@ -9,13 +9,14 @@ use oxap_adapter::{
 };
 use oxap_protocol::{
     CapabilityDescriptor, CompactionKind, EndpointDescriptor, FeatureSupport, ReasoningLevel,
-    RecoveryMetadata, SessionState, SessionStatus, SupportLevel, FEATURE_COMPACTION_POLICY,
-    FEATURE_CONTENT_IMAGE, FEATURE_INSTRUCTIONS, FEATURE_MODEL_SELECTION, FEATURE_OPEN_REOPEN,
-    FEATURE_SESSION_REASONING, FEATURE_STRUCTURED_OUTPUT, FEATURE_TOOL_SELECTION,
-    MODE_SESSION_LIVE, MODE_SESSION_OPEN, PROFILE, SCOPE_RUN, VERSION,
+    RecoveryMetadata, SessionState, SessionStatus, SupportLevel, ToolSourceDescriptor,
+    FEATURE_COMPACTION_POLICY, FEATURE_CONTENT_IMAGE, FEATURE_INSTRUCTIONS,
+    FEATURE_MODEL_SELECTION, FEATURE_OPEN_REOPEN, FEATURE_SESSION_REASONING,
+    FEATURE_STRUCTURED_OUTPUT, FEATURE_TOOL_SELECTION, MODE_SESSION_LIVE, MODE_SESSION_OPEN,
+    PROFILE, SCOPE_RUN, TOOL_SOURCE_REMOTE, VERSION,
 };
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::caller::Caller;
 use crate::client::{Client, ClientFactory};
@@ -43,6 +44,12 @@ pub struct Config {
     pub resume_thread_id: String,
     pub journal_capacity: usize,
     pub runtime: Runtime,
+}
+
+pub struct McpSource {
+    pub id: String,
+    pub url: String,
+    pub http_headers: BTreeMap<String, String>,
 }
 
 #[derive(Clone)]
@@ -88,15 +95,51 @@ impl Adapter {
     }
 
     pub fn open(&self, request: OpenRequest) -> Result<Session, Error> {
-        self.open_as(request, &Caller::default())
+        self.open_with_sources(request, &[])
     }
 
-    pub(crate) fn open_as(&self, request: OpenRequest, caller: &Caller) -> Result<Session, Error> {
+    pub fn open_with_sources(
+        &self,
+        request: OpenRequest,
+        sources: &[McpSource],
+    ) -> Result<Session, Error> {
+        self.open_as(request, &Caller::default(), sources)
+    }
+
+    pub(crate) fn open_as(
+        &self,
+        request: OpenRequest,
+        caller: &Caller,
+        sources: &[McpSource],
+    ) -> Result<Session, Error> {
         refuse_unadvertised_tool_sources(&request, &[])?;
         refuse_unadvertised_tools(&request, &[])?;
         let descriptor = self.describe();
         refuse_unadvertised_settings(&request, &descriptor.capabilities)?;
-        let settings = thread_config(&request)?;
+        let mut settings = thread_config(&request)?;
+        let mut public_sources = Vec::with_capacity(sources.len());
+        if !sources.is_empty() {
+            let mut servers = serde_json::Map::new();
+            for source in sources {
+                if source.id.is_empty() || source.url.is_empty() || servers.contains_key(&source.id)
+                {
+                    return Err(Error::InvalidResolution);
+                }
+                let mut server = json!({"url": source.url});
+                if !source.http_headers.is_empty() {
+                    server["http_headers"] = json!(source.http_headers);
+                }
+                servers.insert(source.id.clone(), server);
+                public_sources.push(ToolSourceDescriptor {
+                    id: source.id.clone(),
+                    kind: TOOL_SOURCE_REMOTE.into(),
+                    protocol: "mcp".into(),
+                    endpoint: source.url.clone(),
+                    ..ToolSourceDescriptor::default()
+                });
+            }
+            settings.insert("mcp_servers".into(), Value::Object(servers));
+        }
         if request.participant.id.as_str().is_empty() {
             return Err(Error::InvalidParticipant);
         }
@@ -132,7 +175,11 @@ impl Adapter {
             let response: ThreadStartResponse = caller
                 .call(&client, || call(&*client, METHOD_THREAD_START, &params))
                 .map_err(|failure| {
-                    fail(Error::Harness(format!("start Codex thread: {failure}")))
+                    fail(Error::Harness(if sources.is_empty() {
+                        format!("start Codex thread: {failure}")
+                    } else {
+                        "Codex thread/start failed with attached MCP sources".into()
+                    }))
                 })?;
             thread_id = response.thread.id;
             native_model = response.model;
@@ -150,11 +197,19 @@ impl Adapter {
             let response: ThreadResumeResponse = caller
                 .call(&client, || call(&*client, METHOD_THREAD_RESUME, &params))
                 .map_err(|failure| {
+                    let detail = if sources.is_empty() {
+                        format!("resume Codex thread: {failure}")
+                    } else {
+                        "Codex thread/resume failed with attached MCP sources".into()
+                    };
                     fail(match failure.fault {
-                        Fault::Remote { .. } if request.reopen => reopen_refused(&format!(
-                            "Codex could not load the bound thread: {failure}"
-                        )),
-                        _ => Error::Harness(format!("resume Codex thread: {failure}")),
+                        Fault::Remote { .. } if request.reopen && sources.is_empty() => {
+                            reopen_refused(&format!(
+                                "Codex could not load the bound thread: {failure}"
+                            ))
+                        }
+                        Fault::Remote { .. } if request.reopen => reopen_refused(&detail),
+                        _ => Error::Harness(detail),
                     })
                 })?;
             if response.thread.id != thread_id {
@@ -198,6 +253,7 @@ impl Adapter {
             },
             updated_at_ms: self.config.runtime.now_ms(),
             recovery,
+            sources: public_sources,
             reasoning_level: level,
             compaction_policy: request.compaction_policy,
             ..SessionState::default()
@@ -344,6 +400,7 @@ pub(crate) fn features() -> BTreeMap<String, FeatureSupport> {
         ("run.replay", feature(SupportLevel::DEGRADED, "only adapter-emitted events in bounded process memory are replayable")),
         ("action.tools", feature(SupportLevel::DEGRADED, normalized)),
         ("action.tools.execute", feature(SupportLevel::DEGRADED, normalized)),
+        ("action.tools.list", feature(SupportLevel::DEGRADED, "MCP tools only")),
         ("action.permissions", feature(SupportLevel::NATIVE, "command and file-change reverse approvals are correlated and round-trip once")),
         ("user_input", feature(SupportLevel::DEGRADED, "Codex option questions normalize to OAP single-choice input")),
         (FEATURE_OPEN_REOPEN, feature(SupportLevel::NATIVE, "thread/resume reloads the thread the session's binding names and reports the model it resumed under")),

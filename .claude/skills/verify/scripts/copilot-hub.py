@@ -100,8 +100,8 @@ def main():
     args = parser.parse_args()
     output = Path(args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
-    binary = output / "goap"
-    built = subprocess.run(["go", "build", "-o", str(binary), "./go/cmd/goap"], cwd=ROOT,
+    binary = output / "goxap"
+    built = subprocess.run(["go", "build", "-o", str(binary), "./go/cmd/goxap"], cwd=ROOT,
                            capture_output=True, text=True, timeout=180)
     (output / "build.txt").write_text(built.stdout + built.stderr)
     assert built.returncode == 0, built.stdout + built.stderr

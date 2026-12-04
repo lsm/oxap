@@ -11,7 +11,7 @@ rewrites a map together with the cases stays self-consistent and green. The
 opt-in check anchors the maps to upstream instead:
 
 ```sh
-OAP_DSH_PROVENANCE_CHECK=1 go test ./go/adapter/deepseek/ \
+OXAP_DSH_PROVENANCE_CHECK=1 go test ./go/adapter/deepseek/ \
   -run TestCorpusProvenanceSourcesExistInTheirDeclaredCommits -count=1
 ```
 

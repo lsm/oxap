@@ -335,6 +335,12 @@ impl Endpoint {
         if *kind == EnvelopeType::MODELS_REQUEST {
             return self.models(envelope);
         }
+        if *kind == EnvelopeType::SKILLS_LIST_REQUEST {
+            return Err(hub_refusal(crate::gate::unadvertised(
+                oxap_protocol::FEATURE_SKILLS_LIST,
+                "",
+            )));
+        }
         if *kind == EnvelopeType::ACTION_TOOLS_LIST_REQUEST {
             return self.tools(envelope);
         }
@@ -367,7 +373,16 @@ impl Endpoint {
     }
 
     fn probe(&self) -> Result<oxap_adapter::Descriptor, WireError> {
-        block_on(self.hub.probe(&self.adapter)).map_err(hub_refusal)
+        let mut descriptor = block_on(self.hub.probe(&self.adapter)).map_err(hub_refusal)?;
+        descriptor
+            .capabilities
+            .features
+            .remove(oxap_protocol::FEATURE_SKILLS_LIST);
+        descriptor
+            .capabilities
+            .features
+            .remove(oxap_protocol::FEATURE_SKILL_SELECTION);
+        Ok(descriptor)
     }
 
     fn reply(
@@ -733,6 +748,12 @@ impl Endpoint {
         let request = envelope
             .decode_payload::<oxap_protocol::MessageSubmitRequest>()
             .map_err(|err| wire("invalid_payload", err))?;
+        if request.skill_choice.is_some() {
+            return Err(hub_refusal(crate::gate::unadvertised(
+                oxap_protocol::FEATURE_SKILL_SELECTION,
+                "",
+            )));
+        }
         let subscription = self.hub.subscribe(entry.id()).map_err(hub_refusal)?;
         let admission = block_on(entry.submit(oxap_adapter::SubmitRequest {
             request,
@@ -1067,7 +1088,15 @@ pub(crate) struct Out {
 }
 
 impl Out {
-    pub(crate) fn send(&self, mut line: Vec<u8>) -> Result<(), EndpointError> {
+    pub(crate) fn send(&self, line: Vec<u8>) -> Result<(), EndpointError> {
+        self.send_until(line, || false)
+    }
+
+    pub(crate) fn send_until(
+        &self,
+        mut line: Vec<u8>,
+        finished: impl Fn() -> bool,
+    ) -> Result<(), EndpointError> {
         if line.len() + 1 > self.limit {
             return Err(EndpointError::FrameTooLarge(line.len()));
         }
@@ -1077,7 +1106,7 @@ impl Out {
             match self.sender.try_send(line) {
                 Ok(()) => return Ok(()),
                 Err(std::sync::mpsc::TrySendError::Full(back)) => {
-                    if Instant::now() >= deadline {
+                    if Instant::now() >= deadline || finished() {
                         return Err(EndpointError::ShutdownStalled);
                     }
                     line = back;

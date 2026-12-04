@@ -51,7 +51,7 @@ CASES = {
 
 
 def check_registries():
-    _, start, registry = (ROOT / "zig/src/tools/makai.zig").read_text().partition("const AgentRegistry = struct {")
+    _, start, registry = (ROOT / "zig/src/tools/oxap.zig").read_text().partition("const AgentRegistry = struct {")
     zig, end, _ = registry.partition("\n};")
     assert start and end, "could not locate the Zig Agent registry"
     go = (ROOT / "go/serve/registry.go").read_text().split("func buildAdapter(", 1)[1]
@@ -377,7 +377,7 @@ def verify(kind, case, binary, slow, output, runtime):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--oxap", required=True, type=Path)
-    parser.add_argument("--goap", required=True, type=Path)
+    parser.add_argument("--goxap", required=True, type=Path)
     parser.add_argument("--rust-hub", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--case", choices=CASES, action="append")
@@ -385,7 +385,7 @@ def main():
     args = parser.parse_args()
     check_registries()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    binaries = {"zig": args.oxap.resolve(), "go": args.goap.resolve(), "rust": args.rust_hub.resolve()}
+    binaries = {"zig": args.oxap.resolve(), "go": args.goxap.resolve(), "rust": args.rust_hub.resolve()}
     failures = 0
     count = 0
     for kind in args.case or CASES:

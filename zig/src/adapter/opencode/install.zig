@@ -202,7 +202,7 @@ test "an archive or a binary that is not the one the catalog pins is refused and
     try testing.expect(try installed(arena, home) == null);
 }
 
-test "this platform's pinned archive, when the catalog has one, is a download oapx knows how to unpack" {
+test "this platform's pinned archive, when the catalog has one, is a download oxap knows how to unpack" {
     const pinned = artifact orelse return error.SkipZigTest;
     try testing.expectEqual(@as(usize, 64), pinned.sha256.len);
     try testing.expectEqual(@as(usize, 64), pinned.binary_sha256.len);

@@ -2,7 +2,10 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
 use oxap_inference_serve::{Runner, CODE_MODEL_NOT_FOUND, PROFILE, PROTOCOL, VERSION};
-use oxap_provider::{CompatOptions, ListedModel};
+use oxap_provider::{
+    CompatOptions, ListedModel, AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API,
+    OPENAI_RESPONSES_API,
+};
 use serde_json::{json, Map, Value};
 
 pub(crate) const DESCRIBE: &str = "provider.describe.request";
@@ -13,7 +16,9 @@ fn wire(api: &str) -> Option<&'static str> {
     match api {
         "openai-completions" => Some("openai-chat-completions"),
         "anthropic-messages" => Some("anthropic-messages"),
-        "openai-responses" => Some("openai-responses"),
+        OPENAI_RESPONSES_API | AZURE_OPENAI_RESPONSES_API | OPENAI_CODEX_RESPONSES_API => {
+            Some(OPENAI_RESPONSES_API)
+        }
         "google-generative-ai" => Some("other:google-generative-ai"),
         "google-gemini-cli" => Some("other:google-gemini-cli"),
         "ollama" => Some("other:ollama-chat"),
@@ -85,9 +90,14 @@ fn providers(runner: &Runner) -> Vec<Value> {
             "framing": if model.api == "ollama" { "ndjson" } else { "sse" },
             "endpoint": model.base_url.clone().unwrap_or_default(),
             "snapshot_policies": ["never"], "answers_sync": true, "credential_grant": "none",
+            "grant_kinds": [],
             "allows_anonymous": model.allows_anonymous, "round_trips_carry": false});
         if let Some(id) = wire_id {
             descriptor["wire_id"] = json!(id);
+        }
+        if crate::grant::SUPPORTED {
+            descriptor["credential_grant"] = json!("out_of_band");
+            descriptor["grant_kinds"] = json!(["static"]);
         }
         if let Some(options) = &model.compat {
             let facts = compatibility(options);

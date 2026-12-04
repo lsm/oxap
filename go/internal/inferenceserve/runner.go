@@ -25,7 +25,7 @@ const (
 	maxErrorBody = 64 * 1024
 )
 
-var oapWires = map[string]string{
+var oxapWires = map[string]string{
 	"openai-chat-completions": "openai-completions",
 	"anthropic-messages":      "anthropic-messages",
 	"openai-responses":        "openai-responses",
@@ -88,7 +88,7 @@ func ParseModelRef(ref string) (ModelRef, bool) {
 		return ModelRef{}, false
 	}
 	component := rest[:at]
-	wire, known := oapWires[component]
+	wire, known := oxapWires[component]
 	if !known {
 		id, other := strings.CutPrefix(component, "other:")
 		if !other || id == "" {

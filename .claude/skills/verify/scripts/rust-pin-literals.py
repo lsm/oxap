@@ -15,9 +15,9 @@ def main():
     versions = json.loads(Path("harnesses/pi.json").read_text())["versions"]
     pin = next(version for version in versions if version["status"] == "current")
     with TemporaryDirectory(prefix="rust-pin-check-") as build:
-        binary = Path(build) / "goap"
+        binary = Path(build) / "goxap"
         subprocess.run(
-            ["go", "build", "-o", binary, "./go/cmd/goap"], check=True, timeout=120
+            ["go", "build", "-o", binary, "./go/cmd/goxap"], check=True, timeout=120
         )
         with TemporaryDirectory(dir=Path.cwd() / "rust", prefix="pin-probe-") as directory:
             probe = Path(directory) / "probe.rs"

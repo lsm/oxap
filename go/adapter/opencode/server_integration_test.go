@@ -24,12 +24,12 @@ import (
 )
 
 func TestOpenCodeServerIntegration(t *testing.T) {
-	if os.Getenv("OAP_OPENCODE_INTEGRATION") != "1" {
-		t.Skip("set OAP_OPENCODE_INTEGRATION=1 and absolute OAP_OPENCODE_BIN to run the pinned server gate; optionally set OAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_OPENCODE_INTEGRATION") != "1" {
+		t.Skip("set OXAP_OPENCODE_INTEGRATION=1 and absolute OXAP_OPENCODE_BIN to run the pinned server gate; optionally set OXAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
-	binary := adaptertest.VerifiedBinary(t, "OAP_OPENCODE_BIN", "OAP_OPENCODE_SHA256", "an opencode "+PinnedTag+" binary")
-	if got := os.Getenv("OAP_OPENCODE_TAG"); got != "" && got != PinnedTag {
-		t.Fatalf("OAP_OPENCODE_TAG=%q does not match the pinned %s", got, PinnedTag)
+	binary := adaptertest.VerifiedBinary(t, "OXAP_OPENCODE_BIN", "OXAP_OPENCODE_SHA256", "an opencode "+PinnedTag+" binary")
+	if got := os.Getenv("OXAP_OPENCODE_TAG"); got != "" && got != PinnedTag {
+		t.Fatalf("OXAP_OPENCODE_TAG=%q does not match the pinned %s", got, PinnedTag)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -119,10 +119,10 @@ func startPinnedServer(t *testing.T, ctx context.Context, binary string, environ
 }
 
 func TestOpenCodeServerTakesALiveVariant(t *testing.T) {
-	if os.Getenv("OAP_OPENCODE_INTEGRATION") != "1" {
-		t.Skip("set OAP_OPENCODE_INTEGRATION=1 and absolute OAP_OPENCODE_BIN to run the pinned server gate; optionally set OAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_OPENCODE_INTEGRATION") != "1" {
+		t.Skip("set OXAP_OPENCODE_INTEGRATION=1 and absolute OXAP_OPENCODE_BIN to run the pinned server gate; optionally set OXAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
-	binary := adaptertest.VerifiedBinary(t, "OAP_OPENCODE_BIN", "OAP_OPENCODE_SHA256", "an opencode "+PinnedTag+" binary")
+	binary := adaptertest.VerifiedBinary(t, "OXAP_OPENCODE_BIN", "OXAP_OPENCODE_SHA256", "an opencode "+PinnedTag+" binary")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	config := `{"provider":{"fixture":{"npm":"@ai-sdk/openai-compatible","name":"fixture","options":{"baseURL":"http://127.0.0.1:1/v1","apiKey":"fixture"},"models":{"model":{"name":"model","reasoning":true,"variants":{"low":{"reasoningEffort":"low"},"high":{"reasoningEffort":"high"}}}}}}}`
@@ -184,10 +184,10 @@ func fakeProvider(t *testing.T, pieces ...string) string {
 }
 
 func TestOpenCodeServerRunsATurnToCompletionAgainstALocalProvider(t *testing.T) {
-	if os.Getenv("OAP_OPENCODE_INTEGRATION") != "1" {
-		t.Skip("set OAP_OPENCODE_INTEGRATION=1 and absolute OAP_OPENCODE_BIN to run the pinned server gate; optionally set OAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_OPENCODE_INTEGRATION") != "1" {
+		t.Skip("set OXAP_OPENCODE_INTEGRATION=1 and absolute OXAP_OPENCODE_BIN to run the pinned server gate; optionally set OXAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
-	binary := adaptertest.VerifiedBinary(t, "OAP_OPENCODE_BIN", "OAP_OPENCODE_SHA256", "an opencode "+PinnedTag+" binary")
+	binary := adaptertest.VerifiedBinary(t, "OXAP_OPENCODE_BIN", "OXAP_OPENCODE_SHA256", "an opencode "+PinnedTag+" binary")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	config := `{"provider":{"fixture":{"npm":"@ai-sdk/openai-compatible","name":"fixture","options":{"baseURL":` + strconv.Quote(fakeProvider(t, "po", "ng")) + `,"apiKey":"fixture"},"models":{"model":{"name":"model"}}}},"model":"fixture/model","small_model":"fixture/model"}`
@@ -273,7 +273,7 @@ func streamChunks(w http.ResponseWriter, chunks ...string) {
 
 func liveTurn(t *testing.T, provider string, timeout time.Duration) []protocol.Envelope {
 	t.Helper()
-	binary := adaptertest.VerifiedBinary(t, "OAP_OPENCODE_BIN", "OAP_OPENCODE_SHA256", "an opencode "+PinnedTag+" binary")
+	binary := adaptertest.VerifiedBinary(t, "OXAP_OPENCODE_BIN", "OXAP_OPENCODE_SHA256", "an opencode "+PinnedTag+" binary")
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	config := `{"provider":{"fixture":{"npm":"@ai-sdk/openai-compatible","name":"fixture","options":{"baseURL":` + strconv.Quote(provider) + `,"apiKey":"fixture"},"models":{"model":{"name":"model","tool_call":true}}}},"model":"fixture/model","small_model":"fixture/model"}`
@@ -297,8 +297,8 @@ func liveTurn(t *testing.T, provider string, timeout time.Duration) []protocol.E
 }
 
 func TestOpenCodeServerFailsAMalformedToolCallAndTheRunGoesOn(t *testing.T) {
-	if os.Getenv("OAP_OPENCODE_INTEGRATION") != "1" {
-		t.Skip("set OAP_OPENCODE_INTEGRATION=1 and absolute OAP_OPENCODE_BIN to run the pinned server gate; optionally set OAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_OPENCODE_INTEGRATION") != "1" {
+		t.Skip("set OXAP_OPENCODE_INTEGRATION=1 and absolute OXAP_OPENCODE_BIN to run the pinned server gate; optionally set OXAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
 	provider, calls := scriptedProvider(t,
 		func(w http.ResponseWriter) {
@@ -328,8 +328,8 @@ func TestOpenCodeServerFailsAMalformedToolCallAndTheRunGoesOn(t *testing.T) {
 }
 
 func TestOpenCodeServerNamesAGoUsageLimitAndItsReset(t *testing.T) {
-	if os.Getenv("OAP_OPENCODE_INTEGRATION") != "1" {
-		t.Skip("set OAP_OPENCODE_INTEGRATION=1 and absolute OAP_OPENCODE_BIN to run the pinned server gate; optionally set OAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_OPENCODE_INTEGRATION") != "1" {
+		t.Skip("set OXAP_OPENCODE_INTEGRATION=1 and absolute OXAP_OPENCODE_BIN to run the pinned server gate; optionally set OXAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
 	provider, calls := scriptedProvider(t, func(w http.ResponseWriter) {
 		w.Header().Set("Content-Type", "application/json")

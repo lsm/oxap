@@ -3,7 +3,7 @@ const compat = @import("compat");
 const json_writer = @import("json/writer");
 
 fn tmpBase(allocator: std.mem.Allocator, tmp: *std.testing.TmpDir) ![]u8 {
-    const base = try std.fs.path.join(allocator, &.{ ".zig-cache", "tmp", &tmp.sub_path, "makai" });
+    const base = try std.fs.path.join(allocator, &.{ ".zig-cache", "tmp", &tmp.sub_path, "oxap" });
     errdefer allocator.free(base);
     try compat.fs.createDir(compat.fs.getCwd(), base);
     return base;

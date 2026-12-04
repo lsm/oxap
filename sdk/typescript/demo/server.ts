@@ -3,11 +3,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import {
-  createMakaiClient,
-  MakaiAuthRequiredError,
+  createOxapClient,
+  OxapAuthRequiredError,
   type AuthKind,
-  type CreateMakaiClientOptions,
-  type MakaiAuthEvent,
+  type CreateOxapClientOptions,
+  type OxapAuthEvent,
   type ProviderAuthInfo,
   type ProviderStreamEvent,
 } from "../src";
@@ -32,7 +32,7 @@ type AuthSession = {
   id: string;
   provider: string;
   status: AuthSessionStatus;
-  events: MakaiAuthEvent[];
+  events: OxapAuthEvent[];
   error?: string;
   createdAt: number;
   updatedAt: number;
@@ -115,7 +115,7 @@ function appendProviderStreamText(reply: string, event: ProviderStreamEvent): st
   return reply + event.delta;
 }
 
-function hasConfiguredMakaiRuntime(options: DemoServerOptions, binaryPath: string | undefined): boolean {
+function hasConfiguredOxapRuntime(options: DemoServerOptions, binaryPath: string | undefined): boolean {
   return Boolean(options.command || binaryPath);
 }
 
@@ -124,7 +124,7 @@ function fixtureReply(model: string, message: string): string {
 }
 
 function chatErrorStatus(error: unknown): number {
-  if (error instanceof MakaiAuthRequiredError) return 400;
+  if (error instanceof OxapAuthRequiredError) return 400;
   return 500;
 }
 
@@ -149,7 +149,7 @@ export function createDemoServer(options: DemoServerOptions = {}): Server {
   const homeDir = options.homeDir ?? process.env.HOME ?? "";
   const binaryPath = options.binaryPath ?? process.env.OXAP_SDK_BINARY_PATH;
 
-  function clientOptions(extra?: Partial<CreateMakaiClientOptions>): CreateMakaiClientOptions {
+  function clientOptions(extra?: Partial<CreateOxapClientOptions>): CreateOxapClientOptions {
     const env: NodeJS.ProcessEnv = { ...process.env, ...(options.env ?? {}), ...(homeDir ? { HOME: homeDir } : {}) };
     return {
       ...(options.command ? { command: options.command, args: options.args, env } : binaryPath ? { resolver: { binaryPath }, env } : { env, resolver: { binaryPath: "" } }),
@@ -158,9 +158,9 @@ export function createDemoServer(options: DemoServerOptions = {}): Server {
   }
 
   async function resolveOAuthProviders(): Promise<ProviderAuthInfo[]> {
-    let client: Awaited<ReturnType<typeof createMakaiClient>> | undefined;
+    let client: Awaited<ReturnType<typeof createOxapClient>> | undefined;
     try {
-      client = await createMakaiClient(clientOptions());
+      client = await createOxapClient(clientOptions());
       return await client.auth.listProviders();
     } catch {
       return FALLBACK_AUTH_PROVIDERS.map((provider) => ({
@@ -208,9 +208,9 @@ export function createDemoServer(options: DemoServerOptions = {}): Server {
 
       const provider = body.provider;
       void (async () => {
-        let client: Awaited<ReturnType<typeof createMakaiClient>> | undefined;
+        let client: Awaited<ReturnType<typeof createOxapClient>> | undefined;
         try {
-          client = await createMakaiClient(clientOptions());
+          client = await createOxapClient(clientOptions());
           await client.auth.login(provider, {
             onEvent: (event) => {
               session.events.push(event);
@@ -271,13 +271,13 @@ export function createDemoServer(options: DemoServerOptions = {}): Server {
         return true;
       }
 
-      let client: Awaited<ReturnType<typeof createMakaiClient>> | undefined;
+      let client: Awaited<ReturnType<typeof createOxapClient>> | undefined;
       try {
         let reply = "";
-        if (providerId === "test-fixture" && !hasConfiguredMakaiRuntime(options, binaryPath)) {
+        if (providerId === "test-fixture" && !hasConfiguredOxapRuntime(options, binaryPath)) {
           reply = fixtureReply(model, message);
         } else {
-          client = await createMakaiClient(clientOptions());
+          client = await createOxapClient(clientOptions());
           for await (const event of client.provider.stream({
             model_ref: modelRefFor(providerId, model),
             messages: [{ role: "user", content: message }],
@@ -384,7 +384,7 @@ if (require.main === module) {
     binaryPath: process.env.OXAP_SDK_BINARY_PATH,
   })
     .then(({ url }) => {
-      process.stdout.write(`Makai TS SDK demo running at ${url}\n`);
+      process.stdout.write(`OXAP TS SDK demo running at ${url}\n`);
     })
     .catch((error: unknown) => {
       process.stderr.write(

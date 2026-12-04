@@ -8,7 +8,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[4]
 RUST = ["cargo", "run", "--quiet", "--manifest-path", "rust/Cargo.toml",
         "-p", "oxap-validation", "--example", "validate", "--"]
-GO = ["go", "run", "./go/cmd/goap", "validate", "--format", "json"]
+GO = ["go", "run", "./go/cmd/goxap", "validate", "--format", "json"]
 
 
 def codes(command, path, output, label):

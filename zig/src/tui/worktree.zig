@@ -604,17 +604,17 @@ fn joinArgs(allocator: std.mem.Allocator, argv: []const []const u8) ![]u8 {
 }
 
 test "isUnderBase matches on a path component boundary" {
-    try std.testing.expect(isUnderBase("/home/u/.oapx/worktrees/repo-x", "/home/u/.oapx/worktrees"));
-    try std.testing.expect(isUnderBase("/home/u/.oapx/worktrees", "/home/u/.oapx/worktrees"));
-    try std.testing.expect(!isUnderBase("/home/u/.oapx/worktrees2/repo", "/home/u/.oapx/worktrees"));
-    try std.testing.expect(!isUnderBase("/repo", "/home/u/.oapx/worktrees"));
+    try std.testing.expect(isUnderBase("/home/u/.oxap/worktrees/repo-x", "/home/u/.oxap/worktrees"));
+    try std.testing.expect(isUnderBase("/home/u/.oxap/worktrees", "/home/u/.oxap/worktrees"));
+    try std.testing.expect(!isUnderBase("/home/u/.oxap/worktrees2/repo", "/home/u/.oxap/worktrees"));
+    try std.testing.expect(!isUnderBase("/repo", "/home/u/.oxap/worktrees"));
     try std.testing.expect(!isUnderBase("/repo", ""));
 }
 
 test "worktreePath joins the base with the repo name and session id" {
-    const path = try worktreePath(std.testing.allocator, "/home/u/.oapx/worktrees", "/repo/project", "abc");
+    const path = try worktreePath(std.testing.allocator, "/home/u/.oxap/worktrees", "/repo/project", "abc");
     defer std.testing.allocator.free(path);
-    try std.testing.expectEqualStrings("/home/u/.oapx/worktrees/project-abc", path);
+    try std.testing.expectEqualStrings("/home/u/.oxap/worktrees/project-abc", path);
 }
 
 fn worktreeTestBase(allocator: std.mem.Allocator, tmp: *std.testing.TmpDir) ![]u8 {

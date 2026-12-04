@@ -4,7 +4,7 @@ The parity job drives the same requests through the Zig, Go and Rust
 endpoints where their adapter support overlaps. When they disagree, a
 decision, a draft or a corpus decides (Decision 0032).
 
-`goap check` already covers the fixtures, the schemas and the reference
+`goxap check` already covers the fixtures, the schemas and the reference
 adapter, and the per-harness corpora already cover each adapter's native wire
 against recorded frames. So the job is not "does each tree work". It is the
 narrower question those cannot answer: **given the same request, do the
@@ -16,7 +16,7 @@ endpoints emit the same answer, in the same order, with the same refusals?**
 | --- | --- | --- |
 | a payload the two trees decode into different values | the content diff, per envelope | the ordered diff, which sees order |
 | an answer one tree refuses and the other admits | the content diff | — |
-| **the order of a run's events** | `runOrderDifference` within `TestBackendsMatchOapx`, since #475 | anything in the corpus or the unit tests |
+| **the order of a run's events** | `runOrderDifference` within `TestBackendsMatchOxap`, since #475 | anything in the corpus or the unit tests |
 | a refusal's code, reason or detail that differs | the content diff | — |
 | **what each tree writes to the harness** | the child diff (`childLineDifference`) and, for `opencode`, the fake server's transcript | nothing — a tree can serve identical envelopes while driving its child differently, and only a second tree shows that |
 | a **contested settlement** — several calls open at once, and the order the tree closes them in | the ordered comparison, and `pi-two-open-calls` is the fixture | nothing else: the `memory` run has two interactions but opens them one after the other, so a terminal event sweeping several open calls needs a backend without that ceiling |
@@ -81,7 +81,7 @@ the open children by `order`, and out of its Zig counterpart; sorting that sweep
 the other way round makes this fixture fail, which is what makes it worth having.
 
 **The served backend tests compare content, run order and child messages.**
-`TestBackendsMatchOapx` uses a single Go exchange per fixture and compares
+`TestBackendsMatchOxap` uses a single Go exchange per fixture and compares
 it with Zig and, when available, Rust. For Codex, Zig advertises native
 steering under its own `-steer` capability revision. The parity comparison
 expects the cataloged Zig revision and native feature. It also expects Zig
@@ -89,12 +89,12 @@ to refuse an idle steer with `invalid_steer_target` and `no_active_run`.
 The other envelope fields, run order, and native traffic are compared directly. The three-way fixtures are `acp`,
 `codex`, `deepseek`, `deepseek-switch` and `memory`. `copilot` is covered
 by the Go and Rust job's `TestBackendsMatchRustHub`.
-`TestMemoryBackendMatchesOapx` compares the memory backend's output as a
+`TestMemoryBackendMatchesOxap` compares the memory backend's output as a
 *sorted* set, so it is order-blind by construction: it answers "do the two
 trees emit the same envelopes", not "in what order". The order claim belongs to
 the fixture, not to the backend test.
 
-**The provider profile has its own test.** `TestInferenceTracesMatchOapx`
+**The provider profile has its own test.** `TestInferenceTracesMatchOxap`
 (`go/internal/inferenceserve`) serves one `inference.create.request` from
 `oapx serve provider` and from the Go `Runner` against the same loopback
 provider, model discovery included, for five turns: text, reasoning then
@@ -106,7 +106,7 @@ never `sequence`.
 ## What it is not for
 
 - **It is not conformance.** A tree can agree with the other tree and both be
-  wrong; that is what `goap validate` and the conformance corpus are for.
+  wrong; that is what `goxap validate` and the conformance corpus are for.
 - **It is not the harness's coverage.** A harness whose adapter agrees with
   the other adapter may still be driven wrongly; the corpora record the real
   wire and the per-adapter tests drive the adapter.
@@ -124,15 +124,15 @@ never `sequence`.
 ```sh
 zig build --build-file zig/build.zig install --prefix /tmp/oapx
 cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-OAP_OAPX_BIN=/tmp/oapx/bin/oxap OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+OXAP_ZIG_BIN=/tmp/oapx/bin/oxap OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
   bash .claude/skills/verify/scripts/backend-parity.sh
-OAP_OAPX_BIN=/tmp/oapx/bin/oxap go test ./go/cmd/goap/ \
-  -run TestMemoryBackendMatchesOapx
-OAP_OAPX_BIN=/tmp/oapx/bin/oxap go test ./go/internal/inferenceserve/ \
-  -run TestInferenceTracesMatchOapx
+OXAP_ZIG_BIN=/tmp/oapx/bin/oxap go test ./go/cmd/goxap/ \
+  -run TestMemoryBackendMatchesOxap
+OXAP_ZIG_BIN=/tmp/oapx/bin/oxap go test ./go/internal/inferenceserve/ \
+  -run TestInferenceTracesMatchOxap
 ```
 
-Without `OAP_OAPX_BIN` the tests skip. `TestBackendsMatchOapx` can also run
+Without `OXAP_ZIG_BIN` the tests skip. `TestBackendsMatchOxap` can also run
 with Zig and Go alone. The verifier requires both binaries and a passing Rust
 comparison for each three-way fixture. CI covers these tests in three jobs:
 `backend-parity` for the fixtures and the provider traces, `memory-conformance` for the memory

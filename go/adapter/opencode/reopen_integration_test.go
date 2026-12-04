@@ -66,10 +66,10 @@ func serveInHome(t *testing.T, ctx context.Context, binary, home string, environ
 }
 
 func TestOpenCodeServerReopensItsBoundSessionAfterARestart(t *testing.T) {
-	if os.Getenv("OAP_OPENCODE_INTEGRATION") != "1" {
-		t.Skip("set OAP_OPENCODE_INTEGRATION=1 and absolute OAP_OPENCODE_BIN to run the pinned server gate; optionally set OAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_OPENCODE_INTEGRATION") != "1" {
+		t.Skip("set OXAP_OPENCODE_INTEGRATION=1 and absolute OXAP_OPENCODE_BIN to run the pinned server gate; optionally set OXAP_OPENCODE_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
-	binary := adaptertest.VerifiedBinary(t, "OAP_OPENCODE_BIN", "OAP_OPENCODE_SHA256", "an opencode "+PinnedTag+" binary")
+	binary := adaptertest.VerifiedBinary(t, "OXAP_OPENCODE_BIN", "OXAP_OPENCODE_SHA256", "an opencode "+PinnedTag+" binary")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	config := `{"provider":{"fixture":{"npm":"@ai-sdk/openai-compatible","name":"fixture","options":{"baseURL":"http://127.0.0.1:1/v1","apiKey":"fixture"},"models":{"model":{"name":"model"}}}}}`

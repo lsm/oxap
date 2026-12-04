@@ -73,9 +73,10 @@ fn unexpected_arguments_return_usage() {
     let home = tempfile::tempdir().unwrap();
     for args in [["--json", "--json"].as_slice(), ["--unknown"].as_slice()] {
         let output = providers(home.path(), None, args);
-        assert_eq!(output.status.code(), Some(2));
+        assert_eq!(output.status.code(), Some(1));
         assert!(output.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&output.stderr)
-            .starts_with("usage: oap-rust-hub auth providers [--json]"));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("auth providers [--json]"));
+        assert!(stderr.ends_with("error: InvalidArgument\n"));
     }
 }

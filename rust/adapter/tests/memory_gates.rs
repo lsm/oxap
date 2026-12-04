@@ -401,7 +401,6 @@ fn a_queued_run_starts_when_the_active_one_settles() {
 fn an_output_schema_run_completes_with_the_fixed_result() {
     let session = session(64);
     let request = MessageSubmitRequest {
-        tool_choice: raw(r#"{"allowed":[]}"#),
         output_schema: raw(r#"{"type":"object","properties":{"ok":{"type":"boolean"}}}"#),
         instructions: Some("Be terse.".into()),
         ..plain()
@@ -414,8 +413,13 @@ fn an_output_schema_run_completes_with_the_fixed_result() {
         "{}",
         delta.part.text
     );
-    answer(&session, admission.run_id.as_ref().unwrap(), &events);
-    events.extend(drain(&mut stream));
+    let tail = resolve_gates(
+        &session,
+        admission.run_id.as_ref().unwrap(),
+        &mut stream,
+        &events,
+    );
+    events.extend(tail);
     let completed = events.last().unwrap();
     assert_eq!(completed.envelope_type, EnvelopeType::RUN_COMPLETED);
     let payload: RunCompletedPayload = completed.decode_payload().unwrap();

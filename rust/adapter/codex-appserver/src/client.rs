@@ -14,6 +14,15 @@ pub trait Client: Send + Sync {
         deadline: Option<Instant>,
     ) -> Result<Box<RawValue>, Error>;
 
+    fn call_query(
+        &self,
+        method: &str,
+        params: Box<RawValue>,
+        deadline: Instant,
+    ) -> Result<Box<RawValue>, Error> {
+        self.call(method, params, Some(deadline))
+    }
+
     fn reserve_request_id(&self) -> RequestId {
         RequestId::Integer(i64::MAX)
     }

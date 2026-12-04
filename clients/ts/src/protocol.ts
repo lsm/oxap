@@ -221,6 +221,11 @@ export interface ErrorResponse {
   error: ProtocolError;
 }
 
+export interface ProviderErrorPayload {
+  error: ProtocolError;
+  protocol_versions?: [string, ...string[]];
+}
+
 export interface RecoveryMetadata {
   recovered?: boolean;
   previous_session_id?: string;
@@ -290,7 +295,7 @@ export interface FeatureSupport {
   reason?: string;
   scope?: string;
   modes?: string[];
-  constraints?: { fixed_result?: Record<string, unknown> } & Record<string, unknown>;
+  constraints?: { fixed_result?: Record<string, unknown>; unexcludable?: string[] } & Record<string, unknown>;
   limits?: {
     max_sources?: number;
     transports?: [ToolSourceKind, ...ToolSourceKind[]];

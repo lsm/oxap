@@ -16,7 +16,7 @@ const ProviderProtocolRuntime = protocol_runtime.ProviderProtocolRuntime;
 
 const protocol_types = envelope.protocol_types;
 
-const FORCED_OPENAI_BASE_URL = "https://env-override.makai.test/openai";
+const FORCED_OPENAI_BASE_URL = "https://env-override.oxap.test/openai";
 
 const EXPECTED_CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex";
 const EXPECTED_KIMI_BASE_URL = "https://api.kimi.com/coding";

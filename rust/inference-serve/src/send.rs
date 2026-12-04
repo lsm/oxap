@@ -6,11 +6,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
-    bearer_value, build_anthropic_body, build_anthropic_headers, build_google_body,
-    build_google_headers, build_ollama_body, build_openai_body, build_responses_body,
-    conversation_id, error_detail, google_request_url, ollama_request_url, retry_after_millis,
-    stream_anthropic, stream_google, stream_ollama, stream_openai, stream_responses,
-    with_output_limit_hint, Attempts, Event, Model, ResponsesOptions, GOOGLE_GENERATIVE_API,
+    azure_request_url, bearer_value, build_anthropic_body, build_anthropic_headers,
+    build_azure_body, build_azure_headers, build_google_body, build_google_headers,
+    build_ollama_body, build_openai_body, build_responses_body, conversation_id, error_detail,
+    google_request_url, ollama_request_url, retry_after_millis, stream_anthropic, stream_azure,
+    stream_google, stream_ollama, stream_openai, stream_responses, with_output_limit_hint,
+    Attempts, ContentPart, Context, Event, Message, Model, ResponsesOptions, UserContent,
+    AZURE_OPENAI_RESPONSES_API, GOOGLE_GENERATIVE_API, OPENAI_CODEX_RESPONSES_API,
     OPENAI_RESPONSES_API,
 };
 use reqwest::{Client, Response};
@@ -19,9 +21,9 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::envelope::{Envelope, CODE_PROVIDER_UNAVAILABLE};
 use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR, REASON_CANCELLED};
-use crate::runner::{Launch, Runner};
+use crate::runner::{Launch, Runner, ANTHROPIC, CODEX, CODE_CREDENTIAL_EXPIRED, COPILOT};
 use crate::state::State;
-use crate::usage::failure_code;
+use crate::usage::{failure_code, CODE_CREDENTIAL_REJECTED};
 
 const MAX_ERROR_BODY: usize = 64 * 1024;
 const ANTHROPIC_WIRE: &str = "anthropic-messages";
@@ -34,6 +36,7 @@ const KIMI_USER_AGENT: &str = "claude-code/0.1.0";
 enum Wire {
     Anthropic,
     Responses,
+    Azure,
     Google,
     Ollama,
     Completions,
@@ -42,7 +45,8 @@ enum Wire {
 fn wire_of(api: &str) -> Wire {
     match api {
         ANTHROPIC_WIRE => Wire::Anthropic,
-        OPENAI_RESPONSES_API => Wire::Responses,
+        OPENAI_RESPONSES_API | OPENAI_CODEX_RESPONSES_API => Wire::Responses,
+        AZURE_OPENAI_RESPONSES_API => Wire::Azure,
         GOOGLE_GENERATIVE_API | GOOGLE_GEMINI_CLI_API => Wire::Google,
         OLLAMA_API => Wire::Ollama,
         _ => Wire::Completions,
@@ -51,6 +55,74 @@ fn wire_of(api: &str) -> Wire {
 
 fn held(state: &Mutex<State>) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn copilot_headers(messages: &[Message]) -> Vec<(&'static str, &'static str)> {
+    let initiator = match messages.last() {
+        Some(Message::Assistant(_)) => "agent",
+        _ => "user",
+    };
+    let mut headers = vec![
+        ("user-agent", "GitHubCopilotChat/0.35.0"),
+        ("editor-version", "vscode/1.107.0"),
+        ("editor-plugin-version", "copilot-chat/0.35.0"),
+        ("copilot-integration-id", "vscode-chat"),
+        ("x-github-api-version", "2026-08-01"),
+        ("openai-intent", "conversation-edits"),
+        ("x-initiator", initiator),
+    ];
+    let has_image = messages.iter().any(|message| {
+        let parts = match message {
+            Message::User(UserContent::Parts(parts)) => parts,
+            Message::ToolResult(result) => &result.parts,
+            _ => return false,
+        };
+        parts
+            .iter()
+            .any(|part| matches!(part, ContentPart::Image(_)))
+    });
+    if has_image {
+        headers.push(("copilot-vision-request", "true"));
+    }
+    headers
+}
+
+fn request_headers(
+    wire: &Wire,
+    provider: &str,
+    conversation: &Context,
+    wire_headers: Vec<(String, String)>,
+    extra: impl IntoIterator<Item = (String, String)>,
+    session_header: Option<&str>,
+) -> Vec<(String, String)> {
+    let mut headers = vec![("content-type".into(), "application/json".into())];
+    if !matches!(wire, Wire::Ollama) {
+        headers.push(("accept".into(), "text/event-stream".into()));
+    }
+    for (name, value) in wire_headers {
+        set(&mut headers, name, value, true);
+    }
+    if matches!(wire, Wire::Completions) && provider == COPILOT {
+        for (name, value) in copilot_headers(&conversation.messages) {
+            set(&mut headers, name.into(), value.into(), true);
+        }
+    }
+    for (name, value) in extra {
+        set(&mut headers, name, value, false);
+    }
+    if let Some(name) = session_header {
+        let id = conversation_id(None, conversation);
+        set(&mut headers, name.to_owned(), id, true);
+    }
+    let user_agent = if !matches!(wire, Wire::Anthropic) && provider == KIMI {
+        Some(KIMI_USER_AGENT.to_owned())
+    } else {
+        session_header.map(|_| format!("oxap/{}", env!("CARGO_PKG_VERSION")))
+    };
+    if let Some(agent) = user_agent {
+        set(&mut headers, "user-agent".into(), agent, true);
+    }
+    headers
 }
 
 impl Runner {
@@ -66,8 +138,9 @@ impl Runner {
             conversation,
             options,
             anthropic,
-            key,
-            headers: extra,
+            mut key,
+            stored_oauth,
+            headers: mut extra,
         } = launch;
         let mut fail = |state: &Mutex<State>, code: &str, message: &str| {
             if let Ok(envelope) = held(state).failed(code, message) {
@@ -75,56 +148,14 @@ impl Runner {
             }
         };
         let wire = wire_of(&model.api);
-        let bearer = || vec![("authorization".to_owned(), bearer_value(&key))];
-        let (body, wire_headers) = match wire {
-            Wire::Anthropic => {
-                let (body, _) = build_anthropic_body(&model, &conversation, &anthropic, &key);
-                (body, build_anthropic_headers(&key, &[]))
-            }
-            Wire::Responses => {
-                let responses = ResponsesOptions {
-                    max_tokens: options.max_tokens,
-                    ..ResponsesOptions::default()
-                };
-                let body = build_responses_body(&model, &conversation, &responses);
-                (body, bearer())
-            }
-            Wire::Google => (
-                build_google_body(&model, &conversation, &options),
-                build_google_headers(&key, &[]),
-            ),
-            Wire::Ollama => {
-                let auth = if key.is_empty() { Vec::new() } else { bearer() };
-                (build_ollama_body(&model, &conversation, &options), auth)
-            }
-            Wire::Completions => (build_openai_body(&model, &conversation, &options), bearer()),
-        };
-        let mut headers: Vec<(String, String)> =
-            vec![("content-type".into(), "application/json".into())];
-        if !matches!(wire, Wire::Ollama) {
-            headers.push(("accept".into(), "text/event-stream".into()));
-        }
-        for (name, value) in wire_headers {
-            set(&mut headers, name, value, true);
-        }
-        for (name, value) in extra {
-            set(&mut headers, name, value, false);
-        }
-        let session_header = self.catalog.session_header(&model.provider, &model.api);
-        if let Some(name) = session_header {
-            let id = conversation_id(None, &conversation);
-            set(&mut headers, name.to_owned(), id, true);
-        }
-        let user_agent = if !matches!(wire, Wire::Anthropic) && model.provider == KIMI {
-            Some(KIMI_USER_AGENT.to_owned())
-        } else {
-            session_header.map(|_| format!("oxap/{}", env!("CARGO_PKG_VERSION")))
-        };
-        if let Some(agent) = user_agent {
-            set(&mut headers, "user-agent".into(), agent, true);
+        let aborted = "the caller cancelled this inference";
+        if cancelled() {
+            fail(&state, CODE_ABORTED, aborted);
+            return;
         }
         let base_url = model.base_url.as_deref().unwrap_or_default();
         let url = match wire {
+            Wire::Azure => azure_request_url(&model, &self.environment),
             Wire::Google => google_request_url(&model, &self.environment),
             Wire::Ollama => Some(ollama_request_url(&model, &self.environment, &key)),
             _ => self
@@ -139,7 +170,107 @@ impl Runner {
             );
             return;
         };
-        let aborted = "the caller cancelled this inference";
+        let stored_copilot = stored_oauth && model.provider == COPILOT;
+        let stored_codex = stored_oauth && model.provider == CODEX;
+        let credential_url = if stored_copilot { &url } else { base_url };
+        let mut account = self.codex_account_id.clone();
+        let resolve_login = |rejected: Option<&str>| match model.provider.as_str() {
+            CODEX if stored_codex => self
+                .codex_credential
+                .as_ref()
+                .map(|renew| renew(base_url, rejected)),
+            COPILOT if stored_copilot => self
+                .copilot_credential
+                .as_ref()
+                .map(|renew| renew(credential_url, rejected).map(|access| (access, None))),
+            ANTHROPIC if stored_oauth => self
+                .anthropic_credential
+                .as_ref()
+                .map(|renew| renew(credential_url, None).map(|access| (access, None))),
+            _ => None,
+        };
+        let login = resolve_login(None);
+        let mut retry_rejected = (stored_copilot || stored_codex) && login.is_some();
+        if let Some(login) = login {
+            match login {
+                _ if cancelled() => {
+                    fail(&state, CODE_ABORTED, aborted);
+                    return;
+                }
+                Ok((access, account_id)) => {
+                    key = access;
+                    account = account_id;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                    fail(
+                        &state,
+                        CODE_CREDENTIAL_REJECTED,
+                        "the endpoint does not match the stored OAuth login origin",
+                    );
+                    return;
+                }
+                Err(_) => {
+                    fail(
+                        &state,
+                        CODE_CREDENTIAL_EXPIRED,
+                        if model.provider == COPILOT {
+                            "could not renew the stored GitHub Copilot login"
+                        } else {
+                            "the stored credential could not be refreshed"
+                        },
+                    );
+                    return;
+                }
+            }
+        }
+        if model.api == OPENAI_CODEX_RESPONSES_API {
+            extra.retain(|name, _| !name.eq_ignore_ascii_case("version"));
+            let version = self.codex_version.as_deref().unwrap_or("0.0.0");
+            extra.insert("version".into(), version.into());
+        }
+        if stored_codex && model.api == OPENAI_CODEX_RESPONSES_API {
+            if let Some(account) = account {
+                extra.retain(|name, _| !name.eq_ignore_ascii_case("chatgpt-account-id"));
+                extra.insert("chatgpt-account-id".into(), account);
+            }
+        }
+        let bearer = || vec![("authorization".to_owned(), bearer_value(&key))];
+        let (body, wire_headers) = match wire {
+            Wire::Anthropic => {
+                let (body, _) = build_anthropic_body(&model, &conversation, &anthropic, &key);
+                (body, build_anthropic_headers(&key, &[]))
+            }
+            Wire::Responses => {
+                let responses = ResponsesOptions {
+                    max_tokens: options.max_tokens,
+                    ..ResponsesOptions::default()
+                };
+                let body = build_responses_body(&model, &conversation, &responses);
+                (body, bearer())
+            }
+            Wire::Azure => (
+                build_azure_body(&model, &conversation, options.max_tokens),
+                build_azure_headers(&key, &[]),
+            ),
+            Wire::Google => (
+                build_google_body(&model, &conversation, &options),
+                build_google_headers(&key, &[]),
+            ),
+            Wire::Ollama => {
+                let auth = if key.is_empty() { Vec::new() } else { bearer() };
+                (build_ollama_body(&model, &conversation, &options), auth)
+            }
+            Wire::Completions => (build_openai_body(&model, &conversation, &options), bearer()),
+        };
+        let session_header = self.catalog.session_header(&model.provider, &model.api);
+        let mut headers = request_headers(
+            &wire,
+            &model.provider,
+            &conversation,
+            wire_headers,
+            extra,
+            session_header,
+        );
         if cancelled() {
             fail(&state, CODE_ABORTED, aborted);
             return;
@@ -156,9 +287,55 @@ impl Runner {
         let mut attempts = Attempts::new(self.max_retry_delay_ms, self.max_rate_limit_retries);
         let sent = loop {
             let sent = runtime.block_on(unless_cancelled(
-                send(&url, body.to_string(), &headers),
+                send(
+                    &url,
+                    body.to_string(),
+                    &headers,
+                    stored_copilot || stored_codex,
+                ),
                 cancelled,
             ));
+            if retry_rejected
+                && matches!(&sent, Some(Ok(response)) if matches!(response.status().as_u16(), 401 | 403))
+            {
+                retry_rejected = false;
+                if cancelled() {
+                    break None;
+                }
+                match resolve_login(Some(&key)) {
+                    _ if cancelled() => break None,
+                    Some(Ok((access, account))) if access != key => {
+                        set(
+                            &mut headers,
+                            "authorization".into(),
+                            bearer_value(&access),
+                            true,
+                        );
+                        if stored_codex && model.api == OPENAI_CODEX_RESPONSES_API {
+                            headers.retain(|(name, _)| {
+                                !name.eq_ignore_ascii_case("chatgpt-account-id")
+                            });
+                            if let Some(account) = account {
+                                headers.push(("chatgpt-account-id".into(), account));
+                            }
+                        }
+                        continue;
+                    }
+                    Some(Ok(_)) | None => {}
+                    Some(Err(_)) => {
+                        fail(
+                            &state,
+                            CODE_CREDENTIAL_REJECTED,
+                            if stored_codex {
+                                "could not renew the rejected Codex login"
+                            } else {
+                                "could not renew the rejected GitHub Copilot login"
+                            },
+                        );
+                        return;
+                    }
+                }
+            }
             let delay = match &sent {
                 Some(Ok(response)) => {
                     let retry_after = response
@@ -243,6 +420,9 @@ impl Runner {
             Wire::Responses => stream_responses(
                 model, &options, None, clock, status, response, cancelled, &mut sink,
             ),
+            Wire::Azure => stream_azure(
+                model, &options, clock, status, response, cancelled, &mut sink,
+            ),
             Wire::Google => stream_google(
                 model, &options, clock, status, response, cancelled, &mut sink,
             ),
@@ -282,8 +462,17 @@ fn jitter() -> f64 {
     f64::from(nanos % 1000) / 1000.0
 }
 
-async fn send(url: &str, body: String, headers: &[(String, String)]) -> reqwest::Result<Response> {
-    let mut request = Client::builder().build()?.post(url).body(body);
+async fn send(
+    url: &str,
+    body: String,
+    headers: &[(String, String)],
+    stay_on_origin: bool,
+) -> reqwest::Result<Response> {
+    let mut client = Client::builder();
+    if stay_on_origin {
+        client = client.redirect(reqwest::redirect::Policy::none());
+    }
+    let mut request = client.build()?.post(url).body(body);
     for (name, value) in headers {
         request = request.header(name, value);
     }

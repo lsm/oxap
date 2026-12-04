@@ -211,8 +211,8 @@ def inference_journeys(run, start, home, provider):
             first = 'synthetic/openai-completions@synthetic-model'
             for configured, extra, expected in [({}, {}, 'synthetic-model'),
                                                 ({'model': other}, {}, 'other-model'),
-                                                ({}, {'OXAP_OAP_MODEL': other}, 'other-model'),
-                                                ({'model': first}, {'OXAP_OAP_MODEL': other}, 'synthetic-model')]:
+                                                ({}, {'OXAP_MODEL': other}, 'other-model'),
+                                                ({'model': first}, {'OXAP_MODEL': other}, 'synthetic-model')]:
                 loop = {**direct, 'adapters': {'loop': {'type': 'oxap', **configured}}}
                 result = run({'agent': loop}, open_session, submit, extra=extra)
                 assert result.returncode == 0, result
@@ -223,7 +223,7 @@ def inference_journeys(run, start, home, provider):
             for configured, extra, diagnostic in [
                 ({'model': 'synthetic/openai-completions@missing'}, {}, 'catalog does not list'),
                 ({'model': 'other-model'}, {}, 'takes a model ref'),
-                ({}, {'OXAP_OAP_MODEL': 'other-model'}, 'takes a model ref'),
+                ({}, {'OXAP_MODEL': 'other-model'}, 'takes a model ref'),
             ]:
                 loop = {**direct, 'adapters': {'loop': {'type': 'oxap', **configured}}}
                 result = run({'agent': loop}, open_session, extra=extra)
@@ -299,8 +299,12 @@ def main():
                                  ({'provider': provider}, 'specimen.error')]:
             result = run(document, specimen)
             assert result.returncode == 0, result
-            first = json.loads(result.stdout.splitlines()[0])
-            assert first.get('control') == answer and first.get('in_reply_to') == 'specimen', result.stdout
+            first, *frames = [json.loads(line) for line in result.stdout.splitlines()]
+            assert first.get('control') == answer and first.get('id') == 'specimen', result.stdout
+            if answer == 'specimen.accepted':
+                assert [frame['type'] for frame in frames] == first['types'], result.stdout
+            else:
+                assert first.get('code') == 'unsupported' and not frames, result.stdout
             print(f'{document["provider"]} answered a specimen request with {answer}, exit {result.returncode}')
 
         conflict = run({'agent': {'stdio': 'multi_session'}, 'provider': provider})
@@ -335,7 +339,7 @@ def main():
         assert_response(answer, describe)
 
         for broken, diagnostic in [
-            ('malformed', 'stdin carried a line that is not an OAP envelope'),
+            ('malformed', 'stdin carried a line that is not an OXAP envelope'),
             ({key: value for key, value in capabilities.items() if key != 'id'},
              'stdin carried an envelope with no id'),
         ]:

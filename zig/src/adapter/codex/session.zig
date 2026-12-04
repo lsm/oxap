@@ -4,8 +4,8 @@ const harness_pins = @import("harness_pins");
 const contract = @import("contract");
 const rpc = @import("rpc");
 const native = @import("native");
-const oap = @import("oap_types");
-const ContextUsage = oap.ContextUsage;
+const oxap = @import("oxap_types");
+const ContextUsage = oxap.ContextUsage;
 
 pub const codex_commit = harness_pins.codex_app_server_endpoint_version;
 pub const capability_revision = harness_pins.codex_app_server_capability_revision;
@@ -13,9 +13,9 @@ pub const adapter_name = "codex-appserver-stdio";
 pub const endpoint_id = "codex.app-server";
 pub const endpoint_name = "Codex app-server Adapter";
 pub const execution_owner = "codex.app-server";
-pub const protocol_name = oap.PROTOCOL;
-pub const protocol_version = oap.VERSION;
-pub const profile = oap.PROFILE;
+pub const protocol_name = oxap.PROTOCOL;
+pub const protocol_version = oxap.VERSION;
+pub const profile = oxap.PROFILE;
 pub const client_name = "open-agent-protocol";
 pub const client_version = "0.1";
 
@@ -79,7 +79,7 @@ pub const Admission = struct {
     model_id: []const u8,
     message_ids: []const []const u8,
     target_sequence: ?u64 = null,
-    status: oap.RunStatus = .running,
+    status: oxap.RunStatus = .running,
 };
 
 pub const CancelResult = struct {
@@ -97,6 +97,7 @@ pub const Settled = union(enum) {
     opened,
     admitted: Admission,
     cancel: CancelResult,
+    mcp_status: std.json.Value,
     refused: Refusal,
 };
 
@@ -143,7 +144,7 @@ pub const Resolution = struct {
 };
 
 const Steer = struct {
-    identity: oap.PendingSteer,
+    identity: oxap.PendingSteer,
     admitted: bool = false,
     observed: bool = false,
 };
@@ -180,6 +181,7 @@ const TokenTotals = struct {
 };
 
 const Item = struct {
+    source: []const u8 = "",
     native_id: []const u8,
     run_id: []const u8,
     tool_call_id: []const u8,
@@ -243,13 +245,15 @@ const Call = union(enum) {
     thread_start,
     thread_resume,
     turn_start: usize,
-    turn_steer: struct { index: usize, target_sequence: u64, status: oap.RunStatus },
+    turn_steer: struct { index: usize, target_sequence: u64, status: oxap.RunStatus },
     turn_interrupt: usize,
+    mcp_status,
 };
 
 const Pending = struct {
     id: i64,
     call: Call,
+    expired: bool = false,
 };
 
 const Scope = struct {
@@ -319,6 +323,8 @@ fn structuredResult(allocator: std.mem.Allocator, schema: []const u8, final_text
 }
 
 pub const Reducer = struct {
+    attached_sources: []const oxap.ToolSourceDescriptor = &.{},
+    served_tools: ?contract.ToolAttribution = null,
     arena: *std.heap.ArenaAllocator,
     options: Options,
     ids: usize = 0,
@@ -525,10 +531,10 @@ pub const Reducer = struct {
         return message_ids;
     }
 
-    pub fn steerState(self: *const Reducer, arena: std.mem.Allocator) ![]oap.ActiveRun {
+    pub fn steerState(self: *const Reducer, arena: std.mem.Allocator) ![]oxap.ActiveRun {
         const run = self.runs.items[self.active orelse return &.{}];
         if (run.steers.items.len == 0) return &.{};
-        var pending: std.ArrayList(oap.PendingSteer) = .empty;
+        var pending: std.ArrayList(oxap.PendingSteer) = .empty;
         errdefer {
             for (pending.items) |entry| entry.deinit(arena);
             pending.deinit(arena);
@@ -557,7 +563,7 @@ pub const Reducer = struct {
         }
         const id = try arena.dupe(u8, run.id);
         errdefer arena.free(id);
-        const snapshot = try arena.alloc(oap.ActiveRun, 1);
+        const snapshot = try arena.alloc(oxap.ActiveRun, 1);
         errdefer arena.free(snapshot);
         const relationship = try arena.dupe(u8, "primary");
         errdefer arena.free(relationship);
@@ -571,7 +577,7 @@ pub const Reducer = struct {
         }
         snapshot[0] = .{
             .run_id = id,
-            .status = std.meta.stringToEnum(oap.RunStatus, run.status) orelse .running,
+            .status = std.meta.stringToEnum(oxap.RunStatus, run.status) orelse .running,
             .relationship = relationship,
             .as_of_sequence = run.next_sequence - 1,
             .admitted_submit_requests = anchors,
@@ -588,7 +594,7 @@ pub const Reducer = struct {
         const params = try native.turnSteerParams(scratch, self.thread_id, run.turn_id, request_id, parts);
         const frame = try rpc.encode(scratch, .{ .request = .{ .id = self.next_request, .method = native.method_turn_steer, .params = params } });
         if (frame.len > submission.frame_limit) return error.FrameTooLarge;
-        const identity: oap.PendingSteer = .{
+        const identity: oxap.PendingSteer = .{
             .submission_id = try self.nextID("submission"),
             .request_id = try arena.dupe(u8, request_id),
             .message_ids = try self.messageIDs(submission.messages),
@@ -597,7 +603,7 @@ pub const Reducer = struct {
         try self.queueCall(.{ .turn_steer = .{
             .index = index,
             .target_sequence = run.next_sequence - 1,
-            .status = std.meta.stringToEnum(oap.RunStatus, run.status) orelse .running,
+            .status = std.meta.stringToEnum(oxap.RunStatus, run.status) orelse .running,
         } }, frame);
         run.steers.appendAssumeCapacity(.{ .identity = identity });
     }
@@ -609,9 +615,14 @@ pub const Reducer = struct {
         kept.options.model = try keep.dupe(u8, self.options.model);
         kept.options.resume_thread_id = try keep.dupe(u8, self.options.resume_thread_id);
         kept.options.settings.reasoning_effort = try keep.dupe(u8, self.options.settings.reasoning_effort);
+        kept.attached_sources = self.attached_sources;
+        kept.served_tools = try contract.copyToolAttribution(keep, self.served_tools);
         kept.ids = self.ids;
         kept.clock = self.clock;
         kept.next_request = self.next_request;
+        for (self.pending.items) |entry| {
+            if (entry.expired) try kept.pending.append(keep, entry);
+        }
         kept.opening = self.opening;
         kept.opened = self.opened;
         kept.closed = self.closed;
@@ -764,8 +775,36 @@ pub const Reducer = struct {
             return self.transportFailed(detail);
         };
         const entry = self.pending.orderedRemove(at);
+        if (entry.expired) return;
         if (message.failure) |failure| return self.callFailed(entry.call, .{ .method = callMethod(entry.call), .code = failure.code, .message = failure.message });
         try self.callSucceeded(entry.call, message.result.?);
+    }
+
+    const mcp_status_method = "mcpServerStatus/list";
+
+    pub fn listMcp(self: *Reducer, cursor: []const u8) !void {
+        var params = std.json.ObjectMap.empty;
+        try self.put(&params, "threadId", str(self.thread_id));
+        try self.putNonEmpty(&params, "cursor", cursor);
+        try self.call(.mcp_status, mcp_status_method, .{ .object = params });
+    }
+
+    pub fn expireMcpStatus(self: *Reducer) void {
+        for (self.pending.items) |*entry| {
+            if (entry.call == .mcp_status) entry.expired = true;
+        }
+    }
+
+    pub fn mcpToolName(arena: std.mem.Allocator, server: []const u8, tool: []const u8) ![]const u8 {
+        return std.fmt.allocPrint(arena, "mcp.{s}.{s}", .{ server, tool });
+    }
+
+    fn mcpSource(self: *const Reducer, server: []const u8, name: []const u8) []const u8 {
+        if (self.served_tools) |tools| return tools.get(name) orelse "";
+        for (self.attached_sources) |source| {
+            if (std.mem.eql(u8, source.id, server)) return source.id;
+        }
+        return "";
     }
 
     fn callMethod(what: Call) []const u8 {
@@ -775,6 +814,7 @@ pub const Reducer = struct {
             .turn_start => native.method_turn_start,
             .turn_steer => native.method_turn_steer,
             .turn_interrupt => native.method_turn_interrupt,
+            .mcp_status => mcp_status_method,
         };
     }
 
@@ -840,6 +880,7 @@ pub const Reducer = struct {
                 if (steer_entry.observed) try self.settleSteer(index, at, true);
                 try self.finishDeferredTurn(index);
             },
+            .mcp_status => try self.settled.append(self.allocator(), .{ .mcp_status = result }),
             .turn_interrupt => |index| {
                 if (!native.decodes(result, native.turn_interrupt_response)) return self.callFailed(what, undecodable(what));
                 try self.interruptAcknowledged(index);
@@ -865,6 +906,7 @@ pub const Reducer = struct {
                 try self.finishDeferredTurn(steer_call.index);
             },
             .turn_interrupt => |index| self.runs.items[index].cancel_in_flight = false,
+            .mcp_status => {},
         }
         try self.settled.append(self.allocator(), .{ .refused = refusal });
     }
@@ -915,7 +957,9 @@ pub const Reducer = struct {
         const message = if (detail.len != 0) detail else "Codex app-server transport closed before terminal settlement";
         const outstanding = self.pending.items;
         self.pending = .empty;
-        for (outstanding) |entry| try self.callFailed(entry.call, .{ .method = callMethod(entry.call), .message = message });
+        for (outstanding) |entry| {
+            if (!entry.expired) try self.callFailed(entry.call, .{ .method = callMethod(entry.call), .message = message });
+        }
         if (self.active) |index| try self.failRun(index, "native_transport_closed", message, "inferred");
     }
 
@@ -1162,7 +1206,7 @@ pub const Reducer = struct {
         const server = native.text(params, &.{ "item", "server" });
         const tool = native.text(params, &.{ "item", "tool" });
         if (server.len == 0 and tool.len == 0) return "mcp.tool";
-        return std.fmt.allocPrint(self.allocator(), "mcp.{s}.{s}", .{ server, tool });
+        return mcpToolName(self.allocator(), server, tool);
     }
 
     fn itemArguments(self: *Reducer, params: std.json.Value, kind: []const u8) !std.json.Value {
@@ -1208,6 +1252,7 @@ pub const Reducer = struct {
         try self.put(&payload, "requested_by", str(endpoint_id));
         try self.put(&payload, "execution_owner", str(execution_owner));
         try self.putNonEmpty(&payload, "name", item.name);
+        try self.putNonEmpty(&payload, "source", item.source);
         if (with_arguments) try self.put(&payload, "arguments_json", item.arguments);
         return payload;
     }
@@ -1246,7 +1291,8 @@ pub const Reducer = struct {
             if (existing != null) return;
             const tool_call_id = try self.nextID("tool-call");
             const arguments = try self.itemArguments(params, kind);
-            const item = Item{ .native_id = native_id, .run_id = run.id, .tool_call_id = tool_call_id, .name = name, .arguments = arguments, .native_item = native_item };
+            const source = if (std.mem.eql(u8, kind, "mcpToolCall")) self.mcpSource(native.text(params, &.{ "item", "server" }), name) else "";
+            const item = Item{ .source = source, .native_id = native_id, .run_id = run.id, .tool_call_id = tool_call_id, .name = name, .arguments = arguments, .native_item = native_item };
             try self.items.append(self.allocator(), item);
             try self.emitAction(index, "action.call.requested", try self.actionPayload(index, item, true), item);
             try self.emitAction(index, "action.call.started", try self.actionPayload(index, item, true), item);
@@ -1501,7 +1547,7 @@ pub const Reducer = struct {
         const index = self.runFor(thread, turn) orelse return self.respondError(id, -32602, "approval request does not target the active run", null);
         const run = self.runs.items[index];
         if (run.terminal) return self.respondError(id, -32602, "approval request does not target the active run", null);
-        const name = try std.fmt.allocPrint(self.allocator(), "mcp.{s}.{s}", .{ native.text(value, &.{"serverName"}), native.text(value, &.{ "_meta", "tool_name" }) });
+        const name = try mcpToolName(self.allocator(), native.text(value, &.{"serverName"}), native.text(value, &.{ "_meta", "tool_name" }));
         var found: ?Item = null;
         for (self.items.items) |item| {
             if (!std.mem.eql(u8, item.run_id, run.id) or !item.started or item.terminal or !std.mem.eql(u8, item.name, name)) continue;
@@ -1741,6 +1787,7 @@ pub const features = [_]Feature{
     .{ .name = "action.permissions", .level = "native", .reason = "command and file-change reverse approvals are correlated and round-trip once" },
     .{ .name = "action.tools", .level = "degraded", .reason = tool_families },
     .{ .name = "action.tools.execute", .level = "degraded", .reason = tool_families },
+    .{ .name = "action.tools.list", .level = "degraded", .reason = "MCP tools only" },
     .{ .name = "capabilities", .level = "native" },
     .{ .name = "protocol.initialize", .level = "native" },
     .{ .name = "run.cancel", .level = "native", .reason = "turn/interrupt targets an exact native thread and turn; settlement is asynchronous" },

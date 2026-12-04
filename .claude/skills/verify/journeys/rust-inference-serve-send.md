@@ -22,10 +22,13 @@ Both suites must pass. The Rust test must show:
   conversation id under it on both wires, as Zig's completions and Anthropic
   providers send it, and an endpoint naming none gets no such header.
 - The same endpoint gets `user-agent: oxap/<crate version>` on both wires and
-  one naming no session header gets none, as Zig sends its client agent
-  (spelled `oapx/` there). Kimi's completions requests get
+  one naming no session header gets none, as Zig sends its client agent. Kimi's completions requests get
   `claude-code/0.1.0` instead, as `zig/src/providers/openai_completions_api.zig`
   does.
+- Copilot completions post to `/chat/completions` with Copilot's editor,
+  integration, intent and API-version headers. An assistant turn sets
+  `x-initiator: agent`; user and tool-result turns set `user`. An image in a
+  user turn or tool result adds `copilot-vision-request: true`.
 - A streamed reply settles `inference.completed` with its text.
 - An `openai-responses` model posts the Responses body (`model`, `stream`,
   `input`) to `/v1/responses` with its bearer key and settles completed with
@@ -65,3 +68,16 @@ Both suites must pass. The Rust test must show:
 
 Folding a provider error body into the message, wiring the runner into
 `rust/serve` and its conformance run are unverified until their slices land.
+
+## Copilot over provider stdio
+
+```sh
+python3 .claude/skills/verify/scripts/rust-copilot-wire.py --output-dir /tmp/oxap-copilot-wire-<unique-name>
+```
+
+The standalone consumer runs the real Rust provider stdio endpoint with a
+preloaded model and an in-memory credential for each provider. It posts user
+and assistant turns to a loopback Copilot peer and a user turn to a DeepSeek
+control. Require `passed=3/3` and exit 0. Inspect `results.json` for the
+outgoing paths, headers and terminal replies. Model discovery, live GitHub
+acceptance and image input over provider stdio are outside this journey.

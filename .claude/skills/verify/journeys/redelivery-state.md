@@ -6,7 +6,7 @@ From the repository root, run:
 python3 .claude/skills/verify/scripts/redelivery-state.py --output-dir /tmp/oap-redelivery-state-<unique>
 ```
 
-The helper builds and directly invokes Go's `goap validate`, Rust's public
+The helper builds and directly invokes Go's `goxap validate`, Rust's public
 `validate` example and the rebuilt `oapx validate` on every `redelivery-state-*`
 fixture plus the original redelivery wire trace. It checks each exit status,
 exact diagnostic codes and phase against the manifest, retaining stdout and

@@ -241,6 +241,48 @@ fn a_call_past_its_deadline_closes_the_client() {
 }
 
 #[test]
+fn a_catalog_query_can_time_out_without_retiring_the_connection() {
+    let mut peer = peer(true);
+    let client = peer.client.clone();
+    let query = std::thread::spawn(move || {
+        client.call_query(
+            "mcpServerStatus/list",
+            None,
+            Instant::now() + Duration::from_millis(200),
+        )
+    });
+    let expired = peer.read().id.unwrap();
+    assert!(matches!(
+        query.join().unwrap(),
+        Err(Error {
+            fault: Fault::DeadlineExceeded,
+            ..
+        })
+    ));
+    assert!(!peer.client.is_closed());
+
+    let client = peer.client.clone();
+    let call =
+        std::thread::spawn(move || client.call("thread/read", None, Some(Instant::now() + WAIT)));
+    let current = peer.read().id.unwrap();
+    peer.send(&format!(
+        r#"{{"jsonrpc":"2.0","id":{expired},"result":"late"}}"#
+    ));
+    peer.send(&format!(
+        r#"{{"jsonrpc":"2.0","id":{current},"result":"current"}}"#
+    ));
+    assert_eq!(call.join().unwrap().unwrap().get(), r#""current""#);
+
+    let client = peer.client.clone();
+    let query = std::thread::spawn(move || {
+        client.call_query("mcpServerStatus/list", None, Instant::now() + WAIT)
+    });
+    let id = peer.read().id.unwrap();
+    peer.send(&format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{{}}}}"#));
+    assert_eq!(query.join().unwrap().unwrap().get(), "{}");
+}
+
+#[test]
 fn close_is_idempotent_and_keeps_the_first_reason() {
     let peer = peer(true);
     peer.client.close();

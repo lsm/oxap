@@ -19,7 +19,7 @@ const (
 	acpMockSecret = "fixture-acp-key"
 	acpRouteModel = "fixture-model"
 
-	acpTokenEnv = "OAP_ACP_TOKEN"
+	acpTokenEnv = "OXAP_ACP_TOKEN"
 )
 
 func acpArgs(root string) []string {
@@ -27,8 +27,8 @@ func acpArgs(root string) []string {
 }
 
 func TestACPProcessSmoke(t *testing.T) {
-	if os.Getenv("OAP_ACP_SMOKE") != "1" {
-		t.Skip("set OAP_ACP_SMOKE=1 and absolute OAP_ACP_BIN pointing to a pinned open-source ACP agent server (docker/cagent `docker-agent serve acp`) to run; optionally set OAP_ACP_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_ACP_SMOKE") != "1" {
+		t.Skip("set OXAP_ACP_SMOKE=1 and absolute OXAP_ACP_BIN pointing to a pinned open-source ACP agent server (docker/cagent `docker-agent serve acp`) to run; optionally set OXAP_ACP_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
 	binary := verifiedACPServerBinary(t)
 	root := t.TempDir()
@@ -75,8 +75,8 @@ func TestACPProcessAgainstChatCompletionsMock(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping opt-in ACP process integration in short mode")
 	}
-	if os.Getenv("OAP_ACP_INTEGRATION") != "1" {
-		t.Skip("set OAP_ACP_INTEGRATION=1 and absolute OAP_ACP_BIN pointing to a pinned open-source ACP agent server (docker/cagent `docker-agent serve acp`) to run; optionally set OAP_ACP_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_ACP_INTEGRATION") != "1" {
+		t.Skip("set OXAP_ACP_INTEGRATION=1 and absolute OXAP_ACP_BIN pointing to a pinned open-source ACP agent server (docker/cagent `docker-agent serve acp`) to run; optionally set OXAP_ACP_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
 	binary := verifiedACPServerBinary(t)
 	mock := providertest.New(t, providertest.Config{OpenAIKey: acpMockSecret})
@@ -170,7 +170,7 @@ func TestACPProcessAgainstChatCompletionsMock(t *testing.T) {
 
 func verifiedACPServerBinary(t *testing.T) string {
 	t.Helper()
-	binary := adaptertest.VerifiedBinary(t, "OAP_ACP_BIN", "OAP_ACP_SHA256", "the pinned ACP agent server executable")
+	binary := adaptertest.VerifiedBinary(t, "OXAP_ACP_BIN", "OXAP_ACP_SHA256", "the pinned ACP agent server executable")
 	return binary
 }
 

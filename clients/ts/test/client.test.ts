@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dial } from '../src/client.js';
-import { OapSession } from '../src/session.js';
+import { OxapSession } from '../src/session.js';
 import { ServerError, serverCode } from '../src/errors.js';
 import { EnvelopeType, PROTOCOL, PROFILE, VERSION } from '../src/protocol.js';
 import { FakeTransport, sentEnvelopeId, testEnvelope } from './transport.js';
@@ -122,9 +122,9 @@ test('open without a session id lets the adapter mint one', async () => {
   assert.equal(sent.session_id, undefined);
 });
 
-function openedSession(transport: FakeTransport, sessionId = 's-1'): OapSession {
+function openedSession(transport: FakeTransport, sessionId = 's-1'): OxapSession {
   const client = dial(BASE, { fetch: transport.fetch });
-  return new OapSession(client, sessionId, 'memory', 'user');
+  return new OxapSession(client, sessionId, 'memory', 'user');
 }
 
 test('submit fills the payload scope and returns the admission', async () => {

@@ -38,6 +38,7 @@ const (
 	opModelSwitch  = protocol.FeatureSessionModelSwitch
 	opClose        = "close"
 	opTools        = "tools"
+	opSkills       = "skills"
 
 	opWorkList         = "work.list"
 	opWorkStatus       = "work.status"
@@ -264,6 +265,11 @@ func (s *Server) dispatch(ctx context.Context, request requestLine) (json.RawMes
 			return nil, werr
 		}
 		return s.stateOp(ctx, request.SessionID)
+	case opSkills:
+		if werr := request.only(paramSession, paramAllowDegraded); werr != nil {
+			return nil, werr
+		}
+		return s.skillsOp(ctx, request)
 	case opTools:
 		if werr := request.only(paramSession, paramAllowDegraded); werr != nil {
 			return nil, werr
@@ -1009,6 +1015,25 @@ func (s *Server) stateOp(ctx context.Context, sessionID string) (json.RawMessage
 	return envelopeResult(response)
 }
 
+func (s *Server) skillsOp(ctx context.Context, request requestLine) (json.RawMessage, *wireError) {
+	entry, werr := s.lookupSession(request.SessionID)
+	if werr != nil {
+		return nil, werr
+	}
+	catalog, err := entry.Skills(ctx, protocol.SkillsListRequest{SessionID: entry.ID(), AllowDegradedFeatures: request.AllowDegradedFeatures})
+	if err != nil {
+		return nil, catalogError(err, "skills_failed")
+	}
+	response, err := protocol.NewEnvelope(protocol.TypeSkillsListResponse, protocol.EnvelopeID(s.nextID("response")), catalog.Skills)
+	if err != nil {
+		return nil, internalError(err)
+	}
+	response.InReplyTo = protocol.EnvelopeID(s.nextID("request"))
+	response.SessionID = entry.ID()
+	response.CapabilityRevision = catalog.Revision
+	return envelopeResult(response)
+}
+
 func (s *Server) toolsOp(ctx context.Context, request requestLine) (json.RawMessage, *wireError) {
 	entry, werr := s.lookupSession(request.SessionID)
 	if werr != nil {
@@ -1053,7 +1078,7 @@ func (s *Server) modelsOp(ctx context.Context, request requestLine) (json.RawMes
 	}
 	catalog, err := entry.Models(ctx, protocol.ModelsRequest{SessionID: entry.ID(), AllowDegradedFeatures: request.AllowDegradedFeatures})
 	if err != nil {
-		return nil, modelsError(err)
+		return nil, catalogError(err, "internal")
 	}
 	response, err := protocol.NewEnvelope(protocol.TypeModelsResponse, protocol.EnvelopeID(s.nextID("response")), catalog.Models)
 	if err != nil {
@@ -1067,11 +1092,11 @@ func (s *Server) modelsOp(ctx context.Context, request requestLine) (json.RawMes
 	return envelopeResult(response)
 }
 
-func modelsError(err error) *wireError {
+func catalogError(err error, fallback string) *wireError {
 	if code, message, details, ok := serve.ControlRefusal(err); ok {
 		return &wireError{Code: code, Message: trimMessage(message), Details: details}
 	}
-	code := "internal"
+	code := fallback
 	switch {
 	case errors.Is(err, serve.ErrScopeMismatch):
 		code = "scope_mismatch"

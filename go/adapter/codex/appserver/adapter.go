@@ -119,6 +119,10 @@ func (client *processClient) Call(ctx context.Context, method string, params any
 	return client.Process.Client.Call(ctx, method, params, result)
 }
 
+func (client *processClient) CallQuery(ctx context.Context, method string, params any, result any) error {
+	return client.Process.Client.CallQuery(ctx, method, params, result)
+}
+
 func (client *processClient) Notify(ctx context.Context, method string, params any) error {
 	return client.Process.Client.Notify(ctx, method, params)
 }
@@ -171,6 +175,7 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		"session.message.submit":        {Level: protocol.SupportNative},
 		"session.message.delivery.auto": {Level: protocol.SupportNative},
 
+		protocol.FeatureToolsList:        {Level: protocol.SupportDegraded, Reason: "MCP tools only"},
 		protocol.FeatureModelSelection:   {Level: protocol.SupportNative, Scope: protocol.ScopeRun, Reason: "turn/start carries the model for one turn"},
 		protocol.FeatureInstructions:     {Level: protocol.SupportUnavailable, Reason: "this pin exposes no per-turn instruction override"},
 		protocol.FeatureToolSelection:    {Level: protocol.SupportUnavailable, Reason: "this pin exposes no per-turn tool policy"},
@@ -191,7 +196,17 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 	}
 }
 
+type MCPSource struct {
+	ID          string            `json:"-"`
+	URL         string            `json:"url"`
+	HTTPHeaders map[string]string `json:"http_headers,omitempty"`
+}
+
 func (implementation *Adapter) Open(ctx context.Context, request adapter.OpenRequest) (adapter.Session, error) {
+	return implementation.OpenWithSources(ctx, request, nil)
+}
+
+func (implementation *Adapter) OpenWithSources(ctx context.Context, request adapter.OpenRequest, sources []MCPSource) (adapter.Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -215,6 +230,24 @@ func (implementation *Adapter) Open(ctx context.Context, request adapter.OpenReq
 		return nil, err
 	}
 
+	var publicSources []protocol.ToolSourceDescriptor
+	if len(sources) != 0 {
+		servers := make(map[string]MCPSource, len(sources))
+		publicSources = make([]protocol.ToolSourceDescriptor, 0, len(sources))
+		for _, source := range sources {
+			if _, exists := servers[source.ID]; exists || source.ID == "" || source.URL == "" {
+				return nil, fmt.Errorf("%w: Codex MCP sources need unique IDs and URLs", adapter.ErrInvalidResolution)
+			}
+			servers[source.ID] = source
+			publicSources = append(publicSources, protocol.ToolSourceDescriptor{
+				ID: source.ID, Kind: protocol.ToolSourceRemote, Protocol: "mcp", Endpoint: source.URL,
+			})
+		}
+		if settings == nil {
+			settings = make(map[string]any, 1)
+		}
+		settings["mcp_servers"] = servers
+	}
 	if request.Participant.ID == "" {
 		return nil, adapter.ErrInvalidParticipant
 	}
@@ -239,6 +272,9 @@ func (implementation *Adapter) Open(ctx context.Context, request adapter.OpenReq
 		var response native.ThreadStartResponse
 		if err := client.Call(ctx, native.MethodThreadStart, params, &response); err != nil {
 			_ = client.Close()
+			if len(sources) != 0 {
+				return nil, errors.New("Codex thread/start failed with attached MCP sources")
+			}
 			return nil, fmt.Errorf("start Codex thread: %w", err)
 		}
 		threadID = response.Thread.ID
@@ -253,6 +289,13 @@ func (implementation *Adapter) Open(ctx context.Context, request adapter.OpenReq
 		if err := client.Call(ctx, native.MethodThreadResume, resume, &response); err != nil {
 			_ = client.Close()
 			var remote *rpc.RemoteError
+			if len(sources) != 0 {
+				const detail = "Codex thread/resume failed with attached MCP sources"
+				if request.Reopen && errors.As(err, &remote) {
+					return nil, &adapter.UnsupportedControlError{Feature: protocol.FeatureOpenReopen, Reason: adapter.ControlUnsatisfiable, Detail: detail}
+				}
+				return nil, errors.New(detail)
+			}
 			if request.Reopen && errors.As(err, &remote) {
 				return nil, &adapter.UnsupportedControlError{Feature: protocol.FeatureOpenReopen, Reason: adapter.ControlUnsatisfiable, Detail: "Codex could not load the bound thread: " + err.Error()}
 			}
@@ -273,7 +316,7 @@ func (implementation *Adapter) Open(ctx context.Context, request adapter.OpenReq
 			model = response.Model
 		}
 		if level == "" {
-			level = oapLevel(response.ReasoningEffort)
+			level = oxapLevel(response.ReasoningEffort)
 		}
 		if request.Reopen {
 			recovery = &protocol.RecoveryMetadata{Recovered: true}
@@ -297,7 +340,7 @@ func (implementation *Adapter) Open(ctx context.Context, request adapter.OpenReq
 		capacity: implementation.config.JournalCapacity, participant: request.Participant.ID,
 		threadID: threadID, model: model, images: implementation.images,
 		frameLimit: frameLimit, revision: descriptor.CapabilityRevision,
-		state: protocol.SessionState{SessionID: sessionID, Status: protocol.SessionIdle, CurrentModelID: currentModel, UpdatedAtMS: now, Recovery: recovery, ReasoningLevel: level, CompactionPolicy: request.CompactionPolicy},
+		state: protocol.SessionState{SessionID: sessionID, Status: protocol.SessionIdle, CurrentModelID: currentModel, UpdatedAtMS: now, Recovery: recovery, ReasoningLevel: level, CompactionPolicy: request.CompactionPolicy, Sources: publicSources},
 		runs:  make(map[protocol.RunID]*runState), turns: make(map[string]protocol.RunID),
 		items: make(map[string]itemBinding), interactions: make(map[protocol.InteractionID]*interactionBinding), stop: make(chan struct{}),
 	}
@@ -332,7 +375,7 @@ func codexEffort(level protocol.ReasoningLevel) string {
 	return string(level)
 }
 
-func oapLevel(effort string) protocol.ReasoningLevel {
+func oxapLevel(effort string) protocol.ReasoningLevel {
 	switch level := protocol.ReasoningLevel(effort); level {
 	case "none":
 		return protocol.ReasoningOff

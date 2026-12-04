@@ -8,6 +8,7 @@ pub const Verb = enum {
     history,
     state,
     tools,
+    skills,
     models,
     submit,
     resolve,
@@ -35,6 +36,7 @@ pub const Route = union(Verb) {
     history: void,
     state: []const u8,
     tools: []const u8,
+    skills: []const u8,
     models: []const u8,
     submit: []const u8,
     resolve: []const u8,
@@ -89,6 +91,7 @@ pub const table = [_]Entry{
     .{ .method = "GET", .pattern = "/sessions/history", .verb = .history },
     .{ .method = "GET", .pattern = "/sessions/{id}/state", .verb = .state },
     .{ .method = "GET", .pattern = "/sessions/{id}/tools", .verb = .tools },
+    .{ .method = "GET", .pattern = "/sessions/{id}/skills", .verb = .skills },
     .{ .method = "GET", .pattern = "/sessions/{id}/models", .verb = .models },
     .{ .method = "POST", .pattern = "/sessions/{id}/submit", .verb = .submit },
     .{ .method = "POST", .pattern = "/sessions/{id}/resolve", .verb = .resolve },
@@ -201,6 +204,7 @@ fn build(verb: Verb, parameter: ?[]const u8) Route {
         .open => .{ .open = parameter.? },
         .state => .{ .state = parameter.? },
         .tools => .{ .tools = parameter.? },
+        .skills => .{ .skills = parameter.? },
         .models => .{ .models = parameter.? },
         .submit => .{ .submit = parameter.? },
         .resolve => .{ .resolve = parameter.? },
@@ -245,8 +249,8 @@ fn matched(arena: std.mem.Allocator, method: []const u8, path: []const u8) !Matc
     return route(arena, method, path);
 }
 
-test "the table is the draft's twenty-four routes, one line each" {
-    try testing.expectEqual(@as(usize, 24), table.len);
+test "the table is the draft's twenty-five routes, one line each" {
+    try testing.expectEqual(@as(usize, 25), table.len);
     const paths = [_][]const u8{
         "/adapters",
         "/adapters/{name}/capabilities",
@@ -255,6 +259,7 @@ test "the table is the draft's twenty-four routes, one line each" {
         "/sessions/history",
         "/sessions/{id}/state",
         "/sessions/{id}/tools",
+        "/sessions/{id}/skills",
         "/sessions/{id}/models",
         "/sessions/{id}/submit",
         "/sessions/{id}/resolve",
@@ -293,6 +298,7 @@ test "every route in the table resolves to its own verb and carries the name the
         .{ .method = "GET", .path = "/sessions", .want = .sessions, .parameter = null },
         .{ .method = "GET", .path = "/sessions/s-1/state", .want = .state, .parameter = "s-1" },
         .{ .method = "GET", .path = "/sessions/s-1/tools", .want = .tools, .parameter = "s-1" },
+        .{ .method = "GET", .path = "/sessions/s-1/skills", .want = .skills, .parameter = "s-1" },
         .{ .method = "GET", .path = "/sessions/s-1/models", .want = .models, .parameter = "s-1" },
         .{ .method = "POST", .path = "/sessions/s-1/submit", .want = .submit, .parameter = "s-1" },
         .{ .method = "POST", .path = "/sessions/s-1/resolve", .want = .resolve, .parameter = "s-1" },
@@ -303,7 +309,7 @@ test "every route in the table resolves to its own verb and carries the name the
         .{ .method = "GET", .path = "/sessions/s-1/events", .want = .events, .parameter = "s-1" },
         .{ .method = "GET", .path = "/sessions/s-1/transcript", .want = .transcript, .parameter = "s-1" },
     };
-    try testing.expectEqual(@as(usize, 15), cases.len);
+    try testing.expectEqual(@as(usize, 16), cases.len);
     for (cases) |case| {
         var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena_state.deinit();

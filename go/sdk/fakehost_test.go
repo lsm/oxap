@@ -7,10 +7,10 @@ import (
 	"time"
 )
 
-const envFakeHost = "OAP_SDK_GO_FAKE_HOST"
+const envFakeHost = "OXAP_SDK_GO_FAKE_HOST"
 
 const (
-	scenarioOAP            = "oap-combined"
+	scenarioOXAP           = "oxap-combined"
 	scenarioSilent         = "silent"
 	scenarioBadVersion     = "bad-version"
 	scenarioHandshakeError = "handshake-error"
@@ -29,7 +29,7 @@ var fakeStdoutMu sync.Mutex
 
 func fakeEmit(value any) {
 	if event, ok := value.(*frame); ok && (event.Type == "run.completed" || event.Type == "inference.completed") {
-		if raw, reported := os.LookupEnv("OAP_SDK_GO_FAKE_USAGE"); reported {
+		if raw, reported := os.LookupEnv("OXAP_SDK_GO_FAKE_USAGE"); reported {
 			var payload map[string]json.RawMessage
 			if err := json.Unmarshal(event.Payload, &payload); err != nil {
 				return
@@ -68,6 +68,6 @@ func runFakeHost(scenario string) {
 		fakeEmitRaw("this is not json")
 		fakeEmitRaw("{ broken")
 	}
-	runOAPHost(scenario)
+	runOXAPHost(scenario)
 	os.Exit(0)
 }

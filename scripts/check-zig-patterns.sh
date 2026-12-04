@@ -292,8 +292,8 @@ zig/src/compat/random.zig|pub fn secureIntRangeLessThan(comptime T: type, upper_
 zig/src/oauth/pkce.zig|    return generatePKCEWithRandom(compat.random.fillSecureBytes);
 zig/src/protocol/provider/types.zig|    return generateSessionIdWithRandomInt(compat.random.secureIntRangeLessThan);
 zig/src/protocol/provider/types.zig|    return generateUlidWithRandom(compat.random.fillSecureBytes);
-zig/src/tools/makai.zig|    compat.random.fillSecureBytes(&random);
-zig/src/tools/makai.zig|    compat.random.fillSecureBytes(&entropy);
+zig/src/tools/oxap.zig|    compat.random.fillSecureBytes(&random);
+zig/src/tools/oxap.zig|    compat.random.fillSecureBytes(&entropy);
 zig/src/tools/mcp_oauth_login.zig|    compat.random.fillSecureBytes(&state_bytes);
 zig/src/tools/one_shot.zig|        compat.random.fillSecureBytes(&nonce);
 zig/src/transports/websocket.zig|        compat.random.fillSecureBytes(&mask);
@@ -301,7 +301,7 @@ zig/src/transports/websocket.zig|    compat.random.fillSecureBytes(&nonce);
 zig/src/tui/app.zig|    compat.random.fillSecureBytes(&random_bytes);
 zig/src/utils/oauth/openai_codex.zig|    return generateStateWithRandom(allocator, compat.random.fillSecureBytes);
 zig/src/utils/oauth/anthropic.zig|    compat.random.fillSecureBytes(&random_bytes);
-zig/src/protocol/oap/provider/server.zig|        compat.random.fillSecureBytes(&raw);
+zig/src/protocol/oxap/provider/server.zig|        compat.random.fillSecureBytes(&raw);
 zig/src/utils/oauth/pkce.zig|    return generateWithRandom(allocator, compat.random.fillSecureBytes);
 SECURE
 )"
@@ -554,7 +554,7 @@ scan_defer_scope() {
   #
   # Loops are out of scope on purpose. A `defer` in a loop body is scoped to the
   # iteration -- the body block ends every pass -- so a lone `defer` there is the
-  # idiom, not the defect. Counting loops reported six correct sites in makai.zig.
+  # idiom, not the defect. Counting loops reported six correct sites in oxap.zig.
   # The defect needs a CONDITIONAL, where the defer runs once at block exit, before
   # the call it was meant to outlive.
   awk -v file="$file" '

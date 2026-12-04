@@ -7,7 +7,7 @@ complete baseline and broader Rust suite under that mutex, with this journey:
 cargo test --manifest-path rust/Cargo.toml -p oxap-serve --test acp_registry -- --nocapture
 cargo build --manifest-path rust/Cargo.toml -p oxap-serve
 python3 .claude/skills/verify/scripts/rust-acp-registry.py --binary rust/target/debug/oap-rust-hub --output-dir "$EVIDENCE/acp-registry"
-go run ./go/cmd/goap validate "$EVIDENCE/acp-registry/accepted.trace.json"
+go run ./go/cmd/goxap validate "$EVIDENCE/acp-registry/accepted.trace.json"
 cargo run --manifest-path rust/Cargo.toml -p oxap-validation --example validate -- "$EVIDENCE/acp-registry/accepted.trace.json"
 zig/zig-out/bin/oxap validate "$EVIDENCE/acp-registry/accepted.trace.json"
 ```

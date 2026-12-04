@@ -54,7 +54,7 @@ from the file-size fault so its archived transcript can include the history.
 After changing the served-session writer, also run:
 
 ```sh
-zig build --build-file zig/build.zig test-unit-makai-cli -Doptimize=ReleaseSafe -j4
+zig build --build-file zig/build.zig test-unit-oxap-cli -Doptimize=ReleaseSafe -j4
 zig build --build-file zig/build.zig test-unit-tui -Doptimize=ReleaseSafe -j4
 ```
 

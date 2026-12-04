@@ -1,9 +1,9 @@
 # Installing OXAP and moving from the OAP names
 
 OXAP is the new name of the project once called Open Agent Protocol (OAP).
-`v0.1.0-alpha.33` is the first release under the new names. The wire protocol
-does not change: an OXAP release speaks the same v0.1 envelopes as the
-releases before it. [Decision 0067](../decisions/0067-the-project-is-named-oxap.md)
+`v0.1.0-alpha.33` is the first release under the new names; through the 0.1
+alphas it spoke the same v0.1 envelopes as the releases before it. `v0.2.0`
+moves the wire to `oxap` 0.2 and refuses a 0.1 peer. [Decision 0067](../decisions/0067-the-project-is-named-oxap.md)
 records the names and the compatibility rules.
 
 ## Install
@@ -14,16 +14,15 @@ records the names and the compatibility rules.
 | The binary through npm | `npm install -g @oxap/cli`, or `npx @oxap/cli --version`. |
 | The binary from source | Zig 0.17.0, then `make install` in a checkout. |
 | TypeScript SDK | `npm install @oxap/sdk` |
-| Go library and Go SDK | `go get github.com/lsm/oxap@v0.1.0-alpha.48` |
+| Go library and Go SDK | `go get github.com/lsm/oxap@v0.2.0` |
 | TypeScript hub client | `npm install @oxap/client` |
-| Python SDK | `pip install oxap-sdk==0.1.0a48` (or `oxap`, which installs it), then `import oxap_sdk` |
-| Rust SDK | `cargo add oxap-sdk@0.1.0-alpha.48` (or `oxap`, which re-exports it) |
+| Python SDK | `pip install oxap-sdk==0.2.0` (or `oxap`, which installs it), then `import oxap_sdk` |
+| Rust SDK | `cargo add oxap-sdk@0.2.0` (or `oxap`, which re-exports it) |
 
-Alpha releases are pre-releases. Until a stable version ships, npm publishes
-them under `latest`, so a plain install gets the newest alpha. Cargo picks a
-pre-release only when you name its version, and pip prefers final releases, so
-those commands name it. To pin npm exactly, name the version, for example
-`npm install @oxap/sdk@0.1.0-alpha.48`.
+0.2.0 is the first stable release, so npm, pip and Cargo install it by default.
+Later pre-releases go to npm's `next` dist-tag, and Cargo and pip pick one only
+when you name its version. To pin exactly, name the version, for example
+`npm install @oxap/sdk@0.2.0`.
 
 The registry packages appear with the `v0.1.0-alpha.33` release; until then,
 each SDK's README says how to use it from a checkout. Of the Rust crates only
@@ -68,35 +67,62 @@ that still runs `oapx` fails to find it, so change the name.
 `github.com/lsm/open-agent-protocol/go/sdk` becomes `github.com/lsm/oxap/go/sdk`.
 A program pinned to an older tag keeps building, because GitHub redirects the
 old repository URL and old tags are never rewritten. Each new version needs the
-new path.
+new path. From 0.2 the Go SDK caches a downloaded binary under `oxap/bin` in the
+user cache directory instead of `oapx/bin`, and its errors begin `oxap sdk:`.
+Run the checkout-only Go command with `go run ./go/cmd/goxap` in place of
+`go run ./go/cmd/goap`. Its help and log prefix now say `goxap`. Repository
+verification scripts that took a `--goap` argument now take `--goxap`.
 
 **TypeScript.** Import from `@oxap/sdk` instead of `oap-sdk`, and from
-`@oxap/client` instead of `oap-client`. Exported names such as `MakaiClient`
-and the `Oap*` types do not change.
+`@oxap/client` instead of `oap-client`. In 0.2 every `Makai*` and `Oap*`
+export becomes `Oxap*`, and the `OAP_*` constants become `OXAP_*`. Both
+`createMakaiClient` and `createOapClient` become `createOxapClient`, and
+`resolveMakaiBinary` becomes `resolveOxapBinary`. A downloaded binary is
+cached under `~/.cache/oxap/bin` instead of `~/.cache/makai/bin`. In
+`@oxap/client`, `OapClient`, `OapSession` and `OapError` become `OxapClient`,
+`OxapSession` and `OxapError`; `AgentServiceClient` is unchanged.
 
 **Python.** Install `oxap-sdk` and change `import oap_sdk` to
 `import oxap_sdk`. There is no `oap_sdk` compatibility module, because that
-name would collide with the unrelated PyPI package. Class names such as
-`MakaiClient` do not change.
+name would collide with the unrelated PyPI package. From 0.2 the `Makai*`
+classes are `Oxap*` (`MakaiClient` is `OxapClient`, `SyncMakaiClient` is
+`SyncOxapClient`, and the errors likewise), `resolve_makai_binary` is
+`resolve_oxap_binary`, and downloaded binaries are cached under
+`~/.cache/oxap/bin` instead of `~/.cache/makai/bin`.
 
 **Rust.** Rename the dependency, for example `oap-sdk` to `oxap-sdk` in
 `Cargo.toml`, and the crate paths in code with it (`oap_sdk::` to
-`oxap_sdk::`).
+`oxap_sdk::`). From 0.2 the test fake is the `oxap-protocol-fake` binary and
+downloaded binaries are cached under `~/.cache/oxap/bin` instead of
+`~/.cache/makai/bin`.
 
 ## Environment variables
 
 From 0.2 the runtime reads only `OXAP_*` names, for example `OXAP_BASE_URL`,
 `OXAP_PROVIDER_SERVICE_URL`, `OXAP_PROVIDER_SERVICE_SECURITY`,
 `OXAP_PROVIDER_SERVICE_TOKEN` and `OXAP_KEYCHAIN_SERVICE`; an old `OAPX_*`
-variable is ignored, so rename any you still set. An empty
+variable is ignored, so rename any you still set. `OXAP_OAP_MODEL` is now `OXAP_MODEL`,
+`OAP_ATTEMPT_AUDIT_ID` is `OXAP_ATTEMPT_AUDIT_ID` and `OAP_LOOP_TRACE_OUT` is
+`OXAP_LOOP_TRACE_OUT`. An empty
 `OXAP_PROVIDER_SERVICE_TOKEN` is refused. `OXAP_PROVIDER_API_KEY` is not a
 setting: `oxap` sets it in the environment of a Codex child it starts. The SDKs
 read only `OXAP_SDK_BINARY_PATH`, `OXAP_SDK_BINARY_URL` and
 `OXAP_SDK_BINARY_SHA256`; the old `OAP_SDK_BINARY_*` names are ignored.
 
+Go harness checks and developer tools now use the `OXAP_` prefix for their
+opt-in variables. For example, change `OAP_PI_SMOKE` and `OAP_PI_BIN` to
+`OXAP_PI_SMOKE` and `OXAP_PI_BIN`. For Go parity checks, change
+`OAP_OAPX_BIN` to `OXAP_ZIG_BIN` and `OAP_RUST_HUB_BIN` to
+`OXAP_RUST_HUB_BIN`.
+
 When an SDK looks for the binary on its own, it looks only for the name `oxap`.
 The TypeScript SDK also finds it in the installed `@oxap/cli-<os>-<arch>`
 package.
+
+Go conformance reports use `OXAP` in the trace check and malformed-envelope
+diagnostic. The Go feature-matrix report uses `oxap_sha` instead of `oap_sha`,
+and the Claude overhead report uses `oxap_p50_p95_us` instead of
+`oap_p50_p95_us`.
 
 ## Where state lives
 

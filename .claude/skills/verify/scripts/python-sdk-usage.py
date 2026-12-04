@@ -44,10 +44,10 @@ def consumer(python, raw, output, label, site="completed"):
 
 
 def validators(output):
-    run(["go", "build", "-o", str(output / "goap"), "./go/cmd/goap"], output, "go-build")
+    run(["go", "build", "-o", str(output / "goxap"), "./go/cmd/goxap"], output, "go-build")
     run(["cargo", "build", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation",
          "--example", "validate"], output, "rust-build")
-    commands = {"go": [str(output / "goap"), "validate", "--format", "json"],
+    commands = {"go": [str(output / "goxap"), "validate", "--format", "json"],
                 "rust": [str(ROOT / "rust/target/debug/examples/validate")],
                 "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate"]}
     template = json.loads((ROOT / "fixtures/valid/core-completed.json").read_text())
@@ -107,7 +107,7 @@ def main():
     for index, raw in enumerate(invalid):
         values = consumer(args.python_sdk, raw, output, f"invalid-{index}")
         assert all(value.get("error") == "malformed_response" and
-                   value.get("error_type") == "MakaiProtocolError" and "usage" not in value
+                   value.get("error_type") == "OxapProtocolError" and "usage" not in value
                    for value in values), (raw, values)
     print(f"Public Python consumer: {len(cases)} valid + {len(invalid)} invalid cases × 4 APIs passed", flush=True)
     validators(output)

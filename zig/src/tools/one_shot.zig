@@ -1,10 +1,10 @@
 const std = @import("std");
 const builtin = @import("builtin");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const compat = @import("compat");
 const endpoint_client = @import("endpoint_client");
 
-pub const profile = oap_types.PROFILE;
+pub const profile = oxap_types.PROFILE;
 
 const envelope_overhead: usize = 4096;
 const exit_grace_ms: i64 = 5000;
@@ -44,7 +44,7 @@ pub fn run(allocator: std.mem.Allocator, self_path: []const u8, args: []const []
         return 1;
     } else null;
     var served = options;
-    if (served.backend == null and served.model == null) served.model = compat.getEnvVarOwned(arena, "OXAP_OAP_MODEL") catch null;
+    if (served.backend == null and served.model == null) served.model = compat.getEnvVarOwned(arena, "OXAP_MODEL") catch null;
     const contents = serveConfig(arena, served, registry) catch |err| switch (err) {
         error.RegistryInvalid => {
             const said = std.fmt.bufPrint(&message, "oxap run: --config {s} is not a registry: one JSON object holding only adapters and tool_sources", .{options.config.?}) catch "oxap run: --config is not a registry";
@@ -339,7 +339,7 @@ pub const Driver = struct {
 
     pub fn start(self: *Driver) ![]const u8 {
         return self.request("protocol.initialize.request", .{
-            .protocol_versions = &[_][]const u8{oap_types.VERSION},
+            .protocol_versions = &[_][]const u8{oxap_types.VERSION},
             .profiles = &[_][]const u8{profile},
         });
     }
@@ -472,8 +472,8 @@ pub const Driver = struct {
     fn encode(self: *Driver, id: []const u8, kind: []const u8, run_id: ?[]const u8, payload: anytype) ![]const u8 {
         const session_id: ?[]const u8 = if (self.session_id.len > 0) self.session_id else null;
         return std.json.Stringify.valueAlloc(self.arena, .{
-            .protocol = oap_types.PROTOCOL,
-            .version = oap_types.VERSION,
+            .protocol = oxap_types.PROTOCOL,
+            .version = oxap_types.VERSION,
             .profile = profile,
             .type = kind,
             .id = id,
@@ -598,15 +598,15 @@ test "only the named registry entry and the tool sources move into the agent sec
     const registry = "{\"adapters\":{\"other\":{\"type\":\"copilot\"},\"work\":{\"type\":\"memory\"}},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}";
     try testing.expectEqualStrings(
         "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"work\",\"adapters\":{\"work\":{\"type\":\"memory\"}},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}}",
-        try serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, registry),
+        try serveConfig(arena, .{ .backend = "work", .config = "oxap-serve.json" }, registry),
     );
     try testing.expectEqualStrings(
         "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"absent\",\"adapters\":{},\"tool_sources\":{\"fs\":{\"kind\":\"stdio\"}}}}",
-        try serveConfig(arena, .{ .backend = "absent", .config = "oap-serve.json" }, registry),
+        try serveConfig(arena, .{ .backend = "absent", .config = "oxap-serve.json" }, registry),
     );
-    try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "{\"adapters\":{\"work\":{\"type\":\"memory\"}},\"tool_source\":{}}"));
-    try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "[1]"));
-    try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oap-serve.json" }, "{"));
+    try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oxap-serve.json" }, "{\"adapters\":{\"work\":{\"type\":\"memory\"}},\"tool_source\":{}}"));
+    try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oxap-serve.json" }, "[1]"));
+    try testing.expectError(error.RegistryInvalid, serveConfig(arena, .{ .backend = "work", .config = "oxap-serve.json" }, "{"));
 }
 
 test "the server file goes under the first absolute TMPDIR, TEMP or TMP, and /tmp when none is" {
@@ -659,14 +659,14 @@ test "a permission answer takes the choice each backend names, and a run with no
     const arena = arena_state.allocator();
     const codex = "[{\"id\":\"accept\",\"label\":\"Approve once\"},{\"id\":\"acceptForSession\",\"label\":\"Approve for session\"},{\"id\":\"decline\",\"label\":\"Deny\"},{\"id\":\"cancel\",\"label\":\"Deny and cancel run\"}]";
     const acp = "[{\"id\":\"opt-2\",\"label\":\"Reject\",\"description\":\"reject_once\"},{\"id\":\"opt-1\",\"label\":\"Allow once\",\"description\":\"allow_once\"}]";
-    const oapx = "[{\"id\":\"approve\",\"label\":\"Allow once\"},{\"id\":\"approve_always\",\"label\":\"Always allow\"},{\"id\":\"deny\",\"label\":\"Deny\"},{\"id\":\"reject_always\",\"label\":\"Always deny\"}]";
+    const oxap = "[{\"id\":\"approve\",\"label\":\"Allow once\"},{\"id\":\"approve_always\",\"label\":\"Always allow\"},{\"id\":\"deny\",\"label\":\"Deny\"},{\"id\":\"reject_always\",\"label\":\"Always deny\"}]";
     const cases = [_]struct { choices: []const u8, approve: bool, picks: ?[]const u8 }{
         .{ .choices = codex, .approve = true, .picks = "accept" },
         .{ .choices = codex, .approve = false, .picks = "decline" },
         .{ .choices = acp, .approve = true, .picks = "opt-1" },
         .{ .choices = acp, .approve = false, .picks = "opt-2" },
-        .{ .choices = oapx, .approve = true, .picks = "approve" },
-        .{ .choices = oapx, .approve = false, .picks = "deny" },
+        .{ .choices = oxap, .approve = true, .picks = "approve" },
+        .{ .choices = oxap, .approve = false, .picks = "deny" },
         .{ .choices = "[{\"id\":\"approve_always\",\"label\":\"Always allow\"}]", .approve = false, .picks = null },
         .{ .choices = "[{\"id\":\"reject_always\",\"label\":\"Always deny\"}]", .approve = true, .picks = null },
     };

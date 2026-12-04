@@ -28,7 +28,7 @@ const AttemptAudit = struct {
     const Outcome = enum { success, http_error, transport_error, stream_error };
 
     fn init(allocator: std.mem.Allocator) AttemptAudit {
-        const value = compat.getEnvVarOwned(allocator, "OAP_ATTEMPT_AUDIT_ID") catch return .{};
+        const value = compat.getEnvVarOwned(allocator, "OXAP_ATTEMPT_AUDIT_ID") catch return .{};
         defer allocator.free(value);
         if (value.len == 0 or value.len > 64) return .{};
         for (value) |byte| switch (byte) {
@@ -458,7 +458,7 @@ fn normalizedOpenAIReasoningEffort(options: ai_types.StreamOptions) ?[]const u8 
     return effort;
 }
 
-const client_user_agent = "oapx/" ++ @import("version_options").version;
+const client_user_agent = "oxap/" ++ @import("version_options").version;
 
 fn sessionHeaderFor(model: ai_types.Model) ?[]const u8 {
     return provider_catalog.sessionHeader(model.provider, responses_wire.id);

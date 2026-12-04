@@ -19,7 +19,7 @@ SHARED = runpy.run_path(str(Path(__file__).with_name("claude-model-endpoint.py")
 ROOT = SHARED["ROOT"]
 VARIABLE = SHARED["VARIABLE"]
 exchange = SHARED["exchange"]
-PARITY = ROOT / "go/cmd/goap/testdata/parity"
+PARITY = ROOT / "go/cmd/goxap/testdata/parity"
 WIRES = {
     "anthropic-messages": ("anthropic-compatible", "messages"),
     "openai-completions": ("openai-compatible", "chat/completions"),
@@ -216,7 +216,7 @@ def verify_refusals(command, config, entry, env, kind, sentinel):
     print(f"{kind}: {len(routes)} named startup refusals with a nonzero exit")
 
 
-def verify(binary, goap, directory, kind, wire, base, sentinel):
+def verify(binary, goxap, directory, kind, wire, base, sentinel):
     fixture = PARITY / kind
     config = directory / "hub.json"
     child_file = directory / "child.sh"
@@ -254,7 +254,7 @@ def verify(binary, goap, directory, kind, wire, base, sentinel):
         env[VARIABLE] = sentinel
     command = [str(binary), "serve", "--config", str(config)]
     if kind == "copilot":
-        command = [str(goap), "hub", "--stdio", "--config", str(config)]
+        command = [str(goxap), "hub", "--stdio", "--config", str(config)]
     configure(config, entry, kind == "copilot")
     frames = [json.loads(line) for line in (fixture / "scenario.jsonl").read_bytes().split(b"\n") if line]
     opening, submit = frames[3 if kind == "acp" else 2], next(
@@ -306,7 +306,7 @@ def main():
         return
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, required=True)
-    parser.add_argument("--goap", type=Path, required=True)
+    parser.add_argument("--goxap", type=Path, required=True)
     args = parser.parse_args()
     sentinel = uuid.uuid4().hex
     with http.server.HTTPServer(("127.0.0.1", 0), SHARED["Endpoint"]) as server:
@@ -324,7 +324,7 @@ def main():
                                         (path, None, "Bearer " + sentinel))
                         case = root / f"{kind}-{wire}"
                         case.mkdir()
-                        verify(args.binary.resolve(), args.goap.resolve(), case, kind, wire,
+                        verify(args.binary.resolve(), args.goxap.resolve(), case, kind, wire,
                                f"http://127.0.0.1:{server.server_port}/{kind}/", sentinel)
                 pi_files = list((root / "pi-home/.oxap/pi").glob("*/models.json"))
                 assert len(pi_files) == len(WIRES), "Pi wires shared a generated file"

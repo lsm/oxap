@@ -1,24 +1,24 @@
-"""Exception hierarchy for the Makai SDK.
+"""Exception hierarchy for the OXAP SDK.
 
 The hierarchy mirrors the TypeScript SDK's error classes:
 
-``MakaiError``
+``OxapError``
     Base class. Everything the SDK raises on purpose derives from it, so
-    ``except MakaiError`` is a valid catch-all.
+    ``except OxapError`` is a valid catch-all.
 
-``MakaiStreamError``
+``OxapStreamError``
     Provider, stream, transport, abort, or unknown failures raised while
     running ``provider`` or ``agent`` calls.
 
-``MakaiAuthRequiredError``
-    A ``MakaiStreamError`` specialisation for ``auth_required``. Carries the
+``OxapAuthRequiredError``
+    A ``OxapStreamError`` specialisation for ``auth_required``. Carries the
     ``provider_id`` that needs a login.
 
-``MakaiProtocolError``
+``OxapProtocolError``
     Models-API protocol failures: ``invalid_request``, malformed responses, or
     a request ``nack``.
 
-``MakaiAuthError``
+``OxapAuthError``
     Auth provider listing and interactive login failures.
 """
 
@@ -27,18 +27,18 @@ from __future__ import annotations
 from typing import Any, Literal, Mapping, Optional
 
 __all__ = [
-    "MakaiError",
-    "MakaiStreamError",
-    "MakaiStreamErrorKind",
-    "MakaiAuthRequiredError",
-    "MakaiProtocolError",
-    "MakaiAuthError",
-    "MakaiAuthErrorKind",
+    "OxapError",
+    "OxapStreamError",
+    "OxapStreamErrorKind",
+    "OxapAuthRequiredError",
+    "OxapProtocolError",
+    "OxapAuthError",
+    "OxapAuthErrorKind",
     "TimeoutDiagnostics",
 ]
 
-MakaiStreamErrorKind = Literal["provider_error", "transport_error", "aborted", "unknown"]
-MakaiAuthErrorKind = Literal["provider_error", "cancelled", "transport_error", "unknown"]
+OxapStreamErrorKind = Literal["provider_error", "transport_error", "aborted", "unknown"]
+OxapAuthErrorKind = Literal["provider_error", "cancelled", "transport_error", "unknown"]
 
 TimeoutDiagnostics = Mapping[str, Any]
 """Structured context attached to timeout failures.
@@ -49,8 +49,8 @@ Keys mirror the TypeScript ``TimeoutDiagnostics`` shape: ``operation``,
 """
 
 
-class MakaiError(Exception):
-    """Base class for every error the Makai SDK raises deliberately."""
+class OxapError(Exception):
+    """Base class for every error the OXAP SDK raises deliberately."""
 
     def __init__(
         self,
@@ -68,7 +68,7 @@ class MakaiError(Exception):
         return self.message
 
 
-class MakaiStreamError(MakaiError):
+class OxapStreamError(OxapError):
     """A provider or agent call failed.
 
     ``kind`` narrows the failure surface and ``code`` carries the protocol
@@ -80,18 +80,18 @@ class MakaiStreamError(MakaiError):
         self,
         message: str,
         *,
-        kind: MakaiStreamErrorKind = "unknown",
+        kind: OxapStreamErrorKind = "unknown",
         code: Optional[str] = None,
         provider_id: Optional[str] = None,
         diagnostics: Optional[TimeoutDiagnostics] = None,
     ) -> None:
         super().__init__(message, code=code, diagnostics=diagnostics)
-        self.kind: MakaiStreamErrorKind = kind
+        self.kind: OxapStreamErrorKind = kind
         self.provider_id = provider_id
 
 
 TIMEOUT_CODE = "timeout"
-"""``MakaiStreamError.code`` marking a wait that ran out of time.
+"""``OxapStreamError.code`` marking a wait that ran out of time.
 
 Callers branch on this rather than on the message text, so rewording the
 message cannot silently turn a timeout into an unrecognised transport error.
@@ -99,7 +99,7 @@ message cannot silently turn a timeout into an unrecognised transport error.
 
 
 
-class MakaiAuthRequiredError(MakaiStreamError):
+class OxapAuthRequiredError(OxapStreamError):
     """The provider rejected the call because it needs an interactive login."""
 
     def __init__(self, provider_id: str, message: Optional[str] = None) -> None:
@@ -112,7 +112,7 @@ class MakaiAuthRequiredError(MakaiStreamError):
         self.provider_id: str = provider_id
 
 
-class MakaiProtocolError(MakaiError):
+class OxapProtocolError(OxapError):
     """A models-API request was rejected or the response was malformed."""
 
     def __init__(
@@ -125,16 +125,16 @@ class MakaiProtocolError(MakaiError):
         super().__init__(message, code=code, diagnostics=diagnostics)
 
 
-class MakaiAuthError(MakaiError):
+class OxapAuthError(OxapError):
     """Listing auth providers or running an interactive login failed."""
 
     def __init__(
         self,
         message: str,
         *,
-        kind: MakaiAuthErrorKind = "unknown",
+        kind: OxapAuthErrorKind = "unknown",
         code: Optional[str] = None,
         diagnostics: Optional[TimeoutDiagnostics] = None,
     ) -> None:
         super().__init__(message, code=code, diagnostics=diagnostics)
-        self.kind: MakaiAuthErrorKind = kind
+        self.kind: OxapAuthErrorKind = kind

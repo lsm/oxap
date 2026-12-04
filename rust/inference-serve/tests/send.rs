@@ -10,8 +10,13 @@ use oxap_inference_serve::{
     CreateRequest, Envelope, Runner, CODE_ABORTED, CODE_CREDENTIAL_REJECTED,
     CODE_PROVIDER_UNAVAILABLE, CODE_RATE_LIMITED,
 };
-use oxap_provider::{conversation_id, Context, ListedModel, Message, Model, UserContent};
-use oxap_provider_catalog::{Catalog, Endpoint, EnvironmentValue, HeaderValue, Provider};
+use oxap_provider::{
+    conversation_id, ContentPart, Context, ImagePart, ListedModel, Message, Model, ToolResult,
+    UserContent,
+};
+use oxap_provider_catalog::{
+    Catalog, Endpoint, EnvironmentValue, HeaderValue, Provider, StoredCredential,
+};
 use serde_json::Value;
 
 const KEY: &str = "sk-oap-test";
@@ -308,6 +313,146 @@ fn kimi_completions_requests_carry_the_claude_code_user_agent() {
 }
 
 #[test]
+fn copilot_completions_send_versioned_headers_and_the_unversioned_chat_path() {
+    let cases = [
+        ("github-copilot", "user", None, "/chat/completions"),
+        ("github-copilot", "assistant", None, "/chat/completions"),
+        ("github-copilot", "user", Some("user"), "/chat/completions"),
+        ("github-copilot", "user", Some("tool"), "/chat/completions"),
+        ("deepseek", "user", None, "/v1/chat/completions"),
+    ];
+    for (provider, role, image_in, path) in cases {
+        let (base, seen) = serve(reply(
+            200,
+            concat!(
+                "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\n",
+                "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+                "data: [DONE]\n\n",
+            ),
+        ));
+        let mut runner = runner_at(&base, "openai-completions");
+        let copilot = provider == "github-copilot";
+        runner.catalog.providers[0].id = provider.into();
+        if copilot {
+            runner.catalog.providers[0].auth = vec!["oauth".into()];
+        }
+        runner.models[0].model.provider = provider.into();
+        runner.environment.clear();
+        runner.stored = Some(Box::new(move |_| {
+            Some(StoredCredential {
+                api_key: (!copilot).then(|| KEY.into()),
+                oauth_access: copilot.then(|| KEY.into()),
+            })
+        }));
+        let request = serde_json::from_value(serde_json::json!({
+            "model_ref": format!("{provider}/openai-chat-completions@deepseek-v4-pro"),
+            "messages": [{"role": role, "content": "hi"}]
+        }))
+        .unwrap();
+        let mut out = Vec::new();
+        let mut launch = runner
+            .create("c0", &request, &mut |event| out.push(event))
+            .unwrap_or_else(|| panic!("create did not launch: {}", out.last().unwrap().to_json()));
+        if let Some(image_in) = image_in {
+            let parts = vec![ContentPart::Image(ImagePart {
+                data: "aGk=".into(),
+                media_type: "image/png".into(),
+            })];
+            launch.conversation.messages.push(match image_in {
+                "user" => Message::User(UserContent::Parts(parts)),
+                _ => Message::ToolResult(ToolResult {
+                    tool_call_id: "call_1".into(),
+                    parts,
+                    ..ToolResult::default()
+                }),
+            });
+        }
+        runner.stream(launch, &|| false, &mut |event| out.push(event));
+        let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        let request_line = seen.head.lines().next().unwrap();
+        assert_eq!(request_line, format!("POST {path} HTTP/1.1"), "{provider}");
+        assert_eq!(
+            header(&seen.head, "authorization"),
+            Some("Bearer sk-oap-test")
+        );
+        assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"));
+        for (name, value) in [
+            ("user-agent", "GitHubCopilotChat/0.35.0"),
+            ("editor-version", "vscode/1.107.0"),
+            ("editor-plugin-version", "copilot-chat/0.35.0"),
+            ("copilot-integration-id", "vscode-chat"),
+            ("x-github-api-version", "2026-08-01"),
+            ("openai-intent", "conversation-edits"),
+            (
+                "x-initiator",
+                if role == "assistant" { "agent" } else { "user" },
+            ),
+        ] {
+            assert_eq!(
+                header(&seen.head, name),
+                copilot.then_some(value),
+                "{provider}: {name}"
+            );
+        }
+        assert_eq!(
+            header(&seen.head, "copilot-vision-request"),
+            image_in.map(|_| "true")
+        );
+        let (kind, held) = settled(&out);
+        assert_eq!(kind, "inference.completed", "{held}");
+        assert!(held.to_string().contains("hello"), "{held}");
+        println!("{provider} {role} {image_in:?}: {request_line}, {kind}");
+    }
+    println!("requests=5");
+}
+
+#[test]
+fn copilot_retries_an_auth_refusal_with_the_renewed_login() {
+    let (base, seen) = serve_each(vec![
+        reply(401, r#"{"error":{"message":"token expired"}}"#),
+        reply(
+            200,
+            "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\ndata: [DONE]\n\n",
+        ),
+    ]);
+    let wire = "openai-completions";
+    let mut runner = runner_at(&base, wire);
+    runner.catalog.providers[0].id = "github-copilot".into();
+    runner.catalog.providers[0].auth = vec!["oauth".into()];
+    runner.models[0].model.provider = "github-copilot".into();
+    runner.environment.clear();
+    runner.stored = Some(Box::new(|_| {
+        Some(StoredCredential {
+            api_key: None,
+            oauth_access: Some("old-copilot-fixture".into()),
+        })
+    }));
+    runner.copilot_credential = Some(std::sync::Arc::new(|_, rejected| match rejected {
+        None => Ok("old-copilot-fixture".into()),
+        Some("old-copilot-fixture") => Ok("renewed-copilot-fixture".into()),
+        _ => panic!("only the original credential can be renewed"),
+    }));
+    let out = run(
+        &runner,
+        &hello(wire).replace("deepseek/", "github-copilot/"),
+        &|| false,
+    );
+    let (kind, payload) = settled(&out);
+    assert_eq!(kind, "inference.completed", "{payload}");
+    let requests: Vec<_> = seen.try_iter().collect();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        header(&requests[0].head, "authorization"),
+        Some("Bearer old-copilot-fixture")
+    );
+    assert_eq!(
+        header(&requests[1].head, "authorization"),
+        Some("Bearer renewed-copilot-fixture")
+    );
+    println!("requests=2 terminal={kind}");
+}
+
+#[test]
 fn a_streamed_reply_settles_completed_with_its_text() {
     let (base, _seen) = serve(reply(
         200,
@@ -352,6 +497,34 @@ fn a_responses_request_posts_the_responses_body_and_settles_completed_with_its_t
     assert_eq!(body["model"], "deepseek-v4-pro", "{body}");
     assert_eq!(body["stream"], true, "{body}");
     assert!(body["input"].to_string().contains("hi"), "{body}");
+}
+
+#[test]
+fn an_azure_deployment_accepts_the_public_responses_wire_and_uses_an_api_key() {
+    let (base, seen) = serve(reply(
+        200,
+        concat!(
+            "data: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg_1\"}}\n\n",
+            "data: {\"type\":\"response.output_text.delta\",\"output_index\":0,\"delta\":\"hello\"}\n\n",
+            "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n",
+        ),
+    ));
+    let mut runner = runner_at(
+        &format!("{base}/openai/v1"),
+        oxap_provider::AZURE_OPENAI_RESPONSES_API,
+    );
+    runner.catalog.providers[0].id = "azure".into();
+    runner.models[0].model.provider = "azure".into();
+    let request = hello("openai-responses").replace("deepseek/", "azure/");
+    let out = run(&runner, &request, &|| false);
+    let (kind, held) = settled(&out);
+    assert_eq!(kind, "inference.completed", "{held}");
+    assert!(held.to_string().contains("hello"), "{held}");
+    let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(seen.head.starts_with("POST /openai/v1/responses "));
+    assert_eq!(header(&seen.head, "api-key"), Some(KEY));
+    assert_eq!(header(&seen.head, "authorization"), None);
+    assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"));
 }
 
 #[test]

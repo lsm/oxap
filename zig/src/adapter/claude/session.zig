@@ -1,5 +1,5 @@
 const std = @import("std");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const harness_pins = @import("harness_pins");
 const contract = @import("contract");
 const rpc = @import("rpc");
@@ -8,9 +8,9 @@ const json_encode = @import("json_encode");
 pub const capability_revision = harness_pins.claude_code_capability_revision;
 pub const cost_extension = "com.anthropic.claude-code.cost";
 pub const structured_output_extension = "com.anthropic.claude-code.structured_output";
-const protocol_name = oap_types.PROTOCOL;
-pub const protocol_version = oap_types.VERSION;
-pub const profile = oap_types.PROFILE;
+const protocol_name = oxap_types.PROTOCOL;
+pub const protocol_version = oxap_types.VERSION;
+pub const profile = oxap_types.PROFILE;
 pub const endpoint_id = "claude-code.cli";
 pub const harness_owner = "claude-code";
 pub const native_source = "claude-code-native";
@@ -3173,8 +3173,8 @@ test "the endpoint an action call names as its requester is the one the caller s
     var stock = try callingRun(&arena, .{});
     try testing.expectEqualStrings(endpoint_id, citedBy(&stock, "action.call.requested", "requested_by") orelse return error.NoActionCall);
 
-    var supplied = try callingRun(&arena, .{ .endpoint = "makai.agent-control" });
-    try testing.expectEqualStrings("makai.agent-control", citedBy(&supplied, "action.call.requested", "requested_by") orelse return error.NoActionCall);
+    var supplied = try callingRun(&arena, .{ .endpoint = "oxap.agent-control" });
+    try testing.expectEqualStrings("oxap.agent-control", citedBy(&supplied, "action.call.requested", "requested_by") orelse return error.NoActionCall);
 }
 
 test "the revision every envelope cites is the one the caller supplied" {
@@ -3186,10 +3186,10 @@ test "the revision every envelope cites is the one the caller supplied" {
         try testing.expectEqualStrings(capability_revision, envelope.object.get("capability_revision").?.string);
     }
 
-    var supplied = try callingRun(&arena, .{ .revision = "makai-oap-core-v1" });
+    var supplied = try callingRun(&arena, .{ .revision = "oxap-core-v1" });
     try testing.expect(supplied.envelopes.items.len > 1);
     for (supplied.envelopes.items) |envelope| {
-        try testing.expectEqualStrings("makai-oap-core-v1", envelope.object.get("capability_revision").?.string);
+        try testing.expectEqualStrings("oxap-core-v1", envelope.object.get("capability_revision").?.string);
     }
     try testing.expect(citedBy(&supplied, "run.failed", "error") == null);
 }

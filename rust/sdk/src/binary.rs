@@ -74,7 +74,7 @@ fn default_cache_dir() -> PathBuf {
         .or_else(|| env_var("USERPROFILE"))
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    home.join(".cache").join("makai").join("bin")
+    home.join(".cache").join("oxap").join("bin")
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -353,8 +353,8 @@ mod tests {
     #[test]
     fn checksums_are_lowercase_hex() {
         assert_eq!(
-            sha256_hex(b"makai"),
-            "439a79bbe49c475f4732c0cf16ae14793df79123bfe09e53b1ed32e6d9f4d13c"
+            sha256_hex(b"oxap"),
+            "1371912e047060c4406b814a98730fa9dc2c5721769cd1ddcd94ca368099ca89"
         );
     }
 
@@ -362,7 +362,7 @@ mod tests {
     async fn explicit_paths_must_exist() {
         let _env = WithoutEnvOverrides::new();
         let resolver = BinaryResolver {
-            binary_path: Some(PathBuf::from("/definitely/not/here/makai")),
+            binary_path: Some(PathBuf::from("/definitely/not/here/oxap")),
             ..Default::default()
         };
         let err = resolver.resolve().await.unwrap_err();
@@ -373,7 +373,7 @@ mod tests {
     async fn urls_require_a_checksum() {
         let _env = WithoutEnvOverrides::new();
         let resolver = BinaryResolver {
-            binary_url: Some("https://example.invalid/makai".to_owned()),
+            binary_url: Some("https://example.invalid/oxap".to_owned()),
             ..Default::default()
         };
         let err = resolver.resolve().await.unwrap_err();
@@ -390,7 +390,7 @@ mod tests {
 
         let _guard = WithoutEnvOverrides::new();
         let dir = tempfile::tempdir().expect("tempdir");
-        let cached = dir.path().join("makai");
+        let cached = dir.path().join("oxap");
         let bytes = b"#!/bin/sh\nexit 0\n";
         tokio::fs::write(&cached, bytes).await.expect("write");
         tokio::fs::set_permissions(&cached, std::fs::Permissions::from_mode(0o644))
@@ -398,7 +398,7 @@ mod tests {
             .expect("chmod");
 
         let resolver = BinaryResolver {
-            binary_url: Some("https://example.invalid/makai".to_owned()),
+            binary_url: Some("https://example.invalid/oxap".to_owned()),
             checksum_sha256: Some(sha256_hex(bytes)),
             cache_dir: Some(dir.path().to_path_buf()),
             ..Default::default()
@@ -416,7 +416,7 @@ mod tests {
 
     #[test]
     fn concurrent_downloads_do_not_share_a_temporary_path() {
-        let target = Path::new("/tmp/cache/makai");
+        let target = Path::new("/tmp/cache/oxap");
         let first = unique_temp_path(target);
         let second = unique_temp_path(target);
 
@@ -427,7 +427,7 @@ mod tests {
             first
                 .file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("makai.tmp.")),
+                .is_some_and(|name| name.starts_with("oxap.tmp.")),
             "{first:?}"
         );
     }

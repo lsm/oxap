@@ -1,11 +1,12 @@
 # Malformed MCP OAuth responses
 
-On Linux, use a Zig CLI and a Rust hub binary built from the tree under
-verification:
+On Linux, use the Zig CLI and Rust hub binaries from the
+[successful login journey](rust-auth-mcp-login.md). Set `RUST_HUB_BIN` to the
+path of that Rust hub binary.
 
 ```sh
 NODE_ENV=test python3 .claude/skills/verify/scripts/rust-mcp-oauth-responses.py \
-  zig/zig-out/bin/oxap rust/target/debug/oap-rust-hub
+  zig/zig-out/bin/oxap "$RUST_HUB_BIN"
 ```
 
 Expect nine matching results and journey exit 0. The CLIs distinguish

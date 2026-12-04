@@ -24,8 +24,8 @@ Run the served Codex comparison from the same checkout:
 
 ```sh
 cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
-  go test ./go/cmd/goap -run '^TestBackendsMatchRustHub$/^codex$' -count=1 -v
+OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+  go test ./go/cmd/goxap -run '^TestBackendsMatchRustHub$/^codex$' -count=1 -v
 ```
 
 Require `TestBackendsMatchRustHub/codex` to pass. This compares the OAP

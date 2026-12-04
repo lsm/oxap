@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Type-check every ``python`` block in sdk/python/README.md (#182).
 
-Nothing compiled the README, so its samples rotted silently: the package rename
-left thirty-five ``makai.`` attribute accesses that no longer resolve, and the
+Nothing compiled the README, so its samples rotted silently: a package rename
+left thirty-five attribute accesses that no longer resolve, and the
 suite stayed green. Each block is written to a temp file and the set is judged
 by mypy against the installed SDK. Errors are reported at their README line,
 not the temp file's.
@@ -51,7 +51,7 @@ IMPORTS = "import asyncio\nimport os\n\nimport oxap_sdk\n"
 # establishes them as, so an attribute reached through one is checked against
 # the SDK rather than against Any.
 ESTABLISHED = {
-    "client": "oxap_sdk.MakaiClient",
+    "client": "oxap_sdk.OxapClient",
     "model_ref": "str",
     "messages": "list[oxap_sdk.ChatMessage]",
 }
@@ -155,14 +155,14 @@ def sdk_resolves(work: Path) -> bool:
     mode reappearing one level up.
     """
     probe = work / "probe_sdk.py"
-    probe.write_text("import oxap_sdk\n\nclient: oxap_sdk.MakaiClient\nreveal_type(client)\n")
+    probe.write_text("import oxap_sdk\n\nclient: oxap_sdk.OxapClient\nreveal_type(client)\n")
     seen = subprocess.run(
         [sys.executable, "-m", "mypy", "--no-error-summary", "--ignore-missing-imports", str(probe)],
         capture_output=True,
         text=True,
     )
     probe.unlink()
-    return "MakaiClient" in seen.stdout
+    return "OxapClient" in seen.stdout
 
 
 def main() -> int:
@@ -170,7 +170,7 @@ def main() -> int:
     if not blocks:
         return fail(f"no {FENCE} blocks found — did the fence marker change?")
 
-    with tempfile.TemporaryDirectory(prefix="oap-readme-samples-") as work:
+    with tempfile.TemporaryDirectory(prefix="oxap-readme-samples-") as work:
         samples = Path(work)
         if not sdk_resolves(samples):
             return fail(

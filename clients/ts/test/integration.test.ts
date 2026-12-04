@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, type TestContext } from 'node:test';
 import { AgentServiceClient, dial, type FetchLike, type FetchResponse, type StreamReader } from '../src/index.js';
-import { finalText, OapSession } from '../src/session.js';
+import { finalText, OxapSession } from '../src/session.js';
 import {
   EnvelopeType,
   payload,
@@ -30,7 +30,7 @@ interface GoToolchain {
 
 function findGo(): GoToolchain | null {
   const candidates: string[] = [];
-  if (process.env.OAP_GO) candidates.push(process.env.OAP_GO);
+  if (process.env.OXAP_GO) candidates.push(process.env.OXAP_GO);
   candidates.push('go', '/tmp/runtimes/go1.27/bin/go', '/tmp/go/bin/go');
   for (const binary of candidates) {
     const probe = spawnSync(binary, ['version'], { stdio: 'ignore' });
@@ -39,31 +39,31 @@ function findGo(): GoToolchain | null {
   return null;
 }
 
-const configured = process.env.OAP_TS_AGENT_SERVICE;
-const hub = configured ?? process.env.OAP_TS_HUB ?? '';
-const go = process.env.OAP_TS_SKIP_INTEGRATION === '1' || hub !== '' ? null : findGo();
+const configured = process.env.OXAP_TS_AGENT_SERVICE;
+const hub = configured ?? process.env.OXAP_TS_HUB ?? '';
+const go = process.env.OXAP_TS_SKIP_INTEGRATION === '1' || hub !== '' ? null : findGo();
 const skip =
-  process.env.OAP_TS_SKIP_INTEGRATION === '1'
-    ? 'OAP_TS_SKIP_INTEGRATION=1'
+  process.env.OXAP_TS_SKIP_INTEGRATION === '1'
+    ? 'OXAP_TS_SKIP_INTEGRATION=1'
     : hub === '' && go === null
-      ? 'go toolchain not available (set OAP_TS_SKIP_INTEGRATION=1 to silence)'
+      ? 'go toolchain not available (set OXAP_TS_SKIP_INTEGRATION=1 to silence)'
       : false;
 
 async function startAgentService(t: TestContext): Promise<string> {
   let binary = hub;
   if (binary === '') {
     assert.ok(go);
-    const workdir = mkdtempSync(join(tmpdir(), 'oap-ts-'));
-    binary = join(workdir, 'goap');
+    const workdir = mkdtempSync(join(tmpdir(), 'oxap-ts-'));
+    binary = join(workdir, 'goxap');
     t.after(() => rmSync(workdir, { recursive: true, force: true }));
-    const build = spawnSync(go.binary, ['build', '-o', binary, './go/cmd/goap'], {
+    const build = spawnSync(go.binary, ['build', '-o', binary, './go/cmd/goxap'], {
       cwd: repoRoot,
       env: go.env,
       encoding: 'utf8',
     });
     assert.equal(build.status, 0, `go build failed: ${build.stderr}`);
   }
-  const workdir = mkdtempSync(join(tmpdir(), 'oap-agent-service-'));
+  const workdir = mkdtempSync(join(tmpdir(), 'oxap-agent-service-'));
   const config = join(workdir, 'server.json');
   const args = configured
     ? ['serve', '--config', config]
@@ -105,7 +105,7 @@ test(
     const adapters = await client.adapters();
     assert.ok(adapters.some((adapter) => adapter.name === 'memory'));
     const caps = await client.capabilities('memory');
-    assert.equal(caps.revision, hub === '' ? 'reference-memory-v18' : 'reference-memory-v17');
+    assert.equal(caps.revision, 'reference-memory-v20');
     assert.equal(caps.descriptor.endpoint.id, 'reference.memory');
 
     await assert.rejects(client.open('nope'), /unknown_adapter/);
@@ -273,7 +273,7 @@ test(
   },
 );
 
-async function resolveGate(session: OapSession, envelope: Envelope): Promise<void> {
+async function resolveGate(session: OxapSession, envelope: Envelope): Promise<void> {
   if (envelope.type === EnvelopeType.ActionPermissionRequested) {
     const requested = payload<PermissionRequestedPayload>(envelope);
     await session.resolvePermission({

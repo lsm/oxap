@@ -20,7 +20,7 @@ The baseline script runs this journey too, and validates the positive traces
 with the rebuilt `oapx` binary.
 
 Replay every steer fixture through both CLIs, the Rust `validate` example and
-`goap validate --format json`:
+`goxap validate --format json`:
 
 ```sh
 python3 .claude/skills/verify/scripts/rust-steer-parity.py --output-dir /tmp/oap-rust-steer-<unique-name>

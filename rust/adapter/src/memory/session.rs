@@ -7,7 +7,7 @@ use serde::Serialize;
 use super::admit::history_tokens;
 use super::controls::{self, Controls};
 use super::pipe::Pipe;
-use super::{raw, CAPABILITY_REVISION, SCRIPTED_SOURCE, SCRIPTED_TOOL, SCRIPTED_TOOL_OWNER};
+use super::{raw, SCRIPTED_SOURCE, SCRIPTED_TOOL, SCRIPTED_TOOL_OWNER};
 use super::{Clock, IdGenerator, KeptSession, ENDPOINT_ID, REFERENCE_WINDOW};
 use crate::{Error, EventStream, SubmitRequest, UnsupportedControl, CONTROL_UNADVERTISED};
 
@@ -80,6 +80,7 @@ pub(super) fn surfaced(result: Result<(), Emit>) -> Result<(), Error> {
 }
 
 pub(super) struct Inner {
+    pub(super) revision: &'static str,
     pub(super) clock: Arc<dyn Clock>,
     pub(super) ids: Arc<dyn IdGenerator>,
     pub(super) kept: Arc<Mutex<HashMap<String, KeptSession>>>,
@@ -213,6 +214,7 @@ impl Inner {
         let mut envelope = Envelope::new(envelope_type.clone(), event_id.as_str(), &payload)
             .map_err(|_| Emit::Failed(Error::InvalidSubmission))?;
         let session = self.session_id();
+        envelope.capability_revision = Some(self.revision.to_owned());
         let run = self.run_mut(run_id);
         let sequence = run.next_sequence;
         run.next_sequence += 1;
@@ -220,7 +222,6 @@ impl Inner {
         envelope.timestamp_ms = Some(now);
         envelope.session_id = Some(session);
         envelope.run_id = Some(RunId::from(run_id));
-        envelope.capability_revision = Some(CAPABILITY_REVISION.to_owned());
         if TOOL_BOUND.contains(&envelope_type) && run.controls.calls_tool {
             envelope.tool_call_id = Some(ToolCallId::from(run.tool_call_id.as_str()));
         }

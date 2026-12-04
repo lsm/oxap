@@ -7,28 +7,7 @@
     "models-held-position-moved-no-model",
     "open-provide-refused-within-a-case-folding-pattern",
     "queue-compound-open-model-anchor",
-    "queue-compound-open-model-genesis",
-    "skill-choice-degraded-wrong-refusal",
-    "skill-choice-satisfiable-refused",
-    "skill-choice-steer-refused",
-    "skill-choice-steer-wrong-refusal",
-    "skill-choice-unadvertised-wrong-refusal",
-    "skill-choice-unapplied",
-    "skills-list-degraded-refused-wrong-feature",
-    "skills-list-duplicate-name",
-    "skills-list-refused-after-optin",
-    "skills-list-ungated-refused-wrong-feature"
+    "queue-compound-open-model-genesis"
   ],
-  "rust": [
-    "skill-choice-degraded-wrong-refusal",
-    "skill-choice-satisfiable-refused",
-    "skill-choice-steer-refused",
-    "skill-choice-steer-wrong-refusal",
-    "skill-choice-unadvertised-wrong-refusal",
-    "skill-choice-unapplied",
-    "skills-list-degraded-refused-wrong-feature",
-    "skills-list-duplicate-name",
-    "skills-list-refused-after-optin",
-    "skills-list-ungated-refused-wrong-feature"
-  ]
+  "rust": []
 }

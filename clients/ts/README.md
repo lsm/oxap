@@ -1,9 +1,9 @@
 # @oxap/client (TypeScript)
 
-The TypeScript Agent Service client drives OAP adapters over HTTP and SSE
+The TypeScript Agent Service client drives OXAP adapters over HTTP and SSE
 with schema/v0.1 envelopes and exact uint64 values. Start the product with
 `oxap serve --config examples/agent-service.json` and connect using `dial`.
-Its client type is `AgentServiceClient`, also available as `OapClient`. It
+Its client type is `AgentServiceClient`, also available as `OxapClient`. It
 is the counterpart of the Go `client` package — same wire surface, same
 semantics — so non-Go hosts (HyperNeo and friends) can consume the exact
 envelope stream the Go client sees.
@@ -162,7 +162,7 @@ the two that are not appear under `errors` below.
 
 ### Exact uint64 values
 
-In OAP envelopes and their event-stream cursors, every uint64 field is always
+In OXAP envelopes and their event-stream cursors, every uint64 field is always
 `bigint`, including `0n` and `1n`. This covers
 usage counts, envelope sequences, history-token counts and payload positions,
 as well as replay cursors and sequence properties on stream errors. There is
@@ -198,7 +198,7 @@ general runtime JSON-Schema validator, and no runtime dependency is added.
 
 ### `protocol`
 
-- **`PROTOCOL`** — The Open Agent Protocol agent-control-core wire model,
+- **`PROTOCOL`** — The OXAP agent-control-core wire model,
   hand-written to mirror schema/v0.1. The client preserves envelope fields
   without adding metadata; uint64 values stay exact through its parser and
   serializer. JSON whitespace and accepted integral sequence spellings may
@@ -381,7 +381,7 @@ The policy is a filter over the advertised catalog and nothing else. Exactly
   descriptor every emitted envelope repeats.
 - **`dial`** — Returns a client for the daemon at addr, which may carry a scheme
   ("http://127.0.0.1:6270") or not ("127.0.0.1:6270").
-- **`OapClient`** — One daemon connection. Construct with dial.
+- **`OxapClient`** — One daemon connection. Construct with dial.
 
 ### `session`
 
@@ -414,7 +414,7 @@ A tool catalog needs that pairing more than a model one does, not less. The
   only signal that a cached listing has stopped describing the session.
   Without the revision a caller cannot tell which snapshot it read, so it
   cannot tell which update invalidates it.
-- **`OpenOptions`** — open() input; see OapClient.open.
+- **`OpenOptions`** — open() input; see OxapClient.open.
 - **`SessionOpenRequest`** — One session.open request payload, re-exported for
   callers minting custom opens.
 - **`finalText`** — Returns the final-response text of a run.completed envelope,
@@ -435,7 +435,7 @@ Nine of the eleven documented `errors` exports are covered under
 [the event stream](#the-event-stream), where the resume rules that give them meaning are set out.
 The other two are not resume errors, so that section cannot describe them:
 
-- **`OapError`** — Base class of every client error, carrying an optional cause.
+- **`OxapError`** — Base class of every client error, carrying an optional cause.
 - **`AbortedError`** — The operation was cancelled through its AbortSignal (the
   counterpart of Go's context.Canceled).
 
@@ -463,11 +463,11 @@ npm test
   run changes under a cursor).
 - The schema cross-check compares every payload interface against
   `schema/v0.1`.
-- The integration test builds the `goap` binary (`go build ./go/cmd/goap`), boots
+- The integration test builds the `goxap` binary (`go build ./go/cmd/goxap`), boots
   it with the built-in memory adapter on a loopback port, and drives the full
   lifecycle — open → submit → gates → terminal → disconnect/resume — through
   the platform fetch. It skips (not fails) when the go toolchain is missing;
-  point `OAP_GO` at a go binary that is not on `PATH`. Set `OAP_TS_AGENT_SERVICE` to an
+  point `OXAP_GO` at a go binary that is not on `PATH`. Set `OXAP_TS_AGENT_SERVICE` to an
   `oxap` binary to run the same suite against the configured Agent Service.
   CI uses this entry point in its TypeScript client job.
 

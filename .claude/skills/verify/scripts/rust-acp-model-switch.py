@@ -258,8 +258,8 @@ for index, line in enumerate(sys.stdin):
     trace_path.write_text(json.dumps(trace))
     run(['cargo', 'build', '--manifest-path', 'rust/Cargo.toml', '-p', 'oxap-validation',
          '--example', 'validate'], output / 'validator-build.log')
-    run(['go', 'build', '-o', str(output / 'goap'), './go/cmd/goap'], output / 'goap-build.log')
-    for name, command in [('go', [str(output / 'goap'), 'validate']),
+    run(['go', 'build', '-o', str(output / 'goxap'), './go/cmd/goxap'], output / 'goxap-build.log')
+    for name, command in [('go', [str(output / 'goxap'), 'validate']),
                           ('rust', [str(ROOT / 'rust/target/debug/examples/validate')]),
                           ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate'])]:
         run(command + [str(trace_path)], output / f'trace-{name}.log')

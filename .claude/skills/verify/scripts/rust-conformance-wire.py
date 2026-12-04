@@ -237,7 +237,7 @@ def main():
         ("endpoint", ["cargo", "build", "--manifest-path", str(ROOT / "rust/Cargo.toml"), "-p", "oxap-serve", "--bin", "oap-rust-hub"]),
         ("consumer", ["cargo", "build", "--offline", "--manifest-path", str(manifest), "--target-dir", str(target)]),
         ("runner", ["cargo", "build", "--manifest-path", str(ROOT / "rust/Cargo.toml"), "-p", "oxap-conformance", "--example", "endpoint_conformance"]),
-        ("go", ["go", "build", "-o", str(out / "goap"), "./go/cmd/goap"]),
+        ("go", ["go", "build", "-o", str(out / "goxap"), "./go/cmd/goxap"]),
     ]:
         result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=300)
         (out / f"{name}-build.txt").write_text(result.stdout + result.stderr)
@@ -248,7 +248,7 @@ def main():
         for name, command in [
             ("consumer", [str(target / "debug/oap-conformance-wire-proof"), str(target / "debug/oap-rust-hub")]),
             ("rust-report", [example, str(target / "debug/oap-rust-hub"), "serve", "agent"]),
-            ("go-report", [example, str(out / "goap"), "serve", "agent"]),
+            ("go-report", [example, str(out / "goxap"), "serve", "agent"]),
             ("refusal-report", [example, "python3", "-u", "-c", REFUSAL_ENDPOINT]),
         ]:
             with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:

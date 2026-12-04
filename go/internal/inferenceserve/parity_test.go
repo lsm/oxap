@@ -105,12 +105,12 @@ func uniqueService(t *testing.T) string {
 	if _, err := rand.Read(held); err != nil {
 		t.Fatal(err)
 	}
-	return "makai-test-" + hex.EncodeToString(held)
+	return "oxap-test-" + hex.EncodeToString(held)
 }
 
 func productTrace(t *testing.T, binary, baseURL string, rustHub bool) []map[string]any {
 	t.Helper()
-	stdin, lines := startServed(t, binary, baseURL, false, rustHub)
+	stdin, lines := startServed(t, binary, baseURL, rustHub)
 	deadline := time.After(30 * time.Second)
 	for attempt := 0; ; attempt++ {
 		request := parityCreate("c0")
@@ -124,11 +124,11 @@ func productTrace(t *testing.T, binary, baseURL string, rustHub bool) []map[stri
 			select {
 			case held, open := <-lines:
 				if !open {
-					t.Fatalf("oapx closed its output after %v", trace)
+					t.Fatalf("oxap closed its output after %v", trace)
 				}
 				envelope = held
 			case <-deadline:
-				t.Fatalf("oapx settled nothing in 30s; saw %v", trace)
+				t.Fatalf("oxap settled nothing in 30s; saw %v", trace)
 			}
 			trace = append(trace, envelope)
 			typ, _ := envelope["type"].(string)
@@ -152,7 +152,7 @@ func productTrace(t *testing.T, binary, baseURL string, rustHub bool) []map[stri
 
 func servedCatalog(t *testing.T, binary, baseURL string, rustHub bool) []map[string]any {
 	t.Helper()
-	stdin, lines := startServed(t, binary, baseURL, true, rustHub)
+	stdin, lines := startServed(t, binary, baseURL, rustHub)
 	deadline := time.After(30 * time.Second)
 	ask := func(typ, id string, payload map[string]any) map[string]any {
 		encoded, _ := json.Marshal(map[string]any{
@@ -208,19 +208,15 @@ func providerCommand(t *testing.T, binary string, rustHub bool) *exec.Cmd {
 	return exec.Command(binary, "serve", "--config", config)
 }
 
-func startServed(t *testing.T, binary, baseURL string, storedKey, rustHub bool) (io.Writer, <-chan map[string]any) {
+func startServed(t *testing.T, binary, baseURL string, rustHub bool) (io.Writer, <-chan map[string]any) {
 	t.Helper()
 	home := t.TempDir()
-	env := []string{"DEEPSEEK_API_KEY=sk-oap-parity"}
-	if storedKey {
-		if err := os.MkdirAll(filepath.Join(home, ".oxap"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		stored := []byte(`{"deepseek":{"api_key":"sk-oap-parity"}}`)
-		if err := os.WriteFile(filepath.Join(home, ".oxap", "auth.json"), stored, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		env = nil
+	if err := os.MkdirAll(filepath.Join(home, ".oxap"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stored := []byte(`{"deepseek":{"api_key":"sk-oap-parity"}}`)
+	if err := os.WriteFile(filepath.Join(home, ".oxap", "auth.json"), stored, 0o600); err != nil {
+		t.Fatal(err)
 	}
 	service := uniqueService(t)
 	t.Cleanup(func() {
@@ -229,8 +225,9 @@ func startServed(t *testing.T, binary, baseURL string, storedKey, rustHub bool) 
 		}
 	})
 	cmd := providerCommand(t, binary, rustHub)
-	cmd.Env = append(env, "HOME="+home, "PATH="+os.Getenv("PATH"),
-		"OXAP_KEYCHAIN_SERVICE="+service, "DEEPSEEK_BASE_URL="+baseURL)
+	cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "NODE_ENV=test",
+		"OXAP_KEYCHAIN_SERVICE=" + service, "DEEPSEEK_BASE_URL=" + baseURL,
+		"HTTPS_PROXY=http://127.0.0.1:1"}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -330,13 +327,13 @@ func normalizedTrace(trace []map[string]any) []map[string]any {
 	return out
 }
 
-func TestInferenceTracesMatchOapx(t *testing.T) {
-	binary := os.Getenv("OAP_OAPX_BIN")
+func TestInferenceTracesMatchOxap(t *testing.T) {
+	binary := os.Getenv("OXAP_ZIG_BIN")
 	if binary == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its inference traces with this layer's")
+		t.Skip("set OXAP_ZIG_BIN to an oxap binary to compare its inference traces with this layer's")
 	}
 	if !filepath.IsAbs(binary) {
-		t.Fatalf("OAP_OAPX_BIN must be absolute, got %q", binary)
+		t.Fatalf("OXAP_ZIG_BIN must be absolute, got %q", binary)
 	}
 	for name, frames := range parityScenarios {
 		t.Run(name, func(t *testing.T) {
@@ -360,12 +357,12 @@ func TestInferenceTracesMatchOapx(t *testing.T) {
 }
 
 func TestInferenceTracesMatchRustHub(t *testing.T) {
-	binary := os.Getenv("OAP_RUST_HUB_BIN")
+	binary := os.Getenv("OXAP_RUST_HUB_BIN")
 	if binary == "" {
-		t.Skip("set OAP_RUST_HUB_BIN to an oap-rust-hub binary to compare its inference traces with this layer's")
+		t.Skip("set OXAP_RUST_HUB_BIN to an oap-rust-hub binary to compare its inference traces with this layer's")
 	}
 	if !filepath.IsAbs(binary) {
-		t.Fatalf("OAP_RUST_HUB_BIN must be absolute, got %q", binary)
+		t.Fatalf("OXAP_RUST_HUB_BIN must be absolute, got %q", binary)
 	}
 	for name, frames := range parityScenarios {
 		t.Run(name, func(t *testing.T) {
@@ -380,16 +377,16 @@ func TestInferenceTracesMatchRustHub(t *testing.T) {
 	}
 }
 
-func TestRustHubCatalogMatchesOapx(t *testing.T) {
-	oapx, hub := os.Getenv("OAP_OAPX_BIN"), os.Getenv("OAP_RUST_HUB_BIN")
-	if oapx == "" || hub == "" {
-		t.Skip("set OAP_OAPX_BIN and OAP_RUST_HUB_BIN to compare the catalogs both publish")
+func TestRustHubCatalogMatchesOxap(t *testing.T) {
+	oxap, hub := os.Getenv("OXAP_ZIG_BIN"), os.Getenv("OXAP_RUST_HUB_BIN")
+	if oxap == "" || hub == "" {
+		t.Skip("set OXAP_ZIG_BIN and OXAP_RUST_HUB_BIN to compare the catalogs both publish")
 	}
-	if !filepath.IsAbs(oapx) || !filepath.IsAbs(hub) {
-		t.Fatalf("OAP_OAPX_BIN and OAP_RUST_HUB_BIN must be absolute, got %q and %q", oapx, hub)
+	if !filepath.IsAbs(oxap) || !filepath.IsAbs(hub) {
+		t.Fatalf("OXAP_ZIG_BIN and OXAP_RUST_HUB_BIN must be absolute, got %q and %q", oxap, hub)
 	}
 	server := parityProvider(t, nil)
-	want := comparableCatalog(t, servedCatalog(t, oapx, server.URL, false))
+	want := comparableCatalog(t, servedCatalog(t, oxap, server.URL, false))
 	for _, descriptor := range want[0]["payload"].(map[string]any)["providers"].([]any) {
 		asRustHubPublishes(descriptor.(map[string]any))
 	}
@@ -401,8 +398,6 @@ func TestRustHubCatalogMatchesOapx(t *testing.T) {
 
 func asRustHubPublishes(descriptor map[string]any) {
 	descriptor["snapshot_policies"] = []any{"never"}
-	descriptor["credential_grant"] = "none"
-	delete(descriptor, "grant_kinds")
 }
 
 func comparableCatalog(t *testing.T, answers []map[string]any) []map[string]any {
@@ -456,7 +451,7 @@ func traceDifference(want, got []map[string]any) string {
 		if string(left) == string(right) {
 			continue
 		}
-		out.WriteString("envelope " + strconv.Itoa(i) + "\n  oapx: " + string(left) + "\n  go:   " + string(right) + "\n")
+		out.WriteString("envelope " + strconv.Itoa(i) + "\n  oxap: " + string(left) + "\n  go:   " + string(right) + "\n")
 	}
 	return out.String()
 }

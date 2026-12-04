@@ -2294,6 +2294,22 @@ pub(crate) fn dispatch(hub: &Hub, request: &Request, ids: &Ids, limit: usize) ->
                 catalog.revision,
             )
         }
+        "skills" => {
+            request.only(&["session_id", "allow_degraded_features"])?;
+            let entry = session(hub, &request.session_id)?;
+            let catalog = block_on(entry.skills(oxap_protocol::SkillsListRequest {
+                session_id: entry.id().clone(),
+                allow_degraded_features: request.allow_degraded_features.clone(),
+            }))
+            .map_err(|err| catalog_refusal(err, "skills_failed"))?;
+            listing(
+                ids,
+                oxap_protocol::EnvelopeType::SKILLS_LIST_RESPONSE,
+                &catalog.skills,
+                entry.id(),
+                catalog.revision,
+            )
+        }
         "tools" => {
             request.only(&["session_id", "allow_degraded_features"])?;
             let entry = session(hub, &request.session_id)?;

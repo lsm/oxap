@@ -65,6 +65,7 @@ pub use google::{
 pub use google_event::{parse_google_event, GoogleEvent, GooglePart};
 pub use google_stream::GoogleStream;
 pub use listing::{parse_model_listing, DiscoveredModel, InvalidListing};
+pub use models_dev::refresh_models_dev_cache;
 pub use ollama::{build_ollama_body, replayable_tool_arguments};
 pub use ollama_stream::{
     ollama_request_url, parse_ollama_line, OllamaLine, OllamaToolCall, OLLAMA_CLOUD_BASE_URL,

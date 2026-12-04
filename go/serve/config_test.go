@@ -136,7 +136,7 @@ func TestLoadRegistryRefusesDuplicateMembers(t *testing.T) {
 		t.Fatal("a duplicated member was accepted")
 	}
 	if !strings.Contains(err.Error(), "config: not one JSON object: DuplicateField") {
-		t.Fatalf("error %q does not report the duplicate as oapx does", err.Error())
+		t.Fatalf("error %q does not report the duplicate as oxap does", err.Error())
 	}
 }
 

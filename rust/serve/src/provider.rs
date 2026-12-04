@@ -1,16 +1,30 @@
 use std::collections::HashMap;
-use std::io::{BufRead, Write};
+#[cfg(oxap_grant_channel)]
+use std::collections::HashSet;
+use std::io::{self, BufRead, Write};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
+use std::sync::{mpsc, Arc, Condvar, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use oxap_auth::{codex, keychain_service, AuthStore, ProviderAuth, SystemKeychain};
-use oxap_inference_serve::{
-    CreateRequest, Launch, Part, Runner, State, TerminalBlock, CODE_INVALID_REQUEST,
-    CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL, VERSION,
+use oxap_auth::{
+    anthropic, codex, copilot, keychain_service, AuthStore, HttpTransport, LoginError,
+    ProviderAuth, RefreshError, RefreshLock, SystemKeychain,
 };
+#[cfg(not(oxap_grant_channel))]
+use oxap_inference_serve::CODE_UNSUPPORTED_FEATURE;
+use oxap_inference_serve::{
+    CreateRequest, Launch, OAuthCredential, Part, Runner, State, TerminalBlock,
+    CODE_INVALID_REQUEST, CODE_PROTOCOL_VIOLATION, CODE_PROVIDER_UNAVAILABLE, PROFILE, PROTOCOL,
+    VERSION,
+};
+#[cfg(oxap_grant_channel)]
+use oxap_inference_serve::{CODE_CREDENTIAL_REJECTED, CODE_MODEL_NOT_FOUND};
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
-use oxap_provider::{Discoverer, Discovery, DiscoveryMode, ListingCache};
+use oxap_provider::{
+    refresh_models_dev_cache, Discoverer, Discovery, DiscoveryMode, ListedModel, ListingCache,
+    Model,
+};
 use oxap_provider_catalog::{api_key_from_names, Catalog, EnvironmentValue, StoredCredential};
 use oxap_validation::ProviderValidator;
 use serde::Deserialize;
@@ -26,8 +40,21 @@ use crate::endpoint::{
 const CREATE: &str = "inference.create.request";
 const CANCEL: &str = "inference.cancel.request";
 const SYNC: &str = "inference.sync.request";
+const GRANT: &str = "provider.credential.grant.request";
+const GRANTED: &str = "provider.credential.grant.response";
+const COPILOT: &str = "github-copilot";
+#[cfg(oxap_grant_channel)]
+const GRANT_TTL_MS: i64 = 300_000;
 const STARTUP_WAIT: Duration = Duration::from_secs(2);
 const STALE_RELOAD: Duration = Duration::from_secs(30);
+const EXCLUDED: &[&str] = if crate::grant::SUPPORTED {
+    &[
+        "provider.credential.grant.channel",
+        "provider.credential.grant.response",
+    ]
+} else {
+    &[]
+};
 const SPECIMEN_INFERENCE: &str = "specimen-inference";
 const SPECIMENS: [&str; 12] = [
     "provider.describe.response",
@@ -45,6 +72,25 @@ const SPECIMENS: [&str; 12] = [
 ];
 
 type Held = Mutex<HashMap<String, (Arc<Mutex<State>>, Arc<AtomicBool>)>>;
+#[cfg(oxap_grant_channel)]
+type Nonces = Mutex<HashSet<String>>;
+
+#[cfg(oxap_grant_channel)]
+struct Grant {
+    request: String,
+    provider: String,
+    nonce: String,
+    ttl_ms: i64,
+    channel: crate::grant::Channel,
+}
+
+#[cfg(oxap_grant_channel)]
+#[derive(Deserialize)]
+struct GrantAsked {
+    provider_id: String,
+    nonce: String,
+    ttl_ms: Option<i64>,
+}
 
 fn lock<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     held.lock().unwrap_or_else(PoisonError::into_inner)
@@ -58,6 +104,7 @@ pub struct Served {
     loaded: Condvar,
     reloading: AtomicBool,
     again: AtomicBool,
+    models_dev_started: AtomicBool,
     claimed: Mutex<Option<Instant>>,
     load: Option<Load>,
 }
@@ -78,6 +125,7 @@ impl Served {
             loaded: Condvar::new(),
             reloading: AtomicBool::new(false),
             again: AtomicBool::new(false),
+            models_dev_started: AtomicBool::new(false),
             claimed: Mutex::new(None),
             load,
         })
@@ -137,6 +185,7 @@ impl Served {
             self.install(load());
             *lock(&self.generation) += 1;
             self.loaded.notify_all();
+            self.refresh_models_dev();
             if self.again.load(Ordering::SeqCst) {
                 continue;
             }
@@ -145,6 +194,38 @@ impl Served {
                 return;
             }
         }
+    }
+
+    fn refresh_models_dev(self: &Arc<Self>) {
+        if self.models_dev_started.load(Ordering::Relaxed) {
+            return;
+        }
+        let runner = self.runner();
+        if !runner.models.iter().any(|listed| {
+            runner
+                .catalog
+                .provider(&listed.model.provider)
+                .is_some_and(|row| !row.models_dev.is_empty())
+        }) {
+            return;
+        }
+        let Some(home) = runner
+            .environment
+            .iter()
+            .find(|entry| entry.name == "HOME" && !entry.value.is_empty())
+        else {
+            return;
+        };
+        self.models_dev_started.store(true, Ordering::Relaxed);
+        let home = std::path::PathBuf::from(&home.value);
+        let served = Arc::downgrade(self);
+        std::thread::spawn(move || {
+            if refresh_models_dev_cache(&home, Catalog::embedded()) {
+                if let Some(served) = served.upgrade() {
+                    served.reload();
+                }
+            }
+        });
     }
 }
 
@@ -157,28 +238,117 @@ pub fn environment_served() -> Arc<Served> {
             ))
         })
         .collect();
-    let served = stored_served(environment, || {
-        std::env::var_os("HOME")
-            .filter(|home| !home.is_empty())
-            .map(|home| {
-                let home = std::path::Path::new(&home);
-                let mut store = AuthStore::load_default(home, &SystemKeychain, &keychain_service())
-                    .unwrap_or_default();
-                codex::import_cli(&mut store, home, &SystemKeychain);
-                store
-            })
-            .unwrap_or_default()
-    });
+    let served = served_with_credential(
+        environment,
+        || {
+            std::env::var_os("HOME")
+                .filter(|home| !home.is_empty())
+                .map(|home| {
+                    let home = std::path::Path::new(&home);
+                    let mut store =
+                        AuthStore::load_default(home, &SystemKeychain, &keychain_service())
+                            .unwrap_or_default();
+                    codex::import_cli(&mut store, home, &SystemKeychain);
+                    store
+                })
+                .unwrap_or_default()
+        },
+        ProviderCredentials {
+            copilot: system_credential(
+                COPILOT,
+                copilot::allows_inference_url,
+                |token, data| copilot::refresh(&HttpTransport::new()?, token, data),
+                |access, _| access,
+            ),
+            anthropic: system_credential(
+                "anthropic",
+                |_, url| Catalog::embedded().matches_oauth_base_url("anthropic", url),
+                |token, _| {
+                    let renewed = anthropic::refresh(&HttpTransport::new()?, token)?;
+                    Ok(ProviderAuth::OAuth {
+                        access: renewed.access,
+                        refresh: renewed.refresh,
+                        expires: renewed.expires,
+                        provider_data: None,
+                    })
+                },
+                |access, _| access,
+            ),
+            codex: system_credential(
+                "openai-codex",
+                |_, url| Catalog::embedded().matches_oauth_base_url("openai-codex", url),
+                |token, data| codex::refresh(&HttpTransport::new()?, token, data),
+                |access, account| (access, account),
+            ),
+            codex_version: std::env::var_os("HOME")
+                .filter(|home| !home.is_empty())
+                .and_then(|home| codex::client_version(std::path::Path::new(&home))),
+        },
+    );
     served.wait(0, STARTUP_WAIT);
     served
+}
+
+#[derive(Clone, Default)]
+struct ProviderCredentials {
+    copilot: Option<OAuthCredential>,
+    anthropic: Option<OAuthCredential>,
+    codex: Option<OAuthCredential<(String, Option<String>)>>,
+    codex_version: Option<String>,
+}
+
+fn system_credential<T: 'static>(
+    id: &'static str,
+    allows: fn(Option<&str>, &str) -> bool,
+    refresh: fn(&str, Option<&str>) -> Result<ProviderAuth, LoginError>,
+    output: fn(String, Option<String>) -> T,
+) -> Option<OAuthCredential<T>> {
+    static RENEWAL: LazyLock<RefreshLock> = LazyLock::new(RefreshLock::default);
+    let home = PathBuf::from(std::env::var_os("HOME").filter(|home| !home.is_empty())?);
+    let service = keychain_service();
+    Some(Arc::new(move |url, rejected| {
+        let auth = RENEWAL
+            .oauth_for_inference(
+                &home,
+                &service,
+                id,
+                rejected,
+                |data| allows(data, url),
+                refresh,
+            )
+            .map_err(|error| match error {
+                RefreshError::OriginMismatch => {
+                    io::Error::new(io::ErrorKind::PermissionDenied, error)
+                }
+                _ => io::Error::other(error),
+            })?;
+        let account = (id == "openai-codex")
+            .then(|| codex::stored_account_id(&auth))
+            .flatten();
+        match auth {
+            ProviderAuth::OAuth { access, .. } => Ok(output(access, account)),
+            ProviderAuth::ApiKey { .. } => {
+                Err(io::Error::other(RefreshError::NoStoredLogin(id.to_owned())))
+            }
+        }
+    }))
 }
 
 pub fn stored_served(
     environment: Vec<EnvironmentValue>,
     store: impl Fn() -> AuthStore + Send + Sync + 'static,
 ) -> Arc<Served> {
-    let awaiting = runner(environment.clone(), store(), false);
-    let load = move || runner(environment.clone(), store(), true);
+    served_with_credential(environment, store, ProviderCredentials::default())
+}
+
+fn served_with_credential(
+    environment: Vec<EnvironmentValue>,
+    store: impl Fn() -> AuthStore + Send + Sync + 'static,
+    credentials: ProviderCredentials,
+) -> Arc<Served> {
+    let build = move |discover| runner(environment.clone(), store(), credentials.clone(), discover);
+    let awaiting = build(false);
+    let load = move || build(true);
     let served = Served::new(Arc::default(), Some(Box::new(load)));
     served.install(awaiting);
     served.reload();
@@ -238,28 +408,92 @@ pub fn stored_environment(
 }
 
 pub fn stored_runner(environment: Vec<EnvironmentValue>, store: AuthStore) -> Runner {
-    runner(environment, store, true)
+    runner(environment, store, ProviderCredentials::default(), true)
 }
 
-fn runner(environment: Vec<EnvironmentValue>, store: AuthStore, discover: bool) -> Runner {
+fn copilot_models(catalog: &Catalog, store: &AuthStore) -> Vec<ListedModel> {
+    let Some(ProviderAuth::OAuth { provider_data, .. }) = store.providers.get(COPILOT) else {
+        return Vec::new();
+    };
+    let Some((base_url, ids)) = copilot::stored_models(provider_data.as_deref()) else {
+        return Vec::new();
+    };
+    ids.into_iter()
+        .map(|id| ListedModel {
+            model: Model {
+                name: id.clone(),
+                api: catalog.wire_for_model(COPILOT, &id).to_owned(),
+                provider: COPILOT.to_owned(),
+                base_url: Some(base_url.clone()),
+                context_window: 128_000,
+                max_tokens: 16_384,
+                id: id.clone(),
+                ..Model::default()
+            },
+            name: id,
+            context_window: 128_000,
+            image_input: false,
+            discovered: false,
+            published: Default::default(),
+        })
+        .collect()
+}
+
+fn runner(
+    environment: Vec<EnvironmentValue>,
+    store: AuthStore,
+    credentials: ProviderCredentials,
+    discover: bool,
+) -> Runner {
     let catalog = Catalog::embedded().clone();
     let environment = stored_environment(&catalog, environment, &store);
-    let found = match discover {
+    let listing_credential = credentials.anthropic.as_ref().and_then(|resolve| {
+        if catalog
+            .api_key_for_provider(&environment, "anthropic")
+            .is_some()
+        {
+            return None;
+        }
+        let url = catalog.resolve_base_url(&environment, "anthropic", "anthropic-messages", "")?;
+        catalog
+            .matches_oauth_base_url("anthropic", &url)
+            .then_some((resolve, url))
+    });
+    let mut found = match discover {
         true => Discoverer {
             catalog: &catalog,
             environment: &environment,
-            stored: &|id| stored_credential(&store, id),
+            stored: &|id| {
+                let mut credential = stored_credential(&store, id)?;
+                if let Some((resolve, url)) = listing_credential
+                    .as_ref()
+                    .filter(|_| id == "anthropic" && credential.oauth_access.is_some())
+                {
+                    credential.oauth_access = resolve(url, None).ok();
+                }
+                Some(credential)
+            },
             cache: ListingCache { dir: None },
         }
         .discover(DiscoveryMode::ForceFetch),
         false => Discovery::default(),
     };
+    found.models.extend(copilot_models(&catalog, &store));
+    let codex_account_id = store
+        .providers
+        .get("openai-codex")
+        .and_then(codex::stored_account_id);
     Runner {
         catalog,
         environment,
         models: found.models,
         key_refused: found.key_refused,
         stored: Some(Box::new(move |id| stored_credential(&store, id))),
+        copilot_credential: credentials.copilot,
+        anthropic_credential: credentials.anthropic,
+        codex_credential: credentials.codex,
+        codex_version: credentials.codex_version,
+        codex_account_id,
         ..Runner::default()
     }
 }
@@ -268,6 +502,11 @@ enum Next {
     Line(Vec<u8>),
     Failed,
     End(Result<(), EndpointError>),
+}
+
+enum Stop {
+    Input(Result<(), EndpointError>),
+    Output(EndpointError),
 }
 
 struct Sink {
@@ -280,12 +519,18 @@ struct Sink {
 
 impl Sink {
     fn line(&self, line: &str) {
+        self.line_until(line, || false);
+    }
+
+    fn line_until(&self, line: &str, finished: impl Fn() -> bool) {
         let out = self
             .out
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let sent = out.map_or(Ok(()), |out| out.send(line.as_bytes().to_vec()));
+        let sent = out.map_or(Ok(()), |out| {
+            out.send_until(line.as_bytes().to_vec(), finished)
+        });
         if let Err(err) = sent {
             let mut failure = self.failure.lock().unwrap_or_else(PoisonError::into_inner);
             if failure.is_none() {
@@ -387,52 +632,113 @@ impl ProviderStdio {
             settled: Condvar::new(),
         });
         let held: Arc<Held> = Arc::default();
-        loop {
-            let line = match self.next.recv() {
-                Ok(Next::Line(line)) => line,
-                Ok(Next::Failed) => return sink.broken(),
-                Ok(Next::End(Err(err))) => return Err(err),
-                Ok(Next::End(Ok(()))) | Err(_) => break,
-            };
-            if line.iter().all(u8::is_ascii_whitespace) {
-                continue;
-            }
-            let out = |line: &str| sink.line(line);
-            let runner = served.runner();
-            let specimens = self.specimens;
-            if let Some(launch) = answer(&runner, &validator, &held, specimens, &line, &out)? {
-                sink.live(1);
-                let inference = lock(&launch.state).inference_id().to_owned();
-                let cancelled = Arc::new(AtomicBool::new(false));
-                lock(&held).insert(inference.clone(), (launch.state.clone(), cancelled.clone()));
-                let (runner, sink, held) = (runner.clone(), sink.clone(), held.clone());
-                std::thread::spawn(move || {
-                    let cancelled = || cancelled.load(Ordering::SeqCst);
-                    runner.stream(launch, &cancelled, &mut |envelope| {
-                        sink.line(&envelope.to_json())
+        #[cfg(oxap_grant_channel)]
+        let nonces: Arc<Nonces> = Arc::default();
+        #[cfg(oxap_grant_channel)]
+        let closing = Arc::new(Mutex::new(None::<Instant>));
+        let (stop, deadline) = std::thread::scope(|_scope| {
+            let stop = loop {
+                let line = match self.next.recv() {
+                    Ok(Next::Line(line)) => line,
+                    Ok(Next::Failed) => {
+                        if let Err(err) = sink.broken() {
+                            break Stop::Output(err);
+                        }
+                        continue;
+                    }
+                    Ok(Next::End(result)) => break Stop::Input(result),
+                    Err(_) => break Stop::Input(Ok(())),
+                };
+                if line.iter().all(u8::is_ascii_whitespace) {
+                    continue;
+                }
+                let out = |line: &str| sink.line(line);
+                let runner = served.runner();
+                let specimens = self.specimens;
+                #[cfg(oxap_grant_channel)]
+                let on_grant = |id: &str, payload| {
+                    let Some(grant) = open_grant(&runner, &nonces, id, payload, &out) else {
+                        return;
+                    };
+                    let (runner, sink) = (runner.clone(), sink.clone());
+                    let (nonces, closing) = (nonces.clone(), closing.clone());
+                    _scope.spawn(move || {
+                        let response = settle(&runner, grant, &closing, &nonces);
+                        sink.line_until(&response, || {
+                            lock(&closing).is_some_and(|deadline| Instant::now() >= deadline)
+                        });
                     });
-                    lock(&held).remove(&inference);
-                    sink.live(-1);
-                });
+                };
+                #[cfg(not(oxap_grant_channel))]
+                let on_grant = |id: &str, _| {
+                    out(&refused_grant(
+                        &runner,
+                        id,
+                        CODE_UNSUPPORTED_FEATURE,
+                        "this endpoint cannot open a credential channel",
+                    ));
+                };
+                let accepted =
+                    match answer(&runner, &validator, &held, on_grant, specimens, &line, &out) {
+                        Ok(accepted) => accepted,
+                        Err(err) => break Stop::Input(Err(err)),
+                    };
+                if let Some(launch) = accepted {
+                    sink.live(1);
+                    let inference = lock(&launch.state).inference_id().to_owned();
+                    let cancelled = Arc::new(AtomicBool::new(false));
+                    lock(&held)
+                        .insert(inference.clone(), (launch.state.clone(), cancelled.clone()));
+                    let (runner, sink, held) = (runner.clone(), sink.clone(), held.clone());
+                    std::thread::spawn(move || {
+                        let cancelled = || cancelled.load(Ordering::SeqCst);
+                        runner.stream(launch, &cancelled, &mut |envelope| {
+                            sink.line(&envelope.to_json())
+                        });
+                        lock(&held).remove(&inference);
+                        sink.live(-1);
+                    });
+                }
+                if let Err(err) = sink.broken() {
+                    break Stop::Output(err);
+                }
+            };
+            let deadline = match stop {
+                Stop::Input(_) => Instant::now() + self.settle,
+                Stop::Output(_) => Instant::now(),
+            };
+            #[cfg(oxap_grant_channel)]
+            {
+                *lock(&closing) = Some(deadline);
             }
-            sink.broken()?;
-        }
-        let deadline = Instant::now() + self.settle;
-        let live = sink.live.lock().unwrap_or_else(PoisonError::into_inner);
-        let (live, waited) = sink
-            .settled
-            .wait_timeout_while(live, self.settle, |live| *live > 0)
-            .unwrap_or_else(PoisonError::into_inner);
-        drop(live);
-        if waited.timed_out() {
-            return Err(EndpointError::ShutdownStalled);
+            (stop, deadline)
+        });
+        let input_result = match stop {
+            Stop::Input(result) => result,
+            Stop::Output(err) => return Err(err),
+        };
+        if input_result.is_ok() {
+            let live = sink.live.lock().unwrap_or_else(PoisonError::into_inner);
+            let (_live, waited) = sink
+                .settled
+                .wait_timeout_while(
+                    live,
+                    deadline.saturating_duration_since(Instant::now()),
+                    |live| *live > 0,
+                )
+                .unwrap_or_else(PoisonError::into_inner);
+            if waited.timed_out() {
+                return Err(EndpointError::ShutdownStalled);
+            }
         }
         sink.out
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();
+        let written = writer.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+        input_result?;
         sink.broken()?;
-        match writer.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        match written {
             Ok(written) => Ok(written?),
             Err(_) => Err(EndpointError::ShutdownStalled),
         }
@@ -441,7 +747,7 @@ impl ProviderStdio {
 
 fn emit_specimens(runner: &Runner, id: &str, out: &dyn Fn(&str)) {
     let accepted =
-        json!({"control": "specimen.accepted", "id": id, "types": SPECIMENS, "excluded": []});
+        json!({"control": "specimen.accepted", "id": id, "types": SPECIMENS, "excluded": EXCLUDED});
     out(&accepted.to_string());
     out(&described::answer(runner, id, DESCRIBE, &Value::Null));
     out(&described::answer(runner, id, MODELS, &Value::Null));
@@ -497,6 +803,7 @@ fn answer(
     runner: &Runner,
     validator: &ProviderValidator,
     held: &Held,
+    on_grant: impl FnOnce(&str, Value),
     specimens: bool,
     line: &[u8],
     out: &dyn Fn(&str),
@@ -512,15 +819,19 @@ fn answer(
         let Some(control) = object.get("control").and_then(Value::as_str) else {
             return Err(malformed("the line declares neither protocol nor control"));
         };
-        if control == "specimen" && specimens {
-            emit_specimens(runner, id, out);
-            return Ok(None);
-        }
         let (code, message) = match control {
-            "specimen" => (
+            "specimen" if !specimens => (
                 "unsupported",
                 "this endpoint was not started with --specimens",
             ),
+            "specimen" if !lock(held).is_empty() => (
+                "inference_active",
+                "specimens are answered only on a connection with no active inference",
+            ),
+            "specimen" => {
+                emit_specimens(runner, id, out);
+                return Ok(None);
+            }
             _ => (
                 "unsupported_control",
                 "this endpoint serves no such control",
@@ -554,18 +865,24 @@ fn answer(
         ))
     } else if inbound.version != VERSION {
         Some(("unsupported_version", "unsupported protocol version".into()))
-    } else if ![CREATE, CANCEL, SYNC, DESCRIBE, MODELS].contains(&inbound.kind.as_str()) {
+    } else if ![CREATE, CANCEL, SYNC, DESCRIBE, MODELS, GRANT].contains(&inbound.kind.as_str()) {
         Some((
             CODE_INVALID_REQUEST,
             "this envelope is not accepted by the implementation in its current state".into(),
         ))
     } else {
         let checked = validator.validate(line, "");
-        checked
-            .diagnostics
-            .into_iter()
-            .next()
-            .map(|diagnostic| (CODE_INVALID_REQUEST, diagnostic.message))
+        let found = checked.diagnostics.into_iter().next();
+        if let Some(diagnostic) = found.as_ref().filter(|_| inbound.kind == GRANT) {
+            out(&refused_grant(
+                runner,
+                id,
+                CODE_INVALID_REQUEST,
+                &diagnostic.message,
+            ));
+            return Ok(None);
+        }
+        found.map(|diagnostic| (CODE_INVALID_REQUEST, diagnostic.message))
     };
     if let Some((code, message)) = refusal {
         emit(runner.ids.error(Some(id), code, &message));
@@ -604,6 +921,11 @@ fn answer(
         );
         return Ok(None);
     }
+    if inbound.kind == GRANT {
+        let payload = object.get("payload").cloned().unwrap_or_default();
+        on_grant(id, payload);
+        return Ok(None);
+    }
     if inbound.kind == DESCRIBE || inbound.kind == MODELS {
         let payload = object.get("payload").cloned().unwrap_or_default();
         out(&described::answer(runner, id, &inbound.kind, &payload));
@@ -621,4 +943,90 @@ fn answer(
         return Ok(None);
     };
     Ok(runner.create(id, &request, &mut |envelope| emit(envelope)))
+}
+
+fn refused_grant(runner: &Runner, id: &str, code: &str, message: &str) -> String {
+    let payload = json!({"accepted": false, "error": {"code": code, "message": message}});
+    let refused = runner.ids.reply(GRANTED, Some(id), None, &payload);
+    refused.to_json()
+}
+
+#[cfg(oxap_grant_channel)]
+fn open_grant(
+    runner: &Runner,
+    nonces: &Nonces,
+    id: &str,
+    payload: Value,
+    out: &dyn Fn(&str),
+) -> Option<Grant> {
+    let refuse = |code: &str, message: &str| {
+        out(&refused_grant(runner, id, code, message));
+        None
+    };
+    let Ok(asked) = serde_json::from_value::<GrantAsked>(payload) else {
+        return refuse(CODE_INVALID_REQUEST, "envelope could not be decoded");
+    };
+    if !runner.grantable(&asked.provider_id) {
+        return refuse(CODE_MODEL_NOT_FOUND, "no such provider");
+    }
+    if !lock(nonces).insert(asked.nonce.clone()) {
+        return refuse(CODE_INVALID_REQUEST, "this nonce is already in flight");
+    }
+    let Ok(channel) = crate::grant::Channel::open() else {
+        lock(nonces).remove(&asked.nonce);
+        let message = "the endpoint could not open a credential channel";
+        return refuse(CODE_CREDENTIAL_REJECTED, message);
+    };
+    let announced = json!({"nonce": asked.nonce, "channel": channel.path().to_string_lossy()});
+    let kind = "provider.credential.grant.channel";
+    out(&runner.ids.reply(kind, Some(id), None, &announced).to_json());
+    Some(Grant {
+        request: id.into(),
+        provider: asked.provider_id,
+        nonce: asked.nonce,
+        ttl_ms: asked.ttl_ms.unwrap_or(GRANT_TTL_MS),
+        channel,
+    })
+}
+
+#[cfg(oxap_grant_channel)]
+fn settle(
+    runner: &Runner,
+    grant: Grant,
+    closing: &Mutex<Option<Instant>>,
+    nonces: &Nonces,
+) -> String {
+    use crate::grant::{Refusal, ARRIVAL};
+    let closed = || lock(closing).is_some();
+    let received = grant
+        .channel
+        .receive(&grant.nonce, Instant::now() + ARRIVAL, &closed);
+    lock(nonces).remove(&grant.nonce);
+    let key = match received.map(String::from_utf8) {
+        Ok(Ok(key)) => key,
+        refused => {
+            let message = match refused {
+                Ok(Err(_)) => "the credential value must be valid UTF-8",
+                Err(Refusal::Late) => "no credential arrived before the deadline",
+                Err(Refusal::Cancelled) => "the connection closed before the credential arrived",
+                _ => "the credential channel closed without a value",
+            };
+            return refused_grant(runner, &grant.request, CODE_CREDENTIAL_REJECTED, message);
+        }
+    };
+    let Some(expires_at_ms) = runner.clock()().checked_add(grant.ttl_ms) else {
+        return refused_grant(
+            runner,
+            &grant.request,
+            CODE_INVALID_REQUEST,
+            "ttl_ms makes the credential expiry unrepresentable",
+        );
+    };
+    let reference = runner.grants.bind(&grant.provider, key, expires_at_ms);
+    let payload =
+        json!({"accepted": true, "credential_ref": reference, "expires_at_ms": expires_at_ms});
+    let granted = runner
+        .ids
+        .reply(GRANTED, Some(&grant.request), None, &payload);
+    granted.to_json()
 }

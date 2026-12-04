@@ -235,7 +235,7 @@ async function main(): Promise<void> {
         onEvent: (event) => {
           if (event.type === "auth_url") console.log(`Open ${event.url}`);
         },
-        onPrompt: async (prompt) => prompt.allow_empty ? "" : process.env.OAPX_AUTH_CODE ?? "",
+        onPrompt: async (prompt) => prompt.allow_empty ? "" : process.env.OXAP_AUTH_CODE ?? "",
       },
     },
   });
@@ -290,7 +290,7 @@ void main();
 
 ## Configuration
 
-`createMakaiClient(...)` and `createOapClient(...)` accept stdio transport options and binary resolver options.
+`createOxapClient(...)` accepts stdio transport options and binary resolver options.
 
 ### Explicit binary path
 

@@ -1,8 +1,8 @@
 const repeat = @import("repeat").repeat;
 const routes = @import("hub_routes");
 const std = @import("std");
-const oap_types = @import("oap_types");
-const oap_envelope = @import("oap_envelope");
+const oxap_types = @import("oxap_types");
+const oxap_envelope = @import("oxap_envelope");
 const compat = @import("compat");
 
 pub const max_header_bytes = 16 * 1024;
@@ -305,7 +305,7 @@ pub fn hostRefused(allow: []const []const u8, host: ?[]const u8) bool {
 pub fn refusalEnvelope(arena: std.mem.Allocator, next_id: u64, refused: Refusal) ![]const u8 {
     const id = try std.fmt.allocPrint(arena, "oap-error-{d}", .{next_id});
     const correlation = try std.fmt.allocPrint(arena, "oap-request-{d}", .{next_id});
-    return oap_envelope.serializeEnvelope(.{
+    return oxap_envelope.serializeEnvelope(.{
         .id = id,
         .in_reply_to = correlation,
         .payload = .{ .error_response = .{ .code = refused.code, .message = refused.message } },

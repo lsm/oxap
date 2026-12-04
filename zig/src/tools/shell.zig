@@ -877,14 +877,14 @@ const notice_format =
 ;
 
 const end_directory_script =
-    \\__oap_cmd=$1
-    \\__oap_path=$2
+    \\__oxap_cmd=$1
+    \\__oxap_path=$2
     \\set --
-    \\eval "$__oap_cmd"
-    \\__oap_rc=$?
+    \\eval "$__oxap_cmd"
+    \\__oxap_rc=$?
     \\set +x
-    \\{ pwd > "$__oap_path"; } 2>/dev/null
-    \\exit "$__oap_rc"
+    \\{ pwd > "$__oxap_path"; } 2>/dev/null
+    \\exit "$__oxap_rc"
 ;
 
 const MarkerDir = struct {
@@ -898,7 +898,7 @@ const MarkerDir = struct {
         const root = if (candidate.len == 0 or !std.Io.Dir.path.isAbsolute(candidate)) "/tmp" else candidate;
         var bytes: [16]u8 = undefined;
         compat.random.fillSecureBytes(&bytes);
-        const name = try std.fmt.allocPrint(allocator, "oap-cwd-{x:0>16}{x:0>16}", .{
+        const name = try std.fmt.allocPrint(allocator, "oxap-cwd-{x:0>16}{x:0>16}", .{
             std.mem.readInt(u64, bytes[0..8], .little),
             std.mem.readInt(u64, bytes[8..16], .little),
         });
@@ -2020,7 +2020,7 @@ fn countMarkers(root: []const u8, out: *[64][64]u8) usize {
     var it: std.Io.Dir.Iterator = dir.iterate();
     var n: usize = 0;
     while (it.next(common.defaultIo()) catch null) |entry| {
-        if (!std.mem.startsWith(u8, entry.name, "oap-cwd-")) continue;
+        if (!std.mem.startsWith(u8, entry.name, "oxap-cwd-")) continue;
         if (n >= out.len or entry.name.len > out[n].len) continue;
         @memset(&out[n], 0);
         @memcpy(out[n][0..entry.name.len], entry.name);

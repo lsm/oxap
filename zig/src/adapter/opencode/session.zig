@@ -1,14 +1,14 @@
 const std = @import("std");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const harness_pins = @import("harness_pins");
 const contract = @import("contract");
 const native = @import("native");
 const gomarshal = @import("gomarshal");
 
 pub const capability_revision = harness_pins.opencode_capability_revision;
-pub const protocol_name = oap_types.PROTOCOL;
-pub const protocol_version = oap_types.VERSION;
-pub const profile = oap_types.PROFILE;
+pub const protocol_name = oxap_types.PROTOCOL;
+pub const protocol_version = oxap_types.VERSION;
+pub const profile = oxap_types.PROFILE;
 pub const endpoint_id = "opencode.server";
 pub const pinned_commit = harness_pins.opencode_opencode_commit;
 pub const cost_extension = "io.github.anomalyco.opencode.cost";
@@ -690,11 +690,17 @@ pub const Reducer = struct {
                 const failure = record.object.get("error") orelse std.json.Value.null;
                 if (failure == .object) {
                     const response = failure.object.get("response") orelse std.json.Value.null;
-                    if (response == .object) {
-                        try self.replayEvent("session.step.failed", .{ .sessionID = scope, .assistantMessageID = id, .@"error" = .{ .type = recordText(failure, "type"), .message = recordText(failure, "message"), .response = .{ .body = recordText(response, "body") } }, .cost = recordNumber(record, "cost") });
-                    } else {
-                        try self.replayEvent("session.step.failed", .{ .sessionID = scope, .assistantMessageID = id, .@"error" = .{ .type = recordText(failure, "type"), .message = recordText(failure, "message") }, .cost = recordNumber(record, "cost") });
-                    }
+                    try self.replayEvent("session.step.failed", .{
+                        .sessionID = scope,
+                        .assistantMessageID = id,
+                        .@"error" = .{
+                            .type = recordText(failure, "type"),
+                            .message = recordText(failure, "message"),
+                            .response = if (response == .object) @as(?struct { body: []const u8 }, .{ .body = recordText(response, "body") }) else null,
+                            .retryAfterMs = failure.object.get("retryAfterMs") orelse std.json.Value.null,
+                        },
+                        .cost = recordNumber(record, "cost"),
+                    });
                     continue;
                 }
                 try self.replayEvent("session.step.ended", .{ .sessionID = scope, .assistantMessageID = id, .finish = recordText(record, "finish"), .cost = recordNumber(record, "cost"), .tokens = record.object.get("tokens") orelse std.json.Value.null });

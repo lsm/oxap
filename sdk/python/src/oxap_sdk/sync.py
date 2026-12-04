@@ -1,7 +1,7 @@
-"""A blocking convenience wrapper around :class:`~oxap_sdk.client.MakaiClient`.
+"""A blocking convenience wrapper around :class:`~oxap_sdk.client.OxapClient`.
 
 The async client is the real API. This module runs it on a private event loop
-in a background thread so scripts and REPLs can use Makai without an
+in a background thread so scripts and REPLs can use the SDK without an
 ``async def main()``::
 
     with oxap_sdk.connect_sync() as client:
@@ -34,7 +34,7 @@ from typing import (
 )
 
 from .binary import BinaryResolverOptions
-from .client import AuthOptions, MakaiClient, connect
+from .client import AuthOptions, OxapClient, connect
 from .transport import DEFAULT_HANDSHAKE_TIMEOUT_S, StdioTransport
 from .types import (
     AgentStreamEvent,
@@ -50,7 +50,7 @@ from .types import (
 )
 
 __all__ = [
-    "SyncMakaiClient",
+    "SyncOxapClient",
     "SyncAuthApi",
     "SyncModelsApi",
     "SyncProviderApi",
@@ -130,7 +130,7 @@ def _iterate(
 class SyncAuthApi:
     """Blocking view of :class:`~oxap_sdk.auth.AuthApi`."""
 
-    def __init__(self, loop: _LoopThread, client: MakaiClient) -> None:
+    def __init__(self, loop: _LoopThread, client: OxapClient) -> None:
         self._loop = loop
         self._client = client
 
@@ -144,7 +144,7 @@ class SyncAuthApi:
 class SyncModelsApi:
     """Blocking view of :class:`~oxap_sdk.models.ModelsApi`."""
 
-    def __init__(self, loop: _LoopThread, client: MakaiClient) -> None:
+    def __init__(self, loop: _LoopThread, client: OxapClient) -> None:
         self._loop = loop
         self._client = client
 
@@ -158,7 +158,7 @@ class SyncModelsApi:
 class SyncProviderApi:
     """Blocking view of :class:`~oxap_sdk.execution.ProviderApi`."""
 
-    def __init__(self, loop: _LoopThread, client: MakaiClient) -> None:
+    def __init__(self, loop: _LoopThread, client: OxapClient) -> None:
         self._loop = loop
         self._client = client
 
@@ -195,7 +195,7 @@ class SyncProviderApi:
 class SyncAgentApi:
     """Blocking view of :class:`~oxap_sdk.execution.AgentApi`."""
 
-    def __init__(self, loop: _LoopThread, client: MakaiClient) -> None:
+    def __init__(self, loop: _LoopThread, client: OxapClient) -> None:
         self._loop = loop
         self._client = client
         self.models = SyncModelsApi(loop, client)
@@ -242,10 +242,10 @@ class SyncAgentApi:
         )
 
 
-class SyncMakaiClient:
+class SyncOxapClient:
     """Blocking client. Create one with :func:`connect_sync`."""
 
-    def __init__(self, loop: _LoopThread, client: MakaiClient) -> None:
+    def __init__(self, loop: _LoopThread, client: OxapClient) -> None:
         self._loop = loop
         self._client = client
         self.auth = SyncAuthApi(loop, client)
@@ -274,7 +274,7 @@ class SyncMakaiClient:
         finally:
             self._loop.close()
 
-    def __enter__(self) -> "SyncMakaiClient":
+    def __enter__(self) -> "SyncOxapClient":
         return self
 
     def __exit__(
@@ -298,7 +298,7 @@ def connect_sync(
     frame_timeout: Optional[float] = None,
     handshake_timeout: float = DEFAULT_HANDSHAKE_TIMEOUT_S,
     idle_timeout: Optional[float] = None,
-) -> SyncMakaiClient:
+) -> SyncOxapClient:
     """Start a runtime and return a blocking client.
 
     Accepts the same arguments as :func:`oxap_sdk.connect`. Raises
@@ -332,4 +332,4 @@ def connect_sync(
     except BaseException:
         loop.close()
         raise
-    return SyncMakaiClient(loop, client)
+    return SyncOxapClient(loop, client)

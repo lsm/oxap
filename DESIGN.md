@@ -36,7 +36,7 @@ Makai is organized into four runtime layers:
    - **provider protocol** (`protocol/provider/*`)
    - **tool protocol** (`protocol/tool/*`)
    - envelope serialization, sequence validation, client/server handlers
-   - the agent boundary is OAP agent-control-core, served by `adapter/oapx` through
+   - the agent boundary is OAP agent-control-core, served by `adapter/oxap` through
      `oxap serve --config` with a raw Agent binding. The Makai v1 agent protocol
      (`protocol/agent/*`) and its stdio host are retired (#376). SDKs speak OAP
      through a generated document enabling both raw stdio profiles. The auth
@@ -171,7 +171,7 @@ Consequences, all of which the ownership tests check:
    separately allocated messages, the event clone and the stream result are released
    once each. Not every stream in the tree is covered, and a consumer still has to
    branch on `stream.ownership.isOwned()`: the mock streams in the tests of
-   `zig/src/session/runtime.zig` and `zig/src/adapter/oapx/local_loop.zig` are not
+   `zig/src/session/runtime.zig` and `zig/src/adapter/oxap/local_loop.zig` are not
    built by a provider module and are borrowed,
    so the rule above does not reach it.
 2. `StreamOptions.requires_owned_stream_events` **has been removed** rather than
@@ -532,7 +532,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant C as "SDK agent client"
-  participant G as "OAP agent endpoint (adapter/oapx)"
+  participant G as "OAP agent endpoint (adapter/oxap)"
   participant P as "Provider protocol runtime"
   participant T as "Tool protocol runtime"
   participant U as "Upstream AI provider"

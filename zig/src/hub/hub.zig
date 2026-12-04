@@ -1,14 +1,14 @@
 const repeat = @import("repeat").repeat;
 const std = @import("std");
 const builtin = @import("builtin");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 pub const config = @import("config");
 pub const session_tool_sources = @import("session_tool_sources.zig");
 const contract = @import("contract");
 const memory = @import("memory");
 const compat = @import("compat");
 const process = @import("process");
-const oap_envelope = @import("oap_envelope");
+const oxap_envelope = @import("oxap_envelope");
 pub const binding = @import("binding.zig");
 pub const run_store = @import("run_store.zig");
 const ready = @import("ready.zig");
@@ -109,7 +109,7 @@ pub const OpenRequest = struct {
     adopt_native_id: []const u8 = "",
     directory: []const u8 = "",
 
-    fn payload(self: OpenRequest) oap_types.SessionOpenRequest {
+    fn payload(self: OpenRequest) oxap_types.SessionOpenRequest {
         return .{
             .session_id = if (self.session_id.len > 0) self.session_id else null,
             .subscribe = self.subscribe,
@@ -169,7 +169,7 @@ const Bound = struct {
 
 pub const Opened = struct {
     session_id: []const u8,
-    state: oap_types.SessionState,
+    state: oxap_types.SessionState,
     revision: []const u8,
     subscription: ?*Subscription = null,
     interrupted: []const []const u8 = &.{},
@@ -178,21 +178,21 @@ pub const Opened = struct {
 };
 
 pub const Catalog = struct {
-    models: oap_types.ModelsResponse,
+    models: oxap_types.ModelsResponse,
     revision: []const u8,
 };
 
 pub const ToolSet = struct {
-    tools: oap_types.ToolsListResponse,
+    tools: oxap_types.ToolsListResponse,
     revision: []const u8,
 };
 
 pub const Status = struct {
     session_id: []const u8,
     adapter: []const u8,
-    status: oap_types.SessionStatus,
+    status: oxap_types.SessionStatus,
     active_run_id: []const u8,
-    active_runs: []const oap_types.ActiveRun,
+    active_runs: []const oxap_types.ActiveRun,
     created_at_ms: i64,
 };
 
@@ -530,7 +530,8 @@ const OpenedWith = struct {
 
 const ParkedState = struct {
     arena: std.heap.ArenaAllocator,
-    state: oap_types.SessionState,
+    tool_attribution: ?contract.ToolAttribution,
+    state: oxap_types.SessionState,
 };
 
 const LastOutcome = struct {
@@ -544,7 +545,7 @@ fn keepOptional(allocator: std.mem.Allocator, value: ?[]const u8) !?[]const u8 {
     return if (value) |text| try allocator.dupe(u8, text) else null;
 }
 
-fn keepState(allocator: std.mem.Allocator, state: oap_types.SessionState) !oap_types.SessionState {
+fn keepState(allocator: std.mem.Allocator, state: oxap_types.SessionState) !oxap_types.SessionState {
     var kept = state;
     kept.session_id = try allocator.dupe(u8, state.session_id);
     kept.active_run_id = null;
@@ -559,7 +560,7 @@ fn keepState(allocator: std.mem.Allocator, state: oap_types.SessionState) !oap_t
     kept.as_of = null;
     kept.interrupted_run_ids = &.{};
     kept.redelivered_runs = &.{};
-    const sources = try allocator.alloc(oap_types.ToolSourceDescriptor, state.sources.len);
+    const sources = try allocator.alloc(oxap_types.ToolSourceDescriptor, state.sources.len);
     for (state.sources, sources) |source, *copy| {
         const id = try allocator.dupe(u8, source.id);
         const kind = try allocator.dupe(u8, source.kind);
@@ -852,7 +853,7 @@ pub const Hub = struct {
         const current = if (entry.parked_state) |kept| kept.state else entry.session.state(arena, &refusal) catch |err| switch (err) {
             error.SessionClosed => return null,
             error.OutOfMemory => return error.OutOfMemory,
-            else => oap_types.SessionState{ .session_id = entry.session_id, .status = .@"error" },
+            else => oxap_types.SessionState{ .session_id = entry.session_id, .status = .@"error" },
         };
         var found = Work{
             .session_id = entry.session_id,
@@ -1159,6 +1160,8 @@ pub const Hub = struct {
         var holding = std.heap.ArenaAllocator.init(self.allocator);
         errdefer holding.deinit();
         const stored = try keepState(holding.allocator(), reported);
+        const attribution = if (entry.session.vtable.tool_attribution) |read| read(entry.session.ptr) else null;
+        const tool_attribution = try contract.copyToolAttribution(holding.allocator(), attribution);
         var outcome = try self.keepOutcome(arena, entry);
         errdefer if (outcome) |*kept| kept.arena.deinit();
         entry.observe(false);
@@ -1174,7 +1177,7 @@ pub const Hub = struct {
                 return false;
             },
         };
-        entry.parked_state = .{ .arena = holding, .state = stored };
+        entry.parked_state = .{ .arena = holding, .state = stored, .tool_attribution = tool_attribution };
         if (entry.last_outcome) |*kept| kept.arena.deinit();
         entry.last_outcome = outcome;
         entry.parked_runs = entry.cursors.items.len;
@@ -1202,7 +1205,7 @@ pub const Hub = struct {
             std.json.parseFromSliceLeaky(std.json.Value, arena, text, .{}) catch return error.OutOfMemory
         else
             null;
-        const stored = if (entry.parked_state) |kept| kept.state else oap_types.SessionState{ .session_id = entry.session_id, .status = .idle };
+        const stored = if (entry.parked_state) |kept| kept.state else oxap_types.SessionState{ .session_id = entry.session_id, .status = .idle };
         const reasoning_level = try keepOptional(arena, stored.reasoning_level);
         const compaction_policy = try keepOptional(arena, stored.compaction_policy_json);
         var refusal = contract.Refusal{};
@@ -1213,6 +1216,7 @@ pub const Hub = struct {
             .allow_degraded_features = opened.allow_degraded_features,
             .tools_json = opened.tools_json,
             .private_tool_sources = opened.private_tool_sources,
+            .tool_attribution = if (entry.parked_state) |kept| kept.tool_attribution else null,
             .reopen = true,
             .native_session_id = record.native_id,
             .bound_model_id = record.model,
@@ -1238,19 +1242,28 @@ pub const Hub = struct {
         return self.findSession(session_id) != null;
     }
 
-    pub fn submit(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8) Failure!oap_types.MessageSubmitResponse {
+    pub fn submit(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8) Failure!oxap_types.MessageSubmitResponse {
         var refusal = contract.Refusal{};
         return self.submitReporting(arena, session_id, request, envelope_id, &refusal);
     }
 
-    pub fn submitReporting(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) Failure!oap_types.MessageSubmitResponse {
+    pub fn submitReporting(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) Failure!oxap_types.MessageSubmitResponse {
         return self.submitReplacing(arena, session_id, request, envelope_id, refusal, null);
     }
 
-    fn submitReplacing(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal, replaces: ?[]const u8) Failure!oap_types.MessageSubmitResponse {
+    fn submitReplacing(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal, replaces: ?[]const u8) Failure!oxap_types.MessageSubmitResponse {
         const entry = try self.awake(arena, session_id);
         if (!std.mem.eql(u8, request.session_id, session_id)) return error.ScopeMismatch;
-        const prompt = if (self.runs == null) null else oap_envelope.serializePayloadAlloc(.{ .message_submit_request = request.* }, arena) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidSubmission;
+        if (request.skill_choice_json != null) {
+            const key = contract.feature_skill_selection;
+            switch ((try self.probe(entry.adapter_name)).level(key)) {
+                .unavailable => return refusal.unsupported(key, contract.reason_unadvertised),
+                .degraded => if (!request.allowsDegraded(key)) return refusal.degraded(key),
+                .native, .emulated => {},
+            }
+            if (request.delivery == .steer) return refusal.unsupported(key, contract.reason_unsatisfiable);
+        }
+        const prompt = if (self.runs == null) null else oxap_envelope.serializePayloadAlloc(.{ .message_submit_request = request.* }, arena) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidSubmission;
         const admission = entry.session.submit(arena, request, envelope_id, refusal) catch |err| switch (err) {
             error.SessionClosed => {
                 self.releaseSession(entry);
@@ -1268,7 +1281,7 @@ pub const Hub = struct {
         return self.admitted(entry, admission);
     }
 
-    fn userText(allocator: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest) ![]u8 {
+    fn userText(allocator: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest) ![]u8 {
         var joined: std.ArrayList(u8) = .empty;
         errdefer joined.deinit(allocator);
         for (request.messages) |message| {
@@ -1503,7 +1516,7 @@ pub const Hub = struct {
         entry.title = kept;
     }
 
-    pub fn compactReporting(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.SessionCompactRequest, envelope_id: []const u8, refusal: *contract.Refusal) Failure!oap_types.MessageSubmitResponse {
+    pub fn compactReporting(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oxap_types.SessionCompactRequest, envelope_id: []const u8, refusal: *contract.Refusal) Failure!oxap_types.MessageSubmitResponse {
         const entry = try self.awake(arena, session_id);
         if (!std.mem.eql(u8, request.session_id, session_id)) return error.ScopeMismatch;
         const compactor = entry.session.vtable.compact orelse return refusal.unsupported(contract.feature_session_compact, contract.reason_unadvertised);
@@ -1517,7 +1530,7 @@ pub const Hub = struct {
         return self.admitted(entry, admission);
     }
 
-    fn admitted(self: *Hub, entry: *Entry, admission: oap_types.MessageSubmitResponse) Failure!oap_types.MessageSubmitResponse {
+    fn admitted(self: *Hub, entry: *Entry, admission: oxap_types.MessageSubmitResponse) Failure!oxap_types.MessageSubmitResponse {
         if (admission.run_id) |run_id| {
             self.noteRun(entry, run_id, admission.admission == .started) catch |err| {
                 self.endSubscriptions(entry, .stream_failed);
@@ -1543,12 +1556,12 @@ pub const Hub = struct {
         };
     }
 
-    pub fn resolveCall(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request_id: []const u8, request: *const oap_types.CallResolveRequest) Failure!oap_types.CallResolveResponse {
+    pub fn resolveCall(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request_id: []const u8, request: *const oxap_types.CallResolveRequest) Failure!oxap_types.CallResolveResponse {
         var refusal = contract.Refusal{};
         return self.resolveCallReporting(arena, session_id, request_id, request, &refusal);
     }
 
-    pub fn resolveCallReporting(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request_id: []const u8, request: *const oap_types.CallResolveRequest, refusal: *contract.Refusal) Failure!oap_types.CallResolveResponse {
+    pub fn resolveCallReporting(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request_id: []const u8, request: *const oxap_types.CallResolveRequest, refusal: *contract.Refusal) Failure!oxap_types.CallResolveResponse {
         const entry = try self.awake(arena, session_id);
         if (!std.mem.eql(u8, request.session_id, session_id)) return error.ScopeMismatch;
         const resolver = entry.session.vtable.resolve_call orelse return refusal.unsupported(contract.feature_tools_provide, contract.reason_unadvertised);
@@ -1561,7 +1574,7 @@ pub const Hub = struct {
         };
     }
 
-    pub fn cancel(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, run_id: []const u8) Failure!oap_types.RunCancelResponse {
+    pub fn cancel(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, run_id: []const u8) Failure!oxap_types.RunCancelResponse {
         const entry = try self.awake(arena, session_id);
         var refusal = contract.Refusal{};
         return entry.session.cancel(arena, run_id, &refusal) catch |err| switch (err) {
@@ -1573,7 +1586,7 @@ pub const Hub = struct {
         };
     }
 
-    pub fn taskOutput(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, task_id: []const u8, from: ?u64, refusal: *contract.Refusal) Failure!oap_types.TaskOutputResponse {
+    pub fn taskOutput(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, task_id: []const u8, from: ?u64, refusal: *contract.Refusal) Failure!oxap_types.TaskOutputResponse {
         const entry = try self.awake(arena, session_id);
         const output = entry.session.vtable.task_output orelse return refusal.unsupported(contract.feature_task_output, contract.reason_unadvertised);
         return output(entry.session.ptr, arena, task_id, from, refusal) catch |err| switch (err) {
@@ -1585,7 +1598,7 @@ pub const Hub = struct {
         };
     }
 
-    pub fn cancelTask(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, task_id: []const u8, refusal: *contract.Refusal) Failure!oap_types.TaskCancelResponse {
+    pub fn cancelTask(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, task_id: []const u8, refusal: *contract.Refusal) Failure!oxap_types.TaskCancelResponse {
         const entry = try self.awake(arena, session_id);
         const cancel_task = entry.session.vtable.cancel_task orelse return refusal.unsupported(contract.feature_task_cancel, contract.reason_unadvertised);
         return cancel_task(entry.session.ptr, task_id, refusal) catch |err| switch (err) {
@@ -1597,7 +1610,7 @@ pub const Hub = struct {
         };
     }
 
-    pub fn updateSettings(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) Failure!oap_types.SessionSettingsUpdateResponse {
+    pub fn updateSettings(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oxap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) Failure!oxap_types.SessionSettingsUpdateResponse {
         const entry = try self.awake(arena, session_id);
         if (!std.mem.eql(u8, request.session_id, session_id)) return error.ScopeMismatch;
         if (request.reasoning_level == null and request.compaction_policy_json == null) return error.InvalidSubmission;
@@ -1615,7 +1628,7 @@ pub const Hub = struct {
         return updated.response;
     }
 
-    pub fn switchModel(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.SessionModelSwitchRequest, refusal: *contract.Refusal) Failure!oap_types.SessionModelSwitchResponse {
+    pub fn switchModel(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oxap_types.SessionModelSwitchRequest, refusal: *contract.Refusal) Failure!oxap_types.SessionModelSwitchResponse {
         const entry = try self.awake(arena, session_id);
         const switcher = entry.session.vtable.switch_model orelse return refusal.unsupported(contract.feature_model_switch, contract.reason_unadvertised);
         const switched = switcher(entry.session.ptr, arena, request, refusal) catch |err| switch (err) {
@@ -1636,7 +1649,7 @@ pub const Hub = struct {
         return switched.response;
     }
 
-    pub fn state(self: *Hub, arena: std.mem.Allocator, session_id: []const u8) Failure!oap_types.SessionState {
+    pub fn state(self: *Hub, arena: std.mem.Allocator, session_id: []const u8) Failure!oxap_types.SessionState {
         const entry = self.findSession(session_id) orelse return error.UnknownSession;
         if (entry.parked_state) |kept| return keepState(arena, kept.state);
         var refusal = contract.Refusal{};
@@ -1653,7 +1666,7 @@ pub const Hub = struct {
         return reported;
     }
 
-    pub fn models(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.ModelsRequest) Failure!Catalog {
+    pub fn models(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oxap_types.ModelsRequest) Failure!Catalog {
         const entry = try self.awake(arena, session_id);
         if (request.session_id.len > 0 and !std.mem.eql(u8, request.session_id, session_id)) return error.ScopeMismatch;
         const lister = entry.session.vtable.models orelse return error.UnsupportedFeature;
@@ -1670,7 +1683,7 @@ pub const Hub = struct {
         return .{ .models = served.response, .revision = served.revision };
     }
 
-    pub fn tools(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oap_types.ToolsListRequest) Failure!ToolSet {
+    pub fn tools(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, request: *const oxap_types.ToolsListRequest) Failure!ToolSet {
         const entry = try self.awake(arena, session_id);
         if (request.session_id) |named| {
             if (!std.mem.eql(u8, named, session_id)) return error.ScopeMismatch;
@@ -1689,6 +1702,28 @@ pub const Hub = struct {
         }
         if (catalog.revision.len == 0) return error.CatalogUnlabelled;
         return .{ .tools = catalog.response, .revision = catalog.revision };
+    }
+
+    pub fn skills(self: *Hub, arena: std.mem.Allocator, request: *const oxap_types.SkillsListRequest) Failure!contract.SkillSet {
+        const entry = try self.awake(arena, request.session_id);
+        const lister = entry.session.vtable.skills orelse return error.UnsupportedFeature;
+        const key = contract.feature_skills_list;
+        switch ((try self.probe(entry.adapter_name)).level(key)) {
+            .unavailable => return error.UnsupportedFeature,
+            .degraded => if (!request.allowsDegraded(key)) return error.CapabilityDegraded,
+            .native, .emulated => {},
+        }
+        var refusal = contract.Refusal{};
+        const catalog = lister(entry.session.ptr, arena, request, &refusal) catch |err| switch (err) {
+            error.SessionClosed => {
+                self.releaseSession(entry);
+                return error.SessionClosed;
+            },
+            else => |failure| return failure,
+        };
+        if (!std.mem.eql(u8, catalog.response.session_id, request.session_id)) return error.CatalogMisScoped;
+        if (catalog.revision.len == 0) return error.CatalogUnlabelled;
+        return catalog;
     }
 
     pub fn sessions(self: *Hub, arena: std.mem.Allocator) ![]Status {
@@ -1715,7 +1750,7 @@ pub const Hub = struct {
                     try releasing.append(arena, entry.session_id);
                     continue;
                 },
-                else => oap_types.SessionState{
+                else => oxap_types.SessionState{
                     .session_id = entry.session_id,
                     .status = .@"error",
                 },
@@ -2202,7 +2237,7 @@ pub const Hub = struct {
         return null;
     }
 
-    fn namedIn(runs: []const oap_types.ActiveRun, run_id: []const u8) bool {
+    fn namedIn(runs: []const oxap_types.ActiveRun, run_id: []const u8) bool {
         for (runs) |active| {
             if (std.mem.eql(u8, active.run_id, run_id)) return true;
         }
@@ -2460,7 +2495,7 @@ pub const Hub = struct {
         try runs.append(.{ .action = action, .time_ms = @intCast(self.clock() / std.time.ns_per_ms), .session_id = entry.session_id, .run_id = run_id, .request = request });
     }
 
-    fn recordAdmitted(self: *Hub, entry: *const Entry, admission: oap_types.MessageSubmitResponse, prompt: ?[]const u8, replaces: ?[]const u8) !void {
+    fn recordAdmitted(self: *Hub, entry: *const Entry, admission: oxap_types.MessageSubmitResponse, prompt: ?[]const u8, replaces: ?[]const u8) !void {
         const runs = self.runs orelse return;
         if (admission.admission == .steered) return;
         const run_id = admission.run_id orelse return;
@@ -2479,7 +2514,7 @@ pub const Hub = struct {
         return self.runs != null;
     }
 
-    pub fn holdQueued(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, run_id: []const u8) Failure!oap_types.RunCancelResponse {
+    pub fn holdQueued(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, run_id: []const u8) Failure!oxap_types.RunCancelResponse {
         const added = !self.isHeld(session_id, run_id);
         if (added) {
             const owned_session = try self.allocator.dupe(u8, session_id);
@@ -2531,7 +2566,7 @@ pub const Hub = struct {
         return interrupted.items;
     }
 
-    fn withInterrupted(arena: std.mem.Allocator, opened: oap_types.SessionState, interrupted: []const []const u8) !oap_types.SessionState {
+    fn withInterrupted(arena: std.mem.Allocator, opened: oxap_types.SessionState, interrupted: []const []const u8) !oxap_types.SessionState {
         if (interrupted.len == 0) return opened;
         var settled = opened;
         settled.recovered = true;
@@ -2565,10 +2600,10 @@ pub const Hub = struct {
         return withdraw;
     }
 
-    pub fn redeliver(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, left_open: []const run_store.Open, withdraw: []const []const u8, reported: oap_types.SessionState) Failure!oap_types.SessionState {
+    pub fn redeliver(self: *Hub, arena: std.mem.Allocator, session_id: []const u8, left_open: []const run_store.Open, withdraw: []const []const u8, reported: oxap_types.SessionState) Failure!oxap_types.SessionState {
         const entry = self.findSession(session_id) orelse return error.UnknownSession;
-        var redelivered: std.ArrayList(oap_types.RedeliveredRun) = .empty;
-        var carriers: std.ArrayList(oap_types.ActiveRun) = .empty;
+        var redelivered: std.ArrayList(oxap_types.RedeliveredRun) = .empty;
+        var carriers: std.ArrayList(oxap_types.ActiveRun) = .empty;
         try carriers.appendSlice(arena, reported.active_runs);
         var queued: u64 = 0;
         for (left_open) |run| {
@@ -2605,15 +2640,15 @@ pub const Hub = struct {
         var carried = reported;
         carried.recovered = true;
         carried.active_runs = carriers.items;
-        carried.redelivered_runs = try std.mem.concat(arena, oap_types.RedeliveredRun, &.{ reported.redelivered_runs, redelivered.items });
+        carried.redelivered_runs = try std.mem.concat(arena, oxap_types.RedeliveredRun, &.{ reported.redelivered_runs, redelivered.items });
         if (queued > 0) carried.status = .queued;
         return carried;
     }
 
-    fn readPrompt(arena: std.mem.Allocator, prompt: []const u8) !oap_types.MessageSubmitRequest {
+    fn readPrompt(arena: std.mem.Allocator, prompt: []const u8) !oxap_types.MessageSubmitRequest {
         const parsed = try std.json.parseFromSliceLeaky(std.json.Value, arena, prompt, .{});
         if (parsed != .object) return error.InvalidSubmission;
-        return oap_envelope.deserializeSubmitRequest(parsed.object, arena);
+        return oxap_envelope.deserializeSubmitRequest(parsed.object, arena);
     }
 
     fn recordBinding(self: *Hub, action: binding.Action, session_id: []const u8, time_ms: i64) void {
@@ -2950,11 +2985,11 @@ const SignallingMemory = struct {
             return cast(ptr).name;
         }
 
-        fn state(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oap_types.SessionState {
+        fn state(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oxap_types.SessionState {
             return cast(ptr).inner.state(arena, refusal);
         }
 
-        fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+        fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
             const self = cast(ptr);
             const result = try self.inner.submit(arena, request, envelope_id, refusal);
             self.signal();
@@ -2967,7 +3002,7 @@ const SignallingMemory = struct {
             self.signal();
         }
 
-        fn cancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.RunCancelResponse {
+        fn cancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.RunCancelResponse {
             const self = cast(ptr);
             const result = try self.inner.cancel(arena, run_id, refusal);
             self.signal();
@@ -3305,8 +3340,8 @@ fn tick(by: u64) void {
     now_ns += by;
 }
 
-fn submitFor(arena: std.mem.Allocator, session_id: []const u8) !oap_types.MessageSubmitRequest {
-    const messages = try arena.dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "run" } }});
+fn submitFor(arena: std.mem.Allocator, session_id: []const u8) !oxap_types.MessageSubmitRequest {
+    const messages = try arena.dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "run" } }});
     return .{ .session_id = session_id, .messages = messages, .delivery = .auto };
 }
 
@@ -3348,7 +3383,7 @@ test "a hub opens many sessions, each with its own journal" {
 
     const listed = try hub.sessions(arena);
     try testing.expectEqual(@as(usize, 2), listed.len);
-    try testing.expectEqual(oap_types.SessionStatus.idle, listed[0].status);
+    try testing.expectEqual(oxap_types.SessionStatus.idle, listed[0].status);
     try testing.expectEqualStrings("alpha", listed[0].session_id);
     try testing.expectEqualStrings("beta", listed[1].session_id);
     try testing.expectEqualStrings("memory", listed[0].adapter);
@@ -3501,7 +3536,7 @@ test "a cursor may name an admitted run whose events have not arrived yet" {
     const opened = try hub.open(arena, "memory", .{ .session_id = "undrained" });
     const request = try submitFor(arena, "undrained");
     const admitted = try hub.submit(arena, "undrained", &request, "");
-    try testing.expectEqual(oap_types.Admission.started, admitted.admission);
+    try testing.expectEqual(oxap_types.Admission.started, admitted.admission);
 
     const joined = try hub.subscribe(arena, opened.session_id, .{ .run_id = admitted.run_id.?, .after = 0 });
     try testing.expectEqualStrings(admitted.run_id.?, joined.run_id);
@@ -3644,7 +3679,7 @@ test "the current run follows the events, so an unqualified cursor reaches a pro
     var queued = first;
     queued.delivery = .queue;
     const waiting = try hub.submit(arena, "promoted", &queued, "");
-    try testing.expectEqual(oap_types.Admission.queued, waiting.admission);
+    try testing.expectEqual(oxap_types.Admission.queued, waiting.admission);
     try hub.pump(testing.allocator, 0);
 
     _ = try hub.cancel(arena, "promoted", started.run_id.?);
@@ -4316,7 +4351,7 @@ test "a parked session keeps its subscriber and wakes on the next input" {
     try testing.expectEqual(Ending.open, watcher.ending);
 
     const listed = try hub.sessions(arena);
-    try testing.expectEqual(oap_types.SessionStatus.idle, listed[0].status);
+    try testing.expectEqual(oxap_types.SessionStatus.idle, listed[0].status);
     try testing.expect((try hub.work(arena, "parked")).status != .failed);
     try testing.expect(hub.findSession("parked").?.parked);
 
@@ -4542,7 +4577,7 @@ test "a stored session state drops the interrupted runs only the open that settl
     const reported_allocator = reported_arena.allocator();
     const cut = try reported_allocator.dupe(u8, "run-cut");
     const listed = try reported_allocator.dupe([]const u8, &.{cut});
-    const reported = oap_types.SessionState{ .session_id = "kept", .status = .idle, .recovered = true, .interrupted_run_ids = listed };
+    const reported = oxap_types.SessionState{ .session_id = "kept", .status = .idle, .recovered = true, .interrupted_run_ids = listed };
     var holding = std.heap.ArenaAllocator.init(testing.allocator);
     defer holding.deinit();
     const stored = try keepState(holding.allocator(), reported);
@@ -4565,7 +4600,7 @@ test "state answers a parked session from what it stored and does not wake it" {
     try testing.expect(try hub.park(arena, "reading"));
     const after = try hub.state(arena, "reading");
     try testing.expect(hub.findSession("reading").?.parked);
-    try testing.expectEqual(oap_types.SessionStatus.idle, after.status);
+    try testing.expectEqual(oxap_types.SessionStatus.idle, after.status);
     try testing.expectEqualStrings("reading", after.session_id);
     try testing.expectEqual(before.updated_at_ms, after.updated_at_ms);
 }
@@ -4719,13 +4754,13 @@ test "a queued admission does not become the session's current run" {
     const opened = try hub.open(arena, "memory", .{ .session_id = "queued" });
     const request = try submitFor(arena, "queued");
     const first = try hub.submit(arena, "queued", &request, "");
-    try testing.expectEqual(oap_types.Admission.started, first.admission);
+    try testing.expectEqual(oxap_types.Admission.started, first.admission);
     try hub.pump(testing.allocator, 0);
 
     var queued = request;
     queued.delivery = .queue;
     const second = try hub.submit(arena, "queued", &queued, "");
-    try testing.expectEqual(oap_types.Admission.queued, second.admission);
+    try testing.expectEqual(oxap_types.Admission.queued, second.admission);
     try hub.pump(testing.allocator, 0);
 
     const resumed = try hub.subscribe(arena, opened.session_id, .{ .run_id = "", .after = 1 });
@@ -5162,7 +5197,7 @@ test "a subscription stays open after it is handed the run's terminal envelope" 
     var queued = request;
     queued.delivery = .queue;
     const waiting = try hub.submit(arena, "terminal", &queued, "");
-    try testing.expectEqual(oap_types.Admission.queued, waiting.admission);
+    try testing.expectEqual(oxap_types.Admission.queued, waiting.admission);
     try hub.pump(testing.allocator, 0);
 
     _ = try hub.cancel(arena, "terminal", waiting.run_id.?);
@@ -5199,7 +5234,7 @@ test "a resolution may not answer a gate opened on another session" {
     const arena = scratch.allocator();
 
     const opened = try hub.open(arena, "memory", .{ .session_id = "gatekeeper" });
-    const foreign = oap_types.PermissionResolveRequest{
+    const foreign = oxap_types.PermissionResolveRequest{
         .interaction_id = "permission-2",
         .requested_by = memory.endpoint_id,
         .responded_by = "user",
@@ -5209,7 +5244,7 @@ test "a resolution may not answer a gate opened on another session" {
         .choice_id = "approve",
     };
     try testing.expectError(error.ScopeMismatch, hub.resolve(arena, opened.session_id, .{ .permission = &foreign }));
-    const own = oap_types.PermissionResolveRequest{
+    const own = oxap_types.PermissionResolveRequest{
         .interaction_id = "permission-2",
         .requested_by = memory.endpoint_id,
         .responded_by = "user",
@@ -5219,7 +5254,7 @@ test "a resolution may not answer a gate opened on another session" {
         .choice_id = "approve",
     };
     try testing.expectError(error.RunNotFound, hub.resolve(arena, opened.session_id, .{ .permission = &own }));
-    const foreign_input = oap_types.UserInputResolveRequest{
+    const foreign_input = oxap_types.UserInputResolveRequest{
         .interaction_id = "input-3",
         .requested_by = memory.endpoint_id,
         .responded_by = "user",
@@ -5301,15 +5336,15 @@ test "a subscribing open is gated on the revision the host asked for" {
     const matched = try hub.open(arena, "memory", .{
         .session_id = "matched",
         .subscribe = true,
-        .capability_revision = "reference-memory-v17",
+        .capability_revision = "reference-memory-v20",
     });
-    try testing.expectEqualStrings("reference-memory-v17", matched.revision);
+    try testing.expectEqualStrings("reference-memory-v20", matched.revision);
 
     const unstated = try hub.open(arena, "memory", .{
         .session_id = "unstated",
         .subscribe = true,
     });
-    try testing.expectEqualStrings("reference-memory-v17", unstated.revision);
+    try testing.expectEqualStrings("reference-memory-v20", unstated.revision);
 }
 
 test "the revision gate fires for a subscribing, reopening or attaching open, and for no other" {
@@ -5492,7 +5527,7 @@ test "the hub records a running run and a queued prompt until each settles" {
     for (0..8) |_| try hub.pump(testing.allocator, 0);
     var second = try submitFor(arena, opened.session_id);
     second.delivery = .queue;
-    second.messages = try arena.dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "second" } }});
+    second.messages = try arena.dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "second" } }});
     const queued = (try hub.submit(arena, opened.session_id, &second, "runs-second")).run_id.?;
 
     const open = try records.runs().openRuns(arena, "session-runs");
@@ -5602,7 +5637,7 @@ test "a reopen settles the run a restart cut off and reports it interrupted" {
     try testing.expectEqual(@as(usize, 1), reopened.state.interrupted_run_ids.len);
     try testing.expectEqualStrings("run-cut", reopened.state.interrupted_run_ids[0]);
     for (reopened.state.active_runs) |active| try testing.expect(!std.mem.eql(u8, active.run_id, "run-cut"));
-    const line = try oap_envelope.serializePayloadAlloc(.{ .session_open_response = reopened.state }, arena);
+    const line = try oxap_envelope.serializePayloadAlloc(.{ .session_open_response = reopened.state }, arena);
     try testing.expect(std.mem.indexOf(u8, line, "\"interrupted_runs\":[{\"run_id\":\"run-cut\",\"cause\":\"restart\",\"settled_by\":\"inferred\"}]") != null);
     try testing.expectEqual(@as(usize, 2), (try records.runs().openRuns(arena, "session-cut")).len);
 
@@ -5613,7 +5648,7 @@ test "a reopen settles the run a restart cut off and reports it interrupted" {
 }
 
 fn queuedPrompt(arena: std.mem.Allocator, session_id: []const u8) ![]const u8 {
-    return oap_envelope.serializePayloadAlloc(.{ .message_submit_request = try submitFor(arena, session_id) }, arena);
+    return oxap_envelope.serializePayloadAlloc(.{ .message_submit_request = try submitFor(arena, session_id) }, arena);
 }
 
 test "a reopen redelivers a prompt a restart left queued under a new run id" {
@@ -5636,7 +5671,7 @@ test "a reopen redelivers a prompt a restart left queued under a new run id" {
     const reopened = try hub.open(arena, "memory", .{ .session_id = "session-q", .reopen = true });
     try hub.settleInterrupted(reopened.session_id, reopened.interrupted);
     const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.withdraw, reopened.state);
-    try testing.expectEqual(oap_types.SessionStatus.queued, state.status);
+    try testing.expectEqual(oxap_types.SessionStatus.queued, state.status);
     try testing.expectEqual(@as(usize, 1), state.redelivered_runs.len);
     const carried = state.redelivered_runs[0];
     try testing.expectEqualStrings("run-queued", carried.previous_run_id);
@@ -5644,9 +5679,9 @@ test "a reopen redelivers a prompt a restart left queued under a new run id" {
     try testing.expect(!std.mem.eql(u8, carried.run_id.?, "run-queued"));
     const active = state.active_runs[state.active_runs.len - 1];
     try testing.expectEqualStrings(carried.run_id.?, active.run_id);
-    try testing.expectEqual(oap_types.RunStatus.queued, active.status);
+    try testing.expectEqual(oxap_types.RunStatus.queued, active.status);
     try testing.expectEqual(@as(?u64, 1), active.queue_position);
-    const line = try oap_envelope.serializePayloadAlloc(.{ .session_open_response = state }, arena);
+    const line = try oxap_envelope.serializePayloadAlloc(.{ .session_open_response = state }, arena);
     const listed = try std.fmt.allocPrint(arena, "\"redelivered_runs\":[{{\"previous_run_id\":\"run-queued\",\"run_id\":\"{s}\",\"root_run_id\":\"run-queued\"}}]", .{carried.run_id.?});
     try testing.expect(std.mem.indexOf(u8, line, listed) != null);
 
@@ -5751,10 +5786,10 @@ test "a reopen withdraws a held prompt by its current or root id and sends the r
 
     const reopened = try hub.open(arena, "memory", .{ .session_id = "session-w", .reopen = true, .withdraw_held = &.{ "run-a", "run-b" } });
     const state = try hub.redeliver(arena, reopened.session_id, reopened.left_open, reopened.withdraw, reopened.state);
-    try testing.expectEqual(oap_types.SessionStatus.queued, state.status);
+    try testing.expectEqual(oxap_types.SessionStatus.queued, state.status);
     try testing.expectEqual(@as(usize, 3), state.redelivered_runs.len);
     const sent = state.redelivered_runs[2].run_id.?;
-    const line = try oap_envelope.serializePayloadAlloc(.{ .session_open_response = state }, arena);
+    const line = try oxap_envelope.serializePayloadAlloc(.{ .session_open_response = state }, arena);
     const listed = try std.fmt.allocPrint(arena, "\"redelivered_runs\":[{{\"previous_run_id\":\"run-a\",\"root_run_id\":\"run-a\",\"withdrawn\":true}},{{\"previous_run_id\":\"run-b2\",\"root_run_id\":\"run-b\",\"withdrawn\":true}},{{\"previous_run_id\":\"run-c\",\"run_id\":\"{s}\",\"root_run_id\":\"run-c\"}}]", .{sent});
     try testing.expect(std.mem.indexOf(u8, line, listed) != null);
     const active = state.active_runs[state.active_runs.len - 1];
@@ -6110,10 +6145,10 @@ const Flaky = struct {
     }
 };
 
-fn flakyModels(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ModelsRequest, refusal: *contract.Refusal) contract.Failure!contract.Catalog {
+fn flakyModels(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.ModelsRequest, refusal: *contract.Refusal) contract.Failure!contract.Catalog {
     const self: *Flaky = @ptrCast(@alignCast(ptr));
     _ = refusal;
-    const models = try arena.dupe(oap_types.ModelDescriptor, &.{.{ .id = "flaky-model", .default = true }});
+    const models = try arena.dupe(oxap_types.ModelDescriptor, &.{.{ .id = "flaky-model", .default = true }});
     return .{ .revision = self.lister_revision, .response = .{
         .session_id = request.session_id,
         .current_model_id = "flaky-model",
@@ -6121,7 +6156,7 @@ fn flakyModels(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_ty
     } };
 }
 
-fn flakyTools(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ToolsListRequest, refusal: *contract.Refusal) contract.Failure!contract.ToolSet {
+fn flakyTools(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.ToolsListRequest, refusal: *contract.Refusal) contract.Failure!contract.ToolSet {
     const self: *Flaky = @ptrCast(@alignCast(ptr));
     _ = refusal;
     _ = arena;
@@ -6196,12 +6231,12 @@ fn flakyId(ptr: *anyopaque) []const u8 {
     return self.owned_id;
 }
 
-fn flakyState(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oap_types.SessionState {
+fn flakyState(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oxap_types.SessionState {
     const self: *Flaky = @ptrCast(@alignCast(ptr));
     _ = refusal;
     if (self.active_run.len == 0) return .{ .session_id = try arena.dupe(u8, self.owned_id), .status = .idle, .reasoning_level = self.reasoning, .compaction_policy_json = self.policy };
     const run = try arena.dupe(u8, self.active_run);
-    const runs = try arena.alloc(oap_types.ActiveRun, 1);
+    const runs = try arena.alloc(oxap_types.ActiveRun, 1);
     runs[0] = .{ .run_id = run, .status = .running, .relationship = "primary" };
     return .{
         .session_id = try arena.dupe(u8, self.owned_id),
@@ -6211,7 +6246,7 @@ fn flakyState(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refu
     };
 }
 
-fn flakySubmit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+fn flakySubmit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
     _ = envelope_id;
     const self: *Flaky = @ptrCast(@alignCast(ptr));
     _ = request;
@@ -6226,7 +6261,7 @@ fn flakyResolve(ptr: *anyopaque, arena: std.mem.Allocator, resolution: contract.
     _ = refusal;
 }
 
-fn flakyCancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.RunCancelResponse {
+fn flakyCancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.RunCancelResponse {
     const self: *Flaky = @ptrCast(@alignCast(ptr));
     _ = refusal;
     self.cancels += 1;
@@ -6328,18 +6363,18 @@ fn stubbornId(ptr: *anyopaque) []const u8 {
     return self.session_id;
 }
 
-fn stubbornState(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oap_types.SessionState {
+fn stubbornState(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oxap_types.SessionState {
     const self: *Stubborn = @ptrCast(@alignCast(ptr));
     _ = refusal;
     if (self.state_ns > 0) tick(self.state_ns);
     const session_id = try arena.dupe(u8, self.session_id);
     if (!self.running) return .{ .session_id = session_id, .status = .idle };
     const run = try arena.dupe(u8, "run-1");
-    const runs = try arena.dupe(oap_types.ActiveRun, &.{.{ .run_id = run, .status = .running, .relationship = "primary" }});
+    const runs = try arena.dupe(oxap_types.ActiveRun, &.{.{ .run_id = run, .status = .running, .relationship = "primary" }});
     return .{ .session_id = session_id, .status = .running, .active_run_id = run, .active_runs = runs };
 }
 
-fn stubbornSubmit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+fn stubbornSubmit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
     _ = envelope_id;
     const self: *Stubborn = @ptrCast(@alignCast(ptr));
     _ = request;
@@ -6360,7 +6395,7 @@ fn stubbornSubmit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap
     };
 }
 
-fn stubbornCancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.RunCancelResponse {
+fn stubbornCancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.RunCancelResponse {
     const self: *Stubborn = @ptrCast(@alignCast(ptr));
     _ = refusal;
     self.cancels += 1;
@@ -7225,7 +7260,7 @@ const ClosingSettings = struct {
         return .{ .ptr = session.ptr, .vtable = &self.session_vtable };
     }
 
-    fn closed(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) contract.Failure!contract.Updated {
+    fn closed(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) contract.Failure!contract.Updated {
         _ = ptr;
         _ = arena;
         _ = request;
@@ -7273,7 +7308,7 @@ const ClosingControls = struct {
         return .{ .ptr = session.ptr, .vtable = &self.session_vtable };
     }
 
-    fn submitClosed(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+    fn submitClosed(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         _ = .{ ptr, arena, request, envelope_id, refusal };
         return error.SessionClosed;
     }
@@ -7283,7 +7318,7 @@ const ClosingControls = struct {
         return error.SessionClosed;
     }
 
-    fn cancelClosed(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.RunCancelResponse {
+    fn cancelClosed(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.RunCancelResponse {
         _ = .{ ptr, arena, run_id, refusal };
         return error.SessionClosed;
     }
@@ -7302,7 +7337,7 @@ test "a control the adapter finds closed answers session_closed and releases the
     var refusal = contract.Refusal{};
 
     _ = try hub.open(arena, "closing", .{ .session_id = "submitted" });
-    const message = try arena.dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = "hi" } }});
+    const message = try arena.dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = "hi" } }});
     try testing.expectError(error.SessionClosed, hub.submitReporting(arena, "submitted", &.{ .session_id = "submitted", .messages = message, .delivery = .auto }, "e1", &refusal));
     try testing.expect(!hub.knows("submitted"));
 

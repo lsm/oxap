@@ -3,8 +3,8 @@ const std = @import("std");
 const harness_pins = @import("harness_pins");
 const builtin = @import("builtin");
 const contract = @import("contract");
-const oap_types = @import("oap_types");
-const oap_envelope = @import("oap_envelope");
+const oxap_types = @import("oxap_types");
+const oxap_envelope = @import("oxap_envelope");
 const process = @import("process");
 const session = @import("session");
 const native = @import("native");
@@ -24,7 +24,7 @@ const features = table: {
     for (session.features) |feature| {
         built[index] = .{
             .key = feature.name,
-            .level = std.meta.stringToEnum(oap_types.SupportLevel, feature.level).?,
+            .level = std.meta.stringToEnum(oxap_types.SupportLevel, feature.level).?,
             .reason = if (feature.reason.len > 0) feature.reason else null,
             .scope = if (feature.scope.len > 0) feature.scope else null,
             .modes = feature.modes,
@@ -49,9 +49,9 @@ const image_feature = "content.image";
 const max_decoded_image = 4 << 20;
 const max_encoded_images = 6 << 20;
 const max_image_turn_frame = 7 << 20;
-const image_features = features[0..4].* ++ [_]contract.Feature{
+const image_features = features[0..5].* ++ [_]contract.Feature{
     .{ .key = image_feature, .level = .native, .reason = "inline image input on the configured model; a per-turn model must also advertise image input" },
-} ++ features[4..].*;
+} ++ features[5..].*;
 const image_descriptor: contract.Descriptor = .{
     .endpoint = descriptor.endpoint,
     .capability_revision = capability_revision ++ "-image",
@@ -469,7 +469,7 @@ pub const Session = struct {
     retained: usize = 0,
     context_updates: std.ArrayList(ContextUpdate) = .empty,
     source_arena: std.heap.ArenaAllocator,
-    sources: []oap_types.ToolSourceDescriptor,
+    sources: []oxap_types.ToolSourceDescriptor,
 
     const ContextUpdate = struct {
         after_run_events: usize,
@@ -480,6 +480,8 @@ pub const Session = struct {
         if (request.reopen and request.native_session_id.len == 0) return refusal.unsupported(contract.feature_open_reopen, contract.reason_unsatisfiable);
         const self = try construct(owner, arena, request, refusal);
         errdefer self.destroy();
+        self.reducer.attached_sources = self.sources;
+        self.reducer.served_tools = try contract.copyToolAttribution(self.owned(), request.tool_attribution);
         try self.handshake(arena, refusal);
         self.reducer.openWithSources(try mcpServers(arena, request.private_tool_sources)) catch |err| return lift(err);
         try self.flush();
@@ -516,8 +518,8 @@ pub const Session = struct {
         return .{ .object = servers };
     }
 
-    fn publicSources(arena: std.mem.Allocator, sources: []const contract.ConfiguredSource) ![]oap_types.ToolSourceDescriptor {
-        const published = try arena.alloc(oap_types.ToolSourceDescriptor, sources.len);
+    fn publicSources(arena: std.mem.Allocator, sources: []const contract.ConfiguredSource) ![]oxap_types.ToolSourceDescriptor {
+        const published = try arena.alloc(oxap_types.ToolSourceDescriptor, sources.len);
         for (sources, published) |source, *entry| {
             const id = try arena.dupe(u8, source.id);
             const endpoint = try arena.dupe(u8, source.endpoint);
@@ -637,15 +639,116 @@ pub const Session = struct {
         .close = close,
         .native_id = nativeId,
         .update_settings = updateSettings,
+        .tools = tools,
+        .tool_attribution = toolAttribution,
     };
 
-    fn updateSettings(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) contract.Failure!contract.Updated {
+    fn lessTool(_: void, left: oxap_types.ToolDefinition, right: oxap_types.ToolDefinition) bool {
+        return std.mem.lessThan(u8, left.name, right.name);
+    }
+
+    fn toolAttribution(ptr: *anyopaque) ?contract.ToolAttribution {
+        return cast(ptr).reducer.served_tools;
+    }
+
+    fn awaitMcpStatus(self: *Session, deadline: u64, refusal: *contract.Refusal) contract.Failure!std.json.Value {
+        while (self.reducer.settled.items.len == 0 and !self.ended) {
+            const remaining = deadline -| monotonic();
+            if (remaining == 0) {
+                self.reducer.expireMcpStatus();
+                return refusal.fail(error.BackendFailed, "Codex MCP tool catalog timed out");
+            }
+            _ = try self.step(@min(self.owner.config.poll_ns, remaining));
+        }
+        if (self.reducer.settled.items.len > 0) {
+            const settled = self.reducer.settled.orderedRemove(0);
+            if (settled == .mcp_status) return settled.mcp_status;
+        }
+        return refusal.fail(error.BackendFailed, "Codex could not list the thread's MCP tools");
+    }
+
+    fn tools(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.ToolsListRequest, refusal: *contract.Refusal) contract.Failure!contract.ToolSet {
+        const self = cast(ptr);
+        if (self.ended or self.reducer.closed) return error.SessionClosed;
+        const scoped = request.session_id orelse "";
+        if (scoped.len > 0 and !std.mem.eql(u8, scoped, self.id)) return error.RunNotFound;
+        if (!request.allowsDegraded(contract.feature_tools_list)) return refusal.degraded(contract.feature_tools_list);
+        var result: contract.ToolSet = .{
+            .revision = self.reducer.options.revision,
+            .response = .{ .session_id = request.session_id },
+        };
+        if (scoped.len == 0) return result;
+
+        var sources = std.ArrayList(oxap_types.ToolSourceDescriptor).empty;
+        try sources.appendSlice(arena, self.sources);
+        var definitions = std.ArrayList(oxap_types.ToolDefinition).empty;
+        var attribution: contract.ToolAttribution = .empty;
+        var cursors: std.StringHashMapUnmanaged(void) = .empty;
+        var cursor: []const u8 = "";
+        const keep = self.owned();
+        const deadline = monotonic() +| @min(self.owner.config.request_timeout_ns, 5 * std.time.ns_per_s);
+        const max_pages = 4;
+        for (0..max_pages) |page_index| {
+            if (monotonic() >= deadline) return refusal.fail(error.BackendFailed, "Codex MCP tool catalog timed out");
+            self.reducer.listMcp(cursor) catch |err| return lift(err);
+            try self.flush();
+            const page = try self.awaitMcpStatus(deadline, refusal);
+            const rows = native.pointer(page, &.{"data"}) orelse return error.BackendFailed;
+            if (rows != .array) return error.BackendFailed;
+            for (rows.array.items) |server| {
+                const id = native.text(server, &.{"name"});
+                const entries = native.pointer(server, &.{"tools"}) orelse return error.BackendFailed;
+                if (id.len == 0 or entries != .object) return error.BackendFailed;
+                for (sources.items) |source| {
+                    if (std.mem.eql(u8, id, source.id)) break;
+                } else {
+                    const copied_id = try arena.dupe(u8, id);
+                    const kind = if (native.text(server, &.{"httpOrigin"}).len > 0) "remote" else "process";
+                    try sources.append(arena, .{ .id = copied_id, .kind = kind, .protocol = "mcp" });
+                }
+                for (entries.object.values()) |tool| {
+                    const raw_name = native.text(tool, &.{"name"});
+                    const schema = native.pointer(tool, &.{"inputSchema"}) orelse return error.BackendFailed;
+                    if (raw_name.len == 0 or schema != .object) return error.BackendFailed;
+                    const name = try session.Reducer.mcpToolName(keep, id, raw_name);
+                    const entry = try attribution.getOrPut(keep, name);
+                    if (entry.found_existing) return error.BackendFailed;
+                    entry.value_ptr.* = id;
+                    const description = native.text(tool, &.{"description"});
+                    const schema_json = try rpc.encodeValue(arena, schema);
+                    const public_name = try arena.dupe(u8, name);
+                    const public_id = try arena.dupe(u8, id);
+                    const public_description = if (description.len > 0) try arena.dupe(u8, description) else null;
+                    try definitions.append(arena, .{
+                        .name = public_name,
+                        .description = public_description,
+                        .input_schema_json = schema_json,
+                        .execution_owner = session.execution_owner,
+                        .source = public_id,
+                    });
+                }
+            }
+            cursor = native.text(page, &.{"nextCursor"});
+            if (cursor.len == 0) break;
+            if (page_index == max_pages - 1) return refusal.fail(error.BackendFailed, "Codex MCP tool catalog exceeded the page limit");
+            const seen = try cursors.getOrPut(arena, cursor);
+            if (seen.found_existing) return error.BackendFailed;
+        }
+        result.response.sources = try sources.toOwnedSlice(arena);
+        std.mem.sort(oxap_types.ToolDefinition, definitions.items, {}, lessTool);
+        result.response.tools = try definitions.toOwnedSlice(arena);
+        if (monotonic() >= deadline) return refusal.fail(error.BackendFailed, "Codex MCP tool catalog timed out");
+        self.reducer.served_tools = attribution;
+        return result;
+    }
+
+    fn updateSettings(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) contract.Failure!contract.Updated {
         const self = cast(ptr);
         try contract.refuseUnadvertisedLiveSettings(descriptor, request, refusal);
         if (self.reducer.closed or self.reducer.transport_closed) return error.SessionClosed;
         if (!std.mem.eql(u8, request.session_id, self.id)) return error.RunNotFound;
         if (self.reducer.active != null) return error.RunActive;
-        var response = oap_types.SessionSettingsUpdateResponse{ .session_id = self.id };
+        var response = oxap_types.SessionSettingsUpdateResponse{ .session_id = self.id };
         if (request.reasoning_level) |level| {
             const effort = effortFor(level) orelse return refusal.unsupportedField(contract.feature_session_reasoning, contract.reason_unsatisfiable, "reasoning_level");
             response.previous_reasoning_level = reportedLevel(self.reducer.options.settings.reasoning_effort);
@@ -755,7 +858,7 @@ pub const Session = struct {
         var refusal = contract.Refusal{};
         const snapshot = try state(self, arena, &refusal);
         const id = try mint(self.owner, arena, "context");
-        const line = oap_envelope.serializeEnvelope(.{
+        const line = oxap_envelope.serializeEnvelope(.{
             .id = id,
             .session_id = self.id,
             .capability_revision = self.reducer.options.revision,
@@ -815,7 +918,7 @@ pub const Session = struct {
         return cast(ptr).id;
     }
 
-    fn state(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oap_types.SessionState {
+    fn state(ptr: *anyopaque, arena: std.mem.Allocator, refusal: *contract.Refusal) contract.Failure!oxap_types.SessionState {
         _ = refusal;
         const self = cast(ptr);
         if (self.reducer.closed or self.reducer.transport_closed) return error.SessionClosed;
@@ -825,7 +928,7 @@ pub const Session = struct {
         const transcript_cursor: ?[]const u8 = if (current.transcript_cursor.len > 0) try arena.dupe(u8, current.transcript_cursor) else null;
         return .{
             .session_id = self.id,
-            .status = std.meta.stringToEnum(oap_types.SessionStatus, current.status) orelse .running,
+            .status = std.meta.stringToEnum(oxap_types.SessionStatus, current.status) orelse .running,
             .active_run_id = active_run_id,
             .active_runs = try self.reducer.steerState(arena),
             .current_model_id = current_model_id,
@@ -839,7 +942,7 @@ pub const Session = struct {
         };
     }
 
-    fn inlineImage(self: *Session, arena: std.mem.Allocator, image: oap_types.ImagePart, total: *usize, refusal: *contract.Refusal) contract.Failure!native.TurnInput {
+    fn inlineImage(self: *Session, arena: std.mem.Allocator, image: oxap_types.ImagePart, total: *usize, refusal: *contract.Refusal) contract.Failure!native.TurnInput {
         const data = image.data orelse "";
         const mime = image.media_type orelse "";
         const types = [_][]const u8{ "image/png", "image/jpeg", "image/gif", "image/webp" };
@@ -877,7 +980,7 @@ pub const Session = struct {
         return index;
     }
 
-    fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
+    fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         const self = cast(ptr);
         const steering = request.delivery == .steer;
         if (steering) try contract.refuseSteerControls(descriptor, request, refusal);
@@ -997,7 +1100,7 @@ pub const Session = struct {
         try self.flush();
     }
 
-    fn cancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.RunCancelResponse {
+    fn cancel(ptr: *anyopaque, arena: std.mem.Allocator, run_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.RunCancelResponse {
         const self = cast(ptr);
         const immediate = self.reducer.cancel(run_id) catch |err| return switch (err) {
             error.RunNotFound => error.RunNotFound,
@@ -1016,7 +1119,7 @@ pub const Session = struct {
             .session_id = self.id,
             .run_id = try arena.dupe(u8, run_id),
             .accepted = result.accepted,
-            .status = std.meta.stringToEnum(oap_types.RunStatus, result.status) orelse .cancelling,
+            .status = std.meta.stringToEnum(oxap_types.RunStatus, result.status) orelse .cancelling,
         };
     }
 
@@ -1097,7 +1200,7 @@ pub const Session = struct {
     }
 };
 
-fn ownPermission(own: std.mem.Allocator, request: *const oap_types.PermissionResolveRequest) std.mem.Allocator.Error!session.Resolution {
+fn ownPermission(own: std.mem.Allocator, request: *const oxap_types.PermissionResolveRequest) std.mem.Allocator.Error!session.Resolution {
     const interaction_id = try own.dupe(u8, request.interaction_id);
     const requested_by = try own.dupe(u8, request.requested_by);
     const responded_by = try own.dupe(u8, request.responded_by);
@@ -1116,7 +1219,7 @@ fn ownPermission(own: std.mem.Allocator, request: *const oap_types.PermissionRes
     } };
 }
 
-fn ownInput(own: std.mem.Allocator, request: *const oap_types.UserInputResolveRequest) std.mem.Allocator.Error!session.Resolution {
+fn ownInput(own: std.mem.Allocator, request: *const oxap_types.UserInputResolveRequest) std.mem.Allocator.Error!session.Resolution {
     const answers = try own.alloc(session.Answer, request.answers.len);
     for (request.answers, answers) |answer, *slot| {
         const selected = try own.alloc([]const u8, answer.selected_option_ids.len);
@@ -1313,9 +1416,9 @@ const Probe = struct {
         return opened;
     }
 
-    fn submit(self: *Probe, text: []const u8, refusal: *contract.Refusal) contract.Failure!oap_types.MessageSubmitResponse {
-        const messages = try self.arena.allocator().dupe(oap_types.Message, &.{.{ .role = .user, .content = .{ .text = text } }});
-        const request = oap_types.MessageSubmitRequest{ .session_id = "s1", .messages = messages, .delivery = .auto };
+    fn submit(self: *Probe, text: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
+        const messages = try self.arena.allocator().dupe(oxap_types.Message, &.{.{ .role = .user, .content = .{ .text = text } }});
+        const request = oxap_types.MessageSubmitRequest{ .session_id = "s1", .messages = messages, .delivery = .auto };
         return self.handle.?.submit(self.arena.allocator(), &request, "", refusal);
     }
 
@@ -1442,8 +1545,8 @@ test "native steer settles on the original run or drops before its terminal" {
     const arena = probe.arena.allocator();
     var seen = std.ArrayList(contract.Event).empty;
     _ = try probe.pumpUntil("run.started", &seen);
-    var messages = [_]oap_types.Message{.{ .role = .user, .content = .{ .text = "adjust" } }};
-    var request = oap_types.MessageSubmitRequest{
+    var messages = [_]oxap_types.Message{.{ .role = .user, .content = .{ .text = "adjust" } }};
+    var request = oxap_types.MessageSubmitRequest{
         .session_id = "s1",
         .messages = &messages,
         .delivery = .steer,
@@ -1453,7 +1556,7 @@ test "native steer settles on the original run or drops before its terminal" {
     request.target_run_id = admitted.run_id;
     for ([_][]const u8{ "apply-steer", "drop-steer" }, 1..) |id, sequence| {
         const steered = try handle.submit(arena, &request, id, &refusal);
-        try testing.expectEqual(oap_types.Admission.steered, steered.admission);
+        try testing.expectEqual(oxap_types.Admission.steered, steered.admission);
         try testing.expectEqualStrings(admitted.run_id.?, steered.run_id.?);
         try testing.expectEqual(@as(?u64, sequence), steered.target_sequence);
     }
@@ -1508,7 +1611,7 @@ test "an approval raises a permission interaction and the operator's choice reac
     const asked = try probe.pumpUntil("action.permission.requested", &seen);
     try testing.expectEqual(contract.Activity.waiting, probe.handle.?.activity());
     const payload = try probe.payloadOf(asked);
-    const request = oap_types.PermissionResolveRequest{
+    const request = oxap_types.PermissionResolveRequest{
         .interaction_id = payload.get("interaction_id").?.string,
         .requested_by = payload.get("requested_by").?.string,
         .responded_by = payload.get("responded_by").?.string,
@@ -1533,7 +1636,7 @@ test "a cancel interrupts the exact turn, answers cancelling, and the run settle
 
     const cancelled = try probe.handle.?.cancel(probe.arena.allocator(), admitted.run_id.?, &refusal);
     try testing.expect(cancelled.accepted);
-    try testing.expectEqual(oap_types.RunStatus.cancelling, cancelled.status);
+    try testing.expectEqual(oxap_types.RunStatus.cancelling, cancelled.status);
     _ = try probe.waitWritten("{\"id\":3,\"method\":\"turn/interrupt\",\"params\":{\"threadId\":\"native-thread\",\"turnId\":\"native-turn\"}}");
     var seen = std.ArrayList(contract.Event).empty;
     _ = try probe.pumpUntil("run.cancelled", &seen);
@@ -1595,7 +1698,7 @@ test "state serializes the renewed source after the first turn of a reopened ses
     _ = try reopened.pump(0);
 
     const state_response = try reopened.state(arena, &refusal);
-    const line = try oap_envelope.serializeEnvelope(.{
+    const line = try oxap_envelope.serializeEnvelope(.{
         .id = "state",
         .in_reply_to = "read",
         .session_id = "s1",
@@ -1858,13 +1961,13 @@ test "a settled session's arena is compacted, keeping the thread, its state and 
     const kept = try probe.handle.?.state(scratch, &refusal);
     try testing.expectEqualStrings("native-thread", live.reducer.thread_id);
     try testing.expectEqual(settled.status, kept.status);
-    try testing.expectEqual(oap_types.SessionStatus.idle, kept.status);
+    try testing.expectEqual(oxap_types.SessionStatus.idle, kept.status);
     try testing.expectEqualStrings(settled.session_id, kept.session_id);
     try testing.expectEqualStrings(settled.transcript_cursor.?, kept.transcript_cursor.?);
     try testing.expectEqualStrings(settled.current_model_id.?, kept.current_model_id.?);
     const late = try probe.handle.?.cancel(scratch, first.run_id.?, &refusal);
     try testing.expect(!late.accepted);
-    try testing.expectEqual(oap_types.RunStatus.completed, late.status);
+    try testing.expectEqual(oxap_types.RunStatus.completed, late.status);
 
     seen.clearRetainingCapacity();
     const second = try probe.submit("two", &refusal);
@@ -1894,7 +1997,7 @@ test "a session compacts only once no run is active and its events are drained" 
     try testing.expect(live.reducer.active != null);
     try testing.expect(!try live.compact());
 
-    const answer = oap_types.PermissionResolveRequest{ .interaction_id = (try probe.payloadOf(gate)).get("interaction_id").?.string, .requested_by = endpoint_id, .responded_by = "user", .session_id = "s1", .run_id = admitted.run_id.?, .granted = true, .choice_id = "accept" };
+    const answer = oxap_types.PermissionResolveRequest{ .interaction_id = (try probe.payloadOf(gate)).get("interaction_id").?.string, .requested_by = endpoint_id, .responded_by = "user", .session_id = "s1", .run_id = admitted.run_id.?, .granted = true, .choice_id = "accept" };
     try probe.handle.?.resolve(scratch, .{ .permission = &answer }, &refusal);
     var rounds: usize = 0;
     while (rounds < 2000) : (rounds += 1) {
@@ -2068,4 +2171,28 @@ test "an approved source's Codex MCP server approves its tools, and an unapprove
         "{\"approved\":{\"url\":\"http://127.0.0.1:1/mcp\",\"default_tools_approval_mode\":\"approve\"},\"plain\":{\"url\":\"http://127.0.0.1:2/mcp\"}}",
         try std.json.Stringify.valueAlloc(arena, servers, .{}),
     );
+}
+
+test "a catalog reply after its deadline cannot answer the next list" {
+    var probe: Probe = undefined;
+    try probe.init(fake_prelude ++
+        \\take
+        \\take
+        \\printf '{"id":2,"result":{"data":[{"name":"late","tools":{}}]}}\n'
+        \\printf '{"id":3,"result":{"data":[{"name":"current","tools":{}}]}}\n'
+        \\
+    ++ fake_idle);
+    defer probe.deinit();
+    var refusal: contract.Refusal = .{};
+    const opened = try probe.open(&refusal);
+    const arena = probe.arena.allocator();
+    const request: oxap_types.ToolsListRequest = .{ .session_id = "s1", .allow_degraded_features = &.{contract.feature_tools_list} };
+    const list = opened.vtable.tools.?;
+    probe.adapter.config.request_timeout_ns = 100 * std.time.ns_per_ms;
+    try testing.expectError(error.BackendFailed, list(opened.ptr, arena, &request, &refusal));
+    try testing.expectEqualStrings("Codex MCP tool catalog timed out", refusal.message);
+    probe.adapter.config.request_timeout_ns = 5 * std.time.ns_per_s;
+    const catalog = try list(opened.ptr, arena, &request, &refusal);
+    try testing.expectEqual(@as(usize, 1), catalog.response.sources.len);
+    try testing.expectEqualStrings("current", catalog.response.sources[0].id);
 }

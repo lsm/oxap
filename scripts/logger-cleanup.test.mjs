@@ -16,7 +16,7 @@ for (const failSetup of [false, true]) {
       const fs = require('node:fs');
       const write = fs.promises.writeFile;
       fs.promises.writeFile = async function(path, ...args) {
-        if (String(path).includes('makai-')) throw new Error('injected setup failure');
+        if (String(path).includes('oxap-')) throw new Error('injected setup failure');
         return write.call(this, path, ...args);
       };
       require('node:module').syncBuiltinESMExports();

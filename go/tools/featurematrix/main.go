@@ -96,7 +96,7 @@ type rowResult struct {
 
 type report struct {
 	Generation  string      `json:"generation"`
-	OAPSHA      string      `json:"oap_sha"`
+	OXAPSHA     string      `json:"oxap_sha"`
 	RunURL      string      `json:"run_url"`
 	TestCommand string      `json:"test_command"`
 	Rows        []rowResult `json:"rows"`
@@ -113,7 +113,7 @@ func run(args []string) int {
 	flags := flag.NewFlagSet("featurematrix", flag.ContinueOnError)
 	testOutput := flags.String("test-output", "", "path to a go test -json stream")
 	out := flags.String("out", "", "directory that receives the rendered matrix")
-	sha := flags.String("sha", "", "the OAP commit the evidence was produced on")
+	sha := flags.String("sha", "", "the OXAP commit the evidence was produced on")
 	runURL := flags.String("run-url", "", "URL of the CI run that produced the evidence")
 	testCommand := flags.String("test-command", "go test -json -count=1 ./go/adapter/...", "command that produced the test stream")
 	if err := flags.Parse(args); err != nil {
@@ -144,7 +144,7 @@ func run(args []string) int {
 		return 1
 	}
 	result := evaluate(matrix, statuses)
-	result.OAPSHA = *sha
+	result.OXAPSHA = *sha
 	result.RunURL = *runURL
 	result.TestCommand = *testCommand
 	if len(result.Errors) > 0 {
@@ -441,9 +441,9 @@ func renderMarkdown(result report, matrix matrixFile) string {
 	fmt.Fprintf(&buffer, "# Harness feature matrix\n\n")
 	fmt.Fprintf(&buffer, "Every cell records what a Go adapter test run proved on the pinned captured or synthesized native wire of the named harness version. This is adapter behavior against the pin, not a claim about a live external runtime, and the ACP row records one protocol adapter, not every ACP client.\n\n")
 	if result.RunURL != "" {
-		fmt.Fprintf(&buffer, "Produced by CI run %s at OAP commit %s from `%s`.\n\n", result.RunURL, result.OAPSHA, result.TestCommand)
+		fmt.Fprintf(&buffer, "Produced by CI run %s at OXAP commit %s from `%s`.\n\n", result.RunURL, result.OXAPSHA, result.TestCommand)
 	} else {
-		fmt.Fprintf(&buffer, "Produced at OAP commit %s from `%s`.\n\n", result.OAPSHA, result.TestCommand)
+		fmt.Fprintf(&buffer, "Produced at OXAP commit %s from `%s`.\n\n", result.OXAPSHA, result.TestCommand)
 	}
 	fmt.Fprintf(&buffer, "`pass` marks a positive capability assertion that passed. `unsupported` marks an explicit refusal test that passed: the adapter rejects the request with a named error and writes nothing native. Per-cell claims say what the bound tests assert.\n\n")
 	headers := []string{"Harness (pin)"}

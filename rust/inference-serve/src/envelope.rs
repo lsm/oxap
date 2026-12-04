@@ -1,3 +1,4 @@
+use oxap_protocol::{ProtocolError, ProviderErrorPayload, TYPE_PROVIDER_ERROR};
 use serde::Serialize;
 use serde_json::value::RawValue;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -43,11 +44,15 @@ impl Ids {
     }
 
     pub fn error(&self, in_reply_to: Option<&str>, code: &str, message: &str) -> Envelope {
-        let payload = serde_json::json!({
-            "error": {"code": code, "message": message},
-            "protocol_versions": [VERSION],
+        let payload = serde_json::json!(ProviderErrorPayload {
+            error: ProtocolError {
+                code: code.into(),
+                message: message.into(),
+                ..ProtocolError::default()
+            },
+            protocol_versions: vec![VERSION.into()],
         });
-        self.reply("error", in_reply_to, None, &payload)
+        self.reply(TYPE_PROVIDER_ERROR, in_reply_to, None, &payload)
     }
 
     pub fn reply(

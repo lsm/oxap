@@ -174,7 +174,7 @@ Suggested scope for one PR:
 - Update `zig/build.zig.zon` to Zig 0.16.0 and remove the libxev dependency entry.
 - Record the dependency audit in the PR: no `b.dependency("libxev")`, `@import("xev")`, or `@import("libxev")` call sites exist.
 - Apply enough build/source fixes for all required PR CI jobs to pass on Zig 0.16.0, including the current unit-test matrix (`test-unit-core`, `test-unit-transport`, `test-unit-protocol`, `test-unit-providers`, `test-unit-utils`, `test-unit-agent-types`, `test-unit-agent-loop`, `test-unit-agent-mod`, `test-unit-agent-bridge`, `test-unit-agent-unit`, `test-unit-agent-chain`) and TS SDK E2E (`npm run test:sdk`) if it remains required by CI.
-- If CI is updated to include `test-unit-makai-cli`, include it in the Phase 1 baseline gate as well.
+- If CI is updated to include `test-unit-oxap-cli`, include it in the Phase 1 baseline gate as well.
 - Add temporary internal stubs only if they are explicitly documented and covered by follow-up work items.
 - Document the exact baseline command set that passed and keep GitHub CI green for that baseline.
 
@@ -294,7 +294,7 @@ Priority: **high**
 Port stdio transport and CLI file operations to Zig 0.16 filesystem/stdio helpers separately from OAuth credential storage. This keeps transport/CLI review focused on byte I/O and user interaction rather than credential safety. Preserve current stdin/stdout semantics and CLI harness behavior.
 
 Suggested scope for one PR:
-- Migrate `zig/src/transports/stdio.zig` and targeted `zig/src/tools/makai.zig` file/stdio call sites.
+- Migrate `zig/src/transports/stdio.zig` and targeted `zig/src/tools/oxap.zig` file/stdio call sites.
 - Run transport and CLI-related tests.
 - Validate CLI output formatting, exit codes, and auth-flow prompts remain unchanged except where explicitly documented.
 - Avoid changes to OAuth storage.
@@ -382,7 +382,7 @@ Priority: **urgent**
 Run and stabilize all grouped unit tests plus mock-based protocol E2E tests on Zig 0.16.0. Per standing instruction, do not add or require external provider E2E testing in this phase. Capture CI status, fix flakes, and update any CI timeouts only with evidence.
 
 Suggested scope for one PR:
-- Run `zig build test-unit-core`, `test-unit-transport`, `test-unit-protocol`, `test-unit-providers`, `test-unit-utils`, `test-unit-makai-cli`, `test-unit-agent`, and all split agent groups (`test-unit-agent-types`, `test-unit-agent-loop`, `test-unit-agent-mod`, `test-unit-agent-bridge`, `test-unit-agent-unit`, `test-unit-agent-chain`).
+- Run `zig build test-unit-core`, `test-unit-transport`, `test-unit-protocol`, `test-unit-providers`, `test-unit-utils`, `test-unit-oxap-cli`, `test-unit-agent`, and all split agent groups (`test-unit-agent-types`, `test-unit-agent-loop`, `test-unit-agent-mod`, `test-unit-agent-bridge`, `test-unit-agent-unit`, `test-unit-agent-chain`).
 - Run `zig build test-e2e-protocol`.
 - Run required CI-level TS SDK validation (`npm run test:sdk`) if it remains part of required PR CI.
 - Validate CLI output formatting, exit codes, and auth-flow prompts remain unchanged after the full migration.

@@ -70,7 +70,7 @@ The I/O backend lifetime is therefore rooted in the top-level runtime/test/CLI o
 
 | Area | Creation point | Ownership and flow |
 |---|---|---|
-| CLI runs (`zig/src/tools/makai.zig`, demo/run entry points) | CLI `main`/top-level command runner creates a Makai runtime context before parsing commands that need I/O. | CLI owns the context for the process lifetime or command invocation. File, stdio, provider, OAuth, and protocol helper calls borrow it. |
+| CLI runs (`zig/src/tools/oxap.zig`, demo/run entry points) | CLI `main`/top-level command runner creates a Makai runtime context before parsing commands that need I/O. | CLI owns the context for the process lifetime or command invocation. File, stdio, provider, OAuth, and protocol helper calls borrow it. |
 | Tests | Test fixture creates `MakaiTestContext` backed by `std.testing.io` where practical; pure unit tests that do not need real I/O may use failing/no-op test I/O. | Each test owns and deinitializes its context. Tests should not expose raw `std.Io` outside test-only helpers. |
 | Providers | Provider registry/stream entry point receives or creates a provider operation context from the caller's Makai context. | Public provider APIs remain context/default-I/O based. Internal HTTP helpers borrow explicit I/O when constructing `std.http.Client` or request/response streams. |
 | OAuth flows | OAuth login/token/refresh helpers receive a Makai context or OAuth context derived from it. | OAuth owns credentials/auth concerns, borrows context I/O for HTTP, filesystem storage, callback networking, and user prompts. Agent logic remains auth-agnostic. |

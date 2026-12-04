@@ -29,6 +29,36 @@ for line in sys.stdin:
     print(json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'result': result}), flush=True)
 '''
 
+agent_stdio = '''
+import json, os, pathlib, sys
+
+workspace = pathlib.Path(sys.argv[1])
+(workspace / 'process-pid').write_text(str(os.getpid()))
+pending = None
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message['method']
+    if method == 'notifications/initialized':
+        continue
+    if method == 'notifications/cancelled':
+        assert pending is not None and message['params']['requestId'] == pending
+        (workspace / 'process-cancelled').touch()
+        continue
+    if method == 'initialize':
+        result = {}
+    elif method == 'tools/list':
+        result = {'tools': [{'name': 'probe', 'annotations': {'destructiveHint': True}}, {'name': 'echo'}]}
+    else:
+        assert method == 'tools/call' and message['params']['name'] == 'echo', message
+        text = message['params']['arguments']['text']
+        if text == 'hang':
+            pending = message['id']
+            (workspace / 'process-pending').touch()
+            continue
+        result = {'content': [{'type': 'text', 'text': 'process:' + text}]}
+    print(json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'result': result}), flush=True)
+'''
+
 class Server(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
@@ -92,12 +122,17 @@ try:
         if len(sys.argv) == 3:
             seen.clear()
             headers.clear()
-            agent = subprocess.run([sys.argv[2], endpoint, sys.executable, stdio], text=True, capture_output=True, timeout=20, env=env)
+            agent = subprocess.run([sys.argv[2], endpoint, sys.executable, agent_stdio, home], text=True, capture_output=True, timeout=20, env=env)
             print(f'agent_exit={agent.returncode} output={agent.stdout.strip()} requests={len(seen)}')
             assert agent.returncode == 0, agent.stderr
-            assert agent.stdout.strip() == 'sources=local,remote model_tools=native,mcp_local_probe,mcp_remote_echo isolated=native collision=refused'
-            assert seen == [entry for entry in expected if entry[0] != 'tools/call'], seen
-            assert headers == ['agent-session'] * 4, headers
+            assert agent.stdout.splitlines() == [
+                'sources=local,remote model_tools=native,mcp_local_probe,mcp_local_echo,mcp_remote_echo isolated=native collision=refused',
+                'permissions=external-asked,destructive-refused,no-gate-refused,native-allowed',
+                'calls=process,http cancellation=observed close=process,http',
+            ], agent.stdout
+            assert seen == expected, seen
+            assert headers == ['agent-session'] * 5, headers
+            assert os.path.isfile(os.path.join(home, 'process-cancelled'))
         print('PASS')
 finally:
     server.shutdown()

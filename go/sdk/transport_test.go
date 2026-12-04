@@ -13,7 +13,7 @@ import (
 )
 
 func TestHandshakeSucceeds(t *testing.T) {
-	client := newTestClient(t, scenarioOAP)
+	client := newTestClient(t, scenarioOXAP)
 	if client.Auth == nil || client.Models == nil || client.Provider == nil || client.Agent == nil {
 		t.Fatal("expected every namespace to be wired up")
 	}
@@ -105,7 +105,7 @@ func TestRequestFailsWhenRuntimeDiesMidRequest(t *testing.T) {
 func TestSendAfterCloseFails(t *testing.T) {
 	client, err := newTestClientWithOptions(t, &Options{
 		BinaryPath: os.Args[0],
-		Env:        fakeHostEnv(scenarioOAP),
+		Env:        fakeHostEnv(scenarioOXAP),
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -122,7 +122,7 @@ func TestSendAfterCloseFails(t *testing.T) {
 func TestCloseIsIdempotent(t *testing.T) {
 	client, err := newTestClientWithOptions(t, &Options{
 		BinaryPath: os.Args[0],
-		Env:        fakeHostEnv(scenarioOAP),
+		Env:        fakeHostEnv(scenarioOXAP),
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -169,7 +169,7 @@ func TestCloseLeavesNoGoroutines(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		client, err := newTestClientWithOptions(t, &Options{
 			BinaryPath: os.Args[0],
-			Env:        fakeHostEnv(scenarioOAP),
+			Env:        fakeHostEnv(scenarioOXAP),
 		})
 		if err != nil {
 			t.Fatalf("New: %v", err)
@@ -189,7 +189,7 @@ func TestCancelledStreamLeavesNoGoroutines(t *testing.T) {
 
 	client, err := newTestClientWithOptions(t, &Options{
 		BinaryPath: os.Args[0],
-		Env:        fakeHostEnv(scenarioOAP),
+		Env:        fakeHostEnv(scenarioOXAP),
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -235,7 +235,7 @@ func TestCancelledStreamLeavesNoGoroutines(t *testing.T) {
 }
 
 func TestConcurrentCallsAreMultiplexed(t *testing.T) {
-	client := newTestClient(t, scenarioOAP)
+	client := newTestClient(t, scenarioOXAP)
 	ctx := testContext(t)
 
 	const calls = 8
