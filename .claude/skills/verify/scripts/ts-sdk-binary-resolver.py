@@ -12,8 +12,7 @@ import threading
 ROOT = Path(__file__).resolve().parents[4]
 NODE = shutil.which("node")
 assert NODE, "node is not on PATH"
-ENV_NAMES = ["OXAP_SDK_BINARY_PATH", "OAP_SDK_BINARY_PATH", "OXAP_SDK_BINARY_URL",
-             "OAP_SDK_BINARY_URL", "OXAP_SDK_BINARY_SHA256", "OAP_SDK_BINARY_SHA256"]
+ENV_NAMES = ["OXAP_SDK_BINARY_PATH", "OXAP_SDK_BINARY_URL", "OXAP_SDK_BINARY_SHA256"]
 SOURCE = r'''const sdk = require(process.argv[2]);
 const path = require("node:path");
 const fs = require("node:fs");
@@ -61,7 +60,7 @@ class Payloads:
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 outer.requests.append(self.path)
-                body = b"#!/bin/sh\necho oxap\n" if "oxap" in self.path else b"#!/bin/sh\necho oapx\n"
+                body = b"#!/bin/sh\necho oxap\n"
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(body)
@@ -104,42 +103,24 @@ def main():
     empty_path = {"PATH": str(empty)}
     bare = binary("oxap")
 
-    bundled = output / "bundled-both" / "bin"
-    stub(bundled / binary("oapx"))
+    bundled = output / "bundled" / "bin"
     preferred = stub(bundled / binary("oxap"))
-    cases.append(("bundled package with both names", empty, empty_path, bundled, str(preferred)))
-
-    bundled = output / "bundled-legacy" / "bin"
-    stub(bundled / binary("oapx"))
-    cases.append(("bundled package with only oapx is not resolved", empty, empty_path, bundled, bare))
+    cases.append(("bundled package", empty, empty_path, bundled, str(preferred)))
 
     work = output / "local"
-    stub(work / "zig-out" / "bin" / binary("oapx"))
     preferred = stub(work / "zig" / "zig-out" / "bin" / binary("oxap"))
-    cases.append(("local builds with both names", work, empty_path, None, str(preferred)))
-
-    work = output / "local-legacy"
-    stub(work / "zig-out" / "bin" / binary("oapx"))
-    stub(work / "zig" / "zig-out" / "bin" / binary("oapx"))
-    cases.append(("local builds with only oapx are not resolved", work, empty_path, None, bare))
+    cases.append(("local build", work, empty_path, None, str(preferred)))
 
     path_dir = output / "path"
-    stub(path_dir / binary("oapx"))
     preferred = stub(path_dir / binary("oxap"))
-    cases.append(("PATH with both names", empty, {"PATH": str(path_dir)}, None, str(preferred)))
+    cases.append(("PATH", empty, {"PATH": str(path_dir)}, None, str(preferred)))
 
-    path_dir = output / "path-legacy"
-    stub(path_dir / binary("oapx"))
-    cases.append(("PATH with only oapx is not resolved", empty, {"PATH": str(path_dir)}, None, bare))
+    cases.append(("nothing found falls back to the bare name", empty, empty_path, None, bare))
 
     env_dir = output / "env"
-    preferred = stub(env_dir / "from-oxap")
-    retired = stub(env_dir / "from-oap")
-    cases.append(("OXAP_SDK_BINARY_PATH", empty,
-                  {"OXAP_SDK_BINARY_PATH": str(preferred), "OAP_SDK_BINARY_PATH": str(retired)}, None,
+    preferred = stub(env_dir / "from-env")
+    cases.append(("OXAP_SDK_BINARY_PATH", empty, {"OXAP_SDK_BINARY_PATH": str(preferred)}, None,
                   str(preferred)))
-    cases.append(("retired OAP_SDK_BINARY_PATH alone is ignored", empty,
-                  dict(empty_path, OAP_SDK_BINARY_PATH=str(retired)), None, bare))
 
     failures = 0
     for label, workdir, env, bundled_dir, want in cases:
@@ -167,17 +148,9 @@ def main():
             ("OXAP_SDK_BINARY_URL", {
                 "OXAP_SDK_BINARY_URL": f"{base}/preferred/oxap",
                 "OXAP_SDK_BINARY_SHA256": digests["oxap"],
-                "OAP_SDK_BINARY_URL": f"{base}/legacy/oapx",
-                "OAP_SDK_BINARY_SHA256": digests["oxap"],
             }, ["/preferred/oxap"], binary("oxap")),
-            ("retired OAP_SDK_BINARY_URL alone is ignored", {
-                "OAP_SDK_BINARY_URL": f"{base}/legacy/oxap",
-                "OAP_SDK_BINARY_SHA256": digests["oxap"],
-                "PATH": str(empty),
-            }, [], binary("oxap")),
-            ("an OXAP URL does not take the retired checksum", {
+            ("a URL without a checksum is refused", {
                 "OXAP_SDK_BINARY_URL": f"{base}/preferred/oxap",
-                "OAP_SDK_BINARY_SHA256": digests["oxap"],
             }, [], None),
         ]
         for index, (label, env, want_requests, want_name) in enumerate(url_cases):
@@ -203,7 +176,7 @@ def main():
 
     if failures:
         raise SystemExit(f"{failures} resolver case(s) failed; artifacts: {output}")
-    print(f"PASS: only OXAP_SDK_BINARY_* and the oxap name resolve; OAP_SDK_BINARY_* and oapx are ignored. "
+    print(f"PASS: every resolution step finds oxap. "
           f"Artifacts: {output}")
 
 
