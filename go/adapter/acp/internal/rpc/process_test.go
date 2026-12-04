@@ -21,12 +21,12 @@ const gracefulExitAllowance = 5 * time.Second
 
 func TestACPHelperProcess(t *testing.T) {
 
-	if os.Getenv("OAP_ACP_RPC_HOLDER") == "1" {
+	if os.Getenv("OXAP_ACP_RPC_HOLDER") == "1" {
 		time.Sleep(5 * time.Second)
 		os.Exit(0)
 	}
 
-	mode := os.Getenv("OAP_ACP_RPC_HELPER")
+	mode := os.Getenv("OXAP_ACP_RPC_HELPER")
 	if strings.Contains(strings.Join(os.Args, "\x00"), "--acp-emptyenv") {
 		if os.Getenv("ACP_ENV_PROBE") != "" {
 			os.Exit(13)
@@ -61,7 +61,7 @@ func TestACPHelperProcess(t *testing.T) {
 	if mode == "wrong-version-hold" {
 
 		descendant := exec.Command(os.Args[0], "-test.run=TestACPHelperProcess", "--")
-		descendant.Env = append(os.Environ(), "OAP_ACP_RPC_HOLDER=1")
+		descendant.Env = append(os.Environ(), "OXAP_ACP_RPC_HOLDER=1")
 		descendant.Stdout = os.Stdout
 		descendant.Stderr = os.Stderr
 		if err := descendant.Start(); err != nil {
@@ -114,7 +114,7 @@ func surviveStdinClosed() {
 func helperConfig(mode string) ProcessConfig {
 	return ProcessConfig{
 		Path: os.Args[0], Args: []string{"-test.run=TestACPHelperProcess", "--"},
-		Env:                append(os.Environ(), "OAP_ACP_RPC_HELPER="+mode),
+		Env:                append(os.Environ(), "OXAP_ACP_RPC_HELPER="+mode),
 		ClientInfo:         &Implementation{Name: "open-agent-protocol", Version: "0.1"},
 		ClientCapabilities: ClientCapabilities{}, ShutdownTimeout: time.Second,
 	}

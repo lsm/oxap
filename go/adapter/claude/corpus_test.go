@@ -140,7 +140,7 @@ type ccCorpusCase struct {
 	Version      int                `json:"version"`
 	ID           string             `json:"id"`
 	Native       string             `json:"native"`
-	ExpectedOAP  string             `json:"expected_oap"`
+	ExpectedOXAP string             `json:"expected_oap"`
 	Mapping      string             `json:"mapping"`
 	Omissions    string             `json:"omissions"`
 	Provenance   ccCorpusProvenance `json:"provenance"`
@@ -157,7 +157,7 @@ type ccFrame struct {
 	Action         string          `json:"action"`
 	Classification string          `json:"classification"`
 	Fidelity       string          `json:"fidelity"`
-	OAP            string          `json:"oap,omitempty"`
+	OXAP           string          `json:"oap,omitempty"`
 	Raw            json.RawMessage `json:"raw"`
 }
 type ccControl struct {
@@ -176,7 +176,7 @@ type ccCorpusMapping struct {
 	Direction      string `json:"direction"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OAP            string `json:"oap,omitempty"`
+	OXAP           string `json:"oap,omitempty"`
 }
 type ccCorpusOmission struct {
 	Index  int    `json:"index"`
@@ -246,12 +246,12 @@ func runClaudeCorpusCase(t *testing.T, root string, entry ccCorpusManifestCase, 
 	frames, decoded := ccLoadFrames(t, filepath.Join(dir, definition.Native))
 	mappings := ccLoadOptional[[]ccCorpusMapping](t, filepath.Join(dir, definition.Mapping))
 	if len(mappings) == 0 {
-		if os.Getenv("OAP_UPDATE_CLAUDE_CORPUS") != "1" {
-			t.Fatalf("%s empty; set OAP_UPDATE_CLAUDE_CORPUS=1", filepath.Join(dir, definition.Mapping))
+		if os.Getenv("OXAP_UPDATE_CLAUDE_CORPUS") != "1" {
+			t.Fatalf("%s empty; set OXAP_UPDATE_CLAUDE_CORPUS=1", filepath.Join(dir, definition.Mapping))
 		}
 		mappings = make([]ccCorpusMapping, len(frames))
 		for i, f := range frames {
-			mappings[i] = ccCorpusMapping{Index: i + 1, Type: ccFrameType(f, decoded[i]), Direction: f.Direction, Classification: f.Classification, Fidelity: f.Fidelity, OAP: f.OAP}
+			mappings[i] = ccCorpusMapping{Index: i + 1, Type: ccFrameType(f, decoded[i]), Direction: f.Direction, Classification: f.Classification, Fidelity: f.Fidelity, OXAP: f.OXAP}
 		}
 		encoded, _ := json.MarshalIndent(mappings, "", "  ")
 		if err := os.WriteFile(filepath.Join(dir, definition.Mapping), append(encoded, '\n'), 0o644); err != nil {
@@ -263,7 +263,7 @@ func runClaudeCorpusCase(t *testing.T, root string, entry ccCorpusManifestCase, 
 	assertClaudeCaseActions(t, frames)
 	execution := runClaudeScriptedCase(t, definition, frames, decoded)
 	assertClaudeLedgerEvidence(t, entry.LedgerFixtures, frames, decoded, &execution)
-	assertClaudeExpected(t, filepath.Join(dir, definition.ExpectedOAP), execution.envelopes)
+	assertClaudeExpected(t, filepath.Join(dir, definition.ExpectedOXAP), execution.envelopes)
 }
 
 func runClaudeScriptedCase(t *testing.T, definition ccCorpusCase, frames []ccFrame, decoded []ccDecodedFrame) ccExecution {
@@ -923,15 +923,15 @@ func assertClaudeClassifications(t *testing.T, frames []ccFrame, decoded []ccDec
 		}
 		switch f.Classification {
 		case "mapped":
-			if omitted[i+1].Index != 0 || m.OAP == "" {
-				t.Fatalf("mapped frame %d must name its OAP projection and cannot be omitted", i+1)
+			if omitted[i+1].Index != 0 || m.OXAP == "" {
+				t.Fatalf("mapped frame %d must name its OXAP projection and cannot be omitted", i+1)
 			}
 		case "required-unmapped":
-			if omitted[i+1].Index != 0 || m.OAP != "" || f.Fidelity != "unsupported" {
+			if omitted[i+1].Index != 0 || m.OXAP != "" || f.Fidelity != "unsupported" {
 				t.Fatalf("required-unmapped frame %d has inconsistent mapping semantics", i+1)
 			}
 		case "observed-only":
-			if omitted[i+1].Index == 0 || m.OAP != "" {
+			if omitted[i+1].Index == 0 || m.OXAP != "" {
 				t.Fatalf("observed-only frame %d has inconsistent omission semantics", i+1)
 			}
 		default:
@@ -1518,8 +1518,8 @@ func assertClaudeExpected(t *testing.T, filename string, events []protocol.Envel
 	}
 	var expected []protocol.Envelope
 	if len(bytes.TrimSpace(data)) == 0 || bytes.Equal(bytes.TrimSpace(data), []byte("[]")) {
-		if os.Getenv("OAP_UPDATE_CLAUDE_CORPUS") != "1" {
-			t.Fatalf("%s empty; set OAP_UPDATE_CLAUDE_CORPUS=1", filename)
+		if os.Getenv("OXAP_UPDATE_CLAUDE_CORPUS") != "1" {
+			t.Fatalf("%s empty; set OXAP_UPDATE_CLAUDE_CORPUS=1", filename)
 		}
 		encoded, _ := json.MarshalIndent(events, "", "  ")
 		if err := os.WriteFile(filename, append(encoded, '\n'), 0o644); err != nil {
@@ -1604,7 +1604,7 @@ func assertClaudeCorpusInventory(t *testing.T, root string, manifest ccCorpusMan
 	listed := map[string]bool{"manifest.json": true}
 	for _, e := range manifest.Cases {
 		d := ccLoadJSON[ccCorpusCase](t, filepath.Join(root, e.Path, "case.json"))
-		for _, name := range []string{"case.json", d.Native, d.ExpectedOAP, d.Mapping, d.Omissions} {
+		for _, name := range []string{"case.json", d.Native, d.ExpectedOXAP, d.Mapping, d.Omissions} {
 			if !ccSafeRelative(name) || filepath.Base(name) != name {
 				t.Fatalf("invalid corpus filename %q", name)
 			}

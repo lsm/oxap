@@ -17,8 +17,8 @@ import (
 )
 
 func TestClaudeProcessReopensItsBoundConversation(t *testing.T) {
-	if os.Getenv("OAP_CLAUDE_INTEGRATION") != "1" {
-		t.Skip("set OAP_CLAUDE_INTEGRATION=1 with absolute OAP_CLAUDE_BIN to run the pinned reload gate")
+	if os.Getenv("OXAP_CLAUDE_INTEGRATION") != "1" {
+		t.Skip("set OXAP_CLAUDE_INTEGRATION=1 with absolute OXAP_CLAUDE_BIN to run the pinned reload gate")
 	}
 	root := t.TempDir()
 	work := filepath.Join(root, "work")
@@ -72,7 +72,7 @@ func TestClaudeProcessReopensItsBoundConversation(t *testing.T) {
 	if state.Recovery == nil || !state.Recovery.Recovered || state.Recovery.Reason != reopenReason || state.CurrentModelID != claudeLoopbackModel || state.Status != protocol.SessionIdle || state.ActiveRunID != "" {
 		t.Fatalf("state=%+v", state)
 	}
-	if directory := os.Getenv("OAP_CLAUDE_CAPTURE_DIR"); directory != "" {
+	if directory := os.Getenv("OXAP_CLAUDE_CAPTURE_DIR"); directory != "" {
 		if err := os.MkdirAll(directory, 0700); err != nil {
 			t.Fatal(err)
 		}

@@ -279,7 +279,7 @@ func TestARunThatHitTheTurnLimitCompletesWithMaxTurnsNotTheModelsOwnReason(t *te
 		t.Fatal(err)
 	}
 	if completed.StopReason != "max_turns" {
-		t.Errorf("the completion carries stop reason %q, want max_turns: the loop stopped, not the model, and oapx reports the same at bridge.zig:1010", completed.StopReason)
+		t.Errorf("the completion carries stop reason %q, want max_turns: the loop stopped, not the model, and oxap reports the same at bridge.zig:1010", completed.StopReason)
 	}
 	text, ok := completed.FinalResponse.Content.Text()
 	if !ok || text != "partial" {
@@ -617,7 +617,7 @@ func TestEveryTextBlockOfTheFinalMessageReachesTheCompletionInOrder(t *testing.T
 		t.Fatalf("the completion carries %s, want text", completed.FinalResponse.Content)
 	}
 	if text != "before the call and after" {
-		t.Errorf("the completion reads %q, want every text block in order with nothing between: the anthropic wire emits one block per text block, and oapx appends them all at collectResultText", text)
+		t.Errorf("the completion reads %q, want every text block in order with nothing between: the anthropic wire emits one block per text block, and oxap appends them all at collectResultText", text)
 	}
 	failed := tr.Envelopes(agent.Event{Kind: agent.AgentEnd, Result: agent.Result{FinalMessage: provider.AssistantContent{
 		Parts:      interleaved.Parts,

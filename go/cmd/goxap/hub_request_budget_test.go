@@ -10,12 +10,12 @@ import (
 )
 
 func TestHubStdioBudgetsTheRawRequestMember(t *testing.T) {
-	oapx := os.Getenv("OAP_OAPX_BIN")
-	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to drive the real stdio envelope boundary")
+	oxap := os.Getenv("OXAP_ZIG_BIN")
+	if oxap == "" {
+		t.Skip("set OXAP_ZIG_BIN to drive the real stdio envelope boundary")
 	}
-	if !filepath.IsAbs(oapx) {
-		t.Fatalf("OAP_OAPX_BIN must be absolute, got %q", oapx)
+	if !filepath.IsAbs(oxap) {
+		t.Fatalf("OXAP_ZIG_BIN must be absolute, got %q", oxap)
 	}
 	const cap = 16 << 20
 	for _, encoding := range []string{"compact", "whitespace", "escaped"} {
@@ -50,7 +50,7 @@ func TestHubStdioBudgetsTheRawRequestMember(t *testing.T) {
 					if op == "open" {
 						line = strings.Replace(line, `"op":"open"`, `"op":"open","adapter":"memory"`, 1)
 					}
-					for binary, args := range map[string][]string{oapBinary(t): hubFlags(), oapx: oxapHubArgs(t, memoryRegistry)} {
+					for binary, args := range map[string][]string{goxapBinary(t): hubFlags(), oxap: oxapHubArgs(t, memoryRegistry)} {
 						c := spawnBinary(t, binary, args)
 						c.send("%s", line)
 						received, ok := c.next()

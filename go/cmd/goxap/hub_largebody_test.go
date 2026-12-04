@@ -19,12 +19,12 @@ import (
 
 func startHubAddr(t *testing.T) (string, func(), context.CancelFunc) {
 	t.Helper()
-	oapx := os.Getenv("OAP_OAPX_BIN")
-	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to drive its HTTP daemon")
+	oxap := os.Getenv("OXAP_ZIG_BIN")
+	if oxap == "" {
+		t.Skip("set OXAP_ZIG_BIN to an oxap binary to drive its HTTP daemon")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	command := exec.CommandContext(ctx, oapx, oxapServeConfig(t, memoryRegistry, map[string]any{"http": "127.0.0.1:0", "session_history": ""})...)
+	command := exec.CommandContext(ctx, oxap, oxapServeConfig(t, memoryRegistry, map[string]any{"http": "127.0.0.1:0", "session_history": ""})...)
 	command.Stdin = strings.NewReader("")
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
@@ -62,7 +62,7 @@ func startHubAddr(t *testing.T) (string, func(), context.CancelFunc) {
 				select {
 				case <-done:
 				case <-time.After(10 * time.Second):
-					t.Log("oapx serve --addr did not report an exit after Kill")
+					t.Log("oxap serve --addr did not report an exit after Kill")
 				}
 			}
 		}
@@ -79,7 +79,7 @@ func startHubAddr(t *testing.T) (string, func(), context.CancelFunc) {
 	address := <-addressBound
 	if address == "" {
 		cleanup()
-		t.Fatalf("oapx serve --addr never reported a bound address:\n%s", stderr.String())
+		t.Fatalf("oxap serve --addr never reported a bound address:\n%s", stderr.String())
 		return "", func() {}, cancel
 	}
 	return address, cleanup, cancel

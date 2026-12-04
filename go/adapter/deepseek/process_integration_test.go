@@ -30,8 +30,8 @@ const (
 func deepseekProfileArgs() []string { return []string{"--profile", "sdk"} }
 
 func TestDeepSeekProcessSmoke(t *testing.T) {
-	if os.Getenv("OAP_DEEPSEEK_HARNESS_SMOKE") != "1" {
-		t.Skip("set OAP_DEEPSEEK_HARNESS_SMOKE=1 and absolute OAP_DEEPSEEK_HARNESS_BIN pointing to the pinned dsh-jsonrpc-agent runtime to run; optionally set OAP_DEEPSEEK_HARNESS_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_DEEPSEEK_HARNESS_SMOKE") != "1" {
+		t.Skip("set OXAP_DEEPSEEK_HARNESS_SMOKE=1 and absolute OXAP_DEEPSEEK_HARNESS_BIN pointing to the pinned dsh-jsonrpc-agent runtime to run; optionally set OXAP_DEEPSEEK_HARNESS_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
 	binary := verifiedDeepSeekBinary(t)
 	root := t.TempDir()
@@ -70,8 +70,8 @@ func TestDeepSeekProcessAgainstMessagesMock(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping opt-in DeepSeek Harness process integration in short mode")
 	}
-	if os.Getenv("OAP_DEEPSEEK_HARNESS_INTEGRATION") != "1" {
-		t.Skip("set OAP_DEEPSEEK_HARNESS_INTEGRATION=1 and absolute OAP_DEEPSEEK_HARNESS_BIN pointing to the pinned dsh-jsonrpc-agent runtime to run; optionally set OAP_DEEPSEEK_HARNESS_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_DEEPSEEK_HARNESS_INTEGRATION") != "1" {
+		t.Skip("set OXAP_DEEPSEEK_HARNESS_INTEGRATION=1 and absolute OXAP_DEEPSEEK_HARNESS_BIN pointing to the pinned dsh-jsonrpc-agent runtime to run; optionally set OXAP_DEEPSEEK_HARNESS_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
 	binary := verifiedDeepSeekBinary(t)
 	mock := providertest.New(t, providertest.Config{AnthropicKey: deepseekMockSecret})
@@ -168,7 +168,7 @@ func TestDeepSeekProcessAgainstMessagesMock(t *testing.T) {
 
 func verifiedDeepSeekBinary(t *testing.T) string {
 	t.Helper()
-	binary := adaptertest.VerifiedBinary(t, "OAP_DEEPSEEK_HARNESS_BIN", "OAP_DEEPSEEK_HARNESS_SHA256", "the pinned dsh-jsonrpc-agent runtime executable")
+	binary := adaptertest.VerifiedBinary(t, "OXAP_DEEPSEEK_HARNESS_BIN", "OXAP_DEEPSEEK_HARNESS_SHA256", "the pinned dsh-jsonrpc-agent runtime executable")
 	return binary
 }
 

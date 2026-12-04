@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var oxapSyntheticID = regexp.MustCompile(`^oxap-(error|request)-(\d+)$`)
+var syntheticEnvelopeID = regexp.MustCompile(`^oxap-(error|request)-(\d+)$`)
 
 func TestHubAddrRefusesAnOriginHeaderBeforeItLooksAtTheHostOrTheMediaType(t *testing.T) {
 	address, stop, cancel := startHubAddr(t)
@@ -83,8 +83,8 @@ func TestHubAddrRefusesAnOriginHeaderBeforeItLooksAtTheHostOrTheMediaType(t *tes
 			if envelope.Protocol != "oxap" || envelope.Version != "0.2" || envelope.Profile != "oxap.agent-control-core" {
 				t.Fatalf("the answer was %s %s %s, want oxap 0.2 oxap.agent-control-core", envelope.Protocol, envelope.Version, envelope.Profile)
 			}
-			got := oxapSyntheticID.FindStringSubmatch(envelope.ID)
-			want := oxapSyntheticID.FindStringSubmatch(envelope.InReply)
+			got := syntheticEnvelopeID.FindStringSubmatch(envelope.ID)
+			want := syntheticEnvelopeID.FindStringSubmatch(envelope.InReply)
 			if got == nil || want == nil || got[1] != "error" || want[1] != "request" || got[2] != want[2] {
 				t.Fatalf("the answer was correlated as %q replying to %q, want oxap-error-N replying to oxap-request-N for the same N", envelope.ID, envelope.InReply)
 			}
@@ -156,8 +156,8 @@ func TestHubAddrRefusesTheSameTwoRequestsDifferentlyOnceNoOriginHeaderIsPresent(
 			if envelope.Protocol != "oxap" || envelope.Version != "0.2" || envelope.Profile != "oxap.agent-control-core" {
 				t.Fatalf("the answer was %s %s %s, want oxap 0.2 oxap.agent-control-core", envelope.Protocol, envelope.Version, envelope.Profile)
 			}
-			got := oxapSyntheticID.FindStringSubmatch(envelope.ID)
-			want := oxapSyntheticID.FindStringSubmatch(envelope.InReply)
+			got := syntheticEnvelopeID.FindStringSubmatch(envelope.ID)
+			want := syntheticEnvelopeID.FindStringSubmatch(envelope.InReply)
 			if got == nil || want == nil || got[1] != "error" || want[1] != "request" || got[2] != want[2] {
 				t.Fatalf("the answer was correlated as %q replying to %q, want oxap-error-N replying to oxap-request-N for the same N", envelope.ID, envelope.InReply)
 			}

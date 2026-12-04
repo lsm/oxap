@@ -335,7 +335,7 @@ func (c *Client) checkEnvelope(envelope protocol.Envelope, raw []byte) error {
 		c.schema, c.schemaErr = validation.CompileSchemasWith(validation.CompileOptions{Mode: validation.ModeTolerant})
 	})
 	if c.schemaErr != nil {
-		return fmt.Errorf("client: compile OAP schema: %w", c.schemaErr)
+		return fmt.Errorf("client: compile OXAP schema: %w", c.schemaErr)
 	}
 	var value any
 	decoder := json.NewDecoder(bytes.NewReader(raw))

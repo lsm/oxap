@@ -124,25 +124,25 @@ var memoryParityScenarios = map[string][]string{
 	},
 }
 
-func TestMemoryBackendMatchesOapx(t *testing.T) {
-	oapx := os.Getenv("OAP_OAPX_BIN")
-	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its memory backend with goxap's")
+func TestMemoryBackendMatchesOxap(t *testing.T) {
+	oxap := os.Getenv("OXAP_ZIG_BIN")
+	if oxap == "" {
+		t.Skip("set OXAP_ZIG_BIN to an oxap binary to compare its memory backend with goxap's")
 	}
-	if !filepath.IsAbs(oapx) {
-		t.Fatalf("OAP_OAPX_BIN must be absolute, got %q", oapx)
+	if !filepath.IsAbs(oxap) {
+		t.Fatalf("OXAP_ZIG_BIN must be absolute, got %q", oxap)
 	}
-	goxap := oapBinary(t)
+	goxap := goxapBinary(t)
 	for name, lines := range memoryParityScenarios {
 		t.Run(name, func(t *testing.T) {
 			want := normalizedExchange(t, exec.Command(goxap, "serve", "agent"), lines)
-			got := normalizedExchange(t, exec.Command(oapx, oxapServeConfig(t, memoryRegistry, map[string]any{"stdio": "raw", "adapter": "memory"})...), lines)
+			got := normalizedExchange(t, exec.Command(oxap, oxapServeConfig(t, memoryRegistry, map[string]any{"stdio": "raw", "adapter": "memory"})...), lines)
 			assertMemoryFrames(t, want)
 			assertMemoryFrames(t, got)
 			sort.Strings(want)
 			sort.Strings(got)
 			if strings.Join(want, "\n") != strings.Join(got, "\n") {
-				t.Fatalf("oapx diverges from goxap\n--- goxap\n%s\n--- oapx\n%s", strings.Join(want, "\n"), strings.Join(got, "\n"))
+				t.Fatalf("oxap diverges from goxap\n--- goxap\n%s\n--- oxap\n%s", strings.Join(want, "\n"), strings.Join(got, "\n"))
 			}
 		})
 	}

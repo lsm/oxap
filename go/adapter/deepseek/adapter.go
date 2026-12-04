@@ -356,7 +356,7 @@ func (a *Adapter) start(ctx context.Context, req base.OpenRequest, model string)
 		model = a.config.Model
 	}
 	if patch != "" {
-		file, err := os.CreateTemp("", "oap-deepseek-*.patch.yml")
+		file, err := os.CreateTemp("", "oxap-deepseek-*.patch.yml")
 		if err != nil {
 			return nil, "", err
 		}

@@ -279,7 +279,7 @@ func benchFlags() []string {
 }
 
 func benchNativeFlags() []string {
-	if os.Getenv("OAP_CLAUDE_BENCH_NATIVE_SURFACE") == "full" {
+	if os.Getenv("OXAP_CLAUDE_BENCH_NATIVE_SURFACE") == "full" {
 		return []string{"--model", benchModel, "--allowedTools", "Read", "Grep", "Glob", "--no-session-persistence"}
 	}
 	return benchFlags()
@@ -308,7 +308,7 @@ func benchNative(t *testing.T, binary string, mock *benchMock, environment []str
 	return sample
 }
 
-func benchOAP(t *testing.T, binary string, mock *benchMock, environment []string, workspace string) benchSample {
+func benchOXAP(t *testing.T, binary string, mock *benchMock, environment []string, workspace string) benchSample {
 	t.Helper()
 	mock.reset(workspace)
 	start := time.Now()
@@ -392,36 +392,36 @@ func benchPercentile(values []time.Duration, quantile float64) time.Duration {
 type benchRow struct {
 	Phase  string   `json:"phase"`
 	Native [2]int64 `json:"native_p50_p95_us"`
-	OAP    [2]int64 `json:"oap_p50_p95_us"`
+	OXAP   [2]int64 `json:"oxap_p50_p95_us"`
 }
 
-func TestClaudeOAPOverheadAgainstScriptedMessages(t *testing.T) {
-	if os.Getenv("OAP_CLAUDE_BENCH") != "1" {
-		t.Skip("set OAP_CLAUDE_BENCH=1 with absolute OAP_CLAUDE_BIN to measure OAP's overhead over native claude -p against a scripted Messages mock; OAP_CLAUDE_BENCH_N, _TOOL_TURNS, _FIRST_BYTE_MS, _CHUNKS, _CHUNK_MS and _OUT tune and record it, and OAP_CLAUDE_BENCH_NATIVE_SURFACE=full runs native with its default system prompt and every built-in tool")
+func TestClaudeOXAPOverheadAgainstScriptedMessages(t *testing.T) {
+	if os.Getenv("OXAP_CLAUDE_BENCH") != "1" {
+		t.Skip("set OXAP_CLAUDE_BENCH=1 with absolute OXAP_CLAUDE_BIN to measure OXAP's overhead over native claude -p against a scripted Messages mock; OXAP_CLAUDE_BENCH_N, _TOOL_TURNS, _FIRST_BYTE_MS, _CHUNKS, _CHUNK_MS and _OUT tune and record it, and OXAP_CLAUDE_BENCH_NATIVE_SURFACE=full runs native with its default system prompt and every built-in tool")
 	}
 	binary := verifiedClaudeCLI(t)
-	iterations := benchEnvInt("OAP_CLAUDE_BENCH_N", 10)
+	iterations := benchEnvInt("OXAP_CLAUDE_BENCH_N", 10)
 	if iterations < 1 {
-		t.Fatal("OAP_CLAUDE_BENCH_N must be at least 1")
+		t.Fatal("OXAP_CLAUDE_BENCH_N must be at least 1")
 	}
-	toolTurns := benchEnvInt("OAP_CLAUDE_BENCH_TOOL_TURNS", 6)
-	firstByte := time.Duration(benchEnvInt("OAP_CLAUDE_BENCH_FIRST_BYTE_MS", 100)) * time.Millisecond
-	chunk := time.Duration(benchEnvInt("OAP_CLAUDE_BENCH_CHUNK_MS", 5)) * time.Millisecond
-	chunks := benchEnvInt("OAP_CLAUDE_BENCH_CHUNKS", 40)
+	toolTurns := benchEnvInt("OXAP_CLAUDE_BENCH_TOOL_TURNS", 6)
+	firstByte := time.Duration(benchEnvInt("OXAP_CLAUDE_BENCH_FIRST_BYTE_MS", 100)) * time.Millisecond
+	chunk := time.Duration(benchEnvInt("OXAP_CLAUDE_BENCH_CHUNK_MS", 5)) * time.Millisecond
+	chunks := benchEnvInt("OXAP_CLAUDE_BENCH_CHUNKS", 40)
 	mock := newBenchMock(t, firstByte, chunk, chunks, toolTurns)
 	root := t.TempDir()
 	environment := claudeEnvironment(t, root, mock.server.URL)
 
 	benchNative(t, binary, mock, environment, benchWorkspace(t, root, -1, "native"))
-	benchOAP(t, binary, mock, environment, benchWorkspace(t, root, -1, "oap"))
+	benchOXAP(t, binary, mock, environment, benchWorkspace(t, root, -1, "oap"))
 
 	var native, oap []benchSample
 	for iteration := 0; iteration < iterations; iteration++ {
 		if iteration%2 == 0 {
 			native = append(native, benchNative(t, binary, mock, environment, benchWorkspace(t, root, iteration, "native")))
-			oap = append(oap, benchOAP(t, binary, mock, environment, benchWorkspace(t, root, iteration, "oap")))
+			oap = append(oap, benchOXAP(t, binary, mock, environment, benchWorkspace(t, root, iteration, "oap")))
 		} else {
-			oap = append(oap, benchOAP(t, binary, mock, environment, benchWorkspace(t, root, iteration, "oap")))
+			oap = append(oap, benchOXAP(t, binary, mock, environment, benchWorkspace(t, root, iteration, "oap")))
 			native = append(native, benchNative(t, binary, mock, environment, benchWorkspace(t, root, iteration, "native")))
 		}
 	}
@@ -456,14 +456,14 @@ func TestClaudeOAPOverheadAgainstScriptedMessages(t *testing.T) {
 		}
 		row := benchRow{Phase: strings.TrimSpace(phase.name),
 			Native: [2]int64{benchPercentile(nv, 0.5).Microseconds(), benchPercentile(nv, 0.95).Microseconds()},
-			OAP:    [2]int64{benchPercentile(ov, 0.5).Microseconds(), benchPercentile(ov, 0.95).Microseconds()}}
+			OXAP:   [2]int64{benchPercentile(ov, 0.5).Microseconds(), benchPercentile(ov, 0.95).Microseconds()}}
 		rows = append(rows, row)
 		fmt.Fprintf(&report, "%-52s %9s / %9s %9s / %9s %10s\n", phase.name,
-			benchMS(row.Native[0]), benchMS(row.Native[1]), benchMS(row.OAP[0]), benchMS(row.OAP[1]), benchMS(row.OAP[0]-row.Native[0]))
+			benchMS(row.Native[0]), benchMS(row.Native[1]), benchMS(row.OXAP[0]), benchMS(row.OXAP[1]), benchMS(row.OXAP[0]-row.Native[0]))
 	}
 	fmt.Fprintf(&report, "side calls per run (requests without the Read tool): native %d, oap %d\n", native[0].SideCalls, oap[0].SideCalls)
 	t.Log(report.String())
-	if out := os.Getenv("OAP_CLAUDE_BENCH_OUT"); out != "" {
+	if out := os.Getenv("OXAP_CLAUDE_BENCH_OUT"); out != "" {
 		encoded, _ := json.MarshalIndent(map[string]any{"iterations": iterations, "tool_turns": toolTurns, "first_byte_ms": firstByte.Milliseconds(), "chunk_ms": chunk.Milliseconds(), "chunks": chunks, "phases": rows}, "", "  ")
 		if err := os.WriteFile(out, encoded, 0o600); err != nil {
 			t.Fatal(err)

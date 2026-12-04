@@ -28,3 +28,8 @@ Require every exit 0 and the line
 `PASS a retired 0.1 request is refused with unsupported_version in the current envelope`
 from every run (the Rust example prints the same check name). To see the probe bite, build an endpoint
 without its retired check and require that line to read FAIL.
+
+The Go runner also prints `PASS the exchange validates as an OXAP trace`
+for a valid endpoint. To check its malformed stdout diagnostic, substitute
+`--command '/bin/echo {"id":42}' --timeout 2s` in the Go runner invocation. Require a
+nonzero exit and `stdout carried a line that is not an OXAP envelope`.

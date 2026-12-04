@@ -313,7 +313,7 @@ validator, and how much of it.
 | hubs (`serve`, `oapx hub`) | not validated, by design (`serve` adds no semantics) | hub op answers carrying protocol payloads are not schema-checked |
 | `serve agent` (both trees) | the Go conformance runner over raw envelopes | runs on demand and in CI for Go; the Zig `serve agent` is exercised by the parity job |
 | provider profile | `ProviderValidator` / `provider_semantic` over `fixtures/provider/` | six semantic codes; provider adapters' live output is checked only where a test records it |
-| real-process gates | the shared validator, when a gate runs | never in CI (`OAP_<HARNESS>_SMOKE`), so a harness drift reaches a validator only through a re-recorded corpus |
+| real-process gates | the shared validator, when a gate runs | never in CI (`OXAP_<HARNESS>_SMOKE`), so a harness drift reaches a validator only through a re-recorded corpus |
 
 ## Fixtures per unit
 

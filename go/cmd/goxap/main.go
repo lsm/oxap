@@ -473,8 +473,8 @@ func validateDemoTrace(request protocol.MessageSubmitRequest, admission protocol
 	if err != nil {
 		return err
 	}
-	if result := validation.MustNew().ValidateBytes(trace, "oap-demo"); !result.Valid() {
-		return fmt.Errorf("demo trace failed OAP validation: %v", result.Diagnostics)
+	if result := validation.MustNew().ValidateBytes(trace, "goxap-demo"); !result.Valid() {
+		return fmt.Errorf("demo trace failed OXAP validation: %v", result.Diagnostics)
 	}
 	return nil
 }

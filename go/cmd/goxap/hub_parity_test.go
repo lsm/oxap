@@ -201,19 +201,19 @@ func TestHubStdioComparesWhatTheScenariosSend(t *testing.T) {
 	}
 }
 
-func TestHubStdioAnswersGoxapAndOapxTheSame(t *testing.T) {
-	oapx := os.Getenv("OAP_OAPX_BIN")
-	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its stdio wire with goxap's")
+func TestHubStdioAnswersGoxapAndOxapTheSame(t *testing.T) {
+	oxap := os.Getenv("OXAP_ZIG_BIN")
+	if oxap == "" {
+		t.Skip("set OXAP_ZIG_BIN to an oxap binary to compare its stdio wire with goxap's")
 	}
-	if !filepath.IsAbs(oapx) {
-		t.Fatalf("OAP_OAPX_BIN must be absolute, got %q", oapx)
+	if !filepath.IsAbs(oxap) {
+		t.Fatalf("OXAP_ZIG_BIN must be absolute, got %q", oxap)
 	}
 
 	for name, lines := range hubParityScenarios {
 		t.Run(name, func(t *testing.T) {
-			goAnswers := runHubScript(t, oapBinary(t), hubFlags(), lines)
-			zigAnswers := runHubScript(t, oapx, oxapHubArgs(t, memoryRegistry), lines)
+			goAnswers := runHubScript(t, goxapBinary(t), hubFlags(), lines)
+			zigAnswers := runHubScript(t, oxap, oxapHubArgs(t, memoryRegistry), lines)
 			assertSameHubAnswers(t, name, lines, goAnswers, zigAnswers)
 		})
 	}
@@ -223,8 +223,8 @@ func TestHubStdioAnswersGoxapAndOapxTheSame(t *testing.T) {
 			if err := os.WriteFile(config, []byte(scenario.config), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			goAnswers := runHubScript(t, oapBinary(t), hubFlags("--config", config), scenario.lines)
-			zigAnswers := runHubScript(t, oapx, oxapHubArgs(t, scenario.config), scenario.lines)
+			goAnswers := runHubScript(t, goxapBinary(t), hubFlags("--config", config), scenario.lines)
+			zigAnswers := runHubScript(t, oxap, oxapHubArgs(t, scenario.config), scenario.lines)
 			assertSameHubAnswers(t, name, scenario.lines, goAnswers, zigAnswers)
 			scenario.check(t, goAnswers)
 			scenario.check(t, zigAnswers)
@@ -233,9 +233,9 @@ func TestHubStdioAnswersGoxapAndOapxTheSame(t *testing.T) {
 }
 
 func TestHubRefusesAConfigItCannotReadAndNamesTheFile(t *testing.T) {
-	oapx := os.Getenv("OAP_OAPX_BIN")
-	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to check the flags it refuses")
+	oxap := os.Getenv("OXAP_ZIG_BIN")
+	if oxap == "" {
+		t.Skip("set OXAP_ZIG_BIN to an oxap binary to check the flags it refuses")
 	}
 	cases := []struct {
 		argument string
@@ -245,43 +245,43 @@ func TestHubRefusesAConfigItCannotReadAndNamesTheFile(t *testing.T) {
 	}
 	for _, each := range cases {
 		t.Run(each.argument, func(t *testing.T) {
-			command := exec.Command(oapx, "serve", "--config", each.argument)
+			command := exec.Command(oxap, "serve", "--config", each.argument)
 			command.Stdin = strings.NewReader("")
 			output, err := command.CombinedOutput()
 			if err == nil {
-				t.Errorf("oapx serve %s exited 0; a flag it cannot honour must exit non-zero", each.argument)
+				t.Errorf("oxap serve %s exited 0; a flag it cannot honour must exit non-zero", each.argument)
 			}
 			if !strings.Contains(string(output), each.wants) {
-				t.Errorf("oapx serve %s did not name %q in its refusal:\n%s", each.argument, each.wants, output)
+				t.Errorf("oxap serve %s did not name %q in its refusal:\n%s", each.argument, each.wants, output)
 			}
 			if strings.Contains(string(output), "{\"id\"") {
-				t.Errorf("oapx serve %s answered a request rather than refusing the flag", each.argument)
+				t.Errorf("oxap serve %s answered a request rather than refusing the flag", each.argument)
 			}
 		})
 	}
 }
 
 func TestHubStdioEndsCleanlyWhenTheHostClosesThePipe(t *testing.T) {
-	oapx := os.Getenv("OAP_OAPX_BIN")
-	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to check it ends cleanly")
+	oxap := os.Getenv("OXAP_ZIG_BIN")
+	if oxap == "" {
+		t.Skip("set OXAP_ZIG_BIN to an oxap binary to check it ends cleanly")
 	}
-	command := exec.Command(oapx, oxapHubArgs(t, memoryRegistry)...)
+	command := exec.Command(oxap, oxapHubArgs(t, memoryRegistry)...)
 	command.Stdin = strings.NewReader("")
 	command.Stderr = os.Stderr
 	if err := command.Run(); err != nil {
-		t.Fatalf("oapx serve --stdio with a host that sent nothing and closed: %v", err)
+		t.Fatalf("oxap serve --stdio with a host that sent nothing and closed: %v", err)
 	}
 }
 
 func TestHubAddrBindsLoopbackAndEndsOnAnInterrupt(t *testing.T) {
-	oapx := os.Getenv("OAP_OAPX_BIN")
-	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to check its HTTP daemon")
+	oxap := os.Getenv("OXAP_ZIG_BIN")
+	if oxap == "" {
+		t.Skip("set OXAP_ZIG_BIN to an oxap binary to check its HTTP daemon")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, oapx, oxapServeConfig(t, memoryRegistry, map[string]any{"http": "127.0.0.1:0", "session_history": ""})...)
+	command := exec.CommandContext(ctx, oxap, oxapServeConfig(t, memoryRegistry, map[string]any{"http": "127.0.0.1:0", "session_history": ""})...)
 	command.Stdin = strings.NewReader("")
 	var stderr strings.Builder
 	command.Stderr = &stderr
@@ -309,26 +309,26 @@ func TestHubAddrBindsLoopbackAndEndsOnAnInterrupt(t *testing.T) {
 	case address = <-bound:
 	case <-ctx.Done():
 		_ = command.Process.Kill()
-		t.Fatalf("oapx serve --addr never reported a bound address:\n%s", stderr.String())
+		t.Fatalf("oxap serve --addr never reported a bound address:\n%s", stderr.String())
 	}
 	if address == "" {
 		_ = command.Process.Kill()
-		t.Fatalf("oapx serve --addr bound nothing:\n%s", stderr.String())
+		t.Fatalf("oxap serve --addr bound nothing:\n%s", stderr.String())
 	}
 	if err := command.Process.Signal(os.Interrupt); err != nil {
 		_ = command.Process.Kill()
-		t.Fatalf("oapx serve --addr could not be interrupted: %v", err)
+		t.Fatalf("oxap serve --addr could not be interrupted: %v", err)
 	}
 	done := make(chan error, 1)
 	go func() { done <- command.Wait() }()
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Fatalf("oapx serve --addr ended on an interrupt with %v:\n%s", err, stderr.String())
+			t.Fatalf("oxap serve --addr ended on an interrupt with %v:\n%s", err, stderr.String())
 		}
 	case <-time.After(30 * time.Second):
 		_ = command.Process.Kill()
-		t.Fatalf("oapx serve --addr ignored an interrupt:\n%s", stderr.String())
+		t.Fatalf("oxap serve --addr ignored an interrupt:\n%s", stderr.String())
 	}
 }
 

@@ -138,7 +138,7 @@ func testValidationGatedLifecycle(t *testing.T, registry *serve.Registry, adapte
 
 	result := validation.MustNew().ValidateBytes(mustMarshal(t, trace), "serve-lifecycle-"+adapterName)
 	if !result.Valid() {
-		t.Fatalf("daemon lifecycle trace failed OAP validation: %v\ntrace: %s", result.Diagnostics, mustMarshal(t, trace))
+		t.Fatalf("daemon lifecycle trace failed OXAP validation: %v\ntrace: %s", result.Diagnostics, mustMarshal(t, trace))
 	}
 }
 
@@ -209,8 +209,8 @@ func TestCloseSessionsSettlesActiveRuns(t *testing.T) {
 func TestDaemonOutputNeverCarriesEnvironmentValues(t *testing.T) {
 	const secret = "super-secret-value"
 	registry, err := serve.LoadRegistry(writeConfig(t,
-		`{"adapters": {"claude": {"type": "claude", "executable": "/bin/claude", "environment": ["OAP_SECRET"], "working_directory": "/tmp", "unrestricted_tools": true}}}`),
-		staticEnviron(map[string]string{"OAP_SECRET": secret}))
+		`{"adapters": {"claude": {"type": "claude", "executable": "/bin/claude", "environment": ["OXAP_SECRET"], "working_directory": "/tmp", "unrestricted_tools": true}}}`),
+		staticEnviron(map[string]string{"OXAP_SECRET": secret}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,8 +228,8 @@ func TestDaemonOutputNeverCarriesEnvironmentValues(t *testing.T) {
 	}
 
 	_, err = serve.LoadRegistry(writeConfig(t,
-		`{"adapters": {"broken": {"type": "nope", "environment": ["OAP_SECRET"]}}}`),
-		staticEnviron(map[string]string{"OAP_SECRET": secret}))
+		`{"adapters": {"broken": {"type": "nope", "environment": ["OXAP_SECRET"]}}}`),
+		staticEnviron(map[string]string{"OXAP_SECRET": secret}))
 	if err == nil {
 		t.Fatal("broken entry must fail to load")
 	}

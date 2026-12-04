@@ -94,7 +94,7 @@ func TestACreateIsRefusedBeforeAnythingIsAllocatedWhenItCannotBeServed(t *testin
 	}
 }
 
-func TestAModelTheProviderDoesNotServeIsAcceptedThenFailsAsOapxDoes(t *testing.T) {
+func TestAModelTheProviderDoesNotServeIsAcceptedThenFailsAsOxapDoes(t *testing.T) {
 	out := runnerOutcome(t, servingDeepSeek(), "deepseek/openai-chat-completions@no-such-model", `[{"role":"user","content":"hi"}]`)
 	if len(out) != 2 || out[0].Type != "inference.create.response" || out[1].Type != "inference.failed" {
 		t.Fatalf("types = %v", typesOf(out))
@@ -132,8 +132,8 @@ func TestBothWiresCarryTheRequestedTokenCapTemperatureAndToolChoice(t *testing.T
 		runner.Catalog.Providers[0].Endpoints = []providercatalog.Endpoint{{Wire: wire, BaseURL: server.URL}}
 		runner.Models[0].Model.API = wire
 		runner.Models[0].Model.BaseURL, runner.Models[0].Model.HasBaseURL = server.URL, true
-		oapWire := map[string]string{"openai-completions": "openai-chat-completions", "anthropic-messages": "anthropic-messages"}[wire]
-		runnerOutcomeWith(t, runner, `{"model_ref":"deepseek/`+oapWire+`@deepseek-v4-pro","messages":[{"role":"user","content":"hi"}],"max_output_tokens":100,"temperature":0.25,"tool_choice":{"function":"read"},"tools":[{"name":"read","input_schema":{"type":"object"}}]}`)
+		oxapWire := map[string]string{"openai-completions": "openai-chat-completions", "anthropic-messages": "anthropic-messages"}[wire]
+		runnerOutcomeWith(t, runner, `{"model_ref":"deepseek/`+oxapWire+`@deepseek-v4-pro","messages":[{"role":"user","content":"hi"}],"max_output_tokens":100,"temperature":0.25,"tool_choice":{"function":"read"},"tools":[{"name":"read","input_schema":{"type":"object"}}]}`)
 		server.Close()
 		tokens := body["max_tokens"]
 		if tokens == nil {
@@ -148,7 +148,7 @@ func TestBothWiresCarryTheRequestedTokenCapTemperatureAndToolChoice(t *testing.T
 	}
 }
 
-func TestEverySystemAndDeveloperMessageJoinsTheSystemPromptAsOapxJoinsThem(t *testing.T) {
+func TestEverySystemAndDeveloperMessageJoinsTheSystemPromptAsOxapJoinsThem(t *testing.T) {
 	var request CreateRequest
 	if err := json.Unmarshal([]byte(`{"model_ref":"m","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"hi"},{"role":"developer","content":[{"type":"text","text":"use tools"}]}]}`), &request); err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func TestEverySystemAndDeveloperMessageJoinsTheSystemPromptAsOapxJoinsThem(t *te
 	}
 }
 
-func TestAProviderThisEndpointDoesNotServeIsRefusedAsOapxRefusesIt(t *testing.T) {
+func TestAProviderThisEndpointDoesNotServeIsRefusedAsOxapRefusesIt(t *testing.T) {
 	unserved := func(edit func(*Runner)) *Runner {
 		r := servingDeepSeek()
 		r.Models = nil
@@ -192,7 +192,7 @@ func TestAProviderThisEndpointDoesNotServeIsRefusedAsOapxRefusesIt(t *testing.T)
 	}
 }
 
-func TestAServedProviderWithNoCredentialIsAcceptedThenFailsAsOapxDoes(t *testing.T) {
+func TestAServedProviderWithNoCredentialIsAcceptedThenFailsAsOxapDoes(t *testing.T) {
 	runner := servingDeepSeek()
 	runner.Environment = nil
 	out := runnerOutcome(t, runner, parityModelRef, `[{"role":"user","content":"hi"}]`)
@@ -204,7 +204,7 @@ func TestAServedProviderWithNoCredentialIsAcceptedThenFailsAsOapxDoes(t *testing
 	}
 }
 
-func TestTheFieldRefusalsFollowOapxsOrder(t *testing.T) {
+func TestTheFieldRefusalsFollowOxapsOrder(t *testing.T) {
 	out := runnerOutcomeWith(t, servingDeepSeek(), `{"model_ref":"`+parityModelRef+`","messages":[{"role":"tool","content":"x"}],"top_p":0.5,"output_schema":{}}`)
 	if len(out) != 1 {
 		t.Fatalf("out = %v", typesOf(out))
@@ -218,7 +218,7 @@ func TestTheFieldRefusalsFollowOapxsOrder(t *testing.T) {
 	}
 }
 
-func TestAProviderRefusalIsDescribedAsOapxDescribesIt(t *testing.T) {
+func TestAProviderRefusalIsDescribedAsOxapDescribesIt(t *testing.T) {
 	completions := provider.Model{Provider: "deepseek", API: "openai-completions"}
 	anthropic := provider.Model{Provider: "anthropic", API: provider.AnthropicWire}
 	cases := []struct {
@@ -243,7 +243,7 @@ func TestAProviderRefusalIsDescribedAsOapxDescribesIt(t *testing.T) {
 	}
 }
 
-func TestAMessageOapxRefusesIsRefusedInOapxsWords(t *testing.T) {
+func TestAMessageOxapRefusesIsRefusedInOxapsWords(t *testing.T) {
 	cases := []struct {
 		name     string
 		messages string
@@ -315,11 +315,11 @@ func TestAnUnlistedModelFailsBeforeAMissingCredentialIsLookedFor(t *testing.T) {
 	runner.Environment = nil
 	out := runnerOutcome(t, runner, "deepseek/openai-chat-completions@no-such-model", `[{"role":"user","content":"hi"}]`)
 	if code := payloadOf(t, out[len(out)-1])["error"].(map[string]any)["code"]; code != CodeModelNotFound {
-		t.Fatalf("code = %v, want model_not_found, which oapx settles before any credential", code)
+		t.Fatalf("code = %v, want model_not_found, which oxap settles before any credential", code)
 	}
 }
 
-func TestACancelledCreateSettlesAbortedAsOapxDoes(t *testing.T) {
+func TestACancelledCreateSettlesAbortedAsOxapDoes(t *testing.T) {
 	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("content-type", "text/event-stream")

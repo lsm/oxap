@@ -11,7 +11,7 @@ then run the journey normally to ensure the supported surface still executes.
 ```sh
 go test ./go/cmd/goxap -run '^TestHubOpenDirectorySkipsWithoutPython$' -count=1 -v
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe -j4
-OAP_OAPX_BIN="$PWD/zig/zig-out/bin/oxap" go test ./go/cmd/goxap -run '^TestHubOpenDirectory$' -count=1 -v
+OXAP_ZIG_BIN="$PWD/zig/zig-out/bin/oxap" go test ./go/cmd/goxap -run '^TestHubOpenDirectory$' -count=1 -v
 go test ./go/serve/servehttp -run '^TestAReopenDirectoryConflictIsABadRequest$' -count=1 -v
 zig build --build-file zig/build.zig test-unit-hub -Doptimize=ReleaseSafe -j4
 ```
