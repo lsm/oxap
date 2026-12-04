@@ -339,7 +339,7 @@ def main():
         assert_response(answer, describe)
 
         for broken, diagnostic in [
-            ('malformed', 'stdin carried a line that is not an OAP envelope'),
+            ('malformed', 'stdin carried a line that is not an OXAP envelope'),
             ({key: value for key, value in capabilities.items() if key != 'id'},
              'stdin carried an envelope with no id'),
         ]:
