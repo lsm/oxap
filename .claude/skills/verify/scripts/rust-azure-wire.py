@@ -77,7 +77,10 @@ def probe(binary, output, codex):
     }
     if not codex:
         create["max_output_tokens"] = 17
-    request += frame("inference.create.request", "create", create)
+    inference = frame("inference.create.request", "create", create)
+    request += inference
+    if codex:
+        request += frame("inference.create.request", "capped", dict(create, max_output_tokens=17))
     with HTTPServer(("127.0.0.1", 0), Peer) as peer:
         peer.observed = []
         thread = Thread(target=peer.serve_forever)
@@ -92,7 +95,7 @@ def probe(binary, output, codex):
             if codex:
                 blocked = subprocess.run(
                     [str(binary), base_url, "codex-withheld"],
-                    input=request, text=True, capture_output=True, timeout=15, cwd=home, env=env,
+                    input=inference, text=True, capture_output=True, timeout=15, cwd=home, env=env,
                 )
         finally:
             peer.shutdown()
@@ -103,7 +106,7 @@ def probe(binary, output, codex):
     (output / "stderr.log").write_text(result.stderr)
     described = replies[0].get("payload", {}).get("providers", [])
     listed = replies[1].get("payload", {}).get("models", [])
-    last = replies[-1]
+    last = next(reply for reply in replies if reply["type"] in {"inference.completed", "inference.failed"})
     sent = posts[0] if len(posts) == 1 else {}
     body = sent.get("body", {})
     checks = {
@@ -122,6 +125,9 @@ def probe(binary, output, codex):
     }
     if codex:
         failure = json.loads(blocked.stdout.splitlines()[-1])
+        cap = next(reply["payload"] for reply in replies if reply.get("in_reply_to") == "capped")
+        checks["output_cap_refused"] = (cap.get("accepted") is False
+                                        and cap["error"]["code"] == "unsupported_feature")
         checks["untrusted_origin"] = (blocked.returncode == 0 and len(posts) == 1
                                       and failure["type"] == "inference.failed"
                                       and failure["payload"]["error"]["code"] == "credential_missing")
