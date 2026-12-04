@@ -7,6 +7,7 @@ use oxap_adapter_pi::lifecycle::{LifecycleNotice, RunLifecycle};
 use oxap_adapter_pi::native::Event;
 use oxap_adapter_pi::process::{Process, ProcessConfig};
 use oxap_adapter_pi::rpc::{decode_frame, Frame, Inbound};
+use oxap_adapter_pi::settlement::{RunSettlement, Settlement};
 
 fn event(line: &str) -> Event {
     match decode_frame(line).unwrap() {
@@ -19,7 +20,7 @@ fn event(line: &str) -> Event {
 fn settlement_uses_only_the_nonretrying_end_from_the_rpc_process() {
     let fixture = r#"read line
 printf '%s\n' '{"type":"response","id":"req_1","command":"get_state","success":true,"data":{"sessionId":"s","thinkingLevel":"off","steeringMode":"all","followUpMode":"all"}}'
-printf '%s\n' '{"type":"turn_end","message":null,"toolResults":[]}' '{"type":"agent_start"}' '{"type":"agent_end","messages":[],"willRetry":true}' '{"type":"agent_end","messages":[{"role":"assistant"}],"willRetry":false}' '{"type":"agent_settled"}' '{"type":"agent_settled"}'
+printf '%s\n' '{"type":"turn_end","message":null,"toolResults":[]}' '{"type":"agent_start"}' '{"type":"agent_end","messages":[],"willRetry":true}' '{"type":"agent_end","messages":[{"role":"assistant","api":"a","provider":"p","model":"m","usage":{},"stopReason":"stop","timestamp":1,"content":"from Pi"}],"willRetry":false}' '{"type":"agent_settled"}' '{"type":"agent_settled"}'
 while IFS= read -r line; do :; done"#;
     let launch = ProcessConfig {
         path: "/bin/sh".into(),
@@ -32,29 +33,33 @@ while IFS= read -r line; do :; done"#;
     let inbound = process.inbound();
     let mut lifecycle = RunLifecycle::default();
     let mut seen = Vec::new();
+    let mut reducer = RunSettlement::default();
+    let mut outcomes = Vec::new();
     for _ in 0..6 {
         let Inbound::Event(event) = inbound.recv_timeout(Duration::from_secs(3)).unwrap() else {
             panic!("expected an event from Pi");
         };
         for notice in lifecycle.observe(event) {
-            seen.push(match notice {
+            seen.push(match &notice {
                 LifecycleNotice::Started => "started",
                 LifecycleNotice::Event(event) => {
                     assert_eq!(event.kind, "turn_end");
                     "turn_end"
                 }
                 LifecycleNotice::Retrying => "retrying",
-                LifecycleNotice::Settled(Some(messages)) => {
-                    assert_eq!(messages.len(), 1);
-                    assert_eq!(messages[0].get(), r#"{"role":"assistant"}"#);
-                    "settled"
-                }
+                LifecycleNotice::Settled(Some(_)) => "settled",
                 other => panic!("unexpected notice {other:?}"),
             });
+            outcomes.extend(reducer.observe(notice, false));
         }
     }
     process.close().unwrap();
     assert_eq!(seen, ["started", "turn_end", "retrying", "settled"]);
+    let [Settlement::Completed(message)] = outcomes.as_slice() else {
+        panic!("expected one completion, got {outcomes:?}");
+    };
+    assert_eq!(message.content.get(), r#""from Pi""#);
+    println!("fixture Pi process: closed=1 completed=1 text=from Pi");
 }
 
 #[test]
@@ -147,16 +152,156 @@ fn recorded_pi_runs_hold_the_final_candidate_through_settlement() {
                 .count(),
             retries
         );
-        let mut settlements = notices.into_iter().filter_map(|notice| match notice {
-            LifecycleNotice::Settled(candidate) => Some(candidate.unwrap()),
-            LifecycleNotice::Failed { code, message } => panic!("{code}: {message}"),
-            _ => None,
-        });
-        let messages = settlements.next().unwrap();
-        let message: serde_json::Value =
-            serde_json::from_str(messages.last().unwrap().get()).unwrap();
-        assert_eq!(message["content"][0]["text"], expected, "{case}");
+        let mut reducer = RunSettlement::default();
+        let mut settlements = notices
+            .into_iter()
+            .filter_map(|notice| reducer.observe(notice, false));
+        let Some(Settlement::Completed(message)) = settlements.next() else {
+            panic!("{case}: expected a completed run");
+        };
+        let content: serde_json::Value = serde_json::from_str(message.content.get()).unwrap();
+        assert_eq!(content[0]["text"], expected, "{case}");
         assert!(settlements.next().is_none(), "{case}");
-        println!("{case}: started=1 settled=1 text={expected}");
+        println!("{case}: started=1 completed=1 text={expected}");
+    }
+}
+
+fn run_settlement(frames: &[&str], cancel_intent: bool) -> Vec<Settlement> {
+    let mut lifecycle = RunLifecycle::default();
+    lifecycle.observe(event(r#"{"type":"agent_start"}"#));
+    let mut reducer = RunSettlement::default();
+    frames
+        .iter()
+        .flat_map(|line| lifecycle.observe(event(line)))
+        .filter_map(|notice| reducer.observe(notice, cancel_intent))
+        .collect()
+}
+
+#[test]
+fn the_latest_assistant_in_the_terminal_candidate_takes_precedence() {
+    let outcomes = run_settlement(
+        &[
+            r#"{"type":"message_end","message":{"role":"assistant","api":"a","provider":"p","model":"m","usage":{},"stopReason":"stop","timestamp":1,"content":"fallback"}}"#,
+            r#"{"type":"agent_end","willRetry":false,"messages":[{"role":"assistant","api":"a","provider":"p","model":"m","usage":{},"stopReason":"stop","timestamp":2,"content":"first"},{"role":"assistant","api":"a","provider":"p","model":"m","usage":{},"stopReason":"","timestamp":3,"content":"last"},{"role":"toolResult","toolCallId":"t","toolName":"read","content":[],"isError":false,"timestamp":4}]}"#,
+            r#"{"type":"agent_settled"}"#,
+        ],
+        false,
+    );
+    let [Settlement::Completed(message)] = outcomes.as_slice() else {
+        panic!("expected one completion, got {outcomes:?}");
+    };
+    assert_eq!(message.content.get(), r#""last""#);
+    assert_eq!(message.stop_reason, "end_turn");
+}
+
+#[test]
+fn retry_discards_the_earlier_message_end_and_needs_a_new_terminal_candidate() {
+    let fallback = r#"{"type":"message_end","message":{"role":"assistant","api":"a","provider":"p","model":"m","usage":{},"stopReason":"stop","timestamp":1,"content":"fallback"}}"#;
+    let terminal = r#"{"type":"agent_end","willRetry":false,"messages":[]}"#;
+    let retry = r#"{"type":"agent_end","willRetry":true,"messages":[]}"#;
+    let settled = r#"{"type":"agent_settled"}"#;
+    let outcomes = run_settlement(&[fallback, terminal, settled], false);
+    let [Settlement::Completed(message)] = outcomes.as_slice() else {
+        panic!("expected one completion, got {outcomes:?}");
+    };
+    assert_eq!(message.content.get(), r#""fallback""#);
+    for (frames, code) in [
+        (vec![fallback, settled], "pi_missing_agent_end"),
+        (
+            vec![fallback, retry, terminal, settled],
+            "pi_missing_final_message",
+        ),
+    ] {
+        let outcomes = run_settlement(&frames, false);
+        assert!(
+            matches!(
+                outcomes.as_slice(),
+                [Settlement::Failed { code: actual, .. }] if *actual == code
+            ),
+            "{outcomes:?}"
+        );
+    }
+}
+
+#[test]
+fn aborted_settlement_needs_cancel_intent_and_agent_errors_keep_their_message() {
+    let end = r#"{"type":"agent_end","willRetry":false,"messages":[{"role":"assistant","api":"a","provider":"p","model":"m","usage":{},"stopReason":"aborted","errorMessage":"interrupted","timestamp":1,"content":[]}]}"#;
+    let settled = r#"{"type":"agent_settled","aborted":true}"#;
+    assert!(matches!(
+        run_settlement(&[end, settled], true).as_slice(),
+        [Settlement::Cancelled]
+    ));
+    assert!(matches!(
+        run_settlement(&[end, settled], false).as_slice(),
+        [Settlement::Failed { code: "pi_agent_failed", message }] if message == "interrupted"
+    ));
+    assert!(matches!(
+        run_settlement(&[settled], true).as_slice(),
+        [Settlement::Cancelled]
+    ));
+}
+
+#[test]
+fn malformed_message_ends_and_candidates_end_the_run_once() {
+    let settled = r#"{"type":"agent_settled"}"#;
+    let terminal = r#"{"type":"agent_end","willRetry":false,"messages":[]}"#;
+    let bad_message_end = r#"{"type":"message_end","message":{"role":"assistant"}}"#;
+    let bad_candidate = r#"{"type":"agent_end","willRetry":false,"messages":[{"role":"assistant","api":"a","provider":"p","model":"m","usage":{},"stopReason":"stop","timestamp":"yesterday","content":[]}]}"#;
+    for (frames, code) in [
+        (
+            [bad_message_end, terminal, settled],
+            "pi_invalid_message_end",
+        ),
+        (
+            [bad_candidate, settled, settled],
+            "pi_invalid_final_message",
+        ),
+    ] {
+        let outcomes = run_settlement(&frames, false);
+        assert!(
+            matches!(
+                outcomes.as_slice(),
+                [Settlement::Failed { code: actual, .. }] if *actual == code
+            ),
+            "{outcomes:?}"
+        );
+    }
+}
+
+#[test]
+fn message_durations_must_be_numbers_or_null() {
+    let settled = r#"{"type":"agent_settled"}"#;
+    for duration in ["12.5", "null", r#""slow""#, "{}"] {
+        let assistant = format!(
+            r#"{{"role":"assistant","api":"a","provider":"p","model":"m","usage":{{}},"stopReason":"stop","timestamp":1,"content":[],"durationMs":{duration}}}"#
+        );
+        let tool_result = format!(
+            r#"{{"role":"toolResult","toolCallId":"t","toolName":"read","content":[],"isError":false,"timestamp":2,"durationMs":{duration}}}"#
+        );
+        let message_end = format!(r#"{{"type":"message_end","message":{assistant}}}"#);
+        let fallback = r#"{"type":"agent_end","willRetry":false,"messages":[]}"#;
+        let candidate = format!(
+            r#"{{"type":"agent_end","willRetry":false,"messages":[{assistant},{tool_result}]}}"#
+        );
+        for (frames, code) in [
+            (
+                vec![message_end.as_str(), fallback, settled],
+                "pi_invalid_message_end",
+            ),
+            (
+                vec![candidate.as_str(), settled],
+                "pi_invalid_final_message",
+            ),
+        ] {
+            let outcomes = run_settlement(&frames, false);
+            if matches!(duration, "12.5" | "null") {
+                assert!(matches!(outcomes.as_slice(), [Settlement::Completed(_)]));
+            } else {
+                assert!(
+                    matches!(outcomes.as_slice(), [Settlement::Failed { code: actual, .. }] if *actual == code),
+                    "{duration}: {outcomes:?}"
+                );
+            }
+        }
     }
 }
