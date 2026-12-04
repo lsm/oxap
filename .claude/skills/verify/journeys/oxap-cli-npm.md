@@ -36,7 +36,7 @@ Pack `dist/npm/cli-<host>`, `dist/npm/cli` and the SDK package left by the
 check above, install the three tarballs into a fresh project with
 `--offline`, and with `OXAP_SDK_BINARY_PATH` unset,
 `HOME` a temporary directory and `PATH` limited to `/usr/bin:/bin` plus
-`node`, call `resolveMakaiBinary()` and then `createMakaiClient()` and
+`node`, call `resolveOxapBinary()` and then `createOxapClient()` and
 `client.auth.listProviders()`. The resolved path must be
 `node_modules/@oxap/cli-<host>/bin/oxap`, and the provider list must be
 non-empty. `npx --no-install oxap --version` in that project must print the

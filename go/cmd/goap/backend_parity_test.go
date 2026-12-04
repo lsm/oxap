@@ -49,7 +49,7 @@ func TestBackendsMatchOapx(t *testing.T) {
 			scenario := readLines(t, filepath.Join(dir, "scenario.jsonl"))
 			goScenario := scenario
 			if backend == "memory" {
-				goScenario = goMemoryRequests(scenario)
+				goScenario = memoryRequestsAt(scenario, goMemoryRevision)
 			}
 			goExchange := exchangeWithChild(t, dir, backend, goScenario, goap, false)
 			if len(goExchange.envelopes) < len(scenario) {
@@ -61,15 +61,19 @@ func TestBackendsMatchOapx(t *testing.T) {
 			}
 			zigExchange := exchangeWithChild(t, dir, backend, scenario, oapx, true)
 			if backend == "memory" {
-				zigExpected.envelopes, zigExchange.envelopes = stagedMemoryParity(t, zigExpected.envelopes, zigExchange.envelopes)
+				zigExpected.envelopes, zigExchange.envelopes = stagedMemoryParity(t, zigExpected.envelopes, zigExchange.envelopes, zigMemoryRevision)
 			}
 			compareBackendExchanges(t, "oapx", zigExpected, zigExchange)
 			if rust != "" && rustHubServes(t, dir) {
 				t.Run("rust", func(t *testing.T) {
 					rustExpected := goExchange
-					rustExchange := exchangeWithChild(t, dir, backend, scenario, rust, false)
+					rustScenario := scenario
 					if backend == "memory" {
-						rustExpected.envelopes, rustExchange.envelopes = stagedMemoryParity(t, rustExpected.envelopes, rustExchange.envelopes)
+						rustScenario = memoryRequestsAt(scenario, rustMemoryRevision)
+					}
+					rustExchange := exchangeWithChild(t, dir, backend, rustScenario, rust, false)
+					if backend == "memory" {
+						rustExpected.envelopes, rustExchange.envelopes = stagedMemoryParity(t, rustExpected.envelopes, rustExchange.envelopes, rustMemoryRevision)
 					}
 					compareBackendExchanges(t, "oap-rust-hub", rustExpected, rustExchange)
 				})

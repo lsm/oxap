@@ -22,7 +22,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 
 import pytest
 
-from oxap_sdk.client import AuthOptions, MakaiClient
+from oxap_sdk.client import AuthOptions, OxapClient
 from oxap_sdk.transport import StdioTransport
 
 FIXTURE_SERVER = str(Path(__file__).parent / "fixtures" / "fake_server.py")
@@ -44,7 +44,7 @@ class FakeServerFactory:
     def __init__(self, directory: Path) -> None:
         self._directory = directory
         self._transports: List[StdioTransport] = []
-        self._clients: List[MakaiClient] = []
+        self._clients: List[OxapClient] = []
 
     def log_path(self) -> str:
         """Return a fresh path for a request log."""
@@ -59,7 +59,7 @@ class FakeServerFactory:
         self, config: Optional[Dict[str, Any]] = None, **kwargs: Any
     ) -> StdioTransport:
         env = dict(os.environ)
-        env["OAP_SDK_FAKE_CONFIG"] = self.write_config(config or {})
+        env["OXAP_SDK_FAKE_CONFIG"] = self.write_config(config or {})
         env.pop("OXAP_SDK_BINARY_PATH", None)
         transport = StdioTransport(
             command=sys.executable,
@@ -79,9 +79,9 @@ class FakeServerFactory:
         response_timeout: Optional[float] = None,
         frame_timeout: Optional[float] = None,
         **kwargs: Any,
-    ) -> MakaiClient:
+    ) -> OxapClient:
         transport = await self.transport(config, **kwargs)
-        client = MakaiClient(
+        client = OxapClient(
             transport,
             auth=auth,
             response_timeout=response_timeout,

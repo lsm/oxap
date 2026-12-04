@@ -229,13 +229,13 @@ impl ModelsApi {
                 ));
             }
         }
-        self.list_oap(&request).await
+        self.list_oxap(&request).await
     }
 
-    async fn list_oap(&self, request: &ListModelsRequest) -> Result<ListModelsResponse> {
+    async fn list_oxap(&self, request: &ListModelsRequest) -> Result<ListModelsResponse> {
         let frame = self
             .transport
-            .request_oap(
+            .request_oxap(
                 crate::wire::PROVIDER_PROFILE,
                 "provider.models.list.request",
                 match &request.provider_id {
@@ -248,7 +248,7 @@ impl ModelsApi {
             .await?;
         if frame.kind != "provider.models.list.response" {
             return Err(Error::protocol(
-                "unexpected OAP models response",
+                "unexpected OXAP models response",
                 Some("malformed_response"),
             ));
         }
@@ -258,7 +258,7 @@ impl ModelsApi {
             .and_then(Value::as_array)
             .ok_or_else(|| {
                 Error::protocol(
-                    "OAP models response has no models",
+                    "OXAP models response has no models",
                     Some("malformed_response"),
                 )
             })?;
@@ -267,7 +267,7 @@ impl ModelsApi {
             let mut mapped = entry.clone();
             let Some(obj) = mapped.as_object_mut() else {
                 return Err(Error::protocol(
-                    "OAP model entry is not an object",
+                    "OXAP model entry is not an object",
                     Some("malformed_response"),
                 ));
             };
@@ -294,14 +294,14 @@ impl ModelsApi {
                 Some(Value::String(name)) => {
                     if name != "discovered" && name != "fallback" {
                         return Err(Error::protocol(
-                            format!("OAP model entry has an unknown source: {name}"),
+                            format!("OXAP model entry has an unknown source: {name}"),
                             Some("malformed_response"),
                         ));
                     }
                 }
                 Some(_) => {
                     return Err(Error::protocol(
-                        "OAP model entry source must be a string when present".to_owned(),
+                        "OXAP model entry source must be a string when present".to_owned(),
                         Some("malformed_response"),
                     ))
                 }
@@ -316,7 +316,7 @@ impl ModelsApi {
             }
             let model: ModelDescriptor = serde_json::from_value(mapped).map_err(|err| {
                 Error::protocol(
-                    format!("OAP model entry is malformed: {err}"),
+                    format!("OXAP model entry is malformed: {err}"),
                     Some("malformed_response"),
                 )
             })?;

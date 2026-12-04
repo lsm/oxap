@@ -1,6 +1,6 @@
 """Provider auth listing and interactive login over agent-profile ``+auth``.
 
-The runtime owns credentials. A local OAP login is a flow-id-scoped exchange
+The runtime owns credentials. A local OXAP login is a flow-id-scoped exchange
 of start, URL/prompt/progress events, prompt replies, and one terminal.
 """
 
@@ -10,7 +10,7 @@ import inspect
 import logging
 from typing import Any, Dict, List, Mapping, Optional, Tuple, cast
 
-from .errors import MakaiAuthError
+from .errors import OxapAuthError
 from .transport import StdioTransport
 from .types import (
     AuthErrorEvent,
@@ -78,10 +78,10 @@ class AuthApi:
         """Return every auth provider the runtime knows about, with status.
 
         Raises:
-            MakaiAuthError: the request was rejected, timed out, or the
+            OxapAuthError: the request was rejected, timed out, or the
                 response was malformed.
         """
-        return await self._oap_list_providers()
+        return await self._oxap_list_providers()
 
     async def login(
         self,
@@ -91,7 +91,7 @@ class AuthApi:
         """Run one interactive login flow for ``provider_id``.
 
         Handler resolution is per-call handlers first, then the client-level
-        handlers, then none (spec §3.7). OAP carries no prompt answer, so a
+        handlers, then none (spec §3.7). OXAP carries no prompt answer, so a
         ``prompt`` event cancels the flow and fails with
         ``auth_input_unavailable`` rather than hanging.
 
@@ -103,16 +103,16 @@ class AuthApi:
                 This propagates rather than being converted, so a cancelled
                 login is indistinguishable from any other cancelled await; the
                 SDK still sends ``auth.login.cancel.request`` before re-raising.
-            MakaiAuthError: ``kind="cancelled"`` when the runtime reports the
+            OxapAuthError: ``kind="cancelled"`` when the runtime reports the
                 flow as cancelled; ``code="auth_input_unavailable"`` when a
                 prompt arrived;
                 ``kind="provider_error"`` when the provider rejected the
                 login; ``kind="transport_error"`` on timeouts.
         """
-        return await self._oap_login(provider_id, handlers)
+        return await self._oxap_login(provider_id, handlers)
 
-    async def _oap_list_providers(self) -> List[ProviderAuthInfo]:
-        from ._oap import envelope
+    async def _oxap_list_providers(self) -> List[ProviderAuthInfo]:
+        from ._oxap import envelope
         from ._protocol import AGENT
 
         request = envelope(AGENT, "auth.providers.request", {})
@@ -120,16 +120,16 @@ class AuthApi:
             await self._transport.send(request)
             frame = await route.next_frame(self._frame_timeout)
         if frame.get("type") == "error.response":
-            raise _oap_auth_error(frame)
+            raise _oxap_auth_error(frame)
         if frame.get("type") != "auth.providers.response":
-            raise MakaiAuthError("expected auth.providers.response", kind="transport_error")
+            raise OxapAuthError("expected auth.providers.response", kind="transport_error")
         providers = _require_payload(frame).get("providers")
         if not isinstance(providers, list):
-            raise MakaiAuthError("auth.providers.response has no providers array", kind="transport_error")
+            raise OxapAuthError("auth.providers.response has no providers array", kind="transport_error")
         result: List[ProviderAuthInfo] = []
         for item in providers:
             if not isinstance(item, dict):
-                raise MakaiAuthError("auth provider is not an object", kind="transport_error")
+                raise OxapAuthError("auth provider is not an object", kind="transport_error")
             status = item.get("auth_status", "unknown")
             if status not in _VALID_AUTH_STATUSES:
                 status = "unknown"
@@ -141,12 +141,12 @@ class AuthApi:
             ))
         return result
 
-    async def _oap_login(self, provider_id: str, handlers: Optional[AuthFlowHandlers]) -> None:
-        from ._oap import envelope
+    async def _oxap_login(self, provider_id: str, handlers: Optional[AuthFlowHandlers]) -> None:
+        from ._oxap import envelope
         from ._protocol import AGENT
 
         if not provider_id:
-            raise MakaiAuthError("login requires a provider id", kind="provider_error", code="invalid_request")
+            raise OxapAuthError("login requires a provider id", kind="provider_error", code="invalid_request")
         effective = handlers or self._default_handlers
         start = envelope(AGENT, "auth.login.start.request", {"provider_id": provider_id})
         flow_id: Optional[str] = None
@@ -157,27 +157,27 @@ class AuthApi:
                 await self._transport.send(start)
                 response = await flow.next_frame(self._frame_timeout)
                 if response.get("type") == "error.response":
-                    raise _oap_auth_error(response)
+                    raise _oxap_auth_error(response)
                 if response.get("type") != "auth.login.start.response":
-                    raise MakaiAuthError("expected auth.login.start.response", kind="transport_error")
+                    raise OxapAuthError("expected auth.login.start.response", kind="transport_error")
                 flow_id = _require_payload(response).get("flow_id")
                 if not isinstance(flow_id, str) or not flow_id:
-                    raise MakaiAuthError("auth login start omitted flow_id", kind="transport_error")
+                    raise OxapAuthError("auth login start omitted flow_id", kind="transport_error")
 
                 while True:
                     frame = await flow.next_frame(self._frame_timeout)
                     kind = frame.get("type")
                     if kind == "error.response":
-                        raise _oap_auth_error(frame)
+                        raise _oxap_auth_error(frame)
                     if kind not in ("auth.login.event", "auth.login.completed"):
-                        raise MakaiAuthError(f"unexpected auth flow envelope: {kind}", kind="transport_error")
+                        raise OxapAuthError(f"unexpected auth flow envelope: {kind}", kind="transport_error")
                     sequence = frame.get("sequence")
                     if not isinstance(sequence, int) or sequence != expected_sequence:
-                        raise MakaiAuthError("auth flow sequence gap", kind="transport_error", code="protocol_violation")
+                        raise OxapAuthError("auth flow sequence gap", kind="transport_error", code="protocol_violation")
                     expected_sequence += 1
                     payload = _require_payload(frame)
                     if payload.get("flow_id") != flow_id or payload.get("provider_id") != provider_id:
-                        raise MakaiAuthError("auth flow identity changed", kind="transport_error", code="protocol_violation")
+                        raise OxapAuthError("auth flow identity changed", kind="transport_error", code="protocol_violation")
 
                     if kind == "auth.login.completed":
                         settled = True
@@ -188,7 +188,7 @@ class AuthApi:
                         raw_error = payload.get("error")
                         error = raw_error if isinstance(raw_error, dict) else {}
                         message = error.get("message") or ("auth login cancelled" if status == "cancelled" else "auth login failed")
-                        raise MakaiAuthError(str(message), kind="cancelled" if status == "cancelled" else "provider_error",
+                        raise OxapAuthError(str(message), kind="cancelled" if status == "cancelled" else "provider_error",
                                              code=error.get("code") if isinstance(error.get("code"), str) else None)
 
                     event_kind = payload.get("kind")
@@ -199,10 +199,10 @@ class AuthApi:
                         event = AuthProgressEvent(flow_id=flow_id, provider_id=provider_id,
                                                   message=str(payload.get("message", "")))
                     elif event_kind == "prompt":
-                        raise MakaiAuthError("manual login input cannot be sent over OAP",
+                        raise OxapAuthError("manual login input cannot be sent over OXAP",
                                              kind="provider_error", code="auth_input_unavailable")
                     else:
-                        raise MakaiAuthError("unknown OAP auth event kind", kind="transport_error")
+                        raise OxapAuthError("unknown OXAP auth event kind", kind="transport_error")
                     await self._emit(effective, event)
             except BaseException:
                 if flow_id and not settled:
@@ -218,10 +218,10 @@ class AuthApi:
             result = handlers.on_event(event)
             if inspect.isawaitable(result):
                 await result
-        except MakaiAuthError:
+        except OxapAuthError:
             raise
         except Exception as exc:
-            raise MakaiAuthError(str(exc), kind="unknown") from exc
+            raise OxapAuthError(str(exc), kind="unknown") from exc
 
 
 def flatten_auth_event(payload: Mapping[str, Any]) -> AuthEvent:
@@ -234,10 +234,10 @@ def flatten_auth_event(payload: Mapping[str, Any]) -> AuthEvent:
         value = payload.get(variant)
         if isinstance(value, dict):
             return _normalize(variant, value)
-    raise MakaiAuthError(f"unknown auth_event variant: {dict(payload)!r}", kind="unknown")
+    raise OxapAuthError(f"unknown auth_event variant: {dict(payload)!r}", kind="unknown")
 
 
-def _oap_auth_error(frame: Mapping[str, Any]) -> MakaiAuthError:
+def _oxap_auth_error(frame: Mapping[str, Any]) -> OxapAuthError:
     payload = frame.get("payload")
     if not isinstance(payload, dict):
         payload = {}
@@ -245,8 +245,8 @@ def _oap_auth_error(frame: Mapping[str, Any]) -> MakaiAuthError:
     if not isinstance(detail, dict):
         detail = payload
     code = detail.get("code")
-    return MakaiAuthError(
-        str(detail.get("message") or "OAP auth request failed"),
+    return OxapAuthError(
+        str(detail.get("message") or "OXAP auth request failed"),
         kind="provider_error", code=code if isinstance(code, str) else None,
     )
 
@@ -287,7 +287,7 @@ def _normalize(variant: str, data: Mapping[str, Any]) -> AuthEvent:
 def _string_field(data: Mapping[str, Any], key: str) -> str:
     value = data.get(key)
     if not isinstance(value, str):
-        raise MakaiAuthError(
+        raise OxapAuthError(
             f'auth_event field "{key}" missing or not a string', kind="transport_error"
         )
     return value
@@ -303,7 +303,7 @@ def _optional_string_field(data: Mapping[str, Any], key: str) -> Optional[str]:
 def _require_payload(frame: Mapping[str, Any]) -> Dict[str, Any]:
     payload = frame.get("payload")
     if not isinstance(payload, dict):
-        raise MakaiAuthError(
+        raise OxapAuthError(
             f"envelope {frame.get('type')} missing payload object", kind="transport_error"
         )
     return payload

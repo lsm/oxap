@@ -12,7 +12,7 @@ use tokio::task::JoinHandle;
 
 use crate::error::{Error, Result};
 use crate::wire::{
-    Frame, AGENT_PROFILE, OAP_PROTOCOL, OAP_VERSION, PROVIDER_PROFILE, SDK_PARTICIPANT,
+    Frame, AGENT_PROFILE, OXAP_PROTOCOL, OXAP_VERSION, PROVIDER_PROFILE, SDK_PARTICIPANT,
 };
 
 const SHUTDOWN_GRACE: Duration = Duration::from_millis(500);
@@ -345,9 +345,10 @@ impl Transport {
                             Ok(frame) => {
                                 let protocol = frame.raw.get("protocol").and_then(Value::as_str);
                                 let version = frame.raw.get("version").and_then(Value::as_str);
-                                if protocol != Some(OAP_PROTOCOL) || version != Some(OAP_VERSION) {
+                                if protocol != Some(OXAP_PROTOCOL) || version != Some(OXAP_VERSION)
+                                {
                                     reader_router.close(format!(
-                                        "OAP frame is on {} {}, not {OAP_PROTOCOL} {OAP_VERSION}",
+                                        "OXAP frame is on {} {}, not {OXAP_PROTOCOL} {OXAP_VERSION}",
                                         protocol.unwrap_or("no protocol"),
                                         version.unwrap_or("no version")
                                     ));
@@ -395,7 +396,7 @@ impl Transport {
         let transport = Self { inner };
 
         transport
-            .initialize_oap(&options)
+            .initialize_oxap(&options)
             .await
             .inspect_err(|_| transport.begin_shutdown())?;
         Ok(transport)
@@ -426,9 +427,9 @@ impl Transport {
             .any(|advertised| advertised == feature)
     }
 
-    async fn initialize_oap(&self, options: &TransportOptions) -> Result<()> {
+    async fn initialize_oxap(&self, options: &TransportOptions) -> Result<()> {
         let response = self
-            .request_oap(
+            .request_oxap(
                 AGENT_PROFILE,
                 "protocol.initialize.request",
                 json!({
@@ -445,12 +446,12 @@ impl Transport {
             || response.payload_str("profile") != Some(AGENT_PROFILE)
         {
             return Err(Error::protocol(
-                "OAP agent initialization failed",
+                "OXAP agent initialization failed",
                 Some("protocol_mismatch"),
             ));
         }
         let capabilities = self
-            .request_oap(
+            .request_oxap(
                 AGENT_PROFILE,
                 "capabilities.request",
                 json!({}),
@@ -465,13 +466,13 @@ impl Transport {
             .filter(|value| !value.is_empty())
             .ok_or_else(|| {
                 Error::protocol(
-                    "OAP capabilities omitted capability_revision",
+                    "OXAP capabilities omitted capability_revision",
                     Some("malformed_response"),
                 )
             })?;
         if capabilities.kind != "capabilities.response" {
             return Err(Error::protocol(
-                "OAP agent capabilities failed",
+                "OXAP agent capabilities failed",
                 Some("protocol_mismatch"),
             ));
         }
@@ -515,7 +516,7 @@ impl Transport {
             .unwrap_or_else(std::sync::PoisonError::into_inner) =
             declared_tool_source(described.get("sources"));
         let describe = match self
-            .request_oap(
+            .request_oxap(
                 PROVIDER_PROFILE,
                 "provider.describe.request",
                 json!({}),
@@ -539,14 +540,14 @@ impl Transport {
         };
         if describe.kind != "provider.describe.response" {
             return Err(Error::protocol(
-                "OAP provider description failed",
+                "OXAP provider description failed",
                 Some("protocol_mismatch"),
             ));
         }
         Ok(())
     }
 
-    pub(crate) async fn request_oap(
+    pub(crate) async fn request_oxap(
         &self,
         profile: &str,
         kind: &str,
@@ -555,16 +556,16 @@ impl Transport {
         timeout: Duration,
     ) -> Result<Frame> {
         if profile == PROVIDER_PROFILE && self.inner.agent_only.load(Ordering::Acquire) {
-            return Err(crate::oap::unsupported("the model-provider-core profile"));
+            return Err(crate::oxap::unsupported("the model-provider-core profile"));
         }
         let id = crate::ids::new_ulid();
         let mut subscription = self.subscribe_reply(&id);
-        self.send_oap(profile, kind, &id, payload, scope)?;
+        self.send_oxap(profile, kind, &id, payload, scope)?;
         let response = subscription.next_within(timeout, kind).await?;
         let refusal = response.kind == "error.response" || response.kind == "protocol.error";
         if !refusal && response.profile.as_deref() != Some(profile) {
             return Err(Error::protocol(
-                "response is not on the requested OAP profile and version",
+                "response is not on the requested OXAP profile and version",
                 Some("protocol_mismatch"),
             ));
         }
@@ -576,14 +577,14 @@ impl Transport {
             return Err(Error::protocol(
                 err.get("message")
                     .and_then(Value::as_str)
-                    .unwrap_or("OAP request failed"),
+                    .unwrap_or("OXAP request failed"),
                 err.get("code").and_then(Value::as_str),
             ));
         }
         Ok(response)
     }
 
-    pub(crate) fn send_oap(
+    pub(crate) fn send_oxap(
         &self,
         profile: &str,
         kind: &str,
@@ -591,10 +592,10 @@ impl Transport {
         payload: Value,
         scope: Option<(&str, &str)>,
     ) -> Result<()> {
-        self.send_oap_scoped(profile, kind, id, payload, scope.as_slice())
+        self.send_oxap_scoped(profile, kind, id, payload, scope.as_slice())
     }
 
-    pub(crate) fn send_oap_scoped(
+    pub(crate) fn send_oxap_scoped(
         &self,
         profile: &str,
         kind: &str,
@@ -602,7 +603,7 @@ impl Transport {
         payload: Value,
         scopes: &[(&str, &str)],
     ) -> Result<()> {
-        let mut envelope = json!({ "protocol": OAP_PROTOCOL, "version": OAP_VERSION, "profile": profile, "type": kind, "id": id, "payload": payload });
+        let mut envelope = json!({ "protocol": OXAP_PROTOCOL, "version": OXAP_VERSION, "profile": profile, "type": kind, "id": id, "payload": payload });
         if profile == AGENT_PROFILE
             && kind != "protocol.initialize.request"
             && kind != "capabilities.request"

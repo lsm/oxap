@@ -70,17 +70,27 @@ old repository URL and old tags are never rewritten. Each new version needs the
 new path.
 
 **TypeScript.** Import from `@oxap/sdk` instead of `oap-sdk`, and from
-`@oxap/client` instead of `oap-client`. Exported names such as `MakaiClient`
-and the `Oap*` types do not change.
+`@oxap/client` instead of `oap-client`. In 0.2 every `Makai*` and `Oap*`
+export becomes `Oxap*`, and the `OAP_*` constants become `OXAP_*`. Both
+`createMakaiClient` and `createOapClient` become `createOxapClient`, and
+`resolveMakaiBinary` becomes `resolveOxapBinary`. A downloaded binary is
+cached under `~/.cache/oxap/bin` instead of `~/.cache/makai/bin`. In
+`@oxap/client`, `OapClient`, `OapSession` and `OapError` become `OxapClient`,
+`OxapSession` and `OxapError`; `AgentServiceClient` is unchanged.
 
 **Python.** Install `oxap-sdk` and change `import oap_sdk` to
 `import oxap_sdk`. There is no `oap_sdk` compatibility module, because that
-name would collide with the unrelated PyPI package. Class names such as
-`MakaiClient` do not change.
+name would collide with the unrelated PyPI package. From 0.2 the `Makai*`
+classes are `Oxap*` (`MakaiClient` is `OxapClient`, `SyncMakaiClient` is
+`SyncOxapClient`, and the errors likewise), `resolve_makai_binary` is
+`resolve_oxap_binary`, and downloaded binaries are cached under
+`~/.cache/oxap/bin` instead of `~/.cache/makai/bin`.
 
 **Rust.** Rename the dependency, for example `oap-sdk` to `oxap-sdk` in
 `Cargo.toml`, and the crate paths in code with it (`oap_sdk::` to
-`oxap_sdk::`).
+`oxap_sdk::`). From 0.2 the test fake is the `oxap-protocol-fake` binary and
+downloaded binaries are cached under `~/.cache/oxap/bin` instead of
+`~/.cache/makai/bin`.
 
 ## Environment variables
 

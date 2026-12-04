@@ -35,14 +35,14 @@ impl std::fmt::Debug for ProviderApi {
 impl ProviderApi {
     pub async fn complete(&self, request: ExecutionRequest) -> Result<CompletionResponse> {
         request.validate()?;
-        self.complete_oap(&request).await
+        self.complete_oxap(&request).await
     }
 
-    async fn complete_oap(&self, request: &ExecutionRequest) -> Result<CompletionResponse> {
+    async fn complete_oxap(&self, request: &ExecutionRequest) -> Result<CompletionResponse> {
         let provider_id = provider_id_from_ref(&request.model_ref);
-        match self.complete_oap_once(request).await {
+        match self.complete_oxap_once(request).await {
             Ok(response) => Ok(response),
-            Err(error) if crate::oap::is_auth_failure(&error) => {
+            Err(error) if crate::oxap::is_auth_failure(&error) => {
                 let Some(provider_id) = provider_id else {
                     return Err(error);
                 };
@@ -61,10 +61,10 @@ impl ProviderApi {
                     .login(&provider_id, None)
                     .await
                     .map_err(|_| Error::auth_required(&provider_id, error.message().to_owned()))?;
-                self.complete_oap_once(request)
+                self.complete_oxap_once(request)
                     .await
                     .map_err(|retry_error| {
-                        if crate::oap::is_auth_failure(&retry_error) {
+                        if crate::oxap::is_auth_failure(&retry_error) {
                             Error::auth_required(provider_id, retry_error.message().to_owned())
                         } else {
                             retry_error
@@ -75,20 +75,20 @@ impl ProviderApi {
         }
     }
 
-    async fn complete_oap_once(&self, request: &ExecutionRequest) -> Result<CompletionResponse> {
+    async fn complete_oxap_once(&self, request: &ExecutionRequest) -> Result<CompletionResponse> {
         let create = self
             .transport
-            .request_oap(
+            .request_oxap(
                 PROVIDER_PROFILE,
                 "inference.create.request",
-                oap_create_payload(request)?,
+                oxap_create_payload(request)?,
                 None,
                 self.response_timeout,
             )
             .await?;
         let inference_id = accepted_inference(&create)?;
         let mut subscription = self.transport.subscribe_inference(&inference_id);
-        let mut guard = OapInferenceGuard::new(Arc::clone(&self.transport), inference_id);
+        let mut guard = OxapInferenceGuard::new(Arc::clone(&self.transport), inference_id);
         loop {
             let frame = subscription
                 .next_within(self.response_timeout, "inference.completed")
@@ -102,7 +102,7 @@ impl ProviderApi {
                             Some("malformed_response"),
                         )
                     })?;
-                    return crate::oap::response(
+                    return crate::oxap::response(
                         final_message,
                         frame.payload(),
                         &request.model_ref,
@@ -136,25 +136,25 @@ impl ProviderApi {
             let policy = request.options.auth_retry_policy.or(this.auth_retry_policy).unwrap_or_default();
             let provider_id = provider_id_from_ref(&request.model_ref);
             let mut retried = false;
-            'oap_attempt: loop {
-                let inference_id = match this.transport.request_oap(
-                    PROVIDER_PROFILE, "inference.create.request", oap_create_payload(&request)?, None, this.response_timeout,
+            'oxap_attempt: loop {
+                let inference_id = match this.transport.request_oxap(
+                    PROVIDER_PROFILE, "inference.create.request", oxap_create_payload(&request)?, None, this.response_timeout,
                 ).await.and_then(|frame| accepted_inference(&frame)) {
                     Ok(id) => id,
-                    Err(error) if crate::oap::is_auth_failure(&error) => {
+                    Err(error) if crate::oxap::is_auth_failure(&error) => {
                         let Some(provider_id) = provider_id.as_deref() else { Err(error)?; unreachable!() };
                         if !retried && policy == AuthRetryPolicy::AutoOnce {
                             retried = true;
                             this.auth.login(provider_id, None).await
                                 .map_err(|_| Error::auth_required(provider_id, error.message().to_owned()))?;
-                            continue 'oap_attempt;
+                            continue 'oxap_attempt;
                         }
                         Err(Error::auth_required(provider_id, error.message().to_owned()))?
                     }
                     Err(error) => Err(error)?,
                 };
                 let mut subscription = this.transport.subscribe_inference(&inference_id);
-                let mut guard = OapInferenceGuard::new(Arc::clone(&this.transport), inference_id);
+                let mut guard = OxapInferenceGuard::new(Arc::clone(&this.transport), inference_id);
                 let mut kinds = HashMap::<u64, String>::new();
                 let mut start: Option<ProviderEvent> = None;
                 let mut yielded_content = false;
@@ -215,13 +215,13 @@ impl ProviderApi {
                                 err.get("code").and_then(serde_json::Value::as_str).map(str::to_owned),
                                 provider_id.clone(),
                             );
-                            if crate::oap::is_auth_failure(&error) {
+                            if crate::oxap::is_auth_failure(&error) {
                                 let Some(provider_id) = provider_id.as_deref() else { Err(error)?; unreachable!() };
                                 if !yielded_content && !retried && policy == AuthRetryPolicy::AutoOnce {
                                     retried = true;
                                     this.auth.login(provider_id, None).await
                                         .map_err(|_| Error::auth_required(provider_id, error.message().to_owned()))?;
-                                    continue 'oap_attempt;
+                                    continue 'oxap_attempt;
                                 }
                                 Err(Error::auth_required(provider_id, error.message().to_owned()))?;
                             }
@@ -236,20 +236,20 @@ impl ProviderApi {
     }
 }
 
-fn oap_create_payload(request: &ExecutionRequest) -> Result<serde_json::Value> {
+fn oxap_create_payload(request: &ExecutionRequest) -> Result<serde_json::Value> {
     if request.tools.iter().any(crate::types::Tool::is_executable) {
-        return Err(crate::oap::unsupported(
+        return Err(crate::oxap::unsupported(
             "client-executed tools on direct provider inference",
         ));
     }
     let mut payload = json!({
         "model_ref": request.model_ref,
-        "messages": crate::oap::messages(request)?,
+        "messages": crate::oxap::messages(request)?,
         "stream": true,
     });
     let fields = payload
         .as_object_mut()
-        .ok_or_else(|| Error::invalid_request("OAP inference payload is not an object"))?;
+        .ok_or_else(|| Error::invalid_request("OXAP inference payload is not an object"))?;
     if let Some(tokens) = request.options.max_tokens {
         fields.insert("max_output_tokens".to_owned(), json!(tokens));
     }
@@ -277,7 +277,7 @@ fn oap_create_payload(request: &ExecutionRequest) -> Result<serde_json::Value> {
         let tools = request
             .tools
             .iter()
-            .map(crate::oap::tool_definition)
+            .map(crate::oxap::tool_definition)
             .collect::<Result<Vec<_>>>()?;
         fields.insert("tools".to_owned(), json!(tools));
     }
@@ -287,7 +287,7 @@ fn oap_create_payload(request: &ExecutionRequest) -> Result<serde_json::Value> {
 fn accepted_inference(frame: &Frame) -> Result<String> {
     if frame.kind != "inference.create.response" {
         return Err(Error::protocol(
-            "unexpected OAP inference response",
+            "unexpected OXAP inference response",
             Some("malformed_response"),
         ));
     }
@@ -316,13 +316,13 @@ fn accepted_inference(frame: &Frame) -> Result<String> {
     })
 }
 
-struct OapInferenceGuard {
+struct OxapInferenceGuard {
     transport: Arc<Transport>,
     id: String,
     settled: bool,
 }
 
-impl OapInferenceGuard {
+impl OxapInferenceGuard {
     fn new(transport: Arc<Transport>, id: String) -> Self {
         Self {
             transport,
@@ -335,10 +335,10 @@ impl OapInferenceGuard {
     }
 }
 
-impl Drop for OapInferenceGuard {
+impl Drop for OxapInferenceGuard {
     fn drop(&mut self) {
         if !self.settled {
-            let _ = self.transport.send_oap(
+            let _ = self.transport.send_oxap(
                 PROVIDER_PROFILE,
                 "inference.cancel.request",
                 &new_ulid(),
@@ -360,13 +360,13 @@ mod create_payload_tests {
             "hello",
         )
         .with_header("x-opencode-session", "video-7");
-        let payload = oap_create_payload(&headed).expect("payload");
+        let payload = oxap_create_payload(&headed).expect("payload");
         assert_eq!(
             payload["headers"],
             json!({ "x-opencode-session": "video-7" })
         );
         let plain = ExecutionRequest::prompt("fixture/openai-responses@mock", "hello");
-        let payload = oap_create_payload(&plain).expect("payload");
+        let payload = oxap_create_payload(&plain).expect("payload");
         assert!(payload.get("headers").is_none());
     }
 
@@ -382,7 +382,7 @@ mod create_payload_tests {
             };
             let request = ExecutionRequest::prompt("fixture/openai-responses@mock", "hello")
                 .with_options(options);
-            let payload = oap_create_payload(&request).expect("payload");
+            let payload = oxap_create_payload(&request).expect("payload");
             assert_eq!(
                 payload["reasoning"],
                 json!({ "enabled": enabled, "effort": name })

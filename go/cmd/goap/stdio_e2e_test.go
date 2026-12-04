@@ -36,7 +36,7 @@ func TestMain(m *testing.M) {
 func oapBinary(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
-		goTool := os.Getenv("OAP_GO")
+		goTool := os.Getenv("OXAP_GO")
 		if goTool == "" {
 			goTool = "go"
 		}
@@ -259,7 +259,7 @@ func TestHubStdioDrivesAFullSessionAsGoapDoes(t *testing.T) {
 	zig := spawnBinary(t, oapx, oxapHubArgs(t, memoryRegistry))
 	driveFullSession(t, zig)
 
-	goLines, zigLines := normalisedTranscript(t, goap.transcript, true), normalisedTranscript(t, zig.transcript, false)
+	goLines, zigLines := normalisedTranscript(t, goap.transcript, goMemoryRevision), normalisedTranscript(t, zig.transcript, zigMemoryRevision)
 	if len(goLines) != len(zigLines) {
 		t.Errorf("goap answered %d lines and oapx answered %d", len(goLines), len(zigLines))
 	}
@@ -270,7 +270,7 @@ func TestHubStdioDrivesAFullSessionAsGoapDoes(t *testing.T) {
 	}
 }
 
-func normalisedTranscript(t *testing.T, lines []string, isGo bool) []string {
+func normalisedTranscript(t *testing.T, lines []string, revision string) []string {
 	t.Helper()
 	aliases := map[string]string{}
 	normalised := make([]string, 0, len(lines))
@@ -279,7 +279,7 @@ func normalisedTranscript(t *testing.T, lines []string, isGo bool) []string {
 		if err := json.Unmarshal([]byte(line), &parsed); err != nil {
 			t.Fatalf("line %q: %v", line, err)
 		}
-		alignMemoryHub(t, parsed, isGo)
+		alignMemoryHub(t, parsed, revision)
 		aliasMinted(parsed, aliases)
 		encoded, err := json.MarshalIndent(parsed, "", "  ")
 		if err != nil {

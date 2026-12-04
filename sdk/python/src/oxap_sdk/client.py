@@ -1,6 +1,6 @@
 """The top-level client: one transport, four namespaces.
 
-``MakaiClient`` owns a single ``oxap serve --config <generated-server.json>`` child process and exposes
+``OxapClient`` owns a single ``oxap serve --config <generated-server.json>`` child process and exposes
 ``auth``, ``models``, ``provider``, and ``agent`` over it. The protocols
 multiplex, so concurrent calls on one client are fine; ordering is guaranteed
 only within a stream or session.
@@ -14,11 +14,11 @@ from typing import Any, Generator, Mapping, Optional, Sequence, Type
 
 from .auth import AuthApi
 from .binary import BinaryResolverOptions
-from ._oap import AgentApi, ModelsApi, ProviderApi
+from ._oxap import AgentApi, ModelsApi, ProviderApi
 from .transport import DEFAULT_HANDSHAKE_TIMEOUT_S, StdioTransport
 from .types import AuthFlowHandlers, AuthRetryPolicy
 
-__all__ = ["MakaiClient", "AuthOptions", "connect"]
+__all__ = ["OxapClient", "AuthOptions", "connect"]
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,7 @@ class AuthOptions:
     ``auth_retry_policy="auto_once"`` lets ``provider`` and ``agent`` calls run
     one login automatically when they hit ``auth_required``. Interactive
     providers need ``handlers`` for that to succeed; without them the call
-    fails fast with :class:`~oxap_sdk.errors.MakaiAuthRequiredError` rather than
+    fails fast with :class:`~oxap_sdk.errors.OxapAuthRequiredError` rather than
     hanging (spec §3.7).
     """
 
@@ -36,8 +36,8 @@ class AuthOptions:
     handlers: Optional[AuthFlowHandlers] = None
 
 
-class MakaiClient:
-    """A connected Makai runtime.
+class OxapClient:
+    """A connected oxap runtime.
 
     Prefer :func:`connect`, or use this class as an async context manager::
 
@@ -85,7 +85,7 @@ class MakaiClient:
         """Terminate the runtime process. Idempotent."""
         await self._transport.close()
 
-    async def __aenter__(self) -> "MakaiClient":
+    async def __aenter__(self) -> "OxapClient":
         return self
 
     async def __aexit__(
@@ -124,9 +124,9 @@ class _ClientConnector:
         self._frame_timeout = frame_timeout
         self._handshake_timeout = handshake_timeout
         self._idle_timeout = idle_timeout
-        self._client: Optional[MakaiClient] = None
+        self._client: Optional[OxapClient] = None
 
-    async def _open(self) -> MakaiClient:
+    async def _open(self) -> OxapClient:
         transport = StdioTransport(
             command=self._command,
             args=self._args,
@@ -137,7 +137,7 @@ class _ClientConnector:
         )
         await transport.connect()
         try:
-            client = MakaiClient(
+            client = OxapClient(
                 transport,
                 auth=self._auth,
                 response_timeout=self._response_timeout,
@@ -150,10 +150,10 @@ class _ClientConnector:
         self._client = client
         return client
 
-    def __await__(self) -> Generator[Any, None, MakaiClient]:
+    def __await__(self) -> Generator[Any, None, OxapClient]:
         return self._open().__await__()
 
-    async def __aenter__(self) -> MakaiClient:
+    async def __aenter__(self) -> OxapClient:
         return await self._open()
 
     async def __aexit__(
@@ -179,7 +179,7 @@ def connect(
     handshake_timeout: float = DEFAULT_HANDSHAKE_TIMEOUT_S,
     idle_timeout: Optional[float] = None,
 ) -> _ClientConnector:
-    """Start a combined OAP agent/provider stdio runtime and return a client.
+    """Start a combined OXAP agent/provider stdio runtime and return a client.
 
     Usable both ways::
 
@@ -189,7 +189,7 @@ def connect(
 
     Args:
         command: Explicit binary to run. Defaults to
-            :func:`~oxap_sdk.binary.resolve_makai_binary`.
+            :func:`~oxap_sdk.binary.resolve_oxap_binary`.
         args: Process arguments. The default passes a generated service
             config. Explicit arguments are passed through.
         cwd: Working directory for the child process.
@@ -203,7 +203,7 @@ def connect(
             event before it is cancelled. None, the default, sets no limit,
             so a model may think as long as it needs.
         frame_timeout: Seconds to wait for an auth frame (default 30).
-        handshake_timeout: Seconds to wait for OAP initialize.
+        handshake_timeout: Seconds to wait for OXAP initialize.
     """
     return _ClientConnector(
         command=command,

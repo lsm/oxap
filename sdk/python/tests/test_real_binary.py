@@ -17,7 +17,7 @@ The ``auth`` protocol is **not** exercised here by default. On macOS the login
 Keychain is the primary credential store, and an unsigned local build blocks on
 a Keychain access prompt that never surfaces from a non-interactive shell, so
 ``auth.providers.request`` never answers and the request hangs. Set
-``OAP_SDK_TEST_REAL_AUTH=1`` to opt in where the runtime can reach its store
+``OXAP_SDK_TEST_REAL_AUTH=1`` to opt in where the runtime can reach its store
 without prompting (Linux CI, or a signed build with a granted ACL).
 """
 
@@ -34,8 +34,8 @@ from pathlib import Path
 import pytest
 
 from conftest import process_alive
-from oxap_sdk.client import MakaiClient
-from oxap_sdk.errors import MakaiProtocolError, MakaiStreamError
+from oxap_sdk.client import OxapClient
+from oxap_sdk.errors import OxapProtocolError, OxapStreamError
 from oxap_sdk.transport import StdioTransport
 
 pytestmark = pytest.mark.real_binary
@@ -46,7 +46,7 @@ SMOKE_PROVIDERS = {
         {"id": "smoke", "name": "Smoke", "api": "openai-completions",
          "base_url": "http://127.0.0.1:9/v1", "auth": "none", "models": ["smoke-model"]},
         {"id": "smoke-keyed", "name": "Smoke Keyed", "api": "openai-completions",
-         "base_url": "http://127.0.0.1:9/v1", "auth": {"env": "OAP_SMOKE_KEY_THAT_IS_NEVER_SET"},
+         "base_url": "http://127.0.0.1:9/v1", "auth": {"env": "OXAP_SMOKE_KEY_THAT_IS_NEVER_SET"},
          "models": ["keyed-model"]},
     ]
 }
@@ -96,7 +96,7 @@ async def test_handshake_against_the_real_host(real_binary: str) -> None:
 
 async def test_models_list_returns_the_declared_endpoints_models(real_binary: str) -> None:
     transport = await open_transport(real_binary)
-    client = MakaiClient(transport, response_timeout=10.0)
+    client = OxapClient(transport, response_timeout=10.0)
     try:
         result = await client.models.list()
         assert {model.model_ref for model in result.models} >= {
@@ -115,7 +115,7 @@ async def test_models_list_returns_the_declared_endpoints_models(real_binary: st
 async def test_model_refs_round_trip_opaquely(real_binary: str) -> None:
     """A ref taken from list must resolve without the caller touching it."""
     transport = await open_transport(real_binary)
-    client = MakaiClient(transport, response_timeout=10.0)
+    client = OxapClient(transport, response_timeout=10.0)
     try:
         listed = (await client.models.list()).models[0]
         resolved = await client.models.resolve(
@@ -128,10 +128,10 @@ async def test_model_refs_round_trip_opaquely(real_binary: str) -> None:
 
 async def test_resolve_unknown_model_is_a_protocol_error(real_binary: str) -> None:
     transport = await open_transport(real_binary)
-    client = MakaiClient(transport, response_timeout=10.0)
+    client = OxapClient(transport, response_timeout=10.0)
     try:
         provider_id = (await client.models.list()).models[0].provider_id
-        with pytest.raises(MakaiProtocolError) as excinfo:
+        with pytest.raises(OxapProtocolError) as excinfo:
             await client.models.resolve(provider_id=provider_id, model_id="definitely-not-a-model")
         assert excinfo.value.code == "model_not_found"
     finally:
@@ -140,7 +140,7 @@ async def test_resolve_unknown_model_is_a_protocol_error(real_binary: str) -> No
 
 async def test_filtered_list_narrows_the_catalogue(real_binary: str) -> None:
     transport = await open_transport(real_binary)
-    client = MakaiClient(transport, response_timeout=10.0)
+    client = OxapClient(transport, response_timeout=10.0)
     try:
         everything = await client.models.list()
         provider_id = everything.models[0].provider_id
@@ -154,7 +154,7 @@ async def test_filtered_list_narrows_the_catalogue(real_binary: str) -> None:
 
 async def test_concurrent_requests_do_not_cross_talk(real_binary: str) -> None:
     transport = await open_transport(real_binary)
-    client = MakaiClient(transport, response_timeout=15.0)
+    client = OxapClient(transport, response_timeout=15.0)
     try:
         results = await asyncio.gather(*(client.models.list() for _ in range(8)))
         counts = {len(result.models) for result in results}
@@ -194,7 +194,7 @@ async def test_close_terminates_the_real_process(real_binary: str) -> None:
 
 async def test_context_manager_closes_the_real_process(real_binary: str) -> None:
     async with StdioTransport(command=real_binary, env=smoke_env()) as transport:
-        client = MakaiClient(transport, response_timeout=10.0)
+        client = OxapClient(transport, response_timeout=10.0)
         assert (await client.models.list()).models
         pid = transport.pid
     assert pid is not None
@@ -207,9 +207,9 @@ async def test_context_manager_closes_the_real_process(real_binary: str) -> None
 
 async def test_requests_after_close_fail_cleanly(real_binary: str) -> None:
     transport = await open_transport(real_binary)
-    client = MakaiClient(transport, response_timeout=5.0)
+    client = OxapClient(transport, response_timeout=5.0)
     await client.close()
-    with pytest.raises((MakaiProtocolError, MakaiStreamError)):
+    with pytest.raises((OxapProtocolError, OxapStreamError)):
         await client.models.list()
 
 
@@ -218,24 +218,24 @@ async def test_handshake_timeout_is_respected(real_binary: str) -> None:
     transport = StdioTransport(
         command=real_binary, env=smoke_env(), handshake_timeout=0.000_001
     )
-    with pytest.raises(MakaiStreamError, match="handshake timed out"):
+    with pytest.raises(OxapStreamError, match="handshake timed out"):
         await transport.connect()
     assert transport.pid is None
 
 
 async def test_resolver_finds_the_binary_from_the_environment(real_binary: str) -> None:
-    from oxap_sdk.binary import resolve_makai_binary
+    from oxap_sdk.binary import resolve_oxap_binary
 
-    assert os.path.samefile(resolve_makai_binary(), real_binary)
+    assert os.path.samefile(resolve_oxap_binary(), real_binary)
 
 
 @pytest.mark.skipif(
-    not os.environ.get("OAP_SDK_TEST_REAL_AUTH"),
-    reason="set OAP_SDK_TEST_REAL_AUTH=1; on macOS an unsigned build blocks on a Keychain prompt",
+    not os.environ.get("OXAP_SDK_TEST_REAL_AUTH"),
+    reason="set OXAP_SDK_TEST_REAL_AUTH=1; on macOS an unsigned build blocks on a Keychain prompt",
 )
 async def test_auth_list_providers_against_the_real_host(real_binary: str) -> None:
     transport = await open_transport(real_binary)
-    client = MakaiClient(transport, frame_timeout=15.0)
+    client = OxapClient(transport, frame_timeout=15.0)
     try:
         providers = await client.auth.list_providers()
         for provider in providers:

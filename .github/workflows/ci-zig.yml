@@ -622,7 +622,7 @@ jobs:
 
       - name: Run the clients/ts suite, the one ci.yml runs against goap serve, against oapx serve
         env:
-          OAP_TS_AGENT_SERVICE: /tmp/oapx-hub/bin/oxap
+          OXAP_TS_AGENT_SERVICE: /tmp/oapx-hub/bin/oxap
         run: npm test
 
   rust-sdk:
@@ -789,12 +789,10 @@ jobs:
   # run the suite. Without that variable every test in
   # sdk/python/tests/test_real_binary.py skips, so the E2E lane sets it explicitly.
   #
-  # OAP_SDK_TEST_REAL_AUTH is deliberately NOT set: the auth-protocol E2E test
-  # stays opt-in. On macOS an unsigned local build blocks on a Keychain access
-  # prompt and auth_providers_request never answers. Linux reads
-  # ~/.oxap/auth.json instead and should be fine, but that has not been
-  # verified on a runner, so enabling it here is left as a follow-up rather
-  # than a guess that could redden main.
+  # OXAP_SDK_TEST_REAL_AUTH is set, so the auth-protocol E2E test runs too. It
+  # stays Linux-only: on macOS an unsigned local build blocks on a Keychain
+  # access prompt and auth_providers_request never answers, while Linux reads
+  # ~/.oxap/auth.json.
   #
   # The Python SDK is not wired into the Zig build; zig build install is used
   # only to produce the binary this job exercises.
@@ -833,17 +831,17 @@ jobs:
         run: python .claude/skills/verify/scripts/python-sdk-wheel.py
 
       - name: Build the oapx binary for Python SDK E2E
-        run: zig build --build-file zig/build.zig install --prefix /tmp/makai-py
+        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-py
 
       - name: Prepare configured SDK launch verification
         working-directory: .
-        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/python-sdk-launch" /tmp/makai-py/bin/oxap
+        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/python-sdk-launch" /tmp/oxap-py/bin/oxap
 
       - name: Run Python SDK unit + E2E tests
         working-directory: sdk/python
         env:
           OXAP_SDK_BINARY_PATH: ${{ runner.temp }}/python-sdk-launch/oxap
-          OAP_SDK_TEST_REAL_AUTH: "1"
+          OXAP_SDK_TEST_REAL_AUTH: "1"
         run: python -m pytest -ra
 
       - name: Verify SDK config cleanup

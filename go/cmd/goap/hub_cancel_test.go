@@ -155,7 +155,7 @@ func TestHubAddrFinishesTheRefusalAndStopsTheBodyWhenItsSignalArrives(t *testing
 const aliveProofBound = 3 * time.Second
 
 func TestHubAddrSignalProofReportsADaemonThatIgnoresTheSignalAsAlive(t *testing.T) {
-	goTool := os.Getenv("OAP_GO")
+	goTool := os.Getenv("OXAP_GO")
 	if goTool == "" {
 		goTool = "go"
 	}

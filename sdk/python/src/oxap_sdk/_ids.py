@@ -1,6 +1,6 @@
 """Protocol identifier generation.
 
-The Makai protocols use two wire formats for identifiers (spec §3.1):
+The protocol uses two wire formats for identifiers (spec §3.1):
 
 * ``session_id`` -- a 21-character alphanumeric NanoID.
 * ``message_id`` / ``stream_id`` / ``flow_id`` -- a 26-character uppercase

@@ -42,6 +42,8 @@ pub(super) fn features() -> BTreeMap<String, FeatureSupport> {
         ("run.replay", degraded("older cursors can expire and no cross-process replay is claimed")),
         ("action.tools", emulated("the reference adapter projects the scripted tool lifecycle")),
         ("action.tools.execute", emulated("the reference adapter executes a fixed deterministic script")),
+        (FEATURE_SKILLS_LIST, emulated("the reference catalog contains two scripted skills")),
+        (FEATURE_SKILL_SELECTION, run_scoped("the scripted skill denylist applies for one run")),
         (FEATURE_TOOLS_LIST, emulated("the reference catalog is the scripted tool plus the session's attached sources")),
         (FEATURE_TOOL_SOURCES_ATTACH, attach_support()),
         (FEATURE_TOOLS_PROVIDE, provide_support()),

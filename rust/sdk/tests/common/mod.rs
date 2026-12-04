@@ -12,7 +12,7 @@ use std::time::Duration;
 use oxap_sdk::{Client, ClientBuilder};
 
 pub fn fake_binary() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+    PathBuf::from(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
 }
 
 pub fn fake_builder(scenario: &str) -> ClientBuilder {
@@ -20,7 +20,7 @@ pub fn fake_builder(scenario: &str) -> ClientBuilder {
         .command(fake_binary())
         .args(Vec::<String>::new())
         .env_clear()
-        .env("OAP_SDK_FAKE_SCENARIO", scenario)
+        .env("OXAP_SDK_FAKE_SCENARIO", scenario)
         .handshake_timeout(Duration::from_millis(2_000))
         .response_timeout(Duration::from_millis(2_000))
         .frame_timeout(Duration::from_millis(2_000))
@@ -41,13 +41,13 @@ pub fn real_binary() -> Option<PathBuf> {
 
 const SMOKE_PROVIDERS: &str = r#"{"providers":[
 {"id":"smoke","name":"Smoke","api":"openai-completions","base_url":"http://127.0.0.1:9/v1","auth":"none","models":["smoke-model"]},
-{"id":"smoke-keyed","name":"Smoke Keyed","api":"openai-completions","base_url":"http://127.0.0.1:9/v1","auth":{"env":"OAP_SMOKE_KEY_THAT_IS_NEVER_SET"},"models":["keyed-model"]}]}"#;
+{"id":"smoke-keyed","name":"Smoke Keyed","api":"openai-completions","base_url":"http://127.0.0.1:9/v1","auth":{"env":"OXAP_SMOKE_KEY_THAT_IS_NEVER_SET"},"models":["keyed-model"]}]}"#;
 
 static SMOKE_HOMES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 pub fn smoke_home() -> PathBuf {
     let index = SMOKE_HOMES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    let home = std::env::temp_dir().join(format!("oapx-rust-sdk-{}-{index}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("oxap-rust-sdk-{}-{index}", std::process::id()));
     let dir = home.join(".oxap");
     std::fs::create_dir_all(&dir).expect("smoke home");
     std::fs::write(dir.join("providers.json"), SMOKE_PROVIDERS).expect("providers.json");
@@ -69,7 +69,7 @@ pub fn real_builder(path: &std::path::Path) -> ClientBuilder {
     }
     let home = smoke_home().display().to_string();
     builder = builder.env("HOME", &home).env("USERPROFILE", &home);
-    builder.env("OXAP_KEYCHAIN_SERVICE", "com.makai.auth.rust-sdk-tests")
+    builder.env("OXAP_KEYCHAIN_SERVICE", "com.oxap.auth.rust-sdk-tests")
 }
 
 pub fn real_builder_with_fixture(path: &std::path::Path) -> ClientBuilder {

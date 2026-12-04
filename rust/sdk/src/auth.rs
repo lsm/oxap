@@ -120,7 +120,7 @@ impl AuthApi {
     pub async fn list_providers(&self) -> Result<Vec<ProviderAuthInfo>> {
         let response = self
             .transport
-            .request_oap(
+            .request_oxap(
                 AGENT_PROFILE,
                 "auth.providers.request",
                 json!({}),
@@ -130,7 +130,7 @@ impl AuthApi {
             .await?;
         if response.kind != "auth.providers.response" {
             return Err(Error::protocol(
-                "unexpected OAP auth providers response",
+                "unexpected OXAP auth providers response",
                 Some("malformed_response"),
             ));
         }
@@ -140,27 +140,27 @@ impl AuthApi {
             .cloned()
             .ok_or_else(|| {
                 Error::protocol(
-                    "OAP auth providers response has no providers",
+                    "OXAP auth providers response has no providers",
                     Some("malformed_response"),
                 )
             })?;
         serde_json::from_value(providers).map_err(|err| {
             Error::protocol(
-                format!("invalid OAP auth providers response: {err}"),
+                format!("invalid OXAP auth providers response: {err}"),
                 Some("malformed_response"),
             )
         })
     }
 
     pub async fn login(&self, provider_id: &str, handlers: Option<&AuthHandlers>) -> Result<()> {
-        self.login_oap(provider_id, handlers).await
+        self.login_oxap(provider_id, handlers).await
     }
 
-    async fn login_oap(&self, provider_id: &str, handlers: Option<&AuthHandlers>) -> Result<()> {
+    async fn login_oxap(&self, provider_id: &str, handlers: Option<&AuthHandlers>) -> Result<()> {
         let handlers = handlers.unwrap_or(&self.handlers).clone();
         let started = self
             .transport
-            .request_oap(
+            .request_oxap(
                 AGENT_PROFILE,
                 "auth.login.start.request",
                 json!({ "provider_id": provider_id }),
@@ -170,18 +170,18 @@ impl AuthApi {
             .await?;
         if started.kind != "auth.login.start.response" {
             return Err(Error::protocol(
-                "unexpected OAP auth login start response",
+                "unexpected OXAP auth login start response",
                 Some("malformed_response"),
             ));
         }
         let flow_id = started.payload_non_empty("flow_id").ok_or_else(|| {
             Error::protocol(
-                "OAP auth login start response has no flow_id",
+                "OXAP auth login start response has no flow_id",
                 Some("malformed_response"),
             )
         })?;
         let mut subscription = self.transport.subscribe_stream(&flow_id);
-        let mut guard = OapLoginGuard {
+        let mut guard = OxapLoginGuard {
             transport: Arc::clone(&self.transport),
             flow_id: flow_id.clone(),
             settled: false,
@@ -198,7 +198,7 @@ impl AuthApi {
                 || frame.payload_str("provider_id") != Some(provider_id)
             {
                 return Err(Error::protocol(
-                    "OAP auth flow identity or sequence mismatch",
+                    "OXAP auth flow identity or sequence mismatch",
                     Some("malformed_response"),
                 ));
             }
@@ -217,7 +217,7 @@ impl AuthApi {
                         Some("prompt") => {
                             return Err(Error::auth(
                                 AuthErrorKind::ProviderError,
-                                "manual login input cannot be sent over OAP",
+                                "manual login input cannot be sent over OXAP",
                                 Some("auth_input_unavailable".to_owned()),
                             ));
                         }
@@ -233,7 +233,7 @@ impl AuthApi {
                         },
                         _ => {
                             return Err(Error::protocol(
-                                "unknown OAP auth event kind",
+                                "unknown OXAP auth event kind",
                                 Some("malformed_response"),
                             ))
                         }
@@ -287,14 +287,14 @@ impl AuthApi {
                             Err(Error::auth(AuthErrorKind::Cancelled, detail, code))
                         }
                         _ => Err(Error::protocol(
-                            "unknown OAP auth completion status",
+                            "unknown OXAP auth completion status",
                             Some("malformed_response"),
                         )),
                     };
                 }
                 _ => {
                     return Err(Error::protocol(
-                        "unexpected OAP auth flow frame",
+                        "unexpected OXAP auth flow frame",
                         Some("malformed_response"),
                     ))
                 }
@@ -303,18 +303,18 @@ impl AuthApi {
     }
 }
 
-struct OapLoginGuard {
+struct OxapLoginGuard {
     transport: Arc<Transport>,
     flow_id: String,
     settled: bool,
 }
 
-impl Drop for OapLoginGuard {
+impl Drop for OxapLoginGuard {
     fn drop(&mut self) {
         if self.settled {
             return;
         }
-        let _ = self.transport.send_oap(
+        let _ = self.transport.send_oxap(
             AGENT_PROFILE,
             "auth.login.cancel.request",
             &new_ulid(),
