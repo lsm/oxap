@@ -253,6 +253,7 @@ const Call = union(enum) {
 const Pending = struct {
     id: i64,
     call: Call,
+    expired: bool = false,
 };
 
 const Scope = struct {
@@ -619,6 +620,9 @@ pub const Reducer = struct {
         kept.ids = self.ids;
         kept.clock = self.clock;
         kept.next_request = self.next_request;
+        for (self.pending.items) |entry| {
+            if (entry.expired) try kept.pending.append(keep, entry);
+        }
         kept.opening = self.opening;
         kept.opened = self.opened;
         kept.closed = self.closed;
@@ -771,17 +775,24 @@ pub const Reducer = struct {
             return self.transportFailed(detail);
         };
         const entry = self.pending.orderedRemove(at);
+        if (entry.expired) return;
         if (message.failure) |failure| return self.callFailed(entry.call, .{ .method = callMethod(entry.call), .code = failure.code, .message = failure.message });
         try self.callSucceeded(entry.call, message.result.?);
     }
 
-    pub const mcp_status_method = "mcpServerStatus/list";
+    const mcp_status_method = "mcpServerStatus/list";
 
     pub fn listMcp(self: *Reducer, cursor: []const u8) !void {
         var params = std.json.ObjectMap.empty;
         try self.put(&params, "threadId", str(self.thread_id));
         try self.putNonEmpty(&params, "cursor", cursor);
         try self.call(.mcp_status, mcp_status_method, .{ .object = params });
+    }
+
+    pub fn expireMcpStatus(self: *Reducer) void {
+        for (self.pending.items) |*entry| {
+            if (entry.call == .mcp_status) entry.expired = true;
+        }
     }
 
     pub fn mcpToolName(arena: std.mem.Allocator, server: []const u8, tool: []const u8) ![]const u8 {
@@ -946,7 +957,9 @@ pub const Reducer = struct {
         const message = if (detail.len != 0) detail else "Codex app-server transport closed before terminal settlement";
         const outstanding = self.pending.items;
         self.pending = .empty;
-        for (outstanding) |entry| try self.callFailed(entry.call, .{ .method = callMethod(entry.call), .message = message });
+        for (outstanding) |entry| {
+            if (!entry.expired) try self.callFailed(entry.call, .{ .method = callMethod(entry.call), .message = message });
+        }
         if (self.active) |index| try self.failRun(index, "native_transport_closed", message, "inferred");
     }
 

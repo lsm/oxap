@@ -20,6 +20,9 @@ func (client *catalogClient) Call(ctx context.Context, method string, params, re
 	if method != "mcpServerStatus/list" {
 		return client.fakeClient.Call(ctx, method, params, result)
 	}
+	if _, bounded := ctx.Deadline(); !bounded {
+		return errors.New("MCP catalog request has no deadline")
+	}
 	ask := params.(map[string]string)
 	if ask["threadId"] != client.threadID {
 		return errors.New("unexpected native thread")
@@ -37,6 +40,10 @@ func TestMCPCallAttributionFollowsTheLastSuccessfulToolCatalog(t *testing.T) {
 		`{"data":[{"name":"ambient","tools":{}}],"nextCursor":"later"}`,
 		`{"data":[{"name":"ambient","tools":{"lookup":{"name":"lookup","inputSchema":{"type":"object"}}}}]}`,
 		"",
+		`{"data":[],"nextCursor":"page-two"}`,
+		`{"data":[],"nextCursor":"page-three"}`,
+		`{"data":[],"nextCursor":"page-four"}`,
+		`{"data":[],"nextCursor":"page-five"}`,
 		`{"data":[]}`,
 	}}
 	ctx := context.Background()
@@ -93,6 +100,9 @@ func TestMCPCallAttributionFollowsTheLastSuccessfulToolCatalog(t *testing.T) {
 	check(protocol.TypeActionCallCompleted, "attached")
 	if _, err := list(); err == nil {
 		t.Fatal("failed native listing returned a catalog")
+	}
+	if _, err := list(); err == nil {
+		t.Fatal("an MCP catalog with more than four pages was published")
 	}
 	_ = start("third", "ambient")
 	check(protocol.TypeActionCallRequested, "ambient")

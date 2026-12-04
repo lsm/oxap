@@ -651,6 +651,22 @@ pub const Session = struct {
         return cast(ptr).reducer.served_tools;
     }
 
+    fn awaitMcpStatus(self: *Session, deadline: u64, refusal: *contract.Refusal) contract.Failure!std.json.Value {
+        while (self.reducer.settled.items.len == 0 and !self.ended) {
+            const remaining = deadline -| monotonic();
+            if (remaining == 0) {
+                self.reducer.expireMcpStatus();
+                return refusal.fail(error.BackendFailed, "Codex MCP tool catalog timed out");
+            }
+            _ = try self.step(@min(self.owner.config.poll_ns, remaining));
+        }
+        if (self.reducer.settled.items.len > 0) {
+            const settled = self.reducer.settled.orderedRemove(0);
+            if (settled == .mcp_status) return settled.mcp_status;
+        }
+        return refusal.fail(error.BackendFailed, "Codex could not list the thread's MCP tools");
+    }
+
     fn tools(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.ToolsListRequest, refusal: *contract.Refusal) contract.Failure!contract.ToolSet {
         const self = cast(ptr);
         if (self.ended or self.reducer.closed) return error.SessionClosed;
@@ -670,13 +686,13 @@ pub const Session = struct {
         var cursors: std.StringHashMapUnmanaged(void) = .empty;
         var cursor: []const u8 = "";
         const keep = self.owned();
-        while (true) {
+        const deadline = monotonic() +| @min(self.owner.config.request_timeout_ns, 5 * std.time.ns_per_s);
+        const max_pages = 4;
+        for (0..max_pages) |page_index| {
+            if (monotonic() >= deadline) return refusal.fail(error.BackendFailed, "Codex MCP tool catalog timed out");
             self.reducer.listMcp(cursor) catch |err| return lift(err);
             try self.flush();
-            const page = switch (try self.awaitSettled(arena, session.Reducer.mcp_status_method, refusal)) {
-                .mcp_status => |page| page,
-                else => return refusal.fail(error.BackendFailed, "Codex could not list the thread's MCP tools"),
-            };
+            const page = try self.awaitMcpStatus(deadline, refusal);
             const rows = native.pointer(page, &.{"data"}) orelse return error.BackendFailed;
             if (rows != .array) return error.BackendFailed;
             for (rows.array.items) |server| {
@@ -714,12 +730,14 @@ pub const Session = struct {
             }
             cursor = native.text(page, &.{"nextCursor"});
             if (cursor.len == 0) break;
+            if (page_index == max_pages - 1) return refusal.fail(error.BackendFailed, "Codex MCP tool catalog exceeded the page limit");
             const seen = try cursors.getOrPut(arena, cursor);
             if (seen.found_existing) return error.BackendFailed;
         }
         result.response.sources = try sources.toOwnedSlice(arena);
         std.mem.sort(oxap_types.ToolDefinition, definitions.items, {}, lessTool);
         result.response.tools = try definitions.toOwnedSlice(arena);
+        if (monotonic() >= deadline) return refusal.fail(error.BackendFailed, "Codex MCP tool catalog timed out");
         self.reducer.served_tools = attribution;
         return result;
     }
@@ -2153,4 +2171,28 @@ test "an approved source's Codex MCP server approves its tools, and an unapprove
         "{\"approved\":{\"url\":\"http://127.0.0.1:1/mcp\",\"default_tools_approval_mode\":\"approve\"},\"plain\":{\"url\":\"http://127.0.0.1:2/mcp\"}}",
         try std.json.Stringify.valueAlloc(arena, servers, .{}),
     );
+}
+
+test "a catalog reply after its deadline cannot answer the next list" {
+    var probe: Probe = undefined;
+    try probe.init(fake_prelude ++
+        \\take
+        \\take
+        \\printf '{"id":2,"result":{"data":[{"name":"late","tools":{}}]}}\n'
+        \\printf '{"id":3,"result":{"data":[{"name":"current","tools":{}}]}}\n'
+        \\
+    ++ fake_idle);
+    defer probe.deinit();
+    var refusal: contract.Refusal = .{};
+    const opened = try probe.open(&refusal);
+    const arena = probe.arena.allocator();
+    const request: oxap_types.ToolsListRequest = .{ .session_id = "s1", .allow_degraded_features = &.{contract.feature_tools_list} };
+    const list = opened.vtable.tools.?;
+    probe.adapter.config.request_timeout_ns = 100 * std.time.ns_per_ms;
+    try testing.expectError(error.BackendFailed, list(opened.ptr, arena, &request, &refusal));
+    try testing.expectEqualStrings("Codex MCP tool catalog timed out", refusal.message);
+    probe.adapter.config.request_timeout_ns = 5 * std.time.ns_per_s;
+    const catalog = try list(opened.ptr, arena, &request, &refusal);
+    try testing.expectEqual(@as(usize, 1), catalog.response.sources.len);
+    try testing.expectEqualStrings("current", catalog.response.sources[0].id);
 }

@@ -7,10 +7,13 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/lsm/oxap/go/adapter"
 	"github.com/lsm/oxap/go/protocol"
 )
+
+const maxMCPStatusPages = 4
 
 type mcpStatusPage struct {
 	Data []struct {
@@ -50,7 +53,9 @@ func (session *session) Tools(ctx context.Context, request protocol.ToolsListReq
 	attribution := make(map[string]string)
 	params := map[string]string{"threadId": session.threadID}
 	cursors := make(map[string]bool)
-	for {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for pageIndex := range maxMCPStatusPages {
 		var page mcpStatusPage
 		if err := session.client.Call(ctx, "mcpServerStatus/list", params, &page); err != nil {
 			if ctx.Err() != nil {
@@ -87,6 +92,9 @@ func (session *session) Tools(ctx context.Context, request protocol.ToolsListReq
 		}
 		if page.NextCursor == "" {
 			break
+		}
+		if pageIndex == maxMCPStatusPages-1 {
+			return adapter.ToolCatalog{}, errors.New("Codex MCP tool catalog exceeded the page limit")
 		}
 		if cursors[page.NextCursor] {
 			return adapter.ToolCatalog{}, errors.New("Codex repeated an MCP catalog cursor")

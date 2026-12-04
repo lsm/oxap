@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use oxap_adapter::{Error, ToolCatalog};
 use oxap_protocol::{
@@ -7,8 +8,10 @@ use oxap_protocol::{
 use serde::Deserialize;
 use serde_json::{json, value::RawValue};
 
-use crate::adapter::{call, ENDPOINT_ID};
+use crate::adapter::{call_with_deadline, ENDPOINT_ID};
 use crate::session::{hold, Inner, Shared};
+
+const MAX_MCP_STATUS_PAGES: usize = 4;
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,11 +70,16 @@ impl Shared {
         let mut attribution = HashMap::new();
         let mut cursor = None;
         let mut cursors = HashSet::new();
-        loop {
-            let page: Page = call(
+        let deadline = Instant::now() + Duration::from_secs(5);
+        for page_index in 0..MAX_MCP_STATUS_PAGES {
+            if Instant::now() >= deadline {
+                return Err(Error::Harness("Codex MCP tool catalog timed out".into()));
+            }
+            let page: Page = call_with_deadline(
                 self.client.as_ref(),
                 "mcpServerStatus/list",
                 &json!({"threadId": self.thread_id, "cursor": cursor}),
+                Some(deadline),
             )
             .map_err(|_| Error::Harness("Codex could not list the thread's MCP tools".into()))?;
             for server in page.data {
@@ -116,6 +124,11 @@ impl Shared {
             let Some(next) = page.next_cursor.filter(|next| !next.is_empty()) else {
                 break;
             };
+            if page_index == MAX_MCP_STATUS_PAGES - 1 {
+                return Err(Error::Harness(
+                    "Codex MCP tool catalog exceeded the page limit".into(),
+                ));
+            }
             if !cursors.insert(next.clone()) {
                 return Err(Error::Harness(
                     "Codex repeated an MCP catalog cursor".into(),
@@ -130,6 +143,9 @@ impl Shared {
         let mut inner = self.lock();
         if inner.closed {
             return Err(Error::SessionClosed);
+        }
+        if Instant::now() >= deadline {
+            return Err(Error::Harness("Codex MCP tool catalog timed out".into()));
         }
         inner.served_tools = Some(attribution);
         Ok(catalog)
