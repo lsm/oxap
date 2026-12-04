@@ -9,8 +9,8 @@ macro_rules! protocol_name {
     };
 }
 
-pub(crate) const OAP_PROTOCOL: &str = protocol_name!();
-pub(crate) const OAP_VERSION: &str = "0.2";
+pub(crate) const OXAP_PROTOCOL: &str = protocol_name!();
+pub(crate) const OXAP_VERSION: &str = "0.2";
 pub(crate) const AGENT_PROFILE: &str = concat!(protocol_name!(), ".agent-control-core");
 pub(crate) const SDK_PARTICIPANT: &str = "rust-sdk";
 pub(crate) const PROVIDER_PROFILE: &str = concat!(protocol_name!(), ".model-provider-core");

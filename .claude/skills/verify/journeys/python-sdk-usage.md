@@ -5,7 +5,7 @@ and run this standalone public Python consumer from the repository root:
 
 ```sh
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
-python3 .claude/skills/verify/scripts/python-sdk-usage.py --output-dir /tmp/oap-python-usage-<unique-name>
+python3 .claude/skills/verify/scripts/python-sdk-usage.py --output-dir /tmp/oxap-python-usage-<unique-name>
 ```
 
 The script uses `python3.11` if available; pass `--python-sdk` to select another
@@ -18,7 +18,7 @@ maximum values. Missing usage stays `None`; an empty object has all counters
 unknown. A supplied total must survive partial counts without recomputation.
 Null usage objects or counters, negatives, fractions, floating-point numbers,
 booleans, strings, objects, arrays and overflow counts must raise
-`MakaiProtocolError` with code `malformed_response` on every API.
+`OxapProtocolError` with code `malformed_response` on every API.
 
 The same script feeds boundary traces to the real Go, Rust and Zig validators.
 Their exit statuses and diagnostic codes must agree: valid measurements pass,

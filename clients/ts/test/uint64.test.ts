@@ -11,12 +11,12 @@ import { uint64CorpusConsumer, uint64RuntimeConsumer, uint64TransportConsumer, u
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 test('installed public client retains uniform exact uint64 values', async (t) => {
-  const temporary = mkdtempSync(join(tmpdir(), 'oap-ts-uint64-'));
+  const temporary = mkdtempSync(join(tmpdir(), 'oxap-ts-uint64-'));
   t.after(() => rmSync(temporary, { recursive: true, force: true }));
   const consumer = join(temporary, 'consumer');
   mkdirSync(consumer);
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
-  const evidence = process.env.OAP_TS_UINT64_OUTPUT;
+  const evidence = process.env.OXAP_TS_UINT64_OUTPUT;
   if (evidence) mkdirSync(evidence, { recursive: true });
   const run = (command: string, args: string[], cwd = consumer) => {
     const result = spawnSync(command, args, { cwd, encoding: 'utf8', timeout: 60000 });

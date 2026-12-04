@@ -78,11 +78,11 @@ and `cargo test --all-features`. `rust/sdk` is the thin SDK over `oxap`, and
 the rest of Go is ported into it crate by crate.
 
 TypeScript: `npm ci && npm test` at the root (the SDK) and in `clients/ts` (the
-daemon client). The latter builds `./go/cmd/goap`; set `OAP_GO` if `go` is not on
-`PATH`, or `OAP_TS_SKIP_INTEGRATION=1` to skip it.
+daemon client). The latter builds `./go/cmd/goap`; set `OXAP_GO` if `go` is not on
+`PATH`, or `OXAP_TS_SKIP_INTEGRATION=1` to skip it.
 
 `OXAP_SDK_BINARY_PATH` is what gates the SDKs' real-binary coverage. Every test
-in `sdk/typescript/test/makai_binary_smoke.test.ts` and in
+in `sdk/typescript/test/oxap_binary_smoke.test.ts` and in
 `go/sdk/binary_smoke_test.go` skips when it is unset, so both SDKs pass green
 with zero end-to-end binary coverage. A binary found through `zig-out` or an
 `@oxap/cli-*` platform package does not switch the TypeScript tests on, and
@@ -96,7 +96,8 @@ Go SDK talks to a real runtime.
 
 Guardrails, which CI runs before unit tests:
 `./scripts/check-zig-patterns.sh` and `node scripts/check-no-comments.mjs
---check`. After the Zig, SDK and TUI tests it runs
+--check`; `ci.yml` also runs `node scripts/check-old-names.mjs --base <sha>`,
+which fails when a change adds an old project name (Decision 0071). After the Zig, SDK and TUI tests it runs
 `./scripts/check-no-test-litter.sh`, which fails if a test left a credential
 store (an `auth.json` under `.oxap`, `.oapx` or `.makai`) inside the checkout; all
 stay in `.gitignore`, so nothing else would notice one. A workspace's own `.oxap`

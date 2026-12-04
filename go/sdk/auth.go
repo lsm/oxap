@@ -65,10 +65,10 @@ type AuthService struct {
 }
 
 func (s *AuthService) ListProviders(ctx context.Context) ([]ProviderAuthInfo, error) {
-	request := oapFrame(oapAgent, "auth.providers.request", map[string]any{})
+	request := oxapFrame(oxapAgent, "auth.providers.request", map[string]any{})
 	sub := s.transport.subscribeStream(string(request.ID))
 	defer sub.close()
-	response, err := oapRequest(ctx, s.transport, sub, s.timeout, request)
+	response, err := oxapRequest(ctx, s.transport, sub, s.timeout, request)
 	if err != nil {
 		if failure, ok := err.(*StreamError); ok {
 			return nil, &AuthError{Kind: AuthKindProviderError, Code: failure.Code, Message: failure.Message}
@@ -100,10 +100,10 @@ func (s *AuthService) Login(ctx context.Context, providerID string, handlers Log
 	if providerID == "" {
 		return &AuthError{Kind: AuthKindProviderError, Code: CodeInvalidRequest, Message: "login requires a provider id"}
 	}
-	start := oapFrame(oapAgent, "auth.login.start.request", map[string]any{"provider_id": providerID})
+	start := oxapFrame(oxapAgent, "auth.login.start.request", map[string]any{"provider_id": providerID})
 	sub := s.transport.subscribeStream(string(start.ID))
 	defer sub.close()
-	response, err := oapRequest(ctx, s.transport, sub, s.timeout, start)
+	response, err := oxapRequest(ctx, s.transport, sub, s.timeout, start)
 	if err != nil {
 		if failure, ok := err.(*StreamError); ok {
 			return &AuthError{Kind: AuthKindProviderError, Code: failure.Code, Message: failure.Message, ProviderID: providerID}
@@ -120,12 +120,12 @@ func (s *AuthService) Login(ctx context.Context, providerID string, handlers Log
 	settled := false
 	defer func() {
 		if !settled {
-			s.oapCancelFlow(flowID)
+			s.oxapCancelFlow(flowID)
 		}
 	}()
 	nextSequence := int64(1)
 	for {
-		in, err := sub.next(ctx, s.timeout, "OAP auth login")
+		in, err := sub.next(ctx, s.timeout, "OXAP auth login")
 		if err != nil {
 			if ctx.Err() != nil {
 				return &AuthError{Kind: AuthKindCancelled, ProviderID: providerID, FlowID: flowID, Message: "auth login aborted", err: ctx.Err()}
@@ -136,7 +136,7 @@ func (s *AuthService) Login(ctx context.Context, providerID string, handlers Log
 			return authErrorFrom(in.broken, providerID, flowID)
 		}
 		if in.kind() != "auth.login.event" && in.kind() != "auth.login.completed" {
-			return &AuthError{Kind: AuthKindTransportError, ProviderID: providerID, FlowID: flowID, Message: fmt.Sprintf("unexpected OAP auth flow event %q", in.kind())}
+			return &AuthError{Kind: AuthKindTransportError, ProviderID: providerID, FlowID: flowID, Message: fmt.Sprintf("unexpected OXAP auth flow event %q", in.kind())}
 		}
 		if in.sequence() != nextSequence {
 			return &AuthError{Kind: AuthKindTransportError, Code: "protocol_violation", ProviderID: providerID, FlowID: flowID, Message: "auth flow sequence gap"}
@@ -175,9 +175,9 @@ func (s *AuthService) Login(ctx context.Context, providerID string, handlers Log
 			event.Type = AuthEventProgress
 			event.Message = p.str("message")
 		case "prompt":
-			return &AuthError{Kind: AuthKindProviderError, Code: "auth_input_unavailable", ProviderID: providerID, FlowID: flowID, Message: "manual login input cannot be sent over OAP"}
+			return &AuthError{Kind: AuthKindProviderError, Code: "auth_input_unavailable", ProviderID: providerID, FlowID: flowID, Message: "manual login input cannot be sent over OXAP"}
 		default:
-			return &AuthError{Kind: AuthKindTransportError, ProviderID: providerID, FlowID: flowID, Message: "unknown OAP auth event kind"}
+			return &AuthError{Kind: AuthKindTransportError, ProviderID: providerID, FlowID: flowID, Message: "unknown OXAP auth event kind"}
 		}
 		if handlers.OnEvent != nil {
 			handlers.OnEvent(event)

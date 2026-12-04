@@ -17,7 +17,7 @@ func main() {
 	model := "fixture/openai-responses@glm-test"
 	other := os.Args[2] == "--non-codex"
 	if other {
-		args = []string{"sdk/typescript/test/fixtures/oap-server.js"}
+		args = []string{"sdk/typescript/test/fixtures/oxap-server.js"}
 		model = "fixture/openai-responses@bash-no-exit"
 	}
 	client, err := sdk.New(ctx, &sdk.Options{BinaryPath: os.Args[1], Args: args})

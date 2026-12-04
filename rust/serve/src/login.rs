@@ -11,34 +11,42 @@ use oxap_provider_catalog::Catalog;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-pub const USAGE: &str = "oap-rust-hub auth login --provider ID [--json] signs in to a provider and stores its credential";
-pub const PROVIDERS_USAGE: &str = "oap-rust-hub auth providers [--json] lists providers";
-pub const MCP_LOGIN_USAGE: &str = "oap-rust-hub auth mcp-login --endpoint <url>";
-pub const MCP_STATUS_USAGE: &str = "oap-rust-hub auth mcp-status --endpoint <url>";
+pub const AUTH_SYNOPSIS: &str = concat!(
+    "  oap-rust-hub auth providers [--json]\n",
+    "  oap-rust-hub auth login --provider <id> [--json]\n",
+    "  oap-rust-hub auth mcp-login --endpoint <url>\n",
+    "  oap-rust-hub auth mcp-status --endpoint <url>",
+);
 
 const FIXTURE: &str = "test-fixture";
 
+pub fn run_auth(args: &[String]) -> ExitCode {
+    match args.split_first().map(|(verb, rest)| (verb.as_str(), rest)) {
+        Some(("providers", rest)) => run_providers(rest),
+        Some(("login", rest)) => run(rest),
+        Some(("mcp-login", rest)) => run_mcp_login(rest),
+        Some(("mcp-status", rest)) => run_mcp_status(rest),
+        _ => usage(),
+    }
+}
+
 pub fn run_mcp_login(args: &[String]) -> ExitCode {
-    run_mcp_command(args, MCP_LOGIN_USAGE, |endpoint| {
+    run_mcp_command(args, |endpoint| {
         mcp_login(endpoint).map(|()| "authenticated")
     })
 }
 
 pub fn run_mcp_status(args: &[String]) -> ExitCode {
-    run_mcp_command(args, MCP_STATUS_USAGE, mcp_status)
+    run_mcp_command(args, mcp_status)
 }
 
 fn run_mcp_command(
     args: &[String],
-    usage: &str,
     command: impl FnOnce(&str) -> Result<&'static str, &'static str>,
 ) -> ExitCode {
     let endpoint = match args {
         [flag, endpoint] if flag == "--endpoint" => endpoint,
-        _ => {
-            eprintln!("Usage: {usage}\nerror: InvalidArgument");
-            return ExitCode::FAILURE;
-        }
+        _ => return usage(),
     };
     match command(endpoint) {
         Ok(message) => {
@@ -225,10 +233,7 @@ pub fn run_providers(args: &[String]) -> ExitCode {
     let json = match args {
         [] => false,
         [flag] if flag == "--json" => true,
-        _ => {
-            eprintln!("usage: {PROVIDERS_USAGE}");
-            return ExitCode::from(2);
-        }
+        _ => return usage(),
     };
     match write_providers(&mut io::stdout().lock(), json) {
         Ok(()) => ExitCode::SUCCESS,
@@ -341,8 +346,8 @@ pub fn run(args: &[String]) -> ExitCode {
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: {USAGE}");
-    ExitCode::from(2)
+    eprintln!("Usage:\n{AUTH_SYNOPSIS}\nerror: InvalidArgument");
+    ExitCode::FAILURE
 }
 
 impl Login {
@@ -465,16 +470,7 @@ impl Login {
         let key = Catalog::embedded()
             .credential_key(&self.provider)
             .to_owned();
-        if cfg!(target_os = "macos") {
-            AuthStore::save_provider(home, &SystemKeychain, &keychain_service(), &key, auth)
-                .map_err(|error| failed(error.to_string()))
-        } else {
-            let mut store =
-                AuthStore::load_file(home).map_err(|error| failed(error.to_string()))?;
-            store.providers.insert(key, auth);
-            store
-                .save_file(home)
-                .map_err(|error| failed(error.to_string()))
-        }
+        AuthStore::save_system_provider(home, &keychain_service(), &key, auth)
+            .map_err(|error| failed(error.to_string()))
     }
 }

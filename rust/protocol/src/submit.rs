@@ -32,12 +32,20 @@ pub struct MessageSubmitRequest {
     pub instructions: Option<String>,
     #[serde(deserialize_with = "raw", skip_serializing_if = "Option::is_none")]
     pub tool_choice: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill_choice: Option<SkillChoice>,
     #[serde(deserialize_with = "raw", skip_serializing_if = "Option::is_none")]
     pub output_schema: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub allow_degraded_features: Vec<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub metadata: BTreeMap<String, Box<RawValue>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SkillChoice {
+    pub disallowed: Vec<String>,
 }
 
 impl MessageSubmitRequest {
@@ -122,19 +130,47 @@ pub struct ToolChoiceDefect {
 
 impl ToolChoice {
     pub fn unsatisfiable(&self, catalog: &[String], known: bool) -> Option<ToolChoiceDefect> {
-        if !known {
-            return None;
+        self.unsatisfiable_with_constraints(catalog, known, &[])
+    }
+
+    pub fn unsatisfiable_with_constraints(
+        &self,
+        catalog: &[String],
+        known: bool,
+        unexcludable: &[String],
+    ) -> Option<ToolChoiceDefect> {
+        if let Some(allowed) = &self.allowed {
+            if known {
+                if let Some((index, name)) = allowed
+                    .iter()
+                    .enumerate()
+                    .find(|(_, name)| !catalog.contains(name) && !unexcludable.contains(name))
+                {
+                    return Some(ToolChoiceDefect {
+                        pointer: format!("/payload/tool_choice/allowed/{index}"),
+                        tool: name.clone(),
+                        reason: "allowed names a tool outside the catalog",
+                    });
+                }
+            }
+            return unexcludable
+                .iter()
+                .find(|name| !allowed.contains(name))
+                .map(|name| ToolChoiceDefect {
+                    pointer: "/payload/tool_choice/allowed".to_owned(),
+                    tool: name.clone(),
+                    reason: "allowed omits an unexcludable tool",
+                });
         }
-        self.allowed
+        self.disallowed
             .iter()
             .flatten()
             .enumerate()
-            .find_map(|(index, name)| {
-                (!catalog.contains(name)).then(|| ToolChoiceDefect {
-                    pointer: format!("/payload/tool_choice/allowed/{index}"),
-                    tool: name.clone(),
-                    reason: "allowed names a tool outside the catalog",
-                })
+            .find(|(_, name)| unexcludable.contains(name))
+            .map(|(index, name)| ToolChoiceDefect {
+                pointer: format!("/payload/tool_choice/disallowed/{index}"),
+                tool: name.clone(),
+                reason: "disallowed names an unexcludable tool",
             })
     }
 

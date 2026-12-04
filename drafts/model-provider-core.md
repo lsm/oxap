@@ -441,6 +441,12 @@ same projection, since it is applied after the listing is read, from the
 models.dev copy that load used: a cached listing carries no status of its own,
 so a refresh cannot revive one.
 
+The Rust provider hub publishes these facts from the shared models.dev cache.
+Once it has a provider listing that can use the cache, it fetches a missing or
+stale copy in the background. A completed refresh updates the offered metadata
+and its capability revision. The provider listing is available while the
+refresh runs and remains available if the download fails.
+
 Provider catalog rows may state request `headers` as literal strings or as
 `{"env":"NAME"}` references. `oapx` resolves environment references when the
 provider is used; a missing or empty value prevents its request. Catalog headers
@@ -1716,6 +1722,13 @@ Every provider error maps to `ProtocolError`. The vendor's own status code,
 error type and message are preserved under `extensions`, never parsed into
 control flow by the caller.
 
+When a provider endpoint refuses a frame at the protocol boundary, it emits
+an unscoped `error` envelope carrying `{ error, protocol_versions? }`. It
+sets `in_reply_to` when it can identify the request, and supplies a nonempty
+`protocol_versions` list for `unsupported_version`. The envelope has no
+`inference_id` or `sequence`. Refusals and failures specific to an inference
+still use their existing response or terminal types.
+
 **The axis is what the recipient does next, not whether the request is
 retriable.** An earlier version of this draft defined six classes from what a
 caller needs in order to retry. Retriability is one question a caller asks and
@@ -1882,10 +1895,13 @@ An implementation claiming `oxap.model-provider-core`:
    is present but whose models are not loaded yet as `provider_unavailable`,
    which asks for a reload. One whose key the provider refused when its models
    were listed is refused as `credential_rejected`, and no reload is asked
-   for: a refused key is terminal, and only a sign-in reloads the catalog. An inference
-   the provider refuses with HTTP 401 or 403 likewise fails
-   `credential_rejected`, never a retryable code, and one it refuses with HTTP
-   429 fails `rate_limited`. A provider is described once per wire it
+   for: a refused key is terminal, and only a sign-in reloads the catalog.
+   An implementation may renew a stored OAuth credential before forwarding
+   an inference and may renew and retry once after an upstream HTTP 401 or
+   403. If it cannot renew an expired login before forwarding, the inference
+   fails `credential_expired`. A remaining HTTP 401 or 403 fails
+   `credential_rejected`, a terminal code for that credential. An upstream
+   HTTP 429 fails `rate_limited`. A provider is described once per wire it
    serves models on, so a vendor offering two wires has two descriptors under
    one `id`, and a `model_ref` picks one by its wire (and `wire_id`). A credential grant
    also reaches a provider that awaits a credential, has a fixed endpoint, and

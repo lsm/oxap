@@ -66,8 +66,8 @@ impl Expectation {
         }
     }
 
-    fn tool_list(degraded: bool) -> Self {
-        let mut expectation = Self::delivery(FEATURE_TOOLS_LIST, degraded);
+    fn catalog(key: &str, degraded: bool) -> Self {
+        let mut expectation = Self::delivery(key, degraded);
         expectation.pointer = "/payload".to_owned();
         expectation.message = if degraded {
             "a degraded catalog was requested without the caller's opt-in"
@@ -192,7 +192,7 @@ pub(super) fn describe_refusal(err: &ProtocolError) -> String {
     if let Some(reason) = detail(err, "reason") {
         description = format!("{description}/{reason}");
     }
-    for name in ["feature", "model_id", "tool", "field", "source"] {
+    for name in ["feature", "model_id", "tool", "skill", "field", "source"] {
         if let Some(value) = detail(err, name) {
             description = format!("{description} {name}={value}");
         }
@@ -211,6 +211,7 @@ fn control_pointer(key: &str) -> &'static str {
         FEATURE_MODEL_SELECTION => "/payload/model_id",
         FEATURE_INSTRUCTIONS => "/payload/instructions",
         FEATURE_TOOL_SELECTION => "/payload/tool_choice",
+        FEATURE_SKILL_SELECTION => "/payload/skill_choice",
         FEATURE_STRUCTURED_OUTPUT => "/payload/output_schema",
         _ => "/payload",
     }
@@ -223,6 +224,7 @@ pub(super) struct Controls {
     model: String,
     scope: String,
     choice: Option<ToolChoice>,
+    skill_choice: Option<SkillChoice>,
     catalog: Vec<String>,
     catalog_known: bool,
     schema: Option<Rc<OutputSchema>>,
@@ -487,14 +489,13 @@ impl PendingToolList {
 }
 
 impl State {
-    fn tools_list_gate(&mut self, at: (usize, usize), e: &Envelope) {
-        let p: ToolsListRequest = payload(e);
+    fn catalog_gate(&mut self, at: (usize, usize), e: &Envelope, key: &str, opted_in: bool) {
         let mut pending = PendingToolList::default();
-        if let Some(level) = self.control_descriptor(at, e, FEATURE_TOOLS_LIST) {
+        if let Some(level) = self.control_descriptor(at, e, key) {
             if !affirmative(&level) {
-                pending.expectation = Some(Expectation::tool_list(false));
-            } else if level == SupportLevel::DEGRADED && !p.allows_degraded(FEATURE_TOOLS_LIST) {
-                pending.expectation = Some(Expectation::tool_list(true));
+                pending.expectation = Some(Expectation::catalog(key, false));
+            } else if level == SupportLevel::DEGRADED && !opted_in {
+                pending.expectation = Some(Expectation::catalog(key, true));
             } else {
                 pending.honour = true;
             }
@@ -519,6 +520,44 @@ impl State {
                 "a served catalog",
                 &[&reply],
             );
+        }
+    }
+
+    fn check_skills_list(&mut self, at: (usize, usize), e: &Envelope) {
+        let list: SkillsListResponse = payload(e);
+        let blocked: std::collections::HashSet<String> = self
+            .runs
+            .values()
+            .filter(|run| run.session == list.session_id.as_str() && run.started && !run.terminal)
+            .filter_map(|run| run.controls.skill_choice.as_ref())
+            .flat_map(|choice| choice.disallowed.iter().cloned())
+            .collect();
+        let mut names = std::collections::HashSet::new();
+        for skill in &list.skills {
+            if !names.insert(&skill.name) {
+                self.add_expected(
+                    codes::DUPLICATE_SKILL_NAME,
+                    at,
+                    e,
+                    "/payload/skills",
+                    "a catalog lists two skills with one name",
+                    "one skill per name",
+                    &skill.name,
+                    &[],
+                );
+            }
+            if skill.enabled && blocked.contains(&skill.name) {
+                self.add_expected(
+                    codes::UNAPPLIED_CONTROL,
+                    at,
+                    e,
+                    "/payload/skills",
+                    "the listing enables a skill the started run excluded",
+                    "disabled",
+                    "enabled",
+                    &[&skill.name],
+                );
+            }
         }
     }
 
@@ -573,8 +612,27 @@ impl State {
             self.declared_descriptors.clear();
             self.descriptor_attribution.clear();
             self.descriptor_owners.clear();
+        } else if *t == EnvelopeType::SKILLS_LIST_REQUEST {
+            let p: SkillsListRequest = payload(e);
+            self.catalog_gate(
+                at,
+                e,
+                FEATURE_SKILLS_LIST,
+                p.allow_degraded_features
+                    .iter()
+                    .any(|key| key == FEATURE_SKILLS_LIST),
+            );
+        } else if *t == EnvelopeType::SKILLS_LIST_RESPONSE {
+            self.tools_list_admission(at, e);
+            self.check_skills_list(at, e);
         } else if *t == EnvelopeType::ACTION_TOOLS_LIST_REQUEST {
-            self.tools_list_gate(at, e);
+            let p: ToolsListRequest = payload(e);
+            self.catalog_gate(
+                at,
+                e,
+                FEATURE_TOOLS_LIST,
+                p.allows_degraded(FEATURE_TOOLS_LIST),
+            );
         } else if *t == EnvelopeType::ACTION_TOOLS_LIST_RESPONSE {
             self.tools_list_admission(at, e);
             self.check_tools_list_shape(at, e);
@@ -874,6 +932,20 @@ impl State {
         e: &Envelope,
         p: &CapabilitiesResponse,
     ) {
+        if let Some(support) = p.effective_support(FEATURE_SKILL_SELECTION) {
+            if affirmative(&support.level) && support.scope != SCOPE_RUN {
+                self.add_expected(
+                    codes::UNDISCLOSED_SELECTION_SCOPE,
+                    at,
+                    e,
+                    "/payload/features/run.skill_selection/scope",
+                    "run.skill_selection must disclose run scope",
+                    SCOPE_RUN,
+                    &support.scope,
+                    &[],
+                );
+            }
+        }
         let disclosed = |scope: &str| scope == SCOPE_RUN || scope == SCOPE_SESSION;
         let expected = format!("{SCOPE_RUN} or {SCOPE_SESSION}");
         if let Some(support) = p.effective_support(FEATURE_TOOL_SELECTION) {
@@ -1016,6 +1088,7 @@ impl State {
             (FEATURE_MODEL_SELECTION, p.model_id.is_some()),
             (FEATURE_INSTRUCTIONS, p.instructions.is_some()),
             (FEATURE_TOOL_SELECTION, p.tool_choice.is_some()),
+            (FEATURE_SKILL_SELECTION, p.skill_choice.is_some()),
             (FEATURE_STRUCTURED_OUTPUT, p.output_schema.is_some()),
         ];
         if controls.iter().any(|(_, present)| *present) {
@@ -1107,6 +1180,12 @@ impl State {
                 message,
             })
         };
+        let unexcludable = || {
+            self.feature_supports
+                .get(key)
+                .map(FeatureSupport::unexcludable)
+                .unwrap_or_default()
+        };
         let controls = &mut pending.controls;
         match key {
             FEATURE_MODEL_SELECTION => {
@@ -1148,6 +1227,25 @@ impl State {
                 Ok(true)
             }
             FEATURE_INSTRUCTIONS => Ok(true),
+            FEATURE_SKILL_SELECTION => {
+                let unexcludable = unexcludable();
+                if let Some((index, name)) = p
+                    .skill_choice
+                    .iter()
+                    .flat_map(|choice| &choice.disallowed)
+                    .enumerate()
+                    .find(|(_, name)| unexcludable.contains(name))
+                {
+                    return Err(defect(
+                        &format!("/payload/skill_choice/disallowed/{index}"),
+                        "skill",
+                        name.clone(),
+                        "disallowed names an unexcludable skill".to_owned(),
+                    ));
+                }
+                controls.skill_choice = p.skill_choice.clone();
+                Ok(true)
+            }
             FEATURE_TOOL_SELECTION => {
                 let policy = match p.tool_choice_policy() {
                     Err(err) => {
@@ -1173,19 +1271,21 @@ impl State {
                     .as_deref()
                     .is_some_and(|catalog| duplicate_tool_name(catalog).is_none());
                 let catalog = catalog.unwrap_or_default();
-                let found = policy.unsatisfiable(&catalog, known);
-                controls.catalog = catalog;
-                controls.catalog_known = known;
-                controls.choice = Some(policy);
-                match found {
-                    Some(found) => Err(defect(
+                let unexcludable = unexcludable();
+                if let Some(found) =
+                    policy.unsatisfiable_with_constraints(&catalog, known, &unexcludable)
+                {
+                    return Err(defect(
                         &found.pointer,
                         "tool",
                         found.tool,
                         found.reason.to_owned(),
-                    )),
-                    None => Ok(true),
+                    ));
                 }
+                controls.catalog = catalog.into_iter().chain(unexcludable).collect();
+                controls.catalog_known = known;
+                controls.choice = Some(policy);
+                Ok(true)
             }
             FEATURE_STRUCTURED_OUTPUT => {
                 let raw = p

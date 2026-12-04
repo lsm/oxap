@@ -299,8 +299,12 @@ def main():
                                  ({'provider': provider}, 'specimen.error')]:
             result = run(document, specimen)
             assert result.returncode == 0, result
-            first = json.loads(result.stdout.splitlines()[0])
-            assert first.get('control') == answer and first.get('in_reply_to') == 'specimen', result.stdout
+            first, *frames = [json.loads(line) for line in result.stdout.splitlines()]
+            assert first.get('control') == answer and first.get('id') == 'specimen', result.stdout
+            if answer == 'specimen.accepted':
+                assert [frame['type'] for frame in frames] == first['types'], result.stdout
+            else:
+                assert first.get('code') == 'unsupported' and not frames, result.stdout
             print(f'{document["provider"]} answered a specimen request with {answer}, exit {result.returncode}')
 
         conflict = run({'agent': {'stdio': 'multi_session'}, 'provider': provider})

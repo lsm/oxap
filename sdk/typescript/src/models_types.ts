@@ -102,12 +102,12 @@ export interface ResolveModelResponse {
   model: ModelDescriptor;
 }
 
-export interface MakaiModelsApi {
+export interface OxapModelsApi {
   list(request?: ListModelsRequest): Promise<ListModelsResponse>;
   resolve(request: ResolveModelRequest): Promise<ResolveModelResponse>;
 }
 
-export class MakaiProtocolError extends Error {
+export class OxapProtocolError extends Error {
   public readonly diagnostics?: TimeoutDiagnostics;
 
   constructor(
@@ -116,7 +116,7 @@ export class MakaiProtocolError extends Error {
     options: { diagnostics?: TimeoutDiagnostics } = {},
   ) {
     super(message);
-    this.name = "MakaiProtocolError";
+    this.name = "OxapProtocolError";
     this.diagnostics = options.diagnostics;
   }
 }

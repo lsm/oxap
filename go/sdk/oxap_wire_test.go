@@ -11,18 +11,18 @@ import (
 	"time"
 )
 
-func oapFakeReply(request *frame, kind string, payload any) *frame {
-	reply := oapHostFrame(request.Profile, kind, payload)
+func oxapFakeReply(request *frame, kind string, payload any) *frame {
+	reply := oxapHostFrame(request.Profile, kind, payload)
 	reply.InReplyTo = request.ID
 	return reply
 }
 
-func oapHostFrame(profile, kind string, payload any) *frame {
-	return &frame{Protocol: oapProtocol, Version: oapVersion, Profile: profile,
+func oxapHostFrame(profile, kind string, payload any) *frame {
+	return &frame{Protocol: oxapProtocol, Version: oxapVersion, Profile: profile,
 		Type: kind, ID: newULID(), Payload: mustMarshal(payload)}
 }
 
-func runOAPHost(scenario string) {
+func runOXAPHost(scenario string) {
 	reader := newFrameReader(os.Stdin)
 	providedTool, openSettings := "", ""
 	for {
@@ -33,8 +33,8 @@ func runOAPHost(scenario string) {
 		if scenario == scenarioExitMidRequest && request.Type != "protocol.initialize.request" && request.Type != "capabilities.request" {
 			os.Exit(0)
 		}
-		if request.Profile == oapAgent && request.Type != "protocol.initialize.request" && request.Type != "capabilities.request" && request.CapabilityRevision != "fake-rev-1" {
-			fakeEmit(oapFakeReply(request, "error.response", map[string]any{"error": map[string]any{"code": "stale_capabilities", "message": "missing capability revision"}}))
+		if request.Profile == oxapAgent && request.Type != "protocol.initialize.request" && request.Type != "capabilities.request" && request.CapabilityRevision != "fake-rev-1" {
+			fakeEmit(oxapFakeReply(request, "error.response", map[string]any{"error": map[string]any{"code": "stale_capabilities", "message": "missing capability revision"}}))
 			continue
 		}
 		switch request.Type {
@@ -43,20 +43,20 @@ func runOAPHost(scenario string) {
 			case scenarioSilent:
 				continue
 			case scenarioHandshakeError:
-				fakeEmit(oapFakeReply(request, "error.response", map[string]any{"error": map[string]any{"code": "startup_failed", "message": "runtime could not start"}}))
+				fakeEmit(oxapFakeReply(request, "error.response", map[string]any{"error": map[string]any{"code": "startup_failed", "message": "runtime could not start"}}))
 				continue
 			}
 			version := "0.2"
 			if scenario == scenarioBadVersion {
 				version = "9.9"
 			}
-			fakeEmit(oapFakeReply(request, "protocol.initialize.response", map[string]any{
-				"protocol_version": version, "profile": oapAgent, "endpoint": map[string]any{"id": "fake"},
+			fakeEmit(oxapFakeReply(request, "protocol.initialize.response", map[string]any{
+				"protocol_version": version, "profile": oxapAgent, "endpoint": map[string]any{"id": "fake"},
 			}))
 		case "capabilities.request":
-			response := oapFakeReply(request, "capabilities.response", map[string]any{"endpoint": map[string]any{"id": "oxap.agent"},
+			response := oxapFakeReply(request, "capabilities.response", map[string]any{"endpoint": map[string]any{"id": "oxap.agent"},
 				"features": map[string]any{"action.tools.provide": map[string]any{"level": "native"}},
-				"sources":  []map[string]any{{"id": "attached-files", "kind": "process"}, {"id": "oapx", "kind": "native"}}})
+				"sources":  []map[string]any{{"id": "attached-files", "kind": "process"}, {"id": "oxap", "kind": "native"}}})
 			response.CapabilityRevision = "fake-rev-1"
 			fakeEmit(response)
 			switch scenario {
@@ -67,10 +67,10 @@ func runOAPHost(scenario string) {
 			}
 		case "provider.models.list.request":
 			if selected, ok := selectedCatalogModel(); ok {
-				fakeEmit(oapFakeReply(request, "provider.models.list.response", map[string]any{"models": []map[string]any{selected}}))
+				fakeEmit(oxapFakeReply(request, "provider.models.list.response", map[string]any{"models": []map[string]any{selected}}))
 				break
 			}
-			fakeEmit(oapFakeReply(request, "provider.models.list.response", map[string]any{"models": []map[string]any{{
+			fakeEmit(oxapFakeReply(request, "provider.models.list.response", map[string]any{"models": []map[string]any{{
 				"model_ref": "fixture/other:test@ok", "model_id": "ok", "provider_id": "fixture", "wire": "other",
 				"auth_status": "authenticated", "lifecycle": "stable", "source": "fallback",
 				"capabilities":     []string{"chat", "streaming"},
@@ -79,7 +79,7 @@ func runOAPHost(scenario string) {
 				"release_date": "2025-09-29", "family": "claude-sonnet",
 			}}, "catalog": map[string]any{"observed_at_ms": 1_759_100_000_000, "complete": true}}))
 		case "inference.create.request":
-			response := oapFakeReply(request, "inference.create.response", map[string]any{"accepted": true})
+			response := oxapFakeReply(request, "inference.create.response", map[string]any{"accepted": true})
 			response.InferenceID = "inference-1"
 			fakeEmit(response)
 			if request.payload().str("model_ref") == "fixture/other:test@silent" {
@@ -89,7 +89,7 @@ func runOAPHost(scenario string) {
 				time.Sleep(fakeThinkingPause)
 			}
 			if request.payload().str("model_ref") == "fixture/other:test@headers" {
-				completed := oapHostFrame(oapProvider, "inference.completed", map[string]any{
+				completed := oxapHostFrame(oxapProvider, "inference.completed", map[string]any{
 					"message":     map[string]any{"role": "assistant", "content": request.payload().obj("headers").str("x-opencode-session")},
 					"stop_reason": "stop",
 				})
@@ -98,7 +98,7 @@ func runOAPHost(scenario string) {
 				continue
 			}
 			if request.payload().str("model_ref") == "fixture/other:test@parts" {
-				completed := oapHostFrame(oapProvider, "inference.completed", map[string]any{
+				completed := oxapHostFrame(oxapProvider, "inference.completed", map[string]any{
 					"message": map[string]any{"role": "assistant", "content": []map[string]any{
 						{"type": "text", "text": "before "},
 						{"type": "reasoning", "reasoning": "thought", "carry": "sig"},
@@ -111,7 +111,7 @@ func runOAPHost(scenario string) {
 				continue
 			}
 			if request.payload().str("model_ref") == "fixture/other:test@auth-once" {
-				failure := oapHostFrame(oapProvider, "inference.failed", map[string]any{"error": map[string]any{
+				failure := oxapHostFrame(oxapProvider, "inference.failed", map[string]any{"error": map[string]any{
 					"code": "credential_missing", "message": "login required",
 				}})
 				failure.InferenceID = "inference-1"
@@ -127,7 +127,7 @@ func runOAPHost(scenario string) {
 				{"inference.part.delta", map[string]any{"part_index": 0, "delta": "hello"}},
 				{"inference.completed", map[string]any{"message": map[string]any{"role": "assistant", "content": "hello"}, "stop_reason": "stop"}},
 			} {
-				event := oapHostFrame(oapProvider, item.kind, item.payload)
+				event := oxapHostFrame(oxapProvider, item.kind, item.payload)
 				event.InferenceID = "inference-1"
 				fakeEmit(event)
 			}
@@ -141,9 +141,9 @@ func runOAPHost(scenario string) {
 				first, _ := tools[0].(map[string]any)
 				providedTool = fmt.Sprintf("%v owned by %v from %v", first["name"], first["execution_owner"], first["source"])
 			}
-			oapxSettings := opening.obj("metadata").obj("oxap")
-			openSettings = fmt.Sprintf("reasoning=%v output=%v user_input=%v permission_mode=%v", opening["reasoning_level"], oapxSettings["output"], oapxSettings["user_input"], oapxSettings["permission_mode"])
-			response := oapFakeReply(request, "session.open.response", map[string]any{"session_id": sessionID, "status": "idle"})
+			oxapSettings := opening.obj("metadata").obj("oxap")
+			openSettings = fmt.Sprintf("reasoning=%v output=%v user_input=%v permission_mode=%v", opening["reasoning_level"], oxapSettings["output"], oxapSettings["user_input"], oxapSettings["permission_mode"])
+			response := oxapFakeReply(request, "session.open.response", map[string]any{"session_id": sessionID, "status": "idle"})
 			response.SessionID = sessionID
 			fakeEmit(response)
 		case "session.model.switch.request":
@@ -152,7 +152,7 @@ func runOAPHost(scenario string) {
 			if allowed, ok := p["allow_degraded_features"].([]any); ok && len(allowed) == 1 && allowed[0] == "session.model.switch" {
 				switched["previous_model_id"] = "allowed degraded"
 			}
-			response := oapFakeReply(request, "session.model.switch.response", switched)
+			response := oxapFakeReply(request, "session.model.switch.response", switched)
 			response.SessionID = p.str("session_id")
 			fakeEmit(response)
 		case "models.request":
@@ -160,7 +160,7 @@ func runOAPHost(scenario string) {
 			if allowed, ok := request.payload()["allow_degraded_features"].([]any); ok && len(allowed) == 1 && allowed[0] == "models.list" {
 				entry["display_name"] = "allowed degraded"
 			}
-			fakeEmit(oapFakeReply(request, "models.response", map[string]any{
+			fakeEmit(oxapFakeReply(request, "models.response", map[string]any{
 				"session_id": request.payload().str("session_id"), "models": []map[string]any{entry},
 			}))
 		case "session.message.submit.request":
@@ -169,18 +169,18 @@ func runOAPHost(scenario string) {
 			if selectedModel == "" {
 				selectedModel = "fixture/other:test@ok"
 			}
-			response := oapFakeReply(request, "session.message.submit.response", map[string]any{"accepted": true, "run_id": "run-1", "model_id": selectedModel})
+			response := oxapFakeReply(request, "session.message.submit.response", map[string]any{"accepted": true, "run_id": "run-1", "model_id": selectedModel})
 			response.SessionID = sessionID
 			fakeEmit(response)
 			if selectedModel == "fixture/other:test@tool" || selectedModel == "fixture/other:test@settings" {
-				started := oapHostFrame(oapAgent, "run.started", map[string]any{"session_id": sessionID, "run_id": "run-1"})
+				started := oxapHostFrame(oxapAgent, "run.started", map[string]any{"session_id": sessionID, "run_id": "run-1"})
 				started.SessionID, started.RunID = sessionID, "run-1"
 				fakeEmit(started)
-				event := oapHostFrame(oapAgent, "action.call.requested", map[string]any{"session_id": sessionID, "run_id": "run-1",
+				event := oxapHostFrame(oxapAgent, "action.call.requested", map[string]any{"session_id": sessionID, "run_id": "run-1",
 					"tool_call_id": "call-1", "name": "lookup", "execution_owner": "sdk", "interaction_id": "interaction-1",
-					"requested_by": "fake", "responded_by": "sdk", "arguments_json": map[string]any{"word": "oap"}})
+					"requested_by": "fake", "responded_by": "sdk", "arguments_json": map[string]any{"word": "oxap"}})
 				if selectedModel == "fixture/other:test@settings" {
-					event = oapHostFrame(oapAgent, "run.completed", map[string]any{"session_id": sessionID, "run_id": "run-1",
+					event = oxapHostFrame(oxapAgent, "run.completed", map[string]any{"session_id": sessionID, "run_id": "run-1",
 						"final_response": map[string]any{"role": "assistant", "content": openSettings}, "stop_reason": "stop"})
 				}
 				event.SessionID, event.RunID = sessionID, "run-1"
@@ -199,7 +199,7 @@ func runOAPHost(scenario string) {
 					if index == 1 {
 						time.Sleep(fakeThinkingPause)
 					}
-					event := oapHostFrame(oapAgent, item.kind, item.payload)
+					event := oxapHostFrame(oxapAgent, item.kind, item.payload)
 					event.SessionID, event.RunID = sessionID, "run-1"
 					fakeEmit(event)
 				}
@@ -225,7 +225,7 @@ func runOAPHost(scenario string) {
 						"requested_by": "fake", "responded_by": "sdk", "title": "Run ls", "arguments_json": map[string]any{"command": "ls"},
 						"choices": offered}},
 				} {
-					event := oapHostFrame(oapAgent, item.kind, item.payload)
+					event := oxapHostFrame(oxapAgent, item.kind, item.payload)
 					event.SessionID, event.RunID = sessionID, "run-1"
 					fakeEmit(event)
 				}
@@ -243,7 +243,7 @@ func runOAPHost(scenario string) {
 					if i == 1 {
 						time.Sleep(600 * time.Millisecond)
 					}
-					event := oapHostFrame(oapAgent, item.kind, item.payload)
+					event := oxapHostFrame(oxapAgent, item.kind, item.payload)
 					event.SessionID, event.RunID = sessionID, "run-1"
 					fakeEmit(event)
 				}
@@ -271,17 +271,17 @@ func runOAPHost(scenario string) {
 					{"user.input.resolved", map[string]any{"session_id": sessionID, "run_id": "run-1", "interaction_id": "input-1", "status": "cancelled"}},
 					{"run.completed", map[string]any{"session_id": sessionID, "run_id": "run-1", "final_response": map[string]any{"role": "assistant", "content": "agent"}, "stop_reason": "stop"}},
 				} {
-					event := oapHostFrame(oapAgent, item.kind, item.payload)
+					event := oxapHostFrame(oxapAgent, item.kind, item.payload)
 					event.SessionID, event.RunID = sessionID, "run-1"
 					fakeEmit(event)
 				}
 				continue
 			}
 			if selectedModel == "fixture/other:test@auth-once" {
-				started := oapHostFrame(oapAgent, "run.started", map[string]any{"session_id": sessionID, "run_id": "run-1", "model_id": selectedModel})
+				started := oxapHostFrame(oxapAgent, "run.started", map[string]any{"session_id": sessionID, "run_id": "run-1", "model_id": selectedModel})
 				started.SessionID, started.RunID = sessionID, "run-1"
 				fakeEmit(started)
-				failure := oapHostFrame(oapAgent, "run.failed", map[string]any{"session_id": sessionID, "run_id": "run-1", "error": map[string]any{
+				failure := oxapHostFrame(oxapAgent, "run.failed", map[string]any{"session_id": sessionID, "run_id": "run-1", "error": map[string]any{
 					"code": "credential_missing", "message": "login required",
 				}})
 				failure.SessionID, failure.RunID = sessionID, "run-1"
@@ -296,19 +296,19 @@ func runOAPHost(scenario string) {
 				{"content.delta", map[string]any{"session_id": sessionID, "run_id": "run-1", "part": map[string]any{"type": "text", "text": "agent"}}},
 				{"run.completed", map[string]any{"session_id": sessionID, "run_id": "run-1", "final_response": map[string]any{"role": "assistant", "content": "agent"}, "model_id": "fixture/other:test@ok", "stop_reason": "stop"}},
 			} {
-				event := oapHostFrame(oapAgent, item.kind, item.payload)
+				event := oxapHostFrame(oxapAgent, item.kind, item.payload)
 				event.SessionID = sessionID
 				event.RunID = "run-1"
 				fakeEmit(event)
 			}
 		case "auth.providers.request":
-			fakeEmit(oapFakeReply(request, "auth.providers.response", map[string]any{"providers": []map[string]any{
+			fakeEmit(oxapFakeReply(request, "auth.providers.response", map[string]any{"providers": []map[string]any{
 				{"id": "fixture", "name": "Fixture", "auth_kinds": []string{"api_key", "oauth"}, "auth_status": "login_required"},
 				{"id": "weird", "name": "Weird", "auth_kinds": []string{"api_key", "passkey"}, "auth_status": "login_required", "override_host": "proxy.example"},
 				{"id": "old", "name": "Old", "auth_status": "login_required"},
 			}}))
 		case "auth.login.start.request":
-			fakeEmit(oapFakeReply(request, "auth.login.start.response", map[string]any{"flow_id": "flow-1"}))
+			fakeEmit(oxapFakeReply(request, "auth.login.start.response", map[string]any{"flow_id": "flow-1"}))
 			providerID := request.payload().str("provider_id")
 			for index, eventPayload := range []map[string]any{
 				{"flow_id": "flow-1", "provider_id": providerID, "kind": "url", "url": "https://example.invalid/auth"},
@@ -317,14 +317,14 @@ func runOAPHost(scenario string) {
 				if providerID == "manual" && index == 1 {
 					eventPayload = map[string]any{"flow_id": "flow-1", "provider_id": providerID, "kind": "prompt", "prompt_id": "prompt-1", "message": "Enter code", "allow_empty": false}
 				}
-				event := oapHostFrame(oapAgent, "auth.login.event", eventPayload)
+				event := oxapHostFrame(oxapAgent, "auth.login.event", eventPayload)
 				event.Sequence = int64(index + 1)
 				fakeEmit(event)
 			}
 			if providerID == "manual" {
 				continue
 			}
-			terminal := oapHostFrame(oapAgent, "auth.login.completed", map[string]any{
+			terminal := oxapHostFrame(oxapAgent, "auth.login.completed", map[string]any{
 				"flow_id": "flow-1", "provider_id": "fixture", "status": "success",
 			})
 			terminal.Sequence = 3
@@ -332,11 +332,11 @@ func runOAPHost(scenario string) {
 		case "auth.login.reply.request":
 			return
 		case "auth.login.cancel.request":
-			fakeEmit(oapFakeReply(request, "auth.login.cancel.response", map[string]any{"flow_id": "flow-1", "accepted": true}))
+			fakeEmit(oxapFakeReply(request, "auth.login.cancel.response", map[string]any{"flow_id": "flow-1", "accepted": true}))
 		case "action.call.resolve.request":
 			p := request.payload()
 			sessionID := p.str("session_id")
-			response := oapFakeReply(request, "action.call.resolve.response", map[string]any{"interaction_id": p.str("interaction_id"),
+			response := oxapFakeReply(request, "action.call.resolve.response", map[string]any{"interaction_id": p.str("interaction_id"),
 				"session_id": sessionID, "run_id": "run-1", "tool_call_id": p.str("tool_call_id"), "accepted": true})
 			response.SessionID = sessionID
 			fakeEmit(response)
@@ -349,14 +349,14 @@ func runOAPHost(scenario string) {
 				{"action.call.completed", map[string]any{"session_id": sessionID, "run_id": "run-1", "tool_call_id": "call-1", "name": "lookup", "result": p["result"]}},
 				{"run.completed", map[string]any{"session_id": sessionID, "run_id": "run-1", "final_response": map[string]any{"role": "assistant", "content": said}, "stop_reason": "stop"}},
 			} {
-				event := oapHostFrame(oapAgent, item.kind, item.payload)
+				event := oxapHostFrame(oxapAgent, item.kind, item.payload)
 				event.SessionID, event.RunID = sessionID, "run-1"
 				fakeEmit(event)
 			}
 		case "action.permission.resolve.request":
 			p := request.payload()
 			sessionID := p.str("session_id")
-			response := oapFakeReply(request, "action.permission.resolve.response", map[string]any{"interaction_id": p.str("interaction_id"),
+			response := oxapFakeReply(request, "action.permission.resolve.response", map[string]any{"interaction_id": p.str("interaction_id"),
 				"session_id": sessionID, "run_id": "run-1", "accepted": true})
 			response.SessionID = sessionID
 			fakeEmit(response)
@@ -368,19 +368,19 @@ func runOAPHost(scenario string) {
 				{"action.permission.resolved", map[string]any{"session_id": sessionID, "run_id": "run-1", "interaction_id": p.str("interaction_id"), "outcome": "resolved", "choice_id": p.str("choice_id"), "granted": p["granted"]}},
 				{"run.completed", map[string]any{"session_id": sessionID, "run_id": "run-1", "final_response": map[string]any{"role": "assistant", "content": said}, "stop_reason": "stop"}},
 			} {
-				event := oapHostFrame(oapAgent, item.kind, item.payload)
+				event := oxapHostFrame(oxapAgent, item.kind, item.payload)
 				event.SessionID, event.RunID = sessionID, "run-1"
 				fakeEmit(event)
 			}
 		case "run.cancel.request", "inference.cancel.request":
 		default:
-			fakeEmit(oapFakeReply(request, "error.response", map[string]any{"error": map[string]any{"code": "unsupported_feature", "message": request.Type}}))
+			fakeEmit(oxapFakeReply(request, "error.response", map[string]any{"error": map[string]any{"code": "unsupported_feature", "message": request.Type}}))
 		}
 	}
 }
 
-func TestOAPAgentAnswersAPermissionWithTheHandlersDecisionAndDeniesWithoutOne(t *testing.T) {
-	client := newTestClient(t, scenarioOAP)
+func TestOXAPAgentAnswersAPermissionWithTheHandlersDecisionAndDeniesWithoutOne(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
 	ctx := context.Background()
 	var asked PermissionRequest
 	response, err := client.Agent.Run(ctx, AgentRequest{ModelRef: "fixture/other:test@permission", Messages: []Message{UserMessage("hi")},
@@ -432,16 +432,16 @@ func TestOAPAgentAnswersAPermissionWithTheHandlersDecisionAndDeniesWithoutOne(t 
 	}
 }
 
-func TestOAPAgentStreamPassesTheRunEventsItDoesNotSurface(t *testing.T) {
-	client := newTestClient(t, scenarioOAP)
+func TestOXAPAgentStreamPassesTheRunEventsItDoesNotSurface(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
 	response, err := client.Agent.Run(context.Background(), AgentRequest{ModelRef: "fixture/other:test@every-run-event", Messages: []Message{UserMessage("hi")}})
 	if err != nil || response.Message.Text != "agent" {
 		t.Fatalf("a run carrying every event the stream skips failed: %v, %+v", err, response)
 	}
 }
 
-func TestOAPAgentRunOutlastsTheRequestTimeoutBetweenEvents(t *testing.T) {
-	client, err := newTestClientWithOptions(t, &Options{BinaryPath: os.Args[0], Env: fakeHostEnv(scenarioOAP), RequestTimeout: 200 * time.Millisecond})
+func TestOXAPAgentRunOutlastsTheRequestTimeoutBetweenEvents(t *testing.T) {
+	client, err := newTestClientWithOptions(t, &Options{BinaryPath: os.Args[0], Env: fakeHostEnv(scenarioOXAP), RequestTimeout: 200 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,17 +451,17 @@ func TestOAPAgentRunOutlastsTheRequestTimeoutBetweenEvents(t *testing.T) {
 	}
 }
 
-func TestOAPManualAuthNeverSendsAnAnswer(t *testing.T) {
-	client := newTestClient(t, scenarioOAP)
+func TestOXAPManualAuthNeverSendsAnAnswer(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
 	err := client.Auth.Login(context.Background(), "manual", LoginHandlers{})
 	var auth *AuthError
 	if !errors.As(err, &auth) || auth.Code != "auth_input_unavailable" {
-		t.Fatalf("manual OAP login = %v", err)
+		t.Fatalf("manual OXAP login = %v", err)
 	}
 }
 
-func TestOAPCombinedFakeHost(t *testing.T) {
-	client := newTestClient(t, scenarioOAP)
+func TestOXAPCombinedFakeHost(t *testing.T) {
+	client := newTestClient(t, scenarioOXAP)
 	ctx := context.Background()
 	models, err := client.Models.List(ctx, ListModelsRequest{})
 	if err != nil || len(models.Models) != 1 {
@@ -505,12 +505,12 @@ func TestOAPCombinedFakeHost(t *testing.T) {
 	response, err = client.Agent.Run(ctx, AgentRequest{ModelRef: "fixture/other:test@tool", Messages: []Message{UserMessage("hi")},
 		Tools: []Tool{{Name: "lookup", ParametersSchemaJSON: "{}", Execute: func(_ context.Context, call ToolInvocation) (string, error) {
 			invoked = call
-			return "open agent protocol", nil
+			return "hello", nil
 		}}}})
-	if err != nil || response.Message.Text != "lookup owned by sdk from oapx said open agent protocol (error <nil>) as sdk" {
+	if err != nil || response.Message.Text != "lookup owned by sdk from oxap said hello (error <nil>) as sdk" {
 		t.Fatalf("provided tool: %v, %+v", err, response)
 	}
-	if invoked.ToolCallID != "call-1" || invoked.ToolName != "lookup" || invoked.ArgumentsJSON != `{"word":"oap"}` {
+	if invoked.ToolCallID != "call-1" || invoked.ToolName != "lookup" || invoked.ArgumentsJSON != `{"word":"oxap"}` {
 		t.Fatalf("the tool was not called with the endpoint's call: %+v", invoked)
 	}
 	response, err = client.Agent.Run(ctx, AgentRequest{ModelRef: "fixture/other:test@settings", Messages: []Message{UserMessage("hi")},
@@ -557,9 +557,9 @@ func TestOAPCombinedFakeHost(t *testing.T) {
 		parts[2].Type != PartImage || parts[2].ImageURL != "https://example.invalid/image.png" ||
 		parts[3].Type != PartToolCall || parts[3].ToolCallID != "call-1" || parts[3].Name != "weather" ||
 		parts[3].ArgumentsJSON != `{"city":"SF"}` || parts[3].ToolCallCarry != "opaque" {
-		t.Fatalf("structured OAP completion lost content: %+v", structured)
+		t.Fatalf("structured OXAP completion lost content: %+v", structured)
 	}
-	replayed, err := oapMessages([]Message{{Role: RoleAssistant, Parts: parts}})
+	replayed, err := oxapMessages([]Message{{Role: RoleAssistant, Parts: parts}})
 	if err != nil {
 		t.Fatalf("replay structured content: %v", err)
 	}
@@ -567,7 +567,7 @@ func TestOAPCombinedFakeHost(t *testing.T) {
 	if replayParts[1]["type"] != "reasoning" || replayParts[1]["carry"] != "sig" ||
 		replayParts[2]["image"].(map[string]any)["url"] != "https://example.invalid/image.png" ||
 		replayParts[3]["carry"] != "opaque" {
-		t.Fatalf("structured OAP content did not round-trip: %+v", replayParts)
+		t.Fatalf("structured OXAP content did not round-trip: %+v", replayParts)
 	}
 	_, err = client.Agent.Run(ctx, AgentRequest{ModelRef: "fixture/other:test@auth-once", Messages: []Message{UserMessage("hi")}})
 	if !errors.As(err, &auth) || auth.ProviderID != "fixture" {
@@ -589,10 +589,10 @@ func TestOAPCombinedFakeHost(t *testing.T) {
 	}
 }
 
-func TestOAPCombinedHostWire(t *testing.T) {
+func TestOXAPCombinedHostWire(t *testing.T) {
 	binary := "../../zig/zig-out/bin/oxap"
 	if _, err := os.Stat(binary); err != nil {
-		t.Skip("built oapx not available")
+		t.Skip("built oxap not available")
 	}
 	client, err := New(context.Background(), &Options{BinaryPath: binary})
 	if err != nil {
@@ -604,7 +604,7 @@ func TestOAPCombinedHostWire(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(models.Models) == 0 {
-		t.Fatal("OAP provider returned no models")
+		t.Fatal("OXAP provider returned no models")
 	}
 	sessionID, err := client.Agent.OpenSession(context.Background(), "sdk-go-live-smoke")
 	if err != nil {
@@ -627,13 +627,13 @@ func TestOAPCombinedHostWire(t *testing.T) {
 func selectedCatalogModel() (map[string]any, bool) {
 	sourceShape, lifecycleShape, authShape := "", "", ""
 	for _, entry := range os.Environ() {
-		if value, ok := strings.CutPrefix(entry, "OAPX_TEST_CATALOG_SOURCE="); ok {
+		if value, ok := strings.CutPrefix(entry, "OXAP_TEST_CATALOG_SOURCE="); ok {
 			sourceShape = value
 		}
-		if value, ok := strings.CutPrefix(entry, "OAPX_TEST_CATALOG_LIFECYCLE="); ok {
+		if value, ok := strings.CutPrefix(entry, "OXAP_TEST_CATALOG_LIFECYCLE="); ok {
 			lifecycleShape = value
 		}
-		if value, ok := strings.CutPrefix(entry, "OAPX_TEST_CATALOG_AUTH="); ok {
+		if value, ok := strings.CutPrefix(entry, "OXAP_TEST_CATALOG_AUTH="); ok {
 			authShape = value
 		}
 	}
@@ -672,7 +672,7 @@ func selectedCatalogModel() (map[string]any, bool) {
 		case "invented":
 			model["auth_status"] = "retired"
 		default:
-			fmt.Fprintf(os.Stderr, "unsupported OAPX_TEST_CATALOG_AUTH selector %q\n", authShape)
+			fmt.Fprintf(os.Stderr, "unsupported OXAP_TEST_CATALOG_AUTH selector %q\n", authShape)
 			os.Exit(3)
 		}
 		model["model_ref"] = "fixture/other:selected@" + identity
@@ -714,29 +714,29 @@ func selectedCatalogModel() (map[string]any, bool) {
 	return model, true
 }
 
-func TestOAPOpenRefusesWhatTheEndpointWouldIgnore(t *testing.T) {
+func TestOXAPOpenRefusesWhatTheEndpointWouldIgnore(t *testing.T) {
 	bare := &transport{agentEndpoint: "oxap.agent-control", agentFeatures: map[string]bool{}}
 	for name, req := range map[string]AgentRequest{
 		"tools":      {Tools: []Tool{{Name: "lookup", ParametersSchemaJSON: "{}"}}},
 		"max tokens": {Options: &RunOptions{MaxTokens: MaxTokens(10)}},
 		"headers":    {Options: &RunOptions{Headers: map[string]string{"x-opencode-session": "video-7"}}},
 	} {
-		_, err := oapOpenPayload(bare, "session-1", req)
+		_, err := oxapOpenPayload(bare, "session-1", req)
 		var refused *ProtocolError
 		if !errors.As(err, &refused) || refused.Code != "unsupported_feature" {
 			t.Fatalf("%s: an endpoint that would ignore it should be refused client-side, got %v", name, err)
 		}
 	}
-	payload, err := oapOpenPayload(bare, "session-1", AgentRequest{})
+	payload, err := oxapOpenPayload(bare, "session-1", AgentRequest{})
 	if err != nil || payload["metadata"] != nil {
-		t.Fatalf("an endpoint other than oxap.agent was sent oapx settings: %v, %+v", err, payload)
+		t.Fatalf("an endpoint other than oxap.agent was sent oxap settings: %v, %+v", err, payload)
 	}
 }
 
 const fakeThinkingPause = 600 * time.Millisecond
 
-func TestOAPInferenceOutlastsTheRequestTimeoutOnceAccepted(t *testing.T) {
-	client, err := newTestClientWithOptions(t, &Options{BinaryPath: os.Args[0], Env: fakeHostEnv(scenarioOAP), RequestTimeout: 200 * time.Millisecond})
+func TestOXAPInferenceOutlastsTheRequestTimeoutOnceAccepted(t *testing.T) {
+	client, err := newTestClientWithOptions(t, &Options{BinaryPath: os.Args[0], Env: fakeHostEnv(scenarioOXAP), RequestTimeout: 200 * time.Millisecond})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -751,25 +751,25 @@ func TestOAPInferenceOutlastsTheRequestTimeoutOnceAccepted(t *testing.T) {
 	}
 }
 
-func TestOAPAgentRunEndsWhenSilentLongerThanTheIdleTimeout(t *testing.T) {
-	client, err := newTestClientWithOptions(t, &Options{BinaryPath: os.Args[0], Env: fakeHostEnv(scenarioOAP), IdleTimeout: 200 * time.Millisecond})
+func TestOXAPAgentRunEndsWhenSilentLongerThanTheIdleTimeout(t *testing.T) {
+	client, err := newTestClientWithOptions(t, &Options{BinaryPath: os.Args[0], Env: fakeHostEnv(scenarioOXAP), IdleTimeout: 200 * time.Millisecond})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	_, err = client.Agent.Run(context.Background(), AgentRequest{ModelRef: "fixture/other:test@thinks", Messages: []Message{UserMessage("hi")}})
-	if err == nil || !strings.Contains(err.Error(), "timed out waiting for OAP agent run after 200ms") {
+	if err == nil || !strings.Contains(err.Error(), "timed out waiting for OXAP agent run after 200ms") {
 		t.Fatalf("a run silent for %s under a %s idle limit = %v; want the idle limit to end it", fakeThinkingPause, 200*time.Millisecond, err)
 	}
 }
 
-func TestOAPUsageReadsTheCacheAndReasoningCountsAndKeepsAnAbsentOneUnknown(t *testing.T) {
+func TestOXAPUsageReadsTheCacheAndReasoningCountsAndKeepsAnAbsentOneUnknown(t *testing.T) {
 	count := func(value *uint64) string {
 		if value == nil {
 			return "unknown"
 		}
 		return strconv.FormatUint(*value, 10)
 	}
-	got, err := oapUsage(payloadObject([]byte(`{"usage":{"input_tokens":100,"cache_read_input_tokens":400,"cache_write_input_tokens":0,"output_tokens":30,"total_tokens":530}}`)))
+	got, err := oxapUsage(payloadObject([]byte(`{"usage":{"input_tokens":100,"cache_read_input_tokens":400,"cache_write_input_tokens":0,"output_tokens":30,"total_tokens":530}}`)))
 	if err != nil {
 		t.Fatal(err)
 	}

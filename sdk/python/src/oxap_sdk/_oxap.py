@@ -1,4 +1,4 @@
-"""OAP agent-control and model-provider client projections.
+"""OXAP agent-control and model-provider client projections.
 
 The public convenience APIs remain small; all bytes written to the child are
 profiled OXAP 0.2 envelopes. A response is correlated by ``in_reply_to`` and
@@ -17,7 +17,7 @@ from typing import Any, AsyncGenerator, Dict, List, Mapping, Optional, Sequence,
 
 from ._ids import new_ulid
 from ._protocol import AGENT, PROTOCOL, PROVIDER, VERSION
-from .errors import MakaiAuthRequiredError, MakaiProtocolError, MakaiStreamError
+from .errors import OxapAuthRequiredError, OxapProtocolError, OxapStreamError
 from .transport import Frame, StdioTransport
 from .types import (
     AgentEnd, AgentStart, AgentStreamEvent, AssistantMessage, ChatMessage,
@@ -39,7 +39,7 @@ def envelope(profile: str, kind: str, payload: Mapping[str, Any], *,
     return result
 
 
-def _error(frame: Mapping[str, Any], *, provider_id: str = "") -> MakaiStreamError:
+def _error(frame: Mapping[str, Any], *, provider_id: str = "") -> OxapStreamError:
     payload = frame.get("payload")
     if not isinstance(payload, dict):
         payload = {}
@@ -49,8 +49,8 @@ def _error(frame: Mapping[str, Any], *, provider_id: str = "") -> MakaiStreamErr
     code = detail.get("code")
     message = detail.get("message")
     if code in ("credential_missing", "credential_expired", "credential_rejected", "auth_required"):
-        return MakaiAuthRequiredError(provider_id, str(message or code))
-    return MakaiStreamError(str(message or "OAP request failed"),
+        return OxapAuthRequiredError(provider_id, str(message or code))
+    return OxapStreamError(str(message or "OXAP request failed"),
                             kind="provider_error", code=code if isinstance(code, str) else None,
                             provider_id=provider_id or None)
 
@@ -58,7 +58,7 @@ def _error(frame: Mapping[str, Any], *, provider_id: str = "") -> MakaiStreamErr
 def _payload(frame: Mapping[str, Any]) -> Dict[str, Any]:
     value = frame.get("payload")
     if not isinstance(value, dict):
-        raise MakaiProtocolError("OAP response has no object payload", "malformed_response")
+        raise OxapProtocolError("OXAP response has no object payload", "malformed_response")
     return value
 
 
@@ -73,13 +73,13 @@ def _usage(payload: Mapping[str, Any]) -> Optional[Usage]:
         return None
     value = payload["usage"]
     if not isinstance(value, dict):
-        raise MakaiProtocolError("OAP usage must be an object", "malformed_response")
+        raise OxapProtocolError("OXAP usage must be an object", "malformed_response")
     def counted(name: str) -> Optional[int]:
         if name not in value:
             return None
         count = value[name]
         if type(count) is not int or not 0 <= count <= 2**64 - 1:
-            raise MakaiProtocolError(f"OAP usage {name} must be a uint64", "malformed_response")
+            raise OxapProtocolError(f"OXAP usage {name} must be a uint64", "malformed_response")
         return count
     return Usage(input=counted("input_tokens"),
                  output=counted("output_tokens"),
@@ -91,24 +91,24 @@ def _usage(payload: Mapping[str, Any]) -> Optional[Usage]:
 
 def _assistant(value: Any) -> AssistantMessage:
     if not isinstance(value, dict) or value.get("role") != "assistant":
-        raise MakaiProtocolError("OAP completion omitted an assistant message", "malformed_response")
+        raise OxapProtocolError("OXAP completion omitted an assistant message", "malformed_response")
     content = value.get("content")
     if isinstance(content, str):
         return AssistantMessage(role="assistant", content=content)
     if not isinstance(content, list) or not content:
-        raise MakaiProtocolError("OAP assistant content is not text or a nonempty part list", "malformed_response")
+        raise OxapProtocolError("OXAP assistant content is not text or a nonempty part list", "malformed_response")
     parts: List[ContentPart] = []
     for raw in content:
         if not isinstance(raw, dict):
-            raise MakaiProtocolError("OAP assistant part is not an object", "malformed_response")
+            raise OxapProtocolError("OXAP assistant part is not an object", "malformed_response")
         kind = raw.get("type")
         if kind == "text":
             if not isinstance(raw.get("text"), str):
-                raise MakaiProtocolError("OAP text part omitted text", "malformed_response")
+                raise OxapProtocolError("OXAP text part omitted text", "malformed_response")
             parts.append({"type": "text", "text": raw["text"]})
         elif kind == "reasoning":
             if not isinstance(raw.get("reasoning"), str):
-                raise MakaiProtocolError("OAP reasoning part omitted reasoning", "malformed_response")
+                raise OxapProtocolError("OXAP reasoning part omitted reasoning", "malformed_response")
             thinking: Dict[str, Any] = {"type": "thinking", "thinking": raw["reasoning"]}
             if isinstance(raw.get("carry"), str):
                 thinking["thinking_signature"] = raw["carry"]
@@ -116,16 +116,16 @@ def _assistant(value: Any) -> AssistantMessage:
         elif kind == "image":
             image = raw.get("image")
             if not isinstance(image, dict):
-                raise MakaiProtocolError("OAP image part omitted image", "malformed_response")
+                raise OxapProtocolError("OXAP image part omitted image", "malformed_response")
             if isinstance(image.get("url"), str) and image["url"]:
                 parts.append({"type": "image", "url": image["url"]})
             elif isinstance(image.get("data"), str) and isinstance(image.get("media_type"), str):
                 parts.append({"type": "image", "data": image["data"], "mime_type": image["media_type"]})
             else:
-                raise MakaiProtocolError("OAP image has no supported source", "malformed_response")
+                raise OxapProtocolError("OXAP image has no supported source", "malformed_response")
         elif kind == "tool_call":
             if not isinstance(raw.get("tool_call_id"), str) or not isinstance(raw.get("name"), str) or "arguments_json" not in raw:
-                raise MakaiProtocolError("OAP tool call omitted identity or arguments", "malformed_response")
+                raise OxapProtocolError("OXAP tool call omitted identity or arguments", "malformed_response")
             call: Dict[str, Any] = {"type": "tool_call", "tool_call_id": raw["tool_call_id"],
                                     "name": raw["name"], "arguments_json": json.dumps(raw["arguments_json"])}
             if isinstance(raw.get("carry"), str):
@@ -133,20 +133,20 @@ def _assistant(value: Any) -> AssistantMessage:
             parts.append(call)  # type: ignore[arg-type]
         elif kind == "tool_result":
             if not isinstance(raw.get("tool_call_id"), str):
-                raise MakaiProtocolError("OAP tool result omitted identity", "malformed_response")
+                raise OxapProtocolError("OXAP tool result omitted identity", "malformed_response")
             result = raw.get("result")
             if isinstance(result, list):
                 if not all(isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str) for item in result):
-                    raise MakaiProtocolError("OAP tool result has unrepresentable content", "unsupported_feature")
+                    raise OxapProtocolError("OXAP tool result has unrepresentable content", "unsupported_feature")
                 mapped_result: Any = [{"type": "text", "text": item["text"]} for item in result]
             elif isinstance(result, str):
                 mapped_result = result
             else:
-                raise MakaiProtocolError("OAP tool result has an unrepresentable JSON value", "unsupported_feature")
+                raise OxapProtocolError("OXAP tool result has an unrepresentable JSON value", "unsupported_feature")
             parts.append({"type": "tool_result", "tool_call_id": raw["tool_call_id"],
                           "content": mapped_result, "is_error": raw.get("is_error") is True})
         else:
-            raise MakaiProtocolError("OAP assistant part has no Python SDK projection", "unsupported_feature")
+            raise OxapProtocolError("OXAP assistant part has no Python SDK projection", "unsupported_feature")
     return AssistantMessage(role="assistant", content=parts)
 
 
@@ -156,15 +156,15 @@ def _messages(messages: Sequence[ChatMessage]) -> List[Dict[str, Any]]:
         role = message.get("role")
         content = message.get("content")
         if role not in ("system", "developer", "user", "assistant", "tool"):
-            raise MakaiProtocolError("unsupported message role", "invalid_request")
+            raise OxapProtocolError("unsupported message role", "invalid_request")
         if not isinstance(content, (str, list)):
-            raise MakaiProtocolError("message content must be text or parts", "invalid_request")
+            raise OxapProtocolError("message content must be text or parts", "invalid_request")
         if message.get("name") and role != "tool":
-            raise MakaiProtocolError("named non-tool messages have no OAP 0.1 projection", "unsupported_feature")
+            raise OxapProtocolError("named non-tool messages have no OXAP 0.2 projection", "unsupported_feature")
         if role == "tool" and isinstance(content, str):
             call_id = message.get("tool_call_id")
             if not call_id:
-                raise MakaiProtocolError("tool result requires tool_call_id", "invalid_request")
+                raise OxapProtocolError("tool result requires tool_call_id", "invalid_request")
             result.append({"role": role, "content": [{"type": "tool_result",
                            "tool_call_id": call_id, "result": content}]})
             continue
@@ -175,7 +175,7 @@ def _messages(messages: Sequence[ChatMessage]) -> List[Dict[str, Any]]:
                 kind = p.get("type")
                 if kind == "text":
                     if p.get("text_signature"):
-                        raise MakaiProtocolError("text signature has no OAP 0.1 projection", "unsupported_feature")
+                        raise OxapProtocolError("text signature has no OXAP 0.2 projection", "unsupported_feature")
                     parts.append({"type": "text", "text": p["text"]})
                 elif kind == "thinking":
                     item = {"type": "reasoning", "reasoning": p["thinking"]}
@@ -189,7 +189,7 @@ def _messages(messages: Sequence[ChatMessage]) -> List[Dict[str, Any]]:
                     try:
                         arguments = json.loads(p["arguments_json"])
                     except (json.JSONDecodeError, KeyError) as exc:
-                        raise MakaiProtocolError("tool call arguments_json is not valid JSON", "invalid_request") from exc
+                        raise OxapProtocolError("tool call arguments_json is not valid JSON", "invalid_request") from exc
                     call = {"type": "tool_call", "tool_call_id": p["tool_call_id"],
                             "name": p["name"], "arguments_json": arguments}
                     if p.get("carry"):
@@ -197,11 +197,11 @@ def _messages(messages: Sequence[ChatMessage]) -> List[Dict[str, Any]]:
                     parts.append(call)
                 elif kind == "tool_result":
                     if p.get("details_json"):
-                        raise MakaiProtocolError("tool result details_json has no OAP 0.1 projection", "unsupported_feature")
+                        raise OxapProtocolError("tool result details_json has no OXAP 0.2 projection", "unsupported_feature")
                     parts.append({"type": "tool_result", "tool_call_id": p["tool_call_id"],
                                   "result": p["content"], "is_error": p.get("is_error", False)})
                 else:
-                    raise MakaiProtocolError("content part has no OAP 0.1 projection", "unsupported_feature")
+                    raise OxapProtocolError("content part has no OXAP 0.2 projection", "unsupported_feature")
             if role == "tool" and message.get("tool_call_id") and all(p["type"] == "text" for p in parts):
                 parts = [{"type": "tool_result", "tool_call_id": message["tool_call_id"], "result": parts}]
             result.append({"role": role, "content": parts})
@@ -221,22 +221,22 @@ async def _request(transport: StdioTransport, profile: str, kind: str,
     return response
 
 
-_OAP_LIFECYCLES = ("stable", "preview", "deprecated")
+_OXAP_LIFECYCLES = ("stable", "preview", "deprecated")
 
 
-def _oap_lifecycle(item: Any) -> Optional[ModelLifecycle]:
+def _oxap_lifecycle(item: Any) -> Optional[ModelLifecycle]:
     if "lifecycle" not in item:
         return None
     value = item["lifecycle"]
-    if value not in _OAP_LIFECYCLES:
-        raise MakaiProtocolError(
-            "OAP model entry lifecycle must be stable, preview or deprecated when present",
+    if value not in _OXAP_LIFECYCLES:
+        raise OxapProtocolError(
+            "OXAP model entry lifecycle must be stable, preview or deprecated when present",
             "malformed_response",
         )
     return cast(ModelLifecycle, value)
 
 
-def _oap_source(item: Any) -> Optional[ModelSource]:
+def _oxap_source(item: Any) -> Optional[ModelSource]:
     if "source" not in item:
         return None
     value = item["source"]
@@ -244,8 +244,8 @@ def _oap_source(item: Any) -> Optional[ModelSource]:
         return "dynamic"
     if value == "fallback":
         return "static_fallback"
-    raise MakaiProtocolError(
-        "OAP model entry source must be discovered or fallback when present",
+    raise OxapProtocolError(
+        "OXAP model entry source must be discovered or fallback when present",
         "malformed_response",
     )
 
@@ -261,16 +261,16 @@ class ModelsApi:
         payload = {"provider_id": provider_id} if provider_id else {}
         frame = await _request(self._transport, PROVIDER, "provider.models.list.request", payload, self._timeout)
         if frame.get("type") != "provider.models.list.response":
-            raise MakaiProtocolError("expected provider.models.list.response", "malformed_response")
+            raise OxapProtocolError("expected provider.models.list.response", "malformed_response")
         raw = _payload(frame).get("models")
         if not isinstance(raw, list):
-            raise MakaiProtocolError("models must be an array", "malformed_response")
+            raise OxapProtocolError("models must be an array", "malformed_response")
         models: List[ModelDescriptor] = []
         for item in raw:
             if not isinstance(item, dict):
-                raise MakaiProtocolError("model entry must be an object", "malformed_response")
-            lifecycle = _oap_lifecycle(item)
-            source = _oap_source(item)
+                raise OxapProtocolError("model entry must be an object", "malformed_response")
+            lifecycle = _oxap_lifecycle(item)
+            source = _oxap_source(item)
             if api and item.get("wire") != api:
                 continue
             if model_id and item.get("model_id") != model_id:
@@ -298,7 +298,7 @@ class ModelsApi:
     async def resolve(self, *, provider_id: str, model_id: str, api: Optional[str] = None) -> ModelDescriptor:
         response = await self.list(provider_id=provider_id, model_id=model_id, api=api)
         if len(response.models) != 1:
-            raise MakaiProtocolError("model not found or ambiguous", "model_not_found")
+            raise OxapProtocolError("model not found or ambiguous", "model_not_found")
         return response.models[0]
 
 
@@ -315,7 +315,7 @@ class ProviderApi:
     def _create_payload(self, model_ref: str, messages: Sequence[ChatMessage],
                         tools: Optional[Sequence[ToolDefinition]], options: Optional[RunOptions]) -> Dict[str, Any]:
         if not model_ref:
-            raise MakaiProtocolError("model_ref is required", "invalid_request")
+            raise OxapProtocolError("model_ref is required", "invalid_request")
         payload: Dict[str, Any] = {"model_ref": model_ref, "messages": _messages(messages),
                                    "stream": True, "include_snapshot": "never"}
         if tools:
@@ -378,7 +378,7 @@ class ProviderApi:
         while True:
             try:
                 return await self._complete_once(model_ref, messages, tools, options)
-            except MakaiAuthRequiredError:
+            except OxapAuthRequiredError:
                 if policy != "auto_once" or self._auth is None or attempt != 0:
                     raise
                 await self._auth.login(_model_parts(model_ref)[0])
@@ -395,8 +395,8 @@ class ProviderApi:
                     emitted_content = True
                 if kind == "inference.failed":
                     failure = _error(frame, provider_id=_model_parts(model_ref)[0])
-                    if emitted_content and isinstance(failure, MakaiAuthRequiredError):
-                        raise MakaiStreamError(failure.message, kind="provider_error",
+                    if emitted_content and isinstance(failure, OxapAuthRequiredError):
+                        raise OxapStreamError(failure.message, kind="provider_error",
                                                code=failure.code, provider_id=failure.provider_id)
                     raise failure
                 if kind == "inference.completed":
@@ -406,7 +406,7 @@ class ProviderApi:
                                               provider_id=provider, api=wire, model_id=model,
                                               usage=_usage(payload),
                                               stop_reason=payload.get("stop_reason"))
-        raise MakaiStreamError("inference ended without a terminal event", kind="transport_error")
+        raise OxapStreamError("inference ended without a terminal event", kind="transport_error")
 
     async def stream(self, *, model_ref: str, messages: Sequence[ChatMessage],
                      tools: Optional[Sequence[ToolDefinition]] = None,
@@ -421,7 +421,7 @@ class ProviderApi:
                         yielded = True
                         yield event
                 return
-            except MakaiAuthRequiredError:
+            except OxapAuthRequiredError:
                 if policy != "auto_once" or self._auth is None or attempt != 0 or yielded:
                     raise
                 await self._auth.login(_model_parts(model_ref)[0])
@@ -469,7 +469,7 @@ def _open_payload(transport: StdioTransport, session_id: str, tools: Optional[Se
                   options: Optional[RunOptions]) -> Dict[str, Any]:
     payload: Dict[str, Any] = {"session_id": session_id}
     if tools and "action.tools.provide" not in transport.agent_features:
-        raise MakaiProtocolError("this endpoint does not advertise action.tools.provide, so it cannot run client tools",
+        raise OxapProtocolError("this endpoint does not advertise action.tools.provide, so it cannot run client tools",
                                  "unsupported_feature")
     if tools:
         payload["tools"] = [{"name": tool.name, "description": tool.description,
@@ -480,19 +480,19 @@ def _open_payload(transport: StdioTransport, session_id: str, tools: Optional[Se
     if transport.agent_endpoint == OXAP_AGENT_ENDPOINT:
         payload["metadata"] = {"oxap": settings}
     if options and options.reasoning_effort == "minimal":
-        raise MakaiProtocolError("the agent loop runs minimal reasoning as low, so it refuses minimal",
+        raise OxapProtocolError("the agent loop runs minimal reasoning as low, so it refuses minimal",
                                  "unsupported_feature")
     if options and options.headers:
-        raise MakaiProtocolError("request headers reach a provider only on a direct provider call",
+        raise OxapProtocolError("request headers reach a provider only on a direct provider call",
                                  "unsupported_feature")
     if options and options.reasoning_effort is not None:
         payload["reasoning_level"] = options.reasoning_effort
     if options and options.max_tokens is not None:
         if isinstance(options.max_tokens, bool) or not isinstance(options.max_tokens, int) or \
                 not 1 <= options.max_tokens <= 4_294_967_295:
-            raise MakaiProtocolError("max_tokens must be an integer between 1 and 4294967295", "invalid_request")
+            raise OxapProtocolError("max_tokens must be an integer between 1 and 4294967295", "invalid_request")
         if transport.agent_endpoint != OXAP_AGENT_ENDPOINT:
-            raise MakaiProtocolError("only the oxap agent loop takes an output limit at open", "unsupported_feature")
+            raise OxapProtocolError("only the oxap agent loop takes an output limit at open", "unsupported_feature")
         settings["output"] = options.max_tokens
     return payload
 
@@ -544,7 +544,7 @@ class AgentApi:
         frame = await _request(self._transport, AGENT, "session.open.request", payload,
                                self._timeout, **({"session_id": session_id} if session_id else {}))
         if frame.get("type") != "session.open.response":
-            raise MakaiProtocolError("expected session.open.response", "malformed_response")
+            raise OxapProtocolError("expected session.open.response", "malformed_response")
         return _payload(frame)
 
     async def available_models(self, session_id: str) -> Mapping[str, Any]:
@@ -552,23 +552,23 @@ class AgentApi:
                                {"session_id": session_id}, self._timeout,
                                session_id=session_id)
         if frame.get("type") != "models.response":
-            raise MakaiProtocolError("expected models.response", "malformed_response")
+            raise OxapProtocolError("expected models.response", "malformed_response")
         return _payload(frame)
 
     async def _frames(self, model_ref: Optional[str], messages: Sequence[ChatMessage],
                       tools: Optional[Sequence[ToolDefinition]], options: Optional[RunOptions],
                       progress: Optional[Dict[str, bool]] = None) -> AsyncGenerator[Frame, None]:
         if options and options.temperature is not None:
-            raise MakaiProtocolError("the agent loop takes no temperature", "unsupported_feature")
+            raise OxapProtocolError("the agent loop takes no temperature", "unsupported_feature")
         if not model_ref and not (options and options.session_id):
-            raise MakaiProtocolError("a model_ref or an existing session_id is required", "invalid_request")
+            raise OxapProtocolError("a model_ref or an existing session_id is required", "invalid_request")
         session_id = options.session_id if options and options.session_id else new_ulid()
         async with self._transport.route(session_id=session_id) as events:
             opened = await _request(self._transport, AGENT, "session.open.request",
                                     _open_payload(self._transport, session_id, tools, options), self._timeout,
                                     session_id=session_id)
             if opened.get("type") != "session.open.response":
-                raise MakaiProtocolError("expected session.open.response", "malformed_response")
+                raise OxapProtocolError("expected session.open.response", "malformed_response")
             provided = {tool.name: tool for tool in tools or ()}
             payload: Dict[str, Any] = {"session_id": session_id, "messages": _messages(messages),
                                        "delivery": "auto"}
@@ -579,7 +579,7 @@ class AgentApi:
             submitted = await _request(self._transport, AGENT, "session.message.submit.request",
                                        payload, self._timeout, session_id=session_id)
             if submitted.get("type") != "session.message.submit.response":
-                raise MakaiProtocolError("expected session.message.submit.response", "malformed_response")
+                raise OxapProtocolError("expected session.message.submit.response", "malformed_response")
             admission = _payload(submitted)
             if admission.get("accepted") is not True:
                 raise _error(submitted, provider_id=_model_parts(model_ref)[0] if model_ref else "")
@@ -603,7 +603,7 @@ class AgentApi:
                     if kind == "action.call.resolve.response":
                         answer = _payload(frame)
                         if answer.get("accepted") is False and answer.get("reason") != "already_resolved":
-                            raise MakaiProtocolError(f"the endpoint refused a tool result: {answer.get('reason')}",
+                            raise OxapProtocolError(f"the endpoint refused a tool result: {answer.get('reason')}",
                                                      "malformed_response")
                         continue
                     if kind == "run.started":
@@ -612,8 +612,8 @@ class AgentApi:
                         emitted_content = True
                     if kind in ("run.failed", "run.cancelled", "error.response"):
                         failure = _error(frame, provider_id=_model_parts(selected_ref)[0])
-                        if emitted_content and isinstance(failure, MakaiAuthRequiredError):
-                            raise MakaiStreamError(failure.message, kind="provider_error",
+                        if emitted_content and isinstance(failure, OxapAuthRequiredError):
+                            raise OxapStreamError(failure.message, kind="provider_error",
                                                    code=failure.code, provider_id=failure.provider_id)
                         raise failure
                     yield frame
@@ -634,7 +634,7 @@ class AgentApi:
         progress: Dict[str, bool] = {"tools_executed": False}
         try:
             return await self._run_once(model_ref, messages, tools, options, progress)
-        except MakaiAuthRequiredError as failure:
+        except OxapAuthRequiredError as failure:
             provider_id = failure.provider_id or _model_parts(model_ref or "")[0]
             if policy != "auto_once" or self._auth is None or not provider_id or progress["tools_executed"]:
                 raise
@@ -656,7 +656,7 @@ class AgentApi:
                                               provider_id=provider, api=wire, model_id=model,
                                               usage=_usage(value),
                                               stop_reason=value.get("stop_reason"))
-        raise MakaiStreamError("agent run ended without completion", kind="transport_error")
+        raise OxapStreamError("agent run ended without completion", kind="transport_error")
 
     async def stream(self, *, model_ref: Optional[str] = None, messages: Sequence[ChatMessage],
                      tools: Optional[Sequence[ToolDefinition]] = None,

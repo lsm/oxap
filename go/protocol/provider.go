@@ -8,6 +8,13 @@ import (
 
 const ProviderProfile = Protocol + ".model-provider-core"
 
+const TypeProviderError EnvelopeType = "error"
+
+type ProviderErrorPayload struct {
+	Error            ProtocolError `json:"error"`
+	ProtocolVersions []string      `json:"protocol_versions,omitempty"`
+}
+
 type InferenceID string
 
 type ProviderEnvelope struct {

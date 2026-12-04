@@ -31,13 +31,14 @@ use session::Inner;
 use crate::{
     Adapter, Admitter, BoxFuture, CallResolution, CallResolver, Catalog, CompactRequest, Compactor,
     Descriptor, Error, EventStream, InteractionResolution, ModelLister, ModelSwitcher, OpenRequest,
-    Recovery, ResumeRequest, Session, SettingsUpdater, SubmitRequest, ToolCatalog, ToolLister,
+    Recovery, ResumeRequest, Session, SettingsUpdater, SkillCatalog, SkillLister, SubmitRequest,
+    ToolCatalog, ToolLister,
 };
 
 pub const DEFAULT_JOURNAL_CAPACITY: usize = 64;
 pub const MODEL_PRIMARY: &str = "reference-model-a";
 pub const MODEL_SECONDARY: &str = "reference-model-b";
-pub const CAPABILITY_REVISION: &str = "reference-memory-v17";
+pub const CAPABILITY_REVISION: &str = "reference-memory-v19";
 pub const FIXED_RESULT: &str = r#"{"ok":true}"#;
 pub const SCRIPTED_TOOL: &str = "scripted_tool";
 pub const SCRIPTED_TOOL_OWNER: &str = "reference-adapter";
@@ -45,6 +46,7 @@ pub const SCRIPTED_SOURCE: &str = "reference-native";
 pub const SYNTHETIC_MCP_SOURCE: &str = "reference-mcp";
 pub const ENDPOINT_ID: &str = "reference.memory";
 
+const UNEXCLUDABLE_TOOLS: [&str; 1] = [SCRIPTED_TOOL];
 const MAX_PROVIDED_TOOLS: usize = 2;
 const PROVIDED_NAME_PATTERN: &str = "^[a-z][a-z0-9_]*$";
 const PROVIDED_DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
@@ -303,6 +305,13 @@ impl SettingsUpdater for MemorySession {
     }
 }
 
+impl SkillLister for MemorySession {
+    fn skills(&self, request: SkillsListRequest) -> BoxFuture<'_, SkillCatalog> {
+        let result = self.lock().skills(request);
+        Box::pin(async move { result })
+    }
+}
+
 impl ToolLister for MemorySession {
     fn tools(&self, request: ToolsListRequest) -> BoxFuture<'_, ToolCatalog> {
         let result = MemorySession::tools(self, &request);
@@ -370,6 +379,10 @@ impl Session for MemorySession {
     }
 
     fn settings_updater(&self) -> Option<&dyn SettingsUpdater> {
+        Some(self)
+    }
+
+    fn skill_lister(&self) -> Option<&dyn SkillLister> {
         Some(self)
     }
 

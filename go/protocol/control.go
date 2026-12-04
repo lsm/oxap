@@ -207,7 +207,19 @@ const (
 	ScopeRestart = "restart"
 )
 
-const ConstraintFixedResult = "fixed_result"
+const (
+	ConstraintFixedResult  = "fixed_result"
+	ConstraintUnexcludable = "unexcludable"
+)
+
+func (s FeatureSupport) Unexcludable() []string {
+	raw, present := s.Constraints[ConstraintUnexcludable]
+	var names []string
+	if !present || json.Unmarshal(raw, &names) != nil {
+		return nil
+	}
+	return names
+}
 
 type CapabilityLayer struct {
 	Features               map[string]FeatureSupport `json:"features,omitempty"`
@@ -830,14 +842,34 @@ type ToolChoiceDefect struct {
 }
 
 func (c ToolChoice) Unsatisfiable(catalog []string, known bool) *ToolChoiceDefect {
-	listed := make(map[string]bool, len(catalog))
-	for _, name := range catalog {
-		listed[name] = true
-	}
+	return c.UnsatisfiableWithConstraints(catalog, known, nil)
+}
 
-	for index, name := range c.Allowed {
-		if known && !listed[name] {
-			return &ToolChoiceDefect{Pointer: fmt.Sprintf("/payload/tool_choice/allowed/%d", index), Tool: name, Reason: "allowed names a tool outside the catalog"}
+func (c ToolChoice) UnsatisfiableWithConstraints(catalog []string, known bool, unexcludable []string) *ToolChoiceDefect {
+	if known && len(c.Allowed) > 0 {
+		listed := make(map[string]bool, len(catalog)+len(unexcludable))
+		for _, name := range catalog {
+			listed[name] = true
+		}
+		for _, name := range unexcludable {
+			listed[name] = true
+		}
+		for index, name := range c.Allowed {
+			if !listed[name] {
+				return &ToolChoiceDefect{Pointer: fmt.Sprintf("/payload/tool_choice/allowed/%d", index), Tool: name, Reason: "allowed names a tool outside the catalog"}
+			}
+		}
+	}
+	if c.Allowed != nil {
+		for _, name := range unexcludable {
+			if !slices.Contains(c.Allowed, name) {
+				return &ToolChoiceDefect{Pointer: "/payload/tool_choice/allowed", Tool: name, Reason: "allowed omits an unexcludable tool"}
+			}
+		}
+	}
+	for index, name := range c.Disallowed {
+		if slices.Contains(unexcludable, name) {
+			return &ToolChoiceDefect{Pointer: fmt.Sprintf("/payload/tool_choice/disallowed/%d", index), Tool: name, Reason: "disallowed names an unexcludable tool"}
 		}
 	}
 	return nil

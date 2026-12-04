@@ -9,13 +9,13 @@ use oxap_sdk::{
 use serde_json::{json, Value};
 
 #[tokio::test]
-async fn combined_oap_connection_runs_both_profiles() {
+async fn combined_oxap_connection_runs_both_profiles() {
     let client = ClientBuilder::new()
-        .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+        .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
         .args([] as [&str; 0])
         .connect()
         .await
-        .expect("connects to OAP profiles");
+        .expect("connects to OXAP profiles");
     let listed = client
         .models()
         .list(ListModelsRequest::default())
@@ -72,11 +72,11 @@ async fn combined_oap_connection_runs_both_profiles() {
 #[tokio::test]
 async fn max_reasoning_round_trips_through_the_rust_sdk() {
     let client = ClientBuilder::new()
-        .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+        .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
         .args(["--catalog-shape=max-reasoning"])
         .connect()
         .await
-        .expect("connects to OAP profiles");
+        .expect("connects to OXAP profiles");
     let listed = client
         .models()
         .list(ListModelsRequest::default())
@@ -99,9 +99,9 @@ async fn max_reasoning_round_trips_through_the_rust_sdk() {
 }
 
 #[tokio::test]
-async fn oap_auth_discovery_progress_and_completion() {
+async fn oxap_auth_discovery_progress_and_completion() {
     let client = ClientBuilder::new()
-        .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+        .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
         .args([] as [&str; 0])
         .connect()
         .await
@@ -129,10 +129,10 @@ async fn oap_auth_discovery_progress_and_completion() {
 }
 
 #[tokio::test]
-async fn oap_auto_once_retries_provider_and_agent_after_auth_rejection() {
+async fn oxap_auto_once_retries_provider_and_agent_after_auth_rejection() {
     for agent in [false, true] {
         let client = ClientBuilder::new()
-            .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+            .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
             .args([] as [&str; 0])
             .auth_retry_policy(AuthRetryPolicy::AutoOnce)
             .connect()
@@ -157,9 +157,9 @@ async fn oap_auto_once_retries_provider_and_agent_after_auth_rejection() {
 }
 
 #[tokio::test]
-async fn oap_browser_login_needs_no_prompt_handler() {
+async fn oxap_browser_login_needs_no_prompt_handler() {
     let client = ClientBuilder::new()
-        .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+        .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
         .args([] as [&str; 0])
         .connect()
         .await
@@ -169,9 +169,9 @@ async fn oap_browser_login_needs_no_prompt_handler() {
 }
 
 #[tokio::test]
-async fn oap_manual_prompt_fails_closed() {
+async fn oxap_manual_prompt_fails_closed() {
     let client = ClientBuilder::new()
-        .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+        .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
         .args([] as [&str; 0])
         .connect()
         .await
@@ -186,10 +186,10 @@ async fn oap_manual_prompt_fails_closed() {
 }
 
 #[tokio::test]
-async fn oap_auto_once_retries_streams_before_content() {
+async fn oxap_auto_once_retries_streams_before_content() {
     for agent in [false, true] {
         let client = ClientBuilder::new()
-            .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+            .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
             .args([] as [&str; 0])
             .auth_retry_policy(AuthRetryPolicy::AutoOnce)
             .connect()
@@ -228,9 +228,9 @@ async fn oap_auto_once_retries_streams_before_content() {
 }
 
 #[tokio::test]
-async fn agent_tools_and_settings_travel_over_oap_and_temperature_is_refused() {
+async fn agent_tools_and_settings_travel_over_oxap_and_temperature_is_refused() {
     let client = ClientBuilder::new()
-        .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+        .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
         .args([] as [&str; 0])
         .connect()
         .await
@@ -254,7 +254,7 @@ async fn agent_tools_and_settings_travel_over_oap_and_temperature_is_refused() {
             seen.lock()
                 .expect("lock")
                 .push((invocation.tool_call_id, invocation.args_json));
-            Ok("open agent protocol".to_owned())
+            Ok("hello".to_owned())
         }
     });
     let agent = client
@@ -267,11 +267,11 @@ async fn agent_tools_and_settings_travel_over_oap_and_temperature_is_refused() {
         .expect("provided tool run");
     assert_eq!(
         agent.text(),
-        "\"lookup\" owned by \"rust-sdk\" from \"oapx\" said \"open agent protocol\" (error null) as \"rust-sdk\""
+        "\"lookup\" owned by \"rust-sdk\" from \"oxap\" said \"hello\" (error null) as \"rust-sdk\""
     );
     assert_eq!(
         invoked.lock().expect("lock").clone(),
-        vec![("call-1".to_owned(), "{\"word\":\"oap\"}".to_owned())]
+        vec![("call-1".to_owned(), "{\"word\":\"oxap\"}".to_owned())]
     );
     let mut kinds = Vec::new();
     let mut events = Box::pin(client.agent().stream(
@@ -301,7 +301,7 @@ async fn agent_tools_and_settings_travel_over_oap_and_temperature_is_refused() {
         let counted = Arc::clone(&counted);
         async move {
             *counted.lock().expect("lock") += 1;
-            Ok("open agent protocol".to_owned())
+            Ok("hello".to_owned())
         }
     });
     let mut retried = ExecutionRequest::prompt("fixture/openai-responses@tool-then-login", "hello")
@@ -361,7 +361,7 @@ async fn agent_tools_and_settings_travel_over_oap_and_temperature_is_refused() {
 #[tokio::test]
 async fn direct_completion_preserves_structured_parts_and_stream_hides_partial_tool_json() {
     let client = ClientBuilder::new()
-        .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+        .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
         .args([] as [&str; 0])
         .connect()
         .await
@@ -414,9 +414,9 @@ async fn direct_completion_preserves_structured_parts_and_stream_hides_partial_t
 }
 
 #[tokio::test]
-async fn direct_request_uses_oap_schema_metadata_and_correlated_tool_result() {
+async fn direct_request_uses_oxap_schema_metadata_and_correlated_tool_result() {
     let client = ClientBuilder::new()
-        .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+        .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
         .args([] as [&str; 0])
         .connect()
         .await
@@ -476,7 +476,7 @@ async fn direct_request_uses_oap_schema_metadata_and_correlated_tool_result() {
 #[tokio::test]
 async fn credential_rejected_becomes_typed_auth_required() {
     let client = ClientBuilder::new()
-        .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+        .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
         .args([] as [&str; 0])
         .connect()
         .await

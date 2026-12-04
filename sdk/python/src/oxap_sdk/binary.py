@@ -36,7 +36,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-__all__ = ["BinaryResolverOptions", "resolve_makai_binary"]
+__all__ = ["BinaryResolverOptions", "resolve_oxap_binary"]
 
 ENV_BINARY_PATH = "OXAP_SDK_BINARY_PATH"
 ENV_BINARY_URL = "OXAP_SDK_BINARY_URL"
@@ -55,7 +55,7 @@ class BinaryResolverOptions:
             ``checksum_sha256``.
         checksum_sha256: Hex-encoded SHA-256 of the downloaded binary.
         cache_dir: Where downloads are cached. Defaults to
-            ``~/.cache/makai/bin``.
+            ``~/.cache/oxap/bin``.
     """
 
     binary_path: Optional[str] = None
@@ -90,7 +90,7 @@ def _sha256(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
-def resolve_makai_binary(options: Optional[BinaryResolverOptions] = None) -> str:
+def resolve_oxap_binary(options: Optional[BinaryResolverOptions] = None) -> str:
     """Return the path (or bare command name) of the ``oxap`` binary.
 
     Raises:
@@ -129,7 +129,7 @@ def _resolve_from_url(binary_url: str, checksum: Optional[str], cache_dir: Optio
         )
     expected = checksum.lower()
 
-    directory = Path(cache_dir) if cache_dir else Path.home() / ".cache" / "makai" / "bin"
+    directory = Path(cache_dir) if cache_dir else Path.home() / ".cache" / "oxap" / "bin"
     file_name = Path(urllib.parse.urlparse(binary_url).path).name or _binary_name()
     cache_path = directory / file_name
 

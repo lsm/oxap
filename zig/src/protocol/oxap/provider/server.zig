@@ -463,39 +463,36 @@ pub const Server = struct {
 
     fn specimenControlLine(
         self: *Self,
-        control: []const u8,
         request_id: []const u8,
-        include_lists: bool,
     ) ![]const u8 {
         var buffer = std.ArrayList(u8).empty;
         errdefer buffer.deinit(self.allocator);
         var w = json_writer.JsonWriter.init(&buffer, self.allocator);
 
         try w.beginObject();
-        try w.writeStringField("control", control);
-        try w.writeStringField("in_reply_to", request_id);
-        if (include_lists) {
-            try w.writeKey("types");
-            try w.beginArray();
-            for (SPECIMEN_TYPES) |name| try w.writeString(name);
-            try w.endArray();
-            try w.writeKey("excluded");
-            try w.beginArray();
-            for (SPECIMEN_EXCLUDED) |name| try w.writeString(name);
-            try w.endArray();
-        }
+        try w.writeStringField("control", "specimen.accepted");
+        try w.writeStringField("id", request_id);
+        try w.writeKey("types");
+        try w.beginArray();
+        for (SPECIMEN_TYPES) |name| try w.writeString(name);
+        try w.endArray();
+        try w.writeKey("excluded");
+        try w.beginArray();
+        for (SPECIMEN_EXCLUDED) |name| try w.writeString(name);
+        try w.endArray();
         try w.endObject();
         return buffer.toOwnedSlice(self.allocator);
     }
 
-    pub fn emitSpecimenError(self: *Self, request_id: []const u8, reason: []const u8) !void {
+    pub fn emitSpecimenError(self: *Self, request_id: []const u8, code: []const u8, message: []const u8) !void {
         var buffer = std.ArrayList(u8).empty;
         errdefer buffer.deinit(self.allocator);
         var w = json_writer.JsonWriter.init(&buffer, self.allocator);
         try w.beginObject();
         try w.writeStringField("control", "specimen.error");
-        try w.writeStringField("in_reply_to", request_id);
-        try w.writeStringField("reason", reason);
+        try w.writeStringField("id", request_id);
+        try w.writeStringField("code", code);
+        try w.writeStringField("message", message);
         try w.endObject();
         const line = try buffer.toOwnedSlice(self.allocator);
         try self.pushRawLine(line);
@@ -503,32 +500,34 @@ pub const Server = struct {
 
     pub fn emitSpecimens(self: *Self, request_id: []const u8) !void {
         if (self.active.items.len > 0) {
-            try self.emitSpecimenError(request_id, "specimens are answered only on a connection with no active inference");
+            try self.emitSpecimenError(request_id, "inference_active", "specimens are answered only on a connection with no active inference");
             return;
         }
 
         self.specimen_sequence = 1;
-        const accepted = try self.specimenControlLine("specimen.accepted", request_id, true);
+        const accepted = try self.specimenControlLine(request_id);
         try self.pushRawLine(accepted);
 
-        for (SPECIMEN_TYPES) |name| try self.pushSpecimenFor(name);
-
-        const complete = try self.specimenControlLine("specimen.complete", request_id, false);
-        try self.pushRawLine(complete);
+        for (SPECIMEN_TYPES) |name| try self.pushSpecimenFor(name, request_id);
     }
 
-    fn pushSpecimen(self: *Self, payload: types.Payload, scoped: bool) !void {
-        var env = try self.specimenEnvelope(payload, scoped);
+    fn pushSpecimen(self: *Self, payload: types.Payload, request_id: []const u8) !void {
+        var env = try self.specimenEnvelope(payload, request_id);
         errdefer env.deinit(self.allocator);
         try self.push(env);
     }
 
-    fn specimenEnvelope(self: *Self, payload: types.Payload, scoped: bool) !types.Envelope {
+    fn specimenEnvelope(self: *Self, payload: types.Payload, request_id: []const u8) !types.Envelope {
         var owned_payload = payload;
         errdefer owned_payload.deinit(self.allocator);
         const id = try self.nextId();
         errdefer self.allocator.free(id);
-        const scope = if (scoped) try self.allocator.dupe(u8, SPECIMEN_INFERENCE_ID) else null;
+        const reply = switch (owned_payload) {
+            .inference_create_response, .inference_cancel_response, .inference_sync_response => try self.allocator.dupe(u8, request_id),
+            else => null,
+        };
+        errdefer if (reply) |value| self.allocator.free(value);
+        const scope = try self.allocator.dupe(u8, SPECIMEN_INFERENCE_ID);
         var sequence: ?u64 = null;
         if (owned_payload.isScopedEvent()) {
             sequence = self.specimen_sequence;
@@ -536,16 +535,14 @@ pub const Server = struct {
         }
         return types.Envelope{
             .id = id,
+            .in_reply_to = reply,
             .inference_id = scope,
             .sequence = sequence,
             .payload = owned_payload,
         };
     }
 
-    fn specimenError(self: *Self) !types.ProtocolError {
-        const message = try self.allocator.dupe(u8, "a specimen instance of this envelope, not a real failure");
-        return types.ProtocolError{ .code = .provider_unavailable, .message = message };
-    }
+    const specimen_error_message = "a specimen instance of this envelope, not a real failure";
 
     fn specimenMessage(self: *Self) !oap_types.Message {
         const text = try self.allocator.dupe(u8, "specimen");
@@ -555,52 +552,40 @@ pub const Server = struct {
         return oap_types.Message{ .role = .assistant, .content = .{ .parts = parts } };
     }
 
-    fn pushSpecimenFor(self: *Self, type_name: []const u8) !void {
+    fn pushSpecimenFor(self: *Self, type_name: []const u8, request_id: []const u8) !void {
         const eql = std.mem.eql;
         if (eql(u8, type_name, "provider.describe.response")) {
-            var transferred = false;
-            const versions = try self.allocator.alloc([]const u8, 1);
-            errdefer if (!transferred) self.allocator.free(versions);
-            versions[0] = try self.allocator.dupe(u8, types.VERSION);
-            errdefer if (!transferred) self.allocator.free(versions[0]);
-            const providers = try self.allocator.alloc(types.ProviderDescriptor, 0);
-            errdefer if (!transferred) self.allocator.free(providers);
-            const payload = types.Payload{ .provider_describe_response = .{
-                .providers = providers,
-                .protocol_versions = versions,
-            } };
-            transferred = true;
-            return self.pushSpecimen(payload, false);
+            return self.handleDescribe(.{ .id = request_id, .payload = .{ .provider_describe_request = .{} } });
         }
         if (eql(u8, type_name, "provider.models.list.response")) {
-            const models = try self.allocator.alloc(types.ModelEntry, 0);
-            return self.pushSpecimen(.{ .provider_models_list_response = .{ .models = models } }, false);
+            const request: types.ModelsListRequest = .{};
+            return self.handleModelsList(.{ .id = request_id, .payload = .{ .provider_models_list_request = request } }, request);
         }
         if (eql(u8, type_name, "inference.create.response")) {
             return self.pushSpecimen(.{ .inference_create_response = .{
                 .accepted = true,
                 .honoured = .never,
-            } }, true);
+            } }, request_id);
         }
         if (eql(u8, type_name, "inference.started")) {
             const model_ref = try self.allocator.dupe(u8, "specimen/anthropic-messages@specimen-model");
             return self.pushSpecimen(.{ .inference_started = .{
                 .model_ref = model_ref,
                 .started_at_ms = compat.time.nowMillis(),
-            } }, true);
+            } }, request_id);
         }
         if (eql(u8, type_name, "inference.part.started")) {
             return self.pushSpecimen(.{ .inference_part_started = .{
                 .part_index = 0,
                 .part_kind = .text,
-            } }, true);
+            } }, request_id);
         }
         if (eql(u8, type_name, "inference.part.delta")) {
             const delta = try self.allocator.dupe(u8, "spec");
             return self.pushSpecimen(.{ .inference_part_delta = .{
                 .part_index = 0,
                 .delta = delta,
-            } }, true);
+            } }, request_id);
         }
         if (eql(u8, type_name, "inference.part.ended")) {
             const text = try self.allocator.dupe(u8, "specimen");
@@ -608,29 +593,30 @@ pub const Server = struct {
                 .part_index = 0,
                 .part_kind = .text,
                 .text = text,
-            } }, true);
+            } }, request_id);
         }
         if (eql(u8, type_name, "inference.completed")) {
             return self.pushSpecimen(.{ .inference_completed = .{
                 .message = try self.specimenMessage(),
                 .stop_reason = .stop,
-            } }, true);
+            } }, request_id);
         }
         if (eql(u8, type_name, "inference.failed")) {
             return self.pushSpecimen(.{ .inference_failed = .{
-                .err = try self.specimenError(),
-            } }, true);
+                .err = .{
+                    .code = .provider_unavailable,
+                    .message = try self.allocator.dupe(u8, specimen_error_message),
+                },
+            } }, request_id);
         }
         if (eql(u8, type_name, "inference.cancel.response")) {
-            return self.pushSpecimen(.{ .inference_cancel_response = .{ .accepted = true } }, true);
+            return self.pushSpecimen(.{ .inference_cancel_response = .{ .accepted = true } }, request_id);
         }
         if (eql(u8, type_name, "inference.sync.response")) {
-            return self.pushSpecimen(.{ .inference_sync_response = .{} }, true);
+            return self.pushSpecimen(.{ .inference_sync_response = .{} }, request_id);
         }
         if (eql(u8, type_name, "error")) {
-            return self.pushSpecimen(.{ .protocol_error = .{
-                .err = try self.specimenError(),
-            } }, false);
+            return self.emitError(.provider_unavailable, specimen_error_message, request_id);
         }
         return error.UnknownSpecimenType;
     }
@@ -3436,7 +3422,7 @@ test "a specimen run frees nothing twice and leaks nothing under allocation fail
     );
 }
 
-test "a specimen run emits every type it announced, bracketed, and nothing it excluded" {
+test "a specimen run emits exactly the types it announced" {
     const allocator = std.testing.allocator;
     var server = try testServer(allocator, .{ .accepts_inference = true });
     defer server.deinit();
@@ -3450,21 +3436,17 @@ test "a specimen run emits every type it announced, bracketed, and nothing it ex
     }
     while (server.popOutbound()) |line| try lines.append(allocator, line);
 
-    try std.testing.expectEqual(Server.SPECIMEN_TYPES.len + 2, lines.items.len);
+    try std.testing.expectEqual(Server.SPECIMEN_TYPES.len + 1, lines.items.len);
 
     var first = try std.json.parseFromSlice(std.json.Value, allocator, lines.items[0], .{});
     defer first.deinit();
     try std.testing.expectEqualStrings("specimen.accepted", first.value.object.get("control").?.string);
-    try std.testing.expectEqualStrings("s1", first.value.object.get("in_reply_to").?.string);
+    try std.testing.expectEqualStrings("s1", first.value.object.get("id").?.string);
     const announced = first.value.object.get("types").?.array;
     try std.testing.expectEqual(Server.SPECIMEN_TYPES.len, announced.items.len);
     try std.testing.expectEqual(Server.SPECIMEN_EXCLUDED.len, first.value.object.get("excluded").?.array.items.len);
 
-    var last = try std.json.parseFromSlice(std.json.Value, allocator, lines.items[lines.items.len - 1], .{});
-    defer last.deinit();
-    try std.testing.expectEqualStrings("specimen.complete", last.value.object.get("control").?.string);
-
-    for (lines.items[1 .. lines.items.len - 1], 0..) |line, index| {
+    for (lines.items[1..], 0..) |line, index| {
         var env = try envelope.deserializeEnvelope(line, allocator);
         defer env.deinit(allocator);
         try std.testing.expectEqualStrings(announced.items[index].string, env.payload.typeName());
@@ -3504,7 +3486,8 @@ test "specimens are refused while an inference is running rather than interleave
     var parsed = try std.json.parseFromSlice(std.json.Value, allocator, line, .{});
     defer parsed.deinit();
     try std.testing.expectEqualStrings("specimen.error", parsed.value.object.get("control").?.string);
-    try std.testing.expectEqualStrings("s1", parsed.value.object.get("in_reply_to").?.string);
+    try std.testing.expectEqualStrings("s1", parsed.value.object.get("id").?.string);
+    try std.testing.expectEqualStrings("inference_active", parsed.value.object.get("code").?.string);
 }
 
 test "a streamed inference emits one contiguous sequence and exactly one terminal" {

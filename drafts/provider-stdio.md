@@ -34,6 +34,18 @@ reload. On macOS, both Zig and Rust check the Keychain before the login file.
 They derive the account as Codex CLI does, from the resolved Codex home path.
 If the path cannot be resolved, they use it as supplied.
 
+The Rust hub renews an expired stored Anthropic login when discovering its
+models or before starting inference on Anthropic's catalog endpoint. An
+explicit credential grant or environment key takes precedence when starting an
+inference. Renewal runs on the inference worker, persists the rotated login
+before sending it, and settles an accepted inference with `credential_expired`
+if renewal fails. An existing Linux file-backed login stays in its store.
+
+Configured Azure deployments in the Rust inference runner are described as
+`openai-responses`. The model reference uses that wire, and the request goes
+to the Azure `/openai/v1/responses` endpoint with `api-key` authentication.
+Deployment discovery remains outside the provider stdio binding.
+
 It is a **spawn binding**: the caller starts the process and owns its lifetime.
 That is what makes a side channel possible at all, and it is why an HTTP binding
 needs a different answer for credentials.
@@ -287,10 +299,10 @@ The endpoint binding's contract, with inferences in place of runs.
 
 A harness that spawns an implementation and drives scripted envelopes reaches
 only the frames a scripted exchange can provoke. Measured against the first
-implementation: **five of the thirteen envelope types it emits.** The line is
+implementation: **six of the fourteen envelope types it emits.** The line is
 not request against event — it is whether a **live inference** is needed. The
-five are the two discovery responses, the two grant answers and
-`inference.create.response`, none of which needs one. The eight that do are
+six are the two discovery responses, the two grant answers,
+`inference.create.response`, and `error`. The eight that do are
 `inference.started`, the part triple, `inference.completed`, `inference.failed`,
 and the two responses that answer a request *about an inference already
 running* — `inference.sync.response` carrying a mid-flight `arguments_partial`,
@@ -324,7 +336,10 @@ endpoint binding:
 
 After `specimen.accepted`, one instance of each type in `types` follows as
 ordinary envelope lines, in the order listed, and the stream then continues as
-before.
+before. The accepted frame's `types` list gives the exact count. If an inference
+is active, the implementation instead answers with one `specimen.error` with
+code `inference_active`, so inference events cannot interrupt the specimen
+sequence.
 
 **`types` predicts the stream and must list only what specimens will follow
 for.** That is what makes the affordance worth having: a harness knows how many
@@ -364,8 +379,8 @@ compatibility, one level down.
 "which frames did the harness reach" is answered by the implementation author's
 say-so. With it, a harness answers it by construction: the implementation
 declares what it emits, the harness demands one of each, and the validator
-judges them. An implementation that can be asked is testable in a way one that
-cannot is not, and the gap is eight frames out of thirteen rather than a corner.
+judges them. That exposes the live-inference envelopes a scripted exchange
+would otherwise miss.
 
 ## Conformance
 
@@ -410,12 +425,9 @@ held a secret past the lifetime it itself published.
 
 ## Open questions
 
-**One implementation answers the specimen request** (`lsm/makai#347`), behind an
-explicit flag, so an endpoint does not answer the control frame unless it was
-started to. What stays open is whether the shape generalizes: it is specified
-here rather than left to that implementation because a harness cannot rely on an
-affordance one implementation invented, and the measurement that motivates it —
-five of thirteen — comes from one implementation and may not generalize.
+**How representative is the specimen coverage gap?** Zig and Rust both
+implement the request behind an opt-in. The counts above describe the reference
+endpoint. Other implementations may emit a different set of envelope types.
 
 **The 30-second deadline is a number nobody has measured.** It is long enough
 for a caller to read a path and connect, and short enough that a hung grant does

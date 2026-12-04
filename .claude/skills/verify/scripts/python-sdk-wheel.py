@@ -9,15 +9,14 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[4]
-VERSION = "0.1.0a48"
-PROBE = r'''import importlib.metadata, importlib.util, json
+VERSION = "0.2.0"
+PROBE = r'''import importlib.metadata, json
 import oxap_sdk
 print(json.dumps({
     "version": importlib.metadata.version("oxap-sdk"),
     "module_version": oxap_sdk.__version__,
     "module_file": oxap_sdk.__file__,
     "connect": callable(oxap_sdk.connect),
-    "old_import": importlib.util.find_spec("oap_sdk") is not None,
 }))
 '''
 
@@ -54,7 +53,7 @@ def check(work, interpreter):
     print(json.dumps(observed, indent=2))
     assert observed["version"] == observed["module_version"] == VERSION, observed
     assert str(venv.resolve()) in str(Path(observed["module_file"]).resolve()), observed
-    assert observed["connect"] and not observed["old_import"], observed
+    assert observed["connect"], observed
 
 
 def main():

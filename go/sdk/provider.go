@@ -26,21 +26,21 @@ func (s *ProviderService) Complete(ctx context.Context, req CompletionRequest) (
 	if err := stream.Err(); err != nil {
 		return nil, err
 	}
-	if stream.oapResponse == nil {
+	if stream.oxapResponse == nil {
 		return nil, &StreamError{Kind: KindTransportError, Message: "inference ended without completion"}
 	}
-	return stream.oapResponse, nil
+	return stream.oxapResponse, nil
 }
 
 func (s *ProviderService) Stream(ctx context.Context, req CompletionRequest) (*ProviderStream, error) {
 	if err := validateExecutionRequest(req.ModelRef, req.Messages); err != nil {
 		return nil, err
 	}
-	messages, err := oapMessages(req.Messages)
+	messages, err := oxapMessages(req.Messages)
 	if err != nil {
 		return nil, err
 	}
-	tools, err := oapTools(req.Tools)
+	tools, err := oxapTools(req.Tools)
 	if err != nil {
 		return nil, err
 	}
@@ -72,14 +72,14 @@ func (s *ProviderService) Stream(ctx context.Context, req CompletionRequest) (*P
 	}
 	return &ProviderStream{ctx: ctx, transport: s.transport, sub: sub, streamID: string(request.ID),
 		timeout: s.timeout, idle: s.idle, fallbackProvider: providerIDFromRef(req.ModelRef),
-		oapModelRef: req.ModelRef, oapPartKinds: make(map[int]string)}, nil
+		oxapModelRef: req.ModelRef, oxapPartKinds: make(map[int]string)}, nil
 }
 
 type ProviderStream struct {
-	oapModelRef      string
-	oapInferenceID   protocol.InferenceID
-	oapPartKinds     map[int]string
-	oapResponse      *CompletionResponse
+	oxapModelRef     string
+	oxapInferenceID  protocol.InferenceID
+	oxapPartKinds    map[int]string
+	oxapResponse     *CompletionResponse
 	ctx              context.Context
 	transport        *transport
 	sub              *subscription
@@ -100,10 +100,10 @@ func (s *ProviderStream) Next() bool {
 	}
 	for {
 		wait := s.idle
-		if s.oapInferenceID == "" {
+		if s.oxapInferenceID == "" {
 			wait = s.timeout
 		}
-		in, err := s.sub.next(s.ctx, wait, "OAP inference")
+		in, err := s.sub.next(s.ctx, wait, "OXAP inference")
 		if err != nil {
 			s.fail(err)
 			return false
@@ -119,15 +119,15 @@ func (s *ProviderStream) Next() bool {
 				s.fail(in.failure(s.fallbackProvider))
 				return false
 			}
-			s.oapInferenceID = protocol.InferenceID(in.inference())
+			s.oxapInferenceID = protocol.InferenceID(in.inference())
 		case "inference.started":
-			provider, wire, model := oapModelParts(s.oapModelRef)
+			provider, wire, model := oxapModelParts(s.oxapModelRef)
 			s.current = &MessageStart{ProviderID: provider, API: wire, ModelID: model}
 			return true
 		case "inference.part.started":
-			s.oapPartKinds[p.intOr(0, "part_index")] = p.str("part_kind")
+			s.oxapPartKinds[p.intOr(0, "part_index")] = p.str("part_kind")
 		case "inference.part.delta":
-			kind := s.oapPartKinds[p.intOr(0, "part_index")]
+			kind := s.oxapPartKinds[p.intOr(0, "part_index")]
 			if kind == "reasoning" {
 				s.current = &ThinkingDelta{Delta: p.str("delta")}
 				return true
@@ -148,13 +148,13 @@ func (s *ProviderStream) Next() bool {
 				return true
 			}
 		case "inference.completed":
-			response, err := oapResponse(p, s.oapModelRef, "message")
+			response, err := oxapResponse(p, s.oxapModelRef, "message")
 			if err != nil {
 				s.fail(err)
 				return false
 			}
-			s.oapResponse = response
-			s.current = &MessageEnd{Usage: s.oapResponse.Usage, StopReason: s.oapResponse.StopReason}
+			s.oxapResponse = response
+			s.current = &MessageEnd{Usage: s.oxapResponse.Usage, StopReason: s.oxapResponse.StopReason}
 			s.done = true
 			s.finished = true
 			return true
@@ -162,7 +162,7 @@ func (s *ProviderStream) Next() bool {
 			s.fail(in.failure(s.fallbackProvider))
 			return false
 		default:
-			s.fail(&StreamError{Kind: KindTransportError, Message: fmt.Sprintf("unexpected OAP inference event %q", in.kind())})
+			s.fail(&StreamError{Kind: KindTransportError, Message: fmt.Sprintf("unexpected OXAP inference event %q", in.kind())})
 			return false
 		}
 	}
@@ -176,9 +176,9 @@ func (s *ProviderStream) Close() error {
 	if s.sub == nil {
 		return s.err
 	}
-	if !s.finished && s.oapInferenceID != "" {
+	if !s.finished && s.oxapInferenceID != "" {
 		cancel := providerFrame("inference.cancel.request", map[string]any{"reason": "caller_closed"})
-		cancel.InferenceID = s.oapInferenceID
+		cancel.InferenceID = s.oxapInferenceID
 		s.transport.sendProviderEnvelopeBestEffort(cancel)
 	}
 	s.sub.close()

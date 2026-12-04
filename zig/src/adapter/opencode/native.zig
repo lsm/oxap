@@ -316,6 +316,7 @@ const error_fields = [_]Field{
     .{ .name = "type", .kind = .string },
     .{ .name = "message", .kind = .string },
     .{ .name = "status", .kind = .integer },
+    .{ .name = "retryAfterMs", .kind = .integer },
     .{ .name = "response", .kind = .{ .optional_record = &response_fields } },
 };
 const inbox_item_fields = [_]Field{
@@ -967,15 +968,17 @@ pub fn decodeStepEnded(arena: std.mem.Allocator, event: Event, diag: *Diagnostic
 pub fn decodeStepFailed(arena: std.mem.Allocator, event: Event, diag: *Diagnostic) Error!StepFailedData {
     const document = try decodeData(arena, event, &step_failed_fields, diag);
     const delay = memberAt(document, &.{"retryAfterMs"}) orelse .null;
+    const error_delay = memberAt(document, &.{ "error", "retryAfterMs" }) orelse .null;
     const retry_after_ms = if (delay == .number_string) integerText(delay.number_string) else null;
-    if (retry_after_ms) |ms| {
-        if (ms < 0) return detail(arena, diag, invalid_wire ++ ": {s} data: retryAfterMs must be non-negative", .{event.type_name});
+    const error_retry_after_ms = if (error_delay == .number_string) integerText(error_delay.number_string) else null;
+    if ((retry_after_ms orelse 0) < 0 or (error_retry_after_ms orelse 0) < 0) {
+        return detail(arena, diag, invalid_wire ++ ": {s} data: retryAfterMs must be non-negative", .{event.type_name});
     }
     return .{
         .message = textAt(document, &.{"assistantMessageID"}),
         .failure = errorOf(document),
         .cost = floatAt(document, &.{"cost"}),
-        .retry_after_ms = retry_after_ms,
+        .retry_after_ms = retry_after_ms orelse error_retry_after_ms,
     };
 }
 

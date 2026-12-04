@@ -496,12 +496,18 @@ func TestEveryListedToolIsSelectableAndReachable(t *testing.T) {
 	if !slices.Equal(provided, []string{providedTool().Name, secondProvidedTool().Name}) {
 		t.Fatalf("the session lists %v as control-owned, want both provided tools", provided)
 	}
+	descriptor := testDescriptor(t)
+	unexcludable := descriptor.Capabilities.Features[protocol.FeatureToolSelection].Unexcludable()
 	for _, name := range provided {
+		policy, err := json.Marshal(protocol.ToolChoice{Allowed: slices.Concat(unexcludable, []string{name})})
+		if err != nil {
+			t.Fatal(err)
+		}
 		session := openProviding(t, providedTool(), secondProvidedTool())
 		_, stream, err := session.Submit(context.Background(), adapter.SubmitRequest{Request: protocol.MessageSubmitRequest{
 			SessionID:  "control-tools",
 			Messages:   []protocol.Message{{Role: protocol.RoleUser, Content: protocol.TextContent("go")}},
-			ToolChoice: json.RawMessage(`{"allowed":["` + name + `"]}`),
+			ToolChoice: policy,
 		}})
 		if err != nil {
 			t.Fatalf("tool_choice naming the listed tool %q was refused: %v", name, err)
@@ -520,4 +526,35 @@ func TestEveryListedToolIsSelectableAndReachable(t *testing.T) {
 			t.Fatalf("the run called %q, but the policy named %q", payload.Name, name)
 		}
 	}
+}
+
+func TestAllowingOnlyScriptedToolSuppressesProvidedCalls(t *testing.T) {
+	tool := providedTool()
+	session := openProviding(t, tool)
+	request := providedCallSubmit
+	request.ToolChoice = json.RawMessage(`{"allowed":["scripted_tool"]}`)
+	admission, stream, err := session.Submit(context.Background(), adapter.SubmitRequest{Request: request})
+	if err != nil {
+		t.Fatalf("submit with only the unexcludable tool allowed: %v", err)
+	}
+	events := []protocol.Envelope{
+		adaptertest.Next(t, stream, time.Second),
+		adaptertest.Next(t, stream, time.Second),
+		adaptertest.Next(t, stream, time.Second),
+	}
+	input := events[len(events)-1]
+	if input.Type != protocol.TypeUserInputRequested {
+		t.Fatalf("got %s, want the input gate without a tool call", input.Type)
+	}
+	answerInput(t, session, input)
+	events = append(events, adaptertest.Drain(t, stream, time.Second)...)
+	for _, event := range events {
+		if event.Type == protocol.TypeActionCallRequested {
+			t.Fatal("the run requested a tool call")
+		}
+	}
+	if terminal := events[len(events)-1]; terminal.Type != protocol.TypeRunCompleted {
+		t.Fatalf("got %s, want a completed run", terminal.Type)
+	}
+	adaptertest.AssertProtocolValidWithSubmit(t, request, admission, referenceDescriptor(t), events, adaptertest.Opened(providingOpen(tool)))
 }

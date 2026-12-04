@@ -1,11 +1,11 @@
-"""Combined-profile OAP wire tests; the fake host never speaks Makai V1."""
+"""Combined-profile OXAP wire tests."""
 
 import sys
 import unittest
 from typing import Any, Dict
 
-from oxap_sdk import Usage, AuthFlowHandlers, MakaiAuthRequiredError, AuthOptions, MakaiAuthError, MakaiProtocolError, MakaiStreamError, RunOptions, ToolContext, ToolDefinition, connect
-from oxap_sdk._oap import _messages
+from oxap_sdk import Usage, AuthFlowHandlers, OxapAuthRequiredError, AuthOptions, OxapAuthError, OxapProtocolError, OxapStreamError, RunOptions, ToolContext, ToolDefinition, connect
+from oxap_sdk._oxap import _messages
 
 
 HOST = r'''
@@ -36,7 +36,7 @@ for line in sys.stdin:
                    "type":"capabilities.response", "id":"host-capabilities", "in_reply_to":rid,
                    "capability_revision":"fixture-rev-1", "payload":{"endpoint":{"id":"oxap.agent"},
                    "features":{"action.tools.provide":{"level":"native"}},
-                   "sources":[{"id":"attached-files","kind":"process"},{"id":"oapx","kind":"native"}]}}
+                   "sources":[{"id":"attached-files","kind":"process"},{"id":"oxap","kind":"native"}]}}
         print(json.dumps(message), flush=True)
     elif kind == "provider.models.list.request":
         emit(P, "provider.models.list.response", rid, payload={"models":[{
@@ -76,9 +76,9 @@ for line in sys.stdin:
         tools=request["payload"].get("tools") or []
         if tools:
             provided="%s owned by %s from %s" % (tools[0]["name"], tools[0]["execution_owner"], tools[0].get("source"))
-        oapx=(request["payload"].get("metadata") or {}).get("oxap") or {}
+        native=(request["payload"].get("metadata") or {}).get("oxap") or {}
         opened_settings="reasoning=%s output=%s user_input=%s participant=%s" % (request["payload"].get("reasoning_level"),
-            oapx.get("output"), oapx.get("user_input"), participant)
+            native.get("output"), native.get("user_input"), participant)
         emit(A, "session.open.response", rid, {"session_id":sid}, {"session_id":sid,"status":"idle"})
     elif kind == "session.model.switch.request":
         sid=request["payload"]["session_id"]
@@ -103,7 +103,7 @@ for line in sys.stdin:
         if submitted_model.endswith("@tool") or submitted_model.endswith("@tool-then-login"):
             emit(A, "action.call.requested", scope=scope, payload={"session_id":sid,"run_id":"run-1",
                  "tool_call_id":"call-1","name":"lookup","execution_owner":"sdk","interaction_id":"interaction-1",
-                 "requested_by":"fixture","responded_by":"sdk","arguments_json":{"word":"oap"}})
+                 "requested_by":"fixture","responded_by":"sdk","arguments_json":{"word":"oxap"}})
             continue
         if request["payload"].get("model_id", "").endswith("@auth-once") and not auth_ready:
             emit(A, "run.failed", scope=scope, payload={"session_id":sid,"run_id":"run-1",
@@ -158,14 +158,14 @@ for line in sys.stdin:
     elif kind in ("inference.cancel.request", "run.cancel.request"):
         pass
     else:
-        raise AssertionError("unexpected OAP request: " + kind)
+        raise AssertionError("unexpected OXAP request: " + kind)
 '''
 
 
-class OAPWireTests(unittest.IsolatedAsyncioTestCase):
-    async def test_a_manual_oap_prompt_fails_closed(self) -> None:
+class OxapWireTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_manual_oxap_prompt_fails_closed(self) -> None:
         async with connect(command=sys.executable, args=["-u", "-c", HOST]) as client:
-            with self.assertRaises(MakaiAuthError) as failure:
+            with self.assertRaises(OxapAuthError) as failure:
                 await client.auth.login("manual", AuthFlowHandlers())
             self.assertEqual(failure.exception.code, "auth_input_unavailable")
 
@@ -199,7 +199,7 @@ class OAPWireTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(replay_parts[2]["image"]["url"], "https://example.invalid/image.png")
             self.assertEqual(replay_parts[3]["arguments_json"], {"city": "SF"})
             self.assertEqual(replay_parts[3]["carry"], "opaque")
-            with self.assertRaises(MakaiProtocolError) as unsupported_part:
+            with self.assertRaises(OxapProtocolError) as unsupported_part:
                 await client.provider.complete(model_ref="fixture/other:test@unknown-part",
                     messages=[{"role": "user", "content": "hi"}])
             self.assertEqual(unsupported_part.exception.code, "unsupported_feature")
@@ -220,24 +220,24 @@ class OAPWireTests(unittest.IsolatedAsyncioTestCase):
             invoked = []
             def lookup(args: Dict[str, Any], context: ToolContext) -> str:
                 invoked.append((args, context.tool_call_id, context.tool_name))
-                return "open agent protocol"
+                return "hello"
             tool_response = await client.agent.run(model_ref="fixture/other:test@tool",
                 messages=[{"role": "user", "content": "hi"}],
                 tools=[ToolDefinition(name="lookup", description="", parameters_schema_json="{}", execute=lookup)])
-            self.assertEqual(tool_response.text, "lookup owned by sdk from oapx said open agent protocol (error None) as sdk")
-            self.assertEqual(invoked, [({"word": "oap"}, "call-1", "lookup")])
+            self.assertEqual(tool_response.text, "lookup owned by sdk from oxap said hello (error None) as sdk")
+            self.assertEqual(invoked, [({"word": "oxap"}, "call-1", "lookup")])
             def silent(args: Dict[str, Any], context: ToolContext) -> str:
                 raise RuntimeError()
             failed = await client.agent.run(model_ref="fixture/other:test@tool",
                 messages=[{"role": "user", "content": "hi"}],
                 tools=[ToolDefinition(name="lookup", description="", parameters_schema_json="{}", execute=silent)])
-            self.assertEqual(failed.text, "lookup owned by sdk from oapx said None (error RuntimeError) as sdk")
+            self.assertEqual(failed.text, "lookup owned by sdk from oxap said None (error RuntimeError) as sdk")
             tool_events = [event.type async for event in client.agent.stream(model_ref="fixture/other:test@tool",
                 messages=[{"role": "user", "content": "hi"}],
                 tools=[ToolDefinition(name="lookup", description="", parameters_schema_json="{}", execute=lookup)])]
             self.assertEqual(tool_events, ["agent_start", "tool_execution_start", "tool_execution_end", "agent_end"])
             invoked.clear()
-            with self.assertRaises(MakaiAuthRequiredError):
+            with self.assertRaises(OxapAuthRequiredError):
                 await client.agent.run(model_ref="fixture/other:test@tool-then-login",
                     messages=[{"role": "user", "content": "hi"}],
                     tools=[ToolDefinition(name="lookup", description="", parameters_schema_json="{}", execute=lookup)],
@@ -248,16 +248,16 @@ class OAPWireTests(unittest.IsolatedAsyncioTestCase):
                 options=RunOptions(max_tokens=10, reasoning_effort="ultra"))
             self.assertEqual(settings.text, "reasoning=ultra output=10 user_input=False participant=sdk")
             for refused, code in ((RunOptions(max_tokens=0), "invalid_request"), (RunOptions(reasoning_effort="minimal"), "unsupported_feature")):
-                with self.assertRaises(MakaiProtocolError) as rejected:
+                with self.assertRaises(OxapProtocolError) as rejected:
                     await client.agent.run(model_ref="fixture/other:test@settings",
                         messages=[{"role": "user", "content": "hi"}], options=refused)
                 self.assertEqual(rejected.exception.code, code)
-            with self.assertRaises(MakaiProtocolError) as unsupported_options:
+            with self.assertRaises(OxapProtocolError) as unsupported_options:
                 await client.agent.run(model_ref="fixture/other:test@ok",
                     messages=[{"role": "user", "content": "hi"}],
                     options=RunOptions(temperature=0.5))
             self.assertEqual(unsupported_options.exception.code, "unsupported_feature")
-            with self.assertRaises(MakaiStreamError) as unsupported_attachment:
+            with self.assertRaises(OxapStreamError) as unsupported_attachment:
                 await client.agent.attach_provider("session-1", {"id": "alias", "provider_id": "fixture"})
             self.assertEqual(unsupported_attachment.exception.code, "unsupported_feature")
             providers = await client.auth.list_providers()
@@ -283,21 +283,21 @@ class OAPWireTests(unittest.IsolatedAsyncioTestCase):
                 model_ref="fixture/other:test@auth-once", messages=[{"role": "user", "content": "hi"}])
             self.assertEqual(response.text, "agent")
 
-class OAPOpenTests(unittest.TestCase):
+class OxapOpenTests(unittest.TestCase):
     def test_an_endpoint_that_would_ignore_tools_or_an_output_limit_refuses_them_client_side(self) -> None:
         from types import SimpleNamespace
-        from oxap_sdk._oap import _open_payload
+        from oxap_sdk._oxap import _open_payload
         bare: Any = SimpleNamespace(agent_endpoint="oxap.agent-control", agent_features=frozenset())
         for tools, options in (([ToolDefinition(name="lookup", description="", parameters_schema_json="{}")], None),
                                (None, RunOptions(max_tokens=10))):
-            with self.assertRaises(MakaiProtocolError) as refused:
+            with self.assertRaises(OxapProtocolError) as refused:
                 _open_payload(bare, "session-1", tools, options)
             self.assertEqual(refused.exception.code, "unsupported_feature")
         self.assertNotIn("metadata", _open_payload(bare, "session-1", None, None))
 
     def test_headers_ride_a_provider_call_and_an_agent_run_refuses_them(self) -> None:
         from types import SimpleNamespace
-        from oxap_sdk._oap import ProviderApi, _open_payload
+        from oxap_sdk._oxap import ProviderApi, _open_payload
         options = RunOptions(headers={"x-opencode-session": "video-7"})
         payload = ProviderApi(transport=None)._create_payload(  # type: ignore[arg-type]
             "opencode-go/openai-chat-completions@deepseek-v4.1-flash", [{"role": "user", "content": "hi"}], None, options)
@@ -305,7 +305,7 @@ class OAPOpenTests(unittest.TestCase):
         self.assertNotIn("headers", ProviderApi(transport=None)._create_payload(  # type: ignore[arg-type]
             "fixture/other:test@ok", [{"role": "user", "content": "hi"}], None, RunOptions()))
         agent: Any = SimpleNamespace(agent_endpoint="oxap.agent", agent_features=frozenset())
-        with self.assertRaises(MakaiProtocolError) as refused:
+        with self.assertRaises(OxapProtocolError) as refused:
             _open_payload(agent, "session-1", None, options)
         self.assertEqual(refused.exception.code, "unsupported_feature")
 

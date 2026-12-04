@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dial } from '../src/client.js';
-import { OapSession } from '../src/session.js';
+import { OxapSession } from '../src/session.js';
 import {
   AbortedError,
   DisconnectError,
@@ -24,10 +24,10 @@ const RUN = 'r-1';
 
 const LIVE = /\/events$/;
 
-function sessionWith(script: ScriptedResponse[], options: { strict?: boolean } = {}): { session: OapSession; transport: FakeTransport } {
+function sessionWith(script: ScriptedResponse[], options: { strict?: boolean } = {}): { session: OxapSession; transport: FakeTransport } {
   const transport = new FakeTransport(script);
   const client = dial(BASE, { fetch: transport.fetch, strictResume: options.strict ?? false });
-  return { session: new OapSession(client, SESSION, 'memory', 'user'), transport };
+  return { session: new OxapSession(client, SESSION, 'memory', 'user'), transport };
 }
 
 async function collect(stream: AsyncIterable<Envelope>): Promise<Envelope[]> {
@@ -526,9 +526,9 @@ test('unknown named events are skipped, keeping the stream forward-compatible', 
       match: LIVE,
       chunks: [
         ': keepalive\n\n',
-        'event: oap-ping\ndata: {}\n\n',
+        'event: oxap-ping\ndata: {}\n\n',
         ...goldenFrames(SESSION, RUN, 1, 2),
-        'event: oap-ping\ndata: {}\n\n',
+        'event: oxap-ping\ndata: {}\n\n',
         ...goldenFrames(SESSION, RUN, 3, 12),
       ],
     },
