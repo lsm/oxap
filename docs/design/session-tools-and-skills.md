@@ -252,8 +252,9 @@ differs from that fact, or with no fact, the adapter reattaches before
 `turn/start`:
 
 1. `thread/unsubscribe`, accepting any status.
-2. Unless the status was `notLoaded`, wait up to the adapter's request
-   timeout for `thread/closed` for that thread.
+2. Only if the status was `unsubscribed`, wait up to the adapter's request
+   timeout for `thread/closed` for that thread. A timeout goes on to step 3.
+   `notSubscribed` and `notLoaded` go straight to step 3.
 3. `thread/loaded/list`. If it still lists the thread, the run fails.
 4. `thread/resume` with the new `config`. If it fails, the run fails.
 
@@ -261,7 +262,7 @@ A failed run fails before `turn/start`, and the next run reattaches from
 step 1 again. No step depends on what an earlier attempt saw, so a timed-out
 close, a late `thread/closed` (which the adapter ignores outside step 2), or
 a failed resume needs no second notification: step 1 reports `notLoaded` or
-`notSubscribed`, and step 3 decides. Step 3 confirms only the unload. That a
+`notSubscribed`, nothing waits, and step 3 decides. Step 3 confirms only the unload. That a
 resume of an unloaded thread applies the new `config` is the PR 5 probe's
 evidence. Queued runs may wait (Decision 0007), but at most one run is
 started, so no turn is in flight. The Zig adapter
@@ -343,9 +344,12 @@ Codex, the reference implementation:
    Cases: the four-step reattach, with `thread/resume` whose `config`
    carries the raw name, then a run in which the excluded MCP tool is never
    offered or called; a timed-out close that fails the run while the thread
-   stays listed, then a late `thread/closed` and a next run that reattaches
-   and starts; and a failed resume, then a next run whose unsubscribe reports
-   `notLoaded` and which resumes and starts.
+   stays listed, then a late `thread/closed` and a next run whose
+   unsubscribe reports `notLoaded` and which resumes and starts; the same
+   timeout, then a next run whose unsubscribe reports `notSubscribed`, which
+   waits for nothing and fails or resumes on the loaded list alone; and a
+   failed resume, then a next run whose unsubscribe reports `notLoaded` and
+   which resumes and starts.
 9. All three trees: `skills.list`, and `run.skill_selection` at `degraded`
    on the same reattach. This is `+skills` step 3. Cases: a run excluding a
    skill, whose resume `config` disables it and whose `skills.list` shows it
