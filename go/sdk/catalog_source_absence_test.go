@@ -9,7 +9,7 @@ import (
 
 func listSelected(t *testing.T, shape string) (*ListModelsResponse, error) {
 	t.Helper()
-	client := newTestClient(t, scenarioOAP, "OAPX_TEST_CATALOG_SOURCE="+shape)
+	client := newTestClient(t, scenarioOXAP, "OXAP_TEST_CATALOG_SOURCE="+shape)
 	defer client.Close()
 	return client.Models.List(testContext(t), ListModelsRequest{})
 }
@@ -53,7 +53,7 @@ func TestAStatedSourceKeepsItsMappingThroughThePublicSeam(t *testing.T) {
 func TestEachAuthSelectorActuallyChangesTheRow(t *testing.T) {
 	for _, want := range []AuthStatus{AuthAuthenticated, AuthLoginRequired, AuthExpired,
 		AuthRefreshing, AuthLoginInProgress, AuthFailed, AuthUnknown} {
-		client := newTestClient(t, scenarioOAP, "OAPX_TEST_CATALOG_AUTH="+string(want))
+		client := newTestClient(t, scenarioOXAP, "OXAP_TEST_CATALOG_AUTH="+string(want))
 		listed, err := client.Models.List(testContext(t), ListModelsRequest{IncludeLoginRequired: boolPtr(true)})
 		if err != nil {
 			t.Fatalf("auth selector %q must list: %v", want, err)
@@ -70,7 +70,7 @@ func TestEachAuthSelectorActuallyChangesTheRow(t *testing.T) {
 
 func TestEachMalformedAuthSelectorIsRefused(t *testing.T) {
 	for _, shape := range []string{"null", "number", "invented"} {
-		client := newTestClient(t, scenarioOAP, "OAPX_TEST_CATALOG_AUTH="+shape)
+		client := newTestClient(t, scenarioOXAP, "OXAP_TEST_CATALOG_AUTH="+shape)
 		if _, err := client.Models.List(testContext(t), ListModelsRequest{IncludeLoginRequired: boolPtr(true)}); err == nil {
 			t.Fatalf("auth selector %q must be refused", shape)
 		}
@@ -85,7 +85,7 @@ func TestAnUnsupportedAuthSelectorFailsTheListing(t *testing.T) {
 			opts := &Options{
 				BinaryPath: osArgsZero(),
 				Args:       []string{},
-				Env:        fakeHostEnv(scenarioOAP, "OAPX_TEST_CATALOG_AUTH="+selector),
+				Env:        fakeHostEnv(scenarioOXAP, "OXAP_TEST_CATALOG_AUTH="+selector),
 			}
 			client, err := New(context.Background(), opts)
 			if err != nil {
@@ -106,7 +106,7 @@ func TestAnUnsupportedAuthSelectorFailsTheListing(t *testing.T) {
 
 func TestAMalformedPresentAuthStatusIsRefusedEvenWhenAFilterWouldDropTheRow(t *testing.T) {
 	for _, shape := range []string{"null", "number", "invented"} {
-		client := newTestClient(t, scenarioOAP, "OAPX_TEST_CATALOG_AUTH="+shape)
+		client := newTestClient(t, scenarioOXAP, "OXAP_TEST_CATALOG_AUTH="+shape)
 		_, err := client.Models.List(testContext(t), ListModelsRequest{API: "no-such-wire"})
 		if err == nil {
 			t.Fatalf("auth selector %q must be refused before a filter drops its row", shape)
@@ -119,7 +119,7 @@ func TestAMalformedPresentAuthStatusIsRefusedEvenWhenAFilterWouldDropTheRow(t *t
 }
 
 func TestAnOmittedAuthStatusReachesTheRowWithNoValueAtAll(t *testing.T) {
-	client := newTestClient(t, scenarioOAP, "OAPX_TEST_CATALOG_AUTH=absent")
+	client := newTestClient(t, scenarioOXAP, "OXAP_TEST_CATALOG_AUTH=absent")
 	defer client.Close()
 	listed, err := client.Models.List(testContext(t), ListModelsRequest{IncludeLoginRequired: boolPtr(true)})
 	if err != nil {
@@ -134,7 +134,7 @@ func TestAnOmittedAuthStatusReachesTheRowWithNoValueAtAll(t *testing.T) {
 }
 
 func TestAnAuthOnlyShapeStillNamesItsRow(t *testing.T) {
-	client := newTestClient(t, scenarioOAP, "OAPX_TEST_CATALOG_AUTH=login_required")
+	client := newTestClient(t, scenarioOXAP, "OXAP_TEST_CATALOG_AUTH=login_required")
 	defer client.Close()
 	listed, err := client.Models.List(testContext(t), ListModelsRequest{IncludeLoginRequired: boolPtr(true)})
 	if err != nil {
@@ -164,7 +164,7 @@ func TestAPresentButInvalidSourceIsRefusedThroughThePublicSeam(t *testing.T) {
 }
 
 func TestResolveSeesTheSameAbsenceAndRefusal(t *testing.T) {
-	client := newTestClient(t, scenarioOAP, "OAPX_TEST_CATALOG_SOURCE=absent")
+	client := newTestClient(t, scenarioOXAP, "OXAP_TEST_CATALOG_SOURCE=absent")
 	defer client.Close()
 	model, err := client.Models.Resolve(testContext(t), ResolveModelRequest{ModelID: "absent"})
 	if err != nil {
@@ -174,7 +174,7 @@ func TestResolveSeesTheSameAbsenceAndRefusal(t *testing.T) {
 		t.Errorf("resolved Source = %v, want nil", *model.Source)
 	}
 
-	bad := newTestClient(t, scenarioOAP, "OAPX_TEST_CATALOG_SOURCE=invented")
+	bad := newTestClient(t, scenarioOXAP, "OXAP_TEST_CATALOG_SOURCE=invented")
 	defer bad.Close()
 	if _, err := bad.Models.Resolve(testContext(t), ResolveModelRequest{ModelID: "invented"}); err == nil {
 		t.Error("resolve must refuse a present but invalid source too")

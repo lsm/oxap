@@ -67,7 +67,8 @@ that still runs `oapx` fails to find it, so change the name.
 `github.com/lsm/open-agent-protocol/go/sdk` becomes `github.com/lsm/oxap/go/sdk`.
 A program pinned to an older tag keeps building, because GitHub redirects the
 old repository URL and old tags are never rewritten. Each new version needs the
-new path.
+new path. From 0.2 the Go SDK caches a downloaded binary under `oxap/bin` in the
+user cache directory instead of `oapx/bin`, and its errors begin `oxap sdk:`.
 
 **TypeScript.** Import from `@oxap/sdk` instead of `oap-sdk`, and from
 `@oxap/client` instead of `oap-client`. In 0.2 every `Makai*` and `Oap*`

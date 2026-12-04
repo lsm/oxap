@@ -9,7 +9,7 @@ companion to [`go-library.md`](go-library.md): that one lists the packages
 Decision 0038 makes the Go tree native, and #370 is its loop. Until that lands,
 `go/sdk`'s `Agent` runs a loop it does not own — it spawns `oapx serve
 agent,provider --stdio` and projects the other tree's envelopes
-(`go/sdk/oap.go:712`, `oapNext`). Every parity question about the Go loop is
+(`go/sdk/oxap.go`). Every parity question about the Go loop is
 therefore a question about `oapx` today, and the step that removes the process
 is the one that makes the Go tree's answers its own. Nothing here claims a
 parity result: it says what the Go tree needs and what the first slice is.
@@ -295,7 +295,7 @@ provider, and only a second tree shows that.
 
 ## And then the SDK
 
-`go/sdk`'s `Agent` keeps its OAP path (`oapBegin`, `oapStream`) as the shape a
+`go/sdk`'s `Agent` keeps its OXAP path (`oxapBegin`) as the shape a
 caller sees, and the fourth step swaps the delegation for the native loop: no
 `oapx` process, the loop in-process, the same `AgentService.Run` and
 `AgentService.Stream` signatures. `docs/go-library.md` says what

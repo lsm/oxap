@@ -19,13 +19,6 @@ func preferredBinaryName(t *testing.T) string {
 	return binaryName()
 }
 
-func retiredBinaryName() string {
-	if runtime.GOOS == "windows" {
-		return "oapx.exe"
-	}
-	return "oapx"
-}
-
 func writeFakeBinary(t *testing.T, dir, name, content string) string {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -57,7 +50,6 @@ func chdir(t *testing.T, dir string) {
 func isolateResolverEnv(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{
-		"OAP_SDK_BINARY_PATH", "OAP_SDK_BINARY_URL", "OAP_SDK_BINARY_SHA256",
 		"OXAP_SDK_BINARY_PATH", "OXAP_SDK_BINARY_URL", "OXAP_SDK_BINARY_SHA256",
 	} {
 		t.Setenv(name, "")
@@ -66,7 +58,7 @@ func isolateResolverEnv(t *testing.T) {
 
 func TestResolveBinaryUsesTheExplicitPath(t *testing.T) {
 	isolateResolverEnv(t)
-	path := writeFakeBinary(t, t.TempDir(), "makai", "#!/bin/sh\n")
+	path := writeFakeBinary(t, t.TempDir(), "oxap", "#!/bin/sh\n")
 
 	resolved, err := ResolveBinary(context.Background(), &Options{BinaryPath: path})
 	if err != nil {
@@ -118,7 +110,7 @@ func TestResolveBinaryRequiresAChecksumForURLs(t *testing.T) {
 	isolateResolverEnv(t)
 
 	_, err := ResolveBinary(context.Background(), &Options{
-		BinaryURL: "https://example.invalid/makai",
+		BinaryURL: "https://example.invalid/oxap",
 	})
 	if !errors.Is(err, ErrChecksumRequired) {
 		t.Fatalf("expected ErrChecksumRequired, got %v", err)
@@ -127,7 +119,7 @@ func TestResolveBinaryRequiresAChecksumForURLs(t *testing.T) {
 
 func TestResolveBinaryDownloadsAndVerifies(t *testing.T) {
 	isolateResolverEnv(t)
-	payload := []byte("#!/bin/sh\necho makai\n")
+	payload := []byte("#!/bin/sh\necho oxap\n")
 	digest := sha256.Sum256(payload)
 	checksum := hex.EncodeToString(digest[:])
 
@@ -140,7 +132,7 @@ func TestResolveBinaryDownloadsAndVerifies(t *testing.T) {
 
 	cacheDir := t.TempDir()
 	opts := &Options{
-		BinaryURL:      server.URL + "/dist/makai",
+		BinaryURL:      server.URL + "/dist/oxap",
 		ChecksumSHA256: strings.ToUpper(checksum),
 		CacheDir:       cacheDir,
 	}
@@ -149,7 +141,7 @@ func TestResolveBinaryDownloadsAndVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveBinary: %v", err)
 	}
-	if want := filepath.Join(cacheDir, "makai"); resolved != want {
+	if want := filepath.Join(cacheDir, "oxap"); resolved != want {
 		t.Errorf("resolved = %q, want %q", resolved, want)
 	}
 	if runtime.GOOS != "windows" {
@@ -188,7 +180,7 @@ func TestResolveBinaryRejectsAChecksumMismatch(t *testing.T) {
 	defer server.Close()
 
 	_, err := ResolveBinary(context.Background(), &Options{
-		BinaryURL:      server.URL + "/makai",
+		BinaryURL:      server.URL + "/oxap",
 		ChecksumSHA256: strings.Repeat("ab", 32),
 		CacheDir:       t.TempDir(),
 	})
@@ -210,10 +202,10 @@ func TestResolveBinaryRedownloadsAfterACacheMismatch(t *testing.T) {
 
 	cacheDir := t.TempDir()
 
-	writeFakeBinary(t, cacheDir, "makai", "tampered")
+	writeFakeBinary(t, cacheDir, "oxap", "tampered")
 
 	resolved, err := ResolveBinary(context.Background(), &Options{
-		BinaryURL:      server.URL + "/makai",
+		BinaryURL:      server.URL + "/oxap",
 		ChecksumSHA256: checksum,
 		CacheDir:       cacheDir,
 	})
@@ -237,7 +229,7 @@ func TestResolveBinaryRejectsAFailedDownload(t *testing.T) {
 	defer server.Close()
 
 	_, err := ResolveBinary(context.Background(), &Options{
-		BinaryURL:      server.URL + "/makai",
+		BinaryURL:      server.URL + "/oxap",
 		ChecksumSHA256: strings.Repeat("ab", 32),
 		CacheDir:       t.TempDir(),
 	})
@@ -351,25 +343,6 @@ func TestResolveBinaryPairsAnOptionURLWithAnEnvironmentChecksum(t *testing.T) {
 	}
 }
 
-func TestResolveBinaryDoesNotBorrowALegacyChecksumForTheOxapURL(t *testing.T) {
-	isolateResolverEnv(t)
-	payload := []byte("#!/bin/sh\necho legacy\n")
-	digest := sha256.Sum256(payload)
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write(payload)
-	}))
-	defer server.Close()
-
-	t.Setenv("OXAP_SDK_BINARY_URL", server.URL+"/preferred/oxap")
-	t.Setenv("OAP_SDK_BINARY_SHA256", hex.EncodeToString(digest[:]))
-
-	_, err := ResolveBinary(context.Background(), &Options{CacheDir: t.TempDir()})
-	if !errors.Is(err, ErrChecksumRequired) {
-		t.Fatalf("expected ErrChecksumRequired, got %v", err)
-	}
-}
-
 func resolvedPath(t *testing.T, path string) string {
 	t.Helper()
 	resolved, err := filepath.EvalSymlinks(path)
@@ -377,94 +350,4 @@ func resolvedPath(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return resolved
-}
-
-func TestLegacyMakaiDoesNotShadowOxap(t *testing.T) {
-	isolateResolverEnv(t)
-	dir := t.TempDir()
-	binDir := filepath.Join(dir, "zig-out", "bin")
-	writeFakeBinary(t, binDir, "makai", "#!/bin/sh\n")
-	want := resolvedPath(t, writeFakeBinary(t, binDir, preferredBinaryName(t), "#!/bin/sh\n"))
-	chdir(t, dir)
-	resolved, err := ResolveBinary(context.Background(), &Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resolved != want {
-		t.Errorf("resolved = %q, want %q", resolved, want)
-	}
-}
-
-func TestAnInstallPredatingTheRenameIsNotResolved(t *testing.T) {
-	isolateResolverEnv(t)
-	dir := t.TempDir()
-	writeFakeBinary(t, filepath.Join(dir, "zig-out", "bin"), "makai", "#!/bin/sh\n")
-	chdir(t, dir)
-	t.Setenv("PATH", t.TempDir())
-	_, err := ResolveBinary(context.Background(), &Options{})
-	if !errors.Is(err, ErrBinaryNotFound) {
-		t.Fatalf("expected ErrBinaryNotFound, got %v", err)
-	}
-}
-
-func TestResolveBinaryIgnoresTheRetiredPathVariable(t *testing.T) {
-	isolateResolverEnv(t)
-	dir := t.TempDir()
-	retired := writeFakeBinary(t, dir, "from-oap-env", "#!/bin/sh\n")
-	fromOption := writeFakeBinary(t, dir, "from-option", "#!/bin/sh\n")
-	t.Setenv("OAP_SDK_BINARY_PATH", retired)
-
-	resolved, err := ResolveBinary(context.Background(), &Options{BinaryPath: fromOption})
-	if err != nil {
-		t.Fatalf("ResolveBinary: %v", err)
-	}
-	if resolved != fromOption {
-		t.Errorf("resolved = %q, want the option's %q and not OAP_SDK_BINARY_PATH's", resolved, fromOption)
-	}
-}
-
-func TestResolveBinaryIgnoresTheRetiredURLVariables(t *testing.T) {
-	isolateResolverEnv(t)
-	payload := []byte("#!/bin/sh\necho retired\n")
-	digest := sha256.Sum256(payload)
-	var requested []string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requested = append(requested, r.URL.Path)
-		w.Write(payload)
-	}))
-	defer server.Close()
-	t.Setenv("OAP_SDK_BINARY_URL", server.URL+"/retired/oxap")
-	t.Setenv("OAP_SDK_BINARY_SHA256", hex.EncodeToString(digest[:]))
-	chdir(t, t.TempDir())
-	t.Setenv("PATH", t.TempDir())
-
-	_, err := ResolveBinary(context.Background(), &Options{CacheDir: t.TempDir()})
-	if !errors.Is(err, ErrBinaryNotFound) {
-		t.Fatalf("expected ErrBinaryNotFound, got %v", err)
-	}
-	if len(requested) != 0 {
-		t.Errorf("requested %q, want no download from OAP_SDK_BINARY_URL", requested)
-	}
-}
-
-func TestResolveBinaryDoesNotResolveTheOapxName(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the PATH fallback uses a shell script stub")
-	}
-	isolateResolverEnv(t)
-	workdir := t.TempDir()
-	pathDir := t.TempDir()
-	writeFakeBinary(t, filepath.Join(workdir, "zig-out", "bin"), retiredBinaryName(), "#!/bin/sh\n")
-	writeFakeBinary(t, filepath.Join(workdir, "zig", "zig-out", "bin"), retiredBinaryName(), "#!/bin/sh\n")
-	writeFakeBinary(t, pathDir, retiredBinaryName(), "#!/bin/sh\n")
-	chdir(t, workdir)
-	t.Setenv("PATH", pathDir)
-
-	_, err := ResolveBinary(context.Background(), &Options{})
-	if !errors.Is(err, ErrBinaryNotFound) {
-		t.Fatalf("expected ErrBinaryNotFound, got %v", err)
-	}
-	if strings.Contains(err.Error(), "oapx") {
-		t.Errorf("message = %q; it should not name oapx", err.Error())
-	}
 }
