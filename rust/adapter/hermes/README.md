@@ -83,7 +83,7 @@ session ID. It starts a new gateway, reloads the conversation through
 when Hermes reports it. The stored ID is retained and later calls use the
 new runtime ID. A missing binding, an active session, or a turn Hermes would
 auto-continue produces an unsatisfiable reopen and closes the new gateway.
-OAP runs and cursors remain process-local.
+OXAP runs and cursors remain process-local.
 
 The wire layer holds the gateway's event envelope, the payloads of its run events,
 and its server requests (approval, clarify, sudo, secret) with Go's

@@ -1,0 +1,48 @@
+[
+  {
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
+    "type": "run.started",
+    "id": "event-d",
+    "payload": {
+      "session_id": "session",
+      "run_id": "run-c",
+      "status": "running",
+      "model_id": "deepseek-chat",
+      "started_at_ms": 2
+    },
+    "sequence": 1,
+    "timestamp_ms": 3,
+    "session_id": "session",
+    "run_id": "run-c",
+    "capability_revision": "deepseek-harness-dsh-v0.2.2-rc.5-oxap-v4"
+  },
+  {
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
+    "type": "run.completed",
+    "id": "event-e",
+    "payload": {
+      "session_id": "session",
+      "run_id": "run-c",
+      "final_response": {
+        "id": "message-b",
+        "role": "assistant",
+        "content": "delegated"
+      },
+      "stop_reason": "completed",
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 3,
+        "total_tokens": 6
+      }
+    },
+    "sequence": 2,
+    "timestamp_ms": 4,
+    "session_id": "session",
+    "run_id": "run-c",
+    "capability_revision": "deepseek-harness-dsh-v0.2.2-rc.5-oxap-v4"
+  }
+]

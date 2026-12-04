@@ -49,7 +49,7 @@ func TestHelperProcess(t *testing.T) {
 	var initialize struct {
 		ClientInfo ClientInfo `json:"clientInfo"`
 	}
-	if json.Unmarshal(message.Params, &initialize) != nil || initialize.ClientInfo.Name != "open-agent-protocol" || initialize.ClientInfo.Version != "0.1" {
+	if json.Unmarshal(message.Params, &initialize) != nil || initialize.ClientInfo.Name != "oxap" || initialize.ClientInfo.Version != "0.1" {
 		os.Exit(13)
 	}
 	if mode == "stderr-error" {
@@ -116,7 +116,7 @@ func helperConfig(mode string) ProcessConfig {
 		Path:            os.Args[0],
 		Args:            []string{"-test.run=TestHelperProcess", "--"},
 		Env:             append(os.Environ(), "OXAP_CODEX_RPC_HELPER="+mode),
-		ClientInfo:      ClientInfo{Name: "open-agent-protocol", Version: "0.1"},
+		ClientInfo:      ClientInfo{Name: "oxap", Version: "0.1"},
 		ShutdownTimeout: time.Second,
 	}
 }
@@ -126,7 +126,7 @@ func envlessHelperConfig() ProcessConfig {
 		Path:            os.Args[0],
 		Args:            []string{"-test.run=TestHelperProcess", "--", "--codex-emptyenv"},
 		Env:             []string{},
-		ClientInfo:      ClientInfo{Name: "open-agent-protocol", Version: "0.1"},
+		ClientInfo:      ClientInfo{Name: "oxap", Version: "0.1"},
 		ShutdownTimeout: 5 * time.Second,
 	}
 }

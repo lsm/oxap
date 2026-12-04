@@ -73,7 +73,7 @@ func (a *Adapter) Probe(ctx context.Context) (base.Descriptor, error) {
 	features := map[string]protocol.FeatureSupport{
 		"protocol.initialize":            {Level: protocol.SupportEmulated, Reason: "the adapter checks the server's protocol version with ping and creates the native session"},
 		"capabilities":                   {Level: protocol.SupportEmulated, Reason: "a conservative descriptor for the pinned headless server"},
-		"session.open":                   {Level: protocol.SupportNative, Reason: "session.create in one headless server per OAP session"},
+		"session.open":                   {Level: protocol.SupportNative, Reason: "session.create in one headless server per OXAP session"},
 		"session.state":                  {Level: protocol.SupportEmulated, Reason: "adapter-owned projection of the runs it admitted"},
 		"session.message.submit":         {Level: protocol.SupportEmulated, Reason: "session.send answers a message id at once; the run starts at its own user.message"},
 		"session.message.delivery.auto":  {Level: protocol.SupportEmulated, Reason: "start when no run is open, otherwise queue behind it, as session.send enqueues"},

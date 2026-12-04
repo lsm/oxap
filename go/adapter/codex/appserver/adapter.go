@@ -100,7 +100,7 @@ func New(config Config) (*Adapter, error) {
 			Path: config.Executable, Args: append(append([]string(nil), config.Args...), "-c", "thread_unload_delay_secs=0"), Env: config.Environment,
 			Dir: config.WorkingDirectory, FrameLimit: config.FrameLimit,
 			ShutdownTimeout: config.ShutdownTimeout,
-			ClientInfo:      rpc.ClientInfo{Name: "open-agent-protocol", Version: clientVersion},
+			ClientInfo:      rpc.ClientInfo{Name: "oxap", Version: clientVersion},
 		}
 		config.Factory = ClientFactoryFunc(func(ctx context.Context) (Client, error) {
 			process, err := rpc.Start(ctx, processConfig)
@@ -190,7 +190,7 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		"action.tools":                   {Level: protocol.SupportDegraded, Reason: "only pinned command, file-change, and MCP item families are normalized"},
 		"action.tools.execute":           {Level: protocol.SupportDegraded, Reason: "only pinned command, file-change, and MCP item families are normalized"},
 		"action.permissions":             {Level: protocol.SupportNative, Reason: "command and file-change reverse approvals are correlated and round-trip once"},
-		"user_input":                     {Level: protocol.SupportDegraded, Reason: "Codex option questions normalize to OAP single-choice input"},
+		"user_input":                     {Level: protocol.SupportDegraded, Reason: "Codex option questions normalize to OXAP single-choice input"},
 		protocol.FeatureOpenReopen:       {Level: protocol.SupportNative, Reason: "thread/resume reloads the thread the session's binding names and reports the model it resumed under"},
 		protocol.FeatureSessionReasoning: {Level: protocol.SupportNative, Modes: []string{protocol.ModeSessionOpen, protocol.ModeSessionLive}, Reason: "thread/start's config sets model_reasoning_effort, and a live change rides the next turn/start's effort, which Codex keeps for the turns after it; off is Codex's none"},
 		protocol.FeatureCompactionPolicy: {Level: protocol.SupportNative, Modes: []string{protocol.ModeSessionOpen}, Reason: "thread/start's config sets model_auto_compact_token_limit for tokens; Codex has no off, and its share applies only at a turn's end, so both are refused"},

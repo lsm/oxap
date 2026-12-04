@@ -699,7 +699,7 @@ test "runLoginCommand routes through protocol runtime and completes test-fixture
         .json_mode = false,
     });
 
-    try std.testing.expect(std.mem.find(u8, test_io.out.items, "https://example.invalid/makai-test-fixture-login") != null);
+    try std.testing.expect(std.mem.find(u8, test_io.out.items, "https://example.invalid/oxap-test-fixture-login") != null);
     try std.testing.expect(std.mem.find(u8, test_io.out.items, "Enter code 'ok' to complete fixture login.") != null);
     var prompt_count: usize = 0;
     var idx: usize = 0;

@@ -16,7 +16,7 @@ pub const execution_owner = "codex.app-server";
 pub const protocol_name = oxap.PROTOCOL;
 pub const protocol_version = oxap.VERSION;
 pub const profile = oxap.PROFILE;
-pub const client_name = "open-agent-protocol";
+pub const client_name = "oxap";
 pub const client_version = "0.1";
 
 pub const Error = error{
@@ -1835,7 +1835,7 @@ pub const features = [_]Feature{
     .{ .name = "session.open.reopen", .level = "native", .reason = "thread/resume reloads the thread the session's binding names and reports the model it resumed under" },
     .{ .name = "session.reasoning", .level = "native", .reason = "thread/start's config sets model_reasoning_effort, and a live change rides the next turn/start's effort, which Codex keeps for the turns after it; off is Codex's none", .modes = &.{ "session_open", "session_live" } },
     .{ .name = "session.state", .level = "native" },
-    .{ .name = "user_input", .level = "degraded", .reason = "Codex option questions normalize to OAP single-choice input" },
+    .{ .name = "user_input", .level = "degraded", .reason = "Codex option questions normalize to OXAP single-choice input" },
 };
 
 pub fn descriptor(arena: std.mem.Allocator) !std.json.Value {

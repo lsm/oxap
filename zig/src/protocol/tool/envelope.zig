@@ -746,7 +746,7 @@ test "tool envelope roundtrip artifact search response" {
     results[0] = .{
         .artifact = .{
             .artifact_id = try allocator.dupe(u8, "artifact-1"),
-            .uri = OwnedSlice(u8).initOwned(try allocator.dupe(u8, "makai-artifact://artifact-1")),
+            .uri = OwnedSlice(u8).initOwned(try allocator.dupe(u8, "oxap-artifact://artifact-1")),
             .mime_type = OwnedSlice(u8).initOwned(try allocator.dupe(u8, "text/plain")),
             .byte_size = 128,
             .description = OwnedSlice(u8).initOwned(try allocator.dupe(u8, "raw logs")),
@@ -782,7 +782,7 @@ test "tool envelope roundtrip tool result artifacts" {
     const artifacts = try allocator.alloc(tool_types.ArtifactReference, 1);
     artifacts[0] = .{
         .artifact_id = try allocator.dupe(u8, "artifact-tool-output"),
-        .uri = OwnedSlice(u8).initOwned(try allocator.dupe(u8, "makai-artifact://artifact-tool-output")),
+        .uri = OwnedSlice(u8).initOwned(try allocator.dupe(u8, "oxap-artifact://artifact-tool-output")),
         .mime_type = OwnedSlice(u8).initOwned(try allocator.dupe(u8, "application/json")),
         .byte_size = 4096,
     };
@@ -882,7 +882,7 @@ test "tool envelope rejects malformed hashline edit without leaks" {
 test "tool envelope rejects malformed artifact references without leaks" {
     const allocator = std.testing.allocator;
     const missing_artifact_id =
-        "{\"type\":\"artifact_retrieved\",\"server_id\":\"00000000000000000000000001\",\"message_id\":\"00000000000000000000000002\",\"sequence\":1,\"timestamp\":1,\"version\":1,\"payload\":{\"artifact\":{\"uri\":\"makai-artifact://artifact-1\"}}}";
+        "{\"type\":\"artifact_retrieved\",\"server_id\":\"00000000000000000000000001\",\"message_id\":\"00000000000000000000000002\",\"sequence\":1,\"timestamp\":1,\"version\":1,\"payload\":{\"artifact\":{\"uri\":\"oxap-artifact://artifact-1\"}}}";
     const negative_byte_size =
         "{\"type\":\"artifact_retrieved\",\"server_id\":\"00000000000000000000000001\",\"message_id\":\"00000000000000000000000002\",\"sequence\":1,\"timestamp\":1,\"version\":1,\"payload\":{\"artifact\":{\"artifact_id\":\"artifact-1\",\"byte_size\":-1}}}";
     const non_string_uri =

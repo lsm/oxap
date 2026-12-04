@@ -305,7 +305,7 @@ func aliasMinted(node any, aliases map[string]string) {
 				value[key] = float64(0)
 				continue
 			}
-			if text, isText := child.(string); isText && (mintedPerRun[key] || key == "id" && isEnvelope || key == "in_reply_to" && strings.HasPrefix(text, "oap-request-")) {
+			if text, isText := child.(string); isText && (mintedPerRun[key] || key == "id" && isEnvelope || key == "in_reply_to" && strings.HasPrefix(text, "oxap-request-")) {
 				alias, seen := aliases[key+"\x00"+text]
 				if !seen {
 					alias = fmt.Sprintf("<%s %d>", key, len(aliases)+1)

@@ -22,7 +22,7 @@ func fileStoreIn(t *testing.T) Store {
 }
 
 func sample() Record {
-	return FromOpen("session-1", "memory", "memory-oap-v1", "a-model", "/home/op", "/work/repo", []string{"fs"})
+	return FromOpen("session-1", "memory", "memory-oxap-v1", "a-model", "/home/op", "/work/repo", []string{"fs"})
 }
 
 func TestAStoreAppendsAndReadsBackEveryRecord(t *testing.T) {
@@ -234,8 +234,8 @@ func TestLiveReadsTheEntryThatClaimsToOpenTheSession(t *testing.T) {
 }
 
 func TestStateIgnoresARefusalForADuplicateThatNeverRan(t *testing.T) {
-	first := FromOpen("session-1", "memory", "memory-oap-v1", "a-model", "/home/op", "/work", []string{"fs"})
-	second := FromOpen("session-1", "memory", "memory-oap-v1", "another-model", "/home/op", "/work", []string{"git"})
+	first := FromOpen("session-1", "memory", "memory-oxap-v1", "a-model", "/home/op", "/work", []string{"fs"})
+	second := FromOpen("session-1", "memory", "memory-oxap-v1", "another-model", "/home/op", "/work", []string{"git"})
 	history := []Entry{
 		Opened(first, 1),
 		{Action: ActionRefused, TimeMS: 2, Record: second},
@@ -386,7 +386,7 @@ func TestASameLengthEditOfAValidatedRecordIsFoundAndThenRepaired(t *testing.T) {
 }
 
 func fromALongRecord() Record {
-	first := FromOpen("session-longer-than-the-cached-offset", "memory", "memory-oap-v1", "a-model", "/home/op", "/work", []string{"fs"})
+	first := FromOpen("session-longer-than-the-cached-offset", "memory", "memory-oxap-v1", "a-model", "/home/op", "/work", []string{"fs"})
 	first.Model = strings.Repeat("m", 200)
 	return first
 }

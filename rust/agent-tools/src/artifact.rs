@@ -78,7 +78,7 @@ impl StoredArtifact {
     fn reference(&self) -> ArtifactReference {
         ArtifactReference {
             artifact_id: self.artifact_id.clone(),
-            uri: format!("makai-artifact://{}", self.artifact_id),
+            uri: format!("oxap-artifact://{}", self.artifact_id),
             byte_size: self.byte_size,
             sha256: self.sha256.clone(),
             mime_type: (!self.mime_type.is_empty()).then(|| self.mime_type.clone()),

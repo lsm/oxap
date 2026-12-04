@@ -61,7 +61,7 @@ def main(binary):
         assert bytes(result["content"]) == payload, result
         assert result["reference"] == {
             "artifact_id": digest,
-            "uri": f"makai-artifact://{digest}",
+            "uri": f"oxap-artifact://{digest}",
             "mime_type": target["mime_type"],
             "byte_size": len(payload),
             "sha256": digest,

@@ -80,7 +80,7 @@ impl Adapter {
                 .args
                 .extend(["-c".into(), "thread_unload_delay_secs=0".into()]);
             process.client_info = ClientInfo {
-                name: "open-agent-protocol".into(),
+                name: "oxap".into(),
                 version: CLIENT_VERSION.into(),
                 ..ClientInfo::default()
             };
@@ -424,7 +424,7 @@ pub(crate) fn features() -> BTreeMap<String, FeatureSupport> {
         ("action.tools.execute", feature(SupportLevel::DEGRADED, normalized)),
         ("action.tools.list", feature(SupportLevel::DEGRADED, "MCP tools only")),
         ("action.permissions", feature(SupportLevel::NATIVE, "command and file-change reverse approvals are correlated and round-trip once")),
-        ("user_input", feature(SupportLevel::DEGRADED, "Codex option questions normalize to OAP single-choice input")),
+        ("user_input", feature(SupportLevel::DEGRADED, "Codex option questions normalize to OXAP single-choice input")),
         (FEATURE_OPEN_REOPEN, feature(SupportLevel::NATIVE, "thread/resume reloads the thread the session's binding names and reports the model it resumed under")),
         (FEATURE_SESSION_REASONING, FeatureSupport {
             modes: vec![MODE_SESSION_OPEN.into(), MODE_SESSION_LIVE.into()],

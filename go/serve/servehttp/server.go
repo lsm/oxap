@@ -124,7 +124,7 @@ func (s *Server) refuseBrowserOrigins(next http.Handler) http.Handler {
 }
 
 func (s *Server) nextID(kind string) protocol.EnvelopeID {
-	return protocol.EnvelopeID(fmt.Sprintf("oap-%s-%d", kind, s.nextIDValue.Add(1)))
+	return protocol.EnvelopeID(fmt.Sprintf("oxap-%s-%d", kind, s.nextIDValue.Add(1)))
 }
 
 func (s *Server) lookupSession(w http.ResponseWriter, id string) (*serve.Session, bool) {

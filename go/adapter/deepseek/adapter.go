@@ -192,7 +192,7 @@ func (a *Adapter) Probe(ctx context.Context) (base.Descriptor, error) {
 	features := map[string]protocol.FeatureSupport{
 		"protocol.initialize":              {Level: protocol.SupportEmulated, Reason: "adapter-owned one-shot initialization freeze"},
 		"capabilities":                     {Level: protocol.SupportEmulated, Reason: "conservative descriptor for pinned SDK wire"},
-		"session.open":                     {Level: protocol.SupportEmulated, Reason: "one process and native session per OAP session"},
+		"session.open":                     {Level: protocol.SupportEmulated, Reason: "one process and native session per OXAP session"},
 		protocol.FeatureOpenReopen:         {Level: protocol.SupportNative, Reason: reopenSupportReason},
 		"session.state":                    {Level: protocol.SupportDegraded, Reason: "reducer-owned live projection; no native query"},
 		protocol.FeatureSessionModelSwitch: {Level: protocol.SupportEmulated, Reason: "the runtime freezes its model at initialize, so a session that has not run restarts its own runtime on the new model; once it has run, a switch is refused"},
@@ -204,7 +204,7 @@ func (a *Adapter) Probe(ctx context.Context) (base.Descriptor, error) {
 		"session.message.delivery.steer":   {Level: protocol.SupportUnavailable, Reason: "selected SDK wire has no steer request"},
 		"run.streaming":                    {Level: protocol.SupportNative}, "run.status": {Level: protocol.SupportEmulated},
 		"run.cancel":           {Level: protocol.SupportUnavailable, Reason: "selected SDK wire has no cancel request"},
-		"run.resume":           {Level: protocol.SupportDegraded, Reason: "selected SDK wire has no resume request; OAP resume replays the adapter journal"},
+		"run.resume":           {Level: protocol.SupportDegraded, Reason: "selected SDK wire has no resume request; OXAP resume replays the adapter journal"},
 		"run.reconciliation":   {Level: protocol.SupportDegraded, Reason: "live status corroboration only"},
 		"run.replay":           {Level: protocol.SupportDegraded, Reason: "bounded adapter journal; gaps are explicit and there is no native replay request"},
 		"action.tools":         {Level: protocol.SupportDegraded, Reason: "call/result only; started is synthesized"},
@@ -266,7 +266,7 @@ func (a *Adapter) Open(ctx context.Context, req base.OpenRequest) (base.Session,
 
 const (
 	reopenSupportReason  = "session/resume reloads the bound stored session after initialize, under the initialized model route"
-	reopenRecoveryReason = "the harness restored the bound conversation; OAP runs and cursors remain process-local"
+	reopenRecoveryReason = "the harness restored the bound conversation; OXAP runs and cursors remain process-local"
 )
 
 func (a *Adapter) nativeSessionID(id protocol.SessionID) string {

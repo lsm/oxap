@@ -705,4 +705,6 @@ def verify(binary, corpus, mode, case):
 if __name__ == "__main__":
     mode = sys.argv[2] if len(sys.argv) > 2 else "--project"
     case = sys.argv[3] if len(sys.argv) > 3 else "streaming-provenance"
-    verify(str(Path(sys.argv[1]).resolve()), Path("fixtures/adapters/hermes-v0.23.3").resolve(), mode, case)
+    catalog = json.loads(Path("harnesses/hermes.json").read_text())
+    pin = next(version for version in catalog["versions"] if version["status"] == "current")
+    verify(str(Path(sys.argv[1]).resolve()), Path(pin["corpus"]).resolve(), mode, case)

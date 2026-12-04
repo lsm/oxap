@@ -303,5 +303,5 @@ func (s *Server) write(ctx context.Context, envelope protocol.Envelope) error {
 }
 
 func (s *Server) nextID(kind string) protocol.EnvelopeID {
-	return protocol.EnvelopeID(fmt.Sprintf("oap-%s-%d", kind, s.ids.Add(1)))
+	return protocol.EnvelopeID(fmt.Sprintf("oxap-%s-%d", kind, s.ids.Add(1)))
 }

@@ -86,7 +86,7 @@ impl Adapter {
             ("run.streaming", SupportLevel::NATIVE, "immediate frames on stdio; post-scrubber provenance disclosed"),
             ("run.cancel", SupportLevel::DEGRADED, "session.interrupt intent; settlement via message.complete interrupted"),
             ("run.status", SupportLevel::EMULATED, ""),
-            ("run.resume", SupportLevel::DEGRADED, "the native recovery family is not exercised; OAP resume replays the adapter journal"),
+            ("run.resume", SupportLevel::DEGRADED, "the native recovery family is not exercised; OXAP resume replays the adapter journal"),
             ("run.replay", SupportLevel::DEGRADED, "bounded adapter journal; gaps are explicit and the native events.since ring is not consulted"),
             ("run.reconciliation", SupportLevel::DEGRADED, "session.info running/turn_started_at corroboration"),
             ("user_input", SupportLevel::NATIVE, "approval/clarify/sudo/secret server requests, withdrawn by request.cancel"),

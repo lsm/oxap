@@ -18,7 +18,7 @@ const local_loop = @import("local_loop.zig");
 pub const LocalLoop = local_loop.LocalLoop;
 
 pub const endpoint_id = "oxap.agent";
-pub const capability_revision = "oapx-agent-v21";
+pub const capability_revision = "oxap-agent-v21";
 const native_source = "oapx";
 const native_sources = [_]oxap_types.ToolSourceDescriptor{.{ .id = native_source, .kind = "native", .display_name = "oapx" }};
 

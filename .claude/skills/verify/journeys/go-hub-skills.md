@@ -11,6 +11,7 @@ python3 .claude/skills/verify/scripts/hub-skills.py "$EVIDENCE/go-hub" --go-clie
 ```
 
 Require exit 0 and five catalogs and three refusals on each hub transport.
+Capabilities carry OXAP request and response IDs. HTTP refusals carry OXAP error IDs.
 The catalog carries the advertised revision. Submit and an opening message
 can disable the scripted skill for the started run. It becomes enabled
 again after cancellation. The inactive skill stays disabled. Steer rejects

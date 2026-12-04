@@ -130,7 +130,7 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		"run.streaming":                  {Level: protocol.SupportNative, Reason: "session.text.delta and session.reasoning.delta are forwarded as they arrive, and a part's ended event adds only the text its deltas did not carry"},
 		"run.status":                     {Level: protocol.SupportNative, Reason: "session.inbox.delivered starts a run and session.execution.* settles it"},
 		"run.cancel":                     {Level: protocol.SupportDegraded, Reason: "interrupt is intent with an idle no-op; a running run settles at session.execution.interrupted and a queued one at session.inbox.cancelled"},
-		"run.resume":                     {Level: protocol.SupportDegraded, Reason: "conversation resume exists natively but is not exercised; OAP resume replays the adapter journal"},
+		"run.resume":                     {Level: protocol.SupportDegraded, Reason: "conversation resume exists natively but is not exercised; OXAP resume replays the adapter journal"},
 		"run.reconciliation":             {Level: protocol.SupportEmulated, Reason: "adapter-owned projection over the session events; when the event stream ends it subscribes again, retrying with backoff within the request timeout, and reconciles the open runs from the session record"},
 		"run.replay":                     {Level: protocol.SupportDegraded, Reason: "bounded adapter journal; the native durable cursor is exposed as the transcript cursor"},
 		"action.tools":                   {Level: protocol.SupportNative, Reason: "tool.called/progress/success/failed lifecycle observed natively"},

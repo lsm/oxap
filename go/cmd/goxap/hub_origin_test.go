@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var syntheticEnvelopeID = regexp.MustCompile(`^oap-(error|request)-(\d+)$`)
+var syntheticEnvelopeID = regexp.MustCompile(`^oxap-(error|request)-(\d+)$`)
 
 func TestHubAddrRefusesAnOriginHeaderBeforeItLooksAtTheHostOrTheMediaType(t *testing.T) {
 	address, stop, cancel := startHubAddr(t)
@@ -86,7 +86,7 @@ func TestHubAddrRefusesAnOriginHeaderBeforeItLooksAtTheHostOrTheMediaType(t *tes
 			got := syntheticEnvelopeID.FindStringSubmatch(envelope.ID)
 			want := syntheticEnvelopeID.FindStringSubmatch(envelope.InReply)
 			if got == nil || want == nil || got[1] != "error" || want[1] != "request" || got[2] != want[2] {
-				t.Fatalf("the answer was correlated as %q replying to %q, want oap-error-N replying to oap-request-N for the same N", envelope.ID, envelope.InReply)
+				t.Fatalf("the answer was correlated as %q replying to %q, want oxap-error-N replying to oxap-request-N for the same N", envelope.ID, envelope.InReply)
 			}
 			t.Logf("%s: refused 403 cross_origin_request, correlated as %s replying to %s, %d-byte envelope", c.name, envelope.ID, envelope.InReply, len(body))
 		})
@@ -159,7 +159,7 @@ func TestHubAddrRefusesTheSameTwoRequestsDifferentlyOnceNoOriginHeaderIsPresent(
 			got := syntheticEnvelopeID.FindStringSubmatch(envelope.ID)
 			want := syntheticEnvelopeID.FindStringSubmatch(envelope.InReply)
 			if got == nil || want == nil || got[1] != "error" || want[1] != "request" || got[2] != want[2] {
-				t.Fatalf("the answer was correlated as %q replying to %q, want oap-error-N replying to oap-request-N for the same N", envelope.ID, envelope.InReply)
+				t.Fatalf("the answer was correlated as %q replying to %q, want oxap-error-N replying to oxap-request-N for the same N", envelope.ID, envelope.InReply)
 			}
 			t.Logf("%s: with no Origin header this is refused %d %s, correlated as %s replying to %s, %d-byte envelope", c.name, answer.StatusCode, envelope.Payload.Error.Code, envelope.ID, envelope.InReply, len(body))
 		})

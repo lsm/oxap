@@ -54,7 +54,7 @@ fn policy(kind: CompactionKind, tokens: i64, share_percent: i64) -> Option<Compa
 fn the_descriptor_equals_go_for_the_catalog_revision() {
     let descriptor = Adapter::new(config()).unwrap().describe();
     let conversation: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../fixtures/adapters/codex-appserver-0.171.0-writes/conversation.json"
+        "../../../../fixtures/adapters/codex-appserver-0.171.0-oxap-writes/conversation.json"
     ))
     .unwrap();
     assert_eq!(

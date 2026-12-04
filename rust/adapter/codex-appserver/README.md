@@ -14,7 +14,7 @@ ignores `auto` and refuses `off` and `share`, which Codex cannot honor at open.
 or a reopen names, and returns a `Session` that reports its state and closes
 its client once. A resume keeps the model and effort Codex reports, and a
 reopen reports itself recovered. The default factory launches the configured
-executable with `open-agent-protocol` as its client name.
+executable with `oxap` as its client name.
 
 An embedding host can pass resolved remote MCP endpoints and private HTTP
 headers to `Adapter::open_with_sources` (`OpenWithSources` in Go). Supply the

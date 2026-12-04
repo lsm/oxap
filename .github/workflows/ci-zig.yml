@@ -688,13 +688,13 @@ jobs:
       - name: Lint
         run: cargo clippy --all-targets --all-features -- -D warnings
 
-      - name: Build the oapx binary for Rust SDK E2E
+      - name: Build the oxap binary for Rust SDK E2E
         working-directory: .
-        run: zig build --build-file zig/build.zig install --prefix /tmp/makai-rs
+        run: zig build --build-file zig/build.zig install --prefix "$RUNNER_TEMP/oxap-rs"
 
       - name: Prepare configured SDK launch verification
         working-directory: .
-        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/rust-sdk-launch" /tmp/makai-rs/bin/oxap
+        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/rust-sdk-launch" "$RUNNER_TEMP/oxap-rs/bin/oxap"
 
       - name: Run Rust SDK unit + E2E tests
         env:
@@ -783,6 +783,17 @@ jobs:
           python3 .claude/skills/verify/scripts/codex-inline-images.py rust/target/debug/oxap-rust-hub --hub rust
           python3 .claude/skills/verify/scripts/deepseek-inline-images.py rust/target/debug/oxap-rust-hub --verb serve
           python3 .claude/skills/verify/scripts/deepseek-native-resume.py --rust-hub rust/target/debug/oxap-rust-hub
+
+      - name: Verify MCP OAuth diagnostics and successful login against Zig
+        working-directory: .
+        env:
+          NODE_ENV: test
+        run: |
+          set -euo pipefail
+          zig_cli="$RUNNER_TEMP/oxap-rs/bin/oxap"
+          rust_hub=rust/target/debug/oxap-rust-hub
+          python3 .claude/skills/verify/scripts/rust-mcp-oauth-responses.py "$zig_cli" "$rust_hub"
+          python3 .claude/skills/verify/scripts/rust-auth-mcp-login.py "$zig_cli" "$rust_hub"
 
       - name: Require the Rust serve agent endpoint to pass goxap conformance
         working-directory: .

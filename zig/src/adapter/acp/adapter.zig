@@ -110,7 +110,7 @@ fn usableModel(value: []const u8) bool {
 }
 
 const features = [_]contract.Feature{
-    .{ .key = "protocol.initialize", .level = .emulated, .reason = "ACP initialize is normalized into the OAP adapter boundary" },
+    .{ .key = "protocol.initialize", .level = .emulated, .reason = "ACP initialize is normalized into the OXAP adapter boundary" },
     .{ .key = "capabilities", .level = .emulated, .reason = "effective support is synthesized conservatively from stable ACP v1 and adapter policy" },
     .{ .key = "session.open", .level = .native },
     .{ .key = contract.feature_open_reopen, .level = .native, .reason = reopen_support_reason },

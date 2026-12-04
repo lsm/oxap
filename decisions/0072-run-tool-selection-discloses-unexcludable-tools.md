@@ -19,7 +19,7 @@ ephemeral thread with the exact opening configuration, then starts the bound
 thread with the filters. It refuses a changed first-turn policy after a plain
 open because the native thread has no rollout to resume.
 
-The [shared native write corpus](../fixtures/adapters/codex-appserver-0.171.0-writes/tool-selection.json)
+The [shared native write corpus](../fixtures/adapters/codex-appserver-0.171.0-oxap-writes/tool-selection.json)
 pins the preflight, raw names, close timing and recovery after a stale load or
 failed resume. The [real hub journey](../.claude/skills/verify/journeys/codex-run-tool-selection.md)
 checks which tools Codex offers on each run.

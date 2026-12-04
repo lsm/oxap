@@ -9,7 +9,7 @@ import tempfile
 
 SCRIPT = Path(__file__).resolve()
 ROOT = SCRIPT.parents[4]
-CORPUS = ROOT / "fixtures/adapters/codex-appserver-0.171.0-writes/tool-selection.json"
+CORPUS = ROOT / "fixtures/adapters/codex-appserver-0.171.0-oxap-writes/tool-selection.json"
 HUB = runpy.run_path(str(SCRIPT.with_name("deepseek-native-resume.py")))
 NATIVE_ID = "bound-thread"
 TOOL = "mcp.fixture.raw_tool"

@@ -177,7 +177,7 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		"protocol.initialize":            {Level: protocol.SupportEmulated, Reason: "Pi has no negotiation; readiness is a get_state handshake"},
 		"capabilities":                   {Level: protocol.SupportEmulated, Reason: "conservative descriptor synthesized for the pinned RPC vocabulary"},
 		protocol.FeatureOpenReopen:       {Level: protocol.SupportNative, Reason: reopenSupportReason},
-		"session.open":                   {Level: protocol.SupportEmulated, Reason: "one ready Pi process is associated with one OAP session"},
+		"session.open":                   {Level: protocol.SupportEmulated, Reason: "one ready Pi process is associated with one OXAP session"},
 		"session.state":                  {Level: protocol.SupportEmulated, Reason: "adapter projection reconciled with get_state"},
 		"session.message.submit":         {Level: protocol.SupportEmulated, Reason: "successful prompt response proves admission only"},
 		"session.message.delivery.auto":  {Level: protocol.SupportEmulated, Reason: "idle auto is normalized to native prompt/start"},

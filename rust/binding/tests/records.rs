@@ -26,7 +26,7 @@ fn sample() -> Record {
     Record::from_open(
         "session-1",
         "memory",
-        "memory-oap-v1",
+        "memory-oxap-v1",
         "a-model",
         "/home/op",
         "/work/repo",
@@ -68,7 +68,7 @@ fn state_ignores_a_refusal_for_a_duplicate_that_never_ran() {
     let second = Record::from_open(
         "session-1",
         "memory",
-        "memory-oap-v1",
+        "memory-oxap-v1",
         "another-model",
         "/home/op",
         "/work",

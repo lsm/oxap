@@ -39,7 +39,7 @@ fn notice(subtype: &str, frame: &str) -> SystemNotice {
 #[test]
 fn an_init_frame_carries_the_session_the_cli_opened() {
     let frame = init(&format!(
-        r#"{{"type":"system","subtype":"init","cwd":"/w","session_id":"{SESSION_ID}","tools":["Task","Bash"],"mcp_servers":[{{"name":"oap","status":"connected"}}],"model":"claude-sonnet-4-5","permissionMode":"default","slash_commands":[],"apiKeySource":"ANTHROPIC_API_KEY","claude_code_version":"2.1.999","capabilities":["interrupt_receipt_v1","interrupt_cancel_queued_v1","msg_lifecycle_v1","mcp_read_resource_v1","mcp_tool_ui_meta_v1"],"uuid":"i1"}}"#
+        r#"{{"type":"system","subtype":"init","cwd":"/w","session_id":"{SESSION_ID}","tools":["Task","Bash"],"mcp_servers":[{{"name":"oxap","status":"connected"}}],"model":"claude-sonnet-4-5","permissionMode":"default","slash_commands":[],"apiKeySource":"ANTHROPIC_API_KEY","claude_code_version":"2.1.999","capabilities":["interrupt_receipt_v1","interrupt_cancel_queued_v1","msg_lifecycle_v1","mcp_read_resource_v1","mcp_tool_ui_meta_v1"],"uuid":"i1"}}"#
     ));
     assert_eq!(frame.session_id, SESSION_ID);
     assert_eq!(frame.model, "claude-sonnet-4-5");
@@ -53,7 +53,7 @@ fn an_init_frame_carries_the_session_the_cli_opened() {
             frame.mcp_servers[0].name.as_str(),
             frame.mcp_servers[0].status.as_str()
         ),
-        ("oap", "connected")
+        ("oxap", "connected")
     );
     assert_eq!(frame.permission_mode, "default");
     assert_eq!(frame.capabilities.len(), 5);

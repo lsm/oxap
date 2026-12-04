@@ -1620,7 +1620,7 @@ impl Request {
 
 fn next_id(ids: &Ids, kind: &str) -> String {
     let next = ids.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-    format!("oap-{kind}-{next}")
+    format!("oxap-{kind}-{next}")
 }
 
 fn session(hub: &Hub, id: &str) -> Result<std::sync::Arc<crate::HubSession>, WireError> {

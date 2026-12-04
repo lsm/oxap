@@ -16,7 +16,7 @@
     "timestamp_ms": 5,
     "session_id": "session-1",
     "run_id": "run-02",
-    "capability_revision": "codex-appserver-0.171.0-v2"
+    "capability_revision": "codex-appserver-0.171.0-oap-v1"
   },
   {
     "protocol": "oxap",
@@ -40,7 +40,7 @@
     "session_id": "session-1",
     "run_id": "run-02",
     "tool_call_id": "tool-call-06",
-    "capability_revision": "codex-appserver-0.171.0-v2"
+    "capability_revision": "codex-appserver-0.171.0-oap-v1"
   },
   {
     "protocol": "oxap",
@@ -64,7 +64,7 @@
     "session_id": "session-1",
     "run_id": "run-02",
     "tool_call_id": "tool-call-06",
-    "capability_revision": "codex-appserver-0.171.0-v2"
+    "capability_revision": "codex-appserver-0.171.0-oap-v1"
   },
   {
     "protocol": "oxap",
@@ -88,7 +88,7 @@
     "session_id": "session-1",
     "run_id": "run-02",
     "tool_call_id": "tool-call-06",
-    "capability_revision": "codex-appserver-0.171.0-v2"
+    "capability_revision": "codex-appserver-0.171.0-oap-v1"
   },
   {
     "protocol": "oxap",
@@ -110,6 +110,6 @@
     "timestamp_ms": 9,
     "session_id": "session-1",
     "run_id": "run-02",
-    "capability_revision": "codex-appserver-0.171.0-v2"
+    "capability_revision": "codex-appserver-0.171.0-oap-v1"
   }
 ]
