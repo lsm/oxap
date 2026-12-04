@@ -118,6 +118,8 @@ pub struct ThreadStartResponse {
     pub thread: Thread,
     #[serde(default, deserialize_with = "zero")]
     pub model: String,
+    #[serde(default, deserialize_with = "zero")]
+    pub cwd: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
