@@ -43,8 +43,8 @@ def peer():
             thread.join()
 
 
-def success(request):
-    request.send_response(200)
+def success(request, status=200):
+    request.send_response(status)
     request.send_header("Content-Type", "text/event-stream")
     request.end_headers()
     request.wfile.write(b'data: {"choices":[{"index":0,"delta":{"content":"hello"}}]}\n\n'
@@ -68,12 +68,12 @@ def envelope(kind, payload):
                        "type": kind + ".request", "id": kind, "payload": payload}) + "\n"
 
 
-def content_probe(binary, origin, zig, label, messages, check):
+def content_probe(binary, origin, zig, label, messages, check, reply=success):
     observed = []
 
     def record(request):
         observed.append((request.body, request.headers.get("copilot-vision-request")))
-        success(request)
+        reply(request)
 
     origin.respond = record
     with TemporaryDirectory() as directory:
@@ -187,6 +187,35 @@ def content_cases(binary, origin, zig):
     ]
 
 
+def chat_error_cases(binary, origin, zig):
+    def error_reply(request, body):
+        request.send_response(400)
+        request.send_header("Content-Type", "application/json")
+        request.send_header("Content-Length", str(len(body)))
+        request.end_headers()
+        request.wfile.write(body)
+
+    def failed(message):
+        def check(frame, requests):
+            error = frame.get("payload", {}).get("error", {})
+            return (len(requests) == 1 and frame.get("type") == "inference.failed"
+                    and error.get("message") == f"{PROVIDER} request failed: {message}")
+        return check
+
+    messages = [{"role": "user", "content": "hello"}]
+    detail = b'{"error":{"message":"the request was rejected"}}'
+    at_limit = detail.ljust(8192)
+    return [
+        content_probe(binary, origin, zig, "chat HTTP 201", messages,
+                      failed("HTTP 201"), lambda request: success(request, 201)),
+        content_probe(binary, origin, zig, "chat HTTP 400 at 8 KiB", messages,
+                      failed("HTTP 400 (the request was rejected)"),
+                      lambda request: error_reply(request, at_limit)),
+        content_probe(binary, origin, zig, "chat HTTP 400 above 8 KiB", messages,
+                      failed("HTTP 400"), lambda request: error_reply(request, at_limit + b" ")),
+    ]
+
+
 def run(binary, label, data, origin, other, endpoint=None, ids=(), inference=None):
     with TemporaryDirectory() as tmp:
         home = Path(tmp)
@@ -266,14 +295,20 @@ def main():
         ]
         results = [run(args.binary.resolve(), label, data, origin, other, endpoint, ids, inference)
                    for label, data, endpoint, ids, inference in cases]
-        parity = content_cases(args.binary, origin, False) + content_cases(args.zig, origin, True) if args.zig else []
+        parity = []
+        http_errors = []
+        if args.zig:
+            parity = content_cases(args.binary, origin, False) + content_cases(args.zig, origin, True)
+            http_errors = chat_error_cases(args.binary, origin, False) + chat_error_cases(args.zig, origin, True)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     (args.output_dir / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     passed = sum(case["pass"] for case in results)
     print(f"passed={passed}/{len(results)}")
     if parity:
         print(f"content_passed={sum(parity)}/{len(parity)}")
-    return int(passed != len(results) or not all(parity))
+    if http_errors:
+        print(f"chat_http_passed={sum(http_errors)}/{len(http_errors)}")
+    return int(passed != len(results) or not all(parity) or not all(http_errors))
 
 
 if __name__ == "__main__":
