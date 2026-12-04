@@ -5,7 +5,7 @@ Status: proposed design (companion to
 Date: 2026-09-13
 Base protocol: `oxap` version `0.2`
 Profile: `oxap.agent-control-core`
-Prompt: [issue #13](https://github.com/lsm/open-agent-protocol/issues/13)
+Prompt: [issue #13](https://github.com/lsm/oxap/issues/13)
 
 This document is the per-unit design behind Decision 0003. For each staged
 control unit it fixes the wire delta, the validator rules, the reference

@@ -8,7 +8,7 @@ with `npm ci --ignore-scripts` and `npm --prefix clients/ts ci --ignore-scripts`
 rebuild `oapx`, then run:
 
 ```sh
-python3 .claude/skills/verify/scripts/sdk-command-result.py --output-dir /tmp/oap-sdk-command-<unique-name>
+python3 .claude/skills/verify/scripts/sdk-command-result.py --output-dir /tmp/oxap-sdk-command-<unique-name>
 ```
 
 It includes the native Codex command journey above and feeds that same fixture

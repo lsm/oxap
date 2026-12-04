@@ -4,7 +4,7 @@ After building ReleaseSafe `oapx`, run the snapshot journey through the public
 Rust validator example, internal Go CLI and rebuilt Zig product:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-snapshot-listing.py --output-dir /tmp/oap-rust-snapshot-<unique-name>
+python3 .claude/skills/verify/scripts/rust-snapshot-listing.py --output-dir /tmp/oxap-rust-snapshot-<unique-name>
 ```
 
 Every ported shared listing fixture must draw its manifest code set and phase

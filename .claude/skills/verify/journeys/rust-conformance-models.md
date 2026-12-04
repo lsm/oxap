@@ -3,7 +3,7 @@
 Use shared setup from `SKILL.md`, then run
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-conformance-wire.py --output-dir /tmp/oap-conformance-models-<unique-name>
+python3 .claude/skills/verify/scripts/rust-conformance-wire.py --output-dir /tmp/oxap-conformance-models-<unique-name>
 cargo test --manifest-path rust/Cargo.toml -p oxap-conformance --test models --test runner
 ```
 

@@ -3,10 +3,10 @@
 Follow shared setup in SKILL.md and run from the repository root:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-session-bridge.py --output-dir /tmp/oap-session-bridge-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-model-switch.py --output-dir /tmp/oap-session-bridge-models-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-session.py --output-dir /tmp/oap-session-bridge-open-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-prompt.py --output-dir /tmp/oap-session-bridge-native-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-session-bridge.py --output-dir /tmp/oxap-session-bridge-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-model-switch.py --output-dir /tmp/oxap-session-bridge-models-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-session.py --output-dir /tmp/oxap-session-bridge-open-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-prompt.py --output-dir /tmp/oxap-session-bridge-native-<unique>
 (cd rust && cargo test -p oxap-adapter-acp)
 ```
 

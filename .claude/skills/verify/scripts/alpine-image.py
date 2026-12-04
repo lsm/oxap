@@ -8,7 +8,7 @@ import tempfile
 import threading
 import http.server
 
-spec = importlib.util.spec_from_file_location('restart', Path(__file__).with_name('oapx-session-restart.py'))
+spec = importlib.util.spec_from_file_location('restart', Path(__file__).with_name('oxap-session-restart.py'))
 base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 

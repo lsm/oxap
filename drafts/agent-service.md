@@ -1696,7 +1696,7 @@ is a later decision.
 | A session parks once idle past the limit, activity puts that off and a read does not | Zig: `a session parks once it has been idle past the limit, and activity puts that off`; see D37 |
 | A park the limit reached but a hold refused happens as soon as the hold ends | Zig: `a hold that outlasts the limit parks the session as soon as it ends`; see D37 |
 | A session that cannot report live work never parks | Zig: `a session that cannot report live work never parks`; see D37 |
-| `oapx serve` parks after five idle seconds by default, and never with `--park-after 0` | `.claude/skills/verify/scripts/oapx-park-default.py`, run by `ci-zig.yml`; see D37 |
+| `oapx serve` parks after five idle seconds by default, and never with `--park-after 0` | `.claude/skills/verify/scripts/oxap-park-default.py`, run by `ci-zig.yml`; see D37 |
 | A session with a live tool source does not park | Zig: `a session with a live tool source does not park`; see D37 |
 | A wake reopens with what the session opened with | Zig: `a wake reopens with the tools and metadata the session opened with`; see D37 |
 | `state` answers a parked session without waking it | Zig: `state answers a parked session from what it stored and does not wake it`; see D37 |
@@ -2537,7 +2537,7 @@ for the next exit. Go's context cancels the same call, which is why Go's
 | A run named only as the active run is still cancelled | `TestCloseFallsBackToTheNamedActiveRun` |
 | The window is 10 s for the hub, 5 s per stdio stage | every shutdown test drives a short custom window (`TestShutdownBoundedWhileWorkerStuck`, `TestTeardownStopsWhenAWriteParksForever`); **gap G8** — only the defaults are unpinned |
 | SIGINT and SIGTERM end serving as Decision 0050 rule 4 maps them, and the exit is zero | Go: the first starts a graceful shutdown, the second forces it, a third ends serving outright, and `runHub` returns nil. Zig: `oapx serve` installs both handlers before it serves; the first signal starts a graceful shutdown and the second forces it, and once serving ends the sweep runs on the signal path exactly as it runs on a hangup. Rust: `oxap-rust-hub serve --stdio` maps them as Go does, a third ending serving even while an earlier shutdown or a `shutdown` request is parked, and `serve --addr` maps the first two the same way; no Rust test pins a third signal on HTTP |
-| **Where a signal can be taken, it is; where the loop cannot observe one, the default disposition stands** | Zig: `hubTakesSignals` gates the handler and the pollable handle on the same answer, because installing a handler the loop never polls for is worse than not installing one. On Windows the stdio read is not pollable, so the hub installs no console handler, says so on stderr, and Ctrl+C terminates the process as it did before — a bounded sweep on a signal is [#460](https://github.com/lsm/open-agent-protocol/issues/460)'s work, not this rule's |
+| **Where a signal can be taken, it is; where the loop cannot observe one, the default disposition stands** | Zig: `hubTakesSignals` gates the handler and the pollable handle on the same answer, because installing a handler the loop never polls for is worse than not installing one. On Windows the stdio read is not pollable, so the hub installs no console handler, says so on stderr, and Ctrl+C terminates the process as it did before — a bounded sweep on a signal is [#460](https://github.com/lsm/oxap/issues/460)'s work, not this rule's |
 
 ## Known gaps
 
@@ -2574,7 +2574,7 @@ here; each was a place a differential test would otherwise not see.
   express a hangup at all. The Zig HTTP stream is observable where Go's is not:
   `a client that hangs up mid-stream releases its subscription without an event
   to write` closes the client's socket while nothing is being written and waits
-  for the hub's subscription count to reach zero ([#399](https://github.com/lsm/open-agent-protocol/issues/399)).
+  for the hub's subscription count to reach zero ([#399](https://github.com/lsm/oxap/issues/399)).
 - **G3 — #53, closed by Decision 0066: stdio has `unsubscribe`.** This entry used
   to keep stdio without the op, because a subscription ended at its run's terminal
   and so freed its slot under the ceiling of 64. Subscriptions now last as long as
@@ -2697,20 +2697,20 @@ side is fixed, and where it cannot be fixed yet the divergence is written down.
 
 **D1 is fixed.** The `Host` refusal is an `error.response` carrying
 `unrecognized_host` in Go as it is in the draft, and `TestHostAllowlist` asserts
-the body, so [#387](https://github.com/lsm/open-agent-protocol/issues/387) and
-[#388](https://github.com/lsm/open-agent-protocol/issues/388) no longer fail a
+the body, so [#387](https://github.com/lsm/oxap/issues/387) and
+[#388](https://github.com/lsm/oxap/issues/388) no longer fail a
 byte-for-byte comparison on their first request.
 
 **D2 is fixed.** Both hubs release a session once it stops being open
-([#452](https://github.com/lsm/open-agent-protocol/pull/452) in Go,
-[#455](https://github.com/lsm/open-agent-protocol/pull/455) in Zig), so a session that is not open answers
+([#452](https://github.com/lsm/oxap/pull/452) in Go,
+[#455](https://github.com/lsm/oxap/pull/455) in Zig), so a session that is not open answers
 `unknown_session` to every later operation, a second `close` included, and its id is free.
 
-**D3 is fixed** ([#500](https://github.com/lsm/open-agent-protocol/pull/500)): a catalog is
+**D3 is fixed** ([#500](https://github.com/lsm/oxap/pull/500)): a catalog is
 stamped with the revision its *lister* served it under, which is what makes the
 draft's "refuse one that disagrees with the descriptor" check possible at all.
 
-**D21 is fixed** ([#1129](https://github.com/lsm/open-agent-protocol/issues/1129)): `oapx serve --addr`
+**D21 is fixed** ([#1129](https://github.com/lsm/oxap/issues/1129)): `oapx serve --addr`
 decodes `Transfer-Encoding: chunked` in the loop's body phase, with the 16 MiB cap on the decoded
 body. Chunk extensions and a trailer are read and dropped, and framing overhead is bounded by
 `net/http`'s own rule: 16 bytes per chunk plus twice its data are free, and more than 16 KiB of
@@ -2733,28 +2733,28 @@ first, and one that refuses the head would answer the refusal instead. That is
 not done yet, which is the whole of this divergence. Noted here
 so the difference is a recorded one rather than a surprise in a differential run.
 
-**D5 is fixed** ([#516](https://github.com/lsm/open-agent-protocol/pull/516)): a session
+**D5 is fixed** ([#516](https://github.com/lsm/oxap/pull/516)): a session
 open's `metadata` reaches an adapter through the core, which before it **had no member to
 carry it** — so the member could not arrive rather than arriving and being dropped.
-**D9 is fixed** too ([#1127](https://github.com/lsm/open-agent-protocol/issues/1127)): both
+**D9 is fixed** too ([#1127](https://github.com/lsm/oxap/issues/1127)): both
 endpoint surfaces now hand an open's `metadata` to the adapter and refuse one that is
 not an object `invalid_payload`.
 
-**D10 is fixed** ([#524](https://github.com/lsm/open-agent-protocol/pull/524)): an open that subscribes or attaches is gated on the revision the host asked for, so
+**D10 is fixed** ([#524](https://github.com/lsm/oxap/pull/524)): an open that subscribes or attaches is gated on the revision the host asked for, so
 `stale_capabilities` is reachable and the answer's `capability_revision` reports a
 revision that was checked rather than one that was merely sent.
 
 **Of D1 to D10, D8 is what is left** (D7 was fixed 2026-10-06, D4 and D9 2026-10-17).
 It is the Zig side: `request_cancelled` has no signal to come from, a small contract
 change rather than a re-decision, and no issue tracks it now that
-[#407](https://github.com/lsm/open-agent-protocol/issues/407) has closed.
+[#407](https://github.com/lsm/oxap/issues/407) has closed.
 **D6 is fixed**, and the
 one place the two trees' shutdowns still differ in kind rather than in answer is written
 down in [Shutdown](#shutdown).
 
 ### D3 — a served catalog's revision comes from the lister
 
-**Fixed**, in [#500](https://github.com/lsm/open-agent-protocol/pull/500).
+**Fixed**, in [#500](https://github.com/lsm/oxap/pull/500).
 `contract.Catalog` and a `contract.ToolSet`, each pairing the response with the
 revision the lister says it served it under, as `base.Catalog` and
 `base.ToolCatalog` do in Go. The hub stamps the answer with **that** revision
@@ -2790,7 +2790,7 @@ are "stamped with the revision the lister served it under", and both name
 | **Zig does** | `Failure.StaleCapabilities` was **declared and never returned**. The election order named `subscribe` first where Go's wire names the attachment first, and both trees asked whether an attach member was *present* rather than whether it carried entries. Nothing anywhere compared a revision, and `hub.OpenRequest` had no member to carry one, so the refusal had no arm and the gate had no value. |
 | **Why it matters** | Two consequences, and the second is the one that would have shipped quietly. `stale_capabilities` was unreachable, so a host that gated its open on a revision got a session opened against whatever the adapter happened to be serving — a silent disagreement where the draft specifies a refusal. And the answer's `capability_revision` had no gated revision to report: the only value available was the request's own, which is exactly the value the gate exists to check, so a "success" would have been stamped with the number that was never verified. |
 | **The fix** | `hub.OpenRequest` carries `capability_revision`. An open that **subscribes or attaches tool sources** compares it against the registered adapter's revision and returns `StaleCapabilities` on a disagreement — **after** the adapter's probe and **before** the `session_exists` lookup, so a probe failure answers ahead of it (`probe_failed` in Go, and the same here) and the gate still wins over a name collision and over an unadvertised feature. A request that states no revision is not gated, which is Go's own `revision != ""` guard and not a hole. The two Go gates differ only in which support feature they then check, and that half already exists as the election check, so one comparison covers both. The `expected`/`current` pair is assembled by the frontend, which reads the registered revision from `hub.listing` — the same route the `adapters` op already uses. |
-| **What it is not** | The stdio `open` arm, which is [#387](https://github.com/lsm/open-agent-protocol/issues/387)'s next step and depends on this. |
+| **What it is not** | The stdio `open` arm, which is [#387](https://github.com/lsm/oxap/issues/387)'s next step and depends on this. |
 
 ### D11 — a `submit` on an open is refused in Zig and admitted in Go (closed 2026-10-06)
 
@@ -2852,7 +2852,7 @@ are "stamped with the revision the lister served it under", and both name
 | **Go does** | Validates, then `ParseEnvelope` fails: `encoding/json` will not put a literal with a fraction or exponent into `*uint64` or `*int64`, so the gate answers `malformed_json`. |
 | **Zig does** | Opens the session. |
 | **Why it matters** | A schema-valid envelope is refused by one tree and served by the other. Reachable on any request, since every envelope may carry `sequence`. |
-| **Now** | [#1142](https://github.com/lsm/open-agent-protocol/issues/1142): Go's `Envelope.UnmarshalJSON` rewrites an integral `sequence` or `timestamp_ms` spelled with a fraction or an exponent as the integer before decoding, so both trees open the session. A number that is not integral is still refused, and the public field types are unchanged. |
+| **Now** | [#1142](https://github.com/lsm/oxap/issues/1142): Go's `Envelope.UnmarshalJSON` rewrites an integral `sequence` or `timestamp_ms` spelled with a fraction or an exponent as the integer before decoding, so both trees open the session. A number that is not integral is still refused, and the public field types are unchanged. |
 
 ### D12 — an open's `unsupported_feature` and `capability_degraded` carried no `feature`
 
@@ -2871,7 +2871,7 @@ are "stamped with the revision the lister served it under", and both name
 | --- | --- |
 | **The draft says** | "An open response that cannot be encoded rolls the session back and says so", and "an open whose id the host named is **kept** when its response cannot be framed, and the refusal names it". |
 | **Go does** | `refuseOversizedOpen` and `refuseUnencodableOpen`: a **host-named** session is left open and the refusal says so; an **adapter-minted** one is rolled back, because nobody learned its id and an unreachable session must not leak. |
-| **Zig did** | A subscribing open on stdio was fixed in [#912](https://github.com/lsm/open-agent-protocol/pull/912). A **plain** stdio open answered through the generic `answerLine`, which answered `response_too_large` and kept the session in both cases. The HTTP route's open (the one that holds its subscription for the next request) has no frame to exceed and was never affected. |
+| **Zig did** | A subscribing open on stdio was fixed in [#912](https://github.com/lsm/oxap/pull/912). A **plain** stdio open answered through the generic `answerLine`, which answered `response_too_large` and kept the session in both cases. The HTTP route's open (the one that holds its subscription for the next request) has no frame to exceed and was never affected. |
 | **Now** | Every stdio open's answer is checked against the frame before it is sent, and one helper, `oversizedOpen`, keeps a named session and says so, or discards a minted one and says it was rolled back. The HTTP route still answers whole, as Go's `handleOpen` does, since `response_too_large` is a stdio code, and the opens `work.start` and `work.send` make for themselves are read in-process and never framed, as Go's work path never calls `refuseOversizedOpen`. Pinned by `a plain open whose answer cannot be framed keeps a named session and rolls back a minted one`. |
 
 ### D15 — a colliding session name is refused before the adapter ever runs
@@ -2997,7 +2997,7 @@ The two corner tests were rewritten to those answers. The rows below record how 
 | | |
 | --- | --- |
 | **What it was** | The stdio transport answers four codes no HTTP route can (`unknown_op`, `invalid_request`, `busy`, `response_too_large`), and the operation error lists also named `malformed_json`, `schema_invalid`, `type_mismatch` and `invalid_payload` with no status attached. Eight codes, `invalid_request` counted once, therefore had no status a port might answer, and Zig's refusal table asserted all eight null. Go's `servehttp` answered the four decode codes at 400, which was evidence about Go rather than a pin. |
-| **Now** | Pinned (owner, 2026-10-17, [#1133](https://github.com/lsm/open-agent-protocol/issues/1133)): the four decode codes are `400` over HTTP, stated beside the stdio-only rule, and Zig's `refusal_statuses` carries them at that status. The four stdio-only codes are unchanged: a port must not produce any of them over HTTP, and Zig's table still asserts them null. |
+| **Now** | Pinned (owner, 2026-10-17, [#1133](https://github.com/lsm/oxap/issues/1133)): the four decode codes are `400` over HTTP, stated beside the stdio-only rule, and Zig's `refusal_statuses` carries them at that status. The four stdio-only codes are unchanged: a port must not produce any of them over HTTP, and Zig's table still asserts them null. |
 
 ### D25 — four decode codes were answered 400 by Go and pinned by nothing, and one has no Zig hub emission — CLOSED
 
@@ -3013,7 +3013,7 @@ The two corner tests were rewritten to those answers. The rows below record how 
 | **The draft says** | `examples/oap-serve.json` carries `journal_capacity` per adapter entry, and a cursor older than a session's journal is `oxap-replay-gap`. |
 | **Go does** | The registry passes each entry's `journal_capacity` to that adapter, so two adapters can retain different depths. |
 | **Zig did** | One hub owns every session's journal, so the core took a single `journal_capacity`; `load` adopted the first entry that named one. |
-| **Now** | A registered adapter keeps its entry's capacity, and a session takes it at open, or the hub's `Options.journal_capacity` when the entry names none; `remember` bounds each session's journal by its own. Pinned by `each session's journal is bounded by its own adapter's capacity, and one that names none takes the hub's` ([#1131](https://github.com/lsm/open-agent-protocol/issues/1131)). |
+| **Now** | A registered adapter keeps its entry's capacity, and a session takes it at open, or the hub's `Options.journal_capacity` when the entry names none; `remember` bounds each session's journal by its own. Pinned by `each session's journal is bounded by its own adapter's capacity, and one that names none takes the hub's` ([#1131](https://github.com/lsm/oxap/issues/1131)). |
 | **Why it matters** | A client resuming against session A and session B can be told the same bound where Go would tell it two. The recovery rule is unaffected — a gap names `oldest_available` either way — but a port and Go would disagree about *which* cursors expire. |
 | **The two zeros are not the same zero** | A **document's** `journal_capacity: 0` keeps the default in both trees, because every Go constructor treats `<= 0` as "unspecified" (`go/adapter/memory.go:123`) and the Zig `load` does the same. The Zig **core's** own `Options.journal_capacity = 0` means *retain nothing*, and no config document can reach it — a host that wants no journal sets the option, and a host that writes `0` gets the default. Go has no equivalent: a `0` reaching an adapter always becomes that adapter's own capacity. So the two trees agree on every document, and differ only on a value only a Zig host can set. |
 | **A negative is refused, not defaulted** | Both trees refuse it. The Zig `load` refuses a negative with `ConfigRefused`, and the Go registry refuses a document naming one, because a negative capacity is a malformed document and defaulting it would report success for something the operator did not write. A document naming `0` still keeps the default in both, because that is a request for the default rather than a malformed value. |
@@ -3068,7 +3068,7 @@ once an op retains anything, and cheaper to find at the double than in CI.
 
 Whether the contract should instead offer a *clone path*, so an adapter can keep a
 metadata value past the call, is a contract question rather than an `open` one, and
-a contract change belongs in [#407](https://github.com/lsm/open-agent-protocol/issues/407)
+a contract change belongs in [#407](https://github.com/lsm/oxap/issues/407)
 rather than in a hub PR.
 
 The draft's `invalid_payload` for a value that is not JSON is enforced where the

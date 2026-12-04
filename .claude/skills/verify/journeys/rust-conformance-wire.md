@@ -4,7 +4,7 @@ Use the toolchains and isolated execution described in `SKILL.md`, then run
 from the repository root
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-conformance-wire.py --output-dir /tmp/oap-conformance-wire-<unique-name>
+python3 .claude/skills/verify/scripts/rust-conformance-wire.py --output-dir /tmp/oxap-conformance-wire-<unique-name>
 ```
 
 The script builds the Rust endpoint and a standalone public `oxap-conformance`

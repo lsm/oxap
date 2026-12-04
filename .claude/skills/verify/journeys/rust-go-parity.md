@@ -6,7 +6,7 @@ Both load the fixture's packs and receive its declared validation mode, using th
 provider validator for provider traces:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-go-parity.py --output-dir /tmp/oap-rust-go-<unique-name>
+python3 .claude/skills/verify/scripts/rust-go-parity.py --output-dir /tmp/oxap-rust-go-<unique-name>
 ```
 
 Each fixture must draw the same phase, code, envelope and pointer from both

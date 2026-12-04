@@ -4,7 +4,7 @@ Use the shared toolchain setup from `SKILL.md`, then run from the repository roo
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-client --test steer
-python3 .claude/skills/verify/scripts/rust-client-steer.py --output-dir /tmp/oap-client-steer-<unique>
+python3 .claude/skills/verify/scripts/rust-client-steer.py --output-dir /tmp/oxap-client-steer-<unique>
 ```
 
 The tests drive a stub server that sends `run.steer.applied` on an open event

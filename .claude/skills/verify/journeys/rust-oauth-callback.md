@@ -5,7 +5,7 @@ then the script, which needs `cargo` and `curl`:
 
 ```sh
 (cd rust && cargo test -p oxap-auth --test pkce --test callback)
-python3 .claude/skills/verify/scripts/rust-oauth-callback.py --output-dir /tmp/oap-oauth-callback-<unique-name>
+python3 .claude/skills/verify/scripts/rust-oauth-callback.py --output-dir /tmp/oxap-oauth-callback-<unique-name>
 ```
 
 The script builds a standalone consumer of `oxap-auth` that generates a PKCE

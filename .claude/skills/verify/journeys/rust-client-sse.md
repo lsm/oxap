@@ -4,7 +4,7 @@ Use the shared toolchain setup from `SKILL.md`, then run from the repository roo
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-client
-python3 .claude/skills/verify/scripts/rust-client-sse.py --output-dir /tmp/oap-client-sse-<unique>
+python3 .claude/skills/verify/scripts/rust-client-sse.py --output-dir /tmp/oxap-client-sse-<unique>
 ```
 
 The unit tests port `go/client/sse_test.go`: line terminators, a leading BOM,

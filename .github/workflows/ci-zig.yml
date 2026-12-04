@@ -135,22 +135,22 @@ jobs:
       - name: Verify default parking
         run: |
           zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
-          NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-park-default.py "$RUNNER_TEMP/park-default"
+          NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-park-default.py "$RUNNER_TEMP/park-default"
       - name: Verify HTTP and HTTPS tools
         run: |
           zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
-          NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-http.py "$RUNNER_TEMP/mcp-http"
-          NODE_ENV=test OAP_VERIFY_MCP_STATELESS=1 python3 .claude/skills/verify/scripts/oapx-mcp-http.py "$RUNNER_TEMP/mcp-http-stateless"
-          NODE_ENV=test OAP_VERIFY_MCP_DELAY=31 python3 .claude/skills/verify/scripts/oapx-mcp-http.py "$RUNNER_TEMP/mcp-http-slow"
-          NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-timeouts.py "$RUNNER_TEMP/mcp-timeouts"
-          NODE_ENV=test OAP_VERIFY_MCP_HANG=notification python3 .claude/skills/verify/scripts/oapx-mcp-timeouts.py "$RUNNER_TEMP/mcp-notification-timeouts"
-          NODE_ENV=test OAP_VERIFY_MCP_HANG=sse python3 .claude/skills/verify/scripts/oapx-mcp-timeouts.py "$RUNNER_TEMP/mcp-sse-timeouts"
+          NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-http.py "$RUNNER_TEMP/mcp-http"
+          NODE_ENV=test OXAP_VERIFY_MCP_STATELESS=1 python3 .claude/skills/verify/scripts/oxap-mcp-http.py "$RUNNER_TEMP/mcp-http-stateless"
+          NODE_ENV=test OXAP_VERIFY_MCP_DELAY=31 python3 .claude/skills/verify/scripts/oxap-mcp-http.py "$RUNNER_TEMP/mcp-http-slow"
+          NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-timeouts.py "$RUNNER_TEMP/mcp-timeouts"
+          NODE_ENV=test OXAP_VERIFY_MCP_HANG=notification python3 .claude/skills/verify/scripts/oxap-mcp-timeouts.py "$RUNNER_TEMP/mcp-notification-timeouts"
+          NODE_ENV=test OXAP_VERIFY_MCP_HANG=sse python3 .claude/skills/verify/scripts/oxap-mcp-timeouts.py "$RUNNER_TEMP/mcp-sse-timeouts"
           mkdir "$RUNNER_TEMP/mcp-cert"
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 -addext basicConstraints=critical,CA:TRUE -keyout "$RUNNER_TEMP/mcp-cert/key.pem" -out "$RUNNER_TEMP/mcp-cert/cert.pem" >/dev/null 2>&1
-          sudo cp "$RUNNER_TEMP/mcp-cert/cert.pem" /usr/local/share/ca-certificates/oap-mcp-ci.crt
-          trap 'sudo rm -f /usr/local/share/ca-certificates/oap-mcp-ci.crt; sudo update-ca-certificates >/dev/null' EXIT
+          sudo cp "$RUNNER_TEMP/mcp-cert/cert.pem" /usr/local/share/ca-certificates/oxap-mcp-ci.crt
+          trap 'sudo rm -f /usr/local/share/ca-certificates/oxap-mcp-ci.crt; sudo update-ca-certificates >/dev/null' EXIT
           sudo update-ca-certificates >/dev/null
-          NODE_ENV=test OAP_VERIFY_TLS_CERT="$RUNNER_TEMP/mcp-cert/cert.pem" OAP_VERIFY_TLS_KEY="$RUNNER_TEMP/mcp-cert/key.pem" python3 .claude/skills/verify/scripts/oapx-mcp-http.py "$RUNNER_TEMP/mcp-https"
+          NODE_ENV=test OXAP_VERIFY_TLS_CERT="$RUNNER_TEMP/mcp-cert/cert.pem" OXAP_VERIFY_TLS_KEY="$RUNNER_TEMP/mcp-cert/key.pem" python3 .claude/skills/verify/scripts/oxap-mcp-http.py "$RUNNER_TEMP/mcp-https"
 
   responses-proxy-journey:
     name: Responses proxy and attempt audit
@@ -296,12 +296,12 @@ jobs:
       - name: Verify smoke connection-failure cleanup
         run: npm run build:sdk && node --test scripts/binary-smoke-cleanup.test.mjs
 
-      - name: Build the oapx binary for TS SDK E2E
-        run: zig build --build-file zig/build.zig install --prefix /tmp/makai-smoke
+      - name: Build the oxap binary for TS SDK E2E
+        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-smoke
 
       - name: Prepare configured SDK launch verification
         working-directory: .
-        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/ts-sdk-launch" /tmp/makai-smoke/bin/oxap
+        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/ts-sdk-launch" /tmp/oxap-smoke/bin/oxap
 
       - name: Run TS SDK unit + E2E tests
         env:
@@ -326,7 +326,7 @@ jobs:
         run: npm run check:declarations
 
       - name: The packed @oxap/cli installs and runs oxap
-        run: node scripts/check-npm-cli.mjs /tmp/makai-smoke/bin/oxap && node --test scripts/npm-cli.test.mjs
+        run: node scripts/check-npm-cli.mjs /tmp/oxap-smoke/bin/oxap && node --test scripts/npm-cli.test.mjs
 
       - name: Tests leave no credential store in the checkout
         if: always()
@@ -353,8 +353,8 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Build oapx
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oapx-parity
+      - name: Build oxap
+        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-parity
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -364,7 +364,7 @@ jobs:
 
       - name: Compare the served Zig, Go, and Rust backends
         env:
-          OXAP_ZIG_BIN: /tmp/oapx-parity/bin/oxap
+          OXAP_ZIG_BIN: /tmp/oxap-parity/bin/oxap
           OXAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oxap-rust-hub
         run: bash .claude/skills/verify/scripts/backend-parity.sh
 
@@ -384,10 +384,10 @@ jobs:
           python-version: "3.11"
 
       - name: Compare Zig and Rust auth usage
-        run: python3 .claude/skills/verify/scripts/rust-auth-usage.py /tmp/oapx-parity/bin/oxap rust/target/debug/oxap-rust-hub
+        run: python3 .claude/skills/verify/scripts/rust-auth-usage.py /tmp/oxap-parity/bin/oxap rust/target/debug/oxap-rust-hub
 
       - name: Require command exit evidence through every public SDK
-        run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oapx-parity/bin/oxap --output-dir /tmp/oap-sdk-command
+        run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oxap-parity/bin/oxap --output-dir /tmp/oxap-sdk-command
 
       - name: Verify Rust skill catalogs, provider model metadata and stored Copilot discovery
         run: |
@@ -398,9 +398,9 @@ jobs:
           python3 .claude/skills/verify/scripts/rust-copilot-stored-models.py "$rust_hub" \
             --output-dir "$RUNNER_TEMP/copilot-stored-models"
 
-      - name: Require the Go inference layer to serve the trace oapx and the Rust hub serve
+      - name: Require the Go inference layer to serve the trace oxap and the Rust hub serve
         env:
-          OXAP_ZIG_BIN: /tmp/oapx-parity/bin/oxap
+          OXAP_ZIG_BIN: /tmp/oxap-parity/bin/oxap
           OXAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oxap-rust-hub
         run: go test ./go/internal/inferenceserve/ -run 'TestInferenceTracesMatch(Oxap|RustHub)|TestRustHubCatalogMatchesOxap|TestInferenceCancelAndSyncMatchBetweenOxapAndRustHub' -v
 
@@ -424,12 +424,12 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Build oapx
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oapx-repeat
+      - name: Build oxap
+        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-repeat
 
       - name: The pi scenario must not depend on goroutine scheduling
         env:
-          OXAP_ZIG_BIN: /tmp/oapx-repeat/bin/oxap
+          OXAP_ZIG_BIN: /tmp/oxap-repeat/bin/oxap
         run: go test ./go/cmd/goxap/ -run 'TestBackendsMatchOxap/pi$' -count=20
 
   memory-conformance:
@@ -452,17 +452,17 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Build oapx
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oapx-memory
+      - name: Build oxap
+        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-memory
 
-      - name: Run goxap conformance against oapx serving the memory adapter from a server config
+      - name: Run goxap conformance against oxap serving the memory adapter from a server config
         run: |
           echo '{"agent":{"stdio":"raw","adapter":"memory","adapters":{"memory":{"type":"memory"}}}}' > "$RUNNER_TEMP/memory.json"
-          go run ./go/cmd/goxap conformance --command "/tmp/oapx-memory/bin/oxap serve --config $RUNNER_TEMP/memory.json"
+          go run ./go/cmd/goxap conformance --command "/tmp/oxap-memory/bin/oxap serve --config $RUNNER_TEMP/memory.json"
 
-      - name: Require oapx's memory backend to answer exactly as goxap's
+      - name: Require oxap's memory backend to answer exactly as goxap's
         env:
-          OXAP_ZIG_BIN: /tmp/oapx-memory/bin/oxap
+          OXAP_ZIG_BIN: /tmp/oxap-memory/bin/oxap
         run: go test ./go/cmd/goxap/ -run TestMemoryBackendMatchesOxap -v
 
   hub-parity:
@@ -485,97 +485,97 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Build oapx
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oapx-hub -Doptimize=ReleaseSafe
+      - name: Build oxap
+        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-hub -Doptimize=ReleaseSafe
 
       - name: Verify the install and its package carry only oxap
-        run: python3 .claude/skills/verify/scripts/oxap-packaging.py /tmp/oapx-hub
+        run: python3 .claude/skills/verify/scripts/oxap-packaging.py /tmp/oxap-hub
 
       - name: Run the 0.2 journeys on the oxap unpacked from a release-shaped archive
         run: |
-          tar -C /tmp/oapx-hub/bin -czf /tmp/oxap-linux-x64.tar.gz oxap
+          tar -C /tmp/oxap-hub/bin -czf /tmp/oxap-linux-x64.tar.gz oxap
           python3 .claude/skills/verify/scripts/oxap-package-smoke.py /tmp/oxap-linux-x64.tar.gz
 
       - name: Verify oxap run reads the service configuration
-        run: python3 .claude/skills/verify/scripts/oxap-run-config.py /tmp/oapx-hub/bin/oxap
+        run: python3 .claude/skills/verify/scripts/oxap-run-config.py /tmp/oxap-hub/bin/oxap
 
       - name: Verify Claude custom endpoint routing and key redaction
-        run: python3 .claude/skills/verify/scripts/claude-model-endpoint.py --binary /tmp/oapx-hub/bin/oxap
+        run: python3 .claude/skills/verify/scripts/claude-model-endpoint.py --binary /tmp/oxap-hub/bin/oxap
 
       - name: Verify Codex and DeepSeek custom endpoints
-        run: python3 .claude/skills/verify/scripts/codex-deepseek-model-endpoint.py --binary /tmp/oapx-hub/bin/oxap
+        run: python3 .claude/skills/verify/scripts/codex-deepseek-model-endpoint.py --binary /tmp/oxap-hub/bin/oxap
 
       - name: Verify DeepSeek model switching over stdio
         run: |
-          go_hub=/tmp/oapx-hub/bin/goxap
+          go_hub=/tmp/oxap-hub/bin/goxap
           go build -o "$go_hub" ./go/cmd/goxap
-          python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py /tmp/oapx-hub/bin/oxap
+          python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py /tmp/oxap-hub/bin/oxap
           python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$go_hub" --verb hub
 
       - name: Verify Go hub skill catalogs over stdio, HTTP and Session.Skills
         run: |
           go build -o "$RUNNER_TEMP/go-client-skills" .claude/skills/verify/scripts/go-client-skills.go
-          python3 .claude/skills/verify/scripts/hub-skills.py /tmp/oapx-hub/bin/goxap --go-client "$RUNNER_TEMP/go-client-skills"
+          python3 .claude/skills/verify/scripts/hub-skills.py /tmp/oxap-hub/bin/goxap --go-client "$RUNNER_TEMP/go-client-skills"
 
       - name: Verify Hermes custom endpoint routing and key redaction
-        run: python3 .claude/skills/verify/scripts/hermes-model-endpoint.py --binary /tmp/oapx-hub/bin/oxap
+        run: python3 .claude/skills/verify/scripts/hermes-model-endpoint.py --binary /tmp/oxap-hub/bin/oxap
 
       - name: Verify OpenCode, Pi, Copilot and Docker Agent custom endpoints
         run: |
-          python3 .claude/skills/verify/scripts/opencode-pi-model-endpoint.py --binary /tmp/oapx-hub/bin/oxap --goxap /tmp/oapx-hub/bin/goxap
+          python3 .claude/skills/verify/scripts/opencode-pi-model-endpoint.py --binary /tmp/oxap-hub/bin/oxap --goxap /tmp/oxap-hub/bin/goxap
 
       - name: Verify OpenCode step retry delays reach stdio subscribers
         run: |
-          python3 .claude/skills/verify/scripts/opencode-step-retry-after.py /tmp/oapx-hub/bin/oxap
-          python3 .claude/skills/verify/scripts/opencode-step-retry-after.py /tmp/oapx-hub/bin/goxap --verb hub
+          python3 .claude/skills/verify/scripts/opencode-step-retry-after.py /tmp/oxap-hub/bin/oxap
+          python3 .claude/skills/verify/scripts/opencode-step-retry-after.py /tmp/oxap-hub/bin/goxap --verb hub
 
       - name: Verify DeepSeek sessions resume across a hub restart
-        run: python3 .claude/skills/verify/scripts/deepseek-native-resume.py --binary /tmp/oapx-hub/bin/oxap --goxap /tmp/oapx-hub/bin/goxap
+        run: python3 .claude/skills/verify/scripts/deepseek-native-resume.py --binary /tmp/oxap-hub/bin/oxap --goxap /tmp/oxap-hub/bin/goxap
 
       - name: Verify Codex ultra reasoning
-        run: python3 .claude/skills/verify/scripts/codex-ultra.py /tmp/oapx-hub/bin/oxap
+        run: python3 .claude/skills/verify/scripts/codex-ultra.py /tmp/oxap-hub/bin/oxap
 
       - name: Verify live Codex context usage and reattach
-        run: python3 .claude/skills/verify/scripts/codex-context-usage.py /tmp/oapx-hub/bin/oxap
+        run: python3 .claude/skills/verify/scripts/codex-context-usage.py /tmp/oxap-hub/bin/oxap
 
       - name: Verify Codex steer admission ordering
-        run: python3 .claude/skills/verify/scripts/codex-steer-order.py /tmp/oapx-hub/bin/oxap /tmp/oxap-codex-steer-order
+        run: python3 .claude/skills/verify/scripts/codex-steer-order.py /tmp/oxap-hub/bin/oxap /tmp/oxap-codex-steer-order
 
       - name: Verify Codex inline image prompts
         run: |
-          python3 .claude/skills/verify/scripts/codex-inline-images.py /tmp/oapx-hub/bin/oxap
-          python3 .claude/skills/verify/scripts/codex-inline-images.py /tmp/oapx-hub/bin/goxap --hub go
+          python3 .claude/skills/verify/scripts/codex-inline-images.py /tmp/oxap-hub/bin/oxap
+          python3 .claude/skills/verify/scripts/codex-inline-images.py /tmp/oxap-hub/bin/goxap --hub go
 
       - name: Verify DeepSeek inline image prompts
         run: |
-          python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oapx-hub/bin/oxap
-          python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oapx-hub/bin/goxap --verb hub
+          python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oxap-hub/bin/oxap
+          python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oxap-hub/bin/goxap --verb hub
 
       - name: Compare the configured oxap Agent Service with goxap serve --stdio
         env:
-          OXAP_ZIG_BIN: /tmp/oapx-hub/bin/oxap
+          OXAP_ZIG_BIN: /tmp/oxap-hub/bin/oxap
         run: go test ./go/cmd/goxap/ -run 'TestHub(Stdio|Refuses|Addr|OpenDirectory)' -v
 
       - name: Verify the oxap HTTP Agent Service on signals and shutdown announcements
         run: |
-          python3 .claude/skills/verify/scripts/zig-http-signals.py --oxap /tmp/oapx-hub/bin/oxap --output-dir /tmp/oxap-http-signals
-          python3 .claude/skills/verify/scripts/go-shutdown-announcement.py --oxap /tmp/oapx-hub/bin/oxap --output-dir /tmp/oxap-shutdown-announcement
+          python3 .claude/skills/verify/scripts/zig-http-signals.py --oxap /tmp/oxap-hub/bin/oxap --output-dir /tmp/oxap-http-signals
+          python3 .claude/skills/verify/scripts/go-shutdown-announcement.py --oxap /tmp/oxap-hub/bin/oxap --output-dir /tmp/oxap-shutdown-announcement
 
-      - name: Require oapx serve to refuse what it does not carry
+      - name: Require oxap serve to refuse what it does not carry
         run: |
           set -euo pipefail
-          if /tmp/oapx-hub/bin/oxap serve --config=missing.json </dev/null >/dev/null 2>&1; then
-            echo "oapx serve --config=missing.json exited 0; a config it cannot read must not"
+          if /tmp/oxap-hub/bin/oxap serve --config=missing.json </dev/null >/dev/null 2>&1; then
+            echo "oxap serve --config=missing.json exited 0; a config it cannot read must not"
             exit 1
           fi
 
       - name: Require an oxap HTTP Agent Service to bind a loopback address and end on an interrupt
         run: |
           set -euo pipefail
-          bound=/tmp/oapx-hub-addr.out
-          config=/tmp/oapx-hub-addr.json
+          bound=/tmp/oxap-hub-addr.out
+          config=/tmp/oxap-hub-addr.json
           printf '{"agent":{"http":"127.0.0.1:0","adapters":{"memory":{"type":"memory"}}}}' >"$config"
-          /tmp/oapx-hub/bin/oxap serve --config "$config" </dev/null >"$bound" 2>&1 &
+          /tmp/oxap-hub/bin/oxap serve --config "$config" </dev/null >"$bound" 2>&1 &
           hub=$!
           for _ in $(seq 1 40); do
             grep -q '^listening on http://' "$bound" && break
@@ -626,15 +626,15 @@ jobs:
           cache: npm
           cache-dependency-path: clients/ts/package-lock.json
 
-      - name: Build oapx
+      - name: Build oxap
         working-directory: .
-        run: zig build --build-file zig/build.zig install --prefix /tmp/oapx-hub
+        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-hub
 
       - run: npm ci
 
-      - name: Run the clients/ts suite, the one ci.yml runs against goxap serve, against oapx serve
+      - name: Run the clients/ts suite, the one ci.yml runs against goxap serve, against oxap serve
         env:
-          OXAP_TS_AGENT_SERVICE: /tmp/oapx-hub/bin/oxap
+          OXAP_TS_AGENT_SERVICE: /tmp/oxap-hub/bin/oxap
         run: npm test
 
   rust-sdk:
@@ -681,13 +681,13 @@ jobs:
       - name: Lint
         run: cargo clippy --all-targets --all-features -- -D warnings
 
-      - name: Build the oapx binary for Rust SDK E2E
+      - name: Build the oxap binary for Rust SDK E2E
         working-directory: .
-        run: zig build --build-file zig/build.zig install --prefix /tmp/makai-rs
+        run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-rs
 
       - name: Prepare configured SDK launch verification
         working-directory: .
-        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/rust-sdk-launch" /tmp/makai-rs/bin/oxap
+        run: python3 .claude/skills/verify/scripts/sdk-config-launch.py prepare "$RUNNER_TEMP/rust-sdk-launch" /tmp/oxap-rs/bin/oxap
 
       - name: Run Rust SDK unit + E2E tests
         env:
@@ -856,7 +856,7 @@ jobs:
       - name: Build, install and import the wheel
         run: python .claude/skills/verify/scripts/python-sdk-wheel.py
 
-      - name: Build the oapx binary for Python SDK E2E
+      - name: Build the oxap binary for Python SDK E2E
         run: zig build --build-file zig/build.zig install --prefix /tmp/oxap-py
 
       - name: Prepare configured SDK launch verification
@@ -882,7 +882,7 @@ jobs:
   # =============================================================================
   # TUI PTY Harness (deterministic, fixture provider — no API keys)
   #
-  # Drives `oapx` through a pseudo-terminal with the canned-reply
+  # Drives `oxap` through a pseudo-terminal with the canned-reply
   # fixture (OXAP_TUI_FIXTURE), asserting the core loop scenario plus the
   # #264 UX-sweep scenarios (every ratified slash command, kept key, the
   # y/a/n approval flow, session save+resume) and recording the TUI
@@ -919,11 +919,11 @@ jobs:
 
       - name: Run TUI PTY driver
         run: |
-          zig build --build-file zig/build.zig install -Doptimize=ReleaseFast --prefix "$RUNNER_TEMP/makai-pty"
+          zig build --build-file zig/build.zig install -Doptimize=ReleaseFast --prefix "$RUNNER_TEMP/oxap-pty"
           python3 scripts/tui-fake-provider.py gen-certs "$RUNNER_TEMP/pty-tls"
           sudo cp "$RUNNER_TEMP/pty-tls/ca.pem" /usr/local/share/ca-certificates/oap-tui-pty-test.crt
           sudo update-ca-certificates
-          python3 scripts/tui-pty-driver.py --binary "$RUNNER_TEMP/makai-pty/bin/oxap" --output-dir tui-pty-out --scenario all --tls-dir "$RUNNER_TEMP/pty-tls"
+          python3 scripts/tui-pty-driver.py --binary "$RUNNER_TEMP/oxap-pty/bin/oxap" --output-dir tui-pty-out --scenario all --tls-dir "$RUNNER_TEMP/pty-tls"
 
       - name: Tests leave no credential store in the checkout
         if: always()
@@ -993,10 +993,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          zig build --build-file zig/build.zig install -Dtarget=x86_64-windows -Doptimize=ReleaseSafe --prefix "$RUNNER_TEMP/oapx-windows"
-          "$RUNNER_TEMP/oapx-windows/bin/oxap.exe" --version
-          "$RUNNER_TEMP/oapx-windows/bin/oxap.exe" --help > /dev/null
-          test ! -e "$RUNNER_TEMP/oapx-windows/bin/oapx.exe"
+          zig build --build-file zig/build.zig install -Dtarget=x86_64-windows -Doptimize=ReleaseSafe --prefix "$RUNNER_TEMP/oxap-windows"
+          "$RUNNER_TEMP/oxap-windows/bin/oxap.exe" --version
+          "$RUNNER_TEMP/oxap-windows/bin/oxap.exe" --help > /dev/null
+          test ! -e "$RUNNER_TEMP/oxap-windows/bin/oapx.exe"
 
   cross-compile-smoke:
     name: Cross-compile - ${{ matrix.target }}
@@ -1056,16 +1056,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          zig build --build-file zig/build.zig install -Dtarget=${{ matrix.target }} -Doptimize=safe --prefix "$RUNNER_TEMP/makai-smoke-${{ matrix.target }}"
+          zig build --build-file zig/build.zig install -Dtarget=${{ matrix.target }} -Doptimize=safe --prefix "$RUNNER_TEMP/oxap-smoke-${{ matrix.target }}"
 
       - name: Verify binary was produced
         shell: bash
         run: |
           set -euo pipefail
-          test -f "$RUNNER_TEMP/makai-smoke-${{ matrix.target }}/bin/${{ matrix.binary_name }}"
-          test ! -e "$RUNNER_TEMP/makai-smoke-${{ matrix.target }}/bin/${{ matrix.retired_name }}"
+          test -f "$RUNNER_TEMP/oxap-smoke-${{ matrix.target }}/bin/${{ matrix.binary_name }}"
+          test ! -e "$RUNNER_TEMP/oxap-smoke-${{ matrix.target }}/bin/${{ matrix.retired_name }}"
 
-      # The multi-session hub is not in the oapx binary yet, so the cross-compile
+      # The multi-session hub is not in the oxap binary yet, so the cross-compile
       # above never reaches it: #454 would not have built on Windows and both jobs
       # were green. Compiled here, never run — a foreign target's test binary
       # cannot execute on this runner, and the point is that it compiles.

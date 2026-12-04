@@ -1,9 +1,9 @@
-# Served oapx Streamable HTTP MCP tools
+# Served oxap Streamable HTTP MCP tools
 
 Build ReleaseSafe with the shared setup in `SKILL.md`, then run:
 
 ```sh
-NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-http.py /tmp/oap-mcp-http-<unique-name>
+NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-http.py /tmp/oxap-mcp-http-<unique-name>
 ```
 
 Require exit 0 and `PASS`. The isolated hub uses a synthetic loopback model

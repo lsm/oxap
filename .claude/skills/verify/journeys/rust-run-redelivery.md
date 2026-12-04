@@ -5,7 +5,7 @@ rule 1), build `oxap-rust-hub` with `cargo build -p oxap-serve --bin
 oxap-rust-hub` in `rust/`, then run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-run-redelivery.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oap-rust-run-redelivery-<unique-name>
+python3 .claude/skills/verify/scripts/rust-run-redelivery.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oxap-rust-run-redelivery-<unique-name>
 ```
 
 The memory adapter refuses a reopen after a restart, so the script stands in
@@ -27,7 +27,7 @@ both run-file snapshots and prints `PASS`.
 The same crash over HTTP, against `oxap-rust-hub serve --addr=127.0.0.1:<port>`:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-run-redelivery-http.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oap-rust-run-redelivery-http-<unique-name>
+python3 .claude/skills/verify/scripts/rust-run-redelivery-http.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oxap-rust-run-redelivery-http-<unique-name>
 ```
 
 It reopens with `subscribe: true`, so the hub keeps the subscription for the

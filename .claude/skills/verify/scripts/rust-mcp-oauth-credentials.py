@@ -17,7 +17,7 @@ import uuid
 
 def main():
     binary = str(Path(sys.argv[1]).resolve())
-    source = Path(__file__).with_name('oapx-mcp-oauth-login.py')
+    source = Path(__file__).with_name('oxap-mcp-oauth-login.py')
     spec = importlib.util.spec_from_file_location('oauth_fixture', source)
     oauth = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(oauth)

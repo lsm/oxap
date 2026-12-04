@@ -3,7 +3,7 @@
 With the shared setup in `SKILL.md`, run:
 
 ```sh
-NODE_ENV=test python3 .claude/skills/verify/scripts/catalog-request-headers.py /tmp/oap-catalog-request-headers-<unique-name>
+NODE_ENV=test python3 .claude/skills/verify/scripts/catalog-request-headers.py /tmp/oxap-catalog-request-headers-<unique-name>
 ```
 
 Require exit 0 and `PASS`. The script builds the current source with a temporary

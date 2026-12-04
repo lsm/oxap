@@ -3,7 +3,7 @@
 Run the public validator consumer from the repository root:
 
 ```sh
-python3 .claude/skills/verify/scripts/requester-identity.py --output-dir /tmp/oap-requester-identity-check
+python3 .claude/skills/verify/scripts/requester-identity.py --output-dir /tmp/oxap-requester-identity-check
 ```
 
 It builds and calls all three validator CLIs with synthetic traces. A declared

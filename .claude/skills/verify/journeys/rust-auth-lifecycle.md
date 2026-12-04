@@ -4,7 +4,7 @@ From the repository root, run:
 
 ```sh
 (cd rust && cargo test -p oxap-validation --test auth_lifecycle)
-python3 .claude/skills/verify/scripts/rust-auth-lifecycle.py --output-dir /tmp/oap-auth-lifecycle-<unique-name>
+python3 .claude/skills/verify/scripts/rust-auth-lifecycle.py --output-dir /tmp/oxap-auth-lifecycle-<unique-name>
 ```
 
 The helper builds and invokes the public Go validator CLI, Rust `validate`
@@ -29,7 +29,7 @@ Renumbering the three sequence-error traces repairs them.
 With no concurrent build or edit in this worktree, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-auth-lifecycle.py --mutation-check --output-dir /tmp/oap-auth-mutations-<unique-name>
+python3 .claude/skills/verify/scripts/rust-auth-lifecycle.py --mutation-check --output-dir /tmp/oxap-auth-mutations-<unique-name>
 ```
 
 Every mutation must produce its exact changed public CLI result; build failures

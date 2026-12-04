@@ -4,7 +4,7 @@ Use shared setup from `SKILL.md`, then run
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-conformance --test probes
-python3 .claude/skills/verify/scripts/rust-conformance-wire.py --output-dir /tmp/oap-conformance-probes-<unique-name>
+python3 .claude/skills/verify/scripts/rust-conformance-wire.py --output-dir /tmp/oxap-conformance-probes-<unique-name>
 ```
 
 Require `consumer.txt` to show twenty-six passing staged checks against the rebuilt

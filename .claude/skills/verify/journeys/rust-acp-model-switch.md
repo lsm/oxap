@@ -4,9 +4,9 @@ After the baseline builds ReleaseSafe `oapx`, run from the repository root with
 Python selected as specified in shared setup:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-model-switch.py --output-dir /tmp/oap-acp-model-switch-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-session.py --output-dir /tmp/oap-acp-session-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-foundation.py --output-dir /tmp/oap-acp-foundation-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-model-switch.py --output-dir /tmp/oxap-acp-model-switch-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-session.py --output-dir /tmp/oxap-acp-session-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-foundation.py --output-dir /tmp/oxap-acp-foundation-<unique>
 (cd rust && cargo test -p oxap-adapter-acp)
 ```
 

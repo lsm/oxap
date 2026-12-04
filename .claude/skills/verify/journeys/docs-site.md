@@ -7,16 +7,16 @@ or edit source documents to satisfy the renderer.
 npm --prefix site ci
 npm --prefix site run build
 npm --prefix site run check
-npm --prefix site exec -- playwright install chromium
+(cd site && npm exec -- playwright install chromium)
 npm --prefix site run browser-check
 ```
 
 The browser journey serves the built site on an OS-assigned loopback port,
-visits it under `/oxap/`, checks deep links, local search,
+visits it under `/oxap/`, checks the diagram and renamed draft, deep links, local search,
 conflict notices, schema/raw JSON and LLM outputs, and reads content with
 JavaScript disabled. It checks desktop/mobile layouts, records screenshots
 under the supplied artifact directory, and closes its browser and server.
-Use `OAP_DOCS_ARTIFACTS=/tmp/oxap-docs-<unique>` to retain the browser evidence.
+Use `OXAP_DOCS_ARTIFACTS=/tmp/oxap-docs-<unique>` to retain the browser evidence.
 
 The structural check verifies every generated page, source conflict ID, schema
 copy, manifest inventory, base-prefixed LLM URL and links inside exported

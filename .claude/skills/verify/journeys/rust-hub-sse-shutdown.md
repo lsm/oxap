@@ -5,7 +5,7 @@ Use shared setup from `SKILL.md`, then run from the repository root:
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-serve --test http_events --test http_shutdown
 cargo build --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
-python3 .claude/skills/verify/scripts/rust-hub-sse-shutdown.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oap-hub-sse-shutdown-<unique>
+python3 .claude/skills/verify/scripts/rust-hub-sse-shutdown.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oxap-hub-sse-shutdown-<unique>
 ```
 
 The script starts the real `oxap-rust-hub serve --addr=...` with a memory

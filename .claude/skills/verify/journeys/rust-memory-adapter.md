@@ -8,7 +8,7 @@ with `call` it opens the session providing a tool, then acknowledges and
 resolves the call the script makes to it:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-memory-trace.py --output-dir /tmp/oap-rust-memory-<unique-name>
+python3 .claude/skills/verify/scripts/rust-memory-trace.py --output-dir /tmp/oxap-rust-memory-<unique-name>
 ```
 
 Each trace must end in `run.completed` and pass the Rust, Go and Zig validators

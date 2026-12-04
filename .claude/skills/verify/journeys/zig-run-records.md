@@ -6,8 +6,8 @@ memory adapter:
 
 ```sh
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
-python3 .claude/skills/verify/scripts/zig-run-records.py --oxap zig/zig-out/bin/oxap --output-dir /tmp/oap-zig-run-records-<unique-name>
-python3 .claude/skills/verify/scripts/zig-run-records.py --oxap zig/zig-out/bin/oxap --shutdown --output-dir /tmp/oap-zig-run-records-shutdown-<unique-name>
+python3 .claude/skills/verify/scripts/zig-run-records.py --oxap zig/zig-out/bin/oxap --output-dir /tmp/oxap-zig-run-records-<unique-name>
+python3 .claude/skills/verify/scripts/zig-run-records.py --oxap zig/zig-out/bin/oxap --shutdown --output-dir /tmp/oxap-zig-run-records-shutdown-<unique-name>
 ```
 
 The script runs `oxap serve --config` with a `session_history` path and a temporary

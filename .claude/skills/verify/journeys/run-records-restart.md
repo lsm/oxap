@@ -5,8 +5,8 @@ kill a real `goxap serve --stdio --session-history <path>` mid-run and reopen th
 session on a fresh one:
 
 ```sh
-python3 .claude/skills/verify/scripts/run-records-restart.py --output-dir /tmp/oap-run-restart-<unique-name>
-python3 .claude/skills/verify/scripts/run-records-restart.py --hub zig/zig-out/bin/oxap --output-dir /tmp/oap-run-restart-zig-<unique-name>
+python3 .claude/skills/verify/scripts/run-records-restart.py --output-dir /tmp/oxap-run-restart-<unique-name>
+python3 .claude/skills/verify/scripts/run-records-restart.py --hub zig/zig-out/bin/oxap --output-dir /tmp/oxap-run-restart-zig-<unique-name>
 ```
 
 `--hub` drives a built `oxap` through `serve --config` instead of building `goxap`.
