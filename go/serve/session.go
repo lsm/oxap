@@ -125,6 +125,7 @@ func (r *sessionRegistry) list() []*Session {
 }
 
 type Session struct {
+	probe       func(context.Context) (base.Descriptor, error)
 	mu          sync.Mutex
 	id          protocol.SessionID
 	adapterName string
@@ -627,8 +628,14 @@ func (s *Session) submit(ctx context.Context, submit base.SubmitRequest, replace
 	if request.SessionID != s.id {
 		return protocol.MessageSubmitResponse{}, &ScopeMismatchError{Payload: request.SessionID, Addressed: s.id}
 	}
-	if request.Delivery == protocol.DeliverySteer && request.SkillChoice != nil {
-		return protocol.MessageSubmitResponse{}, &base.UnsupportedControlError{Feature: protocol.FeatureSkillSelection, Reason: base.ControlUnsatisfiable}
+	if request.SkillChoice != nil {
+		const feature = protocol.FeatureSkillSelection
+		if err := s.requireSkillSupport(ctx, feature, request.AllowsDegraded(feature)); err != nil {
+			return protocol.MessageSubmitResponse{}, err
+		}
+		if request.Delivery == protocol.DeliverySteer {
+			return protocol.MessageSubmitResponse{}, &base.UnsupportedControlError{Feature: feature, Reason: base.ControlUnsatisfiable}
+		}
 	}
 	if request.Delivery == protocol.DeliverySteer {
 		return s.submitSteer(ctx, submit)
@@ -769,14 +776,33 @@ func (s *Session) submitSteer(ctx context.Context, submit base.SubmitRequest) (p
 	return admission, nil
 }
 
+func (s *Session) requireSkillSupport(ctx context.Context, feature string, allowDegraded bool) error {
+	descriptor, err := s.probe(ctx)
+	if err != nil {
+		return err
+	}
+	support, advertised := descriptor.Capabilities.EffectiveSupport(feature)
+	if !advertised || support.Level == "" || support.Level == protocol.SupportUnavailable {
+		return &base.UnsupportedControlError{Feature: feature, Reason: base.ControlUnadvertised}
+	}
+	if support.Level == protocol.SupportDegraded && !allowDegraded {
+		return &base.DegradedControlError{Feature: feature}
+	}
+	return nil
+}
+
 func (s *Session) Skills(ctx context.Context, request protocol.SkillsListRequest) (base.SkillCatalog, error) {
 	if request.SessionID != "" && request.SessionID != s.id {
 		return base.SkillCatalog{}, &ScopeMismatchError{Payload: request.SessionID, Addressed: s.id}
 	}
 	request.SessionID = s.id
+	const feature = protocol.FeatureSkillsList
 	lister, ok := s.session.(base.SkillLister)
 	if !ok {
-		return base.SkillCatalog{}, &base.UnsupportedControlError{Feature: protocol.FeatureSkillsList, Reason: base.ControlUnadvertised}
+		return base.SkillCatalog{}, &base.UnsupportedControlError{Feature: feature, Reason: base.ControlUnadvertised}
+	}
+	if err := s.requireSkillSupport(ctx, feature, request.AllowsDegraded(feature)); err != nil {
+		return base.SkillCatalog{}, err
 	}
 	catalog, err := lister.Skills(ctx, request)
 	if errors.Is(err, base.ErrSessionClosed) {

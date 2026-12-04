@@ -173,6 +173,7 @@ func (h *Hub) openIn(ctx context.Context, adapterName, directory string, request
 			h.recordBinding(context.Background(), released.binding, binding.ActionClosed, h.now())
 		}
 	})
+	entry.probe = implementation.Probe
 	entry.runs = h.sessions.runs
 	entry.work.directory = placed
 	opened := h.openRecord(ctx, adapterName, placed, implementation, state, request)
