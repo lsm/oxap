@@ -168,7 +168,7 @@ Copilot 1.0.114 (its pin), Claude Code 2.1.332 (pin 2.1.330) and Pi 1.0.4
 
 | Harness | List tools | List skills | Turn a tool off per run | Turn a skill off per run |
 | --- | --- | --- | --- | --- |
-| Codex app-server | native for MCP tools (`mcpServerStatus/list`); built-ins not listable, so `degraded` | native (`skills/list`) | emulated for MCP tools (per-thread `config`, reattached before the run); built-ins `unexcludable` | emulated, `degraded`: per-thread `skills.config`, reattached before the run; earlier skill instructions stay in history |
+| Codex app-server | native for MCP tools (`mcpServerStatus/list`); built-ins not listable, so `degraded` | native (`skills/list`) | emulated for MCP tools (per-thread `config`, reattached before the run); built-ins `unexcludable`, so `degraded` | emulated, `degraded`: per-thread `skills.config`, reattached before the run; earlier skill instructions stay in history |
 | Claude Code | native, `degraded` (`system/init`, none before the first turn); already advertised | not recorded: the pinned corpus's `system/init` carries `slash_commands`, no `skills` | emulated for any tool (`PreToolUse` hook); already advertised | not possible per run: `--disable-slash-commands` turns all off at start |
 | oxap's own loop | native; already advertised | n/a: the loop has no skills | native once built: the loop owns its tool registry | n/a |
 | OpenCode | not recorded (`mcp.list` lists MCP servers) | native (`skill.list`) | not recorded (agents carry `allow`/`deny`/`ask` permission rules) | not recorded |
