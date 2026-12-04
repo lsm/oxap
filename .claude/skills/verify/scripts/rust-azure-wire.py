@@ -22,6 +22,8 @@ class Peer(BaseHTTPRequestHandler):
             "bearer_sent": "authorization" in self.headers,
             "fixture_bearer": self.headers.get("authorization") == "Bearer fixture-credential",
             "fixture_account": self.headers.get("chatgpt-account-id") == "fixture-account",
+            "account_sent": "chatgpt-account-id" in self.headers,
+            "version": self.headers.get("version"),
             "body": body,
         })
         self.send_response(200)
@@ -82,6 +84,9 @@ def probe(binary, output, codex):
     request += inference
     if codex:
         request += frame("inference.create.request", "capped", dict(create, max_output_tokens=17))
+        cli_home = home / "codex-cli"
+        cli_home.mkdir()
+        (cli_home / "version.json").write_text('{"latest_version":"1.2.3"}\n')
     with HTTPServer(("127.0.0.1", 0), Peer) as peer:
         peer.observed = []
         thread = Thread(target=peer.serve_forever)
@@ -89,26 +94,40 @@ def probe(binary, output, codex):
         try:
             base_url = f"http://127.0.0.1:{peer.server_port}{path}"
             env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "NODE_ENV": "test"}
+            if codex:
+                env["CODEX_HOME"] = str(cli_home)
             result = subprocess.run(
                 [str(binary), base_url, "codex" if codex else "azure"],
                 input=request, text=True, capture_output=True, timeout=15, cwd=home, env=env,
             )
             if codex:
+                stored_posts = len(peer.observed)
                 blocked = subprocess.run(
                     [str(binary), base_url, "codex-withheld"],
                     input=inference, text=True, capture_output=True, timeout=15, cwd=home, env=env,
+                )
+                blocked_posts = len(peer.observed) - stored_posts
+                grant_request = frame("inference.create.request", "grant-inference",
+                                      dict(create, credential_ref=f"grant:{provider}:1"))
+                granted = subprocess.run(
+                    [str(binary), base_url, "codex-granted"],
+                    input=grant_request, text=True, capture_output=True, timeout=15, cwd=home, env=env,
                 )
         finally:
             peer.shutdown()
             thread.join()
         posts = peer.observed
     replies = [json.loads(line) for line in result.stdout.splitlines()]
-    (output / "results.json").write_text(json.dumps({"replies": replies, "posts": posts}, indent=2) + "\n")
+    results = {"replies": replies, "posts": posts}
+    if codex:
+        results["withheld"] = [json.loads(line) for line in blocked.stdout.splitlines()]
+        results["granted"] = [json.loads(line) for line in granted.stdout.splitlines()]
+    (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     (output / "stderr.log").write_text(result.stderr)
     described = replies[0].get("payload", {}).get("providers", [])
     listed = replies[1].get("payload", {}).get("models", [])
     last = next(reply for reply in replies if reply["type"] in {"inference.completed", "inference.failed"})
-    sent = posts[0] if len(posts) == 1 else {}
+    sent = posts[0] if posts else {}
     body = sent.get("body", {})
     checks = {
         "described": len(described) == 1 and described[0].get("wire") == "openai-responses"
@@ -125,13 +144,22 @@ def probe(binary, output, codex):
         "terminal": last["type"] == "inference.completed" and "hello" in json.dumps(last["payload"]),
     }
     if codex:
-        failure = json.loads(blocked.stdout.splitlines()[-1])
+        failure = results["withheld"][-1]
         cap = next(reply["payload"] for reply in replies if reply.get("in_reply_to") == "capped")
         checks["output_cap_refused"] = (cap.get("accepted") is False
                                         and cap["error"]["code"] == "unsupported_feature")
-        checks["untrusted_origin"] = (blocked.returncode == 0 and len(posts) == 1
+        checks["client_version"] = sent.get("version") == "1.2.3"
+        checks["untrusted_origin"] = (blocked.returncode == 0 and blocked_posts == 0
                                       and failure["type"] == "inference.failed"
                                       and failure["payload"]["error"]["code"] == "credential_missing")
+        grant_terminal = results["granted"][-1]
+        checks["public_grant_reference"] = (granted.returncode == 0 and stored_posts == 1 and len(posts) == 2
+                                             and posts[1]["fixture_bearer"]
+                                             and not posts[1]["account_sent"]
+                                             and posts[1]["version"] == "1.2.3"
+                                             and grant_terminal["type"] == "inference.completed")
+    else:
+        checks["request"] = checks["request"] and len(posts) == 1
     print(f"endpoint_exit={result.returncode} posts={len(posts)} terminal={last['type']} {checks}")
     print(f"passed={sum(checks.values())}/{len(checks)}")
     return int(result.returncode != 0 or not all(checks.values()))

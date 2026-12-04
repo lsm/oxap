@@ -26,13 +26,16 @@ fn main() {
         ("azure", AZURE_OPENAI_RESPONSES_API)
     };
     let mut catalog = Catalog::embedded().clone();
-    if mode == "codex" {
+    if codex {
         let row = catalog
             .providers
             .iter_mut()
             .find(|row| row.id == provider)
             .unwrap();
-        row.oauth_origin.as_mut().unwrap().exact = vec![base_url.clone()];
+        row.endpoints[0].base_url.clone_from(&base_url);
+        if mode != "codex-withheld" {
+            row.oauth_origin.as_mut().unwrap().exact = vec![base_url.clone()];
+        }
     }
     let mut runner = Runner {
         catalog,
@@ -59,6 +62,15 @@ fn main() {
         codex_account_id: codex.then(|| "fixture-old-account".into()),
         ..Runner::default()
     };
+    if mode == "codex-granted" {
+        runner.models.clear();
+        assert_eq!(
+            runner
+                .grants
+                .bind(provider, "fixture-credential".into(), i64::MAX),
+            "grant:openai-codex:1"
+        );
+    }
     if mode == "codex" {
         let home = std::env::current_dir().expect("isolated home");
         let mut store = AuthStore::default();
