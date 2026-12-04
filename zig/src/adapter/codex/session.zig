@@ -1852,16 +1852,16 @@ pub fn descriptor(arena: std.mem.Allocator) !std.json.Value {
     for (features) |feature| {
         var support = std.json.ObjectMap.empty;
         try support.put(arena, "level", str(feature.level));
-        if (std.mem.eql(u8, feature.name, "run.tool_selection")) {
-            const constraints = try std.json.parseFromSliceLeaky(std.json.Value, arena, selection_constraints, .{});
-            try support.put(arena, "constraints", constraints);
-        }
         if (feature.reason.len != 0) try support.put(arena, "reason", str(feature.reason));
         if (feature.scope.len != 0) try support.put(arena, "scope", str(feature.scope));
         if (feature.modes.len != 0) {
             var modes = std.json.Array.init(arena);
             for (feature.modes) |mode| try modes.append(str(mode));
             try support.put(arena, "modes", .{ .array = modes });
+        }
+        if (std.mem.eql(u8, feature.name, "run.tool_selection")) {
+            const constraints = try std.json.parseFromSliceLeaky(std.json.Value, arena, selection_constraints, .{});
+            try support.put(arena, "constraints", constraints);
         }
         try table.put(arena, feature.name, .{ .object = support });
     }
