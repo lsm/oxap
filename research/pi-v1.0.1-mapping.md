@@ -410,7 +410,7 @@ store and should not be read as one.
 
 `fixtures/adapters/pi-v1.0.1/` contains thirteen compact cases, each with exactly
 `case.json`, `native.jsonl`, `mapping.json`, `omissions.json`, and
-`expected-oap.json`. The manifest and every case pin the tag, commit, tree, and
+`expected-oxap.json`. The manifest and every case pin the tag, commit, tree, and
 seven inspected source blobs. Strict inventory checks reject unlisted files;
 classification checks account for every native line; canonical cases execute
 through the production decoder/reducer and validate exact OAP traces, while
@@ -444,7 +444,7 @@ Provenance of the native side at this pin:
 - The other cases are **carried forward unchanged** from
   `fixtures/adapters/pi-v0.87.1`, which this pin removes with the retired
   version: only their `case.json` and `manifest.json` provenance moved to this
-  pin, and their `expected-oap.json` differs only in the revision. Their
+  pin, and their `expected-oxap.json` differs only in the revision. Their
   recorded frames predate `thinkingLevel`, which is optional, so they still
   decode as v1.0.1 frames would without it.
 

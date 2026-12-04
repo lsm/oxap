@@ -125,7 +125,7 @@ fn the_reopen_case_loads_its_bound_session_with_the_recorded_wire_and_state() {
     let mut state = serde_json::to_value(&state).unwrap();
     assert!(state["updated_at_ms"].as_i64().unwrap() > 0);
     state.as_object_mut().unwrap().remove("updated_at_ms");
-    assert_eq!(state, read(source.join("expected-oap.json")));
+    assert_eq!(state, read(source.join("expected-oxap.json")));
     assert_eq!(recovered_native, Some(native_id));
     assert!(matches!(resumed, Err(Error::RunNotFound)));
 }

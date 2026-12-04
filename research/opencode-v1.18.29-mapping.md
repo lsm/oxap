@@ -540,7 +540,7 @@ the Go adapter is the reference for how they were realized.
 
 ### Evidence
 
-- **Corpus.** All fifteen cases reproduce `expected-oap.json` byte for byte:
+- **Corpus.** All fifteen cases reproduce `expected-oxap.json` byte for byte:
   the driver compares the Go-style encoding of the emitted trace with the
   expectation compacted, not a structural diff. Each trace is also checked for
   scope, contiguous sequence, revision and exactly one final terminal, and is

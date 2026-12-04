@@ -2,7 +2,7 @@
   "advertised_capabilities": {
     "run.streaming": "native"
   },
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "delegation-reentry",
   "identity_map": {
     "approval request_id (uuid4 hex)": "native approval-queue entry; not an OAP identity",

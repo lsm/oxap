@@ -5,7 +5,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.reopen readiness"
+    "oxap": "session.open.reopen readiness"
   },
   {
     "index": 2,
@@ -13,7 +13,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.reopen readiness"
+    "oxap": "session.open.reopen readiness"
   },
   {
     "index": 3,
@@ -21,7 +21,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.response loader settings"
+    "oxap": "session.open.response loader settings"
   },
   {
     "index": 4,
@@ -29,6 +29,6 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.open.response loader settings"
+    "oxap": "session.open.response loader settings"
   }
 ]

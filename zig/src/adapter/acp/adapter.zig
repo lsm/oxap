@@ -2162,7 +2162,7 @@ test "the captured native ACP load reopens through the adapter and returns its r
     var refusal = contract.Refusal{};
     const opened = try probe.adapter.adapter().open(probe.arena.allocator(), .{ .session_id = "session", .participant = "user", .reopen = true, .native_session_id = native_session_id }, &refusal);
     probe.handle = opened;
-    const expected_path = try std.fs.path.join(scratch, &.{ base, "expected-oap.json" });
+    const expected_path = try std.fs.path.join(scratch, &.{ base, "expected-oxap.json" });
     const expected_text = try std.Io.Dir.cwd().readFileAlloc(testing.io, expected_path, scratch, .limited(1024 * 1024));
     const expected = try std.json.parseFromSliceLeaky(std.json.Value, scratch, expected_text, .{});
     const state = try opened.state(probe.arena.allocator(), &refusal);

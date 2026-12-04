@@ -4,7 +4,7 @@
     "session.message.delivery.queue": "unavailable",
     "session.message.delivery.steer": "unavailable"
   },
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "steering-unavailable",
   "identity_map": {
     "_block request_id (8 hex)": "interaction identity (expire siblings share it)",

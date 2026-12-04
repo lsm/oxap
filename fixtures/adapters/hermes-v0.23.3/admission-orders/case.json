@@ -3,7 +3,7 @@
     "session.message.delivery.auto": "degraded",
     "session.message.submit": "degraded"
   },
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "admission-orders",
   "identity_map": {
     "_block request_id (8 hex)": "interaction identity (expire siblings share it)",

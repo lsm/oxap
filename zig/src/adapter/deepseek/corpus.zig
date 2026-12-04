@@ -21,7 +21,7 @@ const routings = [_]Routing{
     .{ .action = "shutdown", .direction = .host_to_dsh },
     .{ .action = "overlap-submit", .direction = .host_to_dsh },
     .{ .action = "process-exit", .direction = .harness_control },
-    .{ .action = "oap-control", .direction = .harness_control },
+    .{ .action = "oxap-control", .direction = .harness_control },
     .{ .action = "wait-submit", .direction = .harness_control },
 };
 
@@ -108,7 +108,7 @@ const Driver = struct {
             return .handled;
         }
         if (std.mem.eql(u8, action, "wait-submit")) return .handled;
-        if (std.mem.eql(u8, action, "oap-control")) {
+        if (std.mem.eql(u8, action, "oxap-control")) {
             try assertControl(reducer, item.raw);
             return .handled;
         }
@@ -288,7 +288,7 @@ test "a control assertion that does not hold fails the case at the call site" {
 
     var idle = session.Reducer.init(scratch);
     session.openSession(&idle);
-    const wants_running = "{\"action\":\"oap-control\",\"raw\":{\"type\":\"oap_control\",\"op\":\"assert-state\",\"status\":\"running\",\"expect\":\"\"}}\n";
+    const wants_running = "{\"action\":\"oxap-control\",\"raw\":{\"type\":\"oxap_control\",\"op\":\"assert-state\",\"status\":\"running\",\"expect\":\"\"}}\n";
     try std.testing.expectError(
         error.ReducerIsNotRunning,
         Harness.steps(scratch, wants_running, &idle, inline_case),
@@ -296,12 +296,12 @@ test "a control assertion that does not hold fails the case at the call site" {
 
     var held = session.Reducer.init(scratch);
     session.openSession(&held);
-    const wants_idle = "{\"action\":\"oap-control\",\"raw\":{\"type\":\"oap_control\",\"op\":\"assert-state\",\"status\":\"idle\",\"expect\":\"\"}}\n";
+    const wants_idle = "{\"action\":\"oxap-control\",\"raw\":{\"type\":\"oxap_control\",\"op\":\"assert-state\",\"status\":\"idle\",\"expect\":\"\"}}\n";
     try Harness.steps(scratch, wants_idle, &held, inline_case);
 
     var unavailable = session.Reducer.init(scratch);
     session.openSession(&unavailable);
-    const unknown_op = "{\"action\":\"oap-control\",\"raw\":{\"type\":\"oap_control\",\"op\":\"teleport\",\"expect\":\"unavailable\"}}\n";
+    const unknown_op = "{\"action\":\"oxap-control\",\"raw\":{\"type\":\"oxap_control\",\"op\":\"teleport\",\"expect\":\"unavailable\"}}\n";
     try std.testing.expectError(
         error.UnroutedControlOperation,
         Harness.steps(scratch, unknown_op, &unavailable, inline_case),
@@ -314,7 +314,7 @@ test "a corpus resume is skipped only while the port declares no resume, and onl
     const scratch = arena.allocator();
     const inline_case = CorpusCase{ .id = "inline", .path = "inline" };
 
-    const replaying = try std.json.parseFromSliceLeaky(std.json.Value, scratch, "{\"type\":\"oap_control\",\"op\":\"resume\",\"expect\":\"replay\"}", .{});
+    const replaying = try std.json.parseFromSliceLeaky(std.json.Value, scratch, "{\"type\":\"oxap_control\",\"op\":\"resume\",\"expect\":\"replay\"}", .{});
     try std.testing.expectError(error.ResumeDeclaredButSkipped, skipResume(struct {
         pub fn @"resume"() void {}
     }, replaying, "replay"));
@@ -322,14 +322,14 @@ test "a corpus resume is skipped only while the port declares no resume, and onl
 
     var skipped = session.Reducer.init(scratch);
     session.openSession(&skipped);
-    const replay = "{\"action\":\"oap-control\",\"raw\":{\"type\":\"oap_control\",\"op\":\"resume\",\"expect\":\"replay\"}}\n";
-    const receipt = "{\"action\":\"oap-control\",\"raw\":{\"type\":\"oap_control\",\"op\":\"resume\",\"run_id\":\"m-1\",\"expect\":\"run-not-found\"}}\n";
+    const replay = "{\"action\":\"oxap-control\",\"raw\":{\"type\":\"oxap_control\",\"op\":\"resume\",\"expect\":\"replay\"}}\n";
+    const receipt = "{\"action\":\"oxap-control\",\"raw\":{\"type\":\"oxap_control\",\"op\":\"resume\",\"run_id\":\"m-1\",\"expect\":\"run-not-found\"}}\n";
     try Harness.steps(scratch, replay ++ receipt, &skipped, inline_case);
 
     for ([_][]const u8{
-        "{\"action\":\"oap-control\",\"raw\":{\"type\":\"oap_control\",\"op\":\"resume\",\"expect\":\"unavailable\"}}\n",
-        "{\"action\":\"oap-control\",\"raw\":{\"type\":\"oap_control\",\"op\":\"resume\",\"run_id\":\"m-1\",\"expect\":\"replay\"}}\n",
-        "{\"action\":\"oap-control\",\"raw\":{\"type\":\"oap_control\",\"op\":\"resume\",\"expect\":\"run-not-found\"}}\n",
+        "{\"action\":\"oxap-control\",\"raw\":{\"type\":\"oxap_control\",\"op\":\"resume\",\"expect\":\"unavailable\"}}\n",
+        "{\"action\":\"oxap-control\",\"raw\":{\"type\":\"oxap_control\",\"op\":\"resume\",\"run_id\":\"m-1\",\"expect\":\"replay\"}}\n",
+        "{\"action\":\"oxap-control\",\"raw\":{\"type\":\"oxap_control\",\"op\":\"resume\",\"expect\":\"run-not-found\"}}\n",
     }) |line| {
         var unrouted = session.Reducer.init(scratch);
         session.openSession(&unrouted);

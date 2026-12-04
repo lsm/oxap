@@ -5,7 +5,7 @@
     "direction": "pi-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "adapter reducer projection"
+    "oxap": "adapter reducer projection"
   },
   {
     "index": 2,
@@ -20,7 +20,7 @@
     "direction": "pi-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "adapter reducer projection"
+    "oxap": "adapter reducer projection"
   },
   {
     "index": 4,
@@ -28,6 +28,6 @@
     "direction": "pi-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "adapter reducer projection"
+    "oxap": "adapter reducer projection"
   }
 ]

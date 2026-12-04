@@ -503,7 +503,7 @@ fn runCase(allocator: std.mem.Allocator, registry: *const jsonschema.Registry, r
     const dir = try std.fs.path.join(arena, &.{ root, case.path });
     const definition = try parseDocument(arena, try readFile(arena, try std.fs.path.join(arena, &.{ dir, "case.json" })));
     if (integerMember(definition, "version") != 1 or !std.mem.eql(u8, textMember(definition, "id"), case.id)) return error.CaseMetadataDiffers;
-    const names = [_][]const u8{ "native", "expected_oap", "mapping", "omissions" };
+    const names = [_][]const u8{ "native", "expected_oxap", "mapping", "omissions" };
     var paths: [names.len][]const u8 = undefined;
     for (names, &paths) |name, *path| {
         const file = textMember(definition, name);

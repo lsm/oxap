@@ -16,9 +16,20 @@ Each host-to-Pi command is decoded strictly, validated, and re-encoded with the
 production `encode`; the bytes must equal the recorded line exactly. Mapping,
 omission, action and ledger-label evidence follow Go's `TestPiEvidenceCorpus`.
 
-It does not yet replay a case through a session and compare the OAP trace with
-`expected-oap.json`; the Rust session does not exist yet. Extend this journey
-when it does.
+Full Rust session replay against `expected-oxap.json` follows the run port.
+To check lifecycle parity before session wiring, drive the Rust reducer with
+a fixture Pi process and check two recorded runs in both implementations:
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml -p oxap-adapter-pi --test run_lifecycle -- --nocapture
+zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
+python3 .claude/skills/verify/scripts/pi-run-lifecycle-zig.py zig/zig-out/bin/oxap
+```
+
+Require both cases to start once and settle once. The completed case retains
+`hello`. The retry case retains `recovered` and ignores the retrying
+`agent_end` as a terminal. The Zig probe drives the CLI over stdio and checks
+the terminal content against the pinned fixture.
 
 To see it bite, swap two keys in any host-to-Pi `raw` object of a corpus
 case: the test must fail with "is not canonical outbound JSON". Rename the

@@ -3,7 +3,7 @@
     "run.cancel": "degraded",
     "user_input": "native"
   },
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "interaction-expire",
   "identity_map": {
     "approval request_id (uuid4 hex)": "native approval-queue entry; not an OAP identity",

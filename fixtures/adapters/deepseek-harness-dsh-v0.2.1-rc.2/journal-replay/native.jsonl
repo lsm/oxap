@@ -10,5 +10,5 @@
 {"direction":"dsh-to-host","classification":"observed-only","fidelity":"native","action":"observe","raw":{"jsonrpc":"2.0","method":"session.event","params":{"event":{"data":{"step":1,"turn":1},"seq":12,"time":12,"type":"step/end"},"sessionId":"session"}}}
 {"direction":"dsh-to-host","classification":"mapped","fidelity":"normalized","action":"observe","raw":{"jsonrpc":"2.0","method":"session.event","params":{"event":{"data":{"reason":{"kind":"completed"},"turn":1},"seq":13,"time":13,"type":"turn/end"},"sessionId":"session"}}}
 {"direction":"dsh-to-host","classification":"observed-only","fidelity":"native","action":"observe","raw":{"jsonrpc":"2.0","method":"session.status","params":{"sessionId":"session","status":"idle"}}}
-{"direction":"harness-control","classification":"mapped","fidelity":"synthesized","action":"oap-control","raw":{"expect":"replay","op":"resume","type":"oap_control"}}
-{"direction":"harness-control","classification":"mapped","fidelity":"synthesized","action":"oap-control","raw":{"expect":"run-not-found","op":"resume","run_id":"m-1","type":"oap_control"}}
+{"direction":"harness-control","classification":"mapped","fidelity":"synthesized","action":"oxap-control","raw":{"expect":"replay","op":"resume","type":"oxap_control"}}
+{"direction":"harness-control","classification":"mapped","fidelity":"synthesized","action":"oxap-control","raw":{"expect":"run-not-found","op":"resume","run_id":"m-1","type":"oxap_control"}}

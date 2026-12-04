@@ -387,7 +387,7 @@ def reject_unknown_method(send, request_id):
 
 
 def verify_unanswered_gates(envelopes, corpus):
-    expected = json.loads((corpus / "interaction-gates/expected-oap.json").read_text())
+    expected = json.loads((corpus / "interaction-gates/expected-oxap.json").read_text())
     gates = [event["payload"] for event in expected if event["type"] == "user.input.requested"]
     events = [json.loads(envelope) for envelope in envelopes]
     assert [event["type"] for event in events] == [
@@ -454,7 +454,7 @@ def verify(binary, corpus, mode, case):
         fixture = "streaming-provenance"
     if case in REOPEN_TIMEOUT_CASES or case == "shared-settings-reopen":
         fixture = "session-reopen"
-    expected_path = corpus / fixture / "expected-oap.json"
+    expected_path = corpus / fixture / "expected-oxap.json"
     if case in REOPEN_CASES | REOPEN_TIMEOUT_CASES or case == "shared-settings-reopen":
         native = frames(corpus / fixture / "native.jsonl")
         request = next(json.loads(frame["raw"]) for frame in native if frame["action"] == "expect-write")

@@ -60,7 +60,7 @@ type acpCorpusCase struct {
 	Version      int               `json:"version"`
 	ID           string            `json:"id"`
 	Native       string            `json:"native"`
-	ExpectedOXAP string            `json:"expected_oap"`
+	ExpectedOXAP string            `json:"expected_oxap"`
 	Mapping      string            `json:"mapping"`
 	Omissions    string            `json:"omissions"`
 	Provenance   acpProvenance     `json:"provenance"`
@@ -95,7 +95,7 @@ type acpCorpusMapping struct {
 	Method         string `json:"method"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OXAP           string `json:"oap,omitempty"`
+	OXAP           string `json:"oxap,omitempty"`
 }
 type acpCorpusOmission struct {
 	Index  int    `json:"index"`

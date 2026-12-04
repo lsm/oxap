@@ -325,7 +325,7 @@ impl Case {
     }
 
     fn expected(&self) -> String {
-        let name = self.definition["expected_oap"].as_str().unwrap();
+        let name = self.definition["expected_oxap"].as_str().unwrap();
         compact(&std::fs::read_to_string(self.source.join(name)).unwrap())
     }
 }

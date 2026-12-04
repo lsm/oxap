@@ -257,7 +257,7 @@ pub fn Harness(comptime Driver: type) type {
             const scratch = arena.allocator();
             const dir = try std.fs.path.join(scratch, &.{ corpus, case.path });
             const native = try readFile(scratch, try std.fs.path.join(scratch, &.{ dir, "native.jsonl" }));
-            const expected_text = try readFile(scratch, try std.fs.path.join(scratch, &.{ dir, "expected-oap.json" }));
+            const expected_text = try readFile(scratch, try std.fs.path.join(scratch, &.{ dir, "expected-oxap.json" }));
             if (isBlank(Driver.blank_expectation, expected_text)) return error.BlankExpectation;
 
             var reducer = Driver.open(arena, case);
@@ -432,7 +432,7 @@ fn stubCorpus(tmp: *std.testing.TmpDir, allocator: std.mem.Allocator) ![]const u
 fn writeCase(tmp: *std.testing.TmpDir, native: []const u8, expected: []const u8) !void {
     try tmp.dir.createDirPath(std.testing.io, "case");
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "case/native.jsonl", .data = native });
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "case/expected-oap.json", .data = expected });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "case/expected-oxap.json", .data = expected });
 }
 
 test "a blank expectation is refused rather than compared against nothing" {

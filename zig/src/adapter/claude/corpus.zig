@@ -70,7 +70,7 @@ const Driver = struct {
             try reducer.transportFailed(case.transport_error);
             return .handled;
         }
-        if (std.mem.eql(u8, s.action, "oap-control")) {
+        if (std.mem.eql(u8, s.action, "oxap-control")) {
             if (s.raw != .object) return error.InvalidScriptLine;
             const op = corpus.stringMember(s.raw.object, "op") orelse return error.InvalidScriptLine;
             if (std.mem.eql(u8, op, "assert-catalog")) {
@@ -182,9 +182,9 @@ test "a script step this harness does not drive is refused, not skipped" {
     ));
 
     try driveScript(
-        \\{"action":"oap-control","raw":{"type":"oap_control","op":"close"}}
+        \\{"action":"oxap-control","raw":{"type":"oxap_control","op":"close"}}
     );
     try std.testing.expectError(error.UnhandledControlOp, driveScript(
-        \\{"action":"oap-control","raw":{"type":"oap_control","op":"invented-later"}}
+        \\{"action":"oxap-control","raw":{"type":"oxap_control","op":"invented-later"}}
     ));
 }

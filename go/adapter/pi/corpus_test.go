@@ -74,7 +74,7 @@ type piCorpusCase struct {
 	Version          int                `json:"version"`
 	ID               string             `json:"id"`
 	Native           string             `json:"native"`
-	ExpectedOXAP     string             `json:"expected_oap"`
+	ExpectedOXAP     string             `json:"expected_oxap"`
 	Mapping          string             `json:"mapping"`
 	Omissions        string             `json:"omissions"`
 	Provenance       piCorpusProvenance `json:"provenance"`
@@ -108,7 +108,7 @@ type piCorpusMapping struct {
 	Direction      string `json:"direction"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OXAP           string `json:"oap,omitempty"`
+	OXAP           string `json:"oxap,omitempty"`
 }
 type piCorpusOmission struct {
 	Index  int    `json:"index"`

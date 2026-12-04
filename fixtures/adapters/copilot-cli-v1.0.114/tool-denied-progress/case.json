@@ -2,7 +2,7 @@
   "version": 1,
   "id": "tool-denied-progress",
   "native": "native.jsonl",
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "mapping": "mapping.json",
   "omissions": "omissions.json",
   "provenance": {
@@ -22,5 +22,5 @@
     "action.tools": "native"
   },
   "codec_only": false,
-  "prefix_oap": "prefix-oap.json"
+  "prefix_oxap": "prefix-oxap.json"
 }
