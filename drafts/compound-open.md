@@ -5,7 +5,7 @@ Date: 2026-09-16
 Base protocol: `oxap` version `0.2`
 Profile: `oxap.agent-control-core`
 Prompt: the ordering conflict found while re-cutting
-[issue #19](https://github.com/lsm/open-agent-protocol/issues/19)
+[issue #19](https://github.com/lsm/oxap/issues/19)
 
 This document proposes two optional members on `session.open.request` — a
 subscription flag and a first message — and records why a general batch
@@ -168,7 +168,7 @@ report itself is an uncursored subscription joining mid-run, which is what
 the compound open closes. The joined-at sequence above would make it
 visible when a host subscribes separately anyway; the decision specified it
 and deferred building it to
-[#61](https://github.com/lsm/open-agent-protocol/issues/61).
+[#61](https://github.com/lsm/oxap/issues/61).
 
 **What would revive it.** A second sequence whose disorder is silent rather
 than refused; or OAP carried over a network where round trips are not free.
@@ -195,7 +195,7 @@ are kept as asked, because what a design left open is part of the record.
 **Answered:** no cursor on `subscribe`, and reattach stays with `events`
 alone. The joined-at sequence is a named `oxap-subscribed` signal on both
 transports rather than a response member, and was built under
-[#61](https://github.com/lsm/open-agent-protocol/issues/61). The
+[#61](https://github.com/lsm/oxap/issues/61). The
 acknowledgement for `message` is no new member at all: it rides in the
 state document's `active_runs`, which already had the shape, so
 `session.open.response` is untouched. And an endpoint that cannot

@@ -5,7 +5,7 @@ which needs `cargo`:
 
 ```sh
 (cd rust && cargo test -p oxap-auth --lib refresh && cargo test -p oxap-auth --test refresh)
-python3 .claude/skills/verify/scripts/rust-credential-refresh.py --output-dir /tmp/oap-credential-refresh-<unique-name>
+python3 .claude/skills/verify/scripts/rust-credential-refresh.py --output-dir /tmp/oxap-credential-refresh-<unique-name>
 ```
 
 The script builds a standalone consumer of `oxap-auth` that stores an expired

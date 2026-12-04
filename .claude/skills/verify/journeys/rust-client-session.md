@@ -4,7 +4,7 @@ Use the shared toolchain setup from `SKILL.md`, then run from the repository roo
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-client --test session
-python3 .claude/skills/verify/scripts/rust-client-session.py --output-dir /tmp/oap-client-session-<unique>
+python3 .claude/skills/verify/scripts/rust-client-session.py --output-dir /tmp/oxap-client-session-<unique>
 ```
 
 The tests drive `Session::submit`, `cancel`, `state`, `close`, `tools`,

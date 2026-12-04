@@ -4,7 +4,7 @@ Use synthetic agents only. From the repository root, run the standalone public
 consumer and retain its actual stdio wire, output and cleanup observations:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-process.py --output-dir /tmp/oap-rust-acp-process-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-process.py --output-dir /tmp/oxap-rust-acp-process-<unique>
 (cd rust && cargo test -p oxap-adapter-acp)
 (cd rust && cargo test -p oxap-adapter --features testkit --test testkit --test jsonrpc_client --test jsonrpc_backpressure)
 ```

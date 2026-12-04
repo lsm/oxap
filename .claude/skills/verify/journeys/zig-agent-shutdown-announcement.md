@@ -5,7 +5,7 @@ rule 3), build `oxap` with `zig build --build-file zig/build.zig
 -Doptimize=ReleaseSafe`, then run the shutdown journey against it:
 
 ```sh
-python3 .claude/skills/verify/scripts/go-shutdown-announcement.py --oxap zig/zig-out/bin/oxap --output-dir /tmp/oap-zig-agent-shutdown-<unique-name>
+python3 .claude/skills/verify/scripts/go-shutdown-announcement.py --oxap zig/zig-out/bin/oxap --output-dir /tmp/oxap-zig-agent-shutdown-<unique-name>
 ```
 
 One `oxap serve --config` process with a raw memory Agent opens a session, starts a run,

@@ -4,7 +4,7 @@ From the repository root, with no concurrent Go/Rust/Zig builds or edits in this
 worktree during mutations:
 
 ```sh
-python3 .claude/skills/verify/scripts/optional-empty-input.py --mutation-check --output-dir /tmp/oap-optional-empty-<unique>
+python3 .claude/skills/verify/scripts/optional-empty-input.py --mutation-check --output-dir /tmp/oxap-optional-empty-<unique>
 ```
 
 The helper builds `goxap`, the public Rust validation example and ReleaseSafe
@@ -43,7 +43,7 @@ the fixture reply and confirm `/quit` exits 0 with its child stopped/reaped.
 Also run the main-branch adapter answer-helper journey:
 
 ```sh
-python3 .claude/skills/verify/scripts/adapter-input-answers.py --output-dir /tmp/oap-optional-empty-helper-<unique>
+python3 .claude/skills/verify/scripts/adapter-input-answers.py --output-dir /tmp/oxap-optional-empty-helper-<unique>
 ```
 
 Its valid emitted and restored empty-text traces must now exit 0; no semantic

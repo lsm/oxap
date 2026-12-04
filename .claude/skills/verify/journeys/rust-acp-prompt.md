@@ -4,7 +4,7 @@ Follow shared Python/toolchain setup in SKILL.md, then run from the repository
 root with a unique evidence directory:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-prompt.py --output-dir /tmp/oap-acp-prompt-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-prompt.py --output-dir /tmp/oxap-acp-prompt-<unique>
 (cd rust && cargo test -p oxap-adapter-acp --test prompt)
 (cd rust && cargo test -p oxap-adapter --test jsonrpc_client)
 ```

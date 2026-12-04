@@ -10,7 +10,7 @@ import tempfile
 import threading
 import uuid
 
-spec = importlib.util.spec_from_file_location('stdio_journey', Path(__file__).with_name('oapx-mcp-stdio.py'))
+spec = importlib.util.spec_from_file_location('stdio_journey', Path(__file__).with_name('oxap-mcp-stdio.py'))
 stdio = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(stdio)
 base = stdio.base

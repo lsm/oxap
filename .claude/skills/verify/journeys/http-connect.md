@@ -4,7 +4,7 @@ Run the synthetic transport journey on the designated test host.
 
 ```sh
 zig build --build-file zig/build.zig build-http-connect-probe -Doptimize=ReleaseSafe
-python3 .claude/skills/verify/scripts/http-connect.py --binary zig/zig-out/bin/http-connect-probe --output-dir /tmp/oap-http-connect-evidence
+python3 .claude/skills/verify/scripts/http-connect.py --binary zig/zig-out/bin/http-connect-probe --output-dir /tmp/oxap-http-connect-evidence
 ```
 
 Require 18/18 checks and exit 0. The probe uses the product HTTP compatibility

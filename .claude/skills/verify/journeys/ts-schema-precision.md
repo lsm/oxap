@@ -4,7 +4,7 @@ From the repository root, install the client prerequisites and run:
 
 ```sh
 npm --prefix clients/ts ci --ignore-scripts
-python3 .claude/skills/verify/scripts/ts-schema-precision.py --output-dir /tmp/oap-ts-schema-precision-<unique>
+python3 .claude/skills/verify/scripts/ts-schema-precision.py --output-dir /tmp/oxap-ts-schema-precision-<unique>
 ```
 
 The helper builds the client, packs its public declarations and installs that
@@ -52,7 +52,7 @@ This establishes those auth cases only, not full validator parity.
 With no other edits or builds running in this worktree, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/ts-schema-precision.py --mutation-check --output-dir /tmp/oap-ts-schema-mutations-<unique>
+python3 .claude/skills/verify/scripts/ts-schema-precision.py --mutation-check --output-dir /tmp/oxap-ts-schema-mutations-<unique>
 ```
 
 It weakens the owned TypeScript nonempty tuple, URL requirement and progress
@@ -98,7 +98,7 @@ required. No shared setup/index or other owner's helper is changed.
 Run the installed public-consumer and shared-wire journey separately:
 
 ```sh
-python3 .claude/skills/verify/scripts/ts-schema-precision.py --uint64-check --output-dir /tmp/oap-ts-uint64-<unique>
+python3 .claude/skills/verify/scripts/ts-schema-precision.py --uint64-check --output-dir /tmp/oxap-ts-uint64-<unique>
 ```
 
 The packed client must expose every uint64 field as `bigint`, including zero

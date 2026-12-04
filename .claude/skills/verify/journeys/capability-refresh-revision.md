@@ -3,7 +3,7 @@
 From the repository root, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/capability-refresh-revision.py --output-dir /tmp/oap-capability-refresh-<unique>
+python3 .claude/skills/verify/scripts/capability-refresh-revision.py --output-dir /tmp/oxap-capability-refresh-<unique>
 ```
 
 The helper builds and invokes the Go, Rust and Zig validator CLIs. It retains

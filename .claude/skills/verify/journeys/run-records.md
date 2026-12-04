@@ -5,7 +5,7 @@ records), drive a real `goxap serve --stdio --session-history <path>` over the
 built-in memory adapter:
 
 ```sh
-python3 .claude/skills/verify/scripts/run-records.py --output-dir /tmp/oap-run-records-<unique-name>
+python3 .claude/skills/verify/scripts/run-records.py --output-dir /tmp/oxap-run-records-<unique-name>
 ```
 
 The script opens a session, starts a run that waits on a permission, queues a

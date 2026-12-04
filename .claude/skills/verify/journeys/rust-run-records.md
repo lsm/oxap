@@ -5,7 +5,7 @@ restart records), build `oxap-rust-hub` with `cargo build -p oxap-serve --bin
 oxap-rust-hub` in `rust/`, then drive it over the built-in memory adapter:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-run-records.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oap-rust-run-records-<unique-name>
+python3 .claude/skills/verify/scripts/rust-run-records.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oxap-rust-run-records-<unique-name>
 ```
 
 The script runs `oxap-rust-hub serve --stdio --session-history <path>`, opens a

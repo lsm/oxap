@@ -3,7 +3,7 @@
 Run the bundled script, supplying a new artifact directory outside the worktree:
 
 ```sh
-python3 .claude/skills/verify/scripts/mac-smoke.py --output-dir /tmp/oap-verify-smoke-<unique-name>
+python3 .claude/skills/verify/scripts/mac-smoke.py --output-dir /tmp/oxap-verify-smoke-<unique-name>
 ```
 
 It copies the built binary into a temporary directory, clears the child
@@ -47,7 +47,7 @@ On Linux, verify the PTY driver's handling of partial terminal writes with:
 ```sh
 python3 .claude/skills/verify/scripts/tui-pty-split-csi.py
 python3 scripts/tui-pty-driver.py --binary zig/zig-out/bin/oxap \
-  --output-dir /tmp/oap-tui-session-commands-<unique-name> --scenario session-commands
+  --output-dir /tmp/oxap-tui-session-commands-<unique-name> --scenario session-commands
 ```
 
 The first probe sends a color escape across two separate PTY reads and must

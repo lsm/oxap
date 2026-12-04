@@ -3,7 +3,7 @@
 From the repository root, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-admission-anchors.py --output-dir /tmp/oap-admission-anchors-<unique>
+python3 .claude/skills/verify/scripts/rust-admission-anchors.py --output-dir /tmp/oxap-admission-anchors-<unique>
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test admission_anchors
 ```
 
@@ -26,7 +26,7 @@ fixtures cite existing captured-at rows 28–34; this does not change the wire.
 With no concurrent Go, Rust or Zig edits or builds in the worktree, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-admission-anchors.py --mutation-check --output-dir /tmp/oap-admission-mutations-<unique>
+python3 .claude/skills/verify/scripts/rust-admission-anchors.py --mutation-check --output-dir /tmp/oxap-admission-mutations-<unique>
 ```
 
 Seventeen source mutations must compile and change a public CLI judgment. They

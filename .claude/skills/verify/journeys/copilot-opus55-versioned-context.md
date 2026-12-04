@@ -4,7 +4,7 @@ Use the shared macOS build and credential isolation setup from `SKILL.md`.
 Run from the repository root after building ReleaseSafe.
 
 ```sh
-python3 .claude/skills/verify/scripts/copilot-context-backend.py --opus55-versioned --output-dir /tmp/oap-copilot-opus55-<unique-name>
+python3 .claude/skills/verify/scripts/copilot-context-backend.py --opus55-versioned --output-dir /tmp/oxap-copilot-opus55-<unique-name>
 ```
 
 The checked-in fixture uses the official CLI/SDK limits shape. Its legacy total

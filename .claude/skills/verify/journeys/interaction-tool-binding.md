@@ -3,7 +3,7 @@
 After changing interaction binding (Decision 0055), run:
 
 ```sh
-python3 .claude/skills/verify/scripts/interaction-binding.py --output-dir /tmp/oap-interaction-binding-<unique-name>
+python3 .claude/skills/verify/scripts/interaction-binding.py --output-dir /tmp/oxap-interaction-binding-<unique-name>
 ```
 
 It replays the shared user-input fixture through `goxap validate`, Rust's public

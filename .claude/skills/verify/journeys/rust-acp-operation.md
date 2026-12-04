@@ -3,7 +3,7 @@
 From the repository root, run the public consumer over real synthetic stdio:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-operation.py --output-dir /tmp/oap-acp-operation-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-operation.py --output-dir /tmp/oxap-acp-operation-<unique>
 (cd rust && cargo test -p oxap-adapter-acp --test operation)
 ```
 

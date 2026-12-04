@@ -3,7 +3,7 @@
 After the baseline builds ReleaseSafe `oapx`, run from the repository root:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-foundation.py --output-dir /tmp/oap-acp-foundation-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-foundation.py --output-dir /tmp/oxap-acp-foundation-<unique>
 (cd rust && cargo test -p oxap-adapter-acp)
 ```
 

@@ -7,8 +7,8 @@ repository root.
 zig build --build-file zig/build.zig test-unit-tui test-unit-adapter -Doptimize=ReleaseSafe -j4
 zig build --build-file zig/build.zig test-unit-hub -Doptimize=ReleaseSafe -j4
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe -j4
-python3 .claude/skills/verify/scripts/oapx-session-restart.py --output-dir /tmp/oap-session-readiness-<unique-name>
-python3 .claude/skills/verify/scripts/oapx-session-restart.py --auto-park --output-dir /tmp/oap-session-ready-park-<unique-name>
+python3 .claude/skills/verify/scripts/oxap-session-restart.py --output-dir /tmp/oxap-session-readiness-<unique-name>
+python3 .claude/skills/verify/scripts/oxap-session-restart.py --auto-park --output-dir /tmp/oxap-session-ready-park-<unique-name>
 ```
 
 The runtime observer receives an initial signal, a visible text delta and a
@@ -21,7 +21,7 @@ and observes a completed second turn. Both turns' envelopes are validated.
 The real stdio journey saves a synthetic prompt and reply, exits, restores
 them in a fresh Hub process, and includes them in the next provider request.
 Require exit 0 and `PASS` and retain the JSONL and provider-request artifacts
-described in `oapx-session-restart.md`.
+described in `oxap-session-restart.md`.
 
 The auto-park invocation starts the real Hub with a one-second idle threshold,
 lets a completed session park, and submits another input in the same process.

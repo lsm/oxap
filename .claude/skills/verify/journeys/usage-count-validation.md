@@ -3,7 +3,7 @@
 After changing shared usage schemas or any validator's numeric decoding, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/usage-count-validation.py --output-dir /tmp/oap-usage-validation-<unique-name>
+python3 .claude/skills/verify/scripts/usage-count-validation.py --output-dir /tmp/oxap-usage-validation-<unique-name>
 ```
 
 This builds and invokes the real Go validator CLI, Rust public validator example

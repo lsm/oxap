@@ -3,7 +3,7 @@
 After changing Rust SDK token types or usage mapping, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-sdk-usage.py --output-dir /tmp/oap-rust-sdk-usage-<unique-name>
+python3 .claude/skills/verify/scripts/rust-sdk-usage.py --output-dir /tmp/oxap-rust-sdk-usage-<unique-name>
 ```
 
 Build `oapx` in ReleaseSafe first. The script builds a standalone consumer importing the public `oxap-sdk` crate

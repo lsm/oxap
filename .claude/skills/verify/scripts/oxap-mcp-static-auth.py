@@ -10,7 +10,7 @@ import tempfile
 import threading
 import uuid
 
-spec = importlib.util.spec_from_file_location('http_journey', Path(__file__).with_name('oapx-mcp-http.py'))
+spec = importlib.util.spec_from_file_location('http_journey', Path(__file__).with_name('oxap-mcp-http.py'))
 http_journey = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(http_journey)
 stdio = http_journey.stdio

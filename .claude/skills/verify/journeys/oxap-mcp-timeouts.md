@@ -3,7 +3,7 @@
 Build ReleaseSafe with the shared setup in `SKILL.md`, then run:
 
 ```sh
-NODE_ENV=test python3 .claude/skills/verify/scripts/oapx-mcp-timeouts.py /tmp/oap-mcp-timeouts-<unique-name>
+NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-timeouts.py /tmp/oxap-mcp-timeouts-<unique-name>
 ```
 
 Require exit 0 and `PASS`. An isolated hub opens four sessions against a
