@@ -1051,8 +1051,8 @@ pub const Server = struct {
         }
 
         for (create_request.messages) |message| {
-            if (messageCarriesImage(message)) {
-                try self.emitCreateRefusal(env, .unsupported_feature, "this endpoint forwards text content only");
+            if (messageCarriesUnsupportedImage(message)) {
+                try self.emitCreateRefusal(env, .unsupported_feature, "this endpoint forwards only inline images in user or tool messages");
                 return;
             }
             if (messageCarriesUnforwardablePart(message)) {
@@ -1856,13 +1856,18 @@ pub fn cloneHeaders(
     return out;
 }
 
-fn messageCarriesImage(message: oxap_types.Message) bool {
+fn messageCarriesUnsupportedImage(message: oxap_types.Message) bool {
     const parts = switch (message.content) {
         .text => return false,
         .parts => |value| value,
     };
     for (parts) |part| {
-        if (part == .image) return true;
+        if (part != .image) continue;
+        const image = part.image;
+        if (message.role != .user and message.role != .tool) return true;
+        const data = image.data orelse return true;
+        const media_type = image.media_type orelse return true;
+        if (image.url != null or data.len == 0 or media_type.len == 0) return true;
     }
     return false;
 }
@@ -1874,9 +1879,8 @@ fn messageCarriesUnforwardablePart(message: oxap_types.Message) bool {
             var carries_result = false;
             for (parts) |part| {
                 switch (part) {
-                    .text => {},
+                    .text, .image => {},
                     .reasoning, .tool_call => if (message.role != .assistant) break :blk true,
-                    .image => break :blk true,
                     .tool_result => {
                         if (message.role != .user and message.role != .tool) break :blk true;
                         carries_result = true;
@@ -2553,7 +2557,7 @@ test "a retired 0.1 request with an id is refused unsupported_version in the cur
     try std.testing.expectEqualStrings("q1", described.in_reply_to.?);
 }
 
-test "an image part is refused with the endpoint's text-only wording, not a placement rule" {
+test "a URL-only image is refused with the inline image requirement" {
     const allocator = std.testing.allocator;
     var server = try testServer(allocator, .{});
     defer server.deinit();
@@ -2561,7 +2565,7 @@ test "an image part is refused with the endpoint's text-only wording, not a plac
     const line = try makeRequest(
         allocator,
         "inference.create.request",
-        "{\"model_ref\":\"ollama-local/openai-chat-completions@gemma\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image\",\"image\":{\"data\":\"aGk=\",\"media_type\":\"image/png\"}}]}]}",
+        "{\"model_ref\":\"ollama-local/openai-chat-completions@gemma\",\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"image\",\"image\":{\"url\":\"https://example.invalid/image.png\"}}]}]}",
         "q1",
     );
     defer allocator.free(line);
@@ -2571,7 +2575,7 @@ test "an image part is refused with the endpoint's text-only wording, not a plac
     defer refusal.deinit(allocator);
     const err = refusal.payload.inference_create_response.err.?;
     try std.testing.expectEqual(types.ErrorCode.unsupported_feature, err.code);
-    try std.testing.expectEqualStrings("this endpoint forwards text content only", err.message);
+    try std.testing.expectEqualStrings("this endpoint forwards only inline images in user or tool messages", err.message);
 }
 
 test "a credential in caller headers is refused with the correct alternative named" {

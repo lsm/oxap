@@ -60,6 +60,23 @@ Configured Azure deployments in the Rust inference runner are described as
 to the Azure `/openai/v1/responses` endpoint with `api-key` authentication.
 Deployment discovery remains outside the provider stdio binding.
 
+On the Rust and Zig endpoints, a user turn can carry inline images alongside
+text. Each image supplies `data` and `media_type`. URL images and images in
+system, developer or assistant messages are refused with `unsupported_feature`.
+Callers can replay assistant tool calls and send their results in user or tool
+messages. The endpoint keeps the call ID and result value. When forwarding a
+result as text, it uses the contents of a string directly and serializes other
+values as JSON. It forwards any text or inline images in the same message as
+user input after the results. An
+endpoint whose provider descriptor sets `round_trips_carry: false` refuses
+replayed tool calls with a `carry` before contacting the provider. A carry
+on a tool result is invalid. Both endpoints report `invalid_request` during
+envelope validation.
+
+Replay of assistant `reasoning` parts differs by endpoint. Rust refuses them
+with `unsupported_feature`. Zig passes them to the provider adapter as thinking
+blocks, subject to the provider's carry and reasoning requirements.
+
 It is a **spawn binding**: the caller starts the process and owns its lifetime.
 That is what makes a side channel possible at all, and it is why an HTTP binding
 needs a different answer for credentials.

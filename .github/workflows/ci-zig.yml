@@ -338,6 +338,8 @@ jobs:
     needs: [unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      ZIG_PARITY_BIN: /tmp/oxap-parity/bin/oxap
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -373,7 +375,7 @@ jobs:
           go build -o /tmp/oxap-go-tool-selection ./go/cmd/goxap
           python3 .claude/skills/verify/scripts/codex-tool-selection-replay.py /tmp/oxap-go-tool-selection --kind go
           python3 .claude/skills/verify/scripts/codex-tool-selection-replay.py rust/target/debug/oxap-rust-hub --kind rust
-          python3 .claude/skills/verify/scripts/codex-tool-selection-replay.py /tmp/oxap-parity/bin/oxap --kind zig
+          python3 .claude/skills/verify/scripts/codex-tool-selection-replay.py "$ZIG_PARITY_BIN" --kind zig
 
       - name: Setup Node for SDK command parity
         uses: actions/setup-node@v4
@@ -391,7 +393,7 @@ jobs:
           python-version: "3.11"
 
       - name: Compare Zig and Rust auth usage
-        run: python3 .claude/skills/verify/scripts/rust-auth-usage.py /tmp/oxap-parity/bin/oxap rust/target/debug/oxap-rust-hub
+        run: python3 .claude/skills/verify/scripts/rust-auth-usage.py "$ZIG_PARITY_BIN" rust/target/debug/oxap-rust-hub
 
       - name: Require command exit evidence through every public SDK
         run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oxap-parity/bin/oxap --output-dir /tmp/oap-sdk-command
@@ -403,7 +405,7 @@ jobs:
           python3 .claude/skills/verify/scripts/hub-skills.py "$rust_hub" --rust
           python3 .claude/skills/verify/scripts/rust-hub-model-metadata.py "$rust_hub"
           python3 .claude/skills/verify/scripts/rust-copilot-stored-models.py "$rust_hub" \
-            --output-dir "$RUNNER_TEMP/copilot-stored-models"
+            --zig "$ZIG_PARITY_BIN" --output-dir "$RUNNER_TEMP/copilot-stored-models"
 
       - name: Require the Go inference layer to serve the trace oapx and the Rust hub serve
         env:

@@ -4123,6 +4123,41 @@ fn oxapMessageText(allocator: std.mem.Allocator, message: oxap_types.Message) ![
     };
 }
 
+fn stdioUserContent(allocator: std.mem.Allocator, message: oxap_types.Message) !ai_types.UserContent {
+    if (message.content == .parts) {
+        const parts = message.content.parts;
+        for (parts) |part| {
+            if (part == .image) return .{ .parts = try stdioUserParts(allocator, parts) };
+        }
+    }
+    return .{ .text = try oxapMessageText(allocator, message) };
+}
+
+fn stdioUserParts(allocator: std.mem.Allocator, source: []const oxap_types.ContentPart) ![]ai_types.UserContentPart {
+    var parts = std.ArrayList(ai_types.UserContentPart).empty;
+    errdefer {
+        for (parts.items) |*part| part.deinit(allocator);
+        parts.deinit(allocator);
+    }
+    for (source) |part| {
+        switch (part) {
+            .text => |text| {
+                try parts.ensureUnusedCapacity(allocator, 1);
+                parts.appendAssumeCapacity(.{ .text = .{ .text = try allocator.dupe(u8, text) } });
+            },
+            .image => |image| {
+                try parts.ensureUnusedCapacity(allocator, 1);
+                const data = try allocator.dupe(u8, image.data.?);
+                errdefer allocator.free(data);
+                const media_type = try allocator.dupe(u8, image.media_type.?);
+                parts.appendAssumeCapacity(.{ .image = .{ .data = data, .mime_type = media_type } });
+            },
+            else => {},
+        }
+    }
+    return parts.toOwnedSlice(allocator);
+}
+
 fn buildOxapInferenceTools(
     allocator: std.mem.Allocator,
     source: []const oxap_provider_types.ToolDefinition,
@@ -4194,43 +4229,32 @@ fn buildOxapInferenceContext(
             continue;
         }
 
-        if (oxapMessageToolResults(message)) |parts| {
-            for (parts) |part| {
-                if (part != .tool_result) continue;
-                const result = try buildOxapToolResult(allocator, part.tool_result, source);
-                var result_transferred = false;
-                errdefer if (!result_transferred) {
-                    var owned = result;
-                    owned.deinit(allocator);
-                };
-                try built_messages.ensureUnusedCapacity(allocator, 1);
-                built_messages.appendAssumeCapacity(.{ .tool_result = result });
-                result_transferred = true;
-            }
-
-            const spoken = try oxapMessageText(allocator, message);
-            errdefer allocator.free(spoken);
-            if (spoken.len == 0) {
-                allocator.free(spoken);
-                continue;
-            }
-            try built_messages.ensureUnusedCapacity(allocator, 1);
-            built_messages.appendAssumeCapacity(.{
-                .user = .{ .content = .{ .text = spoken }, .timestamp = compat.time.nowMillis() },
-            });
-            continue;
-        }
-
-        const text = try oxapMessageText(allocator, message);
         if (oxapRoleIsSystem(message.role)) {
+            const text = try oxapMessageText(allocator, message);
             defer allocator.free(text);
             if (system.items.len > 0) try system.appendSlice(allocator, "\n\n");
             try system.appendSlice(allocator, text);
             continue;
         }
-        errdefer allocator.free(text);
+
+        const results = oxapMessageToolResults(message);
+        if (results) |parts| {
+            for (parts) |part| {
+                if (part != .tool_result) continue;
+                try built_messages.ensureUnusedCapacity(allocator, 1);
+                const result = try buildOxapToolResult(allocator, part.tool_result, source);
+                built_messages.appendAssumeCapacity(.{ .tool_result = result });
+            }
+        }
+
+        var content = try stdioUserContent(allocator, message);
+        errdefer content.deinit(allocator);
+        if (results != null and content == .text and content.text.len == 0) {
+            content.deinit(allocator);
+            continue;
+        }
         try built_messages.ensureUnusedCapacity(allocator, 1);
-        built_messages.appendAssumeCapacity(.{ .user = .{ .content = .{ .text = text }, .timestamp = compat.time.nowMillis() } });
+        built_messages.appendAssumeCapacity(.{ .user = .{ .content = content, .timestamp = compat.time.nowMillis() } });
     }
 
     const messages = try built_messages.toOwnedSlice(allocator);
@@ -7051,10 +7075,24 @@ fn buildContextUnderFailure(allocator: std.mem.Allocator, source: []const oxap_t
         .api = "anthropic-messages",
         .model_id = "claude-sonnet-4-5",
     });
-    context.deinit(allocator);
+    defer context.deinit(allocator);
+
+    try std.testing.expectEqual(@as(usize, 4), context.messages.len);
+    try std.testing.expect(context.messages[2] == .tool_result);
+    try std.testing.expectEqualStrings("c1", context.messages[2].tool_result.tool_call_id);
+    for ([_][2]usize{ .{ 0, 1 }, .{ 3, 0 } }) |location| {
+        const message = context.messages[location[0]];
+        try std.testing.expect(message == .user and message.user.content == .parts);
+        const content = message.user.content.parts;
+        try std.testing.expectEqual(@as(usize, 2), content.len);
+        const part = content[location[1]];
+        try std.testing.expect(part == .image);
+        try std.testing.expectEqualStrings("aGk=", part.image.data);
+        try std.testing.expectEqualStrings("image/png", part.image.mime_type);
+    }
 }
 
-test "building an inference context leaks nothing and frees nothing twice under allocation failure" {
+test "inference context releases inline images and tool results on allocation failure" {
     var parts = [_]oxap_types.ContentPart{
         .{ .reasoning = .{ .text = "prior thinking", .carry = "SIG-MARKER" } },
         .{ .text = "spoken" },
@@ -7065,15 +7103,24 @@ test "building an inference context leaks nothing and frees nothing twice under 
             .carry = "TOOL-SIG",
         } },
     };
+    var question = [_]oxap_types.ContentPart{
+        .{ .text = "first question" },
+        .{ .image = .{ .data = "aGk=", .media_type = "image/png" } },
+    };
+    var answer = [_]oxap_types.ContentPart{
+        .{ .tool_result = .{ .tool_call_id = "c1", .result_json = "[]" } },
+        .{ .image = .{ .data = "aGk=", .media_type = "image/png" } },
+        .{ .text = "second question" },
+    };
     const source = [_]oxap_types.Message{
         .{ .role = .system, .content = .{ .text = "be brief" } },
-        .{ .role = .user, .content = .{ .text = "first question" } },
+        .{ .role = .user, .content = .{ .parts = question[0..] } },
         .{ .role = .assistant, .content = .{ .parts = parts[0..] } },
-        .{ .role = .user, .content = .{ .text = "second question" } },
+        .{ .role = .user, .content = .{ .parts = answer[0..] } },
     };
 
     try std.testing.checkAllAllocationFailures(
-        std.testing.allocator,
+        std.heap.smp_allocator,
         buildContextUnderFailure,
         .{source[0..]},
     );

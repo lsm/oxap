@@ -123,7 +123,6 @@
   ".claude/skills/verify/journeys/rust-hermes-adapter.md": 9,
   ".claude/skills/verify/journeys/rust-hermes-corpus.md": 1,
   ".claude/skills/verify/journeys/rust-hub-sse-shutdown.md": 1,
-  ".claude/skills/verify/journeys/rust-inference-serve-request.md": 1,
   ".claude/skills/verify/journeys/rust-mcp-bridge-oauth-discovery.md": 1,
   ".claude/skills/verify/journeys/rust-memory-adapter.md": 3,
   ".claude/skills/verify/journeys/rust-oauth-callback.md": 1,
