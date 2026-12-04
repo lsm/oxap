@@ -103,7 +103,7 @@ func (session *session) Skills(ctx context.Context, request protocol.SkillsListR
 		return adapter.SkillCatalog{}, adapter.ErrSessionClosed
 	}
 	var excluded []string
-	if run := session.active; run != nil && run.started && !run.terminal {
+	if run := session.active; run != nil && !run.terminal {
 		excluded = run.blockedSkills
 	}
 	byName := make(map[string]protocol.SkillDescriptor)

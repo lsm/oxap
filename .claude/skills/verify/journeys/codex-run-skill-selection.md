@@ -23,3 +23,5 @@ effective catalog, resume config and restoration. It also checks that an
 unrelated host-disabled skill stays disabled and native paths stay private.
 For Go and Rust it also requests skills while a native tools reply is pending
 and requires both catalogs to succeed.
+All three hubs must show the exclusion after Codex accepts the turn, even
+while its `turn/started` notification is held back.

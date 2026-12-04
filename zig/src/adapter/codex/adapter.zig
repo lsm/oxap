@@ -817,7 +817,7 @@ pub const Session = struct {
         if (rows != .array) return error.BackendFailed;
         const excluded = if (self.reducer.active) |index| blk: {
             const run = self.reducer.runs.items[index];
-            break :blk if (run.started and !run.terminal) self.skill_selection else &.{};
+            break :blk if (run.admitted and !run.terminal) self.skill_selection else &.{};
         } else &.{};
         var index: std.StringArrayHashMapUnmanaged(oxap_types.SkillDescriptor) = .empty;
         for (rows.array.items) |skill| {

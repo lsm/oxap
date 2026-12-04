@@ -116,7 +116,7 @@ impl Shared {
             .active
             .as_ref()
             .and_then(|id| inner.runs.get(id))
-            .filter(|run| run.started && !run.terminal)
+            .filter(|run| !run.terminal)
             .map_or(&[][..], |run| run.blocked_skills.as_slice());
         let mut unique = BTreeMap::<String, SkillDescriptor>::new();
         for mut skill in directory.skills {
