@@ -1,9 +1,10 @@
 # Rust inference-serve create request
 
-`oxap-inference-serve`'s `CreateRequest::prepare` reads an `inference.create`
-payload into the provider `Context` and tool choice, or refuses it with the
-code and words `go/internal/inferenceserve/runner.go` uses, in the same order.
-`parse_model_ref` reads `provider_id/wire@model_id` as Go's `ParseModelRef`.
+Rust's `CreateRequest::prepare` converts an `inference.create` payload into a
+provider `Context` and tool choice, or returns a refusal. `parse_model_ref`
+reads `provider_id/wire@model_id`. The Go suite checks its own request handling.
+See the [provider stdio binding draft](../../../../drafts/provider-stdio.md)
+for endpoint-specific replay behavior.
 
 Run from the repository root:
 
@@ -14,13 +15,13 @@ Run from the repository root:
 go test ./go/internal/inferenceserve -run 'ParseModelRef|Refus|SystemAndDeveloper|NullOutputSchema|DegradeKey'
 ```
 
-Both suites must pass. The Rust test must show the four profile wires parsed and
-six malformed refs refused; each unforwarded field refused `unsupported_feature`;
-top_p refused before a misplaced tool message and that before an output schema;
-a bad tool_choice refused `invalid_request` before any unforwarded field; each
-misplaced parts and URL images refused; a null output schema or
-reasoning treated as absent; only `inference.snapshot` downgrading a snapshot
-policy; and system and developer messages joined by a blank line.
+Both suites must pass. The Rust suite checks valid and malformed model refs,
+unsupported fields, misplaced content, URL images, and missing tool result
+values. It checks that a malformed tool choice is refused first, that
+`top_p` is refused before a misplaced tool message, and that the misplaced
+message is refused before an output schema. It also checks null output schema
+and reasoning options, the snapshot degradation key, and joining system and
+developer messages with a blank line.
 
 See [images and tool results through provider stdio](provider-stdio-content.md)
 for the real endpoint check.
