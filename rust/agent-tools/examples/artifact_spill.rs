@@ -2,7 +2,7 @@
 fn main() {
     use oxap_provider::{ContentPart, ToolCall};
     use oxap_tools::artifact::ArtifactStore;
-    use oxap_tools::tool::execute;
+    use oxap_tools::tool::execute_with_artifact_store;
     use serde_json::json;
 
     let state = tempfile::tempdir().unwrap();
@@ -15,12 +15,15 @@ fn main() {
     let invoke = |tool: &str, input| {
         let mut arguments = json!({"description": "Inspect saved output", "workspace_root": root});
         arguments.as_object_mut().unwrap().extend(input);
-        let result = execute(&ToolCall {
-            id: "example:1".into(),
-            name: tool.into(),
-            arguments: arguments.to_string(),
-            thought_signature: None,
-        })
+        let result = execute_with_artifact_store(
+            &ToolCall {
+                id: "example:1".into(),
+                name: tool.into(),
+                arguments: arguments.to_string(),
+                thought_signature: None,
+            },
+            &store,
+        )
         .unwrap();
         assert!(!result.is_error, "{result:?}");
         result
