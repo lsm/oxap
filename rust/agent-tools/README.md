@@ -253,6 +253,8 @@ match and S256 PKCE when methods are listed. Every URL must be https, or plain
 http on loopback when the endpoint itself is loopback; fetches follow no
 redirect, stop at 5 seconds and refuse bodies over 256 KiB. The scope is the
 challenge's, else `scopes_supported` joined by spaces.
+The CLI distinguishes failed HTTP requests and statuses from malformed JSON,
+duplicate fields and invalid response objects without printing response bodies.
 
 `mcp_oauth_login::login` is the sign-in of `zig/src/tools/mcp_oauth_login.zig`.
 An `initialize` POST must answer 401 with a challenge, which `discover` reads.
