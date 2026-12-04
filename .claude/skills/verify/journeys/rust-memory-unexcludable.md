@@ -3,9 +3,13 @@
 From the repository root, hold the shared verification lock and run:
 
 ```sh
-cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-python3 .claude/skills/verify/scripts/go-memory-unexcludable.py \
-  "$PWD/rust/target/debug/oap-rust-hub" serve agent
+rust_hub=$(
+  cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bins --message-format=json |
+    python3 -c 'import json, sys
+[binary] = [m["executable"] for m in map(json.loads, sys.stdin) if m.get("executable") and m["target"]["kind"] == ["bin"]]
+print(binary)'
+)
+python3 .claude/skills/verify/scripts/go-memory-unexcludable.py "$rust_hub" serve agent
 python3 .claude/skills/verify/scripts/rust-skills-fixtures.py unexcludable-
 ```
 
