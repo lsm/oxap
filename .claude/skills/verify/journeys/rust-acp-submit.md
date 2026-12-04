@@ -4,7 +4,7 @@ Follow shared setup and verification mutex instructions in SKILL.md, and run
 from the repository root.
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-submit.py --output-dir /tmp/oap-submit-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-submit.py --output-dir /tmp/oxap-submit-<unique>
 (cd rust && cargo test -p oxap-adapter-acp --test submit)
 ```
 

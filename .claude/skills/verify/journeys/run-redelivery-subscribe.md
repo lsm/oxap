@@ -4,7 +4,7 @@ After changing when a reopen re-delivers queued prompts relative to the
 subscription a compound open makes, run from the repository root:
 
 ```sh
-python3 .claude/skills/verify/scripts/run-redelivery-subscribe.py --output-dir /tmp/oap-run-redelivery-subscribe-<unique-name>
+python3 .claude/skills/verify/scripts/run-redelivery-subscribe.py --output-dir /tmp/oxap-run-redelivery-subscribe-<unique-name>
 ```
 
 The script builds `goxap` and drives one `goxap serve --stdio --session-history

@@ -3,10 +3,10 @@
 Build ReleaseSafe with the shared setup in `SKILL.md`, then run:
 
 ```sh
-python3 .claude/skills/verify/scripts/oapx-session-restart.py --output-dir /tmp/oap-session-restart-<unique-name>
-python3 .claude/skills/verify/scripts/oapx-session-restart.py --storage-recovery --output-dir /tmp/oap-session-storage-recovery-<unique-name>
-python3 .claude/skills/verify/scripts/oapx-session-restart.py --partial-write-recovery --output-dir /tmp/oap-session-partial-recovery-<unique-name>
-python3 .claude/skills/verify/scripts/oapx-session-restart.py --compaction-offset --output-dir /tmp/oap-session-compaction-offset-<unique-name>
+python3 .claude/skills/verify/scripts/oxap-session-restart.py --output-dir /tmp/oxap-session-restart-<unique-name>
+python3 .claude/skills/verify/scripts/oxap-session-restart.py --storage-recovery --output-dir /tmp/oxap-session-storage-recovery-<unique-name>
+python3 .claude/skills/verify/scripts/oxap-session-restart.py --partial-write-recovery --output-dir /tmp/oxap-session-partial-recovery-<unique-name>
+python3 .claude/skills/verify/scripts/oxap-session-restart.py --compaction-offset --output-dir /tmp/oxap-session-compaction-offset-<unique-name>
 ```
 
 First it checks that `save_sessions: false` omits reopen support and writes

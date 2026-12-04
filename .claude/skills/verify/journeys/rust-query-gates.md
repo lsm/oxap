@@ -5,7 +5,7 @@ from the repository root:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test query_gates
-python3 .claude/skills/verify/scripts/rust-query-gates.py --output-dir /tmp/oap-query-gates-<unique>
+python3 .claude/skills/verify/scripts/rust-query-gates.py --output-dir /tmp/oxap-query-gates-<unique>
 ```
 
 The separate public Rust consumer and Go CLI replay the six shared model-list,

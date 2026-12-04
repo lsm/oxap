@@ -4,7 +4,7 @@ Use the shared toolchain setup from `SKILL.md`, then run from the repository roo
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-client --test events
-python3 .claude/skills/verify/scripts/rust-client-events.py --output-dir /tmp/oap-client-events-<unique>
+python3 .claude/skills/verify/scripts/rust-client-events.py --output-dir /tmp/oxap-client-events-<unique>
 ```
 
 The tests drive `Session::events` on the Rust Hub in process and against a stub

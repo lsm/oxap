@@ -3,7 +3,7 @@
 From the repository root, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-session-list.py --output-dir /tmp/oap-session-list-<unique-name>
+python3 .claude/skills/verify/scripts/rust-session-list.py --output-dir /tmp/oxap-session-list-<unique-name>
 ```
 
 The helper builds Go's `goxap validate`, Rust's public `validate` example and
@@ -25,7 +25,7 @@ arrive out of order must each retain their own limit.
 Run the repeatable source mutations with no other build or edit in this worktree:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-session-list.py --mutation-check --output-dir /tmp/oap-session-list-mutations-<unique-name>
+python3 .claude/skills/verify/scripts/rust-session-list.py --mutation-check --output-dir /tmp/oxap-session-list-mutations-<unique-name>
 ```
 
 Each weakened Rust check must flip the selected public CLI verdict; compiler

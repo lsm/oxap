@@ -4,8 +4,8 @@ After changing bounded stdio fan-out or its regression tests, run the public
 consumer and uncached race stress from the repository root:
 
 ```sh
-python3 .claude/skills/verify/scripts/stdio-overflow.py --output-dir /tmp/oap-stdio-overflow-<unique-name>
-python3 .claude/skills/verify/scripts/stdio-overflow-stress.py --output-dir /tmp/oap-overflow-stress-<unique-name>
+python3 .claude/skills/verify/scripts/stdio-overflow.py --output-dir /tmp/oxap-stdio-overflow-<unique-name>
+python3 .claude/skills/verify/scripts/stdio-overflow-stress.py --output-dir /tmp/oxap-overflow-stress-<unique-name>
 ```
 
 The first script builds a standalone consumer of the public Go hub and stdio
@@ -25,7 +25,7 @@ the evidence. CPU workers and timed-out children are terminated and reaped. For
 a stronger bounded run like the one that reproduced #1393 on this 18-CPU Mac:
 
 ```sh
-python3 .claude/skills/verify/scripts/stdio-overflow-stress.py --output-dir /tmp/oap-overflow-heavy-<unique-name> --count 200 --workers 18 --gomaxprocs 1 2 8 32
+python3 .claude/skills/verify/scripts/stdio-overflow-stress.py --output-dir /tmp/oxap-overflow-heavy-<unique-name> --count 200 --workers 18 --gomaxprocs 1 2 8 32
 ```
 
 The regression must drive one run and then drain its queued stdio lines. Starting

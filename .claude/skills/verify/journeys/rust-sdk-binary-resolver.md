@@ -4,7 +4,7 @@ After changing the Rust SDK binary resolver or its environment precedence, run
 from the repository root:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-sdk-binary-resolver.py --output-dir /tmp/oap-rust-resolver-<unique-name>
+python3 .claude/skills/verify/scripts/rust-sdk-binary-resolver.py --output-dir /tmp/oxap-rust-resolver-<unique-name>
 ```
 
 The script builds a standalone consumer crate with a path dependency on

@@ -25,10 +25,10 @@ with tempfile.TemporaryDirectory(prefix="oap-check-invocations-") as temporary:
         temporary_root = root / str(index)
         temporary_root.mkdir()
         environment = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ["PATH"], TMPDIR=str(temporary_root))
-        environment.pop("OAP_VERIFY_ARTIFACTS", None)
+        environment.pop("OXAP_VERIFY_ARTIFACTS", None)
         result = subprocess.run(invocation, cwd=cwd, env=environment, capture_output=True, text=True, timeout=15)
         assert result.returncode == 73, (invocation, result.returncode, result.stdout, result.stderr)
-        logs = list(temporary_root.glob("oap-verify.*/check.log"))
+        logs = list(temporary_root.glob("oxap-verify.*/check.log"))
         assert len(logs) == 1 and "runner-reached-go" in logs[0].read_text(), (invocation, logs)
         assert "EXIT: 73" in logs[0].read_text(), invocation
         print(f"PASS: {invocation}: first check reached, exit 73 preserved and logged")

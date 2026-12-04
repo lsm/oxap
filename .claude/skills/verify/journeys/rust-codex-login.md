@@ -6,7 +6,7 @@ After changing `rust/auth/src/codex.rs` or the shared token exchange in
 
 ```sh
 (cd rust && cargo test -p oxap-auth --test codex)
-python3 .claude/skills/verify/scripts/rust-codex-login.py --output-dir /tmp/oap-codex-login-<unique-name>
+python3 .claude/skills/verify/scripts/rust-codex-login.py --output-dir /tmp/oxap-codex-login-<unique-name>
 ```
 
 The script builds a standalone consumer of `oxap-auth` whose token transport is

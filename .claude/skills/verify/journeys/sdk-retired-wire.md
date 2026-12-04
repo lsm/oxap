@@ -6,7 +6,7 @@ SDK's codec, transport reader or identity constants change.
 
 ```sh
 npm ci --ignore-scripts --include=dev
-python3 .claude/skills/verify/scripts/sdk-retired-wire.py --output-dir /tmp/oap-sdk-retired-<unique-name>
+python3 .claude/skills/verify/scripts/sdk-retired-wire.py --output-dir /tmp/oxap-sdk-retired-<unique-name>
 ```
 
 The script writes a tiny runtime that answers on `open-agent-protocol` 0.1,

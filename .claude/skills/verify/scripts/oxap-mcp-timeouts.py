@@ -12,7 +12,7 @@ import tempfile
 import threading
 import uuid
 
-spec = importlib.util.spec_from_file_location('restart', Path(__file__).with_name('oapx-session-restart.py'))
+spec = importlib.util.spec_from_file_location('restart', Path(__file__).with_name('oxap-session-restart.py'))
 base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 
@@ -24,7 +24,7 @@ class Hanging(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         type(self).requests += 1
-        mode = os.environ.get('OAP_VERIFY_MCP_HANG')
+        mode = os.environ.get('OXAP_VERIFY_MCP_HANG')
         if mode in ('notification', 'sse') and request['method'] == 'initialize':
             body = json.dumps({'jsonrpc':'2.0','id':request['id'],'result':{'protocolVersion':'2025-03-26','capabilities':{'tools':{}},'serverInfo':{'name':'fixture','version':'1'}}}).encode()
             self.send_response(200); self.send_header('Content-Type', 'application/json')
@@ -74,7 +74,7 @@ def main():
                     raise AssertionError('hanging server was accepted')
                 if number == 0: before = threads(hub.process.pid)
             after = threads(hub.process.pid)
-            expected = {'notification':10, 'sse':15}.get(os.environ.get('OAP_VERIFY_MCP_HANG'), 5)
+            expected = {'notification':10, 'sse':15}.get(os.environ.get('OXAP_VERIFY_MCP_HANG'), 5)
             assert Hanging.requests == expected, Hanging.requests
             assert after <= before + 1, f'threads before={before}, after={after}'
             print(f'PASS: 4 timeouts; threads before={before}, after={after}')

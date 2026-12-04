@@ -3,7 +3,7 @@
 Build ReleaseSafe using the shared setup in `SKILL.md`, then run:
 
 ```sh
-NODE_ENV=test python3 .claude/skills/verify/scripts/command-code-catalog.py /tmp/oap-command-code-<unique-name>
+NODE_ENV=test python3 .claude/skills/verify/scripts/command-code-catalog.py /tmp/oxap-command-code-<unique-name>
 ```
 
 Require exit 0 and `PASS`. A served session discovers a loopback catalog,

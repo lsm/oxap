@@ -5,7 +5,7 @@ kill a real `goxap serve --stdio --session-history <path>` with a prompt queued 
 reopen the session on a fresh one:
 
 ```sh
-python3 .claude/skills/verify/scripts/run-redelivery-restart.py --output-dir /tmp/oap-run-redelivery-<unique-name>
+python3 .claude/skills/verify/scripts/run-redelivery-restart.py --output-dir /tmp/oxap-run-redelivery-<unique-name>
 ```
 
 The script builds `goxap` and serves a fake OpenCode server from its own process,

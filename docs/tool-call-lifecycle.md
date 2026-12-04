@@ -23,7 +23,7 @@ shares, plus invariants that make loss safe rather than paths that patch each lo
 ### 1. Occurrences and identity
 
 A **provider id** (`tool_call_id` on the wire) correlates only concurrently in-flight
-calls (`docs/oap-alignment.md`); a value reused in a later turn names a new invocation.
+calls (`docs/oxap-alignment.md`); a value reused in a later turn names a new invocation.
 An **occurrence** is one invocation. The registry (`state.tools`) holds occurrences
 append-only, keyed by an internal **occurrence key**: the provider id for a family's first
 occurrence, `provider_id ++ "\x1f" ++ decimal(n)` for the n-th. All entries of one

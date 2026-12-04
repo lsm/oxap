@@ -3,7 +3,7 @@
 From the repository root, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-deferred-captures.py --output-dir /tmp/oap-deferred-captures-<unique>
+python3 .claude/skills/verify/scripts/rust-deferred-captures.py --output-dir /tmp/oxap-deferred-captures-<unique>
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test snapshot_claims
 ```
 
@@ -27,7 +27,7 @@ recovery and steer-position fixtures also exercise these shared capture rules.
 With no other builds or Rust edits in the worktree, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-deferred-captures.py --mutation-check --output-dir /tmp/oap-deferred-mutations-<unique>
+python3 .claude/skills/verify/scripts/rust-deferred-captures.py --mutation-check --output-dir /tmp/oxap-deferred-mutations-<unique>
 ```
 
 Nine source mutations weaken pending-set equality, trace-closure checks,

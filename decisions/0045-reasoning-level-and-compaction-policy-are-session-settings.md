@@ -56,7 +56,7 @@ express either through OAP:
   refuses a later change with `UnavailableOverOap`. The auto-compaction share
   neither travels nor applies over OAP. `/autocompact` changes the TUI's local
   state and reports success, but nothing arms it on the endpoint, so the
-  setting silently does nothing (`docs/tui-oap-seam.md` lists neither).
+  setting silently does nothing (`docs/tui-oxap-seam.md` lists neither).
 - **0044 makes a compaction visible but not configurable.** It publishes
   `threshold` compactions and defers "whether a control layer may read or set
   the point at which an endpoint compacts on its own" to a later decision,

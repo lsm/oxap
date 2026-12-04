@@ -3,7 +3,7 @@
 Run the shared macOS baseline from `SKILL.md`, then:
 
 ```sh
-python3 .claude/skills/verify/scripts/copilot-context-backend.py --output-dir /tmp/oap-copilot-backend-<unique-name>
+python3 .claude/skills/verify/scripts/copilot-context-backend.py --output-dir /tmp/oxap-copilot-backend-<unique-name>
 ```
 
 The loopback HTTP server returns Copilot-shaped `data[].capabilities.limits`
