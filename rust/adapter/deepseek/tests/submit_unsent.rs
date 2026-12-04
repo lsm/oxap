@@ -67,7 +67,7 @@ fn request(text: &str) -> MessageSubmitRequest {
 
 #[test]
 fn a_submit_dropped_before_its_prompt_is_sent_never_sends_it() {
-    let dir = std::env::temp_dir().join(format!("oap-deepseek-unsent-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("oxap-deepseek-unsent-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.to_string_lossy().into_owned();

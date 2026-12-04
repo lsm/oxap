@@ -196,7 +196,7 @@ fn alive(pid: &str) -> bool {
 #[cfg(unix)]
 #[test]
 fn dropping_open_before_the_handshake_reaps_the_runtime() {
-    let dir = std::env::temp_dir().join(format!("oap-deepseek-open-drop-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("oxap-deepseek-open-drop-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let adapter = Adapter::new(Config {

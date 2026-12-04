@@ -44,7 +44,7 @@ fn first_run(config: &std::path::Path) -> RunId {
 
 #[test]
 fn two_hub_starts_with_tagged_ids_issue_different_run_ids_for_the_same_session() {
-    let directory = std::env::temp_dir().join(format!("oap-run-ids-{}", std::process::id()));
+    let directory = std::env::temp_dir().join(format!("oxap-run-ids-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     let config = directory.join("registry.json");
     std::fs::write(&config, r#"{"adapters":{"configured":{"type":"memory"}}}"#).unwrap();

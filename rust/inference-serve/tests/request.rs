@@ -93,7 +93,7 @@ fn a_create_naming_a_field_this_endpoint_does_not_forward_is_refused() {
 }
 
 #[test]
-fn the_field_refusals_follow_oapxs_order() {
+fn the_field_refusals_follow_oxaps_order() {
     let tool = |extra: &str| {
         serde_json::from_str::<CreateRequest>(&format!(
             r#"{{"model_ref":"m","messages":[{{"role":"tool","content":"x"}}]{extra}}}"#
@@ -112,7 +112,7 @@ fn the_field_refusals_follow_oapxs_order() {
 }
 
 #[test]
-fn a_message_oapx_refuses_is_refused_in_oapxs_words() {
+fn a_message_oapx_refuses_is_refused_in_oxaps_words() {
     let cases = [
         (r#"[{"role":"tool","content":"x"}]"#, MISPLACED),
         (
@@ -214,7 +214,7 @@ fn only_the_drafts_degrade_key_downgrades_a_snapshot_policy() {
 }
 
 #[test]
-fn every_system_and_developer_message_joins_the_system_prompt_as_oapx_joins_them() {
+fn every_system_and_developer_message_joins_the_system_prompt_as_oxap_joins_them() {
     let request: CreateRequest = serde_json::from_str(
         r#"{"model_ref":"m","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"hi"},{"role":"developer","content":[{"type":"text","text":"use tools"}]}],"tools":[{"name":"read","input_schema":{"type":"object"}}]}"#,
     )

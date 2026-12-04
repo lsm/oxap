@@ -2,7 +2,7 @@
 name = "oxap-adapter-acp"
 version = "0.1.0"
 edition = "2021"
-description = "The Open Agent Protocol adapter over an Agent Client Protocol v1 agent on stdio"
+description = "The OXAP adapter over an Agent Client Protocol v1 agent on stdio"
 repository = "https://github.com/lsm/oxap"
 license = "CC0-1.0"
 publish = false

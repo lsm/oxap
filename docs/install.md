@@ -94,7 +94,9 @@ classes are `Oxap*` (`MakaiClient` is `OxapClient`, `SyncMakaiClient` is
 `Cargo.toml`, and the crate paths in code with it (`oap_sdk::` to
 `oxap_sdk::`). From 0.2 the test fake is the `oxap-protocol-fake` binary and
 downloaded binaries are cached under `~/.cache/oxap/bin` instead of
-`~/.cache/makai/bin`.
+`~/.cache/makai/bin`. Build and run the checkout-only Rust hub as
+`oxap-rust-hub` in place of `oap-rust-hub`. Its usage and log prefix also use
+`oxap-rust-hub`.
 
 ## Environment variables
 

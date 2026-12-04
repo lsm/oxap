@@ -95,7 +95,7 @@ fn until(what: &str, mut ready: impl FnMut() -> bool) {
 
 #[test]
 fn dropping_submit_while_admission_is_pending_leaves_no_waiter_and_the_run_still_settles() {
-    let dir = std::env::temp_dir().join(format!("oap-deepseek-drop-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("oxap-deepseek-drop-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.to_string_lossy().into_owned();

@@ -331,7 +331,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, help="Zig oxap binary")
     parser.add_argument("--goxap", type=Path, help="Go goxap binary")
-    parser.add_argument("--rust-hub", type=Path, help="Rust oap-rust-hub binary")
+    parser.add_argument("--rust-hub", type=Path, help="Rust oxap-rust-hub binary")
     args = parser.parse_args()
     hubs = []
     if args.binary:

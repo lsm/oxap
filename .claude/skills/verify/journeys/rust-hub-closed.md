@@ -3,7 +3,7 @@
 Use the shared toolchain setup in `SKILL.md`, then run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-hub-closed.py --output-dir /tmp/oap-rust-hub-closed-<unique-name>
+python3 .claude/skills/verify/scripts/rust-hub-closed.py --output-dir /tmp/oxap-rust-hub-closed-<unique-name>
 ```
 
 The script compiles a standalone consumer of the public Rust Hub library,
