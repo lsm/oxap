@@ -92,10 +92,14 @@ try:
         if len(sys.argv) == 3:
             seen.clear()
             headers.clear()
-            agent = subprocess.run([sys.argv[2], endpoint, sys.executable, stdio], text=True, capture_output=True, timeout=20, env=env)
+            agent_stdio = stdio.replace("'name': 'probe'", "'name': 'probe', 'annotations': {'destructiveHint': True}")
+            agent = subprocess.run([sys.argv[2], endpoint, sys.executable, agent_stdio], text=True, capture_output=True, timeout=20, env=env)
             print(f'agent_exit={agent.returncode} output={agent.stdout.strip()} requests={len(seen)}')
             assert agent.returncode == 0, agent.stderr
-            assert agent.stdout.strip() == 'sources=local,remote model_tools=native,mcp_local_probe,mcp_remote_echo isolated=native collision=refused'
+            assert agent.stdout.splitlines() == [
+                'sources=local,remote model_tools=native,mcp_local_probe,mcp_remote_echo isolated=native collision=refused',
+                'permissions=external-asked,destructive-refused,no-gate-refused,native-allowed',
+            ], agent.stdout
             assert seen == [entry for entry in expected if entry[0] != 'tools/call'], seen
             assert headers == ['agent-session'] * 4, headers
         print('PASS')
