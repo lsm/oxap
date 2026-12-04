@@ -18,6 +18,8 @@ pub enum RefreshError {
     NoStoredLogin(String),
     #[error("the inference endpoint does not match the stored login origin")]
     OriginMismatch,
+    #[error("the imported login must be renewed by the Codex CLI")]
+    CodexCliLoginNeedsRenewal,
     #[error(transparent)]
     Login(#[from] LoginError),
     #[error("the renewed login was not saved: {0}")]
@@ -138,36 +140,36 @@ impl RefreshLock {
             ProviderAuth::OAuth { .. } => Err(RefreshError::OriginMismatch),
             ProviderAuth::ApiKey { .. } => Err(RefreshError::NoStoredLogin(id.to_owned())),
         };
-        let read = || {
-            let mut store = AuthStore::load_default(home, &SystemKeychain, service)?;
-            if id == "openai-codex" {
-                crate::codex::import_cli(&mut store, home, &SystemKeychain);
-            }
-            check(
-                store
-                    .providers
-                    .remove(id)
-                    .ok_or_else(|| RefreshError::NoStoredLogin(id.to_owned()))?,
-            )
-        };
-        let auth = read()?;
-        let auth = if due(&auth) {
-            self.refresh_if(
-                id,
-                read,
-                |auth| AuthStore::save_system_provider(home, service, id, auth),
-                due,
-                |token, data| {
-                    if token.is_empty() {
-                        return Err(LoginError::Malformed);
-                    }
-                    refresh(token, data)
-                },
-            )?
-        } else {
-            auth
-        };
-        check(auth)
+        let mut store = AuthStore::load_default(home, &SystemKeychain, service)?;
+        let imported = id == "openai-codex" && !store.providers.contains_key(id);
+        if imported {
+            crate::codex::import_cli(&mut store, home, &SystemKeychain);
+        }
+        let auth = check(
+            store
+                .providers
+                .remove(id)
+                .ok_or_else(|| RefreshError::NoStoredLogin(id.to_owned()))?,
+        )?;
+        if !due(&auth) {
+            return Ok(auth);
+        }
+        if imported {
+            return Err(RefreshError::CodexCliLoginNeedsRenewal);
+        }
+        self.refresh_if(
+            id,
+            || stored(home, &SystemKeychain, service, id).and_then(&check),
+            |auth| AuthStore::save_system_provider(home, service, id, auth),
+            due,
+            |token, data| {
+                if token.is_empty() {
+                    return Err(LoginError::Malformed);
+                }
+                refresh(token, data)
+            },
+        )
+        .and_then(check)
     }
 
     fn refresh_if(
