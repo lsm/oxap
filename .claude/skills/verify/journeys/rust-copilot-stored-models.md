@@ -1,11 +1,11 @@
 # Copilot model discovery from a stored login
 
-Run on Linux from the repository root:
+On Linux, build the Rust hub using the [provider hub journey](rust-inference-serve-hub.md).
+Set `rust_hub` to the path of the built executable and run from the repository root:
 
 ```sh
-cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
 python3 .claude/skills/verify/scripts/rust-copilot-stored-models.py \
-  "${CARGO_TARGET_DIR:-rust/target}/debug/oap-rust-hub" --output-dir "$EVIDENCE/copilot-stored-models"
+  "$rust_hub" --output-dir "$EVIDENCE/copilot-stored-models"
 ```
 
 Require exit 0 and `passed=8/8`. The script invokes the released-style hub
@@ -23,6 +23,6 @@ Check `results.json` for these outcomes:
 
 Compare the Zig persisted-list, enterprise fallback and signed-out cases in
 `zig/src/model_catalog.zig` and the stored OAuth origin cases in
-`zig/src/protocol/provider/server.zig`. The Rust journey exercises discovery
+`zig/src/protocol/oxap/provider/server.zig`. The Rust journey exercises discovery
 from login data. The live GitHub model catalog and macOS Keychain are outside
 this journey.
