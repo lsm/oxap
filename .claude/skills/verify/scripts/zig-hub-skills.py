@@ -102,8 +102,10 @@ def run(binary, root, transport):
                 status = {"unknown_session": 404, "unsupported_feature": 400}.get(refusal, 200)
                 assert response.status == status, (response.status, wire)
                 if refusal:
-                    assert wire["payload"]["code"] == refusal, wire
-                    return wire["payload"]
+                    assert wire["type"] == "error.response", wire
+                    error = wire["payload"]["error"]
+                    assert error["code"] == refusal, wire
+                    return error
                 return wire
             serial += 1
             process.stdin.write((json.dumps({"id": serial, "op": op, **params}) + "\n").encode())
@@ -154,8 +156,10 @@ def check_raw_revision(binary, root, hub_revision):
     features = caps["payload"]["features"]
     assert "skills.list" not in features and "run.skill_selection" not in features, features
     denied = answers[stale["id"]]
-    assert denied["payload"]["code"] == "stale_capabilities", denied
-    assert denied["payload"]["details"]["current_revision"] == raw_revision, denied
+    assert denied["type"] == "error.response", denied
+    error = denied["payload"]["error"]
+    assert error["code"] == "stale_capabilities", denied
+    assert error["details"]["current_revision"] == raw_revision, denied
     opened = answers[current["id"]]
     assert opened["type"] == "session.open.response", opened
     assert opened["capability_revision"] == raw_revision, opened
