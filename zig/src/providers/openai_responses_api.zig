@@ -458,7 +458,7 @@ fn normalizedOpenAIReasoningEffort(options: ai_types.StreamOptions) ?[]const u8 
     return effort;
 }
 
-const client_user_agent = "oapx/" ++ @import("version_options").version;
+const client_user_agent = "oxap/" ++ @import("version_options").version;
 
 fn sessionHeaderFor(model: ai_types.Model) ?[]const u8 {
     return provider_catalog.sessionHeader(model.provider, responses_wire.id);

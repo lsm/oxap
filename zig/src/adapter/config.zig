@@ -1156,6 +1156,6 @@ test "a pi or opencode model_endpoint takes its model as oxap/<model-id> and ref
     const endpoint = "\"model_endpoint\":{\"base_url\":\"http://127.0.0.1:1\",\"credential_env\":\"GATEWAY_KEY\",\"wire\":\"openai-completions\"}";
     const file = try parse(arena, "{\"adapters\":{\"pi\":{\"model\":\"oxap/m\"," ++ endpoint ++ "}}}", &environ, &diagnostic);
     try std.testing.expectEqualStrings("oxap/m", file.adapter("pi").?.model);
-    try std.testing.expectError(error.ConfigInvalid, parse(arena, "{\"adapters\":{\"opencode\":{\"model\":\"oapx/m\"," ++ endpoint ++ "}}}", &environ, &diagnostic));
+    try std.testing.expectError(error.ConfigInvalid, parse(arena, "{\"adapters\":{\"opencode\":{\"model\":\"other/m\"," ++ endpoint ++ "}}}", &environ, &diagnostic));
     try std.testing.expect(std.mem.endsWith(u8, diagnostic.message, "model_endpoint requires model oxap/<model-id>"));
 }

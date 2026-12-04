@@ -116,7 +116,7 @@ fn a_key_goes_out_as_a_bearer_with_a_json_content_type() {
         "sk-test",
         None,
         &[],
-        "oapx/1.0",
+        "oxap/1.0",
     );
     assert_eq!(
         out,
@@ -134,7 +134,7 @@ fn an_empty_key_sends_no_authorization() {
         "",
         None,
         &[],
-        "oapx/1.0",
+        "oxap/1.0",
     );
     assert!(values(&out, "authorization").is_empty());
     assert_eq!(values(&out, "content-type"), ["application/json"]);
@@ -147,16 +147,16 @@ fn an_opencode_go_request_names_its_session_and_identifies_oapx_and_a_zen_one_do
         "openai-responses",
         "https://opencode.ai/inference/go/v1",
     );
-    let out = build_responses_headers(&go, "k", Some("ses-go-1"), &[], "oapx/1.0");
+    let out = build_responses_headers(&go, "k", Some("ses-go-1"), &[], "oxap/1.0");
     assert_eq!(values(&out, "x-opencode-session"), ["ses-go-1"]);
-    assert_eq!(values(&out, "user-agent"), ["oapx/1.0"]);
+    assert_eq!(values(&out, "user-agent"), ["oxap/1.0"]);
 
     let zen = model(
         "opencode-zen",
         "openai-responses",
         "https://opencode.ai/zen/v1",
     );
-    let out = build_responses_headers(&zen, "k", Some("ses-zen-1"), &[], "oapx/1.0");
+    let out = build_responses_headers(&zen, "k", Some("ses-zen-1"), &[], "oxap/1.0");
     assert!(values(&out, "x-opencode-session").is_empty());
     assert!(values(&out, "user-agent").is_empty());
 }
@@ -168,9 +168,9 @@ fn a_session_header_endpoint_without_a_conversation_still_identifies_oapx() {
         "openai-responses",
         "https://opencode.ai/inference/go/v1",
     );
-    let out = build_responses_headers(&go, "k", None, &[], "oapx/1.0");
+    let out = build_responses_headers(&go, "k", None, &[], "oxap/1.0");
     assert!(values(&out, "x-opencode-session").is_empty());
-    assert_eq!(values(&out, "user-agent"), ["oapx/1.0"]);
+    assert_eq!(values(&out, "user-agent"), ["oxap/1.0"]);
 }
 
 #[test]
@@ -184,7 +184,7 @@ fn a_model_header_is_added_only_when_no_header_of_that_name_is_set() {
         "k",
         None,
         &extra,
-        "oapx/1.0",
+        "oxap/1.0",
     );
     assert_eq!(values(&out, "content-type"), ["application/json"]);
     assert_eq!(values(&out, "x-extra"), ["1"]);

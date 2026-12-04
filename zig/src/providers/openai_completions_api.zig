@@ -1306,7 +1306,7 @@ fn pushEvent(stream: *event_stream.AssistantMessageEventStream, event: ai_types.
     _ = stream.pushBlocking(event);
 }
 
-const client_user_agent = "oapx/" ++ version;
+const client_user_agent = "oxap/" ++ version;
 
 fn sessionHeaderFor(model: ai_types.Model) ?[]const u8 {
     return provider_catalog.sessionHeader(model.provider, request_wire.id);
@@ -2034,7 +2034,7 @@ test "OpenCode Go gets a conversation id, the session's when there is one, else 
     defer allocator.free(sp);
     try std.testing.expect(!std.mem.eql(u8, pa, pb));
     try std.testing.expect(!std.mem.eql(u8, sp, a));
-    try std.testing.expect(std.mem.startsWith(u8, client_user_agent, "oapx/"));
+    try std.testing.expect(std.mem.startsWith(u8, client_user_agent, "oxap/"));
 }
 
 fn thinkingLevelToString(level: ai_types.ThinkingLevel) []const u8 {
