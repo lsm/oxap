@@ -1,7 +1,7 @@
-"""OAP Python SDK with source-compatible Makai class names.
+"""OXAP Python SDK.
 
 Starts ``oxap serve --config <generated-server.json>`` by default and exposes four
-namespaces over profiled OAP 0.1 newline-delimited JSON:
+namespaces over profiled OXAP 0.2 newline-delimited JSON:
 
 ``client.auth``
     List auth providers and run interactive logins. Token material stays in
@@ -13,7 +13,7 @@ namespaces over profiled OAP 0.1 newline-delimited JSON:
     Direct provider completions (``complete``) and streaming (``stream``).
 ``client.agent``
     Agent sessions and runs. Client-executed tools are rejected explicitly
-    until the OAP endpoint offers ``+control-tools``.
+    until the OXAP endpoint offers ``+control-tools``.
 
 Quick start::
 
@@ -40,19 +40,19 @@ Quick start::
 from __future__ import annotations
 
 from .auth import AuthApi
-from .binary import BinaryResolverOptions, resolve_makai_binary
-from .client import AuthOptions, MakaiClient, connect
+from .binary import BinaryResolverOptions, resolve_oxap_binary
+from .client import AuthOptions, OxapClient, connect
 from .errors import (
-    MakaiAuthError,
-    MakaiAuthErrorKind,
-    MakaiAuthRequiredError,
-    MakaiError,
-    MakaiProtocolError,
-    MakaiStreamError,
-    MakaiStreamErrorKind,
+    OxapAuthError,
+    OxapAuthErrorKind,
+    OxapAuthRequiredError,
+    OxapError,
+    OxapProtocolError,
+    OxapStreamError,
+    OxapStreamErrorKind,
 )
-from ._oap import AgentApi, ModelsApi, ProviderApi
-from .sync import SyncMakaiClient, connect_sync
+from ._oxap import AgentApi, ModelsApi, ProviderApi
+from .sync import SyncOxapClient, connect_sync
 from .transport import Frame, FrameRoute, StdioTransport
 from .types import (
     AgentEnd,
@@ -114,8 +114,8 @@ __all__ = [
     # Entry points
     "connect",
     "connect_sync",
-    "MakaiClient",
-    "SyncMakaiClient",
+    "OxapClient",
+    "SyncOxapClient",
     "AuthOptions",
     # Namespaces
     "AuthApi",
@@ -127,15 +127,15 @@ __all__ = [
     "FrameRoute",
     "Frame",
     "BinaryResolverOptions",
-    "resolve_makai_binary",
+    "resolve_oxap_binary",
     # Errors
-    "MakaiError",
-    "MakaiStreamError",
-    "MakaiStreamErrorKind",
-    "MakaiAuthRequiredError",
-    "MakaiProtocolError",
-    "MakaiAuthError",
-    "MakaiAuthErrorKind",
+    "OxapError",
+    "OxapStreamError",
+    "OxapStreamErrorKind",
+    "OxapAuthRequiredError",
+    "OxapProtocolError",
+    "OxapAuthError",
+    "OxapAuthErrorKind",
     # Requests
     "ChatMessage",
     "Role",

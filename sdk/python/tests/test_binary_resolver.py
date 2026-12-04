@@ -11,18 +11,15 @@ from typing import Iterator
 
 import pytest
 
-from oxap_sdk.binary import BinaryResolverOptions, resolve_makai_binary
+from oxap_sdk.binary import BinaryResolverOptions, resolve_oxap_binary
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in (
         "OXAP_SDK_BINARY_PATH",
-        "OAP_SDK_BINARY_PATH",
         "OXAP_SDK_BINARY_URL",
-        "OAP_SDK_BINARY_URL",
         "OXAP_SDK_BINARY_SHA256",
-        "OAP_SDK_BINARY_SHA256",
     ):
         monkeypatch.delenv(name, raising=False)
 
@@ -39,25 +36,8 @@ def platform_name(name: str) -> str:
     return f"{name}.exe" if os.name == "nt" else name
 
 
-def test_retired_env_path_is_ignored(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    retired = make_binary(tmp_path / "retired", name="from-oap")
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    monkeypatch.setenv("OAP_SDK_BINARY_PATH", str(retired))
-    monkeypatch.chdir(empty)
-    monkeypatch.setenv("PATH", str(empty))
-    assert resolve_makai_binary() == platform_name("oxap")
 
 
-def test_an_oapx_binary_is_not_resolved(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    make_binary(tmp_path / "zig-out" / "bin", name=platform_name("oapx"))
-    make_binary(tmp_path / "zig" / "zig-out" / "bin", name=platform_name("oapx"))
-    make_binary(tmp_path / "bin", name=platform_name("oapx"))
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
-    assert resolve_makai_binary() == platform_name("oxap")
 
 
 def test_oxap_on_path_resolves(
@@ -69,7 +49,7 @@ def test_oxap_on_path_resolves(
     empty.mkdir()
     monkeypatch.chdir(empty)
     monkeypatch.setenv("PATH", str(bin_dir))
-    assert resolve_makai_binary() == str(preferred)
+    assert resolve_oxap_binary() == str(preferred)
 
 
 def test_bare_name_fallback_is_the_oxap_name(
@@ -79,12 +59,12 @@ def test_bare_name_fallback_is_the_oxap_name(
     empty.mkdir()
     monkeypatch.chdir(empty)
     monkeypatch.setenv("PATH", str(empty))
-    assert resolve_makai_binary() == platform_name("oxap")
+    assert resolve_oxap_binary() == platform_name("oxap")
 
 
 def test_explicit_path_wins(tmp_path: Path) -> None:
     binary = make_binary(tmp_path / "explicit")
-    resolved = resolve_makai_binary(BinaryResolverOptions(binary_path=str(binary)))
+    resolved = resolve_oxap_binary(BinaryResolverOptions(binary_path=str(binary)))
     assert resolved == str(binary.resolve())
 
 
@@ -92,25 +72,25 @@ def test_env_path_overrides_option(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     from_env = make_binary(tmp_path / "env")
     from_option = make_binary(tmp_path / "option")
     monkeypatch.setenv("OXAP_SDK_BINARY_PATH", str(from_env))
-    resolved = resolve_makai_binary(BinaryResolverOptions(binary_path=str(from_option)))
+    resolved = resolve_oxap_binary(BinaryResolverOptions(binary_path=str(from_option)))
     assert resolved == str(from_env.resolve())
 
 
 def test_missing_explicit_path_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        resolve_makai_binary(BinaryResolverOptions(binary_path=str(tmp_path / "nope")))
+        resolve_oxap_binary(BinaryResolverOptions(binary_path=str(tmp_path / "nope")))
 
 
 def test_url_requires_checksum() -> None:
     with pytest.raises(ValueError, match="SHA256 checksum is required"):
-        resolve_makai_binary(BinaryResolverOptions(binary_url="https://example.invalid/makai"))
+        resolve_oxap_binary(BinaryResolverOptions(binary_url="https://example.invalid/oxap"))
 
 
 def test_zig_out_before_zig_zig_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     make_binary(tmp_path / "zig-out" / "bin")
     make_binary(tmp_path / "zig" / "zig-out" / "bin")
     monkeypatch.chdir(tmp_path)
-    assert resolve_makai_binary() == str(tmp_path / "zig-out" / "bin" / "oxap")
+    assert resolve_oxap_binary() == str(tmp_path / "zig-out" / "bin" / "oxap")
 
 
 def test_nested_zig_out_used_when_top_level_absent(
@@ -118,7 +98,7 @@ def test_nested_zig_out_used_when_top_level_absent(
 ) -> None:
     make_binary(tmp_path / "zig" / "zig-out" / "bin")
     monkeypatch.chdir(tmp_path)
-    assert resolve_makai_binary() == str(tmp_path / "zig" / "zig-out" / "bin" / "oxap")
+    assert resolve_oxap_binary() == str(tmp_path / "zig" / "zig-out" / "bin" / "oxap")
 
 
 def test_path_lookup_when_no_local_build(
@@ -127,7 +107,7 @@ def test_path_lookup_when_no_local_build(
     on_path = make_binary(tmp_path / "bin")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))
-    assert resolve_makai_binary() == str(on_path)
+    assert resolve_oxap_binary() == str(on_path)
 
 
 def test_falls_back_to_bare_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -135,16 +115,9 @@ def test_falls_back_to_bare_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     empty.mkdir()
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PATH", str(empty))
-    assert resolve_makai_binary() == platform_name("oxap")
+    assert resolve_oxap_binary() == platform_name("oxap")
 
 
-def test_legacy_makai_does_not_shadow_nested_oxap(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    make_binary(tmp_path / "zig-out" / "bin", name="makai")
-    make_binary(tmp_path / "zig" / "zig-out" / "bin", name="oxap")
-    monkeypatch.chdir(tmp_path)
-    assert resolve_makai_binary() == str(tmp_path / "zig" / "zig-out" / "bin" / "oxap")
 
 
 def test_a_directory_named_like_the_binary_does_not_shadow_a_usable_one(
@@ -153,7 +126,7 @@ def test_a_directory_named_like_the_binary_does_not_shadow_a_usable_one(
     (tmp_path / "zig-out" / "bin" / "oxap").mkdir(parents=True)
     real = make_binary(tmp_path / "zig" / "zig-out" / "bin", name="oxap")
     monkeypatch.chdir(tmp_path)
-    assert resolve_makai_binary() == str(real)
+    assert resolve_oxap_binary() == str(real)
 
 
 def test_a_non_executable_file_is_not_the_binary(
@@ -165,18 +138,9 @@ def test_a_non_executable_file_is_not_the_binary(
     (top / "oxap").chmod(0o644)
     real = make_binary(tmp_path / "zig" / "zig-out" / "bin", name="oxap")
     monkeypatch.chdir(tmp_path)
-    assert resolve_makai_binary() == str(real)
+    assert resolve_oxap_binary() == str(real)
 
 
-def test_an_install_predating_the_rename_is_not_resolved(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    make_binary(tmp_path / "bin", name="makai")
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    monkeypatch.chdir(empty)
-    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
-    assert resolve_makai_binary() == platform_name("oxap")
 
 
 class _Server(http.server.BaseHTTPRequestHandler):
@@ -209,12 +173,12 @@ class _FastHTTPServer(http.server.HTTPServer):
 
 @pytest.fixture
 def http_server() -> Iterator[str]:
-    _Server.payload = b"fake-makai-binary"
+    _Server.payload = b"fake-oxap-binary"
     server = _FastHTTPServer(("127.0.0.1", 0), _Server)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}/makai"
+        yield f"http://127.0.0.1:{server.server_port}/oxap"
     finally:
         server.shutdown()
         server.server_close()
@@ -222,18 +186,18 @@ def http_server() -> Iterator[str]:
 
 
 def test_url_download_verifies_checksum(tmp_path: Path, http_server: str) -> None:
-    digest = hashlib.sha256(b"fake-makai-binary").hexdigest()
+    digest = hashlib.sha256(b"fake-oxap-binary").hexdigest()
     cache = tmp_path / "cache"
-    resolved = resolve_makai_binary(
+    resolved = resolve_oxap_binary(
         BinaryResolverOptions(
             binary_url=http_server, checksum_sha256=digest, cache_dir=str(cache)
         )
     )
-    assert Path(resolved).read_bytes() == b"fake-makai-binary"
+    assert Path(resolved).read_bytes() == b"fake-oxap-binary"
     assert os.access(resolved, os.X_OK)
 
     # A second resolve is served from cache without re-downloading.
-    again = resolve_makai_binary(
+    again = resolve_oxap_binary(
         BinaryResolverOptions(
             binary_url=http_server, checksum_sha256=digest, cache_dir=str(cache)
         )
@@ -243,7 +207,7 @@ def test_url_download_verifies_checksum(tmp_path: Path, http_server: str) -> Non
 
 def test_url_download_rejects_checksum_mismatch(tmp_path: Path, http_server: str) -> None:
     with pytest.raises(ValueError, match="checksum mismatch"):
-        resolve_makai_binary(
+        resolve_oxap_binary(
             BinaryResolverOptions(
                 binary_url=http_server,
                 checksum_sha256="0" * 64,
@@ -255,19 +219,19 @@ def test_url_download_rejects_checksum_mismatch(tmp_path: Path, http_server: str
 def test_poisoned_cache_entry_is_replaced(tmp_path: Path, http_server: str) -> None:
     cache = tmp_path / "cache"
     cache.mkdir()
-    (cache / "makai").write_bytes(b"tampered")
-    digest = hashlib.sha256(b"fake-makai-binary").hexdigest()
-    resolved = resolve_makai_binary(
+    (cache / "oxap").write_bytes(b"tampered")
+    digest = hashlib.sha256(b"fake-oxap-binary").hexdigest()
+    resolved = resolve_oxap_binary(
         BinaryResolverOptions(
             binary_url=http_server, checksum_sha256=digest, cache_dir=str(cache)
         )
     )
-    assert Path(resolved).read_bytes() == b"fake-makai-binary"
+    assert Path(resolved).read_bytes() == b"fake-oxap-binary"
 
 
 def test_rejects_non_http_url(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="unsupported binary_url scheme"):
-        resolve_makai_binary(
+        resolve_oxap_binary(
             BinaryResolverOptions(
                 binary_url="file:///etc/passwd",
                 checksum_sha256="0" * 64,
@@ -306,30 +270,8 @@ def named_server() -> Iterator[tuple[str, list[str]]]:
 _OXAP_BODY = b"#!/bin/sh\necho oxap\n"
 
 
-def test_retired_url_is_ignored(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named_server: tuple[str, list[str]]
-) -> None:
-    base, requests = named_server
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    monkeypatch.setenv("OAP_SDK_BINARY_URL", f"{base}/dist/oxap")
-    monkeypatch.setenv("OAP_SDK_BINARY_SHA256", hashlib.sha256(_OXAP_BODY).hexdigest())
-    monkeypatch.chdir(empty)
-    monkeypatch.setenv("PATH", str(empty))
-    resolved = resolve_makai_binary(BinaryResolverOptions(cache_dir=str(tmp_path / "cache")))
-    assert resolved == platform_name("oxap")
-    assert requests == []
 
 
-def test_the_retired_checksum_does_not_satisfy_the_oxap_url(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named_server: tuple[str, list[str]]
-) -> None:
-    base, requests = named_server
-    monkeypatch.setenv("OXAP_SDK_BINARY_URL", f"{base}/dist/oxap")
-    monkeypatch.setenv("OAP_SDK_BINARY_SHA256", hashlib.sha256(_OXAP_BODY).hexdigest())
-    with pytest.raises(ValueError, match="SHA256 checksum is required"):
-        resolve_makai_binary(BinaryResolverOptions(cache_dir=str(tmp_path / "cache")))
-    assert requests == []
 
 
 def test_an_environment_url_takes_the_option_checksum(
@@ -337,7 +279,7 @@ def test_an_environment_url_takes_the_option_checksum(
 ) -> None:
     base, _ = named_server
     monkeypatch.setenv("OXAP_SDK_BINARY_URL", f"{base}/dist/oxap")
-    resolved = resolve_makai_binary(
+    resolved = resolve_oxap_binary(
         BinaryResolverOptions(
             checksum_sha256=hashlib.sha256(_OXAP_BODY).hexdigest(),
             cache_dir=str(tmp_path / "cache"),
@@ -346,24 +288,15 @@ def test_an_environment_url_takes_the_option_checksum(
     assert Path(resolved).read_bytes() == _OXAP_BODY
 
 
-def test_an_option_url_takes_the_oxap_checksum_and_not_the_retired_one(
+def test_an_option_url_takes_the_oxap_checksum(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named_server: tuple[str, list[str]]
 ) -> None:
     base, _ = named_server
     cache = tmp_path / "cache"
     monkeypatch.setenv("OXAP_SDK_BINARY_SHA256", hashlib.sha256(_OXAP_BODY).hexdigest())
-    preferred = resolve_makai_binary(
+    preferred = resolve_oxap_binary(
         BinaryResolverOptions(
             binary_url=f"{base}/dist/oxap", checksum_sha256="0" * 64, cache_dir=str(cache / "a")
         )
     )
     assert Path(preferred).read_bytes() == _OXAP_BODY
-
-    monkeypatch.delenv("OXAP_SDK_BINARY_SHA256")
-    monkeypatch.setenv("OAP_SDK_BINARY_SHA256", hashlib.sha256(_OXAP_BODY).hexdigest())
-    with pytest.raises(ValueError, match="binary checksum mismatch"):
-        resolve_makai_binary(
-            BinaryResolverOptions(
-                binary_url=f"{base}/dist/oxap", checksum_sha256="0" * 64, cache_dir=str(cache / "b")
-            )
-        )

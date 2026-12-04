@@ -107,7 +107,7 @@ def main():
     for index, raw in enumerate(invalid):
         values = consumer(args.python_sdk, raw, output, f"invalid-{index}")
         assert all(value.get("error") == "malformed_response" and
-                   value.get("error_type") == "MakaiProtocolError" and "usage" not in value
+                   value.get("error_type") == "OxapProtocolError" and "usage" not in value
                    for value in values), (raw, values)
     print(f"Public Python consumer: {len(cases)} valid + {len(invalid)} invalid cases × 4 APIs passed", flush=True)
     validators(output)
