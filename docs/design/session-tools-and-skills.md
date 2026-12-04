@@ -336,6 +336,9 @@ Codex, the reference implementation:
    scopes `skills.config` can disable, and whether `skills/list` reflects a
    thread's `skills.config`. This gates 8 and 9. If it fails,
    revise this design first.
+   Done: a loaded thread kept its old `config`, an unloaded one applied the
+   new one, and `skills/list` did not reflect it. Steps 8 and 9 use the
+   unload reattach above instead.
 6. Go and Rust Codex adapters send `mcp_servers` in `config` (about 80 each;
    no corpus case attaches a source, so no case changes).
 7. All three trees: `action.tools.list` and `source` on attributed MCP calls.
