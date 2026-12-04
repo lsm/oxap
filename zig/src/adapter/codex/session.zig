@@ -333,6 +333,7 @@ pub const Reducer = struct {
     clock: i64 = 0,
     next_request: i64,
     thread_id: []const u8 = "",
+    skill_directory: []const u8 = "",
     session_id: []const u8 = "",
     thread_usage: TokenTotals = .{},
     context_usage: ?ContextUsage = null,
@@ -457,6 +458,10 @@ pub const Reducer = struct {
     }
 
     pub fn openWithSources(self: *Reducer, mcp_servers: ?std.json.Value) !void {
+        try self.openWithPolicy(mcp_servers, null);
+    }
+
+    pub fn openWithPolicy(self: *Reducer, mcp_servers: ?std.json.Value, skill_config: ?std.json.Value) !void {
         if (self.options.participant.len == 0) return Error.InvalidParticipant;
         if (self.opening or self.opened) return Error.AlreadyOpened;
         self.opening = true;
@@ -468,12 +473,14 @@ pub const Reducer = struct {
                 .sandbox = self.options.sandbox,
                 .settings = self.options.settings,
                 .mcp_servers = mcp_servers,
+                .skill_config = skill_config,
             });
             try self.call(.thread_start, native.method_thread_start, params);
             return;
         }
         var host = self.hostPermissions();
         host.mcp_servers = mcp_servers;
+        host.skill_config = skill_config;
         const params = try native.threadResumeParams(self.allocator(), self.options.resume_thread_id, host);
         try self.call(.thread_resume, native.method_thread_resume, params);
     }
@@ -634,6 +641,7 @@ pub const Reducer = struct {
         kept.context_model = try keep.dupe(u8, self.context_model);
         if (self.context_compaction_id) |id| kept.context_compaction_id = try keep.dupe(u8, id);
         kept.saved = self.saved;
+        kept.skill_directory = try keep.dupe(u8, self.skill_directory);
         kept.spawned = self.spawned;
         try kept.commands.ensureTotalCapacity(keep, self.commands.count());
         for (self.commands.keys()) |id| kept.commands.putAssumeCapacity(try keep.dupe(u8, id), {});
@@ -799,6 +807,16 @@ pub const Reducer = struct {
         try self.call(.mcp_status, mcp_status_method, .{ .object = params });
     }
 
+    pub fn listSkills(self: *Reducer) !void {
+        const arena = self.allocator();
+        var params: std.json.ObjectMap = .empty;
+        var directories = std.json.Array.init(arena);
+        const cwd = if (self.skill_directory.len > 0) self.skill_directory else self.options.working_directory;
+        if (cwd.len > 0) try directories.append(str(cwd));
+        try params.put(arena, "cwds", .{ .array = directories });
+        try self.call(.mcp_status, "skills/list", .{ .object = params });
+    }
+
     pub fn expireMcpStatus(self: *Reducer) void {
         for (self.pending.items) |*entry| {
             if (entry.call == .mcp_status) entry.expired = true;
@@ -839,6 +857,7 @@ pub const Reducer = struct {
                 if (!native.decodes(result, native.thread_start_response)) return self.callFailed(what, undecodable(what));
                 const thread = native.text(result, &.{ "thread", "id" });
                 if (thread.len == 0) return self.callFailed(what, .{ .method = callMethod(what), .message = "thread/start returned no thread id" });
+                self.skill_directory = native.text(result, &.{"cwd"});
                 try self.opens(thread);
                 if (self.options.model.len == 0) {
                     self.state.current_model_id = try self.allocator().dupe(u8, native.text(result, &.{"model"}));
@@ -855,6 +874,7 @@ pub const Reducer = struct {
                 if (resumed_model.len > 0) self.options.model = try self.allocator().dupe(u8, resumed_model);
                 const resumed_effort = native.text(result, &.{"reasoningEffort"});
                 if (self.options.settings.reasoning_effort.len == 0 and resumed_effort.len > 0) self.options.settings.reasoning_effort = try self.allocator().dupe(u8, resumed_effort);
+                self.skill_directory = native.text(result, &.{"cwd"});
                 try self.opens(thread);
                 self.state.recovered = self.options.reopen;
             },
@@ -1811,6 +1831,8 @@ pub const selection_constraints = constraints: {
 
 const tool_families = "only pinned command, file-change, and MCP item families are normalized";
 
+pub const skill_selection_reason = "Reattaches the thread with skill filters. Earlier skill instructions stay in history. A first run's choice must ride the open message.";
+
 pub const features = [_]Feature{
     .{ .name = "action.permissions", .level = "native", .reason = "command and file-change reverse approvals are correlated and round-trip once" },
     .{ .name = "action.tools", .level = "degraded", .reason = tool_families },
@@ -1824,6 +1846,7 @@ pub const features = [_]Feature{
     .{ .name = "run.reconciliation", .level = "emulated", .reason = "state is the adapter's canonical projection of native observations" },
     .{ .name = "run.replay", .level = "degraded", .reason = "only adapter-emitted events in bounded process memory are replayable" },
     .{ .name = "run.resume", .level = "degraded", .reason = "thread/resume restores native attachment; canonical replay is bounded process memory" },
+    .{ .name = "run.skill_selection", .level = "degraded", .scope = "run", .reason = skill_selection_reason },
     .{ .name = "run.status", .level = "native" },
     .{ .name = "run.streaming", .level = "native" },
     .{ .name = "run.structured_output", .level = "native", .reason = "turn/start.outputSchema constrains the turn's final assistant message" },
@@ -1835,6 +1858,7 @@ pub const features = [_]Feature{
     .{ .name = "session.open.reopen", .level = "native", .reason = "thread/resume reloads the thread the session's binding names and reports the model it resumed under" },
     .{ .name = "session.reasoning", .level = "native", .reason = "thread/start's config sets model_reasoning_effort, and a live change rides the next turn/start's effort, which Codex keeps for the turns after it; off is Codex's none", .modes = &.{ "session_open", "session_live" } },
     .{ .name = "session.state", .level = "native" },
+    .{ .name = "skills.list", .level = "native" },
     .{ .name = "user_input", .level = "degraded", .reason = "Codex option questions normalize to OXAP single-choice input" },
 };
 
