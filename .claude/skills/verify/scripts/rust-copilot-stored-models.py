@@ -130,11 +130,16 @@ def content_cases(binary, origin, zig):
         if not completed(frame, requests):
             return False
         messages = requests[0][0]["messages"]
-        return ([message["role"] for message in messages] == ["user", "assistant", "tool", "tool", "user"]
-                and [(call["id"], call["function"]["name"], json.loads(call["function"]["arguments"]))
-                     for call in messages[1]["tool_calls"]] == [("call_a", "lookup", {"x": 1}), ("call_b", "lookup", {})]
-                and [(message["tool_call_id"], json.loads(message["content"])) for message in messages[2:4]]
-                == [("call_a", {"ok": True}), ("call_b", None)] and messages[4]["content"] == "continue")
+        if [message["role"] for message in messages] != ["user", "assistant", "tool", "tool", "tool", "user"]:
+            return False
+        calls = [(call["id"], call["function"]["name"], json.loads(call["function"]["arguments"]))
+                 for call in messages[1]["tool_calls"]]
+        first, second, third = messages[2:5]
+        return (calls == [("call_a", "lookup", {"x": 1}), ("call_b", "lookup", {}), ("call_c", "lookup", {})]
+                and first["tool_call_id"] == "call_a" and json.loads(first["content"]) == {"ok": True}
+                and second["tool_call_id"] == "call_b" and json.loads(second["content"]) is None
+                and third["tool_call_id"] == "call_c" and third["content"] == result_text
+                and messages[5]["content"] == "continue")
 
     def refused(frame, requests):
         return not requests and frame.get("payload", {}).get("error", {}).get("code") == "unsupported_feature"
@@ -143,6 +148,7 @@ def content_cases(binary, origin, zig):
         return (refused(frame, requests) and frame.get("type") == "inference.create.response"
                 and "round_trips_carry" in frame["payload"]["error"]["message"])
 
+    result_text = 'done: "match"'
     return [
         content_probe(binary, origin, zig, "inline image", [{"role": "user", "content": [
             {"type": "text", "text": "look"}, {"type": "image", "image": {"data": PNG, "media_type": "image/png"}},
@@ -152,9 +158,11 @@ def content_cases(binary, origin, zig):
             {"role": "assistant", "content": [
                 {"type": "tool_call", "tool_call_id": "call_a", "name": "lookup", "arguments_json": {"x": 1}},
                 {"type": "tool_call", "tool_call_id": "call_b", "name": "lookup", "arguments_json": {}},
+                {"type": "tool_call", "tool_call_id": "call_c", "name": "lookup", "arguments_json": {}},
             ]},
             {"role": "tool", "content": [{"type": "tool_result", "tool_call_id": "call_a", "result": {"ok": True}}]},
             {"role": "user", "content": [{"type": "tool_result", "tool_call_id": "call_b", "result": None},
+                                        {"type": "tool_result", "tool_call_id": "call_c", "result": result_text},
                                         {"type": "text", "text": "continue"}]},
         ], tool),
         content_probe(binary, origin, zig, "remote image", [{"role": "user", "content": [

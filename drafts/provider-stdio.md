@@ -64,8 +64,10 @@ On the Rust and Zig endpoints, a user turn can carry inline images alongside
 text. Each image supplies `data` and `media_type`. URL images and images in
 system, developer or assistant messages are refused with `unsupported_feature`.
 Callers can replay assistant tool calls and send their results in user or tool
-messages. The endpoint keeps the call ID and result value and forwards any text
-or inline images in the same message as user input after the results. An
+messages. The endpoint keeps the call ID and result value. When forwarding a
+result as text, it uses the contents of a string directly and serializes other
+values as JSON. It forwards any text or inline images in the same message as
+user input after the results. An
 endpoint whose provider descriptor sets `round_trips_carry: false` refuses
 replayed tool calls with a `carry` before contacting the provider.
 
