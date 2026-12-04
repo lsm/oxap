@@ -1,12 +1,14 @@
 #[cfg(unix)]
 mod probe {
+    use std::path::Path;
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     use crossbeam_channel::{bounded, Receiver};
     use oxap_agent::{
-        Cancel, Config, Event as AgentEvent, McpSession, Permission, Streamer, TurnRequest,
-        REJECTED,
+        Cancel, Config, Event as AgentEvent, McpSession, Permission, Streamer, Termination,
+        TurnRequest, REJECTED,
     };
     use oxap_protocol::{
         ToolSourceAttachment, TOOL_SOURCE_MCP, TOOL_SOURCE_PROCESS, TOOL_SOURCE_REMOTE,
@@ -51,15 +53,21 @@ mod probe {
 
     pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let args: Vec<_> = std::env::args().skip(1).collect();
-        let [endpoint, python, script] = args.as_slice() else {
-            return Err("expected endpoint, Python and fixture script".into());
+        let [endpoint, python, script, workspace] = args.as_slice() else {
+            return Err("expected endpoint, Python, fixture script and workspace".into());
         };
+        let workspace = Path::new(workspace);
         let local = ToolSourceAttachment {
             id: "local".into(),
             kind: TOOL_SOURCE_PROCESS.into(),
             protocol: TOOL_SOURCE_MCP.into(),
             command: python.clone(),
-            args: vec!["-u".into(), "-c".into(), script.clone()],
+            args: vec![
+                "-u".into(),
+                "-c".into(),
+                script.clone(),
+                workspace.to_str().unwrap().into(),
+            ],
             ..Default::default()
         };
         let remote = ToolSourceAttachment {
@@ -90,7 +98,11 @@ mod probe {
             .collect();
         assert_eq!(
             listed,
-            [("mcp_local_probe", "local"), ("mcp_remote_echo", "remote")]
+            [
+                ("mcp_local_probe", "local"),
+                ("mcp_local_echo", "local"),
+                ("mcp_remote_echo", "remote"),
+            ]
         );
         assert!(session
             .tools()
@@ -122,7 +134,7 @@ mod probe {
         assert!(run.wait().is_some(), "{:?}", run.err());
         {
             let asked = streamer.tools.lock().unwrap();
-            assert_eq!(asked.len(), 3);
+            assert_eq!(asked.len(), 4);
             assert_eq!(asked[0], builtin);
             for (actual, listed) in asked[1..].iter().zip(session.tools()) {
                 assert_eq!(actual.name, listed.name);
@@ -138,8 +150,13 @@ mod probe {
         let run = empty.start_run(Cancel::new(), config.clone(), prompts())?;
         assert!(run.wait().is_some(), "{:?}", run.err());
         assert_eq!(*streamer.tools.lock().unwrap(), [builtin]);
-        println!("sources=local,remote model_tools=native,mcp_local_probe,mcp_remote_echo isolated=native collision=refused");
-        verify_permissions(&session, config)?;
+        println!("sources=local,remote model_tools=native,mcp_local_probe,mcp_local_echo,mcp_remote_echo isolated=native collision=refused");
+        verify_permissions(&session, config.clone())?;
+        let pending = verify_cancel(&session, config, workspace)?;
+        drop(session);
+        assert!(workspace.join("process-closed").is_file());
+        assert!(pending.result().is_some());
+        println!("calls=process,http cancellation=observed close=process,http");
         Ok(())
     }
 
@@ -147,7 +164,12 @@ mod probe {
         session: &McpSession,
         mut config: Config,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let names = ["mcp_local_probe", "mcp_remote_echo", "native"];
+        let names = [
+            "mcp_local_probe",
+            "mcp_local_echo",
+            "mcp_remote_echo",
+            "native",
+        ];
         config.streamer = Arc::new(ModelProbe {
             calls: names
                 .iter()
@@ -155,7 +177,7 @@ mod probe {
                     AssistantBlock::ToolCall(ToolCall {
                         id: name.into(),
                         name: name.into(),
-                        arguments: r#"{"path":"receipt.txt"}"#.into(),
+                        arguments: r#"{"text":"receipt"}"#.into(),
                         ..Default::default()
                     })
                 })
@@ -163,7 +185,10 @@ mod probe {
             ..Default::default()
         });
         for (answer, expected) in [
-            (Some(Approval::Approve), &["mcp_remote_echo", "native"][..]),
+            (
+                Some(Approval::Approve),
+                &["mcp_local_echo", "mcp_remote_echo", "native"][..],
+            ),
             (Some(Approval::Reject), &["native"][..]),
             (None, &["native"][..]),
         ] {
@@ -184,19 +209,26 @@ mod probe {
                 config.clone(),
                 vec![Message::User(UserContent::Text("Use the tools".into()))],
             )?;
-            let mut dispatched = Vec::new();
+            let mut requested = Vec::new();
+            let mut delegated = Vec::new();
             loop {
                 let event = run.events().recv_timeout(Duration::from_secs(3))?;
                 if let AgentEvent::ToolCallRequested(call) = event {
-                    dispatched.push(call.name);
-                    run.resolve_tool(&call.id, ToolResult::default())?;
+                    requested.push(call.name.clone());
+                    if run.resolve_tool(&call.id, ToolResult::default()).is_ok() {
+                        delegated.push(call.name);
+                    }
                 } else if event.is_terminal() {
                     break;
                 }
             }
-            assert_eq!(dispatched, expected, "{answer:?}");
+            assert_eq!(requested, expected, "{answer:?}");
+            assert_eq!(delegated, ["native"], "{answer:?}");
             let wanted_prompts = if answer.is_some() {
-                vec![("mcp_remote_echo".to_string(), Operation::External)]
+                vec![
+                    ("mcp_local_echo".to_string(), Operation::External),
+                    ("mcp_remote_echo".to_string(), Operation::External),
+                ]
             } else {
                 vec![]
             };
@@ -214,18 +246,62 @@ mod probe {
             for (result, name) in results.into_iter().zip(names) {
                 assert_eq!(result.tool_name, name);
                 assert_eq!(result.is_error, !expected.contains(&name));
-                if result.is_error {
+                let expected_text = match (result.is_error, name) {
+                    (true, _) => Some(REJECTED),
+                    (false, "mcp_local_echo") => Some("process:receipt"),
+                    (false, "mcp_remote_echo") => Some("receipt"),
+                    _ => None,
+                };
+                if let Some(text) = expected_text {
                     assert_eq!(
                         result.parts,
-                        [ContentPart::Text(TextPart {
-                            text: REJECTED.into()
-                        })]
+                        [ContentPart::Text(TextPart { text: text.into() })]
                     );
                 }
             }
         }
         println!("permissions=external-asked,destructive-refused,no-gate-refused,native-allowed");
         Ok(())
+    }
+
+    fn verify_cancel(
+        session: &McpSession,
+        mut config: Config,
+        workspace: &Path,
+    ) -> Result<oxap_agent::Run, Box<dyn std::error::Error>> {
+        config.streamer = Arc::new(ModelProbe {
+            calls: vec![AssistantBlock::ToolCall(ToolCall {
+                id: "pending".into(),
+                name: "mcp_local_echo".into(),
+                arguments: r#"{"text":"hang"}"#.into(),
+                ..Default::default()
+            })],
+            ..Default::default()
+        });
+        config.gate = Some(Arc::new(Permission::new(
+            Engine::new("/workspace").with_approver(|_| Approval::Approve),
+        )));
+        let run = session.start_run(
+            Cancel::new(),
+            config,
+            vec![Message::User(UserContent::Text("Cancel this call".into()))],
+        )?;
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !workspace.join("process-pending").is_file() {
+            assert!(Instant::now() < deadline, "process never received the call");
+            thread::sleep(Duration::from_millis(10));
+        }
+        run.cancel();
+        loop {
+            if let AgentEvent::AgentEnd(result) =
+                run.events().recv_timeout(Duration::from_secs(3))?
+            {
+                assert_eq!(result.termination, Termination::Cancelled);
+                break;
+            }
+        }
+        assert!(run.wait().is_some());
+        Ok(run)
     }
 
     fn config(streamer: Arc<ModelProbe>, builtin: Tool) -> Config {
