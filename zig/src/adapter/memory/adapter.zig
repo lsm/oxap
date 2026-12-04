@@ -2073,10 +2073,11 @@ test "memory refuses to exclude its mandatory scripted tool" {
     defer probe.deinit();
     const refusals = [_][]const u8{ "{\"allowed\":[]}", "{\"disallowed\":[\"unknown\",\"scripted_tool\"]}" };
     for (refusals) |policy| {
+        var messages = [_]wire.Message{.{ .role = .user, .content = .{ .text = "run" } }};
         var refusal = contract.Refusal{};
         try testing.expectError(error.UnsupportedFeature, probe.session.submit(probe.a(), &.{
             .session_id = "s1",
-            .messages = &.{.{ .role = .user, .content = .{ .text = "run" } }},
+            .messages = &messages,
             .delivery = .auto,
             .tool_choice_json = policy,
         }, "", &refusal));
