@@ -49,7 +49,7 @@ func runEndpoint(ctx context.Context, verb, backendFlag string, args []string, s
 		return fmt.Errorf("%s needs stdin", verb)
 	}
 
-	registry, err := loadRegistry(*configPath, *historyPath)
+	registry, err := loadRegistry(*configPath, *historyPath, true)
 	if err != nil {
 		return err
 	}

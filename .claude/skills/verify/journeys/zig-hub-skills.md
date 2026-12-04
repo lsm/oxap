@@ -4,7 +4,7 @@ Run from the repository root using the isolated Verify setup:
 
 ```sh
 zig build --build-file zig/build.zig install --prefix "$EVIDENCE/zig" -Doptimize=ReleaseSafe
-python3 .claude/skills/verify/scripts/zig-hub-skills.py "$EVIDENCE/zig/bin/oxap"
+python3 .claude/skills/verify/scripts/hub-skills.py "$EVIDENCE/zig/bin/oxap"
 ```
 
 Require exit 0. The consumer starts a memory hub on each transport and reads

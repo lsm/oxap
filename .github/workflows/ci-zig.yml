@@ -505,9 +505,15 @@ jobs:
 
       - name: Verify DeepSeek model switching over stdio
         run: |
-          go build -o /tmp/oapx-hub/bin/goap ./go/cmd/goap
+          go_hub=/tmp/oapx-hub/bin/goap
+          go build -o "$go_hub" ./go/cmd/goap
           python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py /tmp/oapx-hub/bin/oxap
-          python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py /tmp/oapx-hub/bin/goap --verb hub
+          python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$go_hub" --verb hub
+
+      - name: Verify Go hub skill catalogs over stdio, HTTP and Session.Skills
+        run: |
+          go build -o "$RUNNER_TEMP/go-client-skills" .claude/skills/verify/scripts/go-client-skills.go
+          python3 .claude/skills/verify/scripts/hub-skills.py /tmp/oapx-hub/bin/goap --go-client "$RUNNER_TEMP/go-client-skills"
 
       - name: Verify Hermes custom endpoint routing and key redaction
         run: python3 .claude/skills/verify/scripts/hermes-model-endpoint.py --binary /tmp/oapx-hub/bin/oxap

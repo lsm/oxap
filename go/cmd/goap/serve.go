@@ -47,7 +47,7 @@ func runHub(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return errors.New("hub --stdio takes no listen address; --addr and --stdio are mutually exclusive")
 	}
 
-	registry, err := loadRegistry(*configPath, *bindingsPath)
+	registry, err := loadRegistry(*configPath, *bindingsPath, false)
 	if err != nil {
 		return err
 	}
@@ -240,8 +240,8 @@ func homeDirectory() string {
 	return home
 }
 
-func loadRegistry(configPath, historyPath string) (*serve.Registry, error) {
-	var options serve.RegistryOptions
+func loadRegistry(configPath, historyPath string, rawMemory bool) (*serve.Registry, error) {
+	options := serve.RegistryOptions{RawMemory: rawMemory}
 	if historyPath != "" {
 		options.IDs = serve.TaggedIDs()
 	}

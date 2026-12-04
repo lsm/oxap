@@ -10,7 +10,6 @@ import (
 	"github.com/lsm/oxap/go/binding"
 	"io"
 	"log"
-	"maps"
 	"time"
 
 	base "github.com/lsm/oxap/go/adapter"
@@ -174,6 +173,7 @@ func (h *Hub) openIn(ctx context.Context, adapterName, directory string, request
 			h.recordBinding(context.Background(), released.binding, binding.ActionClosed, h.now())
 		}
 	})
+	entry.probe = implementation.Probe
 	entry.runs = h.sessions.runs
 	entry.work.directory = placed
 	opened := h.openRecord(ctx, adapterName, placed, implementation, state, request)
@@ -336,13 +336,6 @@ func (h *Hub) Probe(ctx context.Context, name string) (base.Descriptor, error) {
 	}
 	if descriptor.CapabilityRevision == "" {
 		return base.Descriptor{}, errors.New("adapter descriptor carries no capability revision")
-	}
-	_, listsSkills := descriptor.Capabilities.Features[protocol.FeatureSkillsList]
-	_, selectsSkills := descriptor.Capabilities.Features[protocol.FeatureSkillSelection]
-	if listsSkills || selectsSkills {
-		descriptor.Capabilities.Features = maps.Clone(descriptor.Capabilities.Features)
-		delete(descriptor.Capabilities.Features, protocol.FeatureSkillsList)
-		delete(descriptor.Capabilities.Features, protocol.FeatureSkillSelection)
 	}
 	return descriptor, nil
 }

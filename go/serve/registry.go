@@ -52,6 +52,7 @@ type adapterEntry struct {
 	Model            string   `json:"model"`
 	JournalCapacity  int      `json:"journal_capacity"`
 	ids              base.IDGenerator
+	rawMemory        bool
 
 	AllowedTools      []string `json:"allowed_tools"`
 	UnrestrictedTools bool     `json:"unrestricted_tools"`
@@ -286,7 +287,8 @@ func (r *Registry) ToolSourceNames() []string {
 }
 
 type RegistryOptions struct {
-	IDs base.IDGenerator
+	IDs       base.IDGenerator
+	RawMemory bool
 }
 
 func DefaultRegistry() (*Registry, error) {
@@ -295,7 +297,7 @@ func DefaultRegistry() (*Registry, error) {
 
 func DefaultRegistryWith(options RegistryOptions) (*Registry, error) {
 	registry := NewRegistry()
-	if err := registry.Register("memory", base.NewMemory(base.Config{IDs: options.IDs})); err != nil {
+	if err := registry.Register("memory", base.NewMemory(base.Config{IDs: options.IDs, Raw: options.RawMemory})); err != nil {
 		return nil, err
 	}
 	return registry, nil
@@ -350,6 +352,7 @@ func LoadRegistryWith(path string, environ func(string) (string, bool), options 
 	for _, name := range sortedKeys(file.Adapters) {
 		entry := file.Adapters[name]
 		entry.ids = options.IDs
+		entry.rawMemory = options.RawMemory
 		file.Adapters[name] = entry
 		implementation, err := buildAdapter(name, entry, environ)
 		if err != nil {
@@ -407,7 +410,7 @@ func buildAdapter(name string, entry adapterEntry, environ func(string) (string,
 	}
 	switch kind {
 	case "memory":
-		return base.NewMemory(base.Config{JournalCapacity: entry.JournalCapacity, IDs: entry.ids}), nil
+		return base.NewMemory(base.Config{JournalCapacity: entry.JournalCapacity, IDs: entry.ids, Raw: entry.rawMemory}), nil
 	case "claude":
 		posture, err := claudeToolPosture(name, entry)
 		if err != nil {

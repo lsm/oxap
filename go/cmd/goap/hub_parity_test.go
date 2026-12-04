@@ -213,7 +213,7 @@ func TestHubStdioAnswersGoapAndOapxTheSame(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			goAnswers := runHubScript(t, oapBinary(t), hubFlags(), lines)
 			zigAnswers := runHubScript(t, oapx, oxapHubArgs(t, memoryRegistry), lines)
-			assertSameHubAnswers(t, name, lines, goAnswers, zigAnswers, zigHubMemoryRevision)
+			assertSameHubAnswers(t, name, lines, goAnswers, zigAnswers, hubMemoryRevision)
 		})
 	}
 	for name, scenario := range hubConfiguredScenarios {
@@ -224,7 +224,7 @@ func TestHubStdioAnswersGoapAndOapxTheSame(t *testing.T) {
 			}
 			goAnswers := runHubScript(t, oapBinary(t), hubFlags("--config", config), scenario.lines)
 			zigAnswers := runHubScript(t, oapx, oxapHubArgs(t, scenario.config), scenario.lines)
-			assertSameHubAnswers(t, name, scenario.lines, goAnswers, zigAnswers, zigHubMemoryRevision)
+			assertSameHubAnswers(t, name, scenario.lines, goAnswers, zigAnswers, hubMemoryRevision)
 			scenario.check(t, goAnswers)
 			scenario.check(t, zigAnswers)
 		})
@@ -439,10 +439,10 @@ func expectedHubIDs(lines []string, stopAt int) []string {
 	return ids
 }
 
-func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, zigAnswers map[string]map[string]any, peerRevision string) {
+func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, peerAnswers map[string]map[string]any, peerRevision string) {
 	t.Helper()
-	if len(goAnswers) != len(zigAnswers) {
-		t.Errorf("goap answered %d requests and oapx answered %d", len(goAnswers), len(zigAnswers))
+	if len(goAnswers) != len(peerAnswers) {
+		t.Errorf("goap answered %d requests and the peer answered %d", len(goAnswers), len(peerAnswers))
 	}
 	stopAt := len(lines) - 1
 	if at, stops := hubWireStops[name]; stops {
@@ -456,21 +456,21 @@ func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, 
 	sort.Strings(ids)
 	for _, id := range ids {
 		goAnswer, goPresent := goAnswers[id]
-		zigAnswer, zigPresent := zigAnswers[id]
-		if !goPresent && !zigPresent {
+		peerAnswer, peerPresent := peerAnswers[id]
+		if !goPresent && !peerPresent {
 			t.Errorf("request %s was answered by neither tree, so nothing was compared", id)
 			continue
 		}
-		if !goPresent || !zigPresent {
-			t.Errorf("request %s: goap answered %t, oapx answered %t", id, goPresent, zigPresent)
+		if !goPresent || !peerPresent {
+			t.Errorf("request %s: goap answered %t, peer answered %t", id, goPresent, peerPresent)
 			continue
 		}
-		assertMemoryHub(t, goAnswer, memoryRevision)
-		assertMemoryHub(t, zigAnswer, peerRevision)
+		assertMemoryHub(t, goAnswer, hubMemoryRevision, peerRevision == memoryRevision)
+		assertMemoryHub(t, peerAnswer, peerRevision, false)
 		goJSON, _ := json.MarshalIndent(goAnswer, "", "  ")
-		zigJSON, _ := json.MarshalIndent(zigAnswer, "", "  ")
-		if string(goJSON) != string(zigJSON) {
-			t.Errorf("request %s answered differently:\ngoap: %s\noapx: %s", id, goJSON, zigJSON)
+		peerJSON, _ := json.MarshalIndent(peerAnswer, "", "  ")
+		if string(goJSON) != string(peerJSON) {
+			t.Errorf("request %s answered differently:\ngoap: %s\npeer: %s", id, goJSON, peerJSON)
 		}
 	}
 }

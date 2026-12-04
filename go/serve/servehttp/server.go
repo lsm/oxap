@@ -85,6 +85,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /sessions/{id}/events", s.handleEvents)
 	mux.HandleFunc("GET /sessions/{id}/state", s.handleState)
 	mux.HandleFunc("GET /sessions/{id}/tools", s.handleTools)
+	mux.HandleFunc("GET /sessions/{id}/skills", s.handleSkills)
 	mux.HandleFunc("GET /sessions/{id}/models", s.handleModels)
 	mux.HandleFunc("POST /sessions/{id}/submit", s.handleSubmit)
 	mux.HandleFunc("POST /sessions/{id}/resolve", s.handleResolve)
@@ -709,6 +710,28 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	}
 	response.InReplyTo = s.nextID("request")
 	response.SessionID = state.SessionID
+	writeEnvelope(w, http.StatusOK, response)
+}
+
+func (s *Server) handleSkills(w http.ResponseWriter, r *http.Request) {
+	entry, ok := s.lookupSession(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	request := protocol.SkillsListRequest{SessionID: entry.ID(), AllowDegradedFeatures: r.URL.Query()["allow_degraded"]}
+	catalog, err := entry.Skills(r.Context(), request)
+	if err != nil {
+		s.writeControlError(w, err, http.StatusBadGateway, "skills_failed", protocol.Envelope{SessionID: entry.ID()})
+		return
+	}
+	response, err := protocol.NewEnvelope(protocol.TypeSkillsListResponse, s.nextID("response"), catalog.Skills)
+	if err != nil {
+		s.writeError(w, http.StatusInternalServerError, "internal", err.Error(), protocol.Envelope{SessionID: entry.ID()})
+		return
+	}
+	response.InReplyTo = s.nextID("request")
+	response.SessionID = entry.ID()
+	response.CapabilityRevision = catalog.Revision
 	writeEnvelope(w, http.StatusOK, response)
 }
 
