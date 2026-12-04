@@ -13,7 +13,7 @@ pub const max_content_rows: usize = 12;
 pub const min_panel_rows: usize = 3;
 const prompt_width: usize = 2;
 const cursor_blank = " ";
-const placeholder_text = "Ask Makai…";
+const placeholder_text = "Ask oxap…";
 
 pub fn contentWidth(width: usize) usize {
     return @max(width, 20) -| 4 -| prompt_width;
@@ -300,11 +300,11 @@ test "composer renders placeholder and text" {
 
     const placeholder = try render(std.testing.allocator, &state, .{ .width = 80 });
     defer std.testing.allocator.free(placeholder);
-    try std.testing.expect(std.mem.indexOf(u8, placeholder, "Ask Makai") != null);
+    try std.testing.expect(std.mem.indexOf(u8, placeholder, "Ask oxap") != null);
     try std.testing.expect(std.mem.indexOf(u8, placeholder, cursor_blank) != null);
     try std.testing.expect(std.mem.indexOf(u8, placeholder, "\u{2588}") == null);
     try std.testing.expect(std.mem.indexOf(u8, placeholder, "╭") != null);
-    try std.testing.expect((std.mem.indexOf(u8, placeholder, "\x1b[7m") orelse return error.MissingCursor) < (std.mem.indexOf(u8, placeholder, "Ask Makai") orelse return error.MissingPlaceholder));
+    try std.testing.expect((std.mem.indexOf(u8, placeholder, "\x1b[7m") orelse return error.MissingCursor) < (std.mem.indexOf(u8, placeholder, "Ask oxap") orelse return error.MissingPlaceholder));
     var lines = std.mem.splitScalar(u8, placeholder, '\n');
     while (lines.next()) |line| try std.testing.expectEqual(@as(usize, 80), tui_text.visibleWidth(line));
 

@@ -5,9 +5,9 @@ const session_runtime = @import("session_runtime");
 const tui_state = @import("tui_state");
 const tui_oxap_execution = @import("tui/oxap_execution");
 
-pub const over_oap_autocompact_refusal = "this session's endpoint does not take a compaction policy over OAP, so /autocompact does not reach it; run oxap without --attach or --backend to change it.";
-pub const between_runs_refusal = "the thinking level changes between runs over OAP; set it again once this run ends.";
-pub const over_oap_setting_refusal = "this session's endpoint fixes this setting when the session opens and cannot change it mid-session over OAP; run oxap without --attach or --backend to change it.";
+pub const over_oxap_autocompact_refusal = "this session's endpoint does not take a compaction policy over OXAP, so /autocompact does not reach it; run oxap without --attach or --backend to change it.";
+pub const between_runs_refusal = "the thinking level changes between runs over OXAP; set it again once this run ends.";
+pub const over_oxap_setting_refusal = "this session's endpoint fixes this setting when the session opens and cannot change it mid-session over OXAP; run oxap without --attach or --backend to change it.";
 
 pub const CommandKind = enum {
     help,
@@ -321,7 +321,7 @@ fn handlePermissions(ctx: CommandContext, command: Command) !CommandResult {
         };
         const runtime = ctx.runtime orelse return error.NoRuntimeConfigured;
         runtime.setPermissionMode(mode) catch |err| switch (err) {
-            error.UnavailableOverOap => return .{ .output = try ctx.allocator.dupe(u8, over_oap_setting_refusal), .is_error = true },
+            error.UnavailableOverOxap => return .{ .output = try ctx.allocator.dupe(u8, over_oxap_setting_refusal), .is_error = true },
             error.AgentAlreadyStreaming => return .{ .output = try ctx.allocator.dupe(u8, "A turn is running; set the permission mode once it finishes."), .is_error = true },
             else => return err,
         };
@@ -352,7 +352,7 @@ fn handleThink(ctx: CommandContext, command: Command) !CommandResult {
         };
     };
     if (ctx.runtime) |runtime| runtime.setThinkingLevel(level) catch |err| {
-        return .{ .output = try ctx.allocator.dupe(u8, if (err == error.RunInProgress) between_runs_refusal else over_oap_setting_refusal), .is_error = true };
+        return .{ .output = try ctx.allocator.dupe(u8, if (err == error.RunInProgress) between_runs_refusal else over_oxap_setting_refusal), .is_error = true };
     };
     ctx.state.thinking_level = level;
     return .{ .output = try std.fmt.allocPrint(ctx.allocator, "thinking level set to {s}", .{@tagName(level)}) };
@@ -397,7 +397,7 @@ fn handleContext(ctx: CommandContext, command: Command) !CommandResult {
                 .is_error = true,
             },
             error.AboveMaximum => return error.AboveMaximum,
-            error.UnavailableOverOap => return .{ .output = try ctx.allocator.dupe(u8, over_oap_setting_refusal), .is_error = true },
+            error.UnavailableOverOxap => return .{ .output = try ctx.allocator.dupe(u8, over_oxap_setting_refusal), .is_error = true },
         };
         return .{ .output = try contextWindowReport(ctx.allocator, runtime) };
     }
@@ -416,7 +416,7 @@ fn handleContext(ctx: CommandContext, command: Command) !CommandResult {
             .output = try ctx.allocator.dupe(u8, "A turn is running; set the context window once it finishes."),
             .is_error = true,
         },
-        error.UnavailableOverOap => return .{ .output = try ctx.allocator.dupe(u8, over_oap_setting_refusal), .is_error = true },
+        error.UnavailableOverOxap => return .{ .output = try ctx.allocator.dupe(u8, over_oxap_setting_refusal), .is_error = true },
     };
     return .{ .output = try contextWindowReport(ctx.allocator, runtime) };
 }
@@ -459,7 +459,7 @@ fn handleOutput(ctx: CommandContext, command: Command) !CommandResult {
             .output = try ctx.allocator.dupe(u8, "A turn is running; set the output limit once it finishes."),
             .is_error = true,
         },
-        error.UnavailableOverOap => return .{ .output = try ctx.allocator.dupe(u8, over_oap_setting_refusal), .is_error = true },
+        error.UnavailableOverOxap => return .{ .output = try ctx.allocator.dupe(u8, over_oxap_setting_refusal), .is_error = true },
     };
     return .{ .output = try outputReport(ctx.allocator, runtime) };
 }
@@ -551,9 +551,9 @@ fn handleAutoCompact(ctx: CommandContext, command: Command) !CommandResult {
         var buffer: [96]u8 = undefined;
         const policy = try tui_state.autoCompactPolicyJson(&buffer, ctx.state.autocompact);
         runtime.setCompactionPolicy(policy) catch |err| switch (err) {
-            error.UnavailableOverOap => {
+            error.UnavailableOverOxap => {
                 ctx.state.autocompact = previous;
-                return .{ .output = try ctx.allocator.dupe(u8, over_oap_autocompact_refusal), .is_error = true };
+                return .{ .output = try ctx.allocator.dupe(u8, over_oxap_autocompact_refusal), .is_error = true };
             },
             error.RunInProgress => {},
             else => return err,
@@ -745,17 +745,17 @@ const context_test_uncatalogued: ai_types.Model = .{
     .max_tokens = 8_192,
 };
 
-const OverOap = struct {
+const OverOxap = struct {
     execution: *tui_oxap_execution.OxapExecution,
     runtime: session_runtime.SessionRuntime,
 
-    fn init(self: *OverOap, models: []const ai_types.Model) !void {
+    fn init(self: *OverOxap, models: []const ai_types.Model) !void {
         self.execution = try tui_oxap_execution.OxapExecution.create(std.testing.allocator, .{ .models = models });
         errdefer self.execution.destroy();
         self.runtime = try session_runtime.SessionRuntime.init(std.testing.allocator, .{ .models = models, .remote = self.execution.remote() });
     }
 
-    fn deinit(self: *OverOap) void {
+    fn deinit(self: *OverOxap) void {
         self.runtime.deinit();
         self.execution.destroy();
     }
@@ -763,10 +763,10 @@ const OverOap = struct {
 
 test "context sets the window for the session and names the model and the window" {
     const models = [_]ai_types.Model{context_test_model};
-    var over_oap: OverOap = undefined;
-    try over_oap.init(&models);
-    defer over_oap.deinit();
-    const runtime = &over_oap.runtime;
+    var over_oxap: OverOxap = undefined;
+    try over_oxap.init(&models);
+    defer over_oxap.deinit();
+    const runtime = &over_oxap.runtime;
     var state = tui_state.AppState.init(std.testing.allocator);
     defer state.deinit();
     const ctx = CommandContext{ .allocator = std.testing.allocator, .state = &state, .runtime = runtime };
@@ -790,10 +790,10 @@ test "context sets the window for the session and names the model and the window
 
 test "output sets how much a reply asks for, and refuses more than the model writes" {
     const models = [_]ai_types.Model{context_test_model};
-    var over_oap: OverOap = undefined;
-    try over_oap.init(&models);
-    defer over_oap.deinit();
-    const runtime = &over_oap.runtime;
+    var over_oxap: OverOxap = undefined;
+    try over_oxap.init(&models);
+    defer over_oxap.deinit();
+    const runtime = &over_oxap.runtime;
     var state = tui_state.AppState.init(std.testing.allocator);
     defer state.deinit();
     const ctx = CommandContext{ .allocator = std.testing.allocator, .state = &state, .runtime = runtime };
@@ -828,10 +828,10 @@ test "output sets how much a reply asks for, and refuses more than the model wri
 
 test "context refuses a window above the ceiling and says what the ceiling is" {
     const models = [_]ai_types.Model{context_test_model};
-    var over_oap: OverOap = undefined;
-    try over_oap.init(&models);
-    defer over_oap.deinit();
-    const runtime = &over_oap.runtime;
+    var over_oxap: OverOxap = undefined;
+    try over_oxap.init(&models);
+    defer over_oxap.deinit();
+    const runtime = &over_oxap.runtime;
     var state = tui_state.AppState.init(std.testing.allocator);
     defer state.deinit();
     const ctx = CommandContext{ .allocator = std.testing.allocator, .state = &state, .runtime = runtime };
@@ -845,10 +845,10 @@ test "context refuses a window above the ceiling and says what the ceiling is" {
 
 test "context lowers a window freely and says a model with no window of its own" {
     const models = [_]ai_types.Model{context_test_uncatalogued};
-    var over_oap: OverOap = undefined;
-    try over_oap.init(&models);
-    defer over_oap.deinit();
-    const runtime = &over_oap.runtime;
+    var over_oxap: OverOxap = undefined;
+    try over_oxap.init(&models);
+    defer over_oxap.deinit();
+    const runtime = &over_oxap.runtime;
     var state = tui_state.AppState.init(std.testing.allocator);
     defer state.deinit();
     const ctx = CommandContext{ .allocator = std.testing.allocator, .state = &state, .runtime = runtime };
@@ -867,10 +867,10 @@ test "context lowers a window freely and says a model with no window of its own"
 
 test "context refuses a value that is not a token count" {
     const models = [_]ai_types.Model{context_test_model};
-    var over_oap: OverOap = undefined;
-    try over_oap.init(&models);
-    defer over_oap.deinit();
-    const runtime = &over_oap.runtime;
+    var over_oxap: OverOxap = undefined;
+    try over_oxap.init(&models);
+    defer over_oxap.deinit();
+    const runtime = &over_oxap.runtime;
     var state = tui_state.AppState.init(std.testing.allocator);
     defer state.deinit();
     const ctx = CommandContext{ .allocator = std.testing.allocator, .state = &state, .runtime = runtime };
@@ -1124,10 +1124,10 @@ test "permissions opens picker without argument" {
 test "permissions command switches runtime mode" {
     var state = tui_state.AppState.init(std.testing.allocator);
     defer state.deinit();
-    var over_oap: OverOap = undefined;
-    try over_oap.init(&.{});
-    defer over_oap.deinit();
-    const runtime = &over_oap.runtime;
+    var over_oxap: OverOxap = undefined;
+    try over_oxap.init(&.{});
+    defer over_oxap.deinit();
+    const runtime = &over_oxap.runtime;
 
     try std.testing.expectEqual(session_runtime.PermissionMode.bypass, runtime.permissionMode());
     try std.testing.expectEqual(session_runtime.PermissionMode.bypass, state.permission_mode);
@@ -1304,10 +1304,10 @@ test "abort does not hold a steer the run already consumed" {
 }
 
 test "logout waits for a turn the status has not caught up with" {
-    var over_oap: OverOap = undefined;
-    try over_oap.init(&.{});
-    defer over_oap.deinit();
-    const runtime = &over_oap.runtime;
+    var over_oxap: OverOxap = undefined;
+    try over_oxap.init(&.{});
+    defer over_oxap.deinit();
+    const runtime = &over_oxap.runtime;
     runtime.stream_active = true;
 
     var state = tui_state.AppState.init(std.testing.allocator);
@@ -1325,10 +1325,10 @@ test "logout waits for a turn the status has not caught up with" {
 }
 
 test "abort cancels active turn before streaming status is set" {
-    var over_oap: OverOap = undefined;
-    try over_oap.init(&.{});
-    defer over_oap.deinit();
-    const runtime = &over_oap.runtime;
+    var over_oxap: OverOxap = undefined;
+    try over_oxap.init(&.{});
+    defer over_oxap.deinit();
+    const runtime = &over_oxap.runtime;
     runtime.stream_active = true;
 
     var state = tui_state.AppState.init(std.testing.allocator);
@@ -1344,10 +1344,10 @@ test "abort cancels active turn before streaming status is set" {
 }
 
 test "a second abort while the run winds down says it is stopping instead of aborting again" {
-    var over_oap: OverOap = undefined;
-    try over_oap.init(&.{});
-    defer over_oap.deinit();
-    const runtime = &over_oap.runtime;
+    var over_oxap: OverOxap = undefined;
+    try over_oxap.init(&.{});
+    defer over_oxap.deinit();
+    const runtime = &over_oxap.runtime;
     runtime.stream_active = true;
 
     var state = tui_state.AppState.init(std.testing.allocator);
@@ -1516,10 +1516,10 @@ test "think sets the thinking level in the state and the runtime" {
 
     var state = tui_state.AppState.init(std.testing.allocator);
     defer state.deinit();
-    var over_oap: OverOap = undefined;
-    try over_oap.init(&.{});
-    defer over_oap.deinit();
-    const runtime = &over_oap.runtime;
+    var over_oxap: OverOxap = undefined;
+    try over_oxap.init(&.{});
+    defer over_oxap.deinit();
+    const runtime = &over_oxap.runtime;
 
     var result = try dispatch(.{ .allocator = std.testing.allocator, .state = &state, .runtime = runtime }, command);
     defer result.deinit(std.testing.allocator);

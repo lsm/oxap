@@ -553,7 +553,7 @@ test "App git branch stops at a repository it cannot inspect" {
     try compat.fs.createDir(compat.fs.getCwd(), broken);
     const broken_git = try std.fs.path.join(std.testing.allocator, &.{ broken, ".git" });
     defer std.testing.allocator.free(broken_git);
-    try compat.fs.symLink(compat.fs.getCwd(), "/nonexistent-oap-git-target", broken_git);
+    try compat.fs.symLink(compat.fs.getCwd(), "/nonexistent-oxap-git-target", broken_git);
 
     var app = App.initWithoutRuntime(std.testing.allocator);
     defer app.deinit();
@@ -1155,7 +1155,7 @@ pub const App = struct {
         adopted = true;
         errdefer app.deinit();
         app.session = app.runtime.?.createSession();
-        if (options.remote != null and !app.runtime.?.recordsFromEndpoint()) try app.state.appendTranscript(.system, over_oap_notice);
+        if (options.remote != null and !app.runtime.?.recordsFromEndpoint()) try app.state.appendTranscript(.system, over_oxap_notice);
         app.state.permission_mode = app.runtime.?.permissionMode();
         app.state.thinking_level = app.runtime.?.thinkingLevel();
         if (app.runtime.?.currentModel()) |model| {
@@ -1303,7 +1303,7 @@ pub const App = struct {
         if (self.runtime) |runtime| if (runtime.remote != null) {
             self.state.stream_aborted = false;
             session.compact(.{ .focus = focus }) catch |err| switch (err) {
-                error.UnavailableOverOap => try self.state.appendTranscript(.@"error", over_oap_compaction_refusal),
+                error.UnavailableOverOxap => try self.state.appendTranscript(.@"error", over_oxap_compaction_refusal),
                 error.NothingToCompact => try self.state.appendTranscript(.system, "Nothing to compact yet."),
                 error.RunInProgress => try self.state.appendTranscript(.@"error", "A run is still open; compact once it ends."),
                 else => return err,
@@ -1645,12 +1645,12 @@ pub const App = struct {
             self.worktree_attempted = false;
             if (self.launch_dir.len > 0) resume_root = try self.allocator.dupe(u8, self.launch_dir);
         }
-        const over_oap = runtime.remote != null;
-        if (!over_oap) if (resume_root) |root| try self.adoptResumeRoot(runtime, root);
-        var loaded = try store.resumeSession(id, runtime, if (over_oap) resume_root else null);
+        const over_oxap = runtime.remote != null;
+        if (!over_oxap) if (resume_root) |root| try self.adoptResumeRoot(runtime, root);
+        var loaded = try store.resumeSession(id, runtime, if (over_oxap) resume_root else null);
         defer loaded.deinit(self.allocator);
         try self.state.setRegisteredTools(runtime.toolLabels());
-        if (over_oap) if (resume_root) |root| {
+        if (over_oxap) if (resume_root) |root| {
             try replaceOwnedString(self.allocator, &self.working_dir, root);
             try self.refreshCwdDisplay();
         };
@@ -2233,9 +2233,9 @@ pub const App = struct {
         const mode = permission_modes[idx];
         const runtime = self.runtime orelse return error.NoRuntimeConfigured;
         runtime.setPermissionMode(mode) catch |err| switch (err) {
-            error.UnavailableOverOap => {
+            error.UnavailableOverOxap => {
                 self.state.mode = .normal;
-                try self.state.appendTranscript(.@"error", over_oap_setting_refusal);
+                try self.state.appendTranscript(.@"error", over_oxap_setting_refusal);
                 return;
             },
             else => return err,
@@ -4050,7 +4050,7 @@ pub const App = struct {
         const level = self.state.cycleThinkingLevel();
         if (self.runtime) |runtime| runtime.setThinkingLevel(level) catch |err| {
             self.state.thinking_level = previous;
-            self.state.appendTranscript(.@"error", if (err == error.RunInProgress) tui_commands.between_runs_refusal else over_oap_setting_refusal) catch {};
+            self.state.appendTranscript(.@"error", if (err == error.RunInProgress) tui_commands.between_runs_refusal else over_oxap_setting_refusal) catch {};
             return;
         };
         self.persistThinkingLevel();
@@ -4112,7 +4112,7 @@ pub const App = struct {
         const k = tui_theme.key;
         if (self.state.sessions.items.len == 0) {
             const welcome = try std.fmt.allocPrint(self.allocator,
-                \\Makai TUI
+                \\oxap TUI
                 \\model: {s}/{s}
                 \\cwd: {s}
                 \\tips: {s} send {s} {s}{s} newline {s} {s}{s} thinking {s} {s}Y copy reply
@@ -4123,7 +4123,7 @@ pub const App = struct {
             return;
         }
         const welcome = try std.fmt.allocPrint(self.allocator,
-            \\Makai TUI
+            \\oxap TUI
             \\model: {s}/{s}
             \\cwd: {s}
             \\sessions: {d} saved {s} /resume to continue one
@@ -4872,7 +4872,7 @@ pub const TuiModel = struct {
     pub fn view(self: *TuiModel, ctx: *const zz.Context) []const u8 {
         self.view_stale = false;
         self.caret = null;
-        const app = &(self.app orelse return "Makai TUI failed to initialize");
+        const app = &(self.app orelse return "oxap TUI failed to initialize");
         self.viewed_entries = app.state.transcript.items.len;
         const width: usize = @max(ctx.width, 20);
         const height: usize = @max(ctx.height, 8);
@@ -5754,9 +5754,9 @@ fn failureText(err: anyerror) []const u8 {
 }
 
 pub const login_first_notice = "No model: log in to a provider first. Run /login <provider> here, for example /login anthropic, or oxap auth login --provider <id> in a shell; its models appear once you have.";
-pub const over_oap_notice = "this session runs on another endpoint: the hub's with --attach, or the backend's with --backend. Resume and automatic worktrees are not carried over to it, the context window, output limit, permission mode and workspace are fixed when the session opens, and an \"always\" answer to a tool approval applies to that call only unless the endpoint offers it; run oxap without --attach or --backend for them.";
-pub const over_oap_setting_refusal = tui_commands.over_oap_setting_refusal;
-pub const over_oap_compaction_refusal = "this session's endpoint does not take a compaction over OAP; run oxap without --attach or --backend to compact.";
+pub const over_oxap_notice = "this session runs on another endpoint: the hub's with --attach, or the backend's with --backend. Resume and automatic worktrees are not carried over to it, the context window, output limit, permission mode and workspace are fixed when the session opens, and an \"always\" answer to a tool approval applies to that call only unless the endpoint offers it; run oxap without --attach or --backend for them.";
+pub const over_oxap_setting_refusal = tui_commands.over_oxap_setting_refusal;
+pub const over_oxap_compaction_refusal = "this session's endpoint does not take a compaction over OXAP; run oxap without --attach or --backend to compact.";
 
 pub const Execution = union(enum) {
     in_process,
@@ -5899,7 +5899,7 @@ fn openDevNull() !std.posix.fd_t {
     return std.posix.openat(std.posix.AT.FDCWD, "/dev/null", .{ .ACCMODE = .WRONLY, .CLOEXEC = true }, 0);
 }
 
-test "stderr log path lives under the makai home directory" {
+test "stderr log path lives under the oxap home directory" {
     const path = try stderrLogPath(std.testing.allocator, "/tmp/home");
     defer std.testing.allocator.free(path);
     try std.testing.expectEqualStrings("/tmp/home/.oxap/tui-stderr.log", path);
@@ -6170,7 +6170,7 @@ test "status reports the session, model, usage, run, settings and auth in one pl
     var app = App.initWithoutRuntime(std.testing.allocator);
     defer app.deinit();
     app.runtime = runtime;
-    app.session_title = try std.testing.allocator.dupe(u8, "oap-prs");
+    app.session_title = try std.testing.allocator.dupe(u8, "oxap-prs");
     try app.state.status.setModel(std.testing.allocator, defaultModel().id, defaultModel().provider);
 
     try app.state.applyEvent(.{ .message_end = .{ .role = .assistant, .output_tokens = 30, .input_tokens = 1_000, .cache_read_tokens = 800 } });
@@ -6183,7 +6183,7 @@ test "status reports the session, model, usage, run, settings and auth in one pl
     const report = try app.statusReport(std.testing.allocator);
     defer std.testing.allocator.free(report);
     for ([_][]const u8{
-        "Session\n",                                    "title           oap-prs",
+        "Session\n",                                    "title           oxap-prs",
         "\nModel\n",                                    "\nUsage\n",
         "last reply      500 in, 20 out, 0 cache read", "this sitting    1500 in, 50 out, 800 cache read",
         "\nRun\n",                                      "state           streaming",
@@ -6509,10 +6509,10 @@ test "App only offers an api-key login for a declared custom provider" {
     defer app.deinit();
     try std.testing.expect(!app.isDeclaredCustomProvider("gateway"));
 
-    const makai_dir = try std.fs.path.join(std.testing.allocator, &.{ env.home, compat.state.dir_name });
-    defer std.testing.allocator.free(makai_dir);
-    try compat.fs.createDir(compat.fs.getCwd(), makai_dir);
-    const config_path = try std.fs.path.join(std.testing.allocator, &.{ makai_dir, "providers.json" });
+    const state_dir = try std.fs.path.join(std.testing.allocator, &.{ env.home, compat.state.dir_name });
+    defer std.testing.allocator.free(state_dir);
+    try compat.fs.createDir(compat.fs.getCwd(), state_dir);
+    const config_path = try std.fs.path.join(std.testing.allocator, &.{ state_dir, "providers.json" });
     defer std.testing.allocator.free(config_path);
     try compat.fs.writeFile(compat.fs.getCwd(), config_path,
         \\{"providers":[{"id":"gateway","base_url":"https://gw.test"}]}
@@ -7427,7 +7427,7 @@ test "an app over the in-process endpoint opens without the attached-hub notice,
     defer execution.destroy();
     var app = try App.init(std.testing.allocator, .{ .models = &models, .remote = execution.remote() });
     defer app.deinit();
-    for (app.state.transcript.items) |entry| try std.testing.expect(!std.mem.eql(u8, entry.text.items, over_oap_notice));
+    for (app.state.transcript.items) |entry| try std.testing.expect(!std.mem.eql(u8, entry.text.items, over_oxap_notice));
 
     const adapter = execution.adapter.?;
     execution.adapter = null;
@@ -7435,11 +7435,11 @@ test "an app over the in-process endpoint opens without the attached-hub notice,
     var attached = try App.init(std.testing.allocator, .{ .models = &models, .remote = execution.remote() });
     defer attached.deinit();
     var shown = false;
-    for (attached.state.transcript.items) |entry| shown = shown or std.mem.eql(u8, entry.text.items, over_oap_notice);
+    for (attached.state.transcript.items) |entry| shown = shown or std.mem.eql(u8, entry.text.items, over_oxap_notice);
     try std.testing.expect(shown);
 }
 
-test "an app over OAP creates an automatic worktree only when its endpoint moves the workspace live" {
+test "an app over OXAP creates an automatic worktree only when its endpoint moves the workspace live" {
     const models = [_]ai_types.Model{auto_compact_test_model};
     const execution = try tui_oxap_execution.OxapExecution.create(std.testing.allocator, .{ .models = &models });
     defer execution.destroy();
@@ -8465,12 +8465,12 @@ const kimi_model = ai_types.Model{
     .max_tokens = 16_384,
 };
 
-fn oapxConfigDir(allocator: std.mem.Allocator, home: []const u8) ![]u8 {
+fn oxapConfigDir(allocator: std.mem.Allocator, home: []const u8) ![]u8 {
     return std.fs.path.join(allocator, &.{ home, compat.state.dir_name });
 }
 
 fn expectConfiguredContextWindow(allocator: std.mem.Allocator, home: []const u8, expected: ?u32) !void {
-    const base = try oapxConfigDir(allocator, home);
+    const base = try oxapConfigDir(allocator, home);
     defer allocator.free(base);
     var store = try tui_config.Store.init(allocator, base);
     defer store.deinit();
@@ -8480,7 +8480,7 @@ fn expectConfiguredContextWindow(allocator: std.mem.Allocator, home: []const u8,
 }
 
 fn configFileBytes(allocator: std.mem.Allocator, home: []const u8) ![]u8 {
-    const base = try oapxConfigDir(allocator, home);
+    const base = try oxapConfigDir(allocator, home);
     defer allocator.free(base);
     const path = try std.fs.path.join(allocator, &.{ base, "config.json" });
     defer allocator.free(path);
@@ -8517,7 +8517,7 @@ test "a persisted window the model in effect cannot take is dropped without rewr
     defer std.testing.allocator.free(home);
     try compat.setTestEnv(std.testing.allocator, "HOME", home);
 
-    const base = try oapxConfigDir(std.testing.allocator, home);
+    const base = try oxapConfigDir(std.testing.allocator, home);
     defer std.testing.allocator.free(base);
     var store = try tui_config.Store.init(std.testing.allocator, base);
     defer store.deinit();
@@ -8561,7 +8561,7 @@ test "a flagless launch keeps the stored window, and the flag overrides it" {
     defer std.testing.allocator.free(home);
     try compat.setTestEnv(std.testing.allocator, "HOME", home);
 
-    const base = try oapxConfigDir(std.testing.allocator, home);
+    const base = try oxapConfigDir(std.testing.allocator, home);
     defer std.testing.allocator.free(base);
     {
         var store = try tui_config.Store.init(std.testing.allocator, base);
@@ -8959,7 +8959,7 @@ test "App welcome uses session count" {
 
     try app.appendWelcome();
     try std.testing.expectEqual(tui_state.TranscriptKind.welcome, app.state.transcript.items[0].kind);
-    try std.testing.expect(std.mem.indexOf(u8, app.state.transcript.items[0].text.items, "Makai TUI") != null);
+    try std.testing.expect(std.mem.indexOf(u8, app.state.transcript.items[0].text.items, "oxap TUI") != null);
     try std.testing.expect(std.mem.indexOf(u8, app.state.transcript.items[0].text.items, "tips:") != null);
     try std.testing.expect(std.mem.indexOf(u8, app.state.transcript.items[0].text.items, "Alt+Enter") == null);
 
@@ -10476,7 +10476,7 @@ test "resume of a session without a worktree resets the workspace to the launch 
     try std.testing.expect(!app.worktree_attempted);
 }
 
-test "resume over OAP reopens the saved session after a turn has opened one, with the saved session's workspace" {
+test "resume over OXAP reopens the saved session after a turn has opened one, with the saved session's workspace" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const base = try sessionStoreBaseForAppTest(std.testing.allocator, &tmp);
@@ -10489,19 +10489,19 @@ test "resume over OAP reopens the saved session after a turn has opened one, wit
     defer app.deinit();
     try useStoreAt(&app, base);
     execution.setHistory(.{ .ctx = &app.store.?, .load = loadSavedHistory });
-    try saveTestSession(app.store.?, "saved-over-oap", 1);
+    try saveTestSession(app.store.?, "saved-over-oxap", 1);
     try app.loadSessions();
 
     try app.runtime.?.start();
     try std.testing.expect(app.runtime.?.started);
     app.worktree_attempted = true;
     try app.resumeSelectedSession();
-    try std.testing.expectEqualStrings("saved-over-oap", app.session_id);
-    try std.testing.expectEqualStrings("saved-over-oap", execution.session_id);
+    try std.testing.expectEqualStrings("saved-over-oxap", app.session_id);
+    try std.testing.expectEqualStrings("saved-over-oxap", execution.session_id);
     try std.testing.expectEqualStrings(app.launch_dir, app.runtime.?.workingDirectory());
 }
 
-test "a refused resume over OAP leaves the open session's workspace and the shown directory as they were" {
+test "a refused resume over OXAP leaves the open session's workspace and the shown directory as they were" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const base = try sessionStoreBaseForAppTest(std.testing.allocator, &tmp);
@@ -10521,7 +10521,7 @@ test "a refused resume over OAP leaves the open session's workspace and the show
     try app.runtime.?.setWorkspaceRoot("/tmp/the-open-session");
     try App.replaceOwnedString(std.testing.allocator, &app.working_dir, "/tmp/the-open-session");
     try app.runtime.?.start();
-    try std.testing.expectError(error.OapReopenRefused, app.resumeSelectedSession());
+    try std.testing.expectError(error.OxapReopenRefused, app.resumeSelectedSession());
     try std.testing.expectEqualStrings("/tmp/the-open-session", app.runtime.?.workingDirectory());
     try std.testing.expectEqualStrings("/tmp/the-open-session", app.working_dir);
     try std.testing.expect(app.runtime.?.started);

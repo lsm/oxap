@@ -79,7 +79,7 @@ pub fn render(allocator: std.mem.Allocator, state: *const AppState, options: Opt
     visible_entries.shrinkRetainingCapacity(kept);
 
     if (visible_entries.items.len == 0) {
-        const ready_line = try tui_theme.muted().render(allocator, "Makai ready. Type message, /quit exits.");
+        const ready_line = try tui_theme.muted().render(allocator, "oxap ready. Type message, /quit exits.");
         defer allocator.free(ready_line);
         return padTopToHeight(allocator, ready_line, options.height);
     }
@@ -158,7 +158,7 @@ pub fn entriesAttached(previous: *const TranscriptEntry, next: *const Transcript
 }
 
 pub fn renderWaitingLine(allocator: std.mem.Allocator, model: []const u8, anim_tick: u64, elapsed_ms: u64) ![]u8 {
-    const glyph = try tui_theme.role(.assistant).render(allocator, tui_theme.glyph.assistant ++ " Makai");
+    const glyph = try tui_theme.role(.assistant).render(allocator, tui_theme.glyph.assistant ++ " oxap");
     defer allocator.free(glyph);
     const spinner = try tui_theme.runningText().render(allocator, tui_theme.spinnerFrame(anim_tick));
     defer allocator.free(spinner);
@@ -494,7 +494,7 @@ fn writeSystemSegment(allocator: std.mem.Allocator, writer: *std.Io.Writer, chun
     if (url) |target| {
         const styled = try tui_theme.link().render(allocator, chunk);
         defer allocator.free(styled);
-        try writer.print("\x1b]8;id=makai-{x};{s}\x1b\\{s}\x1b]8;;\x1b\\", .{ std.hash.Wyhash.hash(0, target), target, styled });
+        try writer.print("\x1b]8;id=oxap-{x};{s}\x1b\\{s}\x1b]8;;\x1b\\", .{ std.hash.Wyhash.hash(0, target), target, styled });
         return;
     }
     const styled = try tui_theme.systemText().render(allocator, chunk);
@@ -1589,7 +1589,7 @@ fn flushLinked(allocator: std.mem.Allocator, writer: *std.Io.Writer, text: []con
     defer allocator.free(styled);
     const target = if (index < links.urls.len) links.urls[index] else null;
     if (target) |url| {
-        try writer.print("\x1b]8;id=makai-{x};{s}\x1b\\{s}\x1b]8;;\x1b\\", .{ std.hash.Wyhash.hash(0, url), url, styled });
+        try writer.print("\x1b]8;id=oxap-{x};{s}\x1b\\{s}\x1b]8;;\x1b\\", .{ std.hash.Wyhash.hash(0, url), url, styled });
     } else {
         try writer.writeAll(styled);
     }
@@ -2028,11 +2028,11 @@ fn formatTimestamp(allocator: std.mem.Allocator, ts_ms: i64) ![]u8 {
 fn roleName(kind: TranscriptKind) []const u8 {
     return switch (kind) {
         .user => "You",
-        .assistant => "Makai",
+        .assistant => "oxap",
         .thinking => "Thinking",
         .tool => "Tool",
         .system => "System",
-        .welcome => "Makai",
+        .welcome => "oxap",
         .@"error" => "Error",
     };
 }
@@ -2278,7 +2278,7 @@ test "a horizontal rule spans the width, whatever its marker, and a short run st
 test "a markdown link shows its text as a hyperlink to its target" {
     const styled = try renderAssistantStyled(std.testing.allocator, "see [the docs](https://example.com/d \"Docs\") now", 60);
     defer std.testing.allocator.free(styled);
-    try std.testing.expect(std.mem.indexOf(u8, styled, "\x1b]8;id=makai-") != null);
+    try std.testing.expect(std.mem.indexOf(u8, styled, "\x1b]8;id=oxap-") != null);
     try std.testing.expect(std.mem.indexOf(u8, styled, ";https://example.com/d\x1b\\") != null);
     const plain = try stripEscapesForTest(std.testing.allocator, styled);
     defer std.testing.allocator.free(plain);
@@ -2513,12 +2513,12 @@ test "bullets numbered lists and headings get block styling with hanging indent"
 }
 
 test "welcome entry renders as a banner with the marker and key hints" {
-    var entry = try TranscriptEntry.init(std.testing.allocator, .welcome, "Makai TUI\nmodel: anthropic/claude\ncwd: /tmp/work\ntips: Enter send");
+    var entry = try TranscriptEntry.init(std.testing.allocator, .welcome, "oxap TUI\nmodel: anthropic/claude\ncwd: /tmp/work\ntips: Enter send");
     defer entry.deinit(std.testing.allocator);
 
     const rendered = try renderTranscriptEntry(std.testing.allocator, &entry, 60);
     defer std.testing.allocator.free(rendered);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "Makai TUI") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "oxap TUI") != null);
     try std.testing.expect(std.mem.indexOf(u8, rendered, "anthropic/claude") != null);
     try std.testing.expect(std.mem.indexOf(u8, rendered, "/tmp/work") != null);
     try std.testing.expect(std.mem.indexOf(u8, rendered, "Enter send") != null);
@@ -2715,7 +2715,7 @@ test "system entries wrap long URLs across rows and hyperlink every fragment" {
         const plain = try stripEscapesForTest(std.testing.allocator, row);
         defer std.testing.allocator.free(plain);
         for (plain) |c| if (c != ' ') try joined.append(std.testing.allocator, c);
-        fragments += std.mem.count(u8, row, "\x1b]8;id=makai-");
+        fragments += std.mem.count(u8, row, "\x1b]8;id=oxap-");
     }
     try std.testing.expect(std.mem.indexOf(u8, joined.items, url) != null);
     try std.testing.expect(std.mem.indexOf(u8, joined.items, "Pastethecode") != null);
@@ -2793,7 +2793,7 @@ test "transcript renders labels" {
 
     try std.testing.expect(std.mem.indexOf(u8, text, "You") != null);
     try std.testing.expect(std.mem.indexOf(u8, text, "hello") != null);
-    try std.testing.expect(std.mem.indexOf(u8, text, "Makai") != null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "oxap") != null);
     try std.testing.expect(std.mem.indexOf(u8, text, "world") != null);
 }
 
@@ -2809,7 +2809,7 @@ test "transcript renders chat-style alignment and cards" {
     defer std.testing.allocator.free(text);
 
     try std.testing.expect(std.mem.indexOf(u8, text, "system notice") != null);
-    try std.testing.expect(std.mem.indexOf(u8, text, "Makai") != null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "oxap") != null);
     try std.testing.expect(std.mem.indexOf(u8, text, "You") != null);
     try std.testing.expect(std.mem.indexOf(u8, text, "01:02") != null);
     try std.testing.expect(std.mem.indexOf(u8, text, "\u{256d}") == null);
