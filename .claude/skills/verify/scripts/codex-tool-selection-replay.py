@@ -29,6 +29,7 @@ def native(root):
     ephemeral = False
     blocked_skill = False
     pending_turn = None
+    start_pending = False
     skill = scenario.get("skill")
 
     def send(frame):
@@ -127,15 +128,21 @@ def native(root):
                 if scenario["id"] == "open-message":
                     (root / "events-ready").read_bytes()
                 turn = f"turn-{turns}"
-                turn_event(turn, "started", "inProgress")
+                start_pending = blocked_skill
+                if not start_pending:
+                    turn_event(turn, "started", "inProgress")
                 if skill is None:
                     turn_event(turn, "completed", "completed")
                 else:
                     pending_turn = turn
             if method == "skills/list" and pending_turn is not None:
                 (root / "events-ready").read_bytes()
-                turn_event(pending_turn, "completed", "completed")
-                pending_turn = None
+                if start_pending:
+                    turn_event(pending_turn, "started", "inProgress")
+                    start_pending = False
+                else:
+                    turn_event(pending_turn, "completed", "completed")
+                    pending_turn = None
 
 
 def run(binary, kind, scenario):
@@ -271,6 +278,9 @@ def verify_skills(hub, open_session, root, scenario, kind):
         admitted = hub.call("submit", session_id="selection",
                             request=HUB["envelope"]("session.message.submit.request", payload))
         assert admitted["ok"], admitted
+        if label == "selected":
+            catalog(label)
+            (root / "events-ready").write_bytes(b"start")
         for frame in hub.seen:
             if frame.get("envelope", {}).get("type") == "run.started":
                 hub.seen.remove(frame)
