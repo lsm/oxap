@@ -27,7 +27,7 @@ Use a stable, explicit host class for tracked baselines. Do not compare `local` 
 ## Agent scaling
 
 A third report, `scaling.jsonl`, comes from `scripts/bench-resources.py`
-rather than `makai-bench`: it measures how the Zig, Go and Rust hubs' memory,
+rather than `oxap-bench`: it measures how the Zig, Go and Rust hubs' memory,
 threads, descriptors, disk writes and step latency grow per agent, and
 `bench-compare` compares its per-agent slopes. What it measures and what it
 does not is in [the resource benchmark](resource-benchmark.md).

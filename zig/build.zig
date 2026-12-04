@@ -156,12 +156,12 @@ pub fn build(b: *std.Build) void {
     semantic_gate_mod.addOptions("build_options", gate_options);
     const semantic_gate_test = b.addTest(.{ .root_module = semantic_gate_mod });
 
-    const protocol_oap_types_mod = b.createModule(.{
+    const protocol_oxap_types_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/types.zig"),
         .target = target,
         .optimize = optimize,
     });
-    const agent_wire_mod = protocol_oap_types_mod;
+    const agent_wire_mod = protocol_oxap_types_mod;
     semantic_mod.addImport("oxap_types", agent_wire_mod);
 
     const adapter_corpus_mod = b.createModule(.{
@@ -177,7 +177,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     pi_corpus_mod.addImport("harness_pins", harness_pins_mod);
-    pi_corpus_mod.addImport("oap_types", protocol_oap_types_mod);
+    pi_corpus_mod.addImport("oxap_types", protocol_oxap_types_mod);
     pi_corpus_mod.addImport("corpus", adapter_corpus_mod);
     pi_corpus_mod.addOptions("build_options", gate_options);
     const pi_corpus_test = b.addTest(.{ .root_module = pi_corpus_mod });
@@ -189,7 +189,7 @@ pub fn build(b: *std.Build) void {
     });
 
     deepseek_session_mod.addImport("harness_pins", harness_pins_mod);
-    deepseek_session_mod.addImport("oap_types", protocol_oap_types_mod);
+    deepseek_session_mod.addImport("oxap_types", protocol_oxap_types_mod);
     deepseek_session_mod.addImport("corpus", adapter_corpus_mod);
     deepseek_session_mod.addOptions("build_options", gate_options);
     const deepseek_session_test = b.addTest(.{ .root_module = deepseek_session_mod });
@@ -382,7 +382,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     hermes_session_mod.addImport("harness_pins", harness_pins_mod);
-    hermes_session_mod.addImport("oap_types", protocol_oap_types_mod);
+    hermes_session_mod.addImport("oxap_types", protocol_oxap_types_mod);
     const hermes_session_test = b.addTest(.{ .root_module = hermes_session_mod });
     hermes_session_mod.addImport("rpc", hermes_rpc_mod);
     hermes_session_mod.addImport("goquote", adapter_goquote_mod);
@@ -414,7 +414,7 @@ pub fn build(b: *std.Build) void {
     });
 
     acp_session_mod.addImport("harness_pins", harness_pins_mod);
-    acp_session_mod.addImport("oap_types", protocol_oap_types_mod);
+    acp_session_mod.addImport("oxap_types", protocol_oxap_types_mod);
     acp_session_mod.addImport("rpc", acp_rpc_mod);
     deepseek_session_mod.addImport("goquote", adapter_goquote_mod);
     deepseek_session_mod.addImport("gojson", adapter_gojson_mod);
@@ -430,20 +430,20 @@ pub fn build(b: *std.Build) void {
     });
 
     claude_session_mod.addImport("harness_pins", harness_pins_mod);
-    claude_session_mod.addImport("oap_types", protocol_oap_types_mod);
+    claude_session_mod.addImport("oxap_types", protocol_oxap_types_mod);
     claude_rpc_mod.addImport("goquote", adapter_goquote_mod);
     claude_rpc_mod.addImport("gojson", adapter_gojson_mod);
     claude_session_mod.addImport("rpc", claude_rpc_mod);
     claude_session_mod.addImport("json_encode", json_encode_mod);
     const claude_session_test = b.addTest(.{ .root_module = claude_session_mod });
 
-    const oap_endpoint_client_mod = b.createModule(.{
+    const oxap_endpoint_client_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/endpoint_client.zig"),
         .target = target,
         .optimize = optimize,
     });
-    oap_endpoint_client_mod.addImport("compat", compat_mod);
-    const oap_endpoint_client_test = b.addTest(.{ .root_module = oap_endpoint_client_mod });
+    oxap_endpoint_client_mod.addImport("compat", compat_mod);
+    const oxap_endpoint_client_test = b.addTest(.{ .root_module = oxap_endpoint_client_mod });
 
     const acp_corpus_mod = b.createModule(.{
         .root_source_file = b.path("src/adapter/acp/corpus.zig"),
@@ -516,7 +516,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     copilot_session_mod.addImport("native", copilot_native_mod);
-    copilot_session_mod.addImport("oap_types", protocol_oap_types_mod);
+    copilot_session_mod.addImport("oxap_types", protocol_oxap_types_mod);
     const copilot_session_test = b.addTest(.{ .root_module = copilot_session_mod });
 
     const opencode_httpapi_mod = b.createModule(.{
@@ -538,7 +538,7 @@ pub fn build(b: *std.Build) void {
     });
 
     opencode_session_mod.addImport("harness_pins", harness_pins_mod);
-    opencode_session_mod.addImport("oap_types", protocol_oap_types_mod);
+    opencode_session_mod.addImport("oxap_types", protocol_oxap_types_mod);
     opencode_session_mod.addImport("native", opencode_native_mod);
     opencode_session_mod.addImport("gomarshal", adapter_gomarshal_mod);
     const opencode_session_test = b.addTest(.{ .root_module = opencode_session_mod });
@@ -1285,37 +1285,37 @@ pub fn build(b: *std.Build) void {
         },
     });
 
-    const protocol_oap_envelope_mod = b.createModule(.{
+    const protocol_oxap_envelope_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/envelope.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "json_writer", .module = json_writer_mod },
             .{ .name = "json_encode", .module = json_encode_mod },
         },
     });
-    protocol_oap_envelope_mod.addImport("repeat", repeat_mod);
+    protocol_oxap_envelope_mod.addImport("repeat", repeat_mod);
 
-    const oap_conformance_runner_mod = b.createModule(.{
+    const oxap_conformance_runner_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/conformance_runner.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "types", .module = protocol_oap_types_mod },
-            .{ .name = "envelope", .module = protocol_oap_envelope_mod },
-            .{ .name = "endpoint_client", .module = oap_endpoint_client_mod },
+            .{ .name = "types", .module = protocol_oxap_types_mod },
+            .{ .name = "envelope", .module = protocol_oxap_envelope_mod },
+            .{ .name = "endpoint_client", .module = oxap_endpoint_client_mod },
             .{ .name = "json_writer", .module = json_writer_mod },
         },
     });
-    const oap_conformance_runner_test = b.addTest(.{ .root_module = oap_conformance_runner_mod });
+    const oxap_conformance_runner_test = b.addTest(.{ .root_module = oxap_conformance_runner_mod });
 
     const adapter_contract_mod = b.createModule(.{
         .root_source_file = b.path("src/adapter/contract.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
         },
     });
     const adapter_contract_test = b.addTest(.{ .root_module = adapter_contract_mod });
@@ -1332,8 +1332,8 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
-            .{ .name = "oap_envelope", .module = protocol_oap_envelope_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
+            .{ .name = "oxap_envelope", .module = protocol_oxap_envelope_mod },
             .{ .name = "json_writer", .module = json_writer_mod },
             .{ .name = "contract", .module = adapter_contract_mod },
             .{ .name = "json_encode", .module = json_encode_mod },
@@ -1359,7 +1359,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "contract", .module = adapter_contract_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "backend", .module = claude_backend_mod },
             .{ .name = "session", .module = claude_session_mod },
             .{ .name = "rpc", .module = claude_rpc_mod },
@@ -1378,7 +1378,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "contract", .module = adapter_contract_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "process", .module = adapter_process_mod },
             .{ .name = "session", .module = acp_session_mod },
             .{ .name = "rpc", .module = acp_rpc_mod },
@@ -1398,7 +1398,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "contract", .module = adapter_contract_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "process", .module = adapter_process_mod },
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "json_encode", .module = json_encode_mod },
@@ -1409,7 +1409,7 @@ pub fn build(b: *std.Build) void {
     pi_adapter_mod.addImport("repeat", repeat_mod);
     const pi_adapter_test = b.addTest(.{ .root_module = pi_adapter_mod });
 
-    codex_session_mod.addImport("oap_types", protocol_oap_types_mod);
+    codex_session_mod.addImport("oxap_types", protocol_oxap_types_mod);
 
     const codex_adapter_mod = b.createModule(.{
         .root_source_file = b.path("src/adapter/codex/adapter.zig"),
@@ -1417,8 +1417,8 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "contract", .module = adapter_contract_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
-            .{ .name = "oap_envelope", .module = protocol_oap_envelope_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
+            .{ .name = "oxap_envelope", .module = protocol_oxap_envelope_mod },
             .{ .name = "process", .module = adapter_process_mod },
             .{ .name = "session", .module = codex_session_mod },
             .{ .name = "native", .module = codex_native_mod },
@@ -1456,7 +1456,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "contract", .module = adapter_contract_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "process", .module = adapter_process_mod },
             .{ .name = "session", .module = hermes_session_mod },
             .{ .name = "rpc", .module = hermes_rpc_mod },
@@ -1489,7 +1489,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "contract", .module = adapter_contract_mod },
-            .{ .name = "oap_types", .module = agent_wire_mod },
+            .{ .name = "oxap_types", .module = agent_wire_mod },
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "json_encode", .module = json_encode_mod },
             .{ .name = "jsonschema", .module = jsonschema_mod },
@@ -1519,13 +1519,13 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "config", .module = adapter_config_mod },
             .{ .name = "contract", .module = adapter_contract_mod },
             .{ .name = "memory", .module = memory_adapter_mod },
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "process", .module = adapter_process_mod },
-            .{ .name = "oap_envelope", .module = protocol_oap_envelope_mod },
+            .{ .name = "oxap_envelope", .module = protocol_oxap_envelope_mod },
         },
     });
     hub_mod.addImport("repeat", repeat_mod);
@@ -1540,8 +1540,8 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
-            .{ .name = "oap_envelope", .module = protocol_oap_envelope_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
+            .{ .name = "oxap_envelope", .module = protocol_oxap_envelope_mod },
             .{ .name = "compat", .module = compat_mod },
         },
     });
@@ -1553,8 +1553,8 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
-            .{ .name = "oap_envelope", .module = protocol_oap_envelope_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
+            .{ .name = "oxap_envelope", .module = protocol_oxap_envelope_mod },
             .{ .name = "json_encode", .module = json_encode_mod },
             .{ .name = "contract", .module = adapter_contract_mod },
             .{ .name = "jsonschema", .module = jsonschema_mod },
@@ -1571,8 +1571,8 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
-            .{ .name = "oap_envelope", .module = protocol_oap_envelope_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
+            .{ .name = "oxap_envelope", .module = protocol_oxap_envelope_mod },
             .{ .name = "json_encode", .module = json_encode_mod },
             .{ .name = "contract", .module = adapter_contract_mod },
             .{ .name = "compat", .module = compat_mod },
@@ -1591,7 +1591,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "contract", .module = adapter_contract_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "process", .module = adapter_process_mod },
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "json_encode", .module = json_encode_mod },
@@ -1616,7 +1616,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "contract", .module = adapter_contract_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "process", .module = adapter_process_mod },
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "json_encode", .module = json_encode_mod },
@@ -1649,7 +1649,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "contract", .module = adapter_contract_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "json_encode", .module = json_encode_mod },
             .{ .name = "session", .module = opencode_session_mod },
@@ -1707,53 +1707,53 @@ pub fn build(b: *std.Build) void {
         }),
     });
 
-    const protocol_oap_provider_types_mod = b.createModule(.{
+    const protocol_oxap_provider_types_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/provider/types.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
         },
     });
 
-    const protocol_oap_provider_envelope_mod = b.createModule(.{
+    const protocol_oxap_provider_envelope_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/provider/envelope.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
-            .{ .name = "oap_envelope", .module = protocol_oap_envelope_mod },
-            .{ .name = "oap_provider_types", .module = protocol_oap_provider_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
+            .{ .name = "oxap_envelope", .module = protocol_oxap_envelope_mod },
+            .{ .name = "oxap_provider_types", .module = protocol_oxap_provider_types_mod },
             .{ .name = "json_writer", .module = json_writer_mod },
         },
     });
 
-    const protocol_oap_provider_server_mod = b.createModule(.{
+    const protocol_oxap_provider_server_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/provider/server.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
-            .{ .name = "oap_provider_types", .module = protocol_oap_provider_types_mod },
-            .{ .name = "oap_provider_envelope", .module = protocol_oap_provider_envelope_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
+            .{ .name = "oxap_provider_types", .module = protocol_oxap_provider_types_mod },
+            .{ .name = "oxap_provider_envelope", .module = protocol_oxap_provider_envelope_mod },
             .{ .name = "json_writer", .module = json_writer_mod },
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "ai_types", .module = ai_types_mod },
         },
     });
 
-    const protocol_oap_provider_catalog_mod = b.createModule(.{
+    const protocol_oxap_provider_catalog_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/provider/catalog.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "oap_provider_types", .module = protocol_oap_provider_types_mod },
+            .{ .name = "oxap_provider_types", .module = protocol_oxap_provider_types_mod },
             .{ .name = "provider_catalog", .module = provider_catalog_mod },
             .{ .name = "ai_types", .module = ai_types_mod },
         },
     });
 
-    const protocol_oap_provider_grant_channel_mod = b.createModule(.{
+    const protocol_oxap_provider_grant_channel_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/provider/grant_channel.zig"),
         .target = target,
         .optimize = optimize,
@@ -1762,32 +1762,32 @@ pub fn build(b: *std.Build) void {
         },
     });
 
-    const protocol_oap_provider_http_policy_mod = b.createModule(.{
+    const protocol_oxap_provider_http_policy_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/provider/http_policy.zig"),
         .target = target,
         .optimize = optimize,
     });
 
-    const protocol_oap_provider_http_client_mod = b.createModule(.{
+    const protocol_oxap_provider_http_client_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/provider/http_client.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "sse_parser", .module = sse_parser_mod },
-            .{ .name = "oap_provider_http_policy", .module = protocol_oap_provider_http_policy_mod },
+            .{ .name = "oxap_provider_http_policy", .module = protocol_oxap_provider_http_policy_mod },
         },
     });
 
-    const protocol_oap_provider_runtime_mod = b.createModule(.{
+    const protocol_oxap_provider_runtime_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/provider/runtime.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
             .{ .name = "ai_types", .module = ai_types_mod },
-            .{ .name = "oap_provider_types", .module = protocol_oap_provider_types_mod },
-            .{ .name = "oap_provider_server", .module = protocol_oap_provider_server_mod },
-            .{ .name = "oap_provider_envelope", .module = protocol_oap_provider_envelope_mod },
+            .{ .name = "oxap_provider_types", .module = protocol_oxap_provider_types_mod },
+            .{ .name = "oxap_provider_server", .module = protocol_oxap_provider_server_mod },
+            .{ .name = "oxap_provider_envelope", .module = protocol_oxap_provider_envelope_mod },
         },
     });
 
@@ -1833,7 +1833,7 @@ pub fn build(b: *std.Build) void {
         },
     });
 
-    const protocol_oap_auth_adapter_mod = b.createModule(.{
+    const protocol_oxap_auth_adapter_mod = b.createModule(.{
         .root_source_file = b.path("src/protocol/oxap/auth_adapter.zig"),
         .target = target,
         .optimize = optimize,
@@ -1843,7 +1843,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "auth_server", .module = protocol_auth_server_mod },
             .{ .name = "auth/providers", .module = auth_provider_defs_mod },
             .{ .name = "json_writer", .module = json_writer_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
         },
     });
 
@@ -2016,10 +2016,10 @@ pub fn build(b: *std.Build) void {
             .{ .name = "ai_types", .module = ai_types_mod },
             .{ .name = "agent_types", .module = agent_types_mod },
             .{ .name = "event_stream", .module = event_stream_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
-            .{ .name = "oap_provider_types", .module = protocol_oap_provider_types_mod },
-            .{ .name = "oap_provider_envelope", .module = protocol_oap_provider_envelope_mod },
-            .{ .name = "oap_provider_catalog", .module = protocol_oap_provider_catalog_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
+            .{ .name = "oxap_provider_types", .module = protocol_oxap_provider_types_mod },
+            .{ .name = "oxap_provider_envelope", .module = protocol_oxap_provider_envelope_mod },
+            .{ .name = "oxap_provider_catalog", .module = protocol_oxap_provider_catalog_mod },
         },
     });
 
@@ -2031,10 +2031,10 @@ pub fn build(b: *std.Build) void {
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "ai_types", .module = ai_types_mod },
             .{ .name = "agent_oxap_provider_bridge", .module = agent_oxap_provider_bridge_mod },
-            .{ .name = "oap_provider_http_client", .module = protocol_oap_provider_http_client_mod },
-            .{ .name = "oap_provider_http_policy", .module = protocol_oap_provider_http_policy_mod },
-            .{ .name = "oap_provider_envelope", .module = protocol_oap_provider_envelope_mod },
-            .{ .name = "oap_provider_types", .module = protocol_oap_provider_types_mod },
+            .{ .name = "oxap_provider_http_client", .module = protocol_oxap_provider_http_client_mod },
+            .{ .name = "oxap_provider_http_policy", .module = protocol_oxap_provider_http_policy_mod },
+            .{ .name = "oxap_provider_envelope", .module = protocol_oxap_provider_envelope_mod },
+            .{ .name = "oxap_provider_types", .module = protocol_oxap_provider_types_mod },
         },
     });
 
@@ -2132,7 +2132,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "contract", .module = adapter_contract_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "json_encode", .module = json_encode_mod },
             .{ .name = "ai_types", .module = ai_types_mod },
@@ -2152,8 +2152,8 @@ pub fn build(b: *std.Build) void {
     });
     oxap_adapter_mod.addImport("repeat", repeat_mod);
     oxap_adapter_mod.addImport("jsonschema", jsonschema_mod);
-    oxap_adapter_mod.addImport("oap_provider_types", protocol_oap_provider_types_mod);
-    oxap_adapter_mod.addImport("oap_provider_catalog", protocol_oap_provider_catalog_mod);
+    oxap_adapter_mod.addImport("oxap_provider_types", protocol_oxap_provider_types_mod);
+    oxap_adapter_mod.addImport("oxap_provider_catalog", protocol_oxap_provider_catalog_mod);
     oxap_adapter_mod.addImport("endpoint", adapter_endpoint_mod);
     oxap_adapter_mod.addImport("semantic", semantic_mod);
     const oxap_adapter_test = b.addTest(.{ .root_module = oxap_adapter_mod });
@@ -2163,7 +2163,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "compat", .module = compat_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "sse", .module = sse_transport_mod },
         },
     });
@@ -2174,7 +2174,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "compat", .module = compat_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "ai_types", .module = ai_types_mod },
             .{ .name = "agent_types", .module = agent_types_mod },
             .{ .name = "event_stream", .module = event_stream_mod },
@@ -2677,7 +2677,7 @@ pub fn build(b: *std.Build) void {
     e2e_provider_base_url_test_run.setEnvironmentVariable("ANTHROPIC_BASE_URL", "");
     e2e_provider_base_url_test_run.setEnvironmentVariable("DEEPSEEK_BASE_URL", "");
     e2e_provider_base_url_test_run.setEnvironmentVariable("KIMI_REGION", "");
-    e2e_provider_base_url_test_run.setEnvironmentVariable("OPENAI_BASE_URL", "https://env-override.makai.test/openai");
+    e2e_provider_base_url_test_run.setEnvironmentVariable("OPENAI_BASE_URL", "https://env-override.oxap.test/openai");
     e2e_provider_base_url_test_run.setEnvironmentVariable("OXAP_BASE_URL_IS_PROXY", "");
     e2e_provider_base_url_test_run.setEnvironmentVariable("ANTHROPIC_BASE_URL_IS_PROXY", "");
     e2e_provider_base_url_test_run.setEnvironmentVariable("DEEPSEEK_BASE_URL_IS_PROXY", "");
@@ -2760,21 +2760,21 @@ pub fn build(b: *std.Build) void {
 
     const protocol_runtime_test = b.addTest(.{ .root_module = protocol_runtime_mod });
 
-    const protocol_oap_types_test = b.addTest(.{ .root_module = protocol_oap_types_mod });
-    const protocol_oap_provider_types_test = b.addTest(.{ .root_module = protocol_oap_provider_types_mod });
-    const protocol_oap_provider_envelope_test = b.addTest(.{ .root_module = protocol_oap_provider_envelope_mod });
-    const protocol_oap_provider_server_test = b.addTest(.{ .root_module = protocol_oap_provider_server_mod });
-    const protocol_oap_provider_catalog_test = b.addTest(.{ .root_module = protocol_oap_provider_catalog_mod });
-    const protocol_oap_provider_grant_channel_test = b.addTest(.{ .root_module = protocol_oap_provider_grant_channel_mod });
-    const protocol_oap_provider_http_policy_test = b.addTest(.{ .root_module = protocol_oap_provider_http_policy_mod });
-    const protocol_oap_provider_http_client_test = b.addTest(.{ .root_module = protocol_oap_provider_http_client_mod });
-    const protocol_oap_provider_runtime_test = b.addTest(.{ .root_module = protocol_oap_provider_runtime_mod });
-    const protocol_oap_envelope_test = b.addTest(.{ .root_module = protocol_oap_envelope_mod });
+    const protocol_oxap_types_test = b.addTest(.{ .root_module = protocol_oxap_types_mod });
+    const protocol_oxap_provider_types_test = b.addTest(.{ .root_module = protocol_oxap_provider_types_mod });
+    const protocol_oxap_provider_envelope_test = b.addTest(.{ .root_module = protocol_oxap_provider_envelope_mod });
+    const protocol_oxap_provider_server_test = b.addTest(.{ .root_module = protocol_oxap_provider_server_mod });
+    const protocol_oxap_provider_catalog_test = b.addTest(.{ .root_module = protocol_oxap_provider_catalog_mod });
+    const protocol_oxap_provider_grant_channel_test = b.addTest(.{ .root_module = protocol_oxap_provider_grant_channel_mod });
+    const protocol_oxap_provider_http_policy_test = b.addTest(.{ .root_module = protocol_oxap_provider_http_policy_mod });
+    const protocol_oxap_provider_http_client_test = b.addTest(.{ .root_module = protocol_oxap_provider_http_client_mod });
+    const protocol_oxap_provider_runtime_test = b.addTest(.{ .root_module = protocol_oxap_provider_runtime_mod });
+    const protocol_oxap_envelope_test = b.addTest(.{ .root_module = protocol_oxap_envelope_mod });
 
     const protocol_auth_types_test = b.addTest(.{ .root_module = protocol_auth_types_mod });
     const protocol_auth_envelope_test = b.addTest(.{ .root_module = protocol_auth_envelope_mod });
     const protocol_auth_server_test = b.addTest(.{ .root_module = protocol_auth_server_mod });
-    const protocol_oap_auth_adapter_test = b.addTest(.{ .root_module = protocol_oap_auth_adapter_mod });
+    const protocol_oxap_auth_adapter_test = b.addTest(.{ .root_module = protocol_oxap_auth_adapter_mod });
     const protocol_auth_runtime_test = b.addTest(.{ .root_module = protocol_auth_runtime_mod });
 
     const protocol_tool_types_test = b.addTest(.{ .root_module = protocol_tool_types_mod });
@@ -2865,8 +2865,8 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "compat", .module = compat_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
-            .{ .name = "endpoint_client", .module = oap_endpoint_client_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
+            .{ .name = "endpoint_client", .module = oxap_endpoint_client_mod },
         },
     });
     const one_shot_test_run = b.addRunArtifact(b.addTest(.{ .root_module = one_shot_mod }));
@@ -2908,19 +2908,19 @@ pub fn build(b: *std.Build) void {
             .{ .name = "provider_base_url", .module = provider_base_url_mod },
             .{ .name = "provider_catalog", .module = provider_catalog_mod },
             .{ .name = "provider_credential", .module = provider_credential_mod },
-            .{ .name = "oap_conformance", .module = oap_conformance_runner_mod },
-            .{ .name = "oap_auth_adapter", .module = protocol_oap_auth_adapter_mod },
-            .{ .name = "oap_provider_types", .module = protocol_oap_provider_types_mod },
-            .{ .name = "oap_provider_envelope", .module = protocol_oap_provider_envelope_mod },
-            .{ .name = "oap_provider_server", .module = protocol_oap_provider_server_mod },
-            .{ .name = "oap_provider_catalog", .module = protocol_oap_provider_catalog_mod },
+            .{ .name = "oxap_conformance", .module = oxap_conformance_runner_mod },
+            .{ .name = "oxap_auth_adapter", .module = protocol_oxap_auth_adapter_mod },
+            .{ .name = "oxap_provider_types", .module = protocol_oxap_provider_types_mod },
+            .{ .name = "oxap_provider_envelope", .module = protocol_oxap_provider_envelope_mod },
+            .{ .name = "oxap_provider_server", .module = protocol_oxap_provider_server_mod },
+            .{ .name = "oxap_provider_catalog", .module = protocol_oxap_provider_catalog_mod },
             .{ .name = "agent_oxap_provider_bridge", .module = agent_oxap_provider_bridge_mod },
             .{ .name = "oxap_remote_provider_transport", .module = agent_oxap_remote_provider_transport_mod },
-            .{ .name = "oap_provider_http_policy", .module = protocol_oap_provider_http_policy_mod },
-            .{ .name = "oap_provider_grant_channel", .module = protocol_oap_provider_grant_channel_mod },
+            .{ .name = "oxap_provider_http_policy", .module = protocol_oxap_provider_http_policy_mod },
+            .{ .name = "oxap_provider_grant_channel", .module = protocol_oxap_provider_grant_channel_mod },
             .{ .name = "auth_resolver", .module = auth_resolver_mod },
-            .{ .name = "oap_provider_runtime", .module = protocol_oap_provider_runtime_mod },
-            .{ .name = "oap_types", .module = protocol_oap_types_mod },
+            .{ .name = "oxap_provider_runtime", .module = protocol_oxap_provider_runtime_mod },
+            .{ .name = "oxap_types", .module = protocol_oxap_types_mod },
             .{ .name = "semantic", .module = semantic_mod },
             .{ .name = "provider_semantic", .module = provider_semantic_mod },
             .{ .name = "packs", .module = packs_mod },
@@ -2952,26 +2952,26 @@ pub fn build(b: *std.Build) void {
     });
     oxap_cli_module.addImport("repeat", repeat_mod);
 
-    const makai_cli = b.addExecutable(.{
+    const oxap_cli = b.addExecutable(.{
         .name = "oxap",
         .root_module = oxap_cli_module,
     });
 
-    const makai_cli_test = b.addTest(.{ .root_module = oxap_cli_module });
-    const makai_cli_test_run = b.addRunArtifact(makai_cli_test);
+    const oxap_cli_test = b.addTest(.{ .root_module = oxap_cli_module });
+    const oxap_cli_test_run = b.addRunArtifact(oxap_cli_test);
     const bounded_output_test_run = b.addRunArtifact(b.addTest(.{ .root_module = bounded_output_mod }));
     const endpoint_signals_test_run = b.addRunArtifact(b.addTest(.{ .root_module = endpoint_signals_mod }));
     const auth_cli_test = b.addTest(.{ .root_module = auth_cli_mod });
     const auth_cli_test_run = b.addRunArtifact(auth_cli_test);
-    b.installArtifact(makai_cli);
+    b.installArtifact(oxap_cli);
 
-    const run_cmd = b.addRunArtifact(makai_cli);
+    const run_cmd = b.addRunArtifact(oxap_cli);
     run_cmd.addPassthruArgs();
     const run_step = b.step("run", "Run the oxap CLI");
     run_step.dependOn(&run_cmd.step);
 
-    const run_tui_cmd = b.addRunArtifact(makai_cli);
-    const run_tui_step = b.step("run-tui", "Run the Makai TUI");
+    const run_tui_cmd = b.addRunArtifact(oxap_cli);
+    const run_tui_step = b.step("run-tui", "Run the oxap TUI");
     run_tui_step.dependOn(&run_tui_cmd.step);
 
     const counting_allocator_mod = b.createModule(.{
@@ -2996,7 +2996,7 @@ pub fn build(b: *std.Build) void {
         },
     });
     bench_mod.addImport("repeat", repeat_mod);
-    const bench_exe = b.addExecutable(.{ .name = "makai-bench", .root_module = bench_mod });
+    const bench_exe = b.addExecutable(.{ .name = "oxap-bench", .root_module = bench_mod });
     const bench_run = b.addRunArtifact(bench_exe);
     bench_run.addPassthruArgs();
     const bench_step = b.step("bench", "Run deterministic performance and allocation baselines");
@@ -3008,7 +3008,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "compat", .module = compat_mod }},
     });
-    const bench_compare_exe = b.addExecutable(.{ .name = "makai-bench-compare", .root_module = bench_compare_mod });
+    const bench_compare_exe = b.addExecutable(.{ .name = "oxap-bench-compare", .root_module = bench_compare_mod });
     const bench_compare_run = b.addRunArtifact(bench_compare_exe);
     bench_compare_run.addPassthruArgs();
     const bench_compare_step = b.step("bench-compare", "Compare compatible benchmark JSON reports");
@@ -3198,17 +3198,17 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&isolatedHomeRun(b, tui_tests_fixtures_test, "test/tui_tests_fixtures_test").step);
     test_step.dependOn(&b.addRunArtifact(tools_process_runner_test).step);
     test_step.dependOn(&b.addRunArtifact(agent_test).step);
-    test_step.dependOn(&b.addRunArtifact(protocol_oap_types_test).step);
-    test_step.dependOn(&b.addRunArtifact(protocol_oap_provider_types_test).step);
-    test_step.dependOn(&b.addRunArtifact(protocol_oap_provider_envelope_test).step);
-    test_step.dependOn(&b.addRunArtifact(protocol_oap_provider_server_test).step);
-    test_step.dependOn(&b.addRunArtifact(protocol_oap_provider_catalog_test).step);
-    test_step.dependOn(&b.addRunArtifact(protocol_oap_provider_grant_channel_test).step);
-    test_step.dependOn(&b.addRunArtifact(protocol_oap_provider_http_policy_test).step);
-    test_step.dependOn(&b.addRunArtifact(protocol_oap_provider_http_client_test).step);
-    test_step.dependOn(&b.addRunArtifact(protocol_oap_provider_runtime_test).step);
-    test_step.dependOn(&b.addRunArtifact(protocol_oap_envelope_test).step);
-    test_step.dependOn(&b.addRunArtifact(protocol_oap_auth_adapter_test).step);
+    test_step.dependOn(&b.addRunArtifact(protocol_oxap_types_test).step);
+    test_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_types_test).step);
+    test_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_envelope_test).step);
+    test_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_server_test).step);
+    test_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_catalog_test).step);
+    test_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_grant_channel_test).step);
+    test_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_http_policy_test).step);
+    test_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_http_client_test).step);
+    test_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_runtime_test).step);
+    test_step.dependOn(&b.addRunArtifact(protocol_oxap_envelope_test).step);
+    test_step.dependOn(&b.addRunArtifact(protocol_oxap_auth_adapter_test).step);
     test_step.dependOn(&b.addRunArtifact(acp_rpc_test).step);
     test_step.dependOn(&b.addRunArtifact(adapter_gojson_test).step);
     test_unit_adapter_step.dependOn(&b.addRunArtifact(adapter_gojson_test).step);
@@ -3228,8 +3228,8 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(claude_session_test).step);
     test_unit_adapter_step.dependOn(&b.addRunArtifact(claude_session_test).step);
     test_unit_adapter_step.dependOn(&b.addRunArtifact(acp_rpc_test).step);
-    test_step.dependOn(&b.addRunArtifact(oap_endpoint_client_test).step);
-    test_step.dependOn(&b.addRunArtifact(oap_conformance_runner_test).step);
+    test_step.dependOn(&b.addRunArtifact(oxap_endpoint_client_test).step);
+    test_step.dependOn(&b.addRunArtifact(oxap_conformance_runner_test).step);
     test_step.dependOn(&b.addRunArtifact(pi_rpc_test).step);
     test_step.dependOn(&b.addRunArtifact(claude_rpc_test).step);
     test_unit_adapter_step.dependOn(&b.addRunArtifact(pi_rpc_test).step);
@@ -3279,7 +3279,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(protocol_tool_runtime_test).step);
     test_step.dependOn(&b.addRunArtifact(protocol_tool_local_runtime_test).step);
     test_step.dependOn(&auth_cli_test_run.step);
-    test_step.dependOn(&makai_cli_test_run.step);
+    test_step.dependOn(&oxap_cli_test_run.step);
     test_step.dependOn(&one_shot_test_run.step);
 
     const test_unit_core_step = b.step("test-unit-core", "Run core types unit tests");
@@ -3322,21 +3322,21 @@ pub fn build(b: *std.Build) void {
     test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_server_test).step);
     test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_client_test).step);
     test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_runtime_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oap_types_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oap_provider_types_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oap_provider_envelope_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oap_provider_server_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oap_provider_catalog_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oap_provider_grant_channel_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oap_provider_http_policy_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oap_provider_http_client_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oap_provider_runtime_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oap_envelope_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oap_auth_adapter_test).step);
-    const test_unit_oap_auth_adapter_step = b.step("test-unit-oap-auth-adapter", "Run OAP auth adapter unit tests");
-    test_unit_oap_auth_adapter_step.dependOn(&b.addRunArtifact(protocol_oap_auth_adapter_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(oap_endpoint_client_test).step);
-    test_unit_protocol_step.dependOn(&b.addRunArtifact(oap_conformance_runner_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oxap_types_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_types_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_envelope_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_server_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_catalog_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_grant_channel_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_http_policy_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_http_client_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oxap_provider_runtime_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oxap_envelope_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_oxap_auth_adapter_test).step);
+    const test_unit_oxap_auth_adapter_step = b.step("test-unit-oxap-auth-adapter", "Run OXAP auth adapter unit tests");
+    test_unit_oxap_auth_adapter_step.dependOn(&b.addRunArtifact(protocol_oxap_auth_adapter_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(oxap_endpoint_client_test).step);
+    test_unit_protocol_step.dependOn(&b.addRunArtifact(oxap_conformance_runner_test).step);
     test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_auth_types_test).step);
     test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_auth_envelope_test).step);
     test_unit_protocol_step.dependOn(&b.addRunArtifact(protocol_auth_server_test).step);
@@ -3379,10 +3379,10 @@ pub fn build(b: *std.Build) void {
     test_unit_utils_step.dependOn(&b.addRunArtifact(auth_resolver_test).step);
     test_unit_utils_step.dependOn(&b.addRunArtifact(provider_credential_test).step);
 
-    const test_unit_makai_cli_step = b.step("test-unit-makai-cli", "Run makai CLI unit tests");
-    test_unit_makai_cli_step.dependOn(&auth_cli_test_run.step);
-    test_unit_makai_cli_step.dependOn(&makai_cli_test_run.step);
-    test_unit_makai_cli_step.dependOn(&one_shot_test_run.step);
+    const test_unit_oxap_cli_step = b.step("test-unit-oxap-cli", "Run oxap CLI unit tests");
+    test_unit_oxap_cli_step.dependOn(&auth_cli_test_run.step);
+    test_unit_oxap_cli_step.dependOn(&oxap_cli_test_run.step);
+    test_unit_oxap_cli_step.dependOn(&one_shot_test_run.step);
 
     const test_unit_stdio_host_step = b.step("test-unit-stdio-host", "Run the stdio host's output bound and signal unit tests");
     test_unit_stdio_host_step.dependOn(&bounded_output_test_run.step);

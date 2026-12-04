@@ -85,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, transport, protocol, providers, utils, makai-cli, tui, tools, agent-types, agent-loop, agent-mod, agent-bridge, agent-unit, validation, adapter, stdio-host, hub]
+        group: [core, transport, protocol, providers, utils, oxap-cli, tui, tools, agent-types, agent-loop, agent-mod, agent-bridge, agent-unit, validation, adapter, stdio-host, hub]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
