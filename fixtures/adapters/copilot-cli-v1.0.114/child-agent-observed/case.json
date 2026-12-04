@@ -2,7 +2,7 @@
   "version": 1,
   "id": "child-agent-observed",
   "native": "native.jsonl",
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "mapping": "mapping.json",
   "omissions": "omissions.json",
   "provenance": {
@@ -20,5 +20,5 @@
   "advertised_capabilities": {
     "run.streaming": "native"
   },
-  "prefix_oap": "prefix-oap.json"
+  "prefix_oxap": "prefix-oxap.json"
 }

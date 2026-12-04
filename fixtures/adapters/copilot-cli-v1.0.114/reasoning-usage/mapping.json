@@ -4,62 +4,62 @@
     "direction": "host-to-copilot",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "admission binding"
+    "oxap": "admission binding"
   },
   {
     "index": 2,
     "direction": "copilot-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "admission binding"
+    "oxap": "admission binding"
   },
   {
     "index": 3,
     "direction": "copilot-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "event projection or explicit omission"
+    "oxap": "event projection or explicit omission"
   },
   {
     "index": 4,
     "direction": "copilot-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "event projection or explicit omission"
+    "oxap": "event projection or explicit omission"
   },
   {
     "index": 5,
     "direction": "copilot-to-host",
     "classification": "observed-only",
     "fidelity": "observed-only",
-    "oap": "event projection or explicit omission"
+    "oxap": "event projection or explicit omission"
   },
   {
     "index": 6,
     "direction": "copilot-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "event projection or explicit omission"
+    "oxap": "event projection or explicit omission"
   },
   {
     "index": 7,
     "direction": "copilot-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "event projection or explicit omission"
+    "oxap": "event projection or explicit omission"
   },
   {
     "index": 8,
     "direction": "copilot-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "event projection or explicit omission"
+    "oxap": "event projection or explicit omission"
   },
   {
     "index": 9,
     "direction": "copilot-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "event projection or explicit omission"
+    "oxap": "event projection or explicit omission"
   }
 ]

@@ -3,7 +3,7 @@
     "action.permissions": "degraded",
     "user_input": "native"
   },
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "interaction-gates",
   "identity_map": {
     "approval request_id (uuid4 hex)": "native approval-queue entry; not an OAP identity",

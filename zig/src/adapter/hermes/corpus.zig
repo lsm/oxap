@@ -18,7 +18,7 @@ const routings = [_]Routing{
     .{ .action = "submit", .direction = .host_to_gateway },
     .{ .action = "expect-write", .direction = .native_write },
     .{ .action = "wait-submit", .direction = .harness_control },
-    .{ .action = "oap-control", .direction = .harness_control },
+    .{ .action = "oxap-control", .direction = .harness_control },
     .{ .action = "process-exit", .direction = .harness_control },
 };
 
@@ -122,7 +122,7 @@ const Driver = struct {
             try reducer.transportFailed(detail);
             return .handled;
         }
-        if (std.mem.eql(u8, action, "oap-control")) {
+        if (std.mem.eql(u8, action, "oxap-control")) {
             try control(reducer, scratch, item.raw, case);
             return .handled;
         }

@@ -190,7 +190,7 @@ fn replay(name: &str) {
         admitted =
             apply(&mut reducer, admitted, &step).unwrap_or_else(|error| panic!("{name}: {error}"));
     }
-    let want = std::fs::read_to_string(directory.join("expected-oap.json")).unwrap();
+    let want = std::fs::read_to_string(directory.join("expected-oxap.json")).unwrap();
     let mut got = serde_json::to_string(&reducer.events).unwrap();
     if reducer.events.is_empty() {
         got = "null".into();

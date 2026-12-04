@@ -4,7 +4,7 @@
       "direction" : "host-to-pi",
       "fidelity" : "normalized",
       "index" : 1,
-      "oap" : "session.message.submit.request (delivery: steer)",
+      "oxap" : "session.message.submit.request (delivery: steer)",
       "type" : "steer"
    },
    {
@@ -12,7 +12,7 @@
       "direction" : "pi-to-host",
       "fidelity" : "normalized",
       "index" : 2,
-      "oap" : "session.message.submit.response (admission: steered)",
+      "oxap" : "session.message.submit.response (admission: steered)",
       "type" : "response:steer"
    },
    {
@@ -48,7 +48,7 @@
       "direction" : "host-to-pi",
       "fidelity" : "normalized",
       "index" : 7,
-      "oap" : "adapter projection",
+      "oxap" : "adapter projection",
       "type" : "get_state"
    },
    {
@@ -105,7 +105,7 @@
       "direction" : "pi-to-host",
       "fidelity" : "normalized",
       "index" : 15,
-      "oap" : "adapter projection",
+      "oxap" : "adapter projection",
       "type" : "agent_end"
    },
    {
@@ -113,7 +113,7 @@
       "direction" : "pi-to-host",
       "fidelity" : "normalized",
       "index" : 16,
-      "oap" : "adapter projection",
+      "oxap" : "adapter projection",
       "type" : "agent_settled"
    }
 ]

@@ -1,5 +1,5 @@
 {
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "structured-output",
   "mapping": "mapping.json",
   "native": "native.jsonl",

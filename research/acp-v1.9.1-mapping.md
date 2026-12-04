@@ -82,7 +82,7 @@ attach, the catalog holds one revision for the pin and
 byte-identical to the v1.7.0 corpus, because no frame in the eleven cases
 touches a member that changed: none carries `name`, and every other member is
 unchanged per the diff above. Only the provenance and revision strings in
-`manifest.json`, `case.json` and `expected-oap.json` moved.
+`manifest.json`, `case.json` and `expected-oxap.json` moved.
 
 No case exercises `name`. The pinned agent cannot emit it (below), and a
 corpus line carrying it would be invented, so its coverage is the unit tests

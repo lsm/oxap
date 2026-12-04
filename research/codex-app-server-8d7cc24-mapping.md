@@ -234,7 +234,7 @@ its response is observed.
 All thirteen cases are claimed, and the driver's case list must equal the
 manifest's in order. Each case replays through the production codec and the
 reducer, and the Zig trace, encoded the way Go encodes it, must equal
-`expected-oap.json` with its whitespace removed, byte for byte. Each trace
+`expected-oxap.json` with its whitespace removed, byte for byte. Each trace
 then passes the Zig schema check and `validation/semantic.zig`, built the way
 `adaptertest` builds it: a capabilities exchange carrying the adapter's
 descriptor, the submit exchange, and for `interrupted-turn` the cancel

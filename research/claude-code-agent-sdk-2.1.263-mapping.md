@@ -1053,7 +1053,7 @@ exactly those five and for nothing else.
 
 The sibling check the issue asked for: OpenCode declares `Cost` on two native
 types and reads neither, so it drops the same class of figure. No adapter's
-`expected-oap.json` carried any cost before this change. Tracked separately
+`expected-oxap.json` carried any cost before this change. Tracked separately
 rather than folded in, because it rewrites a second corpus.
 
 **Null means absence at four different levels, and the answer is not uniform.**

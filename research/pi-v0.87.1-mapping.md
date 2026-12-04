@@ -408,7 +408,7 @@ store and should not be read as one.
 
 `fixtures/adapters/pi-v0.87.1/` contains eleven compact cases, each with exactly
 `case.json`, `native.jsonl`, `mapping.json`, `omissions.json`, and
-`expected-oap.json`. The manifest and every case pin the tag, commit, tree, and
+`expected-oxap.json`. The manifest and every case pin the tag, commit, tree, and
 seven inspected source blobs. Strict inventory checks reject unlisted files;
 classification checks account for every native line; canonical cases execute
 through the production decoder/reducer and validate exact OAP traces, while
@@ -442,7 +442,7 @@ Provenance of the native side at this pin:
   version (last present at `f326b24e21e0`): none contains a frame whose shape changed
   (no `system` message, no retry `entry_appended`), as the probe comparison
   above shows. Only their `case.json` and `manifest.json` provenance moved to
-  this pin, and their `expected-oap.json` differs only in the revision.
+  this pin, and their `expected-oxap.json` differs only in the revision.
 
 Separately gated real-process tests use a caller-supplied Pi v0.87.1 executable:
 `OAP_PI_SMOKE=1` exercises startup/readiness without credentials, while

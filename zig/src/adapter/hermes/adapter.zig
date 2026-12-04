@@ -1362,7 +1362,7 @@ test "Hermes replays the captured reload exchanges through its native loader" {
         const request = try std.json.parseFromSliceLeaky(std.json.Value, held, expected_write, .{});
         const stored = member(request.object.get("params").?, "session_id");
         var refusal = contract.Refusal{};
-        const expected_path = try std.fs.path.join(held, &.{ root, case_id, "expected-oap.json" });
+        const expected_path = try std.fs.path.join(held, &.{ root, case_id, "expected-oxap.json" });
         const expected = try std.json.parseFromSliceLeaky(std.json.Value, held, try compat.fs.readFileAlloc(held, compat.fs.getCwd(), expected_path, 4096), .{});
         if (std.mem.eql(u8, case_id, "session-reopen")) {
             const opened = try adapter.adapter().open(held, .{ .session_id = "session", .participant = "user", .reopen = true, .native_session_id = stored }, &refusal);

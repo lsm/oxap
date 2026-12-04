@@ -5,7 +5,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "protocol.initialize (emulated readiness exchange)"
+    "oxap": "protocol.initialize (emulated readiness exchange)"
   },
   {
     "index": 2,
@@ -13,15 +13,15 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "readiness receipt"
+    "oxap": "readiness receipt"
   },
   {
     "index": 3,
-    "type": "oap_control:assert-catalog",
+    "type": "oxap_control:assert-catalog",
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "action.tools.list.response before the first system/init"
+    "oxap": "action.tools.list.response before the first system/init"
   },
   {
     "index": 4,
@@ -29,7 +29,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.message.submit (auto to start)"
+    "oxap": "session.message.submit (auto to start)"
   },
   {
     "index": 5,
@@ -37,7 +37,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "action.tools.list.response (catalog with sources)"
+    "oxap": "action.tools.list.response (catalog with sources)"
   },
   {
     "index": 6,
@@ -45,7 +45,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "admission convergence (run.started by construction)"
+    "oxap": "admission convergence (run.started by construction)"
   },
   {
     "index": 7,
@@ -53,7 +53,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "action.call.requested + synthesized started (MCP tool, no source on the call)"
+    "oxap": "action.call.requested + synthesized started (MCP tool, no source on the call)"
   },
   {
     "index": 8,
@@ -61,7 +61,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "action.call.completed"
+    "oxap": "action.call.completed"
   },
   {
     "index": 9,
@@ -69,7 +69,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run terminal"
+    "oxap": "run terminal"
   },
   {
     "index": 10,
@@ -77,15 +77,15 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "submission reap and stream drain"
+    "oxap": "submission reap and stream drain"
   },
   {
     "index": 11,
-    "type": "oap_control:assert-catalog",
+    "type": "oxap_control:assert-catalog",
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "action.tools.list.response projected from system/init"
+    "oxap": "action.tools.list.response projected from system/init"
   },
   {
     "index": 12,
@@ -93,7 +93,7 @@
     "direction": "host-to-cli",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "session.message.submit (auto to start)"
+    "oxap": "session.message.submit (auto to start)"
   },
   {
     "index": 13,
@@ -101,7 +101,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "state refresh (the same tool and MCP server lists)"
+    "oxap": "state refresh (the same tool and MCP server lists)"
   },
   {
     "index": 14,
@@ -109,7 +109,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "admission convergence (run.started by construction)"
+    "oxap": "admission convergence (run.started by construction)"
   },
   {
     "index": 15,
@@ -117,7 +117,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "action.call.requested + synthesized started (MCP tool, source from the served catalog)"
+    "oxap": "action.call.requested + synthesized started (MCP tool, source from the served catalog)"
   },
   {
     "index": 16,
@@ -125,7 +125,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "action.call.completed"
+    "oxap": "action.call.completed"
   },
   {
     "index": 17,
@@ -133,7 +133,7 @@
     "direction": "cli-to-host",
     "classification": "mapped",
     "fidelity": "native",
-    "oap": "run terminal"
+    "oxap": "run terminal"
   },
   {
     "index": 18,
@@ -141,14 +141,14 @@
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "submission reap and stream drain"
+    "oxap": "submission reap and stream drain"
   },
   {
     "index": 19,
-    "type": "oap_control:close",
+    "type": "oxap_control:close",
     "direction": "harness-control",
     "classification": "mapped",
     "fidelity": "synthesized",
-    "oap": "session close via stdin EOF"
+    "oxap": "session close via stdin EOF"
   }
 ]

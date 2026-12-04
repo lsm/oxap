@@ -95,7 +95,7 @@ python3 .claude/skills/verify/scripts/rust-hermes-prompt-projection.py \
   "${CARGO_TARGET_DIR:-rust/target}/debug/examples/gateway_session" --run
 ```
 
-Expect five envelopes matching `streaming-provenance/expected-oap.json` byte
+Expect five envelopes matching `streaming-provenance/expected-oxap.json` byte
 for byte after compacting the fixture, and one clean gateway shutdown.
 The pinned replay also sends native observations that consume no OAP sequence.
 

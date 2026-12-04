@@ -190,7 +190,7 @@ fn replay(path: &Path, definition: &Value, native: &Path, mut expected: Value, h
         let mut raw = frame["raw"].clone();
         let action = frame["action"].as_str().unwrap();
         let control = frame["raw"]["op"].as_str().unwrap_or_default();
-        if session.is_none() && (action == "submit" || action == "oap-control") {
+        if session.is_none() && (action == "submit" || action == "oxap-control") {
             session = Some(Arc::from(complete(opening.take().unwrap()).unwrap()));
         }
         if (matches!(action, "wait-run" | "drain") || matches!(control, "resolve" | "cancel"))
@@ -300,7 +300,7 @@ fn replay(path: &Path, definition: &Value, native: &Path, mut expected: Value, h
                 trace.cancelled = std::mem::take(&mut cancelled);
                 trace.assert_valid();
             }
-            "oap-control" => {
+            "oxap-control" => {
                 let session = session.as_ref().unwrap();
                 match control {
                     "resolve" => {
@@ -488,7 +488,7 @@ fn catalog_cases_match_the_shared_trace() {
             let definition = read(&path.join("case.json"));
             assert_eq!(definition["id"], case["id"]);
             let native = path.join(definition["native"].as_str().unwrap());
-            let expected = read(&path.join(definition["expected_oap"].as_str().unwrap()));
+            let expected = read(&path.join(definition["expected_oxap"].as_str().unwrap()));
             let id = case["id"].as_str().unwrap();
             assert!(ids.insert(id), "duplicate case {label}/{id}");
             let historical = label != pin().label;

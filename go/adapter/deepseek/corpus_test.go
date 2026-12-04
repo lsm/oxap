@@ -147,7 +147,7 @@ type dshCorpusCase struct {
 	Version      int                 `json:"version"`
 	ID           string              `json:"id"`
 	Native       string              `json:"native"`
-	ExpectedOXAP string              `json:"expected_oap"`
+	ExpectedOXAP string              `json:"expected_oxap"`
 	Mapping      string              `json:"mapping"`
 	Omissions    string              `json:"omissions"`
 	Provenance   dshCorpusProvenance `json:"provenance"`
@@ -186,7 +186,7 @@ type dshCorpusMapping struct {
 	Direction      string `json:"direction"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OXAP           string `json:"oap,omitempty"`
+	OXAP           string `json:"oxap,omitempty"`
 }
 type dshCorpusOmission struct {
 	Index  int    `json:"index"`
@@ -365,7 +365,7 @@ func runDSHFakeCase(t *testing.T, definition dshCorpusCase, frames []dshFrame, d
 				t.Fatalf("frame %d: rejected overlap wrote a native request", i+1)
 			}
 			execution.overlapRejected = true
-		case "oap-control":
+		case "oxap-control":
 			control := decoded[i].Control
 			switch control.Op {
 			case "cancel":
@@ -800,7 +800,7 @@ func dshLoadFrames(t *testing.T, filename string) ([]dshFrame, []dshDecodedFrame
 				if control.Error == "" {
 					t.Fatalf("frame %d invalid process-exit control", i+1)
 				}
-			case "oap_control":
+			case "oxap_control":
 				switch control.Op {
 				case "cancel", "resolve":
 					if control.Expect != "unavailable" || control.RunID != "" {
@@ -867,7 +867,7 @@ func assertDSHCaseActions(t *testing.T, definition dshCorpusCase, frames []dshFr
 		case "host-to-dsh":
 			valid = map[string]bool{"submit": true, "open": true, "shutdown": true, "overlap-submit": true}
 		case "harness-control":
-			valid = map[string]bool{"process-exit": true, "oap-control": true, "wait-submit": true}
+			valid = map[string]bool{"process-exit": true, "oxap-control": true, "wait-submit": true}
 		}
 		if valid == nil || !valid[frame.Action] {
 			t.Fatalf("frame %d has unknown action %q for %q", i+1, frame.Action, frame.Direction)
@@ -891,7 +891,7 @@ func assertDSHCaseActions(t *testing.T, definition dshCorpusCase, frames []dshFr
 	} else {
 		for i, frame := range frames {
 			switch frame.Action {
-			case "submit", "reply", "reply-error", "observe", "overlap-submit", "oap-control", "process-exit", "observe-invalid", "decode-error", "decode-error-unterminated", "wait-submit":
+			case "submit", "reply", "reply-error", "observe", "overlap-submit", "oxap-control", "process-exit", "observe-invalid", "decode-error", "decode-error-unterminated", "wait-submit":
 			default:
 				t.Fatalf("frame %d action %q requires the process harness", i+1, frame.Action)
 			}
@@ -911,7 +911,7 @@ func dshFrameType(frame dshFrame, decoded dshDecodedFrame) string {
 		if decoded.Control.Type == "harness_sync" {
 			return "sync:" + decoded.Control.Op
 		}
-		return "oap_control:" + decoded.Control.Op
+		return "oxap_control:" + decoded.Control.Op
 	case "host-to-dsh":
 		if decoded.Message != nil {
 			return "request:" + decoded.Message.Method

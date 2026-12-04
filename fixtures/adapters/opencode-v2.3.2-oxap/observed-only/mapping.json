@@ -5,7 +5,7 @@
     "source": "stream",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "run.started"
+    "oxap": "run.started"
   },
   {
     "index": 2,
@@ -13,7 +13,7 @@
     "source": "stream",
     "classification": "observed-only",
     "fidelity": "lossy",
-    "oap": ""
+    "oxap": ""
   },
   {
     "index": 3,
@@ -21,7 +21,7 @@
     "source": "stream",
     "classification": "observed-only",
     "fidelity": "lossy",
-    "oap": ""
+    "oxap": ""
   },
   {
     "index": 4,
@@ -29,7 +29,7 @@
     "source": "stream",
     "classification": "observed-only",
     "fidelity": "normalized",
-    "oap": ""
+    "oxap": ""
   },
   {
     "index": 5,
@@ -37,7 +37,7 @@
     "source": "stream",
     "classification": "observed-only",
     "fidelity": "lossy",
-    "oap": ""
+    "oxap": ""
   },
   {
     "index": 6,
@@ -45,7 +45,7 @@
     "source": "stream",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "content.delta"
+    "oxap": "content.delta"
   },
   {
     "index": 7,
@@ -53,7 +53,7 @@
     "source": "stream",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": ""
+    "oxap": ""
   },
   {
     "index": 8,
@@ -61,6 +61,6 @@
     "source": "stream",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "run.completed"
+    "oxap": "run.completed"
   }
 ]

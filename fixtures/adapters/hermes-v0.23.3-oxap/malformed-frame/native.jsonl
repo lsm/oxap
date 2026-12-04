@@ -11,4 +11,4 @@
 {"action":"auto","classification":"observed-only","direction":"gateway-to-host","fidelity":"native","raw":"{\"jsonrpc\": \"2.0\", \"method\": \"event\", \"params\": {\"type\": \"thinking.delta\", \"session_id\": \"d813896b\", \"payload\": {\"text\": \"\"}, \"seq\": 5}}"}
 {"action":"auto","classification":"mapped","direction":"gateway-to-host","fidelity":"normalized","raw":"{\"jsonrpc\": \"2.0\", \"method\": \"event\", \"params\": {\"type\": \"message.delta\", \"session_id\": \"d813896b\", \"payload\": {\"text\": \"Hi\"}, \"seq\": 6}}"}
 {"action":"decode-error","classification":"required-unmapped","direction":"gateway-to-host","fidelity":"unsupported","raw":" {\"jsonrpc\":\"2.0\",\"id\":9,\"result\":{}}"}
-{"action":"oap-control","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"oap_control","op":"close"}}
+{"action":"oxap-control","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"oxap_control","op":"close"}}

@@ -3,7 +3,7 @@
     "run.replay": "degraded",
     "run.resume": "degraded"
   },
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "recovery-journal",
   "identity_map": {
     "_block request_id (8 hex)": "interaction identity (expire siblings share it)",

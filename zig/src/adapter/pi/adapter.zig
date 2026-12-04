@@ -2233,7 +2233,7 @@ test "Pi replays the captured reload exchange through its native loader" {
     const loaded = try opened.reopenNative(held, bound.?, &refusal);
     try opened.initializeState(loaded, &refusal);
     const state_value = try opened.handle().state(held, &refusal);
-    const expected_path = try std.fs.path.join(held, &.{ root, "session-reopen", "expected-oap.json" });
+    const expected_path = try std.fs.path.join(held, &.{ root, "session-reopen", "expected-oxap.json" });
     const expected = try std.json.parseFromSliceLeaky(std.json.Value, held, try compat.fs.readFileAlloc(held, compat.fs.getCwd(), expected_path, 4096), .{});
     try testing.expect(state_value.recovered);
     try testing.expectEqualStrings(textOf(expected, "session_id"), state_value.session_id);

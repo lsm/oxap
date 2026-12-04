@@ -4,7 +4,7 @@ from pathlib import Path
 root = Path(sys.argv[1])
 name, version, mode = sys.argv[2], sys.argv[3], sys.argv[4]
 frames = [json.loads(line) for line in (root / 'native.jsonl').read_text().splitlines()]
-host = {'oap-control', 'overlap-submit', 'wait-submit'}
+host = {'oxap-control', 'overlap-submit', 'wait-submit'}
 cursor = 0
 
 

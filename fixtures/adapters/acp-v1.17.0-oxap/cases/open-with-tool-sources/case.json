@@ -28,7 +28,7 @@
       "name": "filesystem"
     }
   ],
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "open-with-tool-sources",
   "identity_map": {
     "NAME=value in environment": "session/new mcpServers[].env literal pair",

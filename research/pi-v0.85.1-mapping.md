@@ -272,7 +272,7 @@ one-at-a-time vs all drain behavior.
 
 `fixtures/adapters/pi-v0.85.1/` contains ten compact cases, each with exactly
 `case.json`, `native.jsonl`, `mapping.json`, `omissions.json`, and
-`expected-oap.json`. The manifest and every case pin the tag, commit, tree, and
+`expected-oxap.json`. The manifest and every case pin the tag, commit, tree, and
 seven inspected source blobs. Strict inventory checks reject unlisted files;
 classification checks account for every native line; canonical cases execute
 through the production decoder/reducer and validate exact OAP traces, while

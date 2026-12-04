@@ -450,7 +450,7 @@ fn replay_run(case: &str, expected_observations: &[&str]) {
         .iter()
         .map(|envelope| go_marshal(&serde_json::to_string(envelope).unwrap()))
         .collect();
-    let expected = std::fs::read_to_string(fixture.join("expected-oap.json")).unwrap();
+    let expected = std::fs::read_to_string(fixture.join("expected-oxap.json")).unwrap();
     assert_eq!(format!("[{}]", trace.join(",")), go_marshal(&expected));
     assert_eq!(observed, expected_observations);
 }

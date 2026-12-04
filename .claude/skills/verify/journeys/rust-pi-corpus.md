@@ -16,7 +16,7 @@ Each host-to-Pi command is decoded strictly, validated, and re-encoded with the
 production `encode`; the bytes must equal the recorded line exactly. Mapping,
 omission, action and ledger-label evidence follow Go's `TestPiEvidenceCorpus`.
 
-Full Rust session replay against `expected-oap.json` follows the run port.
+Full Rust session replay against `expected-oxap.json` follows the run port.
 To check lifecycle parity before session wiring, drive the Rust reducer with
 a fixture Pi process and check two recorded runs in both implementations:
 

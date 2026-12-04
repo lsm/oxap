@@ -1,5 +1,5 @@
 {
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "duplicate-terminal",
   "mapping": "mapping.json",
   "native": "native.jsonl",
