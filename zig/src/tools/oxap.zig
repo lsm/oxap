@@ -7089,15 +7089,24 @@ test "building an inference context leaks nothing and frees nothing twice under 
             .carry = "TOOL-SIG",
         } },
     };
+    var question = [_]oxap_types.ContentPart{
+        .{ .text = "first question" },
+        .{ .image = .{ .data = "aGk=", .media_type = "image/png" } },
+    };
+    var answer = [_]oxap_types.ContentPart{
+        .{ .tool_result = .{ .tool_call_id = "c1", .result_json = "[]" } },
+        .{ .image = .{ .data = "aGk=", .media_type = "image/png" } },
+        .{ .text = "second question" },
+    };
     const source = [_]oxap_types.Message{
         .{ .role = .system, .content = .{ .text = "be brief" } },
-        .{ .role = .user, .content = .{ .text = "first question" } },
+        .{ .role = .user, .content = .{ .parts = question[0..] } },
         .{ .role = .assistant, .content = .{ .parts = parts[0..] } },
-        .{ .role = .user, .content = .{ .text = "second question" } },
+        .{ .role = .user, .content = .{ .parts = answer[0..] } },
     };
 
     try std.testing.checkAllAllocationFailures(
-        std.testing.allocator,
+        std.heap.smp_allocator,
         buildContextUnderFailure,
         .{source[0..]},
     );

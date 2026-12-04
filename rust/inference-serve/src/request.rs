@@ -77,15 +77,19 @@ enum Part {
         arguments_json: Value,
         carry: Option<String>,
     },
-    ToolResult {
-        tool_call_id: String,
-        result: Value,
-        #[serde(default)]
-        is_error: bool,
-    },
+    ToolResult(ResultPart),
     Reasoning,
     #[serde(other)]
     Unknown,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResultPart {
+    tool_call_id: String,
+    result: Value,
+    #[serde(default)]
+    is_error: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -223,11 +227,11 @@ impl CreateRequest {
                             thought_signature: None,
                         }));
                     }
-                    Part::ToolResult {
+                    Part::ToolResult(ResultPart {
                         tool_call_id,
                         result,
                         is_error,
-                    } => {
+                    }) => {
                         let tool_name = tool_names.get(&tool_call_id).cloned().unwrap_or_default();
                         conversation.messages.push(Message::ToolResult(ToolResult {
                             tool_call_id,
@@ -336,8 +340,8 @@ fn check_placement(role: &str, parts: &[Part]) -> Result<(), String> {
             Part::Reasoning | Part::ToolCall { .. } if role != "assistant" => {
                 return Err(REFUSAL_MISPLACED_PART.into());
             }
-            Part::ToolResult { .. } if !user_input => return Err(REFUSAL_MISPLACED_PART.into()),
-            Part::ToolResult { .. } => carries_result = true,
+            Part::ToolResult(_) if !user_input => return Err(REFUSAL_MISPLACED_PART.into()),
+            Part::ToolResult(_) => carries_result = true,
             _ => {}
         }
     }
