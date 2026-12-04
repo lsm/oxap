@@ -109,6 +109,21 @@ impl RefreshLock {
         allows: impl Fn(Option<&str>) -> bool,
         refresh: impl FnOnce(&str, Option<&str>) -> Result<ProviderAuth, LoginError>,
     ) -> Result<String, RefreshError> {
+        match self.oauth_for_inference(home, service, id, rejected, allows, refresh)? {
+            ProviderAuth::OAuth { access, .. } => Ok(access),
+            ProviderAuth::ApiKey { .. } => Err(RefreshError::NoStoredLogin(id.to_owned())),
+        }
+    }
+
+    pub fn oauth_for_inference(
+        &self,
+        home: &Path,
+        service: &str,
+        id: &str,
+        rejected: Option<&str>,
+        allows: impl Fn(Option<&str>) -> bool,
+        refresh: impl FnOnce(&str, Option<&str>) -> Result<ProviderAuth, LoginError>,
+    ) -> Result<ProviderAuth, RefreshError> {
         let due = |auth: &ProviderAuth| {
             matches!(
                 auth,
@@ -123,7 +138,18 @@ impl RefreshLock {
             ProviderAuth::OAuth { .. } => Err(RefreshError::OriginMismatch),
             ProviderAuth::ApiKey { .. } => Err(RefreshError::NoStoredLogin(id.to_owned())),
         };
-        let read = || stored(home, &SystemKeychain, service, id).and_then(&check);
+        let read = || {
+            let mut store = AuthStore::load_default(home, &SystemKeychain, service)?;
+            if id == "openai-codex" {
+                crate::codex::import_cli(&mut store, home, &SystemKeychain);
+            }
+            check(
+                store
+                    .providers
+                    .remove(id)
+                    .ok_or_else(|| RefreshError::NoStoredLogin(id.to_owned()))?,
+            )
+        };
         let auth = read()?;
         let auth = if due(&auth) {
             self.refresh_if(
@@ -141,10 +167,7 @@ impl RefreshLock {
         } else {
             auth
         };
-        match check(auth)? {
-            ProviderAuth::OAuth { access, .. } => Ok(access),
-            ProviderAuth::ApiKey { .. } => Err(RefreshError::NoStoredLogin(id.to_owned())),
-        }
+        check(auth)
     }
 
     fn refresh_if(

@@ -25,7 +25,8 @@ pub(crate) const ANTHROPIC: &str = "anthropic";
 pub(crate) const CODEX: &str = "openai-codex";
 
 type StoredLookup = Box<dyn Fn(&str) -> Option<StoredCredential> + Send + Sync>;
-pub type OAuthCredential = Arc<dyn Fn(&str, Option<&str>) -> io::Result<String> + Send + Sync>;
+pub type OAuthCredential<T = String> =
+    Arc<dyn Fn(&str, Option<&str>) -> io::Result<T> + Send + Sync>;
 pub type CopilotCredential = OAuthCredential;
 
 #[derive(Default)]
@@ -37,6 +38,7 @@ pub struct Runner {
     pub stored: Option<StoredLookup>,
     pub copilot_credential: Option<CopilotCredential>,
     pub anthropic_credential: Option<OAuthCredential>,
+    pub codex_credential: Option<OAuthCredential<(String, Option<String>)>>,
     pub codex_account_id: Option<String>,
     pub reload: Option<Box<dyn Fn() + Send + Sync>>,
     pub ids: Arc<Ids>,
@@ -166,6 +168,18 @@ impl Runner {
                 return None;
             }
         };
+        let model = awaiting.or_else(|| self.model(&reference));
+        if request.max_output_tokens > 0
+            && model
+                .as_ref()
+                .is_some_and(|model| model.api == OPENAI_CODEX_RESPONSES_API)
+        {
+            refuse(
+                CODE_UNSUPPORTED_FEATURE,
+                "Codex Responses does not carry max_output_tokens",
+            );
+            return None;
+        }
         let mut state = State::new(self.ids.clone(), &self.new_id(), &request.model_ref);
         emit(state.accepted(request_id, "never").ok()?);
         let mut fail = |state: &mut State, code: &str, message: &str| {
@@ -173,7 +187,7 @@ impl Runner {
                 emit(envelope);
             }
         };
-        let Some(model) = awaiting.or_else(|| self.model(&reference)) else {
+        let Some(model) = model else {
             fail(
                 &mut state,
                 CODE_MODEL_NOT_FOUND,
@@ -206,7 +220,7 @@ impl Runner {
             );
             return None;
         }
-        let mut headers = match self
+        let headers = match self
             .catalog
             .resolve_headers(&self.environment, &reference.provider_id)
         {
@@ -216,12 +230,6 @@ impl Runner {
                 return None;
             }
         };
-        if stored_oauth && model.api == OPENAI_CODEX_RESPONSES_API {
-            if let Some(account) = &self.codex_account_id {
-                headers.retain(|name, _| !name.eq_ignore_ascii_case("chatgpt-account-id"));
-                headers.insert("chatgpt-account-id".into(), account.clone());
-            }
-        }
         let max_tokens = (request.max_output_tokens > 0)
             .then(|| u32::try_from(request.max_output_tokens).unwrap_or(u32::MAX));
         Some(Launch {

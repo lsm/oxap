@@ -21,7 +21,7 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::envelope::{Envelope, CODE_PROVIDER_UNAVAILABLE};
 use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR, REASON_CANCELLED};
-use crate::runner::{Launch, Runner, ANTHROPIC, CODE_CREDENTIAL_EXPIRED, COPILOT};
+use crate::runner::{Launch, Runner, ANTHROPIC, CODEX, CODE_CREDENTIAL_EXPIRED, COPILOT};
 use crate::state::State;
 use crate::usage::{failure_code, CODE_CREDENTIAL_REJECTED};
 
@@ -140,7 +140,7 @@ impl Runner {
             anthropic,
             mut key,
             stored_oauth,
-            headers: extra,
+            headers: mut extra,
         } = launch;
         let mut fail = |state: &Mutex<State>, code: &str, message: &str| {
             if let Ok(envelope) = held(state).failed(code, message) {
@@ -171,19 +171,34 @@ impl Runner {
             return;
         };
         let stored_copilot = stored_oauth && model.provider == COPILOT;
-        let renewal = match model.provider.as_str() {
-            COPILOT if stored_copilot => self.copilot_credential.as_ref(),
-            ANTHROPIC if stored_oauth => self.anthropic_credential.as_ref(),
+        let stored_codex = stored_oauth && model.provider == CODEX;
+        let credential_url = if stored_copilot { &url } else { base_url };
+        let mut account = self.codex_account_id.clone();
+        let login = match model.provider.as_str() {
+            CODEX if stored_codex => self
+                .codex_credential
+                .as_ref()
+                .map(|renew| renew(base_url, None)),
+            COPILOT if stored_copilot => self
+                .copilot_credential
+                .as_ref()
+                .map(|renew| renew(credential_url, None).map(|access| (access, None))),
+            ANTHROPIC if stored_oauth => self
+                .anthropic_credential
+                .as_ref()
+                .map(|renew| renew(credential_url, None).map(|access| (access, None))),
             _ => None,
         };
-        let credential_url = if stored_copilot { &url } else { base_url };
-        if let Some(credential) = renewal {
-            match credential(credential_url, None) {
+        if let Some(login) = login {
+            match login {
                 _ if cancelled() => {
                     fail(&state, CODE_ABORTED, aborted);
                     return;
                 }
-                Ok(access) => key = access,
+                Ok((access, account_id)) => {
+                    key = access;
+                    account = account_id;
+                }
                 Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
                     fail(
                         &state,
@@ -206,7 +221,13 @@ impl Runner {
                 }
             }
         }
-        let mut renewal = renewal.filter(|_| model.provider == COPILOT);
+        if stored_codex && model.api == OPENAI_CODEX_RESPONSES_API {
+            if let Some(account) = account {
+                extra.retain(|name, _| !name.eq_ignore_ascii_case("chatgpt-account-id"));
+                extra.insert("chatgpt-account-id".into(), account);
+            }
+        }
+        let mut renewal = self.copilot_credential.as_ref().filter(|_| stored_copilot);
         let bearer = || vec![("authorization".to_owned(), bearer_value(&key))];
         let (body, wire_headers) = match wire {
             Wire::Anthropic => {
@@ -260,7 +281,12 @@ impl Runner {
         let mut attempts = Attempts::new(self.max_retry_delay_ms, self.max_rate_limit_retries);
         let sent = loop {
             let sent = runtime.block_on(unless_cancelled(
-                send(&url, body.to_string(), &headers, stored_copilot),
+                send(
+                    &url,
+                    body.to_string(),
+                    &headers,
+                    stored_copilot || stored_codex,
+                ),
                 cancelled,
             ));
             let retry_credential = match &sent {

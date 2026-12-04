@@ -37,7 +37,10 @@ If the path cannot be resolved, they use it as supplied.
 Configured Codex Responses models in the Rust inference runner use the public
 `openai-responses` wire. The runner sends the Codex Responses body to the
 catalog endpoint with the stored OAuth login and its account header when
-available. Model discovery remains a separate step.
+available. It renews expired stored logins before sending and uses the account
+from the renewed login. The Codex backend has no request-level output cap, so
+an explicit `max_output_tokens` is refused with `unsupported_feature`. Model
+discovery remains a separate step.
 
 The Rust hub renews an expired stored Anthropic login when discovering its
 models or before starting inference on Anthropic's catalog endpoint. An

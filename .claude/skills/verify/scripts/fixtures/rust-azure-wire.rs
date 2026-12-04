@@ -1,10 +1,20 @@
 use std::io;
 use std::sync::Arc;
 
+use oxap_auth::{codex, AuthStore, ProviderAuth, RefreshLock, TokenTransport};
 use oxap_inference_serve::Runner;
 use oxap_provider::{ListedModel, Model, AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API};
 use oxap_provider_catalog::{Catalog, StoredCredential};
 use oxap_serve::provider::ProviderStdio;
+
+struct TokenExchange;
+
+impl TokenTransport for TokenExchange {
+    fn post(&self, _: &str, _: &str, body: &str) -> io::Result<(u16, String)> {
+        assert!(body.contains("\"refresh_token\":\"fixture-refresh\""));
+        Ok((200, r#"{"access_token":"fixture-credential","expires_in":3600,"account_id":"fixture-account"}"#.into()))
+    }
+}
 
 fn main() {
     let base_url = std::env::args().nth(1).expect("loopback URL");
@@ -24,7 +34,7 @@ fn main() {
             .unwrap();
         row.oauth_origin.as_mut().unwrap().exact = vec![base_url.clone()];
     }
-    let runner = Runner {
+    let mut runner = Runner {
         catalog,
         models: vec![ListedModel {
             model: Model {
@@ -43,12 +53,44 @@ fn main() {
         stored: Some(Box::new(move |id| {
             (id == provider).then(|| StoredCredential {
                 api_key: (!codex).then(|| "fixture-credential".into()),
-                oauth_access: codex.then(|| "fixture-credential".into()),
+                oauth_access: codex.then(|| "fixture-expired".into()),
             })
         })),
-        codex_account_id: codex.then(|| "fixture-account".into()),
+        codex_account_id: codex.then(|| "fixture-old-account".into()),
         ..Runner::default()
     };
+    if mode == "codex" {
+        let home = std::env::current_dir().expect("isolated home");
+        let mut store = AuthStore::default();
+        store.providers.insert(
+            provider.into(),
+            ProviderAuth::OAuth {
+                access: "fixture-expired".into(),
+                refresh: "fixture-refresh".into(),
+                expires: 0,
+                provider_data: Some(r#"{"account_id":"fixture-old-account"}"#.into()),
+            },
+        );
+        store.save_file(&home).expect("save fixture login");
+        let renewal = RefreshLock::default();
+        runner.codex_credential = Some(Arc::new(move |_, rejected| {
+            let auth = renewal
+                .oauth_for_inference(
+                    &home,
+                    "fixture-codex-wire",
+                    provider,
+                    rejected,
+                    |_| true,
+                    |token, data| codex::refresh(&TokenExchange, token, data),
+                )
+                .map_err(io::Error::other)?;
+            let account = codex::stored_account_id(&auth);
+            let ProviderAuth::OAuth { access, .. } = auth else {
+                unreachable!();
+            };
+            Ok((access, account))
+        }));
+    }
     ProviderStdio::default()
         .serve(
             Arc::new(runner),

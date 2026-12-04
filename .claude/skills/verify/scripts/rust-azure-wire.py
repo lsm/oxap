@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
@@ -43,7 +44,7 @@ class Peer(BaseHTTPRequestHandler):
 def build(output):
     (output / "src").mkdir(parents=True)
     project = '[package]\nname = "azure-wire"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\n'
-    for crate in ("inference-serve", "provider", "provider-catalog", "serve"):
+    for crate in ("auth", "inference-serve", "provider", "provider-catalog", "serve"):
         path = json.dumps(str(ROOT / "rust" / crate))
         project += f"oxap-{crate} = {{ path = {path} }}\n"
     (output / "Cargo.toml").write_text(project)
@@ -141,6 +142,8 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--codex", action="store_true")
     args = parser.parse_args()
+    if args.codex and sys.platform != "linux":
+        parser.error("the Codex renewal fixture requires the Linux file store")
     output = args.output_dir.resolve()
     output.mkdir()
     return probe(build(output / "consumer"), output, args.codex)
