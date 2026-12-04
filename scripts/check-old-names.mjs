@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 const ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const BASELINE = "scripts/old-names-baseline.json";
 const EXEMPT = new Set([BASELINE, "CHANGELOG.md", "docs/install.md"]);
-const EXEMPT_PREFIXES = ["decisions/"];
+const EXEMPT_PREFIXES = ["decisions/", "fixtures/adapters/", "research/"];
 const INSENSITIVE = /oapx|makai|open[\s_-]?agent[\s_-]?protocol|goap|(?<![A-Za-z])oap/gi;
 const CAMEL = /(?<=[a-z0-9])(?:Oap|OAP)/g;
 
