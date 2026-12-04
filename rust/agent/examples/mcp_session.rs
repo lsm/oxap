@@ -192,7 +192,12 @@ sys.exit('MCP process is still alive after session close')
                     AssistantBlock::ToolCall(ToolCall {
                         id: name.into(),
                         name: name.into(),
-                        arguments: r#"{"text":"receipt"}"#.into(),
+                        arguments: if name == "native" {
+                            r#"{"path":"receipt.txt"}"#
+                        } else {
+                            r#"{"text":"receipt"}"#
+                        }
+                        .into(),
                         ..Default::default()
                     })
                 })
