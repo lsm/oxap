@@ -132,3 +132,16 @@ fn native_binding_keeps_markup_and_escapes_go_line_separators() {
     );
     block_on(session.close()).unwrap();
 }
+
+#[test]
+fn an_event_during_state_refuses_the_read_and_closes_without_a_timeout() {
+    let root = TempDir::new().unwrap();
+    let adapter = fixture(&root, "unexpected");
+    let session = block_on(adapter.open(request())).unwrap();
+
+    let state = block_on(session.state());
+    let closed = block_on(session.close());
+    assert_eq!(closed, Ok(()));
+    assert!(state.is_err(), "{state:?}");
+    assert_eq!(commands(&root), ["get_state", "get_state", "eof"]);
+}
