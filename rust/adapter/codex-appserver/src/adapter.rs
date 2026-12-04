@@ -400,6 +400,7 @@ pub(crate) fn features() -> BTreeMap<String, FeatureSupport> {
         ("run.replay", feature(SupportLevel::DEGRADED, "only adapter-emitted events in bounded process memory are replayable")),
         ("action.tools", feature(SupportLevel::DEGRADED, normalized)),
         ("action.tools.execute", feature(SupportLevel::DEGRADED, normalized)),
+        ("action.tools.list", feature(SupportLevel::DEGRADED, "MCP tools only")),
         ("action.permissions", feature(SupportLevel::NATIVE, "command and file-change reverse approvals are correlated and round-trip once")),
         ("user_input", feature(SupportLevel::DEGRADED, "Codex option questions normalize to OAP single-choice input")),
         (FEATURE_OPEN_REOPEN, feature(SupportLevel::NATIVE, "thread/resume reloads the thread the session's binding names and reports the model it resumed under")),

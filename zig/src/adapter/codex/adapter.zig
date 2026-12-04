@@ -49,9 +49,9 @@ const image_feature = "content.image";
 const max_decoded_image = 4 << 20;
 const max_encoded_images = 6 << 20;
 const max_image_turn_frame = 7 << 20;
-const image_features = features[0..4].* ++ [_]contract.Feature{
+const image_features = features[0..5].* ++ [_]contract.Feature{
     .{ .key = image_feature, .level = .native, .reason = "inline image input on the configured model; a per-turn model must also advertise image input" },
-} ++ features[4..].*;
+} ++ features[5..].*;
 const image_descriptor: contract.Descriptor = .{
     .endpoint = descriptor.endpoint,
     .capability_revision = capability_revision ++ "-image",
@@ -480,6 +480,8 @@ pub const Session = struct {
         if (request.reopen and request.native_session_id.len == 0) return refusal.unsupported(contract.feature_open_reopen, contract.reason_unsatisfiable);
         const self = try construct(owner, arena, request, refusal);
         errdefer self.destroy();
+        self.reducer.attached_sources = self.sources;
+        self.reducer.served_tools = try contract.copyToolAttribution(self.owned(), request.tool_attribution);
         try self.handshake(arena, refusal);
         self.reducer.openWithSources(try mcpServers(arena, request.private_tool_sources)) catch |err| return lift(err);
         try self.flush();
@@ -637,7 +639,90 @@ pub const Session = struct {
         .close = close,
         .native_id = nativeId,
         .update_settings = updateSettings,
+        .tools = tools,
+        .tool_attribution = toolAttribution,
     };
+
+    fn lessTool(_: void, left: oxap_types.ToolDefinition, right: oxap_types.ToolDefinition) bool {
+        return std.mem.lessThan(u8, left.name, right.name);
+    }
+
+    fn toolAttribution(ptr: *anyopaque) ?contract.ToolAttribution {
+        return cast(ptr).reducer.served_tools;
+    }
+
+    fn tools(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.ToolsListRequest, refusal: *contract.Refusal) contract.Failure!contract.ToolSet {
+        const self = cast(ptr);
+        if (self.ended or self.reducer.closed) return error.SessionClosed;
+        const scoped = request.session_id orelse "";
+        if (scoped.len > 0 and !std.mem.eql(u8, scoped, self.id)) return error.RunNotFound;
+        if (!request.allowsDegraded(contract.feature_tools_list)) return refusal.degraded(contract.feature_tools_list);
+        var result: contract.ToolSet = .{
+            .revision = self.reducer.options.revision,
+            .response = .{ .session_id = request.session_id },
+        };
+        if (scoped.len == 0) return result;
+
+        var sources = std.ArrayList(oxap_types.ToolSourceDescriptor).empty;
+        try sources.appendSlice(arena, self.sources);
+        var definitions = std.ArrayList(oxap_types.ToolDefinition).empty;
+        var attribution: contract.ToolAttribution = .empty;
+        var cursors: std.StringHashMapUnmanaged(void) = .empty;
+        var cursor: []const u8 = "";
+        const keep = self.owned();
+        while (true) {
+            self.reducer.listMcp(cursor) catch |err| return lift(err);
+            try self.flush();
+            const page = switch (try self.awaitSettled(arena, session.Reducer.mcp_status_method, refusal)) {
+                .mcp_status => |page| page,
+                else => return refusal.fail(error.BackendFailed, "Codex could not list the thread's MCP tools"),
+            };
+            const rows = native.pointer(page, &.{"data"}) orelse return error.BackendFailed;
+            if (rows != .array) return error.BackendFailed;
+            for (rows.array.items) |server| {
+                const id = native.text(server, &.{"name"});
+                const entries = native.pointer(server, &.{"tools"}) orelse return error.BackendFailed;
+                if (id.len == 0 or entries != .object) return error.BackendFailed;
+                for (sources.items) |source| {
+                    if (std.mem.eql(u8, id, source.id)) break;
+                } else {
+                    const copied_id = try arena.dupe(u8, id);
+                    const kind = if (native.text(server, &.{"httpOrigin"}).len > 0) "remote" else "process";
+                    try sources.append(arena, .{ .id = copied_id, .kind = kind, .protocol = "mcp" });
+                }
+                for (entries.object.values()) |tool| {
+                    const raw_name = native.text(tool, &.{"name"});
+                    const schema = native.pointer(tool, &.{"inputSchema"}) orelse return error.BackendFailed;
+                    if (raw_name.len == 0 or schema != .object) return error.BackendFailed;
+                    const name = try session.Reducer.mcpToolName(keep, id, raw_name);
+                    const entry = try attribution.getOrPut(keep, name);
+                    if (entry.found_existing) return error.BackendFailed;
+                    entry.value_ptr.* = id;
+                    const description = native.text(tool, &.{"description"});
+                    const schema_json = try rpc.encodeValue(arena, schema);
+                    const public_name = try arena.dupe(u8, name);
+                    const public_id = try arena.dupe(u8, id);
+                    const public_description = if (description.len > 0) try arena.dupe(u8, description) else null;
+                    try definitions.append(arena, .{
+                        .name = public_name,
+                        .description = public_description,
+                        .input_schema_json = schema_json,
+                        .execution_owner = session.execution_owner,
+                        .source = public_id,
+                    });
+                }
+            }
+            cursor = native.text(page, &.{"nextCursor"});
+            if (cursor.len == 0) break;
+            const seen = try cursors.getOrPut(arena, cursor);
+            if (seen.found_existing) return error.BackendFailed;
+        }
+        result.response.sources = try sources.toOwnedSlice(arena);
+        std.mem.sort(oxap_types.ToolDefinition, definitions.items, {}, lessTool);
+        result.response.tools = try definitions.toOwnedSlice(arena);
+        self.reducer.served_tools = attribution;
+        return result;
+    }
 
     fn updateSettings(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionSettingsUpdateRequest, refusal: *contract.Refusal) contract.Failure!contract.Updated {
         const self = cast(ptr);

@@ -97,6 +97,7 @@ pub const Settled = union(enum) {
     opened,
     admitted: Admission,
     cancel: CancelResult,
+    mcp_status: std.json.Value,
     refused: Refusal,
 };
 
@@ -180,6 +181,7 @@ const TokenTotals = struct {
 };
 
 const Item = struct {
+    source: []const u8 = "",
     native_id: []const u8,
     run_id: []const u8,
     tool_call_id: []const u8,
@@ -245,6 +247,7 @@ const Call = union(enum) {
     turn_start: usize,
     turn_steer: struct { index: usize, target_sequence: u64, status: oap.RunStatus },
     turn_interrupt: usize,
+    mcp_status,
 };
 
 const Pending = struct {
@@ -319,6 +322,8 @@ fn structuredResult(allocator: std.mem.Allocator, schema: []const u8, final_text
 }
 
 pub const Reducer = struct {
+    attached_sources: []const oap.ToolSourceDescriptor = &.{},
+    served_tools: ?contract.ToolAttribution = null,
     arena: *std.heap.ArenaAllocator,
     options: Options,
     ids: usize = 0,
@@ -609,6 +614,8 @@ pub const Reducer = struct {
         kept.options.model = try keep.dupe(u8, self.options.model);
         kept.options.resume_thread_id = try keep.dupe(u8, self.options.resume_thread_id);
         kept.options.settings.reasoning_effort = try keep.dupe(u8, self.options.settings.reasoning_effort);
+        kept.attached_sources = self.attached_sources;
+        kept.served_tools = try contract.copyToolAttribution(keep, self.served_tools);
         kept.ids = self.ids;
         kept.clock = self.clock;
         kept.next_request = self.next_request;
@@ -768,6 +775,27 @@ pub const Reducer = struct {
         try self.callSucceeded(entry.call, message.result.?);
     }
 
+    pub const mcp_status_method = "mcpServerStatus/list";
+
+    pub fn listMcp(self: *Reducer, cursor: []const u8) !void {
+        var params = std.json.ObjectMap.empty;
+        try self.put(&params, "threadId", str(self.thread_id));
+        try self.putNonEmpty(&params, "cursor", cursor);
+        try self.call(.mcp_status, mcp_status_method, .{ .object = params });
+    }
+
+    pub fn mcpToolName(arena: std.mem.Allocator, server: []const u8, tool: []const u8) ![]const u8 {
+        return std.fmt.allocPrint(arena, "mcp.{s}.{s}", .{ server, tool });
+    }
+
+    fn mcpSource(self: *const Reducer, server: []const u8, name: []const u8) []const u8 {
+        if (self.served_tools) |tools| return tools.get(name) orelse "";
+        for (self.attached_sources) |source| {
+            if (std.mem.eql(u8, source.id, server)) return source.id;
+        }
+        return "";
+    }
+
     fn callMethod(what: Call) []const u8 {
         return switch (what) {
             .thread_start => native.method_thread_start,
@@ -775,6 +803,7 @@ pub const Reducer = struct {
             .turn_start => native.method_turn_start,
             .turn_steer => native.method_turn_steer,
             .turn_interrupt => native.method_turn_interrupt,
+            .mcp_status => mcp_status_method,
         };
     }
 
@@ -840,6 +869,7 @@ pub const Reducer = struct {
                 if (steer_entry.observed) try self.settleSteer(index, at, true);
                 try self.finishDeferredTurn(index);
             },
+            .mcp_status => try self.settled.append(self.allocator(), .{ .mcp_status = result }),
             .turn_interrupt => |index| {
                 if (!native.decodes(result, native.turn_interrupt_response)) return self.callFailed(what, undecodable(what));
                 try self.interruptAcknowledged(index);
@@ -865,6 +895,7 @@ pub const Reducer = struct {
                 try self.finishDeferredTurn(steer_call.index);
             },
             .turn_interrupt => |index| self.runs.items[index].cancel_in_flight = false,
+            .mcp_status => {},
         }
         try self.settled.append(self.allocator(), .{ .refused = refusal });
     }
@@ -1162,7 +1193,7 @@ pub const Reducer = struct {
         const server = native.text(params, &.{ "item", "server" });
         const tool = native.text(params, &.{ "item", "tool" });
         if (server.len == 0 and tool.len == 0) return "mcp.tool";
-        return std.fmt.allocPrint(self.allocator(), "mcp.{s}.{s}", .{ server, tool });
+        return mcpToolName(self.allocator(), server, tool);
     }
 
     fn itemArguments(self: *Reducer, params: std.json.Value, kind: []const u8) !std.json.Value {
@@ -1208,6 +1239,7 @@ pub const Reducer = struct {
         try self.put(&payload, "requested_by", str(endpoint_id));
         try self.put(&payload, "execution_owner", str(execution_owner));
         try self.putNonEmpty(&payload, "name", item.name);
+        try self.putNonEmpty(&payload, "source", item.source);
         if (with_arguments) try self.put(&payload, "arguments_json", item.arguments);
         return payload;
     }
@@ -1246,7 +1278,8 @@ pub const Reducer = struct {
             if (existing != null) return;
             const tool_call_id = try self.nextID("tool-call");
             const arguments = try self.itemArguments(params, kind);
-            const item = Item{ .native_id = native_id, .run_id = run.id, .tool_call_id = tool_call_id, .name = name, .arguments = arguments, .native_item = native_item };
+            const source = if (std.mem.eql(u8, kind, "mcpToolCall")) self.mcpSource(native.text(params, &.{ "item", "server" }), name) else "";
+            const item = Item{ .source = source, .native_id = native_id, .run_id = run.id, .tool_call_id = tool_call_id, .name = name, .arguments = arguments, .native_item = native_item };
             try self.items.append(self.allocator(), item);
             try self.emitAction(index, "action.call.requested", try self.actionPayload(index, item, true), item);
             try self.emitAction(index, "action.call.started", try self.actionPayload(index, item, true), item);
@@ -1501,7 +1534,7 @@ pub const Reducer = struct {
         const index = self.runFor(thread, turn) orelse return self.respondError(id, -32602, "approval request does not target the active run", null);
         const run = self.runs.items[index];
         if (run.terminal) return self.respondError(id, -32602, "approval request does not target the active run", null);
-        const name = try std.fmt.allocPrint(self.allocator(), "mcp.{s}.{s}", .{ native.text(value, &.{"serverName"}), native.text(value, &.{ "_meta", "tool_name" }) });
+        const name = try mcpToolName(self.allocator(), native.text(value, &.{"serverName"}), native.text(value, &.{ "_meta", "tool_name" }));
         var found: ?Item = null;
         for (self.items.items) |item| {
             if (!std.mem.eql(u8, item.run_id, run.id) or !item.started or item.terminal or !std.mem.eql(u8, item.name, name)) continue;
@@ -1741,6 +1774,7 @@ pub const features = [_]Feature{
     .{ .name = "action.permissions", .level = "native", .reason = "command and file-change reverse approvals are correlated and round-trip once" },
     .{ .name = "action.tools", .level = "degraded", .reason = tool_families },
     .{ .name = "action.tools.execute", .level = "degraded", .reason = tool_families },
+    .{ .name = "action.tools.list", .level = "degraded", .reason = "MCP tools only" },
     .{ .name = "capabilities", .level = "native" },
     .{ .name = "protocol.initialize", .level = "native" },
     .{ .name = "run.cancel", .level = "native", .reason = "turn/interrupt targets an exact native thread and turn; settlement is asynchronous" },

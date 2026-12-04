@@ -23,6 +23,7 @@ type session struct {
 	mu       sync.Mutex
 	opMu     sync.Mutex
 	emitMu   sync.Mutex
+	listMu   sync.Mutex
 	client   Client
 	clock    adapter.Clock
 	ids      adapter.IDGenerator
@@ -42,6 +43,7 @@ type session struct {
 	runs         map[protocol.RunID]*runState
 	turns        map[string]protocol.RunID
 	items        map[string]itemBinding
+	servedTools  map[string]string
 	interactions map[protocol.InteractionID]*interactionBinding
 	nextOrder    uint64
 	journal      []protocol.Envelope
@@ -78,6 +80,7 @@ type itemBinding struct {
 	runID      protocol.RunID
 	toolCallID protocol.ToolCallID
 	name       string
+	source     string
 	arguments  json.RawMessage
 	nativeItem json.RawMessage
 	started    bool
@@ -727,7 +730,7 @@ func (session *session) requestToolApproval(request *rpc.IncomingRequest) {
 		_ = request.RespondError(context.Background(), -32602, "approval request does not target the active run", nil)
 		return
 	}
-	name := "mcp." + params.ServerName + "." + params.Meta.ToolName
+	name := mcpToolName(params.ServerName, params.Meta.ToolName)
 	session.mu.Lock()
 	var item itemBinding
 	found := false
@@ -999,6 +1002,9 @@ func (session *session) onItem(method string, value native.ItemNotification) {
 			return
 		}
 		binding = itemBinding{runID: run.id, toolCallID: protocol.ToolCallID(session.ids.NewID("tool-call")), name: name, arguments: itemArguments(value.Item), nativeItem: value.Item.Subagent.Raw, started: true, order: session.nextOrder}
+		if value.Item.Type == "mcpToolCall" {
+			binding.source = session.mcpSource(value.Item.Server, name)
+		}
 		session.nextOrder++
 		session.items[value.Item.ID] = binding
 		session.mu.Unlock()
@@ -1063,7 +1069,7 @@ func (session *session) onItem(method string, value native.ItemNotification) {
 func actionPayload(sessionID protocol.SessionID, runID protocol.RunID, binding itemBinding) protocol.ActionCallPayload {
 	return protocol.ActionCallPayload{
 		SessionID: sessionID, RunID: runID, ToolCallID: binding.toolCallID,
-		Name: binding.name, ArgumentsJSON: binding.arguments,
+		Name: binding.name, Source: binding.source, ArgumentsJSON: binding.arguments,
 		RequestedBy: endpointID, ExecutionOwner: "codex.app-server",
 	}
 }
@@ -1071,7 +1077,7 @@ func actionPayload(sessionID protocol.SessionID, runID protocol.RunID, binding i
 func actionTerminalPayload(sessionID protocol.SessionID, runID protocol.RunID, binding itemBinding) protocol.ActionCallPayload {
 	return protocol.ActionCallPayload{
 		SessionID: sessionID, RunID: runID, ToolCallID: binding.toolCallID,
-		Name: binding.name, RequestedBy: endpointID, ExecutionOwner: "codex.app-server",
+		Name: binding.name, Source: binding.source, RequestedBy: endpointID, ExecutionOwner: "codex.app-server",
 	}
 }
 
@@ -1118,7 +1124,7 @@ func itemName(item native.Item) string {
 		return ""
 	case "mcpToolCall":
 		if item.Server != "" || item.Tool != "" {
-			return "mcp." + item.Server + "." + item.Tool
+			return mcpToolName(item.Server, item.Tool)
 		}
 		return "mcp.tool"
 	default:
