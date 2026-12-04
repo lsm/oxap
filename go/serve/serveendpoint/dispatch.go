@@ -799,6 +799,9 @@ func (s *Server) tools(ctx context.Context, e protocol.Envelope) (protocol.Envel
 	if err := e.DecodePayload(&request); err != nil {
 		return protocol.Envelope{}, &refusal{code: "invalid_payload", message: err.Error()}
 	}
+	if request.SessionID == "" {
+		request.SessionID = e.SessionID
+	}
 	catalog, err := entry.Tools(ctx, request)
 	if err != nil {
 		return protocol.Envelope{}, err

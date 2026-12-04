@@ -1,12 +1,15 @@
 use std::env;
 
 use futures::StreamExt;
-use oxap_adapter::OpenRequest;
+use oxap_adapter::{Error, InteractionResolution, OpenRequest, ToolLister};
 use oxap_adapter_codex_appserver::{
     adapter::{Adapter, Config, McpSource},
     process::ProcessConfig,
 };
-use oxap_protocol::{EnvelopeType, MessageSubmitRequest, Participant, ReasoningLevel};
+use oxap_protocol::{
+    EnvelopeType, MessageSubmitRequest, Participant, ReasoningLevel, ToolsListRequest,
+    FEATURE_TOOLS_LIST,
+};
 use serde_json::json;
 
 fn main() {
@@ -24,7 +27,7 @@ fn main() {
             ..ProcessConfig::default()
         },
         model: "fixture".into(),
-        approval_policy: "never".into(),
+        approval_policy: "on-request".into(),
         sandbox: "read-only".into(),
         ..Config::default()
     })
@@ -62,6 +65,22 @@ fn main() {
             "{}",
             serde_json::to_string(&session.state().unwrap()).unwrap()
         );
+        let mut ask = ToolsListRequest {
+            session_id: Some("fixture".into()),
+            ..ToolsListRequest::default()
+        };
+        assert!(matches!(
+            futures::executor::block_on(session.tools(ask.clone())),
+            Err(Error::DegradedControl(_))
+        ));
+        ask.allow_degraded_features.push(FEATURE_TOOLS_LIST.into());
+        let list = || {
+            let catalog = futures::executor::block_on(session.tools(ask.clone())).unwrap();
+            println!("{}", serde_json::to_string(&catalog.tools).unwrap());
+        };
+        if phase == "rotated" {
+            list();
+        }
         let request: MessageSubmitRequest = serde_json::from_value(json!({
             "session_id": "fixture",
             "delivery": "auto",
@@ -72,16 +91,38 @@ fn main() {
         futures::executor::block_on(async {
             loop {
                 let event = stream.next().await.expect("stream ended").unwrap();
+                if event.envelope_type == EnvelopeType::ACTION_PERMISSION_REQUESTED {
+                    let mut asked: serde_json::Value =
+                        serde_json::from_str(event.payload.as_ref().unwrap().get()).unwrap();
+                    asked["choice_id"] = json!("accept");
+                    asked["granted"] = json!(true);
+                    let permission = serde_json::from_value(asked).unwrap();
+                    session
+                        .resolve(InteractionResolution {
+                            run_id: event.run_id.clone().unwrap(),
+                            responded_by: "user".into(),
+                            permission: Some(permission),
+                            ..InteractionResolution::default()
+                        })
+                        .unwrap();
+                }
+                if event.envelope_type.as_str().starts_with("action.call.") {
+                    println!("{}", serde_json::to_string(&event).unwrap());
+                }
                 if event.envelope_type == EnvelopeType::RUN_COMPLETED {
                     break;
                 }
                 assert!(
                     event.envelope_type != EnvelopeType::RUN_CANCELLED
                         && event.envelope_type != EnvelopeType::RUN_FAILED,
-                    "run did not complete"
+                    "run did not complete: {}",
+                    serde_json::to_string(&event).unwrap()
                 );
             }
         });
+        if phase == "original" {
+            list();
+        }
         session.close().unwrap();
     }
     println!("completed turns=2; native threads=1");
