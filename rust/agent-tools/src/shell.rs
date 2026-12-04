@@ -12,14 +12,14 @@ use rustix::fs::{open, Mode, OFlags};
 
 use crate::{process, workspace::normalize};
 
-const END_DIRECTORY_SCRIPT: &str = "__oap_cmd=$1
-__oap_path=$2
+const END_DIRECTORY_SCRIPT: &str = "__oxap_cmd=$1
+__oxap_path=$2
 set --
-eval \"$__oap_cmd\"
-__oap_rc=$?
+eval \"$__oxap_cmd\"
+__oxap_rc=$?
 set +x
-{ pwd > \"$__oap_path\"; } 2>/dev/null
-exit \"$__oap_rc\"";
+{ pwd > \"$__oxap_path\"; } 2>/dev/null
+exit \"$__oxap_rc\"";
 const MARKER_BYTES: u64 = 4096;
 
 #[derive(Debug)]
