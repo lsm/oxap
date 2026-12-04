@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -96,7 +97,7 @@ func New(config Config) (*Adapter, error) {
 	if config.Factory == nil {
 		implementation.discover = sync.OnceFunc(implementation.discoverImages)
 		processConfig := rpc.ProcessConfig{
-			Path: config.Executable, Args: config.Args, Env: config.Environment,
+			Path: config.Executable, Args: append(append([]string(nil), config.Args...), "-c", "thread_unload_delay_secs=0"), Env: config.Environment,
 			Dir: config.WorkingDirectory, FrameLimit: config.FrameLimit,
 			ShutdownTimeout: config.ShutdownTimeout,
 			ClientInfo:      rpc.ClientInfo{Name: "oxap", Version: clientVersion},
@@ -175,10 +176,10 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		"session.message.submit":        {Level: protocol.SupportNative},
 		"session.message.delivery.auto": {Level: protocol.SupportNative},
 
+		protocol.FeatureToolSelection:    toolSelectionFeature(),
 		protocol.FeatureToolsList:        {Level: protocol.SupportDegraded, Reason: "MCP tools only"},
 		protocol.FeatureModelSelection:   {Level: protocol.SupportNative, Scope: protocol.ScopeRun, Reason: "turn/start carries the model for one turn"},
 		protocol.FeatureInstructions:     {Level: protocol.SupportUnavailable, Reason: "this pin exposes no per-turn instruction override"},
-		protocol.FeatureToolSelection:    {Level: protocol.SupportUnavailable, Reason: "this pin exposes no per-turn tool policy"},
 		protocol.FeatureStructuredOutput: {Level: protocol.SupportNative, Reason: "turn/start.outputSchema constrains the turn's final assistant message"},
 		"run.streaming":                  {Level: protocol.SupportNative},
 		"run.status":                     {Level: protocol.SupportNative},
@@ -238,6 +239,7 @@ func (implementation *Adapter) OpenWithSources(ctx context.Context, request adap
 			if _, exists := servers[source.ID]; exists || source.ID == "" || source.URL == "" {
 				return nil, fmt.Errorf("%w: Codex MCP sources need unique IDs and URLs", adapter.ErrInvalidResolution)
 			}
+			source.HTTPHeaders = maps.Clone(source.HTTPHeaders)
 			servers[source.ID] = source
 			publicSources = append(publicSources, protocol.ToolSourceDescriptor{
 				ID: source.ID, Kind: protocol.ToolSourceRemote, Protocol: "mcp", Endpoint: source.URL,
@@ -267,10 +269,23 @@ func (implementation *Adapter) OpenWithSources(ctx context.Context, request adap
 	var nativeModel string
 	level := request.ReasoningLevel
 	var recovery *protocol.RecoveryMetadata
+	start := native.ThreadStartParams{Model: implementation.config.Model, Cwd: implementation.config.WorkingDirectory, ApprovalPolicy: implementation.config.ApprovalPolicy, Sandbox: implementation.config.Sandbox, Config: settings}
+	resume := native.ThreadResumeParams{ThreadID: threadID, Cwd: start.Cwd, ApprovalPolicy: start.ApprovalPolicy, Sandbox: start.Sandbox, Config: settings}
+	var selection toolSelection
+	if request.Message != nil && threadID == "" {
+		if err := selection.prepareOpen(ctx, implementation.config.Factory, start, request.Message.Submit(request.SessionID)); err != nil {
+			_ = client.Close()
+			return nil, err
+		}
+		start.Config, err = policyConfig(ctx, client, start.Cwd, settings, selection.disabled)
+		if err != nil {
+			_ = client.Close()
+			return nil, err
+		}
+	}
 	if threadID == "" {
-		params := native.ThreadStartParams{Model: implementation.config.Model, Cwd: implementation.config.WorkingDirectory, ApprovalPolicy: implementation.config.ApprovalPolicy, Sandbox: implementation.config.Sandbox, Config: settings}
 		var response native.ThreadStartResponse
-		if err := client.Call(ctx, native.MethodThreadStart, params, &response); err != nil {
+		if err := client.Call(ctx, native.MethodThreadStart, start, &response); err != nil {
 			_ = client.Close()
 			if len(sources) != 0 {
 				return nil, errors.New("Codex thread/start failed with attached MCP sources")
@@ -285,7 +300,6 @@ func (implementation *Adapter) OpenWithSources(ctx context.Context, request adap
 		}
 	} else {
 		var response native.ThreadResumeResponse
-		resume := native.ThreadResumeParams{ThreadID: threadID, Cwd: implementation.config.WorkingDirectory, ApprovalPolicy: implementation.config.ApprovalPolicy, Sandbox: implementation.config.Sandbox, Config: settings}
 		if err := client.Call(ctx, native.MethodThreadResume, resume, &response); err != nil {
 			_ = client.Close()
 			var remote *rpc.RemoteError
@@ -344,6 +358,11 @@ func (implementation *Adapter) OpenWithSources(ctx context.Context, request adap
 		runs:  make(map[protocol.RunID]*runState), turns: make(map[string]protocol.RunID),
 		items: make(map[string]itemBinding), interactions: make(map[protocol.InteractionID]*interactionBinding), stop: make(chan struct{}),
 	}
+	resume.ThreadID = threadID
+	session.threadResume = resume
+	session.selection = selection
+	session.selection.loaded = true
+	session.selection.completedTurn = recovery != nil || resume.ThreadID == implementation.config.ResumeThreadID
 	go session.dispatch()
 	return session, nil
 }

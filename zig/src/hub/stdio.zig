@@ -2459,6 +2459,7 @@ pub const Frontend = struct {
         const opened = self.hub.openReporting(arena, adapter, .{
             .session_id = open.session_id orelse "",
             .metadata = metadata,
+            .message_json = open.message_json,
             .capability_revision = envelope.capability_revision,
             .subscribe = open.subscribe,
             .reopen = open.reopen,

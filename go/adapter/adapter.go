@@ -97,6 +97,7 @@ type JournalDescriptor struct {
 }
 
 type OpenRequest struct {
+	Message     *protocol.OpenMessage
 	SessionID   protocol.SessionID
 	Participant protocol.Participant
 	Metadata    map[string]any

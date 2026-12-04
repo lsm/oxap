@@ -98,6 +98,7 @@ pub const Settled = union(enum) {
     admitted: Admission,
     cancel: CancelResult,
     mcp_status: std.json.Value,
+    policy: std.json.Value,
     refused: Refusal,
 };
 
@@ -248,6 +249,7 @@ const Call = union(enum) {
     turn_steer: struct { index: usize, target_sequence: u64, status: oxap.RunStatus },
     turn_interrupt: usize,
     mcp_status,
+    policy: []const u8,
 };
 
 const Pending = struct {
@@ -441,7 +443,7 @@ pub const Reducer = struct {
         try self.writes.append(self.allocator(), frame);
     }
 
-    fn hostPermissions(self: *const Reducer) native.ThreadStart {
+    pub fn hostPermissions(self: *const Reducer) native.ThreadStart {
         return .{
             .cwd = self.options.working_directory,
             .approval_policy = self.options.approval_policy,
@@ -780,11 +782,19 @@ pub const Reducer = struct {
         try self.callSucceeded(entry.call, message.result.?);
     }
 
+    pub fn policyCall(self: *Reducer, method: []const u8, params: std.json.Value) !void {
+        try self.call(.{ .policy = method }, method, params);
+    }
+
     const mcp_status_method = "mcpServerStatus/list";
 
     pub fn listMcp(self: *Reducer, cursor: []const u8) !void {
+        try self.listMcpFor(self.thread_id, cursor);
+    }
+
+    pub fn listMcpFor(self: *Reducer, thread: []const u8, cursor: []const u8) !void {
         var params = std.json.ObjectMap.empty;
-        try self.put(&params, "threadId", str(self.thread_id));
+        try self.put(&params, "threadId", str(thread));
         try self.putNonEmpty(&params, "cursor", cursor);
         try self.call(.mcp_status, mcp_status_method, .{ .object = params });
     }
@@ -815,6 +825,7 @@ pub const Reducer = struct {
             .turn_steer => native.method_turn_steer,
             .turn_interrupt => native.method_turn_interrupt,
             .mcp_status => mcp_status_method,
+            .policy => |method| method,
         };
     }
 
@@ -881,6 +892,7 @@ pub const Reducer = struct {
                 try self.finishDeferredTurn(index);
             },
             .mcp_status => try self.settled.append(self.allocator(), .{ .mcp_status = result }),
+            .policy => try self.settled.append(self.allocator(), .{ .policy = result }),
             .turn_interrupt => |index| {
                 if (!native.decodes(result, native.turn_interrupt_response)) return self.callFailed(what, undecodable(what));
                 try self.interruptAcknowledged(index);
@@ -906,7 +918,7 @@ pub const Reducer = struct {
                 try self.finishDeferredTurn(steer_call.index);
             },
             .turn_interrupt => |index| self.runs.items[index].cancel_in_flight = false,
-            .mcp_status => {},
+            .mcp_status, .policy => {},
         }
         try self.settled.append(self.allocator(), .{ .refused = refusal });
     }
@@ -1781,6 +1793,22 @@ const Feature = struct {
     modes: []const []const u8 = &.{},
 };
 
+pub const unexcludable = [_][]const u8{
+    "codex.command",             "codex.file_change",           "codex.subagent.activity",
+    "codex.collab.spawnAgent",   "codex.collab.sendInput",      "codex.collab.resumeAgent",
+    "codex.collab.wait",         "codex.collab.closeAgent",     "codex.collab.sendMessage",
+    "codex.collab.followupTask", "codex.collab.interruptAgent", "codex.collab.listAgents",
+};
+
+pub const selection_constraints = constraints: {
+    var json: []const u8 = "{\"unexcludable\":[";
+    for (unexcludable, 0..) |name, index| {
+        if (index != 0) json = json ++ ",";
+        json = json ++ "\"" ++ name ++ "\"";
+    }
+    break :constraints json ++ "]}";
+};
+
 const tool_families = "only pinned command, file-change, and MCP item families are normalized";
 
 pub const features = [_]Feature{
@@ -1799,7 +1827,7 @@ pub const features = [_]Feature{
     .{ .name = "run.status", .level = "native" },
     .{ .name = "run.streaming", .level = "native" },
     .{ .name = "run.structured_output", .level = "native", .reason = "turn/start.outputSchema constrains the turn's final assistant message" },
-    .{ .name = "run.tool_selection", .level = "unavailable", .reason = "this pin exposes no per-turn tool policy" },
+    .{ .name = "run.tool_selection", .level = "degraded", .scope = "run", .reason = "Reattaches the thread with MCP tool filters. Built-ins stay enabled. A first run's choice must ride the open message." },
     .{ .name = "session.compaction.policy", .level = "native", .reason = "thread/start's config sets model_auto_compact_token_limit for tokens; Codex has no off, and its share applies only at a turn's end, so both are refused", .modes = &.{"session_open"} },
     .{ .name = "session.message.delivery.auto", .level = "native" },
     .{ .name = "session.message.submit", .level = "native" },
@@ -1830,6 +1858,10 @@ pub fn descriptor(arena: std.mem.Allocator) !std.json.Value {
             var modes = std.json.Array.init(arena);
             for (feature.modes) |mode| try modes.append(str(mode));
             try support.put(arena, "modes", .{ .array = modes });
+        }
+        if (std.mem.eql(u8, feature.name, "run.tool_selection")) {
+            const constraints = try std.json.parseFromSliceLeaky(std.json.Value, arena, selection_constraints, .{});
+            try support.put(arena, "constraints", constraints);
         }
         try table.put(arena, feature.name, .{ .object = support });
     }

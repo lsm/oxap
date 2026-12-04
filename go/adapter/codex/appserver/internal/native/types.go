@@ -67,6 +67,7 @@ type TurnError struct {
 }
 
 type ThreadStartParams struct {
+	Ephemeral             bool            `json:"ephemeral,omitempty"`
 	Model                 string          `json:"model,omitempty"`
 	Cwd                   string          `json:"cwd,omitempty"`
 	ApprovalPolicy        string          `json:"approvalPolicy,omitempty"`
