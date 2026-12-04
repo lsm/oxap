@@ -77,6 +77,11 @@ Replay of assistant `reasoning` parts differs by endpoint. Rust refuses them
 with `unsupported_feature`. Zig passes them to the provider adapter as thinking
 blocks, subject to the provider's carry and reasoning requirements.
 
+The generic Chat Completions sender on both endpoints accepts only upstream
+HTTP 200 as a stream. Other final HTTP statuses produce `inference.failed`
+with the provider and status in the diagnostic. The diagnostic can include
+detail from a complete error body of at most 8 KiB.
+
 It is a **spawn binding**: the caller starts the process and owns its lifetime.
 That is what makes a side channel possible at all, and it is why an HTTP binding
 needs a different answer for credentials.
