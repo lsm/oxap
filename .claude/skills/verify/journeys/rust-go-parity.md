@@ -1,6 +1,6 @@
 # Rust and Go validators, fixture by fixture
 
-Lane A's shared check (#1440). It builds `goap` and a standalone consumer of
+Lane A's shared check (#1440). It builds `goxap` and a standalone consumer of
 the public Rust validator once, then judges manifest fixtures with both consumers.
 Both load the fixture's packs and receive its declared validation mode, using the
 provider validator for provider traces:

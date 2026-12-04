@@ -20,7 +20,7 @@ runs in-process.
 For Codex, the Zig comparison expects the cataloged steer revision, the
 native feature, and an `invalid_steer_target` refusal for idle steering.
 Both comparisons still check all shared run events and native messages. Use `-run '^TestBackendsMatchOapx$/^codex$'` with
-`go test ./go/cmd/goap -count=1 -v` to isolate this fixture.
+`go test ./go/cmd/goxap -count=1 -v` to isolate this fixture.
 
 The memory comparison requires `reference-memory-v19` and
 `run.tool_selection.constraints.unexcludable: ["scripted_tool"]` on all

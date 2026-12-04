@@ -30,7 +30,7 @@ The question for every rule is three answers:
   only where the validators split it.
 - **Not every rule is a trace rule.** Process rules, binary and packaging rules,
   and the hub's wire, which carries ops rather than envelopes, are marked with
-  where they are pinned instead (`goap check`, hub tests, the conformance
+  where they are pinned instead (`goxap check`, hub tests, the conformance
   runner), so a reader does not mistake "no code" for "unchecked".
 - Counts were computed from the tree, not from memory: the code inventory from
   the constants each validator declares and the lists it implements, the
@@ -169,7 +169,7 @@ is checked. Fixture counts are positive / negative traces citing the decision.
 
 | rule | code | Go / Zig | fixtures | note |
 | --- | --- | --- | --- | --- |
-| 0003 the graduation gate (all rules) | — | — | — | process; pinned by review and by `goap check`'s unit inventory |
+| 0003 the graduation gate (all rules) | — | — | — | process; pinned by review and by `goxap check`'s unit inventory |
 | 0004 unprefixed namespace, prefix-free set, a pack declares what it defines, a pack adds and does not amend, a pack is someone else's document | 19 `pack_*` load codes and `ext_claim_without_pack` | both, all 20; per-code status in [`drafts/validator-rules/0004-packs.md`](../drafts/validator-rules/0004-packs.md) | 6 / 23 load-invalid | the Zig fixture gate judges all 23 `load-invalid` fixtures; oapx does not yet apply `pack.schema.json` ([record](../drafts/extension-pack-load-refusals.md#the-descriptor-schema-is-not-applied)) |
 | 0004 a load refusal is not a diagnostic | (by construction) | both | — | |
 | 0004 a pack's conformance claim is its own | `pack_fixture_claims_core_unit` | both | 1 | |
@@ -282,7 +282,7 @@ is checked. Fixture counts are positive / negative traces citing the decision.
 
 0015, 0016 (proposed), 0017 (superseded), 0018, 0020 (proposed: declared
 error codes, no diagnostic yet), 0025 (superseded), 0027 (proposed), 0030
-(proposed), 0032, 0033 (harness pins: pinned by `goap check`), 0036, 0037
+(proposed), 0032, 0033 (harness pins: pinned by `goxap check`), 0036, 0037
 (proposed), 0038, 0039 (direction; its wire is 0040, 0046 and 0051), 0047
 (work layer: the work wire is the hub's, pinned by hub and workwire tests),
 0052 (proposed).
@@ -294,7 +294,7 @@ error codes, no diagnostic yet), 0025 (superseded), 0027 (proposed), 0030
 | `drafts/agent-control-core.md`, `agent-control-profile.md`, `conformance.md` | restate the decisions above; `conformance.md`'s per-unit bullets map onto the rows above |
 | `drafts/agent-service.md` | the hub's own wire (ops, routes, HTTP statuses); out of the trace validator's scope by design, and every rule names its pinning Go and Zig test. Hub answers that carry a protocol payload (`history`, `transcript`) are pinned by field assertions; no test validates them against the schema |
 | `drafts/work.md` | work verbs; no validator; pinned by `go/internal/workwire` tests, Zig hub tests and `hub_parity_test` |
-| `drafts/endpoint-stdio.md` | framing and the serve-agent loop; pinned by the Go conformance runner (`goap conformance`), not by diagnostics |
+| `drafts/endpoint-stdio.md` | framing and the serve-agent loop; pinned by the Go conformance runner (`goxap conformance`), not by diagnostics |
 | `drafts/model-provider-core.md`, `provider-stdio.md`, `provider-http.md` | provider validator: `credential_in_trace`, `credential_in_headers`, `terminal_not_assembly`, `sequence_gap`, `sequence_regression`, `event_after_terminal` in both trees; the provider corpus holds 9 positive, 11 semantic-invalid, 16 schema-invalid and 2 decode fixtures |
 | `drafts/triggered-runs.md`, `harness-initiated-state.md`, `presentation-control-profile.md`, `composition.md`, `cli.md` | proposals or unbuilt; no wire on main to check |
 | `schema/v0.1` | both trees run the same schemas; [the manifest](../fixtures/manifest.json) lists the current agent and provider `schema-invalid` fixtures, including Decision 0050 redelivery record shapes |

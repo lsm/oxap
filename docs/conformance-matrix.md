@@ -23,11 +23,11 @@ records where each tree stands against it. Rule-level validator coverage is in
 | Harness catalog and pins | done | done | done: `oxap-harness` reads the catalog and runs every catalog drift rule (#1442) |
 | Adapters: acp, claude, codex, deepseek, hermes, opencode, pi | done (shared corpora) | done (shared corpora) | missing |
 | Adapter: copilot | done | done: `go/adapter/copilot`, replaying its corpus | done: `oxap-adapter-copilot`, replaying the same corpus and served by `oap-rust-hub` |
-| Memory reference adapter | done | done | done: `oxap_adapter::memory`, which `oap-rust-hub serve agent` serves through every `goap conformance` check and the memory parity fixture |
+| Memory reference adapter | done | done | done: `oxap_adapter::memory`, which `oap-rust-hub serve agent` serves through every `goxap conformance` check and the memory parity fixture |
 | Hub, stdio | done | done | done |
-| Hub, HTTP and SSE | done | done | partial: the gates, the read-only routes, tools, models, open with its held subscription, submit, resolve, cancel with task cancel, task output, settings, close, SSE events, transcript, the work routes and shutdown; `oap-rust-hub serve --addr` serves them on a loopback allowlist; `TestHubHTTPAnswersGoapAndRustTheSame` holds 36 requests to goap's answers; SIGINT and SIGTERM map as in Go |
-| `serve agent` endpoint | done | done | done: `oxap_serve::endpoint`, served by `oap-rust-hub serve agent`, passes every `goap conformance` check in CI and maps SIGINT and SIGTERM as Go does |
-| Conformance runner | partial: asks no `session.list` | done | done: `oxap_conformance::run`, which CI drives against both `oap-rust-hub serve agent` and `goap serve agent` |
+| Hub, HTTP and SSE | done | done | partial: the gates, the read-only routes, tools, models, open with its held subscription, submit, resolve, cancel with task cancel, task output, settings, close, SSE events, transcript, the work routes and shutdown; `oap-rust-hub serve --addr` serves them on a loopback allowlist; `TestHubHTTPAnswersGoxapAndRustTheSame` holds 36 requests to goxap's answers; SIGINT and SIGTERM map as in Go |
+| `serve agent` endpoint | done | done | done: `oxap_serve::endpoint`, served by `oap-rust-hub serve agent`, passes every `goxap conformance` check in CI and maps SIGINT and SIGTERM as Go does |
+| Conformance runner | partial: asks no `session.list` | done | done: `oxap_conformance::run`, which CI drives against both `oap-rust-hub serve agent` and `goxap serve agent` |
 | Binding and run stores | done | done | done: `oxap-binding`'s file and memory session histories and run store (#1473); the hub records opens, closes and refusals (#1489) |
 | `transcript.load` (Decision 0051) | done | partial: hub route pending | partial: the stdio op and the HTTP route; no Rust adapter has a reader yet |
 | Shutdown (Decision 0050) | partial: signals and restart recovery pending | partial: same | partial: the stdio op, `POST /shutdown`, the endpoint's request and its signals, the stdio and HTTP hubs' signals; restart recovery pending |
@@ -44,9 +44,9 @@ missing; Rust 10 done, 5 partial, 4 missing.
 | --- | --- | --- | --- |
 | `fixtures/manifest.json`, 785 traces | gates judge 669; skip codes not yet implemented | all 785, exact codes | 68 decode and schema traces only |
 | Adapter corpora, byte for byte | yes | yes | no |
-| Hub differential (`goap` vs `oapx` stdio) | yes | yes | yes, against `oap-rust-hub`, every scenario |
-| HTTP hub differential (`goap serve --addr` vs Rust) | no | yes | yes, `TestHubHTTPAnswersGoapAndRustTheSame` against `oap-rust-hub serve --addr` |
-| Served backend parity (`TestBackendsMatchOapx`) | yes | yes | partial: `TestBackendsMatchRustHub` holds `oap-rust-hub serve agent` to goap on the memory, acp, claude, deepseek, codex, copilot and hermes fixtures; pi and opencode are not served yet |
+| Hub differential (`goxap` vs `oapx` stdio) | yes | yes | yes, against `oap-rust-hub`, every scenario |
+| HTTP hub differential (`goxap serve --addr` vs Rust) | no | yes | yes, `TestHubHTTPAnswersGoxapAndRustTheSame` against `oap-rust-hub serve --addr` |
+| Served backend parity (`TestBackendsMatchOapx`) | yes | yes | partial: `TestBackendsMatchRustHub` holds `oap-rust-hub serve agent` to goxap on the memory, acp, claude, deepseek, codex, copilot and hermes fixtures; pi and opencode are not served yet |
 
 The Zig semantic gate skips any code Zig has not implemented, so a green Zig
 gate does not mean Zig agrees with Go on every trace. No check compares all

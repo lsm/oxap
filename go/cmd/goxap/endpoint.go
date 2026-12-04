@@ -25,9 +25,9 @@ func runServeRole(ctx context.Context, args []string, stdin io.Reader, stdout, s
 	case "agent":
 		return runEndpoint(ctx, "serve agent", "backend", args[1:], stdin, stdout, stderr)
 	case "provider", "agent,provider", "provider,agent":
-		return fmt.Errorf("unavailable: goap does not carry serve %s", args[0])
+		return fmt.Errorf("unavailable: goxap does not carry serve %s", args[0])
 	default:
-		fmt.Fprintln(stderr, "usage: goap serve [--addr A | --stdio] [--config F] serves many sessions; goap serve agent [--backend B] [--config F] [--stdio] serves one")
+		fmt.Fprintln(stderr, "usage: goxap serve [--addr A | --stdio] [--config F] serves many sessions; goxap serve agent [--backend B] [--config F] [--stdio] serves one")
 		return fmt.Errorf("unknown serve role %q", args[0])
 	}
 }
@@ -60,7 +60,7 @@ func runEndpoint(ctx context.Context, verb, backendFlag string, args []string, s
 	signals, stop := context.WithCancel(ctx)
 	defer stop()
 
-	options := serve.Options{Logger: log.New(stderr, "goap: ", 0)}
+	options := serve.Options{Logger: log.New(stderr, "goxap: ", 0)}
 	if *historyPath != "" {
 		held, err := lockSessionHistory(*historyPath)
 		if err != nil {
@@ -79,12 +79,12 @@ func runEndpoint(ctx context.Context, verb, backendFlag string, args []string, s
 	hub := serve.New(registry, options)
 	endpoint, err := serveendpoint.New(hub, serveendpoint.Options{
 		Adapter: *adapterName,
-		Logger:  log.New(stderr, "goap: ", 0),
+		Logger:  log.New(stderr, "goxap: ", 0),
 	})
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stderr, "goap: endpoint over adapter %q (exit closes the session)\n", *adapterName)
+	fmt.Fprintf(stderr, "goxap: endpoint over adapter %q (exit closes the session)\n", *adapterName)
 
 	lines := &signalLines{}
 	go relaySignals(signals, stop, caught, endpoint, stderr, lines)
@@ -98,6 +98,6 @@ func runEndpoint(ctx context.Context, verb, backendFlag string, args []string, s
 	if runErr != nil {
 		return runErr
 	}
-	fmt.Fprintln(stderr, "goap: stopped")
+	fmt.Fprintln(stderr, "goxap: stopped")
 	return nil
 }

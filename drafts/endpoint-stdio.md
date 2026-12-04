@@ -3,8 +3,8 @@
 Status: proposed design
 Protocol: `oxap` version `0.2`
 Profile: `oxap.agent-control-core`
-Reference implementation: `goap serve agent`
-Conformance runner: `goap conformance`
+Reference implementation: `goxap serve agent`
+Conformance runner: `goxap conformance`
 
 Start the product binding with `oxap serve --config server.json`, selecting
 `agent.stdio: raw` and an adapter from `agent.adapters`.
@@ -26,12 +26,12 @@ This binding exists because the repository had no answer for an implementer
 asking "what do I build, and how do I know it is right". The corpus tests
 adapters, which reduce native frames; an endpoint has no native frames.
 `adapter/adaptertest` is an in-process Go kit. `client/` and `clients/ts` speak
-HTTP+SSE. What was left was hand-assembling a trace and running `goap validate`
+HTTP+SSE. What was left was hand-assembling a trace and running `goxap validate`
 over it, which is authored files agreeing with each other.
 
 ## What this binding is not
 
-`goap serve --stdio` is a different thing and implementers should not build it.
+`goxap serve --stdio` is a different thing and implementers should not build it.
 That frontend exposes a **hub**: operations, an `adapter` dimension, cursor
 replay, and several subscriptions multiplexed over one pipe, each line wrapping
 an OAP envelope inside a transport object with its own numeric `id`.
@@ -199,10 +199,10 @@ cancels queued runs (`lost` until restart recovery lands) and lets running
 runs finish, then the endpoint exits as at EOF; `force` exits at once without
 the settle window. Once one is accepted, an open, a submit or a compaction is
 refused `shutting_down`. The raw Agent binding of `oxap serve --config` and
-`goap serve agent` both serve it.
+`goxap serve agent` both serve it.
 Both also map signals: the first SIGINT or SIGTERM is a graceful shutdown and
 the second a forced one, each announced on stderr with the runs still active,
-and a third ends `goap serve agent` outright. Each stops reading stdin once
+and a third ends `goxap serve agent` outright. Each stops reading stdin once
 forced, and while draining keeps reading, so a host may still answer an
 interaction. The EOF mapping of rule 4 is pending in both.
 
@@ -371,9 +371,9 @@ host that wants the first should not be handed the third.
 
 ## Conformance
 
-`goap conformance --command "<cmd>"` spawns the command, drives a scripted
+`goxap conformance --command "<cmd>"` spawns the command, drives a scripted
 session over this binding, assembles every envelope it sent and received into a
-trace, and runs that trace through the same validator `goap validate` uses. It
+trace, and runs that trace through the same validator `goxap validate` uses. It
 then asserts the exit contract above.
 
 The Rust `oxap_conformance::run` API drives the same process contract and uses
@@ -385,7 +385,7 @@ runner's own opinion. The runner drives; the validator judges; they are
 different code, and the validator is the one the adapters are already held to.
 
 The runner drives a **process**, not an in-process adapter, so it works against
-any binary regardless of implementation language. `goap serve agent` is the
+any binary regardless of implementation language. `goxap serve agent` is the
 known-good target it is developed against.
 
 **What the script needs from you, and what it does not.** It drives one run,

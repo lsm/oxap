@@ -2113,7 +2113,7 @@ test "a session-scoped request must name a session this endpoint opened" {
     try testing.expectEqualStrings("s1", field(unknown[0], &.{"session_id"}));
 }
 
-test "a second open under an id already open reaches the backend as goap's hub does, then is refused session_exists and the duplicate closed" {
+test "a second open under an id already open reaches the backend as goxap's hub does, then is refused session_exists and the duplicate closed" {
     var harness: Harness = undefined;
     harness.init(testing.allocator, .{});
     defer harness.deinit();
@@ -2554,7 +2554,7 @@ test "attachments resolve as the hub resolves them: configured by id, local pass
     }
 }
 
-test "a mistyped attachment member is worded as goap's decoder words it, first defect in document order" {
+test "a mistyped attachment member is worded as goxap's decoder words it, first defect in document order" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -2565,7 +2565,7 @@ test "a mistyped attachment member is worded as goap's decoder words it, first d
     try testing.expect((try attachmentDecodeDefect(a, "[{\"id\":\"n\",\"kind\":\"local\",\"environment\":null,\"extra\":1}]")) == null);
 }
 
-test "a mistyped provided tool member is worded as goap's decoder words it" {
+test "a mistyped provided tool member is worded as goxap's decoder words it" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();

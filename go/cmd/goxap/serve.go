@@ -59,7 +59,7 @@ func runHub(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	defer stop()
 
 	options := serve.Options{
-		Logger: log.New(stderr, "goap: ", 0),
+		Logger: log.New(stderr, "goxap: ", 0),
 		Home:   homeDirectory(),
 	}
 	if *bindingsPath != "" {
@@ -100,7 +100,7 @@ func runHub(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return listenErr
 	}
 	fmt.Fprintf(stdout, "listening on http://%s\n", listener.Addr())
-	fmt.Fprintf(stderr, "goap: serving adapters: %s (restart kills all sessions)\n", strings.Join(registry.Names(), ", "))
+	fmt.Fprintf(stderr, "goxap: serving adapters: %s (restart kills all sessions)\n", strings.Join(registry.Names(), ", "))
 
 	serveDone := make(chan error, 1)
 	go func() { serveDone <- httpServer.Serve(listener) }()
@@ -118,19 +118,19 @@ func runHub(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	}
 
 	lines.flush(time.Second)
-	fmt.Fprintln(stderr, "goap: shutting down")
+	fmt.Fprintln(stderr, "goxap: shutting down")
 	hub.EndSubscriptions()
 	httpShutdown, cancelHTTP := context.WithTimeout(context.Background(), serve.DefaultShutdownTimeout)
 	defer cancelHTTP()
 	if err := httpServer.Shutdown(httpShutdown); err != nil {
-		fmt.Fprintf(stderr, "goap: http shutdown: %v\n", err)
+		fmt.Fprintf(stderr, "goxap: http shutdown: %v\n", err)
 	}
 
 	daemon.Close()
 	sessionShutdown, cancelSessions := context.WithTimeout(context.Background(), serve.DefaultShutdownTimeout)
 	defer cancelSessions()
 	hub.CloseSessions(sessionShutdown)
-	fmt.Fprintln(stderr, "goap: stopped")
+	fmt.Fprintln(stderr, "goxap: stopped")
 	return nil
 }
 
@@ -186,14 +186,14 @@ func signalLine(count int, answer protocol.EndpointShutdownResponse) string {
 		listed = strings.Join(active, ", ")
 	}
 	if count == 1 {
-		return fmt.Sprintf("goap: shutting down gracefully; still active: %s; %d queued run(s) held for the next start; %d lost; signal again to force", listed, len(answer.Held), len(answer.Lost))
+		return fmt.Sprintf("goxap: shutting down gracefully; still active: %s; %d queued run(s) held for the next start; %d lost; signal again to force", listed, len(answer.Held), len(answer.Lost))
 	}
-	return "goap: forced shutdown; cut off: " + listed
+	return "goxap: forced shutdown; cut off: " + listed
 }
 
 func serveStdio(ctx context.Context, stop context.CancelFunc, caught <-chan os.Signal, hub *serve.Hub, registry *serve.Registry, stdin io.Reader, stdout, stderr io.Writer) error {
 	frontend, err := servestdio.New(hub, servestdio.Options{
-		Logger: log.New(stderr, "goap: ", 0),
+		Logger: log.New(stderr, "goxap: ", 0),
 	})
 	if err != nil {
 		return err
@@ -203,7 +203,7 @@ func serveStdio(ctx context.Context, stop context.CancelFunc, caught <-chan os.S
 	if stdin == nil {
 		return errors.New("hub --stdio needs stdin")
 	}
-	fmt.Fprintf(stderr, "goap: serving adapters over stdio: %s (exit kills all sessions)\n", strings.Join(registry.Names(), ", "))
+	fmt.Fprintf(stderr, "goxap: serving adapters over stdio: %s (exit kills all sessions)\n", strings.Join(registry.Names(), ", "))
 	runErr := frontend.Run(ctx, stdin, stdout)
 	lines.flush(time.Second)
 
@@ -214,7 +214,7 @@ func serveStdio(ctx context.Context, stop context.CancelFunc, caught <-chan os.S
 	if runErr != nil {
 		return runErr
 	}
-	fmt.Fprintln(stderr, "goap: stopped")
+	fmt.Fprintln(stderr, "goxap: stopped")
 	return nil
 }
 

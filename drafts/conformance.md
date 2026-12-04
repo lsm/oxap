@@ -751,7 +751,7 @@ defect, for the reason the decision gives.
 
 The Go and Rust conformance runners ask for the list right after opening. An endpoint
 advertising `session.list` must answer with a page naming the open session as
-`live`, and one that does not must refuse `unsupported_feature`. `goap serve
+`live`, and one that does not must refuse `unsupported_feature`. `goxap serve
 agent --session-history <path>` advertises it at `emulated` and answers from
 that file; without the flag it, and both `oapx` endpoints, refuse it naming the
 key.

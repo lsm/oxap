@@ -115,7 +115,7 @@ def main():
     (output/'reference.go').write_text(GO)
     peer.run(['gofmt', '-w', str(output/'reference.go')], output/'gofmt.log')
     peer.run(['go', 'build', '-o', str(output/'reference'), str(output/'reference.go')], output/'go-build.log')
-    peer.run(['go', 'build', '-o', str(output/'goap'), './go/cmd/goap'], output/'goap-build.log')
+    peer.run(['go', 'build', '-o', str(output/'goxap'), './go/cmd/goxap'], output/'goxap-build.log')
     peer.run(['cargo', 'build', '--manifest-path', 'rust/Cargo.toml', '-p', 'oxap-validation', '--example', 'validate'], output/'validator-build.log')
     agent = Path(__file__).with_name('fixtures')/'acp-journal-agent.py'
     for mode in ['default', 'complete', 'evicted', 'cross-run', 'active', 'close', 'overflow', 'large-close', 'reopen']:
@@ -164,7 +164,7 @@ def main():
         frames[2]['payload']['messages'] = [dict(role='user', content='hello')]
         path = case/'trace.json'
         path.write_text(json.dumps(frames, ensure_ascii=False, indent=2))
-        for language, command in [('go',[str(output/'goap'),'validate']),('rust',[str(ROOT/'rust/target/debug/examples/validate')]),('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
+        for language, command in [('go',[str(output/'goxap'),'validate']),('rust',[str(ROOT/'rust/target/debug/examples/validate')]),('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
             checked = subprocess.run(command+[str(path)], cwd=ROOT, capture_output=True, text=True, timeout=90)
             raw = checked.stdout + checked.stderr
             (case/f'validate-{language}.log').write_text(raw)

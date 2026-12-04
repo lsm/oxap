@@ -194,7 +194,7 @@ def provider(binary, env, root):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--goap', required=True)
+    parser.add_argument('--goxap', required=True)
     parser.add_argument('--rust-hub', required=True)
     parser.add_argument('--oxap', required=True)
     args = parser.parse_args()
@@ -206,7 +206,7 @@ def main():
                'XDG_DATA_HOME': str(root / 'data'), 'XDG_CONFIG_HOME': str(root / 'config'),
                'OXAP_KEYCHAIN_SERVICE': service}
         try:
-            for name, binary in [('go', args.goap), ('rust', args.rust_hub), ('zig', args.oxap)]:
+            for name, binary in [('go', args.goxap), ('rust', args.rust_hub), ('zig', args.oxap)]:
                 binary = str(Path(binary).resolve())
                 hub_stdio(name, binary, env, root)
                 hub_http(name, binary, env, root)

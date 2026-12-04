@@ -9,11 +9,11 @@ slope, not a total.
 python3 scripts/bench-resources.py --out /tmp/oap-bench
 ```
 
-That builds `goap`, `oap-rust-hub` and ReleaseSafe `oapx`, runs every scenario
+That builds `goxap`, `oap-rust-hub` and ReleaseSafe `oapx`, runs every scenario
 at N = 10, 100, 1,000 and 10,000, prints one Markdown table per target and
 writes `results.json` and `results.md`. Narrow a run with `--targets`,
 `--scenarios` and `--n` (comma lists), and skip the builds with `--no-build`
-plus `--go <goap>`. It needs Python 3 and the three toolchains; it runs on
+plus `--go <goxap>`. It needs Python 3 and the three toolchains; it runs on
 macOS and Linux.
 
 `--park-after <seconds>` serves the Zig targets with that flag and settles past it,
@@ -53,7 +53,7 @@ and compare it with the others.
 | target | process | adapter |
 | --- | --- | --- |
 | `zig` | `oxap serve --config`, multi-session stdio | the scripted `memory` adapter |
-| `go` | `goap serve --stdio` | the scripted `memory` adapter |
+| `go` | `goxap serve --stdio` | the scripted `memory` adapter |
 | `rust` | `oap-rust-hub serve --stdio` | the scripted `memory` adapter |
 | `zig-loop` | `oxap serve --config`, multi-session stdio | oxap's own agent loop (`oxap` type) against a local scripted provider |
 

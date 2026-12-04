@@ -6,11 +6,11 @@ which can import from the macOS Keychain.
 
 ```sh
 zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oxap"
-go build -o "$EVIDENCE/goap" ./go/cmd/goap
+go build -o "$EVIDENCE/goxap" ./go/cmd/goxap
 cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub \
   --target-dir "$EVIDENCE/rust-target"
 python3 -B .claude/skills/verify/scripts/harness-delivery.py \
-  --oxap "$EVIDENCE/oxap/bin/oxap" --goap "$EVIDENCE/goap" \
+  --oxap "$EVIDENCE/oxap/bin/oxap" --goxap "$EVIDENCE/goxap" \
   --rust-hub "$EVIDENCE/rust-target/debug/oap-rust-hub" \
   --output-dir "$EVIDENCE/harness-delivery"
 ```
