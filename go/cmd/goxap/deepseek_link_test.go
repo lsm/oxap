@@ -11,11 +11,11 @@ import (
 func TestHubStdioDeepSeekWorkStatusLink(t *testing.T) {
 	for _, backend := range []string{"go", "zig"} {
 		t.Run(backend, func(t *testing.T) {
-			binary := os.Getenv("OAP_OAPX_BIN")
+			binary := os.Getenv("OXAP_ZIG_BIN")
 			if backend == "go" {
-				binary = oapBinary(t)
+				binary = goxapBinary(t)
 			} else if binary == "" {
-				t.Skip("set OAP_OAPX_BIN to a Zig oxap binary")
+				t.Skip("set OXAP_ZIG_BIN to a Zig oxap binary")
 			}
 			work := t.TempDir()
 			fixture := filepath.Join("testdata", "parity", "deepseek-switch")

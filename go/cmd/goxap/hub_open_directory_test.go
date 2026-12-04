@@ -16,8 +16,8 @@ func TestHubOpenDirectory(t *testing.T) {
 	if err != nil {
 		t.Skip("directory journey requires python3 on PATH")
 	}
-	binaries := map[string]string{"go": oapBinary(t)}
-	if binary := os.Getenv("OAP_OAPX_BIN"); binary != "" {
+	binaries := map[string]string{"go": goxapBinary(t)}
+	if binary := os.Getenv("OXAP_ZIG_BIN"); binary != "" {
 		binaries["zig"] = binary
 	}
 	for name, binary := range binaries {

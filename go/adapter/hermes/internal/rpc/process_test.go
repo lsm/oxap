@@ -15,7 +15,7 @@ import (
 const readyFrame = `{"jsonrpc":"2.0","method":"event","params":{"type":"gateway.ready","payload":{"skin":{"name":"default"},"change_events":true,"replay_epoch":"0123456789abcdef0123456789abcdef"}}}`
 
 func TestHermesProcessHelper(t *testing.T) {
-	if os.Getenv("OAP_HERMES_RPC_HELPER") == "" {
+	if os.Getenv("OXAP_HERMES_RPC_HELPER") == "" {
 		return
 	}
 	os.Stdout.WriteString(readyFrame + "\n")
@@ -32,7 +32,7 @@ func hermesHelperConfig() ProcessConfig {
 	return ProcessConfig{
 		Path:        os.Args[0],
 		Args:        []string{"-test.run=TestHermesProcessHelper", "--"},
-		Env:         append(os.Environ(), "OAP_HERMES_RPC_HELPER=1"),
+		Env:         append(os.Environ(), "OXAP_HERMES_RPC_HELPER=1"),
 		ExitTimeout: 2 * time.Second,
 	}
 }

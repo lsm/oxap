@@ -18,8 +18,8 @@ func TestHermesProcessListsTheSessionItStoredOnOneKeptGateway(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping opt-in Hermes process integration in short mode")
 	}
-	if os.Getenv("OAP_HERMES_INTEGRATION") != "1" {
-		t.Skip("set OAP_HERMES_INTEGRATION=1 with absolute OAP_HERMES_BIN (python interpreter) and OAP_HERMES_ROOT (pinned hermes-agent checkout) to run; optionally set OAP_HERMES_SHA256 (64 hex characters) for exact-artifact evidence")
+	if os.Getenv("OXAP_HERMES_INTEGRATION") != "1" {
+		t.Skip("set OXAP_HERMES_INTEGRATION=1 with absolute OXAP_HERMES_BIN (python interpreter) and OXAP_HERMES_ROOT (pinned hermes-agent checkout) to run; optionally set OXAP_HERMES_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
 	mock := providertest.New(t, providertest.Config{OpenAIKey: hermesMockSecret})
 	mock.Enqueue(providertest.OpenAIChatCompletion, providertest.Success)

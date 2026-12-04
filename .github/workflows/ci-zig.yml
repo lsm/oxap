@@ -364,8 +364,8 @@ jobs:
 
       - name: Compare the served Zig, Go, and Rust backends
         env:
-          OAP_OAPX_BIN: /tmp/oxap-parity/bin/oxap
-          OAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oap-rust-hub
+          OXAP_ZIG_BIN: /tmp/oxap-parity/bin/oxap
+          OXAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oap-rust-hub
         run: bash .claude/skills/verify/scripts/backend-parity.sh
 
       - name: Replay Codex run tool selection in each backend
@@ -407,9 +407,9 @@ jobs:
 
       - name: Require the Go inference layer to serve the trace oapx and the Rust hub serve
         env:
-          OAP_OAPX_BIN: /tmp/oxap-parity/bin/oxap
-          OAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oap-rust-hub
-        run: go test ./go/internal/inferenceserve/ -run 'TestInferenceTracesMatch(Oapx|RustHub)|TestRustHubCatalogMatchesOapx|TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub' -v
+          OXAP_ZIG_BIN: /tmp/oxap-parity/bin/oxap
+          OXAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oap-rust-hub
+        run: go test ./go/internal/inferenceserve/ -run 'TestInferenceTracesMatch(Oxap|RustHub)|TestRustHubCatalogMatchesOxap|TestInferenceCancelAndSyncMatchBetweenOxapAndRustHub' -v
 
   pi-parity-repeat:
     name: Parity - the pi scenario twenty times over
@@ -436,8 +436,8 @@ jobs:
 
       - name: The pi scenario must not depend on goroutine scheduling
         env:
-          OAP_OAPX_BIN: /tmp/oapx-repeat/bin/oxap
-        run: go test ./go/cmd/goxap/ -run 'TestBackendsMatchOapx/pi$' -count=20
+          OXAP_ZIG_BIN: /tmp/oapx-repeat/bin/oxap
+        run: go test ./go/cmd/goxap/ -run 'TestBackendsMatchOxap/pi$' -count=20
 
   memory-conformance:
     name: Conformance and parity - oapx memory backend
@@ -469,8 +469,8 @@ jobs:
 
       - name: Require oapx's memory backend to answer exactly as goxap's
         env:
-          OAP_OAPX_BIN: /tmp/oapx-memory/bin/oxap
-        run: go test ./go/cmd/goxap/ -run TestMemoryBackendMatchesOapx -v
+          OXAP_ZIG_BIN: /tmp/oapx-memory/bin/oxap
+        run: go test ./go/cmd/goxap/ -run TestMemoryBackendMatchesOxap -v
 
   hub-parity:
     name: Differential - the two stdio hubs answer the same
@@ -560,7 +560,7 @@ jobs:
 
       - name: Compare the configured oxap Agent Service with goxap serve --stdio
         env:
-          OAP_OAPX_BIN: /tmp/oapx-hub/bin/oxap
+          OXAP_ZIG_BIN: /tmp/oapx-hub/bin/oxap
         run: go test ./go/cmd/goxap/ -run 'TestHub(Stdio|Refuses|Addr|OpenDirectory)' -v
 
       - name: Verify the oxap HTTP Agent Service on signals and shutdown announcements
@@ -778,7 +778,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo build --quiet --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-          OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" go test ./go/cmd/goxap/ -run 'TestHubStdioAnswersGoxapAndRustTheSame|TestHubStdioHoldsASubscriptionAcrossRunsUntilItsHostEndsIt|TestBackendsMatchRustHub|TestHubHTTPAnswersGoxapAndRustTheSame' -v
+          OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" go test ./go/cmd/goxap/ -run 'TestHubStdioAnswersGoxapAndRustTheSame|TestHubStdioHoldsASubscriptionAcrossRunsUntilItsHostEndsIt|TestBackendsMatchRustHub|TestHubHTTPAnswersGoxapAndRustTheSame' -v
           python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py rust/target/debug/oap-rust-hub --verb serve
           python3 .claude/skills/verify/scripts/codex-inline-images.py rust/target/debug/oap-rust-hub --hub rust
           python3 .claude/skills/verify/scripts/deepseek-inline-images.py rust/target/debug/oap-rust-hub --verb serve

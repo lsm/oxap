@@ -9,14 +9,14 @@ import (
 )
 
 func TestBackendsMatchRustHub(t *testing.T) {
-	rust := os.Getenv("OAP_RUST_HUB_BIN")
+	rust := os.Getenv("OXAP_RUST_HUB_BIN")
 	if rust == "" {
-		t.Skip("set OAP_RUST_HUB_BIN to an oap-rust-hub binary to compare its served backends with goxap's")
+		t.Skip("set OXAP_RUST_HUB_BIN to an oap-rust-hub binary to compare its served backends with goxap's")
 	}
 	if !filepath.IsAbs(rust) {
-		t.Fatalf("OAP_RUST_HUB_BIN must be absolute, got %q", rust)
+		t.Fatalf("OXAP_RUST_HUB_BIN must be absolute, got %q", rust)
 	}
-	goxap := oapBinary(t)
+	goxap := goxapBinary(t)
 	cases, err := filepath.Glob(filepath.Join("testdata", "parity", "*"))
 	if err != nil {
 		t.Fatal(err)

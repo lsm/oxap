@@ -32,7 +32,7 @@ records where each tree stands against it. Rule-level validator coverage is in
 | `transcript.load` (Decision 0051) | done | partial: hub route pending | partial: the stdio op and the HTTP route; no Rust adapter has a reader yet |
 | Shutdown (Decision 0050) | partial: signals and restart recovery pending | partial: same | partial: the stdio op, `POST /shutdown`, the endpoint's request and its signals, the stdio and HTTP hubs' signals; restart recovery pending |
 | Client SDK | n/a (oapx is the runtime) | done | done (delegates to oapx) |
-| Agent loop and provider runtime | done | done | partial: `oap-rust-hub serve provider --stdio` serves `inference.create` through `oxap-inference-serve`, held to the Go runner's traces in CI, `provider.describe` and `provider.models.list` over environment and stored credentials, held to oxap's answers by `TestRustHubCatalogMatchesOapx`, and `inference.cancel` and `inference.sync`, held to oxap's by `TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub`. Builds with the secure socket backend serve out-of-band credential grants. The agent loop remains partial |
+| Agent loop and provider runtime | done | done | partial: `oap-rust-hub serve provider --stdio` serves `inference.create` through `oxap-inference-serve`, held to the Go runner's traces in CI, `provider.describe` and `provider.models.list` over environment and stored credentials, held to oxap's answers by `TestRustHubCatalogMatchesOxap`, and `inference.cancel` and `inference.sync`, held to oxap's by `TestInferenceCancelAndSyncMatchBetweenOxapAndRustHub`. Builds with the secure socket backend serve out-of-band credential grants. The agent loop remains partial |
 
 Totals over the 19 rows that apply to all three trees (the SDK row does not
 apply to Zig): Zig 14 done, 5 partial, 0 missing; Go 16 done, 3 partial, 0
@@ -46,7 +46,7 @@ missing; Rust 10 done, 5 partial, 4 missing.
 | Adapter corpora, byte for byte | yes | yes | no |
 | Hub differential (`goxap` vs `oapx` stdio) | yes | yes | yes, against `oap-rust-hub`, every scenario |
 | HTTP hub differential (`goxap serve --addr` vs Rust) | no | yes | yes, `TestHubHTTPAnswersGoxapAndRustTheSame` against `oap-rust-hub serve --addr` |
-| Served backend parity (`TestBackendsMatchOapx`) | yes | yes | partial: `TestBackendsMatchRustHub` holds `oap-rust-hub serve agent` to goxap on the memory, acp, claude, deepseek, codex, copilot and hermes fixtures; pi and opencode are not served yet |
+| Served backend parity (`TestBackendsMatchOxap`) | yes | yes | partial: `TestBackendsMatchRustHub` holds `oap-rust-hub serve agent` to goxap on the memory, acp, claude, deepseek, codex, copilot and hermes fixtures; pi and opencode are not served yet |
 
 The Zig semantic gate skips any code Zig has not implemented, so a green Zig
 gate does not mean Zig agrees with Go on every trace. No check compares all

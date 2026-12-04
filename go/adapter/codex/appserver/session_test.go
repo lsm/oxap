@@ -1241,12 +1241,12 @@ func TestAReopenReportsTheReasoningLevelTheThreadResumedUnder(t *testing.T) {
 		requested protocol.ReasoningLevel
 		want      protocol.ReasoningLevel
 	}{
-		"a shared level":               {effort: "high", want: protocol.ReasoningHigh},
-		"none is off":                  {effort: "none", want: protocol.ReasoningOff},
-		"a level OAP has no value for": {effort: "persistent", want: ""},
-		"ultra is shared":              {effort: "ultra", want: protocol.ReasoningUltra},
-		"no level reported":            {effort: "", want: ""},
-		"the requested level wins":     {effort: "high", requested: protocol.ReasoningLow, want: protocol.ReasoningLow},
+		"a shared level":                {effort: "high", want: protocol.ReasoningHigh},
+		"none is off":                   {effort: "none", want: protocol.ReasoningOff},
+		"a level OXAP has no value for": {effort: "persistent", want: ""},
+		"ultra is shared":               {effort: "ultra", want: protocol.ReasoningUltra},
+		"no level reported":             {effort: "", want: ""},
+		"the requested level wins":      {effort: "high", requested: protocol.ReasoningLow, want: protocol.ReasoningLow},
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -1225,38 +1225,38 @@ Both Pi adapter trees reopen the recorded UUID and session file through
 native loader can create a new conversation. Recovered state reports the
 current model, thinking level and compaction switch; OAP runs and cursors do
 not survive. The loopback gate also verifies conversation history survives a
-new process, and `OAP_PI_CAPTURE_DIR` optionally records its native exchange.
+new process, and `OXAP_PI_CAPTURE_DIR` optionally records its native exchange.
 
 Pi real-process checks are also explicitly opt-in and skipped by ordinary CI.
-Provide an absolute Pi v1.6.0 executable in `OAP_PI_BIN`, then set
-`OAP_PI_SMOKE=1` for the credential-free readiness check or
-`OAP_PI_INTEGRATION=1` for the loopback-provider path. The executable's reported
+Provide an absolute Pi v1.6.0 executable in `OXAP_PI_BIN`, then set
+`OXAP_PI_SMOKE=1` for the credential-free readiness check or
+`OXAP_PI_INTEGRATION=1` for the loopback-provider path. The executable's reported
 semver is runtime-version evidence only; it does not prove the source commit.
-Set `OAP_PI_SHA256` to the expected 64-character artifact digest when exact
+Set `OXAP_PI_SHA256` to the expected 64-character artifact digest when exact
 artifact provenance is required. The gate never downloads an executable and
 passes no ambient credentials to it.
 
 DeepSeek Harness real-process checks follow the same opt-in gate. Provide an
 absolute runtime built from, or launched over, the pinned source commit in
-`OAP_DEEPSEEK_HARNESS_BIN` (the release publishes no binary), then set
-`OAP_DEEPSEEK_HARNESS_SMOKE=1` for the credential-free initialize/shutdown
-check or `OAP_DEEPSEEK_HARNESS_INTEGRATION=1` for the loopback-provider path.
+`OXAP_DEEPSEEK_HARNESS_BIN` (the release publishes no binary), then set
+`OXAP_DEEPSEEK_HARNESS_SMOKE=1` for the credential-free initialize/shutdown
+check or `OXAP_DEEPSEEK_HARNESS_INTEGRATION=1` for the loopback-provider path.
 The gates never download a runtime and pass no ambient credentials. The
 runtime boots the shipped `sdk` profile (`--profile sdk`) against an isolated
 `DSH_HOME`; the loopback gate redirects the stock deepseek provider, which
 speaks the Messages API, with `DEEPSEEK_BASE_URL`. The wire `serverInfo` version and any release text are
 runtime-version evidence only; the pinned source commit and tree in the
-mapping ledger remain the provenance. Set `OAP_DEEPSEEK_HARNESS_SHA256` to the
+mapping ledger remain the provenance. Set `OXAP_DEEPSEEK_HARNESS_SHA256` to the
 expected 64-character artifact digest when exact artifact provenance is
 required.
 
 Hermes agent real-process checks follow the same opt-in gate. Provide an
-absolute python interpreter in `OAP_HERMES_BIN` (able to import the pinned
+absolute python interpreter in `OXAP_HERMES_BIN` (able to import the pinned
 checkout's dependencies) and the
 pinned hermes-agent v0.23.3 checkout in
-`OAP_HERMES_ROOT` (the gateway's cwd), then set `OAP_HERMES_SMOKE=1` for the
+`OXAP_HERMES_ROOT` (the gateway's cwd), then set `OXAP_HERMES_SMOKE=1` for the
 credential-free ready/session.create/EOF-teardown check or
-`OAP_HERMES_INTEGRATION=1` for the loopback-provider paths (streaming OpenAI
+`OXAP_HERMES_INTEGRATION=1` for the loopback-provider paths (streaming OpenAI
 chat completions against an in-process mock, test-owned key only: a plain
 turn, and an approval answered through the gateway's server request). The gates
 never download anything and pass no ambient credentials; teardown evidence is
@@ -1265,7 +1265,7 @@ from the child's `PATH` every directory holding a `copilot` CLI, because the
 gateway starts one it finds there, which outlives it and writes into the
 isolated `HOME`
 ([ledger](research/hermes-v0.22.2-mapping.md#the-live-gates-start-the-users-copilot-cli)). Set
-`OAP_HERMES_SHA256` to the expected 64-character interpreter digest when exact
+`OXAP_HERMES_SHA256` to the expected 64-character interpreter digest when exact
 artifact provenance is required.
 
 Both Hermes adapter trees reopen the stored session they bound through
@@ -1273,13 +1273,13 @@ Both Hermes adapter trees reopen the stored session they bound through
 as is one still running, and an unknown stored session answers `4007` and is
 refused. Recovered state reports the model the session last ran under; OAP runs
 and cursors do not survive. The integration gate also verifies the conversation
-survives a new gateway process, and `OAP_HERMES_CAPTURE_DIR` optionally records
+survives a new gateway process, and `OXAP_HERMES_CAPTURE_DIR` optionally records
 both native reload exchanges.
 
 Claude Code real-process checks follow the same opt-in gate. Provide an
-absolute path to the pinned claude 2.1.330 binary in `OAP_CLAUDE_BIN`, then
-set `OAP_CLAUDE_SMOKE=1` for the credential-free spawn/initialize/EOF-teardown
-check or `OAP_CLAUDE_INTEGRATION=1` for the loopback-provider paths (streaming
+absolute path to the pinned claude 2.1.330 binary in `OXAP_CLAUDE_BIN`, then
+set `OXAP_CLAUDE_SMOKE=1` for the credential-free spawn/initialize/EOF-teardown
+check or `OXAP_CLAUDE_INTEGRATION=1` for the loopback-provider paths (streaming
 Anthropic Messages against an in-process mock, test-owned key only;
 structural request assertions only, per the mapping pin). The integration
 gate also drives a read-only review posture, `AllowTools("Read", "Grep",
@@ -1289,8 +1289,8 @@ and checks that the file reaches the provider only when `Config.ExpandPrompts`
 is set. The gates never
 download anything and pass no ambient credentials; readiness is the
 initialize control exchange, and teardown evidence is stdin EOF. Set
-`OAP_CLAUDE_SHA256` to the expected 64-character binary digest when exact
-artifact provenance is required. `OAP_CLAUDE_CAPTURE_DIR`, an absolute
+`OXAP_CLAUDE_SHA256` to the expected 64-character binary digest when exact
+artifact provenance is required. `OXAP_CLAUDE_CAPTURE_DIR`, an absolute
 directory outside the repository, records the corpus probes' raw stream-json
 in both directions into that directory; it is how
 `fixtures/adapters/claude-code-2.1.302` was recorded; the 2.1.330 corpus is a synthetic adaptation.
@@ -1304,12 +1304,12 @@ also verifies conversation history survives close and reopen, as recorded in the
 ACP real-process checks follow the same opt-in gate, driven against an
 independent open-source ACP agent rather than a Devin product. Provide an
 absolute `docker-agent` binary built from the pinned docker/cagent release
-(Apache-2.0, tag `v1.143.0`) in `OAP_ACP_BIN`, then set `OAP_ACP_SMOKE=1` for
+(Apache-2.0, tag `v1.143.0`) in `OXAP_ACP_BIN`, then set `OXAP_ACP_SMOKE=1` for
 the credential-free `initialize`/`session/new`/teardown check or
-`OAP_ACP_INTEGRATION=1` for one prompt through the production adapter against
+`OXAP_ACP_INTEGRATION=1` for one prompt through the production adapter against
 an in-process loopback chat-completions mock. The generated agent file points
 `base_url` at the loopback endpoint; the checked-in real-provider examples are
-never reused. Building cagent needs Go 1.27. Set `OAP_ACP_SHA256` to the
+never reused. Building cagent needs Go 1.27. Set `OXAP_ACP_SHA256` to the
 expected 64-character artifact digest when exact artifact provenance is
 required. Devin CLI also speaks ACP (`devin acp`) but is proprietary and
 prebuilt-only, so it cannot be pinned as evidence.
@@ -1326,13 +1326,13 @@ how far each adapter is ported and what its CI covers.
 
 | Adapter | Gate variables | CI | Rust |
 | --- | --- | --- | --- |
-| Codex app-server | `OAP_CODEX_INTEGRATION`, `_BIN`, `_COMMIT`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
-| OpenCode | `OAP_OPENCODE_INTEGRATION`, `_BIN`, `_SHA256` | skipped | native codec only; no adapter yet |
-| pi | `OAP_PI_SMOKE` / `OAP_PI_INTEGRATION`, `_BIN`, `_SHA256` | skipped | adapter, not served by the Rust hub; no corpus replay |
-| DeepSeek Harness | `OAP_DEEPSEEK_HARNESS_SMOKE` / `_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
-| Hermes | `OAP_HERMES_SMOKE` / `OAP_HERMES_INTEGRATION`, `_BIN`, `_ROOT`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
-| Claude Code | `OAP_CLAUDE_SMOKE` / `OAP_CLAUDE_INTEGRATION` / `OAP_CLAUDE_CAPTURE_DIR`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
-| ACP (docker/cagent) | `OAP_ACP_SMOKE` / `OAP_ACP_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| Codex app-server | `OXAP_CODEX_INTEGRATION`, `_BIN`, `_COMMIT`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| OpenCode | `OXAP_OPENCODE_INTEGRATION`, `_BIN`, `_SHA256` | skipped | native codec only; no adapter yet |
+| pi | `OXAP_PI_SMOKE` / `OXAP_PI_INTEGRATION`, `_BIN`, `_SHA256` | skipped | adapter, not served by the Rust hub; no corpus replay |
+| DeepSeek Harness | `OXAP_DEEPSEEK_HARNESS_SMOKE` / `_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| Hermes | `OXAP_HERMES_SMOKE` / `OXAP_HERMES_INTEGRATION`, `_BIN`, `_ROOT`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| Claude Code | `OXAP_CLAUDE_SMOKE` / `OXAP_CLAUDE_INTEGRATION` / `OXAP_CLAUDE_CAPTURE_DIR`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| ACP (docker/cagent) | `OXAP_ACP_SMOKE` / `OXAP_ACP_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
 | Copilot CLI | no live gate; synthetic Content-Length process and corpus proof only | synthetic checks run | served by the Rust hub; reducer corpus replayed in CI |
 
 Each adapter additionally has a hermetic corpus that runs in CI: it decodes

@@ -252,12 +252,12 @@ type ownedHub struct {
 
 func startOwnedHub(t *testing.T) *ownedHub {
 	t.Helper()
-	oapx := os.Getenv("OAP_OAPX_BIN")
-	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to drive its HTTP daemon")
+	oxap := os.Getenv("OXAP_ZIG_BIN")
+	if oxap == "" {
+		t.Skip("set OXAP_ZIG_BIN to an oxap binary to drive its HTTP daemon")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	command := exec.CommandContext(ctx, oapx, oxapServeConfig(t, memoryRegistry, map[string]any{"http": "127.0.0.1:0", "session_history": ""})...)
+	command := exec.CommandContext(ctx, oxap, oxapServeConfig(t, memoryRegistry, map[string]any{"http": "127.0.0.1:0", "session_history": ""})...)
 	command.Stdin = strings.NewReader("")
 	stderr := &lockedBuffer{}
 	command.Stderr = stderr
@@ -308,7 +308,7 @@ func awaitBoundAddress(t *testing.T, stdout io.Reader, hub *ownedHub, cancel con
 	fields := strings.Fields(identity)
 	if len(fields) == 0 {
 		cancel()
-		t.Fatalf("oapx serve --addr reported no address:\n%s", hub.shutDownForDiagnostics(t))
+		t.Fatalf("oxap serve --addr reported no address:\n%s", hub.shutDownForDiagnostics(t))
 		return ""
 	}
 	return strings.TrimPrefix(strings.TrimPrefix(fields[len(fields)-1], "http://"), "https://")

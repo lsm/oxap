@@ -147,7 +147,7 @@ type dshCorpusCase struct {
 	Version      int                 `json:"version"`
 	ID           string              `json:"id"`
 	Native       string              `json:"native"`
-	ExpectedOAP  string              `json:"expected_oap"`
+	ExpectedOXAP string              `json:"expected_oap"`
 	Mapping      string              `json:"mapping"`
 	Omissions    string              `json:"omissions"`
 	Provenance   dshCorpusProvenance `json:"provenance"`
@@ -186,7 +186,7 @@ type dshCorpusMapping struct {
 	Direction      string `json:"direction"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OAP            string `json:"oap,omitempty"`
+	OXAP           string `json:"oap,omitempty"`
 }
 type dshCorpusOmission struct {
 	Index  int    `json:"index"`
@@ -259,7 +259,7 @@ func runDSHCorpusCase(t *testing.T, root string, entry dshCorpusManifestCase) {
 			}
 		}
 		assertDSHLedgerEvidence(t, entry.LedgerFixtures, definition, frames, decoded, &execution)
-		assertDSHExpected(t, filepath.Join(dir, definition.ExpectedOAP), nil)
+		assertDSHExpected(t, filepath.Join(dir, definition.ExpectedOXAP), nil)
 		return
 	}
 	if definition.ServerMode != "" {
@@ -268,7 +268,7 @@ func runDSHCorpusCase(t *testing.T, root string, entry dshCorpusManifestCase) {
 		execution = runDSHFakeCase(t, definition, frames, decoded)
 	}
 	assertDSHLedgerEvidence(t, entry.LedgerFixtures, definition, frames, decoded, &execution)
-	assertDSHExpected(t, filepath.Join(dir, definition.ExpectedOAP), execution.envelopes)
+	assertDSHExpected(t, filepath.Join(dir, definition.ExpectedOXAP), execution.envelopes)
 }
 
 func runDSHFakeCase(t *testing.T, definition dshCorpusCase, frames []dshFrame, decoded []dshDecodedFrame) dshExecution {
@@ -453,13 +453,13 @@ func runDSHProcessCase(t *testing.T, dir string, definition dshCorpusCase, frame
 	workspace := t.TempDir()
 	logPath := filepath.Join(workspace, "wire.log")
 	environment := []string{
-		"OAP_DSH_FIXTURE_MODE=" + definition.ServerMode,
-		"OAP_DSH_FIXTURE_LOG=" + logPath,
-		"OAP_DSH_FIXTURE_SCRIPT=" + filepath.Join(dir, definition.Native),
-		"OAP_DSH_FIXTURE_PROMPT_ERROR=fixture prompt rejection",
+		"OXAP_DSH_FIXTURE_MODE=" + definition.ServerMode,
+		"OXAP_DSH_FIXTURE_LOG=" + logPath,
+		"OXAP_DSH_FIXTURE_SCRIPT=" + filepath.Join(dir, definition.Native),
+		"OXAP_DSH_FIXTURE_PROMPT_ERROR=fixture prompt rejection",
 	}
 	if receipts := dshResponseReceipts(decoded); len(receipts) > 0 {
-		environment = append(environment, "OAP_DSH_FIXTURE_RECEIPT="+receipts[0])
+		environment = append(environment, "OXAP_DSH_FIXTURE_RECEIPT="+receipts[0])
 	}
 	implementation, err := New(Config{NativeSessionID: sameNativeID, Executable: self, Args: []string{"--dsh-fixture-server"}, Environment: environment, WorkingDirectory: workspace, Provider: "fixture-provider", Model: "fixture-model", Clock: &testClock{}, IDs: &testIDs{}, JournalCapacity: 64})
 	if err != nil {
@@ -956,15 +956,15 @@ func assertDSHClassifications(t *testing.T, frames []dshFrame, decoded []dshDeco
 		}
 		switch f.Classification {
 		case "mapped":
-			if omitted[i+1].Index != 0 || m.OAP == "" {
-				t.Fatalf("mapped frame %d must name its OAP projection and cannot be omitted", i+1)
+			if omitted[i+1].Index != 0 || m.OXAP == "" {
+				t.Fatalf("mapped frame %d must name its OXAP projection and cannot be omitted", i+1)
 			}
 		case "required-unmapped":
-			if omitted[i+1].Index != 0 || m.OAP != "" || f.Fidelity != "unsupported" {
+			if omitted[i+1].Index != 0 || m.OXAP != "" || f.Fidelity != "unsupported" {
 				t.Fatalf("required-unmapped frame %d has inconsistent mapping semantics", i+1)
 			}
 		case "observed-only":
-			if omitted[i+1].Index == 0 || m.OAP != "" {
+			if omitted[i+1].Index == 0 || m.OXAP != "" {
 				t.Fatalf("observed-only frame %d has inconsistent omission semantics", i+1)
 			}
 		default:
@@ -1030,7 +1030,7 @@ func hasDSHTurnEndKind(decoded []dshDecodedFrame, kind string) bool {
 func lastDSHEnvelope(t *testing.T, execution dshExecution) protocol.Envelope {
 	t.Helper()
 	if len(execution.envelopes) == 0 {
-		t.Fatal("case produced no OAP envelopes")
+		t.Fatal("case produced no OXAP envelopes")
 	}
 	return execution.envelopes[len(execution.envelopes)-1]
 }
@@ -1381,8 +1381,8 @@ func assertDSHExpected(t *testing.T, filename string, events []protocol.Envelope
 	}
 	var expected []protocol.Envelope
 	if len(bytes.TrimSpace(data)) == 0 {
-		if os.Getenv("OAP_UPDATE_DSH_CORPUS") != "1" {
-			t.Fatalf("%s empty; set OAP_UPDATE_DSH_CORPUS=1", filename)
+		if os.Getenv("OXAP_UPDATE_DSH_CORPUS") != "1" {
+			t.Fatalf("%s empty; set OXAP_UPDATE_DSH_CORPUS=1", filename)
 		}
 		encoded, _ := json.MarshalIndent(events, "", "  ")
 		if err := os.WriteFile(filename, append(encoded, '\n'), 0o644); err != nil {
@@ -1465,7 +1465,7 @@ func assertDSHCorpusInventory(t *testing.T, root string, manifest dshCorpusManif
 	listed := map[string]bool{"manifest.json": true}
 	for _, e := range manifest.Cases {
 		d := dshLoadJSON[dshCorpusCase](t, filepath.Join(root, e.Path, "case.json"))
-		for _, name := range []string{"case.json", d.Native, d.ExpectedOAP, d.Mapping, d.Omissions} {
+		for _, name := range []string{"case.json", d.Native, d.ExpectedOXAP, d.Mapping, d.Omissions} {
 			if !dshSafeRelative(name) || filepath.Base(name) != name {
 				t.Fatalf("invalid corpus filename %q", name)
 			}
@@ -1522,8 +1522,8 @@ func dshCorpusRoot(t *testing.T) string {
 }
 
 func TestCorpusProvenanceSourcesExistInTheirDeclaredCommits(t *testing.T) {
-	if os.Getenv("OAP_DSH_PROVENANCE_CHECK") != "1" {
-		t.Skip("set OAP_DSH_PROVENANCE_CHECK=1 to verify the recorded source blobs against the upstream commits over the network")
+	if os.Getenv("OXAP_DSH_PROVENANCE_CHECK") != "1" {
+		t.Skip("set OXAP_DSH_PROVENANCE_CHECK=1 to verify the recorded source blobs against the upstream commits over the network")
 	}
 	client := &http.Client{Timeout: 30 * time.Second}
 	for _, provenance := range []dshCorpusProvenance{dshCurrentProvenance(), dshPreviousProvenance(), dshCarriedProvenance()} {
@@ -1626,11 +1626,11 @@ const (
 )
 
 func dshServeFixture() {
-	mode := os.Getenv("OAP_DSH_FIXTURE_MODE")
-	logPath := os.Getenv("OAP_DSH_FIXTURE_LOG")
-	script := os.Getenv("OAP_DSH_FIXTURE_SCRIPT")
-	receipt := os.Getenv("OAP_DSH_FIXTURE_RECEIPT")
-	promptError := os.Getenv("OAP_DSH_FIXTURE_PROMPT_ERROR")
+	mode := os.Getenv("OXAP_DSH_FIXTURE_MODE")
+	logPath := os.Getenv("OXAP_DSH_FIXTURE_LOG")
+	script := os.Getenv("OXAP_DSH_FIXTURE_SCRIPT")
+	receipt := os.Getenv("OXAP_DSH_FIXTURE_RECEIPT")
+	promptError := os.Getenv("OXAP_DSH_FIXTURE_PROMPT_ERROR")
 	if logPath == "" || script == "" {
 		os.Exit(2)
 	}

@@ -685,23 +685,23 @@ func (r *runner) answerInput(event protocol.Envelope) error {
 func (r *runner) validate() {
 	trace, err := json.Marshal(r.report.Trace)
 	if err != nil {
-		r.fail("the exchange validates as an OAP trace", err.Error())
+		r.fail("the exchange validates as an OXAP trace", err.Error())
 		return
 	}
 	result := validation.MustNew().Validate(bytes.NewReader(trace), "endpoint-conformance")
 	r.report.Diagnostics = result.Diagnostics
 	if result.Valid() {
-		r.pass("the exchange validates as an OAP trace")
+		r.pass("the exchange validates as an OXAP trace")
 		return
 	}
-	r.fail("the exchange validates as an OAP trace", fmt.Sprintf("%d diagnostic(s)", len(result.Diagnostics)))
+	r.fail("the exchange validates as an OXAP trace", fmt.Sprintf("%d diagnostic(s)", len(result.Diagnostics)))
 }
 
 func framingContract(ctx context.Context, options Options) Check {
 	return fatalLineContract(ctx, options,
 		"a malformed line ends the endpoint non-zero",
 		"this is not an envelope",
-		"the endpoint exited 0 after a line that is not an OAP envelope")
+		"the endpoint exited 0 after a line that is not an OXAP envelope")
 }
 
 func unaddressableContract(ctx context.Context, options Options) Check {

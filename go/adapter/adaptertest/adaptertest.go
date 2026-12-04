@@ -89,14 +89,14 @@ func AssertProtocolInvalidWithSubmit(t testing.TB, request protocol.MessageSubmi
 	}
 	result := validation.MustNew().ValidateBytes(trace, "adaptertest")
 	if result.Valid() {
-		t.Fatalf("adapter trace was expected to fail OAP validation with %s, but it passed\ntrace: %s", code, trace)
+		t.Fatalf("adapter trace was expected to fail OXAP validation with %s, but it passed\ntrace: %s", code, trace)
 	}
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Code == code {
 			return
 		}
 	}
-	t.Fatalf("adapter trace failed OAP validation, but not with %s: %v", code, result.Diagnostics)
+	t.Fatalf("adapter trace failed OXAP validation, but not with %s: %v", code, result.Diagnostics)
 }
 
 func AssertProtocolValidWithCancellation(t testing.TB, admission protocol.MessageSubmitResponse, descriptor adapter.Descriptor, envelopes []protocol.Envelope, opts ...Option) {
@@ -127,7 +127,7 @@ func assertProtocolValid(t testing.TB, submitted *protocol.MessageSubmitRequest,
 		t.Fatal(err)
 	}
 	if result := validation.MustNew().ValidateBytes(trace, "adaptertest"); !result.Valid() {
-		t.Fatalf("adapter trace failed OAP validation: %v\ntrace: %s", result.Diagnostics, trace)
+		t.Fatalf("adapter trace failed OXAP validation: %v\ntrace: %s", result.Diagnostics, trace)
 	}
 }
 
@@ -145,7 +145,7 @@ func AssertProtocolValidQueued(t testing.TB, submissions []QueuedSubmission, des
 		t.Fatal(err)
 	}
 	if result := validation.MustNew().ValidateBytes(trace, "adaptertest"); !result.Valid() {
-		t.Fatalf("adapter trace failed OAP validation: %v\ntrace: %s", result.Diagnostics, trace)
+		t.Fatalf("adapter trace failed OXAP validation: %v\ntrace: %s", result.Diagnostics, trace)
 	}
 }
 

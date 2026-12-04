@@ -6,8 +6,8 @@ endpoints from the same source tree under the verify skill's isolated setup.
 ```sh
 zig build --build-file zig/build.zig install --prefix "$EVIDENCE/zig" -Doptimize=ReleaseSafe
 cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-OAP_OAPX_BIN="$EVIDENCE/zig/bin/oxap" \
-OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+OXAP_ZIG_BIN="$EVIDENCE/zig/bin/oxap" \
+OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
   bash .claude/skills/verify/scripts/backend-parity.sh
 ```
 
@@ -19,7 +19,7 @@ runs in-process.
 
 For Codex, the Zig comparison expects the cataloged steer revision, the
 native feature, and an `invalid_steer_target` refusal for idle steering.
-Both comparisons still check all shared run events and native messages. Use `-run '^TestBackendsMatchOapx$/^codex$'` with
+Both comparisons still check all shared run events and native messages. Use `-run '^TestBackendsMatchOxap$/^codex$'` with
 `go test ./go/cmd/goxap -count=1 -v` to isolate this fixture.
 
 The memory comparison requires `reference-memory-v19` and

@@ -326,7 +326,7 @@ func (implementation *Adapter) OpenWithSources(ctx context.Context, request adap
 			model = response.Model
 		}
 		if level == "" {
-			level = oapLevel(response.ReasoningEffort)
+			level = oxapLevel(response.ReasoningEffort)
 		}
 		if request.Reopen {
 			recovery = &protocol.RecoveryMetadata{Recovered: true}
@@ -392,7 +392,7 @@ func codexEffort(level protocol.ReasoningLevel) string {
 	return string(level)
 }
 
-func oapLevel(effort string) protocol.ReasoningLevel {
+func oxapLevel(effort string) protocol.ReasoningLevel {
 	switch level := protocol.ReasoningLevel(effort); level {
 	case "none":
 		return protocol.ReasoningOff

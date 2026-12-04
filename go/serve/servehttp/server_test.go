@@ -160,7 +160,7 @@ func requireEnvelopeSchema(t *testing.T, envelope protocol.Envelope) {
 		t.Fatal(err)
 	}
 	if err := schema.Validate(value); err != nil {
-		t.Fatalf("envelope %s failed the OAP schema: %v", envelope.Type, err)
+		t.Fatalf("envelope %s failed the OXAP schema: %v", envelope.Type, err)
 	}
 }
 

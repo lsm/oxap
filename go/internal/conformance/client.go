@@ -126,7 +126,7 @@ func (c *Client) read(stdout io.Reader) {
 			} else {
 				var envelope protocol.Envelope
 				if decodeErr := json.Unmarshal([]byte(trimmed), &envelope); decodeErr != nil {
-					c.lines <- line{raw: trimmed, err: fmt.Errorf("stdout carried a line that is not an OAP envelope: %v", decodeErr)}
+					c.lines <- line{raw: trimmed, err: fmt.Errorf("stdout carried a line that is not an OXAP envelope: %v", decodeErr)}
 				} else {
 					c.lines <- line{envelope: envelope, raw: trimmed}
 				}
