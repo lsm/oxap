@@ -252,6 +252,15 @@ impl Client for ProcessClient {
         self.0.client.call(method, Some(params), deadline)
     }
 
+    fn call_query(
+        &self,
+        method: &str,
+        params: Box<RawValue>,
+        deadline: Instant,
+    ) -> Result<Box<RawValue>, Error> {
+        self.0.client.call_query(method, Some(params), deadline)
+    }
+
     fn reserve_request_id(&self) -> crate::rpc::RequestId {
         self.0.client.reserve_request_id()
     }

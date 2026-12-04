@@ -76,4 +76,20 @@ The model calls its MCP tool twice in each of three sessions, and every
 `decline`, never `cancel`. Under `accept`, both calls are asked and reach the
 MCP server. Under `acceptForSession`, only the first is asked and both reach
 it. Under `decline`, both are asked and neither reaches it. Each run
-completes. No canary may appear in the hub output or bindings.
+completes. The catalog must require degraded opt-in, preserve the open
+descriptor and list the MCP tool with its schema. Check all six action
+events per session for the source ID, including a run before any listing.
+No canary may appear in the hub output or bindings.
+
+
+Run the catalog parking journey with the same pinned executable:
+
+```sh
+python3 .claude/skills/verify/scripts/codex-source-wiring.py "$(command -v codex)" \
+  --zig zig/zig-out/bin/oxap
+```
+
+The workspace-configured MCP server has no attachment in the open response.
+Expect three lifecycle events without a source before discovery. The
+opted-in catalog declares the server. After an idle park confirmed by the
+replay gap, expect all three events for the next call to name that source.
