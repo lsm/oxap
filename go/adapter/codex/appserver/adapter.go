@@ -273,11 +273,15 @@ func (implementation *Adapter) OpenWithSources(ctx context.Context, request adap
 	resume := native.ThreadResumeParams{ThreadID: threadID, Cwd: start.Cwd, ApprovalPolicy: start.ApprovalPolicy, Sandbox: start.Sandbox, Config: settings}
 	var selection toolSelection
 	if request.Message != nil && threadID == "" {
-		if err := selection.prepareOpen(ctx, implementation.config.Factory, client, start, request.Message.Submit(request.SessionID)); err != nil {
+		if err := selection.prepareOpen(ctx, implementation.config.Factory, start, request.Message.Submit(request.SessionID)); err != nil {
 			_ = client.Close()
 			return nil, err
 		}
-		start.Config = selection.loadedConfig(settings)
+		start.Config, err = policyConfig(ctx, client, start.Cwd, settings, selection.disabled)
+		if err != nil {
+			_ = client.Close()
+			return nil, err
+		}
 	}
 	if threadID == "" {
 		var response native.ThreadStartResponse
@@ -355,8 +359,6 @@ func (implementation *Adapter) OpenWithSources(ctx context.Context, request adap
 		items: make(map[string]itemBinding), interactions: make(map[protocol.InteractionID]*interactionBinding), stop: make(chan struct{}),
 	}
 	resume.ThreadID = threadID
-	session.threadStart = start
-	session.threadStart.Config = settings
 	session.threadResume = resume
 	session.selection = selection
 	session.selection.loaded = true

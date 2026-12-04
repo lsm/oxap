@@ -20,7 +20,6 @@ import (
 )
 
 type session struct {
-	threadStart  native.ThreadStartParams
 	threadResume native.ThreadResumeParams
 	selection    toolSelection
 	threadClosed chan struct{}

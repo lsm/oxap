@@ -148,7 +148,9 @@ def run(binary, kind, scenario):
         else:
             early = submit("too early", change)
             assert not early["ok"] and "open message" in json.dumps(early), early
-            assert submit("baseline")["ok"]
+            before_turn = [json.loads(line)[0] for line in (root / "native.jsonl").read_text().splitlines()]
+            assert "config/read" not in before_turn and "thread/unsubscribe" not in before_turn, before_turn
+            assert submit("baseline", {"disallowed": ["mcp.fixture.unknown"]})["ok"]
             hub.completed("selection")
             for attempt in scenario["changes"]:
                 result = submit("selected", change)
@@ -161,6 +163,7 @@ def run(binary, kind, scenario):
         methods = [method for method, _ in frames if method not in {"model/list", "initialize", "config/read", "mcpServerStatus/list"}]
         if initial:
             assert methods == ["thread/start", "thread/start", "turn/start"], methods
+            assert sum(method == "config/read" for method, _ in frames) == 1, frames
             starts = [params for method, params in frames if method == "thread/start"]
             assert starts[0]["ephemeral"] and not starts[1].get("ephemeral")
             assert set(starts[1]["config"]["mcp_servers"]["fixture"]["disabled_tools"]) == {"raw_tool", "host_disabled"}

@@ -182,14 +182,15 @@ impl Adapter {
                 selection
                     .prepare_open(
                         &*self.factory,
-                        &client,
                         caller,
                         message.submit(request.session_id.clone()),
                     )
                     .map_err(fail)?;
             }
             let params = ThreadStartParams {
-                config: selection.config(),
+                config: selection
+                    .config(&*client, &selection.disabled)
+                    .map_err(fail)?,
                 ..start.clone()
             };
             let response: ThreadStartResponse = caller

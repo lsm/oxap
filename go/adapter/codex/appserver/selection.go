@@ -91,7 +91,7 @@ func disabledTools(choice *protocol.ToolChoice, catalog []mcpServerStatus) (map[
 	return disabled, nil
 }
 
-func (selection *toolSelection) prepareOpen(ctx context.Context, factory ClientFactory, client Client, start native.ThreadStartParams, request protocol.MessageSubmitRequest) error {
+func (selection *toolSelection) prepareOpen(ctx context.Context, factory ClientFactory, start native.ThreadStartParams, request protocol.MessageSubmitRequest) error {
 	choice, err := readToolChoice(request)
 	if err != nil || choice == nil {
 		return err
@@ -100,7 +100,7 @@ func (selection *toolSelection) prepareOpen(ctx context.Context, factory ClientF
 	if err != nil {
 		return err
 	}
-	selection.disabled, err = desiredFilters(ctx, client, start.Cwd, choice, selection.catalog)
+	selection.disabled, err = disabledTools(choice, selection.catalog)
 	return err
 }
 
@@ -120,10 +120,9 @@ func preflightMCP(ctx context.Context, factory ClientFactory, start native.Threa
 	return listMCP(ctx, client, result.Thread.ID)
 }
 
-func desiredFilters(ctx context.Context, client Client, cwd string, choice *protocol.ToolChoice, catalog []mcpServerStatus) (map[string][]string, error) {
-	disabled, err := disabledTools(choice, catalog)
-	if err != nil || len(disabled) == 0 {
-		return disabled, err
+func policyConfig(ctx context.Context, client Client, cwd string, base map[string]any, disabled map[string][]string) (map[string]any, error) {
+	if len(disabled) == 0 {
+		return base, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, selectionTimeout)
 	defer cancel()
@@ -141,18 +140,6 @@ func desiredFilters(ctx context.Context, client Client, cwd string, choice *prot
 	if err := queryCall(client)(ctx, "config/read", params, &reply); err != nil || reply.Config == nil {
 		return nil, errors.New("Codex could not read the base MCP filters")
 	}
-	for server, names := range disabled {
-		names = append(names, reply.Config.Servers[server].Disabled...)
-		slices.Sort(names)
-		disabled[server] = slices.Compact(names)
-	}
-	return disabled, nil
-}
-
-func (selection *toolSelection) loadedConfig(base map[string]any) map[string]any {
-	if len(selection.disabled) == 0 {
-		return base
-	}
 	config := make(map[string]any, len(base)+1)
 	maps.Copy(config, base)
 	servers := make(map[string]any)
@@ -161,9 +148,11 @@ func (selection *toolSelection) loadedConfig(base map[string]any) map[string]any
 			servers[name] = source
 		}
 	}
-	for name, disabled := range selection.disabled {
+	for name, names := range disabled {
+		names = slices.Concat(names, reply.Config.Servers[name].Disabled)
+		slices.Sort(names)
 		source, _ := servers[name].(MCPSource)
-		overlay := map[string]any{"disabled_tools": disabled}
+		overlay := map[string]any{"disabled_tools": slices.Compact(names)}
 		if source.URL != "" {
 			overlay["url"] = source.URL
 			if len(source.HTTPHeaders) > 0 {
@@ -173,7 +162,7 @@ func (selection *toolSelection) loadedConfig(base map[string]any) map[string]any
 		servers[name] = overlay
 	}
 	config["mcp_servers"] = servers
-	return config
+	return config, nil
 }
 
 func (session *session) applyToolChoice(ctx context.Context, request protocol.MessageSubmitRequest) error {
@@ -183,14 +172,14 @@ func (session *session) applyToolChoice(ctx context.Context, request protocol.Me
 	}
 	selection := &session.selection
 	var disabled map[string][]string
-	if choice != nil {
-		if selection.catalog == nil || (selection.loaded && len(selection.disabled) == 0) {
+	if choice != nil && (choice.Allowed != nil || len(choice.Disallowed) > 0) {
+		if selection.catalog == nil || (selection.completedTurn && selection.loaded && len(selection.disabled) == 0) {
 			selection.catalog, err = listMCP(ctx, session.client, session.threadID)
 			if err != nil {
 				return err
 			}
 		}
-		disabled, err = desiredFilters(ctx, session.client, session.threadStart.Cwd, choice, selection.catalog)
+		disabled, err = disabledTools(choice, selection.catalog)
 		if err != nil {
 			return err
 		}
@@ -201,9 +190,14 @@ func (session *session) applyToolChoice(ctx context.Context, request protocol.Me
 	if !selection.completedTurn {
 		return errors.New("a first Codex run's tool choice must ride the open message")
 	}
+	resume := session.threadResume
+	resume.Config, err = policyConfig(ctx, session.client, resume.Cwd, resume.Config, disabled)
+	if err != nil {
+		return err
+	}
 	selection.loaded = false
 	selection.disabled = disabled
-	return session.reattach(ctx)
+	return session.reattach(ctx, resume)
 }
 
 func (session *session) observeThreadClosed(params json.RawMessage) {
@@ -219,7 +213,7 @@ func (session *session) observeThreadClosed(params json.RawMessage) {
 	}
 }
 
-func (session *session) reattach(ctx context.Context) error {
+func (session *session) reattach(ctx context.Context, resume native.ThreadResumeParams) error {
 	thread := map[string]string{"threadId": session.threadID}
 	ctxCall, cancel := context.WithTimeout(ctx, selectionTimeout)
 	defer cancel()
@@ -250,8 +244,6 @@ func (session *session) reattach(ctx context.Context) error {
 	if err := queryCall(session.client)(ctxCheck, "thread/loaded/list", map[string]any{}, &loaded); err != nil || loaded.Data == nil || slices.Contains(loaded.Data, session.threadID) {
 		return errors.New("Codex could not confirm the thread unloaded before applying the run policy")
 	}
-	resume := session.threadResume
-	resume.Config = session.selection.loadedConfig(resume.Config)
 	level := session.snapshot().ReasoningLevel
 	if level != "" {
 		config := make(map[string]any, len(resume.Config)+1)

@@ -521,7 +521,7 @@ pub const Session = struct {
         if (!request.reopen) {
             if (request.message_json) |raw| try self.prepareOpenChoice(arena, request, raw, refusal);
         }
-        self.reducer.openWithSources(try self.selectedMcp(arena, self.selection)) catch |err| return lift(err);
+        self.reducer.openWithSources(try self.selectedMcp(arena, self.selection, refusal)) catch |err| return lift(err);
         try self.flush();
         const method = if (request.reopen) native.method_thread_resume else native.method_thread_start;
         switch (try self.awaitSettled(arena, method, refusal)) {
@@ -641,23 +641,23 @@ pub const Session = struct {
         }
         if (choice.unsatisfiable(names.items, true, &session.unexcludable)) |defect| return refuseChoice(refusal, defect.tool, defect.reason);
         if (disabled.count() == 0) return "";
+        return rpc.encodeValue(arena, .{ .object = disabled });
+    }
+
+    fn selectedMcp(self: *Session, arena: std.mem.Allocator, filters: []const u8, refusal: *contract.Refusal) contract.Failure!?std.json.Value {
+        if (filters.len == 0) return self.base_mcp;
+        var disabled = std.json.parseFromSliceLeaky(std.json.Value, arena, filters, .{}) catch |err| return lift(err);
         var params: std.json.ObjectMap = .empty;
         if (self.reducer.options.working_directory.len > 0) try params.put(arena, "cwd", .{ .string = self.reducer.options.working_directory });
         const base = try self.policyCall(arena, "config/read", .{ .object = params }, refusal);
-        const config = native.pointer(base, &.{"config"}) orelse return error.BackendFailed;
-        if (config != .object) return error.BackendFailed;
-        for (disabled.keys(), disabled.values()) |server, *entry| {
+        const host_config = native.pointer(base, &.{"config"}) orelse return error.BackendFailed;
+        if (host_config != .object) return error.BackendFailed;
+        for (disabled.object.keys(), disabled.object.values()) |server, *entry| {
             const prior = native.pointer(base, &.{ "config", "mcp_servers", server, "disabled_tools" }) orelse continue;
             if (prior != .array) return error.BackendFailed;
             try entry.array.appendSlice(prior.array.items);
         }
-        return rpc.encodeValue(arena, .{ .object = disabled });
-    }
-
-    fn selectedMcp(self: *Session, arena: std.mem.Allocator, filters: []const u8) contract.Failure!?std.json.Value {
-        if (filters.len == 0) return self.base_mcp;
-        const disabled = std.json.parseFromSliceLeaky(std.json.Value, arena, filters, .{}) catch |err| return lift(err);
-        var servers = if (self.base_mcp) |base| try base.object.clone(arena) else std.json.ObjectMap.empty;
+        var servers = if (self.base_mcp) |attached| try attached.object.clone(arena) else std.json.ObjectMap.empty;
         for (disabled.object.keys(), disabled.object.values()) |server, value| {
             const entry = try servers.getOrPut(arena, server);
             var config = if (entry.found_existing) try entry.value_ptr.object.clone(arena) else std.json.ObjectMap.empty;
@@ -672,7 +672,8 @@ pub const Session = struct {
         if (self.reducer.active != null) return error.RunActive;
         const filters = if (request.tool_choice_json) |raw| blk: {
             const choice = try toolChoice(arena, raw, refusal);
-            if (self.config_loaded and self.selection.len == 0) {
+            if (choice.allowed == null and choice.disallowed.len == 0) break :blk "";
+            if (self.catalog.len == 0 or (self.reducer.saved and self.config_loaded and self.selection.len == 0)) {
                 _ = self.catalog_arena.reset(.retain_capacity);
                 self.catalog = &.{};
                 self.catalog = try self.readMcp(self.catalog_arena.allocator(), self.reducer.thread_id, refusal);
@@ -682,6 +683,8 @@ pub const Session = struct {
         if (self.config_loaded and std.mem.eql(u8, self.selection, filters)) return;
         if (!self.reducer.saved) return refusal.fail(error.BackendFailed, "a first Codex run's tool choice must ride the open message");
 
+        var host = self.reducer.hostPermissions();
+        host.mcp_servers = try self.selectedMcp(arena, filters, refusal);
         self.config_loaded = false;
         self.watch_close = true;
         self.saw_close = false;
@@ -702,8 +705,6 @@ pub const Session = struct {
             if (thread != .string or std.mem.eql(u8, thread.string, self.reducer.thread_id))
                 return refusal.fail(error.BackendFailed, "Codex could not confirm that the thread unloaded");
         }
-        var host = self.reducer.hostPermissions();
-        host.mcp_servers = try self.selectedMcp(arena, filters);
         const resumed = try self.policyCall(arena, "thread/resume", try native.threadResumeParams(arena, self.reducer.thread_id, host), refusal);
         if (!native.decodes(resumed, native.thread_resume_response) or
             !std.mem.eql(u8, native.text(resumed, &.{ "thread", "id" }), self.reducer.thread_id) or

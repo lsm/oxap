@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use oxap_adapter::{Error, UnsupportedControl, CONTROL_UNSATISFIABLE};
@@ -51,7 +50,7 @@ pub(crate) fn feature() -> FeatureSupport {
 pub(crate) struct Selection {
     start: ThreadStartParams,
     catalog: Vec<Server>,
-    disabled: BTreeMap<String, BTreeSet<String>>,
+    pub(crate) disabled: BTreeMap<String, BTreeSet<String>>,
     loaded: bool,
     pub(crate) completed_turn: bool,
 }
@@ -69,7 +68,6 @@ impl Selection {
     pub(crate) fn prepare_open(
         &mut self,
         factory: &dyn ClientFactory,
-        client: &Arc<dyn Client>,
         caller: &Caller,
         request: MessageSubmitRequest,
     ) -> Result<(), Error> {
@@ -96,7 +94,7 @@ impl Selection {
         })();
         let _ = discovery.close();
         self.catalog = result?;
-        self.disabled = desired_filters(&**client, &self.start.cwd, &choice, &self.catalog)?;
+        self.disabled = desired_filters(&choice, &self.catalog)?;
         Ok(())
     }
 
@@ -104,18 +102,36 @@ impl Selection {
         (!self.loaded || !self.disabled.is_empty()).then(|| self.catalog.clone())
     }
 
-    pub(crate) fn config(&self) -> BTreeMap<String, Value> {
+    pub(crate) fn config(
+        &self,
+        client: &dyn Client,
+        disabled: &BTreeMap<String, BTreeSet<String>>,
+    ) -> Result<BTreeMap<String, Value>, Error> {
         let mut config = self.start.config.clone();
-        if self.disabled.is_empty() {
-            return config;
+        if disabled.is_empty() {
+            return Ok(config);
+        }
+        let params = if self.start.cwd.is_empty() {
+            json!({})
+        } else {
+            json!({"cwd": self.start.cwd})
+        };
+        let base = query(client, "config/read", params)?;
+        if !base["config"].is_object() {
+            return Err(harness("Codex could not read the base MCP filters"));
         }
         let servers = config
             .entry("mcp_servers".into())
             .or_insert_with(|| json!({}));
-        for (server, names) in &self.disabled {
+        for (server, names) in disabled {
+            let mut names = names.clone();
+            if let Some(prior) = base["config"]["mcp_servers"][server]["disabled_tools"].as_array()
+            {
+                names.extend(prior.iter().filter_map(Value::as_str).map(str::to_owned));
+            }
             servers[server]["disabled_tools"] = json!(names);
         }
-        config
+        Ok(config)
     }
 }
 
@@ -158,8 +174,6 @@ fn built_ins() -> Vec<String> {
 }
 
 fn desired_filters(
-    client: &dyn Client,
-    cwd: &str,
     choice: &ToolChoice,
     catalog: &[Server],
 ) -> Result<BTreeMap<String, BTreeSet<String>>, Error> {
@@ -186,23 +200,6 @@ fn desired_filters(
     }
     if let Some(defect) = choice.unsatisfiable_with_constraints(&names, true, &built_ins()) {
         return Err(refusal(defect.tool, defect.reason.into()));
-    }
-    if !disabled.is_empty() {
-        let params = if cwd.is_empty() {
-            json!({})
-        } else {
-            json!({"cwd": cwd})
-        };
-        let base = query(client, "config/read", params)?;
-        if !base["config"].is_object() {
-            return Err(harness("Codex could not read the base MCP filters"));
-        }
-        for (server, names) in &mut disabled {
-            if let Some(prior) = base["config"]["mcp_servers"][server]["disabled_tools"].as_array()
-            {
-                names.extend(prior.iter().filter_map(Value::as_str).map(str::to_owned));
-            }
-        }
     }
     Ok(disabled)
 }
@@ -231,30 +228,35 @@ impl Shared {
         caller: &Caller,
     ) -> Result<(), Error> {
         let mut selection = hold(&self.route.selection);
-        let disabled = if let Some(choice) = choice(request)? {
-            if selection.loaded && selection.disabled.is_empty() {
+        let completed = self.lock().completed_turn;
+        let disabled = if let Some(choice) = choice(request)?.filter(|choice| {
+            choice.allowed.is_some()
+                || choice
+                    .disallowed
+                    .as_ref()
+                    .is_some_and(|names| !names.is_empty())
+        }) {
+            if selection.catalog.is_empty()
+                || (completed && selection.loaded && selection.disabled.is_empty())
+            {
                 selection.catalog = list_mcp(&*self.client, &self.thread_id)?;
             }
-            desired_filters(
-                &*self.client,
-                &selection.start.cwd,
-                &choice,
-                &selection.catalog,
-            )?
+            desired_filters(&choice, &selection.catalog)?
         } else {
             BTreeMap::new()
         };
         if selection.loaded && selection.disabled == disabled {
             return Ok(());
         }
-        if !self.lock().completed_turn {
+        if !completed {
             return Err(harness(
                 "a first Codex run's tool choice must ride the open message",
             ));
         }
+        let config = selection.config(&*self.client, &disabled)?;
         selection.loaded = false;
         selection.disabled = disabled;
-        self.reattach(&selection, caller)?;
+        self.reattach(&selection, config, caller)?;
         selection.loaded = true;
         Ok(())
     }
@@ -269,13 +271,17 @@ impl Shared {
         }
     }
 
-    fn reattach(&self, selection: &Selection, caller: &Caller) -> Result<(), Error> {
+    fn reattach(
+        &self,
+        selection: &Selection,
+        mut config: BTreeMap<String, Value>,
+        caller: &Caller,
+    ) -> Result<(), Error> {
         let (closed, wait) = crossbeam_channel::bounded(0);
         *hold(&self.thread_closed) = Some(closed);
         let result = self.unload(&wait, caller);
         hold(&self.thread_closed).take();
         result?;
-        let mut config = selection.config();
         let level = self.lock().state.reasoning_level.clone();
         if !level.is_empty() {
             config.insert(

@@ -36,3 +36,6 @@ Require an exact native sequence for the compound open, a close before the
 unsubscribe reply, a late close with recovery, both loaded-list outcomes
 after `notSubscribed`, and a failed resume followed by a successful reattach.
 The native config must use the raw MCP name and preserve the host denylist.
+After a plain open, a choice that excludes a known tool fails before reading
+the native config or unsubscribing. A denylist containing only an unknown
+name still starts the first run with the default tool set.
