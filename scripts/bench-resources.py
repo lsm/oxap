@@ -972,7 +972,7 @@ def build(targets, scratch):
         binaries["go"] = Path(scratch) / "goxap"
         subprocess.run(["go", "build", "-o", str(binaries["go"]), "./go/cmd/goxap"], cwd=ROOT, check=True)
     if "rust" in targets:
-        subprocess.run(["cargo", "build", "--release", "-p", "oxap-serve", "--bin", "oap-rust-hub"], cwd=ROOT / "rust", check=True)
+        subprocess.run(["cargo", "build", "--release", "-p", "oxap-serve", "--bin", "oxap-rust-hub"], cwd=ROOT / "rust", check=True)
     if {"zig", "zig-loop"} & set(targets):
         subprocess.run(["zig", "build", "--build-file", "zig/build.zig", "-Doptimize=ReleaseSafe"], cwd=ROOT, check=True)
     return binaries
@@ -1032,7 +1032,7 @@ def main():
     try:
         built = {} if arguments.no_build else build(targets, scratch)
         sources = {"zig": ROOT / "zig/zig-out/bin/oxap", "zig-loop": Path(arguments.loop_binary) if arguments.loop_binary else ROOT / "zig/zig-out/bin/oxap",
-                   "rust": ROOT / "rust/target/release/oap-rust-hub",
+                   "rust": ROOT / "rust/target/release/oxap-rust-hub",
                    "go": Path(arguments.go) if arguments.go else built.get("go")}
         binaries = {}
         for target in targets:

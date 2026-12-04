@@ -30,7 +30,7 @@ That test opens one session through an unbounded client first: a hub's first
 open compiles the envelope schema, and on a loaded runner that alone outlasted
 the short timeout and failed the test at `open`.
 
-The script builds `oap-rust-hub`, the `events` example and `goxap`, starts each
+The script builds `oxap-rust-hub`, the `events` example and `goxap`, starts each
 hub with a memory adapter, and runs the example with and without `validate`.
 Require exit 0 and the PASS line. Each run opens a session, opens its event
 stream, submits one message, cancels the run, and prints every envelope until

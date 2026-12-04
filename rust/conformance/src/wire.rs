@@ -47,7 +47,7 @@ pub enum WireError {
     Json(serde_json::Error),
     #[error("stdout carried a malformed control frame: {0}")]
     Control(serde_json::Error),
-    #[error("stdout carried a line that is not an OAP envelope: {0}")]
+    #[error("stdout carried a line that is not an OXAP envelope: {0}")]
     Envelope(oxap_protocol::Error),
     #[error("conformance: could not encode a frame: {0}")]
     Encode(serde_json::Error),

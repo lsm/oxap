@@ -1,6 +1,6 @@
 # Rust hub serves the provider profile
 
-`oap-rust-hub serve provider --stdio` serves `model-provider-core` over
+`oxap-rust-hub serve provider --stdio` serves `model-provider-core` over
 newline JSON with `oxap-inference-serve`'s runner, discovering models on a
 background worker from the environment's credentials and from the credential
 store (the keychain service, falling back to `$HOME/.oxap/auth.json`), as oxap
@@ -35,10 +35,10 @@ Run from the repository root:
 
 ```sh
 (cd rust && cargo test -p oxap-serve --test provider --test provider_stored --test provider_reload)
-(cd rust && cargo build --locked -p oxap-serve --bin oap-rust-hub)
-OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+(cd rust && cargo build --locked -p oxap-serve --bin oxap-rust-hub)
+OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
   go test ./go/internal/inferenceserve -run 'TestInferenceTracesMatchRustHub' -count=1 -v
-OXAP_ZIG_BIN=/absolute/path/to/oxap OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+OXAP_ZIG_BIN=/absolute/path/to/oxap OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
   go test ./go/internal/inferenceserve -run 'TestRustHubCatalogMatchesOxap' -count=1 -v
 ```
 
@@ -70,7 +70,7 @@ Cancel and sync are compared with oxap rather than Go, which serves neither:
 with both binaries built,
 
 ```sh
-OXAP_ZIG_BIN=/abs/path/to/oxap OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+OXAP_ZIG_BIN=/abs/path/to/oxap OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
   go test ./go/internal/inferenceserve -run 'TestInferenceCancelAndSyncMatchBetweenOxapAndRustHub' -count=1 -v
 ```
 
@@ -96,7 +96,7 @@ two-second startup wait is honoured once the wait ends.
 To see that a silent provider no longer holds startup, run
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-hub-silent-provider.py "$PWD/rust/target/debug/oap-rust-hub"
+python3 .claude/skills/verify/scripts/rust-hub-silent-provider.py "$PWD/rust/target/debug/oxap-rust-hub"
 ```
 
 It starts the hub with a throwaway `HOME` and keychain service,
@@ -110,10 +110,10 @@ and exits 1.
 On Linux, build both endpoints and run:
 
 ```sh
-cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
+cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
 python3 .claude/skills/verify/scripts/rust-hub-specimens.py \
-  "${CARGO_TARGET_DIR:-rust/target}/debug/oap-rust-hub" --zig "$PWD/zig/zig-out/bin/oxap"
+  "${CARGO_TARGET_DIR:-rust/target}/debug/oxap-rust-hub" --zig "$PWD/zig/zig-out/bin/oxap"
 ```
 
 Require exit 0 and `failures=0`. Each binary starts with a throwaway home and
@@ -152,7 +152,7 @@ runs all of that against real sockets and a loopback provider that records the
 Run the grant exchange against the built executable:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-hub-grants.py "$PWD/rust/target/debug/oap-rust-hub"
+python3 .claude/skills/verify/scripts/rust-hub-grants.py "$PWD/rust/target/debug/oxap-rust-hub"
 ```
 
 The hub starts with an isolated home, no credentials in its environment and a

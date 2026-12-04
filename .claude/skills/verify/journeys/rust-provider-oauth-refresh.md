@@ -7,7 +7,7 @@ The container has loopback only and mounts the checkout read-only.
 
 ```sh
 cargo build --manifest-path rust/Cargo.toml -p oxap-serve -p oxap-auth \
-  --features reqwest/rustls-tls-native-roots --bin oap-rust-hub
+  --features reqwest/rustls-tls-native-roots --bin oxap-rust-hub
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
 
 (
@@ -28,7 +28,7 @@ zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
     -v "$certs/ca.pem:/etc/ssl/certs/ca-certificates.crt:ro" \
     -w /proof python:3.12 python3 .claude/skills/verify/scripts/rust-hub-oauth-refresh.py \
     --ca /certs/ca.pem --cert /certs/server.pem --key /certs/server.key \
-    rust/target/debug/oap-rust-hub --zig zig/zig-out/bin/oxap
+    rust/target/debug/oxap-rust-hub --zig zig/zig-out/bin/oxap
 )
 ```
 

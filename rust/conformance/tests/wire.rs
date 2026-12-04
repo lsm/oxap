@@ -28,7 +28,7 @@ fn controls_envelopes_blank_lines_and_a_final_unterminated_line_round_trip() {
     assert_eq!(answer["latest_available"], u64::MAX);
     assert!(answer.get("requested_after").is_none());
     let Frame::Envelope(frame) = read_frame(&mut input).unwrap().unwrap() else {
-        panic!("expected an OAP answer");
+        panic!("expected an OXAP answer");
     };
     assert_eq!(frame.id.as_str(), "e");
     assert!(read_frame(&mut input).unwrap().is_none());

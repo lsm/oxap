@@ -50,12 +50,12 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     target = output / "target"
     build = subprocess.run(["cargo", "build", "--locked", "--manifest-path", str(ROOT / "rust/Cargo.toml"),
-                            "-p", "oxap-serve", "--bin", "oap-rust-hub", "-p", "oxap-client",
+                            "-p", "oxap-serve", "--bin", "oxap-rust-hub", "-p", "oxap-client",
                             "--example", "sse_frames", "--target-dir", str(target)],
                            capture_output=True, text=True)
     (output / "build.log").write_text(build.stdout + build.stderr)
     assert build.returncode == 0, "cargo build failed; see build.log"
-    hub, reader = target / "debug/oap-rust-hub", target / "debug/examples/sse_frames"
+    hub, reader = target / "debug/oxap-rust-hub", target / "debug/examples/sse_frames"
     with tempfile.TemporaryDirectory(prefix="oap-client-sse-") as temporary:
         root = Path(temporary)
         config = root / "hub.json"

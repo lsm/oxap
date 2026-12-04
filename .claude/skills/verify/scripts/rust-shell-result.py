@@ -28,7 +28,12 @@ with tempfile.TemporaryDirectory() as directory:
         assert not result["is_error"], result
         return result
 
-    inline = shell("printf abc; printf err >&2")
+    inline = shell(
+        'set -- "$TMPDIR"/oxap-cwd-*; '
+        'if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then exit 1; fi; '
+        'printf abc; printf err >&2'
+    )
+    assert not list(root.glob("oxap-cwd-*"))
     assert inline["text"] == "stdout:\nabc\nstderr:\nerr"
     assert inline["details"]["raw_bytes"] == 6
     assert inline["details"]["exit_code"] == 0

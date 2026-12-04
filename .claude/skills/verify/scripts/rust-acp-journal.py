@@ -123,15 +123,15 @@ def main():
         case.mkdir()
         rust = case/'rust'
         rust.mkdir()
-        previous = os.environ.get('OAP_ACP_CORPUS_EVIDENCE')
-        os.environ['OAP_ACP_CORPUS_EVIDENCE'] = str(rust/'native')
+        previous = os.environ.get('OXAP_ACP_CORPUS_EVIDENCE')
+        os.environ['OXAP_ACP_CORPUS_EVIDENCE'] = str(rust/'native')
         try:
             observed = json.loads(peer.run([str(ROOT/'rust/target/debug/examples/journal'), mode], rust/'result.json'))
         finally:
             if previous is None:
-                os.environ.pop('OAP_ACP_CORPUS_EVIDENCE', None)
+                os.environ.pop('OXAP_ACP_CORPUS_EVIDENCE', None)
             else:
-                os.environ['OAP_ACP_CORPUS_EVIDENCE'] = previous
+                os.environ['OXAP_ACP_CORPUS_EVIDENCE'] = previous
             for pidfile in rust.rglob('pids'):
                 for raw in pidfile.read_text().splitlines():
                     pid = int(raw)

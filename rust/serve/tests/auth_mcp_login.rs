@@ -7,7 +7,7 @@ use std::process::{Command, Output};
 use std::time::Duration;
 
 fn login(home: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_oap-rust-hub"))
+    Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"))
         .args(["auth", "mcp-login"])
         .args(args)
         .env_clear()

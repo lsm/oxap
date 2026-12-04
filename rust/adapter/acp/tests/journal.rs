@@ -64,7 +64,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(id: &str) -> Self {
-        let retained = std::env::var_os("OAP_ACP_CORPUS_EVIDENCE").map(PathBuf::from);
+        let retained = std::env::var_os("OXAP_ACP_CORPUS_EVIDENCE").map(PathBuf::from);
         let base = retained.clone().unwrap_or_else(std::env::temp_dir);
         let directory = base.join(format!(
             "{id}-{}-{}",

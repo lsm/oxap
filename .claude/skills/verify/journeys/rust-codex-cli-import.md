@@ -3,8 +3,8 @@
 Build the Rust hub and run the CLI journey against that binary:
 
 ```sh
-cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-python3 .claude/skills/verify/scripts/rust-codex-cli-import.py rust/target/debug/oap-rust-hub
+cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
+python3 .claude/skills/verify/scripts/rust-codex-cli-import.py rust/target/debug/oxap-rust-hub
 ```
 
 The script sends an inference request to the provider hub with an isolated

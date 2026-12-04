@@ -4,7 +4,7 @@ use std::process::{Command, Output, Stdio};
 use serde_json::{json, Value};
 
 fn providers(home: &Path, fixture: Option<&str>, args: &[&str]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_oap-rust-hub"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"));
     command
         .args(["auth", "providers"])
         .args(args)

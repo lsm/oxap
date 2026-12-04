@@ -5,7 +5,7 @@ verification. From the repository root:
 
 ```sh
 NODE_ENV=test python3 .claude/skills/verify/scripts/rust-auth-mcp-login.py \
-  zig/zig-out/bin/oxap rust/target/debug/oap-rust-hub
+  zig/zig-out/bin/oxap rust/target/debug/oxap-rust-hub
 ```
 
 Expect exit 0 and three lines for challenge scope, metadata scope and absent

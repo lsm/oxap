@@ -32,7 +32,7 @@ mod macos {
 
     impl Throwaway {
         fn new(name: &str) -> Option<Self> {
-            if std::env::var("OAP_RUST_KEYCHAIN_INTEGRATION").as_deref() != Ok("1") {
+            if std::env::var("OXAP_RUST_KEYCHAIN_INTEGRATION").as_deref() != Ok("1") {
                 return None;
             }
             let nanos = SystemTime::now()

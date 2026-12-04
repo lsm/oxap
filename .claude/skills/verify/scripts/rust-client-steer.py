@@ -73,7 +73,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     target = output / "target"
     run(["cargo", "build", "--locked", "--manifest-path", str(ROOT / "rust/Cargo.toml"),
-         "-p", "oxap-serve", "--bin", "oap-rust-hub", "-p", "oxap-client",
+         "-p", "oxap-serve", "--bin", "oxap-rust-hub", "-p", "oxap-client",
          "--example", "steer", "--target-dir", str(target)], output / "cargo.log")
     goxap = output / "goxap"
     run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], output / "go.log", cwd=ROOT)
@@ -82,7 +82,7 @@ def main():
         root = Path(temporary)
         config = root / "hub.json"
         config.write_text(json.dumps({"adapters": {"memory": {"type": "memory"}}}))
-        rust = probe("rust", [str(target / "debug/oap-rust-hub"), "serve", f"--config={config}"],
+        rust = probe("rust", [str(target / "debug/oxap-rust-hub"), "serve", f"--config={config}"],
                      example, output, root)
         go = probe("go", [str(goxap), "serve", f"--config={config}"], example, output, root)
     check("rust", rust)
