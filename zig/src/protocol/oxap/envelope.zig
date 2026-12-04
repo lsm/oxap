@@ -3542,7 +3542,7 @@ test "every new payload decoder frees what it built when an allocation fails" {
     }
 }
 
-test "session state, models and capabilities round trip the members goap serves" {
+test "session state, models and capabilities round trip the members goxap serves" {
     const allocator = std.testing.allocator;
     const line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oxap_types.PROFILE ++
         "\",\"id\":\"e-1\",\"type\":\"session.state.response\",\"payload\":{\"session_id\":\"s\",\"status\":\"waiting_for_input\",\"active_run_id\":\"r\"," ++

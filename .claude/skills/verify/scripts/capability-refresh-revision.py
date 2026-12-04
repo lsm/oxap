@@ -30,16 +30,16 @@ def main():
     parser.add_argument("--output-dir", required=True)
     output = Path(parser.parse_args().output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
-    goap = output / "goap"
+    goxap = output / "goxap"
     for label, command in [
-        ("go-build", ["go", "build", "-o", str(goap), "./go/cmd/goap"]),
+        ("go-build", ["go", "build", "-o", str(goxap), "./go/cmd/goxap"]),
         ("rust-build", ["cargo", "build", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation", "--example", "validate"]),
         ("zig-build", ["zig", "build", "--build-file", "zig/build.zig", "-Doptimize=ReleaseSafe"]),
     ]:
         status, stdout = run(command, output, label)
         assert status == 0, (label, status, stdout)
     commands = {
-        "go": [str(goap), "validate", "--format", "json"],
+        "go": [str(goxap), "validate", "--format", "json"],
         "rust": [str(ROOT / "rust/target/debug/examples/validate")],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format", "json"],
     }

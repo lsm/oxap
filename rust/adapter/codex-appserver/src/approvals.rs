@@ -226,7 +226,7 @@ impl Shared {
         else {
             return refuse("approval request does not target the active run");
         };
-        let name = format!("mcp.{}.{}", params.server_name, params.meta.tool_name);
+        let name = crate::tools::mcp_tool_name(&params.server_name, &params.meta.tool_name);
         let mut open = inner
             .items
             .values()

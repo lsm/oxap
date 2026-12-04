@@ -2,7 +2,7 @@
 
 Status: draft, from [Decision 0047](../decisions/0047-a-work-layer-over-sessions.md)
 and its owner answers (2026-10-06). The six verbs and the capabilities answer
-below are served by `oapx serve`, and by the repository's internal `goap serve`,
+below are served by `oapx serve`, and by the repository's internal `goxap serve`,
 over stdio and HTTP.
 
 Profile: `oxap.work`, over `oxap.agent-control-core`.

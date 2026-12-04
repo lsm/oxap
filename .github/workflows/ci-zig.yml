@@ -334,7 +334,7 @@ jobs:
 
 
   backend-parity:
-    name: Parity - oapx served backends against goap
+    name: Parity - oapx served backends against goxap
     needs: [unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -432,7 +432,7 @@ jobs:
       - name: The pi scenario must not depend on goroutine scheduling
         env:
           OAP_OAPX_BIN: /tmp/oapx-repeat/bin/oxap
-        run: go test ./go/cmd/goap/ -run 'TestBackendsMatchOapx/pi$' -count=20
+        run: go test ./go/cmd/goxap/ -run 'TestBackendsMatchOapx/pi$' -count=20
 
   memory-conformance:
     name: Conformance and parity - oapx memory backend
@@ -457,15 +457,15 @@ jobs:
       - name: Build oapx
         run: zig build --build-file zig/build.zig install --prefix /tmp/oapx-memory
 
-      - name: Run goap conformance against oapx serving the memory adapter from a server config
+      - name: Run goxap conformance against oapx serving the memory adapter from a server config
         run: |
           echo '{"agent":{"stdio":"raw","adapter":"memory","adapters":{"memory":{"type":"memory"}}}}' > "$RUNNER_TEMP/memory.json"
-          go run ./go/cmd/goap conformance --command "/tmp/oapx-memory/bin/oxap serve --config $RUNNER_TEMP/memory.json"
+          go run ./go/cmd/goxap conformance --command "/tmp/oapx-memory/bin/oxap serve --config $RUNNER_TEMP/memory.json"
 
-      - name: Require oapx's memory backend to answer exactly as goap's
+      - name: Require oapx's memory backend to answer exactly as goxap's
         env:
           OAP_OAPX_BIN: /tmp/oapx-memory/bin/oxap
-        run: go test ./go/cmd/goap/ -run TestMemoryBackendMatchesOapx -v
+        run: go test ./go/cmd/goxap/ -run TestMemoryBackendMatchesOapx -v
 
   hub-parity:
     name: Differential - the two stdio hubs answer the same
@@ -509,30 +509,30 @@ jobs:
 
       - name: Verify DeepSeek model switching over stdio
         run: |
-          go_hub=/tmp/oapx-hub/bin/goap
-          go build -o "$go_hub" ./go/cmd/goap
+          go_hub=/tmp/oapx-hub/bin/goxap
+          go build -o "$go_hub" ./go/cmd/goxap
           python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py /tmp/oapx-hub/bin/oxap
           python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$go_hub" --verb hub
 
       - name: Verify Go hub skill catalogs over stdio, HTTP and Session.Skills
         run: |
           go build -o "$RUNNER_TEMP/go-client-skills" .claude/skills/verify/scripts/go-client-skills.go
-          python3 .claude/skills/verify/scripts/hub-skills.py /tmp/oapx-hub/bin/goap --go-client "$RUNNER_TEMP/go-client-skills"
+          python3 .claude/skills/verify/scripts/hub-skills.py /tmp/oapx-hub/bin/goxap --go-client "$RUNNER_TEMP/go-client-skills"
 
       - name: Verify Hermes custom endpoint routing and key redaction
         run: python3 .claude/skills/verify/scripts/hermes-model-endpoint.py --binary /tmp/oapx-hub/bin/oxap
 
       - name: Verify OpenCode, Pi, Copilot and Docker Agent custom endpoints
         run: |
-          python3 .claude/skills/verify/scripts/opencode-pi-model-endpoint.py --binary /tmp/oapx-hub/bin/oxap --goap /tmp/oapx-hub/bin/goap
+          python3 .claude/skills/verify/scripts/opencode-pi-model-endpoint.py --binary /tmp/oapx-hub/bin/oxap --goxap /tmp/oapx-hub/bin/goxap
 
       - name: Verify OpenCode step retry delays reach stdio subscribers
         run: |
           python3 .claude/skills/verify/scripts/opencode-step-retry-after.py /tmp/oapx-hub/bin/oxap
-          python3 .claude/skills/verify/scripts/opencode-step-retry-after.py /tmp/oapx-hub/bin/goap --verb hub
+          python3 .claude/skills/verify/scripts/opencode-step-retry-after.py /tmp/oapx-hub/bin/goxap --verb hub
 
       - name: Verify DeepSeek sessions resume across a hub restart
-        run: python3 .claude/skills/verify/scripts/deepseek-native-resume.py --binary /tmp/oapx-hub/bin/oxap --goap /tmp/oapx-hub/bin/goap
+        run: python3 .claude/skills/verify/scripts/deepseek-native-resume.py --binary /tmp/oapx-hub/bin/oxap --goxap /tmp/oapx-hub/bin/goxap
 
       - name: Verify Codex ultra reasoning
         run: python3 .claude/skills/verify/scripts/codex-ultra.py /tmp/oapx-hub/bin/oxap
@@ -546,17 +546,17 @@ jobs:
       - name: Verify Codex inline image prompts
         run: |
           python3 .claude/skills/verify/scripts/codex-inline-images.py /tmp/oapx-hub/bin/oxap
-          python3 .claude/skills/verify/scripts/codex-inline-images.py /tmp/oapx-hub/bin/goap --hub go
+          python3 .claude/skills/verify/scripts/codex-inline-images.py /tmp/oapx-hub/bin/goxap --hub go
 
       - name: Verify DeepSeek inline image prompts
         run: |
           python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oapx-hub/bin/oxap
-          python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oapx-hub/bin/goap --verb hub
+          python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oapx-hub/bin/goxap --verb hub
 
-      - name: Compare the configured oxap Agent Service with goap serve --stdio
+      - name: Compare the configured oxap Agent Service with goxap serve --stdio
         env:
           OAP_OAPX_BIN: /tmp/oapx-hub/bin/oxap
-        run: go test ./go/cmd/goap/ -run 'TestHub(Stdio|Refuses|Addr|OpenDirectory)' -v
+        run: go test ./go/cmd/goxap/ -run 'TestHub(Stdio|Refuses|Addr|OpenDirectory)' -v
 
       - name: Verify the oxap HTTP Agent Service on signals and shutdown announcements
         run: |
@@ -634,7 +634,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Run the clients/ts suite, the one ci.yml runs against goap serve, against oapx serve
+      - name: Run the clients/ts suite, the one ci.yml runs against goxap serve, against oapx serve
         env:
           OXAP_TS_AGENT_SERVICE: /tmp/oapx-hub/bin/oxap
         run: npm test
@@ -768,32 +768,32 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Require the Rust stdio hub to answer as goap serve --stdio
+      - name: Require the Rust stdio hub to answer as goxap serve --stdio
         working-directory: .
         run: |
           set -euo pipefail
           cargo build --quiet --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-          OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" go test ./go/cmd/goap/ -run 'TestHubStdioAnswersGoapAndRustTheSame|TestHubStdioHoldsASubscriptionAcrossRunsUntilItsHostEndsIt|TestBackendsMatchRustHub|TestHubHTTPAnswersGoapAndRustTheSame' -v
+          OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" go test ./go/cmd/goxap/ -run 'TestHubStdioAnswersGoxapAndRustTheSame|TestHubStdioHoldsASubscriptionAcrossRunsUntilItsHostEndsIt|TestBackendsMatchRustHub|TestHubHTTPAnswersGoxapAndRustTheSame' -v
           python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py rust/target/debug/oap-rust-hub --verb serve
           python3 .claude/skills/verify/scripts/codex-inline-images.py rust/target/debug/oap-rust-hub --hub rust
           python3 .claude/skills/verify/scripts/deepseek-inline-images.py rust/target/debug/oap-rust-hub --verb serve
           python3 .claude/skills/verify/scripts/deepseek-native-resume.py --rust-hub rust/target/debug/oap-rust-hub
 
-      - name: Require the Rust serve agent endpoint to pass goap conformance
+      - name: Require the Rust serve agent endpoint to pass goxap conformance
         working-directory: .
         run: |
           set -euo pipefail
-          go run ./go/cmd/goap conformance --command "$PWD/rust/target/debug/oap-rust-hub serve agent"
+          go run ./go/cmd/goxap conformance --command "$PWD/rust/target/debug/oap-rust-hub serve agent"
 
       - name: Require the Rust conformance runner to pass the Rust and Go endpoints
         working-directory: .
         run: |
           set -euo pipefail
           cargo build --quiet --manifest-path rust/Cargo.toml -p oxap-conformance --example endpoint_conformance
-          go build -o "$RUNNER_TEMP/goap" ./go/cmd/goap
+          go build -o "$RUNNER_TEMP/goxap" ./go/cmd/goxap
           runner="$PWD/rust/target/debug/examples/endpoint_conformance"
           "$runner" "$PWD/rust/target/debug/oap-rust-hub" serve agent
-          "$runner" "$RUNNER_TEMP/goap" serve agent
+          "$runner" "$RUNNER_TEMP/goxap" serve agent
 
       - name: Tests leave no credential store in the checkout
         if: always()

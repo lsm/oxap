@@ -49,8 +49,8 @@ def main():
     (project / "src/main.rs").write_text(CONSUMER)
     build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"), "--target-dir", str(ROOT / "rust/target")], "consumer-build")
     assert build.returncode == 0, build.stderr
-    goap = output / "goap"
-    build = run(["go", "build", "-o", str(goap), "./go/cmd/goap"], "go-build")
+    goxap = output / "goxap"
+    build = run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], "go-build")
     assert build.returncode == 0, build.stderr
     consumer = ROOT / "rust/target/debug/pack-resource-consumer"
     fixtures = json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
@@ -115,7 +115,7 @@ def main():
     for label, paths, codes in cases:
         rust = run([str(consumer), *map(str, paths)], label + ".rust")
         data = json.loads(rust.stdout)
-        args = [str(goap), "validate", "--format", "json"]
+        args = [str(goxap), "validate", "--format", "json"]
         for path in paths:
             args += ["--pack", str(path)]
         go = run(args + [str(ROOT / "fixtures/valid/core-completed.json")], label + ".go")

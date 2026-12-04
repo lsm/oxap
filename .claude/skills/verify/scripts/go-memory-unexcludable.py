@@ -42,8 +42,8 @@ def main():
     with TemporaryDirectory(prefix="oap-unexcludable-") as work:
         command = sys.argv[1:]
         if not command:
-            binary = Path(work) / "goap"
-            subprocess.run(["go", "build", "-o", binary, "./go/cmd/goap"], check=True, timeout=120)
+            binary = Path(work) / "goxap"
+            subprocess.run(["go", "build", "-o", binary, "./go/cmd/goxap"], check=True, timeout=120)
             command = [binary, "serve", "agent"]
         env = {"PATH": os.environ["PATH"], "HOME": work, "TMPDIR": work,
                "NODE_ENV": "test", "OXAP_KEYCHAIN_SERVICE": work}

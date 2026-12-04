@@ -24,6 +24,10 @@
       "level": "degraded",
       "reason": "only pinned command, file-change, and MCP item families are normalized"
     },
+    "action.tools.list": {
+      "level": "degraded",
+      "reason": "MCP tools only"
+    },
     "capabilities": {
       "level": "native"
     },

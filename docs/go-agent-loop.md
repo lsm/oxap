@@ -4,7 +4,7 @@
 takes a cancellation and compacts. This note says which parts of it the Go
 tree needs, in what order, and which one the first slice takes. It is the
 companion to [`go-library.md`](go-library.md): that one lists the packages
-`goap` has, this one covers the one it is about to grow.
+`goxap` has, this one covers the one it is about to grow.
 
 Decision 0038 makes the Go tree native, and #370 is its loop. Until that lands,
 `go/sdk`'s `Agent` runs a loop it does not own — it spawns `oapx serve
@@ -266,15 +266,15 @@ malformed argument are three results, not three failures.
 | compaction | — | yes | `compaction.zig` plus the overflow detection in `zig/src/utils/overflow.zig`; it needs transcript files, so it is storage work as much as loop work |
 | token accounting, `context_usage` | — | yes | a `len/4` estimate; not worth carrying until something reads it |
 
-## Served as `goap serve agent` with no backend
+## Served as `goxap serve agent` with no backend
 
 `oapx serve agent` without `--backend` runs its own loop
 (`runRawAgent` in `zig/src/tools/oxap.zig`); with `--backend` it
 runs an adapter. The Go `serve agent` always runs an adapter — the flag
-defaults to `memory` (`go/cmd/goap/endpoint.go:39`), so there is no
-no-backend case to fill. The third step gives it one: `goap serve agent` with
+defaults to `memory` (`go/cmd/goxap/endpoint.go:39`), so there is no
+no-backend case to fill. The third step gives it one: `goxap serve agent` with
 no `--backend` serves the Go tree's own loop, so the parity harness can drive
-`goap serve agent` and `oapx serve agent` over the same scenario with no
+`goxap serve agent` and `oapx serve agent` over the same scenario with no
 adapter in either, and compare the two loops' traces.
 
 That is the comparison worth making. The eight harness fixtures compare

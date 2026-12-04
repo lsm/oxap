@@ -5,9 +5,9 @@ verification and run from the repository root.
 
 ```sh
 zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oxap"
-go build -o "$EVIDENCE/goap" ./go/cmd/goap
+go build -o "$EVIDENCE/goxap" ./go/cmd/goxap
 python3 .claude/skills/verify/scripts/opencode-step-retry-after.py "$EVIDENCE/oxap/bin/oxap"
-python3 .claude/skills/verify/scripts/opencode-step-retry-after.py "$EVIDENCE/goap" --verb hub
+python3 .claude/skills/verify/scripts/opencode-step-retry-after.py "$EVIDENCE/goxap" --verb hub
 ```
 
 The credential-free loopback server emits the OpenCode step-failure fixture on

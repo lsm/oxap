@@ -100,6 +100,7 @@ type Client struct {
 
 	mu       sync.Mutex
 	pending  map[RequestID]chan callResult
+	queryID  *RequestID
 	closed   bool
 	decoding bool
 	routing  bool
@@ -177,6 +178,61 @@ func (client *Client) Call(ctx context.Context, method string, params any, resul
 	return client.CallPrepared(ctx, request, result)
 }
 
+func (client *Client) CallQuery(ctx context.Context, method string, params any, result any) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	request, err := client.PrepareCall(method, params)
+	if err != nil {
+		return err
+	}
+	response := make(chan callResult, 1)
+	client.mu.Lock()
+	if client.closed {
+		client.mu.Unlock()
+		return client.closeError()
+	}
+	if client.queryID != nil {
+		client.mu.Unlock()
+		return errors.New("codex app-server rpc: previous query is still pending")
+	}
+	client.queryID = &request.ID
+	client.pending[request.ID] = response
+	client.mu.Unlock()
+
+	frame := writeRequest{ctx: context.Background(), message: request, result: make(chan error, 1), started: make(chan struct{}), encoded: make(chan struct{})}
+	select {
+	case client.writes <- frame:
+	case <-ctx.Done():
+		client.removePending(request.ID)
+		return ctx.Err()
+	case <-client.done:
+		client.removePending(request.ID)
+		return client.closeError()
+	}
+	select {
+	case outcome := <-response:
+		return decodeCallResponse(request.Method, outcome, result)
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-client.done:
+		return client.closeError()
+	}
+}
+
+func decodeCallResponse(method string, outcome callResult, result any) error {
+	if outcome.err != nil {
+		return outcome.err
+	}
+	if result == nil {
+		return nil
+	}
+	if err := json.Unmarshal(outcome.result, result); err != nil {
+		return fmt.Errorf("decode %s response: %w", method, err)
+	}
+	return nil
+}
+
 func (client *Client) CallPrepared(ctx context.Context, request Message, result any) error {
 	id := request.ID
 	response := make(chan callResult, 1)
@@ -192,25 +248,13 @@ func (client *Client) CallPrepared(ctx context.Context, request Message, result 
 	client.pending[id] = response
 	client.mu.Unlock()
 
-	settle := func(outcome callResult) error {
-		if outcome.err != nil {
-			return outcome.err
-		}
-		if result == nil {
-			return nil
-		}
-		if err := json.Unmarshal(outcome.result, result); err != nil {
-			return fmt.Errorf("decode %s response: %w", request.Method, err)
-		}
-		return nil
-	}
 	if err := client.write(ctx, request); err != nil {
 		select {
 		case <-client.done:
 
 			select {
 			case outcome := <-response:
-				return settle(outcome)
+				return decodeCallResponse(request.Method, outcome, result)
 			case <-ctx.Done():
 				client.removePending(id)
 				return ctx.Err()
@@ -222,7 +266,7 @@ func (client *Client) CallPrepared(ctx context.Context, request Message, result 
 	}
 	select {
 	case outcome := <-response:
-		return settle(outcome)
+		return decodeCallResponse(request.Method, outcome, result)
 	case <-ctx.Done():
 		client.removePending(id)
 		client.closeWith(ctx.Err())
@@ -359,7 +403,7 @@ func (client *Client) deliver(id RequestID, outcome callResult) bool {
 	client.mu.Lock()
 	response, exists := client.pending[id]
 	if exists {
-		delete(client.pending, id)
+		client.removePendingLocked(id)
 	}
 	client.mu.Unlock()
 	if exists {
@@ -370,8 +414,15 @@ func (client *Client) deliver(id RequestID, outcome callResult) bool {
 
 func (client *Client) removePending(id RequestID) {
 	client.mu.Lock()
-	delete(client.pending, id)
+	client.removePendingLocked(id)
 	client.mu.Unlock()
+}
+
+func (client *Client) removePendingLocked(id RequestID) {
+	delete(client.pending, id)
+	if client.queryID != nil && *client.queryID == id {
+		client.queryID = nil
+	}
 }
 
 func (client *Client) diagnose(err error) {

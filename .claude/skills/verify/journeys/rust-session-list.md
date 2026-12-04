@@ -6,7 +6,7 @@ From the repository root, run:
 python3 .claude/skills/verify/scripts/rust-session-list.py --output-dir /tmp/oap-session-list-<unique-name>
 ```
 
-The helper builds Go's `goap validate`, Rust's public `validate` example and
+The helper builds Go's `goxap validate`, Rust's public `validate` example and
 Zig's `oapx validate`, then directly replays the six former Rust gap fixtures,
 the paged/tie-order positive fixtures and repaired/boundary controls. Inspect
 `results.json` and the retained input, stdout and stderr files: all three

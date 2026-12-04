@@ -6,7 +6,7 @@ set -euo pipefail
 
 log=$(mktemp)
 trap 'rm -- "$log"' EXIT
-go test ./go/cmd/goap -run '^TestBackendsMatchOapx$' -count=1 -v | tee "$log"
+go test ./go/cmd/goxap -run '^TestBackendsMatchOapx$' -count=1 -v | tee "$log"
 
 fixtures=(acp claude codex deepseek deepseek-switch hermes memory)
 compared=0

@@ -530,6 +530,7 @@ const OpenedWith = struct {
 
 const ParkedState = struct {
     arena: std.heap.ArenaAllocator,
+    tool_attribution: ?contract.ToolAttribution,
     state: oxap_types.SessionState,
 };
 
@@ -1159,6 +1160,8 @@ pub const Hub = struct {
         var holding = std.heap.ArenaAllocator.init(self.allocator);
         errdefer holding.deinit();
         const stored = try keepState(holding.allocator(), reported);
+        const attribution = if (entry.session.vtable.tool_attribution) |read| read(entry.session.ptr) else null;
+        const tool_attribution = try contract.copyToolAttribution(holding.allocator(), attribution);
         var outcome = try self.keepOutcome(arena, entry);
         errdefer if (outcome) |*kept| kept.arena.deinit();
         entry.observe(false);
@@ -1174,7 +1177,7 @@ pub const Hub = struct {
                 return false;
             },
         };
-        entry.parked_state = .{ .arena = holding, .state = stored };
+        entry.parked_state = .{ .arena = holding, .state = stored, .tool_attribution = tool_attribution };
         if (entry.last_outcome) |*kept| kept.arena.deinit();
         entry.last_outcome = outcome;
         entry.parked_runs = entry.cursors.items.len;
@@ -1213,6 +1216,7 @@ pub const Hub = struct {
             .allow_degraded_features = opened.allow_degraded_features,
             .tools_json = opened.tools_json,
             .private_tool_sources = opened.private_tool_sources,
+            .tool_attribution = if (entry.parked_state) |kept| kept.tool_attribution else null,
             .reopen = true,
             .native_session_id = record.native_id,
             .bound_model_id = record.model,

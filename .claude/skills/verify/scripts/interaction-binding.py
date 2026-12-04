@@ -8,7 +8,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[4]
 COMMANDS = {
-    "go": ["go", "run", "./go/cmd/goap", "validate", "--format", "json"],
+    "go": ["go", "run", "./go/cmd/goxap", "validate", "--format", "json"],
     "rust": ["cargo", "run", "--quiet", "--manifest-path", "rust/Cargo.toml",
              "-p", "oxap-validation", "--example", "validate", "--"],
     "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format", "json"],

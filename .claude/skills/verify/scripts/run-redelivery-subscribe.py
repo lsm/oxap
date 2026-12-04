@@ -30,13 +30,13 @@ def main():
     out = args.output_dir.resolve()
     out.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="oap-redelivery-subscribe.")).resolve()
-    goap = root / "goap"
-    built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], cwd=ROOT, capture_output=True, text=True)
+    goxap = root / "goxap"
+    built = subprocess.run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], cwd=ROOT, capture_output=True, text=True)
     assert built.returncode == 0, built.stderr
     (root / "hub.json").write_text(json.dumps({"adapters": {"memory": {"type": "memory"}}}))
     history = root / "history.jsonl"
     runs = Path(f"{history}.runs")
-    hub = subprocess.Popen([str(goap), "serve", "--stdio", "--config", str(root / "hub.json"),
+    hub = subprocess.Popen([str(goxap), "serve", "--stdio", "--config", str(root / "hub.json"),
                             "--session-history", str(history)], cwd=root, stdin=subprocess.PIPE,
                            stdout=subprocess.PIPE, stderr=(out / "hub.stderr").open("wb"), bufsize=0,
                            env={"HOME": str(root), "TMPDIR": str(root), "PATH": os.defpath, "NODE_ENV": "test"})

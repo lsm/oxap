@@ -51,7 +51,7 @@ The wire already carries more than the executable subset accepts:
 Decision 0003's four steps translate into these exit criteria for every unit:
 
 1. `adapter/memory.go` executes the unit and `adapter/adaptertest` asserts
-   it; `goap check` drives the reference path.
+   it; `goxap check` drives the reference path.
 2. `validation/state.go` enforces the unit's invariants with new diagnostic
    codes registered in `validation/diagnostic.go` and
    `validation/manifest.go`; `fixtures/manifest.json` lists the unit's
@@ -505,7 +505,7 @@ and `ext-pack-restates-core-member` (load refusal).
   invariant holds by construction rather than by a pack's good behaviour.
 - Containment is checked at load, before compilation, against the
   declared names in each descriptor.
-- `goap validate` gains a repeatable `-pack <path>`. Packs are opt-in on
+- `goxap validate` gains a repeatable `-pack <path>`. Packs are opt-in on
   the command line for the same reason tolerance is: which vocabulary is
   in force must be the caller's stated choice, not inferred from the
   input.
@@ -730,7 +730,7 @@ strictly while the same envelopes are tolerated without it; containment
 refusals are covered; the core fixture corpus passes identically with and
 without packs loaded; the corpus-completeness check runs in CI over the
 core corpus and over every loaded pack's corpus, and passes with the five
-fixtures above in place; and `goap validate -pack` is documented beside
+fixtures above in place; and `goxap validate -pack` is documented beside
 `-mode`.
 
 ## T1. Run controls
@@ -4296,7 +4296,7 @@ lists stay out until a host needs sessions no binding names. Both hubs serve it
 at `GET /sessions/history` and the `history` stdio op. The first graduation
 slice puts `session.list.request` and `session.list.response` on the wire under
 the `session-list` unit, judged by both validators, with positive and negative
-fixtures. The second slice is step 1 of the gate: `goap serve agent`, over the
+fixtures. The second slice is step 1 of the gate: `goxap serve agent`, over the
 memory reference and given `--session-history`, advertises `session.list` at
 `emulated` and answers it from that file, the Go conformance runner checks it, and
 both `oapx` endpoints refuse it naming the key. No pinned harness is evidence
@@ -5165,7 +5165,7 @@ with `session_busy` behind a busy one, `run_active` when the queue is full, and
 opens with one `requested` compaction whose summary names any `focus`, and
 settles `compacted` unless the request asked to `continue`, in which case it
 takes the scripted turn. Both move to `reference-memory-v14`, and the memory
-parity scenario pins the two trees to the same trace. `goap serve agent` and
+parity scenario pins the two trees to the same trace. `goxap serve agent` and
 `oapx serve agent` route the request; the hub gains `Session.Compact` in Go.
 The third slice carries it over the hub: `submit` accepts a
 `session.compact.request` beside a `session.message.submit.request` and answers
@@ -5408,13 +5408,13 @@ phase therefore begins with a tolerance step that lands before T1 and that
 every later unit relies on:
 
 - `validation.CompileSchemas` gains a tolerant variant, used by the Go
-  client's dev-mode validation and by `goap validate` when it is asked
+  client's dev-mode validation and by `goxap validate` when it is asked
   for it. Which mode applies has to be a choice the caller makes, not
   one inferred from the input: `runValidate` takes file operands only
-  (`go/cmd/goap/main.go`), and a live envelope saved to a file is
+  (`go/cmd/goxap/main.go`), and a live envelope saved to a file is
   indistinguishable from a fixture, so inferring would either weaken the
   typo-catching the fixture path exists for or fail the
-  forward-compatibility the live path needs. `goap validate` therefore
+  forward-compatibility the live path needs. `goxap validate` therefore
   gains `-mode strict|tolerant`, defaulting to `strict` so the fixture
   behaviour every existing invocation relies on is unchanged, and the
   tolerant variant is what `-mode tolerant` and the Go client's dev-mode

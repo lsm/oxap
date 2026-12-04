@@ -158,7 +158,23 @@ pub const ConfiguredSource = struct {
     approve_tools: bool = false,
 };
 
+pub const ToolAttribution = std.StringHashMapUnmanaged([]const u8);
+
+pub fn copyToolAttribution(arena: std.mem.Allocator, attribution: ?ToolAttribution) !?ToolAttribution {
+    const tools = attribution orelse return null;
+    var copy: ToolAttribution = .empty;
+    try copy.ensureTotalCapacity(arena, tools.count());
+    var entries = tools.iterator();
+    while (entries.next()) |entry| {
+        const name = try arena.dupe(u8, entry.key_ptr.*);
+        const source = try arena.dupe(u8, entry.value_ptr.*);
+        copy.putAssumeCapacity(name, source);
+    }
+    return copy;
+}
+
 pub const OpenRequest = struct {
+    tool_attribution: ?ToolAttribution = null,
     session_id: []const u8 = "",
     participant: []const u8,
     metadata: ?std.json.Value = null,
@@ -298,6 +314,7 @@ pub const Session = struct {
         close: *const fn (ptr: *anyopaque, force: bool) Failure!void,
         prepare_close: ?*const fn (ptr: *anyopaque, force: bool) Failure!void = null,
         skills: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const wire.SkillsListRequest, refusal: *Refusal) Failure!SkillSet = null,
+        tool_attribution: ?*const fn (ptr: *anyopaque) ?ToolAttribution = null,
         tools: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.ToolsListRequest, refusal: *Refusal) Failure!ToolSet = null,
         models: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.ModelsRequest, refusal: *Refusal) Failure!Catalog = null,
         switch_model: ?*const fn (ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.SessionModelSwitchRequest, refusal: *Refusal) Failure!Switched = null,
@@ -1015,7 +1032,7 @@ test "an optional text answer may carry empty text under Decision 0056" {
     try testing.expect(!validInputAnswer(question, .{ .question_id = "note", .text = "", .selected_option_ids = &.{"a"} }));
 }
 
-test "a malformed tool_choice is worded as goap's decoder words it, first defect in document order" {
+test "a malformed tool_choice is worded as goxap's decoder words it, first defect in document order" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const cases = [_]struct { text: []const u8, want: []const u8 }{

@@ -24,7 +24,7 @@ import (
 func TestBackendsMatchOapx(t *testing.T) {
 	oapx := os.Getenv("OAP_OAPX_BIN")
 	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its served backends with goap's")
+		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its served backends with goxap's")
 	}
 	if !filepath.IsAbs(oapx) {
 		t.Fatalf("OAP_OAPX_BIN must be absolute, got %q", oapx)
@@ -33,7 +33,7 @@ func TestBackendsMatchOapx(t *testing.T) {
 	if rust != "" && !filepath.IsAbs(rust) {
 		t.Fatalf("OAP_RUST_HUB_BIN must be absolute, got %q", rust)
 	}
-	goap := oapBinary(t)
+	goxap := oapBinary(t)
 	cases, err := filepath.Glob(filepath.Join("testdata", "parity", "*"))
 	if err != nil {
 		t.Fatal(err)
@@ -47,12 +47,12 @@ func TestBackendsMatchOapx(t *testing.T) {
 		backend := fixtureBackend(t, dir)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			scenario := readLines(t, filepath.Join(dir, "scenario.jsonl"))
-			goExchange := exchangeWithChild(t, dir, backend, scenario, goap, false)
+			goExchange := exchangeWithChild(t, dir, backend, scenario, goxap, false)
 			if backend == "memory" {
 				assertMemoryFrames(t, goExchange.envelopes)
 			}
 			if len(goExchange.envelopes) < len(scenario) {
-				t.Fatalf("goap wrote %d lines for %d requests; the fixture does not start", len(goExchange.envelopes), len(scenario))
+				t.Fatalf("goxap wrote %d lines for %d requests; the fixture does not start", len(goExchange.envelopes), len(scenario))
 			}
 			zigExpected := goExchange
 			if filepath.Base(dir) == "codex" {
@@ -128,13 +128,13 @@ func codexSteerExpectations(t *testing.T, lines []string) []string {
 func compareBackendExchanges(t *testing.T, peer string, goExchange, peerExchange backendExchange) {
 	t.Helper()
 	if missing, extra := lineDifference(goExchange.envelopes, peerExchange.envelopes); len(missing)+len(extra) > 0 {
-		t.Errorf("%s answers differently\n--- only goap\n%s\n--- only %s\n%s", peer, strings.Join(missing, "\n"), peer, strings.Join(extra, "\n"))
+		t.Errorf("%s answers differently\n--- only goxap\n%s\n--- only %s\n%s", peer, strings.Join(missing, "\n"), peer, strings.Join(extra, "\n"))
 	}
 	if where := runOrderDifference(t, goExchange.envelopes, peerExchange.envelopes); where != "" {
 		t.Errorf("%s orders a run differently: %s", peer, where)
 	}
 	if missing, extra := childLineDifference(t, goExchange.child, peerExchange.child); len(missing)+len(extra) > 0 {
-		t.Errorf("%s writes different data to its child\n--- only goap\n%s\n--- only %s\n%s", peer, strings.Join(missing, "\n"), peer, strings.Join(extra, "\n"))
+		t.Errorf("%s writes different data to its child\n--- only goxap\n%s\n--- only %s\n%s", peer, strings.Join(missing, "\n"), peer, strings.Join(extra, "\n"))
 	}
 }
 
@@ -503,12 +503,12 @@ func TestChildLinesCompareDataNotBytes(t *testing.T) {
 	}
 	missing, extra := childLineDifference(t, escaped+"\n", plain+"\n")
 	if len(missing)+len(extra) != 0 {
-		t.Fatalf("the same data in different bytes compared unequal: only goap %v, only oapx %v\ngoap %q\noapx %q", missing, extra, escaped, plain)
+		t.Fatalf("the same data in different bytes compared unequal: only goxap %v, only oapx %v\ngoxap %q\noapx %q", missing, extra, escaped, plain)
 	}
 	changed := "{\"id\":\"req_1\",\"params\":{\"text\":\"a<b>c&d\u2028f\"}}"
 	missing, extra = childLineDifference(t, escaped+"\n", changed+"\n")
 	if len(missing) != 1 || len(extra) != 1 {
-		t.Fatalf("different data compared equal: only goap %v, only oapx %v", missing, extra)
+		t.Fatalf("different data compared equal: only goxap %v, only oapx %v", missing, extra)
 	}
 	if _, extra := childLineDifference(t, "--- GET\n", "--- GET\n/api/session/ses_1/event\n"); len(extra) != 1 {
 		t.Fatalf("a request the other tree never made compared equal: %v", extra)
@@ -516,7 +516,7 @@ func TestChildLinesCompareDataNotBytes(t *testing.T) {
 	withID := "{\"id\":\"msg_oap0000000000000001\",\"params\":{\"text\":\"a<b>c&d\"}}"
 	otherID := "{\"id\":\"msg_oap0000000000000002\",\"params\":{\"text\":\"a<b>c&d\"}}"
 	if missing, extra := childLineDifference(t, withID+"\n", otherID+"\n"); len(missing) != 1 || len(extra) != 1 {
-		t.Fatalf("two trees minting different ids compared equal: only goap %v, only oapx %v", missing, extra)
+		t.Fatalf("two trees minting different ids compared equal: only goxap %v, only oapx %v", missing, extra)
 	}
 }
 
@@ -616,9 +616,9 @@ func runOrderDifference(t *testing.T, want, got []string) string {
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		where, onlyGoap, onlyPeer := orderedDifference(wantRuns[id], gotRuns[id])
+		where, onlyGoxap, onlyPeer := orderedDifference(wantRuns[id], gotRuns[id])
 		if where != "" {
-			return fmt.Sprintf("run %s at line %s: goap %s, peer %s", id, where, onlyGoap, onlyPeer)
+			return fmt.Sprintf("run %s at line %s: goxap %s, peer %s", id, where, onlyGoxap, onlyPeer)
 		}
 	}
 	return ""

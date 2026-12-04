@@ -884,7 +884,9 @@ pub const Endpoint = struct {
         if (payload.session_id) |scoped| try self.requireScope(arena, scoped, entry);
         const lister = entry.session.vtable.tools orelse
             return self.deny("tool_catalog_unavailable", "adapter: no portable tool catalog is served", &.{});
-        const catalog = try lister(entry.session.ptr, arena, payload, refusal);
+        var scoped = payload.*;
+        scoped.session_id = payload.session_id orelse request.session_id;
+        const catalog = try lister(entry.session.ptr, arena, &scoped, refusal);
         if (catalog.revision.len == 0) return error.BackendFailed;
         try self.respond(arena, request, .{
             .id = "",
@@ -2111,7 +2113,7 @@ test "a session-scoped request must name a session this endpoint opened" {
     try testing.expectEqualStrings("s1", field(unknown[0], &.{"session_id"}));
 }
 
-test "a second open under an id already open reaches the backend as goap's hub does, then is refused session_exists and the duplicate closed" {
+test "a second open under an id already open reaches the backend as goxap's hub does, then is refused session_exists and the duplicate closed" {
     var harness: Harness = undefined;
     harness.init(testing.allocator, .{});
     defer harness.deinit();
@@ -2342,9 +2344,10 @@ test "a backend that offers models, switching and tools is answered through them
 
     const degraded = try harness.send(framed("action.tools.list.request", "tools-1", ",\"session_id\":\"s1\"", "{\"session_id\":\"s1\"}"));
     try testing.expectEqualStrings("capability_degraded", field(degraded[0], &.{ "payload", "error", "code" }));
-    const listed_tools = try harness.send(framed("action.tools.list.request", "tools-2", ",\"session_id\":\"s1\"", "{\"session_id\":\"s1\",\"allow_degraded_features\":[\"action.tools.list\"]}"));
+    const listed_tools = try harness.send(framed("action.tools.list.request", "tools-2", ",\"session_id\":\"s1\"", "{\"allow_degraded_features\":[\"action.tools.list\"]}"));
     try testing.expectEqualStrings("action.tools.list.response", field(listed_tools[0], &.{"type"}));
     try testing.expectEqualStrings("fake-lister-v2", field(listed_tools[0], &.{"capability_revision"}));
+    try testing.expectEqualStrings("s1", field(listed_tools[0], &.{ "payload", "session_id" }));
 }
 
 test "session events and state updates share a sequence without entering the run journal" {
@@ -2551,7 +2554,7 @@ test "attachments resolve as the hub resolves them: configured by id, local pass
     }
 }
 
-test "a mistyped attachment member is worded as goap's decoder words it, first defect in document order" {
+test "a mistyped attachment member is worded as goxap's decoder words it, first defect in document order" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -2562,7 +2565,7 @@ test "a mistyped attachment member is worded as goap's decoder words it, first d
     try testing.expect((try attachmentDecodeDefect(a, "[{\"id\":\"n\",\"kind\":\"local\",\"environment\":null,\"extra\":1}]")) == null);
 }
 
-test "a mistyped provided tool member is worded as goap's decoder words it" {
+test "a mistyped provided tool member is worded as goxap's decoder words it" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();

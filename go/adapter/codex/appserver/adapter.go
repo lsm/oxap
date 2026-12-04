@@ -119,6 +119,10 @@ func (client *processClient) Call(ctx context.Context, method string, params any
 	return client.Process.Client.Call(ctx, method, params, result)
 }
 
+func (client *processClient) CallQuery(ctx context.Context, method string, params any, result any) error {
+	return client.Process.Client.CallQuery(ctx, method, params, result)
+}
+
 func (client *processClient) Notify(ctx context.Context, method string, params any) error {
 	return client.Process.Client.Notify(ctx, method, params)
 }
@@ -171,6 +175,7 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		"session.message.submit":        {Level: protocol.SupportNative},
 		"session.message.delivery.auto": {Level: protocol.SupportNative},
 
+		protocol.FeatureToolsList:        {Level: protocol.SupportDegraded, Reason: "MCP tools only"},
 		protocol.FeatureModelSelection:   {Level: protocol.SupportNative, Scope: protocol.ScopeRun, Reason: "turn/start carries the model for one turn"},
 		protocol.FeatureInstructions:     {Level: protocol.SupportUnavailable, Reason: "this pin exposes no per-turn instruction override"},
 		protocol.FeatureToolSelection:    {Level: protocol.SupportUnavailable, Reason: "this pin exposes no per-turn tool policy"},

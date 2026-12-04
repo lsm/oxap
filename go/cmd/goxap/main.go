@@ -23,7 +23,7 @@ import (
 
 func main() {
 	if err := run(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
-		fmt.Fprintln(os.Stderr, "goap:", err)
+		fmt.Fprintln(os.Stderr, "goxap:", err)
 		os.Exit(1)
 	}
 }
@@ -57,7 +57,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 }
 
 func usage(w io.Writer) error {
-	fmt.Fprintln(w, "usage: goap <serve|endpoint|conformance|validate|fixtures|demo|check|providers> [arguments]; hub is the old name of serve")
+	fmt.Fprintln(w, "usage: goxap <serve|endpoint|conformance|validate|fixtures|demo|check|providers> [arguments]; hub is the old name of serve")
 	return errors.New("invalid command")
 }
 
@@ -182,7 +182,7 @@ func runFixtures(args []string, stdout io.Writer) error {
 
 func runProviders(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || (args[0] != "zai-cn" && args[0] != "catalog-urls") {
-		fmt.Fprintln(stderr, "usage: goap providers <zai-cn|catalog-urls> [--format=human|json]")
+		fmt.Fprintln(stderr, "usage: goxap providers <zai-cn|catalog-urls> [--format=human|json]")
 		return errors.New("invalid providers command")
 	}
 	if args[0] == "catalog-urls" {

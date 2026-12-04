@@ -83,7 +83,7 @@ console.log('clients/ts preserved every payload, including numeric and null exit
             result = event.get("result", event.get("Result"))
             assert result == {"command": "git diff HEAD~1", "cwd": "/workspace/repo", "output": "read completed"}, (sdk, event)
             print(f"{sdk}: non-Codex Bash without exitCode retains its completed outcome", flush=True)
-        for source, launch in (("go", [str(output / "wire/goap"), "serve", "agent", "--backend", "codex", "--config", str(registry)]),
+        for source, launch in (("go", [str(output / "wire/goxap"), "serve", "agent", "--backend", "codex", "--config", str(registry)]),
                                ("zig", [str(args.oapx.resolve()), "serve", "--config", str(server)])):
             observed = []
             for sdk, command in consumers.items():

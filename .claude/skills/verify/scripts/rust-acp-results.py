@@ -313,7 +313,7 @@ def main():
     (output/'reference.go').write_text(GO)
     peer.run(['gofmt','-w',str(output/'reference.go')],output/'gofmt.log')
     peer.run(['go','build','-o',str(output/'reference'),str(output/'reference.go')],output/'go-build.log')
-    peer.run(['go','build','-o',str(output/'goap'),'./go/cmd/goap'],output/'goap-build.log')
+    peer.run(['go','build','-o',str(output/'goxap'),'./go/cmd/goxap'],output/'goxap-build.log')
     peer.run(['cargo','build','--manifest-path','rust/Cargo.toml','-p','oxap-validation','--example','validate'],output/'validator-build.log')
     usage='{"totalTokens":10,"inputTokens":8,"outputTokens":2,"thoughtTokens":1,"cachedReadTokens":4,"cachedWriteTokens":0}'
     context='{"sessionUpdate":"usage_update","used":0,"size":1000,"cost":{"amount":1.0,"currency":"USD"}}'
@@ -380,7 +380,7 @@ def main():
                 trace.extend(prefix+turn['events'])
             path=case/'trace.json'
             path.write_text(json.dumps(trace,ensure_ascii=False,indent=2))
-            for language,command in [('go',[str(output/'goap'),'validate']),('rust',[str(ROOT/'rust/target/debug/examples/validate')]),('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
+            for language,command in [('go',[str(output/'goxap'),'validate']),('rust',[str(ROOT/'rust/target/debug/examples/validate')]),('zig',[str(ROOT/'zig/zig-out/bin/oxap'),'validate'])]:
                 peer.run(command+[str(path)],case/f'validate-{language}.log')
             print(f'PASS {name}: public Go/Rust results and native frames agree, three validators accept Rust trace, children reaped',flush=True)
     print(f'PASS public {arguments.suite} mapping. Comparison normalizes wall-clock timestamps and the declared staged capability revision. Raw outputs retained at {output}',flush=True)
