@@ -798,8 +798,6 @@
   "zig/docs/agent-loop-design.md": 2,
   "zig/src/adapter/acp/adapter.zig": 5,
   "zig/src/adapter/acp/session.zig": 1,
-  "zig/src/adapter/claude/adapter.zig": 4,
-  "zig/src/adapter/claude/backend.zig": 1,
   "zig/src/adapter/claude/corpus.zig": 5,
   "zig/src/adapter/codex/adapter.zig": 1,
   "zig/src/adapter/codex/corpus.zig": 1,

@@ -2176,8 +2176,8 @@ test "provided tools name their server at initialize, are pre-allowed, and the s
     const opened = try probe.adapter.adapter().open(probe.arena.allocator(), .{ .session_id = "s1", .participant = "user", .tools_json = provided_tools_json }, &refusal);
     probe.handle = opened;
     const written = try probe.waitWritten("\"request_id\":\"m5\"");
-    try testing.expect(std.mem.indexOf(u8, written, "\"sdkMcpServers\":[\"oap\"],\"subtype\":\"initialize\"") != null);
-    try testing.expect(std.mem.indexOf(u8, written, "{\"response\":{\"request_id\":\"m1\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"oap\",\"version\":\"0.1\"}}}},\"subtype\":\"success\"},\"type\":\"control_response\"}") != null);
+    try testing.expect(std.mem.indexOf(u8, written, "\"sdkMcpServers\":[\"oxap\"],\"subtype\":\"initialize\"") != null);
+    try testing.expect(std.mem.indexOf(u8, written, "{\"response\":{\"request_id\":\"m1\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"oxap\",\"version\":\"0.1\"}}}},\"subtype\":\"success\"},\"type\":\"control_response\"}") != null);
     try testing.expect(std.mem.indexOf(u8, written, "{\"response\":{\"request_id\":\"m2\",\"response\":{},\"subtype\":\"success\"},\"type\":\"control_response\"}") != null);
     try testing.expect(std.mem.indexOf(u8, written, "{\"response\":{\"request_id\":\"m3\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"echo\",\"description\":\"echo it\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}}}]}}},\"subtype\":\"success\"},\"type\":\"control_response\"}") != null);
     try testing.expect(std.mem.indexOf(u8, written, "{\"response\":{\"request_id\":\"m4\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32601,\"message\":\"method not found\"}}},\"subtype\":\"success\"},\"type\":\"control_response\"}") != null);
@@ -2195,7 +2195,7 @@ test "an open refuses a provided tool another participant owns, under another so
         .{ .tools = "[{\"name\":\"echo\",\"execution_owner\":\"someone\",\"source\":\"claude-code-native\"}]", .tool = "echo" },
         .{ .tools = "[{\"name\":\"echo\",\"execution_owner\":\"user\",\"source\":\"elsewhere\"}]", .tool = "echo" },
         .{ .tools = "[{\"name\":\"a.b\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]", .tool = "a.b" },
-        .{ .tools = "[{\"name\":\"" ++ repeat("x", 55) ++ "\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]", .tool = repeat("x", 55) },
+        .{ .tools = "[{\"name\":\"" ++ repeat("x", 54) ++ "\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]", .tool = repeat("x", 54) },
         .{ .tools = "[{\"name\":\"echo\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\",\"input_schema\":{\"$schema\":\"http://json-schema.org/draft-07/schema#\"}}]", .tool = "echo" },
         .{ .tools = "[{\"name\":\"echo\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"},{\"name\":\"echo\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]", .tool = "echo" },
         .{ .tools = "[{\"name\":\"Bash\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]", .tool = "Bash" },
@@ -2209,18 +2209,18 @@ test "an open refuses a provided tool another participant owns, under another so
         try testing.expectEqualStrings(contract.reason_unsatisfiable, refusal.reason);
         try testing.expectEqualStrings(case.tool, refusal.tool);
     }
-    const fitting = "[{\"name\":\"" ++ repeat("x", 54) ++ "\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]";
+    const fitting = "[{\"name\":\"" ++ repeat("x", 53) ++ "\",\"execution_owner\":\"user\",\"source\":\"claude-code-native\"}]";
     var refusal = contract.Refusal{};
     probe.handle = try probe.adapter.adapter().open(probe.arena.allocator(), .{ .session_id = "s1", .participant = "user", .tools_json = fitting }, &refusal);
 }
 
 fn fakeProvidedTurn(comptime pause: []const u8) []const u8 {
     return "take; uuid=$(field uuid)\n" ++
-        "printf '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"native-1\",\"tools\":[\"Bash\",\"mcp__oxap__echo\"],\"mcp_servers\":[{\"name\":\"oap\",\"status\":\"connected\",\"source\":\"sdk\"}],\"model\":\"claude-fake\",\"uuid\":\"i1\"}\\n'\n" ++
+        "printf '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"native-1\",\"tools\":[\"Bash\",\"mcp__oxap__echo\"],\"mcp_servers\":[{\"name\":\"oxap\",\"status\":\"connected\",\"source\":\"sdk\"}],\"model\":\"claude-fake\",\"uuid\":\"i1\"}\\n'\n" ++
         "printf '{\"type\":\"stream_event\",\"event\":{\"type\":\"message_start\"},\"session_id\":\"native-1\",\"parent_tool_use_id\":null,\"uuid\":\"e1\",\"user_message_uuid\":\"%s\"}\\n' \"$uuid\"\n" ++
         "printf '{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"model\":\"claude-fake\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_p\",\"name\":\"mcp__oxap__echo\",\"input\":{\"text\":\"hi\"}}]},\"parent_tool_use_id\":null,\"session_id\":\"native-1\",\"uuid\":\"a1\"}\\n'\n" ++
         pause ++
-        "printf '{\"type\":\"control_request\",\"request_id\":\"call-1\",\"request\":{\"subtype\":\"mcp_message\",\"server_name\":\"oap\",\"message\":{\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"text\":\"hi\"},\"_meta\":{\"claudecode/toolUseId\":\"toolu_p\",\"progressToken\":2}},\"jsonrpc\":\"2.0\",\"id\":7}}}\\n'\n" ++
+        "printf '{\"type\":\"control_request\",\"request_id\":\"call-1\",\"request\":{\"subtype\":\"mcp_message\",\"server_name\":\"oxap\",\"message\":{\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"text\":\"hi\"},\"_meta\":{\"claudecode/toolUseId\":\"toolu_p\",\"progressToken\":2}},\"jsonrpc\":\"2.0\",\"id\":7}}}\\n'\n" ++
         "take\n" ++
         "printf '{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"tool_use_id\":\"toolu_p\",\"type\":\"tool_result\",\"content\":[{\"type\":\"text\",\"text\":\"hi back\"}]}]},\"parent_tool_use_id\":null,\"session_id\":\"native-1\",\"uuid\":\"u1\"}\\n'\n" ++
         "printf '{\"type\":\"result\",\"subtype\":\"success\",\"duration_ms\":12,\"is_error\":false,\"num_turns\":1,\"session_id\":\"native-1\",\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":7,\"output_tokens\":5},\"terminal_reason\":\"completed\",\"result\":\"done\",\"user_message_uuid\":\"%s\",\"queued_turn_count\":0,\"uuid\":\"r1\"}\\n' \"$uuid\"\n";

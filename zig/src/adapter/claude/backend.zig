@@ -413,7 +413,7 @@ test "provided tools are pre-allowed by their MCP names, after any allowlist and
 test "the initialize request names the provided server only when tools are provided" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    try std.testing.expectEqualStrings("{\"request\":{\"hooks\":{\"PreToolUse\":[{\"matcher\":null,\"hookCallbackIds\":[\"oxap_tool_selection\"]}]},\"sdkMcpServers\":[\"oap\"],\"subtype\":\"initialize\"},\"request_id\":\"req_1\",\"type\":\"control_request\"}", try initializeRequest(arena.allocator(), "req_1", true));
+    try std.testing.expectEqualStrings("{\"request\":{\"hooks\":{\"PreToolUse\":[{\"matcher\":null,\"hookCallbackIds\":[\"oxap_tool_selection\"]}]},\"sdkMcpServers\":[\"oxap\"],\"subtype\":\"initialize\"},\"request_id\":\"req_1\",\"type\":\"control_request\"}", try initializeRequest(arena.allocator(), "req_1", true));
     try std.testing.expect(std.mem.indexOf(u8, try initializeRequest(arena.allocator(), "req_1", false), "sdkMcpServers") == null);
 }
 

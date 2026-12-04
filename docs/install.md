@@ -145,7 +145,8 @@ For 0.2, update integrations that spell these names explicitly:
   containing `-oap-v`.
 - Codex receives `oxap` as the client name and `oxap-*` provider IDs.
   Claude SDK tools use `mcp__oxap__*` and the selection hook is
-  `oxap_tool_selection`.
+  `oxap_tool_selection`. The longer prefix leaves 53 characters for a provided
+  tool name within Claude's 64-character limit.
 - Use `oxap-artifact://` for artifact references and
   `https://example.invalid/oxap-test-fixture-login` for fixture login.
 
