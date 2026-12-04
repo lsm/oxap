@@ -4,10 +4,10 @@ Follow the shared Verify setup and run from the repository root.
 
 ```sh
 zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oxap"
-go build -o "$EVIDENCE/goap" ./go/cmd/goap
+go build -o "$EVIDENCE/goxap" ./go/cmd/goxap
 cargo build --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
 python3 .claude/skills/verify/scripts/deepseek-inline-images.py "$EVIDENCE/oxap/bin/oxap"
-python3 .claude/skills/verify/scripts/deepseek-inline-images.py "$EVIDENCE/goap" --verb hub
+python3 .claude/skills/verify/scripts/deepseek-inline-images.py "$EVIDENCE/goxap" --verb hub
 python3 .claude/skills/verify/scripts/deepseek-inline-images.py rust/target/debug/oap-rust-hub --verb serve
 ```
 

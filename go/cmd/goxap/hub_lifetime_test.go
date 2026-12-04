@@ -106,7 +106,7 @@ func driveSubscriptionLifetime(t *testing.T, c *child) {
 }
 
 func TestHubStdioHoldsASubscriptionAcrossRunsUntilItsHostEndsIt(t *testing.T) {
-	binaries := map[string]string{"goap": oapBinary(t)}
+	binaries := map[string]string{"goxap": oapBinary(t)}
 	for name, variable := range map[string]string{"oapx": "OAP_OAPX_BIN", "rust": "OAP_RUST_HUB_BIN"} {
 		binary := os.Getenv(variable)
 		if binary == "" {

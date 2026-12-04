@@ -86,8 +86,8 @@ def main():
     run(["cargo", "build", "--locked", "--manifest-path", str(ROOT / "rust/Cargo.toml"),
          "-p", "oxap-serve", "--bin", "oap-rust-hub", "-p", "oxap-client",
          "--example", "discover", "--target-dir", str(target)], output / "cargo.log")
-    goap = output / "goap"
-    run(["go", "build", "-o", str(goap), "./go/cmd/goap"], output / "go.log", cwd=ROOT)
+    goxap = output / "goxap"
+    run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], output / "go.log", cwd=ROOT)
     discover = target / "debug/examples/discover"
     with tempfile.TemporaryDirectory(prefix="oap-client-discovery-") as temporary:
         root = Path(temporary)
@@ -95,7 +95,7 @@ def main():
         config.write_text(json.dumps({"adapters": {"memory": {"type": "memory"}}}))
         probe("rust", [str(target / "debug/oap-rust-hub"), "serve", f"--config={config}"],
               discover, output, root)
-        probe("go", [str(goap), "serve", f"--config={config}"], discover, output, root)
+        probe("go", [str(goxap), "serve", f"--config={config}"], discover, output, root)
     print("PASS oxap-client listed adapters, read capabilities and a typed refusal from the Rust and Go hubs")
 
 

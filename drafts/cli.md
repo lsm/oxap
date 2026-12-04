@@ -6,20 +6,20 @@ Follows: [Decision 0032](../decisions/0032-go-and-zig-are-peers.md)
 Amended by: [Decision 0038](../decisions/0038-one-released-binary-and-a-library-for-every-language.md),
 which is folded in here: **one released binary, and a library for every
 language.** `oxap` is the released Zig binary. The Go tree carries the same
-verb set — as `goap`, matching `oxap` — and is run from the repository with
-`go run ./go/cmd/goap`; it is not installed, and nothing a user reads should
+verb set — as `goxap`, matching `oxap` — and is run from the repository with
+`go run ./go/cmd/goxap`; it is not installed, and nothing a user reads should
 suggest installing it. So a rule below binds `oxap`, and where the Go tree
 carries the verb it means the same thing there.
 
 The two trees once grew different verbs, and the same word meant different
-things: `goap serve` started a multi-session daemon, while `oxap serve agent`
-served one agent loop. This draft fixes one verb set. The `goap` column records
+things: `goxap serve` started a multi-session daemon, while `oxap serve agent`
+served one agent loop. This draft fixes one verb set. The `goxap` column records
 what the repository's Go tool carries, so the two trees can be compared; it is
 not a second product.
 
 ## Verbs
 
-| verb | meaning | `oxap` (released) | `goap` (repository tool) |
+| verb | meaning | `oxap` (released) | `goxap` (repository tool) |
 |---|---|---|---|
 | `tui [--context-window N]` | the terminal UI as an `agent-control-core` client: its runs go as envelopes through the in-process endpoint to the `oxap` backend; bare `oxap` starts it | yes | — |
 | `tui --attach URL [--adapter NAME]` | the same client over a running `oxap serve --config` Agent HTTP listener: it opens a session on the named adapter (`oxap` by default), follows each run's SSE stream from its first event, and closes the session on exit. The model is chosen at open through `metadata.oxap.model`, since the hub has no switch route | experimental | — |
@@ -79,7 +79,7 @@ with both remote-provider settings and a Provider binding exits 1 before
 serving. To use the Provider HTTP binding in the same document, set
 `agent.provider: cohosted` and clear the remote-provider settings.
 
-In `goap`, `--timeout` gives one answer wait one budget for the whole wait, not one
+In `goxap`, `--timeout` gives one answer wait one budget for the whole wait, not one
 per line: a response, event or control answer is judged on the deadline from the
 moment the runner starts looking, a frame it did not ask for spends that budget
 rather than renewing it, a match already buffered is still returned, and a control
@@ -90,11 +90,11 @@ because it waits for the endpoint to stop talking rather than for an answer; and
 on a chatty endpoint indefinitely until Zig carries the same absolute budget.
 
 The multi-session daemon is `oxap serve --config F` with a multi-session Agent
-binding, and `goap serve` with no role in the Go tool. `goap serve agent`
+binding, and `goxap serve` with no role in the Go tool. `goxap serve agent`
 selects a one-session endpoint.
 
 Both binaries carry the registry, the stdio transport-object wire and HTTP and
-SSE: `oxap` through the service document, `goap` through `--config` and
+SSE: `oxap` through the service document, `goxap` through `--config` and
 `--addr`. A build that lacks one answers `unavailable`, naming
 it, rather than silently falling back — a host that asked for a transport this
 build does not serve is told so rather than handed a pipe, because a pipe answers
@@ -105,7 +105,7 @@ the requests that fit it and is silent about the rest.
 - **A backend or verb an implementation does not carry answers `unavailable`**,
   naming it, and exits non-zero. It never falls back to something else
   silently.
-- **`oxap serve --config` takes a service document.** `goap` and `oxap run`
+- **`oxap serve --config` takes a service document.** `goxap` and `oxap run`
   take adapter registries where documented. The `environment` list is an
   allowlist, and an optional harness `version` resolves against the harness
   catalog (Decision 0033).
@@ -184,8 +184,8 @@ syntax errors include a line and column.
 ## Migration
 
 - Convert old `oxap` launch commands using the [server migration guide](../docs/server-config-migration.md)
-  (Decision 0070). `goap` keeps `hub` and a role-less `serve` for repository tests.
-- `goap endpoint --adapter A` becomes `goap serve agent --backend A`. `endpoint`
+  (Decision 0070). `goxap` keeps `hub` and a role-less `serve` for repository tests.
+- `goxap endpoint --adapter A` becomes `goxap serve agent --backend A`. `endpoint`
   stays as an alias until the conformance runner and its callers move.
 - `oxap`'s superseded flags are gone and exit 2: `--oap` and `--oap-provider`
   name `oxap serve --config`, whose raw stdio entries serve one profile, and

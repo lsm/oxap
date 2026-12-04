@@ -1399,7 +1399,7 @@ test "a control frame is answered, never judged" {
     try std.testing.expect(report.verdict("frames the endpoint writes after the run completes decode") == null);
 }
 
-test "an endpoint that ignores stdin EOF is reported under goap's check name" {
+test "an endpoint that ignores stdin EOF is reported under goxap's check name" {
     if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
     var report = try run(std.testing.allocator, .{
         .command = "/bin/sh",

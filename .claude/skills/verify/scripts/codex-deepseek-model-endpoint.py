@@ -48,7 +48,7 @@ def upstream(kind, fixture, args):
 
 
 def verify(binary, root, base, kind, key):
-    fixture = ROOT / "go/cmd/goap/testdata/parity" / kind
+    fixture = ROOT / "go/cmd/goxap/testdata/parity" / kind
     child = root / "native.sh"
     script = (fixture / "child.sh").read_text()
     if kind == "codex":

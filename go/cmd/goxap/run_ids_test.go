@@ -36,7 +36,7 @@ func firstRunID(t *testing.T, historyPath string) protocol.RunID {
 	return admission.RunID
 }
 
-func TestAGoapHubWithASessionHistoryTagsRunIDsPerStartAndOneWithoutKeepsThemPlain(t *testing.T) {
+func TestAGoxapHubWithASessionHistoryTagsRunIDsPerStartAndOneWithoutKeepsThemPlain(t *testing.T) {
 	history := filepath.Join(t.TempDir(), "sessions.jsonl")
 	tagged := regexp.MustCompile(`^run-[0-9a-f]{8}-[0-9]+$`)
 	before, after := firstRunID(t, history), firstRunID(t, history)

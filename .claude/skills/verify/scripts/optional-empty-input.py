@@ -83,7 +83,7 @@ def replay(language, output, name, case):
     path = output / (name + ".input.json")
     path.write_text(json.dumps(trace, ensure_ascii=False, indent=2) + "\n")
     command = {
-        "go": [str(output / "goap"), "validate", "--format", "json"],
+        "go": [str(output / "goxap"), "validate", "--format", "json"],
         "rust": [str(ROOT / "rust/target/debug/examples/validate")],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format", "json"],
     }[language]

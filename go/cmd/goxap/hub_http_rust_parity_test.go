@@ -81,10 +81,10 @@ var httpParityRequests = []httpParityRequest{
 	{method: "POST", path: "/shutdown", media: "application/json", body: `{"mode":"later"}`},
 }
 
-func TestHubHTTPAnswersGoapAndRustTheSame(t *testing.T) {
+func TestHubHTTPAnswersGoxapAndRustTheSame(t *testing.T) {
 	rust := os.Getenv("OAP_RUST_HUB_BIN")
 	if rust == "" {
-		t.Skip("set OAP_RUST_HUB_BIN to an oap-rust-hub binary to compare its HTTP hub with goap's")
+		t.Skip("set OAP_RUST_HUB_BIN to an oap-rust-hub binary to compare its HTTP hub with goxap's")
 	}
 	if !filepath.IsAbs(rust) {
 		t.Fatalf("OAP_RUST_HUB_BIN must be absolute, got %q", rust)
@@ -95,7 +95,7 @@ func TestHubHTTPAnswersGoapAndRustTheSame(t *testing.T) {
 		assertMemoryHub(t, want[index])
 		assertMemoryHub(t, got[index])
 		if !reflect.DeepEqual(want[index], got[index]) {
-			t.Errorf("%s %s answers differently\n--- goap\n%v\n--- oap-rust-hub\n%v", request.method, request.path, want[index], got[index])
+			t.Errorf("%s %s answers differently\n--- goxap\n%v\n--- oap-rust-hub\n%v", request.method, request.path, want[index], got[index])
 		}
 	}
 }

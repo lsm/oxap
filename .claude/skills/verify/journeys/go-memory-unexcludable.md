@@ -4,7 +4,7 @@ With the Verify skill's isolated setup and lock, run from the repository root:
 
 ```sh
 python3 .claude/skills/verify/scripts/go-memory-unexcludable.py
-go run ./go/cmd/goap check
+go run ./go/cmd/goxap check
 ```
 
 The consumer drives the raw Go endpoint. Expect one descriptor listing

@@ -463,7 +463,7 @@ npm test
   run changes under a cursor).
 - The schema cross-check compares every payload interface against
   `schema/v0.1`.
-- The integration test builds the `goap` binary (`go build ./go/cmd/goap`), boots
+- The integration test builds the `goxap` binary (`go build ./go/cmd/goxap`), boots
   it with the built-in memory adapter on a loopback port, and drives the full
   lifecycle — open → submit → gates → terminal → disconnect/resume — through
   the platform fetch. It skips (not fails) when the go toolchain is missing;

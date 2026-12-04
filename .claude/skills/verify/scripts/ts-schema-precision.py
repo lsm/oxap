@@ -46,9 +46,9 @@ def consumers(output, expect_success=True):
 
 
 def validators(output):
-    goap = output / "goap"
+    goxap = output / "goxap"
     builds = [
-        ["go", "build", "-o", str(goap), "./go/cmd/goap"],
+        ["go", "build", "-o", str(goxap), "./go/cmd/goxap"],
         ["cargo", "build", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation", "--example", "validate"],
         ["zig", "build", "--build-file", "zig/build.zig", "-Doptimize=ReleaseSafe"],
     ]
@@ -57,7 +57,7 @@ def validators(output):
         if status:
             raise RuntimeError(f"validator build exited {status}: {stdout} {stderr}")
     return {
-        "go": [str(goap), "validate", "--format", "json"],
+        "go": [str(goxap), "validate", "--format", "json"],
         "rust": [str(ROOT / "rust/target/debug/examples/validate")],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format", "json"],
     }

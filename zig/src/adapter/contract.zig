@@ -1032,7 +1032,7 @@ test "an optional text answer may carry empty text under Decision 0056" {
     try testing.expect(!validInputAnswer(question, .{ .question_id = "note", .text = "", .selected_option_ids = &.{"a"} }));
 }
 
-test "a malformed tool_choice is worded as goap's decoder words it, first defect in document order" {
+test "a malformed tool_choice is worded as goxap's decoder words it, first defect in document order" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const cases = [_]struct { text: []const u8, want: []const u8 }{

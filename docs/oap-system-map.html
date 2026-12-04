@@ -237,7 +237,7 @@
     <p class="lede">OAP is a CC0 draft protocol plus an executable core that proves it. Everything in the tree serves one invariant: an adapter over somebody else's agent harness must emit event traces the shared validator accepts.</p>
     <div class="binaries">
       <div class="bin"><b>oapx</b><span>Zig · the released binary</span></div>
-      <div class="bin"><b>goap</b><span>Go · this repository's tool, run with <code>go run ./go/cmd/goap</code> and never installed</span></div>
+      <div class="bin"><b>goxap</b><span>Go · this repository's tool, run with <code>go run ./go/cmd/goxap</code> and never installed</span></div>
     </div>
   </header>
 
@@ -558,7 +558,7 @@
     <div class="broke">
       <h3>Now break one thing</h3>
       <p>A sibling fixture, <code>fixtures/semantic-invalid/pending-interaction.json</code>, makes the same mistake one envelope earlier: it opens a <code>user.input.requested</code> interaction <code>i1</code>, then completes the run while <code>i1</code> is still waiting on its responder. Nothing about any single envelope is malformed; the schema phase passes. The defect only exists across the trace, which is what the semantic phase is for.</p>
-<pre class="diag">$ go run ./go/cmd/goap validate --format=json fixtures/semantic-invalid/pending-interaction.json
+<pre class="diag">$ go run ./go/cmd/goxap validate --format=json fixtures/semantic-invalid/pending-interaction.json
 
 [
   {
@@ -581,7 +581,7 @@
     ]
   }
 ]
-goap: validation failed           <span class="cmt">(on stderr; exit status 1)</span></pre>
+goxap: validation failed           <span class="cmt">(on stderr; exit status 1)</span></pre>
       <p>The diagnostic names the envelope that broke the rule, the pointer inside it, and the interaction it left hanging. A fixture in the manifest pins that exact code, so an implementation that stops emitting it fails the suite.</p>
     </div>
   </section>
@@ -590,23 +590,23 @@ goap: validation failed           <span class="cmt">(on stderr; exit status 1)</
     <div class="sec-head">
       <p class="eyebrow">Using it</p>
       <h2>Commands</h2>
-      <p><code>oapx</code> is the released binary and the source of the <code>oapx</code> rows below. <code>goap</code> is this repository's own tool, run with <code>go run ./go/cmd/goap</code> and never installed.</p>
+      <p><code>oapx</code> is the released binary and the source of the <code>oapx</code> rows below. <code>goxap</code> is this repository's own tool, run with <code>go run ./go/cmd/goxap</code> and never installed.</p>
     </div>
     <div class="tablewrap">
       <table>
         <thead><tr><th>Command</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td class="cmdcell">go run ./go/cmd/goap check</td><td class="note">Compiles the schemas, runs every fixture, drives the memory adapter demo. The one command that says yes or no.</td></tr>
-          <tr><td class="cmdcell">go run ./go/cmd/goap validate trace.json</td><td class="note">Validate a trace you captured. <code>--format=json</code> for machine output.</td></tr>
-          <tr><td class="cmdcell">go run ./go/cmd/goap serve</td><td class="note">HTTP+SSE daemon over the hub: a registry, multi-session fan-out, cursor replay. Loopback only, no auth, single user.</td></tr>
-          <tr><td class="cmdcell">go run ./go/cmd/goap serve --stdio</td><td class="note">The same hub over newline JSON — twelve ops, each line wrapping an envelope in a transport object.</td></tr>
-          <tr><td class="cmdcell">go run ./go/cmd/goap serve agent</td><td class="note">One agent loop, raw OAP envelopes, one per line. The shape a harness implementing OAP natively takes.</td></tr>
-          <tr><td class="cmdcell">go run ./go/cmd/goap conformance --command "…"</td><td class="note">Spawn somebody's endpoint binary, drive a scripted session, assemble the exchange and run it through the real validator.</td></tr>
+          <tr><td class="cmdcell">go run ./go/cmd/goxap check</td><td class="note">Compiles the schemas, runs every fixture, drives the memory adapter demo. The one command that says yes or no.</td></tr>
+          <tr><td class="cmdcell">go run ./go/cmd/goxap validate trace.json</td><td class="note">Validate a trace you captured. <code>--format=json</code> for machine output.</td></tr>
+          <tr><td class="cmdcell">go run ./go/cmd/goxap serve</td><td class="note">HTTP+SSE daemon over the hub: a registry, multi-session fan-out, cursor replay. Loopback only, no auth, single user.</td></tr>
+          <tr><td class="cmdcell">go run ./go/cmd/goxap serve --stdio</td><td class="note">The same hub over newline JSON — twelve ops, each line wrapping an envelope in a transport object.</td></tr>
+          <tr><td class="cmdcell">go run ./go/cmd/goxap serve agent</td><td class="note">One agent loop, raw OAP envelopes, one per line. The shape a harness implementing OAP natively takes.</td></tr>
+          <tr><td class="cmdcell">go run ./go/cmd/goxap conformance --command "…"</td><td class="note">Spawn somebody's endpoint binary, drive a scripted session, assemble the exchange and run it through the real validator.</td></tr>
           <tr><td class="cmdcell">oapx</td><td class="note">The TUI.</td></tr>
           <tr><td class="cmdcell">oapx run "fix the failing test"</td><td class="note">One shot, no server. Add <code>--agent</code> to run the full agent loop rather than a single print-mode call.</td></tr>
           <tr><td class="cmdcell">oapx serve agent,provider --stdio</td><td class="note">Both profiles on one pipe.</td></tr>
           <tr><td class="cmdcell">oapx serve --stdio</td><td class="note">The multi-session daemon over newline JSON. It serves <code>adapters</code>, <code>sessions</code>, <code>capabilities</code>, <code>state</code> and <code>close</code>; any other op answers <code>unknown_op</code>.</td></tr>
-          <tr><td class="cmdcell">oapx validate trace.json</td><td class="note">Judge a trace: decode, schema, then the ported semantic rules. <code>--format human|json</code>, <code>--mode strict|tolerant</code>, <code>--pack DIR</code> (repeatable) to load an extension pack. Part of Decision 0004&apos;s load contract is enforced here: a descriptor whose <code>id</code>, <code>version</code> or <code>schemas</code> is the wrong shape is refused, a <code>schemas</code> entry must be relative, lexically contained and stay beneath the pack root with symlinks resolved, and a declared name outside the pack&apos;s own <code>id</code> — or an <code>id</code> overlapping another&apos;s — is refused. A refusal fails the whole load and prints its codes rather than dropping a pack quietly, so an invalid pack alongside a valid one takes the valid one down with it. The other descriptor fields are not shape-checked, so a wrong-shaped <code>payload_members</code> or <code>envelope_types</code> reads as absent and contributes nothing, and a <code>schema</code> ref that is absent or not a string is skipped without a refusal. A ref that names a file the pack does not contribute, or a pointer that does not resolve or does not land on an object, is refused with no code and the load fails; a branch whose resolved schema carries no <code>type</code> <code>const</code> is refused <code>pack_branch_unpinned</code>, and one that pins a different type is refused <code>pack_branch_undeclared_type</code>. A <code>schema</code> ref carrying no fragment is judged against the document itself, so it is accepted when that document carries the pin and refused <code>pack_branch_unpinned</code> when it does not; a cited name that climbs out is refused with no code. A cited name spelled with a leading separator is not a spelling the descriptor's <code>schemas</code> lists, but it normalises to the same name that is registered, so the branch resolves and is accepted; a declared type with no usable (absent or non-string) <code>schema</code> is skipped for its branch rather than refused, though its type is still registered. The rest of the load refusals do not run, and a pack&apos;s payload members are not widened into any payload schema, so a pack <code>goap validate</code> refuses may be accepted and a trace carrying a declared member is refused <code>schema_invalid</code> in strict mode, while tolerant mode widens the core schemas and does not run the member subschema on its own, so a declared member can pass unchecked. The command says all of this on stderr whenever a pack is loaded.</td></tr>
+          <tr><td class="cmdcell">oapx validate trace.json</td><td class="note">Judge a trace: decode, schema, then the ported semantic rules. <code>--format human|json</code>, <code>--mode strict|tolerant</code>, <code>--pack DIR</code> (repeatable) to load an extension pack. Part of Decision 0004&apos;s load contract is enforced here: a descriptor whose <code>id</code>, <code>version</code> or <code>schemas</code> is the wrong shape is refused, a <code>schemas</code> entry must be relative, lexically contained and stay beneath the pack root with symlinks resolved, and a declared name outside the pack&apos;s own <code>id</code> — or an <code>id</code> overlapping another&apos;s — is refused. A refusal fails the whole load and prints its codes rather than dropping a pack quietly, so an invalid pack alongside a valid one takes the valid one down with it. The other descriptor fields are not shape-checked, so a wrong-shaped <code>payload_members</code> or <code>envelope_types</code> reads as absent and contributes nothing, and a <code>schema</code> ref that is absent or not a string is skipped without a refusal. A ref that names a file the pack does not contribute, or a pointer that does not resolve or does not land on an object, is refused with no code and the load fails; a branch whose resolved schema carries no <code>type</code> <code>const</code> is refused <code>pack_branch_unpinned</code>, and one that pins a different type is refused <code>pack_branch_undeclared_type</code>. A <code>schema</code> ref carrying no fragment is judged against the document itself, so it is accepted when that document carries the pin and refused <code>pack_branch_unpinned</code> when it does not; a cited name that climbs out is refused with no code. A cited name spelled with a leading separator is not a spelling the descriptor's <code>schemas</code> lists, but it normalises to the same name that is registered, so the branch resolves and is accepted; a declared type with no usable (absent or non-string) <code>schema</code> is skipped for its branch rather than refused, though its type is still registered. The rest of the load refusals do not run, and a pack&apos;s payload members are not widened into any payload schema, so a pack <code>goxap validate</code> refuses may be accepted and a trace carrying a declared member is refused <code>schema_invalid</code> in strict mode, while tolerant mode widens the core schemas and does not run the member subschema on its own, so a declared member can pass unchecked. The command says all of this on stderr whenever a pack is loaded.</td></tr>
         </tbody>
       </table>
     </div>

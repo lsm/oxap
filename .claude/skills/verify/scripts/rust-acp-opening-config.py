@@ -136,7 +136,7 @@ def main():
     (output / 'reference.go').write_text(GO)
     peer.run(['gofmt', '-w', str(output / 'reference.go')], output / 'gofmt.log')
     peer.run(['go', 'build', '-o', str(output / 'reference'), str(output / 'reference.go')], output / 'go-build.log')
-    peer.run(['go', 'build', '-o', str(output / 'goap'), './go/cmd/goap'], output / 'goap-build.log')
+    peer.run(['go', 'build', '-o', str(output / 'goxap'), './go/cmd/goxap'], output / 'goxap-build.log')
     peer.run(['cargo', 'build', '--manifest-path', 'rust/Cargo.toml', '-p', 'oxap-validation', '--example', 'validate'], output / 'validator-build.log')
     agent = Path(__file__).with_name('fixtures') / 'acp-opening-config-agent.py'
     for name, (patch, request) in scenarios().items():
@@ -167,7 +167,7 @@ def main():
         if 'failure' not in observed['rust']:
             path = case / 'trace.json'
             path.write_text(json.dumps(trace(observed['rust'], request)))
-            for validator, command in [('go', [str(output / 'goap'), 'validate']), ('rust', [str(ROOT / 'rust/target/debug/examples/validate')]), ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate'])]:
+            for validator, command in [('go', [str(output / 'goxap'), 'validate']), ('rust', [str(ROOT / 'rust/target/debug/examples/validate')]), ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate'])]:
                 peer.run(command + [str(path)], case / f'{validator}-validation.log')
         print(f'PASS {name}: public state/catalog/refusal metadata and parsed native wire agree; native children reaped', flush=True)
     print(f'PASS confirmed opening config/reasoning. Evidence: {output}', flush=True)

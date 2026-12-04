@@ -11,12 +11,12 @@ import (
 func TestBackendsMatchRustHub(t *testing.T) {
 	rust := os.Getenv("OAP_RUST_HUB_BIN")
 	if rust == "" {
-		t.Skip("set OAP_RUST_HUB_BIN to an oap-rust-hub binary to compare its served backends with goap's")
+		t.Skip("set OAP_RUST_HUB_BIN to an oap-rust-hub binary to compare its served backends with goxap's")
 	}
 	if !filepath.IsAbs(rust) {
 		t.Fatalf("OAP_RUST_HUB_BIN must be absolute, got %q", rust)
 	}
-	goap := oapBinary(t)
+	goxap := oapBinary(t)
 	cases, err := filepath.Glob(filepath.Join("testdata", "parity", "*"))
 	if err != nil {
 		t.Fatal(err)
@@ -30,9 +30,9 @@ func TestBackendsMatchRustHub(t *testing.T) {
 		backend := fixtureBackend(t, dir)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			scenario := readLines(t, filepath.Join(dir, "scenario.jsonl"))
-			goExchange := exchangeWithChild(t, dir, backend, scenario, goap, false)
+			goExchange := exchangeWithChild(t, dir, backend, scenario, goxap, false)
 			if len(goExchange.envelopes) < len(scenario) {
-				t.Fatalf("goap wrote %d lines for %d requests; the fixture does not start", len(goExchange.envelopes), len(scenario))
+				t.Fatalf("goxap wrote %d lines for %d requests; the fixture does not start", len(goExchange.envelopes), len(scenario))
 			}
 			rustExchange := exchangeWithChild(t, dir, backend, scenario, rust, false)
 			if backend == "memory" {

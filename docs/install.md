@@ -69,6 +69,9 @@ A program pinned to an older tag keeps building, because GitHub redirects the
 old repository URL and old tags are never rewritten. Each new version needs the
 new path. From 0.2 the Go SDK caches a downloaded binary under `oxap/bin` in the
 user cache directory instead of `oapx/bin`, and its errors begin `oxap sdk:`.
+Run the checkout-only Go command with `go run ./go/cmd/goxap` in place of
+`go run ./go/cmd/goap`. Its help and log prefix now say `goxap`. Repository
+verification scripts that took a `--goap` argument now take `--goxap`.
 
 **TypeScript.** Import from `@oxap/sdk` instead of `oap-sdk`, and from
 `@oxap/client` instead of `oap-client`. In 0.2 every `Makai*` and `Oap*`

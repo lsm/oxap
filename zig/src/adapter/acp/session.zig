@@ -2688,7 +2688,7 @@ test "reducer compaction propagates every allocation failure and leaks nothing" 
     try testing.checkAllAllocationFailures(testing.allocator, compactProbe, .{&reducer});
 }
 
-test "a permission answer the agent could not take fails the run as goap does, settling the gate cancelled" {
+test "a permission answer the agent could not take fails the run as goxap does, settling the gate cancelled" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var reducer = try openRun(&arena);

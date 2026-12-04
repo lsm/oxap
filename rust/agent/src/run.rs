@@ -1,3 +1,5 @@
+#[cfg(unix)]
+use crate::mcp_session::McpDispatch;
 use crate::retry_delay::retry_delay;
 use crate::watchdog::{or_default, Watchdog};
 use crate::{
@@ -166,6 +168,8 @@ struct State {
 
 struct Looper {
     config: Config,
+    #[cfg(unix)]
+    mcp: Option<Arc<McpDispatch>>,
     cancel: Cancel,
     events: Sender<Event>,
     state: Arc<Mutex<State>>,
@@ -181,12 +185,30 @@ pub struct Run {
 
 impl Run {
     pub fn start(parent: Cancel, config: Config, prompts: Vec<Message>) -> Run {
+        #[cfg(unix)]
+        {
+            Self::start_with_dispatch(parent, config, prompts, None)
+        }
+        #[cfg(not(unix))]
+        {
+            Self::start_with_dispatch(parent, config, prompts)
+        }
+    }
+
+    pub(crate) fn start_with_dispatch(
+        parent: Cancel,
+        config: Config,
+        prompts: Vec<Message>,
+        #[cfg(unix)] mcp: Option<Arc<McpDispatch>>,
+    ) -> Run {
         let cancel = parent.child();
         let (sender, events) = bounded(EVENT_BUFFER);
         let (finished_sender, finished) = bounded(0);
         let state = Arc::new(Mutex::new(State::default()));
         let mut looper = Looper {
             config,
+            #[cfg(unix)]
+            mcp,
             cancel: cancel.clone(),
             events: sender,
             state: Arc::clone(&state),
@@ -552,6 +574,13 @@ impl Looper {
                 false,
             );
         }
+        #[cfg(unix)]
+        if let Some(dispatch) = self.mcp.as_ref().filter(|mcp| mcp.handles(&call.name)) {
+            let answer = dispatch
+                .call(call, &self.cancel)
+                .unwrap_or_else(|reason| error_result(call, reason));
+            return self.finish_tool_result(call, Some(answer));
+        }
         let (waiter, answer) = bounded(1);
         self.state
             .lock()
@@ -559,17 +588,28 @@ impl Looper {
             .pending
             .insert(call.id.clone(), (call.clone(), waiter));
         self.emit(Event::ToolCallRequested(call.clone()));
-        select! {
-            recv(answer) -> result => {
-                if let (Ok(result), false) = (result, self.cancel.is_cancelled()) {
-                    let result = self.shaped(call, result);
-                    self.emit(Event::ToolCallResolved { call: call.clone(), result: result.clone() });
-                    return (result, true);
-                }
-            }
+        let result = select! {
+            recv(answer) -> result => result.ok(),
             recv(self.cancel.done) -> _ => {
                 self.state.lock().unwrap().pending.remove(&call.id);
+                None
             }
+        };
+        self.finish_tool_result(call, result)
+    }
+
+    fn finish_tool_result(
+        &self,
+        call: &ToolCall,
+        result: Option<ToolResult>,
+    ) -> (ToolResult, bool) {
+        if let (Some(result), false) = (result, self.cancel.is_cancelled()) {
+            let result = self.shaped(call, result);
+            self.emit(Event::ToolCallResolved {
+                call: call.clone(),
+                result: result.clone(),
+            });
+            return (result, true);
         }
         let result = self.shaped(call, error_result(call, cancelled_reason(call)));
         self.emit(Event::ToolCallCancelled {

@@ -132,7 +132,7 @@ Worked from `lsm/open-agent-protocol` @ `main`:
 - `decisions/0005-run-controls.md` — the fail-closed run-control gate.
 - `schema/v0.1/*.json` — the normative envelope and payload schemas.
 - the executable validator, then `cmd/oap validate`, now
-  `goap validate` — the validator the conformance evidence below was gathered
+  `goxap validate` — the validator the conformance evidence below was gathered
   with. Decision 0032 renamed the binary and ended the oracle framing, so the
   "oracle" this section once claimed is now a peer validator on both sides.
 
@@ -184,7 +184,7 @@ ULIDs; the native envelope `message_id` is never exposed as an OAP identity.
 ### Conformance evidence
 
 Three traces produced by the real binary were validated with the OAP repository's
-own validator (`go run ./go/cmd/goap validate`; the command was
+own validator (`go run ./go/cmd/goxap validate`; the command was
 `go run ./go/cmd/oap validate` when this was recorded), all `PASS`:
 
 1. a completed run (initialize, capabilities, session open, session state,
@@ -201,7 +201,7 @@ The frame-by-frame shape of all three was pinned by golden-trace tests in
 its traces.
 
 The endpoint also passes the OAP repository's own conformance harness end to
-end — `go run ./go/cmd/goap conformance --command "oapx serve agent --stdio"`
+end — `go run ./go/cmd/goxap conformance --command "oapx serve agent --stdio"`
 (the recorded command was `go run ./go/cmd/oap conformance --command "makai --oap
 --model <ref>"`, before Decision 0018 made makai first-party and Decision 0032
 renamed the validator; `--model <ref>` is no longer needed because `oapx`

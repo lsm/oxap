@@ -53,8 +53,8 @@ def main():
     (project / "src/main.rs").write_text(CONSUMER)
     build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"), "--target-dir", str(ROOT / "rust/target")], "consumer-build")
     assert build.returncode == 0, build.stderr
-    goap = output / "goap"
-    build = run(["go", "build", "-o", str(goap), "./go/cmd/goap"], "go-build")
+    goxap = output / "goxap"
+    build = run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], "go-build")
     assert build.returncode == 0, build.stderr
     consumer = ROOT / "rust/target/debug/pack-compiled-consumer"
     manifest = json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
@@ -141,7 +141,7 @@ def main():
     for label, trace, directories, valid, codes in cases:
         rust = run([str(consumer), str(trace), *map(str, directories)], label + ".rust")
         data = json.loads(rust.stdout)
-        args = [str(goap), "validate", "--format", "json"]
+        args = [str(goxap), "validate", "--format", "json"]
         for directory in directories:
             args += ["--pack", str(directory)]
         go = run(args + [str(trace)], label + ".go")

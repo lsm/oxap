@@ -53,7 +53,7 @@ func TestThePackagesAGoProgramNeedsArePublic(t *testing.T) {
 func TestTheMovedPackagesAreInternal(t *testing.T) {
 	for _, name := range []string{"go/internal/provider", "go/internal/conformance", "go/internal/providertest"} {
 		if Public(name) {
-			t.Fatalf("%s is public, want internal: only goap reads it", name)
+			t.Fatalf("%s is public, want internal: only goxap reads it", name)
 		}
 	}
 }

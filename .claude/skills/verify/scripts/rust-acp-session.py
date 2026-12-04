@@ -148,9 +148,9 @@ if {mode!r} == 'close-timeout':
     path.write_text(json.dumps(trace))
     run(['cargo', 'build', '--manifest-path', 'rust/Cargo.toml', '-p', 'oxap-validation',
          '--example', 'validate'], output / 'validator-build.log')
-    run(['go', 'build', '-o', str(output / 'goap'), './go/cmd/goap'], output / 'go-build.log')
+    run(['go', 'build', '-o', str(output / 'goxap'), './go/cmd/goxap'], output / 'go-build.log')
     for name, command in [
-        ('go', [str(output / 'goap'), 'validate']),
+        ('go', [str(output / 'goxap'), 'validate']),
         ('rust', [str(ROOT / 'rust/target/debug/examples/validate')]),
         ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate']),
     ]:

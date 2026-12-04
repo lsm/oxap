@@ -10,9 +10,9 @@ on a build host when the laptop has no toolchain.
 ```sh
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
 cargo build --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-go build -o /tmp/goap ./go/cmd/goap
+go build -o /tmp/goxap ./go/cmd/goxap
 python3 .claude/skills/verify/scripts/retired-wire-transports.py \
-  --goap /tmp/goap --rust-hub rust/target/debug/oap-rust-hub --oxap zig/zig-out/bin/oxap
+  --goxap /tmp/goxap --rust-hub rust/target/debug/oap-rust-hub --oxap zig/zig-out/bin/oxap
 echo "exit=$?"
 ```
 

@@ -127,22 +127,22 @@ var memoryParityScenarios = map[string][]string{
 func TestMemoryBackendMatchesOapx(t *testing.T) {
 	oapx := os.Getenv("OAP_OAPX_BIN")
 	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its memory backend with goap's")
+		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its memory backend with goxap's")
 	}
 	if !filepath.IsAbs(oapx) {
 		t.Fatalf("OAP_OAPX_BIN must be absolute, got %q", oapx)
 	}
-	goap := oapBinary(t)
+	goxap := oapBinary(t)
 	for name, lines := range memoryParityScenarios {
 		t.Run(name, func(t *testing.T) {
-			want := normalizedExchange(t, exec.Command(goap, "serve", "agent"), lines)
+			want := normalizedExchange(t, exec.Command(goxap, "serve", "agent"), lines)
 			got := normalizedExchange(t, exec.Command(oapx, oxapServeConfig(t, memoryRegistry, map[string]any{"stdio": "raw", "adapter": "memory"})...), lines)
 			assertMemoryFrames(t, want)
 			assertMemoryFrames(t, got)
 			sort.Strings(want)
 			sort.Strings(got)
 			if strings.Join(want, "\n") != strings.Join(got, "\n") {
-				t.Fatalf("oapx diverges from goap\n--- goap\n%s\n--- oapx\n%s", strings.Join(want, "\n"), strings.Join(got, "\n"))
+				t.Fatalf("oapx diverges from goxap\n--- goxap\n%s\n--- oapx\n%s", strings.Join(want, "\n"), strings.Join(got, "\n"))
 			}
 		})
 	}

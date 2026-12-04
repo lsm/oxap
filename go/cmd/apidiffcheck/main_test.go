@@ -344,7 +344,7 @@ func TestAPackageTheWatchedSetDoesNotIncludeIsNotAChange(t *testing.T) {
 }
 
 func TestAPackagePresentInBothTreesIsNotARemovalEvenWhenItIsNotPublic(t *testing.T) {
-	dirs := []string{"go/cmd/goap", "go/protocol", "go/tools/nocomment"}
+	dirs := []string{"go/cmd/goxap", "go/protocol", "go/tools/nocomment"}
 	public := []string{"go/protocol"}
 	if removed := setDifference(dirs, public); len(removed) != 2 {
 		t.Fatalf("removed %v against the public set, which is the bug: a package in both trees is not removed", removed)

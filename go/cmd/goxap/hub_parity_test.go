@@ -201,10 +201,10 @@ func TestHubStdioComparesWhatTheScenariosSend(t *testing.T) {
 	}
 }
 
-func TestHubStdioAnswersGoapAndOapxTheSame(t *testing.T) {
+func TestHubStdioAnswersGoxapAndOapxTheSame(t *testing.T) {
 	oapx := os.Getenv("OAP_OAPX_BIN")
 	if oapx == "" {
-		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its stdio wire with goap's")
+		t.Skip("set OAP_OAPX_BIN to an oapx binary to compare its stdio wire with goxap's")
 	}
 	if !filepath.IsAbs(oapx) {
 		t.Fatalf("OAP_OAPX_BIN must be absolute, got %q", oapx)
@@ -443,7 +443,7 @@ func expectedHubIDs(lines []string, stopAt int) []string {
 func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, peerAnswers map[string]map[string]any) {
 	t.Helper()
 	if len(goAnswers) != len(peerAnswers) {
-		t.Errorf("goap answered %d requests and the peer answered %d", len(goAnswers), len(peerAnswers))
+		t.Errorf("goxap answered %d requests and the peer answered %d", len(goAnswers), len(peerAnswers))
 	}
 	stopAt := len(lines) - 1
 	if at, stops := hubWireStops[name]; stops {
@@ -463,7 +463,7 @@ func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, 
 			continue
 		}
 		if !goPresent || !peerPresent {
-			t.Errorf("request %s: goap answered %t, peer answered %t", id, goPresent, peerPresent)
+			t.Errorf("request %s: goxap answered %t, peer answered %t", id, goPresent, peerPresent)
 			continue
 		}
 		assertMemoryHub(t, goAnswer)
@@ -471,7 +471,7 @@ func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, 
 		goJSON, _ := json.MarshalIndent(goAnswer, "", "  ")
 		peerJSON, _ := json.MarshalIndent(peerAnswer, "", "  ")
 		if string(goJSON) != string(peerJSON) {
-			t.Errorf("request %s answered differently:\ngoap: %s\npeer: %s", id, goJSON, peerJSON)
+			t.Errorf("request %s answered differently:\ngoxap: %s\npeer: %s", id, goJSON, peerJSON)
 		}
 	}
 }
