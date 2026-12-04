@@ -7,8 +7,9 @@ use oxap_protocol::{
     MessageSubmitRequest, MessageSubmitResponse, ModelsRequest, ModelsResponse, ParticipantId,
     PermissionResolveRequest, RunCancelResponse, RunId, SessionCompactRequest,
     SessionCompactResponse, SessionModelSwitchRequest, SessionModelSwitchResponse,
-    SessionSettingsUpdateRequest, SessionSettingsUpdateResponse, SessionState, SupportLevel,
-    ToolsListRequest, ToolsListResponse, TranscriptLoadResponse, UserInputResolveRequest,
+    SessionSettingsUpdateRequest, SessionSettingsUpdateResponse, SessionState, SkillsListRequest,
+    SkillsListResponse, SupportLevel, ToolsListRequest, ToolsListResponse, TranscriptLoadResponse,
+    UserInputResolveRequest,
 };
 
 use crate::{Error, OpenRequest, ReplayGap};
@@ -58,6 +59,12 @@ pub struct Catalog {
 pub struct ToolCatalog {
     pub revision: String,
     pub tools: ToolsListResponse,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SkillCatalog {
+    pub revision: String,
+    pub skills: SkillsListResponse,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -183,6 +190,9 @@ pub trait Session: Send + Sync {
     fn compactor(&self) -> Option<&dyn Compactor> {
         None
     }
+    fn skill_lister(&self) -> Option<&dyn SkillLister> {
+        None
+    }
     fn tool_lister(&self) -> Option<&dyn ToolLister> {
         None
     }
@@ -259,6 +269,10 @@ pub trait Compactor: Send + Sync {
         &self,
         request: CompactRequest,
     ) -> BoxFuture<'_, (SessionCompactResponse, EventStream)>;
+}
+
+pub trait SkillLister: Send + Sync {
+    fn skills(&self, request: SkillsListRequest) -> BoxFuture<'_, SkillCatalog>;
 }
 
 pub trait ToolLister: Send + Sync {

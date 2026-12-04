@@ -6,7 +6,7 @@ use super::session::Inner;
 use super::{
     declared_sources, scripted_catalog, CAPABILITY_REVISION, MODEL_PRIMARY, MODEL_SECONDARY,
 };
-use crate::{refuse_unadvertised_live_settings, Catalog, Error, ToolCatalog};
+use crate::{refuse_unadvertised_live_settings, Catalog, Error, SkillCatalog, ToolCatalog};
 
 pub fn model_catalog() -> Vec<ModelDescriptor> {
     let model = |id: &str, name: &str, default: bool| ModelDescriptor {
@@ -109,6 +109,43 @@ impl Inner {
             ..SessionSettingsUpdateResponse::default()
         };
         Ok((response, self.state.clone()))
+    }
+
+    pub(super) fn skills(&self, request: SkillsListRequest) -> Result<SkillCatalog, Error> {
+        self.open()?;
+        if request.session_id != self.state.session_id {
+            return Err(Error::RunNotFound);
+        }
+        let choice = self
+            .active
+            .as_deref()
+            .map(|id| self.run(id))
+            .filter(|run| run.started && !run.terminal)
+            .and_then(|run| run.controls.skill_choice.as_ref());
+        let skills = vec![
+            SkillDescriptor {
+                name: "scripted_skill".into(),
+                description: "A scripted skill enabled by default.".into(),
+                enabled: choice.is_none_or(|policy| {
+                    !policy
+                        .disallowed
+                        .iter()
+                        .any(|name| name == "scripted_skill")
+                }),
+            },
+            SkillDescriptor {
+                name: "inactive_skill".into(),
+                description: "A scripted skill disabled by default.".into(),
+                enabled: false,
+            },
+        ];
+        Ok(SkillCatalog {
+            revision: CAPABILITY_REVISION.into(),
+            skills: SkillsListResponse {
+                session_id: request.session_id,
+                skills,
+            },
+        })
     }
 
     pub(super) fn tools(&self, request: &ToolsListRequest) -> Result<ToolCatalog, Error> {

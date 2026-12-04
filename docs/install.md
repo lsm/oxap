@@ -87,7 +87,9 @@ classes are `Oxap*` (`MakaiClient` is `OxapClient`, `SyncMakaiClient` is
 
 **Rust.** Rename the dependency, for example `oap-sdk` to `oxap-sdk` in
 `Cargo.toml`, and the crate paths in code with it (`oap_sdk::` to
-`oxap_sdk::`).
+`oxap_sdk::`). From 0.2 the test fake is the `oxap-protocol-fake` binary and
+downloaded binaries are cached under `~/.cache/oxap/bin` instead of
+`~/.cache/makai/bin`.
 
 ## Environment variables
 

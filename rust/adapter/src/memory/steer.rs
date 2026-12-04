@@ -14,6 +14,7 @@ fn refuse_steer_controls(request: &MessageSubmitRequest) -> Result<(), Error> {
         (request.model_id.is_some(), FEATURE_MODEL_SELECTION),
         (request.output_schema.is_some(), FEATURE_STRUCTURED_OUTPUT),
         (request.tool_choice.is_some(), FEATURE_TOOL_SELECTION),
+        (request.skill_choice.is_some(), FEATURE_SKILL_SELECTION),
     ];
     let lowest = carried
         .into_iter()

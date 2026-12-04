@@ -42,6 +42,7 @@ pub const SESSION_STATE_MISMATCH: &str = "session_state_mismatch";
 pub const UNAPPLIED_CONTROL: &str = "unapplied_control";
 pub const UNSATISFIABLE_CONTROL: &str = "unsatisfiable_control";
 pub const DEGRADED_WITHOUT_OPTIN: &str = "degraded_without_optin";
+pub const DUPLICATE_SKILL_NAME: &str = "duplicate_skill_name";
 pub const DUPLICATE_TOOL_NAME: &str = "duplicate_tool_name";
 pub const UNDISCLOSED_SELECTION_SCOPE: &str = "undisclosed_selection_scope";
 pub const QUEUE_ORDER_VIOLATION: &str = "queue_order_violation";

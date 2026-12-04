@@ -12,7 +12,7 @@ fn emit(profile: &str, kind: &str, reply: Option<&str>, payload: Value, scope: V
     });
     if let Some(reply) = reply {
         frame["in_reply_to"] = json!(reply);
-    } else if std::env::var("OAP_SDK_FAKE_SCENARIO").as_deref() == Ok("retired_events") {
+    } else if std::env::var("OXAP_SDK_FAKE_SCENARIO").as_deref() == Ok("retired_events") {
         frame["protocol"] = json!("open-agent-protocol");
         frame["version"] = json!("0.1");
     }
@@ -50,8 +50,8 @@ fn main() {
     let mut opened = Value::Null;
     let mut submitted_model = String::new();
     let mut participant = Value::Null;
-    let scenario = std::env::var("OAP_SDK_FAKE_SCENARIO").unwrap_or_default();
-    if let Ok(path) = std::env::var("OAP_SDK_FAKE_PID_FILE") {
+    let scenario = std::env::var("OXAP_SDK_FAKE_SCENARIO").unwrap_or_default();
+    if let Ok(path) = std::env::var("OXAP_SDK_FAKE_PID_FILE") {
         let _ = std::fs::write(path, std::process::id().to_string());
     }
     if scenario == "garbage_then_ready" {
@@ -122,7 +122,7 @@ fn main() {
                 profile,
                 "capabilities.response",
                 Some(id),
-                json!({ "endpoint": { "id": "oxap.agent" }, "features": { "action.tools.provide": { "level": "native" } }, "sources": [{ "id": "attached-files", "kind": "process" }, { "id": "oapx", "kind": "native" }] }),
+                json!({ "endpoint": { "id": "oxap.agent" }, "features": { "action.tools.provide": { "level": "native" } }, "sources": [{ "id": "attached-files", "kind": "process" }, { "id": "oxap", "kind": "native" }] }),
                 json!({ "capability_revision": "fixture-rev-1" }),
             ),
             (AGENT, "auth.providers.request") => emit(
@@ -488,7 +488,7 @@ fn main() {
                         profile,
                         "action.call.requested",
                         None,
-                        json!({ "session_id": data["session_id"], "run_id": "run-1", "tool_call_id": "call-1", "name": "lookup", "execution_owner": participant, "interaction_id": "interaction-1", "requested_by": "fixture", "responded_by": participant, "arguments_json": { "word": "oap" } }),
+                        json!({ "session_id": data["session_id"], "run_id": "run-1", "tool_call_id": "call-1", "name": "lookup", "execution_owner": participant, "interaction_id": "interaction-1", "requested_by": "fixture", "responded_by": participant, "arguments_json": { "word": "oxap" } }),
                         scope,
                     );
                     continue;

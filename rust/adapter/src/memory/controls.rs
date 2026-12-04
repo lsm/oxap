@@ -9,6 +9,7 @@ pub(super) struct Controls {
     pub(super) model: String,
     pub(super) instructions: String,
     pub(super) choice: Option<ToolChoice>,
+    pub(super) skill_choice: Option<SkillChoice>,
     pub(super) output_schema: Option<String>,
     pub(super) elected: ToolDefinition,
     pub(super) calls_tool: bool,
@@ -56,6 +57,7 @@ pub(super) fn admit(
 ) -> Result<Controls, Error> {
     let mut controls = Controls {
         calls_tool: true,
+        skill_choice: request.skill_choice.clone(),
         ..Controls::default()
     };
     let mut refusals: Vec<(&str, Error)> = Vec::new();
