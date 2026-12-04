@@ -5,16 +5,33 @@ use std::path::Path;
 use oxap_adapter::gojson::{reject_duplicate_keys, replace_lone_surrogates};
 use oxap_adapter::{Error, UnsupportedControl, CONTROL_UNSATISFIABLE};
 use oxap_protocol::FEATURE_OPEN_REOPEN;
+use serde::Serialize;
 use serde_json::value::RawValue;
 
 use crate::native::Members;
 
 const HEADER_LIMIT: usize = 64 << 10;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SessionBinding {
     pub session_id: String,
     pub session_file: String,
+}
+
+pub(crate) fn encode_binding(session_id: &str, session_file: String) -> Option<String> {
+    if !Path::new(&session_file).is_absolute() {
+        return None;
+    }
+    serde_json::to_string(&SessionBinding {
+        session_id: session_id.to_owned(),
+        session_file,
+    })
+    .ok()
+    .map(|json| {
+        json.replace('\u{2028}', r"\u2028")
+            .replace('\u{2029}', r"\u2029")
+    })
 }
 
 pub fn read_binding(raw: &str) -> Result<SessionBinding, Error> {

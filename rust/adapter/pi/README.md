@@ -40,12 +40,11 @@ child at the shutdown timeout. A start given a deadline aborts and reaps the
 child when no state arrives by then, as Go's does when the caller's context
 ends.
 
-`adapter::Adapter` holds Go's descriptor, the refusals Go's `New` makes before
-any process starts, the launch arguments with `--no-extensions` appended, and
-Go's `Open` refusals of provided tools and tool sources, a missing participant,
-an unadvertised setting, a compaction policy Pi cannot run, and a reopen
-binding it cannot load. Opening a session is a later slice. Go's `Config.Factory` and `ProcessFactory` test seams have no
-twin yet, so an executable is always required.
+`adapter::Adapter` advertises fresh session open and state, starts Pi with
+`--no-extensions`, checks its idle state over RPC, and closes the child when
+the session ends. A fresh open requires a participant and an executable.
+Prompting, run events, reopen and settings are unavailable. Go's
+`Config.Factory` and `ProcessFactory` test seams have no Rust twin yet.
 
 `reopen::read_binding` is Go's `readBinding`: the binding's two members match
 case-insensitively and nothing else may appear; the bound file must be a
