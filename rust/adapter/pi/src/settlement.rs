@@ -147,6 +147,7 @@ fn member_type(key: &str, value: &Value) -> bool {
     }
     match key {
         "timestamp" => value.is_i64(),
+        "durationMs" => value.is_number(),
         "endTurn" | "isError" => value.is_boolean(),
         "diagnostics" | "toolsAdded" | "toolsRemoved" => value.is_array(),
         "addedToolNames" => value

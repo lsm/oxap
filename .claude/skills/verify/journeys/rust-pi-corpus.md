@@ -34,6 +34,15 @@ returns the native content for subsequent conversion by the session reducer.
 The Zig probe drives the CLI over stdio and checks the terminal content against
 the pinned fixture.
 
+Before wiring settlement to the Rust session, validate each native message
+content block against its role. Reject a malformed block in a `message_end`
+with `pi_invalid_message_end` and in a terminal candidate with
+`pi_invalid_final_message`. Resolve each final `toolCall` against the run's
+recorded native tool ID and name. Unknown references or mismatched names
+must fail with `pi_invalid_final_message` before emitting `run.completed`.
+Replay each refusal on session stdio and check that the failure is the only
+terminal event.
+
 To see it bite, swap two keys in any host-to-Pi `raw` object of a corpus
 case: the test must fail with "is not canonical outbound JSON". Rename the
 `"extension_ui_request"` arm in `decode_frame` so the frame falls through to
