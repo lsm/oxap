@@ -99,7 +99,7 @@ impl Session {
                     recv(inbound) -> message => match message {
                         Ok(Inbound::Barrier(_)) => {}
                         _ => {
-                            let _ = process.close();
+                            process.reject_observation();
                             break;
                         }
                     }
@@ -131,6 +131,9 @@ impl SessionContract for Session {
                 .call(&command, true)
                 .map_err(Error::harness)?
                 .ok_or_else(|| Error::harness("pi adapter: get_state returned no state"))?;
+            if let Some(error) = process.err() {
+                return Err(Error::harness(error));
+            }
             let native: NativeState = decode_strict(raw.get()).map_err(Error::harness)?;
             validate_state(&native).map_err(Error::harness)?;
             if native.session_id != native_id || native.is_streaming {

@@ -137,6 +137,13 @@ impl Process {
         let _ = self.child.exited().recv();
     }
 
+    pub(crate) fn reject_observation(&self) {
+        self.client.close_with(Error::Other(
+            "pi rpc: unexpected observation in an idle session".into(),
+        ));
+        let _ = self.shutdown();
+    }
+
     fn shutdown(&self) -> Result<(), String> {
         let mut closed = self.closed.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(outcome) = closed.as_ref() {

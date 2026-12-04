@@ -34,8 +34,9 @@ Both entry points start the same synthetic Pi RPC child with no provider
 credentials. Require idle state with model `fixture/fixture-model`, refusal
 of a process already streaming at open, and refusal when the native session
 identity changes. The child's log must end with EOF in each case. The Rust
-tests also check worker exit after close and drop, and the binding's wire text
-for a path with markup and Unicode separators. Rust reads
+tests also check worker exit after close and drop, an unsolicited native
+event during a state read, and binding text for a path with markup and Unicode
+separators. Rust reads
 once to open and once to answer state. Zig makes an additional state read
 when it publishes the open response. Run operations, reopen and settings
 remain unavailable on the Rust adapter until their ports land.
