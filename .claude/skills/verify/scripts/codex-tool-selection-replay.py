@@ -6,6 +6,7 @@ from pathlib import Path
 import runpy
 import sys
 import tempfile
+import time
 
 SCRIPT = Path(__file__).resolve()
 ROOT = SCRIPT.parents[4]
@@ -72,6 +73,8 @@ def native(root):
                 tool_offered = "raw_tool" not in settings.get("disabled_tools", [])
                 result = {"thread": {"id": "preflight" if ephemeral else NATIVE_ID}, "model": "fixture"}
             elif method == "mcpServerStatus/list":
+                if skill is not None:
+                    time.sleep(1)
                 result = CATALOG if tool_offered else {"data": [{"name": "fixture", "tools": {}}]}
             elif method == "thread/unsubscribe":
                 current += 1
@@ -178,7 +181,7 @@ def run(binary, kind, scenario):
                             request=HUB["envelope"]("session.message.submit.request", payload))
 
         if "skill" in scenario:
-            verify_skills(hub, open_session, root, scenario)
+            verify_skills(hub, open_session, root, scenario, kind)
             print(f"{kind} {scenario['id']}: exit=0, native enabled and effective run selection verified", flush=True)
             return
 
@@ -222,7 +225,7 @@ def run(binary, kind, scenario):
         print(f"{kind} {scenario['id']}: exit=0, native sequence matches exactly", flush=True)
 
 
-def verify_skills(hub, open_session, root, scenario):
+def verify_skills(hub, open_session, root, scenario, kind):
     capability = hub.call("capabilities", adapter="codex")
     assert capability["ok"], capability
     features = capability["result"]["payload"]["features"]
@@ -231,6 +234,18 @@ def verify_skills(hub, open_session, root, scenario):
     assert (selection["level"], selection["scope"]) == ("degraded", "run"), selection
     assert "Earlier skill instructions stay in history" in selection["reason"], selection
     open_session()
+
+    if kind != "zig":
+        hub.number += 1
+        tools_id = hub.number
+        hub.process.stdin.write(json.dumps({"id": tools_id, "op": "tools", "session_id": "selection",
+                                            "allow_degraded_features": ["action.tools.list"]}) + "\n")
+        hub.process.stdin.flush()
+        deadline = time.monotonic() + 10
+        native_log = root / "native.jsonl"
+        while '"mcpServerStatus/list"' not in native_log.read_text():
+            assert time.monotonic() < deadline, "the tool catalog request did not reach Codex"
+            time.sleep(0.01)
 
     def catalog(label):
         result = hub.call("skills", session_id="selection")
@@ -243,6 +258,12 @@ def verify_skills(hub, open_session, root, scenario):
         assert listing[scenario["host_disabled"]]["enabled"] is False, listing
 
     catalog("idle")
+    if kind != "zig":
+        tools = next((frame for frame in hub.seen if frame.get("id") == tools_id), None)
+        if tools is None:
+            tools = hub.lines.get(timeout=10)
+        assert tools.get("id") == tools_id and tools["ok"], tools
+        assert [row["name"] for row in tools["result"]["payload"]["tools"]] == [TOOL], tools
     for label in ("baseline", "selected", "restored"):
         payload = {"session_id": "selection", "delivery": "auto", "messages": [{"role": "user", "content": label}]}
         if label == "selected":
