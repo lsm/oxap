@@ -88,7 +88,7 @@
     },
     "session.open": {
       "level": "emulated",
-      "reason": "one ready Pi process is associated with one OAP session"
+      "reason": "one ready Pi process is associated with one OXAP session"
     },
     "session.open.reopen": {
       "level": "native",

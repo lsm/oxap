@@ -18,6 +18,8 @@ def envelope(kind, session_id, **payload):
 
 def check(call):
     caps = call("capabilities", "/adapters/memory/capabilities", adapter="memory")
+    assert caps["id"].startswith("oxap-response-"), caps
+    assert caps["in_reply_to"].startswith("oxap-request-"), caps
     revision = caps["capability_revision"]
     assert revision == "reference-memory-v20", caps
     features = caps["payload"]["features"]
@@ -108,6 +110,7 @@ def run(binary, root, transport, go_client=None, rust=False):
                 assert response.status == status, (response.status, wire)
                 if refusal:
                     assert wire["type"] == "error.response", wire
+                    assert wire["id"].startswith("oxap-error-"), wire
                     error = wire["payload"]["error"]
                     assert error["code"] == refusal, wire
                     return error
@@ -138,7 +141,7 @@ def run(binary, root, transport, go_client=None, rust=False):
             else:
                 process.stdin.close()
             assert process.wait(timeout=10) == 0, process.returncode
-            print(f"{next(iter(transport))}: 5 catalogs, 3 refusals, hub exit={process.returncode}", flush=True)
+            print(f"{next(iter(transport))}: 5 catalogs, 3 refusals, OXAP correlation IDs, hub exit={process.returncode}", flush=True)
             return observed
         finally:
             if "http" in transport:

@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var mediaSyntheticID = regexp.MustCompile(`^oap-(error|request)-(\d+)$`)
+var mediaSyntheticID = regexp.MustCompile(`^oxap-(error|request)-(\d+)$`)
 
 func TestHubAddrRefusesABodyWhoseMediaTypeIsNotJSONAndNothingElseIsWrong(t *testing.T) {
 	address, stop, cancel := startHubAddr(t)
@@ -96,7 +96,7 @@ func TestHubAddrRefusesABodyWhoseMediaTypeIsNotJSONAndNothingElseIsWrong(t *test
 			got := mediaSyntheticID.FindStringSubmatch(envelope.ID)
 			want := mediaSyntheticID.FindStringSubmatch(envelope.InReply)
 			if got == nil || want == nil || got[1] != "error" || want[1] != "request" || got[2] != want[2] {
-				t.Fatalf("the answer was correlated as %q replying to %q, want oap-error-N replying to oap-request-N for the same N", envelope.ID, envelope.InReply)
+				t.Fatalf("the answer was correlated as %q replying to %q, want oxap-error-N replying to oxap-request-N for the same N", envelope.ID, envelope.InReply)
 			}
 			if !strings.Contains(string(body), "text/plain") {
 				t.Logf("the answer does not echo the media type, which is expected: %s", body)

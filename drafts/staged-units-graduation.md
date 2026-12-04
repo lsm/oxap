@@ -4344,7 +4344,7 @@ last emitted sequence, settles the guidance at the turn boundary pi injects it,
 drops a pending steer before the run's terminal, and reports `pending_steers` on
 the target's `active_runs` entry. Both trees advertise
 `session.message.delivery.steer` at `emulated`, which moves the pin's capability
-revision to `pi-v0.87.1-oap-v3` in both ports (`v2` is the session-settings
+revision to `pi-v0.87.1-oxap-v3` in both ports (`v2` is the session-settings
 descriptor `v0.1.0-alpha.7` released), and the corpus case
 `native-controls` reclassifies its `steer` round trip from `required-unmapped` to
 mapped.
@@ -5196,7 +5196,7 @@ its refusals.
 
 The first harness follows. Both Claude Code adapters serve the update through
 `apply_flag_settings`, the request the CLI already takes at open, at
-`session_live` for both settings under `claude-code-2.1.288-oap-v2`; a live
+`session_live` for both settings under `claude-code-2.1.288-oxap-v2`; a live
 probe of the 2.1.288 binary shows the flags merge, a `null` clears one, and the
 effort the CLI sends follows. An update is refused `run_active` while a run is
 open, because the CLI would apply it to the running run's next request.
@@ -5228,7 +5228,7 @@ no history between runs, so there is nothing to compact.
 
 Pi follows. Both pi adapters serve the update with the commands they already
 send at open, `set_thinking_level` and `set_auto_compaction`, at
-`session_live` for both settings under `pi-v1.0.1-oap-v4`. A level is
+`session_live` for both settings under `pi-v1.0.1-oxap-v4`. A level is
 confirmed by `get_state`; a level Pi clamps, such as `max` on a model whose
 ceiling is `high`, is refused unsatisfiable and Pi is put back on the level it
 replaced, before the policy is touched. An update is refused `run_active`
@@ -5245,13 +5245,13 @@ gain an overflow under `off`.
 
 Hermes takes the reasoning level live. Both Hermes adapters send the
 `config.set` with key `reasoning` they send at open again between runs, at
-`session_live` under `hermes-v2026.9.24-oap-v3`; the gateway swaps the agent's
+`session_live` under `hermes-v2026.9.24-oxap-v3`; the gateway swaps the agent's
 reasoning config, so the next run asks for the new effort. A level Hermes
 refuses is refused unsatisfiable. Compression stays `unavailable`.
 
 Codex takes the reasoning level live, and only that. Both Codex adapters send
 the new level as the next `turn/start`'s `effort`, which Codex keeps for the
-turns after it, at `session_live` under `codex-appserver-0.160.0-oap-v2`. Its
+turns after it, at `session_live` under `codex-appserver-0.160.0-oxap-v2`. Its
 compaction limit is a `thread/start` config value with no per-turn
 counterpart, so `session.compaction.policy` stays `session_open` and a live
 policy is refused unadvertised.
@@ -5263,21 +5263,21 @@ OpenCode takes the reasoning level live. Both OpenCode adapters switch the
 session to the model it records with the new level as its variant
 (`POST /api/session/:id/model`), then read the session back and refuse a
 variant it does not record, at `session_live` under
-`opencode-v1.18.34-oap-v4`. Compaction stays `unavailable`.
+`opencode-v1.18.34-oxap-v4`. Compaction stays `unavailable`.
 
 Step 3, native evidence:
 
 - step 3 is pi's, as the decision names. Its first half is
   in: both pi adapters publish the compactions Pi starts on its own as the
   run's `run.compaction` events at `native`, from frames recorded against the
-  v1.0.1 binary, under `pi-v1.0.1-oap-v2`. Pi compacts between `agent_end`
+  v1.0.1 binary, under `pi-v1.0.1-oxap-v2`. Pi compacts between `agent_end`
   and `agent_settled`, so each one is inside the run. Both pi adapters also serve
   `session.compact` through Pi's `compact` command, as a run of its own that
   opens with its `requested` compaction, at `native` under
-  `pi-v1.0.1-oap-v3`, so step 3 is complete.
+  `pi-v1.0.1-oxap-v3`, so step 3 is complete.
 - the Claude Code adapters in both trees publish the CLI's own compactions as
   the run's `run.compaction` events at `native`, from `system/status` frames
-  recorded against the 2.1.296 binary, under `claude-code-2.1.296-oap-v2`.
+  recorded against the 2.1.296 binary, under `claude-code-2.1.296-oxap-v2`.
   The CLI does not say why it compacts, so the reason is always `threshold`;
   `session.compact` stays unserved.
 

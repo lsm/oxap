@@ -144,7 +144,7 @@ a key that is an OAuth login, and `model_provider` on any type except `claude`,
 
 A codex entry is routed through Codex's own `-c` settings, recorded in the
 0.160.1 ledger's *Model-provider settings* section: `model_provider` names a
-provider `oapx-<row>`, whose `base_url` is the row's catalogued
+provider `oxap-<row>`, whose `base_url` is the row's catalogued
 `openai-responses` request address without its `/responses`, whose `wire_api` is
 `responses`, the only value Codex takes, and whose `env_key` is
 `OXAP_PROVIDER_API_KEY`, the one variable added to the child's environment,
@@ -174,7 +174,7 @@ the member as unknown.
 
 - Claude uses `anthropic-messages`. Its optional `auth` selects `api-key`
   by default or `bearer`.
-- Codex uses `openai-responses` and selects `oapx-custom` through its own
+- Codex uses `openai-responses` and selects `oxap-custom` through its own
   `-c` settings. The key goes to `OXAP_PROVIDER_API_KEY`. A running
   app-server selected its provider at launch, so `endpoint` is refused.
 - DeepSeek uses `anthropic-messages` and receives `DEEPSEEK_BASE_URL` and
@@ -336,7 +336,8 @@ once and both transports obey it; the tables below say which shapes differ.
   `TestHubRefusesAMisScopedToolCatalog`.
 - **A response to a request that carries no envelope mints its own correlation
   id.** `state`, `tools`, `skills`, `models` and `capabilities` have no request envelope
-  to reply to, so the hub writes `in_reply_to: "oap-request-N"`. A client
+  to reply to, so the hub writes `in_reply_to: "oxap-request-N"`. The hub uses
+  `oxap-response-N` and `oxap-error-N` for generated response and error IDs. A client
   correlates those on its own request id, not on `in_reply_to`.
   Pinned: `TestStateEndpoint`, `TestToolsRouteServesTheSessionCatalog`,
   `TestModelsRouteStampsTheListersRevision`, `TestCapabilitiesEndpoint`.
@@ -1368,10 +1369,10 @@ removed. **That was false, and was measured rather than assumed.** The pinning t
   on to `readBody`), a declared 8 MiB, 4096 body bytes sent, and then a **TCP half-close**. `readBody`
   sees `n == 0`, returns `error.BodyTruncated`, and the loop writes the transport failure and drains
   `request.content_length -| request.filled`. What is pinned, all of it observable: a **complete**
-  answer — status `400`, `Content-Length` matching the 265-byte body, `type: error.response`,
+  answer — status `400`, `Content-Length` matching the body, `type: error.response`,
   `code: request_read`, `protocol: oxap`, `version: 0.2`,
-  `profile: oxap.agent-control-core`, and the synthetic correlation `oap-error-1`
-  replying to `oap-request-1` that `refusalEnvelope` builds at `http.zig:292-298` and the existing
+  `profile: oxap.agent-control-core`, and the synthetic correlation `oxap-error-1`
+  replying to `oxap-request-1` that `refusalEnvelope` builds at `http.zig:292-298` and the existing
   unit test `a refusal is an error.response naming its code, correlated to a request that never
   arrived` at `:1617` already pins for all four refusals — delivered while the client had sent
   **4096 of the 8 MiB it declared**. The answer arriving at all is the "gave up" claim: a
@@ -1449,8 +1450,8 @@ removed. **That was false, and was measured rather than assumed.** The pinning t
   socket. `TestHubAddrRefusesAnOriginHeaderBeforeItLooksAtTheHostOrTheMediaType` sends four requests
   that each carry an `Origin` header and asserts a **complete** 403 — status, `Content-Length` match,
   `error.response`, `cross_origin_request`, the fixed `oxap` / `0.2` /
-  `oxap.agent-control-core` triple, and the synthetic correlation `oap-error-N` replying
-  to `oap-request-N` for the same `N` — including one beside a **Host the hub refuses** and one beside
+  `oxap.agent-control-core` triple, and the synthetic correlation `oxap-error-N` replying
+  to `oxap-request-N` for the same `N` — including one beside a **Host the hub refuses** and one beside
   a body with a **refused media type**, so the ordering is pinned in both directions.
   `TestHubAddrRefusesTheSameTwoRequestsDifferentlyOnceNoOriginHeaderIsPresent` is its counterexample,
   and each of its two requests is the **same request as the second and third of the four the first
@@ -1462,7 +1463,7 @@ removed. **That was false, and was measured rather than assumed.** The pinning t
   each precedence case has a twin that differs only in the header under test, so the first test cannot
   pass on a build that refuses everything. Both counterexamples parse the envelope and assert `type`,
   `code`, `Content-Length` and the same `oxap` / `0.2` /
-  `oxap.agent-control-core` triple and `oap-error-N` / `oap-request-N` correlation as
+  `oxap.agent-control-core` triple and `oxap-error-N` / `oxap-request-N` correlation as
   the primary proof; an earlier revision of this row checked the code with a substring search over the
   raw body, which would have accepted a different `payload.error.code` that merely mentioned the
   string elsewhere. **Three mutations fail them:** checking `Host` before `Origin` answers
@@ -1479,7 +1480,7 @@ removed. **That was false, and was measured rather than assumed.** The pinning t
   but the media type can decide the answer. `text/plain` with a body is refused a **complete 415** —
   status, `Content-Length` match, `error.response`, `unsupported_media_type`, the fixed
   `oxap` / `0.2` / `oxap.agent-control-core` triple, and the synthetic
-  correlation `oap-error-N` replying to `oap-request-N`, and so is `text/plain` with an **empty body on
+  correlation `oxap-error-N` replying to `oxap-request-N`, and so is `text/plain` with an **empty body on
   the open route**, because the gate reads the route, not the length (D26). **Three of the six are
   counterexamples**, and they are what keep the refused cases from passing on a build that refuses
   everything: `application/json` with a body is not media-refused, `application/json; charset=utf-8`
@@ -3174,7 +3175,7 @@ member comparison as a byte comparison.
   `payload` straight after `id`; `zig/src/protocol/oap/envelope.zig` writes it
   last. Same members, same values, different bytes. The ids, the codes, the
   wording and every member agree, and the zig stdio frontend mints the same
-  `oap-request-N` and `oap-response-N` in the same per-op order Go spends its
+  `oxap-request-N` and `oxap-response-N` in the same per-op order Go spends its
   counter in — so a differential test that compares members is satisfied, and one
   that compares bytes is not, and the two are not the same test.
 

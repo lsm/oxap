@@ -14,7 +14,7 @@ import (
 )
 
 const reopenSupportReason = "session.resume reloads the bound stored session; one Hermes would auto-continue after a crash is refused and its process ended, taking the scheduled turn with it"
-const reopenRecoveryReason = "Hermes restored the bound conversation and reports the model it last ran under; OAP runs and cursors remain process-local"
+const reopenRecoveryReason = "Hermes restored the bound conversation and reports the model it last ran under; OXAP runs and cursors remain process-local"
 
 const hermesSessionNotFound = 4007
 

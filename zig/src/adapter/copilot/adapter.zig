@@ -17,7 +17,7 @@ pub const protocol_version: i64 = 4;
 const features = [_]contract.Feature{
     .{ .key = "protocol.initialize", .level = .emulated, .reason = "the adapter checks the server's protocol version with ping and creates the native session" },
     .{ .key = "capabilities", .level = .emulated, .reason = "a conservative descriptor for the pinned headless server" },
-    .{ .key = "session.open", .level = .native, .reason = "session.create in one headless server per OAP session" },
+    .{ .key = "session.open", .level = .native, .reason = "session.create in one headless server per OXAP session" },
     .{ .key = "session.state", .level = .emulated, .reason = "adapter-owned projection of the runs it admitted" },
     .{ .key = contract.feature_submit, .level = .emulated, .reason = "session.send answers a message id at once; the run starts at its own user.message" },
     .{ .key = "session.message.delivery.auto", .level = .emulated, .reason = "start when no run is open, otherwise queue behind it, as session.send enqueues" },

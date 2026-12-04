@@ -241,7 +241,7 @@ impl Adapter {
             ("run.streaming", feature(SupportLevel::NATIVE, "stream_event deltas with --include-partial-messages always on")),
             ("run.status", feature(SupportLevel::EMULATED, "")),
             ("run.cancel", feature(SupportLevel::DEGRADED, "interrupt intent; settlement only via terminal_reason aborted_*")),
-            ("run.resume", feature(SupportLevel::DEGRADED, "OAP run resume replays the adapter journal; conversation reload uses session.open.reopen")),
+            ("run.resume", feature(SupportLevel::DEGRADED, "OXAP run resume replays the adapter journal; conversation reload uses session.open.reopen")),
             ("run.replay", feature(SupportLevel::DEGRADED, "bounded adapter journal; gaps are explicit and transcript persistence is not event replay")),
             ("run.reconciliation", feature(SupportLevel::DEGRADED, "system/init and session state frames corroborate")),
             ("action.tools", feature(SupportLevel::DEGRADED, "tool_use/tool_result projection; started synthesized; tool_progress observed-only")),

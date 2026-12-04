@@ -32,8 +32,8 @@ fn state_answers_a_session_state_response_envelope() {
     let envelope = &lines[0]["result"];
     assert_eq!(lines[0]["ok"], true);
     assert_eq!(envelope["type"], "session.state.response");
-    assert_eq!(envelope["id"], "oap-response-1");
-    assert_eq!(envelope["in_reply_to"], "oap-request-2");
+    assert_eq!(envelope["id"], "oxap-response-1");
+    assert_eq!(envelope["in_reply_to"], "oxap-request-2");
     assert_eq!(envelope["session_id"], "s");
     assert_eq!(envelope["payload"]["session_id"], "s");
     assert_eq!(envelope["payload"]["status"], "idle");

@@ -303,8 +303,8 @@ pub fn hostRefused(allow: []const []const u8, host: ?[]const u8) bool {
 }
 
 pub fn refusalEnvelope(arena: std.mem.Allocator, next_id: u64, refused: Refusal) ![]const u8 {
-    const id = try std.fmt.allocPrint(arena, "oap-error-{d}", .{next_id});
-    const correlation = try std.fmt.allocPrint(arena, "oap-request-{d}", .{next_id});
+    const id = try std.fmt.allocPrint(arena, "oxap-error-{d}", .{next_id});
+    const correlation = try std.fmt.allocPrint(arena, "oxap-request-{d}", .{next_id});
     return oxap_envelope.serializeEnvelope(.{
         .id = id,
         .in_reply_to = correlation,
@@ -1407,7 +1407,7 @@ test "a request that could not be read is answered as a transport failure, never
         try testing.expect(std.mem.startsWith(u8, said, "HTTP/1.1 "));
         try testing.expect(std.mem.indexOf(u8, said, case.want) != null);
         try testing.expect((std.mem.indexOf(u8, said, "error.response") != null) == case.envelope);
-        if (case.envelope) try testing.expect(std.mem.indexOf(u8, said, "oap-error-7") != null);
+        if (case.envelope) try testing.expect(std.mem.indexOf(u8, said, "oxap-error-7") != null);
         const at = std.mem.indexOf(u8, said, "Content-Length: ") orelse return error.NoLength;
         const declared = std.fmt.parseInt(usize, std.mem.sliceTo(said[at + "Content-Length: ".len ..], '\r'), 10) catch return error.BadLength;
         const body = said[std.mem.indexOf(u8, said, "\r\n\r\n").? + 4 ..];
@@ -1789,8 +1789,8 @@ test "a refusal is an error.response naming its code, correlated to a request th
         const parsed = try std.json.parseFromSlice(std.json.Value, arena, line, .{});
         const object = parsed.value.object;
         try testing.expectEqualStrings("error.response", object.get("type").?.string);
-        try testing.expectEqualStrings("oap-error-1", object.get("id").?.string);
-        try testing.expectEqualStrings("oap-request-1", object.get("in_reply_to").?.string);
+        try testing.expectEqualStrings("oxap-error-1", object.get("id").?.string);
+        try testing.expectEqualStrings("oxap-request-1", object.get("in_reply_to").?.string);
         try testing.expectEqualStrings(each.code, object.get("payload").?.object.get("error").?.object.get("code").?.string);
         try testing.expect(object.get("session_id") == null);
         try testing.expect(object.get("run_id") == null);

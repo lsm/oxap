@@ -171,6 +171,7 @@ fn mcp_login_error(error: oxap_tools::mcp_oauth_login::Error) -> &'static str {
             mcp_oauth::Error::Url => "InvalidOAuthUrl",
             mcp_oauth::Error::Challenge => "InvalidOAuthChallenge",
             mcp_oauth::Error::Metadata => "InvalidOAuthMetadata",
+            mcp_oauth::Error::Response(error) => error.code(),
             mcp_oauth::Error::Resource => "InvalidOAuthResource",
             mcp_oauth::Error::Issuer => "InvalidOAuthIssuer",
             mcp_oauth::Error::Pkce => "UnsupportedOAuthPkce",
@@ -185,6 +186,7 @@ fn mcp_login_error(error: oxap_tools::mcp_oauth_login::Error) -> &'static str {
         Error::RegistrationUnavailable => "OAuthRegistrationUnavailable",
         Error::Response => "InvalidOAuthResponse",
         Error::Request => "OAuthRequestFailed",
+        Error::HttpResponse(error) => error.code(),
         Error::Client => "UnsupportedOAuthClient",
         Error::Token => "UnsupportedOAuthToken",
         Error::Store(_) | Error::Save(_) | Error::SaveFile(_) => "CredentialNotSaved",
@@ -443,7 +445,7 @@ impl Login {
 
     fn fixture(&self) -> Result<ProviderAuth, Failure> {
         self.show(
-            "https://example.invalid/makai-test-fixture-login",
+            "https://example.invalid/oxap-test-fixture-login",
             "Enter code 'ok' to complete fixture login.",
         );
         while self

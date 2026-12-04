@@ -1,5 +1,6 @@
 #![cfg(unix)]
 
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use oxap_adapter::{Error, CONTROL_UNSATISFIABLE};
@@ -432,22 +433,24 @@ fn run_replays_tool_lifecycle_byte_for_byte() {
     replay_run("tool-lifecycle", &[]);
 }
 
-const HERMES_CORPUS: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../../fixtures/adapters/hermes-v0.23.3/"
-);
+fn hermes_corpus() -> PathBuf {
+    let pin = oxap_harness::current("hermes").expect("embedded catalog pins Hermes");
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join(&pin.corpus)
+}
 
 fn replay_run(case: &str, expected_observations: &[&str]) {
     use oxap_adapter::gojson::go_marshal;
 
-    let native = std::fs::read_to_string(format!("{HERMES_CORPUS}{case}/native.jsonl")).unwrap();
+    let fixture = hermes_corpus().join(case);
+    let native = std::fs::read_to_string(fixture.join("native.jsonl")).unwrap();
     let (trace, observed) = replay_frames(native.lines());
     let trace: Vec<_> = trace
         .iter()
         .map(|envelope| go_marshal(&serde_json::to_string(envelope).unwrap()))
         .collect();
-    let expected =
-        std::fs::read_to_string(format!("{HERMES_CORPUS}{case}/expected-oap.json")).unwrap();
+    let expected = std::fs::read_to_string(fixture.join("expected-oap.json")).unwrap();
     assert_eq!(format!("[{}]", trace.join(",")), go_marshal(&expected));
     assert_eq!(observed, expected_observations);
 }
@@ -457,7 +460,7 @@ fn run_settles_open_tools_before_run_settlement() {
     use oxap_protocol::{ActionCallPayload, EnvelopeType};
 
     let native =
-        std::fs::read_to_string(format!("{HERMES_CORPUS}tool-lifecycle/native.jsonl")).unwrap();
+        std::fs::read_to_string(hermes_corpus().join("tool-lifecycle/native.jsonl")).unwrap();
     let frames: Vec<_> = native.lines().collect();
     let turn_end = frames[8].replace(r#""seq":6"#, r#""seq":3"#);
     let (trace, _) = replay_frames(frames[..5].iter().copied().chain([turn_end.as_str()]));
@@ -539,7 +542,7 @@ fn run_refuses_duplicate_starts_and_unmatched_completions() {
     use oxap_protocol::{EnvelopeType, RunFailedPayload};
 
     let native =
-        std::fs::read_to_string(format!("{HERMES_CORPUS}tool-lifecycle/native.jsonl")).unwrap();
+        std::fs::read_to_string(hermes_corpus().join("tool-lifecycle/native.jsonl")).unwrap();
     let frames: Vec<_> = native.lines().collect();
     let duplicate = frames[4].replace(r#""seq":2"#, r#""seq":3"#);
     let unmatched = frames[5].replace(r#""seq":3"#, r#""seq":2"#);

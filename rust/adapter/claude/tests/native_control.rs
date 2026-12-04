@@ -106,10 +106,10 @@ fn a_hook_callback_names_its_callback_and_the_tool_it_gates() {
 fn an_mcp_message_keeps_the_message_bytes_it_carries() {
     match decode(
         CONTROL_MCP_MESSAGE,
-        r#"{"type":"control_request","request_id":"r","request":{"subtype":"mcp_message","server_name":"oap","message":{"jsonrpc":"2.0", "id":1,"method":"tools/list"}}}"#,
+        r#"{"type":"control_request","request_id":"r","request":{"subtype":"mcp_message","server_name":"oxap","message":{"jsonrpc":"2.0", "id":1,"method":"tools/list"}}}"#,
     ) {
         ControlRequest::McpMessage(message) => {
-            assert_eq!(message.server_name, "oap");
+            assert_eq!(message.server_name, "oxap");
             assert_eq!(
                 message.message.as_deref().map(|raw| raw.get()),
                 Some(r#"{"jsonrpc":"2.0", "id":1,"method":"tools/list"}"#)
@@ -188,10 +188,10 @@ fn an_ignored_key_with_a_lone_surrogate_escape_is_skipped_as_go_skips_it() {
     }
     match decode(
         CONTROL_MCP_MESSAGE,
-        r#"{"type":"control_request","request":{"subtype":"mcp_message","w\ud800":[],"server_name":"oap","message":{"r":"\ud800"}}}"#,
+        r#"{"type":"control_request","request":{"subtype":"mcp_message","w\ud800":[],"server_name":"oxap","message":{"r":"\ud800"}}}"#,
     ) {
         ControlRequest::McpMessage(message) => {
-            assert_eq!(message.server_name, "oap");
+            assert_eq!(message.server_name, "oxap");
             assert_eq!(
                 message.message.as_deref().map(|raw| raw.get()),
                 Some(r#"{"r":"\ud800"}"#)

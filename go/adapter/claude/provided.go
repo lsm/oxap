@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	providedServer     = "oap"
+	providedServer     = "oxap"
 	providedVersion    = "0.1"
 	providedPrefix     = mcpToolPrefix + providedServer + "__"
 	maxProvidedTools   = 64

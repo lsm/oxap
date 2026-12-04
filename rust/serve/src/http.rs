@@ -1182,7 +1182,7 @@ impl Served {
     ) -> Answer {
         let next = |kind: &str| {
             let next = self.ids.fetch_add(1, Ordering::SeqCst) + 1;
-            format!("oap-{kind}-{next}")
+            format!("oxap-{kind}-{next}")
         };
         let mut payload =
             serde_json::json!({ "error": { "code": error.code, "message": error.message } });

@@ -1,0 +1,88 @@
+[
+  {
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
+    "type": "run.started",
+    "id": "event-d",
+    "payload": {
+      "session_id": "session",
+      "run_id": "run-c",
+      "status": "running",
+      "model_id": "deepseek-chat",
+      "started_at_ms": 2
+    },
+    "sequence": 1,
+    "timestamp_ms": 3,
+    "session_id": "session",
+    "run_id": "run-c",
+    "capability_revision": "deepseek-harness-dsh-v0.2.2-rc.5-oxap-v4"
+  },
+  {
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
+    "type": "run.completed",
+    "id": "event-e",
+    "payload": {
+      "session_id": "session",
+      "run_id": "run-c",
+      "final_response": {
+        "id": "message-b",
+        "role": "assistant",
+        "content": "ok"
+      },
+      "stop_reason": "completed",
+      "usage": {
+        "input_tokens": 1,
+        "output_tokens": 1,
+        "total_tokens": 2
+      }
+    },
+    "sequence": 2,
+    "timestamp_ms": 4,
+    "session_id": "session",
+    "run_id": "run-c",
+    "capability_revision": "deepseek-harness-dsh-v0.2.2-rc.5-oxap-v4"
+  },
+  {
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
+    "type": "run.started",
+    "id": "event-i",
+    "payload": {
+      "session_id": "session",
+      "run_id": "run-h",
+      "status": "running",
+      "model_id": "deepseek-chat",
+      "started_at_ms": 5
+    },
+    "sequence": 1,
+    "timestamp_ms": 6,
+    "session_id": "session",
+    "run_id": "run-h",
+    "capability_revision": "deepseek-harness-dsh-v0.2.2-rc.5-oxap-v4"
+  },
+  {
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
+    "type": "run.failed",
+    "id": "event-j",
+    "payload": {
+      "session_id": "session",
+      "run_id": "run-h",
+      "error": {
+        "code": "deepseek_process_exit",
+        "message": "deepseek native: invalid pinned message: unknown required event \"future/required-control\""
+      },
+      "settled_by": "inferred"
+    },
+    "sequence": 2,
+    "timestamp_ms": 7,
+    "session_id": "session",
+    "run_id": "run-h",
+    "capability_revision": "deepseek-harness-dsh-v0.2.2-rc.5-oxap-v4"
+  }
+]

@@ -79,7 +79,7 @@ def assert_response(reply, request):
 
 def mixed(start, agent, provider, capabilities, describe):
     count = 0
-    path = '/oap/v0.1/provider'
+    path = '/oxap/v0.1/provider'
     for agent_mode, provider_mode in [
         (None, 'http'), ('http', 'raw'), ('raw', 'http'), ('multi_session', 'http'), ('http', 'http')
     ]:

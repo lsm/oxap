@@ -4,7 +4,7 @@ const transport = @import("transport");
 const ai_types = @import("ai_types");
 const compat = @import("compat");
 
-const default_subprotocol = "makai.v1";
+const default_subprotocol = "oxap.v1";
 
 pub const Limits = struct {
     frame_payload_bytes: usize = 1024 * 1024,

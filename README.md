@@ -321,7 +321,7 @@ specified in [the HTTP binding](drafts/provider-http.md). `oxap` can use an
 operator-configured remote provider for agent inference by setting
 `OXAP_PROVIDER_SERVICE_URL` and `OXAP_PROVIDER_SERVICE_SECURITY` to `loopback`,
 `tls`, or `mesh_proxy`; the remote service must expose
-`POST /oap/v0.1/provider`. An `oxap` provider can serve that endpoint with
+`POST /oxap/v0.1/provider`. An `oxap` provider can serve that endpoint with
 `provider.http: "127.0.0.1:8080"` in its service document. Use a sidecar or
 reverse proxy for authenticated cross-Pod exposure. Remote-provider environment
 settings apply to a standalone raw Agent using the built-in adapter. Configure

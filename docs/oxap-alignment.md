@@ -174,7 +174,7 @@ rather than silently ignored.
 ### Identity domains in native mode
 
 The OAP `session_id` is **not** the native session id. The bridge allocates a
-fresh native NanoID per OAP session and keeps a two-way map. That is deliberate:
+fresh native NanoID per OXAP session and keeps a two-way map. That is deliberate:
 OAP ids are opaque non-empty strings while makai's are a fixed 21-character
 alphabet, so aliasing them would let a caller's id choice decide whether the
 native server accepts a session. Envelope `id` is a fresh ULID per frame;

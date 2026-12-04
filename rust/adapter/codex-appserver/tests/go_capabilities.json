@@ -106,7 +106,7 @@
     },
     "user_input": {
       "level": "degraded",
-      "reason": "Codex option questions normalize to OAP single-choice input"
+      "reason": "Codex option questions normalize to OXAP single-choice input"
     }
   }
 }

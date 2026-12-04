@@ -18,7 +18,7 @@ responsible for authorizing clients as well as protecting transport traffic.
 
 ## Endpoint and framing
 
-The service exposes `POST /oap/v0.1/provider` with exactly one UTF-8 JSON OAP
+The service exposes `POST /oxap/v0.1/provider` with exactly one UTF-8 JSON OAP
 request envelope in the body. The request uses
 `Content-Type: application/json`; an unsupported media type is an HTTP 415.
 An endpoint declares a maximum request-body size and refuses excess input with
