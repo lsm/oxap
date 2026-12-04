@@ -4,7 +4,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 fn started() -> (Child, String) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_oap-rust-hub"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"))
         .args(["serve", "--addr", "127.0.0.1:0"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -68,7 +68,7 @@ fn serve_with_an_address_answers_loopback_hosts_over_http_until_it_is_shut_down(
 
 #[test]
 fn an_address_and_stdio_together_are_refused() {
-    let status = Command::new(env!("CARGO_BIN_EXE_oap-rust-hub"))
+    let status = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"))
         .args(["serve", "--stdio", "--addr", "127.0.0.1:0"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())

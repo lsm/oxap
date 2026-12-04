@@ -2,7 +2,7 @@
 name = "oxap-adapter-codex-appserver"
 version = "0.1.0"
 edition = "2021"
-description = "The Open Agent Protocol adapter over the Codex app-server on stdio"
+description = "The OXAP adapter over the Codex app-server on stdio"
 repository = "https://github.com/lsm/oxap"
 license = "CC0-1.0"
 publish = false

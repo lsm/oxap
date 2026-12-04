@@ -23,8 +23,8 @@ fail that case. Restore the file and require the replay to pass again.
 Run the served Codex comparison from the same checkout:
 
 ```sh
-cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
+OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
   go test ./go/cmd/goxap -run '^TestBackendsMatchRustHub$/^codex$' -count=1 -v
 ```
 

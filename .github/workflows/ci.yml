@@ -103,11 +103,11 @@ jobs:
       - name: Verify turn delivery for every registered harness
         run: |
           go build -o "$RUNNER_TEMP/goxap" ./go/cmd/goxap
-          cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub \
+          cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub \
             --target-dir "$RUNNER_TEMP/harness-rust"
           python3 -B .claude/skills/verify/scripts/harness-delivery.py \
             --oxap /tmp/oapx-go-sdk/bin/oxap --goxap "$RUNNER_TEMP/goxap" \
-            --rust-hub "$RUNNER_TEMP/harness-rust/debug/oap-rust-hub" \
+            --rust-hub "$RUNNER_TEMP/harness-rust/debug/oxap-rust-hub" \
             --output-dir "$RUNNER_TEMP/harness-delivery"
       - name: Upload harness delivery wire traces
         if: always()
@@ -121,7 +121,7 @@ jobs:
           evidence="$RUNNER_TEMP/codex-subagent-events"
           python3 "$replay" /tmp/oapx-go-sdk/bin/oxap --output-dir "$evidence/zig"
           python3 "$replay" "$RUNNER_TEMP/goxap" --runtime go --output-dir "$evidence/go"
-          python3 "$replay" "$RUNNER_TEMP/harness-rust/debug/oap-rust-hub" --runtime rust --output-dir "$evidence/rust"
+          python3 "$replay" "$RUNNER_TEMP/harness-rust/debug/oxap-rust-hub" --runtime rust --output-dir "$evidence/rust"
           "$RUNNER_TEMP/goxap" validate "$evidence/"*/trace.json
       - name: Verify Codex session tool sources
         run: python3 .claude/skills/verify/scripts/codex-session-tool-sources.py /tmp/oapx-go-sdk/bin/oxap

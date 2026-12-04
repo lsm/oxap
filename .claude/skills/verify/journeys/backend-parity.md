@@ -5,9 +5,9 @@ endpoints from the same source tree under the verify skill's isolated setup.
 
 ```sh
 zig build --build-file zig/build.zig install --prefix "$EVIDENCE/zig" -Doptimize=ReleaseSafe
-cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
+cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
 OXAP_ZIG_BIN="$EVIDENCE/zig/bin/oxap" \
-OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
   bash .claude/skills/verify/scripts/backend-parity.sh
 ```
 

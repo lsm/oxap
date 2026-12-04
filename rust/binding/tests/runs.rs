@@ -11,7 +11,7 @@ impl Drop for Scratch {
 }
 
 fn scratch(name: &str) -> (Scratch, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("oap-runs-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("oxap-runs-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let path = dir.join("state").join("runs.jsonl");
     (Scratch(dir), path)

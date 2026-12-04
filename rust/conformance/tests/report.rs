@@ -80,12 +80,12 @@ fn a_completed_script_cannot_pass_without_a_validated_transcript() {
     assert!(report
         .checks
         .iter()
-        .any(|check| check.name == "the exchange validates as an OAP trace" && !check.passed));
+        .any(|check| check.name == "the exchange validates as an OXAP trace" && !check.passed));
     assert!(
         report
             .checks
             .iter()
-            .filter(|check| check.name != "the exchange validates as an OAP trace")
+            .filter(|check| check.name != "the exchange validates as an OXAP trace")
             .all(|check| check.passed),
         "{:?}",
         report.checks
@@ -112,7 +112,7 @@ fn explicit_session_and_model_options_reach_the_spawned_endpoint() {
         report
             .checks
             .iter()
-            .filter(|check| check.name != "the exchange validates as an OAP trace")
+            .filter(|check| check.name != "the exchange validates as an OXAP trace")
             .all(|check| check.passed),
         "{:?}",
         report.checks

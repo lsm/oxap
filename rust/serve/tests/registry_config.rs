@@ -3,8 +3,10 @@ use std::path::PathBuf;
 use oxap_serve::Registry;
 
 fn written(name: &str, body: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("oap-registry-config-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "oxap-registry-config-{}-{name}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("registry.json");
     std::fs::write(&path, body).unwrap();

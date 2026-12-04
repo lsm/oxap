@@ -32,10 +32,10 @@ session. Run the same scenario against each binary:
 
 ```sh
 go build -o "$EVIDENCE/goxap" ./go/cmd/goxap
-CARGO_TARGET_DIR="$EVIDENCE/rust" cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
+CARGO_TARGET_DIR="$EVIDENCE/rust" cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
 python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/oapx/bin/oxap"
 python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/goxap" --verb hub
-python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/rust/debug/oap-rust-hub" --verb serve
+python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/rust/debug/oxap-rust-hub" --verb serve
 ```
 
 The fixture opens a Pro session, switches it to Flash, and completes its

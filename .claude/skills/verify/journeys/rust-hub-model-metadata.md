@@ -7,8 +7,8 @@ still determines which models are offered.
 Run from the repository root:
 
 ```sh
-(cd rust && cargo build --locked -p oxap-serve --bin oap-rust-hub)
-python3 .claude/skills/verify/scripts/rust-hub-model-metadata.py "$PWD/rust/target/debug/oap-rust-hub"
+(cd rust && cargo build --locked -p oxap-serve --bin oxap-rust-hub)
+python3 .claude/skills/verify/scripts/rust-hub-model-metadata.py "$PWD/rust/target/debug/oxap-rust-hub"
 ```
 
 Require `passed=5/5`, two replies, two listed models, and exit 0. The script
@@ -25,7 +25,7 @@ To check a Rust-only installation with access to the public models.dev catalog,
 run the fresh-cache journey:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-hub-model-cache-fill.py "$PWD/rust/target/debug/oap-rust-hub"
+python3 .claude/skills/verify/scripts/rust-hub-model-cache-fill.py "$PWD/rust/target/debug/oxap-rust-hub"
 ```
 
 Require `cache_fill=4/4` and exit 0. The first hub serves the loopback model

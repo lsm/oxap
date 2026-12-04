@@ -19,14 +19,14 @@ fn configured_acp_opens_through_the_public_cli() {
         .unwrap()
         .as_nanos();
     let output =
-        std::env::temp_dir().join(format!("oap-acp-registry-{}-{stamp}", std::process::id()));
+        std::env::temp_dir().join(format!("oxap-acp-registry-{}-{stamp}", std::process::id()));
     let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../.claude/skills/verify/scripts/rust-acp-registry.py");
     let observed = Command::new("python3")
         .arg(script)
         .args([
             "--binary",
-            env!("CARGO_BIN_EXE_oap-rust-hub"),
+            env!("CARGO_BIN_EXE_oxap-rust-hub"),
             "--output-dir",
         ])
         .arg(&output)

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Start oap-rust-hub serve provider --stdio against a DeepSeek listener that
+"""Start oxap-rust-hub serve provider --stdio against a DeepSeek listener that
 accepts and never answers, and require the hub to answer a describe within
 three seconds and refuse a DeepSeek create as provider_unavailable.
 
-Usage: rust-hub-silent-provider.py /absolute/path/to/oap-rust-hub
+Usage: rust-hub-silent-provider.py /absolute/path/to/oxap-rust-hub
 """
 import json
 import os
