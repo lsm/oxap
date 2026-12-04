@@ -1178,8 +1178,8 @@ needs a whole-body deadline, which is not what either tree has.
 the same for a path no pattern matches, and the draft's codes are
 `invalid_request`, `unknown_adapter` and `unknown_session` — none of which is
 "this URL does not exist". So the answer carries no `error.response` envelope.
-The Go and Zig hubs share fifteen core routes and seven work routes (D30 closed).
-Zig has a sixteenth core route for skills ([D39](#d39--only-the-zig-hub-serves-skills)).
+The Go and Zig hubs share sixteen core routes and seven work routes (D30 closed).
+Rust has fifteen core routes ([D39](#d39--the-rust-hub-does-not-serve-skills)).
 Zig dispatches each route to the same `Frontend` operation as its stdio counterpart.
 A path that is a route asked with another method answers
 `405 Method Not Allowed` with an `Allow` header naming the one it takes —
@@ -1779,8 +1779,8 @@ never connects overflows exactly as a slow consumer does, and the adopter reads
 ## The operations
 
 The transports share seventeen ops and [`shutdown`](#shutdown-and-exit-on-stdio),
-which uses `POST /shutdown` over HTTP. Zig shares an eighteenth op between its
-transports, [`skills`](#skills) ([D39](#d39--only-the-zig-hub-serves-skills)).
+which uses `POST /shutdown` over HTTP. Go and Zig share an eighteenth op between
+their transports, [`skills`](#skills) ([D39](#d39--the-rust-hub-does-not-serve-skills)).
 The stdio hubs also serve
 [`session.model.switch`](#sessionmodelswitch). See [D38](#d38--session-model-switch-has-no-http-route)
 for HTTP.
@@ -2120,8 +2120,10 @@ hold is read through its latest binding, closed ones included. Over HTTP it is
 - **errors:** `unknown_session` (404), `unsupported_feature` (400, with
   `feature` and `reason` in `details`), `capability_degraded` (400),
   `session_closed` (409), `skills_failed` (502), `internal` (500).
-- **pinned by:** the [Zig hub skills journey](../.claude/skills/verify/journeys/zig-hub-skills.md),
-  which serves the memory catalog over stdio and HTTP.
+- **pinned by:** the [Zig hub skills journey](../.claude/skills/verify/journeys/zig-hub-skills.md)
+  and the [Go hub skills journey](../.claude/skills/verify/journeys/go-hub-skills.md),
+  which drive both transports against the memory adapter. The Go journey also
+  exercises `Session.Skills`.
 
 ### `submit`
 
@@ -3162,12 +3164,11 @@ HTTP bindings do not expose it yet. The host initiating this change connects
 over stdio. Closing the gap requires a shared HTTP route with the same
 envelope, scope checks, and refusal mapping.
 
-### D39 — Only the Zig hub serves skills
+### D39 — The Rust hub does not serve skills
 
-Zig serves the `skills` op and `GET /sessions/{id}/skills`. Go and Rust
-currently answer `unknown_op` on stdio and a plain 404 over HTTP.
-The [Zig hub skills journey](../.claude/skills/verify/journeys/zig-hub-skills.md)
-pins both Zig transports. Close this entry once both other hubs serve skills.
+Go and Zig serve the `skills` op and `GET /sessions/{id}/skills`. Rust
+currently answers `unknown_op` on stdio and a plain 404 over HTTP.
+Close this entry when the Rust hub serves skills.
 
 ### Recorded, and not divergences
 

@@ -27,7 +27,7 @@ The memory comparison requires `reference-memory-v19` and
 three wires. It also requires `skills.list` and `run.skill_selection` to
 be absent from the raw endpoints.
 
-The Zig multi-session hub advertises both skill features at
-`reference-memory-v20`. Hub parity checks their exact declarations before
-comparing with the Go hub, which still omits them. Raw parity compares the
-three memory endpoints directly at `reference-memory-v19`.
+The Go and Zig multi-session hubs advertise both skill features at
+`reference-memory-v20`. Parity compares their full descriptors. The HTTP
+parity check with Rust verifies both descriptors before projecting Go's
+skill entries and revision to the values the Rust hub still serves.

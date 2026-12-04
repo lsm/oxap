@@ -90,8 +90,8 @@ func TestHubHTTPAnswersGoapAndRustTheSame(t *testing.T) {
 	want := httpExchange(t, oapBinary(t), "--session-history=")
 	got := httpExchange(t, rust)
 	for index, request := range httpParityRequests {
-		assertMemoryHub(t, want[index], memoryRevision)
-		assertMemoryHub(t, got[index], memoryRevision)
+		assertMemoryHub(t, want[index], hubMemoryRevision, true)
+		assertMemoryHub(t, got[index], memoryRevision, false)
 		if !reflect.DeepEqual(want[index], got[index]) {
 			t.Errorf("%s %s answers differently\n--- goap\n%v\n--- oap-rust-hub\n%v", request.method, request.path, want[index], got[index])
 		}

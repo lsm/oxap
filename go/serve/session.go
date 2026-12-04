@@ -627,8 +627,8 @@ func (s *Session) submit(ctx context.Context, submit base.SubmitRequest, replace
 	if request.SessionID != s.id {
 		return protocol.MessageSubmitResponse{}, &ScopeMismatchError{Payload: request.SessionID, Addressed: s.id}
 	}
-	if request.SkillChoice != nil {
-		return protocol.MessageSubmitResponse{}, &base.UnsupportedControlError{Feature: protocol.FeatureSkillSelection, Reason: base.ControlUnadvertised}
+	if request.Delivery == protocol.DeliverySteer && request.SkillChoice != nil {
+		return protocol.MessageSubmitResponse{}, &base.UnsupportedControlError{Feature: protocol.FeatureSkillSelection, Reason: base.ControlUnsatisfiable}
 	}
 	if request.Delivery == protocol.DeliverySteer {
 		return s.submitSteer(ctx, submit)
@@ -767,6 +767,34 @@ func (s *Session) submitSteer(ctx context.Context, submit base.SubmitRequest) (p
 		s.releaseReservation()
 	}
 	return admission, nil
+}
+
+func (s *Session) Skills(ctx context.Context, request protocol.SkillsListRequest) (base.SkillCatalog, error) {
+	if request.SessionID != "" && request.SessionID != s.id {
+		return base.SkillCatalog{}, &ScopeMismatchError{Payload: request.SessionID, Addressed: s.id}
+	}
+	request.SessionID = s.id
+	lister, ok := s.session.(base.SkillLister)
+	if !ok {
+		return base.SkillCatalog{}, &base.UnsupportedControlError{Feature: protocol.FeatureSkillsList, Reason: base.ControlUnadvertised}
+	}
+	catalog, err := lister.Skills(ctx, request)
+	if errors.Is(err, base.ErrSessionClosed) {
+		s.markClosed()
+	}
+	if err != nil {
+		return base.SkillCatalog{}, err
+	}
+	if catalog.Revision == "" {
+		return base.SkillCatalog{}, errors.New("serve: adapter served a skill catalog with no capability revision")
+	}
+	if catalog.Skills.SessionID != s.id {
+		return base.SkillCatalog{}, fmt.Errorf("serve: adapter served a skill catalog scoped to session %q, want %q", catalog.Skills.SessionID, s.id)
+	}
+	if catalog.Skills.Skills == nil {
+		catalog.Skills.Skills = []protocol.SkillDescriptor{}
+	}
+	return catalog, nil
 }
 
 func (s *Session) Tools(ctx context.Context, request protocol.ToolsListRequest) (base.ToolCatalog, error) {

@@ -1,10 +1,10 @@
+import argparse
 import http.client
 import json
 import os
 from pathlib import Path
 import select
 import subprocess
-import sys
 import tempfile
 
 
@@ -68,14 +68,14 @@ def check(call):
     return revision, disabled
 
 
-def run(binary, root, transport, go):
+def run(binary, root, transport, go_client=None):
     config = root / "service.json"
     config.write_text(json.dumps({"agent": {
         **transport, "adapters": {"memory": {"type": "memory"}},
         "session_history": "", "save_sessions": False, "park_after": 0,
     }}))
     env = {"PATH": os.environ["PATH"], "HOME": str(root), "TMPDIR": str(root), "NODE_ENV": "test"}
-    if go:
+    if go_client:
         args = [binary, "serve", "--stdio" if "stdio" in transport else "--addr=127.0.0.1:0"]
     else:
         args = [binary, "serve", "--config", config]
@@ -124,6 +124,10 @@ def run(binary, root, transport, go):
         try:
             observed = check(call)
             if "http" in transport:
+                if go_client:
+                    checked = subprocess.run([go_client, address.split()[-1]], cwd=root, env=env, timeout=15)
+                    assert checked.returncode == 0, checked.returncode
+                    print(f"Go client exit={checked.returncode}", flush=True)
                 process.terminate()
             else:
                 process.stdin.close()
@@ -172,11 +176,13 @@ def check_raw_revision(binary, root, hub_revision, go):
 
 
 if __name__ == "__main__":
-    binary = Path(sys.argv[1]).resolve()
-    go = sys.argv[2:] == ["--go"]
+    parser = argparse.ArgumentParser()
+    parser.add_argument("binary", type=lambda path: Path(path).resolve())
+    parser.add_argument("--go-client", type=lambda path: Path(path).resolve())
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="hub-skills-") as folder:
         root = Path(folder)
-        stdio = run(binary, root, {"stdio": "multi_session"}, go)
-        http = run(binary, root, {"http": "127.0.0.1:0"}, go)
+        stdio = run(args.binary, root, {"stdio": "multi_session"}, args.go_client)
+        http = run(args.binary, root, {"http": "127.0.0.1:0"}, args.go_client)
         assert stdio == http, (stdio, http)
-        check_raw_revision(binary, root, stdio[0], go)
+        check_raw_revision(args.binary, root, stdio[0], args.go_client is not None)
