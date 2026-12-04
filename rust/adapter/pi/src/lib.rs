@@ -2,6 +2,7 @@
 
 pub mod adapter;
 pub mod client;
+pub mod lifecycle;
 pub mod native;
 pub mod process;
 pub mod reopen;

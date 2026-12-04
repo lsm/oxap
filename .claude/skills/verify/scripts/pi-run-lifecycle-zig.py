@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Replay Pi's recorded terminal and retry frames through the released Zig interface."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[4]
+SCENARIO = ROOT / "go/cmd/goxap/testdata/parity/pi/scenario.jsonl"
+
+
+def run(binary, fixture):
+    native = [json.loads(line)["raw"] for line in
+              (fixture / "native.jsonl").read_text().splitlines()]
+    expected_file, = fixture.glob("expected-*.json")
+    expected = json.loads(expected_file.read_text())
+    final = next(frame["payload"]["final_response"]["content"]
+                 for frame in expected if frame["type"] == "run.completed")
+    with tempfile.TemporaryDirectory(prefix="pi-run-zig.") as directory:
+        work = Path(directory)
+        child = work / "pi"
+        child.write_text(f"""#!{sys.executable}
+import json, sys
+for line in sys.stdin:
+    command = json.loads(line)
+    reply = dict(type="response", id=command["id"], command=command["type"], success=True)
+    if command["type"] == "get_state":
+        reply["data"] = dict(sessionId="native", thinkingLevel="off", steeringMode="all",
+                             followUpMode="all", model={{"provider": "fixture", "id": "model"}})
+        print(json.dumps(reply), flush=True)
+    elif command["type"] == "prompt":
+        print(json.dumps(reply), flush=True)
+        for frame in [{{"type": "agent_start"}}] + {native!r}:
+            print(json.dumps(frame), flush=True)
+    else:
+        raise RuntimeError(command["type"])
+""")
+        child.chmod(0o700)
+        config = work / "serve.json"
+        config.write_text(json.dumps({"agent": {
+            "stdio": "raw", "adapter": "pi", "adapters": {"pi": {
+                "type": "pi", "executable": str(child), "working_directory": str(work),
+            }},
+        }}))
+        home = work / "home"
+        home.mkdir()
+        requests = SCENARIO.read_text().splitlines()[:5]
+        exited = subprocess.run(
+            [str(binary), "serve", "--config", str(config)], timeout=20,
+            input="\n".join(requests) + "\n", capture_output=True, text=True,
+            env={"PATH": "/usr/bin:/bin", "HOME": str(home), "NODE_ENV": "test"},
+        )
+        assert exited.returncode == 0, exited.stderr
+        frames = [json.loads(line) for line in exited.stdout.splitlines()]
+        lifecycle = [frame for frame in frames if frame["type"] in {
+            "run.started", "run.completed", "run.failed", "run.cancelled"}]
+        assert [frame["type"] for frame in lifecycle] == ["run.started", "run.completed"], frames
+        assert lifecycle[-1]["payload"]["final_response"]["content"] == final, lifecycle
+        print(f"{fixture.name}: exit={exited.returncode} started=1 completed=1 final={final}")
+
+
+if __name__ == "__main__":
+    catalog = json.loads((ROOT / "harnesses/pi.json").read_text())
+    current = next(row for row in catalog["versions"] if row["status"] == "current")
+    for case in ("completed-text", "retry-compaction"):
+        run(Path(sys.argv[1]).resolve(), ROOT / current["corpus"] / case)

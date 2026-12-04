@@ -64,7 +64,6 @@
   ".claude/skills/verify/journeys/rust-hermes-corpus.md": 1,
   ".claude/skills/verify/journeys/rust-memory-adapter.md": 2,
   ".claude/skills/verify/journeys/rust-open-settings.md": 2,
-  ".claude/skills/verify/journeys/rust-pi-corpus.md": 1,
   ".claude/skills/verify/journeys/rust-pin-literals.md": 1,
   ".claude/skills/verify/journeys/rust-reopen.md": 3,
   ".claude/skills/verify/journeys/rust-sdk-binary-resolver.md": 4,
