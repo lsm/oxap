@@ -27,7 +27,7 @@ func newFrameReader(r io.Reader) *frameReader {
 	return &frameReader{reader: newBufferedLineReader(r, maxFrameBytes)}
 }
 
-var errMalformedFrame = errors.New("oap sdk: malformed JSON frame")
+var errMalformedFrame = errors.New("oxap sdk: malformed JSON frame")
 
 func (fr *frameReader) nextInbound() (*inbound, error) {
 	line, err := fr.reader.readLine()

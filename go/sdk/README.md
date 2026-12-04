@@ -1,13 +1,13 @@
-# The OAP Go SDK
+# The OXAP Go SDK
 
 `go/sdk` is a package in the main module, not a module of its own. It uses the
-combined OAP 0.1 stdio endpoint by default:
+combined OXAP 0.2 stdio endpoint by default:
 
 ```text
 oxap serve --config <generated-server.json>
 ```
 
-One child process carries profiled `agent-control-core` and `model-provider-core` envelopes. The package is named `sdk`; it was `makai` when this was a module of its own, which is the runtime's old name.
+One child process carries profiled `agent-control-core` and `model-provider-core` envelopes. The package is named `sdk`.
 
 ## Install and connect
 
@@ -23,7 +23,7 @@ if err != nil { return err }
 defer client.Close()
 ```
 
-The binary resolver checks `OXAP_SDK_BINARY_PATH`, then an explicitly configured path, then `OXAP_SDK_BINARY_URL` or `Options.BinaryURL` with a checksum from `OXAP_SDK_BINARY_SHA256` or `Options.ChecksumSHA256`, then local `zig-out/bin/oxap` and `zig/zig-out/bin/oxap`, then `oxap` on `PATH`. The old `OAP_SDK_BINARY_*` names are not read, and a binary named `oapx` is never found. To select a binary directly, pass `&sdk.Options{BinaryPath: "/path/to/oxap"}`. A context cancellation stops the current call without closing the client; `Close` owns and reaps the child process.
+The binary resolver checks `OXAP_SDK_BINARY_PATH`, then an explicitly configured path, then `OXAP_SDK_BINARY_URL` or `Options.BinaryURL` with a checksum from `OXAP_SDK_BINARY_SHA256` or `Options.ChecksumSHA256`, then local `zig-out/bin/oxap` and `zig/zig-out/bin/oxap`, then `oxap` on `PATH`. To select a binary directly, pass `&sdk.Options{BinaryPath: "/path/to/oxap"}`. A context cancellation stops the current call without closing the client; `Close` owns and reaps the child process.
 
 ## Direct model-provider inference
 
@@ -44,7 +44,7 @@ if err != nil { return err }
 fmt.Println(response.Message.Text)
 ```
 
-`client.Provider.Stream` returns a `ProviderStream` with `Next`, `Event`, `Err`, and `Close`. Provider tool definitions map to OAP `input_schema`; a direct provider tool call is returned to the caller, not executed by the SDK.
+`client.Provider.Stream` returns a `ProviderStream` with `Next`, `Event`, `Err`, and `Close`. Provider tool definitions map to OXAP `input_schema`; a direct provider tool call is returned to the caller, not executed by the SDK.
 
 ## Agent sessions and live model switching
 
@@ -72,7 +72,7 @@ response, err := client.Agent.Run(ctx, sdk.AgentRequest{
 
 ## Authentication
 
-`client.Auth.ListProviders(ctx)` and `client.Auth.Login(ctx, providerID, handlers)` use agent-profile `+auth` on the same local stdio connection. URL and progress events reach the handlers. The runtime owns credentials; no login code or prompt answer travels in an OAP envelope. A manual-code flow without host-owned input fails with `auth_input_unavailable`. `openai-codex` offers two ways at once: its URL is the ChatGPT sign-in, which returns to a `localhost:1455` callback the runtime listens on, and its instructions also give `https://auth.openai.com/codex/device` and a one-time code for signing in from any other device, which needs device code login turned on in ChatGPT's security settings (or by a workspace admin). Whichever finishes first completes the login. `anthropic` signs in through a browser on the same computer: its URL returns to a `localhost` callback the runtime listens on (macOS and Linux). Where no browser can reach that computer, give the runtime a Claude subscription token, such as one from `claude setup-token`, as `ANTHROPIC_AUTH_TOKEN` in its environment.
+`client.Auth.ListProviders(ctx)` and `client.Auth.Login(ctx, providerID, handlers)` use agent-profile `+auth` on the same local stdio connection. URL and progress events reach the handlers. The runtime owns credentials; no login code or prompt answer travels in an OXAP envelope. A manual-code flow without host-owned input fails with `auth_input_unavailable`. `openai-codex` offers two ways at once: its URL is the ChatGPT sign-in, which returns to a `localhost:1455` callback the runtime listens on, and its instructions also give `https://auth.openai.com/codex/device` and a one-time code for signing in from any other device, which needs device code login turned on in ChatGPT's security settings (or by a workspace admin). Whichever finishes first completes the login. `anthropic` signs in through a browser on the same computer: its URL returns to a `localhost` callback the runtime listens on (macOS and Linux). Where no browser can reach that computer, give the runtime a Claude subscription token, such as one from `claude setup-token`, as `ANTHROPIC_AUTH_TOKEN` in its environment.
 
 ```go
 err := client.Auth.Login(ctx, "anthropic", sdk.LoginHandlers{
@@ -90,9 +90,9 @@ Go uses manual retry: a typed `*AuthRequiredError` from provider or agent calls 
 
 `RequestTimeout` (30 s by default) bounds the reply to each request, including the response that accepts a run or an inference. It does not bound the events of a running agent run or provider inference: a tool or a reasoning model can be silent for minutes, so a run has no idle limit by default. Set `IdleTimeout` to give up after that long without an event; `Run` then cancels the run, as closing a stream does. Cancel the context to stop a run yourself. This matches the TypeScript SDK's `responseTimeoutMs` and `idleTimeoutMs`.
 
-Typed failures include `*StreamError`, `*AuthRequiredError`, `*ProtocolError`, and `*AuthError`. Unsupported OAP features carry code `unsupported_feature`.
+Typed failures include `*StreamError`, `*AuthRequiredError`, `*ProtocolError`, and `*AuthError`. Unsupported OXAP features carry code `unsupported_feature`.
 
-Run `go test ./go/sdk/...` and `go vet ./...` from the repository root. Fake-host tests need no API keys; a built `zig/zig-out/bin/oxap` enables the live OAP smoke test.
+Run `go test ./go/sdk/...` and `go vet ./...` from the repository root. Fake-host tests need no API keys; a built `zig/zig-out/bin/oxap` enables the live OXAP smoke test.
 
 
 ## Usage counts
