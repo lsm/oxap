@@ -43,6 +43,8 @@ Only these keep an old spelling, because the old spelling is what they act on:
   migration is needed (Decision 0070), with its tests and migration doc;
 - the OS credential-store id `ai.hyperneo.oap`, because changing it would move
   stored credentials;
+- the migration guide in `docs/install.md`, which tells users what each old
+  name becomes;
 - history: the text of earlier decisions and the released sections of
   `CHANGELOG.md`;
 - the checker below, which has to spell what it looks for.
