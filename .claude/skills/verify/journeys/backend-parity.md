@@ -29,5 +29,5 @@ be absent from the raw endpoints.
 
 The Go and Zig multi-session hubs advertise both skill features at
 `reference-memory-v20`. Parity compares their full descriptors. The HTTP
-parity check with Rust verifies both descriptors before projecting Go's
+and wrapped stdio parity checks with Rust verify both descriptors before projecting Go's
 skill entries and revision to the values the Rust hub still serves.

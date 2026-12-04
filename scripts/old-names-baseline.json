@@ -547,7 +547,7 @@
   "go/cmd/goap/hub_open_directory_prerequisites_test.go": 1,
   "go/cmd/goap/hub_open_directory_test.go": 4,
   "go/cmd/goap/hub_origin_test.go": 11,
-  "go/cmd/goap/hub_parity_test.go": 60,
+  "go/cmd/goap/hub_parity_test.go": 57,
   "go/cmd/goap/hub_readbody_test.go": 5,
   "go/cmd/goap/hub_request_budget_test.go": 13,
   "go/cmd/goap/hub_rust_parity_test.go": 8,

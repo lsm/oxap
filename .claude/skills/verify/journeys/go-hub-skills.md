@@ -1,7 +1,9 @@
 # Go hub skills
 
-Run from the repository root using the isolated Verify setup. The Linux hub
-differential job runs the same consumers.
+Build the Go hub using the command in the
+[hub differential job](../../../../.github/workflows/ci-zig.yml), placing the
+binary at `$EVIDENCE/go-hub`. Run from the repository root under the isolated
+Verify setup.
 
 ```sh
 go build -o "$EVIDENCE/go-client-skills" .claude/skills/verify/scripts/go-client-skills.go
