@@ -42,7 +42,11 @@ fn the_scripted_tool_cannot_be_excluded() {
             tool_choice: raw(policy),
             ..plain()
         };
-        let control = refusal(try_submit(&session, request).err().expect("policy admitted"));
+        let control = refusal(
+            try_submit(&session, request)
+                .err()
+                .expect("policy admitted"),
+        );
         assert_eq!(control.feature, FEATURE_TOOL_SELECTION);
         assert_eq!(control.reason, CONTROL_UNSATISFIABLE);
         assert_eq!(control.tool, "scripted_tool");

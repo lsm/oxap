@@ -38,7 +38,7 @@ use crate::{
 pub const DEFAULT_JOURNAL_CAPACITY: usize = 64;
 pub const MODEL_PRIMARY: &str = "reference-model-a";
 pub const MODEL_SECONDARY: &str = "reference-model-b";
-pub const CAPABILITY_REVISION: &str = "reference-memory-v18";
+pub const CAPABILITY_REVISION: &str = "reference-memory-v19";
 pub const FIXED_RESULT: &str = r#"{"ok":true}"#;
 pub const SCRIPTED_TOOL: &str = "scripted_tool";
 pub const SCRIPTED_TOOL_OWNER: &str = "reference-adapter";
@@ -46,6 +46,7 @@ pub const SCRIPTED_SOURCE: &str = "reference-native";
 pub const SYNTHETIC_MCP_SOURCE: &str = "reference-mcp";
 pub const ENDPOINT_ID: &str = "reference.memory";
 
+const UNEXCLUDABLE_TOOLS: [&str; 1] = [SCRIPTED_TOOL];
 const MAX_PROVIDED_TOOLS: usize = 2;
 const PROVIDED_NAME_PATTERN: &str = "^[a-z][a-z0-9_]*$";
 const PROVIDED_DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";

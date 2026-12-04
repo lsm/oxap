@@ -150,7 +150,7 @@ func TestMemoryBackendMatchesOapx(t *testing.T) {
 
 const (
 	zigMemoryRevision  = "reference-memory-v17"
-	rustMemoryRevision = "reference-memory-v18"
+	rustMemoryRevision = goMemoryRevision
 	goMemoryRevision   = "reference-memory-v19"
 )
 
@@ -173,9 +173,9 @@ func stagedMemoryParity(t *testing.T, goFrames, peerFrames []string, peerRevisio
 			}
 			if frame["type"] == "capabilities.response" {
 				payload, _ := frame["payload"].(map[string]any)
-				assertMemoryDescriptor(t, frame, payload, revision)
+				assertMemoryDescriptor(t, frame, payload, revision, peerRevision == zigMemoryRevision)
 			} else if _, hasRevision := frame["capability_revision"]; hasRevision {
-				assertMemoryRevision(t, frame, revision)
+				assertMemoryRevision(t, frame, revision, peerRevision == zigMemoryRevision)
 			}
 			encoded, err := json.Marshal(frame)
 			if err != nil {
@@ -188,17 +188,19 @@ func stagedMemoryParity(t *testing.T, goFrames, peerFrames []string, peerRevisio
 	return align(goFrames, goMemoryRevision), align(peerFrames, peerRevision)
 }
 
-func assertMemoryRevision(t *testing.T, frame map[string]any, revision string) {
+func assertMemoryRevision(t *testing.T, frame map[string]any, revision string, compareZig bool) {
 	t.Helper()
 	if actual := frame["capability_revision"]; actual != revision {
 		t.Fatalf("expected memory revision %s, got %v", revision, actual)
 	}
-	frame["capability_revision"] = zigMemoryRevision
+	if compareZig {
+		frame["capability_revision"] = zigMemoryRevision
+	}
 }
 
-func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revision string) {
+func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revision string, compareZig bool) {
 	t.Helper()
-	assertMemoryRevision(t, frame, revision)
+	assertMemoryRevision(t, frame, revision, compareZig)
 	features, ok := descriptor["features"].(map[string]any)
 	if !ok {
 		t.Fatalf("memory descriptor has no features: %v", descriptor)
@@ -214,18 +216,20 @@ func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revi
 	switch {
 	case revision == goMemoryRevision:
 		if !found || !reflect.DeepEqual(unexcludable, []any{"scripted_tool"}) {
-			t.Fatalf("expected Go memory to disclose scripted_tool as unexcludable, got %v", unexcludable)
+			t.Fatalf("expected memory at %s to disclose scripted_tool as unexcludable, got %v", revision, unexcludable)
 		}
-		delete(constraints, "unexcludable")
-		if len(constraints) == 0 {
-			delete(selection, "constraints")
+		if compareZig {
+			delete(constraints, "unexcludable")
+			if len(constraints) == 0 {
+				delete(selection, "constraints")
+			}
 		}
 	case found:
 		t.Fatalf("peer memory now discloses unexcludable tools; remove the staged allowance: %v", unexcludable)
 	}
 }
 
-func alignMemoryHub(t *testing.T, node any, revision string) {
+func alignMemoryHub(t *testing.T, node any, revision string, compareZig bool) {
 	t.Helper()
 	switch value := node.(type) {
 	case map[string]any:
@@ -234,18 +238,18 @@ func alignMemoryHub(t *testing.T, node any, revision string) {
 		endpoint, _ := payload["endpoint"].(map[string]any)
 		switch {
 		case value["name"] == "memory" && capabilities != nil:
-			assertMemoryDescriptor(t, value, capabilities, revision)
+			assertMemoryDescriptor(t, value, capabilities, revision, compareZig)
 		case value["type"] == "capabilities.response" && endpoint["adapter"] == "process-memory-script":
-			assertMemoryDescriptor(t, value, payload, revision)
-		case value["capability_revision"] == goMemoryRevision || value["capability_revision"] == zigMemoryRevision || value["capability_revision"] == rustMemoryRevision:
-			assertMemoryRevision(t, value, revision)
+			assertMemoryDescriptor(t, value, payload, revision, compareZig)
+		case value["capability_revision"] == goMemoryRevision || value["capability_revision"] == zigMemoryRevision:
+			assertMemoryRevision(t, value, revision, compareZig)
 		}
 		for _, child := range value {
-			alignMemoryHub(t, child, revision)
+			alignMemoryHub(t, child, revision, compareZig)
 		}
 	case []any:
 		for _, child := range value {
-			alignMemoryHub(t, child, revision)
+			alignMemoryHub(t, child, revision, compareZig)
 		}
 	}
 }

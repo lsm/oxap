@@ -68,8 +68,16 @@ pub const SCOPE_SESSION: &str = "session";
 pub const SCOPE_RESTART: &str = "restart";
 
 pub const CONSTRAINT_FIXED_RESULT: &str = "fixed_result";
+pub const CONSTRAINT_UNEXCLUDABLE: &str = "unexcludable";
 
 impl FeatureSupport {
+    pub fn unexcludable(&self) -> Vec<String> {
+        self.constraints
+            .get(CONSTRAINT_UNEXCLUDABLE)
+            .and_then(|raw| serde_json::from_str(raw.get()).ok())
+            .unwrap_or_default()
+    }
+
     fn limit<T: serde::de::DeserializeOwned>(&self, name: &str) -> Option<T> {
         serde_json::from_str(self.limits.get(name)?.get()).ok()
     }
