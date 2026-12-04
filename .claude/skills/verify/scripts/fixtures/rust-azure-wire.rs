@@ -79,18 +79,20 @@ fn main() {
             "grant:openai-codex:1"
         );
     }
-    if mode == "codex" || rejected {
-        let mut store = AuthStore::default();
-        store.providers.insert(
-            provider.into(),
-            ProviderAuth::OAuth {
-                access: access.into(),
-                refresh: "fixture-refresh".into(),
-                expires: if rejected { i64::MAX } else { 0 },
-                provider_data: Some(r#"{"account_id":"fixture-old-account"}"#.into()),
-            },
-        );
-        store.save_file(&home).expect("save fixture login");
+    if mode == "codex" || rejected || mode == "codex-imported" {
+        if mode != "codex-imported" {
+            let mut store = AuthStore::default();
+            store.providers.insert(
+                provider.into(),
+                ProviderAuth::OAuth {
+                    access: access.into(),
+                    refresh: "fixture-refresh".into(),
+                    expires: if rejected { i64::MAX } else { 0 },
+                    provider_data: Some(r#"{"account_id":"fixture-old-account"}"#.into()),
+                },
+            );
+            store.save_file(&home).expect("save fixture login");
+        }
         let renewal = RefreshLock::default();
         runner.codex_credential = Some(Arc::new(move |_, rejected| {
             let auth = renewal

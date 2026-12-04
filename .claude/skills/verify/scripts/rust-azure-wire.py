@@ -72,6 +72,22 @@ def frame(kind, ident, payload):
                        "type": kind, "id": ident, "payload": payload}) + "\n"
 
 
+def probe_import(binary, output, env, base_url, inference):
+    cli_home = output / "cli"
+    cli_home.mkdir(parents=True)
+    original = json.dumps({"tokens": {"access_token": "fixture.eyJleHAiOjF9.expired",
+                                     "refresh_token": "fixture-refresh",
+                                     "account_id": "fixture-old-account"}})
+    (cli_home / "auth.json").write_text(original)
+    imported = subprocess.run(
+        [str(binary), base_url, "codex-imported"],
+        input=inference, text=True, capture_output=True, timeout=15, cwd=output,
+        env=dict(env, HOME=str(output), CODEX_HOME=str(cli_home)),
+    )
+    return {"exit": imported.returncode, "persisted": (output / ".oxap").exists(),
+            "replies": [json.loads(line) for line in imported.stdout.splitlines()]}
+
+
 def probe(binary, output, codex):
     home = output / "home"
     home.mkdir()
@@ -133,6 +149,9 @@ def probe(binary, output, codex):
                         "replies": [json.loads(line) for line in retried.stdout.splitlines()],
                         "posts": peer.observed[start:],
                     }
+                start = len(peer.observed)
+                imported = probe_import(binary, output / "imported-home", env, base_url, inference)
+                imported["posts"] = len(peer.observed) - start
         finally:
             peer.shutdown()
             thread.join()
@@ -143,6 +162,7 @@ def probe(binary, output, codex):
         results["withheld"] = [json.loads(line) for line in blocked.stdout.splitlines()]
         results["granted"] = [json.loads(line) for line in granted.stdout.splitlines()]
         results["rejected"] = rejected
+        results["imported"] = imported
     (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     (output / "stderr.log").write_text(result.stderr)
     described = replies[0].get("payload", {}).get("providers", [])
@@ -187,6 +207,12 @@ def probe(binary, output, codex):
                 and attempts[1]["fixture_bearer"] and attempts[1]["fixture_account"]
                 and retry["replies"][-1]["type"] == "inference.completed"
             )
+        imported_terminal = imported["replies"][-1]
+        checks["expired_import_stays_read_only"] = (
+            imported["exit"] == 0 and not imported["persisted"] and imported["posts"] == 0
+            and imported_terminal["type"] == "inference.failed"
+            and imported_terminal["payload"]["error"]["code"] == "credential_expired"
+        )
     else:
         checks["request"] = checks["request"] and len(posts) == 1
     print(f"endpoint_exit={result.returncode} posts={len(posts)} terminal={last['type']} {checks}")
