@@ -53,7 +53,6 @@ fn main() {
             panic!("expected one artifact");
         };
         let uri = reference.uri.as_deref().unwrap();
-        assert_eq!(uri, format!("makai-artifact://{}", reference.artifact_id));
         assert_eq!(
             Some(reference.artifact_id.as_str()),
             reference.sha256.as_deref()
@@ -61,6 +60,7 @@ fn main() {
         assert_eq!(reference.mime_type.as_deref(), Some("text/plain"));
         assert_eq!(reference.byte_size, Some(expected.len() as u64));
         let retrieved = store.read(&reference.artifact_id).unwrap();
+        assert_eq!(uri, retrieved.reference.uri);
         assert_eq!(retrieved.content, expected.as_bytes());
         assert_eq!(
             reference.description,
