@@ -59,6 +59,8 @@ The release writes `CHANGELOG.md` from pull request titles, so it may name what
 a pull request retires. Adapter corpora under `fixtures/adapters/` and ledgers
 under `research/` are checked against the base revision per file so retained
 upstream vocabulary and pinned wire evidence do not add to the baseline.
+New corpus paths may reuse byte-identical evidence from the base corpus
+when the new path uses current names.
 `scripts/old-names-baseline.json` records the count per file for other paths.
 CI fails when a file has more than its allowance or when a pull request raises
 the baseline. Each rename shrinks the baseline with `--write`. The work is done

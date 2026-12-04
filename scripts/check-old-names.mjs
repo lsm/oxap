@@ -48,18 +48,30 @@ function historicalGrowth(current, revision, sources) {
   const changed = execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", revision, "--", ...COMPARE_TO_BASE], {
     cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28,
   }).split("\0");
-  const basePaths = new Set(execFileSync("git", ["ls-tree", "-r", "--name-only", "-z", revision, "--", ...COMPARE_TO_BASE], {
+  const baseBlobs = new Map(execFileSync("git", ["ls-tree", "-r", "-z", "--format=%(objectname)%x09%(path)", revision, "--", ...COMPARE_TO_BASE], {
     cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28,
-  }).split("\0"));
+  }).split("\0").filter(Boolean).map((entry) => {
+    const separator = entry.indexOf("\t");
+    return [entry.slice(separator + 1), entry.slice(0, separator)];
+  }));
+  const corpusBlobs = new Set([...baseBlobs].filter(([path]) => path.startsWith("fixtures/adapters/")).map(([, blob]) => blob));
   const grown = [];
   for (const path of changed) {
     const count = current[path] ?? 0;
     if (count === 0) continue;
     const source = sources[path] ?? path;
-    const before = basePaths.has(source)
-      ? countFile(source, execFileSync("git", ["show", `${revision}:${source}`], { cwd: ROOT, maxBuffer: 1 << 28 }))
+    const blob = baseBlobs.get(source);
+    const before = blob
+      ? countFile(source, execFileSync("git", ["cat-file", "blob", blob], { cwd: ROOT, maxBuffer: 1 << 28 }))
       : 0;
-    if (count > before) grown.push(`${path}: ${count} old names, base ${before}`);
+    if (count <= before) continue;
+    if (!blob && path.startsWith("fixtures/adapters/") && countOldNames(path) === 0) {
+      const candidate = execFileSync("git", ["hash-object", "--stdin"], {
+        cwd: ROOT, input: readFileSync(resolve(ROOT, path)), encoding: "utf8",
+      }).trim();
+      if (corpusBlobs.has(candidate)) continue;
+    }
+    grown.push(`${path}: ${count} old names, base ${before}`);
   }
   return grown;
 }

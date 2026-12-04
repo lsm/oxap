@@ -10,7 +10,8 @@ python3 .claude/skills/verify/scripts/copilot-harness-corpus.py --output-dir "$E
 ```
 
 The name gate must exit 0 with no additions. The projection probe must accept
-a mapped entry in a new corpus path. The catalog check must exit 0
+a mapped entry and a byte-identical capture in new corpus paths, then reject
+the expanded capture. The catalog check must exit 0
 and end with `PASS check` after checking the pinned corpus revisions.
 The Copilot replay must exit 0, produce traces from the renamed expectation
 and prefix files, and report acceptance by the Go and Zig validator commands.
