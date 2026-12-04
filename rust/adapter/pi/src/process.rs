@@ -144,6 +144,13 @@ impl Process {
         let _ = self.shutdown();
     }
 
+    pub(crate) fn is_closed(&self) -> bool {
+        self.closed
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_some()
+    }
+
     fn shutdown(&self) -> Result<(), String> {
         let mut closed = self.closed.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(outcome) = closed.as_ref() {

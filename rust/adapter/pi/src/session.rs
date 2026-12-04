@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crossbeam_channel::{select, TryRecvError};
+use crossbeam_channel::select;
 use futures_channel::oneshot;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
@@ -120,7 +120,7 @@ impl SessionContract for Session {
         let native_id = self.native_id.clone();
         let state = self.state.clone();
         Box::pin(off_thread(move || {
-            if matches!(process.done().try_recv(), Err(TryRecvError::Disconnected)) {
+            if process.is_closed() {
                 return Err(Error::SessionClosed);
             }
             let command = Command {
@@ -129,7 +129,9 @@ impl SessionContract for Session {
             };
             let raw = process
                 .call(&command, true)
-                .map_err(Error::harness)?
+                .map_err(|error| {
+                    Error::harness(process.err().unwrap_or_else(|| error.to_string()))
+                })?
                 .ok_or_else(|| Error::harness("pi adapter: get_state returned no state"))?;
             if let Some(error) = process.err() {
                 return Err(Error::harness(error));
