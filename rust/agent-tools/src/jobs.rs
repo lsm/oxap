@@ -1,5 +1,6 @@
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::FileExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
@@ -8,17 +9,22 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use oxap_validation::re2::{self, Compiled, Pattern};
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::fs::{open, Mode, OFlags};
 use serde::Serialize;
 
-use crate::process::{self, end_group, Outcome};
+use crate::process::{self, end_group, Moved, Outcome};
 
 const JOBS_DIR: &str = ".oxap/jobs";
 const LIMIT: Duration = Duration::from_secs(60 * 60);
+const FOREGROUND_BUDGET: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(100);
 const STOP_DRAIN_BYTES: usize = 1024 * 1024;
 const NOTICE_TAIL_BYTES: u64 = 2048;
+const SCAN_CHUNK_BYTES: usize = 64 * 1024;
+const WAKE_WINDOW_BYTES: usize = 4096;
+const WAKE_CONTEXT_LINES: usize = 3;
 
 pub type Ready = Arc<dyn Fn() + Send + Sync>;
 
@@ -28,6 +34,8 @@ pub enum Error {
     WorkspaceRootMustBeAbsolute,
     #[error("no background job writes to that output path")]
     UnknownJob,
+    #[error("the wake_on pattern is not one the RE2 subset compiles")]
+    InvalidWakePattern,
     #[error(transparent)]
     Run(process::Error),
     #[error(transparent)]
@@ -38,6 +46,7 @@ pub enum Error {
 pub struct Started {
     pub task_id: String,
     pub output_path: String,
+    pub bytes: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -91,6 +100,8 @@ struct State {
     killed: bool,
     limited: bool,
     noticed: bool,
+    seen: u64,
+    wake: Option<String>,
     cause: Option<Cause>,
     ended_order: u64,
 }
@@ -114,6 +125,30 @@ impl State {
             }
         }
     }
+
+    fn owes_wake(&self) -> bool {
+        self.wake.is_some() && !self.killed
+    }
+}
+
+struct Rule {
+    pattern: Pattern,
+    from: u64,
+    skipping: bool,
+}
+
+#[derive(Default)]
+struct Watch {
+    rule: Option<Rule>,
+    output_ended: bool,
+}
+
+struct Scan {
+    id: String,
+    output: String,
+    path: PathBuf,
+    state: Shared,
+    watch: Mutex<Watch>,
 }
 
 type Shared = Arc<(Mutex<State>, Condvar)>;
@@ -126,15 +161,25 @@ struct Job {
     leader: u32,
     limit: Duration,
     state: Shared,
+    scan: Arc<Scan>,
     watcher: Option<JoinHandle<()>>,
+    moved_in: Option<u64>,
+}
+
+#[derive(Default)]
+struct Runs {
+    generation: u64,
+    cancelled: Option<u64>,
 }
 
 pub struct Jobs {
     next: AtomicU64,
     list: Mutex<Vec<Job>>,
     limit: Duration,
+    budget: Duration,
     ready: Arc<Mutex<Option<Ready>>>,
     ends: Arc<AtomicU64>,
+    runs: Mutex<Runs>,
 }
 
 impl Default for Jobs {
@@ -153,9 +198,20 @@ impl Jobs {
             next: AtomicU64::new(0),
             list: Mutex::new(Vec::new()),
             limit,
+            budget: FOREGROUND_BUDGET,
             ready: Arc::default(),
             ends: Arc::default(),
+            runs: Mutex::default(),
         }
+    }
+
+    pub fn with_foreground_budget(mut self, budget: Duration) -> Jobs {
+        self.budget = budget;
+        self
+    }
+
+    pub fn foreground_budget(&self) -> Duration {
+        self.budget
     }
 
     pub fn limit_for(&self, timeout: Option<Duration>) -> Duration {
@@ -174,16 +230,7 @@ impl Jobs {
         }
         open(root, OFlags::DIRECTORY | OFlags::RDONLY, Mode::empty())
             .map_err(|errno| Error::Io(errno.into()))?;
-        let mut entropy = [0u8; 6];
-        getrandom::fill(&mut entropy)
-            .map_err(|err| Error::Io(io::Error::other(err.to_string())))?;
-        let number = self.next.fetch_add(1, Ordering::Relaxed) + 1;
-        let hex: String = entropy.iter().map(|byte| format!("{byte:02x}")).collect();
-        let id = format!("job-{number}-{hex}");
-        let output = format!("{JOBS_DIR}/{id}.log");
-        let deadline = Instant::now() + limit;
-        fs::create_dir_all(root.join(JOBS_DIR))?;
-        let mut file = File::create(root.join(&output))?;
+        let started = Instant::now();
         let argv = ["/bin/sh", "-c", command];
         let never = || false;
         let outcome =
@@ -191,15 +238,59 @@ impl Jobs {
         let Outcome::Moved(moved) = outcome.map_err(Error::Run)? else {
             unreachable!()
         };
+        self.adopt(root, moved, limit, tool_call_id, started, false)
+    }
+
+    pub fn adopt(
+        &self,
+        root: &Path,
+        moved: Moved,
+        limit: Duration,
+        tool_call_id: &str,
+        started: Instant,
+        ends_with_run: bool,
+    ) -> Result<Started, Error> {
+        let (id, output, mut file) = match self.output_file(root) {
+            Ok(created) => created,
+            Err(error) => {
+                moved.end_group();
+                let mut leader = moved.leader;
+                let _ = leader.wait();
+                return Err(error);
+            }
+        };
+        let deadline = started + limit;
+        let bytes = (moved.stdout_head.len() + moved.stderr_head.len()) as u64;
         let mut leader = moved.leader;
         let pid = leader.id();
-        file.write_all(&moved.stdout_head)?;
-        file.write_all(&moved.stderr_head)?;
+        if let Err(error) = file
+            .write_all(&moved.stdout_head)
+            .and_then(|()| file.write_all(&moved.stderr_head))
+        {
+            end_group(pid);
+            let _ = leader.wait();
+            return Err(error.into());
+        }
         let stopping = Arc::new(AtomicBool::new(false));
         let stop = stopping.clone();
         let pipes = [moved.stdout, moved.stderr];
-        let copier = thread::spawn(move || copy(pipes, file, &stop));
         let state: Shared = Arc::default();
+        state.0.lock().unwrap().seen = bytes;
+        let scan = Arc::new(Scan {
+            id: id.clone(),
+            output: output.clone(),
+            path: root.join(&output),
+            state: state.clone(),
+            watch: Mutex::default(),
+        });
+        let looking = scan.clone();
+        let woken = self.ready.clone();
+        let copier = thread::spawn(move || {
+            copy(pipes, file, &stop, &looking, &woken);
+            if looking.look(true) {
+                notify_aside(&woken);
+            }
+        });
         let settled = state.clone();
         let limited = state.clone();
         let ready = self.ready.clone();
@@ -218,12 +309,15 @@ impl Jobs {
             state.ended_order = ends.fetch_add(1, Ordering::SeqCst) + 1;
             ended.notify_all();
             drop(state);
-            let ready = ready.lock().unwrap().clone();
-            if let Some(ready) = ready {
-                ready();
-            }
+            notify(&ready);
         });
         thread::spawn(move || expire(&limited, pid, deadline));
+        let runs = self.runs.lock().unwrap();
+        let moved_in = ends_with_run.then_some(runs.generation);
+        if moved_in.is_some() && runs.cancelled == moved_in {
+            kill(&mut state.0.lock().unwrap(), pid, Cause::CancelledByHost);
+        }
+        drop(runs);
         list.push(Job {
             id: id.clone(),
             tool_call_id: tool_call_id.to_owned(),
@@ -232,12 +326,28 @@ impl Jobs {
             leader: pid,
             limit,
             state,
+            scan,
             watcher: Some(watcher),
+            moved_in,
         });
         Ok(Started {
             task_id: id,
             output_path: output,
+            bytes,
         })
+    }
+
+    fn output_file(&self, root: &Path) -> Result<(String, String, File), Error> {
+        let mut entropy = [0u8; 6];
+        getrandom::fill(&mut entropy)
+            .map_err(|err| Error::Io(io::Error::other(err.to_string())))?;
+        let number = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+        let hex: String = entropy.iter().map(|byte| format!("{byte:02x}")).collect();
+        let id = format!("job-{number}-{hex}");
+        let output = format!("{JOBS_DIR}/{id}.log");
+        fs::create_dir_all(root.join(JOBS_DIR))?;
+        let file = File::create(root.join(&output))?;
+        Ok((id, output, file))
     }
 
     pub fn set_ready(&self, ready: Option<Ready>) {
@@ -246,8 +356,44 @@ impl Jobs {
 
     pub fn notice_waiting(&self) -> bool {
         let list = self.list.lock().unwrap();
-        list.iter()
-            .any(|job| job.state.0.lock().unwrap().owes_notice())
+        list.iter().any(|job| {
+            let state = job.state.0.lock().unwrap();
+            state.owes_notice() || state.owes_wake()
+        })
+    }
+
+    pub fn set_rule(&self, output_path: &str, pattern: &str) -> Result<bool, Error> {
+        let (scan, ended, seen) = {
+            let list = self.list.lock().unwrap();
+            let job = list
+                .iter()
+                .find(|job| job.output == output_path)
+                .ok_or(Error::UnknownJob)?;
+            let state = job.state.0.lock().unwrap();
+            (job.scan.clone(), state.ended, state.seen)
+        };
+        if ended {
+            return Ok(false);
+        }
+        let Compiled::Regex(pattern) = re2::compile(&format!(".*(?:{pattern}).*")) else {
+            return Err(Error::InvalidWakePattern);
+        };
+        let (from, skipping) = scan.line_start(seen);
+        {
+            let mut watch = scan.watch.lock().unwrap();
+            if watch.output_ended {
+                return Ok(false);
+            }
+            watch.rule = Some(Rule {
+                pattern,
+                from,
+                skipping,
+            });
+        }
+        if scan.look(false) {
+            notify(&self.ready);
+        }
+        Ok(true)
     }
 
     pub fn take_notice(&self) -> Option<Notice> {
@@ -255,11 +401,19 @@ impl Jobs {
         let mut notice: Option<Notice> = None;
         for job in list.iter() {
             let mut state = job.state.0.lock().unwrap();
-            if !state.owes_notice() {
+            let mut text = Vec::new();
+            if state.owes_wake() {
+                text.extend(state.wake.take());
+            }
+            state.wake = None;
+            if state.owes_notice() {
+                state.noticed = true;
+                text.push(job.notice(&state));
+            }
+            if text.is_empty() {
                 continue;
             }
-            state.noticed = true;
-            let text = job.notice(&state);
+            let text = text.join("\n\n");
             match &mut notice {
                 Some(notice) => {
                     notice.text.push_str("\n\n");
@@ -305,12 +459,7 @@ impl Jobs {
                 .find(|job| job.id == task_id)
                 .ok_or(Error::UnknownJob)?;
             let mut state = job.state.0.lock().unwrap();
-            let requested = !state.ended && state.cause.is_none();
-            if requested {
-                state.killed = true;
-                state.cause = Some(Cause::CancelledByHost);
-                end_group(job.leader);
-            }
+            let requested = kill(&mut state, job.leader, Cause::CancelledByHost);
             (requested, job.state.clone())
         };
         let (lock, ended) = &*shared;
@@ -319,6 +468,23 @@ impl Jobs {
             state = ended.wait(state).unwrap();
         }
         Ok(requested)
+    }
+
+    pub fn begin_run(&self) {
+        self.runs.lock().unwrap().generation += 1;
+    }
+
+    pub fn end_moved(&self) {
+        let list = self.list.lock().unwrap();
+        let mut runs = self.runs.lock().unwrap();
+        runs.cancelled = Some(runs.generation);
+        for job in list.iter().filter(|job| job.moved_in == runs.cancelled) {
+            kill(
+                &mut job.state.0.lock().unwrap(),
+                job.leader,
+                Cause::CancelledByHost,
+            );
+        }
     }
 
     pub fn report(&self, output_path: &str, kill: bool) -> Result<Report, Error> {
@@ -400,11 +566,7 @@ impl Job {
         if state.ended {
             return None;
         }
-        if state.cause.is_none() {
-            state.killed = true;
-            state.cause = Some(cause);
-            end_group(self.leader);
-        }
+        kill(&mut state, self.leader, cause);
         self.watcher.take()
     }
 }
@@ -424,7 +586,7 @@ impl Drop for Jobs {
     }
 }
 
-fn whole_characters(bytes: &[u8]) -> String {
+pub(crate) fn whole_characters(bytes: &[u8]) -> String {
     let first = bytes
         .iter()
         .take(3)
@@ -455,6 +617,186 @@ fn whole_characters(bytes: &[u8]) -> String {
     }
 }
 
+fn kill(state: &mut State, leader: u32, cause: Cause) -> bool {
+    let killing = !state.ended && state.cause.is_none();
+    if killing {
+        state.killed = true;
+        state.cause = Some(cause);
+        end_group(leader);
+    }
+    killing
+}
+
+fn notify_aside(ready: &Arc<Mutex<Option<Ready>>>) {
+    let ready = ready.clone();
+    thread::spawn(move || notify(&ready));
+}
+
+fn notify(ready: &Mutex<Option<Ready>>) {
+    let ready = ready.lock().unwrap().clone();
+    if let Some(ready) = ready {
+        ready();
+    }
+}
+
+fn read_full_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
+    let mut read = 0;
+    while read < buffer.len() {
+        match file.read_at(&mut buffer[read..], offset + read as u64)? {
+            0 => break,
+            count => read += count,
+        }
+    }
+    Ok(read)
+}
+
+fn line_matches(pattern: &Pattern, line: &[u8]) -> bool {
+    if line.is_ascii() || pattern.names_unicode_script() {
+        if let Some(matched) = std::str::from_utf8(line)
+            .ok()
+            .and_then(|text| pattern.matches(text))
+        {
+            return matched;
+        }
+    }
+    let ascii: String = line
+        .iter()
+        .map(|&byte| if byte >= 0x80 { '?' } else { byte as char })
+        .collect();
+    pattern.matches(&ascii).unwrap_or(false)
+}
+
+fn text_or(bytes: &[u8]) -> &str {
+    std::str::from_utf8(bytes).unwrap_or("(not text)")
+}
+
+impl Scan {
+    fn look(&self, last: bool) -> bool {
+        let mut watch = self.watch.lock().unwrap();
+        if last {
+            watch.output_ended = true;
+        }
+        let Some(rule) = watch.rule.as_mut() else {
+            return false;
+        };
+        let fired = self.scan(rule, last);
+        if fired || last {
+            watch.rule = None;
+        }
+        fired
+    }
+
+    fn scan(&self, rule: &mut Rule, last: bool) -> bool {
+        let Ok(file) = File::open(&self.path) else {
+            return false;
+        };
+        let mut buffer = vec![0u8; SCAN_CHUNK_BYTES];
+        loop {
+            let Ok(read) = read_full_at(&file, &mut buffer, rule.from) else {
+                return false;
+            };
+            if read == 0 {
+                return false;
+            }
+            let mut at = 0;
+            if rule.skipping {
+                let Some(newline) = buffer[..read].iter().position(|&b| b == b'\n') else {
+                    rule.from += read as u64;
+                    if read < buffer.len() {
+                        return false;
+                    }
+                    continue;
+                };
+                at = newline + 1;
+                rule.skipping = false;
+            }
+            while at < read {
+                let newline = buffer[at..read].iter().position(|&b| b == b'\n');
+                if newline.is_none() && !(last && read < buffer.len()) {
+                    break;
+                }
+                let end = newline.map_or(read, |n| at + n);
+                if line_matches(&rule.pattern, &buffer[at..end]) {
+                    if self.fire(&file, rule.from + at as u64, rule.from + end as u64) {
+                        return true;
+                    }
+                    rule.from += at as u64;
+                    return false;
+                }
+                at = (end + 1).min(read);
+            }
+            rule.from += at as u64;
+            if at == 0 && read == buffer.len() {
+                rule.from += read as u64;
+                rule.skipping = true;
+                continue;
+            }
+            if at == 0 || read < buffer.len() {
+                return false;
+            }
+        }
+    }
+
+    fn fire(&self, file: &File, line_start: u64, line_end: u64) -> bool {
+        let first = line_start.saturating_sub(WAKE_WINDOW_BYTES as u64);
+        let mut window = vec![0u8; 2 * WAKE_WINDOW_BYTES + SCAN_CHUNK_BYTES];
+        let Ok(length) = read_full_at(file, &mut window, first) else {
+            return false;
+        };
+        let held = &window[..length];
+        let start = (line_start - first) as usize;
+        let stop = ((line_end - first) as usize).min(length);
+        let mut from = start;
+        for _ in 0..WAKE_CONTEXT_LINES {
+            if from == 0 {
+                break;
+            }
+            from = held[..from - 1]
+                .iter()
+                .rposition(|&b| b == b'\n')
+                .map_or(0, |at| at + 1);
+        }
+        let mut to = stop;
+        for _ in 0..WAKE_CONTEXT_LINES {
+            if to >= length {
+                break;
+            }
+            to = held[to + 1..]
+                .iter()
+                .position(|&b| b == b'\n')
+                .map_or(length, |at| to + 1 + at);
+        }
+        let offset = first + to as u64;
+        let wake = format!(
+            "[SYSTEM NOTIFICATION - NOT USER INPUT]\nBackground job {} is still running and wrote a line matching your wake_on rule.\nThe rule is now gone; set it again to be woken again. You have seen its output up\nto byte {offset} of {}.\nMatching line: {}\nAround it:\n{}",
+            self.id,
+            self.output,
+            text_or(&held[start..stop]),
+            text_or(&held[from..to])
+        );
+        let mut state = self.state.0.lock().unwrap();
+        state.wake = Some(wake);
+        state.seen = offset;
+        true
+    }
+
+    fn line_start(&self, offset: u64) -> (u64, bool) {
+        let Ok(file) = File::open(&self.path) else {
+            return (offset, false);
+        };
+        let first = offset.saturating_sub(SCAN_CHUNK_BYTES as u64);
+        let mut buffer = vec![0u8; (offset - first) as usize];
+        let Ok(read) = read_full_at(&file, &mut buffer, first) else {
+            return (offset, false);
+        };
+        match buffer[..read].iter().rposition(|&b| b == b'\n') {
+            Some(at) => (first + at as u64 + 1, false),
+            None if first == 0 => (0, false),
+            None => (offset, true),
+        }
+    }
+}
+
 fn expire(shared: &Shared, leader: u32, deadline: Instant) {
     let (lock, ended) = &**shared;
     let mut state = lock.lock().unwrap();
@@ -472,7 +814,13 @@ fn expire(shared: &Shared, leader: u32, deadline: Instant) {
     }
 }
 
-fn copy(mut pipes: [Option<File>; 2], mut file: File, stopping: &AtomicBool) {
+fn copy(
+    mut pipes: [Option<File>; 2],
+    mut file: File,
+    stopping: &AtomicBool,
+    scan: &Scan,
+    woken: &Arc<Mutex<Option<Ready>>>,
+) {
     let mut buffer = [0u8; 16 * 1024];
     let mut drained = 0;
     loop {
@@ -504,6 +852,9 @@ fn copy(mut pipes: [Option<File>; 2], mut file: File, stopping: &AtomicBool) {
             }
             if file.write_all(&buffer[..count]).is_err() {
                 return;
+            }
+            if scan.look(false) {
+                notify_aside(woken);
             }
             if stop {
                 drained += count;

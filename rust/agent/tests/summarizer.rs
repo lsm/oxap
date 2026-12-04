@@ -338,6 +338,7 @@ fn a_run_with_the_summarizer_carries_on_from_the_summary() {
                         tool_name: call.name.clone(),
                         parts: vec![],
                         is_error: false,
+                        ..ToolResult::default()
                     },
                 )
                 .unwrap(),
@@ -580,6 +581,7 @@ fn a_transcript_keeps_text_thinking_tool_calls_errors_and_counts_images() {
                 text: "denied".to_string(),
             })],
             is_error: true,
+            ..ToolResult::default()
         }),
     ];
     let Compaction::Completed {

@@ -52,7 +52,7 @@ def main():
         worker = threading.Thread(target=server.serve_forever, daemon=True); worker.start()
         (data / 'providers.json').write_text(json.dumps({'providers':[{'id':'synthetic','api':'openai-completions','base_url':'http://127.0.0.1:9/v1','auth':'none','models':['synthetic-model']}]}))
         (data / 'config.json').write_text(json.dumps({'model':'synthetic-model','provider':'synthetic','api':'openai-completions','workspace':str(root)}))
-        (root / 'hub.json').write_text(json.dumps({'adapters':{'loop':{'type':'oapx'}},'tool_sources':{'hang':{'kind':'remote','protocol':'mcp','endpoint':f'http://127.0.0.1:{server.server_port}/mcp'}}}))
+        (root / 'hub.json').write_text(json.dumps({'adapters':{'loop':{'type':'oxap'}},'tool_sources':{'hang':{'kind':'remote','protocol':'mcp','endpoint':f'http://127.0.0.1:{server.server_port}/mcp'}}}))
         environment = {'PATH':'/usr/bin:/bin','HOME':str(home),'TMPDIR':str(root),'NODE_ENV':'test','OXAP_KEYCHAIN_SERVICE':'oap-verify-'+str(uuid.uuid4())}
         command = [str(binary)]
         if sys.platform == 'darwin':

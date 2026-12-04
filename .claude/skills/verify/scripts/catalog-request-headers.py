@@ -41,7 +41,9 @@ class Provider(base.Provider):
 def missing_header_inference(binary, environment, root):
     clean = dict(environment)
     clean.pop('EXAMPLE_HEADER', None)
-    process = subprocess.Popen([str(binary), 'serve', 'provider', '--stdio'], cwd=root,
+    config = root / 'provider.json'
+    config.write_text(json.dumps({'provider': {'stdio': 'raw'}}))
+    process = subprocess.Popen([str(binary), 'serve', '--config', str(config)], cwd=root,
                                env=clean, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL, text=True)
     frames = queue.Queue()
@@ -118,7 +120,7 @@ def main():
         config = {'overrides': [{'id': 'deepseek', 'base_url': url, 'models': ['synthetic-model'], 'headers': {'X-Override': 'override'}}]}
         (data / 'providers.json').write_text(json.dumps(config))
         (data / 'config.json').write_text(json.dumps({'model': 'synthetic-model', 'provider': 'deepseek', 'api': 'openai-completions', 'workspace': str(root)}))
-        (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oapx'}}}))
+        (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oxap'}}}))
         environment.update({'EXAMPLE_HEADER': 'fixture-tenant-value', 'OXAP_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())})
         command = [str(binary)]
         if sys.platform == 'darwin':

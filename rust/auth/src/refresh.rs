@@ -4,8 +4,9 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::keychain::{Keychain, SaveError};
-use crate::oauth::LoginError;
+use crate::oauth::{now_ms, LoginError};
 use crate::store::{AuthStore, ProviderAuth, StoreError};
+use crate::SystemKeychain;
 
 pub const DEFAULT_REFRESH_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -88,9 +89,65 @@ impl RefreshLock {
         id: &str,
         refresh: impl FnOnce(&str, Option<&str>) -> Result<ProviderAuth, LoginError>,
     ) -> Result<ProviderAuth, RefreshError> {
+        self.refresh_if(
+            id,
+            || stored(home, keychain, service, id),
+            |auth| AuthStore::save_provider(home, keychain, service, id, auth),
+            |_| true,
+            refresh,
+        )
+    }
+
+    pub fn access_for_inference(
+        &self,
+        home: &Path,
+        service: &str,
+        id: &str,
+        rejected: Option<&str>,
+        refresh: impl FnOnce(&str, Option<&str>) -> Result<ProviderAuth, LoginError>,
+    ) -> Result<String, RefreshError> {
+        let due = |auth: &ProviderAuth| {
+            matches!(
+                auth,
+                ProviderAuth::OAuth { access, expires, .. }
+                    if *expires <= now_ms() || rejected == Some(access.as_str())
+            )
+        };
+        let read = || stored(home, &SystemKeychain, service, id);
+        let auth = read()?;
+        let auth = if due(&auth) {
+            self.refresh_if(
+                id,
+                read,
+                |auth| AuthStore::save_system_provider(home, service, id, auth),
+                due,
+                |token, data| {
+                    if token.is_empty() {
+                        return Err(LoginError::Malformed);
+                    }
+                    refresh(token, data)
+                },
+            )?
+        } else {
+            auth
+        };
+        match auth {
+            ProviderAuth::OAuth { access, .. } => Ok(access),
+            ProviderAuth::ApiKey { .. } => Err(RefreshError::NoStoredLogin(id.to_owned())),
+        }
+    }
+
+    fn refresh_if(
+        &self,
+        id: &str,
+        read: impl FnOnce() -> Result<ProviderAuth, RefreshError>,
+        write: impl Fn(ProviderAuth) -> Result<(), SaveError>,
+        due: impl FnOnce(&ProviderAuth) -> bool,
+        refresh: impl FnOnce(&str, Option<&str>) -> Result<ProviderAuth, LoginError>,
+    ) -> Result<ProviderAuth, RefreshError> {
         let generation = match self.acquire(id) {
             Turn::Owner(generation) => generation,
-            Turn::Renewed => return stored(home, keychain, service, id),
+            Turn::Renewed => return read(),
             Turn::Failed => return Err(RefreshError::Failed),
             Turn::TimedOut => return Err(RefreshError::TimedOut),
         };
@@ -100,7 +157,12 @@ impl RefreshLock {
             generation,
             renewed: false,
         };
-        let renewed = match stored(home, keychain, service, id)? {
+        let current = read()?;
+        if !due(&current) {
+            owner.renewed = true;
+            return Ok(current);
+        }
+        let renewed = match current {
             ProviderAuth::OAuth {
                 refresh: token,
                 provider_data,
@@ -108,7 +170,7 @@ impl RefreshLock {
             } => refresh(&token, provider_data.as_deref())?,
             ProviderAuth::ApiKey { .. } => return Err(RefreshError::NoStoredLogin(id.to_owned())),
         };
-        let save = || AuthStore::save_provider(home, keychain, service, id, renewed.clone());
+        let save = || write(renewed.clone());
         save().or_else(|_| save()).map_err(RefreshError::NotSaved)?;
         owner.renewed = true;
         Ok(renewed)

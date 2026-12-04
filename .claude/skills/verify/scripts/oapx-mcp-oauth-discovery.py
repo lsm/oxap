@@ -65,7 +65,7 @@ def main():
         thread.start()
         (data / 'config.json').write_text(json.dumps({'model': 'synthetic-model', 'provider': 'synthetic', 'api': 'openai-completions', 'workspace': str(root)}))
         (data / 'providers.json').write_text(json.dumps({'providers': [{'id': 'synthetic', 'api': 'openai-completions', 'base_url': server.origin, 'auth': 'none', 'models': ['synthetic-model']}]}))
-        (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oapx'}}, 'tool_sources': {'demo': {'kind': 'remote', 'protocol': 'mcp', 'endpoint': server.origin + '/mcp'}}}))
+        (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oxap'}}, 'tool_sources': {'demo': {'kind': 'remote', 'protocol': 'mcp', 'endpoint': server.origin + '/mcp'}}}))
         environment = {'PATH': '/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(root), 'NODE_ENV': 'test', 'OXAP_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())}
         command = [str(binary)]
         if sys.platform == 'darwin':

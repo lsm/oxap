@@ -168,7 +168,7 @@ def inference_journeys(run, start, home, provider):
 
             port = free_port()
             built_in = {'stdio': 'raw', 'adapter': 'loop', 'provider': 'cohosted',
-                        'adapters': {'loop': {'type': 'oapx'}}}
+                        'adapters': {'loop': {'type': 'oxap'}}}
             auth = envelope(AGENT, 'provider.credential.grant.request', 'grant',
                             {'provider_id': 'synthetic', 'nonce': 'agent', 'ttl_ms': 1000})
             models_query = envelope(AGENT, 'models.request', 'models', {
@@ -213,7 +213,7 @@ def inference_journeys(run, start, home, provider):
                                                 ({'model': other}, {}, 'other-model'),
                                                 ({}, {'OXAP_OAP_MODEL': other}, 'other-model'),
                                                 ({'model': first}, {'OXAP_OAP_MODEL': other}, 'synthetic-model')]:
-                loop = {**direct, 'adapters': {'loop': {'type': 'oapx', **configured}}}
+                loop = {**direct, 'adapters': {'loop': {'type': 'oxap', **configured}}}
                 result = run({'agent': loop}, open_session, submit, extra=extra)
                 assert result.returncode == 0, result
                 frames = [json.loads(line) for line in result.stdout.splitlines()]
@@ -225,7 +225,7 @@ def inference_journeys(run, start, home, provider):
                 ({'model': 'other-model'}, {}, 'takes a model ref'),
                 ({}, {'OXAP_OAP_MODEL': 'other-model'}, 'takes a model ref'),
             ]:
-                loop = {**direct, 'adapters': {'loop': {'type': 'oapx', **configured}}}
+                loop = {**direct, 'adapters': {'loop': {'type': 'oxap', **configured}}}
                 result = run({'agent': loop}, open_session, extra=extra)
                 assert result.returncode == 1 and not result.stdout and diagnostic in result.stderr, result
                 print(f'{configured or extra} refused with exit {result.returncode}')
@@ -262,8 +262,20 @@ def main():
             return subprocess.Popen([*command, config], cwd=root, env=env, stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
-        built_in = {'stdio': 'raw', 'adapter': 'loop', 'adapters': {'loop': {'type': 'oapx'}}}
+        built_in = {'stdio': 'raw', 'adapter': 'loop', 'adapters': {'loop': {'type': 'oxap'}}}
         auth = envelope(AGENT, 'auth.providers.request', 'auth')
+
+        for binding, settings in [
+            (provider, {'OXAP_PROVIDER_SERVICE_URL': 'http://127.0.0.1:1',
+                        'OXAP_PROVIDER_SERVICE_SECURITY': 'loopback'}),
+            (provider, {'OXAP_PROVIDER_SERVICE_SECURITY': 'loopback'}),
+            ({'http': f'127.0.0.1:{free_port()}'}, {'OXAP_PROVIDER_SERVICE_SECURITY': 'loopback'}),
+        ]:
+            result = run({'agent': built_in, 'provider': binding}, auth, extra=settings)
+            assert result.returncode == 1 and not result.stdout, result
+            assert 'remote-provider settings require a standalone raw Agent' in result.stderr, result
+            assert not list(home.iterdir()) and not (root / 'data').exists()
+            print(f'remote-provider settings with a Provider binding refused before serving, exit {result.returncode}')
         count = 0
         for document, requests in [
             ({'agent': built_in, 'provider': provider}, [auth, describe]),
@@ -287,8 +299,12 @@ def main():
                                  ({'provider': provider}, 'specimen.error')]:
             result = run(document, specimen)
             assert result.returncode == 0, result
-            first = json.loads(result.stdout.splitlines()[0])
-            assert first.get('control') == answer and first.get('in_reply_to') == 'specimen', result.stdout
+            first, *frames = [json.loads(line) for line in result.stdout.splitlines()]
+            assert first.get('control') == answer and first.get('id') == 'specimen', result.stdout
+            if answer == 'specimen.accepted':
+                assert [frame['type'] for frame in frames] == first['types'], result.stdout
+            else:
+                assert first.get('code') == 'unsupported' and not frames, result.stdout
             print(f'{document["provider"]} answered a specimen request with {answer}, exit {result.returncode}')
 
         conflict = run({'agent': {'stdio': 'multi_session'}, 'provider': provider})
@@ -338,7 +354,7 @@ def main():
         assert 'cohosted requires provider.http' in invalid_selection.stderr, invalid_selection
         count += 3 + mixed(start, agent, provider, capabilities, describe)
         inference_journeys(run, start, home, provider)
-        print(f'PASS: two config refusals, {count} discovery and routing requests, two runs and one inference settled')
+        print(f'PASS: five config refusals, {count} discovery and routing requests, two runs and one inference settled')
 
 
 if __name__ == '__main__':

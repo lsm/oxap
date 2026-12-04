@@ -1,4 +1,4 @@
-"""A configurable fake ``oapx serve agent,provider --stdio`` host.
+"""A configurable fake host for composed Agent and Provider raw stdio.
 
 One script driven by a JSON config so the matrix of scenarios does not need a
 file each. It answers ``protocol.initialize.request`` and
@@ -126,7 +126,7 @@ def handshake(request: Dict[str, Any], mode: str) -> None:
         emit(envelope(AGENT, "protocol.initialize.response", {"protocol_version": version, "profile": AGENT,
                                                               "endpoint": {"id": "fixture"}}, in_reply_to=request.get("id")))
         return
-    emit(envelope(AGENT, "capabilities.response", {"endpoint": {"id": "oapx.agent"}, "features": {}},
+    emit(envelope(AGENT, "capabilities.response", {"endpoint": {"id": "oxap.agent"}, "features": {}},
                   in_reply_to=request.get("id"), capability_revision="fixture-rev-1"))
 
 

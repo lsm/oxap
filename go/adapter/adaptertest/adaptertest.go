@@ -395,7 +395,7 @@ type servedCatalog struct {
 
 func submitControls(descriptor adapter.Descriptor) []string {
 	var offered []string
-	for _, key := range []string{protocol.FeatureInstructions, protocol.FeatureModelSelection, protocol.FeatureStructuredOutput, protocol.FeatureToolSelection} {
+	for _, key := range []string{protocol.FeatureInstructions, protocol.FeatureModelSelection, protocol.FeatureStructuredOutput, protocol.FeatureSkillSelection, protocol.FeatureToolSelection} {
 		if support, ok := descriptor.Capabilities.EffectiveSupport(key); ok && support.Level != protocol.SupportUnavailable {
 			offered = append(offered, key)
 		}

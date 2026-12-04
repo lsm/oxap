@@ -15,16 +15,13 @@ const USAGE: &str = "usage: oap-rust-hub serve [--addr=A | --stdio] [--session-h
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(rest) = args.strip_prefix(&["auth".to_owned(), "login".to_owned()]) {
-        return login::run(rest);
-    }
-    if let Some(rest) = args.strip_prefix(&["auth".to_owned(), "providers".to_owned()]) {
-        return login::run_providers(rest);
-    }
-    let Some(("serve", flags)) = args.split_first().map(|(verb, rest)| (verb.as_str(), rest))
-    else {
-        eprintln!("{USAGE}; {}; {}", login::USAGE, login::PROVIDERS_USAGE);
-        return ExitCode::from(2);
+    let flags = match args.split_first().map(|(verb, rest)| (verb.as_str(), rest)) {
+        Some(("auth", rest)) => return login::run_auth(rest),
+        Some(("serve", rest)) => rest,
+        _ => {
+            eprintln!("{USAGE}\n{}", login::AUTH_SYNOPSIS);
+            return ExitCode::from(2);
+        }
     };
     if let Some((_, rest)) = flags.split_first().filter(|(role, _)| *role == "provider") {
         return serve_provider(rest);

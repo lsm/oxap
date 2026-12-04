@@ -68,7 +68,10 @@ def main():
         "OXAP_KEYCHAIN_SERVICE": service,
         "DEEPSEEK_BASE_URL": "http://127.0.0.1:%d" % server.server_address[1],
     }
-    child = subprocess.Popen([binary, "serve", "provider", "--stdio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+    config = os.path.join(home, "provider.json")
+    with open(config, "w") as document:
+        json.dump({"provider": {"stdio": "raw"}}, document)
+    child = subprocess.Popen([binary, "serve", "--config", config], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
     lines = []
 
     def read():

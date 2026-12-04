@@ -11,10 +11,205 @@ use oxap_provider_catalog::Catalog;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-pub const USAGE: &str = "oap-rust-hub auth login --provider ID [--json] signs in to a provider and stores its credential";
-pub const PROVIDERS_USAGE: &str = "oap-rust-hub auth providers [--json] lists providers";
+pub const AUTH_SYNOPSIS: &str = concat!(
+    "  oap-rust-hub auth providers [--json]\n",
+    "  oap-rust-hub auth login --provider <id> [--json]\n",
+    "  oap-rust-hub auth mcp-login --endpoint <url>\n",
+    "  oap-rust-hub auth mcp-status --endpoint <url>",
+);
 
 const FIXTURE: &str = "test-fixture";
+
+pub fn run_auth(args: &[String]) -> ExitCode {
+    match args.split_first().map(|(verb, rest)| (verb.as_str(), rest)) {
+        Some(("providers", rest)) => run_providers(rest),
+        Some(("login", rest)) => run(rest),
+        Some(("mcp-login", rest)) => run_mcp_login(rest),
+        Some(("mcp-status", rest)) => run_mcp_status(rest),
+        _ => usage(),
+    }
+}
+
+pub fn run_mcp_login(args: &[String]) -> ExitCode {
+    run_mcp_command(args, |endpoint| {
+        mcp_login(endpoint).map(|()| "authenticated")
+    })
+}
+
+pub fn run_mcp_status(args: &[String]) -> ExitCode {
+    run_mcp_command(args, mcp_status)
+}
+
+fn run_mcp_command(
+    args: &[String],
+    command: impl FnOnce(&str) -> Result<&'static str, &'static str>,
+) -> ExitCode {
+    let endpoint = match args {
+        [flag, endpoint] if flag == "--endpoint" => endpoint,
+        _ => return usage(),
+    };
+    match command(endpoint) {
+        Ok(message) => {
+            println!("{message}");
+            ExitCode::SUCCESS
+        }
+        Err(code) => {
+            eprintln!("error: {code}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn mcp_status(_: &str) -> Result<&'static str, &'static str> {
+    Err("UnsupportedPlatform")
+}
+
+#[cfg(unix)]
+fn mcp_status(endpoint: &str) -> Result<&'static str, &'static str> {
+    oxap_tools::mcp_oauth::safe_url(endpoint, true).map_err(|_| "InvalidOAuthUrl")?;
+    let home = std::env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .ok_or("NoHomeDir")?;
+    let store = AuthStore::load_default(Path::new(&home), &SystemKeychain, &keychain_service())
+        .map_err(|error| match error {
+            oxap_auth::StoreError::Read { .. } => "AuthLoginFailed",
+            _ => "SyntaxError",
+        })?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "AuthLoginFailed")?
+        .as_millis();
+    let now = i64::try_from(now).map_err(|_| "AuthLoginFailed")?;
+    stored_mcp_status(
+        store.providers.get(&format!("mcp:{endpoint}")),
+        endpoint,
+        now,
+    )
+}
+
+#[cfg(unix)]
+#[derive(serde::Deserialize)]
+struct McpStatusRegistration {
+    client_id: String,
+    issuer: String,
+    token_endpoint: String,
+    resource: String,
+}
+
+#[cfg(unix)]
+fn stored_mcp_status(
+    auth: Option<&ProviderAuth>,
+    endpoint: &str,
+    now: i64,
+) -> Result<&'static str, &'static str> {
+    let Some(ProviderAuth::OAuth {
+        access,
+        refresh,
+        expires,
+        provider_data: Some(data),
+    }) = auth
+    else {
+        return Err("AuthLoginFailed");
+    };
+    let registration: McpStatusRegistration = serde_json::from_str(data).map_err(|error| {
+        if error.is_eof() {
+            "UnexpectedEndOfInput"
+        } else if error.is_syntax() {
+            "SyntaxError"
+        } else if error.to_string().starts_with("duplicate field ") {
+            "DuplicateField"
+        } else {
+            "InvalidOAuthResponse"
+        }
+    })?;
+    if !data.trim_start().starts_with('{')
+        || registration.client_id.is_empty()
+        || registration.issuer.is_empty()
+        || registration.token_endpoint.is_empty()
+        || registration.resource != endpoint
+    {
+        return Err("InvalidOAuthResponse");
+    }
+    if access.is_empty() || *expires <= now {
+        return Err("AuthLoginFailed");
+    }
+    Ok(if refresh.is_empty() {
+        "authenticated"
+    } else {
+        "authenticated (refreshable)"
+    })
+}
+
+#[cfg(not(unix))]
+fn mcp_login(_: &str) -> Result<(), &'static str> {
+    Err("UnsupportedPlatform")
+}
+
+#[cfg(unix)]
+fn mcp_login(endpoint: &str) -> Result<(), &'static str> {
+    let home = std::env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .ok_or("CredentialNotSaved")?;
+    let store = oxap_tools::mcp_oauth_credentials::CredentialStore {
+        home: Path::new(&home),
+        keychain: &SystemKeychain,
+        service: &keychain_service(),
+    };
+    store
+        .login(endpoint, &mut |url| println!("{url}"))
+        .map_err(mcp_login_error)
+}
+
+#[cfg(unix)]
+fn mcp_login_error(error: oxap_tools::mcp_oauth_login::Error) -> &'static str {
+    use oxap_auth::CallbackError;
+    use oxap_tools::{mcp, mcp_oauth, mcp_oauth_login::Error};
+
+    match error {
+        Error::Discovery(error) => match error {
+            mcp_oauth::Error::Url => "InvalidOAuthUrl",
+            mcp_oauth::Error::Challenge => "InvalidOAuthChallenge",
+            mcp_oauth::Error::Metadata => "InvalidOAuthMetadata",
+            mcp_oauth::Error::Resource => "InvalidOAuthResource",
+            mcp_oauth::Error::Issuer => "InvalidOAuthIssuer",
+            mcp_oauth::Error::Pkce => "UnsupportedOAuthPkce",
+        },
+        Error::Mcp(mcp::Error::HttpFailure) => "McpHttpFailure",
+        Error::Mcp(mcp::Error::InvalidResponse) => "InvalidMcpResponse",
+        Error::Mcp(mcp::Error::Closed) => "McpServerClosed",
+        Error::Mcp(mcp::Error::Timeout) => "Timeout",
+        Error::Mcp(mcp::Error::Cancelled) => "Cancelled",
+        Error::Mcp(mcp::Error::Io(error)) => mcp_login_io_error(&error),
+        Error::NotRequired => "OAuthNotRequired",
+        Error::RegistrationUnavailable => "OAuthRegistrationUnavailable",
+        Error::Response => "InvalidOAuthResponse",
+        Error::Request => "OAuthRequestFailed",
+        Error::Client => "UnsupportedOAuthClient",
+        Error::Token => "UnsupportedOAuthToken",
+        Error::Store(_) | Error::Save(_) | Error::SaveFile(_) => "CredentialNotSaved",
+        Error::Callback(CallbackError::TimedOut) => "LoginTimedOut",
+        Error::Callback(CallbackError::Cancelled) => "AuthFlowCancelled",
+        _ => "OAuthFailed",
+    }
+}
+
+#[cfg(unix)]
+fn mcp_login_io_error(error: &io::Error) -> &'static str {
+    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(error);
+    while let Some(error) = source {
+        if let Some(error) = error.downcast_ref::<io::Error>() {
+            match error.kind() {
+                io::ErrorKind::ConnectionRefused => return "ConnectionRefused",
+                io::ErrorKind::ConnectionReset => return "ConnectionReset",
+                io::ErrorKind::TimedOut => return "Timeout",
+                _ => {}
+            }
+        }
+        source = error.source();
+    }
+    "OAuthFailed"
+}
 
 fn fixture_requested() -> bool {
     std::env::var("OXAP_TEST_FIXTURE_PROVIDER")
@@ -38,10 +233,7 @@ pub fn run_providers(args: &[String]) -> ExitCode {
     let json = match args {
         [] => false,
         [flag] if flag == "--json" => true,
-        _ => {
-            eprintln!("usage: {PROVIDERS_USAGE}");
-            return ExitCode::from(2);
-        }
+        _ => return usage(),
     };
     match write_providers(&mut io::stdout().lock(), json) {
         Ok(()) => ExitCode::SUCCESS,
@@ -154,8 +346,8 @@ pub fn run(args: &[String]) -> ExitCode {
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: {USAGE}");
-    ExitCode::from(2)
+    eprintln!("Usage:\n{AUTH_SYNOPSIS}\nerror: InvalidArgument");
+    ExitCode::FAILURE
 }
 
 impl Login {
@@ -278,16 +470,7 @@ impl Login {
         let key = Catalog::embedded()
             .credential_key(&self.provider)
             .to_owned();
-        if cfg!(target_os = "macos") {
-            AuthStore::save_provider(home, &SystemKeychain, &keychain_service(), &key, auth)
-                .map_err(|error| failed(error.to_string()))
-        } else {
-            let mut store =
-                AuthStore::load_file(home).map_err(|error| failed(error.to_string()))?;
-            store.providers.insert(key, auth);
-            store
-                .save_file(home)
-                .map_err(|error| failed(error.to_string()))
-        }
+        AuthStore::save_system_provider(home, &keychain_service(), &key, auth)
+            .map_err(|error| failed(error.to_string()))
     }
 }

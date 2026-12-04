@@ -54,7 +54,7 @@ func runOAPHost(scenario string) {
 				"protocol_version": version, "profile": oapAgent, "endpoint": map[string]any{"id": "fake"},
 			}))
 		case "capabilities.request":
-			response := oapFakeReply(request, "capabilities.response", map[string]any{"endpoint": map[string]any{"id": "oapx.agent"},
+			response := oapFakeReply(request, "capabilities.response", map[string]any{"endpoint": map[string]any{"id": "oxap.agent"},
 				"features": map[string]any{"action.tools.provide": map[string]any{"level": "native"}},
 				"sources":  []map[string]any{{"id": "attached-files", "kind": "process"}, {"id": "oapx", "kind": "native"}}})
 			response.CapabilityRevision = "fake-rev-1"
@@ -141,7 +141,7 @@ func runOAPHost(scenario string) {
 				first, _ := tools[0].(map[string]any)
 				providedTool = fmt.Sprintf("%v owned by %v from %v", first["name"], first["execution_owner"], first["source"])
 			}
-			oapxSettings := opening.obj("metadata").obj("oapx")
+			oapxSettings := opening.obj("metadata").obj("oxap")
 			openSettings = fmt.Sprintf("reasoning=%v output=%v user_input=%v permission_mode=%v", opening["reasoning_level"], oapxSettings["output"], oapxSettings["user_input"], oapxSettings["permission_mode"])
 			response := oapFakeReply(request, "session.open.response", map[string]any{"session_id": sessionID, "status": "idle"})
 			response.SessionID = sessionID
@@ -715,7 +715,7 @@ func selectedCatalogModel() (map[string]any, bool) {
 }
 
 func TestOAPOpenRefusesWhatTheEndpointWouldIgnore(t *testing.T) {
-	bare := &transport{agentEndpoint: "oapx.agent-control", agentFeatures: map[string]bool{}}
+	bare := &transport{agentEndpoint: "oxap.agent-control", agentFeatures: map[string]bool{}}
 	for name, req := range map[string]AgentRequest{
 		"tools":      {Tools: []Tool{{Name: "lookup", ParametersSchemaJSON: "{}"}}},
 		"max tokens": {Options: &RunOptions{MaxTokens: MaxTokens(10)}},
@@ -729,7 +729,7 @@ func TestOAPOpenRefusesWhatTheEndpointWouldIgnore(t *testing.T) {
 	}
 	payload, err := oapOpenPayload(bare, "session-1", AgentRequest{})
 	if err != nil || payload["metadata"] != nil {
-		t.Fatalf("an endpoint other than oapx.agent was sent oapx settings: %v, %+v", err, payload)
+		t.Fatalf("an endpoint other than oxap.agent was sent oapx settings: %v, %+v", err, payload)
 	}
 }
 

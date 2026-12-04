@@ -1,13 +1,13 @@
 # Two ways oxap runs a model
 
-`oxap serve agent` (and everything built on it: the TUI, the SDKs,
-`oxap run`) answers every client with the same OAP envelopes. Behind it, a
-model is reached one of two ways, and the choice is `--backend`.
+The Agent binding of `oxap serve --config`, the TUI, the SDKs and `oxap run`
+use the same OAP envelopes. A service document selects the adapter with
+`agent.adapter`. The `run` command selects it with `--backend`.
 
 | | Provider layer | Harness layer |
 | --- | --- | --- |
 | What runs the agent | oxap's built-in loop | a vendor's own harness, at a pinned version |
-| Selected by | no `--backend`, or `--backend oapx` | `--backend claude`, `codex`, `pi`, `opencode`, `acp`, `hermes` or `deepseek` |
+| Selected by | an adapter of type `oxap` | an adapter of type `claude`, `codex`, `pi`, `opencode`, `acp`, `hermes` or `deepseek` |
 | Model chosen by | `--model <provider>/<api>@<model>` | the harness's own configuration, or the entry's `model` |
 | Endpoints come from | [`providers/catalog.json`](../providers/catalog.json), and custom providers in `~/.oxap/providers.json` | the harness, or a catalog provider the entry routes it to |
 | Configured in | the provider catalog and [custom endpoints](custom-endpoints.md) | a registry entry shaped like [`examples/oap-serve.json`](../examples/oap-serve.json) |
@@ -27,8 +27,9 @@ is behind it.
 oxap run --model <provider>/<api>@<model> "say hi"
 ```
 
-`OXAP_PROVIDER_SERVICE_URL` moves the provider calls to a remote
-`oxap serve provider`, without changing anything above it.
+For a standalone raw Agent using the built-in adapter,
+`OXAP_PROVIDER_SERVICE_URL` selects a remote Provider service. Run that
+service with `oxap serve --config` and a `provider.http` binding.
 
 ## Harness layer
 

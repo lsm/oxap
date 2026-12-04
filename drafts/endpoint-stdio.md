@@ -198,7 +198,8 @@ with `outcome: "choose"` and changes nothing; `graceful` stops admitting,
 cancels queued runs (`lost` until restart recovery lands) and lets running
 runs finish, then the endpoint exits as at EOF; `force` exits at once without
 the settle window. Once one is accepted, an open, a submit or a compaction is
-refused `shutting_down`. Both `oapx serve agent` and `goap serve agent` serve it.
+refused `shutting_down`. The raw Agent binding of `oxap serve --config` and
+`goap serve agent` both serve it.
 Both also map signals: the first SIGINT or SIGTERM is a graceful shutdown and
 the second a forced one, each announced on stderr with the runs still active,
 and a third ends `goap serve agent` outright. Each stops reading stdin once
@@ -212,8 +213,8 @@ is the session's lifetime:
   what it already admitted, flushes stdout, and exits **0** after every
   co-hosted profile has also completed clean shutdown.
 - **SIGINT / SIGTERM** start the shutdown above: the first is graceful (in
-  `oapx serve agent` it also waits for co-hosted provider inferences and auth
-  flows), the second forces.
+  a composed raw stdio service it also waits for co-hosted Provider inferences
+  and auth flows), the second forces.
 - A teardown that cannot deliver what the endpoint already admitted, within a
   bounded window, exits **non-zero**. This is the hung-up host: one that closed
   its stdin but stopped reading its stdout, so the pipe fills and the last

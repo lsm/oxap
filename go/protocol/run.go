@@ -1,6 +1,9 @@
 package protocol
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
 
 type RunStatus string
 
@@ -93,13 +96,14 @@ type RunCompletedPayload struct {
 }
 
 type RunFailedPayload struct {
-	SessionID  SessionID         `json:"session_id"`
-	RunID      RunID             `json:"run_id"`
-	Error      ProtocolError     `json:"error"`
-	Usage      *Usage            `json:"usage,omitempty"`
-	DurationMS int64             `json:"duration_ms,omitempty"`
-	Recovery   *RecoveryMetadata `json:"recovery,omitempty"`
-	SettledBy  string            `json:"settled_by,omitempty"`
+	SessionID    SessionID         `json:"session_id"`
+	RunID        RunID             `json:"run_id"`
+	Error        ProtocolError     `json:"error"`
+	RetryAfterMS *int64            `json:"retry_after_ms,omitempty"`
+	Usage        *Usage            `json:"usage,omitempty"`
+	DurationMS   int64             `json:"duration_ms,omitempty"`
+	Recovery     *RecoveryMetadata `json:"recovery,omitempty"`
+	SettledBy    string            `json:"settled_by,omitempty"`
 }
 
 type RunCancelledPayload struct {
@@ -145,6 +149,26 @@ type ToolSourceDescriptor struct {
 	DisplayName string `json:"display_name,omitempty"`
 	Protocol    string `json:"protocol,omitempty"`
 	Endpoint    string `json:"endpoint,omitempty"`
+}
+
+type SkillsListRequest struct {
+	SessionID             SessionID `json:"session_id"`
+	AllowDegradedFeatures []string  `json:"allow_degraded_features,omitempty"`
+}
+
+func (r SkillsListRequest) AllowsDegraded(key string) bool {
+	return slices.Contains(r.AllowDegradedFeatures, key)
+}
+
+type SkillDescriptor struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Enabled     bool   `json:"enabled"`
+}
+
+type SkillsListResponse struct {
+	SessionID SessionID         `json:"session_id"`
+	Skills    []SkillDescriptor `json:"skills"`
 }
 
 type ToolsListRequest struct {

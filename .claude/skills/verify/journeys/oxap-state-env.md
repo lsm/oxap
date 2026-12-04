@@ -41,9 +41,8 @@ home holds afterwards, and which payload dump was written:
   one is set; nothing is written.
 - `empty new token`: an empty `OXAP_PROVIDER_SERVICE_TOKEN` is refused as
   invalid, whatever `OAPX_PROVIDER_SERVICE_TOKEN` holds.
-- `disagreeing metadata`: the open carries `oxap` and `oapx` settings that
-  differ, and the hub's open fails with `InvalidSubmission` before any model
-  request.
+- `retired oapx metadata`: the open also carries `oapx` settings asking for
+  `ask` mode, which are not read, so the run completes under the `oxap` ones.
 
 It ends with `ok` and exits 0. The second script runs from a home
 in a fresh workspace, so a background job's `output_path` must be under the

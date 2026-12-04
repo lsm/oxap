@@ -91,8 +91,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       break;
     case `${agent}:capabilities.request`:
       send(request, "capabilities.response", process.env.OAP_FIXTURE_BARE
-        ? { endpoint: { id: "oapx.agent-control" }, features: { "auth.providers": true, "auth.login": true } }
-        : { endpoint: { id: "oapx.agent" }, features: { "auth.providers": true, "auth.login": true, "action.tools.provide": { level: "native" } }, sources: [{ id: "attached-files", kind: "process" }, { id: "oapx", kind: "native" }] }, { capability_revision: "r1" });
+        ? { endpoint: { id: "oxap.agent-control" }, features: { "auth.providers": true, "auth.login": true } }
+        : { endpoint: { id: "oxap.agent" }, features: { "auth.providers": true, "auth.login": true, "action.tools.provide": { level: "native" } }, sources: [{ id: "attached-files", kind: "process" }, { id: "oapx", kind: "native" }] }, { capability_revision: "r1" });
       break;
     case `${agent}:auth.providers.request`:
       send(request, "auth.providers.response", { providers: [{ id: "fixture", name: "Fixture", auth_kinds: ["api_key"], auth_status: authenticated ? "authenticated" : "login_required" }] });
@@ -210,7 +210,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         break;
       }
       if (request.payload.model_id?.endsWith("@settings")) {
-        const said = `reasoning=${opened.reasoning_level} output=${opened.metadata?.oapx?.output} user_input=${opened.metadata?.oapx?.user_input} participant=${participant}`;
+        const said = `reasoning=${opened.reasoning_level} output=${opened.metadata?.oxap?.output} user_input=${opened.metadata?.oxap?.user_input} participant=${participant}`;
         event(agent, "run.completed", { session_id: request.payload.session_id, run_id: "run-1", final_response: { role: "assistant", content: said }, stop_reason: "end_turn" }, { session_id: request.payload.session_id, run_id: "run-1", sequence: 2 });
         break;
       }

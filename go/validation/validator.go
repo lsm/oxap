@@ -632,6 +632,10 @@ func payloadTarget(t protocol.EnvelopeType) any {
 		return &protocol.RunFailedPayload{}
 	case protocol.TypeRunCancelled:
 		return &protocol.RunCancelledPayload{}
+	case protocol.TypeSkillsListRequest:
+		return &protocol.SkillsListRequest{}
+	case protocol.TypeSkillsListResponse:
+		return &protocol.SkillsListResponse{}
 	case protocol.TypeActionToolsListRequest:
 		return &protocol.ToolsListRequest{}
 	case protocol.TypeActionToolsListResponse:

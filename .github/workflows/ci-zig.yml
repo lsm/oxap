@@ -383,8 +383,14 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Compare Zig and Rust auth usage
+        run: python3 .claude/skills/verify/scripts/rust-auth-usage.py /tmp/oapx-parity/bin/oxap rust/target/debug/oap-rust-hub
+
       - name: Require command exit evidence through every public SDK
         run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oapx-parity/bin/oxap --output-dir /tmp/oap-sdk-command
+
+      - name: Require Rust provider model metadata from the shared cache
+        run: python3 .claude/skills/verify/scripts/rust-hub-model-metadata.py rust/target/debug/oap-rust-hub
 
       - name: Require the Go inference layer to serve the trace oapx and the Rust hub serve
         env:
@@ -479,16 +485,13 @@ jobs:
       - name: Verify the install and its package carry only oxap
         run: python3 .claude/skills/verify/scripts/oxap-packaging.py /tmp/oapx-hub
 
-      - name: Verify service configuration and Agent adapter selection
+      - name: Run the 0.2 journeys on the oxap unpacked from a release-shaped archive
         run: |
-          python3 .claude/skills/verify/scripts/service-config.py /tmp/oapx-hub/bin/oxap
-          python3 .claude/skills/verify/scripts/serve-config.py /tmp/oapx-hub/bin/oxap
-          python3 .claude/skills/verify/scripts/oxap-run-config.py /tmp/oapx-hub/bin/oxap
+          tar -C /tmp/oapx-hub/bin -czf /tmp/oxap-linux-x64.tar.gz oxap
+          python3 .claude/skills/verify/scripts/oxap-package-smoke.py /tmp/oxap-linux-x64.tar.gz
 
-      - name: Verify OXAP-only state and settings, and the legacy-state refusal
-        env:
-          NODE_ENV: test
-        run: python3 .claude/skills/verify/scripts/oxap-state-env.py /tmp/oapx-hub/bin/oxap
+      - name: Verify oxap run reads the service configuration
+        run: python3 .claude/skills/verify/scripts/oxap-run-config.py /tmp/oapx-hub/bin/oxap
 
       - name: Verify Claude custom endpoint routing and key redaction
         run: python3 .claude/skills/verify/scripts/claude-model-endpoint.py --binary /tmp/oapx-hub/bin/oxap
@@ -508,6 +511,11 @@ jobs:
       - name: Verify OpenCode, Pi, Copilot and Docker Agent custom endpoints
         run: |
           python3 .claude/skills/verify/scripts/opencode-pi-model-endpoint.py --binary /tmp/oapx-hub/bin/oxap --goap /tmp/oapx-hub/bin/goap
+
+      - name: Verify OpenCode step retry delays reach stdio subscribers
+        run: |
+          python3 .claude/skills/verify/scripts/opencode-step-retry-after.py /tmp/oapx-hub/bin/oxap
+          python3 .claude/skills/verify/scripts/opencode-step-retry-after.py /tmp/oapx-hub/bin/goap --verb hub
 
       - name: Verify DeepSeek sessions resume across a hub restart
         run: python3 .claude/skills/verify/scripts/deepseek-native-resume.py --binary /tmp/oapx-hub/bin/oxap --goap /tmp/oapx-hub/bin/goap
@@ -531,13 +539,10 @@ jobs:
           python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oapx-hub/bin/oxap
           python3 .claude/skills/verify/scripts/deepseek-inline-images.py /tmp/oapx-hub/bin/goap --verb hub
 
-      - name: Require oapx serve --stdio to answer exactly as goap serve --stdio
+      - name: Compare the configured oxap Agent Service with goap serve --stdio
         env:
           OAP_OAPX_BIN: /tmp/oapx-hub/bin/oxap
         run: go test ./go/cmd/goap/ -run 'TestHub(Stdio|Refuses|Addr|OpenDirectory)' -v
-
-      - name: Require oxap to refuse the retired hub launch forms
-        run: python3 .claude/skills/verify/scripts/retired-hub-forms.py /tmp/oapx-hub/bin/oxap
 
       - name: Verify the oxap HTTP Agent Service on signals and shutdown announcements
         run: |
@@ -683,6 +688,12 @@ jobs:
           cargo build --locked --manifest-path rust/Cargo.toml -p oxap-tools --example artifact_write
           python3 .claude/skills/verify/scripts/rust-artifact-write.py rust/target/debug/examples/artifact_write
 
+      - name: Verify Rust Shell result metadata
+        working-directory: .
+        run: |
+          cargo build --locked --manifest-path rust/Cargo.toml -p oxap-tools --example shell_result
+          python3 .claude/skills/verify/scripts/rust-shell-result.py rust/target/debug/examples/shell_result
+
       - name: Verify Rust artifact reads and listing across process restarts
         working-directory: .
         run: |
@@ -701,6 +712,7 @@ jobs:
           cargo build --manifest-path rust/Cargo.toml -p oxap-tools --example mcp_endpoint
           cargo build --locked --manifest-path rust/Cargo.toml -p oxap-agent --example mcp_session
           NODE_ENV=test python3 .claude/skills/verify/scripts/rust-mcp-endpoint.py rust/target/debug/examples/mcp_endpoint rust/target/debug/examples/mcp_session
+          NODE_ENV=test python3 .claude/skills/verify/scripts/rust-mcp-bridge-oauth-discovery.py rust/target/debug/examples/mcp_endpoint
 
       - name: Verify SDK config cleanup
         working-directory: .

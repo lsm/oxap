@@ -7,9 +7,9 @@ can actually answer. It is a map, not a plan — the step order lives in #375.
 **Status, 2026-10-07.** `oapx tui` is the terminal UI over this seam, and what
 `oapx` alone starts; `oapx --tui`, the local loop without OAP, was removed once
 the parity sweep showed no difference: the TUI's `SessionRuntime`
-(`zig/src/session/runtime.zig`, shared with the `oapx` adapter and so outside
+(`zig/src/session/runtime.zig`, shared with the `oxap` adapter and so outside
 `zig/src/tui/`) takes an injected `RemoteExecution` (`zig/src/tui/oap_execution.zig`) that hosts
-`zig/src/adapter/endpoint.zig` with the `oapx` adapter in-process and turns its
+`zig/src/adapter/endpoint.zig` with the `oxap` adapter in-process and turns its
 envelopes back into `SessionEvent`s. The agent loop itself is the adapter's: a
 `LocalLoop` (`zig/src/adapter/oapx/local_loop.zig`) owns the agent, its wrapped tools,
 approvals and compaction transcripts, and plugs into a `SessionRuntime` through its `Loop`
@@ -21,7 +21,7 @@ history split), plus the in-process provider bridge `App` hands the endpoint. A
 recorded TUI session — an approved tool call, a cancelled turn and a completed one —
 passes the Zig schema and semantic validators envelope for envelope
 (`oap_execution.zig`, recorded through `OapExecution.tap`). Recording it is what showed
-the `oapx` adapter's tool listing named no source, which both validators read as
+the `oxap` adapter's tool listing named no source, which both validators read as
 `unmatched_tool_source` once the TUI started listing tools: the adapter now declares
 one native source, `oapx`, in its descriptor and attributes its own tools and calls to
 it. A provided tool must now name a declared source wherever tools are listed
@@ -31,13 +31,12 @@ labels calls from: it lists the session's tools with `action.tools.list` once th
 session opens and shows each by its `annotations.title`, falling back to its name. A
 `/model refresh` hands the in-process endpoint the
 refreshed catalog beside the wire, and the session serves it from its next model
-switch under the same revision, which is why the `oapx` adapter advertises
+switch under the same revision, which is why the `oxap` adapter advertises
 `models.list` as `degraded`. The settings the protocol has no verb for (context
 window, output, permission mode, workspace root) travel in the open request's
-`metadata.oapx` with the thinking level (`metadata.oxap` is read first, and both
-disagreeing is refused). When the endpoint advertises
+`metadata.oxap` with the thinking level. When the endpoint advertises
 `session.reasoning` with `session_live`, all five change between runs on a
-`session.settings.update.request`, the four under `extensions.oapx` beside the
+`session.settings.update.request`, the four under `extensions.oxap` beside the
 current thinking level. Over `--attach` only the thinking level changes, through
 the hub's settings route; the other four stay fixed once the session opens.
 Automatic worktrees follow from that: the first turn creates the session's Git
@@ -45,11 +44,11 @@ worktree and moves the workspace root to it live, so they are on wherever the
 endpoint takes live settings, and off over `--attach`. Tool approvals cross too: in ask mode the adapter's
 `action.permission.requested` becomes the TUI's approval prompt, and the answer goes
 back as `action.permission.resolve.request` naming the choice the user made: the
-`oapx` adapter offers `approve_always` and `reject_always` beside `approve` and
+`oxap` adapter offers `approve_always` and `reject_always` beside `approve` and
 `deny`, and passes an always answer to its loop, which remembers it for the session; an endpoint that does not offer them gets `approve` or `deny`. The model's questions (`user.input.*`) stay off: the
 open declines `user_input`, because the TUI has no prompt for them. A run's terminal
 event carries `usage.output_tokens`, and the oapx adapter adds the context the run
-filled as `extensions.oapx.context_tokens`, which the TUI shows on its context gauge
+filled as `extensions.oxap.context_tokens`, which the TUI shows on its context gauge
 once the run ends rather than per model call. Each assistant message also ends with a
 `content.completed` (Decision 0049) carrying that model call's own `usage`, and the TUI
 takes the message's input and output counts from it, so every message's rate is
@@ -58,7 +57,7 @@ measured, a run that calls tools included. From an endpoint that sends no
 assistant message; a run that spoke before a tool call keeps the per-message estimates
 rather than counting its tokens twice. Each `action.call.completed` or `failed` from the
 oapx adapter carries the loop's raw and returned bytes, its token estimate and its artifact
-count as `extensions.oapx.tool_usage`, which the TUI shows beside the call as `~N tok`; an
+count as `extensions.oxap.tool_usage`, which the TUI shows beside the call as `~N tok`; an
 endpoint that sends none leaves the call without one.
 A follow-up queued during a turn is submitted with `delivery: "queue"`, and the turn stays
 open until each reservation has been promoted and run, so it reads as one turn as it does
@@ -72,7 +71,7 @@ sends its setting as the session's `compaction_policy` before each turn, when th
 endpoint advertises them; the TUI's attach link (`zig/src/tui/hub_link.zig`) sends
 the compaction to the hub's submit route and follows the run it starts, and the
 policy to its settings
-route. `/resume` reopens the saved session over OAP: the TUI halts its execution and opens again with `reopen: true` under the saved session's id, and the `oapx` adapter, which advertises `session.open.reopen`, loads that transcript from `~/.oxap/sessions` into a fresh loop and reports the session recovered; a successful reopen closes the in-process session it left, and a refused one keeps it running. Over `--attach` the hub's `oapx` entry keeps no saved sessions yet, so it does not advertise `session.open.reopen` and a resume there is refused `unsupported_feature`. Reopening the session already open keeps it, unless the saved session's workspace differs from the one it opened with, which is refused. `oapx tui --attach URL` runs the
+route. `/resume` reopens the saved session over OAP: the TUI halts its execution and opens again with `reopen: true` under the saved session's id, and the `oxap` adapter, which advertises `session.open.reopen`, loads that transcript from `~/.oxap/sessions` into a fresh loop and reports the session recovered; a successful reopen closes the in-process session it left, and a refused one keeps it running. Over `--attach` the hub's `oxap` entry keeps no saved sessions yet, so it does not advertise `session.open.reopen` and a resume there is refused `unsupported_feature`. Reopening the session already open keeps it, unless the saved session's workspace differs from the one it opened with, which is refused. `oapx tui --attach URL` runs the
 same execution over a running hub's HTTP wire (`zig/src/tui/hub_link.zig`): each envelope
 goes to its route, and each run is followed on its own SSE stream replayed from its first
 event, read by polling the socket on the execution's pump thread. A model switch, which
@@ -102,7 +101,7 @@ disagrees with the TUI's needs, the disagreement is the finding.
 When this map was drawn, `zig/src/protocol/oap/server.zig` was the
 agent-control-core endpoint `oapx serve agent` ran, `zig/src/protocol/oap/bridge.zig`
 translated its envelopes onto the inner agent profile, and the TUI bypassed both.
-That endpoint is gone: `oapx serve agent` now serves the `oapx` adapter, the same
+That endpoint is gone: `oapx serve agent` now serves the `oxap` adapter, the same
 loop the TUI runs over the in-process endpoint. The table below is what the removed
 endpoint advertised, kept as the starting point the gaps were measured from.
 
@@ -149,8 +148,8 @@ without going through the ops table.
 | `can_steer` | `capabilities` gating | covered |
 | `history` | `session.state.request` | covered, degraded — G1 |
 | `stream_events` | `content.delta`, `run.status.updated`, terminal run events | covered |
-| `steer` | `session.message.submit` (delivery `steer`), settled by `run.steer.applied` or `run.steer.dropped` | covered by the in-process `oapx` adapter — G2 |
-| `follow_up` | `session.message.submit` (delivery `queue`) | covered by the in-process `oapx` adapter — G2 |
+| `steer` | `session.message.submit` (delivery `steer`), settled by `run.steer.applied` or `run.steer.dropped` | covered by the in-process `oxap` adapter — G2 |
+| `follow_up` | `session.message.submit` (delivery `queue`) | covered by the in-process `oxap` adapter — G2 |
 | `clear_queued_messages` | none | **gap** — G3 |
 | `steers_consumed` | none | **gap** — G3 |
 | `decide_tool_approval` | `action.permission.*`, `user.input.*` | **gap** — G4, shaped, undispatched |
@@ -197,7 +196,7 @@ primary mid-run controls, and queued messages are also what
 optional core features, so this is an endpoint gap rather than a protocol one.
 Filed as #615.
 
-**Status: both are carried by the in-process `oapx` adapter that `oapx tui`
+**Status: both are carried by the in-process `oxap` adapter that `oapx tui`
 runs over OAP; `server.zig`'s `handleSubmit` still resolves `auto` only.** A
 queued follow-up is a reservation the adapter promotes when the turn ends
 (#823). A steer is admitted `steered` against the running run and joins the
@@ -283,7 +282,7 @@ instructions rather than replacing a history.
 proposing an optional compaction unit covering the verb, its correlated
 response and its events, plus the continue-after-compaction case. [Decision
 0044](../decisions/0044-compaction.md) is that proposal, and is accepted. The
-in-process `oapx` adapter compacts on request and at the session's threshold, so
+in-process `oxap` adapter compacts on request and at the session's threshold, so
 `/compact` and `/autocompact` now cross the seam (#866). `oapx serve agent` keeps
 no history between runs, so it has nothing to compact and refuses both.
 
@@ -311,7 +310,7 @@ no second event mechanism. At six call sites this is a comfortably small PR.
 ### G8 — client tools and attached tool sources
 
 `setTools` and the MCP bridge are `action.tools.provide` and
-`action.tool_sources.attach`. The `oapx` adapter serves the first under
+`action.tool_sources.attach`. The `oxap` adapter serves the first under
 Decision 0011: tools supplied at open join the loop's own for the session,
 listed with the opener as `execution_owner`, and each call to one is an
 interaction the opener settles with `action.call.resolve.request` while the
@@ -349,7 +348,7 @@ An unallowlisted name is refused before the server starts.
 ## What the endpoint actually puts on the wire
 
 This section pinned the removed endpoint's payloads against
-`zig/src/tui/oap_ops_parity.zig`, both read at `cbfa3b96d6`. The `oapx` adapter's
+`zig/src/tui/oap_ops_parity.zig`, both read at `cbfa3b96d6`. The `oxap` adapter's
 payloads are pinned instead by its own tests in `zig/src/adapter/oapx/adapter.zig`,
 which run every envelope through the schema and semantic validators.
 

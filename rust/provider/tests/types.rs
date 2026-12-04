@@ -84,6 +84,7 @@ fn a_tool_round_trip_is_one_context() {
                 tool_name: call.name.clone(),
                 parts: vec![ContentPart::Text(TextPart { text: "ok".into() })],
                 is_error: false,
+                ..ToolResult::default()
             }),
         ],
     };

@@ -3,7 +3,6 @@ mod config;
 mod described;
 pub mod endpoint;
 mod gate;
-#[cfg(unix)]
 pub mod grant;
 pub mod http;
 mod hub;

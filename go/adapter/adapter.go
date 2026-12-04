@@ -193,6 +193,15 @@ func (r OpenRequest) AllowsDegraded(key string) bool {
 	return slices.Contains(r.AllowDegradedFeatures, key)
 }
 
+type SkillCatalog struct {
+	Revision string
+	Skills   protocol.SkillsListResponse
+}
+
+type SkillLister interface {
+	Skills(context.Context, protocol.SkillsListRequest) (SkillCatalog, error)
+}
+
 type ToolCatalog struct {
 	Revision string
 
@@ -303,6 +312,7 @@ func RefuseUnadvertisedControls(request protocol.MessageSubmitRequest, advertise
 	}{
 		{protocol.FeatureInstructions, request.Instructions != nil},
 		{protocol.FeatureModelSelection, request.ModelID != nil},
+		{protocol.FeatureSkillSelection, request.SkillChoice != nil},
 		{protocol.FeatureStructuredOutput, len(request.OutputSchema) > 0},
 		{protocol.FeatureToolSelection, len(request.ToolChoice) > 0},
 	} {

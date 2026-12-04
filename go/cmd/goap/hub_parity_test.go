@@ -465,6 +465,8 @@ func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, 
 			t.Errorf("request %s: goap answered %t, oapx answered %t", id, goPresent, zigPresent)
 			continue
 		}
+		alignMemoryHub(t, goAnswer, true)
+		alignMemoryHub(t, zigAnswer, false)
 		goJSON, _ := json.MarshalIndent(goAnswer, "", "  ")
 		zigJSON, _ := json.MarshalIndent(zigAnswer, "", "  ")
 		if string(goJSON) != string(zigJSON) {

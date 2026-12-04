@@ -1,7 +1,6 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use oxap_auth::{CallbackError, CallbackListener, Pkce, DEFAULT_CALLBACK_WAIT};
-use reqwest::Url;
+use oxap_auth::{percent_encode, CallbackError, CallbackListener, Pkce, DEFAULT_CALLBACK_WAIT};
 use serde_json::{json, Map, Value};
 
 use crate::mcp;
@@ -23,6 +22,8 @@ pub enum Error {
     RegistrationUnavailable,
     #[error("an OAuth request failed or its response is malformed")]
     Response,
+    #[error("an OAuth request failed or its response is malformed")]
+    Request,
     #[error("the registered OAuth client is not a public client")]
     Client,
     #[error("the OAuth token is not a Bearer token")]
@@ -33,6 +34,8 @@ pub enum Error {
     Store(#[from] oxap_auth::StoreError),
     #[error(transparent)]
     Save(#[from] oxap_auth::SaveError),
+    #[error("saving the credential file failed")]
+    SaveFile(#[source] std::io::Error),
     #[error("no secure random bytes are available")]
     Random,
     #[error(transparent)]
@@ -66,7 +69,7 @@ pub(crate) fn post(
         |client| body(client.post(url)),
         |status| (200..300).contains(&status),
     )
-    .ok_or(Error::Response)
+    .ok_or(Error::Request)
 }
 
 pub fn login(endpoint: &str, show_url: &mut dyn FnMut(&str)) -> Result<Credentials, Error> {
@@ -80,6 +83,10 @@ pub fn login(endpoint: &str, show_url: &mut dyn FnMut(&str)) -> Result<Credentia
     let reply = mcp_http::call(call, Some(TIMEOUT), &|| false)?;
     let challenge = reply.challenge.ok_or(Error::NotRequired)?;
     let metadata = discover(endpoint, &challenge)?;
+    let base = &metadata.authorization_endpoint;
+    if base.bytes().any(|byte| byte.is_ascii_control()) {
+        return Err(mcp_oauth::Error::Url.into());
+    }
     let registration_url = metadata
         .registration_endpoint
         .as_deref()
@@ -104,19 +111,23 @@ pub fn login(endpoint: &str, show_url: &mut dyn FnMut(&str)) -> Result<Credentia
     }
     let pkce = Pkce::generate().map_err(|_| Error::Random)?;
     let state = Pkce::generate().map_err(|_| Error::Random)?.verifier;
-    let mut authorization =
-        Url::parse(&metadata.authorization_endpoint).map_err(|_| Error::Response)?;
-    authorization
-        .query_pairs_mut()
-        .append_pair("response_type", "code")
-        .append_pair("client_id", client_id)
-        .append_pair("redirect_uri", &redirect)
-        .append_pair("code_challenge", &pkce.challenge)
-        .append_pair("code_challenge_method", "S256")
-        .append_pair("state", &state)
-        .append_pair("resource", &metadata.resource)
-        .extend_pairs(metadata.scope.as_deref().map(|scope| ("scope", scope)));
-    show_url(authorization.as_str());
+    let params = [
+        ("response_type", "code"),
+        ("client_id", client_id),
+        ("redirect_uri", redirect.as_str()),
+        ("code_challenge", &pkce.challenge),
+        ("code_challenge_method", "S256"),
+        ("state", &state),
+        ("resource", &metadata.resource),
+    ];
+    let query = params
+        .into_iter()
+        .chain(metadata.scope.as_deref().map(|scope| ("scope", scope)))
+        .map(|(name, value)| format!("{name}={}", percent_encode(value)))
+        .collect::<Vec<_>>()
+        .join("&");
+    let separator = if base.contains('?') { '&' } else { '?' };
+    show_url(&format!("{base}{separator}{query}"));
     let code = listener.wait_for_code(&state, &|| false, DEFAULT_CALLBACK_WAIT)?;
     let token = post(&metadata.token_endpoint, |request| {
         request.form(&[

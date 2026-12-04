@@ -3,6 +3,7 @@ package validation
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"reflect"
 	"regexp"
@@ -102,6 +103,7 @@ type admittedControls struct {
 	model        string
 	instructions bool
 	choice       *protocol.ToolChoice
+	skillChoice  *protocol.SkillChoice
 	catalog      []string
 	catalogKnown bool
 	schema       *OutputSchema
@@ -158,6 +160,7 @@ func (s *state) submitControls(i, line int, e protocol.Envelope, p protocol.Mess
 		{protocol.FeatureModelSelection, p.ModelID != nil},
 		{protocol.FeatureInstructions, p.Instructions != nil},
 		{protocol.FeatureToolSelection, len(p.ToolChoice) > 0},
+		{protocol.FeatureSkillSelection, p.SkillChoice != nil},
 		{protocol.FeatureStructuredOutput, len(p.OutputSchema) > 0},
 	}
 	any := false
@@ -223,6 +226,8 @@ func controlPointer(key string) string {
 		return "/payload/model_id"
 	case protocol.FeatureInstructions:
 		return "/payload/instructions"
+	case protocol.FeatureSkillSelection:
+		return "/payload/skill_choice"
 	case protocol.FeatureToolSelection:
 		return "/payload/tool_choice"
 	case protocol.FeatureStructuredOutput:
@@ -304,6 +309,16 @@ func (s *state) unsatisfiable(key string, p protocol.MessageSubmitRequest, pendi
 
 		controls.instructions = true
 		return nil, true
+	case protocol.FeatureSkillSelection:
+		unexcludable := s.featureDetail(key).Unexcludable()
+		for index, name := range p.SkillChoice.Disallowed {
+			if slices.Contains(unexcludable, name) {
+				pointer := fmt.Sprintf("/payload/skill_choice/disallowed/%d", index)
+				return unsatisfiableAs(pointer, "skill", name, "disallowed names an unexcludable skill"), false
+			}
+		}
+		controls.skillChoice = p.SkillChoice
+		return nil, true
 	case protocol.FeatureToolSelection:
 		policy, err := p.ToolChoicePolicy()
 		if err != nil {
@@ -316,11 +331,15 @@ func (s *state) unsatisfiable(key string, p protocol.MessageSubmitRequest, pendi
 		catalog, known := s.toolCatalog(p.SessionID, pending.provided...)
 
 		known = known && duplicateToolName(catalog) == ""
-		controls.catalog, controls.catalogKnown = catalog, known
-		controls.choice = policy
-		if defect := policy.Unsatisfiable(catalog, known); defect != nil {
+		unexcludable := s.featureDetail(key).Unexcludable()
+		if defect := policy.UnsatisfiableWithConstraints(catalog, known, unexcludable); defect != nil {
 			return unsatisfiableAs(defect.Pointer, "tool", defect.Tool, defect.Reason), false
 		}
+		if len(unexcludable) != 0 {
+			catalog = slices.Concat(catalog, unexcludable)
+		}
+		controls.catalog, controls.catalogKnown = catalog, known
+		controls.choice = policy
 
 		return nil, true
 	case protocol.FeatureStructuredOutput:
@@ -504,7 +523,7 @@ func describeRefusal(err protocol.ProtocolError) string {
 	if reason, ok := err.Details["reason"].(string); ok {
 		description += "/" + reason
 	}
-	for _, name := range []string{"feature", "model_id", "tool", "field", "source"} {
+	for _, name := range []string{"feature", "model_id", "tool", "skill", "field", "source"} {
 		if value, ok := err.Details[name].(string); ok {
 			description += " " + name + "=" + value
 		}
@@ -676,6 +695,9 @@ func (s *state) checkProvideLimits(i, line int, e protocol.Envelope, p protocol.
 }
 
 func (s *state) checkSelectionModes(i, line int, e protocol.Envelope, p protocol.CapabilitiesResponse) {
+	if support, ok := p.EffectiveSupport(protocol.FeatureSkillSelection); ok && affirmative(support.Level) && support.Scope != protocol.ScopeRun {
+		s.addExpected(CodeUndisclosedSelectionScope, i, line, e, "/payload/features/run.skill_selection/scope", "run.skill_selection must disclose run scope", protocol.ScopeRun, support.Scope)
+	}
 	if support, ok := p.EffectiveSupport(protocol.FeatureToolSelection); ok && affirmative(support.Level) && support.Scope != "" && support.Scope != protocol.ScopeRun && support.Scope != protocol.ScopeSession {
 		s.addExpected(CodeUndisclosedSelectionScope, i, line, e, "/payload/features/run.tool_selection/scope", "run.tool_selection discloses a scope that is not one the protocol defines", protocol.ScopeRun+" or "+protocol.ScopeSession, support.Scope)
 	}

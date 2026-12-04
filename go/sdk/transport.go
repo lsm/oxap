@@ -75,7 +75,7 @@ func startTransport(ctx context.Context, command string, opts *Options) (*transp
 			return nil, transportErrorf(err, "cannot create runtime config: %v", err)
 		}
 		defer os.Remove(config.Name())
-		_, err = config.WriteString(`{"agent":{"stdio":"raw","adapter":"builtin","adapters":{"builtin":{"type":"oapx"}}},"provider":{"stdio":"raw"}}`)
+		_, err = config.WriteString(`{"agent":{"stdio":"raw","adapter":"builtin","adapters":{"builtin":{"type":"oxap"}}},"provider":{"stdio":"raw"}}`)
 		closeErr := config.Close()
 		if err := errors.Join(err, closeErr); err != nil {
 			return nil, transportErrorf(err, "cannot write runtime config: %v", err)

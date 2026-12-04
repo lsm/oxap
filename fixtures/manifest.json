@@ -10171,6 +10171,42 @@
       ]
     },
     {
+      "id": "provider-version-refusal",
+      "path": "provider/valid/version-refusal.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": ["drafts/model-provider-core.md"],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0061#the-provider-schemas-on-main-are-normative-open-0016-7/1"
+      ]
+    },
+    {
+      "id": "provider-version-refusal-without-versions",
+      "path": "provider/schema-invalid/version-refusal-without-versions.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "provider-core"
+      ],
+      "provenance": ["drafts/model-provider-core.md"],
+      "profile": "model-provider-core",
+      "scope": "frame",
+      "rules": [
+        "0061#the-provider-schemas-on-main-are-normative-open-0016-7/1"
+      ]
+    },
+    {
       "id": "provider-grant-naming-a-nonce",
       "path": "provider/valid/grant-naming-a-nonce.json",
       "kind": "positive",
@@ -17160,6 +17196,463 @@
       "codes": [
         "missing_response",
         "unmatched_response"
+      ]
+    },
+    {
+      "id": "skills-list-ungated-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/4"],
+      "path": "valid/skills-list-ungated-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skills-list-ungated-refused-wrong-feature",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/4"],
+      "path": "semantic-invalid/skills-list-ungated-refused-wrong-feature.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unavailable_capability"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ],
+      "covers": [
+        {
+          "capability": "skills.list",
+          "aspect": "gate"
+        }
+      ]
+    },
+    {
+      "id": "skills-list-degraded-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/5"],
+      "path": "valid/skills-list-degraded-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skills-list-degraded-refused-wrong-feature",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/5"],
+      "path": "semantic-invalid/skills-list-degraded-refused-wrong-feature.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "degraded_without_optin"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skills-list-degraded-optin",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/6"],
+      "path": "valid/skills-list-degraded-optin.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skills-list-missing-revision",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/1"],
+      "path": "schema-invalid/skills-list-missing-revision.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skills-list-duplicate-name",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/2"],
+      "path": "semantic-invalid/skills-list-duplicate-name.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "duplicate_skill_name"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skills-list-refused-after-optin",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/6"],
+      "path": "semantic-invalid/skills-list-refused-after-optin.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unhonoured_capability"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ],
+      "covers": [
+        {
+          "capability": "skills.list",
+          "aspect": "honour"
+        }
+      ]
+    },
+    {
+      "id": "skill-choice-unadvertised-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/7"],
+      "path": "valid/skill-choice-unadvertised-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-unadvertised-wrong-refusal",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/7"],
+      "path": "semantic-invalid/skill-choice-unadvertised-wrong-refusal.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unavailable_capability"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ],
+      "covers": [
+        {
+          "capability": "run.skill_selection",
+          "aspect": "gate"
+        }
+      ]
+    },
+    {
+      "id": "skill-choice-degraded-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/8"],
+      "path": "valid/skill-choice-degraded-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-degraded-wrong-refusal",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/8"],
+      "path": "semantic-invalid/skill-choice-degraded-wrong-refusal.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "degraded_without_optin"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-steer-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/9"],
+      "path": "valid/skill-choice-steer-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-steer-wrong-refusal",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/9"],
+      "path": "semantic-invalid/skill-choice-steer-wrong-refusal.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unsatisfiable_control"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-unknown-name-accepted",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/10"],
+      "path": "valid/skill-choice-unknown-name-accepted.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-satisfiable-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/10"],
+      "path": "semantic-invalid/skill-choice-satisfiable-refused.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unsatisfiable_control"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ],
+      "covers": [
+        {
+          "capability": "run.skill_selection",
+          "aspect": "honour"
+        }
+      ]
+    },
+    {
+      "id": "skill-choice-allowlist",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/11"],
+      "path": "schema-invalid/skill-choice-allowlist.json",
+      "kind": "schema-invalid",
+      "valid": false,
+      "phase": "schema",
+      "codes": [
+        "schema_invalid"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-applied",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/3"],
+      "path": "valid/skill-choice-applied.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "skill-choice-unapplied",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/3"],
+      "path": "semantic-invalid/skill-choice-unapplied.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unapplied_control"
+      ],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-allowlist-omission-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/13"],
+      "path": "valid/unexcludable-allowlist-omission-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-tool-denylist-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/15"],
+      "path": "valid/unexcludable-tool-denylist-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-skill-denylist-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/15"],
+      "path": "valid/unexcludable-skill-denylist-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "skills"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-advertised-name-accepted",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/14"],
+      "path": "valid/unexcludable-advertised-name-accepted.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-unknown-name-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/14"],
+      "path": "valid/unexcludable-unknown-name-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-unmatched-denylist-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/15"],
+      "path": "semantic-invalid/unexcludable-unmatched-denylist-refused.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unsatisfiable_control"
+      ],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-wrong-tool-refused",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/15"],
+      "path": "semantic-invalid/unexcludable-wrong-tool-refused.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unsatisfiable_control"
+      ],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
+      ]
+    },
+    {
+      "id": "unexcludable-missing-tool-admitted",
+      "rules": ["layered-agent-protocol#staged-skill-discovery-and-selection/13"],
+      "path": "semantic-invalid/unexcludable-missing-tool-admitted.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unsatisfiable_control"
+      ],
+      "units": [
+        "run-controls"
+      ],
+      "provenance": [
+        "docs/design/session-tools-and-skills.md"
       ]
     }
   ]

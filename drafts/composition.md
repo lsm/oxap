@@ -73,10 +73,9 @@ For **providers**, the current design is:
 | Override one run | `session.message.submit.request.model_id` | 0005 |
 
 An attached provider becomes available but is not implicitly selected. The
-client may then switch the session's model to one it offers. In a combined
-`oapx serve agent,provider --stdio` process, the two profile doors share one
-pipe but the attachment remains explicit; co-location alone never changes a
-session. See [Decision 0027](../decisions/0027-composed-stdio-profiles.md).
+client may then switch the session's model to one it offers. When
+`oxap serve --config` selects raw stdio for both profiles, they share one pipe. Attachment remains explicit, and co-location alone leaves the
+session as it was. See [Decision 0027](../decisions/0027-composed-stdio-profiles.md).
 
 ## Historical open-only attachment analysis
 
@@ -175,8 +174,9 @@ individually hides it:
 
 1. **A protocol for the boundary.** Agent control has one. Tools have MCP and
    the source kinds. Providers have 0016 and
-   [its draft](model-provider-core.md), served by `oapx serve provider` and still
-   proposed, because 0016 waits on an implementation outside this repository.
+   [its draft](model-provider-core.md), served by the Provider binding of
+   `oxap serve --config` and still proposed, because 0016 waits on an
+   implementation outside this repository.
 2. **Discovery** — what is available here. `action.tools.list`; `models.list`
    plus 0014's provider descriptors.
 3. **Provision and selection by the client** — attach a source, supply a tool,

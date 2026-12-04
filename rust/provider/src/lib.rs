@@ -14,6 +14,7 @@ mod google;
 mod google_event;
 mod google_stream;
 mod listing;
+mod models_dev;
 mod ollama;
 mod ollama_stream;
 mod pretransform;
@@ -64,6 +65,7 @@ pub use google::{
 pub use google_event::{parse_google_event, GoogleEvent, GooglePart};
 pub use google_stream::GoogleStream;
 pub use listing::{parse_model_listing, DiscoveredModel, InvalidListing};
+pub use models_dev::refresh_models_dev_cache;
 pub use ollama::{build_ollama_body, replayable_tool_arguments};
 pub use ollama_stream::{
     ollama_request_url, parse_ollama_line, OllamaLine, OllamaToolCall, OLLAMA_CLOUD_BASE_URL,
@@ -90,9 +92,9 @@ pub use retry::{retry_after_millis, Attempts};
 pub use sse::{SseError, SseEvent, SseLimits, SseParser, DEFAULT_EVENT_LIMIT, DEFAULT_LINE_LIMIT};
 pub use stream::{OpenAiStream, LATE_ARGUMENTS_REASON};
 pub use types::{
-    AssistantContent, CompatOptions, ContentPart, Context, Cost, ImagePart, Message, Model, Role,
-    StopReason, StreamOptions, TextPart, ThinkingFormat, ThinkingPart, Tool, ToolCall, ToolChoice,
-    ToolResult, Usage, UserContent,
+    ArtifactReference, AssistantContent, CompatOptions, ContentPart, Context, Cost, ImagePart,
+    Message, Model, Role, StopReason, StreamOptions, TextPart, ThinkingFormat, ThinkingPart, Tool,
+    ToolCall, ToolChoice, ToolResult, Usage, UserContent,
 };
 pub use zai::{
     evidence_request_body, inspect_evidence_sse, validate_preset, zai_china_coding_plan,

@@ -9,9 +9,9 @@ OAP's durable state is written by two hard-wired file stores today:
   `<path>.lock`, and a durable in-place append. Go already has the
   interface, `go/binding.Store` (`Append`, `Latest`, `History`, `Sessions`),
   with a file and a memory implementation.
-- **`oapx` sessions.** `zig/src/tui/session_store.zig` `Store`: per session an
+- **`oxap` sessions.** `zig/src/tui/session_store.zig` `Store`: per session an
   events file `<id>.jsonl`, an index written by atomic replace, and
-  `compaction-<n>.jsonl` transcripts. The `oapx` adapter reaches it through
+  `compaction-<n>.jsonl` transcripts. The `oxap` adapter reaches it through
   three callbacks: `HistoryLoader` (`load`, `read`), `TranscriptStore` (`save`)
   and `Recorder` (`record`).
 
@@ -70,7 +70,7 @@ so the writer's rule is the guarantee.
 | `appendEntries(session_id, entries)` | appends transcript entries in order |
 | `readEntries(session_id, cursor?, limit)` | one page, the next cursor, and a gap when the cursor is gone |
 | `saveCompaction(session_id, index, messages)` | keeps a compacted history, as `TranscriptStore.save` does |
-| `loadHistory(session_id)` | the messages a reopened `oapx` session resumes with, as `HistoryLoader.load` does |
+| `loadHistory(session_id)` | the messages a reopened `oxap` session resumes with, as `HistoryLoader.load` does |
 
 `Recorder.record` becomes a caller of `appendEntries`, and
 `HistoryLoader.read` becomes `readEntries`.
@@ -111,7 +111,7 @@ planned `transcript.load` would too.
 ## Where it lands
 
 1. Zig: a `Storage` vtable over the existing `binding.Store` and
-   `session_store.Store`, the hub and the `oapx` adapter taking it instead of
+   `session_store.Store`, the hub and the `oxap` adapter taking it instead of
    the concrete types, with no behaviour change.
 2. Zig: make the JSONL backend durable: sync the staged file before the
    rename and the directory after it in `atomicReplace`, and sync after each

@@ -29,11 +29,16 @@ with a prior reply preserved, terminal events on both profiles at EOF,
 and a built-in Agent turn through the explicitly selected Provider over
 loopback. The test Provider is synthetic and anonymous. The HTTP Provider
 discloses no grant channel and the Agent profile refuses Provider grants.
-The scripts record settled counts and exit codes.
+A raw built-in Agent with remote-provider settings and a Provider binding
+exits 1 before writing state or replying, for both raw stdio and HTTP
+Provider bindings. The scripts record settled counts and exit codes.
 
 The built-in Agent model catalog is readable without a degraded-feature opt-in.
-A `model` on the `oapx` entry must send the turn to that model, and an unlisted
+A `model` on the `oxap` entry must send the turn to that model, and an unlisted
 or malformed ref must exit 1 before serving. Raw Provider stdio answers a
-specimen request with `specimen.accepted` only when `specimens: true`.
+specimen request with `specimen.accepted` only when `specimens: true`, both
+alone and alongside a raw Agent. The reply echoes the request `id` and is
+followed by exactly the announced envelope types. With specimens disabled,
+the sole reply is a correlated `specimen.error` with code `unsupported`.
 
 The schema check shares invalid configurations with the CLI journey.

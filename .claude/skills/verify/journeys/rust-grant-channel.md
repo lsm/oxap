@@ -12,8 +12,8 @@ when the grant was cancelled, `Rejected` for anything else. Either way the
 socket and its directory are gone when it returns, and dropping an unused
 channel removes them too.
 
-The hub does not use the channel yet: the descriptor still says
-`credential_grant: none`, and a grant request is still refused.
+The provider hub opens one per `provider.credential.grant.request`; see
+`rust-inference-serve-hub.md` for the exchange around it.
 
 Run from the repository root:
 

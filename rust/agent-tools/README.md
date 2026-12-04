@@ -40,10 +40,12 @@ gives the `Read`, `Edit`, `Write` and `Shell` definitions with Zig's names, desc
 schemas, and `execute` runs one `ToolCall` into the `ToolResult` the loop
 resolves it with. A failure is an error result reading `Tool execution failed:
 NAME`, NAME being the error Zig names for the same failure, and a call to any
-other tool is `None`, left to the caller. A Shell answer over 20 KiB is
-written, as Zig writes it, to `.oxap/tool-artifacts/Shell_<call id>.txt` under
-the process directory, and the call answers with a line-aligned head and tail
-around a marker naming the file's absolute path.
+other tool is `None`, left to the caller. A Shell or text Read answer over
+20 KiB is written to `.oxap/tool-artifacts/<tool>_<call id>.txt` under the
+process directory. The call returns a line-aligned head and tail around a
+marker naming the absolute path, plus an artifact reference with a relative
+URI. Read details describe the byte range and output counts for text, or the
+media type and byte count for an image.
 
 `shell` is the foreground half of the Shell tool, held to
 `zig/src/tools/shell.zig`. `run` checks the workspace root is an absolute
@@ -80,14 +82,39 @@ them paid, and the callback given to `set_ready` runs each time a job ends, afte
 is visible and with no lock held, so it may call back into `Jobs`. A
 job the model or the session killed owes none.
 
+ShellJob's `wake_on` sets a one-shot rule on a running job: `Jobs::set_rule`
+compiles `.*(?:pattern).*` with `oxap_validation::re2`, the RE2 subset Zig's
+`re2` module accepts, and refuses one it does not with `InvalidWakePattern`,
+as it does `wake_on` beside `kill: true`. The copier scans each line written
+past the offset the model has seen; a line longer than 64 KiB is skipped, an
+unended last line is matched when the output ends, and, as Zig's `re2`
+reads them, a line with a byte over 0x7F is matched with each such byte read
+as `?` unless the pattern names one of the Unicode-17 scripts it handles. The first match owes a wake,
+Zig's text with the line and up to three lines either side, which
+`take_notice` delivers beside any end notice; the rule then ends, the seen
+offset moves past the lines shown, and the ready callback runs on a thread of
+its own, so it may end the job whose output woke it. A job that
+has ended takes no rule (`wake_rule_set: false`), and a killed job's wake is
+never delivered.
+
 `Jobs::tasks` and `tasks_for_call` snapshot each job as Zig's `Task`: its id,
 the tool call that started it, a status of running, completed (exit 0),
 failed (another exit, a signal, or its time limit) or cancelled, the cause of
 its end (finished, expired, cancelled by the host or the model, or the
 session closing), and the order it ended in, from 1. `cancel_task` is the
 host's cancel: it ends a running job and waits for it, answering whether this
-call cancelled it. Not ported yet: `wake_on`, a run's cancel, and the
-foreground budget that moves a long command into a job.
+call cancelled it.
+
+A session's foreground `Shell` (`execute_in`) runs to the job limit rather
+than 30 seconds, and one still running past the foreground budget (5 seconds,
+`with_foreground_budget`) moves into a job through `Jobs::adopt`: the call
+answers at once with the job's id, its output path and the last 4 KiB it has
+written, and the job's end is reported as a notice. A `timeout_ms` within the
+budget keeps the command in the foreground. `begin_run` marks a new run, and
+`end_moved` is that run's cancel: it ends every command the run moved into a
+job, and one that moves after the cancel, with no notice. Explicit background
+jobs and jobs other runs moved keep running. Not ported yet: the details JSON
+of a background start.
 
 `permission` is the permission engine, held to
 `zig/src/tools/permission.zig`. `Engine::evaluate` answers `Allow`, `Deny` or
@@ -233,12 +260,18 @@ It registers a public client (`token_endpoint_auth_method` `none`) with the
 redirect of a loopback `CallbackListener`, shows the authorization URL with an
 S256 challenge, `state` and `resource`, waits for the code and exchanges it
 with the verifier for a Bearer token. It returns the credentials without
-storing them and without a `Debug` impl, so no token reaches a log. `mcp_oauth_credentials::CredentialStore::login` saves the login under
-`mcp:<endpoint>` in the shared macOS Keychain service `ai.hyperneo.oap`, using
-the same entry format as Zig. The HTTP bridge prefers configured Authorization
+storing them and without a `Debug` impl, so no token reaches a log.
+Run `oap-rust-hub auth mcp-login --endpoint <url>` and open the URL it prints.
+The CLI prints `authenticated` after `CredentialStore::login` saves the login
+under `mcp:<endpoint>` in the same store and entry format as Zig.
+The HTTP bridge prefers configured Authorization
 headers. Otherwise it refreshes an expired stored login before sending, or
-refreshes and retries once if the server rejects its Bearer token. Both paths
-persist the refreshed credentials before using them. Rust uses the existing
-shared auth store's read fallback and requires Keychain for writes. Before
-renewing a file-backed login, Rust first checks that the shared Keychain item
-is absent and saves the login there. A read error blocks file-backed renewal.
+refreshes and retries once if the server rejects its Bearer token. If no
+credentials were sent, a 401 Bearer challenge triggers metadata discovery.
+The bridge reports invalid metadata or refuses the request until sign-in.
+Both renewal paths
+persist the refreshed credentials before using them. macOS saves to the shared
+Keychain service `ai.hyperneo.oap`. Before renewing a file-backed login on
+macOS, Rust checks that the shared Keychain item is absent and saves the login
+there. A read error blocks file-backed renewal on macOS. Linux uses the
+shared auth file for login and renewal.

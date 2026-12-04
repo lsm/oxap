@@ -86,7 +86,7 @@ def main():
                 with socket.socket() as reservation:
                     reservation.bind(("127.0.0.1", 0))
                     port = reservation.getsockname()[1]
-                config.write_text(json.dumps({"agent": {"http": f"127.0.0.1:{port}", "adapters": {"loop": {"type": "oapx"}}}}))
+                config.write_text(json.dumps({"agent": {"http": f"127.0.0.1:{port}", "adapters": {"loop": {"type": "oxap"}}}}))
                 command = bench.sandboxed([str(copied), "serve", "--config", str(config)], root)
                 profile = root / "isolation.sb"
                 if profile.exists():

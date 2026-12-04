@@ -99,7 +99,7 @@ def main():
             if mode == 'null': source.update(headers=None, auth=None)
             if mode == 'invalid-value': source['headers']['X-Injected'] = 'bad\r\nInjected: value'
             if mode == 'auth-conflict': source['headers']['authorization'] = 'other'
-            (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oapx'}}, 'tool_sources': {'demo': source}}))
+            (root / 'hub.json').write_text(json.dumps({'adapters': {'loop': {'type': 'oxap'}}, 'tool_sources': {'demo': source}}))
             env = {'PATH': '/usr/bin:/bin', 'HOME': str(home), 'TMPDIR': str(root), 'NODE_ENV': 'test', 'OXAP_KEYCHAIN_SERVICE': 'oap-verify-' + str(uuid.uuid4())}
             if mode != 'missing-header': env['MCP_HEADER_VALUE'] = 'environment-value'
             if mode != 'missing-token': env['MCP_TOKEN_VALUE'] = 'static-token'
@@ -119,7 +119,7 @@ def main():
             hub = None
             try:
                 hub = base.Hub(command, env, root, output, mode, settings={'save_sessions': False})
-                request = base.envelope('session.open.request', {'session_id': 'static-proof', 'tool_sources': [{'id': 'demo', 'kind': 'remote'}], 'metadata': {'oapx': {'permission_mode': 'bypass'}}})
+                request = base.envelope('session.open.request', {'session_id': 'static-proof', 'tool_sources': [{'id': 'demo', 'kind': 'remote'}], 'metadata': {'oxap': {'permission_mode': 'bypass'}}})
                 if mode.startswith(('missing-', 'empty-')) or mode in ('invalid-value', 'auth-conflict', 'literal', 'null'):
                     try:
                         hub.call('open', adapter='loop', request=request)

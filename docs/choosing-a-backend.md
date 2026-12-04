@@ -2,8 +2,8 @@
 
 `oxap serve --config <file>` serves the agent its file selects: with
 `agent.stdio: raw`, `agent.adapter` names one entry of `agent.adapters`. A type
-`oapx` entry is oxap's built-in loop; any other type serves a third-party
-harness behind the same envelopes, and `oapx tui --backend <name>` runs the
+`oxap` entry is oxap's built-in loop; any other type serves a third-party
+harness behind the same envelopes, and `oxap tui --backend <name>` runs the
 terminal UI over it. This page says what
 each backend needs before it starts. The pins come from `harnesses/*.json`,
 the only place a pin is written; what each harness cannot express in OAP is in
@@ -23,7 +23,7 @@ oxap serve --config claude.json
 
 | Type | Catalog entry | Current pin | Runs from a bare entry | Ledger |
 | --- | --- | --- | --- | --- |
-| `oapx` | — | — | yes | — |
+| `oxap` | — | — | yes | — |
 | `memory` | — | — | yes | — |
 | `claude` | `claude-code` | `2.1.330` | yes: `claude` from `PATH` | [mapping](../research/claude-code-agent-sdk-2.1.330-mapping.md) |
 | `codex` | `codex-app-server` | `rust-v0.171.0` | yes: `codex` from `PATH` | [mapping](../research/codex-app-server-0.171.0-mapping.md) |
@@ -46,22 +46,22 @@ the variables its `environment` list names, either by name or as a literal
 
 - **Its own sign-in under `HOME`.** `claude`, `codex`, `pi` and `opencode` use
   whatever login their own CLI stored, because `HOME` is passed through. Sign
-  in with the harness's CLI first; oapx never reads that login.
+  in with the harness's CLI first; oxap never reads that login.
 - **A key the entry names.** List the variable in `environment`, such as
-  `ANTHROPIC_API_KEY` for `claude`. The value is read from oapx's own
+  `ANTHROPIC_API_KEY` for `claude`. The value is read from oxap's own
   environment when the backend starts.
 - **A catalog provider.** A `claude` or `codex` entry may set `model_provider`
-  to a provider in [`providers/catalog.json`](../providers/catalog.json). oapx
+  to a provider in [`providers/catalog.json`](../providers/catalog.json). oxap
   then points the harness at that provider's endpoint and hands it the
   provider's API key, taken from the provider's environment variable or from
-  `oapx auth login`. `claude` needs a provider serving `anthropic-messages`;
-  `codex` needs one serving `openai-responses` at a fixed address. oapx refuses
+  `oxap auth login`. `claude` needs a provider serving `anthropic-messages`;
+  `codex` needs one serving `openai-responses` at a fixed address. oxap refuses
   an OAuth login here, since it does not hand a login to a harness, and
   refuses an entry that also sets a variable `model_provider` sets.
 
 The rest:
 
-- `oapx` uses oapx's own credentials (`oapx auth login`).
+- `oxap` uses oxap's own credentials (`oxap auth login`).
 - `memory` needs none.
 - `acp` and `hermes` use whatever the agent or gateway reads, which on this
   path is its own config plus the entry's `environment`.
@@ -72,7 +72,7 @@ The rest:
   describes.
 - `opencode` with an `endpoint` attaches to a running server, so the entry
   names the server's password variable (`OPENCODE_PASSWORD`); without one,
-  oapx starts the server itself under a fresh password.
+  oxap starts the server itself under a fresh password.
 
 ## From the TypeScript SDK
 

@@ -62,6 +62,8 @@ export const EnvelopeType = {
   RunCompleted: 'run.completed',
   RunFailed: 'run.failed',
   RunCancelled: 'run.cancelled',
+  SkillsListRequest: 'skills.list.request',
+  SkillsListResponse: 'skills.list.response',
   ActionToolsListRequest: 'action.tools.list.request',
   ActionToolsListResponse: 'action.tools.list.response',
   ActionCallRequested: 'action.call.requested',
@@ -219,6 +221,11 @@ export interface ErrorResponse {
   error: ProtocolError;
 }
 
+export interface ProviderErrorPayload {
+  error: ProtocolError;
+  protocol_versions?: [string, ...string[]];
+}
+
 export interface RecoveryMetadata {
   recovered?: boolean;
   previous_session_id?: string;
@@ -288,7 +295,7 @@ export interface FeatureSupport {
   reason?: string;
   scope?: string;
   modes?: string[];
-  constraints?: { fixed_result?: Record<string, unknown> } & Record<string, unknown>;
+  constraints?: { fixed_result?: Record<string, unknown>; unexcludable?: string[] } & Record<string, unknown>;
   limits?: {
     max_sources?: number;
     transports?: [ToolSourceKind, ...ToolSourceKind[]];
@@ -712,6 +719,10 @@ export type ToolChoicePolicy =
   | { allowed: string[]; disallowed?: undefined }
   | { allowed?: undefined; disallowed: string[] };
 
+export interface SkillChoice {
+  disallowed: string[];
+}
+
 export interface MessageSubmitRequest {
   target_run_id?: string;
   session_id: string;
@@ -720,6 +731,7 @@ export interface MessageSubmitRequest {
   model_id?: string;
   instructions?: string;
   tool_choice?: ToolChoicePolicy | unknown;
+  skill_choice?: SkillChoice;
   output_schema?: Record<string, unknown>;
   allow_degraded_features?: string[];
   metadata?: Record<string, unknown>;
@@ -814,6 +826,7 @@ export interface RunFailedPayload {
   session_id: string;
   run_id: string;
   error: ProtocolError;
+  retry_after_ms?: number;
   usage?: Usage;
   duration_ms?: number;
   recovery?: RecoveryMetadata;
@@ -827,6 +840,16 @@ export interface RunCancelledPayload {
   usage?: Usage;
   duration_ms?: number;
   settled_by?: SettledBy;
+}
+
+export interface SkillsListRequest {
+  session_id: string;
+  allow_degraded_features?: string[];
+}
+
+export interface SkillsListResponse {
+  session_id: string;
+  skills: { name: string; description: string; enabled: boolean }[];
 }
 
 export interface ToolsListRequest {

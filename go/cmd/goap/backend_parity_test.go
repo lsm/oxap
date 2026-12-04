@@ -47,7 +47,11 @@ func TestBackendsMatchOapx(t *testing.T) {
 		backend := fixtureBackend(t, dir)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			scenario := readLines(t, filepath.Join(dir, "scenario.jsonl"))
-			goExchange := exchangeWithChild(t, dir, backend, scenario, goap, false)
+			goScenario := scenario
+			if backend == "memory" {
+				goScenario = goMemoryRequests(scenario)
+			}
+			goExchange := exchangeWithChild(t, dir, backend, goScenario, goap, false)
 			if len(goExchange.envelopes) < len(scenario) {
 				t.Fatalf("goap wrote %d lines for %d requests; the fixture does not start", len(goExchange.envelopes), len(scenario))
 			}
@@ -55,10 +59,19 @@ func TestBackendsMatchOapx(t *testing.T) {
 			if filepath.Base(dir) == "codex" {
 				zigExpected.envelopes = codexSteerExpectations(t, goExchange.envelopes)
 			}
-			compareBackendExchanges(t, "oapx", zigExpected, exchangeWithChild(t, dir, backend, scenario, oapx, true))
+			zigExchange := exchangeWithChild(t, dir, backend, scenario, oapx, true)
+			if backend == "memory" {
+				zigExpected.envelopes, zigExchange.envelopes = stagedMemoryParity(t, zigExpected.envelopes, zigExchange.envelopes)
+			}
+			compareBackendExchanges(t, "oapx", zigExpected, zigExchange)
 			if rust != "" && rustHubServes(t, dir) {
 				t.Run("rust", func(t *testing.T) {
-					compareBackendExchanges(t, "oap-rust-hub", goExchange, exchangeWithChild(t, dir, backend, scenario, rust, false))
+					rustExpected := goExchange
+					rustExchange := exchangeWithChild(t, dir, backend, scenario, rust, false)
+					if backend == "memory" {
+						rustExpected.envelopes, rustExchange.envelopes = stagedMemoryParity(t, rustExpected.envelopes, rustExchange.envelopes)
+					}
+					compareBackendExchanges(t, "oap-rust-hub", rustExpected, rustExchange)
 				})
 			}
 		})
@@ -129,7 +142,7 @@ func compareBackendExchanges(t *testing.T, peer string, goExchange, peerExchange
 
 func oapxServes(t *testing.T, dir string) bool {
 	t.Helper()
-	return servesOnly(t, dir, "claude", "codex", "pi", "acp", "hermes", "deepseek", "opencode", "memory", "oapx")
+	return servesOnly(t, dir, "claude", "codex", "pi", "acp", "hermes", "deepseek", "opencode", "memory", "oxap")
 }
 
 func fixtureBackend(t *testing.T, dir string) string {

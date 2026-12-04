@@ -2,8 +2,8 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
 use oxap_inference_serve::{Runner, CODE_MODEL_NOT_FOUND, PROFILE, PROTOCOL, VERSION};
-use oxap_provider::ListedModel;
-use serde_json::{json, Value};
+use oxap_provider::{CompatOptions, ListedModel, AZURE_OPENAI_RESPONSES_API, OPENAI_RESPONSES_API};
+use serde_json::{json, Map, Value};
 
 pub(crate) const DESCRIBE: &str = "provider.describe.request";
 pub(crate) const MODELS: &str = "provider.models.list.request";
@@ -13,7 +13,7 @@ fn wire(api: &str) -> Option<&'static str> {
     match api {
         "openai-completions" => Some("openai-chat-completions"),
         "anthropic-messages" => Some("anthropic-messages"),
-        "openai-responses" => Some("openai-responses"),
+        OPENAI_RESPONSES_API | AZURE_OPENAI_RESPONSES_API => Some(OPENAI_RESPONSES_API),
         "google-generative-ai" => Some("other:google-generative-ai"),
         "google-gemini-cli" => Some("other:google-gemini-cli"),
         "ollama" => Some("other:ollama-chat"),
@@ -41,6 +41,26 @@ fn set_positive(target: &mut Value, key: &str, value: u32) {
     }
 }
 
+fn compatibility(options: &CompatOptions) -> Map<String, Value> {
+    [
+        ("max_tokens_field", json!(options.max_tokens_field)),
+        ("supports_store", json!(options.supports_store)),
+        (
+            "supports_developer_role",
+            json!(options.supports_developer_role),
+        ),
+        (
+            "supports_reasoning_effort",
+            json!(options.supports_reasoning_effort),
+        ),
+        ("supports_strict_mode", json!(options.supports_strict_mode)),
+    ]
+    .into_iter()
+    .filter(|(_, value)| !value.is_null())
+    .map(|(name, value)| (name.into(), value))
+    .collect()
+}
+
 fn providers(runner: &Runner) -> Vec<Value> {
     let mut described = Vec::new();
     let mut seen = Vec::new();
@@ -65,9 +85,20 @@ fn providers(runner: &Runner) -> Vec<Value> {
             "framing": if model.api == "ollama" { "ndjson" } else { "sse" },
             "endpoint": model.base_url.clone().unwrap_or_default(),
             "snapshot_policies": ["never"], "answers_sync": true, "credential_grant": "none",
+            "grant_kinds": [],
             "allows_anonymous": model.allows_anonymous, "round_trips_carry": false});
         if let Some(id) = wire_id {
             descriptor["wire_id"] = json!(id);
+        }
+        if crate::grant::SUPPORTED {
+            descriptor["credential_grant"] = json!("out_of_band");
+            descriptor["grant_kinds"] = json!(["static"]);
+        }
+        if let Some(options) = &model.compat {
+            let facts = compatibility(options);
+            if !facts.is_empty() {
+                descriptor["compatibility"] = Value::Object(facts);
+            }
         }
         set_positive(&mut descriptor, "context_window", context);
         set_positive(&mut descriptor, "max_output_tokens", output);
@@ -101,6 +132,9 @@ fn entry(listed: &ListedModel, wire: &str) -> Value {
     }
     set_positive(&mut entry, "context_window", model.context_window);
     set_positive(&mut entry, "max_output_tokens", model.max_tokens);
+    for (key, value) in &listed.published {
+        entry[key] = value.clone();
+    }
     entry
 }
 

@@ -42,37 +42,43 @@ impl ListingCache {
     }
 
     pub fn load(&self, name: &str, max_age: Option<Duration>) -> Option<Vec<DiscoveredModel>> {
-        let path = self.path(name)?;
         if max_age.is_some_and(|max_age| !self.fresh(name, max_age)) {
             return None;
         }
-        let mut data = Vec::new();
-        File::open(path)
-            .ok()?
-            .take(MAX_LISTING_BYTES as u64 + 1)
-            .read_to_end(&mut data)
-            .ok()?;
-        if data.len() > MAX_LISTING_BYTES {
-            return None;
-        }
-        parse_model_listing(&data)
+        parse_model_listing(&self.read(name, MAX_LISTING_BYTES)?)
             .ok()
             .filter(|models| !models.is_empty())
     }
 
+    pub(crate) fn read(&self, name: &str, limit: usize) -> Option<Vec<u8>> {
+        let mut data = Vec::new();
+        File::open(self.path(name)?)
+            .ok()?
+            .take(limit as u64 + 1)
+            .read_to_end(&mut data)
+            .ok()?;
+        (data.len() <= limit).then_some(data)
+    }
+
     pub fn save(&self, name: &str, body: &[u8]) {
+        self.write(name, body);
+    }
+
+    pub(crate) fn write(&self, name: &str, body: &[u8]) -> bool {
         let (Some(dir), Some(path)) = (self.dir.as_ref(), self.path(name)) else {
-            return;
+            return false;
         };
         if create_private_dir(dir).is_err() {
-            return;
+            return false;
         }
         let suffix = TEMPORARY_SUFFIX.fetch_add(1, Ordering::Relaxed);
         let temporary = dir.join(format!("{name}.tmp.{}.{suffix}", std::process::id()));
         let written = private_file(&temporary, true).and_then(|mut file| file.write_all(body));
         if written.is_err() || fs::rename(&temporary, path).is_err() {
             let _ = fs::remove_file(&temporary);
+            return false;
         }
+        true
     }
 
     pub fn refusal_remembered(&self, name: &str) -> bool {

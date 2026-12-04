@@ -221,7 +221,7 @@ pub fn serveConfig(arena: std.mem.Allocator, options: Options, registry: ?[]cons
         if (parsed.object.get("tool_sources")) |sources| try agent.put(arena, "tool_sources", sources);
     } else {
         var entry = std.json.ObjectMap.empty;
-        try entry.put(arena, "type", .{ .string = options.backend orelse "oapx" });
+        try entry.put(arena, "type", .{ .string = options.backend orelse "oxap" });
         if (options.backend) |backend| {
             if (isBuiltinHarness(backend)) {
                 var environment = std.json.Array.init(arena);
@@ -565,16 +565,16 @@ test "the endpoint is spawned as serve --config with the generated server file" 
     try testing.expectEqualStrings("/tmp/oxap-run-1/server.json", argv[2]);
 }
 
-test "the built-in loop is a raw oxap agent carrying the model, and a harness gets the defaults serve agent gave it" {
+test "the generated service document selects the built-in model and carries harness defaults" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     try testing.expectEqualStrings(
-        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"oxap\",\"adapters\":{\"oxap\":{\"type\":\"oapx\",\"model\":\"zai-coding-plan/anthropic-messages@glm-5\"}}}}",
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"oxap\",\"adapters\":{\"oxap\":{\"type\":\"oxap\",\"model\":\"zai-coding-plan/anthropic-messages@glm-5\"}}}}",
         try serveConfig(arena, .{ .model = "zai-coding-plan/anthropic-messages@glm-5" }, null),
     );
     try testing.expectEqualStrings(
-        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"oxap\",\"adapters\":{\"oxap\":{\"type\":\"oapx\"}}}}",
+        "{\"agent\":{\"stdio\":\"raw\",\"adapter\":\"oxap\",\"adapters\":{\"oxap\":{\"type\":\"oxap\"}}}}",
         try serveConfig(arena, .{}, null),
     );
     try testing.expectEqualStrings(

@@ -17,7 +17,7 @@ if len(sys.argv) != 4 or sys.argv[1:3] != ['serve', '--config']:
 config = Path(sys.argv[3])
 document = json.loads(config.read_text())
 assert document['agent']['stdio'] == document['provider']['stdio'] == 'raw'
-assert document['agent']['adapters'][document['agent']['adapter']]['type'] == 'oapx'
+assert document['agent']['adapters'][document['agent']['adapter']]['type'] == 'oxap'
 with (Path(__file__).parent / 'launches.jsonl').open('a') as report:
     report.write(json.dumps(str(config)) + '\\n')
 os.execv(binary, [binary, *sys.argv[1:]])

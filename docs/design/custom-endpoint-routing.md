@@ -109,7 +109,7 @@ and `pi` entries and takes `anthropic-messages`, `openai-completions`, or
 `wire` that contradicts it (`claude`/`deepseek` must say `anthropic-messages`,
 `codex` and `hermes` `openai-responses`) is refused.
 `auth` is optional, admitted only on a `claude` entry, and takes `"api-key"`
-(the default) or `"bearer"`. The member stays `oapx`'s own, refused by Go and
+(the default) or `"bearer"`. The member stays `oxap`'s own, refused by Go and
 Rust as unknown, exactly as `model_provider` is.
 
 The key resolves from one place: the hub process environment, under the name
@@ -121,7 +121,7 @@ messages name the variable, never its value. The base URL is not a credential
 and travels in the document and, where the harness's own settings are argv
 (codex), in argv — which is why the URL itself is constrained below.
 
-Per kind, `oapx` appends after the entry's own `environment`:
+Per kind, `oxap` appends after the entry's own `environment`:
 
 - `claude`: `ANTHROPIC_BASE_URL=<base_url>` and, by `auth`,
   `ANTHROPIC_API_KEY=<key>` or `ANTHROPIC_AUTH_TOKEN=<key>`.
@@ -131,26 +131,26 @@ Per kind, `oapx` appends after the entry's own `environment`:
   `OXAP_PROVIDER_API_KEY=<key>` appended.
 - `deepseek`: `DEEPSEEK_BASE_URL=<base_url>` and `DEEPSEEK_API_KEY=<key>`.
 - `opencode`: `OPENCODE_CONFIG_CONTENT=<inline JSON>` defining
-  `providers.oapx` with the runtime `package` for `wire`
+  `providers.oxap` with the runtime `package` for `wire`
   (`anthropic-compatible`, `openai-compatible`, or
   `openai-compatible/responses`), `settings.baseURL`, and
   `"apiKey": "{env:<credential_env>}"`, plus a `models` entry for the model
-  the entry's `model` member names after the `oapx/` prefix; the variable
+  the entry's `model` member names after the `oxap/` prefix; the variable
   itself (`<credential_env>=<key>`) is appended beside it. The content is a
   config layer that overrides matching settings and leaves every other layer —
   including the user's own global and project config — untouched. Model
   *selection* is separate from definition: the hub launch today leaves the
   adapter's session-create model unset, so a routed entry's `model` member
-  (`oapx/<model-id>`, required) is what `oapx` passes at session create —
+  (`oxap/<model-id>`, required) is what `oxap` passes at session create —
   the adapter already sends that field when set — and a missing or malformed
-  value (no `oapx/` prefix, empty id) is refused at startup.
-- `pi`: `PI_CODING_AGENT_DIR=<directory under the oapx state directory>`
-  holding one generated `models.json` with `providers.oapx`
+  value (no `oxap/` prefix, empty id) is refused at startup.
+- `pi`: `PI_CODING_AGENT_DIR=<directory under the oxap state directory>`
+  holding one generated `models.json` with `providers.oxap`
   (`baseUrl`, `api` for `wire`, `"apiKey": "${<credential_env>}"`, a `models`
-  entry for the model after the `oapx/` prefix), plus the variable appended
-  beside it, plus `--provider oapx --model <model-id>` appended after the
+  entry for the model after the `oxap/` prefix), plus the variable appended
+  beside it, plus `--provider oxap --model <model-id>` appended after the
   entry's own `args` — the flags Pi documents for deterministic selection —
-  with the id taken from the required `oapx/<model-id>` `model` member and
+  with the id taken from the required `oxap/<model-id>` `model` member and
   malformed values refused as for OpenCode. The directory is content-addressed
   — `<state>/pi/<hash of the rendered models.json bytes>` — so any difference
   in what is written, wire included, gets its own directory: two routed pi
@@ -166,7 +166,7 @@ Per kind, `oapx` appends after the entry's own `environment`:
   entry; that is the trade-off of the only deterministic path Pi offers,
   recorded as an open question.
 - `hermes`: `OPENAI_BASE_URL=<base_url>` and `OPENAI_API_KEY=<key>`, and
-  `HERMES_HOME=<fresh directory under the oapx state directory, created for
+  `HERMES_HOME=<fresh directory under the oxap state directory, created for
   the entry>`, and the adapter passes `provider: "openai-api"` beside the
   entry's `model` at `session.create` — the adapter sends the model there
   today, and the provider rides the same params object — with the required
@@ -178,7 +178,7 @@ Per kind, `oapx` appends after the entry's own `environment`:
   the environment URL and no `model.api_mode` to override the overlay, with
   no auth store the pool rung finds nothing and the environment rung
   resolves the pair, and with no `.env` no ambient provider variable
-  competes. Nothing oapx writes goes into it — Hermes keeps its own session
+  competes. Nothing oxap writes goes into it — Hermes keeps its own session
   state there, shared at worst between entries, which cannot misroute
   because the route travels in the process environment; the user's own
   Hermes login, settings and extensions do not load for a routed entry, the
@@ -211,7 +211,7 @@ Per kind, `oapx` appends after the entry's own `environment`:
   are the existing journey's.
 
 For Copilot and ACP the surface above is not extended — their adapters are
-Go-only and the member stays `oapx`'s — but both are covered by forwarding by
+Go-only and the member stays `oxap`'s — but both are covered by forwarding by
 reference through the `environment` allowlist both hubs already have: a
 `copilot` entry lists `COPILOT_PROVIDER_BASE_URL` and
 `COPILOT_PROVIDER_API_KEY`, and a `docker-agent` ACP entry lists the variable
@@ -350,7 +350,7 @@ already carry the named variable for the hub process to resolve it.
 4. **Copilot's Go-side surface**: the names are recorded above and the
    environment allowlist carries them today; whether the Go hub grows its own
    translation (and refusals) under a separate decision is open, since
-   `model_endpoint` is deliberately `oapx`-only.
+   `model_endpoint` is deliberately `oxap`-only.
 5. **dsh's beta headers and files API** against a custom Anthropic-wire
    endpoint behave as they do against any non-official endpoint; only the
    live run can say which a gateway accepts.

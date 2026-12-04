@@ -135,6 +135,8 @@ const (
 	FeatureDeliveryBTW      = "session.message.delivery.btw"
 	FeatureSessionCompact   = "session.compact"
 	FeatureRunCompaction    = "run.compaction"
+	FeatureSkillSelection   = "run.skill_selection"
+	FeatureSkillsList       = "skills.list"
 	FeatureToolSelection    = "run.tool_selection"
 	FeatureStructuredOutput = "run.structured_output"
 )
@@ -205,7 +207,19 @@ const (
 	ScopeRestart = "restart"
 )
 
-const ConstraintFixedResult = "fixed_result"
+const (
+	ConstraintFixedResult  = "fixed_result"
+	ConstraintUnexcludable = "unexcludable"
+)
+
+func (s FeatureSupport) Unexcludable() []string {
+	raw, present := s.Constraints[ConstraintUnexcludable]
+	var names []string
+	if !present || json.Unmarshal(raw, &names) != nil {
+		return nil
+	}
+	return names
+}
 
 type CapabilityLayer struct {
 	Features               map[string]FeatureSupport `json:"features,omitempty"`
@@ -403,6 +417,7 @@ type OpenMessage struct {
 	Delivery              RequestedDeliveryMode      `json:"delivery"`
 	ModelID               *string                    `json:"model_id,omitempty"`
 	Instructions          *string                    `json:"instructions,omitempty"`
+	SkillChoice           *SkillChoice               `json:"skill_choice,omitempty"`
 	ToolChoice            json.RawMessage            `json:"tool_choice,omitempty"`
 	OutputSchema          json.RawMessage            `json:"output_schema,omitempty"`
 	AllowDegradedFeatures []string                   `json:"allow_degraded_features,omitempty"`
@@ -418,6 +433,7 @@ func (m OpenMessage) Submit(session SessionID) MessageSubmitRequest {
 		ModelID:               m.ModelID,
 		Instructions:          m.Instructions,
 		ToolChoice:            m.ToolChoice,
+		SkillChoice:           m.SkillChoice,
 		OutputSchema:          m.OutputSchema,
 		AllowDegradedFeatures: m.AllowDegradedFeatures,
 		Metadata:              m.Metadata,
@@ -710,6 +726,10 @@ const (
 	EffectiveDeliveryBTW   EffectiveDeliveryMode = "btw"
 )
 
+type SkillChoice struct {
+	Disallowed []string `json:"disallowed"`
+}
+
 type ToolChoice struct {
 	Allowed    []string `json:"allowed,omitempty"`
 	Disallowed []string `json:"disallowed,omitempty"`
@@ -722,6 +742,7 @@ type MessageSubmitRequest struct {
 	Delivery              RequestedDeliveryMode      `json:"delivery"`
 	ModelID               *string                    `json:"model_id,omitempty"`
 	Instructions          *string                    `json:"instructions,omitempty"`
+	SkillChoice           *SkillChoice               `json:"skill_choice,omitempty"`
 	ToolChoice            json.RawMessage            `json:"tool_choice,omitempty"`
 	OutputSchema          json.RawMessage            `json:"output_schema,omitempty"`
 	AllowDegradedFeatures []string                   `json:"allow_degraded_features,omitempty"`
@@ -821,14 +842,34 @@ type ToolChoiceDefect struct {
 }
 
 func (c ToolChoice) Unsatisfiable(catalog []string, known bool) *ToolChoiceDefect {
-	listed := make(map[string]bool, len(catalog))
-	for _, name := range catalog {
-		listed[name] = true
-	}
+	return c.UnsatisfiableWithConstraints(catalog, known, nil)
+}
 
-	for index, name := range c.Allowed {
-		if known && !listed[name] {
-			return &ToolChoiceDefect{Pointer: fmt.Sprintf("/payload/tool_choice/allowed/%d", index), Tool: name, Reason: "allowed names a tool outside the catalog"}
+func (c ToolChoice) UnsatisfiableWithConstraints(catalog []string, known bool, unexcludable []string) *ToolChoiceDefect {
+	if known && len(c.Allowed) > 0 {
+		listed := make(map[string]bool, len(catalog)+len(unexcludable))
+		for _, name := range catalog {
+			listed[name] = true
+		}
+		for _, name := range unexcludable {
+			listed[name] = true
+		}
+		for index, name := range c.Allowed {
+			if !listed[name] {
+				return &ToolChoiceDefect{Pointer: fmt.Sprintf("/payload/tool_choice/allowed/%d", index), Tool: name, Reason: "allowed names a tool outside the catalog"}
+			}
+		}
+	}
+	if c.Allowed != nil {
+		for _, name := range unexcludable {
+			if !slices.Contains(c.Allowed, name) {
+				return &ToolChoiceDefect{Pointer: "/payload/tool_choice/allowed", Tool: name, Reason: "allowed omits an unexcludable tool"}
+			}
+		}
+	}
+	for index, name := range c.Disallowed {
+		if slices.Contains(unexcludable, name) {
+			return &ToolChoiceDefect{Pointer: fmt.Sprintf("/payload/tool_choice/disallowed/%d", index), Tool: name, Reason: "disallowed names an unexcludable tool"}
 		}
 	}
 	return nil

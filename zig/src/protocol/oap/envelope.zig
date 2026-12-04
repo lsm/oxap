@@ -783,6 +783,7 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: oap_types.Payload) !voi
             try w.writeStringField("run_id", value.run_id);
             try w.writeKey("error");
             try serializeProtocolError(w, value.err);
+            if (value.retry_after_ms) |delay| try w.writeIntField("retry_after_ms", delay);
             if (!value.usage.isEmpty()) try serializeUsage(w, value.usage);
             if (value.duration_ms) |duration| try w.writeIntField("duration_ms", duration);
         },
@@ -2074,6 +2075,7 @@ fn deserializePayload(
             .err = err,
             .usage = usage,
             .duration_ms = duration_ms,
+            .retry_after_ms = try optionalUnsigned(obj, "retry_after_ms"),
         } };
     }
     if (std.mem.eql(u8, type_str, "run.cancelled")) {

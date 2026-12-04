@@ -311,15 +311,14 @@ func DecodeEvent(data []byte) (Event, error) {
 var ErrUnsupportedType = errors.New("opencode native: unsupported event type")
 
 type SessionError struct {
-	Type     string `json:"type"`
-	Message  string `json:"message"`
-	Status   *int   `json:"status,omitempty"`
-	Response *struct {
+	Type         string `json:"type"`
+	Message      string `json:"message"`
+	Status       *int   `json:"status,omitempty"`
+	RetryAfterMS *int64 `json:"retryAfterMs,omitempty"`
+	Response     *struct {
 		Body string `json:"body"`
 	} `json:"response,omitempty"`
 }
-
-type UnknownErrorBlock = SessionError
 
 const InboxItemUser = "user"
 
@@ -391,6 +390,7 @@ type StepFailedData struct {
 	SessionID        SessionID        `json:"sessionID"`
 	AssistantMessage MessageID        `json:"assistantMessageID"`
 	Error            SessionError     `json:"error"`
+	RetryAfterMS     *int64           `json:"retryAfterMs,omitempty"`
 	Finish           string           `json:"finish,omitempty"`
 	RawFinish        string           `json:"rawFinish,omitempty"`
 	ProviderState    json.RawMessage  `json:"providerState,omitempty"`
@@ -576,6 +576,20 @@ func DecodeAPIError(status int, body []byte) *APIError {
 		}
 	}
 	return err
+}
+
+func DecodeStepFailed(e Event) (StepFailedData, error) {
+	var data StepFailedData
+	if err := DecodeData(e, &data); err != nil {
+		return StepFailedData{}, err
+	}
+	if (data.RetryAfterMS != nil && *data.RetryAfterMS < 0) || (data.Error.RetryAfterMS != nil && *data.Error.RetryAfterMS < 0) {
+		return StepFailedData{}, fmt.Errorf("%w: %s data: retryAfterMs must be non-negative", ErrInvalidWire, e.Type)
+	}
+	if data.RetryAfterMS == nil {
+		data.RetryAfterMS = data.Error.RetryAfterMS
+	}
+	return data, nil
 }
 
 func DecodeData(e Event, dst any) error {

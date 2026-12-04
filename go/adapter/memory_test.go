@@ -645,6 +645,16 @@ func TestSubmitJudgesEveryControl(t *testing.T) {
 			request: protocol.MessageSubmitRequest{ToolChoice: json.RawMessage(`{"allowed":["scripted_tool"],"disallowed":["scripted_tool"]}`)},
 			feature: protocol.FeatureToolSelection,
 		},
+		"allowlist omits unexcludable tool": {
+			request: protocol.MessageSubmitRequest{ToolChoice: json.RawMessage(`{"allowed":[]}`)},
+			feature: protocol.FeatureToolSelection,
+			tool:    "scripted_tool",
+		},
+		"denylist excludes unexcludable tool": {
+			request: protocol.MessageSubmitRequest{ToolChoice: json.RawMessage(`{"disallowed":["absent_tool","scripted_tool"]}`)},
+			feature: protocol.FeatureToolSelection,
+			tool:    "scripted_tool",
+		},
 		"tool outside the catalog": {
 			request: protocol.MessageSubmitRequest{ToolChoice: json.RawMessage(`{"allowed":["absent_tool"]}`)},
 			feature: protocol.FeatureToolSelection,
@@ -688,40 +698,10 @@ func TestSubmitJudgesEveryControl(t *testing.T) {
 }
 
 func TestSubmitExecutesToolChoiceAndOutputSchema(t *testing.T) {
-	for name, testCase := range map[string]struct {
-		policy string
-		calls  int
-	}{
-		"disallowed": {policy: `{"disallowed":["scripted_tool"]}`},
-
-		"empty allowlist":     {policy: `{"allowed":[]}`},
-		"allowlist with tool": {policy: `{"allowed":["scripted_tool"]}`, calls: 1},
-	} {
-		session := newTestSession(t, 64)
-		_, stream, err := session.Submit(context.Background(), adapter.SubmitRequest{Request: protocol.MessageSubmitRequest{
-			SessionID: "session-1", Delivery: protocol.DeliveryAuto,
-			ToolChoice: json.RawMessage(testCase.policy),
-			Messages:   []protocol.Message{{Role: protocol.RoleUser, Content: protocol.TextContent("go")}},
-		}})
-		if err != nil {
-			t.Fatalf("%s: policy refused: %v", name, err)
-		}
-		events := drainAvailable(stream)
-		calls := 0
-		for _, event := range events {
-			if event.Type == protocol.TypeActionCallRequested {
-				calls++
-			}
-		}
-		if calls != testCase.calls {
-			t.Fatalf("%s: %d tool calls, want %d: %+v", name, calls, testCase.calls, events)
-		}
-	}
-
 	session := newTestSession(t, 64)
 	request := protocol.MessageSubmitRequest{
 		SessionID: "session-1", Delivery: protocol.DeliveryAuto,
-		ToolChoice:   json.RawMessage(`{"allowed":[]}`),
+		ToolChoice:   json.RawMessage(`{"allowed":["scripted_tool"]}`),
 		OutputSchema: json.RawMessage(`{"type":"object","properties":{"ok":{"type":"boolean"}}}`),
 		Instructions: protocol.ControlValue("Be terse."),
 		Messages:     []protocol.Message{{Role: protocol.RoleUser, Content: protocol.TextContent("go")}},
@@ -730,19 +710,12 @@ func TestSubmitExecutesToolChoiceAndOutputSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("structured submission refused: %v", err)
 	}
-	initial := drainAvailable(stream)
+	events := runScriptedTool(t, session, admission, stream)
 	var delta protocol.ContentDeltaPayload
-	_ = initial[1].DecodePayload(&delta)
+	_ = events[1].DecodePayload(&delta)
 	if !strings.HasPrefix(delta.Part.Text, "Be terse.") {
 		t.Fatalf("instructions were not applied to the scripted text: %q", delta.Part.Text)
 	}
-	var prompt protocol.UserInputRequestedPayload
-	_ = initial[2].DecodePayload(&prompt)
-	answer := protocol.UserInputResolveRequest{InteractionID: prompt.InteractionID, RequestedBy: "reference.memory", RespondedBy: "user", SessionID: "session-1", RunID: admission.RunID, Answers: []protocol.InputAnswer{{QuestionID: "choice", SelectedOptionIDs: []string{"yes"}}}}
-	if err := session.Resolve(context.Background(), adapter.InteractionResolution{RunID: admission.RunID, RespondedBy: "user", Input: &answer}); err != nil {
-		t.Fatalf("resolve input: %v", err)
-	}
-	events := append(initial, drainAvailable(stream)...)
 	completed := events[len(events)-1]
 	if completed.Type != protocol.TypeRunCompleted {
 		t.Fatalf("last event is %s", completed.Type)

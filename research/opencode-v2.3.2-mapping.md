@@ -25,7 +25,11 @@ Against v2.2.7, the inbox schema and session HTTP handler are unchanged. The
 session API group adds a description of child sessions but no field to its
 create request. The event inventory adds durable `session.step.first-token`
 with the session and assistant message IDs; the adapters admit it and record
-no OXAP projection for first-token timing. The assistant message schema adds an
+no OXAP projection for first-token timing. The step failure decoder also
+reads the optional `data.error.retryAfterMs` found on rate-limit frames. A
+non-null `data.retryAfterMs` takes precedence, including zero. The adapters
+project the chosen delay as `retry_after_ms` on the terminal `run.failed` when
+that step supplies the failure. The assistant message schema adds an
 optional `time.firstToken`; Go's history and recovery readers tolerate that
 additional field and do not project it.
 

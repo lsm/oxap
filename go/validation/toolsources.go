@@ -141,30 +141,34 @@ func (s *state) sessionIDsInOrder() []protocol.SessionID {
 func (s *state) toolsListRequest(i, line int, e protocol.Envelope) {
 	var p protocol.ToolsListRequest
 	_ = e.DecodePayload(&p)
-	s.checkScope(i, line, e, p.SessionID, "")
 	session := p.SessionID
 	if session == "" {
 		session = e.SessionID
 	}
+	s.catalogRequest(i, line, e, session, protocol.FeatureToolsList, p.AllowsDegraded(protocol.FeatureToolsList))
+}
+
+func (s *state) catalogRequest(i, line int, e protocol.Envelope, session protocol.SessionID, key string, optedIn bool) {
+	s.checkScope(i, line, e, session, "")
 	pending := &pendingList{index: i, line: line, session: session, scoped: session != ""}
-	defer func() { s.pendingLists[e.ID] = pending }()
-	level, judged := s.controlDescriptor(i, line, e, protocol.FeatureToolsList)
+	s.pendingLists[e.ID] = pending
+	level, judged := s.controlDescriptor(i, line, e, key)
 	if !judged {
 		return
 	}
 	switch {
 	case !affirmative(level):
 		pending.expectation = &controlExpectation{
-			rung: rungCapability, key: protocol.FeatureToolsList, pointer: "/payload",
+			rung: rungCapability, key: key, pointer: "/payload",
 			code: errorUnsupportedFeature, reason: reasonUnadvertised,
-			detailName: "feature", detailValue: protocol.FeatureToolsList,
+			detailName: "feature", detailValue: key,
 			diagnostic: CodeUnavailableCapability,
 			message:    "a catalog was requested from an endpoint that has not affirmatively advertised one",
 		}
-	case level == protocol.SupportDegraded && !p.AllowsDegraded(protocol.FeatureToolsList):
+	case level == protocol.SupportDegraded && !optedIn:
 		pending.expectation = &controlExpectation{
-			rung: rungDegradation, key: protocol.FeatureToolsList, pointer: "/payload",
-			code: errorCapabilityDegraded, detailName: "feature", detailValue: protocol.FeatureToolsList,
+			rung: rungDegradation, key: key, pointer: "/payload",
+			code: errorCapabilityDegraded, detailName: "feature", detailValue: key,
 			diagnostic: CodeDegradedWithoutOptin,
 			message:    "a degraded catalog was requested without the caller's opt-in",
 		}

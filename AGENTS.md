@@ -27,8 +27,8 @@ one file: `DESIGN.md` is authoritative for architecture, protocol boundaries,
 ownership, sequencing and transport posture, and
 `docs/v1-sdk-agent-provider-spec.md` was the normative SDK spec for the Makai v1
 wire, which is retired (#376): every SDK now speaks OAP to
-`oxap serve agent,provider --stdio`, and the v1 spec is history, not a
-contract. Read DESIGN.md before changing SDK or Zig protocol behavior.
+`oxap serve --config` with a generated service document. The v1 spec is
+historical. Read DESIGN.md before changing SDK or Zig protocol behavior.
 
 A `research/` ledger and a `fixtures/adapters/` corpus both record an upstream
 project's vocabulary rather than ours, so never rename an identifier inside
@@ -96,7 +96,8 @@ Go SDK talks to a real runtime.
 
 Guardrails, which CI runs before unit tests:
 `./scripts/check-zig-patterns.sh` and `node scripts/check-no-comments.mjs
---check`. After the Zig, SDK and TUI tests it runs
+--check`; `ci.yml` also runs `node scripts/check-old-names.mjs --base <sha>`,
+which fails when a change adds an old project name (Decision 0071). After the Zig, SDK and TUI tests it runs
 `./scripts/check-no-test-litter.sh`, which fails if a test left a credential
 store (an `auth.json` under `.oxap`, `.oapx` or `.makai`) inside the checkout; all
 stay in `.gitignore`, so nothing else would notice one. A workspace's own `.oxap`
@@ -168,7 +169,7 @@ A strict stack; lower layers never import higher ones.
 | `cmd/goap` parity fixtures | one per harness plus `memory`; what the job is for, and what the corpora cover instead, is [`docs/parity-job.md`](docs/parity-job.md) |
 | `serve/serveendpoint`, `conformance` | One agent loop over raw envelopes, and the runner that checks it |
 | `client`, `clients/ts` | Far-side conformance proofs, invisible SSE resume |
-| `sdk` | The Go client for a running endpoint: it spawns `oxap serve agent,provider --stdio` and exposes `Auth`, `Models`, `Provider`, `Agent` over profiled envelopes. Every OAP envelope it sends or receives is a `protocol.Envelope` or, for the provider profile, a `protocol.ProviderEnvelope`, read from the line's own bytes; a line neither can read fails the request it answers. |
+| `sdk` | The Go client for a running endpoint: it spawns `oxap serve --config` with both raw profiles and exposes `Auth`, `Models`, `Provider`, `Agent` over profiled envelopes. Every OAP envelope it sends or receives is a `protocol.Envelope` or, for the provider profile, a `protocol.ProviderEnvelope`, read from the line's own bytes; a line neither can read fails the request it answers. |
 | `provider`, `internal/providertest` | Provider wire evidence (Z.AI); no Go `model-provider-core` runtime yet |
 | `cmd/goap` | Dispatcher; `serve.go` wires signals, loopback allowlist, bounded shutdown |
 
@@ -188,12 +189,10 @@ raw OAP envelopes, one per line, per `drafts/endpoint-stdio.md`.
 (wrappers over Zig 0.17 `std.Io`). `zig/src/adapter/` is the adapter port, run
 against the same corpora as Go.
 
-`oxap serve agent` serves `agent-control-core` over stdio and `oxap serve
-provider` serves `model-provider-core` over stdio or loopback HTTP+SSE
-(`--http`, decision 0030). Each refuses the other's profile at decode and names the
-one it serves. They share the base envelope and vocabulary but not
-`ProtocolError` — the code sets are disjoint. A role is a noun, so `serve` takes
-an argument rather than a flag (decision 0019). State lives under `~/.oxap`, and a
+`oxap serve --config` selects Agent and Provider bindings from a service
+document (Decision 0070). A single-profile binding refuses other profiles at
+decode. Two raw stdio bindings share the pipe and route on `profile`.
+State lives under `~/.oxap`, and a
 workspace's under `.oxap/`; when only the old `~/.oapx` or `.oapx/` exists, `oxap`
 exits naming both paths and asks for a manual move (Decision 0070). Only `OXAP_*`
 variables are read. On macOS credentials are

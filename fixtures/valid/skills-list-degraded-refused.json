@@ -1,0 +1,74 @@
+[
+  {
+    "id": "caps-req",
+    "payload": {},
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
+    "type": "capabilities.request",
+    "version": "0.2"
+  },
+  {
+    "capability_revision": "tools-v1",
+    "id": "caps-resp",
+    "in_reply_to": "caps-req",
+    "payload": {
+      "endpoint": {
+        "id": "fixture.endpoint",
+        "name": "Tool-sources fixture endpoint"
+      },
+      "features": {
+        "session.message.delivery.auto": {
+          "level": "native"
+        },
+        "session.message.submit": {
+          "level": "native"
+        },
+        "session.open": {
+          "level": "native"
+        },
+        "session.state": {
+          "level": "native"
+        },
+        "skills.list": {
+          "level": "degraded",
+          "reason": "per-turn refresh"
+        }
+      }
+    },
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
+    "type": "capabilities.response",
+    "version": "0.2"
+  },
+  {
+    "capability_revision": "tools-v1",
+    "id": "list-req",
+    "payload": {
+      "session_id": "s1"
+    },
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
+    "session_id": "s1",
+    "type": "skills.list.request",
+    "version": "0.2"
+  },
+  {
+    "capability_revision": "tools-v1",
+    "id": "list-err",
+    "in_reply_to": "list-req",
+    "payload": {
+      "error": {
+        "code": "capability_degraded",
+        "details": {
+          "feature": "skills.list"
+        },
+        "message": "fixture refusal"
+      }
+    },
+    "profile": "oxap.agent-control-core",
+    "protocol": "oxap",
+    "session_id": "s1",
+    "type": "error.response",
+    "version": "0.2"
+  }
+]
