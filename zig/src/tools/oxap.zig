@@ -4123,6 +4123,41 @@ fn oapMessageText(allocator: std.mem.Allocator, message: oxap_types.Message) ![]
     };
 }
 
+fn stdioUserContent(allocator: std.mem.Allocator, message: oxap_types.Message) !ai_types.UserContent {
+    if (message.content == .parts) {
+        const parts = message.content.parts;
+        for (parts) |part| {
+            if (part == .image) return .{ .parts = try stdioUserParts(allocator, parts) };
+        }
+    }
+    return .{ .text = try oapMessageText(allocator, message) };
+}
+
+fn stdioUserParts(allocator: std.mem.Allocator, source: []const oxap_types.ContentPart) ![]ai_types.UserContentPart {
+    var parts = std.ArrayList(ai_types.UserContentPart).empty;
+    errdefer {
+        for (parts.items) |*part| part.deinit(allocator);
+        parts.deinit(allocator);
+    }
+    for (source) |part| {
+        switch (part) {
+            .text => |text| {
+                try parts.ensureUnusedCapacity(allocator, 1);
+                parts.appendAssumeCapacity(.{ .text = .{ .text = try allocator.dupe(u8, text) } });
+            },
+            .image => |image| {
+                try parts.ensureUnusedCapacity(allocator, 1);
+                const data = try allocator.dupe(u8, image.data.?);
+                errdefer allocator.free(data);
+                const media_type = try allocator.dupe(u8, image.media_type.?);
+                parts.appendAssumeCapacity(.{ .image = .{ .data = data, .mime_type = media_type } });
+            },
+            else => {},
+        }
+    }
+    return parts.toOwnedSlice(allocator);
+}
+
 fn buildOapInferenceTools(
     allocator: std.mem.Allocator,
     source: []const oxap_provider_types.ToolDefinition,
@@ -4194,43 +4229,32 @@ fn buildOapInferenceContext(
             continue;
         }
 
-        if (oapMessageToolResults(message)) |parts| {
-            for (parts) |part| {
-                if (part != .tool_result) continue;
-                const result = try buildOapToolResult(allocator, part.tool_result, source);
-                var result_transferred = false;
-                errdefer if (!result_transferred) {
-                    var owned = result;
-                    owned.deinit(allocator);
-                };
-                try built_messages.ensureUnusedCapacity(allocator, 1);
-                built_messages.appendAssumeCapacity(.{ .tool_result = result });
-                result_transferred = true;
-            }
-
-            const spoken = try oapMessageText(allocator, message);
-            errdefer allocator.free(spoken);
-            if (spoken.len == 0) {
-                allocator.free(spoken);
-                continue;
-            }
-            try built_messages.ensureUnusedCapacity(allocator, 1);
-            built_messages.appendAssumeCapacity(.{
-                .user = .{ .content = .{ .text = spoken }, .timestamp = compat.time.nowMillis() },
-            });
-            continue;
-        }
-
-        const text = try oapMessageText(allocator, message);
         if (oapRoleIsSystem(message.role)) {
+            const text = try oapMessageText(allocator, message);
             defer allocator.free(text);
             if (system.items.len > 0) try system.appendSlice(allocator, "\n\n");
             try system.appendSlice(allocator, text);
             continue;
         }
-        errdefer allocator.free(text);
+
+        const results = oapMessageToolResults(message);
+        if (results) |parts| {
+            for (parts) |part| {
+                if (part != .tool_result) continue;
+                try built_messages.ensureUnusedCapacity(allocator, 1);
+                const result = try buildOapToolResult(allocator, part.tool_result, source);
+                built_messages.appendAssumeCapacity(.{ .tool_result = result });
+            }
+        }
+
+        var content = try stdioUserContent(allocator, message);
+        errdefer content.deinit(allocator);
+        if (results != null and content == .text and content.text.len == 0) {
+            content.deinit(allocator);
+            continue;
+        }
         try built_messages.ensureUnusedCapacity(allocator, 1);
-        built_messages.appendAssumeCapacity(.{ .user = .{ .content = .{ .text = text }, .timestamp = compat.time.nowMillis() } });
+        built_messages.appendAssumeCapacity(.{ .user = .{ .content = content, .timestamp = compat.time.nowMillis() } });
     }
 
     const messages = try built_messages.toOwnedSlice(allocator);

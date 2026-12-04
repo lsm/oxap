@@ -4,8 +4,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
-    allows_anonymous, AnthropicOptions, Context, Discoverer, ListedModel, ListingCache, Model,
-    StreamOptions, AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API, OPENAI_RESPONSES_API,
+    allows_anonymous, AnthropicOptions, Context, Discoverer, ListedModel, ListingCache, Message,
+    Model, StreamOptions, AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API,
+    OPENAI_RESPONSES_API,
 };
 use oxap_provider_catalog::{Catalog, EnvironmentValue, Provider, Source, StoredCredential};
 
@@ -162,7 +163,7 @@ impl Runner {
             );
             return None;
         }
-        let prepared = match request.prepare() {
+        let mut prepared = match request.prepare() {
             Ok(prepared) => prepared,
             Err((code, message)) => {
                 refuse(code, &message);
@@ -233,6 +234,13 @@ impl Runner {
         };
         let max_tokens = (request.max_output_tokens > 0)
             .then(|| u32::try_from(request.max_output_tokens).unwrap_or(u32::MAX));
+        for message in &mut prepared.conversation.messages {
+            if let Message::Assistant(assistant) = message {
+                assistant.api.clone_from(&model.api);
+                assistant.provider.clone_from(&model.provider);
+                assistant.model.clone_from(&model.id);
+            }
+        }
         Some(Launch {
             state: Arc::new(Mutex::new(state)),
             model,

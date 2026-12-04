@@ -146,7 +146,6 @@
   ".claude/skills/verify/journeys/rust-hub-sse-shutdown.md": 4,
   ".claude/skills/verify/journeys/rust-hub-stdio-signals.md": 4,
   ".claude/skills/verify/journeys/rust-inference-serve-hub.md": 25,
-  ".claude/skills/verify/journeys/rust-inference-serve-request.md": 1,
   ".claude/skills/verify/journeys/rust-mcp-bridge-oauth-discovery.md": 1,
   ".claude/skills/verify/journeys/rust-memory-adapter.md": 3,
   ".claude/skills/verify/journeys/rust-oauth-callback.md": 1,

@@ -601,13 +601,9 @@ fn writeImageUrlPart(writer: *json_writer.JsonWriter, img: ai_types.ImageContent
     try writer.writeStringField("type", "image_url");
     try writer.writeKey("image_url");
     try writer.beginObject();
-    try writer.writeKey("url");
-    try writer.buffer.appendSlice(allocator, "\"data:");
-    try writer.buffer.appendSlice(allocator, img.mime_type);
-    try writer.buffer.appendSlice(allocator, ";base64,");
-    try writer.buffer.appendSlice(allocator, img.data);
-    try writer.buffer.append(allocator, '"');
-    writer.needs_comma = true;
+    const url = try std.fmt.allocPrint(allocator, "data:{s};base64,{s}", .{ img.mime_type, img.data });
+    defer allocator.free(url);
+    try writer.writeStringField("url", url);
     try writer.endObject();
     try writer.endObject();
 }

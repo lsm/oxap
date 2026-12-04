@@ -18,9 +18,9 @@ Both suites must pass. The Rust test must show the four profile wires parsed and
 six malformed refs refused; each unforwarded field refused `unsupported_feature`;
 top_p refused before a misplaced tool message and that before an output schema;
 a bad tool_choice refused `invalid_request` before any unforwarded field; each
-misplaced or image part refused in oapx's words; a null output schema or
+misplaced parts and URL images refused; a null output schema or
 reasoning treated as absent; only `inference.snapshot` downgrading a snapshot
 policy; and system and developer messages joined by a blank line.
 
-The runner that looks up the model and credential and sends the request is
-unverified until its slice lands.
+See [images and tool results through provider stdio](provider-stdio-content.md)
+for the real endpoint check.
