@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-var mediaSyntheticID = regexp.MustCompile(`^oap-(error|request)-(\d+)$`)
+var mediaSyntheticID = regexp.MustCompile(`^oxap-(error|request)-(\d+)$`)
 
 func TestHubAddrRefusesABodyWhoseMediaTypeIsNotJSONAndNothingElseIsWrong(t *testing.T) {
 	address, stop, cancel := startHubAddr(t)
