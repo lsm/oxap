@@ -149,10 +149,8 @@ def content_cases(binary, origin, zig):
                 and "round_trips_carry" in frame["payload"]["error"]["message"])
 
     def result_carry_refused(frame, requests):
-        kind = "error" if zig else "inference.create.response"
-        code = "invalid_request" if zig else "unsupported_feature"
-        return (not requests and frame.get("type") == kind and frame.get("in_reply_to") == "inference.create"
-                and frame.get("payload", {}).get("error", {}).get("code") == code)
+        return (not requests and frame.get("type") == "error" and frame.get("in_reply_to") == "inference.create"
+                and frame.get("payload", {}).get("error", {}).get("code") == "invalid_request")
 
     result_text = 'done: "match"'
     return [

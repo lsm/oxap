@@ -70,8 +70,8 @@ values as JSON. It forwards any text or inline images in the same message as
 user input after the results. An
 endpoint whose provider descriptor sets `round_trips_carry: false` refuses
 replayed tool calls with a `carry` before contacting the provider. A carry
-on a tool result is invalid. Zig reports `invalid_request` at decode and Rust
-returns an `unsupported_feature` create refusal.
+on a tool result is invalid. Both endpoints report `invalid_request` during
+envelope validation.
 
 Replay of assistant `reasoning` parts differs by endpoint. Rust refuses them
 with `unsupported_feature`. Zig passes them to the provider adapter as thinking
