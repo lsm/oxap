@@ -138,7 +138,7 @@ def check_raw_revision(binary, root, hub_revision):
     config.write_text(json.dumps({"agent": {
         "stdio": "raw", "adapter": "memory", "adapters": {"memory": {"type": "memory"}},
     }}))
-    raw_revision = "reference-memory-v18"
+    raw_revision = "reference-memory-v19"
     request = envelope("capabilities.request", "raw")
     request["payload"] = {}
     stale = {**envelope("session.open.request", "raw"), "capability_revision": hub_revision}

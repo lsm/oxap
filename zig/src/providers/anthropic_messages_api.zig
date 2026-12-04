@@ -67,7 +67,7 @@ pub const wires: []const []const u8 = &.{"anthropic-messages"};
 
 const request_wire = provider_catalog.wirePath("anthropic-messages") orelse unreachable;
 
-const client_user_agent = "oapx/" ++ @import("version_options").version;
+const client_user_agent = "oxap/" ++ @import("version_options").version;
 
 fn sessionHeaderFor(model: ai_types.Model) ?[]const u8 {
     return provider_catalog.sessionHeader(model.provider, request_wire.id);

@@ -259,7 +259,7 @@ func TestHubStdioDrivesAFullSessionAsGoapDoes(t *testing.T) {
 	zig := spawnBinary(t, oapx, oxapHubArgs(t, memoryRegistry))
 	driveFullSession(t, zig)
 
-	goLines, zigLines := normalisedTranscript(t, goap.transcript, goMemoryRevision), normalisedTranscript(t, zig.transcript, zigMemoryRevision)
+	goLines, zigLines := normalisedTranscript(t, goap.transcript, memoryRevision), normalisedTranscript(t, zig.transcript, zigHubMemoryRevision)
 	if len(goLines) != len(zigLines) {
 		t.Errorf("goap answered %d lines and oapx answered %d", len(goLines), len(zigLines))
 	}
@@ -279,7 +279,7 @@ func normalisedTranscript(t *testing.T, lines []string, revision string) []strin
 		if err := json.Unmarshal([]byte(line), &parsed); err != nil {
 			t.Fatalf("line %q: %v", line, err)
 		}
-		alignMemoryHub(t, parsed, revision, true)
+		assertMemoryHub(t, parsed, revision)
 		aliasMinted(parsed, aliases)
 		encoded, err := json.MarshalIndent(parsed, "", "  ")
 		if err != nil {

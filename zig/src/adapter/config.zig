@@ -1146,7 +1146,7 @@ test "the built-in loop is the adapter type oxap, and the type oapx is unknown" 
     try std.testing.expect(std.mem.indexOf(u8, diagnostic.message, "oxap does not know adapter type \"oapx\"") != null);
 }
 
-test "a pi or opencode model_endpoint takes its model as oxap/<model-id> and refuses the oapx prefix" {
+test "a pi or opencode model_endpoint takes its model as oxap/<model-id> and refuses any other prefix" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -1156,6 +1156,6 @@ test "a pi or opencode model_endpoint takes its model as oxap/<model-id> and ref
     const endpoint = "\"model_endpoint\":{\"base_url\":\"http://127.0.0.1:1\",\"credential_env\":\"GATEWAY_KEY\",\"wire\":\"openai-completions\"}";
     const file = try parse(arena, "{\"adapters\":{\"pi\":{\"model\":\"oxap/m\"," ++ endpoint ++ "}}}", &environ, &diagnostic);
     try std.testing.expectEqualStrings("oxap/m", file.adapter("pi").?.model);
-    try std.testing.expectError(error.ConfigInvalid, parse(arena, "{\"adapters\":{\"opencode\":{\"model\":\"oapx/m\"," ++ endpoint ++ "}}}", &environ, &diagnostic));
+    try std.testing.expectError(error.ConfigInvalid, parse(arena, "{\"adapters\":{\"opencode\":{\"model\":\"other/m\"," ++ endpoint ++ "}}}", &environ, &diagnostic));
     try std.testing.expect(std.mem.endsWith(u8, diagnostic.message, "model_endpoint requires model oxap/<model-id>"));
 }

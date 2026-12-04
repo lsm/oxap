@@ -277,6 +277,56 @@ pub const Participant = struct {
     }
 };
 
+pub const ToolChoice = struct {
+    allowed: ?[]const []const u8 = null,
+    disallowed: []const []const u8 = &.{},
+
+    pub const Defect = struct {
+        tool: []const u8,
+        reason: []const u8,
+    };
+
+    pub fn unsatisfiable(self: ToolChoice, catalog: []const []const u8, known: bool, unexcludable: []const []const u8) ?Defect {
+        if (self.allowed) |allowed| {
+            if (known) {
+                for (allowed) |name| {
+                    if (!names(catalog, name) and !names(unexcludable, name)) {
+                        return .{ .tool = name, .reason = "allowed names a tool outside the catalog" };
+                    }
+                }
+            }
+            for (unexcludable) |name| {
+                if (!names(allowed, name)) return .{ .tool = name, .reason = "allowed omits an unexcludable tool" };
+            }
+        }
+        if (deniedUnexcludable(self.disallowed, unexcludable)) |name| {
+            return .{ .tool = name, .reason = "disallowed names an unexcludable tool" };
+        }
+        return null;
+    }
+
+    pub fn permits(self: ToolChoice, name: []const u8) bool {
+        if (self.allowed) |allowed| {
+            if (!names(allowed, name)) return false;
+        }
+        return !names(self.disallowed, name);
+    }
+};
+
+pub fn deniedUnexcludable(disallowed: []const []const u8, unexcludable: []const []const u8) ?[]const u8 {
+    for (disallowed) |name| {
+        if (names(unexcludable, name)) return name;
+    }
+    return null;
+}
+
+fn names(listed: []const []const u8, name: []const u8) bool {
+    for (listed) |candidate| {
+        if (std.mem.eql(u8, candidate, name)) return true;
+    }
+    return false;
+}
+
 pub const Feature = struct {
     key: []const u8,
     level: SupportLevel,

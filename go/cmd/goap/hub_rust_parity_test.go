@@ -16,7 +16,7 @@ func TestHubStdioAnswersGoapAndRustTheSame(t *testing.T) {
 	}
 	for name, lines := range hubParityScenarios {
 		t.Run(name, func(t *testing.T) {
-			assertSameHubAnswers(t, name, lines, runHubScript(t, oapBinary(t), hubFlags(), lines), runHubScript(t, rust, hubFlags(), lines), rustMemoryRevision)
+			assertSameHubAnswers(t, name, lines, runHubScript(t, oapBinary(t), hubFlags(), lines), runHubScript(t, rust, hubFlags(), lines), memoryRevision)
 		})
 	}
 }
