@@ -233,9 +233,8 @@ The Codex adapter:
    says that and names the mechanism, reattaching the thread with new
    `config`, as Decision 0003 requires to be disclosed.
    `skills/list` takes no thread and does not reflect a thread's
-   `skills.config`, so the adapter computes `enabled` itself:
-   the `skills/list` value with any entry the adapter itself wrote into
-   `skills.config` taken out, then the started run's `skill_choice` applied.
+   `skills.config`, so the adapter computes `enabled` itself: the
+   `skills/list` value with the started run's `skill_choice` applied.
    Between runs that is the harness's own value even though the thread
    still carries the last run's filter; no turn runs until the next run's
    resume replaces it. `run.tool_selection` uses the same mechanism and
@@ -246,12 +245,14 @@ Both filters ride the `config` the adapter sends, and Codex reads it only
 when it loads a thread: `thread/resume` on a loaded thread succeeds and
 keeps the old configuration. So the adapter launches `app-server` with
 `-c thread_unload_delay_secs=0` and keeps one fact, the `config` of the
-thread's current load. It sets that fact only when a resume succeeds and
-clears it when a reattach starts. When a run starts with a policy that
+thread's current load. It sets that fact only when a `thread/start` or
+`thread/resume` succeeds and clears it when a reattach starts. When a run starts with a policy that
 differs from that fact, or with no fact, the adapter reattaches before
 `turn/start`:
 
-1. `thread/unsubscribe`, accepting any status.
+1. `thread/unsubscribe`, accepting any status. The adapter watches for
+   that thread's `thread/closed` from before it sends this request, so a
+   close that arrives ahead of the reply counts for step 2.
 2. Only if the status was `unsubscribed`, wait up to the adapter's request
    timeout for `thread/closed` for that thread. A timeout goes on to step 3.
    `notSubscribed` and `notLoaded` go straight to step 3.
@@ -260,12 +261,25 @@ differs from that fact, or with no fact, the adapter reattaches before
 
 A failed run fails before `turn/start`, and the next run reattaches from
 step 1 again. No step depends on what an earlier attempt saw, so a timed-out
-close, a late `thread/closed` (which the adapter ignores outside step 2), or
+close, a late `thread/closed` (which the adapter ignores outside a reattach), or
 a failed resume needs no second notification: step 1 reports `notLoaded` or
 `notSubscribed`, nothing waits, and step 3 decides. Step 3 confirms only the unload. That a
 resume of an unloaded thread applies the new `config` is the PR 5 probe's
 evidence. Queued runs may wait (Decision 0007), but at most one run is
-started, so no turn is in flight. The Zig adapter
+started, so no turn is in flight.
+
+A thread with no completed turn has no rollout, so after an unload
+`thread/resume` refuses it (`no rollout found`). For such a thread the
+adapter does not reattach: it calls `thread/start` with the new `config`,
+then `thread/unsubscribe` on the old thread, and the session's native id
+becomes the new thread's. Nothing is lost, since the old thread has no
+history and could never be resumed.
+
+An entry that relays to a running app-server through an `endpoint` (Zig's
+`codex-bridge`) cannot pass `-c` and runs whatever version that server is,
+so it advertises neither `run.tool_selection` nor `run.skill_selection`.
+
+The Zig adapter
 already sends `mcp_servers` in `config`. The Go adapter sends only reasoning
 and compaction settings, and the Rust adapter sends no `mcp_servers`.
 
@@ -352,7 +366,8 @@ Codex, the reference implementation:
    timeout, then a next run whose unsubscribe reports `notSubscribed`, which
    waits for nothing and fails or resumes on the loaded list alone; and a
    failed resume, then a next run whose unsubscribe reports `notLoaded` and
-   which resumes and starts.
+   which resumes and starts; and a first run with a choice, which replaces
+   the turnless thread through `thread/start` instead.
 9. All three trees: `skills.list`, and `run.skill_selection` at `degraded`
    on the same reattach. This is `+skills` step 3. Cases: a run excluding a
    skill, whose resume `config` disables it and whose `skills.list` shows it
@@ -413,7 +428,10 @@ request only after an unload, and that repo, user and system skills can be
 disabled; it set the unload delay in `config.toml`. Rerunning it with the
 `-c` launch override instead gave the same results; after each confirmed
 close, `thread/loaded/list` omitted the thread and a second unsubscribe
-reported `notLoaded`. The `notSubscribed` path and a timed-out close were
+reported `notLoaded`. On a thread with no turn, the same unload left
+`thread/resume` refused with `no rollout found`, while a new `thread/start`
+with the restricted `config` offered only the control tool and no skills in
+its first request. The `notSubscribed` path and a timed-out close were
 not reproduced; their status comes from the generated schema. The admin skill scope is
 untested, and whether a model can still use a skill described in history,
 or read its file directly, is not established. The "not recorded" cells are
