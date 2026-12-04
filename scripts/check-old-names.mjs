@@ -51,6 +51,24 @@ function baseBaseline(revision) {
   }
 }
 
+function renamedFrom(revision) {
+  const output = execFileSync("git", ["diff", "--name-status", "-M", "-z", revision], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 });
+  const fields = output.split("\0");
+  const sources = {};
+  for (let index = 0; index < fields.length; ) {
+    const status = fields[index];
+    if (status.startsWith("R")) {
+      sources[fields[index + 2]] = fields[index + 1];
+      index += 3;
+    } else if (status.startsWith("C")) {
+      index += 3;
+    } else {
+      index += 2;
+    }
+  }
+  return sources;
+}
+
 function sorted(counts) {
   return Object.fromEntries(Object.keys(counts).sort().map((key) => [key, counts[key]]));
 }
@@ -73,9 +91,11 @@ function main(argv) {
   if (baseIndex >= 0) {
     const previous = baseBaseline(argv[baseIndex + 1]);
     if (previous !== null) {
+      const sources = renamedFrom(argv[baseIndex + 1]);
+      const before = (path) => previous[path] ?? previous[sources[path]] ?? 0;
       const raised = Object.entries(baseline)
-        .filter(([path, count]) => count > (previous[path] ?? 0))
-        .map(([path, count]) => `${path}: baseline ${count}, was ${previous[path] ?? 0}`);
+        .filter(([path, count]) => count > before(path))
+        .map(([path, count]) => `${path}: baseline ${count}, was ${before(path)}`);
       if (raised.length > 0) {
         process.stderr.write(`the old-name baseline may only shrink:\n${raised.join("\n")}\n`);
         process.exitCode = 1;
@@ -85,8 +105,9 @@ function main(argv) {
   }
   const grown = [];
   const stale = [];
+  const moved = argv.includes("--write") ? renamedFrom("HEAD") : {};
   for (const [path, count] of Object.entries(current)) {
-    const allowed = baseline[path] ?? 0;
+    const allowed = baseline[path] ?? baseline[moved[path]] ?? 0;
     if (count > allowed) grown.push(`${path}: ${count} old names, baseline ${allowed}`);
   }
   for (const [path, count] of Object.entries(baseline)) {
