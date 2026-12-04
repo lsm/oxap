@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import select
 import subprocess
 import threading
 from contextlib import contextmanager
@@ -13,11 +14,12 @@ from tempfile import TemporaryDirectory
 PROVIDER = "github-copilot"
 MODEL = "gpt-5"
 PUBLIC = "https://api.individual.githubcopilot.com"
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF1sAAAAASUVORK5CYII="
 
 
 class Peer(BaseHTTPRequestHandler):
     def do_POST(self):
-        self.rfile.read(int(self.headers["Content-Length"]))
+        self.body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         key = self.headers.get("Authorization", "").removeprefix("Bearer ")
         self.server.requests.append([self.path, key if key in ("original", "replacement") else "other"])
         self.server.respond(self)
@@ -64,6 +66,97 @@ def saved(home, data, key="original"):
 def envelope(kind, payload):
     return json.dumps({"protocol": "oxap", "version": "0.2", "profile": "oxap.model-provider-core",
                        "type": kind + ".request", "id": kind, "payload": payload}) + "\n"
+
+
+def content_probe(binary, origin, zig, label, messages, check):
+    observed = []
+
+    def record(request):
+        observed.append((request.body, request.headers.get("copilot-vision-request")))
+        success(request)
+
+    origin.respond = record
+    with TemporaryDirectory() as directory:
+        home = Path(directory)
+        saved(home, {"baseUrl": origin.url, "models": [MODEL]})
+        config = home / "service.json"
+        config.write_text('{"provider":{"stdio":"raw"}}')
+        args = ["--config", str(config)] if zig else ["provider", "--stdio"]
+        with subprocess.Popen([str(binary.resolve()), "serve", *args], cwd=home,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
+                              env={"PATH": "/usr/bin:/bin", "HOME": directory, "NODE_ENV": "test"}) as hub:
+            try:
+                hub.stdin.write(envelope("inference.create", {
+                    "model_ref": f"{PROVIDER}/openai-chat-completions@{MODEL}",
+                    "messages": messages,
+                }).encode())
+                frames = []
+                for _ in range(20):
+                    if not select.select([hub.stdout], [], [], 10)[0]:
+                        break
+                    line = hub.stdout.readline()
+                    if not line:
+                        break
+                    frame = json.loads(line)
+                    frames.append(frame)
+                    if frame["type"] in ("inference.completed", "inference.failed", "error"):
+                        break
+                    if frame["type"] == "inference.create.response" and not frame["payload"]["accepted"]:
+                        break
+                hub.stdin.close()
+                code = hub.wait(timeout=10)
+            finally:
+                if hub.poll() is None:
+                    hub.kill()
+    terminal = frames[-1] if frames else {}
+    passed = code == 0 and check(terminal, observed)
+    print(f"{'Zig' if zig else 'Rust'} {label}: exit={code} frames={len(frames)} "
+          f"requests={len(observed)} terminal={terminal.get('type')} "
+          f"error={terminal.get('payload', {}).get('error')} pass={passed}", flush=True)
+    return passed
+
+
+def content_cases(binary, origin, zig):
+    def completed(frame, requests):
+        return frame.get("type") == "inference.completed" and len(requests) == 1
+
+    def inline(frame, requests):
+        return completed(frame, requests) and requests[0][1] == "true" and requests[0][0]["messages"] == [{
+            "role": "user", "content": [{"type": "text", "text": "look"},
+                                       {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{PNG}"}}],
+        }]
+
+    def tool(frame, requests):
+        if not completed(frame, requests):
+            return False
+        messages = requests[0][0]["messages"]
+        return ([message["role"] for message in messages] == ["user", "assistant", "tool", "tool", "user"]
+                and [(call["id"], call["function"]["name"], json.loads(call["function"]["arguments"]))
+                     for call in messages[1]["tool_calls"]] == [("call_a", "lookup", {"x": 1}), ("call_b", "lookup", {})]
+                and [(message["tool_call_id"], json.loads(message["content"])) for message in messages[2:4]]
+                == [("call_a", {"ok": True}), ("call_b", None)] and messages[4]["content"] == "continue")
+
+    def refused(frame, requests):
+        return not requests and frame.get("payload", {}).get("error", {}).get("code") == "unsupported_feature"
+
+    return [
+        content_probe(binary, origin, zig, "inline image", [{"role": "user", "content": [
+            {"type": "text", "text": "look"}, {"type": "image", "image": {"data": PNG, "media_type": "image/png"}},
+        ]}], inline),
+        content_probe(binary, origin, zig, "tool results", [
+            {"role": "user", "content": "start"},
+            {"role": "assistant", "content": [
+                {"type": "tool_call", "tool_call_id": "call_a", "name": "lookup", "arguments_json": {"x": 1}},
+                {"type": "tool_call", "tool_call_id": "call_b", "name": "lookup", "arguments_json": {}},
+            ]},
+            {"role": "tool", "content": [{"type": "tool_result", "tool_call_id": "call_a", "result": {"ok": True}}]},
+            {"role": "user", "content": [{"type": "tool_result", "tool_call_id": "call_b", "result": None},
+                                        {"type": "text", "text": "continue"}]},
+        ], tool),
+        content_probe(binary, origin, zig, "remote image", [{"role": "user", "content": [
+            {"type": "image", "image": {"url": "https://example.invalid/image.png"}},
+        ]}], refused),
+    ]
 
 
 def run(binary, label, data, origin, other, endpoint=None, ids=(), inference=None):
@@ -127,6 +220,7 @@ def run(binary, label, data, origin, other, endpoint=None, ids=(), inference=Non
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--zig", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     with peer() as origin, peer() as other:
@@ -144,11 +238,14 @@ def main():
         ]
         results = [run(args.binary.resolve(), label, data, origin, other, endpoint, ids, inference)
                    for label, data, endpoint, ids, inference in cases]
+        parity = content_cases(args.binary, origin, False) + content_cases(args.zig, origin, True) if args.zig else []
     args.output_dir.mkdir(parents=True, exist_ok=True)
     (args.output_dir / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     passed = sum(case["pass"] for case in results)
     print(f"passed={passed}/{len(results)}")
-    return int(passed != len(results))
+    if parity:
+        print(f"content_passed={sum(parity)}/{len(parity)}")
+    return int(passed != len(results) or not all(parity))
 
 
 if __name__ == "__main__":
