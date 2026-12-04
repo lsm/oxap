@@ -139,6 +139,10 @@ def content_cases(binary, origin, zig):
     def refused(frame, requests):
         return not requests and frame.get("payload", {}).get("error", {}).get("code") == "unsupported_feature"
 
+    def carry_refused(frame, requests):
+        return (refused(frame, requests) and frame.get("type") == "inference.create.response"
+                and "round_trips_carry" in frame["payload"]["error"]["message"])
+
     return [
         content_probe(binary, origin, zig, "inline image", [{"role": "user", "content": [
             {"type": "text", "text": "look"}, {"type": "image", "image": {"data": PNG, "media_type": "image/png"}},
@@ -156,6 +160,10 @@ def content_cases(binary, origin, zig):
         content_probe(binary, origin, zig, "remote image", [{"role": "user", "content": [
             {"type": "image", "image": {"url": "https://example.invalid/image.png"}},
         ]}], refused),
+        content_probe(binary, origin, zig, "unsupported carry", [{"role": "assistant", "content": [
+            {"type": "tool_call", "tool_call_id": "call_a", "name": "lookup",
+             "arguments_json": {}, "carry": "fixture-signature"},
+        ]}], carry_refused),
     ]
 
 

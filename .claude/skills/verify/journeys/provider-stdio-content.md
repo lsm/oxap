@@ -8,8 +8,8 @@ python3 .claude/skills/verify/scripts/rust-copilot-stored-models.py "$rust_hub" 
   --zig "$zig_bin" --output-dir "$EVIDENCE/copilot-content"
 ```
 
-Require exit 0, `passed=8/8` and `content_passed=6/6`. The loopback chat peer
+Require exit 0, `passed=8/8` and `content_passed=8/8`. The loopback chat peer
 must receive the inline image and Copilot vision header, and both tool results
-must retain their call IDs and JSON values. A URL-only image must receive
-`unsupported_feature` with no upstream chat request. The Linux backend parity
+must retain their call IDs and JSON values. A URL-only image and a replayed tool call with
+a carry must both receive `unsupported_feature` with no upstream chat request. The Linux backend parity
 job runs this journey using both binaries built from the checkout.
