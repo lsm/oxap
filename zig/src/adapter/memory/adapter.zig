@@ -2,12 +2,13 @@ const repeat = @import("repeat").repeat;
 const std = @import("std");
 const contract = @import("contract");
 const oap_types = @import("oap_types");
+const wire = oap_types;
 const compat = @import("compat");
 const json_encode = @import("json_encode");
 const jsonschema = @import("jsonschema");
 
 pub const endpoint_id = "reference.memory";
-pub const capability_revision = "reference-memory-v17";
+pub const capability_revision = "reference-memory-v18";
 pub const model_primary = "reference-model-a";
 pub const model_secondary = "reference-model-b";
 pub const journal_capacity = 64;
@@ -16,6 +17,7 @@ const protocol_name = oap_types.PROTOCOL;
 const protocol_version = oap_types.VERSION;
 const profile = oap_types.PROFILE;
 const scripted_tool = "scripted_tool";
+const scripted_skill = "scripted_skill";
 const scripted_owner = "reference-adapter";
 const scripted_source = "reference-native";
 const synthetic_mcp_source = "reference-mcp";
@@ -29,6 +31,8 @@ const provided_dialect = "https://json-schema.org/draft/2020-12/schema";
 const attach_transports = [_][]const u8{ "process", "local" };
 
 const features = [_]contract.Feature{
+    .{ .key = contract.feature_skills_list, .level = .emulated, .reason = "the reference adapter lists two scripted skills" },
+    .{ .key = contract.feature_skill_selection, .level = .emulated, .scope = "run", .reason = "the policy disables scripted skills until the run settles" },
     .{ .key = "action.permissions", .level = .emulated, .reason = "the reference adapter exposes an interactive scripted gate" },
     .{
         .key = contract.feature_tool_sources_attach,
@@ -300,6 +304,7 @@ const Run = struct {
     instructions: ?[]const u8 = null,
     structured: bool = false,
     calls_tool: bool = true,
+    scripted_skill_excluded: bool = false,
     steers: std.ArrayList(PendingSteer) = .empty,
     admitted_steers: std.ArrayList([]const u8) = .empty,
     compaction: bool = false,
@@ -327,6 +332,7 @@ const Controls = struct {
     instructions: ?[]const u8 = null,
     structured: bool = false,
     calls_tool: bool = true,
+    scripted_skill_excluded: bool = false,
     elected: ?oap_types.ToolDefinition = null,
 };
 
@@ -392,6 +398,7 @@ pub const Session = struct {
         .live_work = liveWork,
         .close = close,
         .tools = tools,
+        .skills = skills,
         .models = models,
         .switch_model = switchModel,
         .update_settings = updateSettings,
@@ -545,6 +552,7 @@ pub const Session = struct {
             .instructions = if (controls.instructions) |text| try keep.dupe(u8, text) else null,
             .structured = controls.structured,
             .calls_tool = controls.calls_tool,
+            .scripted_skill_excluded = controls.scripted_skill_excluded,
             .queued_admission = reservation,
             .status = if (reservation) .queued else .running,
             .input = historyTokens(request.messages),
@@ -768,6 +776,7 @@ pub const Session = struct {
             .{ .key = "run.model_selection", .carried = request.model_id != null },
             .{ .key = "run.structured_output", .carried = request.output_schema_json != null },
             .{ .key = "run.tool_selection", .carried = request.tool_choice_json != null },
+            .{ .key = contract.feature_skill_selection, .carried = request.skill_choice_json != null },
         };
         for (controls) |control| {
             if (control.carried) return control.key;
@@ -850,6 +859,13 @@ pub const Session = struct {
                 }
             }
             choice = parsed;
+        }
+        if (request.skill_choice_json) |text| {
+            const selection = std.json.parseFromSliceLeaky(struct { disallowed: []const []const u8 }, arena, text, .{}) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return refusal.unsupported(contract.feature_skill_selection, contract.reason_unsatisfiable),
+            };
+            controls.scripted_skill_excluded = listed(selection.disallowed, scripted_skill);
         }
         controls.calls_tool = false;
         if (self.provided.len > 0) {
@@ -1379,13 +1395,13 @@ pub const Session = struct {
         self.destroy();
     }
 
-    fn tools(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ToolsListRequest, refusal: *contract.Refusal) contract.Failure!contract.ToolSet {
+    fn tools(ptr: *anyopaque, arena: std.mem.Allocator, request: *const wire.ToolsListRequest, refusal: *contract.Refusal) contract.Failure!contract.ToolSet {
         _ = refusal;
         const self = cast(ptr);
         const named = request.session_id orelse "";
         if (named.len > 0 and !std.mem.eql(u8, named, self.id)) return error.RunNotFound;
-        const sources = if (named.len > 0) try self.sessionSources(arena) else try arena.dupe(oap_types.ToolSourceDescriptor, &declared_sources);
-        const definitions = try arena.alloc(oap_types.ToolDefinition, 1 + if (named.len > 0) self.provided.len else 0);
+        const sources = if (named.len > 0) try self.sessionSources(arena) else try arena.dupe(wire.ToolSourceDescriptor, &declared_sources);
+        const definitions = try arena.alloc(wire.ToolDefinition, 1 + if (named.len > 0) self.provided.len else 0);
         definitions[0] = scripted_catalog[0];
         if (named.len > 0) @memcpy(definitions[1..], self.provided);
         return .{ .revision = capability_revision, .response = .{
@@ -1393,6 +1409,18 @@ pub const Session = struct {
             .sources = sources,
             .tools = definitions,
         } };
+    }
+
+    fn skills(ptr: *anyopaque, arena: std.mem.Allocator, request: *const wire.SkillsListRequest, refusal: *contract.Refusal) contract.Failure!contract.SkillSet {
+        _ = refusal;
+        const self = cast(ptr);
+        if (!std.mem.eql(u8, request.session_id, self.id)) return error.RunNotFound;
+        const excluded = if (self.active) |run| run.started and !run.terminal and run.scripted_skill_excluded else false;
+        const catalog = try arena.dupe(wire.SkillDescriptor, &.{
+            .{ .name = scripted_skill, .description = "A scripted skill enabled by default.", .enabled = !excluded },
+            .{ .name = "inactive_skill", .description = "A scripted skill disabled by default.", .enabled = false },
+        });
+        return .{ .revision = capability_revision, .response = .{ .session_id = self.id, .skills = catalog } };
     }
 
     fn models(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oap_types.ModelsRequest, refusal: *contract.Refusal) contract.Failure!contract.Catalog {
@@ -2244,7 +2272,7 @@ test "an already_resolved refusal names its settlement only when there is one" {
 }
 
 test "the reference descriptor advertises steer advice at the emulated level" {
-    try testing.expectEqualStrings("reference-memory-v17", capability_revision);
+    try testing.expectEqualStrings("reference-memory-v18", capability_revision);
     try testing.expectEqual(oap_types.SupportLevel.emulated, descriptor.level("session.message.delivery.steer"));
 }
 

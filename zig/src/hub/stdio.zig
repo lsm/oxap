@@ -2021,7 +2021,7 @@ pub const Frontend = struct {
         };
         self.next_envelope += 1;
         const answer_id = try std.fmt.allocPrint(arena, "oap-response-{d}", .{self.next_envelope});
-        const declared = try declaredFeatures(arena, descriptor.features);
+        const declared = try contract.servedFeatures(arena, descriptor.features);
         const definitions = try arena.dupe(oap_types.ToolDefinition, descriptor.tools);
         const sources = try arena.dupe(oap_types.ToolSourceDescriptor, descriptor.sources);
         const payload = oap_types.CapabilitiesResponse{
@@ -2863,7 +2863,7 @@ fn capabilityValue(arena: std.mem.Allocator, descriptor: contract.Descriptor) !s
     try object.put(arena, "endpoint", try endpointValue(arena, descriptor.endpoint));
     try object.put(arena, "protocol_versions", try jsonStrings(arena, &.{oap_types.VERSION}));
     try object.put(arena, "profiles", try jsonStrings(arena, &.{oap_types.PROFILE}));
-    try object.put(arena, "features", try featureMapValue(arena, try declaredFeatures(arena, descriptor.features)));
+    try object.put(arena, "features", try featureMapValue(arena, try contract.servedFeatures(arena, descriptor.features)));
     if (descriptor.tools.len > 0) try object.put(arena, "tools", try catalogValue(arena, descriptor.tools));
     if (descriptor.sources.len > 0) try object.put(arena, "sources", try sourcesValue(arena, descriptor.sources));
     if (descriptor.limits) |limits| try object.put(arena, "limits", try limitsValue(arena, limits));
@@ -2877,22 +2877,6 @@ fn endpointValue(arena: std.mem.Allocator, endpoint: oap_types.Endpoint) !std.js
     if (endpoint.version) |value| try object.put(arena, "version", .{ .string = value });
     if (endpoint.adapter) |value| try object.put(arena, "adapter", .{ .string = value });
     return .{ .object = object };
-}
-
-fn declaredFeatures(arena: std.mem.Allocator, features: []const contract.Feature) ![]oap_types.Feature {
-    const declared = try arena.alloc(oap_types.Feature, features.len);
-    for (features, declared) |feature, *entry| {
-        entry.* = .{
-            .key = feature.key,
-            .level = feature.level,
-            .scope = feature.scope,
-            .reason = feature.reason,
-            .modes = feature.modes,
-            .constraints_json = feature.constraints_json,
-            .limits_json = feature.limits_json,
-        };
-    }
-    return declared;
 }
 
 fn featureMapValue(arena: std.mem.Allocator, features: []const oap_types.Feature) !std.json.Value {
