@@ -2,6 +2,7 @@ use std::io;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use reqwest::Url;
 use serde_json::{json, Map, Value};
 
 use crate::oauth::{now_ms, percent_encode, text, LoginError};
@@ -42,6 +43,60 @@ const KNOWN_MODELS: [&str; 19] = [
     "gemini-3-pro-preview",
     "grok-code-fast-1",
 ];
+
+fn login_data(provider_data: Option<&str>) -> Option<Map<String, Value>> {
+    provider_data.map_or_else(|| Some(Map::new()), |data| serde_json::from_str(data).ok())
+}
+
+fn chat_url(base: &str) -> Option<Url> {
+    let (scheme, _) = base.split_once("://")?;
+    let url = Url::parse(base).ok()?;
+    (matches!(scheme, "https" | "http")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none())
+    .then_some(url)
+}
+
+fn login_base(data: &Map<String, Value>) -> Option<&str> {
+    match data.get("baseUrl") {
+        Some(base) => base.as_str().map(str::trim).filter(|base| !base.is_empty()),
+        None if !data.contains_key("enterpriseUrl") => Some(DEFAULT_BASE_URL),
+        None => None,
+    }
+}
+
+pub fn stored_models(provider_data: Option<&str>) -> Option<(String, Vec<String>)> {
+    let data = login_data(provider_data)?;
+    let base = login_base(&data)?;
+    chat_url(base)?;
+    let ids: Vec<_> = data
+        .get("models")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let ids = if ids.is_empty() {
+        KNOWN_MODELS.iter().map(|id| (*id).to_owned()).collect()
+    } else {
+        ids
+    };
+    Some((base.trim_end_matches('/').to_owned(), ids))
+}
+
+pub fn allows_inference_url(provider_data: Option<&str>, url: &str) -> bool {
+    let Some(base) =
+        login_data(provider_data).and_then(|data| login_base(&data).and_then(chat_url))
+    else {
+        return false;
+    };
+    chat_url(url).is_some_and(|target| target.origin() == base.origin())
+}
+
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const SLOW_DOWN_STEP: Duration = Duration::from_secs(5);
 const CANCEL_CHECK: Duration = Duration::from_millis(100);

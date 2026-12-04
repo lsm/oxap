@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from oxap_sdk import MakaiError, connect
+from oxap_sdk import OxapError, connect
 
 
 async def main():
@@ -45,7 +45,7 @@ async def main():
                         complete = api.run if agent else api.complete
                         usage = (await complete(**request)).usage
                     result["usage"] = None if usage is None else asdict(usage)
-                except MakaiError as error:
+                except OxapError as error:
                     result.update(error=error.code, error_type=type(error).__name__)
                 observed.append(result)
     print(json.dumps(observed))

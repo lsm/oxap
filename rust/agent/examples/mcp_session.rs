@@ -4,29 +4,43 @@ mod probe {
     use std::time::Duration;
 
     use crossbeam_channel::{bounded, Receiver};
-    use oxap_agent::{Cancel, Config, McpSession, Streamer, TurnRequest};
+    use oxap_agent::{
+        Cancel, Config, Event as AgentEvent, McpSession, Permission, Streamer, TurnRequest,
+        REJECTED,
+    };
     use oxap_protocol::{
         ToolSourceAttachment, TOOL_SOURCE_MCP, TOOL_SOURCE_PROCESS, TOOL_SOURCE_REMOTE,
     };
-    use oxap_provider::{AssistantMessage, Event, Message, Model, StopReason, Tool, UserContent};
+    use oxap_provider::{
+        AssistantBlock, AssistantMessage, ContentPart, Event, Message, Model, StopReason, TextPart,
+        Tool, ToolCall, ToolResult, UserContent,
+    };
     use oxap_tools::mcp::ServerConfig;
+    use oxap_tools::permission::{Approval, Engine, Operation};
     use serde_json::{json, Value};
 
     #[derive(Default)]
-    struct ModelProbe(Mutex<Vec<Tool>>);
+    struct ModelProbe {
+        tools: Mutex<Vec<Tool>>,
+        calls: Vec<AssistantBlock>,
+    }
 
     impl Streamer for ModelProbe {
         fn stream(&self, request: TurnRequest, _: Receiver<()>) -> Receiver<Event> {
-            *self.0.lock().unwrap() = request.tools;
+            *self.tools.lock().unwrap() = request.tools;
             let (send, receive) = bounded(1);
             send.send(Event::Done {
                 message: AssistantMessage {
-                    content: Vec::new(),
+                    content: self.calls.clone(),
                     api: "openai-completions".into(),
                     provider: "local".into(),
                     model: "probe".into(),
                     usage: Default::default(),
-                    stop_reason: StopReason::Stop,
+                    stop_reason: if self.calls.is_empty() {
+                        StopReason::Stop
+                    } else {
+                        StopReason::ToolUse
+                    },
                     timestamp: 0,
                 },
             })
@@ -103,11 +117,11 @@ mod probe {
             .unwrap()
             .to_string()
             .contains("mcp_remote_echo"));
-        assert!(streamer.0.lock().unwrap().is_empty());
+        assert!(streamer.tools.lock().unwrap().is_empty());
         let run = session.start_run(Cancel::new(), config.clone(), prompts())?;
         assert!(run.wait().is_some(), "{:?}", run.err());
         {
-            let asked = streamer.0.lock().unwrap();
+            let asked = streamer.tools.lock().unwrap();
             assert_eq!(asked.len(), 3);
             assert_eq!(asked[0], builtin);
             for (actual, listed) in asked[1..].iter().zip(session.tools()) {
@@ -121,10 +135,96 @@ mod probe {
         }
         let empty = McpSession::open(&[], &Default::default(), &configured, "agent".into())?;
         assert!(empty.sources().is_empty() && empty.tools().is_empty());
-        let run = empty.start_run(Cancel::new(), config, prompts())?;
+        let run = empty.start_run(Cancel::new(), config.clone(), prompts())?;
         assert!(run.wait().is_some(), "{:?}", run.err());
-        assert_eq!(*streamer.0.lock().unwrap(), [builtin]);
+        assert_eq!(*streamer.tools.lock().unwrap(), [builtin]);
         println!("sources=local,remote model_tools=native,mcp_local_probe,mcp_remote_echo isolated=native collision=refused");
+        verify_permissions(&session, config)?;
+        Ok(())
+    }
+
+    fn verify_permissions(
+        session: &McpSession,
+        mut config: Config,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let names = ["mcp_local_probe", "mcp_remote_echo", "native"];
+        config.streamer = Arc::new(ModelProbe {
+            calls: names
+                .iter()
+                .map(|&name| {
+                    AssistantBlock::ToolCall(ToolCall {
+                        id: name.into(),
+                        name: name.into(),
+                        arguments: r#"{"path":"receipt.txt"}"#.into(),
+                        ..Default::default()
+                    })
+                })
+                .collect(),
+            ..Default::default()
+        });
+        for (answer, expected) in [
+            (Some(Approval::Approve), &["mcp_remote_echo", "native"][..]),
+            (Some(Approval::Reject), &["native"][..]),
+            (None, &["native"][..]),
+        ] {
+            let asked = Arc::new(Mutex::new(Vec::new()));
+            config.gate = answer.map(|answer| {
+                let asked = Arc::clone(&asked);
+                let engine = Engine::new("/workspace").with_approver(move |call| {
+                    asked
+                        .lock()
+                        .unwrap()
+                        .push((call.tool_name.clone(), call.operation));
+                    answer
+                });
+                Arc::new(Permission::new(engine).declare("native", Operation::Read)) as _
+            });
+            let run = session.start_run(
+                Cancel::new(),
+                config.clone(),
+                vec![Message::User(UserContent::Text("Use the tools".into()))],
+            )?;
+            let mut dispatched = Vec::new();
+            loop {
+                let event = run.events().recv_timeout(Duration::from_secs(3))?;
+                if let AgentEvent::ToolCallRequested(call) = event {
+                    dispatched.push(call.name);
+                    run.resolve_tool(&call.id, ToolResult::default())?;
+                } else if event.is_terminal() {
+                    break;
+                }
+            }
+            assert_eq!(dispatched, expected, "{answer:?}");
+            let wanted_prompts = if answer.is_some() {
+                vec![("mcp_remote_echo".to_string(), Operation::External)]
+            } else {
+                vec![]
+            };
+            assert_eq!(*asked.lock().unwrap(), wanted_prompts, "{answer:?}");
+            let result = run.wait().expect("permission run failed");
+            let results: Vec<_> = result
+                .messages
+                .iter()
+                .filter_map(|message| match message {
+                    Message::ToolResult(result) => Some(result),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(results.len(), names.len());
+            for (result, name) in results.into_iter().zip(names) {
+                assert_eq!(result.tool_name, name);
+                assert_eq!(result.is_error, !expected.contains(&name));
+                if result.is_error {
+                    assert_eq!(
+                        result.parts,
+                        [ContentPart::Text(TextPart {
+                            text: REJECTED.into()
+                        })]
+                    );
+                }
+            }
+        }
+        println!("permissions=external-asked,destructive-refused,no-gate-refused,native-allowed");
         Ok(())
     }
 

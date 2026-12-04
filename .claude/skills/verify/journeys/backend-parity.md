@@ -22,12 +22,10 @@ native feature, and an `invalid_steer_target` refusal for idle steering.
 Both comparisons still check all shared run events and native messages. Use `-run '^TestBackendsMatchOapx$/^codex$'` with
 `go test ./go/cmd/goap -count=1 -v` to isolate this fixture.
 
-During the Go skills and selection constraints rollout the memory comparison asserts
-`reference-memory-v19` on Go, `reference-memory-v17` on Rust and Zig, and
-the absence of `skills.list` and `run.skill_selection` on all three wires.
-It requires `run.tool_selection.constraints.unexcludable: ["scripted_tool"]`
-on Go and checks that neither Rust nor Zig discloses it. It reconciles only
-that member and the exact revisions before comparing exchanges. The raw
-endpoint, stdio hub and Rust HTTP hub checks use the same assertions.
-Remove each revision allowance when its peer catches up, and replace the
-absence assertion when the hub skills routes ship.
+The memory comparison requires `reference-memory-v19` on Go and Rust and
+`reference-memory-v17` on Zig, with `skills.list` and `run.skill_selection`
+absent on all three wires. It requires
+`run.tool_selection.constraints.unexcludable: ["scripted_tool"]` on Go and
+Rust, and checks that Zig omits it. Only the Zig comparison reconciles that
+member and the exact revisions. Remove the allowance when Zig implements
+selection constraints.

@@ -46,6 +46,13 @@ force attributes the tool, as Decision 0008 says: after the session has
 served a listing, the listing's attribution; before that, only a source the
 open attached; otherwise none.
 
+The native Rust run applies the permission gate before dispatching an attached
+MCP tool. Discovery classifies a tool with a server-declared
+`destructiveHint: true` as destructive and other MCP tools as external. The
+standard permission engine refuses destructive calls and prompts for external
+calls under its default policy. A session without a gate that handles these
+classifications refuses MCP calls.
+
 ### What is chosen
 
 - **Tools**: `tool_choice`, which exists, on `session.message.submit.request`

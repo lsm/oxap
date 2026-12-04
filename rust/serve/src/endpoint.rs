@@ -335,6 +335,12 @@ impl Endpoint {
         if *kind == EnvelopeType::MODELS_REQUEST {
             return self.models(envelope);
         }
+        if *kind == EnvelopeType::SKILLS_LIST_REQUEST {
+            return Err(hub_refusal(crate::gate::unadvertised(
+                oxap_protocol::FEATURE_SKILLS_LIST,
+                "",
+            )));
+        }
         if *kind == EnvelopeType::ACTION_TOOLS_LIST_REQUEST {
             return self.tools(envelope);
         }

@@ -221,6 +221,11 @@ export interface ErrorResponse {
   error: ProtocolError;
 }
 
+export interface ProviderErrorPayload {
+  error: ProtocolError;
+  protocol_versions?: [string, ...string[]];
+}
+
 export interface RecoveryMetadata {
   recovered?: boolean;
   previous_session_id?: string;

@@ -1,11 +1,11 @@
-"""OAP catalogue absence: one fake process per case, driven through the public client."""
+"""OXAP catalogue absence: one fake process per case, driven through the public client."""
 
 import os
 import sys
 import unittest
 from typing import Any, Dict, Optional, Sequence, Tuple, Union
 
-from oxap_sdk import MakaiProtocolError, connect
+from oxap_sdk import OxapProtocolError, connect
 from oxap_sdk.types import ListModelsResponse
 
 HOST = r'''
@@ -15,10 +15,10 @@ A = "oxap.agent-control-core"
 P = "oxap.model-provider-core"
 model = {"model_ref": "fixture/other:abs@ok", "model_id": "ok", "provider_id": "fixture",
          "wire": "other",
-         "auth_status": json.loads(os.environ.get("OAP_PY_AUTH_STATUS", '"authenticated"')),
+         "auth_status": json.loads(os.environ.get("OXAP_PY_AUTH_STATUS", '"authenticated"')),
          "capabilities": ["chat", "streaming"]}
-shape = os.environ.get("OAP_PY_FIXTURE_SHAPE", "")
-stamped = os.environ.get("OAP_PY_FIXTURE_SET", "")
+shape = os.environ.get("OXAP_PY_FIXTURE_SHAPE", "")
+stamped = os.environ.get("OXAP_PY_FIXTURE_SET", "")
 for member in ("lifecycle", "source"):
     if f"{member}_{shape}" in stamped:
         model[member] = json.loads(os.environ[f"{member}_{shape}"])
@@ -71,16 +71,16 @@ class CatalogAbsence(unittest.IsolatedAsyncioTestCase):
         auth_status: Optional[str] = None,
     ) -> ListModelsResponse:
         env = dict(os.environ)
-        env["OAP_PY_FIXTURE_SHAPE"] = key
+        env["OXAP_PY_FIXTURE_SHAPE"] = key
         stamped = []
         members: Sequence[Tuple[str, _Member]] = (("lifecycle", lifecycle), ("source", source))
         for member, raw in members:
             if raw is not _ABSENT:
                 env[f"{member}_{key}"] = str(raw)
                 stamped.append(f"{member}_{key}")
-        env["OAP_PY_FIXTURE_SET"] = ",".join(stamped)
+        env["OXAP_PY_FIXTURE_SET"] = ",".join(stamped)
         if auth_status is not None:
-            env["OAP_PY_AUTH_STATUS"] = auth_status
+            env["OXAP_PY_AUTH_STATUS"] = auth_status
         async with connect(command=sys.executable, args=["-u", "-c", HOST],
                            env=env) as client:
             return await client.models.list(include_deprecated=include_deprecated, api=api,
@@ -114,7 +114,7 @@ class CatalogAbsence(unittest.IsolatedAsyncioTestCase):
             ("alias-dynamic", _ABSENT, '"dynamic"', "source"),
             ("alias-static-fallback", _ABSENT, '"static_fallback"', "source"),
         ):
-            with self.assertRaises(MakaiProtocolError) as caught:
+            with self.assertRaises(OxapProtocolError) as caught:
                 await self._list(key, lifecycle, source)
             self.assertEqual(caught.exception.code, "malformed_response", key)
             self.assertIn(member, str(caught.exception).lower(), key)
@@ -130,15 +130,15 @@ class CatalogAbsence(unittest.IsolatedAsyncioTestCase):
 
     async def test_resolve_sees_the_same_absence(self) -> None:
         env = dict(os.environ)
-        env["OAP_PY_FIXTURE_SHAPE"] = "resolve-absent"
-        env["OAP_PY_FIXTURE_SET"] = ""
+        env["OXAP_PY_FIXTURE_SHAPE"] = "resolve-absent"
+        env["OXAP_PY_FIXTURE_SET"] = ""
         async with connect(command=sys.executable, args=["-u", "-c", HOST],
                            env=env) as client:
             resolved = await client.models.resolve(provider_id="fixture", model_id="ok")
             self.assertIsNone(resolved.source)
             self.assertIsNone(resolved.lifecycle)
     async def test_an_invalid_source_is_refused_even_when_the_row_is_filtered_out(self) -> None:
-        with self.assertRaises(MakaiProtocolError) as caught:
+        with self.assertRaises(OxapProtocolError) as caught:
             await self._list("byp-dep", '"deprecated"', "null", include_deprecated=False)
         self.assertEqual(caught.exception.code, "malformed_response")
         self.assertIn("source", str(caught.exception).lower())
@@ -156,7 +156,7 @@ class CatalogAbsence(unittest.IsolatedAsyncioTestCase):
                     survivor = await self._list(f"keep-{key}", '"stable"', '"fallback"',
                                                 **kwargs, **extra)
                     self.assertEqual(survivor.models, [], "filter must actually skip the row")
-                    with self.assertRaises(MakaiProtocolError) as caught:
+                    with self.assertRaises(OxapProtocolError) as caught:
                         await self._list(f"byp-{key}-{member}", lifecycle, source,
                                          **kwargs, **extra)
                     self.assertEqual(caught.exception.code, "malformed_response")

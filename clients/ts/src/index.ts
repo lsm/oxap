@@ -1,8 +1,8 @@
 
 export {
   dial,
-  OapClient,
-  OapClient as AgentServiceClient,
+  OxapClient,
+  OxapClient as AgentServiceClient,
   DEFAULT_PARTICIPANT,
   type AdapterInfo,
   type Capabilities,
@@ -23,7 +23,7 @@ export {
 } from './client.js';
 
 export {
-  OapSession,
+  OxapSession,
   finalText,
   type Catalog,
   type ToolCatalog,
@@ -36,7 +36,7 @@ export {
 export { EventStream, type EventsOptions } from './events.js';
 
 export {
-  OapError,
+  OxapError,
   ServerError,
   serverCode,
   OverflowError,

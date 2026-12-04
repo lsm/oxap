@@ -26,8 +26,8 @@ const auth_providers = @import("auth/providers");
 
 const oap_conformance = @import("oap_conformance");
 const oap_auth_adapter = @import("oap_auth_adapter");
-const agent_oap_provider_bridge = @import("agent_oap_provider_bridge");
-const oap_remote_provider_transport = @import("oap_remote_provider_transport");
+const agent_oxap_provider_bridge = @import("agent_oxap_provider_bridge");
+const oxap_remote_provider_transport = @import("oxap_remote_provider_transport");
 const oap_provider_http_policy = @import("oap_provider_http_policy");
 const pre_transform = @import("pre_transform");
 const semantic = @import("semantic");
@@ -55,7 +55,7 @@ const opencode_server = @import("opencode_server");
 const opencode_install = @import("opencode_install");
 const hermes_adapter = @import("hermes_adapter");
 const memory_adapter = @import("memory_adapter");
-const oapx_adapter = @import("oapx_adapter");
+const oxap_adapter = @import("oxap_adapter");
 const hub = @import("hub");
 const hub_stdio = @import("hub_stdio");
 const hub_daemon = @import("hub_daemon");
@@ -334,7 +334,7 @@ const ServedSessions = struct {
         self.* = undefined;
     }
 
-    fn attach(self: *ServedSessions, adapter: *oapx_adapter.Adapter) void {
+    fn attach(self: *ServedSessions, adapter: *oxap_adapter.Adapter) void {
         self.startWriter() catch {};
         adapter.history = .{ .ctx = self, .load = load, .read = read, .entries = entries, .stamp = stamp };
         adapter.transcripts = .{ .ctx = self, .save = saveTranscript };
@@ -423,13 +423,13 @@ const ServedSessions = struct {
         return try cloneMessages(arena, loaded.messages.items);
     }
 
-    fn entries(ctx: *anyopaque, arena: std.mem.Allocator, session_id: []const u8) anyerror![]const oapx_adapter.transcript.SavedEntry {
+    fn entries(ctx: *anyopaque, arena: std.mem.Allocator, session_id: []const u8) anyerror![]const oxap_adapter.transcript.SavedEntry {
         const self: *ServedSessions = @ptrCast(@alignCast(ctx));
         self.flush();
         self.recorders_mutex.lockUncancelable(hubIo());
         defer self.recorders_mutex.unlock(hubIo());
         const stored = try self.store.readEntries(arena, session_id);
-        const saved = try arena.alloc(oapx_adapter.transcript.SavedEntry, stored.len);
+        const saved = try arena.alloc(oxap_adapter.transcript.SavedEntry, stored.len);
         for (stored, saved) |entry, *slot| slot.* = switch (entry.item) {
             .message => |message| .{ .offset = entry.offset, .at_ms = entry.at_ms, .message = message },
             .compaction => |summary| .{ .offset = entry.offset, .at_ms = entry.at_ms, .compaction = summary },
@@ -437,7 +437,7 @@ const ServedSessions = struct {
         return saved;
     }
 
-    fn stamp(ctx: *anyopaque, session_id: []const u8) anyerror!?oapx_adapter.SavedStamp {
+    fn stamp(ctx: *anyopaque, session_id: []const u8) anyerror!?oxap_adapter.SavedStamp {
         const self: *ServedSessions = @ptrCast(@alignCast(ctx));
         self.flush();
         self.recorders_mutex.lockUncancelable(hubIo());
@@ -511,13 +511,13 @@ const AgentRegistry = struct {
     configured_sources: []const adapter_contract.ConfiguredSource = &.{},
     session_tool_sources: bool = false,
     production: ?*tui_app.ProductionRuntime = null,
-    provider_service: ?*const oap_remote_provider_transport.Config = null,
-    provider_bridge: agent_oap_provider_bridge.InProcessOapProviderBridge = undefined,
+    provider_service: ?*const oxap_remote_provider_transport.Config = null,
+    provider_bridge: agent_oxap_provider_bridge.InProcessOxapProviderBridge = undefined,
     provider_models: ?[]ai_types.Model = null,
     saved: ?*ServedSessions = null,
     ids: ?*adapter_contract.TaggedIds = null,
     memories: std.ArrayList(*memory_adapter.Adapter) = .empty,
-    builtins: std.ArrayList(*oapx_adapter.Adapter) = .empty,
+    builtins: std.ArrayList(*oxap_adapter.Adapter) = .empty,
     claudes: std.ArrayList(*claude_adapter.Adapter) = .empty,
     codexes: std.ArrayList(*codex_adapter.Adapter) = .empty,
     hermeses: std.ArrayList(*hermes_adapter.Adapter) = .empty,
@@ -635,8 +635,8 @@ const AgentRegistry = struct {
             var options = production.options();
             if (self.provider_service) |service| {
                 if (self.provider_models == null) {
-                    self.provider_models = try oap_remote_provider_transport.discoverModels(self.allocator, service);
-                    self.provider_bridge = agent_oap_provider_bridge.InProcessOapProviderBridge.init(service.factory());
+                    self.provider_models = try oxap_remote_provider_transport.discoverModels(self.allocator, service);
+                    self.provider_bridge = agent_oxap_provider_bridge.InProcessOxapProviderBridge.init(service.factory());
                 }
                 options.models = self.provider_models.?;
                 options.protocol = self.provider_bridge.protocolClient();
@@ -655,8 +655,8 @@ const AgentRegistry = struct {
                 }
                 options.initial_model = .{ .id = chosen.model_id, .provider = chosen.provider_id, .api = chosen.api };
             }
-            const built = try arena.create(oapx_adapter.Adapter);
-            built.* = oapx_adapter.Adapter.init(self.allocator, options);
+            const built = try arena.create(oxap_adapter.Adapter);
+            built.* = oxap_adapter.Adapter.init(self.allocator, options);
             built.environment = entry.environment;
             built.configured_sources = self.configured_sources;
             errdefer built.deinit();
@@ -786,7 +786,7 @@ const MultiSessionOptions = struct {
     save_sessions: ?bool = null,
     park_after_ns: u64 = default_park_after_ns,
     configured: bool = false,
-    provider_service: ?*const oap_remote_provider_transport.Config = null,
+    provider_service: ?*const oxap_remote_provider_transport.Config = null,
 };
 
 fn loadServiceConfig(arena: std.mem.Allocator, path: []const u8, environ: *const std.process.Environ.Map, stderr: std.Io.File) !adapter_config.ServiceConfig {
@@ -1004,7 +1004,7 @@ const ConfiguredServer = struct {
                 var listener = try bindProviderHttp(self.allocator, http.address);
                 defer compat.net.closeServer(&listener);
                 if (self.config.agent == null) return serveProviderHttp(self.allocator, &listener, .signal);
-                const service: oap_remote_provider_transport.Config = .{
+                const service: oxap_remote_provider_transport.Config = .{
                     .base_url = try std.fmt.allocPrint(self.arena, "http://{s}", .{http.address}),
                     .security = .loopback,
                 };
@@ -1018,7 +1018,7 @@ const ConfiguredServer = struct {
         if (self.failure) |failure| return failure;
     }
 
-    fn runAgent(self: *ConfiguredServer, service: ?*const oap_remote_provider_transport.Config, provider_stdio: ?adapter_config.RawProvider, notices: std.Io.File) !void {
+    fn runAgent(self: *ConfiguredServer, service: ?*const oxap_remote_provider_transport.Config, provider_stdio: ?adapter_config.RawProvider, notices: std.Io.File) !void {
         const agent = self.config.agent.?;
         return switch (agent.binding) {
             .raw_stdio => |entry| runRawAgent(self.allocator, self.arena, self.environ, entry, agent.registry.tool_sources, service, provider_stdio, self.stdin, notices, self.stderr),
@@ -4893,6 +4893,7 @@ fn runProviderStdio(
                 } else {
                     try server.emitSpecimenError(
                         request_id,
+                        "unsupported",
                         "this endpoint requires provider.specimens: true",
                     );
                 }
@@ -4999,7 +5000,7 @@ fn oapInputDrained(stream: *transport.ByteStream) bool {
     return stream.isDone() and !stream.hasPending();
 }
 
-fn remoteProviderFromEnv(arena: std.mem.Allocator) !?oap_remote_provider_transport.Config {
+fn remoteProviderFromEnv(arena: std.mem.Allocator) !?oxap_remote_provider_transport.Config {
     const remote_url = try provider_base_url.envOwnedOrNull(arena, "OXAP_PROVIDER_SERVICE_URL");
     const remote_security_text = try provider_base_url.envOwnedOrNull(arena, "OXAP_PROVIDER_SERVICE_SECURITY");
     const remote_token = compat.getEnvVarOwned(arena, compat.provider_service_token_names[0]) catch |err| switch (err) {
@@ -5042,7 +5043,7 @@ const StdioAgentAuth = struct {
     fn init(self: *StdioAgentAuth, allocator: std.mem.Allocator) void {
         self.server = AuthProtocolServer.init(allocator, .{ .answers_prompts = false });
         self.adapter = oap_auth_adapter.Adapter.init(allocator, &self.server);
-        self.adapter.setCapabilityRevision(oapx_adapter.capability_revision);
+        self.adapter.setCapabilityRevision(oxap_adapter.capability_revision);
     }
 
     fn deinit(self: *StdioAgentAuth) void {
@@ -5875,7 +5876,7 @@ fn runRawAgent(
     environ: *const std.process.Environ.Map,
     entry: adapter_config.AdapterEntry,
     configured_sources: []const adapter_config.ToolSource,
-    provider_service: ?*const oap_remote_provider_transport.Config,
+    provider_service: ?*const oxap_remote_provider_transport.Config,
     provider_stdio: ?adapter_config.RawProvider,
     stdin: std.Io.File,
     stdout: std.Io.File,

@@ -14,3 +14,6 @@ at an address outside the login's configured origin fails with
 `credential_missing` and sends no upstream request. `results.json` records
 the frames and loopback observations. This journey covers the configured-model
 send path.
+
+The Linux `Rust SDK` CI job runs this journey and the Azure control against the
+pull request's merge tree.

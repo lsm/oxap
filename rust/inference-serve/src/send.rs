@@ -153,18 +153,45 @@ impl Runner {
             fail(&state, CODE_ABORTED, aborted);
             return;
         }
+        let base_url = model.base_url.as_deref().unwrap_or_default();
+        let url = match wire {
+            Wire::Azure => azure_request_url(&model, &self.environment),
+            Wire::Google => google_request_url(&model, &self.environment),
+            Wire::Ollama => Some(ollama_request_url(&model, &self.environment, &key)),
+            _ => self
+                .catalog
+                .request_url_for_wire(&model.provider, &model.api, base_url),
+        };
+        let Some(url) = url else {
+            fail(
+                &state,
+                CODE_ENDPOINT_ERROR,
+                "the endpoint has no request url for this wire",
+            );
+            return;
+        };
+        let stored_copilot = stored_oauth && model.provider == COPILOT;
         let renewal = match model.provider.as_str() {
-            COPILOT if stored_oauth => self.copilot_credential.as_ref(),
+            COPILOT if stored_copilot => self.copilot_credential.as_ref(),
             ANTHROPIC if stored_oauth => self.anthropic_credential.as_ref(),
             _ => None,
         };
+        let credential_url = if stored_copilot { &url } else { base_url };
         if let Some(credential) = renewal {
-            match credential(None) {
+            match credential(credential_url, None) {
                 _ if cancelled() => {
                     fail(&state, CODE_ABORTED, aborted);
                     return;
                 }
                 Ok(access) => key = access,
+                Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                    fail(
+                        &state,
+                        CODE_CREDENTIAL_REJECTED,
+                        "the endpoint does not match the stored OAuth login origin",
+                    );
+                    return;
+                }
                 Err(_) => {
                     fail(
                         &state,
@@ -217,23 +244,6 @@ impl Runner {
             extra,
             session_header,
         );
-        let base_url = model.base_url.as_deref().unwrap_or_default();
-        let url = match wire {
-            Wire::Azure => azure_request_url(&model, &self.environment),
-            Wire::Google => google_request_url(&model, &self.environment),
-            Wire::Ollama => Some(ollama_request_url(&model, &self.environment, &key)),
-            _ => self
-                .catalog
-                .request_url_for_wire(&model.provider, &model.api, base_url),
-        };
-        let Some(url) = url else {
-            fail(
-                &state,
-                CODE_ENDPOINT_ERROR,
-                "the endpoint has no request url for this wire",
-            );
-            return;
-        };
         if cancelled() {
             fail(&state, CODE_ABORTED, aborted);
             return;
@@ -250,7 +260,7 @@ impl Runner {
         let mut attempts = Attempts::new(self.max_retry_delay_ms, self.max_rate_limit_retries);
         let sent = loop {
             let sent = runtime.block_on(unless_cancelled(
-                send(&url, body.to_string(), &headers),
+                send(&url, body.to_string(), &headers, stored_copilot),
                 cancelled,
             ));
             let retry_credential = match &sent {
@@ -263,7 +273,7 @@ impl Runner {
                 if cancelled() {
                     break None;
                 }
-                match credential(Some(&key)) {
+                match credential(&url, Some(&key)) {
                     _ if cancelled() => break None,
                     Ok(access) if access != key => {
                         set(
@@ -411,8 +421,17 @@ fn jitter() -> f64 {
     f64::from(nanos % 1000) / 1000.0
 }
 
-async fn send(url: &str, body: String, headers: &[(String, String)]) -> reqwest::Result<Response> {
-    let mut request = Client::builder().build()?.post(url).body(body);
+async fn send(
+    url: &str,
+    body: String,
+    headers: &[(String, String)],
+    stored_copilot: bool,
+) -> reqwest::Result<Response> {
+    let mut client = Client::builder();
+    if stored_copilot {
+        client = client.redirect(reqwest::redirect::Policy::none());
+    }
+    let mut request = client.build()?.post(url).body(body);
     for (name, value) in headers {
         request = request.header(name, value);
     }

@@ -38,21 +38,21 @@ func decodeInbound(line []byte) (*inbound, error) {
 		return nil, errMalformedFrame
 	}
 	if head.Protocol != protocol.Protocol || head.Version != protocol.Version {
-		return &inbound{broken: transportErrorf(nil, "malformed OAP envelope %s: OAP frame is on %s %v, not %s %s", head.Type, head.Protocol, head.Version, protocol.Protocol, protocol.Version), header: head.routing}, nil
+		return &inbound{broken: transportErrorf(nil, "malformed OXAP envelope %s: OXAP frame is on %s %v, not %s %s", head.Type, head.Protocol, head.Version, protocol.Protocol, protocol.Version), header: head.routing}, nil
 	}
 	if head.Profile != protocol.Profile && head.Profile != protocol.ProviderProfile {
-		return &inbound{broken: transportErrorf(nil, "malformed OAP envelope %s: profile %q is not an %s %s profile", head.Type, head.Profile, protocol.Protocol, protocol.Version), header: head.routing}, nil
+		return &inbound{broken: transportErrorf(nil, "malformed OXAP envelope %s: profile %q is not an %s %s profile", head.Type, head.Profile, protocol.Protocol, protocol.Version), header: head.routing}, nil
 	}
 	if head.Profile == protocol.ProviderProfile {
 		envelope, err := protocol.ParseProviderEnvelope(line)
 		if err != nil {
-			return &inbound{broken: transportErrorf(err, "malformed OAP envelope %s: %v", head.Type, err), header: head.routing}, nil
+			return &inbound{broken: transportErrorf(err, "malformed OXAP envelope %s: %v", head.Type, err), header: head.routing}, nil
 		}
 		return &inbound{provider: &envelope}, nil
 	}
 	envelope, err := protocol.ParseEnvelope(line)
 	if err != nil {
-		return &inbound{broken: transportErrorf(err, "malformed OAP envelope %s: %v", head.Type, err), header: head.routing}, nil
+		return &inbound{broken: transportErrorf(err, "malformed OXAP envelope %s: %v", head.Type, err), header: head.routing}, nil
 	}
 	return &inbound{agent: &envelope}, nil
 }
@@ -147,5 +147,5 @@ func (in *inbound) failure(providerID string) error {
 	if in.broken != nil {
 		return in.broken
 	}
-	return oapFailure(in.body(), providerID)
+	return oxapFailure(in.body(), providerID)
 }

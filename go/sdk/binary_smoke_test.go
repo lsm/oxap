@@ -14,7 +14,7 @@ import (
 
 const smokeProviders = `{"providers":[
 {"id":"smoke","name":"Smoke","api":"openai-completions","base_url":"http://127.0.0.1:9/v1","auth":"none","models":["smoke-model"]},
-{"id":"smoke-keyed","name":"Smoke Keyed","api":"openai-completions","base_url":"http://127.0.0.1:9/v1","auth":{"env":"OAP_SMOKE_KEY_THAT_IS_NEVER_SET"},"models":["keyed-model"]}]}`
+{"id":"smoke-keyed","name":"Smoke Keyed","api":"openai-completions","base_url":"http://127.0.0.1:9/v1","auth":{"env":"OXAP_SMOKE_KEY_THAT_IS_NEVER_SET"},"models":["keyed-model"]}]}`
 
 func smokeHome(t *testing.T) string {
 	t.Helper()
@@ -71,7 +71,7 @@ func newFixtureSmokeClientWithClosePolicy(t *testing.T, allowNonzeroExit bool) *
 		"HOME="+home,
 		"USERPROFILE="+home,
 		"XDG_CONFIG_HOME="+home,
-		"OXAP_KEYCHAIN_SERVICE=com.makai.go-sdk-test."+newULID(),
+		"OXAP_KEYCHAIN_SERVICE=com.oxap.go-sdk-test."+newULID(),
 		"OXAP_TEST_FIXTURE_PROVIDER=1",
 	)
 
@@ -104,7 +104,7 @@ func newSmokeClientWithClosePolicy(t *testing.T, allowNonzeroExit bool) *Client 
 		"HOME="+home,
 		"USERPROFILE="+home,
 		"XDG_CONFIG_HOME="+home,
-		"OXAP_KEYCHAIN_SERVICE=com.makai.go-sdk-test."+newULID(),
+		"OXAP_KEYCHAIN_SERVICE=com.oxap.go-sdk-test."+newULID(),
 	)
 
 	client, err := New(context.Background(), &Options{
@@ -465,7 +465,7 @@ func TestSmokeCloseTerminatesTheRuntime(t *testing.T) {
 		Env: append(os.Environ(),
 			"HOME="+home,
 			"USERPROFILE="+home,
-			"OXAP_KEYCHAIN_SERVICE=com.makai.go-sdk-test."+newULID(),
+			"OXAP_KEYCHAIN_SERVICE=com.oxap.go-sdk-test."+newULID(),
 		),
 		HandshakeTimeout: 15 * time.Second,
 	})

@@ -12,7 +12,7 @@ const agent = "oxap.agent-control-core";
 const provider = "oxap.model-provider-core";
 function send(request, type, payload, scope = {}) {
   let encodedPayload = JSON.stringify(payload);
-  const usage = process.env.OAP_FIXTURE_USAGE;
+  const usage = process.env.OXAP_FIXTURE_USAGE;
   if (usage !== undefined && (type === "run.completed" || type === "inference.completed")) {
     encodedPayload = JSON.stringify({ ...payload, usage: undefined });
     if (usage !== "absent") encodedPayload = encodedPayload.slice(0, -1) + ',"usage":' + usage + '}';
@@ -36,7 +36,7 @@ const SUPPORTED_AUTH = new Set([
 
 function fixtureModel() {
   const model = { model_ref: "fixture/openai-responses@mock", model_id: "mock", provider_id: "fixture", wire: "openai-responses", capabilities: ["chat", "streaming"], lifecycle: "stable", source: "discovered", auth_status: "authenticated", cost: { input: 3, output: 15, cache_read: 0.3, cache_write: 3.75 }, input_modalities: ["text", "image"], reasoning_levels: ["off", "medium", "high", "ultra"], release_date: "2025-09-29", family: "mock-family" };
-  switch (process.env.OAP_FIXTURE_SOURCE) {
+  switch (process.env.OXAP_FIXTURE_SOURCE) {
     case "absent": delete model.source; break;
     case "null": model.source = null; break;
     case "number": model.source = 7; break;
@@ -46,7 +46,7 @@ function fixtureModel() {
     case "alias-static-fallback": model.source = "static_fallback"; break;
     default: break;
   }
-  switch (process.env.OAP_FIXTURE_LIFECYCLE) {
+  switch (process.env.OXAP_FIXTURE_LIFECYCLE) {
     case "absent": delete model.lifecycle; break;
     case "null": model.lifecycle = null; break;
     case "number": model.lifecycle = 7; break;
@@ -55,9 +55,9 @@ function fixtureModel() {
     case "deprecated": model.lifecycle = "deprecated"; break;
     default: break;
   }
-  if (process.env.OAP_FIXTURE_ENTRY === "nonobject") return "not-an-object";
-  if (process.env.OAP_FIXTURE_ENTRY === "trailing-nonobject") return [model, 7];
-  switch (process.env.OAP_FIXTURE_AUTH) {
+  if (process.env.OXAP_FIXTURE_ENTRY === "nonobject") return "not-an-object";
+  if (process.env.OXAP_FIXTURE_ENTRY === "trailing-nonobject") return [model, 7];
+  switch (process.env.OXAP_FIXTURE_AUTH) {
     case "absent": delete model.auth_status; break;
     case "null": model.auth_status = null; break;
     case "number": model.auth_status = 7; break;
@@ -72,9 +72,9 @@ function fixtureModel() {
     case "unknown": model.auth_status = "unknown"; break;
     default: break;
   }
-  const selector = process.env.OAP_FIXTURE_AUTH;
+  const selector = process.env.OXAP_FIXTURE_AUTH;
   if (selector && !SUPPORTED_AUTH.has(selector)) {
-    throw new Error(`unsupported OAP_FIXTURE_AUTH selector: ${selector}`);
+    throw new Error(`unsupported OXAP_FIXTURE_AUTH selector: ${selector}`);
   }
   return model;
 }
@@ -90,9 +90,9 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       send(request, "protocol.initialize.response", { protocol_version: "0.2", profile: agent, endpoint: { id: "fixture" } });
       break;
     case `${agent}:capabilities.request`:
-      send(request, "capabilities.response", process.env.OAP_FIXTURE_BARE
+      send(request, "capabilities.response", process.env.OXAP_FIXTURE_BARE
         ? { endpoint: { id: "oxap.agent-control" }, features: { "auth.providers": true, "auth.login": true } }
-        : { endpoint: { id: "oxap.agent" }, features: { "auth.providers": true, "auth.login": true, "action.tools.provide": { level: "native" } }, sources: [{ id: "attached-files", kind: "process" }, { id: "oapx", kind: "native" }] }, { capability_revision: "r1" });
+        : { endpoint: { id: "oxap.agent" }, features: { "auth.providers": true, "auth.login": true, "action.tools.provide": { level: "native" } }, sources: [{ id: "attached-files", kind: "process" }, { id: "oxap", kind: "native" }] }, { capability_revision: "r1" });
       break;
     case `${agent}:auth.providers.request`:
       send(request, "auth.providers.response", { providers: [{ id: "fixture", name: "Fixture", auth_kinds: ["api_key"], auth_status: authenticated ? "authenticated" : "login_required" }] });
@@ -113,15 +113,15 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       event(agent, "auth.login.completed", { flow_id: request.payload.flow_id, provider_id: "fixture", status: "cancelled" }, { sequence: 3 });
       break;
     case `${provider}:provider.describe.request`:
-      if (process.env.OAP_FIXTURE_DESCRIBE_GARBAGE) {
-        process.stdout.write(`${process.env.OAP_FIXTURE_DESCRIBE_GARBAGE}\n`);
+      if (process.env.OXAP_FIXTURE_DESCRIBE_GARBAGE) {
+        process.stdout.write(`${process.env.OXAP_FIXTURE_DESCRIBE_GARBAGE}\n`);
         break;
       }
-      if (process.env.OAP_FIXTURE_DESCRIBE_FAILS) {
+      if (process.env.OXAP_FIXTURE_DESCRIBE_FAILS) {
         send(request, "error.response", { error: { code: "internal", message: "provider registry unavailable" } });
         break;
       }
-      if (process.env.OAP_FIXTURE_AGENT_ONLY) {
+      if (process.env.OXAP_FIXTURE_AGENT_ONLY) {
         send(request, "error.response", { error: { code: "invalid_request", message: "envelope profile is not the agent-control core" } });
         break;
       }
@@ -131,7 +131,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       send(request, "provider.models.list.response", {
         models: Array.isArray(fixtureModel()) ? fixtureModel() : [fixtureModel()],
         catalog: { observed_at_ms: 1_759_100_000_000, complete: true },
-      }, process.env.OAP_FIXTURE_RETIRED ? { protocol: "open-agent-protocol", version: "0.1" } : {});
+      }, process.env.OXAP_FIXTURE_RETIRED ? { protocol: "open-agent-protocol", version: "0.1" } : {});
       break;
     case `${provider}:inference.create.request`:
       if (request.payload.model_ref.endsWith("@accepted-then-malformed")) {
@@ -206,7 +206,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         break;
       }
       if (submittedModel.endsWith("@tool") || submittedModel.endsWith("@tool-then-login")) {
-        event(agent, "action.call.requested", { session_id: request.payload.session_id, run_id: "run-1", tool_call_id: "call-1", name: "lookup", execution_owner: participant, interaction_id: "interaction-1", requested_by: "fixture", responded_by: participant, arguments_json: { word: "oap" } }, { session_id: request.payload.session_id, run_id: "run-1", tool_call_id: "call-1", sequence: 2 });
+        event(agent, "action.call.requested", { session_id: request.payload.session_id, run_id: "run-1", tool_call_id: "call-1", name: "lookup", execution_owner: participant, interaction_id: "interaction-1", requested_by: "fixture", responded_by: participant, arguments_json: { word: "oxap" } }, { session_id: request.payload.session_id, run_id: "run-1", tool_call_id: "call-1", sequence: 2 });
         break;
       }
       if (request.payload.model_id?.endsWith("@settings")) {

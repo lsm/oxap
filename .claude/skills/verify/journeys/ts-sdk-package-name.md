@@ -35,7 +35,7 @@ npm run check:declarations
 Require `@oxap/sdk` and the packed file name `oxap-sdk-<version>.tgz`, then
 `check-npm-declarations: OK`: it packs the tarball again, installs it into a
 fresh consumer project, type-checks under strict TS with `skipLibCheck`
-disabled, and requires the installed package to expose `createMakaiClient`.
+disabled, and requires the installed package to expose `createOxapClient`.
 
 ## The README's own samples import the new specifier
 
@@ -82,7 +82,7 @@ key=$(node -p 'process.platform+"-"+process.arch'); mkdir -p "node_modules/@oxap
 echo "{\"name\":\"@oxap/cli-$key\",\"version\":\"0.0.0\"}" > "node_modules/@oxap/cli-$key/package.json"
 printf '#!/bin/sh\n' > "node_modules/@oxap/cli-$key/bin/oxap"; chmod +x "node_modules/@oxap/cli-$key/bin/oxap"
 unset OXAP_SDK_BINARY_PATH
-node -e 'require("@oxap/sdk").resolveMakaiBinary({}).then(p=>console.log("resolved:",p))'
+node -e 'require("@oxap/sdk").resolveOxapBinary({}).then(p=>console.log("resolved:",p))'
 ```
 
 The stub stands in for the platform package `@oxap/cli` will install. Require

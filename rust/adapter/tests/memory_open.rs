@@ -362,5 +362,10 @@ fn the_descriptor_advertises_the_reference_revision_limits_and_catalog() {
         capabilities.features[FEATURE_TOOLS_PROVIDE].max_tools(),
         Some(2)
     );
-    assert_eq!(capabilities.features.len(), 32);
+    let skills = &capabilities.features[FEATURE_SKILLS_LIST];
+    assert_eq!(skills.level, SupportLevel::EMULATED);
+    let selection = &capabilities.features[FEATURE_SKILL_SELECTION];
+    assert_eq!(selection.level, SupportLevel::EMULATED);
+    assert_eq!(selection.scope, SCOPE_RUN);
+    assert_eq!(capabilities.features.len(), 34);
 }

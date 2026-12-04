@@ -6,7 +6,7 @@ func boolPtr(v bool) *bool { return &v }
 
 func selectedList(t *testing.T, envs []string, request ListModelsRequest) (*ListModelsResponse, error) {
 	t.Helper()
-	client := newTestClient(t, scenarioOAP, envs...)
+	client := newTestClient(t, scenarioOXAP, envs...)
 	defer client.Close()
 	return client.Models.List(testContext(t), request)
 }
@@ -19,26 +19,26 @@ func TestAnInvalidMemberIsRefusedEvenWhenALocalFilterSkipsTheRow(t *testing.T) {
 		member  string
 		request ListModelsRequest
 	}{
-		{"deprecated/source", []string{"OAPX_TEST_CATALOG_LIFECYCLE=deprecated"},
-			[]string{"OAPX_TEST_CATALOG_LIFECYCLE=deprecated", "OAPX_TEST_CATALOG_SOURCE=null"},
+		{"deprecated/source", []string{"OXAP_TEST_CATALOG_LIFECYCLE=deprecated"},
+			[]string{"OXAP_TEST_CATALOG_LIFECYCLE=deprecated", "OXAP_TEST_CATALOG_SOURCE=null"},
 			"source", ListModelsRequest{IncludeDeprecated: boolPtr(false)}},
-		{"api/lifecycle", []string{"OAPX_TEST_CATALOG_LIFECYCLE=stable"},
-			[]string{"OAPX_TEST_CATALOG_LIFECYCLE=null"},
+		{"api/lifecycle", []string{"OXAP_TEST_CATALOG_LIFECYCLE=stable"},
+			[]string{"OXAP_TEST_CATALOG_LIFECYCLE=null"},
 			"lifecycle", ListModelsRequest{IncludeDeprecated: boolPtr(false), API: "not-other"}},
-		{"api/source", []string{"OAPX_TEST_CATALOG_LIFECYCLE=stable"},
-			[]string{"OAPX_TEST_CATALOG_SOURCE=null"},
+		{"api/source", []string{"OXAP_TEST_CATALOG_LIFECYCLE=stable"},
+			[]string{"OXAP_TEST_CATALOG_SOURCE=null"},
 			"source", ListModelsRequest{IncludeDeprecated: boolPtr(false), API: "not-other"}},
-		{"model/lifecycle", []string{"OAPX_TEST_CATALOG_LIFECYCLE=stable"},
-			[]string{"OAPX_TEST_CATALOG_LIFECYCLE=null"},
+		{"model/lifecycle", []string{"OXAP_TEST_CATALOG_LIFECYCLE=stable"},
+			[]string{"OXAP_TEST_CATALOG_LIFECYCLE=null"},
 			"lifecycle", ListModelsRequest{IncludeDeprecated: boolPtr(false), ModelID: "nope"}},
-		{"model/source", []string{"OAPX_TEST_CATALOG_LIFECYCLE=stable"},
-			[]string{"OAPX_TEST_CATALOG_SOURCE=null"},
+		{"model/source", []string{"OXAP_TEST_CATALOG_LIFECYCLE=stable"},
+			[]string{"OXAP_TEST_CATALOG_SOURCE=null"},
 			"source", ListModelsRequest{IncludeDeprecated: boolPtr(false), ModelID: "nope"}},
-		{"auth/lifecycle", []string{"OAPX_TEST_CATALOG_AUTH=login_required"},
-			[]string{"OAPX_TEST_CATALOG_AUTH=login_required", "OAPX_TEST_CATALOG_LIFECYCLE=null"},
+		{"auth/lifecycle", []string{"OXAP_TEST_CATALOG_AUTH=login_required"},
+			[]string{"OXAP_TEST_CATALOG_AUTH=login_required", "OXAP_TEST_CATALOG_LIFECYCLE=null"},
 			"lifecycle", ListModelsRequest{IncludeDeprecated: boolPtr(false), IncludeLoginRequired: boolPtr(false)}},
-		{"auth/source", []string{"OAPX_TEST_CATALOG_AUTH=login_required"},
-			[]string{"OAPX_TEST_CATALOG_AUTH=login_required", "OAPX_TEST_CATALOG_SOURCE=null"},
+		{"auth/source", []string{"OXAP_TEST_CATALOG_AUTH=login_required"},
+			[]string{"OXAP_TEST_CATALOG_AUTH=login_required", "OXAP_TEST_CATALOG_SOURCE=null"},
 			"source", ListModelsRequest{IncludeDeprecated: boolPtr(false), IncludeLoginRequired: boolPtr(false)}},
 	}
 	for _, c := range cases {
@@ -63,7 +63,7 @@ func TestAnInvalidMemberIsRefusedEvenWhenALocalFilterSkipsTheRow(t *testing.T) {
 }
 
 func TestAValidRowIsStillFilteredAfterValidationMovesFirst(t *testing.T) {
-	dropped, err := selectedList(t, []string{"OAPX_TEST_CATALOG_LIFECYCLE=deprecated"},
+	dropped, err := selectedList(t, []string{"OXAP_TEST_CATALOG_LIFECYCLE=deprecated"},
 		ListModelsRequest{IncludeDeprecated: boolPtr(false)})
 	if err != nil {
 		t.Fatalf("list: %v", err)
@@ -71,7 +71,7 @@ func TestAValidRowIsStillFilteredAfterValidationMovesFirst(t *testing.T) {
 	if len(dropped.Models) != 0 {
 		t.Errorf("a stated deprecated model must still be filtered out, got %d", len(dropped.Models))
 	}
-	included, err := selectedList(t, []string{"OAPX_TEST_CATALOG_LIFECYCLE=deprecated"},
+	included, err := selectedList(t, []string{"OXAP_TEST_CATALOG_LIFECYCLE=deprecated"},
 		ListModelsRequest{IncludeDeprecated: boolPtr(true)})
 	if err != nil {
 		t.Fatalf("list: %v", err)
@@ -79,7 +79,7 @@ func TestAValidRowIsStillFilteredAfterValidationMovesFirst(t *testing.T) {
 	if len(included.Models) != 1 {
 		t.Errorf("got %d models, want 1 when deprecated models are requested", len(included.Models))
 	}
-	unknown, err := selectedList(t, []string{"OAPX_TEST_CATALOG_LIFECYCLE=absent"},
+	unknown, err := selectedList(t, []string{"OXAP_TEST_CATALOG_LIFECYCLE=absent"},
 		ListModelsRequest{IncludeDeprecated: boolPtr(false)})
 	if err != nil {
 		t.Fatalf("list: %v", err)

@@ -107,35 +107,24 @@ create refused `provider_unavailable`, and must print `failures=0` and exit 0.
 A hub that discovers before reading stdin gives no answer within three seconds
 and exits 1.
 
-Started with `--specimens`, the hub answers `{"control":"specimen","id":"s1"}`
-as `drafts/provider-stdio.md` specifies: one `specimen.accepted` carrying the
-same `id`, the twelve `types` it emits and, in `excluded`, the two grant
-answers it serves but withholds, then one envelope of each type in
-that order, each from the emitter that sends it in earnest, under the inference
-id `specimen-inference`, which holds nothing afterwards. To see it, run
+On Linux, build both endpoints and run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-hub-specimens.py "$PWD/rust/target/debug/oap-rust-hub"
+cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
+zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
+python3 .claude/skills/verify/scripts/rust-hub-specimens.py \
+  "${CARGO_TARGET_DIR:-rust/target}/debug/oap-rust-hub" --zig "$PWD/zig/zig-out/bin/oxap"
 ```
 
-It starts the hub twice with a throwaway `HOME` and keychain service and no
-provider credentials: with `--specimens` it requires the accepted frame, the
-twelve specimens in the announced order and an empty sync answer for
-`specimen-inference`; without the flag it requires `specimen.error` with
-`unsupported`. It must print `failures=0` and exit 0.
-
-Run through `goap validate -provider`, the twelve specimens draw exactly two
-diagnostics, and the Rust test pins both: `event_after_terminal`, because one
-inference id carries both `inference.completed` and `inference.failed`, and
-`schema_invalid` on the `error` specimen, because
-`schema/v0.1/provider-envelope.schema.json` defines no `error` envelope
-although every tree emits one for a request it cannot address.
-
-oxap answers the same request differently, and the draft decides: its control
-frames name the request in `in_reply_to` and a refusal in `reason`, it closes
-the run with a `specimen.complete` the draft does not define, and it refuses
-specimens while an inference is live, where the Rust hub emits them between
-the live inference's frames.
+Require exit 0 and `failures=0`. Each binary starts with a throwaway home and
+no provider credentials. With specimens enabled, the script checks the
+accepted frame, the twelve specimens in announced order, and a subsequent
+empty sync for `specimen-inference`. The probe drops the alternative failure
+terminal before sending the specimen stream and a real version refusal to
+`oxap validate`. Both validations must exit 0. With specimens disabled,
+both servers answer with one correlated `specimen.error` and code
+`unsupported`. The live-inference regression checks that a specimen request
+receives `inference_active` while sync and cancellation still work.
 
 On builds with the secure socket backend the hub answers
 `provider.credential.grant.request` for a provider it serves, or one that

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use oxap_auth::{
     anthropic, codex, copilot, keychain_service, AuthStore, HttpTransport, LoginError,
-    ProviderAuth, RefreshLock, SystemKeychain,
+    ProviderAuth, RefreshError, RefreshLock, SystemKeychain,
 };
 #[cfg(not(oxap_grant_channel))]
 use oxap_inference_serve::CODE_UNSUPPORTED_FEATURE;
@@ -21,7 +21,10 @@ use oxap_inference_serve::{
 #[cfg(oxap_grant_channel)]
 use oxap_inference_serve::{CODE_CREDENTIAL_REJECTED, CODE_MODEL_NOT_FOUND};
 use oxap_protocol::{RETIRED_PROTOCOL, RETIRED_VERSION};
-use oxap_provider::{refresh_models_dev_cache, Discoverer, Discovery, DiscoveryMode, ListingCache};
+use oxap_provider::{
+    refresh_models_dev_cache, Discoverer, Discovery, DiscoveryMode, ListedModel, ListingCache,
+    Model,
+};
 use oxap_provider_catalog::{api_key_from_names, Catalog, EnvironmentValue, StoredCredential};
 use oxap_validation::ProviderValidator;
 use serde::Deserialize;
@@ -39,6 +42,7 @@ const CANCEL: &str = "inference.cancel.request";
 const SYNC: &str = "inference.sync.request";
 const GRANT: &str = "provider.credential.grant.request";
 const GRANTED: &str = "provider.credential.grant.response";
+const COPILOT: &str = "github-copilot";
 #[cfg(oxap_grant_channel)]
 const GRANT_TTL_MS: i64 = 300_000;
 const STARTUP_WAIT: Duration = Duration::from_secs(2);
@@ -250,18 +254,22 @@ pub fn environment_served() -> Arc<Served> {
                 .unwrap_or_default()
         },
         ProviderCredentials {
-            copilot: system_credential("github-copilot", |token, data| {
+            copilot: system_credential(COPILOT, copilot::allows_inference_url, |token, data| {
                 copilot::refresh(&HttpTransport::new()?, token, data)
             }),
-            anthropic: system_credential("anthropic", |token, _| {
-                let renewed = anthropic::refresh(&HttpTransport::new()?, token)?;
-                Ok(ProviderAuth::OAuth {
-                    access: renewed.access,
-                    refresh: renewed.refresh,
-                    expires: renewed.expires,
-                    provider_data: None,
-                })
-            }),
+            anthropic: system_credential(
+                "anthropic",
+                |_, url| Catalog::embedded().matches_oauth_base_url("anthropic", url),
+                |token, _| {
+                    let renewed = anthropic::refresh(&HttpTransport::new()?, token)?;
+                    Ok(ProviderAuth::OAuth {
+                        access: renewed.access,
+                        refresh: renewed.refresh,
+                        expires: renewed.expires,
+                        provider_data: None,
+                    })
+                },
+            ),
         },
     );
     served.wait(0, STARTUP_WAIT);
@@ -276,15 +284,28 @@ struct ProviderCredentials {
 
 fn system_credential(
     id: &'static str,
+    allows: fn(Option<&str>, &str) -> bool,
     refresh: fn(&str, Option<&str>) -> Result<ProviderAuth, LoginError>,
 ) -> Option<OAuthCredential> {
     static RENEWAL: LazyLock<RefreshLock> = LazyLock::new(RefreshLock::default);
     let home = PathBuf::from(std::env::var_os("HOME").filter(|home| !home.is_empty())?);
     let service = keychain_service();
-    Some(Arc::new(move |rejected| {
+    Some(Arc::new(move |url, rejected| {
         RENEWAL
-            .access_for_inference(&home, &service, id, rejected, refresh)
-            .map_err(io::Error::other)
+            .access_for_inference(
+                &home,
+                &service,
+                id,
+                rejected,
+                |data| allows(data, url),
+                refresh,
+            )
+            .map_err(|error| match error {
+                RefreshError::OriginMismatch => {
+                    io::Error::new(io::ErrorKind::PermissionDenied, error)
+                }
+                _ => io::Error::other(error),
+            })
     }))
 }
 
@@ -365,6 +386,34 @@ pub fn stored_runner(environment: Vec<EnvironmentValue>, store: AuthStore) -> Ru
     runner(environment, store, ProviderCredentials::default(), true)
 }
 
+fn copilot_models(catalog: &Catalog, store: &AuthStore) -> Vec<ListedModel> {
+    let Some(ProviderAuth::OAuth { provider_data, .. }) = store.providers.get(COPILOT) else {
+        return Vec::new();
+    };
+    let Some((base_url, ids)) = copilot::stored_models(provider_data.as_deref()) else {
+        return Vec::new();
+    };
+    ids.into_iter()
+        .map(|id| ListedModel {
+            model: Model {
+                name: id.clone(),
+                api: catalog.wire_for_model(COPILOT, &id).to_owned(),
+                provider: COPILOT.to_owned(),
+                base_url: Some(base_url.clone()),
+                context_window: 128_000,
+                max_tokens: 16_384,
+                id: id.clone(),
+                ..Model::default()
+            },
+            name: id,
+            context_window: 128_000,
+            image_input: false,
+            discovered: false,
+            published: Default::default(),
+        })
+        .collect()
+}
+
 fn runner(
     environment: Vec<EnvironmentValue>,
     store: AuthStore,
@@ -373,24 +422,29 @@ fn runner(
 ) -> Runner {
     let catalog = Catalog::embedded().clone();
     let environment = stored_environment(&catalog, environment, &store);
-    let listing_credential = credentials.anthropic.as_ref().filter(|_| {
-        catalog
+    let listing_credential = credentials.anthropic.as_ref().and_then(|resolve| {
+        if catalog
             .api_key_for_provider(&environment, "anthropic")
-            .is_none()
-            && catalog
-                .resolve_base_url(&environment, "anthropic", "anthropic-messages", "")
-                .is_some_and(|url| catalog.matches_oauth_base_url("anthropic", &url))
+            .is_some()
+        {
+            return None;
+        }
+        let url = catalog.resolve_base_url(&environment, "anthropic", "anthropic-messages", "")?;
+        catalog
+            .matches_oauth_base_url("anthropic", &url)
+            .then_some((resolve, url))
     });
-    let found = match discover {
+    let mut found = match discover {
         true => Discoverer {
             catalog: &catalog,
             environment: &environment,
             stored: &|id| {
                 let mut credential = stored_credential(&store, id)?;
-                if let Some(resolve) = listing_credential
+                if let Some((resolve, url)) = listing_credential
+                    .as_ref()
                     .filter(|_| id == "anthropic" && credential.oauth_access.is_some())
                 {
-                    credential.oauth_access = resolve(None).ok();
+                    credential.oauth_access = resolve(url, None).ok();
                 }
                 Some(credential)
             },
@@ -399,6 +453,7 @@ fn runner(
         .discover(DiscoveryMode::ForceFetch),
         false => Discovery::default(),
     };
+    found.models.extend(copilot_models(&catalog, &store));
     let codex_account_id = store
         .providers
         .get("openai-codex")
@@ -737,15 +792,19 @@ fn answer(
         let Some(control) = object.get("control").and_then(Value::as_str) else {
             return Err(malformed("the line declares neither protocol nor control"));
         };
-        if control == "specimen" && specimens {
-            emit_specimens(runner, id, out);
-            return Ok(None);
-        }
         let (code, message) = match control {
-            "specimen" => (
+            "specimen" if !specimens => (
                 "unsupported",
                 "this endpoint was not started with --specimens",
             ),
+            "specimen" if !lock(held).is_empty() => (
+                "inference_active",
+                "specimens are answered only on a connection with no active inference",
+            ),
+            "specimen" => {
+                emit_specimens(runner, id, out);
+                return Ok(None);
+            }
             _ => (
                 "unsupported_control",
                 "this endpoint serves no such control",

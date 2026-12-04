@@ -10,7 +10,7 @@ const CompactionEnd = @TypeOf(@as(session_events.SessionEvent, undefined).compac
 const CompactionOutcome = @FieldType(CompactionEnd, "outcome");
 const adapter_endpoint = @import("adapter_endpoint");
 const adapter_contract = @import("adapter_contract");
-const oapx_adapter = @import("oapx_adapter");
+const oxap_adapter = @import("oxap_adapter");
 const hub_link = @import("hub_link");
 const OwnedSlice = @import("owned_slice").OwnedSlice;
 
@@ -36,10 +36,10 @@ pub const Tap = struct {
     line: *const fn (ctx: *anyopaque, line: []const u8) void,
 };
 
-pub const OapExecution = struct {
+pub const OxapExecution = struct {
     allocator: std.mem.Allocator,
     tap: ?Tap = null,
-    adapter: ?*oapx_adapter.Adapter = null,
+    adapter: ?*oxap_adapter.Adapter = null,
     endpoint: ?adapter_endpoint.Endpoint = null,
     home: ?adapter_endpoint.Endpoint = null,
     away: ?Away = null,
@@ -137,26 +137,26 @@ pub const OapExecution = struct {
         }
     };
 
-    pub fn create(allocator: std.mem.Allocator, options: session_runtime.SessionRuntimeOptions) !*OapExecution {
-        const adapter = try allocator.create(oapx_adapter.Adapter);
+    pub fn create(allocator: std.mem.Allocator, options: session_runtime.SessionRuntimeOptions) !*OxapExecution {
+        const adapter = try allocator.create(oxap_adapter.Adapter);
         errdefer allocator.destroy(adapter);
-        adapter.* = oapx_adapter.Adapter.init(allocator, options);
-        const self = try allocator.create(OapExecution);
+        adapter.* = oxap_adapter.Adapter.init(allocator, options);
+        const self = try allocator.create(OxapExecution);
         self.* = .{ .allocator = allocator, .adapter = adapter, .endpoint = adapter_endpoint.Endpoint.init(allocator, adapter.adapter(), .{ .frame_limit = in_process_frame_limit }) };
         adapter.recorder = .{ .ctx = self, .record = record };
         return self;
     }
 
-    fn ownLoop(self: *const OapExecution) ?*oapx_adapter.Adapter {
+    fn ownLoop(self: *const OxapExecution) ?*oxap_adapter.Adapter {
         if (self.home != null) return null;
         return self.adapter;
     }
 
-    pub fn setAway(self: *OapExecution, away: Away) void {
+    pub fn setAway(self: *OxapExecution, away: Away) void {
         self.away = away;
     }
 
-    pub fn setHistory(self: *OapExecution, loader: oapx_adapter.HistoryLoader) void {
+    pub fn setHistory(self: *OxapExecution, loader: oxap_adapter.HistoryLoader) void {
         if (self.adapter) |held| held.history = loader;
     }
 
@@ -167,12 +167,12 @@ pub const OapExecution = struct {
         self.keepRecord(event);
     }
 
-    fn notice(self: *OapExecution, event: SessionEvent) void {
+    fn notice(self: *OxapExecution, event: SessionEvent) void {
         if (self.ownLoop() != null) self.keepRecord(&event);
         self.deliver(event);
     }
 
-    fn keepRecord(self: *OapExecution, event: *const SessionEvent) void {
+    fn keepRecord(self: *OxapExecution, event: *const SessionEvent) void {
         var cloned = event.clone(self.allocator) catch return;
         while (!self.records_mutex.tryLock()) std.atomic.spinLoopHint();
         defer self.records_mutex.unlock();
@@ -191,42 +191,42 @@ pub const OapExecution = struct {
         return cast(ctx).ownLoop() != null;
     }
 
-    pub fn setTranscripts(self: *OapExecution, store: oapx_adapter.TranscriptStore) void {
+    pub fn setTranscripts(self: *OxapExecution, store: oxap_adapter.TranscriptStore) void {
         if (self.adapter) |held| held.transcripts = store;
     }
 
-    pub fn over(allocator: std.mem.Allocator, served: Served) !*OapExecution {
-        const self = try allocator.create(OapExecution);
+    pub fn over(allocator: std.mem.Allocator, served: Served) !*OxapExecution {
+        const self = try allocator.create(OxapExecution);
         self.* = .{ .allocator = allocator, .endpoint = adapter_endpoint.Endpoint.init(allocator, served, .{ .frame_limit = in_process_frame_limit }) };
         return self;
     }
 
-    pub fn attach(allocator: std.mem.Allocator, base: []const u8, adapter_name: []const u8) !*OapExecution {
+    pub fn attach(allocator: std.mem.Allocator, base: []const u8, adapter_name: []const u8) !*OxapExecution {
         const link = try hub_link.HubLink.create(allocator, base, adapter_name);
         errdefer link.destroy();
-        const self = try allocator.create(OapExecution);
+        const self = try allocator.create(OxapExecution);
         self.* = .{ .allocator = allocator, .hub = link };
         return self;
     }
 
-    fn sendLine(self: *OapExecution, line: []const u8) !void {
+    fn sendLine(self: *OxapExecution, line: []const u8) !void {
         if (self.tap) |tap| tap.line(tap.ctx, line);
         if (self.hub) |link| return link.handleLine(line);
         try self.endpoint.?.handleLine(line);
     }
 
-    fn pumpLink(self: *OapExecution) !bool {
+    fn pumpLink(self: *OxapExecution) !bool {
         if (self.hub) |link| return link.pump();
         return self.endpoint.?.pump(0);
     }
 
-    fn popLine(self: *OapExecution) ?[]u8 {
+    fn popLine(self: *OxapExecution) ?[]u8 {
         const line = if (self.hub) |link| link.popOutbound() else self.endpoint.?.popOutbound();
         if (self.tap) |tap| if (line) |held| tap.line(tap.ctx, held);
         return line;
     }
 
-    pub fn destroy(self: *OapExecution) void {
+    pub fn destroy(self: *OxapExecution) void {
         const allocator = self.allocator;
         self.halt();
         if (self.endpoint) |*endpoint| endpoint.deinit();
@@ -266,7 +266,7 @@ pub const OapExecution = struct {
         allocator.destroy(self);
     }
 
-    pub fn remote(self: *OapExecution) session_runtime.RemoteExecution {
+    pub fn remote(self: *OxapExecution) session_runtime.RemoteExecution {
         return .{ .ctx = self, .vtable = &vtable };
     }
 
@@ -298,7 +298,7 @@ pub const OapExecution = struct {
         .shutdown_complete = shutdownComplete,
     };
 
-    fn cast(ctx: *anyopaque) *OapExecution {
+    fn cast(ctx: *anyopaque) *OxapExecution {
         return @ptrCast(@alignCast(ctx));
     }
 
@@ -322,7 +322,7 @@ pub const OapExecution = struct {
         };
     }
 
-    fn startSession(self: *OapExecution, sink: session_runtime.EventSink, settings: session_runtime.RemoteSettings) anyerror!void {
+    fn startSession(self: *OxapExecution, sink: session_runtime.EventSink, settings: session_runtime.RemoteSettings) anyerror!void {
         self.sink = sink;
         var scratch = std.heap.ArenaAllocator.init(self.allocator);
         defer scratch.deinit();
@@ -368,7 +368,7 @@ pub const OapExecution = struct {
             if (settings.model) |model| try settings_map.put("model", .{ .string = try modelRef(a, model) });
         }
         var metadata = Map.init(a);
-        try metadata.put(oapx_adapter.settings_key, settings_map.value());
+        try metadata.put(oxap_adapter.settings_key, settings_map.value());
         var open = Map.init(a);
         try open.put("metadata", metadata.value());
         var reopened_history = settings.resume_session_id != null;
@@ -402,7 +402,7 @@ pub const OapExecution = struct {
             }
             if (err != error.OapRequestRefused or self.hub == null or settings.model == null or settings.resume_session_id != null) return err;
             _ = settings_map.map.swapRemove("model");
-            try metadata.put(oapx_adapter.settings_key, settings_map.value());
+            try metadata.put(oxap_adapter.settings_key, settings_map.value());
             try open.put("metadata", metadata.value());
             const reopened = try self.exchange(a, "session.open.request", open.value(), true);
             const message = try std.fmt.allocPrint(self.allocator, "the hub refused to open the session on {s}, so it runs on the hub's default model", .{try modelRef(a, settings.model.?)});
@@ -464,7 +464,7 @@ pub const OapExecution = struct {
         self.thread = try std.Thread.spawn(.{}, run, .{self});
     }
 
-    fn exchange(self: *OapExecution, a: std.mem.Allocator, kind: []const u8, payload: std.json.Value, scoped: bool) !std.json.Value {
+    fn exchange(self: *OxapExecution, a: std.mem.Allocator, kind: []const u8, payload: std.json.Value, scoped: bool) !std.json.Value {
         const id = try self.nextId(a, "start");
         const line = try self.envelope(a, kind, id, payload, scoped, null);
         try self.sendLine(line);
@@ -589,7 +589,7 @@ pub const OapExecution = struct {
         };
     }
 
-    fn currentRunId(self: *OapExecution, a: std.mem.Allocator) ![]const u8 {
+    fn currentRunId(self: *OxapExecution, a: std.mem.Allocator) ![]const u8 {
         self.lockInbound();
         defer self.inbound_mutex.unlock();
         return a.dupe(u8, self.run_id);
@@ -606,7 +606,7 @@ pub const OapExecution = struct {
         return cast(ctx).steers_settled.load(.acquire);
     }
 
-    fn takeSteer(self: *OapExecution, request_id: []const u8) ?PendingSteer {
+    fn takeSteer(self: *OxapExecution, request_id: []const u8) ?PendingSteer {
         self.lockInbound();
         defer self.inbound_mutex.unlock();
         for (self.steers.items, 0..) |pending, index| {
@@ -632,7 +632,7 @@ pub const OapExecution = struct {
         return count;
     }
 
-    fn dropQueued(self: *OapExecution) void {
+    fn dropQueued(self: *OxapExecution) void {
         var cancels: std.ArrayList([]u8) = .empty;
         defer {
             for (cancels.items) |run_id| self.allocator.free(run_id);
@@ -657,7 +657,7 @@ pub const OapExecution = struct {
         for (cancels.items) |run_id| self.cancelRun(run_id) catch {};
     }
 
-    fn cancelRun(self: *OapExecution, run_id: []const u8) !void {
+    fn cancelRun(self: *OxapExecution, run_id: []const u8) !void {
         var scratch = std.heap.ArenaAllocator.init(self.allocator);
         defer scratch.deinit();
         const a = scratch.allocator();
@@ -667,7 +667,7 @@ pub const OapExecution = struct {
         _ = try self.enqueue(a, "run.cancel.request", "cancel", payload.value(), run_id);
     }
 
-    fn admitQueued(self: *OapExecution, submit_id: []const u8, run_id: []const u8) !void {
+    fn admitQueued(self: *OxapExecution, submit_id: []const u8, run_id: []const u8) !void {
         const kept = try self.allocator.dupe(u8, run_id);
         var cancel_now = false;
         self.lockInbound();
@@ -689,7 +689,7 @@ pub const OapExecution = struct {
         if (cancel_now) try self.cancelRun(kept);
     }
 
-    fn refuseQueued(self: *OapExecution, submit_id: []const u8) void {
+    fn refuseQueued(self: *OxapExecution, submit_id: []const u8) void {
         self.lockInbound();
         defer self.inbound_mutex.unlock();
         for (self.queued_runs.items, 0..) |queued, index| {
@@ -700,7 +700,7 @@ pub const OapExecution = struct {
         }
     }
 
-    fn takePromoted(self: *OapExecution, run_id: []const u8) ?[]u8 {
+    fn takePromoted(self: *OxapExecution, run_id: []const u8) ?[]u8 {
         self.lockInbound();
         defer self.inbound_mutex.unlock();
         if (self.queued_runs.items.len == 0) return null;
@@ -713,7 +713,7 @@ pub const OapExecution = struct {
         return text;
     }
 
-    fn holdOrClose(self: *OapExecution) bool {
+    fn holdOrClose(self: *OxapExecution) bool {
         self.lockInbound();
         defer self.inbound_mutex.unlock();
         for (self.queued_runs.items) |queued| {
@@ -723,20 +723,20 @@ pub const OapExecution = struct {
         return false;
     }
 
-    fn closeTurn(self: *OapExecution) void {
+    fn closeTurn(self: *OxapExecution) void {
         self.lockInbound();
         defer self.inbound_mutex.unlock();
         self.turn_open.store(false, .release);
     }
 
-    fn isCurrentRun(self: *OapExecution, body: std.json.ObjectMap) bool {
+    fn isCurrentRun(self: *OxapExecution, body: std.json.ObjectMap) bool {
         const named = stringOf(body, "run_id") orelse return true;
         self.lockInbound();
         defer self.inbound_mutex.unlock();
         return self.run_id.len == 0 or std.mem.eql(u8, named, self.run_id);
     }
 
-    fn submission(self: *OapExecution, a: std.mem.Allocator, text: []const u8, delivery: []const u8) !std.json.Value {
+    fn submission(self: *OxapExecution, a: std.mem.Allocator, text: []const u8, delivery: []const u8) !std.json.Value {
         var message = Map.init(a);
         try message.put("role", .{ .string = "user" });
         try message.put("content", .{ .string = text });
@@ -761,7 +761,7 @@ pub const OapExecution = struct {
         self.sendCancel() catch {};
     }
 
-    fn sendCancel(self: *OapExecution) !void {
+    fn sendCancel(self: *OxapExecution) !void {
         var scratch = std.heap.ArenaAllocator.init(self.allocator);
         defer scratch.deinit();
         const a = scratch.allocator();
@@ -782,7 +782,7 @@ pub const OapExecution = struct {
         _ = try self.enqueue(a, "run.cancel.request", "cancel", payload.value(), run_id);
     }
 
-    fn listTools(self: *OapExecution, a: std.mem.Allocator) !void {
+    fn listTools(self: *OxapExecution, a: std.mem.Allocator) !void {
         self.forgetToolLabels();
         var listing = Map.init(a);
         try listing.put("session_id", .{ .string = self.session_id });
@@ -808,7 +808,7 @@ pub const OapExecution = struct {
         }
     }
 
-    fn forgetToolLabels(self: *OapExecution) void {
+    fn forgetToolLabels(self: *OxapExecution) void {
         for (self.tool_labels.items) |entry| {
             self.allocator.free(entry.name);
             self.allocator.free(entry.label);
@@ -820,19 +820,19 @@ pub const OapExecution = struct {
         return cast(ctx).tool_labels.items;
     }
 
-    fn forgetSessionModels(self: *OapExecution) void {
+    fn forgetSessionModels(self: *OxapExecution) void {
         for (self.session_models.items) |id| self.allocator.free(id);
         self.session_models.clearRetainingCapacity();
     }
 
-    fn sessionLists(self: *OapExecution, ref: []const u8) bool {
+    fn sessionLists(self: *OxapExecution, ref: []const u8) bool {
         for (self.session_models.items) |id| {
             if (std.mem.eql(u8, id, ref)) return true;
         }
         return false;
     }
 
-    fn keepSettings(self: *OapExecution, settings: session_runtime.RemoteSettings) !void {
+    fn keepSettings(self: *OxapExecution, settings: session_runtime.RemoteSettings) !void {
         const root = try self.allocator.dupe(u8, settings.workspace_root);
         if (self.settings) |kept| self.allocator.free(kept.workspace_root);
         var kept = settings;
@@ -881,7 +881,7 @@ pub const OapExecution = struct {
         history: bool,
     };
 
-    fn takeKept(self: *OapExecution) Kept {
+    fn takeKept(self: *OxapExecution) Kept {
         const kept = Kept{
             .session_id = self.session_id,
             .revision = self.revision,
@@ -897,7 +897,7 @@ pub const OapExecution = struct {
         return kept;
     }
 
-    fn dropKept(self: *OapExecution, kept: *Kept) void {
+    fn dropKept(self: *OxapExecution, kept: *Kept) void {
         self.allocator.free(kept.session_id);
         self.allocator.free(kept.revision);
         for (kept.session_models.items) |id| self.allocator.free(id);
@@ -909,7 +909,7 @@ pub const OapExecution = struct {
         kept.tool_labels.deinit(self.allocator);
     }
 
-    fn restoreKept(self: *OapExecution, kept: Kept) void {
+    fn restoreKept(self: *OxapExecution, kept: Kept) void {
         self.allocator.free(self.session_id);
         self.allocator.free(self.revision);
         self.forgetSessionModels();
@@ -924,7 +924,7 @@ pub const OapExecution = struct {
         self.has_history.store(kept.history, .release);
     }
 
-    fn placeAway(self: *OapExecution, model: ai_types.Model) !void {
+    fn placeAway(self: *OxapExecution, model: ai_types.Model) !void {
         const away = self.away orelse return error.ModelNotFound;
         const chosen = try self.allocator.dupe(u8, model.id);
         errdefer self.allocator.free(chosen);
@@ -942,7 +942,7 @@ pub const OapExecution = struct {
         }
     }
 
-    fn placeHome(self: *OapExecution) void {
+    fn placeHome(self: *OxapExecution) void {
         const home = self.home orelse return;
         self.allocator.free(self.away_model);
         self.away_model = &.{};
@@ -952,7 +952,7 @@ pub const OapExecution = struct {
         self.home = null;
     }
 
-    fn moveSession(self: *OapExecution, served: ?Served, model: ?ai_types.Model) !void {
+    fn moveSession(self: *OxapExecution, served: ?Served, model: ?ai_types.Model) !void {
         const sink = self.sink orelse return error.OapNotStarted;
         var settings = self.settings orelse return error.OapNotStarted;
         settings.model = model;
@@ -1022,7 +1022,7 @@ pub const OapExecution = struct {
         self.session_models = refs;
     }
 
-    fn applyPendingCatalog(self: *OapExecution) !void {
+    fn applyPendingCatalog(self: *OxapExecution) !void {
         self.lockInbound();
         const staged = self.pending_catalog;
         self.pending_catalog = null;
@@ -1136,7 +1136,7 @@ pub const OapExecution = struct {
         self.inbound_mutex.unlock();
     }
 
-    fn settleCompaction(self: *OapExecution, outcome: CompactionOutcome, message: []const u8) !void {
+    fn settleCompaction(self: *OxapExecution, outcome: CompactionOutcome, message: []const u8) !void {
         const ended = self.compaction_result orelse CompactionEnd{ .outcome = outcome, .message = try self.ownedText(message) };
         self.compaction_result = null;
         if (ended.outcome == .completed) self.has_history.store(false, .release);
@@ -1146,7 +1146,7 @@ pub const OapExecution = struct {
         self.deliver(.{ .compaction_end = ended });
     }
 
-    fn dropCompactionResult(self: *OapExecution) void {
+    fn dropCompactionResult(self: *OxapExecution) void {
         const held = self.compaction_result orelse return;
         self.compaction_result = null;
         var event: SessionEvent = .{ .compaction_end = held };
@@ -1189,14 +1189,14 @@ pub const OapExecution = struct {
         _ = try self.enqueue(a, "action.permission.resolve.request", "resolve", payload.value(), pending.run_id);
     }
 
-    fn forgetPermission(self: *OapExecution) void {
+    fn forgetPermission(self: *OxapExecution) void {
         self.lockInbound();
         defer self.inbound_mutex.unlock();
         if (self.pending_permission) |*pending| pending.deinit(self.allocator);
         self.pending_permission = null;
     }
 
-    fn holdPermission(self: *OapExecution, body: std.json.ObjectMap) !void {
+    fn holdPermission(self: *OxapExecution, body: std.json.ObjectMap) !void {
         const interaction_id = try self.allocator.dupe(u8, stringOf(body, "interaction_id") orelse "");
         errdefer self.allocator.free(interaction_id);
         const tool_call_id = try self.allocator.dupe(u8, stringOf(body, "tool_call_id") orelse "");
@@ -1273,13 +1273,13 @@ pub const OapExecution = struct {
         return cast(ctx).shut_down.load(.acquire);
     }
 
-    fn answerShutdown(self: *OapExecution, answer: ShutdownAnswer) void {
+    fn answerShutdown(self: *OxapExecution, answer: ShutdownAnswer) void {
         self.lockInbound();
         defer self.inbound_mutex.unlock();
         self.shutdown_answer = answer;
     }
 
-    fn halt(self: *OapExecution) void {
+    fn halt(self: *OxapExecution) void {
         self.stopping.store(true, .release);
         if (self.thread) |thread| {
             thread.join();
@@ -1287,23 +1287,23 @@ pub const OapExecution = struct {
         }
     }
 
-    fn lockInbound(self: *OapExecution) void {
+    fn lockInbound(self: *OxapExecution) void {
         while (!self.inbound_mutex.tryLock()) std.atomic.spinLoopHint();
     }
 
-    fn enqueue(self: *OapExecution, a: std.mem.Allocator, kind: []const u8, prefix: []const u8, payload: std.json.Value, run_id: ?[]const u8) ![]u8 {
+    fn enqueue(self: *OxapExecution, a: std.mem.Allocator, kind: []const u8, prefix: []const u8, payload: std.json.Value, run_id: ?[]const u8) ![]u8 {
         const id = try self.reserveId(a, prefix);
         try self.enqueueWithId(a, kind, id, payload, run_id);
         return id;
     }
 
-    fn reserveId(self: *OapExecution, a: std.mem.Allocator, prefix: []const u8) ![]u8 {
+    fn reserveId(self: *OxapExecution, a: std.mem.Allocator, prefix: []const u8) ![]u8 {
         self.lockInbound();
         defer self.inbound_mutex.unlock();
         return self.nextId(a, prefix);
     }
 
-    fn enqueueWithId(self: *OapExecution, a: std.mem.Allocator, kind: []const u8, id: []const u8, payload: std.json.Value, run_id: ?[]const u8) !void {
+    fn enqueueWithId(self: *OxapExecution, a: std.mem.Allocator, kind: []const u8, id: []const u8, payload: std.json.Value, run_id: ?[]const u8) !void {
         const line = try self.envelope(a, kind, id, payload, true, run_id);
         const owned = try self.allocator.dupe(u8, line);
         errdefer self.allocator.free(owned);
@@ -1312,12 +1312,12 @@ pub const OapExecution = struct {
         try self.inbound.append(self.allocator, owned);
     }
 
-    fn nextId(self: *OapExecution, a: std.mem.Allocator, prefix: []const u8) ![]u8 {
+    fn nextId(self: *OxapExecution, a: std.mem.Allocator, prefix: []const u8) ![]u8 {
         self.ids += 1;
         return std.fmt.allocPrint(a, "{s}-{d}", .{ prefix, self.ids });
     }
 
-    fn envelope(self: *OapExecution, a: std.mem.Allocator, kind: []const u8, id: []const u8, payload: std.json.Value, scoped: bool, run_id: ?[]const u8) ![]u8 {
+    fn envelope(self: *OxapExecution, a: std.mem.Allocator, kind: []const u8, id: []const u8, payload: std.json.Value, scoped: bool, run_id: ?[]const u8) ![]u8 {
         var map = Map.init(a);
         try map.put("protocol", .{ .string = protocol_name });
         try map.put("version", .{ .string = protocol_version });
@@ -1331,7 +1331,7 @@ pub const OapExecution = struct {
         return json_encode.valueAlloc(a, map.value());
     }
 
-    fn run(self: *OapExecution) void {
+    fn run(self: *OxapExecution) void {
         while (!self.stopping.load(.acquire)) {
             const moved = self.cycle() catch |err| moved: {
                 self.notice(.{ .@"error" = .{ .message = OwnedSlice(u8).initBorrowed(@errorName(err)) } });
@@ -1342,7 +1342,7 @@ pub const OapExecution = struct {
         }
     }
 
-    fn cycle(self: *OapExecution) !bool {
+    fn cycle(self: *OxapExecution) !bool {
         var moved = false;
         try self.applyPendingCatalog();
         while (self.takeInbound()) |line| {
@@ -1363,14 +1363,14 @@ pub const OapExecution = struct {
         return moved;
     }
 
-    fn takeInbound(self: *OapExecution) ?[]u8 {
+    fn takeInbound(self: *OxapExecution) ?[]u8 {
         self.lockInbound();
         defer self.inbound_mutex.unlock();
         if (self.inbound.items.len == 0) return null;
         return self.inbound.orderedRemove(0);
     }
 
-    fn deliver(self: *OapExecution, event: SessionEvent) void {
+    fn deliver(self: *OxapExecution, event: SessionEvent) void {
         const sink = self.sink orelse {
             var owned = event;
             owned.deinit(self.allocator);
@@ -1379,7 +1379,7 @@ pub const OapExecution = struct {
         sink.push(sink.ctx, event);
     }
 
-    fn carryCallUsage(self: *OapExecution, ended: anytype, root: std.json.ObjectMap) !void {
+    fn carryCallUsage(self: *OxapExecution, ended: anytype, root: std.json.ObjectMap) !void {
         const usage = oapxExtension(root, "tool_usage") orelse return;
         if (usage != .object) return;
         ended.raw_total_bytes = tokenCount(usage.object, "raw_bytes");
@@ -1391,7 +1391,7 @@ pub const OapExecution = struct {
         };
     }
 
-    fn toolEnd(self: *OapExecution, body: std.json.ObjectMap, result: []const u8, failed: bool) !SessionEvent {
+    fn toolEnd(self: *OxapExecution, body: std.json.ObjectMap, result: []const u8, failed: bool) !SessionEvent {
         var call_id = try self.ownedText(stringOf(body, "tool_call_id") orelse "");
         errdefer call_id.deinit(self.allocator);
         var name = try self.ownedText(stringOf(body, "name") orelse "");
@@ -1400,7 +1400,7 @@ pub const OapExecution = struct {
         return .{ .tool_execution_end = .{ .tool_call_id = call_id, .tool_name = name, .result_json = result_json, .is_error = failed } };
     }
 
-    fn toolResultMessage(self: *OapExecution, body: std.json.ObjectMap, details: []const u8, message: []const u8, failed: bool) !SessionEvent {
+    fn toolResultMessage(self: *OxapExecution, body: std.json.ObjectMap, details: []const u8, message: []const u8, failed: bool) !SessionEvent {
         var call_id = try self.ownedText(stringOf(body, "tool_call_id") orelse "");
         errdefer call_id.deinit(self.allocator);
         var name = try self.ownedText(stringOf(body, "name") orelse "");
@@ -1411,11 +1411,11 @@ pub const OapExecution = struct {
         return .{ .message_end = .{ .role = .tool_result, .text = text, .tool_call_id = call_id, .tool_name = name, .details_json = details_json, .is_error = failed } };
     }
 
-    fn ownedText(self: *OapExecution, text: []const u8) !OwnedSlice(u8) {
+    fn ownedText(self: *OxapExecution, text: []const u8) !OwnedSlice(u8) {
         return OwnedSlice(u8).initOwned(try self.allocator.dupe(u8, text));
     }
 
-    fn translateLine(self: *OapExecution, line: []const u8) !void {
+    fn translateLine(self: *OxapExecution, line: []const u8) !void {
         var parsed = std.json.parseFromSlice(std.json.Value, self.allocator, line, .{}) catch return;
         defer parsed.deinit();
         if (parsed.value != .object) return;
@@ -1695,7 +1695,7 @@ pub const OapExecution = struct {
         }
     }
 
-    fn translateCompaction(self: *OapExecution, kind: []const u8, body: std.json.ObjectMap) !bool {
+    fn translateCompaction(self: *OxapExecution, kind: []const u8, body: std.json.ObjectMap) !bool {
         if (std.mem.eql(u8, kind, "run.started")) {
             const kept = try self.allocator.dupe(u8, stringOf(body, "run_id") orelse "");
             self.lockInbound();
@@ -1725,7 +1725,7 @@ pub const OapExecution = struct {
         return false;
     }
 
-    fn compactionEnd(self: *OapExecution, body: std.json.ObjectMap, in_run: bool) !CompactionEnd {
+    fn compactionEnd(self: *OxapExecution, body: std.json.ObjectMap, in_run: bool) !CompactionEnd {
         const outcome_text = stringOf(body, "outcome") orelse "failed";
         const outcome = std.meta.stringToEnum(CompactionOutcome, outcome_text) orelse .failed;
         const summary = if (body.get("summary")) |value| (if (value == .object) stringOf(value.object, "content") orelse "" else "") else "";
@@ -1737,7 +1737,7 @@ pub const OapExecution = struct {
         return .{ .in_run = in_run, .outcome = outcome, .text = text, .message = message, .tokens_after = tokens_after };
     }
 
-    fn settleReserved(self: *OapExecution, run_id: []const u8) void {
+    fn settleReserved(self: *OxapExecution, run_id: []const u8) void {
         if (run_id.len == 0) return;
         self.lockInbound();
         defer self.inbound_mutex.unlock();
@@ -1749,7 +1749,7 @@ pub const OapExecution = struct {
         }
     }
 
-    fn endTurn(self: *OapExecution, reason: session_events.SessionEndReason) void {
+    fn endTurn(self: *OxapExecution, reason: session_events.SessionEndReason) void {
         self.lockInbound();
         for (self.steers.items) |*pending| pending.deinit(self.allocator);
         _ = self.steers_settled.fetchAdd(self.steers.items.len, .acq_rel);
@@ -1767,14 +1767,14 @@ pub const OapExecution = struct {
         self.deliver(.{ .agent_end = .{ .reason = reason } });
     }
 
-    fn openAssistant(self: *OapExecution) void {
+    fn openAssistant(self: *OxapExecution) void {
         if (self.in_assistant) return;
         self.in_assistant = true;
         self.text.clearRetainingCapacity();
         self.deliver(.{ .message_start = .{ .role = .assistant } });
     }
 
-    fn closeAssistant(self: *OapExecution, stop_reason: ai_types.StopReason) !void {
+    fn closeAssistant(self: *OxapExecution, stop_reason: ai_types.StopReason) !void {
         if (!self.in_assistant) return;
         self.in_assistant = false;
         const output_tokens = self.output_tokens;
@@ -1878,7 +1878,7 @@ fn tokenCount(usage: std.json.ObjectMap, key: []const u8) u64 {
 fn oapxExtension(root: std.json.ObjectMap, key: []const u8) ?std.json.Value {
     const extensions = root.get("extensions") orelse return null;
     if (extensions != .object) return null;
-    const ours = extensions.object.get(oapx_adapter.settings_key) orelse return null;
+    const ours = extensions.object.get(oxap_adapter.settings_key) orelse return null;
     if (ours != .object) return null;
     return ours.object.get(key);
 }
@@ -2096,14 +2096,14 @@ fn drainTurn(runtime: *session_runtime.SessionRuntime, seen: *Seen) !void {
     return error.TestTurnNeverEnded;
 }
 
-fn remoteRuntime(script: *Script, execution: **OapExecution, thinking: ai_types.ThinkingLevel) !session_runtime.SessionRuntime {
+fn remoteRuntime(script: *Script, execution: **OxapExecution, thinking: ai_types.ThinkingLevel) !session_runtime.SessionRuntime {
     const models = [_]ai_types.Model{scripted_model};
     const engine_options = session_runtime.SessionRuntimeOptions{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = script },
         .models = &models,
         .initial_model_id = scripted_model.id,
     };
-    execution.* = try OapExecution.create(testing.allocator, engine_options);
+    execution.* = try OxapExecution.create(testing.allocator, engine_options);
     return session_runtime.SessionRuntime.init(testing.allocator, .{
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -2114,7 +2114,7 @@ fn remoteRuntime(script: *Script, execution: **OapExecution, thinking: ai_types.
 
 test "a turn submitted to a runtime over OAP streams back as the events the terminal UI renders" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .high);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2135,7 +2135,7 @@ test "a turn submitted to a runtime over OAP streams back as the events the term
 test "a runtime with no model of its own refuses a turn it would run in process, and sends one to an endpoint that runs it on its own model" {
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -2166,7 +2166,7 @@ test "a session over OAP labels its tools with the title the endpoint lists for 
         .parameters_schema_json = "{\"type\":\"object\"}",
         .execute = echoTool,
     }};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -2191,7 +2191,7 @@ test "a session over OAP labels its tools with the title the endpoint lists for 
 
 test "a turn over OAP reports its output tokens and the context it filled to the status bar" {
     var script = Script{ .output_tokens = 42 };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .off);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2209,7 +2209,7 @@ test "a turn over OAP reports its output tokens and the context it filled to the
 test "a run over OAP with an earlier assistant message counts each message's output tokens from its own completion, not the run's total" {
     var script = Script{ .output_tokens = 42, .preamble_tokens = 5, .tool_first = true, .preamble = "let me check" };
     const models = [_]ai_types.Model{scripted_model};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -2234,7 +2234,7 @@ test "a run over OAP with an earlier assistant message counts each message's out
 
 test "a reply over OAP that stops at its output token limit warns the user as the local runtime does" {
     var script = Script{ .stop_reason = .length };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .off);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2256,7 +2256,7 @@ test "a reply over OAP that stops at its output token limit warns the user as th
 
 test "cancelling a turn over OAP ends it cancelled and the next turn runs on the same session" {
     var script = Script{ .wait_for_cancel = true };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2295,7 +2295,7 @@ fn waitForShutdown(runtime: *session_runtime.SessionRuntime) bool {
 
 test "a shutdown over the in-process endpoint asks while a run is active, then drains it gracefully and completes once it ends" {
     var script = Script{ .wait_for_cancel = true };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2315,7 +2315,7 @@ test "a shutdown over the in-process endpoint asks while a run is active, then d
 
 test "a forced shutdown over the in-process endpoint stops at once with a run still active" {
     var script = Script{ .wait_for_cancel = true };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2329,7 +2329,7 @@ test "a forced shutdown over the in-process endpoint stops at once with a run st
 
 test "a shutdown with nothing running over the in-process endpoint stops without asking" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2344,7 +2344,7 @@ test "a shutdown with nothing running over the in-process endpoint stops without
 
 test "a shutdown answer counts the runs waiting on the user and the prompts it lost, and a refusal is never taken for consent" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2352,20 +2352,20 @@ test "a shutdown answer counts the runs waiting on the user and the prompts it l
     try execution.translateLine(
         \\{"type":"endpoint.shutdown.response","in_reply_to":"shutdown-1","payload":{"outcome":"draining","active_runs":[{"session_id":"s","run_id":"r1","status":"running","pending_interactions":["i1"]},{"session_id":"s","run_id":"r2","status":"running"}],"lost":[{"session_id":"s","run_id":"r3"}]}}
     );
-    try testing.expectEqual(@as(?OapExecution.ShutdownAnswer, .{ .answered = .{ .outcome = .draining, .active_runs = 2, .awaiting_input = 1, .lost = 1 } }), execution.shutdown_answer);
+    try testing.expectEqual(@as(?OxapExecution.ShutdownAnswer, .{ .answered = .{ .outcome = .draining, .active_runs = 2, .awaiting_input = 1, .lost = 1 } }), execution.shutdown_answer);
     try execution.translateLine(
         \\{"type":"error.response","in_reply_to":"shutdown-2","payload":{"error":{"code":"invalid_payload","message":"mode is graceful or force"}}}
     );
-    try testing.expectEqual(@as(?OapExecution.ShutdownAnswer, .refused), execution.shutdown_answer);
+    try testing.expectEqual(@as(?OxapExecution.ShutdownAnswer, .refused), execution.shutdown_answer);
 }
 
 test "a hub-attached session has no endpoint of its own to shut down, so quitting only detaches" {
-    const execution = try OapExecution.attach(testing.allocator, "http://127.0.0.1:1", "memory");
+    const execution = try OxapExecution.attach(testing.allocator, "http://127.0.0.1:1", "memory");
     defer execution.destroy();
     try testing.expectEqual(@as(?session_runtime.Shutdown, null), try execution.remote().vtable.shutdown(execution, null));
 }
 
-fn waitForRun(execution: *OapExecution) void {
+fn waitForRun(execution: *OxapExecution) void {
     var waits: usize = 0;
     while (waits < 2000) : (waits += 1) {
         execution.lockInbound();
@@ -2376,7 +2376,7 @@ fn waitForRun(execution: *OapExecution) void {
     }
 }
 
-fn waitForReservation(execution: *OapExecution) void {
+fn waitForReservation(execution: *OxapExecution) void {
     var waits: usize = 0;
     while (waits < 2000) : (waits += 1) {
         execution.lockInbound();
@@ -2387,7 +2387,7 @@ fn waitForReservation(execution: *OapExecution) void {
     }
 }
 
-fn waitForSteer(execution: *OapExecution) void {
+fn waitForSteer(execution: *OxapExecution) void {
     var waits: usize = 0;
     while (waits < 2000) : (waits += 1) {
         execution.lockInbound();
@@ -2400,7 +2400,7 @@ fn waitForSteer(execution: *OapExecution) void {
 
 test "a follow-up queued during a turn over OAP runs after it inside the same turn" {
     var script = Script{ .hold_first = true };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2425,7 +2425,7 @@ test "a follow-up queued during a turn over OAP runs after it inside the same tu
 
 test "clearing a follow-up queued over OAP cancels its reservation, so the turn ends after the first run" {
     var script = Script{ .hold_first = true };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2459,7 +2459,7 @@ test "clearing a follow-up queued over OAP cancels its reservation, so the turn 
 
 test "a follow-up sent while no turn runs over OAP starts one" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2475,7 +2475,7 @@ test "a follow-up sent while no turn runs over OAP starts one" {
 
 test "the first message of a turn over OAP comes back as the user's message, as the local loop reports it" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2502,7 +2502,7 @@ const SavedTranscript = struct {
 
 test "reopening the open session under another workspace is refused, since the open session keeps the one it opened with" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2523,7 +2523,7 @@ test "reopening the open session under another workspace is refused, since the o
 
 test "a reopen that fails once the open session has stopped keeps a session pumping, so the next turn is not lost" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2533,8 +2533,8 @@ test "a reopen that fails once the open session has stopped keeps a session pump
 
     var unprintable = scripted_model;
     unprintable.provider = "";
-    OapExecution.stop(execution);
-    try testing.expectError(error.OapReopenRefused, OapExecution.start(execution, execution.sink.?, .{
+    OxapExecution.stop(execution);
+    try testing.expectError(error.OapReopenRefused, OxapExecution.start(execution, execution.sink.?, .{
         .model = unprintable,
         .thinking_level = .low,
         .context_window = null,
@@ -2553,7 +2553,7 @@ test "a reopen that fails once the open session has stopped keeps a session pump
 
 test "reopening the session that is already open keeps it, rather than closing it to open it again" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2578,7 +2578,7 @@ test "reopening the session that is already open keeps it, rather than closing i
 
 test "a refused reopen before any session opened leaves the runtime unstarted, so the next turn opens one" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2596,7 +2596,7 @@ test "a refused reopen before any session opened leaves the runtime unstarted, s
 
 test "a saved session reopened over OAP compacts before any new turn, as the transcript it loaded is history" {
     var script = Script{ .reply = "the session so far" };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2615,7 +2615,7 @@ test "a saved session reopened over OAP compacts before any new turn, as the tra
 
 test "a saved session reopened over OAP carries its transcript into the next run" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2643,7 +2643,7 @@ test "a saved session reopened over OAP carries its transcript into the next run
 
 test "a model a catalog refresh adds can be switched to over OAP, and the next run uses it" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2664,7 +2664,7 @@ test "a model a catalog refresh adds can be switched to over OAP, and the next r
 
 test "a runtime over OAP refuses what the protocol path cannot carry yet" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2673,7 +2673,7 @@ test "a runtime over OAP refuses what the protocol path cannot carry yet" {
 
 test "a submit the endpoint cannot frame ends the turn in an error instead of leaving it streaming" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2697,7 +2697,7 @@ test "a submit the endpoint cannot frame ends the turn in an error instead of le
 
 test "settings changed on an open OAP session reach the endpoint and the next run, not only the terminal's own state" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2720,7 +2720,7 @@ test "settings changed on an open OAP session reach the endpoint and the next ru
 
 test "a setting change over OAP is refused when the session cannot take a live settings update" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2736,7 +2736,7 @@ test "a setting change over OAP is refused when the session cannot take a live s
 
 test "a thinking level changed on an open OAP session reaches the next run through a live settings update" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2755,7 +2755,7 @@ test "a thinking level changed on an open OAP session reaches the next run throu
 
 test "a thinking level change is refused over OAP when the session advertises reasoning only at open" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -2775,7 +2775,7 @@ test "an open-time model the OAP session does not list leaves the session usable
     var missing = scripted_model;
     missing.id = "missing-model";
     const app_models = [_]ai_types.Model{ scripted_model, missing };
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -2798,7 +2798,7 @@ test "an open-time model the OAP session does not list leaves the session usable
 fn askedTurn(decision: session_runtime.ToolApprovalDecision) !struct { end: ?session_events.SessionEndReason, approvals: usize, ran: usize } {
     var script = Script{ .tool_first = true };
     const models = [_]ai_types.Model{scripted_model};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -2887,7 +2887,7 @@ test "a TUI session over OAP with an approved tool call, a cancelled turn and a 
     const models = [_]ai_types.Model{scripted_model};
     var recorder = Recorder{};
     defer recorder.deinit();
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -2957,7 +2957,7 @@ test "a TUI session over OAP with an approved tool call, a cancelled turn and a 
 test "an in-process session hands the loop's own records over, tool calls and results included, which the OAP events cannot rebuild" {
     var script = Script{ .tool_first = true };
     const models = [_]ai_types.Model{scripted_model};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3000,7 +3000,7 @@ test "an in-process session hands the loop's own records over, tool calls and re
 
 test "a notice the execution writes itself is kept with the endpoint's records, since the loop never saw it" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3015,7 +3015,7 @@ test "a notice the execution writes itself is kept with the endpoint's records, 
 
 test "a session with no in-process endpoint has no records to hand over" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3044,7 +3044,7 @@ test "in ask mode over OAP a denied tool call never runs and the turn still ends
 test "a completed call over OAP shows the loop's own result text, as the local loop shows it" {
     var script = Script{ .tool_first = true };
     const models = [_]ai_types.Model{scripted_model};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3086,7 +3086,7 @@ test "a completed call over OAP shows the loop's own result text, as the local l
 test "a completed call over OAP carries the loop's byte counts and token estimate, which the TUI shows beside the call" {
     var script = Script{ .tool_first = true };
     const models = [_]ai_types.Model{scripted_model};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3127,7 +3127,7 @@ test "a completed call over OAP carries the loop's byte counts and token estimat
 
 test "another endpoint's result shaped like text and details is shown as it came, since only the oapx extension carries the text" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3164,7 +3164,7 @@ fn assistantTokensFrom(runtime: *session_runtime.SessionRuntime, tokens: *std.Ar
 
 test "an endpoint that sends no content.completed leaves a run of several messages to the estimate rather than crediting its usage to the last" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3183,7 +3183,7 @@ test "an endpoint that sends no content.completed leaves a run of several messag
 
 test "an endpoint that sends no content.completed has its run's usage credited to a run of one message" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3199,7 +3199,7 @@ test "an endpoint that sends no content.completed has its run's usage credited t
 }
 
 fn failedCallEvents(allocator: std.mem.Allocator) !void {
-    var execution = OapExecution{ .allocator = allocator };
+    var execution = OxapExecution{ .allocator = allocator };
     const parsed = try std.json.parseFromSlice(std.json.Value, allocator, "{\"tool_call_id\":\"call-1\",\"name\":\"echo_tool\"}", .{});
     defer parsed.deinit();
     var ended = try execution.toolEnd(parsed.value.object, "{\"rejected\":true}", true);
@@ -3215,7 +3215,7 @@ test "a failed call's events free what they built at every allocation that fails
 test "a denied call over OAP shows the loop's own result text beside its details, as the local loop shows it" {
     var script = Script{ .tool_first = true };
     const models = [_]ai_types.Model{scripted_model};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3262,7 +3262,7 @@ test "a switch to a model the OAP session does not list is refused until a catal
     var unlisted = scripted_model;
     unlisted.id = "unlisted-model";
     const app_models = [_]ai_types.Model{ scripted_model, unlisted };
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3346,7 +3346,7 @@ test "an OpenCode model moves the session onto OpenCode's endpoint, and a loop m
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
     const app_models = [_]ai_types.Model{ scripted_model, away_model };
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3390,7 +3390,7 @@ test "a second OpenCode model opens its session on the adapter opened for it, an
     var other = away_model;
     other.id = "opencode/big-pickle";
     const app_models = [_]ai_types.Model{ scripted_model, away_model, other };
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3420,7 +3420,7 @@ test "picking the OpenCode model already in use keeps its session" {
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
     const app_models = [_]ai_types.Model{ scripted_model, away_model };
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3449,7 +3449,7 @@ test "a saved loop session reopened on an OpenCode model opens a new OpenCode se
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
     const app_models = [_]ai_types.Model{ scripted_model, away_model };
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3475,7 +3475,7 @@ test "a session opened on an OpenCode model opens on OpenCode's endpoint, not th
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
     const app_models = [_]ai_types.Model{ scripted_model, away_model };
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3522,7 +3522,7 @@ fn expectUnmovedWith(refusing: Refusing, expected: anyerror, history: bool) !voi
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
     const app_models = [_]ai_types.Model{ scripted_model, away_model };
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3556,7 +3556,7 @@ fn expectUnmovedWith(refusing: Refusing, expected: anyerror, history: bool) !voi
 
 test "a lost stream warns and ends the turn instead of leaving it to stream forever" {
     var script = Script{ .wait_for_cancel = true };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3574,7 +3574,7 @@ test "a lost stream warns and ends the turn instead of leaving it to stream fore
 
 test "a cancel that lands before the run has started is held and sent once it starts" {
     var script = Script{ .wait_for_cancel = true };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3588,7 +3588,7 @@ test "a cancel that lands before the run has started is held and sent once it st
 
 test "a stopped execution restarts with a live pump" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3603,7 +3603,7 @@ test "a stopped execution restarts with a live pump" {
 
 test "a model refresh during a turn over OAP is refused rather than switching the running session" {
     var script = Script{ .wait_for_cancel = true };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3638,7 +3638,7 @@ const Captured = struct {
 test "a held turn ends when the reservation it waits on settles without ever starting" {
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3667,7 +3667,7 @@ test "a held turn ends when the reservation it waits on settles without ever sta
 test "a reserved follow-up that fails before it starts says why instead of vanishing" {
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3694,7 +3694,7 @@ test "a reserved follow-up that fails before it starts says why instead of vanis
 test "a follow-up is refused once the turn is cancelling or closed, rather than queued where nothing will run it" {
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3705,22 +3705,22 @@ test "a follow-up is refused once the turn is cancelling or closed, rather than 
     execution.run_id = try testing.allocator.dupe(u8, "run-1");
     execution.turn_open.store(true, .release);
 
-    OapExecution.cancel(execution);
-    try testing.expectError(error.AgentAlreadyStreaming, OapExecution.followUp(execution, "after the abort"));
+    OxapExecution.cancel(execution);
+    try testing.expectError(error.AgentAlreadyStreaming, OxapExecution.followUp(execution, "after the abort"));
     try testing.expectEqual(@as(usize, 0), execution.queued_runs.items.len);
 
     execution.cancelling = false;
     try execution.translateLine("{\"type\":\"run.completed\",\"payload\":{\"session_id\":\"s\",\"run_id\":\"run-1\",\"stop_reason\":\"end_turn\",\"final_response\":{\"role\":\"assistant\",\"content\":\"done\"}}}");
     try testing.expectEqual(@as(usize, 1), captured.ends);
-    try testing.expectError(error.AgentAlreadyStreaming, OapExecution.followUp(execution, "after the end"));
+    try testing.expectError(error.AgentAlreadyStreaming, OxapExecution.followUp(execution, "after the end"));
     try testing.expectEqual(@as(usize, 0), execution.queued_runs.items.len);
 }
 
 test "a follow-up on a hub-attached session is sent to the hub as a queued submit" {
-    const execution = try OapExecution.attach(testing.allocator, "http://127.0.0.1:1", "memory");
+    const execution = try OxapExecution.attach(testing.allocator, "http://127.0.0.1:1", "memory");
     defer execution.destroy();
     execution.turn_open.store(true, .release);
-    try OapExecution.followUp(execution, "later");
+    try OxapExecution.followUp(execution, "later");
     try testing.expectEqual(@as(usize, 1), execution.queued_runs.items.len);
     try testing.expectEqual(@as(usize, 1), execution.inbound.items.len);
     const sent = execution.inbound.items[0];
@@ -3731,7 +3731,7 @@ test "a follow-up on a hub-attached session is sent to the hub as a queued submi
 test "a held turn ends when the endpoint refuses the last reservation it waits on" {
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3757,7 +3757,7 @@ test "a held turn ends when the endpoint refuses the last reservation it waits o
 test "a reservation not yet admitted is never taken by the current run's own start" {
     var script = Script{};
     const models = [_]ai_types.Model{scripted_model};
-    const execution = try OapExecution.create(testing.allocator, .{
+    const execution = try OxapExecution.create(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
         .models = &models,
         .initial_model_id = scripted_model.id,
@@ -3778,7 +3778,7 @@ test "a reservation not yet admitted is never taken by the current run's own sta
 
 test "a thinking level change over OAP waits for the open turn to end instead of committing early" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3838,7 +3838,7 @@ fn drainCompactions(runtime: *session_runtime.SessionRuntime, seen: *Compactions
 
 test "a compaction over OAP runs the endpoint's compaction and ends on its summary" {
     var script = Script{ .reply = "the session so far" };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3869,7 +3869,7 @@ test "a compaction over OAP runs the endpoint's compaction and ends on its summa
 
 test "a compaction over OAP with nothing to compact is refused before anything is sent, as the local loop refuses it" {
     var script = Script{ .reply = "the session so far" };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3903,7 +3903,7 @@ test "a compaction over OAP with nothing to compact is refused before anything i
 
 test "an autocompact setting reaches the endpoint as its policy, and the next run compacts inside itself" {
     var script = Script{ .tool_first = true };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3922,7 +3922,7 @@ test "an autocompact setting reaches the endpoint as its policy, and the next ru
 
 test "a compaction and a policy are refused before anything is sent when the session does not carry them" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3938,14 +3938,14 @@ test "a compaction and a policy are refused before anything is sent when the ses
 
 test "a compaction in flight refuses a follow-up, a refused settings update forgets the policy, and a torn-down turn forgets the compaction" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
     try runtime.start();
 
     execution.compacting = true;
-    try testing.expectError(error.CompactionInProgress, OapExecution.followUp(execution, "later"));
+    try testing.expectError(error.CompactionInProgress, OxapExecution.followUp(execution, "later"));
     execution.endTurn(.@"error");
     try testing.expect(!execution.compacting);
     while (runtime.streamEvents().poll()) |event| {
@@ -3961,7 +3961,7 @@ test "a compaction in flight refuses a follow-up, a refused settings update forg
 
 test "a steer sent during a turn over OAP joins it at the next turn boundary and is shown once applied" {
     var script = Script{ .hold_first = true };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -3988,7 +3988,7 @@ test "a steer sent during a turn over OAP joins it at the next turn boundary and
 
 test "a steer sent while no turn runs over OAP starts one and counts as settled" {
     var script = Script{};
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();
@@ -4005,7 +4005,7 @@ test "a steer sent while no turn runs over OAP starts one and counts as settled"
 
 test "a steer still waiting when the turn is cancelled over OAP settles without a warning" {
     var script = Script{ .wait_for_cancel = true };
-    var execution: *OapExecution = undefined;
+    var execution: *OxapExecution = undefined;
     var runtime = try remoteRuntime(&script, &execution, .low);
     defer execution.destroy();
     defer runtime.deinit();

@@ -50,6 +50,12 @@ jobs:
         run: test -z "$(gofmt -l .)"
       - name: Check comment policy
         run: go run ./go/tools/nocomment --check
+      - name: Check old project names
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          node scripts/check-old-names.mjs --base "$BASE_SHA"
       - name: Vet
         run: go vet ./...
       - name: Test

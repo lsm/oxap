@@ -157,7 +157,7 @@ pub fn build(b: *std.Build) void {
     const semantic_gate_test = b.addTest(.{ .root_module = semantic_gate_mod });
 
     const protocol_oap_types_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/types.zig"),
+        .root_source_file = b.path("src/protocol/oxap/types.zig"),
         .target = target,
         .optimize = optimize,
     });
@@ -436,7 +436,7 @@ pub fn build(b: *std.Build) void {
     const claude_session_test = b.addTest(.{ .root_module = claude_session_mod });
 
     const oap_endpoint_client_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/endpoint_client.zig"),
+        .root_source_file = b.path("src/protocol/oxap/endpoint_client.zig"),
         .target = target,
         .optimize = optimize,
     });
@@ -1284,7 +1284,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_envelope_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/envelope.zig"),
+        .root_source_file = b.path("src/protocol/oxap/envelope.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1296,7 +1296,7 @@ pub fn build(b: *std.Build) void {
     protocol_oap_envelope_mod.addImport("repeat", repeat_mod);
 
     const oap_conformance_runner_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/conformance_runner.zig"),
+        .root_source_file = b.path("src/protocol/oxap/conformance_runner.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1690,7 +1690,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_types_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/types.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/types.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1699,7 +1699,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_envelope_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/envelope.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/envelope.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1711,7 +1711,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_server_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/server.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/server.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1725,7 +1725,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_catalog_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/catalog.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/catalog.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1736,7 +1736,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_grant_channel_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/grant_channel.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/grant_channel.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1745,13 +1745,13 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_http_policy_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/http_policy.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/http_policy.zig"),
         .target = target,
         .optimize = optimize,
     });
 
     const protocol_oap_provider_http_client_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/http_client.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/http_client.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1762,7 +1762,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_provider_runtime_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/provider/runtime.zig"),
+        .root_source_file = b.path("src/protocol/oxap/provider/runtime.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1816,7 +1816,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const protocol_oap_auth_adapter_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oap/auth_adapter.zig"),
+        .root_source_file = b.path("src/protocol/oxap/auth_adapter.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -1989,8 +1989,8 @@ pub fn build(b: *std.Build) void {
     });
     agent_mod.addImport("provider_protocol_bridge", agent_provider_protocol_bridge_mod);
 
-    const agent_oap_provider_bridge_mod = b.createModule(.{
-        .root_source_file = b.path("src/agent/oap_provider_bridge.zig"),
+    const agent_oxap_provider_bridge_mod = b.createModule(.{
+        .root_source_file = b.path("src/agent/oxap_provider_bridge.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -2005,14 +2005,14 @@ pub fn build(b: *std.Build) void {
         },
     });
 
-    const agent_oap_remote_provider_transport_mod = b.createModule(.{
-        .root_source_file = b.path("src/agent/oap_remote_provider_transport.zig"),
+    const agent_oxap_remote_provider_transport_mod = b.createModule(.{
+        .root_source_file = b.path("src/agent/oxap_remote_provider_transport.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "ai_types", .module = ai_types_mod },
-            .{ .name = "agent_oap_provider_bridge", .module = agent_oap_provider_bridge_mod },
+            .{ .name = "agent_oxap_provider_bridge", .module = agent_oxap_provider_bridge_mod },
             .{ .name = "oap_provider_http_client", .module = protocol_oap_provider_http_client_mod },
             .{ .name = "oap_provider_http_policy", .module = protocol_oap_provider_http_policy_mod },
             .{ .name = "oap_provider_envelope", .module = protocol_oap_provider_envelope_mod },
@@ -2108,8 +2108,8 @@ pub fn build(b: *std.Build) void {
     });
     session_runtime_mod.addImport("repeat", repeat_mod);
 
-    const oapx_adapter_mod = b.createModule(.{
-        .root_source_file = b.path("src/adapter/oapx/adapter.zig"),
+    const oxap_adapter_mod = b.createModule(.{
+        .root_source_file = b.path("src/adapter/oxap/adapter.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -2132,13 +2132,13 @@ pub fn build(b: *std.Build) void {
             .{ .name = "owned_slice", .module = owned_slice_mod },
         },
     });
-    oapx_adapter_mod.addImport("repeat", repeat_mod);
-    oapx_adapter_mod.addImport("jsonschema", jsonschema_mod);
-    oapx_adapter_mod.addImport("oap_provider_types", protocol_oap_provider_types_mod);
-    oapx_adapter_mod.addImport("oap_provider_catalog", protocol_oap_provider_catalog_mod);
-    oapx_adapter_mod.addImport("endpoint", adapter_endpoint_mod);
-    oapx_adapter_mod.addImport("semantic", semantic_mod);
-    const oapx_adapter_test = b.addTest(.{ .root_module = oapx_adapter_mod });
+    oxap_adapter_mod.addImport("repeat", repeat_mod);
+    oxap_adapter_mod.addImport("jsonschema", jsonschema_mod);
+    oxap_adapter_mod.addImport("oap_provider_types", protocol_oap_provider_types_mod);
+    oxap_adapter_mod.addImport("oap_provider_catalog", protocol_oap_provider_catalog_mod);
+    oxap_adapter_mod.addImport("endpoint", adapter_endpoint_mod);
+    oxap_adapter_mod.addImport("semantic", semantic_mod);
+    const oxap_adapter_test = b.addTest(.{ .root_module = oxap_adapter_mod });
     const tui_hub_link_mod = b.createModule(.{
         .root_source_file = b.path("src/tui/hub_link.zig"),
         .target = target,
@@ -2150,8 +2150,8 @@ pub fn build(b: *std.Build) void {
         },
     });
     const tui_hub_link_test = b.addTest(.{ .root_module = tui_hub_link_mod });
-    const tui_oap_execution_mod = b.createModule(.{
-        .root_source_file = b.path("src/tui/oap_execution.zig"),
+    const tui_oxap_execution_mod = b.createModule(.{
+        .root_source_file = b.path("src/tui/oxap_execution.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -2166,7 +2166,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "session_events", .module = session_events_mod },
             .{ .name = "adapter_endpoint", .module = adapter_endpoint_mod },
             .{ .name = "adapter_contract", .module = adapter_contract_mod },
-            .{ .name = "oapx_adapter", .module = oapx_adapter_mod },
+            .{ .name = "oxap_adapter", .module = oxap_adapter_mod },
             .{ .name = "hub_link", .module = tui_hub_link_mod },
             .{ .name = "memory_adapter", .module = memory_adapter_mod },
             .{ .name = "owned_slice", .module = owned_slice_mod },
@@ -2174,7 +2174,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "semantic", .module = semantic_mod },
         },
     });
-    const tui_oap_execution_test = b.addTest(.{ .root_module = tui_oap_execution_mod });
+    const tui_oxap_execution_test = b.addTest(.{ .root_module = tui_oxap_execution_mod });
 
     const tui_opencode_route_mod = b.createModule(.{
         .root_source_file = b.path("src/tui/opencode_route.zig"),
@@ -2189,7 +2189,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "opencode_install", .module = opencode_install_mod },
             .{ .name = "opencode_client", .module = opencode_client_mod },
             .{ .name = "opencode_httpapi", .module = opencode_httpapi_mod },
-            .{ .name = "tui/oap_execution", .module = tui_oap_execution_mod },
+            .{ .name = "tui/oxap_execution", .module = tui_oxap_execution_mod },
         },
     });
     const tui_opencode_route_test = b.addTest(.{ .root_module = tui_opencode_route_mod });
@@ -2245,7 +2245,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "session_runtime", .module = session_runtime_mod },
             .{ .name = "tui_state", .module = tui_state_mod },
-            .{ .name = "tui/oap_execution", .module = tui_oap_execution_mod },
+            .{ .name = "tui/oxap_execution", .module = tui_oxap_execution_mod },
         },
     });
 
@@ -2307,7 +2307,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .link_libc = true,
         .imports = &.{
-            .{ .name = "tui/oap_execution", .module = tui_oap_execution_mod },
+            .{ .name = "tui/oxap_execution", .module = tui_oxap_execution_mod },
             .{ .name = "tui/opencode_route", .module = tui_opencode_route_mod },
             .{ .name = "compat", .module = compat_mod },
             .{ .name = "zigzag", .module = zigzag_mod },
@@ -2385,7 +2385,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "tui_fixture", .module = tui_fixture_mod },
             .{ .name = "tui_tests_mock_transport", .module = tui_tests_mock_transport_mod },
             .{ .name = "tui_tests_fixtures", .module = tui_tests_fixtures_mod },
-            .{ .name = "oapx_adapter", .module = oapx_adapter_mod },
+            .{ .name = "oxap_adapter", .module = oxap_adapter_mod },
         },
     });
 
@@ -2773,8 +2773,8 @@ pub fn build(b: *std.Build) void {
     const agent_compaction_test = b.addTest(.{ .root_module = agent_compaction_mod });
 
     const agent_provider_protocol_bridge_test = b.addTest(.{ .root_module = agent_provider_protocol_bridge_mod });
-    const agent_oap_provider_bridge_test = b.addTest(.{ .root_module = agent_oap_provider_bridge_mod });
-    const agent_oap_remote_provider_transport_test = b.addTest(.{ .root_module = agent_oap_remote_provider_transport_mod });
+    const agent_oxap_provider_bridge_test = b.addTest(.{ .root_module = agent_oxap_provider_bridge_mod });
+    const agent_oxap_remote_provider_transport_test = b.addTest(.{ .root_module = agent_oxap_remote_provider_transport_mod });
     const session_events_test = b.addTest(.{ .root_module = session_events_mod });
     const tui_config_test = b.addTest(.{ .root_module = tui_config_mod });
     const session_runtime_test = b.addTest(.{ .root_module = session_runtime_mod });
@@ -2853,8 +2853,8 @@ pub fn build(b: *std.Build) void {
     });
     const one_shot_test_run = b.addRunArtifact(b.addTest(.{ .root_module = one_shot_mod }));
 
-    const makai_cli_module = b.createModule(.{
-        .root_source_file = b.path("src/tools/makai.zig"),
+    const oxap_cli_module = b.createModule(.{
+        .root_source_file = b.path("src/tools/oxap.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -2896,8 +2896,8 @@ pub fn build(b: *std.Build) void {
             .{ .name = "oap_provider_envelope", .module = protocol_oap_provider_envelope_mod },
             .{ .name = "oap_provider_server", .module = protocol_oap_provider_server_mod },
             .{ .name = "oap_provider_catalog", .module = protocol_oap_provider_catalog_mod },
-            .{ .name = "agent_oap_provider_bridge", .module = agent_oap_provider_bridge_mod },
-            .{ .name = "oap_remote_provider_transport", .module = agent_oap_remote_provider_transport_mod },
+            .{ .name = "agent_oxap_provider_bridge", .module = agent_oxap_provider_bridge_mod },
+            .{ .name = "oxap_remote_provider_transport", .module = agent_oxap_remote_provider_transport_mod },
             .{ .name = "oap_provider_http_policy", .module = protocol_oap_provider_http_policy_mod },
             .{ .name = "oap_provider_grant_channel", .module = protocol_oap_provider_grant_channel_mod },
             .{ .name = "auth_resolver", .module = auth_resolver_mod },
@@ -2922,7 +2922,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "opencode_install", .module = opencode_install_mod },
             .{ .name = "hermes_adapter", .module = hermes_adapter_mod },
             .{ .name = "memory_adapter", .module = memory_adapter_mod },
-            .{ .name = "oapx_adapter", .module = oapx_adapter_mod },
+            .{ .name = "oxap_adapter", .module = oxap_adapter_mod },
             .{ .name = "hub", .module = hub_mod },
             .{ .name = "hub_http", .module = hub_http_mod },
             .{ .name = "hub_stdio", .module = hub_stdio_mod },
@@ -2932,14 +2932,14 @@ pub fn build(b: *std.Build) void {
             .{ .name = "one_shot", .module = one_shot_mod },
         },
     });
-    makai_cli_module.addImport("repeat", repeat_mod);
+    oxap_cli_module.addImport("repeat", repeat_mod);
 
     const makai_cli = b.addExecutable(.{
         .name = "oxap",
-        .root_module = makai_cli_module,
+        .root_module = oxap_cli_module,
     });
 
-    const makai_cli_test = b.addTest(.{ .root_module = makai_cli_module });
+    const makai_cli_test = b.addTest(.{ .root_module = oxap_cli_module });
     const makai_cli_test_run = b.addRunArtifact(makai_cli_test);
     const bounded_output_test_run = b.addRunArtifact(b.addTest(.{ .root_module = bounded_output_mod }));
     const endpoint_signals_test_run = b.addRunArtifact(b.addTest(.{ .root_module = endpoint_signals_mod }));
@@ -3047,9 +3047,9 @@ pub fn build(b: *std.Build) void {
     test_unit_adapter_step.dependOn(&b.addRunArtifact(deepseek_adapter_test).step);
     test_step.dependOn(&b.addRunArtifact(memory_adapter_test).step);
     test_unit_adapter_step.dependOn(&b.addRunArtifact(memory_adapter_test).step);
-    test_step.dependOn(&isolatedHomeRun(b, oapx_adapter_test, "test/oapx_adapter_test").step);
-    test_unit_adapter_step.dependOn(&isolatedHomeRun(b, oapx_adapter_test, "test-unit-adapter/oapx_adapter_test").step);
-    test_step.dependOn(&isolatedHomeRun(b, tui_oap_execution_test, "test/tui_oap_execution_test").step);
+    test_step.dependOn(&isolatedHomeRun(b, oxap_adapter_test, "test/oxap_adapter_test").step);
+    test_unit_adapter_step.dependOn(&isolatedHomeRun(b, oxap_adapter_test, "test-unit-adapter/oxap_adapter_test").step);
+    test_step.dependOn(&isolatedHomeRun(b, tui_oxap_execution_test, "test/tui_oxap_execution_test").step);
     test_step.dependOn(&isolatedHomeRun(b, tui_opencode_route_test, "test/tui_opencode_route_test").step);
     test_step.dependOn(&isolatedHomeRun(b, tui_hub_link_test, "test/tui_hub_link_test").step);
     test_step.dependOn(&b.addRunArtifact(deepseek_endpoint_test).step);
@@ -3149,8 +3149,8 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(agent_mod_test).step);
     test_step.dependOn(&b.addRunArtifact(agent_compaction_test).step);
     test_step.dependOn(&b.addRunArtifact(agent_provider_protocol_bridge_test).step);
-    test_step.dependOn(&b.addRunArtifact(agent_oap_provider_bridge_test).step);
-    test_step.dependOn(&b.addRunArtifact(agent_oap_remote_provider_transport_test).step);
+    test_step.dependOn(&b.addRunArtifact(agent_oxap_provider_bridge_test).step);
+    test_step.dependOn(&b.addRunArtifact(agent_oxap_remote_provider_transport_test).step);
     test_step.dependOn(&isolatedHomeRun(b, session_events_test, "test/session_events_test").step);
     test_step.dependOn(&isolatedHomeRun(b, tui_config_test, "test/tui_config_test").step);
     test_step.dependOn(&isolatedHomeRun(b, session_runtime_test, "test/session_runtime_test").step);
@@ -3406,8 +3406,8 @@ pub fn build(b: *std.Build) void {
 
     const test_unit_agent_bridge_step = b.step("test-unit-agent-bridge", "Run agent bridge unit tests");
     test_unit_agent_bridge_step.dependOn(&b.addRunArtifact(agent_provider_protocol_bridge_test).step);
-    test_unit_agent_bridge_step.dependOn(&b.addRunArtifact(agent_oap_provider_bridge_test).step);
-    test_unit_agent_bridge_step.dependOn(&b.addRunArtifact(agent_oap_remote_provider_transport_test).step);
+    test_unit_agent_bridge_step.dependOn(&b.addRunArtifact(agent_oxap_provider_bridge_test).step);
+    test_unit_agent_bridge_step.dependOn(&b.addRunArtifact(agent_oxap_remote_provider_transport_test).step);
 
     const test_unit_agent_unit_step = b.step("test-unit-agent-unit", "Run agent unit test file");
     test_unit_agent_unit_step.dependOn(&b.addRunArtifact(agent_test).step);
@@ -3419,7 +3419,7 @@ pub fn build(b: *std.Build) void {
     test_unit_tui_step.dependOn(&isolatedHomeRun(b, tui_session_store_test, "test-unit-tui/tui_session_store_test").step);
     test_unit_tui_step.dependOn(&isolatedHomeRun(b, tui_state_test, "test-unit-tui/tui_state_test").step);
     test_unit_tui_step.dependOn(&isolatedHomeRun(b, tui_auto_continue_test, "test-unit-tui/tui_auto_continue_test").step);
-    test_unit_tui_step.dependOn(&isolatedHomeRun(b, tui_oap_execution_test, "test-unit-tui/tui_oap_execution_test").step);
+    test_unit_tui_step.dependOn(&isolatedHomeRun(b, tui_oxap_execution_test, "test-unit-tui/tui_oxap_execution_test").step);
     test_unit_tui_step.dependOn(&isolatedHomeRun(b, tui_opencode_route_test, "test-unit-tui/tui_opencode_route_test").step);
     test_unit_tui_step.dependOn(&isolatedHomeRun(b, tui_hub_link_test, "test-unit-tui/tui_hub_link_test").step);
     test_unit_tui_step.dependOn(&isolatedHomeRun(b, tui_commands_test, "test-unit-tui/tui_commands_test").step);

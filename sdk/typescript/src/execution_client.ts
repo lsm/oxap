@@ -1,22 +1,21 @@
-import type { MakaiAuthApi } from "./auth_protocol";
+import type { OxapAuthApi } from "./auth_protocol";
 import type { BinaryResolverOptions } from "./binary_resolver";
-import type { MakaiAgentApi, MakaiClientOptions, MakaiProviderApi } from "./execution_types";
-import type { MakaiModelsApi } from "./models_types";
-import { createOapClient } from "./oap_client";
+import type { OxapAgentApi, OxapClientOptions, OxapProviderApi } from "./execution_types";
+import type { OxapModelsApi } from "./models_types";
 
-export interface MakaiClient {
-  auth: MakaiAuthApi;
-  models: MakaiModelsApi;
-  agent: MakaiAgentModelsApi;
-  provider: MakaiProviderApi;
+export interface OxapClient {
+  auth: OxapAuthApi;
+  models: OxapModelsApi;
+  agent: OxapAgentModelsApi;
+  provider: OxapProviderApi;
   close(): Promise<void>;
 }
 
-export interface MakaiAgentModelsApi extends MakaiAgentApi {
-  models: MakaiModelsApi;
+export interface OxapAgentModelsApi extends OxapAgentApi {
+  models: OxapModelsApi;
 }
 
-export type CreateMakaiClientOptions = MakaiClientOptions & {
+export type CreateOxapClientOptions = OxapClientOptions & {
   command?: string;
   args?: string[];
   cwd?: string;
@@ -24,7 +23,3 @@ export type CreateMakaiClientOptions = MakaiClientOptions & {
   resolver?: BinaryResolverOptions;
   handshakeTimeoutMs?: number;
 };
-
-export async function createMakaiClient(options: CreateMakaiClientOptions = {}): Promise<MakaiClient> {
-  return createOapClient(options);
-}

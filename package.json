@@ -1,7 +1,7 @@
 {
   "name": "@oxap/sdk",
-  "version": "0.1.0-alpha.48",
-  "description": "TypeScript SDK for the Open Agent Protocol project's runtime, over its stdio protocol",
+  "version": "0.2.0",
+  "description": "TypeScript SDK for the OXAP runtime, over its stdio protocol",
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
   "scripts": {
@@ -13,13 +13,12 @@
     "test": "npm run test:sdk && npm run check:readme"
   },
   "keywords": [
-    "oap",
-    "open-agent-protocol",
+    "oxap",
     "sdk",
     "typescript",
     "stdio"
   ],
-  "author": "Open Agent Protocol contributors",
+  "author": "OXAP contributors",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/lsm/oxap.git"

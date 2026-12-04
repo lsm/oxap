@@ -92,6 +92,26 @@ fn refused(answer: &ActionCallResolveResponse) -> ResolveReason {
 }
 
 #[test]
+fn an_allowlist_can_exclude_a_provided_tool() {
+    let session = memory(64).open_session(&providing()).unwrap();
+    let request = MessageSubmitRequest {
+        tool_choice: raw(r#"{"allowed":["scripted_tool"]}"#),
+        ..plain()
+    };
+    let (admission, mut stream) = submit(&session, request);
+    let mut events = drain(&mut stream);
+    answer(&session, admission.run_id.as_ref().unwrap(), &events);
+    events.extend(drain(&mut stream));
+    assert!(events
+        .iter()
+        .all(|event| event.envelope_type != EnvelopeType::ACTION_CALL_REQUESTED));
+    assert_eq!(
+        events.last().unwrap().envelope_type,
+        EnvelopeType::RUN_COMPLETED
+    );
+}
+
+#[test]
 fn an_acknowledged_then_resolved_call_runs_to_a_valid_completion() {
     let Called {
         session,

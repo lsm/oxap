@@ -51,6 +51,8 @@ vocabulary!(EnvelopeType {
     RUN_COMPLETED = "run.completed",
     RUN_FAILED = "run.failed",
     RUN_CANCELLED = "run.cancelled",
+    SKILLS_LIST_REQUEST = "skills.list.request",
+    SKILLS_LIST_RESPONSE = "skills.list.response",
     ACTION_TOOLS_LIST_REQUEST = "action.tools.list.request",
     ACTION_TOOLS_LIST_RESPONSE = "action.tools.list.response",
     ACTION_CALL_REQUESTED = "action.call.requested",

@@ -76,12 +76,12 @@ which reads turns rather than OAP entries:
   (`drafts/work.md:41`, `:229`). Those are gone after a restart.
 
 oapx's own loop can save and reload its transcript: it carries a transcript
-store and a history loader (`zig/src/adapter/oapx/adapter.zig:106`, `:109`,
+store and a history loader (`zig/src/adapter/oxap/adapter.zig:106`, `:109`,
 `:436`). But only the terminal UI wires them
-(`zig/src/tui/oap_execution.zig:186`). `oapx serve` builds the adapter
-without either (`zig/src/tools/makai.zig:322`), so a served oapx session
+(`zig/src/tui/oxap_execution.zig:186`). `oapx serve` builds the adapter
+without either (`zig/src/tools/oxap.zig:322`), so a served oapx session
 advertises "a session does not outlive the process"
-(`zig/src/adapter/oapx/adapter.zig:39`).
+(`zig/src/adapter/oxap/adapter.zig:39`).
 
 **Status.** Partial for harness adapters, through the harness's store and
 `work.read`. Missing for oapx's own loop under `serve`, the loop that is
@@ -112,7 +112,7 @@ left behind (`drafts/agent-service.md:72`, `:1398`).
 - native in DeepSeek, through `session/resume` with the bound native id right
   after `initialize` (`zig/src/adapter/deepseek/adapter.zig:38`);
 - emulated in oapx's own loop, but only with a history loader
-  (`zig/src/adapter/oapx/adapter.zig:64`). Under `serve` it advertises the
+  (`zig/src/adapter/oxap/adapter.zig:64`). Under `serve` it advertises the
   unsaved descriptor without reopen (`:35`, `:180`), for the reason in row 1.
 
 `drafts/agent-service.md:71` still says a client reconnecting to a restarted hub "finds
@@ -135,7 +135,7 @@ journal (`zig/src/hub/stdio.zig:697`). The journal is process memory, 256
 events per session by default (`zig/src/hub/hub.zig:13`, `:46`), and every
 adapter advertises `run.replay` as degraded for the same reason, for example
 "up to 65536 events across the session's runs are retained in process memory"
-(`zig/src/adapter/oapx/adapter.zig:49`).
+(`zig/src/adapter/oxap/adapter.zig:49`).
 
 **Status.** Partial. Correct within one hub process, including gaps. After a
 restart every cursor is a gap, because nothing is retained.
@@ -152,7 +152,7 @@ promise.
 is checked (`decisions/0041-cancel-acceptance-is-judged-when-the-cancel-is-checked.md:46`).
 
 **Implementation.** oapx's own loop: native, "cancelling a run leaves its
-session open" (`zig/src/adapter/oapx/adapter.zig:48`). The historical
+session open" (`zig/src/adapter/oxap/adapter.zig:48`). The historical
 conflict, that a cancel closed the session (`docs/oap-alignment.md`,
 *Conflicts raised*), no longer holds. For harnesses, Codex is native
 (`zig/src/adapter/codex/session.zig:1237`). Claude Code, ACP, Hermes, OpenCode
@@ -189,9 +189,9 @@ restart, which belongs with row 1's persistence decision.
 capability revision checked on every optional feature. Nothing in
 `zig/src` emits `capabilities.updated`, and under `serve` nothing needs to: the
 only caller of the oapx adapter's `setCatalog` is the terminal UI's own model
-refresh (`zig/src/tui/oap_execution.zig:1019`), so a served entry's catalog is
+refresh (`zig/src/tui/oxap_execution.zig:1019`), so a served entry's catalog is
 fixed when the entry is built. The loop's `models.list` reason says so
-(`zig/src/adapter/oapx/adapter.zig:55`); its "no capabilities.updated" applies
+(`zig/src/adapter/oxap/adapter.zig:55`); its "no capabilities.updated" applies
 to the terminal UI's refresh, which only the terminal UI observes.
 
 **Status.** Implemented for what can change. Announcing a change becomes work
@@ -209,7 +209,7 @@ draft (`drafts/conformance.md:38`), but its unit is not decided
 (`decisions/0007-queue-delivery.md:690`).
 
 **Implementation.** oapx's own loop: `queue` and `steer` native
-(`zig/src/adapter/oapx/adapter.zig:42`, `:43`). Harnesses: OpenCode `queue`
+(`zig/src/adapter/oxap/adapter.zig:42`, `:43`). Harnesses: OpenCode `queue`
 native (`zig/src/adapter/opencode/adapter.zig:34`), Pi `steer` emulated
 (`zig/src/adapter/pi/adapter.zig:66`). The rest refuse both. No adapter takes
 `btw`; OpenCode's refusal is pinned
@@ -227,7 +227,7 @@ native (`zig/src/adapter/opencode/adapter.zig:34`), Pi `steer` emulated
 open) and `:139` (a call is an interaction).
 
 **Implementation.** oapx's own loop: native, up to 64 tools
-(`zig/src/adapter/oapx/adapter.zig:54`). The hub routes the resolution to the
+(`zig/src/adapter/oxap/adapter.zig:54`). The hub routes the resolution to the
 session (`zig/src/hub/hub.zig:1197`). No harness adapter advertises it, so every one
 refuses a provided tool at open, as Decision 0011 requires.
 
@@ -245,7 +245,7 @@ accepts; no adapter declares `session_live` for it.
 **Implementation.** The operator's sources come from the registry document,
 read at start. Of the adapters, only ACP attaches a source at open
 (`zig/src/adapter/acp/adapter.zig:117`). oapx's own loop refuses an open that
-carries one (`zig/src/adapter/oapx/adapter.zig:186`), so its tools are its
+carries one (`zig/src/adapter/oxap/adapter.zig:186`), so its tools are its
 workspace tools plus provided tools (row 8).
 
 **Status.** Partial. On ACP a new session can attach a source without a
@@ -277,7 +277,7 @@ harness's own sessions where the adapter can list them (`drafts/agent-service.md
 agent `requested_by` must be it. An open names its participant.
 
 **Implementation.** Every adapter names its endpoint, for example oapx's own
-loop (`zig/src/adapter/oapx/adapter.zig:69`). The hub, though, is
+loop (`zig/src/adapter/oxap/adapter.zig:69`). The hub, though, is
 one participant: "The daemon is participant `user`" (`drafts/agent-service.md:220`).
 
 **Status.** Partial. Endpoint identity is implemented. Participant identity is
@@ -327,7 +327,7 @@ Levels are the adapter's own feature table. "Model switch" is
 
 | Harness | Adapter | Sessions and resume | Tools | Permissions | Model switch | Missing | HyperNeo priority |
 |---|---|---|---|---|---|---|---|
-| oapx's own loop | `zig/src/adapter/oapx/adapter.zig:169`, served at `zig/src/tools/makai.zig:322` | live only under `serve`; reopen needs the history loader `serve` does not wire (`:64`, `:180`) | native, plus `action.tools.provide` (`:51`, `:54`); no tool sources (`:186`) | native (`:44`) | native (`:56`) | transcript persistence and reopen under `serve` (rows 1 and 2); tool sources (row 12); `capabilities.updated` (row 6) | **P0** |
+| oapx's own loop | `zig/src/adapter/oxap/adapter.zig:169`, served at `zig/src/tools/oxap.zig:322` | live only under `serve`; reopen needs the history loader `serve` does not wire (`:64`, `:180`) | native, plus `action.tools.provide` (`:51`, `:54`); no tool sources (`:186`) | native (`:44`) | native (`:56`) | transcript persistence and reopen under `serve` (rows 1 and 2); tool sources (row 12); `capabilities.updated` (row 6) | **P0** |
 | Codex app-server | `zig/src/adapter/codex/adapter.zig:129` | reopen native (`zig/src/adapter/codex/session.zig:1251`); native list and read | degraded, observed families (`:1233`) | native (`:1232`) | per run only, `run.model_selection` (`:1239`) | a session model switch; models list; `action.tools.provide` | P1 |
 | Copilot CLI (headless server) | none; the reducer is `zig/src/adapter/copilot/session.zig`, tools and permissions in review (#1166) | not wired | not wired | not wired | not wired; the native `session.model.switchTo` exists | the adapter, its catalog entry, corpus and `--backend` wiring | P1 |
 | OpenCode server | `zig/src/adapter/opencode/adapter.zig:146` | reopen native (`:38`); native list and read | native (`:21`) | native (`:20`) | none; models list degraded (`:24`) | model switch | P1 |
@@ -356,17 +356,17 @@ What a control layer has to assume today, which the spec should state:
 1. A cursor is a per-run sequence held in memory. After a hub restart every
    cursor is a gap, and catching up is `work.read`, not replay (row 3).
 2. After a hub restart, `open` with `reopen` on a session of oapx's own loop
-   is refused `unsupported_feature` (`zig/src/adapter/oapx/adapter.zig:189`),
+   is refused `unsupported_feature` (`zig/src/adapter/oxap/adapter.zig:189`),
    while the harness adapters reopen it from the session history (row 2).
 3. No hub-wide "no run is active" answer exists; a supervisor that must not
    restart mid-run derives it from `sessions` and each session's state.
 4. `environment` is per adapter entry, so one proxy token covers every
    session of that entry (row 13).
 5. oapx's own loop queues at most 8 runs behind the running one
-   (`zig/src/adapter/oapx/adapter.zig:25`, `:73`), and the descriptor's
+   (`zig/src/adapter/oxap/adapter.zig:25`, `:73`), and the descriptor's
    `max_queued_runs_per_session` says so.
 6. oapx's own loop refuses a model switch `run_active` while a run is live or
-   queued (`zig/src/adapter/oapx/adapter.zig:1701`).
+   queued (`zig/src/adapter/oxap/adapter.zig:1701`).
 7. A second hub on one session history is refused while the first holds its
    lock (`zig/src/hub/binding.zig:146`), so each daemon needs its own
    `--session-history`.

@@ -108,6 +108,9 @@
     },
     {
       "$ref": "#/$defs/syncResponse"
+    },
+    {
+      "$ref": "#/$defs/error"
     }
   ],
   "$defs": {
@@ -132,6 +135,24 @@
         "required": [
           "inference_id"
         ]
+      }
+    },
+    "error": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/unscoped"
+        }
+      ],
+      "not": {
+        "required": ["sequence"]
+      },
+      "properties": {
+        "type": {
+          "const": "error"
+        },
+        "payload": {
+          "$ref": "provider.schema.json#/$defs/errorEnvelope"
+        }
       }
     },
     "describeRequest": {

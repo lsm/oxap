@@ -16,6 +16,8 @@ pub enum RefreshError {
     Store(#[from] StoreError),
     #[error("no OAuth login is stored for {0:?}")]
     NoStoredLogin(String),
+    #[error("the inference endpoint does not match the stored login origin")]
+    OriginMismatch,
     #[error(transparent)]
     Login(#[from] LoginError),
     #[error("the renewed login was not saved: {0}")]
@@ -104,6 +106,7 @@ impl RefreshLock {
         service: &str,
         id: &str,
         rejected: Option<&str>,
+        allows: impl Fn(Option<&str>) -> bool,
         refresh: impl FnOnce(&str, Option<&str>) -> Result<ProviderAuth, LoginError>,
     ) -> Result<String, RefreshError> {
         let due = |auth: &ProviderAuth| {
@@ -113,7 +116,14 @@ impl RefreshLock {
                     if *expires <= now_ms() || rejected == Some(access.as_str())
             )
         };
-        let read = || stored(home, &SystemKeychain, service, id);
+        let check = |auth: ProviderAuth| match &auth {
+            ProviderAuth::OAuth { provider_data, .. } if allows(provider_data.as_deref()) => {
+                Ok(auth)
+            }
+            ProviderAuth::OAuth { .. } => Err(RefreshError::OriginMismatch),
+            ProviderAuth::ApiKey { .. } => Err(RefreshError::NoStoredLogin(id.to_owned())),
+        };
+        let read = || stored(home, &SystemKeychain, service, id).and_then(&check);
         let auth = read()?;
         let auth = if due(&auth) {
             self.refresh_if(
@@ -131,7 +141,7 @@ impl RefreshLock {
         } else {
             auth
         };
-        match auth {
+        match check(auth)? {
             ProviderAuth::OAuth { access, .. } => Ok(access),
             ProviderAuth::ApiKey { .. } => Err(RefreshError::NoStoredLogin(id.to_owned())),
         }

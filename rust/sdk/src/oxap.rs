@@ -52,7 +52,7 @@ pub(crate) fn messages(request: &ExecutionRequest) -> Result<Value> {
         if let Some(obj) = value.as_object_mut() {
             if message.role == Role::Tool {
                 let call_id = message.tool_call_id.as_deref().ok_or_else(|| {
-                    Error::invalid_request("tool message requires tool_call_id on OAP")
+                    Error::invalid_request("tool message requires tool_call_id on OXAP")
                 })?;
                 let result = obj.remove("content").unwrap_or(Value::Null);
                 let encoded = result
@@ -106,7 +106,7 @@ pub(crate) fn tool_definition(tool: &crate::types::Tool) -> Result<Value> {
 
 pub(crate) fn unsupported(feature: &str) -> Error {
     Error::protocol(
-        format!("OAP endpoint does not support {feature}"),
+        format!("OXAP endpoint does not support {feature}"),
         Some("unsupported_feature"),
     )
 }
@@ -154,7 +154,7 @@ fn content(raw: Option<&Value>) -> Result<Content> {
                         .map(str::to_owned)
                         .ok_or_else(|| {
                             Error::protocol(
-                                format!("OAP content part is missing {field}"),
+                                format!("OXAP content part is missing {field}"),
                                 Some("malformed_response"),
                             )
                         })
@@ -175,7 +175,7 @@ fn content(raw: Option<&Value>) -> Result<Content> {
                             .get("arguments_json")
                             .ok_or_else(|| {
                                 Error::protocol(
-                                    "OAP tool call is missing arguments_json",
+                                    "OXAP tool call is missing arguments_json",
                                     Some("malformed_response"),
                                 )
                             })?
@@ -185,7 +185,7 @@ fn content(raw: Option<&Value>) -> Result<Content> {
                     Some("tool_result") => {
                         let result = part.get("result").ok_or_else(|| {
                             Error::protocol(
-                                "OAP tool result is missing result",
+                                "OXAP tool result is missing result",
                                 Some("malformed_response"),
                             )
                         })?;
@@ -202,12 +202,12 @@ fn content(raw: Option<&Value>) -> Result<Content> {
                     Some("image") => {
                         let image = part.get("image").ok_or_else(|| {
                             Error::protocol(
-                                "OAP image part is missing image",
+                                "OXAP image part is missing image",
                                 Some("malformed_response"),
                             )
                         })?;
                         if image.get("url").is_some() {
-                            return Err(unsupported("URL image content in an OAP response"));
+                            return Err(unsupported("URL image content in an OXAP response"));
                         }
                         ContentPart::Image {
                             data: image
@@ -215,7 +215,7 @@ fn content(raw: Option<&Value>) -> Result<Content> {
                                 .and_then(Value::as_str)
                                 .ok_or_else(|| {
                                     Error::protocol(
-                                        "OAP image is missing data",
+                                        "OXAP image is missing data",
                                         Some("malformed_response"),
                                     )
                                 })?
@@ -225,20 +225,20 @@ fn content(raw: Option<&Value>) -> Result<Content> {
                                 .and_then(Value::as_str)
                                 .ok_or_else(|| {
                                     Error::protocol(
-                                        "OAP image is missing media_type",
+                                        "OXAP image is missing media_type",
                                         Some("malformed_response"),
                                     )
                                 })?
                                 .to_owned(),
                         }
                     }
-                    _ => return Err(unsupported("unknown OAP response content part")),
+                    _ => return Err(unsupported("unknown OXAP response content part")),
                 });
             }
             Ok(Content::Parts(converted))
         }
         _ => Err(Error::protocol(
-            "OAP assistant message has no valid content",
+            "OXAP assistant message has no valid content",
             Some("malformed_response"),
         )),
     }

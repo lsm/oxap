@@ -7,15 +7,15 @@ import (
 )
 
 var (
-	ErrClosed = errors.New("oap sdk: client is closed")
+	ErrClosed = errors.New("oxap sdk: client is closed")
 
-	ErrBinaryNotFound = errors.New("oap sdk: runtime binary not found")
+	ErrBinaryNotFound = errors.New("oxap sdk: runtime binary not found")
 
-	ErrChecksumRequired = errors.New("oap sdk: sha256 checksum is required when resolving the runtime binary from a URL")
+	ErrChecksumRequired = errors.New("oxap sdk: sha256 checksum is required when resolving the runtime binary from a URL")
 
-	ErrChecksumMismatch = errors.New("oap sdk: binary checksum mismatch")
+	ErrChecksumMismatch = errors.New("oxap sdk: binary checksum mismatch")
 
-	ErrProtocolVersion = errors.New("oap sdk: protocol version mismatch")
+	ErrProtocolVersion = errors.New("oxap sdk: protocol version mismatch")
 )
 
 type ErrorKind string
@@ -47,7 +47,7 @@ type StreamError struct {
 
 func (e *StreamError) Error() string {
 	var b strings.Builder
-	b.WriteString("oap sdk: ")
+	b.WriteString("oxap sdk: ")
 	b.WriteString(string(e.Kind))
 	if e.Code != "" {
 		b.WriteString("/")
@@ -97,7 +97,7 @@ type ProtocolError struct {
 
 func (e *ProtocolError) Error() string {
 	var b strings.Builder
-	b.WriteString("oap sdk: protocol error")
+	b.WriteString("oxap sdk: protocol error")
 	if e.Code != "" {
 		b.WriteString(" (")
 		b.WriteString(e.Code)
@@ -142,7 +142,7 @@ type AuthError struct {
 
 func (e *AuthError) Error() string {
 	var b strings.Builder
-	b.WriteString("oap sdk: auth ")
+	b.WriteString("oxap sdk: auth ")
 	b.WriteString(string(e.Kind))
 	if e.Code != "" {
 		b.WriteString("/")

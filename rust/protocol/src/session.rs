@@ -8,8 +8,8 @@ use crate::serde_util::{is_false, is_zero_i64, raw};
 use crate::vocabulary::vocabulary;
 use crate::{
     CompactionPolicy, EnvelopeId, InteractionId, Message, MessageSubmitRequest, ReasoningLevel,
-    RecoveryMetadata, RequestedDeliveryMode, RunId, RunStatus, SessionId, SubmissionId,
-    ToolDefinition, ToolSourceDescriptor,
+    RecoveryMetadata, RequestedDeliveryMode, RunId, RunStatus, SessionId, SkillChoice,
+    SubmissionId, ToolDefinition, ToolSourceDescriptor,
 };
 
 vocabulary!(SessionStatus {
@@ -86,6 +86,8 @@ pub struct OpenMessage {
     pub instructions: Option<String>,
     #[serde(deserialize_with = "raw", skip_serializing_if = "Option::is_none")]
     pub tool_choice: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill_choice: Option<SkillChoice>,
     #[serde(deserialize_with = "raw", skip_serializing_if = "Option::is_none")]
     pub output_schema: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -104,6 +106,7 @@ impl OpenMessage {
             model_id: self.model_id.clone(),
             instructions: self.instructions.clone(),
             tool_choice: self.tool_choice.clone(),
+            skill_choice: self.skill_choice.clone(),
             output_schema: self.output_schema.clone(),
             allow_degraded_features: self.allow_degraded_features.clone(),
             metadata: self.metadata.clone(),

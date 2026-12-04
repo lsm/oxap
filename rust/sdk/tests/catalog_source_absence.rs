@@ -4,15 +4,15 @@ use oxap_sdk::{ListModelsRequest, ModelSource};
 
 async fn client_with(shape: &str) -> oxap_sdk::Client {
     oxap_sdk::ClientBuilder::new()
-        .command(env!("CARGO_BIN_EXE_oap-protocol-fake"))
+        .command(env!("CARGO_BIN_EXE_oxap-protocol-fake"))
         .args([format!("--catalog-shape={shape}")])
         .connect()
         .await
-        .expect("connects to the fake OAP server")
+        .expect("connects to the fake OXAP server")
 }
 
 #[tokio::test]
-async fn an_omitted_source_reads_as_unknown_through_the_oap_path() {
+async fn an_omitted_source_reads_as_unknown_through_the_oxap_path() {
     let client = client_with("absent-source").await;
     let listed = client
         .models()
@@ -34,7 +34,7 @@ async fn an_omitted_source_reads_as_unknown_through_the_oap_path() {
 }
 
 #[tokio::test]
-async fn a_stated_source_is_read_unchanged_on_the_oap_path() {
+async fn a_stated_source_is_read_unchanged_on_the_oxap_path() {
     for (shape, want) in [
         ("stated", ModelSource::Dynamic),
         ("fallback", ModelSource::StaticFallback),

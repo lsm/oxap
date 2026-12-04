@@ -11,8 +11,8 @@ use oxap_protocol::{
     ActiveRun, Admission, EnvelopeType, InterruptedRun, MessageSubmitRequest,
     MessageSubmitResponse, RecoveryMetadata, RedeliveredRun, RunCancelResponse, RunId, RunStatus,
     SessionCompactResponse, SessionId, SessionState, SessionStatus, SessionTaskCancelResponse,
-    SessionTaskOutputResponse, FEATURE_OPEN_REOPEN, FEATURE_SESSION_COMPACT,
-    INTERRUPTED_BY_RESTART, RELATIONSHIP_PRIMARY, SETTLED_BY_INFERRED,
+    SessionTaskOutputResponse, FEATURE_OPEN_REOPEN, FEATURE_SESSION_COMPACT, FEATURE_SKILLS_LIST,
+    FEATURE_SKILL_SELECTION, INTERRUPTED_BY_RESTART, RELATIONSHIP_PRIMARY, SETTLED_BY_INFERRED,
 };
 
 use crate::live::{self, Live, Subscription, DEFAULT_STREAM_QUEUE};
@@ -590,7 +590,12 @@ impl Hub {
             .registry
             .lookup(name)
             .ok_or_else(|| HubError::UnknownAdapter(name.into()))?;
-        let descriptor = adapter.probe().await?;
+        let mut descriptor = adapter.probe().await?;
+        descriptor.capabilities.features.remove(FEATURE_SKILLS_LIST);
+        descriptor
+            .capabilities
+            .features
+            .remove(FEATURE_SKILL_SELECTION);
         if descriptor.capability_revision.is_empty() {
             return Err(Error::harness("adapter descriptor carries no capability revision").into());
         }
@@ -981,6 +986,9 @@ impl HubSession {
                 payload: submit.request.session_id,
                 addressed: self.id.clone(),
             });
+        }
+        if submit.request.skill_choice.is_some() {
+            return Err(crate::gate::unadvertised(FEATURE_SKILL_SELECTION, ""));
         }
         let mut reserved = Reserved(Some(self));
         self.with_live(Live::reserve);

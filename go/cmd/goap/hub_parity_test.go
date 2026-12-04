@@ -213,7 +213,7 @@ func TestHubStdioAnswersGoapAndOapxTheSame(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			goAnswers := runHubScript(t, oapBinary(t), hubFlags(), lines)
 			zigAnswers := runHubScript(t, oapx, oxapHubArgs(t, memoryRegistry), lines)
-			assertSameHubAnswers(t, name, lines, goAnswers, zigAnswers)
+			assertSameHubAnswers(t, name, lines, goAnswers, zigAnswers, zigMemoryRevision)
 		})
 	}
 	for name, scenario := range hubConfiguredScenarios {
@@ -224,7 +224,7 @@ func TestHubStdioAnswersGoapAndOapxTheSame(t *testing.T) {
 			}
 			goAnswers := runHubScript(t, oapBinary(t), hubFlags("--config", config), scenario.lines)
 			zigAnswers := runHubScript(t, oapx, oxapHubArgs(t, scenario.config), scenario.lines)
-			assertSameHubAnswers(t, name, scenario.lines, goAnswers, zigAnswers)
+			assertSameHubAnswers(t, name, scenario.lines, goAnswers, zigAnswers, zigMemoryRevision)
 			scenario.check(t, goAnswers)
 			scenario.check(t, zigAnswers)
 		})
@@ -439,7 +439,7 @@ func expectedHubIDs(lines []string, stopAt int) []string {
 	return ids
 }
 
-func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, zigAnswers map[string]map[string]any) {
+func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, zigAnswers map[string]map[string]any, peerRevision string) {
 	t.Helper()
 	if len(goAnswers) != len(zigAnswers) {
 		t.Errorf("goap answered %d requests and oapx answered %d", len(goAnswers), len(zigAnswers))
@@ -465,8 +465,8 @@ func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, 
 			t.Errorf("request %s: goap answered %t, oapx answered %t", id, goPresent, zigPresent)
 			continue
 		}
-		alignMemoryHub(t, goAnswer, true)
-		alignMemoryHub(t, zigAnswer, false)
+		alignMemoryHub(t, goAnswer, goMemoryRevision, peerRevision == zigMemoryRevision)
+		alignMemoryHub(t, zigAnswer, peerRevision, peerRevision == zigMemoryRevision)
 		goJSON, _ := json.MarshalIndent(goAnswer, "", "  ")
 		zigJSON, _ := json.MarshalIndent(zigAnswer, "", "  ")
 		if string(goJSON) != string(zigJSON) {

@@ -33,7 +33,7 @@ func (s *AgentService) Run(ctx context.Context, req AgentRequest) (*CompletionRe
 }
 
 func (s *AgentService) Stream(ctx context.Context, req AgentRequest) (*AgentStream, error) {
-	state, err := s.oapBegin(ctx, req)
+	state, err := s.oxapBegin(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +41,7 @@ func (s *AgentService) Stream(ctx context.Context, req AgentRequest) (*AgentStre
 }
 
 type AgentStream struct {
-	state   *oapAgentState
+	state   *oxapAgentState
 	current AgentEvent
 	err     error
 	done    bool
@@ -53,7 +53,7 @@ func (s *AgentStream) Next() bool {
 	}
 	state := s.state
 	for {
-		in, err := state.sub.next(state.ctx, state.idle, "OAP agent run")
+		in, err := state.sub.next(state.ctx, state.idle, "OXAP agent run")
 		if err != nil {
 			s.fail(err)
 			return false
@@ -89,7 +89,7 @@ func (s *AgentStream) Next() bool {
 			if modelRef == "" {
 				modelRef = p.str("model_id")
 			}
-			response, err := oapResponse(p, modelRef, "final_response")
+			response, err := oxapResponse(p, modelRef, "final_response")
 			if err != nil {
 				state.settled = true
 				s.fail(err)
@@ -163,7 +163,7 @@ func (s *AgentStream) Next() bool {
 			}
 			continue
 		default:
-			s.fail(&StreamError{Kind: KindTransportError, Message: fmt.Sprintf("unexpected OAP agent event %q", in.kind())})
+			s.fail(&StreamError{Kind: KindTransportError, Message: fmt.Sprintf("unexpected OXAP agent event %q", in.kind())})
 			return false
 		}
 	}
@@ -179,7 +179,7 @@ func (s *AgentStream) Close() error {
 		return s.err
 	}
 	if !state.settled {
-		cancel := oapFrame(oapAgent, "run.cancel.request", map[string]any{
+		cancel := oxapFrame(oxapAgent, "run.cancel.request", map[string]any{
 			"session_id": state.sessionID, "run_id": state.runID, "reason": "caller_closed"})
 		cancel.SessionID = protocol.SessionID(state.sessionID)
 		cancel.RunID = protocol.RunID(state.runID)

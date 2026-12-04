@@ -290,7 +290,7 @@ void main();
 
 ## Configuration
 
-`createMakaiClient(...)` and `createOapClient(...)` accept stdio transport options and binary resolver options.
+`createOxapClient(...)` accepts stdio transport options and binary resolver options.
 
 ### Explicit binary path
 

@@ -28,9 +28,9 @@ the focused SDK consumers on the build host:
 ```sh
 go test ./go/sdk -run '^TestOAPCombinedFakeHost$'
 npm run build:sdk
-node --test dist/test/oap_client.test.js dist/test/model_facts.test.js
-PYTHONPATH=sdk/python/src python3 sdk/python/tests/test_oap_wire.py OAPWireTests.test_combined_profile_models_provider_and_agent
-cargo test --locked --manifest-path rust/Cargo.toml -p oxap-sdk --test oap_client
+node --test dist/test/oxap_client.test.js dist/test/model_facts.test.js
+PYTHONPATH=sdk/python/src python3 sdk/python/tests/test_oxap_wire.py OxapWireTests.test_combined_profile_models_provider_and_agent
+cargo test --locked --manifest-path rust/Cargo.toml -p oxap-sdk --test oxap_client
 ```
 
 Use an isolated test environment with no provider credentials. The SDK

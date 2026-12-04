@@ -13,7 +13,7 @@ pub struct AttachmentRefusal {
     pub reason: String,
 }
 
-fn unadvertised(feature: &str, field: &str) -> HubError {
+pub(crate) fn unadvertised(feature: &str, field: &str) -> HubError {
     HubError::Adapter(Error::UnsupportedControl(Box::new(UnsupportedControl {
         field: field.to_owned(),
         ..UnsupportedControl::unadvertised(feature)

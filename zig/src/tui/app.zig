@@ -14,7 +14,7 @@ const agent_types = @import("agent_types");
 const provider_bridge = @import("provider_protocol_bridge");
 const event_stream = @import("event_stream");
 const session_runtime = @import("session_runtime");
-const tui_oap_execution = @import("tui/oap_execution");
+const tui_oxap_execution = @import("tui/oxap_execution");
 const opencode_route = @import("tui/opencode_route");
 const tui_auto_continue = @import("tui_auto_continue");
 const tui_state = @import("tui_state");
@@ -1056,7 +1056,7 @@ pub const App = struct {
     allocator: std.mem.Allocator,
     state: tui_state.AppState,
     runtime: ?*session_runtime.SessionRuntime = null,
-    hosted_execution: ?*tui_oap_execution.OapExecution = null,
+    hosted_execution: ?*tui_oxap_execution.OxapExecution = null,
     hosted_store: ?*session_store.Store = null,
     session: ?session_runtime.SessionHandle = null,
     approval_waiter: ?*ApprovalWaiter = null,
@@ -1132,7 +1132,7 @@ pub const App = struct {
         approval_waiter.* = .{ .allocator = allocator };
         runtime_options.tool_approval_ctx = approval_waiter;
         runtime_options.tool_approval_callback = approvalCallback;
-        const hosted = if (options.remote == null) try tui_oap_execution.OapExecution.create(allocator, options) else null;
+        const hosted = if (options.remote == null) try tui_oxap_execution.OxapExecution.create(allocator, options) else null;
         errdefer if (!adopted) if (hosted) |execution| execution.destroy();
         const hosted_store = if (hosted) |execution| hostHistory(allocator, execution) else null;
         errdefer if (!adopted) if (hosted_store) |store| dropHostedStore(allocator, store);
@@ -1958,7 +1958,7 @@ pub const App = struct {
         }
         const was = if (runtime.currentModel()) |current| current.id else "";
         const changed = !std.mem.eql(u8, was, model.id);
-        const away = std.mem.eql(u8, model.api, tui_oap_execution.away_api);
+        const away = std.mem.eql(u8, model.api, tui_oxap_execution.away_api);
         (if (self.session) |*session| session.switchModelExact(model) else runtime.switchModelExact(model)) catch |err| {
             if (err != error.OpenCodeUnavailable) return err;
             self.state.mode = .normal;
@@ -2486,7 +2486,7 @@ pub const App = struct {
         var own: std.ArrayList(ai_types.Model) = .empty;
         defer own.deinit(self.allocator);
         for (runtime.availableModels()) |model| {
-            if (!std.mem.eql(u8, model.api, tui_oap_execution.away_api)) try own.append(self.allocator, model);
+            if (!std.mem.eql(u8, model.api, tui_oxap_execution.away_api)) try own.append(self.allocator, model);
         }
         _ = try self.applyModels(own.items);
     }
@@ -3885,7 +3885,7 @@ pub const App = struct {
     }
 
     fn persistSelectedModel(self: *App, model: ai_types.Model) !void {
-        if (std.mem.eql(u8, model.api, tui_oap_execution.away_api)) return;
+        if (std.mem.eql(u8, model.api, tui_oxap_execution.away_api)) return;
         var store = try tui_config.Store.initDefault(self.allocator);
         defer store.deinit();
         var cfg = try store.load();
@@ -5761,7 +5761,7 @@ pub const over_oap_compaction_refusal = "this session's endpoint does not take a
 pub const Execution = union(enum) {
     in_process,
     attach: struct { url: []const u8, adapter: []const u8 },
-    served: tui_oap_execution.Served,
+    served: tui_oxap_execution.Served,
 };
 
 pub fn runWith(allocator: std.mem.Allocator, io: std.Io, context_window: ?u32, execution_mode: Execution) !void {
@@ -5790,9 +5790,9 @@ pub fn runWith(allocator: std.mem.Allocator, io: std.Io, context_window: ?u32, e
     const route = if (execution_mode == .in_process and fixture == null) opencode_route.Route.discover(allocator, &environ_map) catch null else null;
     defer if (route) |held| held.destroy();
     const execution = switch (execution_mode) {
-        .attach => |target| try tui_oap_execution.OapExecution.attach(allocator, target.url, target.adapter),
-        .in_process => try tui_oap_execution.OapExecution.create(allocator, options),
-        .served => |adapter| try tui_oap_execution.OapExecution.over(allocator, adapter),
+        .attach => |target| try tui_oxap_execution.OxapExecution.attach(allocator, target.url, target.adapter),
+        .in_process => try tui_oxap_execution.OxapExecution.create(allocator, options),
+        .served => |adapter| try tui_oxap_execution.OxapExecution.over(allocator, adapter),
     };
     defer execution.destroy();
     if (history_store) |*store| execution.setHistory(.{ .ctx = store, .load = loadSavedHistory });
@@ -5810,7 +5810,7 @@ pub fn runWith(allocator: std.mem.Allocator, io: std.Io, context_window: ?u32, e
     try program.run();
 }
 
-fn hostHistory(allocator: std.mem.Allocator, execution: *tui_oap_execution.OapExecution) ?*session_store.Store {
+fn hostHistory(allocator: std.mem.Allocator, execution: *tui_oxap_execution.OxapExecution) ?*session_store.Store {
     const store = allocator.create(session_store.Store) catch return null;
     store.* = session_store.Store.initDefault(allocator) catch {
         allocator.destroy(store);
@@ -5937,7 +5937,7 @@ test "App started with no provider logged in has no model, says how to log in, a
     production.initBridge();
     try std.testing.expectEqual(@as(usize, 0), production.models.len);
     var options = production.options();
-    const execution = try tui_oap_execution.OapExecution.create(std.testing.allocator, options);
+    const execution = try tui_oxap_execution.OxapExecution.create(std.testing.allocator, options);
     defer execution.destroy();
     options.remote = execution.remote();
     var app = try App.init(std.testing.allocator, options);
@@ -6087,8 +6087,8 @@ test "a pending model switch applies once idle even with follow-ups queued, whil
 test "picking an OpenCode model says a new session starts only when it changes, and is not kept as the next launch's model" {
     var opencode_model = defaultModel();
     opencode_model.id = "opencode/mimo-v2.6-flash-free";
-    opencode_model.api = tui_oap_execution.away_api;
-    opencode_model.provider = tui_oap_execution.away_api;
+    opencode_model.api = tui_oxap_execution.away_api;
+    opencode_model.provider = tui_oxap_execution.away_api;
     const runtime = try std.testing.allocator.create(session_runtime.SessionRuntime);
     errdefer std.testing.allocator.destroy(runtime);
     runtime.* = try session_runtime.SessionRuntime.init(std.testing.allocator, .{ .models = &[_]ai_types.Model{ defaultModel(), opencode_model }, .initial_model_id = defaultModel().id });
@@ -6117,8 +6117,8 @@ test "picking an OpenCode model says a new session starts only when it changes, 
 test "OpenCode's models stay offered when the catalog refreshes without them" {
     var opencode_model = defaultModel();
     opencode_model.id = "opencode/mimo-v2.6-flash-free";
-    opencode_model.api = tui_oap_execution.away_api;
-    opencode_model.provider = tui_oap_execution.away_api;
+    opencode_model.api = tui_oxap_execution.away_api;
+    opencode_model.provider = tui_oxap_execution.away_api;
     var third = defaultModel();
     third.id = "third-model";
     const runtime = try std.testing.allocator.create(session_runtime.SessionRuntime);
@@ -6590,7 +6590,7 @@ const QuitEnding = enum { now, quit_again, run_ends };
 fn quitWithRunActive(ending: QuitEnding) !void {
     var provider = fixture_provider.MockProvider.init(.{ .steps = &.{.{ .wait_for_cancel = {} }} });
     const models = [_]ai_types.Model{defaultModel()};
-    const execution = try tui_oap_execution.OapExecution.create(std.testing.allocator, .{ .protocol = provider.protocolClient(), .models = &models });
+    const execution = try tui_oxap_execution.OxapExecution.create(std.testing.allocator, .{ .protocol = provider.protocolClient(), .models = &models });
     defer execution.destroy();
     var model = TuiModel{ .app = try App.init(std.testing.allocator, .{ .models = &models, .remote = execution.remote() }) };
     defer model.deinit();
@@ -7423,7 +7423,7 @@ test "App init takes mode settings from options, not the environment" {
 
 test "an app over the in-process endpoint opens without the attached-hub notice, which only an attached session shows" {
     const models = [_]ai_types.Model{auto_compact_test_model};
-    const execution = try tui_oap_execution.OapExecution.create(std.testing.allocator, .{ .models = &models });
+    const execution = try tui_oxap_execution.OxapExecution.create(std.testing.allocator, .{ .models = &models });
     defer execution.destroy();
     var app = try App.init(std.testing.allocator, .{ .models = &models, .remote = execution.remote() });
     defer app.deinit();
@@ -7441,7 +7441,7 @@ test "an app over the in-process endpoint opens without the attached-hub notice,
 
 test "an app over OAP creates an automatic worktree only when its endpoint moves the workspace live" {
     const models = [_]ai_types.Model{auto_compact_test_model};
-    const execution = try tui_oap_execution.OapExecution.create(std.testing.allocator, .{ .models = &models });
+    const execution = try tui_oxap_execution.OxapExecution.create(std.testing.allocator, .{ .models = &models });
     defer execution.destroy();
     var app = try App.init(std.testing.allocator, .{ .models = &models, .auto_worktree = true, .remote = execution.remote() });
     defer app.deinit();
@@ -7967,7 +7967,7 @@ test "App over the in-process endpoint saves each message once, from the loop's 
     defer std.testing.allocator.free(base);
     var provider = fixture_provider.MockProvider.init(.{ .steps = &.{.{ .text = "the endpoint's reply" }} });
     const models = [_]ai_types.Model{defaultModel()};
-    const execution = try tui_oap_execution.OapExecution.create(std.testing.allocator, .{ .protocol = provider.protocolClient(), .models = &models });
+    const execution = try tui_oxap_execution.OxapExecution.create(std.testing.allocator, .{ .protocol = provider.protocolClient(), .models = &models });
     defer execution.destroy();
     var app = try sessionTestApp(base, "endpoint-records");
     defer app.deinit();
@@ -10483,7 +10483,7 @@ test "resume over OAP reopens the saved session after a turn has opened one, wit
     defer std.testing.allocator.free(base);
     var provider = fixture_provider.MockProvider.init(.{ .steps = &.{.{ .text = "a reply" }} });
     const models = [_]ai_types.Model{defaultModel()};
-    const execution = try tui_oap_execution.OapExecution.create(std.testing.allocator, .{ .protocol = provider.protocolClient(), .models = &models });
+    const execution = try tui_oxap_execution.OxapExecution.create(std.testing.allocator, .{ .protocol = provider.protocolClient(), .models = &models });
     defer execution.destroy();
     var app = try App.init(std.testing.allocator, .{ .models = &models, .remote = execution.remote() });
     defer app.deinit();
@@ -10508,7 +10508,7 @@ test "a refused resume over OAP leaves the open session's workspace and the show
     defer std.testing.allocator.free(base);
     var provider = fixture_provider.MockProvider.init(.{ .steps = &.{.{ .text = "a reply" }} });
     const models = [_]ai_types.Model{defaultModel()};
-    const execution = try tui_oap_execution.OapExecution.create(std.testing.allocator, .{ .protocol = provider.protocolClient(), .models = &models });
+    const execution = try tui_oxap_execution.OxapExecution.create(std.testing.allocator, .{ .protocol = provider.protocolClient(), .models = &models });
     defer execution.destroy();
     var app = try App.init(std.testing.allocator, .{ .models = &models, .remote = execution.remote() });
     defer app.deinit();

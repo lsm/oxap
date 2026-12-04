@@ -186,6 +186,7 @@ class VtScreen:
         return [" "] * self.cols
 
     def feed(self, data):
+        """Update the screen and return the plain text of the bytes consumed."""
         self.buf += data
         b = self.buf
         i = 0
@@ -225,6 +226,8 @@ class VtScreen:
                     i = end
                     continue
                 if nxt in (0x28, 0x29, 0x2A, 0x2B):
+                    if i + 2 >= n:
+                        break
                     i += 3
                     continue
                 if nxt == 0x37:
@@ -264,6 +267,7 @@ class VtScreen:
                 continue
             i += 1
         self.buf = b[i:]
+        return plain_text(b[:i])
 
     def _put(self, char):
         width = cell_width(char)
@@ -480,8 +484,7 @@ class PtySession:
         if self.first_output_ms is None:
             self.first_output_ms = (now - self.spawned_at) * 1000.0
         self.chunks.append((now, chunk))
-        self.plain += plain_text(chunk)
-        self.screen.feed(chunk)
+        self.plain += self.screen.feed(chunk)
         self.answerTerminalProbes(chunk)
         return now
 

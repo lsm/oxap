@@ -1,14 +1,14 @@
 
 import type { Envelope } from './protocol.js';
 
-export class OapError extends Error {
+export class OxapError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
     this.name = new.target.name;
   }
 }
 
-export class ServerError extends OapError {
+export class ServerError extends OxapError {
   readonly status: number;
   readonly code: string;
   readonly serverMessage: string;
@@ -39,7 +39,7 @@ export function serverCode(err: unknown): string | null {
   return err instanceof ServerError && err.code !== '' ? err.code : null;
 }
 
-export class OverflowError extends OapError {
+export class OverflowError extends OxapError {
   readonly runId: string;
   readonly lastSequence: bigint;
   readonly signalMessage: string;
@@ -54,7 +54,7 @@ export class OverflowError extends OapError {
   }
 }
 
-export class ReplayGapError extends OapError {
+export class ReplayGapError extends OxapError {
   readonly runId: string;
   readonly requestedAfter: bigint;
   readonly oldestAvailable: bigint;
@@ -80,7 +80,7 @@ export class ReplayGapError extends OapError {
   }
 }
 
-export class DisconnectError extends OapError {
+export class DisconnectError extends OxapError {
   readonly runId: string;
   readonly lastSequence: bigint;
 
@@ -93,7 +93,7 @@ export class DisconnectError extends OapError {
   }
 }
 
-export class MalformedFrameError extends OapError {
+export class MalformedFrameError extends OxapError {
   readonly detail: string;
 
   constructor(detail: string, cause?: unknown) {
@@ -107,7 +107,7 @@ export class MalformedFrameError extends OapError {
   }
 }
 
-export class DuplicateSequenceError extends OapError {
+export class DuplicateSequenceError extends OxapError {
   readonly runId: string;
   readonly sequence: bigint;
 
@@ -118,7 +118,7 @@ export class DuplicateSequenceError extends OapError {
   }
 }
 
-export class SequenceGapError extends OapError {
+export class SequenceGapError extends OxapError {
   readonly runId: string;
   readonly expected: bigint;
   readonly observed: bigint;
@@ -131,7 +131,7 @@ export class SequenceGapError extends OapError {
   }
 }
 
-export class ResumeMismatchError extends OapError {
+export class ResumeMismatchError extends OxapError {
   readonly afterSequence: bigint;
   readonly expectedRunId: string;
   readonly observedRunId: string;
@@ -148,7 +148,7 @@ export class ResumeMismatchError extends OapError {
   }
 }
 
-export class AbortedError extends OapError {
+export class AbortedError extends OxapError {
   constructor(detail = 'operation aborted') {
     super(`client: ${detail}`);
   }
