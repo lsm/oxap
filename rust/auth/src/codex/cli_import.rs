@@ -16,10 +16,39 @@ const CODEX_KEYCHAIN_SERVICE: &str = "Codex Auth";
 const MAX_AUTH_BYTES: u64 = 1024 * 1024;
 
 pub fn import_cli(store: &mut AuthStore, home: &Path, keychain: &dyn Keychain) {
-    let codex_home = std::env::var_os("CODEX_HOME")
+    import_from(store, &codex_home(home), keychain);
+}
+
+pub fn client_version(home: &Path) -> Option<String> {
+    let home = codex_home(home);
+    version_field(
+        &home.join("models_cache.json"),
+        "client_version",
+        2 * 1024 * 1024,
+    )
+    .or_else(|| version_field(&home.join("version.json"), "latest_version", 16 * 1024))
+}
+
+fn codex_home(home: &Path) -> PathBuf {
+    std::env::var_os("CODEX_HOME")
         .filter(|path| !path.is_empty())
-        .map_or_else(|| home.join(".codex"), PathBuf::from);
-    import_from(store, &codex_home, keychain);
+        .map_or_else(|| home.join(".codex"), PathBuf::from)
+}
+
+fn version_field(path: &Path, field: &str, limit: u64) -> Option<String> {
+    let mut content = Vec::new();
+    File::open(path)
+        .ok()?
+        .take(limit + 1)
+        .read_to_end(&mut content)
+        .ok()?;
+    if content.len() as u64 > limit {
+        return None;
+    }
+    let value: Value = serde_json::from_slice(&content).ok()?;
+    let version = value.get(field)?.as_str()?;
+    (!version.is_empty() && version.bytes().all(|byte| byte.is_ascii_graphic()))
+        .then(|| version.to_owned())
 }
 
 fn import_from(store: &mut AuthStore, codex_home: &Path, keychain: &dyn Keychain) {

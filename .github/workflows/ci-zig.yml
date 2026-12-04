@@ -85,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, transport, protocol, providers, utils, makai-cli, tui, tools, agent-types, agent-loop, agent-mod, agent-bridge, agent-unit, validation, adapter, stdio-host, hub]
+        group: [core, transport, protocol, providers, utils, oxap-cli, tui, tools, agent-types, agent-loop, agent-mod, agent-bridge, agent-unit, validation, adapter, stdio-host, hub]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -685,6 +685,14 @@ jobs:
         env:
           OXAP_SDK_BINARY_PATH: ${{ runner.temp }}/rust-sdk-launch/oxap
         run: cargo test --all-features
+
+      - name: Verify Rust Codex and Azure Responses over stdio
+        working-directory: .
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/rust/target
+        run: |
+          python3 .claude/skills/verify/scripts/rust-azure-wire.py --codex --output-dir "$RUNNER_TEMP/codex-wire"
+          python3 .claude/skills/verify/scripts/rust-azure-wire.py --output-dir "$RUNNER_TEMP/azure-wire"
 
       - name: Verify Rust artifact writes across process restarts
         working-directory: .

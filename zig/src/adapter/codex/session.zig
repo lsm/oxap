@@ -4,7 +4,7 @@ const harness_pins = @import("harness_pins");
 const contract = @import("contract");
 const rpc = @import("rpc");
 const native = @import("native");
-const oap = @import("oap_types");
+const oap = @import("oxap_types");
 const ContextUsage = oap.ContextUsage;
 
 pub const codex_commit = harness_pins.codex_app_server_endpoint_version;

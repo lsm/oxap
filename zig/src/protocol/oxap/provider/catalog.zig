@@ -1,7 +1,7 @@
 const std = @import("std");
 const provider_catalog = @import("provider_catalog");
 
-const types = @import("oap_provider_types");
+const types = @import("oxap_provider_types");
 const ai_types = @import("ai_types");
 
 pub const OAPX_API_NAMES = [_][]const u8{

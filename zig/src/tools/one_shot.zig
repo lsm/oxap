@@ -1,10 +1,10 @@
 const std = @import("std");
 const builtin = @import("builtin");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 const compat = @import("compat");
 const endpoint_client = @import("endpoint_client");
 
-pub const profile = oap_types.PROFILE;
+pub const profile = oxap_types.PROFILE;
 
 const envelope_overhead: usize = 4096;
 const exit_grace_ms: i64 = 5000;
@@ -339,7 +339,7 @@ pub const Driver = struct {
 
     pub fn start(self: *Driver) ![]const u8 {
         return self.request("protocol.initialize.request", .{
-            .protocol_versions = &[_][]const u8{oap_types.VERSION},
+            .protocol_versions = &[_][]const u8{oxap_types.VERSION},
             .profiles = &[_][]const u8{profile},
         });
     }
@@ -472,8 +472,8 @@ pub const Driver = struct {
     fn encode(self: *Driver, id: []const u8, kind: []const u8, run_id: ?[]const u8, payload: anytype) ![]const u8 {
         const session_id: ?[]const u8 = if (self.session_id.len > 0) self.session_id else null;
         return std.json.Stringify.valueAlloc(self.arena, .{
-            .protocol = oap_types.PROTOCOL,
-            .version = oap_types.VERSION,
+            .protocol = oxap_types.PROTOCOL,
+            .version = oxap_types.VERSION,
             .profile = profile,
             .type = kind,
             .id = id,

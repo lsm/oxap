@@ -4,7 +4,7 @@ const auth_types = @import("auth_types");
 const auth_server = @import("auth_server");
 const auth_providers = @import("auth/providers");
 const json_writer = @import("json_writer");
-const oap_types = @import("oap_types");
+const oxap_types = @import("oxap_types");
 
 const OwnedSlice = auth_types.OwnedSlice;
 
@@ -79,7 +79,7 @@ pub const Adapter = struct {
         const type_value = root.get("type") orelse return false;
         if (type_value != .string or !isAuthRequest(type_value.string)) return false;
         const profile = stringField(root, "profile") orelse return false;
-        if (!std.mem.eql(u8, profile, oap_types.PROFILE)) return false;
+        if (!std.mem.eql(u8, profile, oxap_types.PROFILE)) return false;
 
         const request_id = stringField(root, "id") orelse return error.InvalidAuthEnvelope;
         if (request_id.len == 0) return error.InvalidAuthEnvelope;
@@ -89,8 +89,8 @@ pub const Adapter = struct {
         }
         const protocol = stringField(root, "protocol") orelse return error.InvalidAuthEnvelope;
         const version = stringField(root, "version") orelse return error.InvalidAuthEnvelope;
-        if (!std.mem.eql(u8, protocol, oap_types.PROTOCOL) or
-            !std.mem.eql(u8, version, oap_types.VERSION))
+        if (!std.mem.eql(u8, protocol, oxap_types.PROTOCOL) or
+            !std.mem.eql(u8, version, oxap_types.VERSION))
         {
             try self.emitError(request_id, "invalid_request", "invalid OAP auth envelope");
             return true;
@@ -453,9 +453,9 @@ pub const Adapter = struct {
         const id = try auth_types.ulidToString(auth_types.generateUlid(), self.allocator);
         defer self.allocator.free(id);
         try writer.beginObject();
-        try writer.writeStringField("protocol", oap_types.PROTOCOL);
-        try writer.writeStringField("version", oap_types.VERSION);
-        try writer.writeStringField("profile", oap_types.PROFILE);
+        try writer.writeStringField("protocol", oxap_types.PROTOCOL);
+        try writer.writeStringField("version", oxap_types.VERSION);
+        try writer.writeStringField("profile", oxap_types.PROFILE);
         try writer.writeStringField("type", type_name);
         try writer.writeStringField("id", id);
         if (in_reply_to) |reply_id| try writer.writeStringField("in_reply_to", reply_id);

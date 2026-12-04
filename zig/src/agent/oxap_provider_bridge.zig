@@ -3,10 +3,10 @@ const compat = @import("compat");
 const ai_types = @import("ai_types");
 const agent_types = @import("agent_types");
 const event_stream = @import("event_stream");
-const oap_types = @import("oap_types");
-const provider_types = @import("oap_provider_types");
-const provider_envelope = @import("oap_provider_envelope");
-const provider_catalog = @import("oap_provider_catalog");
+const oxap_types = @import("oxap_types");
+const provider_types = @import("oxap_provider_types");
+const provider_envelope = @import("oxap_provider_envelope");
+const provider_catalog = @import("oxap_provider_catalog");
 
 pub const TransportFactory = struct {
     ctx: ?*anyopaque = null,
@@ -127,17 +127,17 @@ fn toolResultJson(allocator: std.mem.Allocator, result: ai_types.ToolResultMessa
     return std.json.Stringify.valueAlloc(allocator, text.items, .{});
 }
 
-fn requestMessages(allocator: std.mem.Allocator, context: ai_types.Context) ![]oap_types.Message {
-    var messages = std.ArrayList(oap_types.Message).empty;
+fn requestMessages(allocator: std.mem.Allocator, context: ai_types.Context) ![]oxap_types.Message {
+    var messages = std.ArrayList(oxap_types.Message).empty;
     if (context.getSystemPrompt()) |system| {
         try messages.append(allocator, .{ .role = .system, .content = .{ .text = system } });
     }
     for (context.messages) |message| switch (message) {
         .user => |user| {
-            const content: oap_types.Content = switch (user.content) {
+            const content: oxap_types.Content = switch (user.content) {
                 .text => |value| .{ .text = value },
                 .parts => |parts| blk: {
-                    const out = try allocator.alloc(oap_types.ContentPart, parts.len);
+                    const out = try allocator.alloc(oxap_types.ContentPart, parts.len);
                     for (parts, 0..) |part, index| out[index] = switch (part) {
                         .text => |value| .{ .text = value.text },
                         .image => return error.UnsupportedInputContent,
@@ -148,7 +148,7 @@ fn requestMessages(allocator: std.mem.Allocator, context: ai_types.Context) ![]o
             try messages.append(allocator, .{ .role = .user, .content = content });
         },
         .assistant => |assistant| {
-            const parts = try allocator.alloc(oap_types.ContentPart, assistant.content.len);
+            const parts = try allocator.alloc(oxap_types.ContentPart, assistant.content.len);
             for (assistant.content, 0..) |part, index| parts[index] = switch (part) {
                 .text => |value| .{ .text = value.text },
                 .thinking => |value| .{ .reasoning = .{ .text = value.thinking, .carry = value.thinking_signature } },
@@ -163,7 +163,7 @@ fn requestMessages(allocator: std.mem.Allocator, context: ai_types.Context) ![]o
             try messages.append(allocator, .{ .role = .assistant, .content = .{ .parts = parts } });
         },
         .tool_result => |result| {
-            const parts = try allocator.alloc(oap_types.ContentPart, 1);
+            const parts = try allocator.alloc(oxap_types.ContentPart, 1);
             parts[0] = .{ .tool_result = .{
                 .tool_call_id = result.tool_call_id,
                 .result_json = try toolResultJson(allocator, result),
@@ -271,7 +271,7 @@ fn appendTextContent(allocator: std.mem.Allocator, blocks: *std.ArrayList(ai_typ
     try blocks.append(allocator, .{ .text = .{ .text = body } });
 }
 
-fn appendReasoningContent(allocator: std.mem.Allocator, blocks: *std.ArrayList(ai_types.AssistantContent), value: oap_types.ReasoningPart) !void {
+fn appendReasoningContent(allocator: std.mem.Allocator, blocks: *std.ArrayList(ai_types.AssistantContent), value: oxap_types.ReasoningPart) !void {
     const body = try dupeOwnedOrEmpty(allocator, value.text);
     errdefer if (body.len > 0) allocator.free(body);
     const carry = if (value.carry) |signature| try allocator.dupe(u8, signature) else null;
@@ -279,7 +279,7 @@ fn appendReasoningContent(allocator: std.mem.Allocator, blocks: *std.ArrayList(a
     try blocks.append(allocator, .{ .thinking = .{ .thinking = body, .thinking_signature = carry } });
 }
 
-fn appendToolCallContent(allocator: std.mem.Allocator, blocks: *std.ArrayList(ai_types.AssistantContent), value: oap_types.ToolCallPart) !void {
+fn appendToolCallContent(allocator: std.mem.Allocator, blocks: *std.ArrayList(ai_types.AssistantContent), value: oxap_types.ToolCallPart) !void {
     const id = try allocator.dupe(u8, value.tool_call_id);
     errdefer allocator.free(id);
     const name = try allocator.dupe(u8, value.name);
@@ -296,7 +296,7 @@ fn appendToolCallContent(allocator: std.mem.Allocator, blocks: *std.ArrayList(ai
     } });
 }
 
-fn assistantMessage(allocator: std.mem.Allocator, model: ai_types.Model, source: oap_types.Message, reason: ai_types.StopReason, usage: ?oap_types.Usage) !ai_types.AssistantMessage {
+fn assistantMessage(allocator: std.mem.Allocator, model: ai_types.Model, source: oxap_types.Message, reason: ai_types.StopReason, usage: ?oxap_types.Usage) !ai_types.AssistantMessage {
     if (source.role != .assistant) return error.UnexpectedTerminalRole;
     var blocks = std.ArrayList(ai_types.AssistantContent).empty;
     errdefer {
@@ -786,12 +786,12 @@ test "bridge retains terminal tool calls and typed credential failures" {
         .context_window = 1024,
         .max_tokens = 128,
     };
-    const oap_parts = [_]oap_types.ContentPart{.{ .tool_call = .{
+    const oap_parts = [_]oxap_types.ContentPart{.{ .tool_call = .{
         .tool_call_id = "call-1",
         .name = "shell_execute",
         .arguments_json = "{\"command\":\"ls\"}",
     } }};
-    const oap_message: oap_types.Message = .{
+    const oap_message: oxap_types.Message = .{
         .role = .assistant,
         .content = .{ .parts = @constCast(&oap_parts) },
     };
@@ -838,8 +838,8 @@ test "terminal message conversion keeps the cache counts the provider reported" 
         .context_window = 1024,
         .max_tokens = 128,
     };
-    const parts = [_]oap_types.ContentPart{.{ .text = "cached" }};
-    const message: oap_types.Message = .{ .role = .assistant, .content = .{ .parts = @constCast(&parts) } };
+    const parts = [_]oxap_types.ContentPart{.{ .text = "cached" }};
+    const message: oxap_types.Message = .{ .role = .assistant, .content = .{ .parts = @constCast(&parts) } };
     var terminal = try assistantMessage(allocator, model, message, .stop, .{ .input_tokens = 4, .cache_read_input_tokens = 9, .cache_write_input_tokens = 3, .output_tokens = 2, .total_tokens = 18 });
     defer terminal.deinit(allocator);
     try std.testing.expectEqual(@as(u64, 4), terminal.usage.input);
@@ -892,7 +892,7 @@ test "terminal message conversion unwinds every allocation failure" {
         .context_window = 1024,
         .max_tokens = 128,
     };
-    const parts = [_]oap_types.ContentPart{
+    const parts = [_]oxap_types.ContentPart{
         .{ .text = "hello" },
         .{ .reasoning = .{ .text = "thinking", .carry = "reasoning-signature" } },
         .{ .tool_call = .{
@@ -902,9 +902,9 @@ test "terminal message conversion unwinds every allocation failure" {
             .carry = "tool-signature",
         } },
     };
-    const message: oap_types.Message = .{ .role = .assistant, .content = .{ .parts = @constCast(&parts) } };
+    const message: oxap_types.Message = .{ .role = .assistant, .content = .{ .parts = @constCast(&parts) } };
     const Probe = struct {
-        fn run(allocator: std.mem.Allocator, source_model: ai_types.Model, source_message: oap_types.Message) !void {
+        fn run(allocator: std.mem.Allocator, source_model: ai_types.Model, source_message: oxap_types.Message) !void {
             var completed = try assistantMessage(allocator, source_model, source_message, .tool_use, null);
             defer completed.deinit(allocator);
         }

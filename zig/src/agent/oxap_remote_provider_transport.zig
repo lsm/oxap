@@ -2,10 +2,10 @@ const std = @import("std");
 const compat = @import("compat");
 const ai_types = @import("ai_types");
 const bridge = @import("agent_oxap_provider_bridge");
-const http_client = @import("oap_provider_http_client");
-const http_policy = @import("oap_provider_http_policy");
-const provider_envelope = @import("oap_provider_envelope");
-const provider_types = @import("oap_provider_types");
+const http_client = @import("oxap_provider_http_client");
+const http_policy = @import("oxap_provider_http_policy");
+const provider_envelope = @import("oxap_provider_envelope");
+const provider_types = @import("oxap_provider_types");
 
 pub const Config = struct {
     base_url: []const u8,
