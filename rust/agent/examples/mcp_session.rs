@@ -1,6 +1,7 @@
 #[cfg(unix)]
 mod probe {
     use std::path::Path;
+    use std::process::Command;
     use std::sync::{Arc, Mutex};
     use std::thread;
     use std::time::{Duration, Instant};
@@ -20,6 +21,16 @@ mod probe {
     use oxap_tools::mcp::ServerConfig;
     use oxap_tools::permission::{Approval, Engine, Operation};
     use serde_json::{json, Value};
+
+    const PROCESS_EXIT_CHECK: &str = r#"
+import os, sys
+
+try:
+    os.kill(int(sys.argv[1]), 0)
+except ProcessLookupError:
+    sys.exit(0)
+sys.exit('MCP process is still alive after session close')
+"#;
 
     #[derive(Default)]
     struct ModelProbe {
@@ -154,7 +165,11 @@ mod probe {
         verify_permissions(&session, config.clone())?;
         let pending = verify_cancel(&session, config, workspace)?;
         drop(session);
-        assert!(workspace.join("process-closed").is_file());
+        let pid = std::fs::read_to_string(workspace.join("process-pid"))?;
+        let status = Command::new(python)
+            .args(["-c", PROCESS_EXIT_CHECK, &pid])
+            .status()?;
+        assert!(status.success(), "{status}");
         assert!(pending.result().is_some());
         println!("calls=process,http cancellation=observed close=process,http");
         Ok(())
@@ -290,11 +305,7 @@ mod probe {
             config,
             vec![Message::User(UserContent::Text("Cancel this call".into()))],
         )?;
-        let deadline = Instant::now() + Duration::from_secs(3);
-        while !workspace.join("process-pending").is_file() {
-            assert!(Instant::now() < deadline, "process never received the call");
-            thread::sleep(Duration::from_millis(10));
-        }
+        wait_for_marker(&workspace.join("process-pending"));
         run.cancel();
         loop {
             if let AgentEvent::AgentEnd(result) =
@@ -305,7 +316,19 @@ mod probe {
             }
         }
         assert!(run.wait().is_some());
+        wait_for_marker(&workspace.join("process-cancelled"));
         Ok(run)
+    }
+
+    fn wait_for_marker(path: &Path) {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !path.is_file() {
+            assert!(
+                Instant::now() < deadline,
+                "missing fixture marker: {path:?}"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 
     fn config(streamer: Arc<ModelProbe>, builtin: Tool) -> Config {

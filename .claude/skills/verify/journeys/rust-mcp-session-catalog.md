@@ -26,5 +26,5 @@ session deletion. The destructive tool produces a refusal without a prompt.
 The two external tools prompt when an approver is configured and produce the
 result from their own source when approved. Without a gate, all MCP tools are
 refused. The caller still answers the native tool. The process fixture observes
-cancellation for the pending request ID and closes its input when the session
-is dropped, while the caller still holds the run.
+cancellation for the pending request ID. Dropping the session reaps the
+process while the caller still holds the run.

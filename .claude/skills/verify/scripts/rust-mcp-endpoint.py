@@ -30,9 +30,10 @@ for line in sys.stdin:
 '''
 
 agent_stdio = '''
-import json, pathlib, sys
+import json, os, pathlib, sys
 
 workspace = pathlib.Path(sys.argv[1])
+(workspace / 'process-pid').write_text(str(os.getpid()))
 pending = None
 for line in sys.stdin:
     message = json.loads(line)
@@ -56,7 +57,6 @@ for line in sys.stdin:
             continue
         result = {'content': [{'type': 'text', 'text': 'process:' + text}]}
     print(json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'result': result}), flush=True)
-(workspace / 'process-closed').touch()
 '''
 
 class Server(http.server.BaseHTTPRequestHandler):
