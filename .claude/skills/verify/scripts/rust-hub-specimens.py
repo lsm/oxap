@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ask oap-rust-hub serve provider --stdio for specimens, with and without
+"""Ask oxap-rust-hub serve provider --stdio for specimens, with and without
 --specimens, and require the frames drafts/provider-stdio.md specifies.
 
 Usage: rust-hub-specimens.py RUST_HUB [--zig OXAP] [--without-grant-channel]

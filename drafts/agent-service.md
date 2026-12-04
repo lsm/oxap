@@ -733,7 +733,7 @@ rather than reporting a run it did not settle. Both refusals carry
 `backend_failed` there, so one code means the run store failed; `goxap hub`
 answers an unreadable store with `open_failed`.
 Because a settled run id must never run again, `goxap hub`,
-`goxap serve agent`, `oap-rust-hub serve` and `oap-rust-hub serve agent` with a
+`goxap serve agent`, `oxap-rust-hub serve` and `oxap-rust-hub serve agent` with a
 session history give their adapters ids carrying a
 tag drawn once per process start, `<kind>-<8 hex>-<n>`, so a restarted hub
 never reissues the id of a run the restart cut off. Without a history ids stay
@@ -774,7 +774,7 @@ list in `recovery` names it.
 The Rust hub re-delivers the same way and reports the same pairs, queued
 runs and session status. It records each new run's events in the run store as
 they arrive but publishes none until the open response is written, so none
-reaches a subscriber before it; `oap-rust-hub serve agent` subscribes to each
+reaches a subscriber before it; `oxap-rust-hub serve agent` subscribes to each
 new run and streams it after the response. Rust:
 `a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_recorded_started_but_published_after_the_response`
 and `a_reopen_pumps_each_redelivered_run_after_its_response`. Every harness the
@@ -2537,7 +2537,7 @@ for the next exit. Go's context cancels the same call, which is why Go's
 | Every run a snapshot lists is cancelled | `TestCloseCancelsEveryRunTheSnapshotLists` |
 | A run named only as the active run is still cancelled | `TestCloseFallsBackToTheNamedActiveRun` |
 | The window is 10 s for the hub, 5 s per stdio stage | every shutdown test drives a short custom window (`TestShutdownBoundedWhileWorkerStuck`, `TestTeardownStopsWhenAWriteParksForever`); **gap G8** — only the defaults are unpinned |
-| SIGINT and SIGTERM end serving as Decision 0050 rule 4 maps them, and the exit is zero | Go: the first starts a graceful shutdown, the second forces it, a third ends serving outright, and `runHub` returns nil. Zig: `oapx serve` installs both handlers before it serves; the first signal starts a graceful shutdown and the second forces it, and once serving ends the sweep runs on the signal path exactly as it runs on a hangup. Rust: `oap-rust-hub serve --stdio` maps them as Go does, a third ending serving even while an earlier shutdown or a `shutdown` request is parked, and `serve --addr` maps the first two the same way; no Rust test pins a third signal on HTTP |
+| SIGINT and SIGTERM end serving as Decision 0050 rule 4 maps them, and the exit is zero | Go: the first starts a graceful shutdown, the second forces it, a third ends serving outright, and `runHub` returns nil. Zig: `oapx serve` installs both handlers before it serves; the first signal starts a graceful shutdown and the second forces it, and once serving ends the sweep runs on the signal path exactly as it runs on a hangup. Rust: `oxap-rust-hub serve --stdio` maps them as Go does, a third ending serving even while an earlier shutdown or a `shutdown` request is parked, and `serve --addr` maps the first two the same way; no Rust test pins a third signal on HTTP |
 | **Where a signal can be taken, it is; where the loop cannot observe one, the default disposition stands** | Zig: `hubTakesSignals` gates the handler and the pollable handle on the same answer, because installing a handler the loop never polls for is worse than not installing one. On Windows the stdio read is not pollable, so the hub installs no console handler, says so on stderr, and Ctrl+C terminates the process as it did before — a bounded sweep on a signal is [#460](https://github.com/lsm/open-agent-protocol/issues/460)'s work, not this rule's |
 
 ## Known gaps

@@ -1140,8 +1140,8 @@ validator diagnostics and an in-memory trace. Its JSON representation omits
 the trace. The repository example prints the report and exits 1 on failure.
 
 ```sh
-cargo build --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-cargo run --manifest-path rust/Cargo.toml -p oxap-conformance --example endpoint_conformance -- rust/target/debug/oap-rust-hub serve agent
+cargo build --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
+cargo run --manifest-path rust/Cargo.toml -p oxap-conformance --example endpoint_conformance -- rust/target/debug/oxap-rust-hub serve agent
 ```
 
 The binding carries cursor replay as a transport control frame — the same

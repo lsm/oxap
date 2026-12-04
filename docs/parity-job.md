@@ -123,8 +123,8 @@ never `sequence`.
 
 ```sh
 zig build --build-file zig/build.zig install --prefix /tmp/oapx
-cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-OXAP_ZIG_BIN=/tmp/oapx/bin/oxap OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
+OXAP_ZIG_BIN=/tmp/oapx/bin/oxap OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
   bash .claude/skills/verify/scripts/backend-parity.sh
 OXAP_ZIG_BIN=/tmp/oapx/bin/oxap go test ./go/cmd/goxap/ \
   -run TestMemoryBackendMatchesOxap

@@ -360,12 +360,12 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Build the Rust endpoint
-        run: cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
+        run: cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
 
       - name: Compare the served Zig, Go, and Rust backends
         env:
           OXAP_ZIG_BIN: /tmp/oapx-parity/bin/oxap
-          OXAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oap-rust-hub
+          OXAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oxap-rust-hub
         run: bash .claude/skills/verify/scripts/backend-parity.sh
 
       - name: Setup Node for SDK command parity
@@ -384,14 +384,14 @@ jobs:
           python-version: "3.11"
 
       - name: Compare Zig and Rust auth usage
-        run: python3 .claude/skills/verify/scripts/rust-auth-usage.py /tmp/oapx-parity/bin/oxap rust/target/debug/oap-rust-hub
+        run: python3 .claude/skills/verify/scripts/rust-auth-usage.py /tmp/oapx-parity/bin/oxap rust/target/debug/oxap-rust-hub
 
       - name: Require command exit evidence through every public SDK
         run: python3 .claude/skills/verify/scripts/sdk-command-result.py --oapx /tmp/oapx-parity/bin/oxap --output-dir /tmp/oap-sdk-command
 
       - name: Verify Rust skill catalogs, provider model metadata and stored Copilot discovery
         run: |
-          rust_hub=rust/target/debug/oap-rust-hub
+          rust_hub=rust/target/debug/oxap-rust-hub
           npm --prefix clients/ts run build
           python3 .claude/skills/verify/scripts/hub-skills.py "$rust_hub" --rust
           python3 .claude/skills/verify/scripts/rust-hub-model-metadata.py "$rust_hub"
@@ -401,7 +401,7 @@ jobs:
       - name: Require the Go inference layer to serve the trace oapx and the Rust hub serve
         env:
           OXAP_ZIG_BIN: /tmp/oapx-parity/bin/oxap
-          OXAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oap-rust-hub
+          OXAP_RUST_HUB_BIN: ${{ github.workspace }}/rust/target/debug/oxap-rust-hub
         run: go test ./go/internal/inferenceserve/ -run 'TestInferenceTracesMatch(Oxap|RustHub)|TestRustHubCatalogMatchesOxap|TestInferenceCancelAndSyncMatchBetweenOxapAndRustHub' -v
 
   pi-parity-repeat:
@@ -770,18 +770,18 @@ jobs:
         working-directory: .
         run: |
           set -euo pipefail
-          cargo build --quiet --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-          OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" go test ./go/cmd/goxap/ -run 'TestHubStdioAnswersGoxapAndRustTheSame|TestHubStdioHoldsASubscriptionAcrossRunsUntilItsHostEndsIt|TestBackendsMatchRustHub|TestHubHTTPAnswersGoxapAndRustTheSame' -v
-          python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py rust/target/debug/oap-rust-hub --verb serve
-          python3 .claude/skills/verify/scripts/codex-inline-images.py rust/target/debug/oap-rust-hub --hub rust
-          python3 .claude/skills/verify/scripts/deepseek-inline-images.py rust/target/debug/oap-rust-hub --verb serve
-          python3 .claude/skills/verify/scripts/deepseek-native-resume.py --rust-hub rust/target/debug/oap-rust-hub
+          cargo build --quiet --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
+          OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" go test ./go/cmd/goxap/ -run 'TestHubStdioAnswersGoxapAndRustTheSame|TestHubStdioHoldsASubscriptionAcrossRunsUntilItsHostEndsIt|TestBackendsMatchRustHub|TestHubHTTPAnswersGoxapAndRustTheSame' -v
+          python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py rust/target/debug/oxap-rust-hub --verb serve
+          python3 .claude/skills/verify/scripts/codex-inline-images.py rust/target/debug/oxap-rust-hub --hub rust
+          python3 .claude/skills/verify/scripts/deepseek-inline-images.py rust/target/debug/oxap-rust-hub --verb serve
+          python3 .claude/skills/verify/scripts/deepseek-native-resume.py --rust-hub rust/target/debug/oxap-rust-hub
 
       - name: Require the Rust serve agent endpoint to pass goxap conformance
         working-directory: .
         run: |
           set -euo pipefail
-          go run ./go/cmd/goxap conformance --command "$PWD/rust/target/debug/oap-rust-hub serve agent"
+          go run ./go/cmd/goxap conformance --command "$PWD/rust/target/debug/oxap-rust-hub serve agent"
 
       - name: Require the Rust conformance runner to pass the Rust and Go endpoints
         working-directory: .
@@ -790,7 +790,7 @@ jobs:
           cargo build --quiet --manifest-path rust/Cargo.toml -p oxap-conformance --example endpoint_conformance
           go build -o "$RUNNER_TEMP/goxap" ./go/cmd/goxap
           runner="$PWD/rust/target/debug/examples/endpoint_conformance"
-          "$runner" "$PWD/rust/target/debug/oap-rust-hub" serve agent
+          "$runner" "$PWD/rust/target/debug/oxap-rust-hub" serve agent
           "$runner" "$RUNNER_TEMP/goxap" serve agent
 
       - name: Tests leave no credential store in the checkout

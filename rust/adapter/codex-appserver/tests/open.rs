@@ -271,7 +271,7 @@ fn closing_a_session_closes_its_client_once() {
 #[cfg(unix)]
 #[test]
 fn the_default_factory_launches_codex_with_the_host_client_info() {
-    let dir = std::env::temp_dir().join(format!("oap-codex-open-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("oxap-codex-open-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.to_string_lossy().into_owned();

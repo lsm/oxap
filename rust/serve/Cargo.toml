@@ -2,7 +2,7 @@
 name = "oxap-serve"
 version = "0.1.0"
 edition = "2021"
-description = "The Open Agent Protocol hub: its adapter registry and the sessions it opens"
+description = "The OXAP hub: its adapter registry and the sessions it opens"
 repository = "https://github.com/lsm/oxap"
 license = "CC0-1.0"
 publish = false
@@ -48,5 +48,5 @@ tempfile = "3"
 unsafe_code = "forbid"
 
 [[bin]]
-name = "oap-rust-hub"
-path = "src/bin/oap_rust_hub.rs"
+name = "oxap-rust-hub"
+path = "src/bin/oxap_rust_hub.rs"

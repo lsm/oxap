@@ -391,7 +391,7 @@ fn write_patch(
 ) -> std::io::Result<PathBuf> {
     loop {
         let path = std::env::temp_dir().join(format!(
-            "oap-deepseek-{}-{}.patch.yml",
+            "oxap-deepseek-{}-{}.patch.yml",
             std::process::id(),
             PATCHES.fetch_add(1, Ordering::SeqCst)
         ));

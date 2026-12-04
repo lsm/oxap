@@ -87,9 +87,9 @@ traces carry a timestamp must fail.
 ## Switching a model over stdio
 
 ```sh
-(cd rust && cargo build --locked -p oxap-serve --bin oap-rust-hub)
+(cd rust && cargo build --locked -p oxap-serve --bin oxap-rust-hub)
 python3 .claude/skills/verify/scripts/rust-deepseek-model-switch.py \
-  --hub rust/target/debug/oap-rust-hub --output-dir "$EVIDENCE/deepseek-switch"
+  --hub rust/target/debug/oxap-rust-hub --output-dir "$EVIDENCE/deepseek-switch"
 ```
 
 Require exit 0 and `PASS`. The script drives the served OAP endpoint with

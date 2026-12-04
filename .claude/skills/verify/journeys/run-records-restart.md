@@ -24,7 +24,7 @@ hub tags its ids per process start. A close
 and a second reopen on the same hub must list no interrupted run. The script
 keeps both reopen states and both run-file snapshots, and prints `PASS`.
 
-For the Rust hub, build `oap-rust-hub` (`cargo build -p oxap-serve --bin
-oap-rust-hub` in `rust/`) and pass it with `--rust-hub rust/target/debug/oap-rust-hub`;
-the script then runs `oap-rust-hub serve --stdio` instead of building `goxap`,
+For the Rust hub, build `oxap-rust-hub` (`cargo build -p oxap-serve --bin
+oxap-rust-hub` in `rust/`) and pass it with `--rust-hub rust/target/debug/oxap-rust-hub`;
+the script then runs `oxap-rust-hub serve --stdio` instead of building `goxap`,
 and every check above applies unchanged.

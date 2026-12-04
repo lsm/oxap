@@ -12,7 +12,7 @@ impl Drop for Scratch {
 }
 
 fn scratch(name: &str) -> (Scratch, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("oap-binding-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("oxap-binding-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let path = dir.join("nested").join("bindings.jsonl");
     (Scratch(dir), path)

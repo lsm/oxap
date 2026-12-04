@@ -5,7 +5,7 @@ use std::process::{Command, Output, Stdio};
 use serde_json::{json, Value};
 
 fn login(home: &Path, fixture: bool, args: &[&str], input: &str) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_oap-rust-hub"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"));
     command
         .args(["auth", "login"])
         .args(args)
@@ -180,7 +180,7 @@ fn a_login_that_cannot_save_says_why() {
 fn a_login_without_a_home_fails_before_signing_in_and_writes_nowhere() {
     let cwd = tempfile::tempdir().unwrap();
     for home in [Some(""), None] {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_oap-rust-hub"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"));
         command
             .args(["auth", "login", "--provider", "test-fixture"])
             .env_clear()

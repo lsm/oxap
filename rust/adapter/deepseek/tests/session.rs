@@ -323,7 +323,10 @@ fn a_stale_patch_file_under_the_same_name_does_not_block_open() {
     let fixture = Fixture::new();
     let stale: Vec<_> = (0..64)
         .map(|n| {
-            std::env::temp_dir().join(format!("oap-deepseek-{}-{n}.patch.yml", std::process::id()))
+            std::env::temp_dir().join(format!(
+                "oxap-deepseek-{}-{n}.patch.yml",
+                std::process::id()
+            ))
         })
         .filter(|path| !path.exists())
         .collect();
