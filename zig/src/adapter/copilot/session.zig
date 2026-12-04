@@ -762,7 +762,7 @@ test "a prompt starts its run at its own user.message, streams, and completes at
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const scratch = arena.allocator();
-    var reducer = Reducer.init(&arena, .{ .session_id = "s1", .native_id = "ses", .revision = "copilot-test-oap-v1" });
+    var reducer = Reducer.init(&arena, .{ .session_id = "s1", .native_id = "ses", .revision = "copilot-test-oxap-v1" });
     const admission = try reducer.admit("s1");
     try testing.expectEqualStrings("started", admission.admission);
     try reducer.bind(admission.run_id, "m-ours");
@@ -1124,7 +1124,7 @@ test "subagent events do not enter the root run" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const scratch = arena.allocator();
-    var reducer = Reducer.init(&arena, .{ .session_id = "s1", .native_id = "ses", .revision = "copilot-test-oap-v1" });
+    var reducer = Reducer.init(&arena, .{ .session_id = "s1", .native_id = "ses", .revision = "copilot-test-oxap-v1" });
     const admission = try reducer.admit("s1");
     try reducer.bind(admission.run_id, "m1");
     try feed(&reducer, scratch, "user.message", "{\"messageId\":\"m1\"}");

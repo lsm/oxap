@@ -1553,7 +1553,7 @@ fn mockStream(
     mock.last_thinking_level = options.thinking_level;
     mock.last_message_count = context.messages.len;
     const system_prompt = context.system_prompt.slice();
-    mock.saw_workspace_prompt = std.mem.indexOf(u8, system_prompt, "Default workspace root: /tmp/makai-workspace") != null and
+    mock.saw_workspace_prompt = std.mem.indexOf(u8, system_prompt, "Default workspace root: /tmp/oxap-workspace") != null and
         std.mem.indexOf(u8, system_prompt, "`workspace_root`") != null;
 
     const stream = try allocator.create(event_stream.AssistantMessageEventStream);

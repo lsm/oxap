@@ -430,7 +430,7 @@ fn probeHome(allowlist: []const []const u8, inherit: bool) ![]const u8 {
     var names = std.ArrayList([]const u8).empty;
     defer names.deinit(std.testing.allocator);
     for (allowlist) |name| try names.append(std.testing.allocator, name);
-    if (!inherit) try names.append(std.testing.allocator, "__oapx_unset__");
+    if (!inherit) try names.append(std.testing.allocator, "__oxap_unset__");
     var client = try Client.spawn(std.testing.allocator, .{
         .command = "/bin/sh",
         .args = &.{ "-c", "printf '{\"protocol\":\"p\",\"home\":\"%s\"}\\n' \"$HOME\"" },
