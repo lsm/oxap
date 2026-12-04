@@ -6,7 +6,7 @@ const session_store = @import("tui_session_store");
 const mock_provider = @import("tui_fixture");
 const fixtures = @import("tui_tests_fixtures");
 const ai_types = @import("ai_types");
-const oapx_adapter = @import("oapx_adapter");
+const oxap_adapter = @import("oxap_adapter");
 
 const SessionRuntime = session_runtime.SessionRuntime;
 const SessionHandle = session_runtime.SessionHandle;
@@ -14,13 +14,13 @@ const ToolApprovalDecision = session_runtime.ToolApprovalDecision;
 const ToolApprovalRequest = session_runtime.ToolApprovalRequest;
 
 const Engine = struct {
-    loop: oapx_adapter.LocalLoop,
+    loop: oxap_adapter.LocalLoop,
     runtime: SessionRuntime,
 
     fn init(allocator: std.mem.Allocator, options: session_runtime.SessionRuntimeOptions) !*Engine {
         const self = try allocator.create(Engine);
         errdefer allocator.destroy(self);
-        self.loop = oapx_adapter.LocalLoop.init(allocator, .{
+        self.loop = oxap_adapter.LocalLoop.init(allocator, .{
             .protocol = options.protocol,
             .permission_engine = options.permission_engine,
             .permission_mode = options.permission_mode,

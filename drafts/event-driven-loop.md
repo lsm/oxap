@@ -3,7 +3,7 @@
 Status: adopted plan. The owner chose this design on 2026-11-05, with the
 decisions listed at the end. Stages 0 and 1 are done, and stage 2 comes next.
 
-Scope: the Zig runtime (`zig/src/agent`, `adapter/oapx`, `hub`, `providers`,
+Scope: the Zig runtime (`zig/src/agent`, `adapter/oxap`, `hub`, `providers`,
 `tools`). The loop itself changes no wire behaviour. [Slow commands](#slow-commands)
 needs triggered runs on the wire, and the Parking section names the protocol
 questions that parking raises, which would need their own decision.
