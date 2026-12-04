@@ -18,6 +18,7 @@ import {
   type RunSteerDroppedPayload,
   type SessionOpenRequest,
   type SessionState,
+  type SkillsListResponse,
   type ToolsListResponse,
   type UserInputResolveRequest,
   type UserInputResolveResponse,
@@ -38,6 +39,8 @@ export type UserInputResolveInput = Omit<UserInputResolveRequest, 'session_id' |
 export type ModelsOptions = { allowDegradedFeatures?: string[] };
 
 export type Catalog = { revision: string; models: ModelsResponse };
+
+export type SkillCatalog = { revision: string; skills: SkillsListResponse };
 
 export type ToolCatalog = { revision: string; tools: ToolsListResponse };
 
@@ -183,28 +186,43 @@ export class OxapSession {
   }
 
   async tools(options: { allowDegradedFeatures?: string[] } = {}): Promise<ToolCatalog> {
-    let path = this.path('/tools');
+    const { revision, catalog } = await this.readCatalog<ToolsListResponse>('/tools', EnvelopeType.ActionToolsListResponse, options);
+    return { revision, tools: catalog };
+  }
+
+  async skills(options: { allowDegradedFeatures?: string[] } = {}): Promise<SkillCatalog> {
+    const { revision, catalog } = await this.readCatalog<SkillsListResponse>('/skills', EnvelopeType.SkillsListResponse, options);
+    return { revision, skills: catalog };
+  }
+
+  private async readCatalog<T extends { session_id?: string }>(
+    suffix: string,
+    kind: EnvelopeType,
+    options: { allowDegradedFeatures?: string[] },
+  ): Promise<{ revision: string; catalog: T }> {
+    const route = this.path(suffix);
+    let path = route;
     if (options.allowDegradedFeatures?.length) {
       const query = new URLSearchParams();
       for (const key of options.allowDegradedFeatures) query.append('allow_degraded', key);
       path += `?${query.toString()}`;
     }
-    const response = await this.client.exchange('GET', path, null, EnvelopeType.ActionToolsListResponse);
+    const response = await this.client.exchange('GET', path, null, kind);
     if (response.session_id !== this.sessionId) {
       throw new Error(
-        `client: ${this.path('/tools')} response is scoped to session "${response.session_id ?? ''}", want "${this.sessionId}"`,
+        `client: ${route} response is scoped to session "${response.session_id ?? ''}", want "${this.sessionId}"`,
       );
     }
     if (!response.capability_revision) {
-      throw new Error(`client: ${this.path('/tools')} response carries no capability revision`);
+      throw new Error(`client: ${route} response carries no capability revision`);
     }
-    const catalog = payload<ToolsListResponse>(response);
+    const catalog = payload<T>(response);
     if (catalog.session_id !== response.session_id) {
       throw new Error(
-        `client: ${this.path('/tools')} payload names session "${catalog.session_id ?? ''}", envelope "${response.session_id}"`,
+        `client: ${route} payload names session "${catalog.session_id ?? ''}", envelope "${response.session_id}"`,
       );
     }
-    return { revision: response.capability_revision, tools: catalog };
+    return { revision: response.capability_revision, catalog };
   }
 
   async models(options: ModelsOptions = {}): Promise<Catalog> {

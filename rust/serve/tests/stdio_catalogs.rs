@@ -141,9 +141,13 @@ fn a_session_with_no_catalog_answers_its_list_feature_unadvertised() {
         &[
             r#"{"id":1,"op":"models","session_id":"s"}"#,
             r#"{"id":2,"op":"tools","session_id":"s"}"#,
+            r#"{"id":3,"op":"skills","session_id":"s"}"#,
         ],
     );
-    for (line, feature) in answered.iter().zip(["models.list", "action.tools.list"]) {
+    for (line, feature) in answered
+        .iter()
+        .zip(["models.list", "action.tools.list", "skills.list"])
+    {
         let error = &line["error"];
         assert_eq!(error["code"], "unsupported_feature", "{line}");
         assert_eq!(error["details"]["feature"], feature);

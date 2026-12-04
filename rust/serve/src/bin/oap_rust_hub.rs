@@ -90,11 +90,12 @@ fn main() -> ExitCode {
         }
     }
     let registry = match config.filter(|path| !path.is_empty()) {
-        None => Registry::default_registry_with(registry_options),
-        Some(path) => match Registry::load_with(
+        None => Registry::memory_registry(registry_options, agent),
+        Some(path) => match Registry::load_registry(
             Path::new(&path),
             |name| std::env::var(name).ok(),
             registry_options,
+            agent,
         ) {
             Ok(registry) => registry,
             Err(err) => {

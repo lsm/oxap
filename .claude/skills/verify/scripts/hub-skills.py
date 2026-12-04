@@ -35,9 +35,10 @@ def check(call):
         assert response["capability_revision"] == revision, response
         payload = response["payload"]
         assert payload["session_id"] == session_id, payload
-        assert {entry["name"]: entry["enabled"] for entry in payload["skills"]} == {
-            "scripted_skill": enabled, "inactive_skill": False,
-        }, payload
+        assert payload["skills"] == [
+            {"name": "scripted_skill", "description": "A scripted skill enabled by default.", "enabled": enabled},
+            {"name": "inactive_skill", "description": "A scripted skill disabled by default.", "enabled": False},
+        ], payload
         return payload
 
     for session_id, opening in (("submit", {}), ("opening", {"message": message})):
@@ -68,14 +69,14 @@ def check(call):
     return revision, disabled
 
 
-def run(binary, root, transport, go_client=None):
+def run(binary, root, transport, go_client=None, rust=False):
     config = root / "service.json"
     config.write_text(json.dumps({"agent": {
         **transport, "adapters": {"memory": {"type": "memory"}},
         "session_history": "", "save_sessions": False, "park_after": 0,
     }}))
     env = {"PATH": os.environ["PATH"], "HOME": str(root), "TMPDIR": str(root), "NODE_ENV": "test"}
-    if go_client:
+    if go_client or rust:
         args = [binary, "serve", "--stdio" if "stdio" in transport else "--addr=127.0.0.1:0"]
     else:
         args = [binary, "serve", "--config", config]
@@ -128,6 +129,11 @@ def run(binary, root, transport, go_client=None):
                     checked = subprocess.run([go_client, address.split()[-1]], cwd=root, env=env, timeout=15)
                     assert checked.returncode == 0, checked.returncode
                     print(f"Go client exit={checked.returncode}", flush=True)
+                if rust:
+                    script = Path(__file__).with_name("ts-client-skills.mjs")
+                    checked = subprocess.run(["node", script, address.split()[-1]], cwd=root, env=env, timeout=15)
+                    assert checked.returncode == 0, checked.returncode
+                    print(f"TypeScript client exit={checked.returncode}", flush=True)
                 process.terminate()
             else:
                 process.stdin.close()
@@ -179,10 +185,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=lambda path: Path(path).resolve())
     parser.add_argument("--go-client", type=lambda path: Path(path).resolve())
+    parser.add_argument("--rust", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="hub-skills-") as folder:
         root = Path(folder)
-        stdio = run(args.binary, root, {"stdio": "multi_session"}, args.go_client)
-        http = run(args.binary, root, {"http": "127.0.0.1:0"}, args.go_client)
+        stdio = run(args.binary, root, {"stdio": "multi_session"}, args.go_client, args.rust)
+        http = run(args.binary, root, {"http": "127.0.0.1:0"}, args.go_client, args.rust)
         assert stdio == http, (stdio, http)
-        check_raw_revision(args.binary, root, stdio[0], args.go_client is not None)
+        check_raw_revision(args.binary, root, stdio[0], args.go_client is not None or args.rust)

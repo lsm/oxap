@@ -27,6 +27,7 @@ export {
   finalText,
   type Catalog,
   type ToolCatalog,
+  type SkillCatalog,
   type ModelsOptions,
   type SubmitInput,
   type PermissionResolveInput,

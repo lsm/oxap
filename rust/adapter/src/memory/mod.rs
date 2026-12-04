@@ -38,7 +38,8 @@ use crate::{
 pub const DEFAULT_JOURNAL_CAPACITY: usize = 64;
 pub const MODEL_PRIMARY: &str = "reference-model-a";
 pub const MODEL_SECONDARY: &str = "reference-model-b";
-pub const CAPABILITY_REVISION: &str = "reference-memory-v19";
+pub const CAPABILITY_REVISION: &str = "reference-memory-v20";
+const RAW_CAPABILITY_REVISION: &str = "reference-memory-v19";
 pub const FIXED_RESULT: &str = r#"{"ok":true}"#;
 pub const SCRIPTED_TOOL: &str = "scripted_tool";
 pub const SCRIPTED_TOOL_OWNER: &str = "reference-adapter";
@@ -183,6 +184,7 @@ struct KeptSession {
 }
 
 pub struct Memory {
+    revision: &'static str,
     clock: Arc<dyn Clock>,
     ids: Arc<dyn IdGenerator>,
     capacity: usize,
@@ -401,12 +403,21 @@ impl Session for MemorySession {
 
 impl Memory {
     pub fn new(config: Config) -> Self {
+        Self::with_revision(config, CAPABILITY_REVISION)
+    }
+
+    pub fn new_raw(config: Config) -> Self {
+        Self::with_revision(config, RAW_CAPABILITY_REVISION)
+    }
+
+    fn with_revision(config: Config, revision: &'static str) -> Self {
         let capacity = if config.journal_capacity == 0 {
             DEFAULT_JOURNAL_CAPACITY
         } else {
             config.journal_capacity
         };
         Self {
+            revision,
             clock: config.clock.unwrap_or_else(|| Arc::new(WallClock)),
             ids: config
                 .ids
@@ -488,6 +499,7 @@ impl Memory {
             ..SessionState::default()
         };
         Ok(MemorySession(Arc::new(Mutex::new(Inner {
+            revision: self.revision,
             clock: self.clock.clone(),
             ids: self.ids.clone(),
             kept: self.closed.clone(),

@@ -4,11 +4,11 @@ use oxap_protocol::*;
 
 use super::{
     attach_support, declared_sources, json, provide_support, raw, scripted_catalog, support,
-    Memory, CAPABILITY_REVISION, ENDPOINT_ID, FIXED_RESULT, UNEXCLUDABLE_TOOLS,
+    Memory, ENDPOINT_ID, FIXED_RESULT, RAW_CAPABILITY_REVISION, UNEXCLUDABLE_TOOLS,
 };
 use crate::{Descriptor, JournalDescriptor};
 
-pub(super) fn features() -> BTreeMap<String, FeatureSupport> {
+pub(super) fn features(revision: &str) -> BTreeMap<String, FeatureSupport> {
     let native = |reason: &str| support(SupportLevel::NATIVE, reason);
     let emulated = |reason: &str| support(SupportLevel::EMULATED, reason);
     let degraded = |reason: &str| support(SupportLevel::DEGRADED, reason);
@@ -42,8 +42,8 @@ pub(super) fn features() -> BTreeMap<String, FeatureSupport> {
         ("run.replay", degraded("older cursors can expire and no cross-process replay is claimed")),
         ("action.tools", emulated("the reference adapter projects the scripted tool lifecycle")),
         ("action.tools.execute", emulated("the reference adapter executes a fixed deterministic script")),
-        (FEATURE_SKILLS_LIST, emulated("the reference catalog contains two scripted skills")),
-        (FEATURE_SKILL_SELECTION, run_scoped("the scripted skill denylist applies for one run")),
+        (FEATURE_SKILLS_LIST, emulated("the reference adapter lists two scripted skills")),
+        (FEATURE_SKILL_SELECTION, run_scoped("the policy disables scripted skills until the run settles")),
         (FEATURE_TOOLS_LIST, emulated("the reference catalog is the scripted tool plus the session's attached sources")),
         (FEATURE_TOOL_SOURCES_ATTACH, attach_support()),
         (FEATURE_TOOLS_PROVIDE, provide_support()),
@@ -65,6 +65,10 @@ pub(super) fn features() -> BTreeMap<String, FeatureSupport> {
         }),
     ]
     .into_iter()
+    .filter(|(key, _)| {
+        revision != RAW_CAPABILITY_REVISION
+            || !matches!(*key, FEATURE_SKILLS_LIST | FEATURE_SKILL_SELECTION)
+    })
     .map(|(key, support)| (key.to_owned(), support))
     .collect()
 }
@@ -82,7 +86,7 @@ impl Memory {
                 endpoint,
                 protocol_versions: vec![VERSION.to_owned()],
                 profiles: vec![PROFILE.to_owned()],
-                features: features(),
+                features: features(self.revision),
                 tools: scripted_catalog(),
                 sources: declared_sources(),
                 limits: Some(CapabilityLimits {
@@ -91,7 +95,7 @@ impl Memory {
                 }),
                 ..CapabilityDescriptor::default()
             },
-            capability_revision: CAPABILITY_REVISION.to_owned(),
+            capability_revision: self.revision.to_owned(),
             journal: JournalDescriptor {
                 scope: "session".to_owned(),
                 persistence: "process_memory".to_owned(),

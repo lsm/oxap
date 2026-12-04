@@ -199,7 +199,7 @@ func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revi
 	}
 }
 
-func assertMemoryHub(t *testing.T, node any, revision string, compareStagedPeer bool) {
+func assertMemoryHub(t *testing.T, node any) {
 	t.Helper()
 	switch value := node.(type) {
 	case map[string]any:
@@ -208,35 +208,21 @@ func assertMemoryHub(t *testing.T, node any, revision string, compareStagedPeer 
 		endpoint, _ := payload["endpoint"].(map[string]any)
 		switch {
 		case value["name"] == "memory" && capabilities != nil:
-			assertMemoryHubDescriptor(t, value, capabilities, revision, compareStagedPeer)
+			assertMemoryDescriptor(t, value, capabilities, hubMemoryRevision)
 		case value["type"] == "capabilities.response" && endpoint["adapter"] == "process-memory-script":
-			assertMemoryHubDescriptor(t, value, payload, revision, compareStagedPeer)
+			assertMemoryDescriptor(t, value, payload, hubMemoryRevision)
 		case value["capability_revision"] == memoryRevision || value["capability_revision"] == hubMemoryRevision:
-			if actual := value["capability_revision"]; actual != revision {
-				t.Fatalf("expected memory revision %s, got %v", revision, actual)
-			}
-			if compareStagedPeer {
-				value["capability_revision"] = memoryRevision
+			if actual := value["capability_revision"]; actual != hubMemoryRevision {
+				t.Fatalf("expected memory revision %s, got %v", hubMemoryRevision, actual)
 			}
 		}
 		for _, child := range value {
-			assertMemoryHub(t, child, revision, compareStagedPeer)
+			assertMemoryHub(t, child)
 		}
 	case []any:
 		for _, child := range value {
-			assertMemoryHub(t, child, revision, compareStagedPeer)
+			assertMemoryHub(t, child)
 		}
-	}
-}
-
-func assertMemoryHubDescriptor(t *testing.T, frame, descriptor map[string]any, revision string, compareStagedPeer bool) {
-	t.Helper()
-	assertMemoryDescriptor(t, frame, descriptor, revision)
-	if compareStagedPeer {
-		frame["capability_revision"] = memoryRevision
-		features := descriptor["features"].(map[string]any)
-		delete(features, "skills.list")
-		delete(features, "run.skill_selection")
 	}
 }
 

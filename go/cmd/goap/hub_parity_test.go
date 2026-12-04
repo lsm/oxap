@@ -120,6 +120,7 @@ var hubParityScenarios = map[string][]string{
 		`{"id":4,"op":"tools"}`,
 		`{"id":5,"op":"models","run_id":"r1"}`,
 		`{"id":6,"op":"tools","adapter":"memory"}`,
+		`{"id":7,"op":"skills","session_id":"absent"}`,
 	},
 	"a null parameter is supplied, and a wrongly typed one is not read": {
 		`{"id":1,"op":"adapters","adapter":null}`,
@@ -213,7 +214,7 @@ func TestHubStdioAnswersGoapAndOapxTheSame(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			goAnswers := runHubScript(t, oapBinary(t), hubFlags(), lines)
 			zigAnswers := runHubScript(t, oapx, oxapHubArgs(t, memoryRegistry), lines)
-			assertSameHubAnswers(t, name, lines, goAnswers, zigAnswers, hubMemoryRevision)
+			assertSameHubAnswers(t, name, lines, goAnswers, zigAnswers)
 		})
 	}
 	for name, scenario := range hubConfiguredScenarios {
@@ -224,7 +225,7 @@ func TestHubStdioAnswersGoapAndOapxTheSame(t *testing.T) {
 			}
 			goAnswers := runHubScript(t, oapBinary(t), hubFlags("--config", config), scenario.lines)
 			zigAnswers := runHubScript(t, oapx, oxapHubArgs(t, scenario.config), scenario.lines)
-			assertSameHubAnswers(t, name, scenario.lines, goAnswers, zigAnswers, hubMemoryRevision)
+			assertSameHubAnswers(t, name, scenario.lines, goAnswers, zigAnswers)
 			scenario.check(t, goAnswers)
 			scenario.check(t, zigAnswers)
 		})
@@ -439,7 +440,7 @@ func expectedHubIDs(lines []string, stopAt int) []string {
 	return ids
 }
 
-func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, peerAnswers map[string]map[string]any, peerRevision string) {
+func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, peerAnswers map[string]map[string]any) {
 	t.Helper()
 	if len(goAnswers) != len(peerAnswers) {
 		t.Errorf("goap answered %d requests and the peer answered %d", len(goAnswers), len(peerAnswers))
@@ -465,8 +466,8 @@ func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, 
 			t.Errorf("request %s: goap answered %t, peer answered %t", id, goPresent, peerPresent)
 			continue
 		}
-		assertMemoryHub(t, goAnswer, hubMemoryRevision, peerRevision == memoryRevision)
-		assertMemoryHub(t, peerAnswer, peerRevision, false)
+		assertMemoryHub(t, goAnswer)
+		assertMemoryHub(t, peerAnswer)
 		goJSON, _ := json.MarshalIndent(goAnswer, "", "  ")
 		peerJSON, _ := json.MarshalIndent(peerAnswer, "", "  ")
 		if string(goJSON) != string(peerJSON) {
