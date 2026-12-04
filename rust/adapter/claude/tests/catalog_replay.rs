@@ -205,6 +205,18 @@ fn replay(path: &Path, definition: &Value, native: &Path, mut expected: Value, h
                 });
             }
         }
+        if historical {
+            match raw["request"]["subtype"].as_str() {
+                Some("initialize") if raw["request"].get("hooks").is_some() => {
+                    raw["request"]["hooks"]["PreToolUse"][0]["hookCallbackIds"][0] =
+                        json!("oxap_tool_selection");
+                }
+                Some("hook_callback") => {
+                    raw["request"]["callback_id"] = json!("oxap_tool_selection");
+                }
+                _ => {}
+            }
+        }
         match action {
             "expect-write" => {
                 peer.compare_write(&raw, &mut requests);
@@ -466,7 +478,8 @@ fn catalog_cases_match_the_shared_trace() {
         }
         assert!(replayed_versions.insert(label));
         let manifest = read(&dir.join("manifest.json"));
-        assert_eq!(manifest["tag"], label);
+        let cli_version = &version.component("cli").unwrap().version;
+        assert_eq!(manifest["tag"], cli_version.as_str());
         let cases = manifest["cases"].as_array().unwrap();
         assert!(!cases.is_empty());
         let mut ids = HashSet::new();

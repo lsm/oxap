@@ -443,7 +443,7 @@ impl Login {
 
     fn fixture(&self) -> Result<ProviderAuth, Failure> {
         self.show(
-            "https://example.invalid/makai-test-fixture-login",
+            "https://example.invalid/oxap-test-fixture-login",
             "Enter code 'ok' to complete fixture login.",
         );
         while self

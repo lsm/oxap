@@ -83,8 +83,8 @@ func TestHubAddrAnswersACompleteTransportFailureWhenTheBodyStopsShort(t *testing
 	if envelope.Type != "error.response" || envelope.Payload.Error.Code != "request_read" {
 		t.Fatalf("the answer was %s / %s, want error.response / request_read", envelope.Type, envelope.Payload.Error.Code)
 	}
-	if envelope.InReply != "oap-request-1" || envelope.ID != "oap-error-1" {
-		t.Fatalf("the answer was correlated as %q replying to %q, want oap-error-1 replying to oap-request-1", envelope.ID, envelope.InReply)
+	if envelope.InReply != "oxap-request-1" || envelope.ID != "oxap-error-1" {
+		t.Fatalf("the answer was correlated as %q replying to %q, want oxap-error-1 replying to oxap-request-1", envelope.ID, envelope.InReply)
 	}
 	if envelope.Protocol != "oxap" || envelope.Version != "0.2" || envelope.Profile != "oxap.agent-control-core" {
 		t.Fatalf("the answer was %s %s %s, want oxap 0.2 oxap.agent-control-core", envelope.Protocol, envelope.Version, envelope.Profile)

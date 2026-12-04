@@ -369,7 +369,10 @@ impl Endpoint {
     }
 
     fn next_id(&self, kind: &str) -> String {
-        format!("oap-{kind}-{}", self.ids.fetch_add(1, Ordering::SeqCst) + 1)
+        format!(
+            "oxap-{kind}-{}",
+            self.ids.fetch_add(1, Ordering::SeqCst) + 1
+        )
     }
 
     fn probe(&self) -> Result<oxap_adapter::Descriptor, WireError> {

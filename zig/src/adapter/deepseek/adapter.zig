@@ -14,7 +14,7 @@ pub const capability_revision = harness_pins.deepseek_harness_capability_revisio
 pub const server_name = "deepseek-harness-sdk-runtime";
 pub const server_version = harness_pins.deepseek_harness_admits[0];
 const reopen_support_reason = "session/resume reloads the bound stored session after initialize, under the initialized model route";
-const reopen_recovery_reason = "the harness restored the bound conversation; OAP runs and cursors remain process-local";
+const reopen_recovery_reason = "the harness restored the bound conversation; OXAP runs and cursors remain process-local";
 const image_feature = "content.image";
 
 const feature_prefix = [_]contract.Feature{
@@ -29,7 +29,7 @@ const feature_suffix = [_]contract.Feature{
     .{ .key = "run.cancel", .level = .unavailable, .reason = "selected SDK wire has no cancel request" },
     .{ .key = "run.reconciliation", .level = .degraded, .reason = "live status corroboration only" },
     .{ .key = "run.replay", .level = .degraded, .reason = "bounded adapter journal; gaps are explicit and there is no native replay request" },
-    .{ .key = "run.resume", .level = .degraded, .reason = "selected SDK wire has no resume request; OAP resume replays the adapter journal" },
+    .{ .key = "run.resume", .level = .degraded, .reason = "selected SDK wire has no resume request; OXAP resume replays the adapter journal" },
     .{ .key = "run.status", .level = .emulated },
     .{ .key = "run.streaming", .level = .native },
     .{ .key = contract.feature_compaction_policy, .level = .emulated, .reason = "a --patch layer on this session's runtime sets compaction-basic's thresholdRatio for share, or disables it for off; its headroom still caps the threshold, and tokens is refused", .modes = &.{contract.mode_session_open} },
@@ -38,7 +38,7 @@ const feature_suffix = [_]contract.Feature{
     .{ .key = "session.message.delivery.steer", .level = .unavailable, .reason = "selected SDK wire has no steer request" },
     .{ .key = "session.message.submit", .level = .degraded, .reason = "receipt plus entered direct-user message proves start" },
     .{ .key = contract.feature_model_switch, .level = .emulated, .reason = "the runtime freezes its model at initialize, so a session that has not run restarts its own runtime on the new model; once it has run, a switch is refused" },
-    .{ .key = "session.open", .level = .emulated, .reason = "one process and native session per OAP session" },
+    .{ .key = "session.open", .level = .emulated, .reason = "one process and native session per OXAP session" },
     .{ .key = contract.feature_open_reopen, .level = .native, .reason = reopen_support_reason },
     .{ .key = contract.feature_session_reasoning, .level = .native, .reason = "initialize carries reasoningEffort for the runtime this session starts; the DeepSeek route takes off, low, high and max", .modes = &.{contract.mode_session_open} },
     .{ .key = "session.state", .level = .degraded, .reason = "reducer-owned live projection; no native query" },

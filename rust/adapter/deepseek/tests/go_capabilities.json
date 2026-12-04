@@ -46,7 +46,7 @@
     },
     "run.resume": {
       "level": "degraded",
-      "reason": "selected SDK wire has no resume request; OAP resume replays the adapter journal"
+      "reason": "selected SDK wire has no resume request; OXAP resume replays the adapter journal"
     },
     "run.status": {
       "level": "emulated"
@@ -83,7 +83,7 @@
     },
     "session.open": {
       "level": "emulated",
-      "reason": "one process and native session per OAP session"
+      "reason": "one process and native session per OXAP session"
     },
     "session.open.reopen": {
       "level": "native",

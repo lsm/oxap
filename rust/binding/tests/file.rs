@@ -22,7 +22,7 @@ fn sample() -> Record {
     Record::from_open(
         "session-1",
         "memory",
-        "memory-oap-v1",
+        "memory-oxap-v1",
         "a-model",
         "/home/op",
         "/work/repo",

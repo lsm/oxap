@@ -117,7 +117,7 @@ impl Adapter {
             ("protocol.initialize", feature(SupportLevel::EMULATED, "Pi has no negotiation; readiness is a get_state handshake")),
             ("capabilities", feature(SupportLevel::EMULATED, "conservative descriptor synthesized for the pinned RPC vocabulary")),
             (FEATURE_OPEN_REOPEN, feature(SupportLevel::NATIVE, "switch_session loads the bound session file; an absent, empty or mismatched file is refused")),
-            ("session.open", feature(SupportLevel::EMULATED, "one ready Pi process is associated with one OAP session")),
+            ("session.open", feature(SupportLevel::EMULATED, "one ready Pi process is associated with one OXAP session")),
             ("session.state", feature(SupportLevel::EMULATED, "adapter projection reconciled with get_state")),
             ("session.message.submit", feature(SupportLevel::EMULATED, "successful prompt response proves admission only")),
             ("session.message.delivery.auto", feature(SupportLevel::EMULATED, "idle auto is normalized to native prompt/start")),

@@ -25,11 +25,11 @@ fn a_tool_denial_names_the_pre_tool_use_hook_and_escapes_its_reason_as_go_does()
 fn an_initialize_request_registers_the_tool_selection_hook_and_names_servers_only_when_given() {
     assert_eq!(
         initialize_request(&[]).unwrap(),
-        r#"{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":null,"hookCallbackIds":["oap_tool_selection"]}]}}"#
+        r#"{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":null,"hookCallbackIds":["oxap_tool_selection"]}]}}"#
     );
     assert_eq!(
-        initialize_request(&["oap".to_owned(), "b".to_owned()]).unwrap(),
-        r#"{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":null,"hookCallbackIds":["oap_tool_selection"]}]},"sdkMcpServers":["oap","b"]}"#
+        initialize_request(&["oxap".to_owned(), "b".to_owned()]).unwrap(),
+        r#"{"subtype":"initialize","hooks":{"PreToolUse":[{"matcher":null,"hookCallbackIds":["oxap_tool_selection"]}]},"sdkMcpServers":["oxap","b"]}"#
     );
 }
 

@@ -25,8 +25,8 @@ def upstream(kind, fixture, args):
         key = os.environ["OXAP_PROVIDER_API_KEY"]
         settings = dict(value.split("=", 1) for flag, value in zip(args, args[1:]) if flag == "-c")
         assert args[0] == "--fixture-option"
-        assert settings["model_provider"] == '"oapx-custom"'
-        prefix = "model_providers.oapx-custom."
+        assert settings["model_provider"] == '"oxap-custom"'
+        prefix = "model_providers.oxap-custom."
         assert settings[prefix + "env_key"] == '"OXAP_PROVIDER_API_KEY"'
         assert settings[prefix + "wire_api"] == '"responses"'
         base = json.loads(settings[prefix + "base_url"])

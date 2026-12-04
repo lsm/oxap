@@ -146,7 +146,7 @@ fn a_reopen_resumes_the_bound_native_session_after_initialize_and_reports_it_rec
     assert!(recovery.recovered);
     assert_eq!(
         recovery.reason,
-        "the harness restored the bound conversation; OAP runs and cursors remain process-local"
+        "the harness restored the bound conversation; OXAP runs and cursors remain process-local"
     );
     assert_eq!(session.native_session_id(), "stored");
     session.close().unwrap();

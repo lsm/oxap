@@ -13,7 +13,7 @@ pub const endpoint_id = session.endpoint_id;
 pub const capability_revision = harness_pins.hermes_capability_revision;
 
 const reopen_support_reason = "session.resume reloads the bound stored session; one Hermes would auto-continue after a crash is refused and its process ended, taking the scheduled turn with it";
-const reopen_recovery_reason = "Hermes restored the bound conversation and reports the model it last ran under; OAP runs and cursors remain process-local";
+const reopen_recovery_reason = "Hermes restored the bound conversation and reports the model it last ran under; OXAP runs and cursors remain process-local";
 
 const features = [_]contract.Feature{
     .{ .key = "action.permissions", .level = .degraded, .reason = "approval gates surface as input interactions" },
@@ -24,7 +24,7 @@ const features = [_]contract.Feature{
     .{ .key = "run.cancel", .level = .degraded, .reason = "session.interrupt intent; settlement via message.complete interrupted" },
     .{ .key = "run.reconciliation", .level = .degraded, .reason = "session.info running/turn_started_at corroboration" },
     .{ .key = "run.replay", .level = .degraded, .reason = "bounded adapter journal; gaps are explicit and the native events.since ring is not consulted" },
-    .{ .key = "run.resume", .level = .degraded, .reason = "the native recovery family is not exercised; OAP resume replays the adapter journal" },
+    .{ .key = "run.resume", .level = .degraded, .reason = "the native recovery family is not exercised; OXAP resume replays the adapter journal" },
     .{ .key = "run.status", .level = .emulated },
     .{ .key = "run.streaming", .level = .native, .reason = "immediate frames on stdio; post-scrubber provenance disclosed" },
     .{ .key = contract.feature_compaction_policy, .level = .unavailable, .reason = "compression is config.yaml under HERMES_HOME, which also holds the gateway's credentials, and no gateway method sets it" },

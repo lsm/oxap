@@ -1464,7 +1464,7 @@ func (s *Server) lookupSession(id string) (*serve.Session, *wireError) {
 }
 
 func (s *Server) nextID(kind string) string {
-	return fmt.Sprintf("oap-%s-%d", kind, s.nextIDValue.Add(1))
+	return fmt.Sprintf("oxap-%s-%d", kind, s.nextIDValue.Add(1))
 }
 
 func envelopeTypes(types []protocol.EnvelopeType) string {

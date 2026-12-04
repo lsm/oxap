@@ -1255,7 +1255,7 @@ const features = [_]Feature{
     .{ .key = "run.cancel", .level = "degraded", .reason = "interrupt is intent with an idle no-op; a running run settles at session.execution.interrupted and a queued one at session.inbox.cancelled" },
     .{ .key = "run.reconciliation", .level = "emulated", .reason = "adapter-owned projection over the session events; when the event stream ends it subscribes again, retrying with backoff within the request timeout, and reconciles the open runs from the session record" },
     .{ .key = "run.replay", .level = "degraded", .reason = "bounded adapter journal; the native durable cursor is exposed as the transcript cursor" },
-    .{ .key = "run.resume", .level = "degraded", .reason = "conversation resume exists natively but is not exercised; OAP resume replays the adapter journal" },
+    .{ .key = "run.resume", .level = "degraded", .reason = "conversation resume exists natively but is not exercised; OXAP resume replays the adapter journal" },
     .{ .key = "run.status", .level = "native", .reason = "session.inbox.delivered starts a run and session.execution.* settles it" },
     .{ .key = "run.streaming", .level = "native", .reason = "session.text.delta and session.reasoning.delta are forwarded as they arrive, and a part's ended event adds only the text its deltas did not carry" },
     .{ .key = "session.compaction.policy", .level = "unavailable", .reason = "compaction is the server's config, fixed when its operator starts it; the adapter attaches to a running server" },

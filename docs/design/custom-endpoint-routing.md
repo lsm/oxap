@@ -126,7 +126,7 @@ Per kind, `oxap` appends after the entry's own `environment`:
 - `claude`: `ANTHROPIC_BASE_URL=<base_url>` and, by `auth`,
   `ANTHROPIC_API_KEY=<key>` or `ANTHROPIC_AUTH_TOKEN=<key>`.
 - `codex`: the same `-c` settings a catalog row produces, under the fixed
-  provider id `oapx-custom` — `model_providers.oapx-custom.base_url=<base_url>`,
+  provider id `oxap-custom` — `model_providers.oxap-custom.base_url=<base_url>`,
   `env_key="OXAP_PROVIDER_API_KEY"`, `wire_api="responses"` — with
   `OXAP_PROVIDER_API_KEY=<key>` appended.
 - `deepseek`: `DEEPSEEK_BASE_URL=<base_url>` and `DEEPSEEK_API_KEY=<key>`.

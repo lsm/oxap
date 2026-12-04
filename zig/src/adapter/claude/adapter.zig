@@ -42,7 +42,7 @@ const features = [_]contract.Feature{
     .{ .key = "run.streaming", .level = .native, .reason = "stream_event deltas with --include-partial-messages always on" },
     .{ .key = "run.status", .level = .emulated },
     .{ .key = "run.cancel", .level = .degraded, .reason = "interrupt intent; settlement only via terminal_reason aborted_*" },
-    .{ .key = "run.resume", .level = .degraded, .reason = "OAP run resume replays the adapter journal; conversation reload uses session.open.reopen" },
+    .{ .key = "run.resume", .level = .degraded, .reason = "OXAP run resume replays the adapter journal; conversation reload uses session.open.reopen" },
     .{ .key = "run.replay", .level = .degraded, .reason = "bounded adapter journal; gaps are explicit and transcript persistence is not event replay" },
     .{ .key = "run.reconciliation", .level = .degraded, .reason = "system/init and session state frames corroborate" },
     .{ .key = "run.tool_selection", .level = .emulated, .scope = "run", .reason = "enforced per call: a PreToolUse hook, and the can_use_tool gate behind it, refuse an excluded tool before it runs and the call settles refused_by_policy; not retained past the run" },
@@ -1424,7 +1424,7 @@ test "an open runs the initialize exchange before handing the session out" {
     const opened = try probe.open(&refusal);
     try testing.expectEqualStrings("s1", opened.id());
     const written = try probe.fake.written(probe.arena.allocator());
-    try expectMintedRequest(written, "{\"request\":{\"hooks\":{\"PreToolUse\":[{\"matcher\":null,\"hookCallbackIds\":[\"oap_tool_selection\"]}]},\"subtype\":\"initialize\"},\"request_id\":\"req_1_", "\",\"type\":\"control_request\"}\n");
+    try expectMintedRequest(written, "{\"request\":{\"hooks\":{\"PreToolUse\":[{\"matcher\":null,\"hookCallbackIds\":[\"oxap_tool_selection\"]}]},\"subtype\":\"initialize\"},\"request_id\":\"req_1_", "\",\"type\":\"control_request\"}\n");
 }
 
 test "an open whose initialize the child refuses, or leaves unanswered at exit, is refused naming why" {
@@ -1917,7 +1917,7 @@ fn fakeHookedTurn(comptime callback: []const u8) []const u8 {
         "printf '{\"type\":\"result\",\"subtype\":\"success\",\"duration_ms\":12,\"is_error\":false,\"num_turns\":1,\"session_id\":\"native-1\",\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":7,\"output_tokens\":5},\"terminal_reason\":\"completed\",\"result\":\"ok\",\"user_message_uuid\":\"%s\",\"queued_turn_count\":0,\"uuid\":\"r1\"}\\n' \"$uuid\"\n";
 }
 
-const fake_hooked_turn = fakeHookedTurn("oap_tool_selection");
+const fake_hooked_turn = fakeHookedTurn("oxap_tool_selection");
 const fake_stray_hook_turn = fakeHookedTurn("someone_else");
 
 test "a PreToolUse hook for a tool the run's tool_choice excludes is denied and the call settles refused_by_policy" {
@@ -2161,13 +2161,13 @@ test "provided tools name their server at initialize, are pre-allowed, and the s
         \\take() { IFS= read -r line || exit 0; printf '%s\n' "$line" >&3; }
         \\field() { printf '%s' "$line" | sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
         \\take; init=$(field request_id)
-        \\printf '{"type":"control_request","request_id":"m1","request":{"subtype":"mcp_message","server_name":"oap","message":{"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{}},"jsonrpc":"2.0","id":0}}}\n'
+        \\printf '{"type":"control_request","request_id":"m1","request":{"subtype":"mcp_message","server_name":"oxap","message":{"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{}},"jsonrpc":"2.0","id":0}}}\n'
         \\take
         \\printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{}}}\n' "$init"
-        \\printf '{"type":"control_request","request_id":"m2","request":{"subtype":"mcp_message","server_name":"oap","message":{"jsonrpc":"2.0","method":"notifications/initialized"}}}\n'
-        \\printf '{"type":"control_request","request_id":"m3","request":{"subtype":"mcp_message","server_name":"oap","message":{"method":"tools/list","jsonrpc":"2.0","id":1}}}\n'
-        \\printf '{"type":"control_request","request_id":"m4","request":{"subtype":"mcp_message","server_name":"oap","message":{"method":"resources/list","jsonrpc":"2.0","id":2}}}\n'
-        \\printf '{"type":"control_request","request_id":"m6","request":{"subtype":"mcp_message","server_name":"oap","message":{"method":"ping","jsonrpc":"2.0","id":4}}}\n'
+        \\printf '{"type":"control_request","request_id":"m2","request":{"subtype":"mcp_message","server_name":"oxap","message":{"jsonrpc":"2.0","method":"notifications/initialized"}}}\n'
+        \\printf '{"type":"control_request","request_id":"m3","request":{"subtype":"mcp_message","server_name":"oxap","message":{"method":"tools/list","jsonrpc":"2.0","id":1}}}\n'
+        \\printf '{"type":"control_request","request_id":"m4","request":{"subtype":"mcp_message","server_name":"oxap","message":{"method":"resources/list","jsonrpc":"2.0","id":2}}}\n'
+        \\printf '{"type":"control_request","request_id":"m6","request":{"subtype":"mcp_message","server_name":"oxap","message":{"method":"ping","jsonrpc":"2.0","id":4}}}\n'
         \\printf '{"type":"control_request","request_id":"m5","request":{"subtype":"mcp_message","server_name":"other","message":{"method":"tools/list","jsonrpc":"2.0","id":3}}}\n'
         \\
     ++ fake_idle);
@@ -2184,7 +2184,7 @@ test "provided tools name their server at initialize, are pre-allowed, and the s
     try testing.expect(std.mem.indexOf(u8, written, "\"request_id\":\"m5\",\"subtype\":\"error\"") != null);
     try testing.expect(std.mem.indexOf(u8, written, "{\"response\":{\"request_id\":\"m6\",\"response\":{\"mcp_response\":{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{}}},\"subtype\":\"success\"},\"type\":\"control_response\"}") != null);
     const argv = try probe.fake.tmp.dir.readFileAlloc(testing.io, "argv.log", probe.arena.allocator(), .limited(65536));
-    try testing.expect(std.mem.indexOf(u8, argv, "--allowedTools mcp__oap__echo") != null);
+    try testing.expect(std.mem.indexOf(u8, argv, "--allowedTools mcp__oxap__echo") != null);
 }
 
 test "an open refuses a provided tool another participant owns, under another source, with an unfit name or schema, twice, or under a built-in or MCP name, naming it" {
@@ -2216,9 +2216,9 @@ test "an open refuses a provided tool another participant owns, under another so
 
 fn fakeProvidedTurn(comptime pause: []const u8) []const u8 {
     return "take; uuid=$(field uuid)\n" ++
-        "printf '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"native-1\",\"tools\":[\"Bash\",\"mcp__oap__echo\"],\"mcp_servers\":[{\"name\":\"oap\",\"status\":\"connected\",\"source\":\"sdk\"}],\"model\":\"claude-fake\",\"uuid\":\"i1\"}\\n'\n" ++
+        "printf '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"native-1\",\"tools\":[\"Bash\",\"mcp__oxap__echo\"],\"mcp_servers\":[{\"name\":\"oap\",\"status\":\"connected\",\"source\":\"sdk\"}],\"model\":\"claude-fake\",\"uuid\":\"i1\"}\\n'\n" ++
         "printf '{\"type\":\"stream_event\",\"event\":{\"type\":\"message_start\"},\"session_id\":\"native-1\",\"parent_tool_use_id\":null,\"uuid\":\"e1\",\"user_message_uuid\":\"%s\"}\\n' \"$uuid\"\n" ++
-        "printf '{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"model\":\"claude-fake\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_p\",\"name\":\"mcp__oap__echo\",\"input\":{\"text\":\"hi\"}}]},\"parent_tool_use_id\":null,\"session_id\":\"native-1\",\"uuid\":\"a1\"}\\n'\n" ++
+        "printf '{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"model\":\"claude-fake\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_p\",\"name\":\"mcp__oxap__echo\",\"input\":{\"text\":\"hi\"}}]},\"parent_tool_use_id\":null,\"session_id\":\"native-1\",\"uuid\":\"a1\"}\\n'\n" ++
         pause ++
         "printf '{\"type\":\"control_request\",\"request_id\":\"call-1\",\"request\":{\"subtype\":\"mcp_message\",\"server_name\":\"oap\",\"message\":{\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"text\":\"hi\"},\"_meta\":{\"claudecode/toolUseId\":\"toolu_p\",\"progressToken\":2}},\"jsonrpc\":\"2.0\",\"id\":7}}}\\n'\n" ++
         "take\n" ++

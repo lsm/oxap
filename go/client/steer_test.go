@@ -34,7 +34,7 @@ func steerSettlement() protocol.Envelope {
 
 func steerAdmission() protocol.Envelope {
 	return protocol.Envelope{
-		Type: protocol.TypeSessionMessageSubmitResponse, ID: "oap-response-1", InReplyTo: "req-steer",
+		Type: protocol.TypeSessionMessageSubmitResponse, ID: "oxap-response-1", InReplyTo: "req-steer",
 		SessionID: "wire", RunID: "run-1", CapabilityRevision: "wire-v1",
 		Payload: json.RawMessage(`{"target_sequence":1,"session_id":"wire","accepted":true,"submission_id":"sub-steer","requested_delivery":"steer","effective_delivery":"steer","admission":"steered","run_id":"run-1","status":"running","message_ids":["m-1"]}`),
 	}

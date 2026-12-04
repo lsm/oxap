@@ -263,7 +263,7 @@ pub const Adapter = struct {
             };
             errdefer transport.deinit();
             const opening = [_][]const u8{
-                "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"oapx\",\"version\":\"0\"}}}",
+                "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"oxap\",\"version\":\"0\"}}}",
                 "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}",
             };
             for (opening) |line| transport.write(line) catch return refusal.fail(error.BackendFailed, "the codex app-server closed before it was initialized");

@@ -171,7 +171,7 @@ def provider(binary, env, root):
     config.write_text(json.dumps({'provider': {'http': f'127.0.0.1:{port}'}}))
     listening = Listening(command, env, root, port)
     try:
-        status, media, body = listening.post('/oap/v0.1/provider', retired)
+        status, media, body = listening.post('/oxap/v0.1/provider', retired)
         expect('zig provider HTTP: retired request refused 200 with one unary error envelope',
                status == 200 and (media or '').startswith('application/json') and provider_error(body, 'old-p'),
                {'status': status, 'body': body})

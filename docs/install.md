@@ -135,6 +135,20 @@ v0.1 keeps them as they are:
 - capability revisions, including harness pins containing `-oap-`;
 - the Keychain service `ai.hyperneo.oap`.
 
+For 0.2, update integrations that spell these names explicitly:
+
+- Send Provider HTTP requests to `POST /oxap/v0.1/provider` instead of
+  `POST /oap/v0.1/provider`. Use `oxap.v1` in WebSocket subprotocol negotiation.
+- Treat generated envelope IDs as opaque. They now use `oxap-request-N`,
+  `oxap-response-N` and `oxap-error-N`. Refresh the capability descriptor before
+  sending a cached revision such as `oapx-agent-v21` or a harness revision
+  containing `-oap-v`.
+- Codex receives `oxap` as the client name and `oxap-*` provider IDs.
+  Claude SDK tools use `mcp__oxap__*` and the selection hook is
+  `oxap_tool_selection`.
+- Use `oxap-artifact://` for artifact references and
+  `https://example.invalid/oxap-test-fixture-login` for fixture login.
+
 In 0.2 the built-in adapter is named `oxap` everywhere: its registry type,
 `--backend oxap`, the endpoint id `oxap.agent`, session settings under
 `metadata.oxap` and run-event `extensions.oxap`, and the Pi and OpenCode

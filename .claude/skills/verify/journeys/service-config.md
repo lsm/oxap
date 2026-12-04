@@ -27,7 +27,8 @@ profile, auth provider discovery on the built-in raw Agent both alone and
 alongside a raw Provider, a missing-profile refusal, fatal framing diagnostics
 with a prior reply preserved, terminal events on both profiles at EOF,
 and a built-in Agent turn through the explicitly selected Provider over
-loopback. The test Provider is synthetic and anonymous. The HTTP Provider
+loopback. The HTTP journey sends Provider requests to `/oxap/v0.1/provider`.
+The test Provider is synthetic and anonymous. The HTTP Provider
 discloses no grant channel and the Agent profile refuses Provider grants.
 A raw built-in Agent with remote-provider settings and a Provider binding
 exits 1 before writing state or replying, for both raw stdio and HTTP

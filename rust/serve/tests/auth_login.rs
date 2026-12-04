@@ -50,7 +50,7 @@ fn a_fixture_login_reprompts_until_the_code_is_right_then_saves_the_credential()
     assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
     assert_eq!(
         text(&output.stdout),
-        "Auth flow started.\nhttps://example.invalid/makai-test-fixture-login\nEnter code 'ok' to complete fixture login.\nEnter fixture code: Invalid fixture code, try again.\nEnter fixture code: Login successful.\n"
+        "Auth flow started.\nhttps://example.invalid/oxap-test-fixture-login\nEnter code 'ok' to complete fixture login.\nEnter fixture code: Invalid fixture code, try again.\nEnter fixture code: Login successful.\n"
     );
     assert_eq!(text(&output.stderr), "");
     let entry = &stored(home.path())["test-fixture"];
@@ -79,7 +79,7 @@ fn a_json_fixture_login_reports_each_step_as_one_line_naming_the_provider() {
         lines,
         [
             json!({"type": "progress", "provider": "test-fixture", "message": "Auth flow started."}),
-            json!({"type": "auth_url", "provider": "test-fixture", "url": "https://example.invalid/makai-test-fixture-login", "instructions": "Enter code 'ok' to complete fixture login."}),
+            json!({"type": "auth_url", "provider": "test-fixture", "url": "https://example.invalid/oxap-test-fixture-login", "instructions": "Enter code 'ok' to complete fixture login."}),
             json!({"type": "prompt", "provider": "test-fixture", "message": "Enter fixture code:", "allow_empty": false}),
             json!({"type": "success", "provider": "test-fixture"}),
         ]
@@ -151,7 +151,7 @@ fn an_empty_answer_to_a_required_prompt_asks_again() {
     assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
     assert_eq!(
         text(&output.stdout),
-        "Auth flow started.\nhttps://example.invalid/makai-test-fixture-login\nEnter code 'ok' to complete fixture login.\nEnter fixture code: Enter fixture code: Login successful.\n"
+        "Auth flow started.\nhttps://example.invalid/oxap-test-fixture-login\nEnter code 'ok' to complete fixture login.\nEnter fixture code: Enter fixture code: Login successful.\n"
     );
 }
 

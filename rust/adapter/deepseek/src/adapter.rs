@@ -32,7 +32,7 @@ const DEFAULT_JOURNAL_CAPACITY: usize = 256;
 const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(30);
 const REOPEN_SUPPORT_REASON: &str = "session/resume reloads the bound stored session after initialize, under the initialized model route";
 const REOPEN_RECOVERY_REASON: &str =
-    "the harness restored the bound conversation; OAP runs and cursors remain process-local";
+    "the harness restored the bound conversation; OXAP runs and cursors remain process-local";
 
 static PATCHES: AtomicU64 = AtomicU64::new(0);
 
@@ -135,7 +135,7 @@ impl Adapter {
         let mut features: BTreeMap<String, FeatureSupport> = [
             ("protocol.initialize", feature(SupportLevel::EMULATED, "adapter-owned one-shot initialization freeze")),
             ("capabilities", feature(SupportLevel::EMULATED, "conservative descriptor for pinned SDK wire")),
-            ("session.open", feature(SupportLevel::EMULATED, "one process and native session per OAP session")),
+            ("session.open", feature(SupportLevel::EMULATED, "one process and native session per OXAP session")),
             (FEATURE_OPEN_REOPEN, feature(SupportLevel::NATIVE, REOPEN_SUPPORT_REASON)),
             ("session.state", feature(SupportLevel::DEGRADED, "reducer-owned live projection; no native query")),
             (FEATURE_SESSION_MODEL_SWITCH, feature(SupportLevel::EMULATED, "the runtime freezes its model at initialize, so a session that has not run restarts its own runtime on the new model; once it has run, a switch is refused")),
@@ -148,7 +148,7 @@ impl Adapter {
             ("run.streaming", feature(SupportLevel::NATIVE, "")),
             ("run.status", feature(SupportLevel::EMULATED, "")),
             ("run.cancel", feature(SupportLevel::UNAVAILABLE, "selected SDK wire has no cancel request")),
-            ("run.resume", feature(SupportLevel::DEGRADED, "selected SDK wire has no resume request; OAP resume replays the adapter journal")),
+            ("run.resume", feature(SupportLevel::DEGRADED, "selected SDK wire has no resume request; OXAP resume replays the adapter journal")),
             ("run.reconciliation", feature(SupportLevel::DEGRADED, "live status corroboration only")),
             ("run.replay", feature(SupportLevel::DEGRADED, "bounded adapter journal; gaps are explicit and there is no native replay request")),
             ("action.tools", feature(SupportLevel::DEGRADED, "call/result only; started is synthesized")),

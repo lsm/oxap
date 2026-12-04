@@ -1,0 +1,42 @@
+[
+  {
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
+    "type": "run.started",
+    "id": "event-d",
+    "payload": {
+      "session_id": "session",
+      "run_id": "run-b",
+      "status": "running",
+      "started_at_ms": 3
+    },
+    "sequence": 1,
+    "timestamp_ms": 4,
+    "session_id": "session",
+    "run_id": "run-b",
+    "capability_revision": "acp-v1.21.2-schema-v1.34.1-oxap-v7"
+  },
+  {
+    "protocol": "oxap",
+    "version": "0.2",
+    "profile": "oxap.agent-control-core",
+    "type": "run.completed",
+    "id": "event-f",
+    "payload": {
+      "session_id": "session",
+      "run_id": "run-b",
+      "final_response": {
+        "id": "session/message-c",
+        "role": "assistant",
+        "content": ""
+      },
+      "stop_reason": "end_turn"
+    },
+    "sequence": 2,
+    "timestamp_ms": 5,
+    "session_id": "session",
+    "run_id": "run-b",
+    "capability_revision": "acp-v1.21.2-schema-v1.34.1-oxap-v7"
+  }
+]

@@ -671,7 +671,7 @@ test "artifact helper uses ArtifactStore backend when provided" {
     try std.testing.expectEqual(@as(?[]const u8, null), made.artifact_path);
     try std.testing.expectEqual(@as(usize, 1), made.result.artifacts.slice().len);
     const artifact = made.result.artifacts.slice()[0];
-    try std.testing.expect(std.mem.startsWith(u8, artifact.getUri().?, "makai-artifact://"));
+    try std.testing.expect(std.mem.startsWith(u8, artifact.getUri().?, "oxap-artifact://"));
 
     var stored = try store.read(artifact.artifact_id);
     defer stored.deinit(allocator);

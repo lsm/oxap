@@ -6,7 +6,7 @@ pub const Security = enum {
     mesh_proxy,
 };
 
-pub const ENDPOINT_PATH = "/oap/v0.1/provider";
+pub const ENDPOINT_PATH = "/oxap/v0.1/provider";
 
 pub fn validateToken(token: ?[]const u8) !void {
     const value = token orelse return;

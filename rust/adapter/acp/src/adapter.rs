@@ -94,7 +94,7 @@ impl Adapter {
         #[cfg(test)]
         DESCRIPTORS.with(|built| built.set(built.get() + 1));
         let mut features: BTreeMap<String, FeatureSupport> = [
-            ("protocol.initialize", SupportLevel::EMULATED, "ACP initialize is normalized into the OAP adapter boundary"),
+            ("protocol.initialize", SupportLevel::EMULATED, "ACP initialize is normalized into the OXAP adapter boundary"),
             ("capabilities", SupportLevel::EMULATED, "effective support is synthesized conservatively from stable ACP v1 and adapter policy"),
             ("session.open", SupportLevel::NATIVE, ""),
             (FEATURE_OPEN_REOPEN, SupportLevel::NATIVE, "session/load when loadSession is advertised, otherwise session/resume when advertised; agents offering neither refuse the binding"),

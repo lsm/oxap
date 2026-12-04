@@ -15,7 +15,7 @@ def main(binary):
         blob = root / digest
         reference = {
             "artifact_id": digest,
-            "uri": f"makai-artifact://{digest}",
+            "uri": f"oxap-artifact://{digest}",
             "mime_type": "application/octet-stream",
             "byte_size": len(payload),
             "sha256": digest,

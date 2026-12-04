@@ -216,7 +216,7 @@ impl GatewaySession {
             current_model_id,
             recovery: Some(RecoveryMetadata {
                 recovered: true,
-                reason: "Hermes restored the bound conversation and reports the model it last ran under; OAP runs and cursors remain process-local".into(),
+                reason: "Hermes restored the bound conversation and reports the model it last ran under; OXAP runs and cursors remain process-local".into(),
                 ..RecoveryMetadata::default()
             }),
             ..SessionState::default()

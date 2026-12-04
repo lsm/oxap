@@ -1,5 +1,5 @@
 {
-  "capability_revision": "opencode-v2.3.2-oap-v5",
+  "capability_revision": "opencode-v2.3.2-oxap-v5",
   "capabilities": {
     "endpoint": {
       "id": "opencode.server",
@@ -52,7 +52,7 @@
       },
       "run.resume": {
         "level": "degraded",
-        "reason": "conversation resume exists natively but is not exercised; OAP resume replays the adapter journal"
+        "reason": "conversation resume exists natively but is not exercised; OXAP resume replays the adapter journal"
       },
       "run.status": {
         "level": "native",
