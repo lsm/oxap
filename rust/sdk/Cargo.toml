@@ -3,7 +3,7 @@ name = "oxap-sdk"
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.82"
-description = "Rust SDK for the Open Agent Protocol project's runtime, spoken as OAP to `oxap serve --config <generated-server.json>`"
+description = "Rust SDK for the OXAP runtime, spoken to `oxap serve --config <generated-server.json>`"
 repository = "https://github.com/lsm/oxap"
 license = "MIT"
 readme = "README.md"
@@ -47,12 +47,12 @@ features = ["rustls-tls"]
 futures = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
 
-# OAP fake used by the integration tests. It is a standalone combined stdio
-# look-alike, so downstream crates can point `MakaiClient` at it to test their own
+# OXAP fake used by the integration tests. It is a standalone combined stdio
+# look-alike, so downstream crates can point `Client` at it to test their own
 # code without a real runtime or provider credentials.
 [[bin]]
-name = "oap-protocol-fake"
-path = "src/bin/oap_protocol_fake.rs"
+name = "oxap-protocol-fake"
+path = "src/bin/oxap_protocol_fake.rs"
 
 [lints.rust]
 unsafe_code = "forbid"

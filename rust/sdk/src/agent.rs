@@ -39,16 +39,16 @@ impl AgentApi {
     }
 
     pub async fn run(&self, request: ExecutionRequest) -> Result<CompletionResponse> {
-        validate_oap_agent_request(&request)?;
-        self.run_oap(&request).await
+        validate_oxap_agent_request(&request)?;
+        self.run_oxap(&request).await
     }
 
-    async fn run_oap(&self, request: &ExecutionRequest) -> Result<CompletionResponse> {
+    async fn run_oxap(&self, request: &ExecutionRequest) -> Result<CompletionResponse> {
         let provider_id = provider_id_from_ref(&request.model_ref);
         let mut tools_ran = false;
-        match self.run_oap_once(request, &mut tools_ran).await {
+        match self.run_oxap_once(request, &mut tools_ran).await {
             Ok(response) => Ok(response),
-            Err(error) if crate::oap::is_auth_failure(&error) => {
+            Err(error) if crate::oxap::is_auth_failure(&error) => {
                 let Some(provider_id) = provider_id else {
                     return Err(error);
                 };
@@ -67,10 +67,10 @@ impl AgentApi {
                     .login(&provider_id, None)
                     .await
                     .map_err(|_| Error::auth_required(&provider_id, error.message().to_owned()))?;
-                self.run_oap_once(request, &mut tools_ran)
+                self.run_oxap_once(request, &mut tools_ran)
                     .await
                     .map_err(|retry_error| {
-                        if crate::oap::is_auth_failure(&retry_error) {
+                        if crate::oxap::is_auth_failure(&retry_error) {
                             Error::auth_required(provider_id, retry_error.message().to_owned())
                         } else {
                             retry_error
@@ -81,13 +81,13 @@ impl AgentApi {
         }
     }
 
-    async fn run_oap_once(
+    async fn run_oxap_once(
         &self,
         request: &ExecutionRequest,
         tools_ran: &mut bool,
     ) -> Result<CompletionResponse> {
-        let (session_id, run_id, mut subscription) = self.begin_oap(request).await?;
-        let mut guard = OapRunGuard::new(Arc::clone(&self.transport), session_id, run_id.clone());
+        let (session_id, run_id, mut subscription) = self.begin_oxap(request).await?;
+        let mut guard = OxapRunGuard::new(Arc::clone(&self.transport), session_id, run_id.clone());
         loop {
             let frame = subscription
                 .next_within(self.response_timeout, "run.completed")
@@ -107,7 +107,7 @@ impl AgentApi {
                             Some("malformed_response"),
                         )
                     })?;
-                    return crate::oap::response(
+                    return crate::oxap::response(
                         message,
                         frame.payload(),
                         if request.model_ref.is_empty() {
@@ -146,12 +146,12 @@ impl AgentApi {
         }
     }
 
-    async fn begin_oap(
+    async fn begin_oxap(
         &self,
         request: &ExecutionRequest,
     ) -> Result<(String, String, Subscription)> {
         if request.options.temperature.is_some() {
-            return Err(crate::oap::unsupported("temperature on an agent run"));
+            return Err(crate::oxap::unsupported("temperature on an agent run"));
         }
         if request
             .options
@@ -159,7 +159,7 @@ impl AgentApi {
             .as_ref()
             .is_some_and(|headers| !headers.is_empty())
         {
-            return Err(crate::oap::unsupported(
+            return Err(crate::oxap::unsupported(
                 "request headers on an agent run; they reach a provider only on a direct provider call",
             ));
         }
@@ -170,7 +170,7 @@ impl AgentApi {
             .unwrap_or_else(new_session_id);
         let opened = self
             .transport
-            .request_oap(
+            .request_oxap(
                 AGENT_PROFILE,
                 "session.open.request",
                 open_payload(
@@ -186,7 +186,7 @@ impl AgentApi {
             .await?;
         if opened.kind != "session.open.response" {
             return Err(Error::protocol(
-                "unexpected OAP session response",
+                "unexpected OXAP session response",
                 Some("malformed_response"),
             ));
         }
@@ -199,7 +199,7 @@ impl AgentApi {
         }
         let mut submit_payload = json!({
             "session_id": session_id,
-            "messages": crate::oap::messages(request)?,
+            "messages": crate::oxap::messages(request)?,
             "delivery": "auto",
         });
         if !request.model_ref.is_empty() {
@@ -209,7 +209,7 @@ impl AgentApi {
         }
         let submitted = self
             .transport
-            .request_oap(
+            .request_oxap(
                 AGENT_PROFILE,
                 "session.message.submit.request",
                 submit_payload,
@@ -225,7 +225,7 @@ impl AgentApi {
                 != Some(true)
         {
             return Err(Error::protocol(
-                "OAP submission was not admitted",
+                "OXAP submission was not admitted",
                 Some("malformed_response"),
             ));
         }
@@ -235,7 +235,7 @@ impl AgentApi {
             .and_then(serde_json::Value::as_str)
             .filter(|id| !id.is_empty())
             .ok_or_else(|| {
-                Error::protocol("OAP admission has no run_id", Some("malformed_response"))
+                Error::protocol("OXAP admission has no run_id", Some("malformed_response"))
             })?
             .to_owned();
         Ok((session_id, run_id, subscription))
@@ -244,7 +244,7 @@ impl AgentApi {
     pub async fn switch_model(&self, session_id: &str, model_id: &str) -> Result<()> {
         let response = self
             .transport
-            .request_oap(
+            .request_oxap(
                 AGENT_PROFILE,
                 "session.model.switch.request",
                 json!({ "session_id": session_id, "model_id": model_id }),
@@ -254,7 +254,7 @@ impl AgentApi {
             .await?;
         if response.kind != "session.model.switch.response" {
             return Err(Error::protocol(
-                "unexpected OAP model switch response",
+                "unexpected OXAP model switch response",
                 Some("malformed_response"),
             ));
         }
@@ -287,26 +287,26 @@ impl AgentApi {
     ) -> impl Stream<Item = Result<AgentEvent>> + Send + 'static {
         let this = self.clone();
         try_stream! {
-            validate_oap_agent_request(&request)?;
+            validate_oxap_agent_request(&request)?;
             let policy = request.options.auth_retry_policy.or(this.auth_retry_policy).unwrap_or_default();
             let provider_id = provider_id_from_ref(&request.model_ref);
             let mut retried = false;
-            'oap_attempt: loop {
-                let (session_id, run_id, mut subscription) = match this.begin_oap(&request).await {
+            'oxap_attempt: loop {
+                let (session_id, run_id, mut subscription) = match this.begin_oxap(&request).await {
                     Ok(started) => started,
-                    Err(error) if crate::oap::is_auth_failure(&error) => {
+                    Err(error) if crate::oxap::is_auth_failure(&error) => {
                         let Some(provider_id) = provider_id.as_deref() else { Err(error)?; unreachable!() };
                         if !retried && policy == AuthRetryPolicy::AutoOnce {
                             retried = true;
                             this.auth.login(provider_id, None).await
                                 .map_err(|_| Error::auth_required(provider_id, error.message().to_owned()))?;
-                            continue 'oap_attempt;
+                            continue 'oxap_attempt;
                         }
                         Err(Error::auth_required(provider_id, error.message().to_owned()))?
                     }
                     Err(error) => Err(error)?,
                 };
-                let mut guard = OapRunGuard::new(Arc::clone(&this.transport), session_id.clone(), run_id.clone());
+                let mut guard = OxapRunGuard::new(Arc::clone(&this.transport), session_id.clone(), run_id.clone());
                 let mut start: Option<AgentEvent> = None;
                 let mut yielded_content = false;
                 loop {
@@ -370,13 +370,13 @@ impl AgentApi {
                                 err.get("code").and_then(serde_json::Value::as_str).map(str::to_owned),
                                 provider_id.clone(),
                             );
-                            if crate::oap::is_auth_failure(&error) {
+                            if crate::oxap::is_auth_failure(&error) {
                                 let Some(provider_id) = provider_id.as_deref() else { Err(error)?; unreachable!() };
                                 if !yielded_content && !retried && policy == AuthRetryPolicy::AutoOnce {
                                     retried = true;
                                     this.auth.login(provider_id, None).await
                                         .map_err(|_| Error::auth_required(provider_id, error.message().to_owned()))?;
-                                    continue 'oap_attempt;
+                                    continue 'oxap_attempt;
                                 }
                                 Err(Error::auth_required(provider_id, error.message().to_owned()))?;
                             }
@@ -409,14 +409,14 @@ pub(crate) fn open_payload(
         .as_object_mut()
         .ok_or_else(|| Error::invalid_request("session open payload"))?;
     if !request.tools.is_empty() && !provides_tools {
-        return Err(crate::oap::unsupported(
+        return Err(crate::oxap::unsupported(
             "client tools on an endpoint that does not advertise action.tools.provide",
         ));
     }
     if !request.tools.is_empty() {
         let mut provided = Vec::with_capacity(request.tools.len());
         for tool in &request.tools {
-            let mut definition = crate::oap::tool_definition(tool)?;
+            let mut definition = crate::oxap::tool_definition(tool)?;
             if let Some(entry) = definition.as_object_mut() {
                 entry.insert("execution_owner".to_owned(), json!(SDK_PARTICIPANT));
                 if !source.is_empty() {
@@ -428,7 +428,7 @@ pub(crate) fn open_payload(
         fields.insert("tools".to_owned(), serde_json::Value::Array(provided));
     }
     if request.options.reasoning_effort == Some(crate::types::ReasoningEffort::Minimal) {
-        return Err(crate::oap::unsupported(
+        return Err(crate::oxap::unsupported(
             "minimal reasoning, which the agent loop runs as low",
         ));
     }
@@ -445,7 +445,7 @@ pub(crate) fn open_payload(
             return Err(Error::invalid_request("max_tokens must be at least 1"));
         }
         if endpoint != OXAP_AGENT_ENDPOINT {
-            return Err(crate::oap::unsupported(
+            return Err(crate::oxap::unsupported(
                 "an output limit on an endpoint other than the oxap agent loop",
             ));
         }
@@ -529,7 +529,7 @@ impl AgentApi {
                 }
             }
         }
-        self.transport.send_oap_scoped(
+        self.transport.send_oxap_scoped(
             AGENT_PROFILE,
             "action.call.resolve.request",
             &crate::ids::new_ulid(),
@@ -540,7 +540,7 @@ impl AgentApi {
     }
 }
 
-fn validate_oap_agent_request(request: &ExecutionRequest) -> Result<()> {
+fn validate_oxap_agent_request(request: &ExecutionRequest) -> Result<()> {
     if request.model_ref.is_empty() {
         if request
             .options
@@ -563,19 +563,19 @@ fn validate_oap_agent_request(request: &ExecutionRequest) -> Result<()> {
         .as_deref()
         .is_some_and(str::is_empty)
     {
-        return Err(Error::invalid_request("OAP session_id cannot be empty"));
+        return Err(Error::invalid_request("OXAP session_id cannot be empty"));
     }
     Ok(())
 }
 
-struct OapRunGuard {
+struct OxapRunGuard {
     transport: Arc<Transport>,
     session_id: String,
     run_id: String,
     settled: bool,
 }
 
-impl OapRunGuard {
+impl OxapRunGuard {
     fn new(transport: Arc<Transport>, session_id: String, run_id: String) -> Self {
         Self {
             transport,
@@ -589,10 +589,10 @@ impl OapRunGuard {
     }
 }
 
-impl Drop for OapRunGuard {
+impl Drop for OxapRunGuard {
     fn drop(&mut self) {
         if !self.settled {
-            let _ = self.transport.send_oap(
+            let _ = self.transport.send_oxap(
                 AGENT_PROFILE,
                 "run.cancel.request",
                 &crate::ids::new_ulid(),
@@ -612,13 +612,13 @@ mod open_payload_tests {
     fn an_endpoint_that_would_ignore_tools_or_an_output_limit_refuses_them_client_side() {
         let with_tool = ExecutionRequest::prompt("fixture/openai-responses@mock", "hello")
             .with_tool(Tool::new("lookup", "look", "{}"));
-        assert!(open_payload("s", &with_tool, "oapx.agent-control", false, "").is_err());
+        assert!(open_payload("s", &with_tool, "oxap.agent-control", false, "").is_err());
         let limited =
             ExecutionRequest::prompt("fixture/openai-responses@mock", "hello").with_max_tokens(10);
-        assert!(open_payload("s", &limited, "oapx.agent-control", true, "").is_err());
+        assert!(open_payload("s", &limited, "oxap.agent-control", true, "").is_err());
         let plain = ExecutionRequest::prompt("fixture/openai-responses@mock", "hello");
         let payload =
-            open_payload("s", &plain, "oapx.agent-control", false, "").expect("plain open");
+            open_payload("s", &plain, "oxap.agent-control", false, "").expect("plain open");
         assert!(payload.get("metadata").is_none());
     }
 }

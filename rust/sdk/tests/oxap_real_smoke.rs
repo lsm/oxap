@@ -2,14 +2,14 @@ use oxap_sdk::{ClientBuilder, ListModelsRequest};
 
 #[tokio::test]
 async fn combined_profiles_and_auth_status_on_real_binary() {
-    let Ok(binary) = std::env::var("OAP_SDK_OAP_BINARY_PATH") else {
+    let Ok(binary) = std::env::var("OXAP_SDK_SMOKE_BINARY_PATH") else {
         return;
     };
     let client = ClientBuilder::new()
         .command(binary)
         .connect()
         .await
-        .expect("combined OAP connection");
+        .expect("combined OXAP connection");
     let providers = client
         .auth()
         .list_providers()
