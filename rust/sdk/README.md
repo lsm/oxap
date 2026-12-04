@@ -1,6 +1,6 @@
-# OAP Rust SDK
+# OXAP Rust SDK
 
-Rust SDK published as `oxap-sdk`. By default it starts `oxap serve --config <generated-server.json>` and speaks OAP v0.1 on both profiles. Provider inference and catalog discovery use `model-provider-core`; agent sessions and authentication use `agent-control-core`.
+Rust SDK published as `oxap-sdk`. By default it starts `oxap serve --config <generated-server.json>` and speaks OXAP 0.2 on both profiles. Provider inference and catalog discovery use `model-provider-core`; agent sessions and authentication use `agent-control-core`.
 
 It mirrors the [TypeScript SDK](../../sdk/typescript/README.md): same protocol, same namespaces, same error taxonomy.
 
@@ -93,7 +93,7 @@ Exactly one terminal event ends the stream — `MessageEnd` or `Error`. Failures
 
 ## Agent runs and model switching
 
-`agent().run(...)` and `agent().stream(...)` drive an OAP agent session. `switch_model(session_id, model_ref)` changes the selected model mid-session; `run_selected(session_id, messages)` uses that selection. Agent requests provide their tools to the session at open (`action.tools.provide`), owned by the SDK's participant `rust-sdk`; when the model calls one, the SDK runs its `Tool::on_call` handler and answers with `action.call.resolve.request`, and a tool without a handler is answered with an error. Against an endpoint that does not advertise `action.tools.provide`, a request with tools fails with `unsupported_feature` before the open rather than having its tools ignored, and once a tool has run, an `AutoOnce` auth failure is returned as `AuthRequired` rather than retried, so the tool is not run twice. Direct provider requests containing executable callbacks still fail with `unsupported_feature`; they can pass declaration-only tool schemas.
+`agent().run(...)` and `agent().stream(...)` drive an OXAP agent session. `switch_model(session_id, model_ref)` changes the selected model mid-session; `run_selected(session_id, messages)` uses that selection. Agent requests provide their tools to the session at open (`action.tools.provide`), owned by the SDK's participant `rust-sdk`; when the model calls one, the SDK runs its `Tool::on_call` handler and answers with `action.call.resolve.request`, and a tool without a handler is answered with an error. Against an endpoint that does not advertise `action.tools.provide`, a request with tools fails with `unsupported_feature` before the open rather than having its tools ignored, and once a tool has run, an `AutoOnce` auth failure is returned as `AuthRequired` rather than retried, so the tool is not run twice. Direct provider requests containing executable callbacks still fail with `unsupported_feature`; they can pass declaration-only tool schemas.
 
 ```rust
 use oxap_sdk::{Client, ExecutionRequest};
@@ -115,11 +115,11 @@ For streaming, iterate `agent().stream(request)` and handle `AgentStart`, wrappe
 
 ### Agent model discovery
 
-`client.agent().models()` is a compatibility alias for the provider model catalog on the same OAP connection.
+`client.agent().models()` is a compatibility alias for the provider model catalog on the same OXAP connection.
 
 ## Auth
 
-`auth().list_providers()` inspects auth state; `auth().login(...)` runs a browser flow. Token material and manual-code answers stay within the runtime; no answer travels in an OAP envelope. A flow requiring manual input without a host-owned input path fails with `auth_input_unavailable`. `openai-codex` offers two ways at once: its URL is the ChatGPT sign-in, which returns to a `localhost:1455` callback the runtime listens on, and its instructions also give `https://auth.openai.com/codex/device` and a one-time code for signing in from any other device, which needs device code login turned on in ChatGPT's security settings (or by a workspace admin). Whichever finishes first completes the login. `anthropic` signs in through a browser on the same computer: its URL returns to a `localhost` callback the runtime listens on (macOS and Linux). Where no browser can reach that computer, give the runtime a Claude subscription token, such as one from `claude setup-token`, as `ANTHROPIC_AUTH_TOKEN` in its environment.
+`auth().list_providers()` inspects auth state; `auth().login(...)` runs a browser flow. Token material and manual-code answers stay within the runtime; no answer travels in an OXAP envelope. A flow requiring manual input without a host-owned input path fails with `auth_input_unavailable`. `openai-codex` offers two ways at once: its URL is the ChatGPT sign-in, which returns to a `localhost:1455` callback the runtime listens on, and its instructions also give `https://auth.openai.com/codex/device` and a one-time code for signing in from any other device, which needs device code login turned on in ChatGPT's security settings (or by a workspace admin). Whichever finishes first completes the login. `anthropic` signs in through a browser on the same computer: its URL returns to a `localhost` callback the runtime listens on (macOS and Linux). Where no browser can reach that computer, give the runtime a Claude subscription token, such as one from `claude setup-token`, as `ANTHROPIC_AUTH_TOKEN` in its environment.
 
 ```rust
 use oxap_sdk::{AuthEvent, AuthHandlers, AuthStatus, Client};
@@ -192,7 +192,7 @@ for model in &response.models {
 
 ## Sessions
 
-`RunOptions::session_id` identifies an OAP session. Sessions can retain their selected model across runs; use `switch_model` then `run_selected` to change it.
+`RunOptions::session_id` identifies an OXAP session. Sessions can retain their selected model across runs; use `switch_model` then `run_selected` to change it.
 
 `ExecutionRequest::with_header` (or `RunOptions::headers`) sends request headers on a direct provider call; an agent run refuses them with `unsupported_feature`. The endpoint decides which headers it forwards to the provider and refuses the rest with `unsupported_feature`.
 
@@ -225,14 +225,14 @@ let client = Client::builder()
 Mirroring the TypeScript resolver, in order:
 
 1. `OXAP_SDK_BINARY_PATH`, then `ClientBuilder::binary_path` / `BinaryResolver::binary_path`;
-2. `OXAP_SDK_BINARY_URL`, then `binary_url`, with a **required** SHA-256 checksum (`OXAP_SDK_BINARY_SHA256`, then `checksum_sha256`), cached under `~/.cache/makai/bin`;
+2. `OXAP_SDK_BINARY_URL`, then `binary_url`, with a **required** SHA-256 checksum (`OXAP_SDK_BINARY_SHA256`, then `checksum_sha256`), cached under `~/.cache/oxap/bin`;
 3. *(TypeScript only)* the `@oxap/cli-<platform>-<arch>` npm package — **not implemented in Rust**, see below;
 4. `./zig-out/bin/oxap`, then `./zig/zig-out/bin/oxap`;
 5. `oxap` on `PATH`, and `oxap` as the bare command when it is not found.
 
 On Windows the name carries an `.exe` suffix.
 
-The environment variable outranks the builder option, as in TypeScript, so an operator can redirect an application that hardcoded a path. `ClientBuilder::command(path)` bypasses resolution entirely when that override is not wanted. The old `OAP_SDK_BINARY_*` names are not read, and a binary named `oapx` is never found.
+The environment variable outranks the builder option, as in TypeScript, so an operator can redirect an application that hardcoded a path. `ClientBuilder::command(path)` bypasses resolution entirely when that override is not wanted.
 
 **The npm platform-package step is deliberately omitted.** It resolves through Node's module resolution against an optional npm dependency; Rust has no equivalent channel that ships a platform-specific executable alongside a library crate, and inventing one (a `build.rs` download, say) would put a network fetch in the build with none of the checksum guarantees step 2 insists on. Install the binary however you like and point `OXAP_SDK_BINARY_PATH` at it, or let step 5 find it on `PATH`.
 
@@ -308,7 +308,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
 
-`cargo test` needs no credentials and no runtime binary: the integration tests drive `oap-protocol-fake`. You can point `ClientBuilder::command` at it to test your own code:
+`cargo test` needs no credentials and no runtime binary: the integration tests drive `oxap-protocol-fake`. You can point `ClientBuilder::command` at it to test your own code:
 
 ```rust
 # fn build(fake: std::path::PathBuf) -> oxap_sdk::ClientBuilder {
@@ -320,9 +320,9 @@ oxap_sdk::ClientBuilder::new()
 ```
 
 Inside this crate, `tests/common/mod.rs` gets that path from
-`env!("CARGO_BIN_EXE_oap-protocol-fake")`. Cargo defines that variable only for
+`env!("CARGO_BIN_EXE_oxap-protocol-fake")`. Cargo defines that variable only for
 a crate's own integration tests, so from another crate it does not exist: build
-the binary with `cargo build --bin oap-protocol-fake` and pass the path
+the binary with `cargo build --bin oxap-protocol-fake` and pass the path
 yourself.
 
 To also exercise a real runtime:

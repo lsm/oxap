@@ -342,13 +342,13 @@ impl Usage {
     pub(crate) fn parse(raw: &Value) -> Result<Self> {
         if !raw.is_object() {
             return Err(Error::protocol(
-                "OAP usage must be an object",
+                "OXAP usage must be an object",
                 Some("malformed_response"),
             ));
         }
         serde_json::from_value(raw.clone()).map_err(|error| {
             Error::protocol(
-                format!("invalid OAP usage: {error}"),
+                format!("invalid OXAP usage: {error}"),
                 Some("malformed_response"),
             )
         })
