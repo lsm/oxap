@@ -578,7 +578,7 @@ pub const Endpoint = struct {
     }
 
     fn capabilities(self: *Endpoint, arena: std.mem.Allocator, request: *const oxap_types.Envelope, descriptor: contract.Descriptor) Served!void {
-        const features = try contract.servedFeatures(arena, descriptor.features);
+        const features = try contract.servedFeatures(arena, descriptor.features, false);
         const bindings = try arena.dupe(oxap_types.Binding, &.{.{ .kind = "stdio", .serialization = "jsonl" }});
         const sources = try arena.dupe(oxap_types.ToolSourceDescriptor, descriptor.sources);
         const catalog = try arena.dupe(oxap_types.ToolDefinition, descriptor.tools);

@@ -335,7 +335,7 @@ once and both transports obey it; the tables below say which shapes differ.
   `TestCancelRejections`, `TestModelsRouteRefusesAMisscopedCatalog`,
   `TestHubRefusesAMisScopedToolCatalog`.
 - **A response to a request that carries no envelope mints its own correlation
-  id.** `state`, `tools`, `models` and `capabilities` have no request envelope
+  id.** `state`, `tools`, `skills`, `models` and `capabilities` have no request envelope
   to reply to, so the hub writes `in_reply_to: "oap-request-N"`. A client
   correlates those on its own request id, not on `in_reply_to`.
   Pinned: `TestStateEndpoint`, `TestToolsRouteServesTheSessionCatalog`,
@@ -929,6 +929,7 @@ error. That is stated because the four reasons are the whole set.
 | `GET /sessions/history` | `history` | `{"sessions":[...],"next_cursor":…}` | see [history](#history) |
 | `GET /sessions/{id}/state` | `state` | `session.state.response` | `unknown_session` 404, `state_failed` 500, `internal` 500 |
 | `GET /sessions/{id}/tools` | `tools` | `action.tools.list.response` | see [tools](#tools) |
+| `GET /sessions/{id}/skills` | `skills` | `skills.list.response` | see [skills](#skills) |
 | `GET /sessions/{id}/models` | `models` | `models.response` | see [models](#models) |
 | `POST /sessions/{id}/submit` | `submit` | `session.message.submit.response`, or `session.compact.response` for a compaction | see [submit](#submit) |
 | `POST /sessions/{id}/resolve` | `resolve` | the matching resolve response | see [resolve](#resolve) |
@@ -1177,9 +1178,10 @@ needs a whole-body deadline, which is not what either tree has.
 the same for a path no pattern matches, and the draft's codes are
 `invalid_request`, `unknown_adapter` and `unknown_session` — none of which is
 "this URL does not exist". So the answer carries no `error.response` envelope.
-The fifteen core routes and the seven work routes are written in both trees (D30 closed): Zig dispatches each to the same
-`Frontend` operation the stdio op runs, so an answer's shape is shared rather
-than written twice. A path that is a route asked with another method answers
+The Go and Zig hubs share fifteen core routes and seven work routes (D30 closed).
+Zig has a sixteenth core route for skills ([D39](#d39--only-the-zig-hub-serves-skills)).
+Zig dispatches each route to the same `Frontend` operation as its stdio counterpart.
+A path that is a route asked with another method answers
 `405 Method Not Allowed` with an `Allow` header naming the one it takes —
 `GET, HEAD` for a `GET` route, since Go's mux serves `HEAD` on every `GET`
 pattern — which is what Go's method-qualified patterns answer, and a `HEAD` is
@@ -1777,7 +1779,9 @@ never connects overflows exactly as a slow consumer does, and the adopter reads
 ## The operations
 
 The transports share seventeen ops and [`shutdown`](#shutdown-and-exit-on-stdio),
-which uses `POST /shutdown` over HTTP. The stdio hubs also serve
+which uses `POST /shutdown` over HTTP. Zig shares an eighteenth op between its
+transports, [`skills`](#skills) ([D39](#d39--only-the-zig-hub-serves-skills)).
+The stdio hubs also serve
 [`session.model.switch`](#sessionmodelswitch). See [D38](#d38--session-model-switch-has-no-http-route)
 for HTTP.
 Each row gives the request line's parameters, the answer, and the errors. A
@@ -2107,6 +2111,17 @@ hold is read through its latest binding, closed ones included. Over HTTP it is
 - **pinned by:** `TestToolsOpMatchesHTTP`, `TestToolsRouteServesTheSessionCatalog`,
   `TestToolsRouteRefusesAnEndpointWithNoCatalog`, `TestHubRefusesAMisScopedToolCatalog`,
   `TestHubRefusesACatalogItCannotBindToADescriptor`, `TestHubRepairsAnAbsentToolList`.
+
+### `skills`
+
+- **params:** `session_id` and `allow_degraded_features`, as for `models`.
+- **answer:** a session-scoped `skills.list.response` envelope with the catalog
+  revision and each skill's name, description, and effective enabled state.
+- **errors:** `unknown_session` (404), `unsupported_feature` (400, with
+  `feature` and `reason` in `details`), `capability_degraded` (400),
+  `session_closed` (409), `skills_failed` (502), `internal` (500).
+- **pinned by:** the [Zig hub skills journey](../.claude/skills/verify/journeys/zig-hub-skills.md),
+  which serves the memory catalog over stdio and HTTP.
 
 ### `submit`
 
@@ -3146,6 +3161,13 @@ All three stdio hubs serve [`session.model.switch`](#sessionmodelswitch). Their
 HTTP bindings do not expose it yet. The host initiating this change connects
 over stdio. Closing the gap requires a shared HTTP route with the same
 envelope, scope checks, and refusal mapping.
+
+### D39 — Only the Zig hub serves skills
+
+Zig serves the `skills` op and `GET /sessions/{id}/skills`. Go and Rust
+currently answer `unknown_op` on stdio and a plain 404 over HTTP.
+The [Zig hub skills journey](../.claude/skills/verify/journeys/zig-hub-skills.md)
+pins both Zig transports. Close this entry once both other hubs serve skills.
 
 ### Recorded, and not divergences
 

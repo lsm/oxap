@@ -25,4 +25,9 @@ Both comparisons still check all shared run events and native messages. Use `-ru
 The memory comparison requires `reference-memory-v19` and
 `run.tool_selection.constraints.unexcludable: ["scripted_tool"]` on all
 three wires. It also requires `skills.list` and `run.skill_selection` to
-be absent until the served skills routes ship.
+be absent from the raw endpoints.
+
+The Zig multi-session hub advertises both skill features at
+`reference-memory-v20`. Hub parity checks their exact declarations before
+comparing with the Go hub, which still omits them. Raw parity compares the
+three memory endpoints directly at `reference-memory-v19`.

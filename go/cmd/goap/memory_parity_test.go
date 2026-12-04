@@ -148,7 +148,10 @@ func TestMemoryBackendMatchesOapx(t *testing.T) {
 	}
 }
 
-const memoryRevision = "reference-memory-v19"
+const (
+	memoryRevision       = "reference-memory-v19"
+	zigHubMemoryRevision = "reference-memory-v20"
+)
 
 func assertMemoryFrames(t *testing.T, lines []string) {
 	t.Helper()
@@ -159,27 +162,38 @@ func assertMemoryFrames(t *testing.T, lines []string) {
 		}
 		if frame["type"] == "capabilities.response" {
 			payload, _ := frame["payload"].(map[string]any)
-			assertMemoryDescriptor(t, frame, payload)
+			assertMemoryDescriptor(t, frame, payload, memoryRevision)
 		} else if revision, present := frame["capability_revision"]; present && revision != memoryRevision {
 			t.Fatalf("expected memory revision %s, got %v", memoryRevision, revision)
 		}
 	}
 }
 
-func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any) {
+func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revision string) {
 	t.Helper()
-	if actual := frame["capability_revision"]; actual != memoryRevision {
-		t.Fatalf("expected memory revision %s, got %v", memoryRevision, actual)
+	if actual := frame["capability_revision"]; actual != revision {
+		t.Fatalf("expected memory revision %s, got %v", revision, actual)
 	}
 	features, ok := descriptor["features"].(map[string]any)
 	if !ok {
 		t.Fatalf("memory descriptor has no features: %v", descriptor)
 	}
-	for _, key := range []string{"skills.list", "run.skill_selection"} {
-		if value, found := features[key]; found {
+	skillFeatures := map[string]map[string]any{
+		"skills.list":         {"level": "emulated", "reason": "the reference adapter lists two scripted skills"},
+		"run.skill_selection": {"level": "emulated", "scope": "run", "reason": "the policy disables scripted skills until the run settles"},
+	}
+	for key, want := range skillFeatures {
+		value, found := features[key]
+		if revision == zigHubMemoryRevision {
+			if !found || !reflect.DeepEqual(value, want) {
+				t.Fatalf("expected Zig hub %s at %s to be %v, got %v", key, revision, want, value)
+			}
+			delete(features, key)
+		} else if found {
 			t.Fatalf("unexpected staged %s in memory wire descriptor: %v", key, value)
 		}
 	}
+	frame["capability_revision"] = memoryRevision
 	selection, _ := features["run.tool_selection"].(map[string]any)
 	constraints, _ := selection["constraints"].(map[string]any)
 	if unexcludable := constraints["unexcludable"]; !reflect.DeepEqual(unexcludable, []any{"scripted_tool"}) {
@@ -187,7 +201,7 @@ func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any) {
 	}
 }
 
-func assertMemoryHub(t *testing.T, node any) {
+func assertMemoryHub(t *testing.T, node any, revision string) {
 	t.Helper()
 	switch value := node.(type) {
 	case map[string]any:
@@ -196,16 +210,21 @@ func assertMemoryHub(t *testing.T, node any) {
 		endpoint, _ := payload["endpoint"].(map[string]any)
 		switch {
 		case value["name"] == "memory" && capabilities != nil:
-			assertMemoryDescriptor(t, value, capabilities)
+			assertMemoryDescriptor(t, value, capabilities, revision)
 		case value["type"] == "capabilities.response" && endpoint["adapter"] == "process-memory-script":
-			assertMemoryDescriptor(t, value, payload)
+			assertMemoryDescriptor(t, value, payload, revision)
+		case value["capability_revision"] == memoryRevision || value["capability_revision"] == zigHubMemoryRevision:
+			if actual := value["capability_revision"]; actual != revision {
+				t.Fatalf("expected memory revision %s, got %v", revision, actual)
+			}
+			value["capability_revision"] = memoryRevision
 		}
 		for _, child := range value {
-			assertMemoryHub(t, child)
+			assertMemoryHub(t, child, revision)
 		}
 	case []any:
 		for _, child := range value {
-			assertMemoryHub(t, child)
+			assertMemoryHub(t, child, revision)
 		}
 	}
 }
