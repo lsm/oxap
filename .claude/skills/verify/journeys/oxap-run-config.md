@@ -3,7 +3,7 @@
 `oxap run` writes a server file for one raw-stdio `agent` into a private
 directory under `TMPDIR`, spawns `oxap serve --config` on it, and removes it
 when the run ends. The built-in loop is a type `oxap` entry carrying `--model`
-(or `OXAP_OAP_MODEL`). A bare `--backend` gets the entry `serve agent` gave it;
+(or `OXAP_MODEL`). A bare `--backend` gets the entry `serve agent` gave it;
 with `--config`, the registry's entry of that name and its `tool_sources` are
 copied into the `agent` section.
 
@@ -26,7 +26,7 @@ Each line names the case, the exit code, stdout, the tail of stderr, and what
 - `broken registry` and `registry member typo`: exit 1, `is not a registry`,
   for a file that is not one object and for one with a member other than
   `adapters` and `tool_sources`.
-- `malformed model` and `malformed OXAP_OAP_MODEL`: exit 1 at startup,
+- `malformed model` and `malformed OXAP_MODEL`: exit 1 at startup,
   `model takes a model ref`.
 - `remote provider security`: exit 1 with `InvalidProviderServiceSecurity`,
   so the configured endpoint still reads the remote-provider settings.

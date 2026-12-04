@@ -239,7 +239,7 @@ silent adapter-side compensation. None is compensated for in the code.
 4. **A submission needs a model the core has no place to carry.** OAP
    `session.open.request` has no model field, and makai cannot start a run
    without a `model_ref`. The endpoint takes a process default (`--oap --model`,
-   or `OXAP_OAP_MODEL`) and reports it as `current_model_id`; a submission with
+   or `OXAP_MODEL`) and reports it as `current_model_id`; a submission with
    neither is refused `model_not_found`. Needs either an OAP session-level
    default-model control or acceptance that the default is endpoint
    configuration.

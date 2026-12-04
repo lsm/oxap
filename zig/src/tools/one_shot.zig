@@ -44,7 +44,7 @@ pub fn run(allocator: std.mem.Allocator, self_path: []const u8, args: []const []
         return 1;
     } else null;
     var served = options;
-    if (served.backend == null and served.model == null) served.model = compat.getEnvVarOwned(arena, "OXAP_OAP_MODEL") catch null;
+    if (served.backend == null and served.model == null) served.model = compat.getEnvVarOwned(arena, "OXAP_MODEL") catch null;
     const contents = serveConfig(arena, served, registry) catch |err| switch (err) {
         error.RegistryInvalid => {
             const said = std.fmt.bufPrint(&message, "oxap run: --config {s} is not a registry: one JSON object holding only adapters and tool_sources", .{options.config.?}) catch "oxap run: --config is not a registry";

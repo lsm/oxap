@@ -12,8 +12,8 @@ const provider_base_url = @import("provider_base_url");
 
 const testing = std.testing;
 
-const opt_in_env = "OAP_PROVIDER_SMOKE";
-const opt_in_model_env = "OAP_PROVIDER_SMOKE_MODEL";
+const opt_in_env = "OXAP_PROVIDER_SMOKE";
+const opt_in_model_env = "OXAP_PROVIDER_SMOKE_MODEL";
 
 const Row = struct {
     id: []const u8,
