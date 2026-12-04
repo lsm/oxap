@@ -295,7 +295,7 @@ provider, and only a second tree shows that.
 
 ## And then the SDK
 
-`go/sdk`'s `Agent` keeps its OAP path (`oapBegin`, `oapStream`) as the shape a
+`go/sdk`'s `Agent` keeps its OXAP path (`oxapBegin`) as the shape a
 caller sees, and the fourth step swaps the delegation for the native loop: no
 `oapx` process, the loop in-process, the same `AgentService.Run` and
 `AgentService.Stream` signatures. `docs/go-library.md` says what

@@ -392,7 +392,7 @@
   "docs/conformance-matrix.md": 31,
   "docs/design/custom-endpoint-routing.md": 3,
   "docs/design/deepseek-opencode-endpoint.md": 7,
-  "docs/go-agent-loop.md": 26,
+  "docs/go-agent-loop.md": 23,
   "docs/go-library.md": 40,
   "docs/http-connect.md": 2,
   "docs/implementation-traceability-matrix.md": 52,
