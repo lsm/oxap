@@ -2369,11 +2369,11 @@ test "the endpoint and the revision an envelope cites are the ones the caller su
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
 
-    var supplied = Reducer.init(&arena, .{ .endpoint = "makai.agent-control", .revision = "makai-oap-core-v1" });
+    var supplied = Reducer.init(&arena, .{ .endpoint = "oxap.agent-control", .revision = "oxap-core-v1" });
     supplied.open();
     try supplied.submit(1);
 
-    try testing.expectEqualStrings("makai-oap-core-v1", supplied.envelopes.items[0].object.get("capability_revision").?.string);
+    try testing.expectEqualStrings("oxap-core-v1", supplied.envelopes.items[0].object.get("capability_revision").?.string);
 
     var stock = Reducer.init(&arena, .{});
     stock.open();

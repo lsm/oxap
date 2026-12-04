@@ -3173,8 +3173,8 @@ test "the endpoint an action call names as its requester is the one the caller s
     var stock = try callingRun(&arena, .{});
     try testing.expectEqualStrings(endpoint_id, citedBy(&stock, "action.call.requested", "requested_by") orelse return error.NoActionCall);
 
-    var supplied = try callingRun(&arena, .{ .endpoint = "makai.agent-control" });
-    try testing.expectEqualStrings("makai.agent-control", citedBy(&supplied, "action.call.requested", "requested_by") orelse return error.NoActionCall);
+    var supplied = try callingRun(&arena, .{ .endpoint = "oxap.agent-control" });
+    try testing.expectEqualStrings("oxap.agent-control", citedBy(&supplied, "action.call.requested", "requested_by") orelse return error.NoActionCall);
 }
 
 test "the revision every envelope cites is the one the caller supplied" {
@@ -3186,10 +3186,10 @@ test "the revision every envelope cites is the one the caller supplied" {
         try testing.expectEqualStrings(capability_revision, envelope.object.get("capability_revision").?.string);
     }
 
-    var supplied = try callingRun(&arena, .{ .revision = "makai-oap-core-v1" });
+    var supplied = try callingRun(&arena, .{ .revision = "oxap-core-v1" });
     try testing.expect(supplied.envelopes.items.len > 1);
     for (supplied.envelopes.items) |envelope| {
-        try testing.expectEqualStrings("makai-oap-core-v1", envelope.object.get("capability_revision").?.string);
+        try testing.expectEqualStrings("oxap-core-v1", envelope.object.get("capability_revision").?.string);
     }
     try testing.expect(citedBy(&supplied, "run.failed", "error") == null);
 }

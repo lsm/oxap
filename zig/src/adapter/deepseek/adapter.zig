@@ -209,7 +209,7 @@ pub const Session = struct {
         if (patch) |body| {
             var entropy: [8]u8 = undefined;
             compat.random.fillSecureBytes(&entropy);
-            const path = try std.fmt.allocPrint(arena, "/tmp/oap-deepseek-{x}.patch.yml", .{entropy});
+            const path = try std.fmt.allocPrint(arena, "/tmp/oxap-deepseek-{x}.patch.yml", .{entropy});
             compat.fs.writeFile(compat.fs.getCwd(), path, body) catch return refusal.fail(error.BackendFailed, "the deepseek harness's compaction patch could not be written");
             patch_path = path;
             args = try std.mem.concat(arena, []const u8, &.{ config.args, &.{ "--patch", path } });

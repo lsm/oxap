@@ -241,7 +241,7 @@ fn launchIn(tmp: *testing.TmpDir, arena: std.mem.Allocator, body: []const u8, po
     return .{ .executable = executable, .log_path = log_path, .port = port, .ready_timeout_ns = 10 * std.time.ns_per_s, .exit_grace_ns = std.time.ns_per_s };
 }
 
-test "a server that answers with a version oapx admits is ready at its endpoint, under a password of its own" {
+test "a server that answers with a version oxap admits is ready at its endpoint, under a password of its own" {
     if (builtin.os.tag == .windows) return error.SkipZigTest;
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
@@ -277,7 +277,7 @@ test "a server still starting, which answers 503, is waited for rather than refu
     try testing.expectEqual(@as(usize, 0), fake.unavailable.load(.acquire));
 }
 
-test "a server of a version oapx has not been tested with is refused, naming both versions" {
+test "a server of a version oxap has not been tested with is refused, naming both versions" {
     if (builtin.os.tag == .windows) return error.SkipZigTest;
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
