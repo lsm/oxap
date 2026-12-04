@@ -657,24 +657,7 @@ pub fn refuseUnadvertisedOpen(descriptor: Descriptor, request: *const oap_types.
     if (request.message_json != null) return refusal.unsupportedField(feature_submit, reason_unsatisfiable, "message");
 }
 
-pub const ToolChoice = struct {
-    allowed: ?[]const []const u8 = null,
-    disallowed: []const []const u8 = &.{},
-
-    pub fn permits(self: ToolChoice, name: []const u8) bool {
-        if (self.allowed) |allowed| {
-            if (!names(allowed, name)) return false;
-        }
-        return !names(self.disallowed, name);
-    }
-
-    fn names(listed: []const []const u8, name: []const u8) bool {
-        for (listed) |candidate| {
-            if (std.mem.eql(u8, candidate, name)) return true;
-        }
-        return false;
-    }
-};
+pub const ToolChoice = wire.ToolChoice;
 
 pub fn parseToolChoice(arena: std.mem.Allocator, text: []const u8) error{ OutOfMemory, InvalidPolicy }!ToolChoice {
     const document = std.json.parseFromSliceLeaky(std.json.Value, arena, text, .{ .allocate = .alloc_always }) catch |err| {

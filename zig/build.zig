@@ -156,11 +156,15 @@ pub fn build(b: *std.Build) void {
     semantic_gate_mod.addOptions("build_options", gate_options);
     const semantic_gate_test = b.addTest(.{ .root_module = semantic_gate_mod });
 
-    const protocol_oap_types_mod = b.createModule(.{
-        .root_source_file = b.path("src/protocol/oxap/types.zig"),
-        .target = target,
-        .optimize = optimize,
-    });
+    const protocol_oap_types_mod = types: {
+        const wire = b.createModule(.{
+            .root_source_file = b.path("src/protocol/oxap/types.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
+        semantic_mod.addImport("oxap_types", wire);
+        break :types wire;
+    };
 
     const adapter_corpus_mod = b.createModule(.{
         .root_source_file = b.path("src/adapter/corpus.zig"),

@@ -22,10 +22,7 @@ native feature, and an `invalid_steer_target` refusal for idle steering.
 Both comparisons still check all shared run events and native messages. Use `-run '^TestBackendsMatchOapx$/^codex$'` with
 `go test ./go/cmd/goap -count=1 -v` to isolate this fixture.
 
-The memory comparison requires `reference-memory-v19` on Go and Rust and
-`reference-memory-v18` on Zig, with `skills.list` and `run.skill_selection`
-absent on all three wires. It requires
-`run.tool_selection.constraints.unexcludable: ["scripted_tool"]` on Go and
-Rust, and checks that Zig omits it. Only the Zig comparison reconciles that
-member and the exact revisions. Remove the allowance when Zig implements
-selection constraints.
+The memory comparison requires `reference-memory-v19` and
+`run.tool_selection.constraints.unexcludable: ["scripted_tool"]` on all
+three wires. It also requires `skills.list` and `run.skill_selection` to
+be absent until the served skills routes ship.
