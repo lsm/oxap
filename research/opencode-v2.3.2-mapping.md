@@ -82,3 +82,28 @@ The [probe](opencode-skills-probe.py) ran against the macOS arm64 binary
 with the recorded SHA-256. It exited 0 after checking the three skill reads
 and session creation. OpenCode exited 143 after deliberate termination.
 Linux and model execution were outside this probe.
+
+OpenCode `skills.list` remains unadvertised. A future native-permission
+probe could check whether the session and agent rules can supply effective
+skill enablement.
+
+## Tool catalog and selection probe
+
+The pinned [OpenAPI document](https://github.com/anomalyco/opencode/blob/c0ad18b402eb2827fc1ee71c171b1177b3fc02d1/packages/protocol/openapi.json)
+has no tool catalog route. Authenticated GETs to `/api/tool`,
+`/api/tool/ids`, `/api/experimental/tool` and `/api/experimental/tool/ids`
+all returned 404 on the pinned process. `GET /api/mcp` and `GET /api/agent`
+returned 200. The schema gives MCP server status and agent permissions, but
+neither response schema lists tools.
+
+`PATCH /api/session/{sessionID}` accepted a `bash` deny rule with HTTP 204.
+The rule remained in both subsequent session reads. The prompt request
+schema has no tools or permissions field. This shows a persistent session
+permission setting. A per-run tool switch and a listing were not established,
+so OpenCode tool selection remains unadvertised under
+[design step 12](../docs/design/session-tools-and-skills.md#pull-requests-in-order).
+
+The [probe](opencode-skills-probe.py) ran with `--tools` on the pinned macOS
+arm64 binary and exited 0. The server exited 143 after deliberate
+termination. Linux, live MCP tool enumeration and model execution were
+outside the probe.
