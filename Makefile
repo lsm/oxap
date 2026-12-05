@@ -1,14 +1,14 @@
 ZIG ?= zig
 ARGS ?=
 OPTIMIZE ?= ReleaseSafe
-OAPX_CODESIGN_IDENTITY ?=
+OXAP_CODESIGN_IDENTITY ?=
 PREFIX ?= $(HOME)/.local
 ZIG_GLOBAL_CACHE := $(shell $(ZIG) env 2>/dev/null | sed -n 's/.*global_cache_dir[" ]*[:=] *"\([^"]*\)".*/\1/p')
 
 .PHONY: help build install tui test test-tui check clean clean-all
 
 help:
-	@echo "make build      build oxap into zig/zig-out/bin, ReleaseSafe (OPTIMIZE=Debug for a debug build; OAPX_CODESIGN_IDENTITY=<sha1> to sign)"
+	@echo "make build      build oxap into zig/zig-out/bin, ReleaseSafe (OPTIMIZE=Debug for a debug build; OXAP_CODESIGN_IDENTITY=<sha1> to sign)"
 	@echo "make install    build, then put oxap in $(PREFIX)/bin (PREFIX=<dir> to change)"
 	@echo "make tui        build, then start the TUI (extra flags: make tui ARGS='tui --context-window 200k')"
 	@echo "make test       run every unit test group"
@@ -19,8 +19,8 @@ help:
 
 build:
 	$(ZIG) build --build-file zig/build.zig -Doptimize=$(OPTIMIZE)
-ifneq ($(OAPX_CODESIGN_IDENTITY),)
-	codesign --force --identifier ai.hyperneo.oap --sign "$(OAPX_CODESIGN_IDENTITY)" zig/zig-out/bin/oxap
+ifneq ($(OXAP_CODESIGN_IDENTITY),)
+	codesign --force --identifier ai.hyperneo.oap --sign "$(OXAP_CODESIGN_IDENTITY)" zig/zig-out/bin/oxap
 endif
 
 install: build
