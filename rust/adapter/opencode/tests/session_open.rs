@@ -1,0 +1,136 @@
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+use std::time::Duration;
+
+use futures::executor::block_on;
+use oxap_adapter::{Adapter, Error, OpenRequest};
+use oxap_adapter_opencode::adapter::{Adapter as OpenCode, Config};
+use oxap_adapter_opencode::native::ModelRef;
+use oxap_protocol::{Participant, SessionStatus, SupportLevel};
+
+const NATIVE_ID: &str = "ses_fixture";
+const RESPONSE: &str = r#"{"data":{"id":"ses_fixture","projectID":"prj_fixture","model":{"id":"recorded","providerID":"fixture"},"time":{"created":1,"updated":1}}}"#;
+const READY: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: {\"id\":\"evt_connected\",\"type\":\"server.connected\",\"data\":{}}\n\n";
+const WAIT: Duration = Duration::from_secs(2);
+
+fn request(stream: TcpStream) -> (TcpStream, String, String) {
+    stream.set_read_timeout(Some(WAIT)).unwrap();
+    let mut reader = BufReader::new(stream);
+    let mut first = String::new();
+    reader.read_line(&mut first).unwrap();
+    let mut size = 0;
+    loop {
+        let mut line = String::new();
+        assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+        if line == "\r\n" {
+            break;
+        }
+        if let Some(value) = line.strip_prefix("Content-Length: ") {
+            size = value.trim().parse().unwrap();
+        }
+    }
+    let mut body = vec![0; size];
+    reader.read_exact(&mut body).unwrap();
+    (reader.into_inner(), first, String::from_utf8(body).unwrap())
+}
+
+fn fixture(ready: bool) -> (OpenCode, Receiver<usize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let (send, eof) = mpsc::channel();
+    thread::spawn(move || {
+        let (mut create, first, body) = request(listener.accept().unwrap().0);
+        assert_eq!(first, "POST /api/session HTTP/1.1\r\n");
+        assert_eq!(
+            body,
+            r#"{"agent":"build","model":{"id":"requested","providerID":"fixture"}}"#
+        );
+        write!(
+            create,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{RESPONSE}",
+            RESPONSE.len()
+        )
+        .unwrap();
+        drop(create);
+        let (mut events, second, body) = request(listener.accept().unwrap().0);
+        assert_eq!(second, "GET /api/event HTTP/1.1\r\n");
+        assert!(body.is_empty());
+        if ready {
+            events.write_all(READY.as_bytes()).unwrap();
+            send.send(events.read(&mut [0; 1]).unwrap()).unwrap();
+        } else {
+            events
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                .unwrap();
+        }
+    });
+    let adapter = OpenCode::new(Config {
+        endpoint,
+        agent: "build".into(),
+        model: Some(ModelRef {
+            id: "requested".into(),
+            provider_id: "fixture".into(),
+            ..ModelRef::default()
+        }),
+        request_timeout: Some(WAIT),
+        ..Config::default()
+    })
+    .unwrap();
+    (adapter, eof)
+}
+
+fn open_request() -> OpenRequest {
+    OpenRequest {
+        session_id: "public-session".into(),
+        participant: Participant {
+            id: "user".into(),
+            ..Participant::default()
+        },
+        ..OpenRequest::default()
+    }
+}
+
+#[test]
+fn open_projects_the_server_model_and_close_releases_the_subscription() {
+    let (adapter, eof) = fixture(true);
+    let descriptor = block_on(adapter.probe()).unwrap().capabilities;
+    assert_eq!(descriptor.endpoint.id.as_str(), "opencode.server");
+    assert_eq!(
+        descriptor.features["session.open"].level,
+        SupportLevel::NATIVE
+    );
+    assert_eq!(
+        descriptor.features["session.state"].level,
+        SupportLevel::EMULATED
+    );
+    assert!(!descriptor.features.contains_key("session.message.submit"));
+
+    let session = block_on(adapter.open(open_request())).unwrap();
+    let state = block_on(session.state()).unwrap();
+    assert_eq!(state.session_id.as_str(), "public-session");
+    assert_eq!(state.status, SessionStatus::IDLE);
+    assert_eq!(state.current_model_id, "fixture/recorded");
+    assert_eq!(session.native_session_id().as_deref(), Some(NATIVE_ID));
+    assert!(state.active_run_id.is_none());
+    block_on(session.close()).unwrap();
+    block_on(session.close()).unwrap();
+    assert_eq!(block_on(session.state()).unwrap_err(), Error::SessionClosed);
+    assert_eq!(eof.recv_timeout(WAIT).unwrap(), 0);
+}
+
+#[test]
+fn open_needs_native_event_readiness_and_drop_releases_a_ready_subscription() {
+    let (adapter, _) = fixture(false);
+    let error = block_on(adapter.open(open_request())).err().unwrap();
+    assert!(
+        error.to_string().contains("before server.connected"),
+        "{error}"
+    );
+
+    let (adapter, eof) = fixture(true);
+    let session = block_on(adapter.open(open_request())).unwrap();
+    drop(session);
+    assert_eq!(eof.recv_timeout(WAIT).unwrap(), 0);
+}
