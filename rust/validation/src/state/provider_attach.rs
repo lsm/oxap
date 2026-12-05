@@ -134,7 +134,8 @@ impl State {
         let attached = self.attached_providers.entry(session.clone()).or_default();
         if let Some(old) = attached.get(&alias) {
             if *old != asked.provider {
-                let message = "attach reused a provider alias for a different OAP service/provider";
+                let message =
+                    "attach reused a provider alias for a different OXAP service/provider";
                 self.add_expected(
                     codes::DUPLICATE_PROVIDER,
                     at,

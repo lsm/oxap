@@ -151,7 +151,7 @@ func Run(ctx context.Context, options Options) (*Report, error) {
 func (r *runner) drive() {
 
 	if initialized, err := r.request(protocol.TypeProtocolInitializeRequest, protocol.InitializeRequest{
-		Participant:      &protocol.Participant{ID: "conformance", Name: "OAP conformance runner"},
+		Participant:      &protocol.Participant{ID: "conformance", Name: "OXAP conformance runner"},
 		ProtocolVersions: []string{protocol.Version},
 		Profiles:         []string{protocol.Profile},
 	}, "", ""); err != nil {

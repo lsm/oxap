@@ -84,7 +84,7 @@ fn primary_member_errors_follow_escaped_pointer_order() {
         }
     }
     let directory = Temporary(std::env::temp_dir().join(format!(
-        "oap-schema-pointers-{}-{}",
+        "oxap-schema-pointers-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "provider-envelope.schema.json",
-  "title": "Open Agent Protocol model-provider-core envelope",
+  "title": "OXAP model-provider-core envelope",
   "type": "object",
   "required": [
     "protocol",

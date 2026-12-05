@@ -87,7 +87,7 @@ impl Case {
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
         let directory = std::env::temp_dir().join(format!(
-            "oap-acp-corpus-{id}-{}-{}",
+            "oxap-acp-corpus-{id}-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));

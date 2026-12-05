@@ -146,7 +146,7 @@ fn a_request_it_does_not_serve_or_one_missing_members_is_refused_and_serving_goe
         &[
             request("endpoint.ping.request", "p", None),
             "".into(),
-            r#"{"protocol":"oap","id":"m","session_id":"s"}"#.into(),
+            r#"{"protocol":"oxap","id":"m","session_id":"s"}"#.into(),
             r#"{"control":"later","id":"k","session_id":"s","run_id":"r"}"#.into(),
             request("capabilities.request", "c", None),
         ]
@@ -186,7 +186,7 @@ fn a_line_that_cannot_be_answered_ends_serving() {
     for line in [
         "not json",
         r#"{"type":"capabilities.request","id":"x"}"#,
-        r#"{"protocol":"oap","type":"capabilities.request"}"#,
+        r#"{"protocol":"oxap","type":"capabilities.request"}"#,
     ] {
         let (answered, result) = run(&hub, line);
         assert!(answered.is_empty(), "{line}");

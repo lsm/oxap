@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "pack.schema.json",
-  "title": "Open Agent Protocol extension pack descriptor",
+  "title": "OXAP extension pack descriptor",
   "description": "A pack.json: what an extension pack defines, declared rather than inferred from its schemas, so containment can be checked before anything is compiled. Shape only; the namespace, containment, prefix-freedom, gate, role, and reference rules are checked by the loader, which refuses the pack rather than diagnosing a trace.",
   "type": "object",
   "required": ["id", "version", "schemas"],

@@ -525,7 +525,7 @@ func resolveJSON(t *testing.T, gate protocol.Envelope) []byte {
 }
 
 func TestStdioExampleSessionRuns(t *testing.T) {
-	script, err := os.ReadFile(filepath.Join(repositoryRoot(), "examples", "oap-stdio-session.ndjson"))
+	script, err := os.ReadFile(filepath.Join(repositoryRoot(), "examples", "oxap-stdio-session.ndjson"))
 	if err != nil {
 		t.Fatal(err)
 	}

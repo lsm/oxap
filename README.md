@@ -455,6 +455,10 @@ inferred from the input: a live envelope saved to a file is indistinguishable
 from a fixture. `fixtures/packs/storage` is a worked pack, and
 [Decision 0004](decisions/0004-extension-packs.md) specifies the format.
 
+Absolute schema references use `https://oxap.invalid/v0.1/` for the core bundle
+and `https://oxap.invalid/ext/<pack-id>/<version>/` for extension packs.
+Validators resolve these references locally.
+
 ### Run controls (`+run-controls`)
 
 A submission may carry four per-run controls — `model_id`, `instructions`,
@@ -859,7 +863,7 @@ answered is refused `unknown_session` rather than silently queued.
 `drafts/compound-open.md` proposes removing that constraint for the common
 case.
 
-`examples/oap-stdio-session.ndjson` is the host's half of a full session —
+`examples/oxap-stdio-session.ndjson` is the host's half of a full session —
 listings, open, subscription, an interactive run with both gates answered,
 cursor replay, close. It is a script rather than something to `cat` into the
 process, for the reason just given: each line follows the previous answer, and

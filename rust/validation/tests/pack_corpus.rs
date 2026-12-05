@@ -55,7 +55,7 @@ fn full_constructor_refuses_nested_packs_absent_units_and_incomplete_capabilitie
         }
     }
     let directory = Temporary(std::env::temp_dir().join(format!(
-        "oap-complete-corpus-{}-{}",
+        "oxap-complete-corpus-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

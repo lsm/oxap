@@ -8,7 +8,10 @@ import sys
 
 assert os.environ["NODE_ENV"] == "test"
 assert Path(os.environ["HOME"]) == Path.cwd()
-assert set(os.environ) <= {"HOME", "PATH", "MODE", "NODE_ENV", "LC_CTYPE"}
+allowed_environment = {"HOME", "PATH", "MODE", "NODE_ENV", "LC_CTYPE"}
+if sys.platform == "darwin":
+    allowed_environment.add("__CF_USER_TEXT_ENCODING")
+assert set(os.environ) <= allowed_environment
 mode = os.environ["MODE"]
 args = sys.argv[1:]
 binding_at = args.index("--session-id")

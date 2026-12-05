@@ -790,7 +790,7 @@ fn excludeFromFallback(
     return .{ .object = rebuilt };
 }
 
-pub const schema_base = "https://open-agent-protocol.local/v0.1/";
+pub const schema_base = "https://oxap.invalid/v0.1/";
 
 fn stripSchemaBase(uri: []const u8) []const u8 {
     if (std.mem.startsWith(u8, uri, schema_base)) return uri[schema_base.len..];

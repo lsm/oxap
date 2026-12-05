@@ -1,7 +1,7 @@
 use jsonschema::{Draft, Retrieve, Uri, Validator};
 use serde_json::Value;
 
-const OUTPUT_SCHEMA_BASE: &str = "https://open-agent-protocol.local/output-schema";
+const OUTPUT_SCHEMA_BASE: &str = "https://oxap.invalid/output-schema";
 
 pub struct OutputSchema {
     compiled: Validator,

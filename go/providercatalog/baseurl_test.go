@@ -308,12 +308,12 @@ func TestAKnownRegionStillOutranksTheDefault(t *testing.T) {
 }
 
 func TestOnlyOXAPBaseURLSetsTheGlobalOverride(t *testing.T) {
-	both := BaseOverridesFromEnv(heldCatalog(t), envOf("OAPX_BASE_URL", "http://old.test", "OXAP_BASE_URL", "http://new.test"))
+	both := BaseOverridesFromEnv(heldCatalog(t), envOf("UNRELATED_BASE_URL", "http://unrelated.test", "OXAP_BASE_URL", "http://new.test"))
 	if both.Global != "http://new.test" {
 		t.Errorf("both set: global = %q, want the OXAP value", both.Global)
 	}
-	old := BaseOverridesFromEnv(heldCatalog(t), envOf("OAPX_BASE_URL", "http://old.test"))
-	if old.Global != "" {
-		t.Errorf("only the old name: global = %q, want none", old.Global)
+	unrelated := BaseOverridesFromEnv(heldCatalog(t), envOf("UNRELATED_BASE_URL", "http://unrelated.test"))
+	if unrelated.Global != "" {
+		t.Errorf("only the unrelated name: global = %q, want none", unrelated.Global)
 	}
 }

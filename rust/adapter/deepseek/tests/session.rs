@@ -28,7 +28,7 @@ impl Fixture {
     fn new() -> Self {
         let serial = SPAWNING.lock().unwrap_or_else(|poison| poison.into_inner());
         let dir = std::env::temp_dir().join(format!(
-            "oap-deepseek-session-{}-{}",
+            "oxap-deepseek-session-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::SeqCst)
         ));

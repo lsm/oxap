@@ -31,7 +31,7 @@ impl Drop for Fixture {
 
 fn open(mode: &str, turns: usize) -> (Fixture, Box<dyn oxap_adapter::Session>, Arc<Mutex<Inner>>) {
     let fixture = Fixture(std::env::temp_dir().join(format!(
-        "oap-permission-hot-path-{}-{}",
+        "oxap-permission-hot-path-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));

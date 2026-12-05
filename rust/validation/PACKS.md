@@ -13,6 +13,7 @@ versions. Schema references resolve only to the owning pack, the core bundle and
 declared dependencies. Schema identifiers stay within their own pack namespace.
 `documents` exposes immutable schema values indexed by resource URI,
 and `manifests` exposes the contained manifest paths indexed by the pack base URI.
+Pack resources use `https://oxap.invalid/ext/<pack-id>/<version>/`.
 
 These methods expose construction stages. `PackLoader::load` completes
 construction, and the Validator constructors below execute traces.

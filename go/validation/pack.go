@@ -18,7 +18,7 @@ import (
 	jsonschema "github.com/santhosh-tekuri/jsonschema/v6"
 )
 
-const packBaseURI = "https://open-agent-protocol.local/ext/"
+const packBaseURI = "https://oxap.invalid/ext/"
 
 const (
 	PackRoleRequest  = "request"

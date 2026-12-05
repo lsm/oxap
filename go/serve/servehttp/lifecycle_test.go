@@ -27,7 +27,7 @@ func readAll(t *testing.T, response *http.Response) []byte {
 
 func writeConfig(t *testing.T, document string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "oap.json")
+	path := filepath.Join(t.TempDir(), "oxap.json")
 	if err := os.WriteFile(path, []byte(document), 0o600); err != nil {
 		t.Fatal(err)
 	}

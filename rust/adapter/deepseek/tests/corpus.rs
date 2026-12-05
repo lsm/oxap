@@ -185,7 +185,7 @@ impl Case {
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
         let directory = std::env::temp_dir().join(format!(
-            "oap-deepseek-corpus-{id}-{}-{}",
+            "oxap-deepseek-corpus-{id}-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -515,7 +515,7 @@ impl Case {
                     },
                 );
             }
-            op => panic!("{}: unsupported oap control {op}", self.id),
+            op => panic!("{}: unsupported oxap control {op}", self.id),
         }
     }
 

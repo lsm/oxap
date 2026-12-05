@@ -74,7 +74,7 @@ impl Hub {
 
     pub(crate) fn announce_shutdown(&self, started: &EndpointShutdownStarted) -> Option<Envelope> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let id = format!("oap-shutdown-{}", NEXT.fetch_add(1, Ordering::SeqCst) + 1);
+        let id = format!("oxap-shutdown-{}", NEXT.fetch_add(1, Ordering::SeqCst) + 1);
         let envelope = Envelope::new(EnvelopeType::ENDPOINT_SHUTDOWN_STARTED, id, started).ok()?;
         for entry in self.sessions() {
             entry.with_live(|live| live.announce(&envelope));

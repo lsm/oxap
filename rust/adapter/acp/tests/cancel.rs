@@ -23,7 +23,7 @@ impl Drop for Fixture {
 impl Fixture {
     fn open(mode: &str) -> (Self, Box<dyn oxap_adapter::Session>) {
         let fixture = Self(std::env::temp_dir().join(format!(
-            "oap-acp-cancel-{}-{}",
+            "oxap-acp-cancel-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         )));

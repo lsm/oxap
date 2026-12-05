@@ -56,7 +56,7 @@ func reopeningPi(t *testing.T, binding sessionBinding) (*Adapter, *fakeClient) {
 func TestPiReopensTheBoundFileAndReportsResumedSettings(t *testing.T) {
 	binding := boundPiFile(t)
 	implementation, client := reopeningPi(t, binding)
-	session, err := implementation.Open(context.Background(), base.OpenRequest{SessionID: "oap-session", Participant: protocol.Participant{ID: "user"}, Reopen: true, NativeSessionID: piBindingText(t, binding)})
+	session, err := implementation.Open(context.Background(), base.OpenRequest{SessionID: "oxap-session", Participant: protocol.Participant{ID: "user"}, Reopen: true, NativeSessionID: piBindingText(t, binding)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestPiReopensTheBoundFileAndReportsResumedSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.SessionID != "oap-session" || state.Status != protocol.SessionIdle || state.Recovery == nil || !state.Recovery.Recovered || state.Recovery.Reason != reopenRecoveryReason || state.CurrentModelID != "fixture/restored" || state.ReasoningLevel != protocol.ReasoningHigh || state.CompactionPolicy == nil || state.CompactionPolicy.Kind != protocol.CompactionAuto || state.ActiveRunID != "" || state.TranscriptCursor != "" {
+	if state.SessionID != "oxap-session" || state.Status != protocol.SessionIdle || state.Recovery == nil || !state.Recovery.Recovered || state.Recovery.Reason != reopenRecoveryReason || state.CurrentModelID != "fixture/restored" || state.ReasoningLevel != protocol.ReasoningHigh || state.CompactionPolicy == nil || state.CompactionPolicy.Kind != protocol.CompactionAuto || state.ActiveRunID != "" || state.TranscriptCursor != "" {
 		t.Fatalf("state=%+v", state)
 	}
 	if session.(base.NativeSession).NativeSessionID() != piBindingText(t, binding) {

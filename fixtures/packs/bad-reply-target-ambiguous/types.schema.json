@@ -11,7 +11,7 @@
           "const": "com.example.ambiguous.ping"
         },
         "session_id": {
-          "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+          "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
         },
         "payload": {
           "type": "object",
@@ -20,7 +20,7 @@
           ],
           "properties": {
             "session_id": {
-              "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+              "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
             }
           },
           "additionalProperties": false
@@ -38,7 +38,7 @@
           "const": "com.example.ambiguous.ping.result"
         },
         "session_id": {
-          "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+          "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
         },
         "payload": {
           "type": "object",
@@ -47,7 +47,7 @@
           ],
           "properties": {
             "session_id": {
-              "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+              "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
             },
             "ok": {
               "type": "boolean"
@@ -68,7 +68,7 @@
           "const": "com.example.ambiguous.ping.echo"
         },
         "session_id": {
-          "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+          "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
         },
         "payload": {
           "type": "object",
@@ -77,7 +77,7 @@
           ],
           "properties": {
             "session_id": {
-              "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+              "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
             },
             "echo": {
               "type": "string"

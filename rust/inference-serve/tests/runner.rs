@@ -33,7 +33,7 @@ fn serving_deepseek() -> Runner {
                 },
             ],
         },
-        environment: vec![EnvironmentValue::new("DEEPSEEK_API_KEY", "sk-oap-test")],
+        environment: vec![EnvironmentValue::new("DEEPSEEK_API_KEY", "sk-oxap-test")],
         models: vec![listed("deepseek", "openai-completions", "deepseek-v4-pro")],
         new_id: Some(Box::new(|| "i1".into())),
         ..Runner::default()
@@ -265,7 +265,7 @@ fn a_vendor_the_policy_blocks_from_anonymous_use_still_needs_a_key() {
 
 fn stored_key(_: &str) -> Option<StoredCredential> {
     Some(StoredCredential {
-        api_key: Some("sk-oap-stored".into()),
+        api_key: Some("sk-oxap-stored".into()),
         oauth_access: None,
     })
 }
@@ -288,7 +288,7 @@ fn a_stored_credential_serves_as_an_environment_one_does() {
         r#"[{"role":"user","content":"hi"}]"#,
     );
     assert_eq!(kinds(&out), ["inference.create.response"]);
-    assert_eq!(launch.unwrap().key, "sk-oap-stored");
+    assert_eq!(launch.unwrap().key, "sk-oxap-stored");
 }
 
 #[test]
@@ -337,7 +337,7 @@ fn both_wires_launch_with_the_requested_token_cap_temperature_and_tool_choice() 
         assert_eq!(kinds(&out), ["inference.create.response"], "{wire}");
         let launch = launch.unwrap();
         assert_eq!(launch.model.api, wire);
-        assert_eq!(launch.key, "sk-oap-test");
+        assert_eq!(launch.key, "sk-oxap-test");
         let named = Some(ToolChoice::Function("lookup".into()));
         assert_eq!(
             (launch.options.max_tokens, launch.options.temperature),

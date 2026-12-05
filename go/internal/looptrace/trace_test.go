@@ -29,7 +29,7 @@ func trace(t *testing.T, ids Ids) *Trace {
 	built, err := NewTrace(Options{
 		SessionID: "s1", RunID: "run-1", ModelID: "local/model",
 		Revision:       "reference-loop-v1",
-		Requester:      "goap.agent",
+		Requester:      "goxap.agent",
 		Responder:      "user",
 		ExecutionOwner: "user",
 		Ids:            ids,
@@ -110,7 +110,7 @@ func TestAnAnswerBecomesTheCallCompletedWithTheCallersOwnResult(t *testing.T) {
 	if string(asked.ArgumentsJSON) != `{"path":"a"}` {
 		t.Errorf("the ask carries %s, want the arguments the model wrote", asked.ArgumentsJSON)
 	}
-	if asked.RequestedBy != "goap.agent" || asked.RespondedBy != "user" || asked.ExecutionOwner != "user" {
+	if asked.RequestedBy != "goxap.agent" || asked.RespondedBy != "user" || asked.ExecutionOwner != "user" {
 		t.Errorf("the ask names %q/%q/%q, want the three participants the trace was built with: a client-executed tool's owner is the control layer, not the endpoint", asked.RequestedBy, asked.RespondedBy, asked.ExecutionOwner)
 	}
 	if asked.InteractionID == "" {

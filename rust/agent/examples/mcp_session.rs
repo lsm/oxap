@@ -94,6 +94,20 @@ sys.exit('MCP process is still alive after session close')
             headers: vec![("X-MCP-Verify".into(), "agent-session".into())],
             ..Default::default()
         }];
+        let reserved = ToolSourceAttachment {
+            id: "oxap".into(),
+            ..local.clone()
+        };
+        let refusal = McpSession::open(
+            &[reserved],
+            &Default::default(),
+            &configured,
+            "agent".into(),
+        )
+        .err()
+        .expect("an attachment using the native source ID must be refused");
+        assert!(refusal.to_string().contains("invalid tool source id"));
+        println!("native_source_id=oxap reserved=refused");
         let expected = [local.descriptor(), remote.descriptor()];
         let session = McpSession::open(
             &[local, remote],

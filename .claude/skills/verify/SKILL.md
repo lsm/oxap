@@ -36,6 +36,10 @@ stores, or keys. Do not print the environment. macOS has no stock `timeout`;
 use Python `subprocess.run(..., timeout=...)` or bounded PTY waits and always
 terminate/reap children in cleanup. Never run unattended GUI tests.
 
+Set `TMPDIR` to a short canonical path such as one created by
+`mktemp -d /private/tmp/oxv.XXXXXX`. This keeps Unix socket paths short and
+preserves the literal path comparisons in the Claude fixture peers.
+
 Keep the selected Python >=3.11 executable on `PATH` throughout verification.
 If Go reports a missing build-cache archive, retain its stderr and rerun with
 `GOCACHE` pointing at an owned, writable cache directory. Keep that cache for the
@@ -133,10 +137,14 @@ Keep commands, exit codes, observed CLI diagnostics, PTY reply/quit evidence,
 artifact paths and unverified surfaces in the task evidence report. Summarize
 observable verification briefly in the PR description, using portable commands
 and public links for public repositories. For
-broader Go changes run the Go checks from `CLAUDE.md`; for broader Rust changes
-also run `cargo test --all-features` in `rust/`; for SDK/TUI changes run their
-relevant CI groups and journeys. Do not describe lint or unit tests alone as
-product proof.
+broader Go changes run the Go checks from `CLAUDE.md`. When the Go suite sees
+`zig/zig-out/bin/oxap`, its combined-host smoke needs a model. Use an isolated
+home with an explicit `auth: none` provider, a loopback base URL and a declared
+model in `.oxap/providers.json`. Select that provider and model in
+`.oxap/config.json` and follow the Keychain isolation in `AGENTS.md`. For
+broader Rust changes also run
+`cargo test --all-features` in `rust/`. For SDK/TUI changes run their relevant
+CI groups and journeys. Do not describe lint or unit tests alone as product proof.
 
 Send Neo `lsm/oxap#N` when the PR opens and at merge. Wait for the
 review bot's approval of the latest head and green CI; address review threads,

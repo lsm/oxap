@@ -334,7 +334,7 @@ once and both transports obey it; the tables below say which shapes differ.
 - **The daemon is participant `user`.** An interactive gate opened over a
   session resolves with `responded_by: "user"`. Pinned: the golden transcript,
   `TestGoldenSessionTranscript`, which is the one place the whole op set's
-  answer shapes are pinned line for line. `examples/oap-stdio-session.ndjson` is
+  answer shapes are pinned line for line. `examples/oxap-stdio-session.ndjson` is
   the host's half of a full session — listings, open, subscription, an
   interactive run with both gates answered, cursor replay, close — and
   `TestStdioExampleSessionRuns` drives it against the built binary, so it cannot

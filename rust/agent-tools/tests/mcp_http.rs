@@ -532,6 +532,7 @@ fn a_cancelled_stream_answers_nothing_more_and_closes() {
             respond(stream, "202 Accepted", "", "");
             return;
         }
+        stream.set_read_timeout(Some(WAIT)).unwrap();
         stream_head(stream, "");
         ready.send(()).unwrap();
         goes.lock().unwrap().recv_timeout(WAIT).unwrap();
@@ -539,7 +540,6 @@ fn a_cancelled_stream_answers_nothing_more_and_closes() {
             stream,
             &json!({"jsonrpc": "2.0", "id": 99, "method": "ping"}),
         );
-        stream.set_read_timeout(Some(WAIT)).unwrap();
         let mut byte = [0u8; 1];
         let _ = written.send(stream.read(&mut byte).map_err(|error| error.kind()));
     });

@@ -191,7 +191,7 @@ func TestAGoAdapterCorpusOtherThanTheCurrentVersionsFails(t *testing.T) {
 func TestAGoAdapterPinnedToAHarnessTheCatalogLacksFails(t *testing.T) {
 	catalog := loadCatalog(t)
 	pins := pinsFor(catalog)
-	pins["makai"] = AdapterPin{CapabilityRevision: "makai-oxap-v1", Corpus: "fixtures/adapters/makai"}
+	pins["unknown-harness"] = AdapterPin{CapabilityRevision: "unknown-harness-oxap-v1", Corpus: "fixtures/adapters/unknown-harness"}
 	assertOnly(t, Check(repositoryTree(t), catalog, pins), CodeUnknownHarness, "does not hold")
 }
 

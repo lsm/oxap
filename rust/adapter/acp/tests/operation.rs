@@ -21,7 +21,7 @@ impl Fixture {
             .as_nanos();
         let serial = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "oap-acp-operation-{}-{suffix}-{serial}",
+            "oxap-acp-operation-{}-{suffix}-{serial}",
             std::process::id()
         ));
         std::fs::create_dir(&path).unwrap();

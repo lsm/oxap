@@ -48,7 +48,7 @@ struct Fixture(std::path::PathBuf);
 impl Fixture {
     fn new() -> Self {
         let path = std::env::temp_dir().join(format!(
-            "oap-acp-clock-{}-{}",
+            "oxap-acp-clock-{}-{}",
             std::process::id(),
             NEXT_FIXTURE.fetch_add(1, Ordering::SeqCst)
         ));

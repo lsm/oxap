@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "action.schema.json",
-  "title": "Open Agent Protocol tool and permission payloads",
+  "title": "OXAP tool and permission payloads",
   "$defs": {
     "toolsListRequest": { "type": "object", "properties": { "session_id": { "$ref": "common.schema.json#/$defs/opaqueID" }, "allow_degraded_features": { "type": "array", "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/nonEmptyString" } } }, "additionalProperties": false },
     "toolsListResponse": { "type": "object", "required": ["tools"], "properties": { "session_id": { "$ref": "common.schema.json#/$defs/opaqueID" }, "sources": { "type": "array", "items": { "$ref": "capabilities.schema.json#/$defs/toolSourceDescriptor" } }, "tools": { "type": "array", "items": { "$ref": "capabilities.schema.json#/$defs/toolDefinition" } } }, "additionalProperties": false },

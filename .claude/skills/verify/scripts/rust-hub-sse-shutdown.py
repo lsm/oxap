@@ -64,6 +64,7 @@ def announcement(seen):
         assert frame is not None, "the stream ended before endpoint.shutdown.started"
         data = frame["data"]
         if data.get("type") == "endpoint.shutdown.started":
+            assert data["id"].startswith("oxap-shutdown-"), data
             assert "id" not in frame, f"the announcement carries an SSE id: {frame}"
             for member in ("sequence", "session_id", "run_id"):
                 assert member not in data, f"the announcement carries {member}: {data}"
@@ -78,7 +79,7 @@ def main():
     args = parser.parse_args()
     output = Path(args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    root = Path(tempfile.mkdtemp(prefix="oap-hub-sse-shutdown."))
+    root = Path(tempfile.mkdtemp(prefix="oxap-hub-sse-shutdown."))
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]

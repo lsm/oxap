@@ -470,6 +470,6 @@ fn provided_resolution_exchanges_results_in_both_orders_and_cancels_held_calls()
         wait_for("reply");
         block_on(session.close()).unwrap();
         assert!(dir.join("eof").is_file());
-        println!("PASS {mode}: OAP resolution, exact MCP reply, late refusal, and EOF");
+        println!("PASS {mode}: OXAP resolution, exact MCP reply, late refusal, and EOF");
     }
 }

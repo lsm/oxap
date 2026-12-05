@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "run.schema.json",
-  "title": "Open Agent Protocol run payloads",
+  "title": "OXAP run payloads",
   "$defs": {
     "status": { "enum": ["queued", "running", "waiting_for_input", "cancelling", "completed", "failed", "cancelled"] },
     "settledBy": { "description": "How the endpoint learned this run reached this terminal. \"observed\" is a run-scoped native terminal the endpoint saw; \"inferred\" is a terminal the endpoint concluded from other evidence, such as a session-scoped stop or transport loss. Absent asserts observation.", "enum": ["observed", "inferred"] },

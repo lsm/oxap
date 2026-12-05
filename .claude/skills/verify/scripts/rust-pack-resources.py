@@ -128,7 +128,7 @@ def main():
     positive = run([str(consumer), str(ROOT / "fixtures/packs/storage"), str(ROOT / "fixtures/packs/index")], "shared-positive")
     data = json.loads(positive.stdout)
     assert positive.returncode == 0 and len(data["documents"]) == 2 and data["manifests"] == 1, data
-    storage = "https://open-agent-protocol.local/ext/com.example.storage/1.0.0/storage.schema.json"
+    storage = "https://oxap.invalid/ext/com.example.storage/1.0.0/storage.schema.json"
     assert data["documents"][storage]["$defs"]["objectsRead"]["properties"]["type"]["const"] == "com.example.storage.objects.read", data
     (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     print(f"PASS: {len(results)} public Rust/Go cases agree, with shared positive resources retained")

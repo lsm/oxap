@@ -27,7 +27,7 @@ fn public_permission_can_be_resolved_immediately_after_publication() {
         .as_nanos();
     let serial = NEXT.fetch_add(1, Ordering::Relaxed);
     let fixture = Fixture(std::env::temp_dir().join(format!(
-        "oap-acp-permission-{}-{stamp}-{serial}",
+        "oxap-acp-permission-{}-{stamp}-{serial}",
         std::process::id()
     )));
     std::fs::create_dir(&fixture.0).unwrap();
@@ -126,7 +126,7 @@ fn public_permission_can_be_resolved_immediately_after_publication() {
 
 fn open_permission_peer(mode: &str) -> (Fixture, Box<dyn oxap_adapter::Session>) {
     let fixture = Fixture(std::env::temp_dir().join(format!(
-        "oap-session-permission-peer-{}-{}",
+        "oxap-session-permission-peer-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));

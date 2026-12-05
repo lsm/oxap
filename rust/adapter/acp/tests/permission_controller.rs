@@ -28,7 +28,7 @@ fn permission_case(mode: &str) {
         .unwrap()
         .as_nanos();
     let fixture = Fixture(std::env::temp_dir().join(format!(
-        "oap-permission-engine-{}-{stamp}-{}",
+        "oxap-permission-engine-{}-{stamp}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));
@@ -237,7 +237,7 @@ fn controller_peer(
     Arc<Permissions>,
 ) {
     let path = std::env::temp_dir().join(format!(
-        "oap-permission-review-{}-{}",
+        "oxap-permission-review-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));

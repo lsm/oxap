@@ -1000,7 +1000,7 @@ func (s *Server) writeErrorDetails(w http.ResponseWriter, status int, code, mess
 		Error: protocol.ProtocolError{Code: code, Message: trimMessage(message), Details: details},
 	})
 	if err != nil {
-		http.Error(w, "oap: internal error", http.StatusInternalServerError)
+		http.Error(w, "oxap: internal error", http.StatusInternalServerError)
 		return
 	}
 	envelope.InReplyTo = request.ID
@@ -1015,7 +1015,7 @@ func (s *Server) writeErrorDetails(w http.ResponseWriter, status int, code, mess
 func writeEnvelope(w http.ResponseWriter, status int, envelope protocol.Envelope) {
 	body, err := json.Marshal(envelope)
 	if err != nil {
-		http.Error(w, "oap: internal error", http.StatusInternalServerError)
+		http.Error(w, "oxap: internal error", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -1026,7 +1026,7 @@ func writeEnvelope(w http.ResponseWriter, status int, envelope protocol.Envelope
 func writeJSON(w http.ResponseWriter, status int, value any) {
 	body, err := json.Marshal(value)
 	if err != nil {
-		http.Error(w, "oap: internal error", http.StatusInternalServerError)
+		http.Error(w, "oxap: internal error", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

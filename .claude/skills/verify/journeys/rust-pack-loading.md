@@ -55,6 +55,11 @@ packs retain their real schema content and manifest locations.
 
 ## Reference ownership
 
+All three validators serve bundled schema references from
+`https://oxap.invalid/v0.1/` and pack resources from
+`https://oxap.invalid/ext/<pack-id>/<version>/`. These identifiers resolve
+locally to registered schemas.
+
 The third slice checks `$ref`, `$dynamicRef` and nested `$id` scopes before
 publishing `PackResources`. Own schema documents, member schemas and their
 identifiers are available, along with exact declared dependencies and the core
@@ -217,7 +222,8 @@ suffix-matched success response without a declared mapping and ignores an event'
 regressions precede both fixes, and shared fixtures retain the controls.
 
 Run the shared parity journey and complete Verify baseline as well. The rebuilt
-Zig CLI must judge each new `reply-roles` fixture with the pack loaded.
+Zig CLI must judge each `reply-roles` fixture with the pack loaded and accept
+the cross-pack reference with both packs loaded.
 The helper checks their exit status and exact diagnostic codes and retains
 `zig-results.json` plus raw outputs. Record any observed Zig difference in the
 per-tree gap list. The URI compatibility differences above remain separately pinned.

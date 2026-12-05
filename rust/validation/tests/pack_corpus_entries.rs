@@ -30,7 +30,7 @@ fn public_corpus_checks_refuse_bad_expectations_and_preserve_null_defaults() {
         }
     }
     let directory = Temporary(std::env::temp_dir().join(format!(
-        "oap-corpus-entries-{}-{}",
+        "oxap-corpus-entries-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

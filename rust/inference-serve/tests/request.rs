@@ -112,7 +112,7 @@ fn the_field_refusals_follow_oxaps_order() {
 }
 
 #[test]
-fn a_message_oapx_refuses_is_refused_in_oxaps_words() {
+fn a_message_oxap_refuses_is_refused_in_oxaps_words() {
     let cases = [
         (r#"[{"role":"tool","content":"x"}]"#, MISPLACED),
         (

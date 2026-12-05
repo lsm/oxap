@@ -49,7 +49,7 @@ func goxapBinary(t *testing.T) string {
 			buildErr = fmt.Errorf("no go toolchain on PATH: %w", err)
 			return
 		}
-		buildDir, buildErr = os.MkdirTemp("", "oap-conformance")
+		buildDir, buildErr = os.MkdirTemp("", "oxap-conformance")
 		if buildErr != nil {
 			return
 		}

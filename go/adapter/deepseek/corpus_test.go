@@ -416,7 +416,7 @@ func runDSHFakeCase(t *testing.T, definition dshCorpusCase, frames []dshFrame, d
 				}
 				execution.assertStates = append(execution.assertStates, control.Status)
 			default:
-				t.Fatalf("frame %d: unsupported oap control %q", i+1, control.Op)
+				t.Fatalf("frame %d: unsupported oxap control %q", i+1, control.Op)
 			}
 			if client.callCount() != submits {
 				t.Fatalf("frame %d: adapter control produced a native request", i+1)
@@ -804,7 +804,7 @@ func dshLoadFrames(t *testing.T, filename string) ([]dshFrame, []dshDecodedFrame
 				switch control.Op {
 				case "cancel", "resolve":
 					if control.Expect != "unavailable" || control.RunID != "" {
-						t.Fatalf("frame %d invalid oap control expectation", i+1)
+						t.Fatalf("frame %d invalid oxap control expectation", i+1)
 					}
 				case "resume":
 					if (control.Expect != "replay" || control.RunID != "") && (control.Expect != "run-not-found" || control.RunID == "") {
@@ -815,7 +815,7 @@ func dshLoadFrames(t *testing.T, filename string) ([]dshFrame, []dshDecodedFrame
 						t.Fatalf("frame %d invalid assert-state status", i+1)
 					}
 				default:
-					t.Fatalf("frame %d invalid oap control op %q", i+1, control.Op)
+					t.Fatalf("frame %d invalid oxap control op %q", i+1, control.Op)
 				}
 			case "harness_sync":
 				if control.Op != "wait-submit" {

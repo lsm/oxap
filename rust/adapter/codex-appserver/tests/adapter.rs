@@ -160,7 +160,7 @@ fn the_thread_config_refuses_off_and_share_compaction() {
 }
 
 #[test]
-fn a_resumed_effort_maps_to_the_oap_level() {
+fn a_resumed_effort_maps_to_the_oxap_level() {
     for (effort, level) in [
         ("none", ReasoningLevel::OFF),
         ("minimal", ReasoningLevel::MINIMAL),

@@ -518,11 +518,11 @@ func recordClaudeProbe(t *testing.T, directory string, sink *proxySink, probe ca
 		t.Logf("close: %v", err)
 	}
 	transcript.save(t, filepath.Join(directory, probe.name+".jsonl"))
-	oap, err := json.MarshalIndent(envelopes, "", "  ")
+	oxap, err := json.MarshalIndent(envelopes, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(directory, probe.name+".oap.json"), append(oap, '\n'), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, probe.name+".oxap.json"), append(oxap, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	requests, err := json.MarshalIndent(mock.RequestsFor(providertest.AnthropicMessages), "", "  ")

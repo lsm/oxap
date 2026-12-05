@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "capabilities.schema.json",
-  "title": "Open Agent Protocol initialization and capabilities payloads",
+  "title": "OXAP initialization and capabilities payloads",
   "$defs": {
     "endpoint": { "type": "object", "required": ["id"], "properties": { "id": { "$ref": "common.schema.json#/$defs/opaqueID" }, "name": { "type": "string" }, "version": { "type": "string" }, "adapter": { "type": "string" } }, "additionalProperties": false },
     "participant": { "type": "object", "required": ["id"], "properties": { "id": { "$ref": "common.schema.json#/$defs/opaqueID" }, "name": { "type": "string" }, "version": { "type": "string" } }, "additionalProperties": false },

@@ -48,7 +48,7 @@ func TestProviderSchemaAdmitsEachEnvelope(t *testing.T) {
 		{"text start", envelope("inference.part.started", `"inference_id":"i1","sequence":2,"payload":{"part_index":0,"part_kind":"text"}`)},
 		{"tool call end", envelope("inference.part.ended", `"inference_id":"i1","sequence":3,"payload":{"part_index":0,"part_kind":"tool_call","tool_call":{"tool_call_id":"t1","name":"search","arguments_json":{"q":"zig"}},"carry":"opaque"}`)},
 		{"grant request", envelope("provider.credential.grant.request", `"payload":{"provider_id":"anthropic","nonce":"n1","ttl_ms":3600000}`)},
-		{"grant channel", envelope("provider.credential.grant.channel", `"in_reply_to":"e0","payload":{"nonce":"n1","channel":"/tmp/oap-grant-n1.sock"}`)},
+		{"grant channel", envelope("provider.credential.grant.channel", `"in_reply_to":"e0","payload":{"nonce":"n1","channel":"/tmp/oxap-grant-n1.sock"}`)},
 		{"grant response", envelope("provider.credential.grant.response", `"in_reply_to":"e0","payload":{"accepted":true,"credential_ref":"c1","expires_at_ms":1790000000000}`)},
 		{"grant refused", envelope("provider.credential.grant.response", `"in_reply_to":"e0","payload":{"accepted":false,"error":{"code":"unsupported_feature","message":"this endpoint holds no caller credentials"}}`)},
 		{"delta with partial snapshot", envelope("inference.part.delta", `"inference_id":"i1","sequence":4,"payload":{"part_index":0,"delta":"\"zig\"}","snapshot":[{"role":"assistant","content":[{"type":"tool_call","tool_call_id":"t1","name":"search","arguments_partial":"{\"q\":"}]}]}`)},

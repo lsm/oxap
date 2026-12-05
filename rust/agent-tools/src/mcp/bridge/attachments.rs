@@ -23,14 +23,14 @@ impl Bridge {
     ) -> Result<(Self, Vec<ToolSourceDescriptor>), AttachmentRefusal> {
         let mut bridge = Self::default();
         let mut sources = Vec::with_capacity(attachments.len());
-        let mut ids = HashSet::from(["oapx"]);
+        let mut ids = HashSet::new();
         for attachment in attachments {
             let refuse = |detail| AttachmentRefusal {
                 source_id: attachment.id.clone(),
                 field: None,
                 detail,
             };
-            if attachment.id.is_empty() || attachment.id == "oapx" {
+            if attachment.id.is_empty() || attachment.id == "oxap" {
                 return Err(refuse("invalid tool source id"));
             }
             if !ids.insert(attachment.id.as_str()) {

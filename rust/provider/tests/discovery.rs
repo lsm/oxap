@@ -166,7 +166,7 @@ fn no_store(_: &str) -> Option<StoredCredential> {
 
 fn stored_key(_: &str) -> Option<StoredCredential> {
     Some(StoredCredential {
-        api_key: Some("sk-oap-stored".into()),
+        api_key: Some("sk-oxap-stored".into()),
         oauth_access: None,
     })
 }
@@ -228,7 +228,7 @@ fn a_key_without_a_plan_leaves_only_the_pay_as_you_go_row() {
     ]);
     let found = discover(
         &server.catalog(&XIAOMI_ROWS),
-        &env(&[("XIAOMI_API_KEY", "sk-oap-shared")]),
+        &env(&[("XIAOMI_API_KEY", "sk-oxap-shared")]),
     );
     assert_eq!(keys(&found), ["xiaomi/mimo-v2"]);
     assert_eq!(found.key_refused, XIAOMI_ROWS[..3]);
@@ -244,7 +244,7 @@ fn a_key_with_a_plan_keeps_both_rows_plan_first() {
     ]);
     let found = discover(
         &server.catalog(&XIAOMI_ROWS),
-        &env(&[("XIAOMI_API_KEY", "sk-oap-shared")]),
+        &env(&[("XIAOMI_API_KEY", "sk-oxap-shared")]),
     );
     assert_eq!(
         keys(&found),
@@ -257,7 +257,7 @@ fn a_402_drops_a_plan_without_calling_the_key_refused() {
     let server = Server::new(&[("kimi-china", status(402))]);
     let found = discover(
         &server.catalog(&["kimi"]),
-        &env(&[("KIMI_API_KEY", "sk-oap-kimi")]),
+        &env(&[("KIMI_API_KEY", "sk-oxap-kimi")]),
     );
     assert_eq!(found, Discovery::default());
 }
@@ -267,7 +267,7 @@ fn an_outage_with_no_cache_falls_back_to_the_declared_models_and_row_figures() {
     let server = Server::new(&[("kimi-china", status(500))]);
     let found = discover(
         &server.catalog(&["kimi"]),
-        &env(&[("KIMI_API_KEY", "sk-oap-kimi")]),
+        &env(&[("KIMI_API_KEY", "sk-oxap-kimi")]),
     );
     assert_eq!(keys(&found), ["kimi/kimi-k2.7-code"]);
     let listed = &found.models[0];
@@ -316,8 +316,8 @@ fn the_listing_request_carries_the_wires_credential_header() {
         ("openrouter", listing_of(&["openrouter/auto"])),
     ]);
     let environment = env(&[
-        ("MINIMAX_API_KEY", "sk-oap-minimax"),
-        ("OPENROUTER_API_KEY", "sk-oap-router"),
+        ("MINIMAX_API_KEY", "sk-oxap-minimax"),
+        ("OPENROUTER_API_KEY", "sk-oxap-router"),
     ]);
     let found = discover(
         &server.catalog(&["minimax-coding-plan", "openrouter"]),
@@ -325,13 +325,13 @@ fn the_listing_request_carries_the_wires_credential_header() {
     );
     let anthropic = server.head("minimax-coding-plan");
     assert!(
-        anthropic.contains("x-api-key: sk-oap-minimax\r\n")
+        anthropic.contains("x-api-key: sk-oxap-minimax\r\n")
             && anthropic.contains("anthropic-version: 2023-06-01\r\n")
     );
     assert!(!anthropic.contains("authorization:"));
     let openai = server.head("openrouter");
     assert!(
-        openai.contains("authorization: bearer sk-oap-router\r\n")
+        openai.contains("authorization: bearer sk-oxap-router\r\n")
             && openai.contains("accept: application/json\r\n")
     );
     assert!(!openai.contains("x-api-key:"));
@@ -382,14 +382,14 @@ fn command_code_discovers_only_chat_completion_models() {
 #[test]
 fn a_refused_pay_as_you_go_row_is_kept_and_named_key_refused() {
     let server = Server::new(&[("kimi-china", status(401))]);
-    let environment = env(&[("KIMI_API_KEY", "sk-oap-kimi")]);
+    let environment = env(&[("KIMI_API_KEY", "sk-oxap-kimi")]);
     let plan = discover(&server.catalog(&["kimi"]), &environment);
     assert_eq!(
         (keys(&plan), plan.key_refused),
         (Vec::<String>::new(), vec!["kimi".to_owned()])
     );
     let server = Server::new(&[("deepseek", status(403))]);
-    let environment = env(&[("DEEPSEEK_API_KEY", "sk-oap-deepseek")]);
+    let environment = env(&[("DEEPSEEK_API_KEY", "sk-oxap-deepseek")]);
     let mut catalog = server.catalog(&["deepseek"]);
     catalog.providers[0].models = vec![oxap_provider_catalog::Model {
         id: "deepseek-v4-pro".into(),
@@ -403,7 +403,10 @@ fn a_refused_pay_as_you_go_row_is_kept_and_named_key_refused() {
 #[test]
 fn the_kimi_listing_follows_its_region() {
     let server = Server::new(&[("kimi-global", listing_of(&["kimi-k2.7"]))]);
-    let environment = env(&[("KIMI_API_KEY", "sk-oap-kimi"), ("KIMI_REGION", "moonshot")]);
+    let environment = env(&[
+        ("KIMI_API_KEY", "sk-oxap-kimi"),
+        ("KIMI_REGION", "moonshot"),
+    ]);
     let found = discover(&server.catalog(&["kimi"]), &environment);
     assert_eq!(keys(&found), ["kimi/kimi-k2.7"]);
     assert_eq!(
@@ -426,7 +429,7 @@ fn an_outage_keeps_the_plan_on_its_stale_cached_list() {
     age(&stale);
     let found = discover_with(
         &server.catalog(&XIAOMI_ROWS),
-        &env(&[("XIAOMI_API_KEY", "sk-oap-shared")]),
+        &env(&[("XIAOMI_API_KEY", "sk-oxap-shared")]),
         cache(dir.path()),
         DiscoveryMode::AllowCache,
     );
@@ -448,7 +451,7 @@ fn a_refused_pay_as_you_go_row_falls_back_to_its_cached_list() {
     .unwrap();
     let found = discover_with(
         &server.catalog(&["deepseek"]),
-        &env(&[("DEEPSEEK_API_KEY", "sk-oap-deepseek")]),
+        &env(&[("DEEPSEEK_API_KEY", "sk-oxap-deepseek")]),
         cache(dir.path()),
         DiscoveryMode::ForceFetch,
     );
@@ -461,7 +464,7 @@ fn a_fresh_listing_is_served_without_a_fetch_until_a_forced_refresh() {
     let server = Server::new(&[("deepseek", listing_of(&["deepseek-v4-flash"]))]);
     let dir = tempfile::tempdir().unwrap();
     let catalog = server.catalog(&["deepseek"]);
-    let environment = env(&[("DEEPSEEK_API_KEY", "sk-oap-deepseek")]);
+    let environment = env(&[("DEEPSEEK_API_KEY", "sk-oxap-deepseek")]);
     let first = discover_with(
         &catalog,
         &environment,
@@ -516,7 +519,7 @@ fn a_stored_key_refusal_is_remembered_until_a_forced_refresh_succeeds() {
 fn an_environment_key_refusal_is_not_remembered() {
     let server = Server::new(&[("minimax-coding-plan", status(401))]);
     let catalog = server.catalog(&["minimax-coding-plan"]);
-    let environment = env(&[("MINIMAX_API_KEY", "sk-oap-env")]);
+    let environment = env(&[("MINIMAX_API_KEY", "sk-oxap-env")]);
     let dir = tempfile::tempdir().unwrap();
     discover_with(
         &catalog,
@@ -548,7 +551,7 @@ fn an_environment_key_probes_past_a_stored_keys_refusal() {
     .unwrap();
     let found = discover_with(
         &server.catalog(&["minimax-coding-plan"]),
-        &env(&[("MINIMAX_API_KEY", "sk-oap-env")]),
+        &env(&[("MINIMAX_API_KEY", "sk-oxap-env")]),
         cache(dir.path()),
         DiscoveryMode::AllowCache,
     );
@@ -579,7 +582,10 @@ fn a_stale_stored_refusal_stays_dropped_when_the_reprobe_fails() {
 fn a_regional_listing_is_cached_under_its_region() {
     let server = Server::new(&[("kimi-global", listing_of(&["kimi-k2.7"]))]);
     let dir = tempfile::tempdir().unwrap();
-    let environment = env(&[("KIMI_API_KEY", "sk-oap-kimi"), ("KIMI_REGION", "moonshot")]);
+    let environment = env(&[
+        ("KIMI_API_KEY", "sk-oxap-kimi"),
+        ("KIMI_REGION", "moonshot"),
+    ]);
     discover_with(
         &server.catalog(&["kimi"]),
         &environment,
@@ -593,7 +599,7 @@ fn a_regional_listing_is_cached_under_its_region() {
 fn a_deepseek_base_override_moves_the_listing_to_the_completions_wire() {
     let server = Server::new(&[("relay", listing_of(&["deepseek-v4-pro"]))]);
     let environment = env(&[
-        ("DEEPSEEK_API_KEY", "sk-oap-deepseek"),
+        ("DEEPSEEK_API_KEY", "sk-oxap-deepseek"),
         ("DEEPSEEK_BASE_URL", &format!("{}/relay/v1/", server.url)),
     ]);
     let found = discover(&server.catalog(&["deepseek"]), &environment);
@@ -610,7 +616,7 @@ fn a_deepseek_base_override_moves_the_listing_to_the_completions_wire() {
 fn the_oxap_global_base_url_moves_every_listing() {
     let server = Server::new(&[("global", listing_of(&["openrouter/auto"]))]);
     let environment = env(&[
-        ("OPENROUTER_API_KEY", "sk-oap-router"),
+        ("OPENROUTER_API_KEY", "sk-oxap-router"),
         ("OXAP_BASE_URL", &format!("{}/global/", server.url)),
     ]);
     let found = discover(&server.catalog(&["openrouter"]), &environment);
