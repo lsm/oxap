@@ -7190,7 +7190,7 @@ test "a binding the store failed to write is reported at reopen rather than read
     var inner = memory.Adapter.init(testing.allocator);
     defer inner.deinit();
     var native = NativeMemory{ .inner = &inner };
-    var store = binding.Store{ .allocator = testing.allocator, .path = @constCast("/nonexistent-oap-binding-dir/bindings.jsonl"), .staging = @constCast("/nonexistent-oap-binding-dir/bindings.jsonl.writing") };
+    var store = binding.Store{ .allocator = testing.allocator, .path = @constCast("/nonexistent-oxap-binding-dir/bindings.jsonl"), .staging = @constCast("/nonexistent-oxap-binding-dir/bindings.jsonl.writing") };
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();

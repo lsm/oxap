@@ -255,7 +255,7 @@ impl Adapter {
             return Err(Error::Harness(format!("{message} {}", *PINNED_VERSION)));
         }
         let mut params = json!({
-            "clientName": "open-agent-protocol",
+            "clientName": "oxap",
             "workingDirectory": config.working_directory,
             "streaming": true,
             "requestPermission": false,

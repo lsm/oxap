@@ -107,7 +107,7 @@ func conversationPath(t *testing.T) string {
 	if !ok {
 		t.Fatal("caller")
 	}
-	return filepath.Join(filepath.Dir(file), "..", "..", "..", "..", filepath.FromSlash(CorpusDirectory+"-writes"), "conversation.json")
+	return filepath.Join(filepath.Dir(file), "..", "..", "..", "..", filepath.FromSlash(CorpusDirectory+"-writes"), "conversation-v2.json")
 }
 
 func conversationEvent(t *testing.T, stream adapter.EventStream, want protocol.EnvelopeType) protocol.Envelope {
@@ -206,7 +206,7 @@ func TestCodexProcessWritesTheRecordedConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := conversationRecord{Version: 1, CodexCommit: CodexCommit, CapabilityRevision: CapabilityRevision, Capabilities: string(capabilities), Frames: frames}
+	got := conversationRecord{Version: 2, CodexCommit: CodexCommit, CapabilityRevision: CapabilityRevision, Capabilities: string(capabilities), Frames: frames}
 	path := conversationPath(t)
 	if os.Getenv(conversationUpdateVariable) == "1" {
 		encoded, err := json.MarshalIndent(got, "", "  ")

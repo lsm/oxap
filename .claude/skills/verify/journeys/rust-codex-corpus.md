@@ -16,6 +16,20 @@ shared expectation. The byte comparison uses compact Go JSON and preserves
 member order, IDs, timestamps and the capability revision. The scripted
 transport supplies the recorded disconnect reason, as the Go replay does.
 
+For outbound cancellation replies, run the Go recording test, the Zig adapter
+group and the Rust approval and user-input replays:
+
+```sh
+go test ./go/adapter/codex/appserver -run '^TestCodexProcessWritesTheRecordedConversation$' -count=1
+zig build --build-file zig/build.zig test-unit-adapter
+cargo test --locked --manifest-path rust/Cargo.toml -p oxap-adapter-codex-appserver \
+  --test adapter --test approvals --test inputs
+```
+
+Require exit 0 from each command. An unresolved Codex request must receive
+error `-32800` with the message `OXAP run terminated before interaction
+resolution` and its original request ID.
+
 To check the assertion itself in a disposable checkout, change the
 `completed-text` expectation's `fixture-ok` text and require the replay to
 fail that case. Restore the file and require the replay to pass again.

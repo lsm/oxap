@@ -70,7 +70,7 @@ fn directory() -> String {
 
 fn adapter(mode: &str, model: &str) -> Adapter {
     let mut create = serde_json::json!({
-        "clientName": "open-agent-protocol",
+        "clientName": "oxap",
         "workingDirectory": directory(),
         "streaming": true,
         "requestPermission": false,

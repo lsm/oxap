@@ -98,7 +98,7 @@ func recordingACPFactory(binary, root string, environment []string, capture *rel
 		client.Client = rpc.NewClient(io.TeeReader(stdout, reloadTap{capture, "agent-to-host"}), io.MultiWriter(reloadTap{capture, "host-to-agent"}, stdin), rpc.ClientOptions{StrictResponseIDs: true})
 		go func() { client.wait <- command.Wait() }()
 		var initialized rpc.InitializeResponse
-		if err := client.Call(ctx, "initialize", rpc.InitializeRequest{ProtocolVersion: 1, ClientCapabilities: rpc.ClientCapabilities{}, ClientInfo: &rpc.Implementation{Name: "open-agent-protocol", Version: clientVersion}}, &initialized); err != nil {
+		if err := client.Call(ctx, "initialize", rpc.InitializeRequest{ProtocolVersion: 1, ClientCapabilities: rpc.ClientCapabilities{}, ClientInfo: &rpc.Implementation{Name: "oxap", Version: clientVersion}}, &initialized); err != nil {
 			_ = client.Close()
 			return nil, initialized, err
 		}

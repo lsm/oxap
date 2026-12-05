@@ -295,7 +295,7 @@ type sequenceIDs struct {
 func newSequenceIDs() *sequenceIDs {
 	var nonce [8]byte
 	_, _ = rand.Read(nonce[:])
-	return &sequenceIDs{message: "msg_oap" + hex.EncodeToString(nonce[:])}
+	return &sequenceIDs{message: "msg_oxap" + hex.EncodeToString(nonce[:])}
 }
 
 func (g *sequenceIDs) NewID(kind string) string {

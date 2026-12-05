@@ -208,7 +208,7 @@ pub const Endpoint = struct {
 
     fn nextId(self: *Endpoint, arena: std.mem.Allocator, kind: []const u8) ![]const u8 {
         self.ids += 1;
-        return std.fmt.allocPrint(arena, "oapx-{s}-{d}", .{ kind, self.ids });
+        return std.fmt.allocPrint(arena, "oxap-{s}-{d}", .{ kind, self.ids });
     }
 
     fn controlParticipant(self: *const Endpoint) []const u8 {

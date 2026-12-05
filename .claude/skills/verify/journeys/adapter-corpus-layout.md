@@ -20,3 +20,9 @@ Use the Claude, DeepSeek and Hermes corpus replay suites in CI to cover
 synthetic control frames. The fixtures use the `oxap-control` action and
 `oxap_control` type. The replays must accept those controls and emit the
 same expected envelopes.
+
+The Codex outbound replay compares the exact frames recorded by the Go
+adapter in `conversation-v2.json`. The version 2 recording uses the current
+cancellation wording in all three adapters. The version 1 recording preserves
+the original exchange. See [the Codex replay journey](rust-codex-corpus.md) for
+the focused checks.

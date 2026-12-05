@@ -19,6 +19,7 @@ for line in sys.stdin:
     if method == 'notifications/initialized':
         continue
     if method == 'initialize':
+        assert message['params']['clientInfo']['name'] == 'oxap', message['params']['clientInfo']
         result = {}
     elif method == 'tools/list':
         result = {'tools': [{'name': 'probe'}]}
@@ -45,6 +46,7 @@ for line in sys.stdin:
         (workspace / 'process-cancelled').touch()
         continue
     if method == 'initialize':
+        assert message['params']['clientInfo']['name'] == 'oxap', message['params']['clientInfo']
         result = {}
     elif method == 'tools/list':
         result = {'tools': [{'name': 'probe', 'annotations': {'destructiveHint': True}}, {'name': 'echo'}]}
@@ -74,6 +76,7 @@ class Server(http.server.BaseHTTPRequestHandler):
             return
         if method == 'initialize':
             assert message['params']['protocolVersion'] == '2025-03-26'
+            assert message['params']['clientInfo']['name'] == 'oxap', message['params']['clientInfo']
             result = {'protocolVersion': '2025-03-26', 'capabilities': {}}
         elif method == 'tools/list':
             result = {'tools': [{'name': 'echo'}]}
@@ -103,7 +106,7 @@ try:
     env['NODE_ENV'] = 'test'
     with tempfile.TemporaryDirectory(prefix='rust-mcp-endpoint-') as home:
         env['HOME'] = home
-        env['OXAP_KEYCHAIN_SERVICE'] = f'oap-verify-{uuid.uuid4()}'
+        env['OXAP_KEYCHAIN_SERVICE'] = f'oxap-verify-{uuid.uuid4()}'
         result = subprocess.run([sys.argv[1], endpoint, home], text=True, capture_output=True, timeout=20, env=env)
         print(f'consumer_exit={result.returncode} output={result.stdout.strip()} requests={len(seen)}')
         assert result.returncode == 0, result.stderr
@@ -133,7 +136,7 @@ try:
             assert seen == expected, seen
             assert headers == ['agent-session'] * 5, headers
             assert os.path.isfile(os.path.join(home, 'process-cancelled'))
-        print('PASS')
+        print('PASS: process and HTTP clients identify as oxap')
 finally:
     server.shutdown()
     thread.join()

@@ -719,17 +719,17 @@ pub fn apply(reducer: *Reducer, event: std.json.Value) !void {
     try failRun(reducer, "pi_unknown_event", "unknown event");
 }
 
-const compaction_reasons = [_]struct { native: []const u8, oap: []const u8 }{
-    .{ .native = "manual", .oap = "requested" },
-    .{ .native = "threshold", .oap = "threshold" },
-    .{ .native = "overflow", .oap = "overflow" },
+const compaction_reasons = [_]struct { native: []const u8, oxap: []const u8 }{
+    .{ .native = "manual", .oxap = "requested" },
+    .{ .native = "threshold", .oxap = "threshold" },
+    .{ .native = "overflow", .oxap = "overflow" },
 };
 
 fn startCompaction(reducer: *Reducer, event: std.json.Value) !void {
     const native_reason = textOf(event, "reason");
     var reason: ?[]const u8 = null;
     for (compaction_reasons) |entry| {
-        if (std.mem.eql(u8, entry.native, native_reason)) reason = entry.oap;
+        if (std.mem.eql(u8, entry.native, native_reason)) reason = entry.oxap;
     }
     if (reason == null) {
         const message = try std.fmt.allocPrint(reducer.arena, "unknown compaction reason \"{s}\"", .{native_reason});
@@ -1901,7 +1901,7 @@ test "a thinking part becomes a reasoning part rather than travelling as itself"
     try std.testing.expectEqualStrings("text", textOf(content.array.items[1], "type"));
 }
 
-test "a final toolCall part carries the OAP tool-call id, not the native one" {
+test "a final toolCall part carries the OXAP tool-call id, not the native one" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var reducer = try replay(arena.allocator(), &.{

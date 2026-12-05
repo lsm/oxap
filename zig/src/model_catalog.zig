@@ -6229,7 +6229,7 @@ test "models.dev's deprecated status marks only the model it names exactly, whet
     }
 }
 
-test "an OpenCode model runs on the wire models.dev names for it, one on a wire oapx lacks is not offered, and another row's models keep its wire" {
+test "an OpenCode model runs on the wire models.dev names for it, one on a wire oxap lacks is not offered, and another row's models keep its wire" {
     test_models_dev =
         \\{"opencode":{"models":{"gpt-6":{"provider":{"npm":"@ai-sdk/openai"}},"claude-opus-5-5":{"provider":{"npm":"@ai-sdk/anthropic"}},
         \\ "glm-5.3":{},"qwen3.8-max":{"provider":{"npm":"@ai-sdk/openai-compatible"}},"gemini-3.5-flash":{"provider":{"npm":"@ai-sdk/google"}}}},

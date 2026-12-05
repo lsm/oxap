@@ -74,7 +74,7 @@ security posture, and a port carries all of them or is not conformant.
 
 ## The registry
 
-`--config` names one JSON document, the shape `examples/oap-serve.json` shows.
+`--config` names one JSON document, the shape `examples/oxap-serve.json` shows.
 It is decoded **strictly**: an unknown member is refused, a member whose name
 differs from the documented spelling only by case is refused, a duplicated
 member is refused, and the refusal names the first unknown member in sorted
@@ -106,7 +106,7 @@ for is refused at load, naming the entry, before anything is served. `goxap`
 refuses an `oxap` entry and a `codex` entry naming an `endpoint`, both of which
 only `oapx` builds; under Decision 0038 `goxap` is internal and is not obliged to
 build them. A document naming either is an `oxap` document, as one carrying
-`model_provider` is, so `examples/oap-serve.json` names neither.
+`model_provider` is, so `examples/oxap-serve.json` names neither.
 
 The Rust hub builds an `opencode` entry for an existing OpenCode server at
 an explicit HTTP `endpoint`. It uses the entry's `agent` when creating the
@@ -125,8 +125,8 @@ executable, arguments, explicit environment, working directory, model and
 journal capacity. The Zig hub has no registry constructor for this type and
 refuses the entry before serving, naming the entry and its type, even though Zig
 has an internal Copilot adapter. A document naming `copilot` is therefore not an
-`oxap` document, illustrated by `examples/oap-serve-go-copilot.json`, whose
-`go-` prefix records that gap; the shared `examples/oap-serve.json` omits it.
+`oxap` document, illustrated by `examples/oxap-serve-go-copilot.json`, whose
+`go-` prefix records that gap; the shared `examples/oxap-serve.json` omits it.
 This is the same allowed availability difference as D27, in the other direction.
 The Rust hub's constructor is held to goxap's by the `copilot` fixture of
 `TestBackendsMatchRustHub`.
@@ -237,7 +237,7 @@ and models. An open naming a model the catalog lacks is refused
 `unsupported_feature`. Use `session.model.switch` over stdio to change
 the session default.
 This type is Zig's alone: Go has no counterpart adapter, so `goxap serve` refuses
-the entry as an unknown type, and `examples/oap-serve.json` does not carry one
+the entry as an unknown type, and `examples/oxap-serve.json` does not carry one
 because `goxap serve` reads that file too (D27).
 
 A tool source entry takes exactly `kind`, `display_name`, `protocol`,
@@ -761,7 +761,7 @@ and one counter across kinds`, `an adapter given tagged ids runs its prompt
 under a tagged run id` and `a registry given tagged ids mints tagged run ids
 per start and one without keeps them plain`; that a history is what turns the
 tag on is pinned only by the `tagged-run-ids` verify journey. Its opencode message ids already
-carry a per-adapter nonce, `msg_oap<16 hex><n>`, and its `oxap` entries a
+carry a per-adapter nonce, `msg_oxap<16 hex><n>`, and its `oxap` entries a
 start-time stamp, `<kind>-<ms>-<n>`, so neither repeats across starts. A
 `goxap` reopen re-delivers each prompt that never started, in admission order,
 as a new submit under a new run id. The run store records the new run's
@@ -2827,7 +2827,7 @@ are "stamped with the revision the lister served it under", and both name
 | **The draft says** | A registry entry's `type` names an adapter the hub constructs; [the registry](#the-registry) lists `oxap` as Zig's own agent loop. |
 | **Go does** | Refuses the entry: `buildAdapter` has no `oxap` case, because there is no Go adapter over oapx's loop. |
 | **Zig does** | Builds it from the same production runtime as a raw Agent selecting an `oxap` entry. |
-| **Why it matters** | One document is not portable between the two hubs once it names an `oxap` entry, which is why `examples/oap-serve.json` does not name one. Closing it needs a Go adapter that spawns `oxap serve --config` with a raw Agent selecting an `oxap` entry, which is adapter work rather than hub work. |
+| **Why it matters** | One document is not portable between the two hubs once it names an `oxap` entry, which is why `examples/oxap-serve.json` does not name one. Closing it needs a Go adapter that spawns `oxap serve --config` with a raw Agent selecting an `oxap` entry, which is adapter work rather than hub work. |
 | **Now** | Not a divergence: [the registry](#the-registry) lets a hub refuse an entry it does not build, and `goxap`'s refusal is that rule (owner, 2026-10-17, #1133). |
 
 ### D28 — a control that finds its session closed answered `unknown_session` in Zig — CLOSED
@@ -3023,7 +3023,7 @@ The two corner tests were rewritten to those answers. The rows below record how 
 
 | | |
 | --- | --- |
-| **The draft says** | `examples/oap-serve.json` carries `journal_capacity` per adapter entry, and a cursor older than a session's journal is `oxap-replay-gap`. |
+| **The draft says** | `examples/oxap-serve.json` carries `journal_capacity` per adapter entry, and a cursor older than a session's journal is `oxap-replay-gap`. |
 | **Go does** | The registry passes each entry's `journal_capacity` to that adapter, so two adapters can retain different depths. |
 | **Zig did** | One hub owns every session's journal, so the core took a single `journal_capacity`; `load` adopted the first entry that named one. |
 | **Now** | A registered adapter keeps its entry's capacity, and a session takes it at open, or the hub's `Options.journal_capacity` when the entry names none; `remember` bounds each session's journal by its own. Pinned by `each session's journal is bounded by its own adapter's capacity, and one that names none takes the hub's` ([#1131](https://github.com/lsm/oxap/issues/1131)). |

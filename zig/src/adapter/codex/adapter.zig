@@ -118,7 +118,7 @@ test "a control socket swaps the app-server for the bridge" {
     defer arena.deinit();
     const own = try serverArgs(arena.allocator(), .{ .executable = "codex" });
     try std.testing.expectEqualStrings("thread_unload_delay_secs=0", own[1]);
-    const shared = try serverArgs(arena.allocator(), .{ .executable = "oapx", .control_socket = "/tmp/codex.sock" });
+    const shared = try serverArgs(arena.allocator(), .{ .executable = "oxap", .control_socket = "/tmp/codex.sock" });
     try std.testing.expectEqual(@as(usize, 3), shared.len);
     try std.testing.expectEqualStrings("codex-bridge", shared[0]);
     try std.testing.expectEqualStrings("/tmp/codex.sock", shared[2]);

@@ -34,11 +34,15 @@ def main():
     ]
     with tempfile.TemporaryDirectory(prefix='protocol-identity-') as temp:
         root = Path(temp)
+        if os.name == 'posix':
+            requests.append(frame(PROVIDER, 'provider.credential.grant.request', 'grant',
+                                  {'provider_id': 'anthropic', 'nonce': 'verify'}))
         (root / 'home').mkdir()
         config = root / 'server.json'
         config.write_text(json.dumps({'agent': {'stdio': 'raw', 'adapter': 'memory', 'adapters': {'memory': {'type': 'memory'}}},
                                       'provider': {'stdio': 'raw'}}))
-        env = {'HOME': str(root / 'home'), 'PATH': os.defpath, 'NODE_ENV': 'test',
+        env = {'HOME': str(root / 'home'), 'PATH': os.defpath, 'NODE_ENV': 'test', 'TMPDIR': str(root),
+               'OXAP_KEYCHAIN_SERVICE': f'oxap-verify-{root.name}',
                'XDG_DATA_HOME': str(root / 'data'), 'XDG_CONFIG_HOME': str(root / 'config')}
         result = subprocess.run([args.binary, 'serve', '--config', str(config)], cwd=root, env=env, capture_output=True,
                                 text=True, timeout=30, input=''.join(json.dumps(r) + '\n' for r in requests))
@@ -60,6 +64,13 @@ def main():
         reply = replies.get(ident, {})
         expect(ident, (reply.get('protocol'), reply.get('version'), reply.get('profile'), reply.get('type'))
                == (PROTOCOL, VERSION, profile, kind), {k: reply.get(k) for k in ('protocol', 'version', 'profile', 'type')})
+    reply_id = replies.get('init-ok', {}).get('id', '')
+    expect('agent reply id', reply_id.startswith('oxap-response-'), reply_id)
+    if os.name == 'posix':
+        grant = replies.get('grant', {})
+        channel = Path(grant.get('payload', {}).get('channel', ''))
+        expect('grant channel', grant.get('type') == 'provider.credential.grant.channel'
+               and channel.parent.parent == root and channel.parent.name.startswith('oxap-grant-'), str(channel))
     old = replies.get('init-old', {})
     message = old.get('payload', {}).get('error', {}).get('message')
     expect('init-old', message == f'this endpoint serves {PROTOCOL} {VERSION} agent-control-core only', message)
@@ -70,8 +81,8 @@ def main():
     error = old_version.get('payload', {}).get('error', {})
     expect('old-version', (old_version.get('version'), error.get('code')) == (VERSION, 'unsupported_version'),
            {'version': old_version.get('version'), 'error': error})
-    print(f'{len(failures)} failure(s) across 5 checks')
-    sys.exit(1 if failures else 0)
+    print(f'{len(failures)} failure(s) across {len(requests) + 1} checks')
+    sys.exit(1 if failures or result.returncode else 0)
 
 
 if __name__ == '__main__':

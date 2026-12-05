@@ -558,7 +558,7 @@ fn runThreadFallible(ctx: *ThreadContext) !void {
     }
 }
 
-test "canonical model reference uses OAP wire, not legacy API name" {
+test "canonical model reference uses OXAP wire, not legacy API name" {
     const model: ai_types.Model = .{
         .id = "gpt-test",
         .name = "test",
@@ -594,7 +594,7 @@ test "opaque remote wire model reference survives agent model conversion" {
     try std.testing.expectEqualStrings("remote/other:mock@sample", ref);
 }
 
-test "bridge sends OAP inference and yields streamed provider events" {
+test "bridge sends OXAP inference and yields streamed provider events" {
     const Mock = struct {
         allocator: std.mem.Allocator,
         sent: bool = false,

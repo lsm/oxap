@@ -2164,7 +2164,7 @@ fn restoredPiState(arena: std.mem.Allocator, path: []const u8, id: []const u8) !
     }, .{});
 }
 
-test "Pi reopens its recorded file and reports the restored settings without OAP runs" {
+test "Pi reopens its recorded file and reports the restored settings without OXAP runs" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const held = arena.allocator();
@@ -2183,10 +2183,10 @@ test "Pi reopens its recorded file and reports the restored settings without OAP
         .sessionId = binding.sessionId,
         .sessionFile = binding.sessionFile,
     }, .{});
-    const opened = try adapter.adapter().open(held, .{ .session_id = "oap-session", .participant = "user", .reopen = true, .native_session_id = encoded }, &refusal);
+    const opened = try adapter.adapter().open(held, .{ .session_id = "oxap-session", .participant = "user", .reopen = true, .native_session_id = encoded }, &refusal);
     defer opened.teardown();
     const state_value = try opened.state(held, &refusal);
-    try testing.expectEqualStrings("oap-session", state_value.session_id);
+    try testing.expectEqualStrings("oxap-session", state_value.session_id);
     try testing.expectEqual(oxap_types.SessionStatus.idle, state_value.status);
     try testing.expect(state_value.recovered);
     try testing.expectEqualStrings(reopen_recovery_reason, state_value.recovery_reason.?);

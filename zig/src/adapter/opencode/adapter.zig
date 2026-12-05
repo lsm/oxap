@@ -129,17 +129,19 @@ fn monotonic() u64 {
     return compat.time.monotonicNanos() catch 0;
 }
 
+const message_prefix_tag = "msg_oxap";
+
 pub const Adapter = struct {
     allocator: std.mem.Allocator,
     config: Config,
     ids: u64 = 0,
-    message_prefix: [23]u8,
+    message_prefix: [message_prefix_tag.len + 16]u8,
 
     pub fn init(allocator: std.mem.Allocator, config: Config) Adapter {
         var nonce: [8]u8 = undefined;
         compat.random.fillSecureBytes(&nonce);
-        var prefix: [23]u8 = "msg_oap".* ++ @as([16]u8, @splat('0'));
-        @memcpy(prefix[7..], &std.fmt.bytesToHex(nonce, .lower));
+        var prefix = message_prefix_tag.* ++ @as([16]u8, @splat('0'));
+        @memcpy(prefix[message_prefix_tag.len..], &std.fmt.bytesToHex(nonce, .lower));
         return .{ .allocator = allocator, .config = config, .message_prefix = prefix };
     }
 
@@ -997,7 +999,7 @@ pub const FakeServer = struct {
                 if (std.mem.eql(u8, method, "GET") and std.mem.startsWith(u8, target, "/api/session/" ++ fake_session ++ "/message?")) {
                     _ = self.message_pages.fetchAdd(1, .acq_rel);
                     if (std.mem.eql(u8, target, "/api/session/" ++ fake_session ++ "/message?limit=200&order=asc")) {
-                        try respond(conn, "200 OK", "{\"data\":[{\"id\":\"msg_oap0000000000000004\",\"time\":{\"created\":1791355196016},\"text\":\"ping\",\"type\":\"user\"}],\"cursor\":{\"next\":\"n1\"}}");
+                        try respond(conn, "200 OK", "{\"data\":[{\"id\":\"msg_oxap0000000000000004\",\"time\":{\"created\":1791355196016},\"text\":\"ping\",\"type\":\"user\"}],\"cursor\":{\"next\":\"n1\"}}");
                     } else if (self.failed_reads > 0 and std.mem.eql(u8, target, "/api/session/" ++ fake_session ++ "/message?limit=200&order=desc")) {
                         self.failed_reads -= 1;
                         try respond(conn, "500 Internal Server Error", "{}");
@@ -1663,6 +1665,6 @@ test "two adapters mint distinct native message ids" {
     const first = Adapter.init(testing.allocator, .{ .endpoint = "http://127.0.0.1:1" });
     const second = Adapter.init(testing.allocator, .{ .endpoint = "http://127.0.0.1:1" });
     try testing.expect(native.validMessageID(&first.message_prefix));
-    try testing.expect(std.mem.startsWith(u8, &first.message_prefix, "msg_oap"));
+    try testing.expect(std.mem.startsWith(u8, &first.message_prefix, "msg_oxap"));
     try testing.expect(!std.mem.eql(u8, &first.message_prefix, &second.message_prefix));
 }

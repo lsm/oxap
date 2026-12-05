@@ -54,7 +54,7 @@ pub const Options = struct {
     native_id: []const u8,
     participant: []const u8 = "",
     model: []const u8 = "",
-    message_prefix: []const u8 = "msg_oap",
+    message_prefix: []const u8 = "msg_oxap",
     revision: []const u8 = capability_revision,
     counter: ?*u64 = null,
     tagged: ?*contract.TaggedIds = null,
@@ -1417,7 +1417,7 @@ test "identities come from one counter in the order the oracle allocates them" {
     try testing.expectEqualStrings("run-1", admission.run_id);
     try testing.expectEqualStrings("message-2", reducer.find("run-1").?.message_id);
     try testing.expectEqualStrings("submission-3", admission.submission_id);
-    try testing.expectEqualStrings("msg_oap0000000000000004", admission.message_ids[0]);
+    try testing.expectEqualStrings("msg_oxap0000000000000004", admission.message_ids[0]);
     try testing.expectEqual(@as(i64, 2), reducer.clock);
 }
 

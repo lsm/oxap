@@ -12,7 +12,7 @@ const json_encode = @import("json_encode");
 pub const endpoint_id = session.endpoint_id;
 pub const capability_revision = harness_pins.acp_capability_revision;
 pub const acp_protocol_version: i64 = 1;
-pub const client_name = "open-agent-protocol";
+pub const client_name = "oxap";
 pub const client_version = "0.1";
 
 fn fieldText(value: std.json.Value, key: []const u8) []const u8 {
@@ -1629,7 +1629,7 @@ test "an open writes initialize and session/new, with the agent's working direct
     const scratch = probe.arena.allocator();
     const written = try probe.fake.written(scratch);
     const want = try std.fmt.allocPrint(scratch,
-        \\{{"id":1,"jsonrpc":"2.0","method":"initialize","params":{{"protocolVersion":1,"clientCapabilities":{{}},"clientInfo":{{"name":"open-agent-protocol","version":"0.1"}}}}}}
+        \\{{"id":1,"jsonrpc":"2.0","method":"initialize","params":{{"protocolVersion":1,"clientCapabilities":{{}},"clientInfo":{{"name":"oxap","version":"0.1"}}}}}}
         \\{{"id":2,"jsonrpc":"2.0","method":"session/new","params":{{"cwd":"{s}","mcpServers":[]}}}}
         \\
     , .{probe.fake.cwd});
@@ -2020,7 +2020,7 @@ test "a permission answer the agent cannot read fails the run acp_permission_res
     try testing.expectError(error.SessionClosed, probe.handle.?.state(scratch, &refusal));
 }
 
-test "a bound reload gates load before resume and drains history without new OAP events" {
+test "a bound reload gates load before resume and drains history without new OXAP events" {
     for ([_]struct { capabilities: []const u8, method: []const u8 }{
         .{ .capabilities = "{\"loadSession\":true,\"sessionCapabilities\":{\"resume\":{}}}", .method = "session/load" },
         .{ .capabilities = "{\"loadSession\":false,\"sessionCapabilities\":{\"resume\":{}}}", .method = "session/resume" },

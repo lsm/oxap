@@ -29,7 +29,7 @@ pub const GrantChannel = struct {
         defer if (base) |value| allocator.free(value);
         const trimmed = std.mem.trimEnd(u8, base orelse "/tmp", "/");
 
-        const dir_path = try std.fmt.allocPrint(allocator, "{s}/makai-grant-{d}-{d}", .{
+        const dir_path = try std.fmt.allocPrint(allocator, "{s}/oxap-grant-{d}-{d}", .{
             trimmed,
             @as(u64, @bitCast(compat.time.nowMillis())),
             ordinal,

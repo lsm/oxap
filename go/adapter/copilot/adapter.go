@@ -148,7 +148,7 @@ func (a *Adapter) Open(ctx context.Context, request base.OpenRequest) (base.Sess
 	if status.Version != PinnedVersion {
 		return nil, fmt.Errorf("copilot: server does not report pinned CLI version %s", PinnedVersion)
 	}
-	params := map[string]any{"clientName": "open-agent-protocol", "workingDirectory": config.WorkingDirectory, "streaming": true, "requestPermission": false, "requestUserInput": false, "envValueMode": "direct"}
+	params := map[string]any{"clientName": "oxap", "workingDirectory": config.WorkingDirectory, "streaming": true, "requestPermission": false, "requestUserInput": false, "envValueMode": "direct"}
 	if config.Model != "" {
 		params["model"] = config.Model
 	}

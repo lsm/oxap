@@ -637,13 +637,13 @@ daemon, and the two are held to one wire by CI rather than by assumption:
 and `clients/ts`'s suite runs against each over HTTP + SSE.
 
 ```sh
-go run ./go/cmd/goxap serve [--config examples/oap-serve.json] [--addr 127.0.0.1:6270]
+go run ./go/cmd/goxap serve [--config examples/oxap-serve.json] [--addr 127.0.0.1:6270]
 ```
 
 Without `--config` the daemon serves the built-in memory reference adapter
 only. The registry document maps names to in-repo adapter configurations
-(`examples/oap-serve.json` shows the shared entry types; the Copilot entry, which
-oapx does not serve, is in `examples/oap-serve-go-copilot.json`); constructor requirements
+(`examples/oxap-serve.json` shows the shared entry types; the Copilot entry, which
+oapx does not serve, is in `examples/oxap-serve-go-copilot.json`); constructor requirements
 (absolute working directories, provider settings) surface at startup. The
 `environment` list of an entry is an explicit allowlist: a bare `NAME`
 forwards the value the daemon itself carries (unset names are omitted) and
@@ -765,7 +765,7 @@ A host that would rather spawn a child process than manage a port gets the
 same surface over newline-delimited JSON on the process's own pipes:
 
 ```sh
-go run ./go/cmd/goxap serve --stdio [--config examples/oap-serve.json]
+go run ./go/cmd/goxap serve --stdio [--config examples/oxap-serve.json]
 ```
 
 Spawning the process is the authorization, so there is no port, no TLS and no
@@ -1340,7 +1340,7 @@ production reducer, so codec and reducer regressions are caught without any
 external process.
 
 Go callers can use `go/adapter/copilot.New`, and goxap or the Rust hub can serve the
-configuration [`examples/oap-serve-go-copilot.json`](examples/oap-serve-go-copilot.json). The adapter pins CLI 1.0.114 over headless stdio,
+configuration [`examples/oxap-serve-go-copilot.json`](examples/oxap-serve-go-copilot.json). The adapter pins CLI 1.0.114 over headless stdio,
 checks the reported version/protocol before opening, and supports text auto/queue
 delivery, streaming, state, bounded in-memory replay and Copilot-owned tools.
 Reopen, portable cancellation and interactive answers are not advertised.

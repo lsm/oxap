@@ -334,8 +334,8 @@ test "provider smoke: an unknown model behaves as its row records" {
     var fixture = (try prepare(testing.allocator)) orelse return error.SkipZigTest;
     defer fixture.deinit();
 
-    const unknown_id = try testing.allocator.dupe(u8, "oapx-provider-smoke-no-such-model");
-    const unknown_name = try testing.allocator.dupe(u8, "oapx-provider-smoke-no-such-model");
+    const unknown_id = try testing.allocator.dupe(u8, "oxap-provider-smoke-no-such-model");
+    const unknown_name = try testing.allocator.dupe(u8, "oxap-provider-smoke-no-such-model");
     const api = try testing.allocator.dupe(u8, fixture.model.api);
     const provider = try testing.allocator.dupe(u8, fixture.model.provider);
     const base_url = try testing.allocator.dupe(u8, fixture.model.base_url);

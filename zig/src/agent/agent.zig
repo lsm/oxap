@@ -292,7 +292,7 @@ pub const Agent = struct {
         if (self._session_id != null) return;
         var bytes: [8]u8 = undefined;
         compat.random.fillRandomBytes(&bytes);
-        self._session_id = try std.fmt.allocPrint(self._allocator, "oapx-{s}", .{&std.fmt.bytesToHex(bytes, .lower)});
+        self._session_id = try std.fmt.allocPrint(self._allocator, "oxap-{s}", .{&std.fmt.bytesToHex(bytes, .lower)});
     }
 
     pub fn setSessionId(self: *Agent, session_id: ?[]const u8) !void {
@@ -1750,7 +1750,7 @@ test "Agent without a session id makes one and keeps it across runs" {
     var first: [32]u8 = undefined;
     const first_len = capture.session_id_len;
     @memcpy(first[0..first_len], capture.session_id[0..first_len]);
-    try std.testing.expect(std.mem.startsWith(u8, first[0..first_len], "oapx-"));
+    try std.testing.expect(std.mem.startsWith(u8, first[0..first_len], "oxap-"));
 
     try agent.replaceMessages(&.{});
     const second_text = try std.testing.allocator.dupe(u8, "again");

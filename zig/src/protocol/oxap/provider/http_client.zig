@@ -419,7 +419,7 @@ const MockUnaryServer = struct {
     }
 };
 
-test "remote provider client posts an OAP envelope and receives a unary answer" {
+test "remote provider client posts an OXAP envelope and receives a unary answer" {
     const address = try compat.net.resolveAddress(std.testing.allocator, "127.0.0.1", 0);
     var server = MockUnaryServer{ .server = try compat.net.tcpListen(address, .{ .reuse_address = true }) };
     try server.start();

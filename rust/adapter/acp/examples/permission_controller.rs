@@ -38,7 +38,7 @@ fn main() {
             write_queue_capacity: 1,
             shutdown_timeout: Some(Duration::from_millis(300)),
             client_info: Some(Implementation {
-                name: "open-agent-protocol".into(),
+                name: "oxap".into(),
                 version: oxap_protocol::VERSION.into(),
                 ..Implementation::default()
             }),

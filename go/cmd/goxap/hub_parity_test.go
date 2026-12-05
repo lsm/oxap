@@ -219,7 +219,7 @@ func TestHubStdioAnswersGoxapAndOxapTheSame(t *testing.T) {
 	}
 	for name, scenario := range hubConfiguredScenarios {
 		t.Run(name, func(t *testing.T) {
-			config := filepath.Join(t.TempDir(), "oap-serve.json")
+			config := filepath.Join(t.TempDir(), "oxap-serve.json")
 			if err := os.WriteFile(config, []byte(scenario.config), 0o600); err != nil {
 				t.Fatal(err)
 			}
