@@ -374,7 +374,15 @@ fn terminal_messages_validate_content_for_each_role_and_preserve_native_blocks()
         "type":"agent_end","willRetry":false,"messages":[assistant,user,system,tool_result]
     })
     .to_string();
-    let outcomes = run_settlement(&[&candidate, settled], false);
+    let outcomes = run_settlement(
+        &[
+            r#"{"type":"tool_execution_start","toolCallId":"t","toolName":"read","args":{}}"#,
+            r#"{"type":"tool_execution_end","toolCallId":"t","toolName":"read","result":{},"isError":false}"#,
+            &candidate,
+            settled,
+        ],
+        false,
+    );
     let [Settlement::Completed(message)] = outcomes.as_slice() else {
         panic!("expected one completion, got {outcomes:?}");
     };
@@ -401,6 +409,61 @@ fn terminal_messages_validate_content_for_each_role_and_preserve_native_blocks()
                 }]
             ),
             "{invalid}: {outcomes:?}"
+        );
+    }
+}
+
+#[test]
+fn final_tool_calls_require_the_run_tool_identity() {
+    let start = r#"{"type":"tool_execution_start","toolCallId":"t","toolName":"read","args":{}}"#;
+    let end = r#"{"type":"tool_execution_end","toolCallId":"t","toolName":"read","result":{},"isError":false}"#;
+    let settled = r#"{"type":"agent_settled"}"#;
+    for (id, name) in [("missing", "read"), ("t", "write")] {
+        let candidate = serde_json::json!({
+            "type":"agent_end","willRetry":false,"messages":[{
+                "role":"assistant","api":"a","provider":"p","model":"m","usage":{},
+                "stopReason":"stop","timestamp":1,"content":[
+                    {"type":"toolCall","id":id,"name":name,"arguments":{}}
+                ]
+            }]
+        })
+        .to_string();
+        let outcomes = run_settlement(&[start, end, &candidate, settled], false);
+        assert!(
+            matches!(
+                outcomes.as_slice(),
+                [Settlement::Failed {
+                    code: "pi_invalid_final_message",
+                    ..
+                }]
+            ),
+            "{id}/{name}: {outcomes:?}"
+        );
+    }
+}
+
+#[test]
+fn tool_events_require_one_matching_active_start() {
+    let start = r#"{"type":"tool_execution_start","toolCallId":"t","toolName":"read","args":{}}"#;
+    let update = r#"{"type":"tool_execution_update","toolCallId":"t","toolName":"write","args":{},"partialResult":{}}"#;
+    let end = r#"{"type":"tool_execution_end","toolCallId":"t","toolName":"read","result":{},"isError":false}"#;
+    let settled = r#"{"type":"agent_settled"}"#;
+    for frames in [
+        vec![start, start, settled],
+        vec![start, update, settled],
+        vec![end, settled],
+        vec![start, end, end, settled],
+    ] {
+        let outcomes = run_settlement(&frames, false);
+        assert!(
+            matches!(
+                outcomes.as_slice(),
+                [Settlement::Failed {
+                    code: "pi_invalid_tool_lifecycle",
+                    ..
+                }]
+            ),
+            "{frames:?}: {outcomes:?}"
         );
     }
 }
