@@ -344,7 +344,7 @@ fn verify_submit(
             frames.extend([
                 (
                     "step.ended",
-                    json!({"finish":"stop","assistantMessageID":"msg_assistant"}),
+                    json!({"finish":"stop","assistantMessageID":"msg_assistant","cost":0.25,"tokens":{"input":3,"output":4,"reasoning":2,"cache":{"read":5,"write":7}}}),
                 ),
                 ("execution.succeeded", json!({})),
             ]);
@@ -425,6 +425,17 @@ fn verify_submit(
         assert_eq!(parts[0].reasoning, "thought");
         assert_eq!(parts[1].text, "hello");
         assert_eq!(terminal.stop_reason, "stop");
+        let usage = terminal.usage.expect("native step usage");
+        assert_eq!(usage.input_tokens, Some(3));
+        assert_eq!(usage.output_tokens, Some(6));
+        assert_eq!(usage.reasoning_tokens, Some(2));
+        assert_eq!(usage.cache_read_input_tokens, Some(5));
+        assert_eq!(usage.cache_write_input_tokens, Some(7));
+        assert_eq!(usage.total_tokens, Some(21));
+        assert_eq!(
+            stream[9].extensions["io.github.anomalyco.opencode.cost"].get(),
+            r#"{"total_cost_usd":0.25}"#
+        );
         terminal.final_response.id
     };
     for (index, (kind, fragment)) in [
@@ -712,4 +723,82 @@ fn verify_queue(early_promotion: bool) {
         SessionStatus::IDLE
     );
     block_on(session.close()).unwrap();
+}
+
+#[test]
+fn submit_reports_step_failure_details_at_execution_settlement() {
+    use futures::StreamExt;
+    use oxap_adapter::SubmitRequest;
+    use oxap_protocol::{
+        EnvelopeType, Message, MessageContent, MessageRole, MessageSubmitRequest, RunFailedPayload,
+    };
+    use serde_json::{json, Value};
+
+    for (top, nested, code, expected_retry) in [
+        (Value::Null, json!(1500), "opencode_step_failed", Some(1500)),
+        (json!(0), json!(1500), "opencode_step_failed", Some(0)),
+        (Value::Null, Value::Null, "opencode_step_failed", None),
+        (json!(-1), json!(1500), "opencode_invalid_step_event", None),
+        (json!(0), json!(1.5), "opencode_invalid_step_event", None),
+    ] {
+        let adapter = with_server(move |mut events, listener| {
+            events.write_all(READY.as_bytes()).unwrap();
+            let (mut prompt, _, body) = request(listener.accept().unwrap().0);
+            let body: Value = serde_json::from_str(&body).unwrap();
+            let id = &body["id"];
+            let reply =
+                json!({"data":{"id":id,"sessionID":NATIVE_ID,"type":"user","delivery":"steer"}})
+                    .to_string();
+            write!(
+                prompt,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{reply}",
+                reply.len()
+            )
+            .unwrap();
+            for (index, (kind, data)) in [
+                ("inbox.delivered", json!({"sessionID":NATIVE_ID,"inboxID":id})),
+                ("step.failed", json!({"sessionID":NATIVE_ID,"assistantMessageID":"msg_assistant","retryAfterMs":top,"cost":0.5,
+                    "error":{"type":"api","message":"provider rate limited","retryAfterMs":nested}})),
+                ("execution.failed", json!({"sessionID":NATIVE_ID,"error":{"type":"unknown","message":"generic execution error"}})),
+            ].into_iter().enumerate() {
+                let seq = index + 1;
+                let frame = json!({"id":format!("evt_{seq}"),"type":format!("session.{kind}"),
+                    "durable":{"aggregateID":NATIVE_ID,"seq":seq,"version":1}, "data":data});
+                write!(events, "data: {frame}\n\n").unwrap();
+            }
+            let _ = events.read(&mut [0; 1]);
+        });
+        let session = block_on(adapter.open(open_request())).unwrap();
+        let (admission, stream) = block_on(session.submit(SubmitRequest {
+            request: MessageSubmitRequest {
+                session_id: "public-session".into(),
+                messages: vec![Message {
+                    role: MessageRole::USER,
+                    content: MessageContent::from_text("hello"),
+                    ..Message::default()
+                }],
+                ..MessageSubmitRequest::default()
+            },
+            ..SubmitRequest::default()
+        }))
+        .unwrap();
+        let events = block_on(stream.collect::<Vec<_>>())
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[1].envelope_type, EnvelopeType::RUN_FAILED);
+        assert_eq!(events[1].run_id, admission.run_id);
+        let failure: RunFailedPayload = events[1].decode_payload().unwrap();
+        assert_eq!(failure.error.code, code);
+        assert_eq!(failure.retry_after_ms, expected_retry);
+        if code == "opencode_step_failed" {
+            assert_eq!(failure.error.message, "provider rate limited");
+            assert_eq!(
+                events[1].extensions["io.github.anomalyco.opencode.cost"].get(),
+                r#"{"total_cost_usd":0.5}"#
+            );
+        }
+        block_on(session.close()).unwrap();
+    }
 }

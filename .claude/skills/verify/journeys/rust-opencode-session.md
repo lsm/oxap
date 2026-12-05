@@ -71,3 +71,7 @@ call ID, and verify each reply links to the preceding action it answers.
 Require unfinished tools to omit progress from terminal action payloads.
 A second native outcome for a settled call must fail the run with
 `opencode_invalid_tool_lifecycle`.
+
+Require the completed fixture run to report two total tokens from the
+native step. Use the OpenCode step retry delay journey to verify a native
+step failure at execution settlement through the public Rust adapter.
