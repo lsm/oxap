@@ -71,6 +71,7 @@ for line in sys.stdin:
                 open_session("reopen", "allow", reopen=True),
                 {"op": "state", "session_id": "allow"},
                 {"op": "close", "session_id": "allow"},
+                open_session("malformed", "allow", reopen=True, tool_choice={}),
             ])
         with subprocess.Popen(
             args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -120,6 +121,11 @@ for line in sys.stdin:
                     "allowed": ["read"],
                 }, answers[index]
             assert answers[14]["ok"], answers[14]
+            malformed = answers[15]["error"]
+            assert malformed["code"] == "unsupported_feature" and malformed["details"] == {
+                "feature": "session.tool_selection", "reason": "unsatisfiable",
+            }, malformed
+            assert malformed["message"].endswith("tool_choice carries neither allowed nor disallowed"), malformed
             assert launched[-1] == launched[0], launched
             reopened = 1
         print(f"{kind}: three retained launch choices, one pattern refusal, {reopened} reopened, hub exit={exit_code}")
