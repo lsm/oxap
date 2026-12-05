@@ -90,8 +90,8 @@ pub fn opening_selection_keys(
     skill_choice: bool,
 ) -> impl Iterator<Item = &'static str> {
     [
-        (tool_choice, FEATURE_SESSION_TOOL_SELECTION),
         (skill_choice, FEATURE_SESSION_SKILL_SELECTION),
+        (tool_choice, FEATURE_SESSION_TOOL_SELECTION),
     ]
     .into_iter()
     .filter_map(|(present, key)| present.then_some(key))
