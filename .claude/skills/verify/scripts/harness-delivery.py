@@ -45,7 +45,8 @@ CASES = {
     "memory": Case(tool="scripted_tool", arguments={"operation": "golden"}, result={"ok": True},
                    registries=("zig", "go", "rust")),
     "oxap": Case(tool="", registries=("zig",)),
-    "opencode": Case(stop="stop", result=[{"type": "text", **TOOL_RESULT}]),
+    "opencode": Case(stop="stop", result=[{"type": "text", **TOOL_RESULT}],
+                     registries=("zig", "go", "rust")),
     "pi": Case(stop="stop", registries=("zig", "go", "rust")),
 }
 

@@ -50,10 +50,6 @@ fn a_config_the_rust_hub_cannot_serve_as_written_is_refused_naming_why() {
         r#"{"adapters":{"m":{"journal_capacity":-1,"type":"memory"}}}"#
     )
     .contains("journal_capacity -1 is negative"));
-    assert!(
-        refused("harness", r#"{"adapters":{"p":{"type":"opencode"}}}"#)
-            .contains("type \"opencode\" is not built in the Rust tree yet")
-    );
     assert!(refused(
         "posture",
         r#"{"adapters":{"c":{"type":"claude","executable":"/bin/claude"}}}"#
@@ -117,4 +113,26 @@ fn a_named_pi_entry_is_built_by_the_rust_registry() {
     .unwrap();
     assert_eq!(registry.names(), ["native"]);
     assert_eq!(registry.working_directory("native"), "/work");
+}
+
+#[test]
+fn a_named_opencode_entry_attaches_to_an_explicit_server() {
+    let registry = loaded(
+        "opencode",
+        r#"{"adapters":{"native":{"type":"opencode","endpoint":"http://127.0.0.1:4096","working_directory":"/work","agent":"build"}}}"#,
+    )
+    .unwrap();
+    assert_eq!(registry.names(), ["native"]);
+    assert_eq!(registry.working_directory("native"), "/work");
+}
+
+#[test]
+fn opencode_requires_a_running_server_endpoint() {
+    let error = |body| loaded("opencode-refused", body).err().unwrap();
+    assert!(
+        error(r#"{"adapters":{"native":{"type":"opencode","executable":"opencode"}}}"#)
+            .contains(r#"adapter "native": the Rust OpenCode adapter requires an "endpoint""#)
+    );
+    assert!(error(r#"{"adapters":{"native":{"type":"opencode","endpoint":"http://127.0.0.1:4096","executable":"opencode"}}}"#)
+        .contains(r#"adapter "native": an OpenCode entry cannot name both "endpoint" and "executable""#));
 }
