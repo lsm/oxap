@@ -27,8 +27,8 @@ The client journey also reads two successive frames from a credential-free
 loopback event server that keeps the HTTP response open. One frame spans
 chunks and the two frames together exceed the per-frame limit. Check that both
 arrive, that the request names `/api/event` and accepts SSE, and that an HTTP
-refusal keeps its native status and tag. Use `--test client event_stream` to
-isolate these checks.
+refusal keeps its native status and tag with a frame limit below the error
+body size. Use `--test client event_stream` to isolate these checks.
 
 For the Zig and Go reference on Linux, run the harness delivery journey with
 `--case opencode`. Both hubs must open the event stream and deliver a completed

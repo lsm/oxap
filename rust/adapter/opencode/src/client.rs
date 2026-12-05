@@ -252,9 +252,7 @@ impl Client {
         )?;
         if status != 200 {
             let mut payload = Vec::new();
-            let _ = body
-                .take(self.frame.min(1 << 20) as u64)
-                .read_to_end(&mut payload);
+            let _ = body.take(1 << 20).read_to_end(&mut payload);
             return Err(native::Error::Api(decode_api_error(status, &payload)).into());
         }
         Ok(EventStream {
