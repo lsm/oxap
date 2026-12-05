@@ -1,11 +1,12 @@
 use oxap_adapter::{runtime::Runtime, Error};
 use oxap_protocol::{
-    ContentDeltaPayload, ContentPart, Envelope, EnvelopeType, Message, MessageContent, MessageId,
-    MessageRole, ProtocolError, RunCompletedPayload, RunFailedPayload, RunId, RunStartedPayload,
-    RunStatus, SessionId, Usage,
+    ActionCallPayload, ContentDeltaPayload, ContentPart, Envelope, EnvelopeId, EnvelopeType,
+    Message, MessageContent, MessageId, MessageRole, ProtocolError, RunCompletedPayload,
+    RunFailedPayload, RunId, RunStartedPayload, RunStatus, SessionId, Usage,
 };
 use serde::Serialize;
 
+use crate::adapter::ENDPOINT_ID;
 use crate::native::RunObservation;
 
 pub struct RunOutput {
@@ -136,6 +137,30 @@ impl RunEvents {
             ..RunCompletedPayload::default()
         };
         self.settle(EnvelopeType::RUN_COMPLETED, &payload)
+    }
+
+    pub(crate) fn tool_payload(&self, name: String) -> ActionCallPayload {
+        ActionCallPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            tool_call_id: self.runtime.new_id("tool-call").into(),
+            requested_by: Some(ENDPOINT_ID.into()),
+            execution_owner: "opencode-server".into(),
+            name,
+            ..ActionCallPayload::default()
+        }
+    }
+
+    pub(crate) fn action(
+        &mut self,
+        kind: EnvelopeType,
+        payload: &ActionCallPayload,
+        reply: Option<EnvelopeId>,
+    ) -> Result<Envelope, Error> {
+        let mut envelope = self.emit(kind, payload, self.runtime.now_ms())?;
+        envelope.tool_call_id = Some(payload.tool_call_id.clone());
+        envelope.in_reply_to = reply;
+        Ok(envelope)
     }
 
     pub(crate) fn delta(&mut self, part: ContentPart) -> Result<Envelope, Error> {

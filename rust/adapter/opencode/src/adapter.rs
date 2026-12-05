@@ -21,6 +21,8 @@ use crate::client::{Client, CreateSessionRequest, Options, Subscription, Subscri
 use crate::native::{ModelRef, PromptRequest};
 use crate::turn::{watch, Turn, Turns};
 
+pub(crate) const ENDPOINT_ID: &str = "opencode.server";
+
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Default)]
@@ -62,6 +64,7 @@ impl Adapter {
             ("session.message.submit", SupportLevel::NATIVE),
             ("run.status", SupportLevel::NATIVE),
             ("run.streaming", SupportLevel::NATIVE),
+            ("action.tools", SupportLevel::NATIVE),
             (FEATURE_DELIVERY_QUEUE, SupportLevel::NATIVE),
         ]
         .into_iter()
@@ -78,7 +81,7 @@ impl Adapter {
         Descriptor {
             capabilities: CapabilityDescriptor {
                 endpoint: EndpointDescriptor {
-                    id: "opencode.server".into(),
+                    id: ENDPOINT_ID.into(),
                     name: "OpenCode Server Adapter".into(),
                     version: pin.endpoint_version.clone(),
                     adapter: "opencode-http-sse".into(),
@@ -88,7 +91,7 @@ impl Adapter {
                 features,
                 ..CapabilityDescriptor::default()
             },
-            capability_revision: format!("{}-stream", pin.capability_revision),
+            capability_revision: format!("{}-tools", pin.capability_revision),
             max_active_runs_per_session: 2,
             ..Descriptor::default()
         }

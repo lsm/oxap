@@ -31,7 +31,8 @@ injected runtime works with both opaque and already-prefixed prompt IDs.
 Build the `submit_prompt` example with the same isolated environment as the
 Rust OpenCode HTTP client journey. In that journey's loopback command,
 replace `observe_prompt` with `submit_prompt`. Require exit 0, one accepted
-prompt, four ordered deltas between start and completion, and idle state.
+prompt, four ordered deltas, three linked tool action events before run
+completion, and idle state.
 The reasoning and text deltas must reconstruct the two final fixture parts
 without repeated prefixes. Require stop reason `stop`. This checks the public session API.
 
@@ -60,3 +61,7 @@ python3 -B .claude/skills/verify/scripts/opencode-submit-queue.py rust/target/de
 
 Require exit 0 with one started admission, one queued admission, two
 starts, two completions, and idle state after the second settlement.
+
+Use `--test session_open submit_` to check progress and both native tool
+outcomes. Require the request, start, and outcome to share a portable tool
+call ID, and verify each reply links to the preceding action it answers.

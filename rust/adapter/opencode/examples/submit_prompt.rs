@@ -2,9 +2,9 @@ use futures::{executor::block_on, StreamExt};
 use oxap_adapter::{runtime::Runtime, Adapter as _, Error, OpenRequest, SubmitRequest};
 use oxap_adapter_opencode::adapter::{Adapter, Config};
 use oxap_protocol::{
-    Admission, ContentDeltaPayload, ContentPartType, EnvelopeType, Message, MessageContent,
-    MessageRole, MessageSubmitRequest, Participant, RunCompletedPayload, RunFailedPayload,
-    SessionStatus,
+    ActionCallPayload, Admission, ContentDeltaPayload, ContentPartType, EnvelopeType, Message,
+    MessageContent, MessageRole, MessageSubmitRequest, Participant, RunCompletedPayload,
+    RunFailedPayload, SessionStatus,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -90,11 +90,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
         assert_eq!(admission.admission, Admission::STARTED);
-        assert_eq!(events.len(), 6);
+        assert_eq!(events.len(), 9);
         assert_eq!(events[0].envelope_type, EnvelopeType::RUN_STARTED);
-        assert_eq!(events[5].envelope_type, EnvelopeType::RUN_COMPLETED);
-        assert_eq!(events[5].run_id, admission.run_id);
-        let terminal: RunCompletedPayload = events[5].decode_payload().map_err(Error::harness)?;
+        assert_eq!(events[8].envelope_type, EnvelopeType::RUN_COMPLETED);
+        assert_eq!(events[8].run_id, admission.run_id);
+        let terminal: RunCompletedPayload = events[8].decode_payload().map_err(Error::harness)?;
         let parts = terminal
             .final_response
             .content
@@ -112,13 +112,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             reasoning.push_str(&delta.part.reasoning);
             text.push_str(&delta.part.text);
         }
+        let actions = &events[5..8];
+        for (event, kind) in actions.iter().zip([
+            EnvelopeType::ACTION_CALL_REQUESTED,
+            EnvelopeType::ACTION_CALL_STARTED,
+            EnvelopeType::ACTION_CALL_COMPLETED,
+        ]) {
+            assert_eq!(event.envelope_type, kind);
+            assert_eq!(event.tool_call_id, actions[0].tool_call_id);
+        }
+        assert_eq!(actions[1].in_reply_to.as_ref(), Some(&actions[0].id));
+        assert_eq!(actions[2].in_reply_to.as_ref(), Some(&actions[1].id));
+        let tool: ActionCallPayload = actions[2].decode_payload().map_err(Error::harness)?;
+        assert_eq!(tool.name, "read");
+        assert!(tool.result.is_some());
         assert_eq!(reasoning, parts[0].reasoning);
         assert_eq!(text, parts[1].text);
         assert_eq!(terminal.stop_reason, "stop");
         assert_eq!(session.state().await?.status, SessionStatus::IDLE);
         session.close().await?;
         println!(
-            "accepted prompts=1, deltas=4, reasoning bytes={}, final text bytes={}, stop=stop, state=idle",
+            "accepted prompts=1, deltas=4, tool actions=3, reasoning bytes={}, final text bytes={}, stop=stop, state=idle",
             reasoning.len(), text.len()
         );
         Ok(())

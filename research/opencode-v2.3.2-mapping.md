@@ -125,8 +125,9 @@ The Rust session accepts idle automatic text submits and one queued prompt.
 A queued prompt starts on its own native inbox delivery. If that delivery
 arrives before the preceding running prompt's terminal, Rust settles the
 preceding run with inferred provenance. The Rust session streams reasoning
-and text and keeps the completed parts in arrival order. Tool events are
-pending. A prompt exchange with no matching receipt returns a queued
+and text and keeps the completed parts in arrival order. It projects
+native tool requests, starts, progress and outcomes. Permission interactions
+are pending. A prompt exchange with no matching receipt returns a queued
 admission, settles the reserved run with one failure, and makes the session
 unusable, as in Go and Zig.
 
@@ -135,3 +136,7 @@ Adding native `run.streaming` changes the Rust capability revision suffix from
 broader descriptor, which also advertises native streaming. Rust's suffix
 gives its smaller descriptor a distinct revision. Clients with a cached
 `-queue` revision need to fetch the descriptor again before citing it.
+
+Adding native `action.tools` changes Rust's revision suffix from `-stream`
+to `-tools`. Go and Zig keep the catalog revision for their broader
+descriptors. Rust reports the server as execution owner for these actions.

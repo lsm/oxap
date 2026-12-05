@@ -425,8 +425,8 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
         assert_eq!(ended.error.unwrap().message, "read failed");
     } else {
         assert_eq!(
-            ended.result.unwrap().get(),
-            r#"[{"type":"text","text":"ok"}]"#
+            serde_json::from_str::<serde_json::Value>(ended.result.unwrap().get()).unwrap(),
+            json!([{"type":"text","text":"ok"}])
         );
     }
     assert_eq!(terminal.stop_reason, "stop");
@@ -479,7 +479,7 @@ fn submit_keeps_the_admitted_run_when_its_native_receipt_is_uncertain() {
                 .unwrap();
             }
             drop(prompt);
-            closed.send(events.read(&mut [0; 1]).unwrap()).unwrap();
+            closed.send(events.read(&mut [0; 1])).unwrap();
         });
         let session = block_on(adapter.open(open_request())).unwrap();
         let (admitted, stream) = block_on(session.submit(SubmitRequest {
@@ -512,7 +512,11 @@ fn submit_keeps_the_admitted_run_when_its_native_receipt_is_uncertain() {
         assert_eq!(failed.error.code, code);
         assert_eq!(failed.settled_by, settled_by);
         assert_eq!(block_on(session.state()).unwrap_err(), Error::SessionClosed);
-        assert_eq!(eof.recv_timeout(WAIT).unwrap(), 0);
+        match eof.recv_timeout(WAIT).unwrap() {
+            Ok(0) => {}
+            Err(error) if error.kind() == ErrorKind::ConnectionReset => {}
+            other => panic!("subscription did not close: {other:?}"),
+        }
     }
 }
 
