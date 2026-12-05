@@ -39,8 +39,9 @@ def main():
         runs = root / "sessions.jsonl.runs"
         config = root / "registry.json"
         config.write_text(json.dumps(native["configuration"](root, "opencode", endpoint)))
-        hub = wire["Hub"]([str(args.hub.resolve()), "serve", "--stdio",
-                           "--config", str(config), "--session-history", str(history)], root)
+        command = [str(args.hub.resolve()), "serve", "--stdio",
+                   "--config", str(config), "--session-history", str(history)]
+        hub = wire["Hub"](command, root)
         envelope = native["envelope"]
         try:
             opened = hub.call("open", adapter="opencode", request=envelope("session.open.request"))
@@ -71,6 +72,17 @@ def main():
         print(f"hub exit={code}, queued=1, recoverable prompt={bool(record.get('request'))}")
         assert code == 0
         assert not record.get("request"), "the hub saved a prompt already queued in OpenCode"
+        hub = wire["Hub"](command, root)
+        try:
+            refused = hub.call("open", adapter="opencode", request=envelope(
+                "session.open.request", reopen=True, withdraw_held=[run]))
+            error = refused.get("error", {})
+            assert error.get("code") == "unsupported_feature", refused
+            assert error.get("details", {}).get("feature") == "session.open.reopen", refused
+        finally:
+            code = hub.stop()
+        print(f"restart exit={code}, native withdrawal={error['code']}")
+        assert code == 0
 
 
 if __name__ == "__main__":

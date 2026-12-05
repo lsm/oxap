@@ -788,10 +788,11 @@ they arrive but publishes none until the open response is written, so none
 reaches a subscriber before it; `oxap-rust-hub serve agent` subscribes to each
 new run and streams it after the response. Rust:
 `a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_recorded_started_but_published_after_the_response`
-and `a_reopen_pumps_each_redelivered_run_after_its_response`. Every harness the
-Rust hub builds runs as its child, so its queue dies with the hub; the Rust hub
-refuses the `opencode` type until its port lands, and that port must leave
-queued prompts to the harness as `goxap` does.
+and `a_reopen_pumps_each_redelivered_run_after_its_response`. OpenCode owns its
+native queue, which can outlive either hub. The Rust hub records admissions
+and run events, leaves the queued prompt with OpenCode, and refuses
+`withdraw_held` for native prompts. The Rust OpenCode adapter currently
+refuses native session reopen.
 
 An `oxap` reopen re-delivers the same way and reports the same pairs, queued
 runs and session status. Its stdio frontend re-delivers after the reopen's

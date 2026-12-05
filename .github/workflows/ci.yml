@@ -109,6 +109,8 @@ jobs:
             --oxap /tmp/oxap-go-sdk/bin/oxap --goxap "$RUNNER_TEMP/goxap" \
             --rust-hub "$RUNNER_TEMP/harness-rust/debug/oxap-rust-hub" \
             --output-dir "$RUNNER_TEMP/harness-delivery"
+          python3 -B .claude/skills/verify/scripts/rust-opencode-queue-ownership.py \
+            --hub "$RUNNER_TEMP/harness-rust/debug/oxap-rust-hub"
       - name: Upload harness delivery wire traces
         if: always()
         uses: actions/upload-artifact@v4

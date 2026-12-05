@@ -46,7 +46,7 @@ missing; Rust 10 done, 5 partial, 4 missing.
 | Adapter corpora, byte for byte | yes | yes | no |
 | Hub differential (`goxap` vs `oapx` stdio) | yes | yes | yes, against `oxap-rust-hub`, every scenario |
 | HTTP hub differential (`goxap serve --addr` vs Rust) | no | yes | yes, `TestHubHTTPAnswersGoxapAndRustTheSame` against `oxap-rust-hub serve --addr` |
-| Served backend parity (`TestBackendsMatchOxap`) | yes | yes | partial: `TestBackendsMatchRustHub` holds `oxap-rust-hub serve agent` to goxap on the memory, acp, claude, deepseek, codex, copilot and hermes fixtures; pi and opencode are not served yet |
+| Served backend parity (`TestBackendsMatchOxap`) | yes | yes | partial: `TestBackendsMatchRustHub` holds `oxap-rust-hub serve agent` to goxap on the memory, acp, claude, deepseek, codex, copilot and hermes fixtures; Pi's two-open-calls fixture also includes Rust. OpenCode runs on all three hubs in the harness delivery journey |
 
 The Zig semantic gate skips any code Zig has not implemented, so a green Zig
 gate does not mean Zig agrees with Go on every trace. No check compares all

@@ -472,11 +472,10 @@ pub(crate) fn shutdown(hub: &Hub, request: &Request, stopping: &mut Stopping) ->
         stopping.draining = true;
         ShutdownOutcome::DRAINING
     };
-    let (held, lost) = if hub.holds_queued() {
-        (stopped, Vec::new())
-    } else {
-        (Vec::new(), stopped)
-    };
+    let (held, lost): (Vec<_>, Vec<_>) = stopped.into_iter().partition(|run| {
+        hub.session(&run.session_id)
+            .is_ok_and(|entry| entry.holds_queued())
+    });
     if began {
         stopping.announced = hub.announce_shutdown(&oxap_protocol::EndpointShutdownStarted {
             mode,

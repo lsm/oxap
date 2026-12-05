@@ -146,6 +146,10 @@ pub trait Adapter: Send + Sync {
     fn probe(&self) -> BoxFuture<'_, Descriptor>;
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn Session>>;
 
+    fn owns_queued_prompts(&self) -> bool {
+        false
+    }
+
     fn admitter(&self) -> Option<&dyn Admitter> {
         None
     }

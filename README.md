@@ -1326,7 +1326,7 @@ how far each adapter is ported and what its CI covers.
 | Adapter | Gate variables | CI | Rust |
 | --- | --- | --- | --- |
 | Codex app-server | `OXAP_CODEX_INTEGRATION`, `_BIN`, `_COMMIT`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
-| OpenCode | `OXAP_OPENCODE_INTEGRATION`, `_BIN`, `_SHA256` | skipped | native codec only; no adapter yet |
+| OpenCode | `OXAP_OPENCODE_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub over an explicit HTTP endpoint |
 | pi | `OXAP_PI_SMOKE` / `OXAP_PI_INTEGRATION`, `_BIN`, `_SHA256` | skipped | adapter, not served by the Rust hub; no corpus replay |
 | DeepSeek Harness | `OXAP_DEEPSEEK_HARNESS_SMOKE` / `_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
 | Hermes | `OXAP_HERMES_SMOKE` / `OXAP_HERMES_INTEGRATION`, `_BIN`, `_ROOT`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |

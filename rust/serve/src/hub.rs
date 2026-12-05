@@ -313,7 +313,12 @@ impl Hub {
             (Some(runs), true) => runs.open_runs(request.session_id.as_str())?,
             _ => Vec::new(),
         };
-        let withdraw = withdrawals(&left_open, &request.withdraw_held)?;
+        let withdrawable = if implementation.owns_queued_prompts() {
+            &[]
+        } else {
+            left_open.as_slice()
+        };
+        let withdraw = withdrawals(withdrawable, &request.withdraw_held)?;
         let asked = request.clone();
         let reloads = asked.reopen && (self.shared.options.bindings.is_some() || adopting);
         let session = match implementation.open(request).await {
@@ -725,7 +730,21 @@ impl HubSession {
         let mut redelivered = Vec::new();
         let mut held = Vec::new();
         let mut queued = 0;
-        for run in left_open.iter().filter(|run| held_prompt(run)) {
+        let native_queue = self.implementation.owns_queued_prompts();
+        for run in left_open
+            .iter()
+            .filter(|run| !run.started && (native_queue || held_prompt(run)))
+        {
+            if native_queue {
+                if let Err(err) = self.settle_held(&run.run_id) {
+                    self.report(format!(
+                        "runs: leaving {} for {} to the harness: {err}",
+                        run.run_id,
+                        self.id.as_str()
+                    ));
+                }
+                continue;
+            }
             if withdraw.contains(&run.run_id) {
                 if let Err(err) = self.settle_held(&run.run_id) {
                     self.report(format!(
@@ -943,8 +962,12 @@ impl HubSession {
         held
     }
 
+    pub(crate) fn holds_queued(&self) -> bool {
+        self.options.runs.is_some() && !self.implementation.owns_queued_prompts()
+    }
+
     pub(crate) async fn hold(&self, run: RunId) -> bool {
-        if self.options.runs.is_some() {
+        if self.holds_queued() {
             for list in [&self.holding, &self.held] {
                 list.lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -1022,7 +1045,9 @@ impl HubSession {
             return Ok((admission, None));
         }
         if let Some(run) = &admission.run_id {
-            let kept = if admission.admission == Admission::QUEUED || !replaces.is_empty() {
+            let kept = if !self.implementation.owns_queued_prompts()
+                && (admission.admission == Admission::QUEUED || !replaces.is_empty())
+            {
                 serde_json::to_string(&request).unwrap_or_default()
             } else {
                 String::new()
