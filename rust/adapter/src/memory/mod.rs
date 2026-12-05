@@ -459,21 +459,20 @@ impl Memory {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(kept) = closed.get(id).filter(|_| request.reopen) {
-            for (changed, key) in [
-                (
-                    tool_policy.is_some() && tool_policy != kept.tool_policy.as_ref(),
-                    FEATURE_SESSION_TOOL_SELECTION,
-                ),
+            for (changed, feature, detail) in [
                 (
                     request.skill_choice.is_some() && request.skill_choice != kept.skill_choice,
                     FEATURE_SESSION_SKILL_SELECTION,
+                    "a reopen retains its original skill choice",
+                ),
+                (
+                    tool_policy.is_some() && tool_policy != kept.tool_policy.as_ref(),
+                    FEATURE_SESSION_TOOL_SELECTION,
+                    "a reopen retains its original tool choice",
                 ),
             ] {
                 if changed {
-                    return Err(controls::unsatisfiable(
-                        key,
-                        "a reopen retains its original selection".into(),
-                    ));
+                    return Err(controls::unsatisfiable(feature, detail.into()));
                 }
             }
         }

@@ -1759,14 +1759,7 @@ impl State {
             .get(session)
             .and_then(|selection| selection.tool.as_ref())
             .and_then(|tool| serde_json::from_value::<ToolChoice>(tool.clone()).ok())
-            .is_some_and(|choice| {
-                let catalog = self.tool_catalog(session, &[]);
-                !choice.permits(
-                    &p.name,
-                    catalog.as_deref().unwrap_or_default(),
-                    catalog.is_some(),
-                )
-            });
+            .is_some_and(|choice| !choice.permits(&p.name, &[], false));
         let Some(run) = self.runs.get_mut(run_id) else {
             return;
         };
