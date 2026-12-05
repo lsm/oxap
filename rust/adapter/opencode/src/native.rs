@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use oxap_adapter::gojson::{go_quote, raw, reject_duplicate_keys, replace_lone_surrogates, zero};
+use oxap_adapter::refuse_unadvertised_controls;
+use oxap_protocol::{MessageRole, MessageSubmitRequest, FEATURE_DELIVERY_QUEUE};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
@@ -135,6 +137,44 @@ pub struct PromptRequest {
     pub delivery: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resume: Option<bool>,
+}
+
+impl PromptRequest {
+    pub fn from_submission(
+        id: String,
+        request: &MessageSubmitRequest,
+        busy: bool,
+    ) -> Result<Self, oxap_adapter::Error> {
+        use oxap_adapter::Error;
+
+        refuse_unadvertised_controls(request, &[FEATURE_DELIVERY_QUEUE])?;
+        let [message] = request.messages.as_slice() else {
+            return Err(Error::InvalidSubmission);
+        };
+        if request.session_id.as_str().is_empty() {
+            return Err(Error::InvalidSubmission);
+        }
+        if message.role != MessageRole::USER {
+            return Err(Error::UnsupportedInput);
+        }
+        let text = message.content.text().ok_or(Error::UnsupportedInput)?;
+        if !valid_message_id(&id) {
+            return Err(Error::harness(
+                "OpenCode ID generator must produce a msg_-prefixed identity for kind opencode-message",
+            ));
+        }
+        let delivery = match request.delivery.as_str() {
+            "" | "auto" if !busy => "steer",
+            "" | "auto" | "queue" => "queue",
+            _ => return Err(Error::UnsupportedInput),
+        };
+        Ok(Self {
+            id,
+            text: text.to_owned(),
+            delivery: delivery.into(),
+            ..Self::default()
+        })
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

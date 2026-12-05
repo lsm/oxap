@@ -401,6 +401,12 @@ impl Client {
                 admitted.session_id
             )));
         }
+        if !request.id.is_empty() && admitted.id != request.id {
+            return Err(Error::Subscription(format!(
+                "server admitted {} for request {}",
+                admitted.id, request.id
+            )));
+        }
         Ok(admitted)
     }
 }
