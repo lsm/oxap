@@ -42,12 +42,21 @@ func TestBackendsMatchRustHub(t *testing.T) {
 				assertMemoryFrames(t, goExchange.envelopes)
 				assertMemoryFrames(t, rustExchange.envelopes)
 			}
-			compareBackendExchanges(t, "oxap-rust-hub", rustParityExpectations(t, dir, goExchange), rustExchange)
+			compareRustBackendExchanges(t, dir, goExchange, rustExchange)
 		})
 	}
 	if compared == 0 {
 		t.Fatal("no parity fixture serves only adapters oxap-rust-hub has, so nothing was compared")
 	}
+}
+
+func compareRustBackendExchanges(t *testing.T, dir string, goExchange, rustExchange backendExchange) {
+	t.Helper()
+	if filepath.Base(dir) == "opencode" {
+		goExchange = openCodeFixtureExchange(t, goExchange, true)
+		rustExchange = openCodeFixtureExchange(t, rustExchange, false)
+	}
+	compareBackendExchanges(t, "oxap-rust-hub", rustParityExpectations(t, dir, goExchange), rustExchange)
 }
 
 func rustParityExpectations(t *testing.T, dir string, goExchange backendExchange) backendExchange {
@@ -102,7 +111,7 @@ func rustHubServes(t *testing.T, dir string) bool {
 	if filepath.Base(dir) == "pi-two-open-calls" {
 		return servesOnly(t, dir, "pi")
 	}
-	return servesOnly(t, dir, "memory", "acp", "deepseek", "codex", "copilot", "hermes", "claude")
+	return servesOnly(t, dir, "memory", "acp", "deepseek", "codex", "copilot", "hermes", "claude", "opencode")
 }
 
 func servesOnly(t *testing.T, dir string, served ...string) bool {
