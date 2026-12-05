@@ -73,6 +73,13 @@ for line in sys.stdin:
                 {"op": "close", "session_id": "allow"},
                 open_session("malformed", "allow", reopen=True, tool_choice={}),
             ])
+        mcp_opened = len(operations)
+        mcp_choice = {"allowed": ["mcp__fixture__first"]}
+        operations.extend([
+            open_session("mcp", "mcp", tool_choice=mcp_choice),
+            {"op": "state", "session_id": "mcp"},
+            {"op": "close", "session_id": "mcp"},
+        ])
         with subprocess.Popen(
             args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             cwd=work, bufsize=0,
@@ -101,7 +108,7 @@ for line in sys.stdin:
         }, support
         assert "run.tool_selection" not in features and "session.skill_selection" not in features, features
         launched = list(map(json.loads, argv_log.read_text().splitlines()))
-        assert len(launched) == len(cases) + int(kind != "rust"), (launched, answers.get(12))
+        assert len(launched) == len(cases) + int(kind != "rust") + 1, (launched, answers.get(12))
         for at, (identifier, choice, flags) in enumerate(cases):
             opened = 3 * at + 1
             for index in (opened, opened + 1):
@@ -128,9 +135,15 @@ for line in sys.stdin:
                 "feature": "session.tool_selection", "reason": "unsatisfiable",
             }, malformed
             assert malformed["message"].endswith("tool_choice carries neither allowed nor disallowed"), malformed
-            assert launched[-1] == launched[0], launched
+            assert launched[len(cases)] == launched[0], launched
             reopened = 1
-        print(f"{kind}: three retained launch choices, one pattern refusal, {reopened} reopened, hub exit={exit_code}")
+        for index in (mcp_opened, mcp_opened + 1):
+            answer = answers[index]
+            assert answer["ok"] and answer["result"]["payload"]["tool_choice"] == mcp_choice, answer
+        assert answers[mcp_opened + 2]["ok"], answers[mcp_opened + 2]
+        argv = launched[-1]
+        assert argv[argv.index("--tools") + 1] == "mcp__fixture__first", argv
+        print(f"{kind}: four retained launch choices, one pattern refusal, {reopened} reopened, hub exit={exit_code}")
 
 
 if __name__ == "__main__":

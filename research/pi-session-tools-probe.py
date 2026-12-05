@@ -9,11 +9,29 @@ from pathlib import Path
 import queue
 import select
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import threading
 
 
-def observe(binary, origin, requests, flags):
+def mcp_peer():
+    for line in sys.stdin:
+        request = json.loads(line)
+        if "id" not in request:
+            continue
+        if request["method"] == "initialize":
+            result = {"protocolVersion": request["params"]["protocolVersion"],
+                      "capabilities": {"tools": {}},
+                      "serverInfo": {"name": "fixture", "version": "1"}}
+        elif request["method"] == "tools/list":
+            result = {"tools": [{"name": name, "inputSchema": {"type": "object"}}
+                                for name in ("first", "second")]}
+        else:
+            result = {}
+        print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
+
+
+def observe(binary, origin, requests, flags, mcp=False):
     with TemporaryDirectory(prefix="pi-session-tools-") as directory:
         root = Path(directory)
         agent = root / "agent"
@@ -22,6 +40,11 @@ def observe(binary, origin, requests, flags):
             "baseUrl": origin, "api": "openai-completions", "apiKey": "loopback",
             "models": [{"id": "probe-model", "name": "Loopback tool probe"}],
         }}}))
+        if mcp:
+            (agent / "mcp.json").write_text(json.dumps({"mcpServers": {"fixture": {
+                "command": sys.executable, "args": [str(Path(__file__).resolve()), "--mcp-peer"],
+                "exposure": "direct",
+            }}}))
         env = {"PATH": os.defpath, "HOME": directory, "TMPDIR": directory,
                "PI_CODING_AGENT_DIR": str(agent), "NODE_ENV": "test"}
         with subprocess.Popen(
@@ -79,10 +102,27 @@ def main():
                 actual = observe(args.binary, origin, requests, flags)
                 print(f"{name}: {actual}", flush=True)
                 assert actual == expected, (name, expected, actual)
+            assert observe(args.binary, origin, requests, [], mcp=True) == [
+                "bash", "edit", "read", "write",
+            ], "the adapter's no-extensions posture should suppress the configured MCP server"
+            print("mcp-disabled-by-adapter-posture: no MCP tools", flush=True)
+            mcp_cases = (
+                ("mcp-default", [], ["bash", "edit", "mcp__fixture__first", "mcp__fixture__second", "read", "write"]),
+                ("mcp-specific", ["--tools", "mcp__fixture__first"], ["mcp__fixture__first"]),
+                ("mcp-redundant-marker", ["--tools", "mcp__fixture__first,mcp__"], ["mcp__fixture__first"]),
+                ("mcp-excluded", ["--tools", "read,mcp__"], ["read"]),
+            )
+            for name, flags, expected in mcp_cases:
+                actual = observe(args.binary, origin, requests, ["-e", "builtin:mcp", *flags], mcp=True)
+                print(f"{name}: {actual}", flush=True)
+                assert actual == expected, (name, expected, actual)
         finally:
             server.shutdown()
             worker.join()
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--mcp-peer"]:
+        mcp_peer()
+    else:
+        main()
