@@ -118,3 +118,11 @@ The [probe](opencode-skills-probe.py) ran with `--tools` on the pinned macOS
 arm64 binary and exited 0. The server exited 143 after deliberate
 termination. Linux, live MCP tool enumeration and model execution were
 outside the probe.
+
+## Rust session submit subset
+
+The Rust session currently accepts idle automatic text submits and returns
+the native receipt plus portable start and settlement. Queueing, reasoning
+and tool events are pending. A prompt exchange with no matching receipt
+closes the Rust session and returns an adapter error. Go and Zig return a
+queued admission and publish a failed run for an ambiguous exchange.

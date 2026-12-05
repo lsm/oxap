@@ -115,7 +115,10 @@ fn open_projects_the_server_model_and_close_releases_the_subscription() {
         descriptor.features["session.state"].level,
         SupportLevel::EMULATED
     );
-    assert!(!descriptor.features.contains_key("session.message.submit"));
+    assert_eq!(
+        descriptor.features["session.message.submit"].level,
+        SupportLevel::NATIVE
+    );
 
     let session = block_on(adapter.open(open_request())).unwrap();
     let state = block_on(session.state()).unwrap();
