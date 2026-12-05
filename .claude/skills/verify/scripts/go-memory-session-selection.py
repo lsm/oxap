@@ -31,11 +31,19 @@ def main(binary):
                                                           skill_choice={"disallowed": []})}),
         ("open", {"adapter": "memory", "request": opening("reopen", reopen=True)}),
         ("skills", {"session_id": "demo"}),
+        ("open", {"adapter": "codex", "request": opening("unadvertised", tool_choice=tool,
+                                                         skill_choice=skill)}),
     ]
     with TemporaryDirectory(prefix="oxap-session-selection-") as work:
         env = {"PATH": os.environ["PATH"], "HOME": work, "TMPDIR": work,
                "NODE_ENV": "test", "OXAP_KEYCHAIN_SERVICE": work}
-        with subprocess.Popen([Path(binary).resolve(), "serve", "--stdio"], cwd=work, env=env,
+        config = Path(work) / "hub.json"
+        config.write_text(json.dumps({"adapters": {
+            "memory": {"type": "memory"},
+            "codex": {"type": "codex", "executable": str(Path(work) / "absent-codex")},
+        }}))
+        with subprocess.Popen([Path(binary).resolve(), "serve", "--stdio", "--config", config],
+                              cwd=work, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as process:
             try:
                 replies = {}
@@ -73,7 +81,12 @@ def main(binary):
         entries = replies[index]["result"]["payload"]["skills"]
         assert {"name": "scripted_skill", "description": "A scripted skill enabled by default.",
                 "enabled": False} in entries, entries
-    print("PASS: two session selection features, three retained state snapshots, two skill catalogs, three typed refusals, hub exit=0")
+    assert not replies[11]["ok"], replies[11]
+    error = replies[11]["error"]
+    assert error["code"] == "unsupported_feature" and error["details"] == {
+        "feature": "session.skill_selection", "reason": "unadvertised", "field": "skill_choice",
+    }, error
+    print("PASS: two session selection features, three retained state snapshots, two skill catalogs, four typed refusals, hub exit=0")
 
 
 if __name__ == "__main__":
