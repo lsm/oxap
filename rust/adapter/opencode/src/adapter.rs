@@ -1,0 +1,254 @@
+use std::sync::Mutex;
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use futures_channel::oneshot;
+use oxap_adapter::runtime::Runtime;
+use oxap_adapter::{
+    refuse_unadvertised_settings, refuse_unadvertised_tool_sources, refuse_unadvertised_tools,
+    Adapter as AdapterContract, BoxFuture, Descriptor, Error, EventStream, InteractionResolution,
+    OpenRequest, Recovery, ResumeRequest, Session as SessionContract, SubmitRequest,
+    UnsupportedControl,
+};
+use oxap_protocol::{
+    CapabilityDescriptor, EndpointDescriptor, FeatureSupport, MessageSubmitResponse,
+    RunCancelResponse, RunId, SessionState, SessionStatus, SupportLevel, FEATURE_OPEN_REOPEN,
+    PROFILE, VERSION,
+};
+
+use crate::client::{Client, CreateSessionRequest, Options, Subscription, SubscriptionClose};
+use crate::native::ModelRef;
+
+const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Default)]
+pub struct Config {
+    pub endpoint: String,
+    pub options: Options,
+    pub agent: String,
+    pub model: Option<ModelRef>,
+    pub request_timeout: Option<Duration>,
+}
+
+#[derive(Clone)]
+pub struct Adapter {
+    config: Config,
+    runtime: Runtime,
+}
+
+impl Adapter {
+    pub fn new(config: Config) -> Result<Self, Error> {
+        Client::new(&config.endpoint, config.options.clone()).map_err(Error::harness)?;
+        Ok(Self {
+            config,
+            runtime: Runtime::default(),
+        })
+    }
+
+    pub fn with_runtime(mut self, runtime: Runtime) -> Self {
+        self.runtime = runtime;
+        self
+    }
+
+    fn describe(&self) -> Descriptor {
+        let pin = oxap_harness::current("opencode").expect("embedded catalog pins OpenCode");
+        let features = [
+            ("protocol.initialize", SupportLevel::EMULATED),
+            ("capabilities", SupportLevel::EMULATED),
+            ("session.open", SupportLevel::NATIVE),
+            ("session.state", SupportLevel::EMULATED),
+        ]
+        .into_iter()
+        .map(|(key, level)| {
+            (
+                key.to_owned(),
+                FeatureSupport {
+                    level,
+                    ..FeatureSupport::default()
+                },
+            )
+        })
+        .collect();
+        Descriptor {
+            capabilities: CapabilityDescriptor {
+                endpoint: EndpointDescriptor {
+                    id: "opencode.server".into(),
+                    name: "OpenCode Server Adapter".into(),
+                    version: pin.endpoint_version.clone(),
+                    adapter: "opencode-http-sse".into(),
+                },
+                protocol_versions: vec![VERSION.into()],
+                profiles: vec![PROFILE.into()],
+                features,
+                ..CapabilityDescriptor::default()
+            },
+            capability_revision: format!("{}-lifecycle", pin.capability_revision),
+            ..Descriptor::default()
+        }
+    }
+
+    fn admit(&self, request: &OpenRequest) -> Result<(), Error> {
+        refuse_unadvertised_tool_sources(request, &[])?;
+        refuse_unadvertised_tools(request, &[])?;
+        if request.participant.id.as_str().is_empty() {
+            return Err(Error::InvalidParticipant);
+        }
+        if request.reopen {
+            return Err(Error::UnsupportedControl(Box::new(
+                UnsupportedControl::unadvertised(FEATURE_OPEN_REOPEN),
+            )));
+        }
+        refuse_unadvertised_settings(request, &self.describe().capabilities)
+    }
+
+    fn open_native(self, request: OpenRequest) -> Result<Box<dyn SessionContract>, Error> {
+        let timeout = self
+            .config
+            .request_timeout
+            .unwrap_or(DEFAULT_REQUEST_TIMEOUT);
+        let client = Client::new(&self.config.endpoint, self.config.options)
+            .map_err(Error::harness)?
+            .with_request_timeout(timeout);
+        let info = client
+            .create_session(&CreateSessionRequest {
+                agent: self.config.agent,
+                model: self.config.model,
+                ..CreateSessionRequest::default()
+            })
+            .map_err(|error| Error::harness(format!("create OpenCode session: {error}")))?;
+        let subscription = client.subscribe(&info.id, timeout).map_err(|error| {
+            Error::harness(format!("subscribe OpenCode session events: {error}"))
+        })?;
+        let state = SessionState {
+            session_id: if request.session_id.as_str().is_empty() {
+                self.runtime.new_id("session").into()
+            } else {
+                request.session_id
+            },
+            status: SessionStatus::IDLE,
+            current_model_id: model_id(info.model),
+            updated_at_ms: self.runtime.now_ms(),
+            ..SessionState::default()
+        };
+        Ok(Box::new(Session {
+            native_id: info.id,
+            state,
+            native: Mutex::new(Some(NativeSession::start(client, subscription)?)),
+        }))
+    }
+}
+
+impl AdapterContract for Adapter {
+    fn probe(&self) -> BoxFuture<'_, Descriptor> {
+        Box::pin(async { Ok(self.describe()) })
+    }
+
+    fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
+        Box::pin(async move {
+            self.admit(&request)?;
+            let adapter = self.clone();
+            let (send, opened) = oneshot::channel();
+            std::thread::Builder::new()
+                .spawn(move || {
+                    let _ = send.send(adapter.open_native(request));
+                })
+                .map_err(Error::harness)?;
+            opened.await.map_err(Error::harness)?
+        })
+    }
+}
+
+fn model_id(model: Option<ModelRef>) -> String {
+    match model {
+        Some(model) if !model.id.is_empty() && !model.provider_id.is_empty() => {
+            format!("{}/{}", model.provider_id, model.id)
+        }
+        Some(model) => model.id,
+        None => String::new(),
+    }
+}
+
+struct Session {
+    native_id: String,
+    state: SessionState,
+    native: Mutex<Option<NativeSession>>,
+}
+
+struct NativeSession {
+    client: Client,
+    closer: SubscriptionClose,
+    reader: JoinHandle<()>,
+}
+
+impl NativeSession {
+    fn start(client: Client, mut subscription: Subscription) -> Result<Self, Error> {
+        let closer = subscription.close_handle().map_err(Error::harness)?;
+        let reader = std::thread::Builder::new()
+            .spawn(move || while subscription.next_event().is_ok() {})
+            .map_err(Error::harness)?;
+        Ok(Self {
+            client,
+            closer,
+            reader,
+        })
+    }
+
+    fn close(self) -> Result<(), Error> {
+        self.client.close();
+        self.closer.close().map_err(Error::harness)?;
+        self.reader
+            .join()
+            .map_err(|_| Error::harness("OpenCode event reader panicked"))
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some(native) = self.native.get_mut().unwrap().take() {
+            let _ = native.close();
+        }
+    }
+}
+
+impl SessionContract for Session {
+    fn submit(&self, _: SubmitRequest) -> BoxFuture<'_, (MessageSubmitResponse, EventStream)> {
+        Box::pin(async { Err(Error::UnsupportedInput) })
+    }
+
+    fn state(&self) -> BoxFuture<'_, SessionState> {
+        Box::pin(async {
+            let native = self.native.lock().unwrap();
+            native
+                .as_ref()
+                .filter(|native| !native.reader.is_finished())
+                .ok_or(Error::SessionClosed)?;
+            Ok(self.state.clone())
+        })
+    }
+
+    fn resolve(&self, _: InteractionResolution) -> BoxFuture<'_, ()> {
+        Box::pin(async { Err(Error::InteractionNotFound) })
+    }
+
+    fn cancel(&self, _: RunId) -> BoxFuture<'_, RunCancelResponse> {
+        Box::pin(async { Err(Error::RunNotFound) })
+    }
+
+    fn resume(&self, _: ResumeRequest) -> BoxFuture<'_, (Recovery, EventStream)> {
+        Box::pin(async { Err(Error::RunNotFound) })
+    }
+
+    fn close(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async {
+            let native = self.native.lock().unwrap().take();
+            match native {
+                Some(native) => native.close(),
+                None => Ok(()),
+            }
+        })
+    }
+
+    fn native_session_id(&self) -> Option<String> {
+        Some(self.native_id.clone())
+    }
+}

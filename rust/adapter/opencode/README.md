@@ -37,3 +37,11 @@ events belonging to that session, and refuses a durable sequence that
 repeats or goes backwards. Frames received for the session before readiness
 are delivered in order after readiness. The caller can use a close handle
 from another thread to interrupt a blocked subscription read.
+
+The public adapter creates a native session, waits for the scoped event stream
+and projects the recorded model into idle session state. A reader drains
+the event stream while the session is idle. Closing stops the reader,
+releases the subscription and leaves the native session on the server.
+
+The adapter bounds socket connect, write and response reads by the request
+deadline. Hostname resolution uses the operating system resolver.

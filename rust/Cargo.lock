@@ -1143,8 +1143,12 @@ name = "oxap-adapter-opencode"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "futures",
+ "futures-channel",
  "httparse",
  "oxap-adapter",
+ "oxap-harness",
+ "oxap-protocol",
  "serde",
  "serde_json",
 ]

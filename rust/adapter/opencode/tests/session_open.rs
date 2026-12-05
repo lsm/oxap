@@ -1,0 +1,217 @@
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+use std::time::Duration;
+
+use futures::executor::block_on;
+use oxap_adapter::{Adapter, Error, OpenRequest};
+use oxap_adapter_opencode::adapter::{Adapter as OpenCode, Config};
+use oxap_adapter_opencode::native::ModelRef;
+use oxap_protocol::{Participant, SessionStatus, SupportLevel};
+
+const NATIVE_ID: &str = "ses_fixture";
+const RESPONSE: &str = r#"{"data":{"id":"ses_fixture","projectID":"prj_fixture","model":{"id":"recorded","providerID":"fixture"},"time":{"created":1,"updated":1}}}"#;
+const READY: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: {\"id\":\"evt_connected\",\"type\":\"server.connected\",\"data\":{}}\n\n";
+const WAIT: Duration = Duration::from_secs(2);
+
+fn request(stream: TcpStream) -> (TcpStream, String, String) {
+    stream.set_read_timeout(Some(WAIT)).unwrap();
+    let mut reader = BufReader::new(stream);
+    let mut first = String::new();
+    reader.read_line(&mut first).unwrap();
+    let mut size = 0;
+    loop {
+        let mut line = String::new();
+        assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+        if line == "\r\n" {
+            break;
+        }
+        if let Some(value) = line.strip_prefix("Content-Length: ") {
+            size = value.trim().parse().unwrap();
+        }
+    }
+    let mut body = vec![0; size];
+    reader.read_exact(&mut body).unwrap();
+    (reader.into_inner(), first, String::from_utf8(body).unwrap())
+}
+
+fn with_peer(serve_events: impl FnOnce(TcpStream) + Send + 'static) -> OpenCode {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    thread::spawn(move || {
+        let (mut create, first, body) = request(listener.accept().unwrap().0);
+        assert_eq!(first, "POST /api/session HTTP/1.1\r\n");
+        assert_eq!(
+            body,
+            r#"{"agent":"build","model":{"id":"requested","providerID":"fixture"}}"#
+        );
+        write!(
+            create,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{RESPONSE}",
+            RESPONSE.len()
+        )
+        .unwrap();
+        drop(create);
+        let (events, second, body) = request(listener.accept().unwrap().0);
+        assert_eq!(second, "GET /api/event HTTP/1.1\r\n");
+        assert!(body.is_empty());
+        serve_events(events);
+    });
+    OpenCode::new(Config {
+        endpoint,
+        agent: "build".into(),
+        model: Some(ModelRef {
+            id: "requested".into(),
+            provider_id: "fixture".into(),
+            ..ModelRef::default()
+        }),
+        request_timeout: Some(WAIT),
+        ..Config::default()
+    })
+    .unwrap()
+}
+
+fn fixture(ready: bool) -> (OpenCode, Receiver<usize>) {
+    let (send, eof) = mpsc::channel();
+    let adapter = with_peer(move |mut events| {
+        if ready {
+            events.write_all(READY.as_bytes()).unwrap();
+            send.send(events.read(&mut [0; 1]).unwrap()).unwrap();
+        } else {
+            events
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                .unwrap();
+        }
+    });
+    (adapter, eof)
+}
+
+fn open_request() -> OpenRequest {
+    OpenRequest {
+        session_id: "public-session".into(),
+        participant: Participant {
+            id: "user".into(),
+            ..Participant::default()
+        },
+        ..OpenRequest::default()
+    }
+}
+
+#[test]
+fn open_projects_the_server_model_and_close_releases_the_subscription() {
+    let (adapter, eof) = fixture(true);
+    let descriptor = block_on(adapter.probe()).unwrap().capabilities;
+    assert_eq!(descriptor.endpoint.id.as_str(), "opencode.server");
+    assert_eq!(
+        descriptor.features["session.open"].level,
+        SupportLevel::NATIVE
+    );
+    assert_eq!(
+        descriptor.features["session.state"].level,
+        SupportLevel::EMULATED
+    );
+    assert!(!descriptor.features.contains_key("session.message.submit"));
+
+    let session = block_on(adapter.open(open_request())).unwrap();
+    let state = block_on(session.state()).unwrap();
+    assert_eq!(state.session_id.as_str(), "public-session");
+    assert_eq!(state.status, SessionStatus::IDLE);
+    assert_eq!(state.current_model_id, "fixture/recorded");
+    assert_eq!(session.native_session_id().as_deref(), Some(NATIVE_ID));
+    assert!(state.active_run_id.is_none());
+    block_on(session.close()).unwrap();
+    block_on(session.close()).unwrap();
+    assert_eq!(block_on(session.state()).unwrap_err(), Error::SessionClosed);
+    assert_eq!(eof.recv_timeout(WAIT).unwrap(), 0);
+}
+
+#[test]
+fn open_needs_native_event_readiness_and_drop_releases_a_ready_subscription() {
+    let (adapter, _) = fixture(false);
+    let error = block_on(adapter.open(open_request())).err().unwrap();
+    assert!(
+        error.to_string().contains("before server.connected"),
+        "{error}"
+    );
+
+    let (adapter, eof) = fixture(true);
+    let session = block_on(adapter.open(open_request())).unwrap();
+    drop(session);
+    assert_eq!(eof.recv_timeout(WAIT).unwrap(), 0);
+}
+
+#[test]
+fn idle_session_drains_the_shared_event_stream_until_close() {
+    let (sent, delivered) = mpsc::channel();
+    let (closed, eof) = mpsc::channel();
+    let adapter = with_peer(move |mut stream| {
+        stream.set_write_timeout(Some(WAIT)).unwrap();
+        stream.write_all(READY.as_bytes()).unwrap();
+        let payload = "a".repeat(32 * 1024);
+        let foreign = format!(
+            "data: {{\"id\":\"evt_foreign\",\"type\":\"session.text.delta\",\"data\":{{\"sessionID\":\"ses_other\",\"delta\":\"{payload}\"}}}}\n\n"
+        );
+        let writes = (0..256).try_for_each(|_| stream.write_all(foreign.as_bytes()));
+        sent.send(writes).unwrap();
+        closed.send(stream.read(&mut [0; 1])).unwrap();
+    });
+    let session = block_on(adapter.open(open_request())).unwrap();
+    delivered.recv_timeout(WAIT * 3).unwrap().unwrap();
+    assert_eq!(
+        block_on(session.state()).unwrap().status,
+        SessionStatus::IDLE
+    );
+    block_on(session.close()).unwrap();
+    match eof.recv_timeout(WAIT).unwrap() {
+        Ok(0) => {}
+        Err(error) if error.kind() == ErrorKind::ConnectionReset => {}
+        outcome => panic!("subscription did not close: {outcome:?}"),
+    }
+}
+
+#[test]
+fn open_timeout_expired_before_connect_sends_no_request() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let adapter = OpenCode::new(Config {
+        endpoint: format!("http://{}", listener.local_addr().unwrap()),
+        request_timeout: Some(Duration::ZERO),
+        ..Config::default()
+    })
+    .unwrap();
+    let error = block_on(adapter.open(open_request())).err().unwrap();
+    assert!(error.to_string().contains("deadline reached"), "{error}");
+
+    listener.set_nonblocking(true).unwrap();
+    assert_eq!(listener.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
+}
+
+#[test]
+fn open_timeout_interrupts_the_write_when_a_peer_stops_reading() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let adapter = OpenCode::new(Config {
+        endpoint: format!("http://{}", listener.local_addr().unwrap()),
+        agent: "a".repeat(8 * 1024 * 1024),
+        request_timeout: Some(Duration::from_millis(500)),
+        ..Config::default()
+    })
+    .unwrap();
+    let (send, result) = mpsc::channel();
+    let opening = thread::spawn(move || {
+        let _ = send.send(block_on(adapter.open(open_request())).err());
+    });
+    let (accepted, peer) = mpsc::channel();
+    let server = thread::spawn(move || accepted.send(listener.accept().unwrap().0).unwrap());
+    let peer = peer.recv_timeout(WAIT).unwrap();
+    server.join().unwrap();
+    let error = result
+        .recv_timeout(WAIT)
+        .expect("open remained blocked writing to an unread socket")
+        .expect("open succeeded against an unread socket");
+    assert!(
+        error.to_string().starts_with("create OpenCode session:"),
+        "{error}"
+    );
+    drop(peer);
+    opening.join().unwrap();
+}
