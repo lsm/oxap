@@ -48,3 +48,5 @@ Use `--test client prompt` to check the native prompt wire. Idle auto sends
 a different message or session is refused, even with HTTP success.
 A malformed adapter-generated ID must report a harness error for a valid
 submission.
+Require unsupported-input errors for non-user roles and structured content,
+and invalid-submission errors for an empty session ID or wrong message count.

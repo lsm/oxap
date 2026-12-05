@@ -151,10 +151,13 @@ impl PromptRequest {
         let [message] = request.messages.as_slice() else {
             return Err(Error::InvalidSubmission);
         };
-        if request.session_id.as_str().is_empty() || message.role != MessageRole::USER {
+        if request.session_id.as_str().is_empty() {
             return Err(Error::InvalidSubmission);
         }
-        let text = message.content.text().ok_or(Error::InvalidSubmission)?;
+        if message.role != MessageRole::USER {
+            return Err(Error::UnsupportedInput);
+        }
+        let text = message.content.text().ok_or(Error::UnsupportedInput)?;
         if !valid_message_id(&id) {
             return Err(Error::harness(
                 "OpenCode ID generator must produce a msg_-prefixed identity for kind opencode-message",

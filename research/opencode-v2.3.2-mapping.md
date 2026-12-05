@@ -43,6 +43,12 @@ from prompted runs. Child output is not projected as a separate OXAP run by this
 adapter. The exact timing and cancellation behavior of a live subagent run has
 not been exercised at this release.
 
+## Submission refusals
+
+A submit request requires a session ID and exactly one user text message.
+Go and Rust distinguish unsupported roles and structured content from an
+invalid request shape. Zig currently reports invalid submission for both.
+
 ## Corpus and process evidence
 
 The v2.2.7 corpus is retained as a floor with its original native frames and
