@@ -312,7 +312,7 @@
     {
       "harness": "pi",
       "pin": "v1.6.0-oxap",
-      "capability_revision": "pi-v1.6.0-oxap-v1",
+      "capability_revision": "pi-v1.6.0-oxap-v2",
       "corpus": "fixtures/adapters/pi-v1.6.0-oxap",
       "cells": [
         {

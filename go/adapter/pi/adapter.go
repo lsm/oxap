@@ -126,20 +126,22 @@ func New(config Config) (*Adapter, error) {
 			return &rpcProcess{Process: p}, nil
 		})
 	}
-	if config.Factory == nil {
-
-		args := append(append([]string(nil), config.Args...), "--no-extensions")
-
-		pc := rpc.ProcessConfig{Path: config.Executable, Args: args, Dir: config.WorkingDirectory, Env: slices.Clone(config.Environment), FrameLimit: config.FrameLimit, QueueCapacity: config.QueueCapacity, WriteQueueCapacity: config.WriteQueueCapacity, ShutdownTimeout: config.ShutdownTimeout}
-		config.Factory = ClientFactoryFunc(func(ctx context.Context) (Client, native.SessionState, error) {
-			bridge, err := config.ProcessFactory.Start(ctx, pc)
-			if err != nil {
-				return nil, native.SessionState{}, err
-			}
-			return &processClient{Client: bridge.ClientHandle(), bridge: bridge}, bridge.InitialSessionState(), nil
-		})
-	}
 	return &Adapter{config: config, clock: config.Clock, ids: config.IDs}, nil
+}
+
+func (a *Adapter) start(ctx context.Context, selection []string) (Client, native.SessionState, error) {
+	config := a.config
+	if config.Factory != nil {
+		return config.Factory.Start(ctx)
+	}
+	args := append(slices.Clone(config.Args), "--no-extensions")
+	args = append(args, selection...)
+	pc := rpc.ProcessConfig{Path: config.Executable, Args: args, Dir: config.WorkingDirectory, Env: slices.Clone(config.Environment), FrameLimit: config.FrameLimit, QueueCapacity: config.QueueCapacity, WriteQueueCapacity: config.WriteQueueCapacity, ShutdownTimeout: config.ShutdownTimeout}
+	bridge, err := config.ProcessFactory.Start(ctx, pc)
+	if err != nil {
+		return nil, native.SessionState{}, err
+	}
+	return &processClient{Client: bridge.ClientHandle(), bridge: bridge}, bridge.InitialSessionState(), nil
 }
 
 type rpcProcess struct{ *rpc.Process }
@@ -184,17 +186,18 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		"session.message.delivery.queue": {Level: protocol.SupportUnavailable, Reason: "v0.1 admission cannot expose Pi queued prompt semantics safely"},
 		"session.message.delivery.steer": {Level: protocol.SupportEmulated, Reason: "guidance rides Pi's native steer command and settles at the turn boundary Pi injects it"},
 		"run.streaming":                  {Level: protocol.SupportNative}, "run.status": {Level: protocol.SupportEmulated},
-		"run.cancel":                     {Level: protocol.SupportDegraded, Reason: "abort intent is local; agent_settled remains terminal authority"},
-		"run.resume":                     {Level: protocol.SupportDegraded, Reason: "bounded process-memory replay"},
-		"run.reconciliation":             {Level: protocol.SupportEmulated, Reason: "get_state reconciles streaming state"},
-		"run.replay":                     {Level: protocol.SupportDegraded, Reason: "bounded adapter journal; gaps explicit"},
-		"action.tools":                   {Level: protocol.SupportDegraded, Reason: "observed tool lifecycle only; no portable catalog"},
-		"action.tools.execute":           {Level: protocol.SupportUnavailable, Reason: "Pi executes tools internally"},
-		"action.permissions":             {Level: protocol.SupportUnavailable, Reason: "extension dialogs are generic user input, not permissions"},
-		protocol.FeatureSessionReasoning: {Level: protocol.SupportNative, Modes: []string{protocol.ModeSessionOpen, protocol.ModeSessionLive}, Reason: "set_thinking_level once the process is ready and again between runs, confirmed by get_state; a level Pi does not run the model at is refused, and a live change restores the level it replaced"},
-		protocol.FeatureSessionCompact:   {Level: protocol.SupportNative, Reason: "a compaction request on an idle session runs Pi's compact command, with focus as its custom instructions; Pi never continues the turn, so continue is refused"},
-		protocol.FeatureRunCompaction:    {Level: protocol.SupportNative, Reason: "Pi's compaction_start and compaction_end inside a prompt run, threshold and overflow alike, become the run's compaction events; it compacts before agent_settled, so the run is still open"},
-		protocol.FeatureCompactionPolicy: {Level: protocol.SupportNative, Modes: []string{protocol.ModeSessionOpen, protocol.ModeSessionLive}, Reason: "set_auto_compaction switches Pi's own threshold on or off, at open and between runs; its threshold is a settings-file reserve, so share and tokens are refused"},
+		"run.cancel":                         {Level: protocol.SupportDegraded, Reason: "abort intent is local; agent_settled remains terminal authority"},
+		"run.resume":                         {Level: protocol.SupportDegraded, Reason: "bounded process-memory replay"},
+		"run.reconciliation":                 {Level: protocol.SupportEmulated, Reason: "get_state reconciles streaming state"},
+		"run.replay":                         {Level: protocol.SupportDegraded, Reason: "bounded adapter journal; gaps explicit"},
+		"action.tools":                       {Level: protocol.SupportDegraded, Reason: "observed tool lifecycle only; no portable catalog"},
+		"action.tools.execute":               {Level: protocol.SupportUnavailable, Reason: "Pi executes tools internally"},
+		"action.permissions":                 {Level: protocol.SupportUnavailable, Reason: "extension dialogs are generic user input, not permissions"},
+		protocol.FeatureSessionToolSelection: {Level: protocol.SupportNative, Scope: protocol.ScopeSession, Modes: []string{protocol.ModeSessionOpen}, Reason: "Pi applies tool names at process start"},
+		protocol.FeatureSessionReasoning:     {Level: protocol.SupportNative, Modes: []string{protocol.ModeSessionOpen, protocol.ModeSessionLive}, Reason: "set_thinking_level once the process is ready and again between runs, confirmed by get_state; a level Pi does not run the model at is refused, and a live change restores the level it replaced"},
+		protocol.FeatureSessionCompact:       {Level: protocol.SupportNative, Reason: "a compaction request on an idle session runs Pi's compact command, with focus as its custom instructions; Pi never continues the turn, so continue is refused"},
+		protocol.FeatureRunCompaction:        {Level: protocol.SupportNative, Reason: "Pi's compaction_start and compaction_end inside a prompt run, threshold and overflow alike, become the run's compaction events; it compacts before agent_settled, so the run is still open"},
+		protocol.FeatureCompactionPolicy:     {Level: protocol.SupportNative, Modes: []string{protocol.ModeSessionOpen, protocol.ModeSessionLive}, Reason: "set_auto_compaction switches Pi's own threshold on or off, at open and between runs; its threshold is a settings-file reserve, so share and tokens are refused"},
 	}
 }
 
@@ -232,7 +235,15 @@ func (a *Adapter) Open(ctx context.Context, req base.OpenRequest) (base.Session,
 			return nil, reopenRefusal(err)
 		}
 	}
-	client, initial, err := a.config.Factory.Start(ctx)
+	choice, err := openingChoice(req, binding)
+	if err != nil {
+		return nil, err
+	}
+	flags, err := a.toolFlags(choice)
+	if err != nil {
+		return nil, err
+	}
+	client, initial, err := a.start(ctx, flags)
 	if err != nil {
 		return nil, err
 	}
@@ -259,11 +270,11 @@ func (a *Adapter) Open(ctx context.Context, req base.OpenRequest) (base.Session,
 		id = protocol.SessionID(a.ids.NewID("session"))
 	}
 	now := a.clock.Now().UnixMilli()
-	s := &Session{client: client, inbound: client.Inbound(), clock: a.clock, ids: a.ids, capacity: a.config.JournalCapacity, nativeID: initial.SessionID, participant: req.Participant.ID, state: protocol.SessionState{SessionID: id, Status: protocol.SessionIdle, CurrentModelID: nativeModelID(initial.Model), UpdatedAtMS: now}, nativeState: initial, runs: map[protocol.RunID]*runState{}, tools: map[string]*toolState{}, interactions: map[protocol.InteractionID]*inputState{}, stop: make(chan struct{})}
+	s := &Session{client: client, inbound: client.Inbound(), clock: a.clock, ids: a.ids, capacity: a.config.JournalCapacity, nativeID: initial.SessionID, participant: req.Participant.ID, state: protocol.SessionState{SessionID: id, Status: protocol.SessionIdle, CurrentModelID: nativeModelID(initial.Model), UpdatedAtMS: now, ToolChoice: slices.Clone(choice)}, nativeState: initial, runs: map[protocol.RunID]*runState{}, tools: map[string]*toolState{}, interactions: map[protocol.InteractionID]*inputState{}, stop: make(chan struct{})}
 	if initial.IsStreaming {
 		s.state.Status = protocol.SessionRunning
 	}
-	s.nativeBinding = encodeBinding(initial)
+	s.nativeBinding = encodeBindingChoice(initial, choice)
 	if req.Reopen {
 		s.restoreState(initial)
 	}

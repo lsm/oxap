@@ -35,3 +35,9 @@ namespaced MCP tool. The SDK applies `excludeTools` after its default tool
 selection. The CLI trims and splits entries on commas, and leading plus or
 minus entries are modifiers in a `--tools` list. The RPC command table has no
 tool-selection command.
+
+The adapter refuses pattern and modifier syntax in portable tool names and
+refuses a portable choice if configured Pi arguments already select tools.
+For adapters with native reopen, the private binding saves the exact choice
+and passes it to the next launch. Legacy bindings without a choice still
+load normally.
