@@ -835,13 +835,10 @@ impl State {
             let Some(level) = self.control_descriptor(at, e, key) else {
                 break;
             };
-            let disclosed = self.feature_supports.get(key).is_some_and(|support| {
-                support.discloses_mode(mode)
-                    && (!matches!(
-                        key,
-                        FEATURE_SESSION_SKILL_SELECTION | FEATURE_SESSION_TOOL_SELECTION
-                    ) || support.scope == SCOPE_SESSION)
-            });
+            let disclosed = self
+                .feature_supports
+                .get(key)
+                .is_some_and(|support| support.discloses_mode(mode));
             if !affirmative(&level) || !disclosed {
                 pending
                     .expectations
@@ -1056,6 +1053,24 @@ impl State {
         e: &Envelope,
         p: &CapabilitiesResponse,
     ) {
+        for key in [
+            FEATURE_SESSION_SKILL_SELECTION,
+            FEATURE_SESSION_TOOL_SELECTION,
+        ] {
+            if p.effective_support(key).is_some_and(|support| {
+                affirmative(&support.level)
+                    && (support.scope != SCOPE_SESSION
+                        || !support.discloses_mode(MODE_SESSION_OPEN))
+            }) {
+                self.add(
+                    codes::UNDISCLOSED_SELECTION_SCOPE,
+                    at,
+                    e,
+                    &format!("/payload/features/{key}"),
+                    "session selection must disclose session scope and session_open mode",
+                );
+            }
+        }
         if let Some(support) = p.effective_support(FEATURE_SKILL_SELECTION) {
             if affirmative(&support.level) && support.scope != SCOPE_RUN {
                 self.add_expected(

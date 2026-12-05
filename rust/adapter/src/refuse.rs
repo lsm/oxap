@@ -115,14 +115,7 @@ fn refuse_settings(
 ) -> Result<(), Error> {
     for key in keys {
         let support = descriptor.effective_support(key);
-        if !support.is_some_and(|support| {
-            offered(support)
-                && support.discloses_mode(mode)
-                && (!matches!(
-                    key,
-                    FEATURE_SESSION_TOOL_SELECTION | FEATURE_SESSION_SKILL_SELECTION
-                ) || support.scope == oxap_protocol::SCOPE_SESSION)
-        }) {
+        if !support.is_some_and(|support| offered(support) && support.discloses_mode(mode)) {
             let control = UnsupportedControl {
                 field: open_setting_field(key).to_owned(),
                 ..UnsupportedControl::unadvertised(key)

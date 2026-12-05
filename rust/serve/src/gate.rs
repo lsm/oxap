@@ -4,8 +4,7 @@ use oxap_adapter::{
 };
 use oxap_protocol::{
     SessionOpenRequest, SupportLevel, ToolSourceAttachment, FEATURE_OPEN_REOPEN,
-    FEATURE_OPEN_SUBSCRIBE, FEATURE_SESSION_SKILL_SELECTION, FEATURE_SESSION_TOOL_SELECTION,
-    FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_OPEN, SCOPE_SESSION, TOOL_SOURCE_PROCESS,
+    FEATURE_OPEN_SUBSCRIBE, FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_OPEN, TOOL_SOURCE_PROCESS,
 };
 
 use crate::{Hub, HubError, Registry};
@@ -94,13 +93,7 @@ pub async fn election_gate(
                 !support.level.is_empty() && support.level != SupportLevel::UNAVAILABLE
             })
             .ok_or_else(|| unadvertised(key, field))?;
-        if settings.contains(&key)
-            && (!support.discloses_mode(MODE_SESSION_OPEN)
-                || (matches!(
-                    key,
-                    FEATURE_SESSION_TOOL_SELECTION | FEATURE_SESSION_SKILL_SELECTION
-                ) && support.scope != SCOPE_SESSION))
-        {
+        if settings.contains(&key) && !support.discloses_mode(MODE_SESSION_OPEN) {
             return Err(unadvertised(key, field));
         }
         if support.level == SupportLevel::DEGRADED && !request.allows_degraded(key) {
