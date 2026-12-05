@@ -37,6 +37,10 @@ fn request(stream: TcpStream) -> (TcpStream, String, String) {
 }
 
 fn with_peer(serve_events: impl FnOnce(TcpStream) + Send + 'static) -> OpenCode {
+    with_server(move |events, _listener| serve_events(events))
+}
+
+fn with_server(serve_events: impl FnOnce(TcpStream, TcpListener) + Send + 'static) -> OpenCode {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
     thread::spawn(move || {
@@ -56,7 +60,7 @@ fn with_peer(serve_events: impl FnOnce(TcpStream) + Send + 'static) -> OpenCode 
         let (events, second, body) = request(listener.accept().unwrap().0);
         assert_eq!(second, "GET /api/event HTTP/1.1\r\n");
         assert!(body.is_empty());
-        serve_events(events);
+        serve_events(events, listener);
     });
     OpenCode::new(Config {
         endpoint,
@@ -214,4 +218,92 @@ fn open_timeout_interrupts_the_write_when_a_peer_stops_reading() {
     );
     drop(peer);
     opening.join().unwrap();
+}
+
+#[test]
+fn submit_reduces_frames_that_arrive_before_the_prompt_receipt() {
+    use futures::StreamExt;
+    use oxap_adapter::SubmitRequest;
+    use oxap_protocol::{
+        Admission, EnvelopeType, Message, MessageContent, MessageRole, RunCompletedPayload,
+    };
+    use serde_json::json;
+
+    let (finish, finished) = mpsc::channel();
+    let adapter = with_server(move |mut events, listener| {
+        events.write_all(READY.as_bytes()).unwrap();
+        let (mut prompt, line, body) = request(listener.accept().unwrap().0);
+        assert_eq!(line, "POST /api/session/ses_fixture/prompt HTTP/1.1\r\n");
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let id = body["id"].as_str().unwrap();
+        assert!(id.starts_with("msg_"));
+        assert_eq!(body["delivery"], "steer");
+        for (seq, kind, fields) in [
+            (1, "inbox.delivered", json!({"inboxID":id})),
+            (
+                2,
+                "text.ended",
+                json!({"text":"hello","ordinal":0,"assistantMessageID":"msg_assistant"}),
+            ),
+            (
+                3,
+                "step.ended",
+                json!({"finish":"stop","assistantMessageID":"msg_assistant"}),
+            ),
+            (4, "execution.succeeded", json!({})),
+        ] {
+            let mut data = fields.as_object().unwrap().clone();
+            data.insert("sessionID".into(), NATIVE_ID.into());
+            let frame = json!({
+                "id":format!("evt_{seq}"), "type":format!("session.{kind}"),
+                "durable":{"aggregateID":NATIVE_ID,"seq":seq,"version":1}, "data":data
+            });
+            write!(events, "data: {frame}\n\n").unwrap();
+        }
+        let response =
+            json!({"data":{"id":id,"sessionID":NATIVE_ID,"type":"user","delivery":"steer"}});
+        let response = response.to_string();
+        write!(
+            prompt,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{response}",
+            response.len()
+        )
+        .unwrap();
+        finish.send(events.read(&mut [0; 1]).unwrap()).unwrap();
+    });
+    let session = block_on(adapter.open(open_request())).unwrap();
+    let (admission, stream) = block_on(session.submit(SubmitRequest {
+        request: oxap_protocol::MessageSubmitRequest {
+            session_id: "public-session".into(),
+            messages: vec![Message {
+                role: MessageRole::USER,
+                content: MessageContent::from_text("hello"),
+                ..Message::default()
+            }],
+            ..Default::default()
+        },
+        ..SubmitRequest::default()
+    }))
+    .unwrap_or_else(|error| panic!("submit: {error}"));
+    assert_eq!(admission.admission, Admission::STARTED);
+    let stream = block_on(stream.collect::<Vec<_>>())
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(stream.len(), 2);
+    assert_eq!(stream[0].envelope_type, EnvelopeType::RUN_STARTED);
+    assert_eq!(stream[1].envelope_type, EnvelopeType::RUN_COMPLETED);
+    assert_eq!(stream[1].run_id, admission.run_id);
+    let terminal: RunCompletedPayload = stream[1].decode_payload().unwrap();
+    assert_eq!(
+        terminal.final_response.content.text().as_deref(),
+        Some("hello")
+    );
+    assert_eq!(terminal.stop_reason, "stop");
+    assert_eq!(
+        block_on(session.state()).unwrap().status,
+        SessionStatus::IDLE
+    );
+    block_on(session.close()).unwrap();
+    assert_eq!(finished.recv_timeout(WAIT).unwrap(), 0);
 }
