@@ -53,6 +53,8 @@ the prompt response, sequential completion of two prompts with distinct run
 IDs, and exactly one terminal event for each run. It checks the active run
 in session state, rejects a competing prompt and a slash command, and
 requires one terminal failure when a session closes during an active prompt.
-The Zig CLI companion replays terminal and retry sequences through stdio.
-Streaming deltas, tool action projection and full session corpus parity
-remain separate work.
+The Rust consumer and Zig CLI also replay the pinned streaming-deltas case.
+Require two ordered content deltas, reasoning then text, with the final
+response's message ID and one terminal completion. Four malformed assistant
+updates must each fail once. An empty final block list uses the streamed text.
+Tool action projection and full session corpus parity remain separate work.

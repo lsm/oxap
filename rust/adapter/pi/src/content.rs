@@ -89,3 +89,17 @@ impl BlockShape {
         }
     }
 }
+
+pub(crate) fn validate_tool_call_shape(block: &Value) -> Result<(), String> {
+    if block.is_null() {
+        return Ok(());
+    }
+    let fields = block.as_object().ok_or("tool call must be an object")?;
+    if fields
+        .iter()
+        .all(|(name, value)| TOOL_CALL.accepts(name, value))
+    {
+        return Ok(());
+    }
+    Err("invalid tool call member".into())
+}
