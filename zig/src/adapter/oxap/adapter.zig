@@ -1069,6 +1069,8 @@ pub const Session = struct {
             if ((try findModel(arena, self.runtime.availableModels(), wanted)) == null) return refusal.missingModel(wanted);
         }
         const model_id = if (request.model_id) |wanted| try keep.dupe(u8, wanted) else (try self.currentModelRef(keep)) orelse "";
+        const allowed = if (choice.allowed) |names| try keepToolNames(keep, names) else null;
+        const disallowed = try keepToolNames(keep, choice.disallowed);
         const run = try keep.create(Run);
         run.* = .{
             .id = run_id,
@@ -1077,10 +1079,7 @@ pub const Session = struct {
             .model_id = model_id,
             .status = if (reservation) .queued else .running,
             .model_override = request.model_id != null,
-            .tool_choice = .{
-                .allowed = if (choice.allowed) |names| try keepToolNames(keep, names) else null,
-                .disallowed = try keepToolNames(keep, choice.disallowed),
-            },
+            .tool_choice = .{ .allowed = allowed, .disallowed = disallowed },
         };
         try self.runs.ensureUnusedCapacity(self.gpa, 1);
         const message_ids = try arena.alloc([]const u8, request.messages.len);
@@ -2760,6 +2759,9 @@ const Script = struct {
     calls: usize = 0,
     last_model: []const u8 = "",
     last_max_tokens: ?u32 = null,
+    first_tool_count: ?usize = null,
+    last_tool_count: usize = 0,
+    last_offered_echo: bool = false,
     reply: []const u8 = "hello",
     tool_first: bool = false,
     tool_twice: bool = false,
@@ -2835,6 +2837,12 @@ fn scriptedStream(ctx: ?*anyopaque, model: ai_types.Model, context: ai_types.Con
     script.calls += 1;
     script.last_model = model.id;
     script.last_max_tokens = options.max_tokens;
+    const tools = context.tools orelse &.{};
+    if (script.calls == 1) script.first_tool_count = tools.len;
+    script.last_tool_count = tools.len;
+    script.last_offered_echo = for (tools) |tool| {
+        if (std.mem.eql(u8, tool.name, "echo_tool")) break true;
+    } else false;
     for (context.messages) |message| {
         if (message == .user and messageHolds(message.user, "SYSTEM NOTIFICATION")) script.saw_notice.store(true, .release);
         if (message == .user and message.user.content == .text and std.mem.indexOf(u8, message.user.content.text, "change course") != null) script.saw_steer.store(true, .release);
@@ -4109,10 +4117,14 @@ const Wire = struct {
     }
 
     fn wait(self: *Wire, kind: []const u8) !std.json.Value {
+        return self.waitFrom(kind, 0);
+    }
+
+    fn waitFrom(self: *Wire, kind: []const u8, offset: usize) !std.json.Value {
         for (0..5000) |_| {
             _ = try self.endpoint.pump(0);
             try self.collect();
-            for (self.trace.items) |event| {
+            for (self.trace.items[offset..]) |event| {
                 if (std.mem.eql(u8, event.object.get("type").?.string, kind)) return event;
             }
             std.testing.io.sleep(.fromNanoseconds(std.time.ns_per_ms), .boot) catch {};
@@ -5429,6 +5441,51 @@ test "a submit's model_id runs that run on the model and leaves the session's mo
     try wire.send("session.state.request", scope, try parseValue(a, "{\"session_id\":\"wire-session\"}"));
     const state = try wire.wait("session.state.response");
     try testing.expectEqualStrings("scripted/openai-completions@scripted-model", state.object.get("payload").?.object.get("current_model_id").?.string);
+    try wire.validate();
+}
+
+test "a run tool choice filters provider tools and settles refused attempts without restricting the next run" {
+    var script = Script{ .tool_first = true, .tool_name = "echo_tool" };
+    var wire: Wire = undefined;
+    wire.init(&script);
+    defer wire.deinit();
+    const a = wire.arena.allocator();
+    try wire.send("protocol.initialize.request", "", try parseValue(a,
+        \\{"participant":{"id":"user","name":"Test"},"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}
+    ));
+    try wire.send("capabilities.request", "", try parseValue(a, "{}"));
+    try wire.send("session.open.request", wire_scope, try parseValue(a, "{\"session_id\":\"wire-session\"}"));
+    try wire.send("action.tools.list.request", wire_scope, try parseValue(a, "{\"session_id\":\"wire-session\"}"));
+    const catalog = try wire.wait("action.tools.list.response");
+    const listed = catalog.object.get("payload").?.object.get("tools").?.array.items;
+    try testing.expect(listed.len > 0);
+
+    try wire.send("session.message.submit.request", wire_scope, try parseValue(a,
+        \\{"session_id":"wire-session","delivery":"auto","tool_choice":{"allowed":[]},"messages":[{"role":"user","content":"no tools"}]}
+    ));
+    const failed = try wire.wait("action.call.failed");
+    const call = failed.object.get("payload").?.object;
+    try testing.expectEqualStrings("echo_tool", call.get("name").?.string);
+    try testing.expectEqualStrings("refused_by_policy", call.get("error").?.object.get("code").?.string);
+    _ = try wire.wait("run.completed");
+    try testing.expectEqual(@as(?usize, 0), script.first_tool_count);
+    try testing.expectEqual(@as(usize, 0), script.last_tool_count);
+
+    try wire.send("session.message.submit.request", wire_scope, try parseValue(a,
+        \\{"session_id":"wire-session","delivery":"steer","tool_choice":{"allowed":[]},"messages":[{"role":"user","content":"no tools"}]}
+    ));
+    const refused = try wire.wait("error.response");
+    const refusal = refused.object.get("payload").?.object.get("error").?.object.get("details").?.object;
+    try testing.expectEqualStrings(feature_tool_selection, refusal.get("feature").?.string);
+    try testing.expectEqualStrings(contract.reason_unsatisfiable, refusal.get("reason").?.string);
+
+    const offset = wire.trace.items.len;
+    try wire.send("session.message.submit.request", wire_scope, try parseValue(a,
+        \\{"session_id":"wire-session","delivery":"auto","messages":[{"role":"user","content":"use default tools"}]}
+    ));
+    _ = try wire.waitFrom("run.completed", offset);
+    try testing.expectEqual(listed.len, script.last_tool_count);
+    try testing.expect(script.last_offered_echo);
     try wire.validate();
 }
 
