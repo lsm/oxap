@@ -31,6 +31,7 @@ Conformance units are additive:
 - `+tool-sources`
 - `+control-tools`
 - `+models`
+- `+skills`
 - `+provider-attach`
 - `+queue`
 - `+compound-open`
@@ -591,6 +592,27 @@ check is across two members and the schema cannot express one. A listing's
 published and unjudged; a caller told the listing is a subset decides for
 itself what to publish in its own catalog, and that is judged under that
 catalog's own unit.
+
+### `+skills`
+
+Executable since [Decision 0073](../decisions/0073-skills-catalog-and-run-selection.md).
+An implementation claiming `+skills`:
+
+- serves a session catalog through `skills.list.request` and
+  `skills.list.response` under an advertised `skills.list` capability. The
+  response carries `capability_revision` and entries with a name, description,
+  and enabled value. Names are unique in the catalog. The enabled value
+  reflects the harness's setting with the started
+  run's exclusions applied;
+- advertises `run.skill_selection` at a supported level with `scope: "run"`.
+  It applies `skill_choice.disallowed` on submit or the open message before
+  the run's first turn. An unknown denylist name is accepted, a steer with
+  a choice is refused, and the choice ends with its run;
+- requires the matching `allow_degraded_features` opt-in for either
+  capability when its advertised level is `degraded`.
+
+Clients gate listing and selection independently from the advertised
+capabilities.
 
 ### `+provider-attach`
 

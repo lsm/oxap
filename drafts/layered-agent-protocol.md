@@ -572,7 +572,7 @@ area or control plane.
 | `capabilities.updated` | Invalidate an earlier capability snapshot when dynamic updates are advertised. |
 | `models.request` | List or resolve models. |
 | `models.response` | Return model descriptors and cache metadata. |
-| `skills.list.request` | List a session's skills under the staged `skills.list` capability. |
+| `skills.list.request` | List a session's skills under the `skills.list` capability. |
 | `skills.list.response` | Return skill names, descriptions, and enabled state with the capability revision. |
 | `auth.providers.request` | List auth providers and auth state. |
 | `auth.providers.response` | Return auth provider state. |
@@ -582,8 +582,8 @@ area or control plane.
 
 ### Staged skill discovery and selection
 
-The [session tools and skills design](../docs/design/session-tools-and-skills.md#the-protocol-model)
-stages a session skill listing and a run-scoped skill denylist. A caller can
+[Decision 0073](../decisions/0073-skills-catalog-and-run-selection.md)
+graduates the session skill listing and run-scoped skill denylist. A caller can
 supply `skill_choice: {disallowed: [...]}` on a submit or its equivalent
 open message. The choice applies only to the started run. The catalog reports
 which skills are enabled under that choice. Both the listing and selection

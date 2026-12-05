@@ -25,7 +25,7 @@ One file per decision group, named for its first decision, as
 | [`0016-provider.md`](0016-provider.md) | 0016, 0030, 0061 (the `model-provider-core` profile) |
 | [`0040-session-lifecycle.md`](0040-session-lifecycle.md) | 0040, 0044, 0045, 0046, 0049, 0050, 0051 |
 | [`0060-tool-result-content.md`](0060-tool-result-content.md) | 0060 |
-| [`staged-skills.md`](staged-skills.md) | Proposed skills rules pending the graduation decision |
+| [`0073-skills-catalog-and-run-selection.md`](0073-skills-catalog-and-run-selection.md) | 0073, with selection constraints from 0072 |
 
 ## Rows
 
