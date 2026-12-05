@@ -204,8 +204,11 @@ impl Turns {
         }
         if let Some(mut run) = self.active.lock().unwrap().take() {
             let message = process.err().unwrap_or_else(|| "Pi process exited".into());
-            if let Ok(Some(event)) = run.events.process_exit(message) {
-                run.subscriber.offer(event, true);
+            if let Ok(events) = run.events.process_exit(message) {
+                for event in events {
+                    let terminal = event.envelope_type == EnvelopeType::RUN_FAILED;
+                    run.subscriber.offer(event, terminal);
+                }
             }
             run.subscriber.close();
         }

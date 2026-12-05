@@ -16,7 +16,7 @@ use crate::process::{Process, ProcessConfig};
 use crate::reopen::read_binding;
 use crate::session::{off_thread, Session};
 
-const ENDPOINT_ID: &str = "pi.rpc";
+pub(crate) const ENDPOINT_ID: &str = "pi.rpc";
 const DEFAULT_JOURNAL_CAPACITY: usize = 256;
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -40,7 +40,7 @@ pub fn pin() -> &'static oxap_harness::Version {
 }
 
 pub(crate) fn capability_revision() -> String {
-    format!("{}-session-streaming", pin().capability_revision)
+    format!("{}-session-tools", pin().capability_revision)
 }
 
 fn refused(detail: &str) -> Error {
@@ -125,7 +125,10 @@ impl Adapter {
         ]
         .into_iter()
         .map(|key| (key, SupportLevel::EMULATED))
-        .chain([("run.streaming", SupportLevel::NATIVE)])
+        .chain([
+            ("run.streaming", SupportLevel::NATIVE),
+            ("action.tools", SupportLevel::DEGRADED),
+        ])
         .map(|(key, level)| {
             (
                 key.to_owned(),

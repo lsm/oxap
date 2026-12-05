@@ -12,7 +12,7 @@ SCENARIO = ROOT / "go/cmd/goxap/testdata/parity/pi/scenario.jsonl"
 RUN_EVENTS = {"run.started", "content.delta", "run.completed", "run.failed", "run.cancelled"}
 
 
-def run(binary, native):
+def run(binary, native, exit_after=False):
     with tempfile.TemporaryDirectory(prefix="pi-run-zig.") as directory:
         work = Path(directory)
         child = work / "pi"
@@ -29,6 +29,8 @@ for line in sys.stdin:
         print(json.dumps(reply), flush=True)
         for frame in [{{"type": "agent_start"}}] + {native!r}:
             print(json.dumps(frame), flush=True)
+        if {exit_after!r}:
+            sys.exit(0)
     else:
         raise RuntimeError(command["type"])
 """)
@@ -49,7 +51,7 @@ for line in sys.stdin:
         )
         assert exited.returncode == 0, exited.stderr
         frames = [json.loads(line) for line in exited.stdout.splitlines()]
-        return [frame for frame in frames if frame["type"] in RUN_EVENTS]
+        return [frame for frame in frames if frame["type"] in RUN_EVENTS or frame["type"].startswith("action.call.")]
 
 
 def replay_recording(binary, fixture):
@@ -58,7 +60,7 @@ def replay_recording(binary, fixture):
     expected = json.loads((fixture / "expected-oxap.json").read_text())
     observed = run(binary, native)
     assert [frame["type"] for frame in observed] == [
-        frame["type"] for frame in expected if frame["type"] in RUN_EVENTS], observed
+        frame["type"] for frame in expected if frame["type"] in RUN_EVENTS or frame["type"].startswith("action.call.")], observed
     final = next(frame["payload"]["final_response"] for frame in expected
                  if frame["type"] == "run.completed")
     assert observed[-1]["payload"]["final_response"]["content"] == final["content"], observed
@@ -69,7 +71,26 @@ def replay_recording(binary, fixture):
             frame["payload"]["part"] for frame in expected if frame["type"] == "content.delta"]
         assert all(frame["payload"]["message_id"] == observed[-1]["payload"]["final_response"]["id"]
                    for frame in deltas)
-    print(f"{fixture.name}: exit=0 started=1 deltas={len(deltas)} completed=1 final={final['content']}")
+    def actions(frames):
+        calls = []
+        for frame in frames:
+            if not frame["type"].startswith("action.call."):
+                continue
+            payload = dict(frame["payload"])
+            native_id = payload.pop("tool_call_id")
+            assert frame["tool_call_id"] == native_id
+            if frame["type"] == "action.call.requested":
+                calls.append(native_id)
+            for ignored in ("session_id", "run_id"):
+                payload.pop(ignored)
+            reply = next((event["sequence"] for event in frames
+                          if event["id"] == frame.get("in_reply_to")), None)
+            yield frame["type"], frame["sequence"], calls.index(native_id), reply, payload
+
+    expected_actions = list(actions(expected))
+    assert list(actions(observed)) == expected_actions, observed
+    print(f"{fixture.name}: exit=0 started=1 deltas={len(deltas)} actions={len(expected_actions)} "
+          f"completed=1 final={final['content']}")
 
 
 def replay_refusals(binary):
@@ -119,7 +140,8 @@ def replay_refusals(binary):
                       "pi_invalid_message_update"))
     for label, native, code in cases:
         lifecycle = run(binary, native)
-        assert [frame["type"] for frame in lifecycle] == ["run.started", "run.failed"], lifecycle
+        terminal = [frame for frame in lifecycle if frame["type"] in RUN_EVENTS]
+        assert [frame["type"] for frame in terminal] == ["run.started", "run.failed"], lifecycle
         assert lifecycle[-1]["payload"]["error"]["code"] == code, lifecycle
         print(f"{label}: exit=0 started=1 failed=1 code={code}")
     native = [
@@ -148,11 +170,42 @@ def replay_reasoning(binary):
     print("reasoning: exit=0 sequence=1,2 started=1 completed=1")
 
 
+def replay_open_tools(binary):
+    start = {"type": "tool_execution_start", "toolCallId": "foreign", "toolName": "read",
+             "args": {"path": "a"}}
+    call = {"type": "toolCall", "id": "foreign", "name": "read", "arguments": {"path": "a"}}
+    final = {"role": "assistant", "api": "a", "provider": "p", "model": "m", "timestamp": 1,
+             "usage": {}, "stopReason": "stop", "content": [call]}
+    completed = run(binary, [start, {"type": "agent_end", "messages": [final], "willRetry": False},
+                             {"type": "agent_settled"}])
+    prefix = ["run.started", "action.call.requested", "action.call.started"]
+    assert [frame["type"] for frame in completed] == prefix + [
+        "action.call.failed", "run.completed"], completed
+    mapped = completed[1]["tool_call_id"]
+    assert mapped != "foreign" and completed[3]["tool_call_id"] == mapped, completed
+    assert completed[3]["in_reply_to"] == completed[2]["id"], completed
+    assert completed[3]["payload"]["error"]["code"] == "pi_incomplete_tool", completed
+    assert completed[4]["payload"]["final_response"]["content"] == [
+        {"type": "tool_call", "tool_call_id": mapped, "name": "read", "arguments_json": {"path": "a"}},
+    ], completed
+    print("open-tool: exit=0 failed before run.completed, final tool_call_id matches the action")
+
+    failed = run(binary, [start], exit_after=True)
+    assert [frame["type"] for frame in failed] == prefix + [
+        "action.call.cancelled", "run.failed"], failed
+    assert failed[3]["tool_call_id"] == failed[2]["tool_call_id"], failed
+    assert failed[3]["in_reply_to"] == failed[2]["id"], failed
+    assert failed[4]["payload"]["error"]["code"] == "pi_process_exit", failed
+    assert failed[4]["payload"]["settled_by"] == "inferred", failed
+    print("tool-process-exit: exit=0 cancelled before inferred run failure")
+
+
 if __name__ == "__main__":
     catalog = json.loads((ROOT / "harnesses/pi.json").read_text())
     current = next(row for row in catalog["versions"] if row["status"] == "current")
     binary = Path(sys.argv[1]).resolve()
-    for case in ("completed-text", "retry-compaction", "streaming-deltas"):
+    for case in ("completed-text", "retry-compaction", "streaming-deltas", "tool-lifecycle"):
         replay_recording(binary, ROOT / current["corpus"] / case)
     replay_reasoning(binary)
     replay_refusals(binary)
+    replay_open_tools(binary)

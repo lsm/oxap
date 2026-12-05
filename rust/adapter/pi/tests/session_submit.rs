@@ -26,6 +26,7 @@ while IFS= read -r line; do
                     ;;
                 active) ;;
                 replay) /bin/cat events.jsonl ;;
+                replay-exit) /bin/cat events.jsonl; exit 0 ;;
                 *) exit 3 ;;
             esac
             ;;
@@ -142,13 +143,17 @@ fn an_active_run_rejects_a_second_prompt_and_close_settles_the_stream() {
 }
 
 fn replay(frames: &[serde_json::Value]) -> (Vec<oxap_protocol::Envelope>, String) {
+    replay_mode(frames, "replay")
+}
+
+fn replay_mode(frames: &[serde_json::Value], mode: &str) -> (Vec<oxap_protocol::Envelope>, String) {
     let root = TempDir::new().unwrap();
     let native = frames
         .iter()
         .map(serde_json::Value::to_string)
         .collect::<Vec<_>>();
     std::fs::write(root.path().join("events.jsonl"), native.join("\n") + "\n").unwrap();
-    let adapter = adapter(&root, "replay");
+    let adapter = adapter(&root, mode);
     let revision = adapter.describe().capability_revision;
     let session = block_on(adapter.open(open_request())).unwrap();
     let events = block_on(async {
@@ -348,4 +353,33 @@ fn final_tool_content_reuses_the_public_id_and_open_tools_settle_first() {
         r#"{"path":"a"}"#
     );
     println!("open tool: failed before run.completed, final tool_call_id matches the action");
+}
+
+#[test]
+fn process_exit_cancels_the_open_tool_before_inferred_failure() {
+    let (events, _) = replay_mode(
+        &[serde_json::json!({
+            "type":"tool_execution_start","toolCallId":"foreign","toolName":"read","args":{}
+        })],
+        "replay-exit",
+    );
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| event.envelope_type.clone())
+            .collect::<Vec<_>>(),
+        [
+            EnvelopeType::RUN_STARTED,
+            EnvelopeType::ACTION_CALL_REQUESTED,
+            EnvelopeType::ACTION_CALL_STARTED,
+            EnvelopeType::ACTION_CALL_CANCELLED,
+            EnvelopeType::RUN_FAILED,
+        ]
+    );
+    assert_eq!(events[3].tool_call_id, events[2].tool_call_id);
+    assert_eq!(events[3].in_reply_to.as_ref(), Some(&events[2].id));
+    let failed: oxap_protocol::RunFailedPayload = events[4].decode_payload().unwrap();
+    assert_eq!(failed.error.code, "pi_process_exit");
+    assert_eq!(failed.settled_by, "inferred");
+    println!("tool process exit: cancelled before inferred run failure");
 }
