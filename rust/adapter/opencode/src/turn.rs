@@ -12,6 +12,8 @@ use crate::content::Parts;
 use crate::events::{RunEvents, RunOutput};
 use crate::native::{decode_data, observe_run, Event, RunObservation, TYPE_STEP_ENDED};
 
+use crate::tools::Tools;
+
 pub(crate) struct Turn {
     pub(crate) run_id: RunId,
     inbox_id: String,
@@ -19,6 +21,7 @@ pub(crate) struct Turn {
     reducer: RunEvents,
     output: RunOutput,
     parts: Parts,
+    tools: Tools,
     subscriber: Subscriber,
 }
 
@@ -48,6 +51,7 @@ impl Turn {
                 reducer,
                 output: RunOutput::default(),
                 parts: Parts::default(),
+                tools: Tools::default(),
                 subscriber,
             },
             stream,
@@ -74,6 +78,13 @@ impl Turn {
         observation: Option<RunObservation>,
     ) -> Result<Option<Envelope>, Error> {
         if self.reducer.running() {
+            match self.tools.observe(event, &mut self.reducer) {
+                Ok(actions) => self.publish_actions(actions),
+                Err(failure) => {
+                    self.settle_tools(true)?;
+                    return self.reducer.fail(failure.code, failure.message, "");
+                }
+            }
             if event.kind == TYPE_STEP_ENDED {
                 #[derive(Deserialize)]
                 struct Finish {
@@ -91,16 +102,49 @@ impl Turn {
         };
         if let RunObservation::InboxDelivered { inbox_id } = &observation {
             if self.reducer.running() && inbox_id != &self.inbox_id {
-                return self.reducer.abort(
+                return self.abort(
                     "opencode_delivery_replaced",
                     "OpenCode delivered another inbox item before settling this run".into(),
                 );
             }
         }
-        if observation == RunObservation::ExecutionSucceeded && self.reducer.running() {
-            self.output.content = self.parts.content();
+        if self.reducer.running() {
+            match observation {
+                RunObservation::ExecutionSucceeded => {
+                    self.settle_tools(false)?;
+                    self.output.content = self.parts.content();
+                }
+                RunObservation::ExecutionFailed(_)
+                | RunObservation::ExecutionInterrupted { .. } => {
+                    self.settle_tools(true)?;
+                }
+                _ => {}
+            }
         }
         self.reducer.observe(observation, &self.output)
+    }
+
+    fn publish_actions(&self, actions: Vec<Envelope>) {
+        for action in actions {
+            self.subscriber.offer(action, false);
+        }
+    }
+
+    fn settle_tools(&mut self, cancelled: bool) -> Result<(), Error> {
+        let actions = self.tools.settle(&mut self.reducer, cancelled)?;
+        self.publish_actions(actions);
+        Ok(())
+    }
+
+    fn infer_completion(&mut self) -> Result<Option<Envelope>, Error> {
+        self.settle_tools(false)?;
+        self.output.content = self.parts.content();
+        self.reducer.complete_inferred(&self.output)
+    }
+
+    fn abort(&mut self, code: &str, message: String) -> Result<Option<Envelope>, Error> {
+        self.settle_tools(true)?;
+        self.reducer.abort(code, message)
     }
 
     fn publish(&mut self, reduced: Result<Option<Envelope>, Error>) -> bool {
@@ -180,10 +224,9 @@ impl Turns {
             {
                 if let Some(mut previous) = self.active.take() {
                     let terminal = if previous.reducer.running() {
-                        previous.output.content = previous.parts.content();
-                        previous.reducer.complete_inferred(&previous.output)
+                        previous.infer_completion()
                     } else {
-                        previous.reducer.abort(
+                        previous.abort(
                             "opencode_delivery_replaced",
                             "OpenCode delivered the queued prompt before the active prompt started"
                                 .into(),
@@ -208,10 +251,7 @@ impl Turns {
             let reduced = observation
                 .map_err(Error::harness)
                 .and_then(|observation| turn.observe(event, observation))
-                .or_else(|error| {
-                    turn.reducer
-                        .abort("opencode_invalid_run_event", error.to_string())
-                });
+                .or_else(|error| turn.abort("opencode_invalid_run_event", error.to_string()));
             if turn.publish(reduced) {
                 *slot = None;
             }
@@ -251,7 +291,7 @@ pub(crate) fn watch(mut subscription: Subscription, turns: &Mutex<Turns>) {
         (turns.queued.take(), "queue_dropped"),
     ] {
         if let Some(mut turn) = slot {
-            let failure = turn.reducer.abort(code, closed.to_string());
+            let failure = turn.abort(code, closed.to_string());
             turn.publish(failure);
         }
     }
