@@ -13,7 +13,7 @@ def opening(identifier, **controls):
             "payload": {"session_id": "demo", **controls}}
 
 
-def main(binary):
+def main(binary, zig=False):
     tool = {"disallowed": ["another_tool"]}
     skill = {"disallowed": ["scripted_skill"]}
     operations = [
@@ -38,12 +38,18 @@ def main(binary):
         env = {"PATH": os.environ["PATH"], "HOME": work, "TMPDIR": work,
                "NODE_ENV": "test", "OXAP_KEYCHAIN_SERVICE": work}
         config = Path(work) / "hub.json"
-        config.write_text(json.dumps({"adapters": {
+        adapters = {
             "memory": {"type": "memory"},
             "codex": {"type": "codex", "executable": str(Path(work) / "absent-codex")},
-        }}))
-        with subprocess.Popen([Path(binary).resolve(), "serve", "--stdio", "--config", config],
-                              cwd=work, env=env,
+        }
+        settings = {"adapters": adapters}
+        args = [Path(binary).resolve(), "serve"]
+        if zig:
+            settings = {"agent": {**settings, "stdio": "multi_session", "save_sessions": False}}
+        else:
+            args.append("--stdio")
+        config.write_text(json.dumps(settings))
+        with subprocess.Popen([*args, "--config", config], cwd=work, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as process:
             try:
                 replies = {}
@@ -90,4 +96,4 @@ def main(binary):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], zig=sys.argv[2:] == ["--zig"])
