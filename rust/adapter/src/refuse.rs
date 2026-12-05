@@ -4,9 +4,9 @@ use oxap_protocol::{
     CapabilityDescriptor, CompactionPolicy, FeatureSupport, MessageSubmitRequest, ReasoningLevel,
     RequestedDeliveryMode, SessionSettingsUpdateRequest, SupportLevel, FEATURE_COMPACTION_POLICY,
     FEATURE_DELIVERY_BTW, FEATURE_DELIVERY_QUEUE, FEATURE_DELIVERY_STEER, FEATURE_INSTRUCTIONS,
-    FEATURE_MODEL_SELECTION, FEATURE_SESSION_REASONING, FEATURE_STRUCTURED_OUTPUT,
-    FEATURE_TOOLS_PROVIDE, FEATURE_TOOL_SELECTION, FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_LIVE,
-    MODE_SESSION_OPEN,
+    FEATURE_MODEL_SELECTION, FEATURE_SESSION_REASONING, FEATURE_SESSION_SKILL_SELECTION,
+    FEATURE_SESSION_TOOL_SELECTION, FEATURE_STRUCTURED_OUTPUT, FEATURE_TOOLS_PROVIDE,
+    FEATURE_TOOL_SELECTION, FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_LIVE, MODE_SESSION_OPEN,
 };
 
 use crate::{Error, OpenRequest, UnsupportedControl};
@@ -85,10 +85,24 @@ pub fn open_setting_keys(
     keys
 }
 
+pub fn opening_selection_keys(
+    tool_choice: bool,
+    skill_choice: bool,
+) -> impl Iterator<Item = &'static str> {
+    [
+        (tool_choice, FEATURE_SESSION_TOOL_SELECTION),
+        (skill_choice, FEATURE_SESSION_SKILL_SELECTION),
+    ]
+    .into_iter()
+    .filter_map(|(present, key)| present.then_some(key))
+}
+
 pub fn open_setting_field(key: &str) -> &'static str {
     match key {
         FEATURE_SESSION_REASONING => "reasoning_level",
         FEATURE_COMPACTION_POLICY => "compaction_policy",
+        FEATURE_SESSION_TOOL_SELECTION => "tool_choice",
+        FEATURE_SESSION_SKILL_SELECTION => "skill_choice",
         _ => "",
     }
 }
@@ -101,7 +115,14 @@ fn refuse_settings(
 ) -> Result<(), Error> {
     for key in keys {
         let support = descriptor.effective_support(key);
-        if !support.is_some_and(|support| offered(support) && support.discloses_mode(mode)) {
+        if !support.is_some_and(|support| {
+            offered(support)
+                && support.discloses_mode(mode)
+                && (!matches!(
+                    key,
+                    FEATURE_SESSION_TOOL_SELECTION | FEATURE_SESSION_SKILL_SELECTION
+                ) || support.scope == oxap_protocol::SCOPE_SESSION)
+        }) {
             let control = UnsupportedControl {
                 field: open_setting_field(key).to_owned(),
                 ..UnsupportedControl::unadvertised(key)
@@ -121,7 +142,11 @@ pub fn refuse_unadvertised_settings(
     request: &OpenRequest,
     descriptor: &CapabilityDescriptor,
 ) -> Result<(), Error> {
-    let keys = open_setting_keys(&request.reasoning_level, request.compaction_policy.as_ref());
+    let mut keys = open_setting_keys(&request.reasoning_level, request.compaction_policy.as_ref());
+    keys.extend(opening_selection_keys(
+        request.tool_choice.is_some(),
+        request.skill_choice.is_some(),
+    ));
     refuse_settings(
         keys,
         descriptor,

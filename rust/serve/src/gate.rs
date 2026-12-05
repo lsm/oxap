@@ -1,7 +1,11 @@
-use oxap_adapter::{open_setting_field, open_setting_keys, Descriptor, Error, UnsupportedControl};
+use oxap_adapter::{
+    open_setting_field, open_setting_keys, opening_selection_keys, Descriptor, Error,
+    UnsupportedControl,
+};
 use oxap_protocol::{
     SessionOpenRequest, SupportLevel, ToolSourceAttachment, FEATURE_OPEN_REOPEN,
-    FEATURE_OPEN_SUBSCRIBE, FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_OPEN, TOOL_SOURCE_PROCESS,
+    FEATURE_OPEN_SUBSCRIBE, FEATURE_SESSION_SKILL_SELECTION, FEATURE_SESSION_TOOL_SELECTION,
+    FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_OPEN, SCOPE_SESSION, TOOL_SOURCE_PROCESS,
 };
 
 use crate::{Hub, HubError, Registry};
@@ -63,7 +67,12 @@ pub async fn election_gate(
     revision: &str,
     request: &SessionOpenRequest,
 ) -> Result<String, HubError> {
-    let settings = open_setting_keys(&request.reasoning_level, request.compaction_policy.as_ref());
+    let mut settings =
+        open_setting_keys(&request.reasoning_level, request.compaction_policy.as_ref());
+    settings.extend(opening_selection_keys(
+        request.tool_choice.is_some(),
+        request.skill_choice.is_some(),
+    ));
     let mut elected = Vec::new();
     if request.subscribe {
         elected.push(FEATURE_OPEN_SUBSCRIBE);
@@ -85,7 +94,13 @@ pub async fn election_gate(
                 !support.level.is_empty() && support.level != SupportLevel::UNAVAILABLE
             })
             .ok_or_else(|| unadvertised(key, field))?;
-        if settings.contains(&key) && !support.discloses_mode(MODE_SESSION_OPEN) {
+        if settings.contains(&key)
+            && (!support.discloses_mode(MODE_SESSION_OPEN)
+                || (matches!(
+                    key,
+                    FEATURE_SESSION_TOOL_SELECTION | FEATURE_SESSION_SKILL_SELECTION
+                ) && support.scope != SCOPE_SESSION))
+        {
             return Err(unadvertised(key, field));
         }
         if support.level == SupportLevel::DEGRADED && !request.allows_degraded(key) {

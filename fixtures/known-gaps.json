@@ -11,8 +11,5 @@
     "session-selection-catalog-reenabled-skill",
     "session-selection-state-forgot-tool-choice"
   ],
-  "rust": [
-    "session-selection-catalog-reenabled-skill",
-    "session-selection-state-forgot-tool-choice"
-  ]
+  "rust": []
 }

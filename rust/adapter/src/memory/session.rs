@@ -87,6 +87,7 @@ pub(super) struct Inner {
     pub(super) capacity: usize,
     pub(super) participant: ParticipantId,
     pub(super) state: SessionState,
+    pub(super) tool_policy: Option<ToolChoice>,
     pub(super) attached: Vec<ToolSourceAttachment>,
     pub(super) provided: Vec<ToolDefinition>,
     pub(super) closed: bool,
@@ -467,7 +468,7 @@ impl Inner {
             return self.steer(submit);
         }
         let request = submit.request;
-        let mut controls = controls::admit(&self.provided, &request)?;
+        let mut controls = controls::admit(&self.provided, self.tool_policy.as_ref(), &request)?;
         if request.session_id.as_str().is_empty() || request.messages.is_empty() {
             return Err(Error::InvalidSubmission);
         }
@@ -607,6 +608,9 @@ impl Inner {
         self.state.active_run_id = None;
         self.state.updated_at_ms = self.clock.now_ms();
         let kept = KeptSession {
+            tool_choice: self.state.tool_choice.clone(),
+            tool_policy: self.tool_policy.clone(),
+            skill_choice: self.state.skill_choice.clone(),
             model: self.state.current_model_id.clone(),
             policy: self.state.compaction_policy.clone(),
         };

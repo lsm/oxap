@@ -210,8 +210,8 @@ fn control_pointer(key: &str) -> &'static str {
     match key {
         FEATURE_MODEL_SELECTION => "/payload/model_id",
         FEATURE_INSTRUCTIONS => "/payload/instructions",
-        FEATURE_TOOL_SELECTION => "/payload/tool_choice",
-        FEATURE_SKILL_SELECTION => "/payload/skill_choice",
+        FEATURE_TOOL_SELECTION | FEATURE_SESSION_TOOL_SELECTION => "/payload/tool_choice",
+        FEATURE_SKILL_SELECTION | FEATURE_SESSION_SKILL_SELECTION => "/payload/skill_choice",
         FEATURE_STRUCTURED_OUTPUT => "/payload/output_schema",
         _ => "/payload",
     }
@@ -236,6 +236,16 @@ impl Controls {
     pub(super) fn model_control(&self) -> Option<(&str, &str)> {
         (self.present && self.model_present).then_some((self.scope.as_str(), self.model.as_str()))
     }
+}
+
+fn raw_choice(raw: Option<&serde_json::value::RawValue>) -> Option<Value> {
+    raw.and_then(|raw| serde_json::from_str(raw.get()).ok())
+}
+
+#[derive(Default)]
+pub(super) struct SessionSelection {
+    tool: Option<Value>,
+    skill: Option<SkillChoice>,
 }
 
 pub(super) struct PendingOpenSettings {
@@ -530,6 +540,11 @@ impl State {
             .values()
             .filter(|run| run.session == list.session_id.as_str() && run.started && !run.terminal)
             .filter_map(|run| run.controls.skill_choice.as_ref())
+            .chain(
+                self.session_selections
+                    .get(list.session_id.as_str())
+                    .and_then(|selection| selection.skill.as_ref()),
+            )
             .flat_map(|choice| choice.disallowed.iter().cloned())
             .collect();
         let mut names = std::collections::HashSet::new();
@@ -552,7 +567,7 @@ impl State {
                     at,
                     e,
                     "/payload/skills",
-                    "the listing enables a skill the started run excluded",
+                    "the listing enables a skill the session or started run excluded",
                     "disabled",
                     "enabled",
                     &[&skill.name],
@@ -742,12 +757,14 @@ impl State {
             self.settle_subscribe_admission(at, e);
             self.settle_source_admission(at, e);
             self.open_settings_response(at, e);
+            self.observe_session_selection(at, e);
             self.record_provided_tools(e);
             self.source_snapshot(at, e, true);
         } else if *t == EnvelopeType::SESSION_STATE_RESPONSE
             || *t == EnvelopeType::SESSION_STATE_UPDATED
         {
             self.source_snapshot(at, e, false);
+            self.observe_session_selection(at, e);
             if *t == EnvelopeType::SESSION_STATE_UPDATED {
                 self.observe_live_settings(e);
             }
@@ -778,7 +795,11 @@ impl State {
         p: &SessionOpenRequest,
         mode: &str,
     ) {
-        if p.reasoning_level.is_empty() && p.compaction_policy.is_none() {
+        if p.reasoning_level.is_empty()
+            && p.compaction_policy.is_none()
+            && p.tool_choice.is_none()
+            && p.skill_choice.is_none()
+        {
             return;
         }
         let mut pending = PendingOpenSettings {
@@ -797,6 +818,16 @@ impl State {
                 "/payload/compaction_policy",
                 p.compaction_policy.is_some(),
             ),
+            (
+                FEATURE_SESSION_SKILL_SELECTION,
+                "/payload/skill_choice",
+                p.skill_choice.is_some(),
+            ),
+            (
+                FEATURE_SESSION_TOOL_SELECTION,
+                "/payload/tool_choice",
+                p.tool_choice.is_some(),
+            ),
         ] {
             if !present {
                 continue;
@@ -804,10 +835,13 @@ impl State {
             let Some(level) = self.control_descriptor(at, e, key) else {
                 break;
             };
-            let disclosed = self
-                .feature_supports
-                .get(key)
-                .is_some_and(|support| support.discloses_mode(mode));
+            let disclosed = self.feature_supports.get(key).is_some_and(|support| {
+                support.discloses_mode(mode)
+                    && (!matches!(
+                        key,
+                        FEATURE_SESSION_SKILL_SELECTION | FEATURE_SESSION_TOOL_SELECTION
+                    ) || support.scope == SCOPE_SESSION)
+            });
             if !affirmative(&level) || !disclosed {
                 pending
                     .expectations
@@ -816,9 +850,99 @@ impl State {
                 pending
                     .expectations
                     .push(Expectation::setting(key, pointer, true));
+            } else if matches!(
+                key,
+                FEATURE_SESSION_TOOL_SELECTION | FEATURE_SESSION_SKILL_SELECTION
+            ) {
+                if let Err(defect) = self.opening_selection_defect(key, p) {
+                    pending.expectations.push(*defect);
+                }
             }
         }
         self.pending_open_settings.insert(s(&e.id), pending);
+    }
+
+    fn opening_selection_defect(
+        &self,
+        key: &str,
+        request: &SessionOpenRequest,
+    ) -> Result<bool, Box<Expectation>> {
+        let session = request.session_id.clone().unwrap_or_default();
+        if request.reopen {
+            if let Some(retained) = self.session_selections.get(session.as_str()) {
+                let changed = match key {
+                    FEATURE_SESSION_TOOL_SELECTION => {
+                        retained.tool != raw_choice(request.tool_choice.as_deref())
+                    }
+                    _ => retained.skill != request.skill_choice,
+                };
+                if changed {
+                    let mut expectation = Expectation::setting(key, control_pointer(key), false);
+                    expectation.rung = RUNG_UNSATISFIABLE;
+                    expectation.reason = CONTROL_UNSATISFIABLE;
+                    expectation.diagnostic = codes::UNSATISFIABLE_CONTROL;
+                    expectation.message = "a reopen retains its original selection".into();
+                    return Err(Box::new(expectation));
+                }
+            }
+            return Ok(true);
+        }
+        let provided = request
+            .tools
+            .iter()
+            .map(|tool| tool.name.clone())
+            .collect::<Vec<_>>();
+        let choice = MessageSubmitRequest {
+            session_id: session,
+            tool_choice: request.tool_choice.clone(),
+            skill_choice: request.skill_choice.clone(),
+            ..Default::default()
+        };
+        self.unsatisfiable(key, &choice, &mut PendingSubmit::default(), &provided)
+    }
+
+    fn observe_session_selection(&mut self, at: (usize, usize), e: &Envelope) {
+        let p: SessionState = payload(e);
+        let session = s(&p.session_id);
+        let reported = SessionSelection {
+            tool: raw_choice(p.tool_choice.as_deref()),
+            skill: p.skill_choice,
+        };
+        if e.envelope_type == EnvelopeType::SESSION_OPEN_RESPONSE {
+            if let Some(open) = self
+                .requests
+                .get(&os(&e.in_reply_to))
+                .filter(|open| open.envelope_type == EnvelopeType::SESSION_OPEN_REQUEST)
+                .map(|open| payload::<SessionOpenRequest>(&open.envelope))
+                .filter(|open| !open.reopen)
+            {
+                self.session_selections.insert(
+                    session.clone(),
+                    SessionSelection {
+                        tool: raw_choice(open.tool_choice.as_deref()),
+                        skill: open.skill_choice,
+                    },
+                );
+            }
+        }
+        let Some(held) = self.session_selections.get(&session) else {
+            self.session_selections.insert(session, reported);
+            return;
+        };
+        for (changed, pointer) in [
+            (held.tool != reported.tool, "/payload/tool_choice"),
+            (held.skill != reported.skill, "/payload/skill_choice"),
+        ] {
+            if changed {
+                self.add(
+                    codes::SESSION_STATE_MISMATCH,
+                    at,
+                    e,
+                    pointer,
+                    "session state must report the retained selection",
+                );
+            }
+        }
     }
 
     fn open_settings_response(&mut self, at: (usize, usize), e: &Envelope) {
@@ -1227,7 +1351,7 @@ impl State {
                 Ok(true)
             }
             FEATURE_INSTRUCTIONS => Ok(true),
-            FEATURE_SKILL_SELECTION => {
+            FEATURE_SKILL_SELECTION | FEATURE_SESSION_SKILL_SELECTION => {
                 let unexcludable = unexcludable();
                 if let Some((index, name)) = p
                     .skill_choice
@@ -1246,7 +1370,7 @@ impl State {
                 controls.skill_choice = p.skill_choice.clone();
                 Ok(true)
             }
-            FEATURE_TOOL_SELECTION => {
+            FEATURE_TOOL_SELECTION | FEATURE_SESSION_TOOL_SELECTION => {
                 let policy = match p.tool_choice_policy() {
                     Err(err) => {
                         return Err(defect(
@@ -1627,6 +1751,22 @@ impl State {
 
     pub(super) fn record_call_choice(&mut self, e: &Envelope, run_id: &str) {
         let p: ActionCallPayload = payload(e);
+        let Some(session) = self.runs.get(run_id).map(|run| run.session.as_str()) else {
+            return;
+        };
+        let session_excluded = self
+            .session_selections
+            .get(session)
+            .and_then(|selection| selection.tool.as_ref())
+            .and_then(|tool| serde_json::from_value::<ToolChoice>(tool.clone()).ok())
+            .is_some_and(|choice| {
+                let catalog = self.tool_catalog(session, &[]);
+                !choice.permits(
+                    &p.name,
+                    catalog.as_deref().unwrap_or_default(),
+                    catalog.is_some(),
+                )
+            });
         let Some(run) = self.runs.get_mut(run_id) else {
             return;
         };
@@ -1634,12 +1774,13 @@ impl State {
             return;
         }
         let controls = &mut run.controls;
-        let excluded = match (&controls.choice, controls.present) {
-            (Some(choice), true) => {
-                !choice.permits(&p.name, &controls.catalog, controls.catalog_known)
-            }
-            _ => false,
-        };
+        let excluded = session_excluded
+            || match (&controls.choice, controls.present) {
+                (Some(choice), true) => {
+                    !choice.permits(&p.name, &controls.catalog, controls.catalog_known)
+                }
+                _ => false,
+            };
         controls
             .calls
             .insert(s(&p.tool_call_id), (p.name, excluded));

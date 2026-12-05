@@ -466,8 +466,8 @@ func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, 
 			t.Errorf("request %s: goxap answered %t, peer answered %t", id, goPresent, peerPresent)
 			continue
 		}
-		assertMemoryHub(t, goAnswer, goHubMemoryRevision)
-		assertMemoryHub(t, peerAnswer, hubMemoryRevision)
+		assertMemoryHub(t, goAnswer, sessionSelectionHubRevision, true)
+		assertMemoryHub(t, peerAnswer, hubMemoryRevision, true)
 		goJSON, _ := json.MarshalIndent(goAnswer, "", "  ")
 		peerJSON, _ := json.MarshalIndent(peerAnswer, "", "  ")
 		if string(goJSON) != string(peerJSON) {

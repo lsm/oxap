@@ -16,6 +16,11 @@ pub(super) fn features(revision: &str) -> BTreeMap<String, FeatureSupport> {
         scope: SCOPE_RUN.to_owned(),
         ..emulated(reason)
     };
+    let session_scoped = || FeatureSupport {
+        scope: SCOPE_SESSION.to_owned(),
+        modes: vec![MODE_SESSION_OPEN.to_owned()],
+        ..emulated("")
+    };
     let gate = "the reference adapter exposes an interactive scripted gate";
     [
         ("protocol.initialize", native("")),
@@ -42,6 +47,11 @@ pub(super) fn features(revision: &str) -> BTreeMap<String, FeatureSupport> {
         ("run.replay", degraded("older cursors can expire and no cross-process replay is claimed")),
         ("action.tools", emulated("the reference adapter projects the scripted tool lifecycle")),
         ("action.tools.execute", emulated("the reference adapter executes a fixed deterministic script")),
+        (FEATURE_SESSION_TOOL_SELECTION, FeatureSupport {
+            constraints: BTreeMap::from([(CONSTRAINT_UNEXCLUDABLE.to_owned(), json(UNEXCLUDABLE_TOOLS))]),
+            ..session_scoped()
+        }),
+        (FEATURE_SESSION_SKILL_SELECTION, session_scoped()),
         (FEATURE_SKILLS_LIST, emulated("the reference adapter lists two scripted skills")),
         (FEATURE_SKILL_SELECTION, run_scoped("the policy disables scripted skills until the run settles")),
         (FEATURE_TOOLS_LIST, emulated("the reference catalog is the scripted tool plus the session's attached sources")),
@@ -67,7 +77,7 @@ pub(super) fn features(revision: &str) -> BTreeMap<String, FeatureSupport> {
     .into_iter()
     .filter(|(key, _)| {
         revision != RAW_CAPABILITY_REVISION
-            || !matches!(*key, FEATURE_SKILLS_LIST | FEATURE_SKILL_SELECTION)
+            || !matches!(*key, FEATURE_SKILLS_LIST | FEATURE_SKILL_SELECTION | FEATURE_SESSION_TOOL_SELECTION | FEATURE_SESSION_SKILL_SELECTION)
     })
     .map(|(key, support)| (key.to_owned(), support))
     .collect()

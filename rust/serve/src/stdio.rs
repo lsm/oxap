@@ -1044,6 +1044,8 @@ pub(crate) fn open(
         withdraw_held: asked.withdraw_held.clone(),
         reasoning_level: asked.reasoning_level.clone(),
         compaction_policy: asked.compaction_policy.clone(),
+        tool_choice: asked.tool_choice.clone(),
+        skill_choice: asked.skill_choice.clone(),
         ..oxap_adapter::OpenRequest::default()
     };
     let opened = block_on(hub.open(&request.adapter, opening)).map_err(open_refusal)?;
