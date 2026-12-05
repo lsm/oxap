@@ -26,6 +26,7 @@ use crate::state::State;
 use crate::usage::{failure_code, CODE_CREDENTIAL_REJECTED};
 
 const MAX_ERROR_BODY: usize = 64 * 1024;
+const MAX_CHAT_ERROR_BODY: usize = 8 * 1024;
 const ANTHROPIC_WIRE: &str = "anthropic-messages";
 const CANCEL_POLL: Duration = Duration::from_millis(20);
 const KIMI: &str = "kimi";
@@ -383,11 +384,25 @@ impl Runner {
             cancelled,
             pending: Vec::new(),
         };
-        if !(200..300).contains(&status) {
+        let chat_completions = matches!(wire, Wire::Completions);
+        let success = if chat_completions {
+            status == 200
+        } else {
+            (200..300).contains(&status)
+        };
+        if !success {
+            let read_limit = if chat_completions {
+                MAX_CHAT_ERROR_BODY + 1
+            } else {
+                MAX_ERROR_BODY
+            };
             let mut detail = Vec::new();
-            let _ = (&mut response)
-                .take(MAX_ERROR_BODY as u64)
+            let read = (&mut response)
+                .take(read_limit as u64)
                 .read_to_end(&mut detail);
+            if chat_completions && (read.is_err() || detail.len() > MAX_CHAT_ERROR_BODY) {
+                detail.clear();
+            }
             let message = http_failure(&model, status, &detail);
             fail(&state, failure_code(&message), &message);
             return;

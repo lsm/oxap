@@ -52,7 +52,9 @@ Both suites must pass. The Rust test must show:
   `wire_id` `ollama-chat`, framing `ndjson`. A create carrying tool choice is
   refused `unsupported_feature`, because the Ollama body has no such field.
 - A non-2xx reply fails naming the provider and status, with Go's code for
-  that status.
+  that status. Generic Chat Completions accepts only HTTP 200. The
+  [generic chat HTTP errors journey](generic-chat-http-errors.md) checks this
+  and the 8 KiB error detail limit against Zig.
 - A refusal whose error names `max_tokens`, `max_completion_tokens`,
   `max_output_tokens` or `maxOutputTokens` ends with
   `; set this model's max_tokens in providers.json`, on both wires, as
@@ -66,8 +68,9 @@ Both suites must pass. The Rust test must show:
 - A create cancelled before the reply settles `aborted` and sends nothing, and
   one cancelled mid-stream settles `aborted`.
 
-Folding a provider error body into the message, wiring the runner into
-`rust/serve` and its conformance run are unverified until their slices land.
+The generic chat journey checks how the endpoint folds a provider error body
+into its message. The hub's conformance run is covered by the
+[provider hub journey](rust-inference-serve-hub.md).
 
 ## Copilot over provider stdio
 
