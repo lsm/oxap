@@ -108,6 +108,17 @@ only `oapx` builds; under Decision 0038 `goxap` is internal and is not obliged t
 build them. A document naming either is an `oxap` document, as one carrying
 `model_provider` is, so `examples/oap-serve.json` names neither.
 
+The Rust hub builds an `opencode` entry for an existing OpenCode server at
+an explicit HTTP `endpoint`. It uses the entry's `agent` when creating the
+native session. Like Go and Zig, it uses the `opencode` Basic auth username
+and reads the password from the entry's resolved `environment` allowlist.
+`OPENCODE_PASSWORD` takes precedence over `OPENCODE_SERVER_PASSWORD`.
+Rust refuses an executable or a nonzero journal capacity for this entry.
+The OpenCode adapter's descriptor reports the operations it serves, including
+session open and close, prompt delivery, and streamed run events. The
+[harness delivery journey](../.claude/skills/verify/journeys/harness-delivery.md)
+drives the same native peer through the Go, Rust and Zig hubs.
+
 The `copilot` type is built by `goxap` and by the Rust hub, not by `oapx`: each
 registry constructs the pinned headless Copilot CLI adapter with the entry's
 executable, arguments, explicit environment, working directory, model and
