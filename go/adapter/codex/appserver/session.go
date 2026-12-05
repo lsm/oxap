@@ -1224,7 +1224,7 @@ func (session *session) closePendingInteractions(run *runState, status native.Tu
 	session.mu.Unlock()
 	sort.Slice(pending, func(i, j int) bool { return pending[i].binding.order < pending[j].binding.order })
 	for _, entry := range pending {
-		_ = entry.binding.request.RespondError(context.Background(), -32800, "OAP run terminated before interaction resolution", nil)
+		_ = entry.binding.request.RespondError(context.Background(), -32800, "OXAP run terminated before interaction resolution", nil)
 		if entry.binding.kind == permissionInteraction {
 			outcome := protocol.InteractionFailed
 			if status == native.TurnInterrupted {

@@ -1747,7 +1747,7 @@
         "result": null,
         "error": {
           "code": -32800,
-          "message": "OAP run terminated before interaction resolution"
+          "message": "OXAP run terminated before interaction resolution"
         }
       }
     ],
@@ -2115,7 +2115,7 @@
         "result": null,
         "error": {
           "code": -32800,
-          "message": "OAP run terminated before interaction resolution"
+          "message": "OXAP run terminated before interaction resolution"
         }
       },
       {
@@ -2123,7 +2123,7 @@
         "result": null,
         "error": {
           "code": -32800,
-          "message": "OAP run terminated before interaction resolution"
+          "message": "OXAP run terminated before interaction resolution"
         }
       }
     ],
@@ -2355,7 +2355,7 @@
         "result": null,
         "error": {
           "code": -32800,
-          "message": "OAP run terminated before interaction resolution"
+          "message": "OXAP run terminated before interaction resolution"
         }
       }
     ],

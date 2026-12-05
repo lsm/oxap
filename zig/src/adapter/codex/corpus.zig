@@ -8,7 +8,7 @@ const semantic = @import("semantic");
 const jsonschema = @import("jsonschema");
 
 const corpus_relative = harness_pins.codex_app_server_corpus;
-const writes_relative = harness_pins.codex_app_server_corpus ++ "-writes/conversation.json";
+const writes_relative = harness_pins.codex_app_server_corpus ++ "-writes/conversation-v2.json";
 const schema_tree_sha256 = harness_pins.codex_app_server_codex_source_tree_sha256;
 const participant = "user";
 
@@ -699,7 +699,7 @@ const Conversation = struct {
 fn loadConversation(arena: std.mem.Allocator) !Conversation {
     const path = try corpus.corpusRoot(arena, writes_relative);
     const document = try parseDocument(arena, try readFile(arena, path));
-    if (integerMember(document, "version") != 1) return error.ConversationPinMismatch;
+    if (integerMember(document, "version") != 2) return error.ConversationPinMismatch;
     if (!std.mem.eql(u8, textMember(document, "codex_commit"), session.codex_commit)) return error.ConversationPinMismatch;
     if (!std.mem.eql(u8, textMember(document, "capability_revision"), session.capability_revision)) return error.ConversationPinMismatch;
     var client = std.ArrayList([]const u8).empty;
@@ -773,20 +773,14 @@ fn replayConversation(arena: *std.heap.ArenaAllocator, conversation: Conversatio
     return sent.items;
 }
 
-test "Codex outbound frames match the capture with current cancellation wording" {
+test "every frame the Zig adapter writes to Codex matches the current Go recording byte for byte" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const allocator = arena.allocator();
-    const conversation = try loadConversation(allocator);
+    const conversation = try loadConversation(arena.allocator());
     const sent = try replayConversation(&arena, conversation);
     for (sent, 0..) |frame, index| {
         if (index >= conversation.client.len) break;
-        const recorded = conversation.client[index];
-        const cancelled_reply = "{\"error\":{\"code\":-32800,\"message\":\"";
-        const expected = if (std.mem.startsWith(u8, recorded, cancelled_reply)) expected: {
-            const tail = std.mem.indexOf(u8, recorded, " run terminated before interaction resolution\"},\"id\":") orelse break :expected recorded;
-            break :expected try std.mem.concat(allocator, u8, &.{ cancelled_reply, "OXAP", recorded[tail..] });
-        } else recorded;
+        const expected = conversation.client[index];
         if (!std.mem.eql(u8, frame, expected)) {
             std.debug.print("\nwrite {d} differs\nwant: {s}\ngot:  {s}\n", .{ index, expected, frame });
             return error.WriteDiffers;
