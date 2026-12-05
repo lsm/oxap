@@ -56,7 +56,13 @@ impl MessageSubmitRequest {
     }
 
     pub fn tool_choice_policy(&self) -> Result<Option<ToolChoice>, ToolChoiceError> {
-        let Some(raw) = &self.tool_choice else {
+        ToolChoice::parse(self.tool_choice.as_deref())
+    }
+}
+
+impl ToolChoice {
+    pub fn parse(raw: Option<&RawValue>) -> Result<Option<Self>, ToolChoiceError> {
+        let Some(raw) = raw else {
             return Ok(None);
         };
         let value: serde_json::Value = serde_json::from_str(raw.get())

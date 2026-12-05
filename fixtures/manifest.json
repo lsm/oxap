@@ -17674,6 +17674,23 @@
       ]
     },
     {
+      "id": "session-selection-catalog-does-not-exclude-call",
+      "path": "valid/session-selection-catalog-does-not-exclude-call.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "core"
+      ],
+      "provenance": [
+        "decisions/0074-session-tool-and-skill-selection.md"
+      ],
+      "rules": [
+        "0074#decision/1"
+      ]
+    },
+    {
       "id": "session-selection-unexcludable-refused",
       "path": "valid/session-selection-unexcludable-refused.json",
       "kind": "positive",
@@ -17688,6 +17705,25 @@
       ],
       "rules": [
         "0074#decision/2"
+      ]
+    },
+    {
+      "id": "session-selection-descriptor-missing-scope-or-mode",
+      "path": "semantic-invalid/session-selection-descriptor-missing-scope-or-mode.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "undisclosed_selection_scope"
+      ],
+      "units": [
+        "core"
+      ],
+      "provenance": [
+        "decisions/0074-session-tool-and-skill-selection.md"
+      ],
+      "rules": [
+        "0074#decision/4"
       ]
     },
     {

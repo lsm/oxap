@@ -149,9 +149,9 @@ func TestMemoryBackendMatchesOxap(t *testing.T) {
 }
 
 const (
-	memoryRevision      = "reference-memory-v19"
-	hubMemoryRevision   = "reference-memory-v20"
-	goHubMemoryRevision = "reference-memory-v21"
+	memoryRevision              = "reference-memory-v19"
+	hubMemoryRevision           = "reference-memory-v20"
+	sessionSelectionHubRevision = "reference-memory-v21"
 )
 
 func assertMemoryFrames(t *testing.T, lines []string) {
@@ -163,14 +163,14 @@ func assertMemoryFrames(t *testing.T, lines []string) {
 		}
 		if frame["type"] == "capabilities.response" {
 			payload, _ := frame["payload"].(map[string]any)
-			assertMemoryDescriptor(t, frame, payload, memoryRevision)
+			assertMemoryDescriptor(t, frame, payload, memoryRevision, false)
 		} else if revision, present := frame["capability_revision"]; present && revision != memoryRevision {
 			t.Fatalf("expected memory revision %s, got %v", memoryRevision, revision)
 		}
 	}
 }
 
-func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revision string) {
+func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revision string, stageSelection bool) {
 	t.Helper()
 	if actual := frame["capability_revision"]; actual != revision {
 		t.Fatalf("expected memory revision %s, got %v", revision, actual)
@@ -185,7 +185,7 @@ func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revi
 	}
 	for key, want := range skillFeatures {
 		value, found := features[key]
-		if revision == hubMemoryRevision || revision == goHubMemoryRevision {
+		if revision == hubMemoryRevision || revision == sessionSelectionHubRevision {
 			if !found || !reflect.DeepEqual(value, want) {
 				t.Fatalf("expected skills hub %s at %s to be %v, got %v", key, revision, want, value)
 			}
@@ -195,7 +195,7 @@ func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revi
 	}
 	for _, key := range []string{"session.skill_selection", "session.tool_selection"} {
 		got, found := features[key]
-		if revision == goHubMemoryRevision {
+		if revision == sessionSelectionHubRevision {
 			want := map[string]any{"level": "emulated", "scope": "session", "modes": []any{"session_open"}}
 			if key == "session.tool_selection" {
 				want["constraints"] = map[string]any{"unexcludable": []any{"scripted_tool"}}
@@ -203,7 +203,9 @@ func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revi
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("expected staged %s to be %v, got %v", key, want, got)
 			}
-			delete(features, key)
+			if stageSelection {
+				delete(features, key)
+			}
 		} else if found {
 			t.Fatalf("unexpected staged %s in descriptor at %s", key, revision)
 		}
@@ -215,7 +217,7 @@ func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revi
 	}
 }
 
-func assertMemoryHub(t *testing.T, node any, revision string) {
+func assertMemoryHub(t *testing.T, node any, revision string, stageSelection bool) {
 	t.Helper()
 	switch value := node.(type) {
 	case map[string]any:
@@ -224,23 +226,23 @@ func assertMemoryHub(t *testing.T, node any, revision string) {
 		endpoint, _ := payload["endpoint"].(map[string]any)
 		switch {
 		case value["name"] == "memory" && capabilities != nil:
-			assertMemoryDescriptor(t, value, capabilities, revision)
+			assertMemoryDescriptor(t, value, capabilities, revision, stageSelection)
 		case value["type"] == "capabilities.response" && endpoint["adapter"] == "process-memory-script":
-			assertMemoryDescriptor(t, value, payload, revision)
-		case value["capability_revision"] == memoryRevision || value["capability_revision"] == hubMemoryRevision || value["capability_revision"] == goHubMemoryRevision:
+			assertMemoryDescriptor(t, value, payload, revision, stageSelection)
+		case value["capability_revision"] == memoryRevision || value["capability_revision"] == hubMemoryRevision || value["capability_revision"] == sessionSelectionHubRevision:
 			if actual := value["capability_revision"]; actual != revision {
 				t.Fatalf("expected memory revision %s, got %v", revision, actual)
 			}
 		}
-		if value["capability_revision"] == goHubMemoryRevision {
+		if stageSelection && value["capability_revision"] == sessionSelectionHubRevision {
 			value["capability_revision"] = hubMemoryRevision
 		}
 		for _, child := range value {
-			assertMemoryHub(t, child, revision)
+			assertMemoryHub(t, child, revision, stageSelection)
 		}
 	case []any:
 		for _, child := range value {
-			assertMemoryHub(t, child, revision)
+			assertMemoryHub(t, child, revision, stageSelection)
 		}
 	}
 }

@@ -117,6 +117,10 @@ impl OpenMessage {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SessionOpenRequest {
+    #[serde(deserialize_with = "raw", skip_serializing_if = "Option::is_none")]
+    pub tool_choice: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill_choice: Option<SkillChoice>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<SessionId>,
     #[serde(skip_serializing_if = "is_false")]
@@ -413,6 +417,10 @@ pub struct ContextUsage {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SessionState {
+    #[serde(deserialize_with = "raw", skip_serializing_if = "Option::is_none")]
+    pub tool_choice: Option<Box<RawValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill_choice: Option<SkillChoice>,
     pub session_id: SessionId,
     pub status: SessionStatus,
     #[serde(skip_serializing_if = "Option::is_none")]

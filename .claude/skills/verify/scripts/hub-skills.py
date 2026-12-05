@@ -126,7 +126,7 @@ def run(binary, root, transport, go_client=None, rust=False):
             return wire["result"]
 
         try:
-            observed = check(call, "reference-memory-v21" if go_client else "reference-memory-v20")
+            observed = check(call, "reference-memory-v21" if go_client or rust else "reference-memory-v20")
             if "http" in transport:
                 if go_client:
                     checked = subprocess.run([go_client, address.split()[-1]], cwd=root, env=env, timeout=15)

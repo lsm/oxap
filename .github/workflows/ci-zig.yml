@@ -403,6 +403,7 @@ jobs:
           rust_hub=rust/target/debug/oxap-rust-hub
           npm --prefix clients/ts run build
           python3 .claude/skills/verify/scripts/hub-skills.py "$rust_hub" --rust
+          python3 .claude/skills/verify/scripts/go-memory-session-selection.py "$rust_hub"
           python3 .claude/skills/verify/scripts/rust-hub-model-metadata.py "$rust_hub"
           python3 .claude/skills/verify/scripts/rust-copilot-stored-models.py "$rust_hub" \
             --zig "$ZIG_PARITY_BIN" --output-dir "$RUNNER_TEMP/copilot-stored-models"

@@ -92,6 +92,30 @@ fn refused(answer: &ActionCallResolveResponse) -> ResolveReason {
 }
 
 #[test]
+fn a_run_allowlist_cannot_restore_a_tool_excluded_for_the_session() {
+    let opening = OpenRequest {
+        tool_choice: raw(r#"{"disallowed":["lookup"]}"#),
+        ..providing()
+    };
+    let session = memory(64).open_session(&opening).unwrap();
+    let request = MessageSubmitRequest {
+        tool_choice: raw(r#"{"allowed":["scripted_tool","lookup"]}"#),
+        ..plain()
+    };
+    let (admission, mut stream) = submit(&session, request);
+    let mut events = drain(&mut stream);
+    answer(&session, admission.run_id.as_ref().unwrap(), &events);
+    events.extend(drain(&mut stream));
+    assert!(events
+        .iter()
+        .all(|event| event.envelope_type != EnvelopeType::ACTION_CALL_REQUESTED));
+    assert_eq!(
+        events.last().unwrap().envelope_type,
+        EnvelopeType::RUN_COMPLETED
+    );
+}
+
+#[test]
 fn an_allowlist_can_exclude_a_provided_tool() {
     let session = memory(64).open_session(&providing()).unwrap();
     let request = MessageSubmitRequest {

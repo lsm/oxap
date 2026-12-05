@@ -124,12 +124,15 @@ impl Inner {
             SkillDescriptor {
                 name: "scripted_skill".into(),
                 description: "A scripted skill enabled by default.".into(),
-                enabled: choice.is_none_or(|policy| {
-                    !policy
-                        .disallowed
-                        .iter()
-                        .any(|name| name == "scripted_skill")
-                }),
+                enabled: choice
+                    .into_iter()
+                    .chain(self.state.skill_choice.as_ref())
+                    .all(|policy| {
+                        !policy
+                            .disallowed
+                            .iter()
+                            .any(|name| name == "scripted_skill")
+                    }),
             },
             SkillDescriptor {
                 name: "inactive_skill".into(),
