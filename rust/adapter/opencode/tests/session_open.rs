@@ -200,7 +200,10 @@ fn open_timeout_interrupts_the_write_when_a_peer_stops_reading() {
     let opening = thread::spawn(move || {
         let _ = send.send(block_on(adapter.open(open_request())).err());
     });
-    let (peer, _) = listener.accept().unwrap();
+    let (accepted, peer) = mpsc::channel();
+    let server = thread::spawn(move || accepted.send(listener.accept().unwrap().0).unwrap());
+    let peer = peer.recv_timeout(WAIT).unwrap();
+    server.join().unwrap();
     let error = result
         .recv_timeout(WAIT)
         .expect("open remained blocked writing to an unread socket")

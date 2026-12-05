@@ -16,3 +16,8 @@ close. The Rust consumer also checks EOF before `server.connected`,
 subscription cleanup on drop and the advertised lifecycle operations.
 Send foreign events while the Rust session is idle. The peer must deliver
 the full burst, and closing the session must still end the event stream.
+
+An exhausted request deadline must return without connecting. A peer that
+accepts the socket and stalls the request body must release the caller
+within the request deadline. Use `--test session_open open_timeout` to isolate
+these checks.

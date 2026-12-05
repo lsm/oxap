@@ -42,3 +42,6 @@ The public adapter creates a native session, waits for the scoped event stream
 and projects the recorded model into idle session state. A reader drains
 the event stream while the session is idle. Closing stops the reader,
 releases the subscription and leaves the native session on the server.
+
+The adapter bounds socket connect, write and response reads by the request
+deadline. Hostname resolution uses the operating system resolver.

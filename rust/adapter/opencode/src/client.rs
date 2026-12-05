@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, TcpStream};
+use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -186,13 +186,13 @@ impl Client {
         target: &str,
         body: Option<&str>,
         accept: &str,
-        read_limit: ReadLimit,
+        socket_limit: SocketLimit,
     ) -> Result<(u16, ResponseBody), Error> {
         if self.closed.load(Ordering::SeqCst) {
             return Err(Error::Closed);
         }
-        let mut stream = TcpStream::connect(&self.address).map_err(io_error)?;
-        if let ReadLimit::Idle(timeout) = read_limit {
+        let stream = socket_limit.connect(&self.address).map_err(io_error)?;
+        if let SocketLimit::ReadIdle(timeout) = socket_limit {
             stream.set_read_timeout(Some(timeout)).map_err(io_error)?;
         }
         let query = if target.contains('?') || self.query.is_empty() {
@@ -214,15 +214,16 @@ impl Client {
         }
         let body = body.unwrap_or_default();
         head.push_str(&format!("Content-Length: {}\r\n\r\n{body}", body.len()));
-        stream.write_all(head.as_bytes()).map_err(io_error)?;
         let connection = Arc::new(Connection {
             stream,
             closed: AtomicBool::new(false),
         });
-        let mut reader = BufReader::new(ResponseSocket {
+        let mut socket = ResponseSocket {
             connection,
-            read_limit,
-        });
+            socket_limit,
+        };
+        socket.write_all(head.as_bytes()).map_err(io_error)?;
+        let mut reader = BufReader::new(socket);
         let mut raw = Vec::new();
         while !raw.ends_with(b"\r\n\r\n") {
             let available = (1 << 16) - raw.len() as u64;
@@ -267,7 +268,7 @@ impl Client {
     }
 
     pub fn event_stream(&self, read_timeout: Duration) -> Result<EventStream, Error> {
-        self.open_event_stream(ReadLimit::Idle(read_timeout))
+        self.open_event_stream(SocketLimit::ReadIdle(read_timeout))
     }
 
     pub fn subscribe(
@@ -279,7 +280,7 @@ impl Client {
             .checked_add(readiness_timeout)
             .ok_or_else(|| Error::Subscription("invalid readiness timeout".into()))?;
         let stream = self
-            .open_event_stream(ReadLimit::Deadline(deadline))
+            .open_event_stream(SocketLimit::Deadline(deadline))
             .map_err(|error| match error {
                 Error::Http(_) => readiness_error(error),
                 other => other,
@@ -293,9 +294,9 @@ impl Client {
         .await_connected()
     }
 
-    fn open_event_stream(&self, read_limit: ReadLimit) -> Result<EventStream, Error> {
+    fn open_event_stream(&self, socket_limit: SocketLimit) -> Result<EventStream, Error> {
         let (status, body) =
-            self.open_response("GET", "/api/event", None, "text/event-stream", read_limit)?;
+            self.open_response("GET", "/api/event", None, "text/event-stream", socket_limit)?;
         if status != 200 {
             let mut payload = Vec::new();
             let _ = body.take(1 << 20).read_to_end(&mut payload);
@@ -313,12 +314,12 @@ impl Client {
         body: Option<String>,
     ) -> Result<Option<Vec<u8>>, Error> {
         let limit = match self.request_timeout {
-            Some(timeout) => ReadLimit::Deadline(
+            Some(timeout) => SocketLimit::Deadline(
                 Instant::now()
                     .checked_add(timeout)
                     .ok_or_else(|| Error::Http("invalid request timeout".into()))?,
             ),
-            None => ReadLimit::None,
+            None => SocketLimit::None,
         };
         let (status, response) =
             self.open_response(method, path, body.as_deref(), "application/json", limit)?;
@@ -417,14 +418,14 @@ impl EventStream {
         self.decoder.reader_mut().get_mut().reader.get_mut()
     }
 
-    fn clear_read_limit(&mut self) -> Result<(), Error> {
+    fn clear_socket_limit(&mut self) -> Result<(), Error> {
         let socket = self.socket();
         socket
             .connection
             .stream
             .set_read_timeout(None)
             .map_err(io_error)?;
-        socket.read_limit = ReadLimit::None;
+        socket.socket_limit = SocketLimit::None;
         Ok(())
     }
 
@@ -476,7 +477,7 @@ impl Subscription {
                     self.stream
                         .as_mut()
                         .ok_or(Error::Closed)?
-                        .clear_read_limit()?;
+                        .clear_socket_limit()?;
                     return Ok(self);
                 }
                 Observation::Session(event) => {
@@ -556,10 +557,38 @@ impl Subscription {
 }
 
 #[derive(Clone, Copy)]
-enum ReadLimit {
+enum SocketLimit {
     None,
-    Idle(Duration),
+    ReadIdle(Duration),
     Deadline(Instant),
+}
+
+impl SocketLimit {
+    fn connect(self, address: &str) -> io::Result<TcpStream> {
+        let Self::Deadline(deadline) = self else {
+            return TcpStream::connect(address);
+        };
+        remaining(deadline)?;
+        let mut error = io::Error::new(io::ErrorKind::InvalidInput, "no OpenCode socket address");
+        for address in address.to_socket_addrs()? {
+            match TcpStream::connect_timeout(&address, remaining(deadline)?) {
+                Ok(stream) => return Ok(stream),
+                Err(failure) => error = failure,
+            }
+        }
+        Err(error)
+    }
+}
+
+fn remaining(deadline: Instant) -> io::Result<Duration> {
+    let timeout = deadline.saturating_duration_since(Instant::now());
+    if timeout.is_zero() {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "request deadline reached",
+        ));
+    }
+    Ok(timeout)
 }
 
 struct Connection {
@@ -569,22 +598,30 @@ struct Connection {
 
 struct ResponseSocket {
     connection: Arc<Connection>,
-    read_limit: ReadLimit,
+    socket_limit: SocketLimit,
 }
 
 impl Read for ResponseSocket {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if let ReadLimit::Deadline(deadline) = self.read_limit {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "response deadline reached",
-                ));
-            }
-            self.connection.stream.set_read_timeout(Some(remaining))?;
+        let mut stream = &self.connection.stream;
+        if let SocketLimit::Deadline(deadline) = self.socket_limit {
+            stream.set_read_timeout(Some(remaining(deadline)?))?;
         }
-        (&self.connection.stream).read(buf)
+        stream.read(buf)
+    }
+}
+
+impl Write for ResponseSocket {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let mut stream = &self.connection.stream;
+        if let SocketLimit::Deadline(deadline) = self.socket_limit {
+            stream.set_write_timeout(Some(remaining(deadline)?))?;
+        }
+        stream.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        (&self.connection.stream).flush()
     }
 }
 
