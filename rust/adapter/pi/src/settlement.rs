@@ -1,6 +1,7 @@
 use serde::Deserialize;
 use serde_json::{value::RawValue, Value};
 
+use crate::content;
 use crate::lifecycle::LifecycleNotice;
 use crate::native::{decode_strict, Members, EVENT_MESSAGE_END};
 
@@ -201,9 +202,7 @@ fn assistant(raw: &RawValue) -> Result<Option<Assistant>, String> {
         }
         match key {
             "content" if name == "content" => {
-                if !text_or_null(&value) && !value.is_array() {
-                    return Err(format!("invalid {role} message content"));
-                }
+                content::validate(&role, &value)?;
                 content = Some(raw);
             }
             "stopReason" => stop_reason = value.as_str().unwrap_or_default().into(),
