@@ -17721,6 +17721,9 @@
       ],
       "provenance": [
         "decisions/0074-session-tool-and-skill-selection.md"
+      ],
+      "rules": [
+        "0074#decision/4"
       ]
     },
     {
