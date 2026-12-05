@@ -250,6 +250,8 @@ const samples: PayloadSample[] = [
   }),
   sample<protocol.SessionOpenRequest>('SessionOpenRequest', 'session.schema.json', 'openRequest', {
     session_id: 's-1',
+    tool_choice: { disallowed: ['lookup'] },
+    skill_choice: { disallowed: ['example'] },
     subscribe: true,
     message: {
       messages: [{ role: 'user', content: 'hello' }],
@@ -275,6 +277,8 @@ const samples: PayloadSample[] = [
   }),
   sample<protocol.SessionState>('SessionState', 'session.schema.json', 'state', {
     session_id: 's-1',
+    tool_choice: { disallowed: ['lookup'] },
+    skill_choice: { disallowed: ['example'] },
     status: 'running',
     active_run_id: 'r-1',
     active_runs: [
