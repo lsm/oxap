@@ -3,6 +3,7 @@ package pi
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 
 	base "github.com/lsm/oxap/go/adapter"
@@ -61,7 +62,9 @@ func (a *Adapter) toolFlags(raw json.RawMessage) ([]string, error) {
 		}
 	}
 	selection := strings.Join(names, ",")
-	if policy.Allowed != nil && len(names) > 0 {
+	if policy.Allowed != nil && len(names) > 0 && !slices.ContainsFunc(names, func(name string) bool {
+		return strings.HasPrefix(name, "mcp__")
+	}) {
 		selection += ",mcp__"
 	}
 	return []string{flag, selection}, nil

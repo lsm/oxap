@@ -70,14 +70,16 @@ fn toolFlags(arena: std.mem.Allocator, args: []const []const u8, raw: ?[]const u
         }
     }
     const names = policy.allowed orelse policy.disallowed;
+    var names_mcp = false;
     for (names) |name| {
+        names_mcp = names_mcp or std.mem.startsWith(u8, name, "mcp__");
         if (name.len == 0 or std.mem.trim(u8, name, &std.ascii.whitespace).len != name.len or std.mem.indexOfAny(u8, name, ",*\x00") != null or name[0] == '+' or name[0] == '-') {
             return selectionRefusal(refusal, "the name is not a literal Pi tool selector", name);
         }
     }
     const joined = try std.mem.join(arena, ",", names);
     const allow = policy.allowed != null;
-    const selection = if (allow and names.len > 0) try std.mem.concat(arena, u8, &.{ joined, ",mcp__" }) else joined;
+    const selection = if (allow and names.len > 0 and !names_mcp) try std.mem.concat(arena, u8, &.{ joined, ",mcp__" }) else joined;
     return try arena.dupe([]const u8, &.{ if (allow) "--tools" else "--exclude-tools", selection });
 }
 

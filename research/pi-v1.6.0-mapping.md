@@ -41,3 +41,9 @@ refuses a portable choice if configured Pi arguments already select tools.
 For adapters with native reopen, the private binding saves the exact choice
 and passes it to the next launch. Legacy bindings without a choice still
 load normally.
+
+With a local two-tool server and Pi's built-in MCP extension explicitly
+enabled for the probe, naming `mcp__fixture__first` exposed that tool alone.
+Including the redundant bare marker produced the same single tool.
+`--tools read,mcp__` exposed only `read`. With the adapters' normal
+`--no-extensions` posture, Pi exposed no MCP tools from that configuration.

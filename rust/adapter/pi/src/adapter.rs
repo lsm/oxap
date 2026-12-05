@@ -98,7 +98,7 @@ fn tool_flags(config: &[String], request: &OpenRequest) -> Result<Vec<String>, E
         ));
     }
     let mut selection = names.join(",");
-    if allow && !names.is_empty() {
+    if allow && !names.is_empty() && !names.iter().any(|name| name.starts_with("mcp__")) {
         selection.push_str(",mcp__");
     }
     let flag = if allow { "--tools" } else { "--exclude-tools" };
