@@ -133,7 +133,7 @@ impl RunEvents {
         self.fail(code, message, "inferred")
     }
 
-    fn fail(
+    pub(crate) fn fail(
         &mut self,
         code: &str,
         message: String,

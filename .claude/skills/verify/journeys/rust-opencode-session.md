@@ -33,3 +33,17 @@ Rust OpenCode HTTP client journey. In that journey's loopback command,
 replace `observe_prompt` with `submit_prompt`. Require exit 0, one accepted
 prompt, two ordered run events, the final fixture text with stop reason
 `stop`, and idle state. This checks the public session API.
+
+The receipt failure case sends a matching delivery before closing the prompt
+connection, returning a native refusal, or returning a foreign receipt. Require
+a queued admission and one sequence-1 failure for the same run in each case.
+Require inferred provenance only when the receipt is missing. The submission
+must expose no start event and the native subscription must close.
+
+Run the same example against the missing and foreign receipt fixture:
+
+```sh
+python3 -B .claude/skills/verify/scripts/opencode-submit-receipt.py rust/target/debug/examples/submit_prompt
+```
+
+Require exit 0 with one queued admission and one terminal failure per case.

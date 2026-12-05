@@ -19,6 +19,7 @@ use crate::sse::{self, SseDecoder, SseEvent, DEFAULT_FRAME_LIMIT};
 pub enum Error {
     Closed,
     Subscription(String),
+    ForeignAdmission { expected: String, actual: String },
     Native(native::Error),
     Http(String),
 }
@@ -30,6 +31,9 @@ impl std::fmt::Display for Error {
             Self::Subscription(detail) => {
                 write!(f, "opencode httpapi: subscription failed: {detail}")
             }
+            Self::ForeignAdmission { expected, actual } => write!(
+                f, "opencode httpapi: subscription failed: server admitted {actual} for request {expected}"
+            ),
             Self::Native(error) => error.fmt(f),
             Self::Http(text) => f.write_str(text),
         }
@@ -402,10 +406,10 @@ impl Client {
             )));
         }
         if !request.id.is_empty() && admitted.id != request.id {
-            return Err(Error::Subscription(format!(
-                "server admitted {} for request {}",
-                admitted.id, request.id
-            )));
+            return Err(Error::ForeignAdmission {
+                expected: request.id.clone(),
+                actual: admitted.id,
+            });
         }
         Ok(admitted)
     }

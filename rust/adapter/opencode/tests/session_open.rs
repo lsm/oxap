@@ -348,3 +348,81 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
     block_on(session.close()).unwrap();
     assert_eq!(finished.recv_timeout(WAIT).unwrap(), 0);
 }
+
+#[test]
+fn submit_keeps_the_admitted_run_when_its_native_receipt_is_uncertain() {
+    use futures::StreamExt;
+    use oxap_adapter::SubmitRequest;
+    use oxap_protocol::{
+        Admission, EffectiveDeliveryMode, EnvelopeType, Message, MessageContent, MessageRole,
+        MessageSubmitRequest, RunFailedPayload, RunStatus,
+    };
+    use serde_json::json;
+
+    for (status, code, settled_by) in [
+        (None, "opencode_admission_ambiguous", "inferred"),
+        (Some(409), "opencode_admission_ambiguous", ""),
+        (Some(200), "opencode_foreign_admission", ""),
+    ] {
+        let (closed, eof) = mpsc::channel();
+        let adapter = with_server(move |mut events, listener| {
+            events.write_all(READY.as_bytes()).unwrap();
+            let (mut prompt, _, body) = request(listener.accept().unwrap().0);
+            let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+            let delivered = json!({
+                "id":"evt_delivery","type":"session.inbox.delivered",
+                "durable":{"aggregateID":NATIVE_ID,"seq":1,"version":1},
+                "data":{"sessionID":NATIVE_ID,"inboxID":body["id"]}
+            });
+            write!(events, "data: {delivered}\n\n").unwrap();
+            if let Some(status) = status {
+                let receipt = if status == 200 {
+                    json!({"data":{"id":"msg_foreign","sessionID":NATIVE_ID,"type":"user","delivery":"steer"}})
+                } else {
+                    json!({"_tag":"SessionBusy"})
+                }
+                .to_string();
+                write!(
+                    prompt,
+                    "HTTP/1.1 {status} Response\r\nContent-Length: {}\r\n\r\n{receipt}",
+                    receipt.len()
+                )
+                .unwrap();
+            }
+            drop(prompt);
+            closed.send(events.read(&mut [0; 1]).unwrap()).unwrap();
+        });
+        let session = block_on(adapter.open(open_request())).unwrap();
+        let (admitted, stream) = block_on(session.submit(SubmitRequest {
+            request: MessageSubmitRequest {
+                session_id: "public-session".into(),
+                messages: vec![Message {
+                    role: MessageRole::USER,
+                    content: MessageContent::from_text("hello"),
+                    ..Message::default()
+                }],
+                ..MessageSubmitRequest::default()
+            },
+            ..SubmitRequest::default()
+        }))
+        .unwrap_or_else(|error| panic!("submit: {error}"));
+        assert!(admitted.accepted);
+        assert_eq!(admitted.admission, Admission::QUEUED);
+        assert_eq!(admitted.status, RunStatus::QUEUED);
+        assert_eq!(admitted.effective_delivery, EffectiveDeliveryMode::QUEUE);
+        assert!(admitted.message_ids.is_empty());
+        let emitted = block_on(stream.collect::<Vec<_>>())
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(emitted.len(), 1);
+        assert_eq!(emitted[0].envelope_type, EnvelopeType::RUN_FAILED);
+        assert_eq!(emitted[0].run_id, admitted.run_id);
+        assert_eq!(emitted[0].sequence, Some(1));
+        let failed: RunFailedPayload = emitted[0].decode_payload().unwrap();
+        assert_eq!(failed.error.code, code);
+        assert_eq!(failed.settled_by, settled_by);
+        assert_eq!(block_on(session.state()).unwrap_err(), Error::SessionClosed);
+        assert_eq!(eof.recv_timeout(WAIT).unwrap(), 0);
+    }
+}
