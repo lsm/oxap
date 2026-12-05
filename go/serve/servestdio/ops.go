@@ -498,6 +498,8 @@ func (s *Server) openOp(ctx context.Context, request requestLine, stream context
 		WithdrawHeld:          payload.WithdrawHeld,
 		ReasoningLevel:        payload.ReasoningLevel,
 		CompactionPolicy:      payload.CompactionPolicy,
+		ToolChoice:            payload.ToolChoice,
+		SkillChoice:           payload.SkillChoice,
 	}
 	if payload.Metadata != nil {
 		open.Metadata = make(map[string]any, len(payload.Metadata))

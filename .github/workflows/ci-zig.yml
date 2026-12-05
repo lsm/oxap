@@ -521,6 +521,9 @@ jobs:
           python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py /tmp/oxap-hub/bin/oxap
           python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$go_hub" --verb hub
 
+      - name: Verify Go hub session tool and skill choices
+        run: python3 .claude/skills/verify/scripts/go-memory-session-selection.py /tmp/oxap-hub/bin/goxap
+
       - name: Verify Go hub skill catalogs over stdio, HTTP and Session.Skills
         run: |
           go build -o "$RUNNER_TEMP/go-client-skills" .claude/skills/verify/scripts/go-client-skills.go

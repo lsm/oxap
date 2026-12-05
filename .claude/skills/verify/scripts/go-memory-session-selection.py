@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import select
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -21,33 +22,48 @@ def main(binary):
         ("state", {"session_id": "demo"}),
         ("skills", {"session_id": "demo"}),
         ("close", {"session_id": "demo"}),
+        ("open", {"adapter": "memory", "request": opening("change", reopen=True,
+                                                          skill_choice={"disallowed": []})}),
         ("open", {"adapter": "memory", "request": opening("reopen", reopen=True)}),
         ("skills", {"session_id": "demo"}),
     ]
     with TemporaryDirectory(prefix="oxap-session-selection-") as work:
         env = {"PATH": os.environ["PATH"], "HOME": work, "TMPDIR": work,
                "NODE_ENV": "test", "OXAP_KEYCHAIN_SERVICE": work}
-        requests = [{"id": index, "op": op, **fields}
-                    for index, (op, fields) in enumerate(operations, 1)]
-        result = subprocess.run([Path(binary).resolve(), "serve", "--stdio"],
-                                input="".join(json.dumps(request) + "\n" for request in requests),
-                                cwd=work, env=env, text=True, capture_output=True,
-                                timeout=30, check=True)
-    messages = [json.loads(line) for line in result.stdout.splitlines()]
-    replies = {item["id"]: item for item in messages if "ok" in item}
+        with subprocess.Popen([Path(binary).resolve(), "serve", "--stdio"], cwd=work, env=env,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as process:
+            try:
+                replies = {}
+                for index, (op, fields) in enumerate(operations, 1):
+                    request = {"id": index, "op": op, **fields}
+                    process.stdin.write((json.dumps(request) + "\n").encode())
+                    assert select.select([process.stdout], [], [], 10)[0], request
+                    reply = json.loads(process.stdout.readline())
+                    assert reply["id"] == index, reply
+                    replies[index] = reply
+                process.stdin.close()
+                assert process.wait(timeout=10) == 0
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
     descriptor = replies[1]["result"]["payload"]["features"]
     for key in ("session.tool_selection", "session.skill_selection"):
         support = descriptor.get(key)
         assert support and support["scope"] == "session" and "session_open" in support["modes"], support
-    for index in (2, 3, 6):
+    assert not replies[6]["ok"], replies[6]
+    error = replies[6]["error"]
+    assert error["code"] == "unsupported_feature", error
+    assert error["details"] == {"feature": "session.skill_selection", "reason": "unsatisfiable"}, error
+    for index in (2, 3, 7):
         assert replies[index]["ok"], replies[index]
         snapshot = replies[index]["result"]["payload"]
         assert snapshot["tool_choice"] == tool and snapshot["skill_choice"] == skill, snapshot
-    for index in (4, 7):
+    for index in (4, 8):
         entries = replies[index]["result"]["payload"]["skills"]
         assert {"name": "scripted_skill", "description": "A scripted skill enabled by default.",
                 "enabled": False} in entries, entries
-    print("PASS: two capabilities, three retained state snapshots, two skill catalogs, hub exit=0")
+    print("PASS: two capabilities, three retained state snapshots, two skill catalogs, one typed refusal, hub exit=0")
 
 
 if __name__ == "__main__":

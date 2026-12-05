@@ -130,15 +130,17 @@ const (
 	FeatureModelSelection = "run.model_selection"
 	FeatureInstructions   = "run.instructions"
 
-	FeatureDeliveryQueue    = "session.message.delivery.queue"
-	FeatureDeliverySteer    = "session.message.delivery.steer"
-	FeatureDeliveryBTW      = "session.message.delivery.btw"
-	FeatureSessionCompact   = "session.compact"
-	FeatureRunCompaction    = "run.compaction"
-	FeatureSkillSelection   = "run.skill_selection"
-	FeatureSkillsList       = "skills.list"
-	FeatureToolSelection    = "run.tool_selection"
-	FeatureStructuredOutput = "run.structured_output"
+	FeatureDeliveryQueue         = "session.message.delivery.queue"
+	FeatureDeliverySteer         = "session.message.delivery.steer"
+	FeatureDeliveryBTW           = "session.message.delivery.btw"
+	FeatureSessionCompact        = "session.compact"
+	FeatureRunCompaction         = "run.compaction"
+	FeatureSkillSelection        = "run.skill_selection"
+	FeatureSkillsList            = "skills.list"
+	FeatureSessionToolSelection  = "session.tool_selection"
+	FeatureSessionSkillSelection = "session.skill_selection"
+	FeatureToolSelection         = "run.tool_selection"
+	FeatureStructuredOutput      = "run.structured_output"
 )
 
 const (
@@ -409,6 +411,8 @@ type SessionOpenRequest struct {
 	Recovery              *RecoveryMetadata          `json:"recovery,omitempty"`
 	ReasoningLevel        ReasoningLevel             `json:"reasoning_level,omitempty"`
 	CompactionPolicy      *CompactionPolicy          `json:"compaction_policy,omitempty"`
+	ToolChoice            json.RawMessage            `json:"tool_choice,omitempty"`
+	SkillChoice           *SkillChoice               `json:"skill_choice,omitempty"`
 }
 
 type OpenMessage struct {
@@ -632,6 +636,8 @@ type SessionState struct {
 	ContextUsage     *ContextUsage              `json:"context_usage,omitempty"`
 	ReasoningLevel   ReasoningLevel             `json:"reasoning_level,omitempty"`
 	CompactionPolicy *CompactionPolicy          `json:"compaction_policy,omitempty"`
+	ToolChoice       json.RawMessage            `json:"tool_choice,omitempty"`
+	SkillChoice      *SkillChoice               `json:"skill_choice,omitempty"`
 }
 
 type CompactionID string
@@ -798,13 +804,17 @@ func (r SessionCompactRequest) AllowsDegraded(key string) bool {
 }
 
 func (r MessageSubmitRequest) ToolChoicePolicy() (*ToolChoice, error) {
-	if len(r.ToolChoice) == 0 {
+	return ParseToolChoice(r.ToolChoice)
+}
+
+func ParseToolChoice(raw json.RawMessage) (*ToolChoice, error) {
+	if len(raw) == 0 {
 		return nil, nil
 	}
-	if string(bytes.TrimSpace(r.ToolChoice)) == "null" {
+	if string(bytes.TrimSpace(raw)) == "null" {
 		return nil, fmt.Errorf("tool_choice is null, which is not the typed policy")
 	}
-	decoder := json.NewDecoder(bytes.NewReader(r.ToolChoice))
+	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	var policy ToolChoice
 	if err := decoder.Decode(&policy); err != nil {
@@ -818,7 +828,7 @@ func (r MessageSubmitRequest) ToolChoicePolicy() (*ToolChoice, error) {
 		Allowed    json.RawMessage `json:"allowed"`
 		Disallowed json.RawMessage `json:"disallowed"`
 	}
-	if err := json.Unmarshal(r.ToolChoice, &members); err != nil {
+	if err := json.Unmarshal(raw, &members); err != nil {
 		return nil, fmt.Errorf("tool_choice is not the typed policy: %w", err)
 	}
 	if members.Allowed == nil && members.Disallowed == nil {

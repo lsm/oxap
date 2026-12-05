@@ -128,6 +128,10 @@ type sessionTrack struct {
 	attachedProviders  map[string]protocol.ProviderAttachment
 	switchObservations map[protocol.EnvelopeID]*switchObservation
 	settingsUpdates    map[protocol.EnvelopeID]*settingsUpdate
+	selectionKnown     bool
+	toolChoice         json.RawMessage
+	toolSelection      *protocol.ToolChoice
+	skillChoice        *protocol.SkillChoice
 
 	toolCatalog *sessionCatalog
 
@@ -1255,6 +1259,7 @@ func (s *state) runEvent(i, line int, e protocol.Envelope) {
 }
 
 func (s *state) applyStateDocument(i, line int, e protocol.Envelope, p protocol.SessionState, st *sessionTrack) {
+	s.observeSessionSelection(i, line, e, p, st)
 	if p.ActiveRunID != "" && p.Status == protocol.SessionIdle {
 		s.add(CodeSessionStateMismatch, i, line, e, "/payload/status", "idle session cannot have an active run")
 	}

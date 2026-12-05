@@ -164,7 +164,7 @@ func (c *Client) Open(ctx context.Context, adapter string, sessionID protocol.Se
 	if sessionID != "" {
 		request.SessionID = sessionID
 	}
-	if len(payload.ToolSources) > 0 {
+	if len(payload.ToolSources) > 0 || payload.ToolChoice != nil || payload.SkillChoice != nil {
 
 		capabilities, err := c.Capabilities(ctx, adapter)
 		if err != nil {
