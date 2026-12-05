@@ -183,7 +183,7 @@ raw OXAP envelopes, one per line, per `drafts/endpoint-stdio.md`.
 
 `zig/src/`: hosts (`tools/oxap.zig`, which builds the `oxap` binary, and
 `tui/`) over the agent layer (`agent/`, `tools/`) over
-`protocol/{auth,provider,agent,tool,oxap}/` over `transport.zig` +
+`protocol/{auth,provider,tool,oxap}/` over `transport.zig` +
 `transports/` over the streaming core (`ai_types`, `event_stream`,
 `api_registry`, `stream`, `model_catalog`) over `providers/` and `compat/`
 (wrappers over Zig 0.17 `std.Io`). `zig/src/adapter/` is the adapter port, run

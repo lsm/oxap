@@ -1,11 +1,15 @@
-# Stability Commitment: OXAP v0.1 Core
+# Stability Commitment for the 0.1 Draft
 
-Status: pre-release draft; binding begins with the first tagged v0.1 release
+Status: historical proposal for the retired 0.1 wire.
+For the current wire identity and profile names, see
+[Decision 0070](decisions/0070-one-server-with-agent-provider-and-hub-services.md#the-02-cutover-uses-one-set-of-names).
+
 Date: 2026-09-17
 Revised: 2026-09-22, before any tagged release, for the composed-profile and
 live session-control design in Decisions 0027 and 0028
-Applies to: profile `open-agent-protocol.agent-control-core`, protocol version
-`0.1`
+Scope: the 0.1 Agent Control Core draft.
+
+The text below records the pre-release proposal as it stood at the time.
 
 This document is for people implementing OXAP natively — writing an endpoint
 that speaks these envelopes, rather than an adapter this repository maintains.

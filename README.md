@@ -397,12 +397,11 @@ conversation is restored. Missing native sessions return a typed
 
 ## Specifications
 
-Implementing OXAP natively? [**STABILITY.md**](STABILITY.md) describes the
-v0.1 pre-release contract: what will freeze at the first tag, what may still
-be added, how conformance is defined and answered, how long a deprecation runs,
-and what you are owed before a breaking change lands. Implementers who want
-notice of proposed breaking changes add themselves to
-[IMPLEMENTERS.md](IMPLEMENTERS.md).
+Implementing OXAP natively? Use the 0.2 drafts below and the wire identity in
+[Decision 0070](decisions/0070-one-server-with-agent-provider-and-hub-services.md#the-02-cutover-uses-one-set-of-names).
+[STABILITY.md](STABILITY.md) records the proposed commitment for the retired
+0.1 wire. Implementers who want notice of proposed breaking changes add
+themselves to [IMPLEMENTERS.md](IMPLEMENTERS.md).
 
 Current drafts:
 
@@ -1172,7 +1171,7 @@ Decisions:
 - [0015 — evidence from implementations we do not control](decisions/0015-evidence-from-implementations-we-do-not-control.md) (accepted)
 - [0016 — the model provider profile](decisions/0016-model-provider-profile.md) (proposed)
 - [0017 — provider provisioning](decisions/0017-provider-provisioning.md) (superseded before graduation by 0028)
-- [0018 — the Zig runtime becomes first-party](decisions/0018-makai-becomes-first-party.md) (accepted)
+- [0018 — Makai Becomes First-Party, And What That Costs](decisions/0018-makai-becomes-first-party.md) (accepted)
 - [0019 — one binary, and the rewrite that gets there](decisions/0019-one-binary.md) (accepted; its oracle and retirement clauses are superseded by [0032](decisions/0032-go-and-zig-are-peers.md))
 - [0020 — error codes are declared, not enumerated](decisions/0020-error-codes-are-declared.md) (proposed)
 - [0021 — a tool policy says whether it outlives its run](decisions/0021-a-tool-policy-says-whether-it-outlives-its-run.md) (proposed)
@@ -1193,7 +1192,7 @@ Decisions:
 - [0036 — a presentation layer is not evidence for its own profile](decisions/0036-a-presentation-layer-is-not-evidence-for-its-own-profile.md) (accepted)
 - [0037 — presentation state is versioned, and every intent is idempotent](decisions/0037-presentation-state-is-versioned-and-every-intent-is-idempotent.md) (proposed)
 - [0038 — one released binary, and a library for every language](decisions/0038-one-released-binary-and-a-library-for-every-language.md) (accepted)
-- [0039 — OXAP owns the session and the harness runs it](decisions/0039-a-session-is-oaps-and-a-harness-is-where-it-runs.md) (accepted)
+- [0039 — A Session Is OAP's, and a Harness Is Where It Runs](decisions/0039-a-session-is-oaps-and-a-harness-is-where-it-runs.md) (accepted)
 - [0040 — a session reopens through its own binding](decisions/0040-a-session-reopens-through-its-own-binding.md) (accepted)
 - [0041 — cancel acceptance is judged when the cancel is checked](decisions/0041-cancel-acceptance-is-judged-when-the-cancel-is-checked.md) (accepted)
 - [0043 — auth providers carry how they accept a credential](decisions/0043-auth-providers-carry-how-they-accept-a-credential.md) (accepted)
