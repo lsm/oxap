@@ -152,6 +152,10 @@ impl Adapter {
 }
 
 impl AdapterContract for Adapter {
+    fn owns_queued_prompts(&self) -> bool {
+        true
+    }
+
     fn probe(&self) -> BoxFuture<'_, Descriptor> {
         Box::pin(async { Ok(self.describe()) })
     }

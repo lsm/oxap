@@ -39,8 +39,6 @@ const TOOL_SOURCE_MEMBERS: [&str; 7] = [
     "environment",
 ];
 
-const HARNESS_TYPES: [&str; 1] = ["opencode"];
-
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("serve: read config: {0}")]
@@ -72,6 +70,7 @@ struct AdapterEntry {
     approval_policy: String,
     sandbox: String,
     endpoint: String,
+    agent: String,
     allowed_tools: Option<Vec<String>>,
     unrestricted_tools: bool,
 }
@@ -308,10 +307,41 @@ impl Registry {
                     .map_err(|err| refuse(err.to_string()))?
                     .with_runtime(runtime.clone()),
                 ),
-                harness if HARNESS_TYPES.contains(&harness) => {
-                    return Err(refuse(format!(
-                        "type {harness:?} is not built in the Rust tree yet"
-                    )))
+                "opencode" => {
+                    if entry.endpoint.is_empty() {
+                        return Err(refuse(
+                            "the Rust OpenCode adapter requires an \"endpoint\" for a running server"
+                                .into(),
+                        ));
+                    }
+                    if !entry.executable.is_empty() {
+                        return Err(refuse(
+                            "an OpenCode entry cannot name both \"endpoint\" and \"executable\""
+                                .into(),
+                        ));
+                    }
+                    if entry.journal_capacity != 0 {
+                        return Err(refuse(
+                            "nonzero journal_capacity is not supported by the Rust OpenCode adapter"
+                                .into(),
+                        ));
+                    }
+                    Arc::new(
+                        oxap_adapter_opencode::adapter::Adapter::new(
+                            oxap_adapter_opencode::adapter::Config {
+                                endpoint: entry.endpoint,
+                                agent: entry.agent,
+                                options: oxap_adapter_opencode::client::Options {
+                                    username: "opencode".into(),
+                                    password: opencode_password(&environment),
+                                    ..Default::default()
+                                },
+                                ..Default::default()
+                            },
+                        )
+                        .map_err(|err| refuse(err.to_string()))?
+                        .with_runtime(runtime.clone()),
+                    )
                 }
                 other => return Err(refuse(format!("unknown type {other:?}"))),
             };
@@ -428,4 +458,17 @@ fn resolve_environment(
         }
     }
     Ok(resolved)
+}
+
+fn opencode_password(environment: &[String]) -> String {
+    ["OPENCODE_PASSWORD=", "OPENCODE_SERVER_PASSWORD="]
+        .into_iter()
+        .find_map(|prefix| {
+            environment
+                .iter()
+                .rev()
+                .find_map(|entry| entry.strip_prefix(prefix))
+        })
+        .unwrap_or_default()
+        .to_owned()
 }

@@ -108,6 +108,17 @@ only `oapx` builds; under Decision 0038 `goxap` is internal and is not obliged t
 build them. A document naming either is an `oxap` document, as one carrying
 `model_provider` is, so `examples/oap-serve.json` names neither.
 
+The Rust hub builds an `opencode` entry for an existing OpenCode server at
+an explicit HTTP `endpoint`. It uses the entry's `agent` when creating the
+native session. Like Go and Zig, it uses the `opencode` Basic auth username
+and reads the password from the entry's resolved `environment` allowlist.
+`OPENCODE_PASSWORD` takes precedence over `OPENCODE_SERVER_PASSWORD`.
+Rust refuses an executable or a nonzero journal capacity for this entry.
+The OpenCode adapter's descriptor reports the operations it serves, including
+session open and close, prompt delivery, and streamed run events. The
+[harness delivery journey](../.claude/skills/verify/journeys/harness-delivery.md)
+drives the same native peer through the Go, Rust and Zig hubs.
+
 The `copilot` type is built by `goxap` and by the Rust hub, not by `oapx`: each
 registry constructs the pinned headless Copilot CLI adapter with the entry's
 executable, arguments, explicit environment, working directory, model and
@@ -777,10 +788,11 @@ they arrive but publishes none until the open response is written, so none
 reaches a subscriber before it; `oxap-rust-hub serve agent` subscribes to each
 new run and streams it after the response. Rust:
 `a_reopen_redelivers_a_queued_prompt_under_a_new_run_id_recorded_started_but_published_after_the_response`
-and `a_reopen_pumps_each_redelivered_run_after_its_response`. Every harness the
-Rust hub builds runs as its child, so its queue dies with the hub; the Rust hub
-refuses the `opencode` type until its port lands, and that port must leave
-queued prompts to the harness as `goxap` does.
+and `a_reopen_pumps_each_redelivered_run_after_its_response`. OpenCode owns its
+native queue, which can outlive either hub. The Rust hub records admissions
+and run events, leaves the queued prompt with OpenCode, and refuses
+`withdraw_held` for native prompts. The Rust OpenCode adapter currently
+refuses native session reopen.
 
 An `oxap` reopen re-delivers the same way and reports the same pairs, queued
 runs and session status. Its stdio frontend re-delivers after the reopen's

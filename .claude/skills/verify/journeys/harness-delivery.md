@@ -27,6 +27,10 @@ The table checks the Zig, Go and Rust registries and runs each case on every
 hub that registers its adapter. Adding a registered type requires a case.
 Pi runs on all three hubs and delivers eight events, including three tool
 events and one completed reply. Add `--case pi` to isolate it.
+OpenCode runs on all three hubs against an explicit loopback endpoint. It
+checks native session creation, password allowlist precedence, reasoning and
+text, three tool lifecycle events, native usage and a completed reply. Add
+`--case opencode` to isolate it or repeat `--runtime` to select hubs.
 Each harness fixture requires reasoning before the assistant reply. The
 in-memory reference backend has no native reasoning and checks text delivery.
 
