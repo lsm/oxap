@@ -412,6 +412,21 @@ pub fn decode_strict<T: DeserializeOwned>(data: &str) -> Result<T, String> {
 }
 
 pub fn decode_event(data: &str) -> Result<Event, Error> {
+    let event = decode_envelope(data)?;
+    validate_event(&event)?;
+    Ok(event)
+}
+
+pub(crate) fn decode_session_event(data: &str, session_id: &str) -> Result<Option<Event>, Error> {
+    let event = decode_envelope(data)?;
+    if !event.session_id.is_empty() && event.session_id != session_id {
+        return Ok(None);
+    }
+    validate_event(&event)?;
+    Ok(Some(event))
+}
+
+fn decode_envelope(data: &str) -> Result<Event, Error> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Envelope {
@@ -464,28 +479,34 @@ pub fn decode_event(data: &str) -> Result<Event, Error> {
     .ok()
     .filter(|scope| valid_session_id(&scope.session_id))
     .ok_or_else(|| Error::InvalidWire(format!("{} without a session id", envelope.kind)))?;
-    event.session_id = scope.session_id.clone();
-    if !supported(&envelope.kind) {
-        return Err(Error::UnsupportedType(envelope.kind));
+    event.session_id = scope.session_id;
+    Ok(event)
+}
+
+fn validate_event(event: &Event) -> Result<(), Error> {
+    let kind = &event.kind;
+    if !session_scoped(kind) {
+        return Ok(());
     }
-    if durable(&envelope.kind) {
-        if envelope
+    if !supported(kind) {
+        return Err(Error::UnsupportedType(kind.clone()));
+    }
+    if durable(kind) {
+        if event
             .durable
             .as_ref()
-            .is_none_or(|position| position.aggregate_id != scope.session_id || position.seq < 0)
+            .is_none_or(|position| position.aggregate_id != event.session_id || position.seq < 0)
         {
             return Err(Error::InvalidWire(format!(
-                "{} without its durable position",
-                envelope.kind
+                "{kind} without its durable position"
             )));
         }
-    } else if envelope.durable.is_some() {
+    } else if event.durable.is_some() {
         return Err(Error::InvalidWire(format!(
-            "ephemeral {} with a durable position",
-            envelope.kind
+            "ephemeral {kind} with a durable position"
         )));
     }
-    Ok(event)
+    Ok(())
 }
 
 pub fn decode_data<T: DeserializeOwned>(event: &Event) -> Result<T, Error> {

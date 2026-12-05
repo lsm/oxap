@@ -1,7 +1,9 @@
+use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use oxap_adapter::gojson::{go_marshal, structure};
@@ -9,7 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::native::{
-    self, decode_api_error, decode_strict, Admitted, ModelRef, PromptRequest, SessionInfo,
+    self, decode_api_error, decode_strict, Admitted, Event, ModelRef, PromptRequest, SessionInfo,
 };
 use crate::sse::{self, SseDecoder, SseEvent, DEFAULT_FRAME_LIMIT};
 
@@ -44,6 +46,12 @@ impl From<native::Error> for Error {
 
 fn io_error(error: std::io::Error) -> Error {
     Error::Http(error.to_string())
+}
+
+fn readiness_error(error: Error) -> Error {
+    Error::Subscription(format!(
+        "event stream failed before server.connected: {error}"
+    ))
 }
 
 #[derive(Clone, Debug, Default)]
@@ -171,13 +179,15 @@ impl Client {
         target: &str,
         body: Option<&str>,
         accept: &str,
-        read_timeout: Option<Duration>,
+        read_limit: ReadLimit,
     ) -> Result<(u16, ResponseBody), Error> {
         if self.closed.load(Ordering::SeqCst) {
             return Err(Error::Closed);
         }
         let mut stream = TcpStream::connect(&self.address).map_err(io_error)?;
-        stream.set_read_timeout(read_timeout).map_err(io_error)?;
+        if let ReadLimit::Idle(timeout) = read_limit {
+            stream.set_read_timeout(Some(timeout)).map_err(io_error)?;
+        }
         let query = if target.contains('?') || self.query.is_empty() {
             ""
         } else {
@@ -198,7 +208,14 @@ impl Client {
         let body = body.unwrap_or_default();
         head.push_str(&format!("Content-Length: {}\r\n\r\n{body}", body.len()));
         stream.write_all(head.as_bytes()).map_err(io_error)?;
-        let mut reader = BufReader::new(stream);
+        let connection = Arc::new(Connection {
+            stream,
+            closed: AtomicBool::new(false),
+        });
+        let mut reader = BufReader::new(ResponseSocket {
+            connection,
+            read_limit,
+        });
         let mut raw = Vec::new();
         while !raw.ends_with(b"\r\n\r\n") {
             let available = (1 << 16) - raw.len() as u64;
@@ -243,13 +260,35 @@ impl Client {
     }
 
     pub fn event_stream(&self, read_timeout: Duration) -> Result<EventStream, Error> {
-        let (status, body) = self.open_response(
-            "GET",
-            "/api/event",
-            None,
-            "text/event-stream",
-            Some(read_timeout),
-        )?;
+        self.open_event_stream(ReadLimit::Idle(read_timeout))
+    }
+
+    pub fn subscribe(
+        &self,
+        session_id: &str,
+        readiness_timeout: Duration,
+    ) -> Result<Subscription, Error> {
+        let deadline = Instant::now()
+            .checked_add(readiness_timeout)
+            .ok_or_else(|| Error::Subscription("invalid readiness timeout".into()))?;
+        let stream = self
+            .open_event_stream(ReadLimit::Deadline(deadline))
+            .map_err(|error| match error {
+                Error::Http(_) => readiness_error(error),
+                other => other,
+            })?;
+        Subscription {
+            stream: Some(stream),
+            session_id: session_id.to_owned(),
+            pending: VecDeque::new(),
+            last_seq: -1,
+        }
+        .await_connected()
+    }
+
+    fn open_event_stream(&self, read_limit: ReadLimit) -> Result<EventStream, Error> {
+        let (status, body) =
+            self.open_response("GET", "/api/event", None, "text/event-stream", read_limit)?;
         if status != 200 {
             let mut payload = Vec::new();
             let _ = body.take(1 << 20).read_to_end(&mut payload);
@@ -266,8 +305,13 @@ impl Client {
         path: &str,
         body: Option<String>,
     ) -> Result<Option<Vec<u8>>, Error> {
-        let (status, response) =
-            self.open_response(method, path, body.as_deref(), "application/json", None)?;
+        let (status, response) = self.open_response(
+            method,
+            path,
+            body.as_deref(),
+            "application/json",
+            ReadLimit::None,
+        )?;
         if status == 204 {
             return Ok(None);
         }
@@ -358,10 +402,184 @@ impl EventStream {
     pub fn next_frame(&mut self) -> Result<SseEvent, sse::Error> {
         self.decoder.decode()
     }
+
+    fn socket(&mut self) -> &mut ResponseSocket {
+        self.decoder.reader_mut().get_mut().reader.get_mut()
+    }
+
+    fn clear_read_limit(&mut self) -> Result<(), Error> {
+        let socket = self.socket();
+        socket
+            .connection
+            .stream
+            .set_read_timeout(None)
+            .map_err(io_error)?;
+        socket.read_limit = ReadLimit::None;
+        Ok(())
+    }
+
+    fn is_closed(&mut self) -> bool {
+        self.socket().connection.closed.load(Ordering::Acquire)
+    }
+}
+
+pub struct Subscription {
+    stream: Option<EventStream>,
+    session_id: String,
+    pending: VecDeque<Event>,
+    last_seq: i64,
+}
+
+pub struct SubscriptionClose {
+    connection: Weak<Connection>,
+}
+
+impl SubscriptionClose {
+    pub fn close(&self) -> Result<(), Error> {
+        let Some(connection) = self.connection.upgrade() else {
+            return Ok(());
+        };
+        if connection.closed.swap(true, Ordering::AcqRel) {
+            return Ok(());
+        }
+        match connection.stream.shutdown(Shutdown::Both) {
+            Err(error) if error.kind() == io::ErrorKind::NotConnected => Ok(()),
+            result => result.map_err(io_error),
+        }
+    }
+}
+
+const PRE_CONNECT_CAPACITY: usize = 256;
+
+enum Observation {
+    Connected,
+    Session(Event),
+    Ignored,
+}
+
+impl Subscription {
+    fn await_connected(mut self) -> Result<Self, Error> {
+        loop {
+            let observation = self.observe().map_err(readiness_error)?;
+            match observation {
+                Observation::Connected => {
+                    self.stream
+                        .as_mut()
+                        .ok_or(Error::Closed)?
+                        .clear_read_limit()?;
+                    return Ok(self);
+                }
+                Observation::Session(event) => {
+                    if self.pending.len() == PRE_CONNECT_CAPACITY {
+                        return Err(Error::Subscription(
+                            "too many events before server.connected".into(),
+                        ));
+                    }
+                    self.pending.push_back(event);
+                }
+                Observation::Ignored => {}
+            }
+        }
+    }
+
+    pub fn close_handle(&mut self) -> Result<SubscriptionClose, Error> {
+        let stream = self.stream.as_mut().ok_or(Error::Closed)?;
+        Ok(SubscriptionClose {
+            connection: Arc::downgrade(&stream.socket().connection),
+        })
+    }
+
+    pub fn next_event(&mut self) -> Result<Event, Error> {
+        if self.stream.as_mut().is_none_or(EventStream::is_closed) {
+            self.stream = None;
+            self.pending.clear();
+            return Err(Error::Closed);
+        }
+        if let Some(event) = self.pending.pop_front() {
+            return Ok(event);
+        }
+        loop {
+            match self.observe() {
+                Ok(Observation::Session(event)) => return Ok(event),
+                Ok(_) => {}
+                Err(error) => {
+                    self.stream = None;
+                    return Err(error);
+                }
+            }
+        }
+    }
+
+    fn observe(&mut self) -> Result<Observation, Error> {
+        let stream = self.stream.as_mut().ok_or(Error::Closed)?;
+        let frame = stream.next_frame();
+        if stream.is_closed() {
+            return Err(Error::Closed);
+        }
+        let frame = frame.map_err(|error| Error::Subscription(error.to_string()))?;
+        if !frame.name.is_empty() && frame.name != "message" {
+            return Err(Error::Subscription(format!(
+                "unexpected SSE event name {:?}",
+                frame.name
+            )));
+        }
+        let Some(event) = native::decode_session_event(&frame.data, &self.session_id)? else {
+            return Ok(Observation::Ignored);
+        };
+        if event.kind == "server.connected" {
+            return Ok(Observation::Connected);
+        }
+        if event.session_id.is_empty() {
+            return Ok(Observation::Ignored);
+        }
+        if let Some(position) = &event.durable {
+            if position.seq <= self.last_seq {
+                return Err(Error::Subscription(format!(
+                    "non-increasing durable sequence {} after {}",
+                    position.seq, self.last_seq
+                )));
+            }
+            self.last_seq = position.seq;
+        }
+        Ok(Observation::Session(event))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ReadLimit {
+    None,
+    Idle(Duration),
+    Deadline(Instant),
+}
+
+struct Connection {
+    stream: TcpStream,
+    closed: AtomicBool,
+}
+
+struct ResponseSocket {
+    connection: Arc<Connection>,
+    read_limit: ReadLimit,
+}
+
+impl Read for ResponseSocket {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if let ReadLimit::Deadline(deadline) = self.read_limit {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "response deadline reached",
+                ));
+            }
+            self.connection.stream.set_read_timeout(Some(remaining))?;
+        }
+        (&self.connection.stream).read(buf)
+    }
 }
 
 struct ResponseBody {
-    reader: BufReader<TcpStream>,
+    reader: BufReader<ResponseSocket>,
     framing: Framing,
 }
 
