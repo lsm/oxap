@@ -35,4 +35,5 @@ caller supplies the socket read timeout and owns the stream.
 A session-scoped subscription waits for `server.connected`, keeps only
 events belonging to that session, and refuses a durable sequence that
 repeats or goes backwards. Frames received for the session before readiness
-are delivered in order after readiness.
+are delivered in order after readiness. The caller can use a close handle
+from another thread to interrupt a blocked subscription read.

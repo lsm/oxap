@@ -39,4 +39,6 @@ peer sends a session event before readiness and mixes in foreign and global
 events. After `server.connected`, require the requested session's durable
 event and text delta in order. Check that a repeated durable sequence and an
 unknown event for the requested session fail the stream, and that EOF before
-readiness fails the subscription.
+readiness fails the subscription. A peer that withholds the HTTP headers
+also fails as a readiness error. After readiness, close the subscription
+from another thread and verify that an idle read returns `Closed`.

@@ -1,7 +1,8 @@
 use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -45,6 +46,12 @@ impl From<native::Error> for Error {
 
 fn io_error(error: std::io::Error) -> Error {
     Error::Http(error.to_string())
+}
+
+fn readiness_error(error: Error) -> Error {
+    Error::Subscription(format!(
+        "event stream failed before server.connected: {error}"
+    ))
 }
 
 #[derive(Clone, Debug, Default)]
@@ -201,7 +208,14 @@ impl Client {
         let body = body.unwrap_or_default();
         head.push_str(&format!("Content-Length: {}\r\n\r\n{body}", body.len()));
         stream.write_all(head.as_bytes()).map_err(io_error)?;
-        let mut reader = BufReader::new(ResponseSocket { stream, read_limit });
+        let connection = Arc::new(Connection {
+            stream,
+            closed: AtomicBool::new(false),
+        });
+        let mut reader = BufReader::new(ResponseSocket {
+            connection,
+            read_limit,
+        });
         let mut raw = Vec::new();
         while !raw.ends_with(b"\r\n\r\n") {
             let available = (1 << 16) - raw.len() as u64;
@@ -249,11 +263,20 @@ impl Client {
         self.open_event_stream(ReadLimit::Idle(read_timeout))
     }
 
-    pub fn subscribe(&self, session_id: &str, timeout: Duration) -> Result<Subscription, Error> {
+    pub fn subscribe(
+        &self,
+        session_id: &str,
+        readiness_timeout: Duration,
+    ) -> Result<Subscription, Error> {
         let deadline = Instant::now()
-            .checked_add(timeout)
+            .checked_add(readiness_timeout)
             .ok_or_else(|| Error::Subscription("invalid readiness timeout".into()))?;
-        let stream = self.open_event_stream(ReadLimit::Deadline(deadline))?;
+        let stream = self
+            .open_event_stream(ReadLimit::Deadline(deadline))
+            .map_err(|error| match error {
+                Error::Http(_) => readiness_error(error),
+                other => other,
+            })?;
         Subscription {
             stream: Some(stream),
             session_id: session_id.to_owned(),
@@ -380,11 +403,23 @@ impl EventStream {
         self.decoder.decode()
     }
 
+    fn socket(&mut self) -> &mut ResponseSocket {
+        self.decoder.reader_mut().get_mut().reader.get_mut()
+    }
+
     fn clear_read_limit(&mut self) -> Result<(), Error> {
-        let socket = self.decoder.reader_mut().get_mut().reader.get_mut();
-        socket.stream.set_read_timeout(None).map_err(io_error)?;
+        let socket = self.socket();
+        socket
+            .connection
+            .stream
+            .set_read_timeout(None)
+            .map_err(io_error)?;
         socket.read_limit = ReadLimit::None;
         Ok(())
+    }
+
+    fn is_closed(&mut self) -> bool {
+        self.socket().connection.closed.load(Ordering::Acquire)
     }
 }
 
@@ -393,6 +428,25 @@ pub struct Subscription {
     session_id: String,
     pending: VecDeque<Event>,
     last_seq: i64,
+}
+
+pub struct SubscriptionClose {
+    connection: Weak<Connection>,
+}
+
+impl SubscriptionClose {
+    pub fn close(&self) -> Result<(), Error> {
+        let Some(connection) = self.connection.upgrade() else {
+            return Ok(());
+        };
+        if connection.closed.swap(true, Ordering::AcqRel) {
+            return Ok(());
+        }
+        match connection.stream.shutdown(Shutdown::Both) {
+            Err(error) if error.kind() == io::ErrorKind::NotConnected => Ok(()),
+            result => result.map_err(io_error),
+        }
+    }
 }
 
 const PRE_CONNECT_CAPACITY: usize = 256;
@@ -406,11 +460,7 @@ enum Observation {
 impl Subscription {
     fn await_connected(mut self) -> Result<Self, Error> {
         loop {
-            let observation = self.observe().map_err(|error| {
-                Error::Subscription(format!(
-                    "event stream failed before server.connected: {error}"
-                ))
-            })?;
+            let observation = self.observe().map_err(readiness_error)?;
             match observation {
                 Observation::Connected => {
                     self.stream
@@ -432,7 +482,19 @@ impl Subscription {
         }
     }
 
+    pub fn close_handle(&mut self) -> Result<SubscriptionClose, Error> {
+        let stream = self.stream.as_mut().ok_or(Error::Closed)?;
+        Ok(SubscriptionClose {
+            connection: Arc::downgrade(&stream.socket().connection),
+        })
+    }
+
     pub fn next_event(&mut self) -> Result<Event, Error> {
+        if self.stream.as_mut().is_none_or(EventStream::is_closed) {
+            self.stream = None;
+            self.pending.clear();
+            return Err(Error::Closed);
+        }
         if let Some(event) = self.pending.pop_front() {
             return Ok(event);
         }
@@ -449,12 +511,12 @@ impl Subscription {
     }
 
     fn observe(&mut self) -> Result<Observation, Error> {
-        let frame = self
-            .stream
-            .as_mut()
-            .ok_or(Error::Closed)?
-            .next_frame()
-            .map_err(|error| Error::Subscription(error.to_string()))?;
+        let stream = self.stream.as_mut().ok_or(Error::Closed)?;
+        let frame = stream.next_frame();
+        if stream.is_closed() {
+            return Err(Error::Closed);
+        }
+        let frame = frame.map_err(|error| Error::Subscription(error.to_string()))?;
         if !frame.name.is_empty() && frame.name != "message" {
             return Err(Error::Subscription(format!(
                 "unexpected SSE event name {:?}",
@@ -490,8 +552,13 @@ enum ReadLimit {
     Deadline(Instant),
 }
 
-struct ResponseSocket {
+struct Connection {
     stream: TcpStream,
+    closed: AtomicBool,
+}
+
+struct ResponseSocket {
+    connection: Arc<Connection>,
     read_limit: ReadLimit,
 }
 
@@ -505,9 +572,9 @@ impl Read for ResponseSocket {
                     "response deadline reached",
                 ));
             }
-            self.stream.set_read_timeout(Some(remaining))?;
+            self.connection.stream.set_read_timeout(Some(remaining))?;
         }
-        self.stream.read(buf)
+        (&self.connection.stream).read(buf)
     }
 }
 
