@@ -58,3 +58,27 @@ initialized OXAP and opened a session against the v2.3.2 binary. The endpoint
 exited 0; the server exited 143 after deliberate termination. The probe did not
 submit a prompt, so model execution, tool output and subagent behavior remain
 unverified against a live process.
+
+## Skill discovery probe
+
+The pinned `skill.list` route is `GET /api/skill`. It returns
+`{location, data}` for the directory selected by `location[directory]`. The
+probe retrieved a different project fixture from each of two locations.
+Both fixtures returned an ID, name, description, path and content. The
+manual-only fixture also returned `autoinvoke: false`, from its
+`disable-model-invocation: true` frontmatter. The default fixture omitted
+`autoinvoke`. Neither had an `enabled` field.
+
+A session created in the second location retained its `skill` deny rule in
+the create reply. The same location's skill list still returned the denied
+skill with the same fields. The list has no session argument. It exposes
+registration and optional automatic invocation metadata. The
+[pinned skill service](https://github.com/anomalyco/opencode/blob/c0ad18b402eb2827fc1ee71c171b1177b3fc02d1/packages/core/src/skill.ts)
+evaluates skill permissions separately from listing. The route alone
+cannot supply the effective `enabled` value required by
+[design step 12](../docs/design/session-tools-and-skills.md#pull-requests-in-order).
+
+The [probe](opencode-skills-probe.py) ran against the macOS arm64 binary
+with the recorded SHA-256. It exited 0 after checking the three skill reads
+and session creation. OpenCode exited 143 after deliberate termination.
+Linux and model execution were outside this probe.
