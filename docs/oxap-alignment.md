@@ -1,11 +1,9 @@
-# Makai OAP Alignment Ledger (Historical)
+# Zig Runtime Alignment Ledger (Historical)
 
-This ledger records the earlier Makai-to-OAP adapter and the first native
-`makai --oap` slice. Its claims about the *current* endpoint, SDK defaults,
-capability list, and command name are historical, not an implementation guide.
-The current first-party host is `oapx serve agent,provider --stdio`: one
-JSONL stdio process routes by OAP `profile` and exposes independent agent and
-model-provider cores. The agent default can be changed mid-session through
+This ledger records the original adapter and the first native endpoint. Its
+implementation details refer to the revisions below. The current host is
+`oxap serve --config` with raw Agent and Provider stdio bindings. One JSONL
+process routes by OXAP `profile` and exposes both cores. The agent default can be changed mid-session through
 `session.model.switch`; `+models` and local-stdio `+auth` are implemented.
 The agent core is the `oxap` adapter, the same loop the terminal UI runs. It
 calls its models directly, or, with `OXAP_PROVIDER_SERVICE_URL` set, through the

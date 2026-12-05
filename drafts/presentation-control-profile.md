@@ -1,4 +1,4 @@
-# Open Agent Protocol Presentation Control Profile
+# OXAP Presentation Control Profile
 
 Status: draft
 Profile ID: `oxap.presentation-control`
@@ -479,7 +479,7 @@ and a later duplicate can be answered from the timeline instead. A refused inten
 changed nothing — it is an `error.response` and nothing was admitted — so retrying
 it is harmless and needs no record at all, and a retry of one is re-evaluated
 against current state. Control's memory is therefore bounded by outstanding
-intents rather than growing for the life of the epoch, which matters to `oapx`,
+intents rather than growing for the life of the epoch, which matters to `oxap`,
 whose session memory is bounded by design.
 
 Answering a duplicate from the timeline assumes control still holds the item. A

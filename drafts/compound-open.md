@@ -171,7 +171,7 @@ and deferred building it to
 [#61](https://github.com/lsm/oxap/issues/61).
 
 **What would revive it.** A second sequence whose disorder is silent rather
-than refused; or OAP carried over a network where round trips are not free.
+than refused; or OXAP carried over a network where round trips are not free.
 Either is sufficient; neither is true today.
 
 ## Open questions, and how the decision answered them

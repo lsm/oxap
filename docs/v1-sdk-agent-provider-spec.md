@@ -1,19 +1,12 @@
-# Makai V1 SDK + Protocol Spec
+# Retired V1 SDK and Protocol Spec
 
-Status: retired (#376). Every SDK now speaks OAP to
-`oapx serve agent,provider --stdio`; `oapx --stdio`, the v1 agent protocol and the
-SDKs' legacy-wire switches are removed. This document is kept as the record of
-what the v1 wire was. It is not a contract for any current behaviour.
+Status: retired (#376). This document records the v1 wire and its original SDK API.
+Current SDKs speak OXAP to `oxap serve --config` with raw Agent and Provider
+stdio bindings. See the [server configuration guide](server-config-migration.md).
 
-Naming: the TypeScript identifiers in §3 (`MakaiAuthApi`, `MakaiClient`,
-`createMakaiClient`, `MakaiStreamError`, and the rest) are the **shipped public
-API** and keep the `Makai` prefix; renaming them is a breaking change to every
-consumer and is not proposed here. What did change is the binary they drive and
-the commands they must not shell out to: Decision 0018 made Makai first-party and
-it ships as `oapx`, so the CLI commands this spec names as `makai auth ...` are
-`oapx auth ...`. Both spellings appear below; the `oapx` form is the current one.
-References to Makai issues (#3, #198, #199, #201, #202) name the upstream
-project and are left as they are.
+The TypeScript names and CLI spellings below are the ones used when this
+specification shipped. See the [TypeScript SDK](../sdk/typescript/README.md)
+for the current API.
 
 ## 1. Scope
 

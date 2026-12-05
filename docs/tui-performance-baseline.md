@@ -1,6 +1,6 @@
 # TUI PTY harness and performance baseline
 
-`scripts/tui-pty-driver.py` drives the real `makai --tui` binary inside a
+`scripts/tui-pty-driver.py` drives the `oxap` terminal UI inside a
 pseudo-terminal and measures it. It exists so every TUI polish or bug PR can
 replay the same scripted session and compare numbers against a recorded
 baseline, the same way `zig build bench` guards the streaming core (see
@@ -119,7 +119,7 @@ All timings are wall-clock (`time.monotonic`) measured at the PTY master:
 - `phases.model_picker_open_ms`, `phases.session_picker_open_ms` — Enter on the
   command to the picker title rendering.
 - `phases.quit_ms` — Enter on `/quit` to process exit.
-- `binary_size_bytes` — size of the measured `makai` binary.
+- `binary_size_bytes` — size of the measured `oxap` binary.
 - `tui_files`, `tui_loc` — `.zig` files and total lines under `zig/src/tui/`.
 
 Artifacts per run: `metrics.json` (also printed to stdout), `transcript.bin`
@@ -130,9 +130,9 @@ scenario (its own transcript/batches plus `frames.jsonl` and `notes.json`).
 ## Running it
 
 ```bash
-zig build install -Doptimize=ReleaseFast --prefix /tmp/makai-pty
-python3 scripts/tui-pty-driver.py --binary /tmp/makai-pty/bin/oxap --output-dir tui-pty-out
-python3 scripts/tui-pty-driver.py --binary /tmp/makai-pty/bin/oxap --output-dir tui-pty-out --scenario all
+zig build --build-file zig/build.zig install -Doptimize=ReleaseFast --prefix /tmp/oxap-pty
+python3 scripts/tui-pty-driver.py --binary /tmp/oxap-pty/bin/oxap --output-dir tui-pty-out
+python3 scripts/tui-pty-driver.py --binary /tmp/oxap-pty/bin/oxap --output-dir tui-pty-out --scenario all
 ```
 
 CI runs the `--scenario all` invocation in the `TUI PTY Harness` job on every

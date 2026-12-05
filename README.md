@@ -23,7 +23,7 @@ between a control layer and an agent loop: capabilities, session state, message
 submission, run lifecycle, streamed content, cancellation, and state recovery
 without binding to a specific transport.
 
-OAP layers are logical software boundaries, not deployment sides. A
+OXAP layers are logical software boundaries, not deployment sides. A
 presentation layer, control layer, agent loop, model provider, tool executor,
 resource provider, and binding can live in one process or across multiple
 transports while preserving the same protocol semantics. Adapters for existing
@@ -78,7 +78,7 @@ oxap serve --config server.json          # start the services selected by the do
 ## How oxap works
 
 `oxap` sits between whatever drives an agent and whatever runs it. Every
-client speaks the same OAP envelopes to it. Behind it there are two kinds of
+client speaks the same OXAP envelopes to it. Behind it there are two kinds of
 backend:
 
 - its own agent loop, which reaches any catalogued model provider;
@@ -92,10 +92,10 @@ flowchart TB
         direction LR
         tui["Terminal UI<br/><code>oxap</code>"]
         sdk["SDKs<br/>Python · Rust · TypeScript · Go"]
-        remote["Any OAP client<br/>stdio or HTTP + SSE"]
+        remote["Any OXAP client<br/>stdio or HTTP + SSE"]
     end
 
-    subgraph oapx["oxap — one binary"]
+    subgraph oxap["oxap — one binary"]
         direction TB
         hub["<b>serve</b><br/>many sessions · replay"]
         agent["<b>Raw Agent</b><br/>agent-control-core"]
@@ -232,7 +232,7 @@ only the old `~/.oapx` must be moved by hand first; `oxap` exits and says so.
 
 Select an adapter in the service document to run a third-party harness. The client sees the same envelopes either way. Each adapter is pinned
 to the harness versions its catalog entry in `harnesses/` names. Its
-`research/` ledger records everything the harness cannot express in OAP, and
+`research/` ledger records everything the harness cannot express in OXAP, and
 the client is told about those gaps rather than having them hidden.
 [Choosing a backend](docs/choosing-a-backend.md) says what each one needs to
 start and how it authenticates.
@@ -313,7 +313,7 @@ Run `oxap serve --config server.json` with raw stdio for both services.
 The [server migration guide](docs/server-config-migration.md) shows a complete document.
 
 The four SDKs — Python and TypeScript in `sdk/`, Rust in `rust/sdk/`, and Go
-in `go/sdk/` — use this OAP mode by default. The agent's selected
+in `go/sdk/` — use this OXAP mode by default. The agent's selected
 model can be changed mid-session with `session.model.switch`, and local
 authentication flows use the optional `+auth` unit. Dynamic provider
 attachment is specified but optional; a remote HTTP provider binding is
@@ -393,16 +393,15 @@ Claude's `session.open.reopen` reloads the bound CLI UUID through `--resume`,
 then reads `get_settings` for the actual model, effort and compaction policy.
 Recovery discloses that configuration belongs to the new process; only the
 conversation is restored. Missing native sessions return a typed
-`unsupported_feature` refusal; earlier OAP run events remain unavailable.
+`unsupported_feature` refusal; earlier OXAP run events remain unavailable.
 
 ## Specifications
 
-Implementing OAP natively? [**STABILITY.md**](STABILITY.md) describes the
-v0.1 pre-release contract: what will freeze at the first tag, what may still
-be added, how conformance is defined and answered, how long a deprecation runs,
-and what you are owed before a breaking change lands. Implementers who want
-notice of proposed breaking changes add themselves to
-[IMPLEMENTERS.md](IMPLEMENTERS.md).
+Implementing OXAP natively? Use the 0.2 drafts below and the wire identity in
+[Decision 0070](decisions/0070-one-server-with-agent-provider-and-hub-services.md#the-02-cutover-uses-one-set-of-names).
+[STABILITY.md](STABILITY.md) records the proposed commitment for the retired
+0.1 wire. Implementers who want notice of proposed breaking changes add
+themselves to [IMPLEMENTERS.md](IMPLEMENTERS.md).
 
 Current drafts:
 
@@ -625,7 +624,7 @@ many sessions over HTTP and SSE or multi-session stdio. See the
 
 
 `goxap serve` exposes the adapter registry over HTTP + Server-Sent Events so any
-client — not only Go hosts — can drive any OAP adapter. The daemon is a thin
+client — not only Go hosts — can drive any OXAP adapter. The daemon is a thin
 HTTP+SSE codec (`serve/servehttp`) over the embeddable `serve` package; its
 wire behavior is the contract the `client` package proves:
 
@@ -643,7 +642,7 @@ go run ./go/cmd/goxap serve [--config examples/oxap-serve.json] [--addr 127.0.0.
 Without `--config` the daemon serves the built-in memory reference adapter
 only. The registry document maps names to in-repo adapter configurations
 (`examples/oxap-serve.json` shows the shared entry types; the Copilot entry, which
-oapx does not serve, is in `examples/oxap-serve-go-copilot.json`); constructor requirements
+oxap does not serve, is in `examples/oxap-serve-go-copilot.json`); constructor requirements
 (absolute working directories, provider settings) surface at startup. The
 `environment` list of an entry is an explicit allowlist: a bare `NAME`
 forwards the value the daemon itself carries (unset names are omitted) and
@@ -695,7 +694,7 @@ state persists across restarts. Session entries accumulate for the daemon's
 lifetime (closed sessions stay listed with their final state); there is no
 eviction in v0.
 
-OAP operations exchange verbatim schema/v0.1 envelopes (rejected input gets a
+OXAP operations exchange verbatim schema/v0.1 envelopes (rejected input gets a
 correlated `error.response`; `GET /capabilities` responses cite a
 daemon-minted correlation id a client can pair with its own request envelope):
 
@@ -1114,12 +1113,12 @@ Research:
 - [OpenCode provider breadth and its model catalog](research/opencode-provider-catalog-mapping.md), with [Decision 0035](decisions/0035-a-model-entry-publishes-its-facts-and-absence-means-unknown.md) accepted on it
 - [Protocol feedback from eight adapter tranches](research/protocol-feedback-2026-09.md)
 
-### Implementing OAP natively
+### Implementing OXAP natively
 
-Every adapter in this repository translates a harness *into* OAP. An endpoint
-is the other direction: one agent loop that speaks OAP itself.
+Every adapter in this repository translates a harness *into* OXAP. An endpoint
+is the other direction: one agent loop that speaks OXAP itself.
 
-`drafts/endpoint-stdio.md` is the binding — OAP envelopes, one per line, over
+`drafts/endpoint-stdio.md` is the binding — OXAP envelopes, one per line, over
 stdin and stdout. It is deliberately narrower than `goxap serve --stdio`, which
 exposes a hub; an implementer should not have to build a registry, fourteen ops
 and multiplexed subscriptions to be conformant.
@@ -1127,7 +1126,7 @@ and multiplexed subscriptions to be conformant.
 ```sh
 go run ./go/cmd/goxap serve agent --backend memory # the reference endpoint: one adapter, raw envelopes
 go run ./go/cmd/goxap conformance                  # drive that reference endpoint and judge it
-go run ./go/cmd/goxap conformance --command "some-agent --oap" # drive somebody else's
+go run ./go/cmd/goxap conformance --command "some-agent --stdio" # drive somebody else's
 ```
 
 `oxap serve --config` can serve a raw Agent endpoint. `goxap` is this
@@ -1172,7 +1171,7 @@ Decisions:
 - [0015 — evidence from implementations we do not control](decisions/0015-evidence-from-implementations-we-do-not-control.md) (accepted)
 - [0016 — the model provider profile](decisions/0016-model-provider-profile.md) (proposed)
 - [0017 — provider provisioning](decisions/0017-provider-provisioning.md) (superseded before graduation by 0028)
-- [0018 — makai becomes first-party](decisions/0018-makai-becomes-first-party.md) (accepted)
+- [0018 — Makai Becomes First-Party, And What That Costs](decisions/0018-makai-becomes-first-party.md) (accepted)
 - [0019 — one binary, and the rewrite that gets there](decisions/0019-one-binary.md) (accepted; its oracle and retirement clauses are superseded by [0032](decisions/0032-go-and-zig-are-peers.md))
 - [0020 — error codes are declared, not enumerated](decisions/0020-error-codes-are-declared.md) (proposed)
 - [0021 — a tool policy says whether it outlives its run](decisions/0021-a-tool-policy-says-whether-it-outlives-its-run.md) (proposed)
@@ -1193,7 +1192,7 @@ Decisions:
 - [0036 — a presentation layer is not evidence for its own profile](decisions/0036-a-presentation-layer-is-not-evidence-for-its-own-profile.md) (accepted)
 - [0037 — presentation state is versioned, and every intent is idempotent](decisions/0037-presentation-state-is-versioned-and-every-intent-is-idempotent.md) (proposed)
 - [0038 — one released binary, and a library for every language](decisions/0038-one-released-binary-and-a-library-for-every-language.md) (accepted)
-- [0039 — a session is OAP's, and a harness is where it runs](decisions/0039-a-session-is-oaps-and-a-harness-is-where-it-runs.md) (accepted)
+- [0039 — A Session Is OAP's, and a Harness Is Where It Runs](decisions/0039-a-session-is-oaps-and-a-harness-is-where-it-runs.md) (accepted)
 - [0040 — a session reopens through its own binding](decisions/0040-a-session-reopens-through-its-own-binding.md) (accepted)
 - [0041 — cancel acceptance is judged when the cancel is checked](decisions/0041-cancel-acceptance-is-judged-when-the-cancel-is-checked.md) (accepted)
 - [0043 — auth providers carry how they accept a credential](decisions/0043-auth-providers-carry-how-they-accept-a-credential.md) (accepted)
@@ -1222,7 +1221,7 @@ credential presence alone never enables network traffic.
 Both Pi adapter trees reopen the recorded UUID and session file through
 `switch_session`. A missing, empty or mismatched file is refused before the
 native loader can create a new conversation. Recovered state reports the
-current model, thinking level and compaction switch; OAP runs and cursors do
+current model, thinking level and compaction switch; OXAP runs and cursors do
 not survive. The loopback gate also verifies conversation history survives a
 new process, and `OXAP_PI_CAPTURE_DIR` optionally records its native exchange.
 
@@ -1270,7 +1269,7 @@ artifact provenance is required.
 Both Hermes adapter trees reopen the stored session they bound through
 `session.resume`. A reload Hermes would auto-continue after a crash is refused,
 as is one still running, and an unknown stored session answers `4007` and is
-refused. Recovered state reports the model the session last ran under; OAP runs
+refused. Recovered state reports the model the session last ran under; OXAP runs
 and cursors do not survive. The integration gate also verifies the conversation
 survives a new gateway process, and `OXAP_HERMES_CAPTURE_DIR` optionally records
 both native reload exchanges.
@@ -1296,7 +1295,7 @@ in both directions into that directory; it is how
 
 Both ACP adapter trees reopen the binding's native session through the agent's
 advertised load or resume operation. Native load history stays outside the new
-OAP journal, and recovery reports the returned settings. The opt-in ACP gate
+OXAP journal, and recovery reports the returned settings. The opt-in ACP gate
 also verifies conversation history survives close and reopen, as recorded in the
 [current mapping ledger](research/acp-v1.21.2-mapping.md).
 

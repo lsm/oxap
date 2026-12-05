@@ -1,6 +1,6 @@
 # Bun Zig Patterns Research
 
-> Exploration of the Bun codebase (https://github.com/oven-sh/bun) to learn Zig best practices for the Makai project.
+> Exploration of the Bun codebase (https://github.com/oven-sh/bun) to learn Zig best practices for the OXAP project.
 >
 > **Date**: 2026-02-21
 > **Source**: tmp/bun (cloned repository, 1165 Zig files)
@@ -17,7 +17,7 @@
 6. [Testing Patterns](#6-testing-patterns)
 7. [HTTP/Networking Patterns](#7-httpnetworking-patterns)
 8. [Generic Programming Patterns](#8-generic-programming-patterns)
-9. [Recommendations for Makai](#9-recommendations-for-makai)
+9. [Recommendations for OXAP](#9-recommendations-for-oxap)
 10. [External vs Built-In Dependencies](#10-external-vs-built-in-dependencies)
 
 ---
@@ -83,7 +83,7 @@ Bun properly attributes external code:
 2. Write **their own high-level patterns** in Zig for ownership, async, and ergonomics
 3. **Translate** some C libraries to Zig (BoringSSL) for easier integration
 
-**For Makai**, we don't need the C/C++ dependencies, but we can adopt their **pure Zig patterns**:
+**For OXAP**, we don't need the C/C++ dependencies, but we can adopt their **pure Zig patterns**:
 - `MaybeOwned` for ownership tracking
 - `CowSlice` for copy-on-write
 - `StringBuilder` for efficient string building
@@ -901,9 +901,9 @@ pub inline fn isContainer(comptime T: type) bool {
 
 ---
 
-## 9. Recommendations for Makai
+## 9. Recommendations for OXAP
 
-Based on Bun's patterns, here are specific improvements for Makai's agent module:
+Based on Bun's patterns, here are specific improvements for OXAP's agent module:
 
 ### 9.1 Use Borrowed Types for Ownership Clarity
 

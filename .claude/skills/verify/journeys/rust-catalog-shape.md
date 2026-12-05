@@ -8,7 +8,7 @@ python3 .claude/skills/verify/scripts/rust-catalog-shape.py --output-dir /tmp/ox
 ```
 
 The helper rebuilds Go's `goxap validate`, Rust's public `validate` example and
-Zig's `oapx validate`, and directly observes their diagnostics and exits. Its
+Zig's `oxap validate`, and directly observes their diagnostics and exits. Its
 retained `results.json`, inputs, stdout and stderr must show zero disagreements
 on exact code sets and semantic phase. It does not rely on Zig's fixture cache.
 

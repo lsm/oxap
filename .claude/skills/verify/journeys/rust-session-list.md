@@ -7,11 +7,11 @@ python3 .claude/skills/verify/scripts/rust-session-list.py --output-dir /tmp/oxa
 ```
 
 The helper builds Go's `goxap validate`, Rust's public `validate` example and
-Zig's `oapx validate`, then directly replays the six former Rust gap fixtures,
+Zig's `oxap validate`, then directly replays the six former Rust gap fixtures,
 the paged/tie-order positive fixtures and repaired/boundary controls. Inspect
 `results.json` and the retained input, stdout and stderr files: all three
 consumers must agree on exact diagnostic code sets, semantic phase and exit
-status, with zero disagreements. Rebuilding and invoking `oapx` avoids relying
+status, with zero disagreements. Rebuilding and invoking `oxap` avoids relying
 on Zig's cached fixture tests.
 
 Oversized pages must draw `session_list_over_limit`, including 51 entries with

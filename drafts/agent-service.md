@@ -51,7 +51,7 @@ forwarded input against the bundled `schema/v0.1` before acting on it, exactly
 as `servehttp` does.
 
 The hub is a layer above an [endpoint](endpoint-stdio.md). An endpoint is one
-agent loop carrying raw OAP envelopes; the hub is a registry of many, carrying
+agent loop carrying raw OXAP envelopes; the hub is a registry of many, carrying
 those envelopes *inside* transport objects with their own correlation. A hub
 wire is not an endpoint wire and an implementer should not build one expecting
 the other.
@@ -63,7 +63,7 @@ security posture, and a port carries all of them or is not conformant.
 
 | rule | detail | pinned by |
 | --- | --- | --- |
-| **Loopback bind by default** | The HTTP daemon binds `127.0.0.1:6270`. Pointing it at an external interface is explicitly unsupported and opts out of the single-user model. | `TestServeDefaultAddrIsLoopback`. Zig: `oapx serve` with no transport flag binds `127.0.0.1:6270`, pinned by `the default bind is loopback, so every default user keeps the allowlist`; `the loopback allowlist is the three loopback spellings and nothing else` pins which binds are loopback at all, `a bind is read as a host and a port, and a malformed one says which part it is` pins every `--addr` refusal, and `the banner names the bound address, IPv4 plainly and IPv6 bracketed` pins what the banner prints |
+| **Loopback bind by default** | The HTTP daemon binds `127.0.0.1:6270`. Pointing it at an external interface is explicitly unsupported and opts out of the single-user model. | `TestServeDefaultAddrIsLoopback`. Zig: the default HTTP bind address is `127.0.0.1:6270`, pinned by `the default bind is loopback, so every default user keeps the allowlist`; `the loopback allowlist is the three loopback spellings and nothing else` pins which binds are loopback at all, `a bind is read as a host and a port, and a malformed one says which part it is` pins refusals of invalid addresses, and `the banner names the bound address, IPv4 plainly and IPv6 bracketed` pins what the banner prints |
 | **No authentication** | There is no credential, token or session cookie on either transport. Over stdio, spawning the process *is* the authorization. | structural: no auth code path exists on either transport, which is how the rule is kept — a test asserting an absence would only say the tree had not grown one yet |
 | **`Host` allowlisted on a loopback bind** | When the bind address names `localhost`, `127.0.0.1` or `::1`, only requests whose `Host` header names one of those three are served; anything else is refused `403`. Comparison is case-insensitive and the port is stripped, and **a bracketed host has to carry a port**, which is what Go's split produces: `Host: [::1]` with no port is refused, and so is one that opens a bracket it never closes. A non-loopback bind has no allowlist. | `TestHostAllowlist`, `TestLoopbackHosts`. Zig: `a Host header is compared without its port and without case` and `a bind that is not loopback has no allowlist, so nothing is refused`, against a real listener — refused as an `error.response` carrying `unrecognized_host`, which is what `D1` fixed in Go |
 | **`Origin` refused on every route** | A request carrying any `Origin` header is refused `403 cross_origin_request`. The check wraps the whole mux rather than living in the routes that read a body, so it covers `close` and every route not yet written. | `TestEveryRouteRefusesABrowserOrigin`, `TestReadRequestRefusesBrowserOrigins`, `TestTheOriginBoundaryHoldsWithoutAHostAllowlist`. Zig: `a request carrying both an Origin and a foreign Host is refused the Origin first` and `the daemon answers over a real socket, and the bytes say which refusal it was` — both over a real listener, so the order and the bytes on the wire are pinned rather than asserted |
@@ -81,7 +81,7 @@ member is refused, and the refusal names the first unknown member in sorted
 order so it does not depend on map iteration. Trailing data after the object is
 refused.
 
-`oapx serve` reads the same document through the same decoder, so the two trees
+`oxap serve` reads the same document through the same decoder, so the two trees
 judge one document the same way. Without `--config` the hub serves the built-in
 memory reference adapter alone; with it, every entry is constructed at startup
 and an entry whose own requirements are not met is refused before the hub
@@ -95,7 +95,7 @@ An adapter entry takes exactly these members: `type`, `executable`, `args`,
 `environment`, `working_directory`, `model`, `journal_capacity`,
 `allowed_tools`, `unrestricted_tools`, `approval_policy`, `sandbox`,
 `provider`, `max_tokens`, `agent_config`, `system_prompt`, `endpoint`, `agent`,
-`any_directory`, and in `oapx` also `model_provider` and `model_endpoint`.
+`any_directory`, and in `oxap` also `model_provider` and `model_endpoint`.
 `type` defaults to the entry's own name, so a registry of one memory adapter
 needs nothing but its name. Without `--config` the hub serves the built-in
 memory reference adapter alone.
@@ -104,7 +104,7 @@ memory reference adapter alone.
 entry whose `type`, or whose way of reaching its harness, the hub has no adapter
 for is refused at load, naming the entry, before anything is served. `goxap`
 refuses an `oxap` entry and a `codex` entry naming an `endpoint`, both of which
-only `oapx` builds; under Decision 0038 `goxap` is internal and is not obliged to
+only `oxap` builds; under Decision 0038 `goxap` is internal and is not obliged to
 build them. A document naming either is an `oxap` document, as one carrying
 `model_provider` is, so `examples/oxap-serve.json` names neither.
 
@@ -119,7 +119,7 @@ session open and close, prompt delivery, and streamed run events. The
 [harness delivery journey](../.claude/skills/verify/journeys/harness-delivery.md)
 drives the same native peer through the Go, Rust and Zig hubs.
 
-The `copilot` type is built by `goxap` and by the Rust hub, not by `oapx`: each
+The `copilot` type is built by `goxap` and by the Rust hub, not by `oxap`: each
 registry constructs the pinned headless Copilot CLI adapter with the entry's
 executable, arguments, explicit environment, working directory, model and
 journal capacity. The Zig hub has no registry constructor for this type and
@@ -137,16 +137,16 @@ refusing the Go-only example. It claims no live Copilot authentication or model
 response.
 
 `model_provider` names a catalog row as a claude, codex, or deepseek entry's model provider,
-and is `oapx`'s own under Decision 0038: Go and Rust refuse it as an unknown
-member, so a document carrying it is an `oxap` document. `oapx` translates it
+and is `oxap`'s own under Decision 0038: Go and Rust refuse it as an unknown
+member, so a document carrying it is an `oxap` document. `oxap` translates it
 into Claude Code's official settings, recorded in the 2.1.282 ledger's
 *Model-provider settings* section, and nothing else: `ANTHROPIC_BASE_URL` is the
 row's catalogued `anthropic-messages` endpoint, without a trailing `/v1` the
 catalog records as part of it, and the row's key goes to the child as
-`ANTHROPIC_API_KEY` (`x-api-key`, as `oapx` sends it itself) or, when it came
+`ANTHROPIC_API_KEY` (`x-api-key`, as `oxap` sends it itself) or, when it came
 from `ANTHROPIC_AUTH_TOKEN`, under that name. Both are added after the variables
 the entry lists, and the child still inherits nothing else. The endpoint is the
-catalog's: a `base_url_env` or a `providers.json` override moves `oapx`'s own
+catalog's: a `base_url_env` or a `providers.json` override moves `oxap`'s own
 requests, not the harness's. Each of these is refused at startup, naming the
 entry: a row that is not catalogued, one with no `anthropic-messages` endpoint, an
 `environment` that already sets one of the three variables, a row with no key,
@@ -166,7 +166,7 @@ running app-server chose its provider when it started.
 
 A deepseek entry passes the row's catalogued `anthropic-messages` endpoint
 as `DEEPSEEK_BASE_URL` and its key as `DEEPSEEK_API_KEY`, after the entry's
-`environment`. For `opencode-go`, `oapx` reads `OPENCODE_API_KEY` from the hub
+`environment`. For `opencode-go`, `oxap` reads `OPENCODE_API_KEY` from the hub
 process environment and falls back to its credential store. Startup refuses
 the named entry for an unknown row, a missing endpoint or key, an OAuth login,
 or either translated variable already set in `environment`. The dsh
@@ -326,7 +326,7 @@ once and both transports obey it; the tables below say which shapes differ.
 
 ### What is shared
 
-- **OAP operations exchange verbatim `schema/v0.1` envelopes.** A request
+- **OXAP operations exchange verbatim `schema/v0.1` envelopes.** A request
   envelope arrives exactly as a body would and is validated against the same
   bundled schema before the hub acts on it. Schema validity is judged *before*
   the control gate, on both transports.
@@ -500,7 +500,7 @@ and its state updates share the same ordered session counter. A failed session
 event stream ends the endpoint so the host can read state. The sequence belongs to the hosted
 session for its lifetime, not to a subscription or a transport connection;
 independent endpoints host distinct sessions and do not share counters. The
-oapx adapter reports background command starts and ends and includes tasks in
+oxap adapter reports background command starts and ends and includes tasks in
 session state. A job completion wakes its session, and close publishes endings
 with `session_closed` before ending its subscriptions. Task output follows
 separately. The Zig hub forwards the Codex adapter's
@@ -839,18 +839,18 @@ restart. It refuses `withdraw_held` with `invalid_request`, naming the first
 id, before the backend opens. Zig: `a reopen withdrawing a prompt the endpoint does not hold is
 refused naming it before the backend opens`.
 
-`oapx serve` (Zig only) saves each
+`oxap serve` (Zig only) saves each
 session of an `oxap` entry by default the way the terminal UI saves its own, under
 `~/.oxap/sessions`, and load it back when the session is reopened, so such a
 session outlives the hub process and advertises `session.open.reopen`. Such a
 session reports its own id as its native id, and `work.read` reads its turns
 from the saved transcript, also once the hub has restarted; reading never
 touches the recorder saving a live session. Credentials are never saved.
-`--no-save-oapx-sessions` turns this off, and so does a missing `HOME`, which
-`oapx serve` says on stderr; `--save-oapx-sessions` asks for it explicitly and
-refuses to start when it cannot open the store. Without saving, an `oxap` session
+Set `agent.save_sessions: false` to turn this off. With no `HOME`, the server
+reports on stderr that it cannot save sessions. Setting `agent.save_sessions: true`
+explicitly makes startup fail if the server cannot open the store. Without saving, an `oxap` session
 lives only as long as the process, reports no native id, and is read from the
-hub's memory as before. Pinned by `a served oapx session's events are saved,
+hub's memory as before. Pinned by `a served oxap session's events are saved,
 read back without adopting it, and load back as its conversation once the store
 is opened again` and `a native read is offered only with a history reader, and
 reads each saved user message and the last reply before the next`.
@@ -888,11 +888,11 @@ ran which session, under which pin, in which home and directory, with which
 model, reasoning level and compaction policy — and what it must never hold. A reopen reads it: when the hub holds no
 record for the session in memory (it restarted), the latest entry in the file
 names the adapter and the native session id handed back to it. Both hubs take
-the flag (`goxap serve` and `oapx serve`) and write the same line, a CRC-32 of the
-JSON entry and the entry, so either hub reads the other's file. `oapx` rewrites
+the flag (`goxap serve` and `oxap serve`) and write the same line, a CRC-32 of the
+JSON entry and the entry, so either hub reads the other's file. `oxap` rewrites
 the file atomically on every append, so its own writes are never torn, and
 refuses a reopen when the file holds a record that does not check out rather
-than reading past it. `oapx` records the adapter's configured working directory but not
+than reading past it. `oxap` records the adapter's configured working directory but not
 the home or the tool source ids `goxap` also writes, and a write it could not
 make is reported by the next reopen that finds no binding instead of passing
 as an unknown session.
@@ -1035,7 +1035,7 @@ this. The daemon also caps
 the body at 16 MiB, and answers a refusal as an `error.response` envelope
 carrying the request's `in_reply_to`, `session_id` and `run_id` so a client can
 correlate it. The two listings answer plain JSON rather than an envelope,
-because they are daemon management rather than an OAP operation.
+because they are daemon management rather than an OXAP operation.
 
 The three codes this gate can answer — `unsupported_media_type`,
 `request_too_large` and `request_read` — belong to the transport, not to any
@@ -1664,7 +1664,7 @@ the resolved attachments that the hub retains in memory. It must be
 idle, with no run, no pending interaction and no held subscription. It must have
 no live background job, and this fails closed: an adapter that cannot report its
 background work never parks, because silently killing a user's background shell
-is worse than holding a process. Today `memory`, `oapx`, `claude` and `codex` report it.
+is worse than holding a process. Today `memory`, `oxap`, `claude` and `codex` report it.
 The `claude` adapter counts a session as busy until its first turn settles, since
 `--resume` finds nothing before that. It also counts each task Claude Code reports
 started and has not reported ended. Once a task ends, the session stays busy until
@@ -1681,8 +1681,8 @@ the tools, metadata and allowed degraded features a session opened with in memor
 for the reopen; a park lasts only as long as the process, so they never reach the
 binding store.
 
-`oapx serve` parks a parkable session once it has been idle for five seconds.
-`--park-after <seconds>` changes that limit, and `--park-after 0` turns parking off. Input to a session and its events
+`oxap serve` parks a parkable session once it has been idle for five seconds.
+`agent.park_after` sets the limit in seconds. Set it to zero to turn parking off. Input to a session and its events
 count as activity. Reading it does not, so a client polling `state` keeps nothing
 awake. A refused park does not restart that clock, so a session parks as soon as what
 refused it ends.
@@ -1695,7 +1695,7 @@ idle, none of them waking it. Every operation that needs the harness wakes it
 first. Closing a parked session releases it with nothing to stop. A failed reopen
 is that operation's failure, and the session stays parked.
 
-An oapx session that holds any job record, running or ended, does not park. A
+An oxap session that holds any job record, running or ended, does not park. A
 reopen would start with an empty job table, and the task draft requires an ended
 task to remain until session close, so a session keeps its harness until it
 closes once it has started a background job. Carrying job records across a park
@@ -1709,7 +1709,7 @@ is a later decision.
 | A session parks once idle past the limit, activity puts that off and a read does not | Zig: `a session parks once it has been idle past the limit, and activity puts that off`; see D37 |
 | A park the limit reached but a hold refused happens as soon as the hold ends | Zig: `a hold that outlasts the limit parks the session as soon as it ends`; see D37 |
 | A session that cannot report live work never parks | Zig: `a session that cannot report live work never parks`; see D37 |
-| `oapx serve` parks after five idle seconds by default, and never with `--park-after 0` | `.claude/skills/verify/scripts/oxap-park-default.py`, run by `ci-zig.yml`; see D37 |
+| `oxap serve` parks after five idle seconds by default, and never with `agent.park_after: 0` | `.claude/skills/verify/scripts/oxap-park-default.py`, run by `ci-zig.yml`; see D37 |
 | A session with a live tool source does not park | Zig: `a session with a live tool source does not park`; see D37 |
 | A wake reopens with what the session opened with | Zig: `a wake reopens with the tools and metadata the session opened with`; see D37 |
 | `state` answers a parked session without waking it | Zig: `state answers a parked session from what it stored and does not wake it`; see D37 |
@@ -2057,7 +2057,7 @@ hold is read through its latest binding, closed ones included. Over HTTP it is
   `history_failed` (500) when the session history cannot be read.
 - **Both trees serve it** through an adapter's own reader: Zig's
   `transcript_load` slot, Go's `adapter.TranscriptLoader`. Today only Zig's
-  `oapx` has one, so every Go adapter answers `unsupported_feature` until its
+  `oxap` has one, so every Go adapter answers `unsupported_feature` until its
   reader moves into `transcript.load`.
 - **pinned by:** Go: `TestTranscriptReadsAHeldOrClosedSessionThroughItsAdapterAndRefusesAsZigDoes`,
   `TestTheRouteTableIsComplete`, and the cross-tree scenario `the transcript op
@@ -2217,7 +2217,7 @@ schema gate rejects an envelope that omits its session ID.
 ### `task_output`
 
 A host reads a session task's output through a `session.task.output.request`
-envelope. Zig's oapx adapter serves background-job output; Go adapters can
+envelope. Zig's oxap adapter serves background-job output; Go adapters can
 implement the optional task output reader. The response and byte-offset rules
 are specified in [triggered runs](triggered-runs.md).
 
@@ -2252,7 +2252,7 @@ are specified in [triggered runs](triggered-runs.md).
   answered on its own route, and one naming nothing, an unadvertised setting or
   an absent session is refused` and `a settings update reaches the session's
   adapter, and one naming nothing or another session is refused before it`.
-  `oapx serve --stdio` serves the op through the same `Frontend.settingsControl`
+  The multi-session stdio binding serves the op through the same `Frontend.settingsControl`
   the daemon route runs.
 
 ### `session.model.switch`
@@ -2350,7 +2350,7 @@ client is what a real host does and a port must satisfy it too.
 
 The `clients/ts` integration suite runs against **both** hubs: `ci.yml` builds
 `goxap serve`, and the `hub-clients-ts` job in `ci-zig.yml` runs the same suite
-unchanged against the built `oapx serve`, selected by `OXAP_TS_HUB`. It covers a
+unchanged against the built `oxap serve`, selected by `OXAP_TS_HUB`. It covers a
 whole lifecycle with both gates answered, a queued run, a reconnect after a
 client drops its stream mid-run (G2, #399), and a request body cut short by a
 half-close, which both hubs refuse `400 request_read` (G10).
@@ -2458,8 +2458,8 @@ first be asked to stop.
 
 The Zig adapter session contract offers an optional `set_ready` observer.
 Registering it immediately notifies the observer so existing output is visited.
-The native oapx adapter forwards runtime stream notifications and signals its
-published OAP output. Runtime pushes signal after publishing their event and
+The native oxap adapter forwards runtime stream notifications and signals its
+published OXAP output. Runtime pushes signal after publishing their event and
 backpressure warning. The session owner registers or detaches the adapter
 observer, and runtime producers may signal from other threads. Detaching waits for an in-flight runtime notification,
 and runtime teardown detaches before stopping its producers. An observer only
@@ -2474,7 +2474,7 @@ The Zig Hub queues each observed session once on a shared ready queue. Its
 nonblocking close-on-exec pipe wakes POSIX hosts when the queue becomes
 nonempty. Queue tokens stay stable while the session array moves. Closing or
 parking detaches the observer before releasing the token, and a refused close
-that keeps a session restores observation. Parking delivers pending OAP output
+that keeps a session restores observation. Parking delivers pending OXAP output
 before destroying the harness. An open that fails after adoption releases its
 entry and observer. Ready visits and fallback visits share the 64-session,
 4 ms pass budget. Backends with readable handles, background jobs, or no
@@ -2549,7 +2549,7 @@ for the next exit. Go's context cancels the same call, which is why Go's
 | Every run a snapshot lists is cancelled | `TestCloseCancelsEveryRunTheSnapshotLists` |
 | A run named only as the active run is still cancelled | `TestCloseFallsBackToTheNamedActiveRun` |
 | The window is 10 s for the hub, 5 s per stdio stage | every shutdown test drives a short custom window (`TestShutdownBoundedWhileWorkerStuck`, `TestTeardownStopsWhenAWriteParksForever`); **gap G8** — only the defaults are unpinned |
-| SIGINT and SIGTERM end serving as Decision 0050 rule 4 maps them, and the exit is zero | Go: the first starts a graceful shutdown, the second forces it, a third ends serving outright, and `runHub` returns nil. Zig: `oapx serve` installs both handlers before it serves; the first signal starts a graceful shutdown and the second forces it, and once serving ends the sweep runs on the signal path exactly as it runs on a hangup. Rust: `oxap-rust-hub serve --stdio` maps them as Go does, a third ending serving even while an earlier shutdown or a `shutdown` request is parked, and `serve --addr` maps the first two the same way; no Rust test pins a third signal on HTTP |
+| SIGINT and SIGTERM end serving as Decision 0050 rule 4 maps them, and the exit is zero | Go: the first starts a graceful shutdown, the second forces it, a third ends serving outright, and `runHub` returns nil. Zig: `oxap serve` installs both handlers before it serves; the first signal starts a graceful shutdown and the second forces it, and once serving ends the sweep runs on the signal path exactly as it runs on a hangup. Rust: `oxap-rust-hub serve --stdio` maps them as Go does, a third ending serving even while an earlier shutdown or a `shutdown` request is parked, and `serve --addr` maps the first two the same way; no Rust test pins a third signal on HTTP |
 | **Where a signal can be taken, it is; where the loop cannot observe one, the default disposition stands** | Zig: `hubTakesSignals` gates the handler and the pollable handle on the same answer, because installing a handler the loop never polls for is worse than not installing one. On Windows the stdio read is not pollable, so the hub installs no console handler, says so on stderr, and Ctrl+C terminates the process as it did before — a bounded sweep on a signal is [#460](https://github.com/lsm/oxap/issues/460)'s work, not this rule's |
 
 ## Known gaps
@@ -2723,7 +2723,7 @@ byte-for-byte comparison on their first request.
 stamped with the revision its *lister* served it under, which is what makes the
 draft's "refuse one that disagrees with the descriptor" check possible at all.
 
-**D21 is fixed** ([#1129](https://github.com/lsm/oxap/issues/1129)): `oapx serve --addr`
+**D21 is fixed** ([#1129](https://github.com/lsm/oxap/issues/1129)): the Zig HTTP binding
 decodes `Transfer-Encoding: chunked` in the loop's body phase, with the 16 MiB cap on the decoded
 body. Chunk extensions and a trailer are read and dropped, and framing overhead is bounded by
 `net/http`'s own rule: 16 bytes per chunk plus twice its data are free, and more than 16 KiB of
@@ -2816,8 +2816,8 @@ are "stamped with the revision the lister served it under", and both name
 | **The fix** | `hub.OpenRequest` gains `message_json`, the hub registers the subscription before running the submission, and the answer carries `admitted_submit_requests`. For the subscribing case, the `Frontend` needs a held subscription — the same thing `events` needs — so both unblock together. This is `submit`'s work, not `open`'s: the same PR that serves `submit` on the wire is the one that can admit a message at open time. |
 | **The refusal's precedence** | It is checked **before** the adapter is looked up and before the revision gate runs, so an open naming an unregistered adapter *and* carrying a message answers `unsupported_feature` where Go answers `unknown_adapter`, and a subscribing open citing a stale revision answers `unsupported_feature` where Go answers `stale_capabilities`. Go's `openOp` looks the adapter up first and gates second, so both of those win there. Hoisting the refusal means it lives in the hub rather than the frontend, which is where it stops existing: the moment `submit` admits a message and `events` admits a subscription, neither refusal is there to be out of order. It is recorded rather than fixed because every input that reaches the difference is already divergent under this row. |
 | **Over HTTP** | The subscribing half is served: `POST /adapters/{name}/sessions` holds the subscription the open registered, and the `events` request with no cursor adopts it — Zig: `a subscribing open holds its subscription, and the events request with no cursor adopts it from the first envelope`. Both halves are now served on both transports: the `message` half by the `Zig does` row, the stdio `subscribe` half by the last row. |
-| **Stdio events, 2026-10-06** | `oapx serve --stdio` serves `events`: it acknowledges with `null`, then writes each envelope as `{"event":"envelope","id":N,"session_id":…,"sequence":…,"envelope":…}` on the request's id, and ends with `oxap-replay-gap`, `oxap-subscribed` first when it joined mid-run, `oxap-overflow`, `oxap-session-closed`, `oxap-stream-failed` or `oxap-frame-limit`, in Go's shapes. Zig: `events acknowledges, then streams the run's envelopes on its own id and stays open past the terminal`, `events refuses an absent session ahead of everything, an unreadable cursor, a run without a cursor and a parameter it does not take` (an `after` that is not an unsigned sequence is `invalid_cursor`), `a subscription whose session closes ends with oxap-session-closed`. A subscribing open hands its subscription to the same stream (the last row). |
-| **Stdio controls, 2026-10-06** | `oapx serve --stdio` now serves `submit`, `resolve`, `cancel` and `settings`, each through the `Frontend` function the daemon route calls (`submitControl`, `resolveControl`, `cancelControl`, `settingsControl`), so the two transports answer one implementation. Zig: `submit, resolve and cancel answer over stdio as they do over HTTP, each correlated to its request` and `the control ops refuse as the HTTP routes do`. `events` followed in the next change (the row above). |
+| **Stdio events, 2026-10-06** | the Zig multi-session stdio binding serves `events`: it acknowledges with `null`, then writes each envelope as `{"event":"envelope","id":N,"session_id":…,"sequence":…,"envelope":…}` on the request's id, and ends with `oxap-replay-gap`, `oxap-subscribed` first when it joined mid-run, `oxap-overflow`, `oxap-session-closed`, `oxap-stream-failed` or `oxap-frame-limit`, in Go's shapes. Zig: `events acknowledges, then streams the run's envelopes on its own id and stays open past the terminal`, `events refuses an absent session ahead of everything, an unreadable cursor, a run without a cursor and a parameter it does not take` (an `after` that is not an unsigned sequence is `invalid_cursor`), `a subscription whose session closes ends with oxap-session-closed`. A subscribing open hands its subscription to the same stream (the last row). |
+| **Stdio controls, 2026-10-06** | the Zig multi-session stdio binding serves `submit`, `resolve`, `cancel` and `settings`, each through the `Frontend` function the daemon route calls (`submitControl`, `resolveControl`, `cancelControl`, `settingsControl`), so the two transports answer one implementation. Zig: `submit, resolve and cancel answer over stdio as they do over HTTP, each correlated to its request` and `the control ops refuse as the HTTP routes do`. `events` followed in the next change (the row above). |
 | **No longer refused, 2026-10-06** | A subscribing open was refused over stdio, because the op discarded the subscription the hub registered and stdio had no `events` to drain it. It now answers, then streams that subscription on the open's own id, as Go's `serveOpen` does; it counts against the frontend's subscription ceiling and is `busy` past it, and an answer too large to frame closes the subscription and is `response_too_large`, rolling an unnamed session back. Zig: `a subscribing open answers, then streams the session's envelopes on the open's own id` and `a subscribing open past the subscription ceiling is busy, and one whose answer cannot be framed streams nothing`. |
 
 ### D27 — an `oxap` registry entry is served by `oxap serve --config` and refused by `goxap serve` — CLOSED
@@ -2825,7 +2825,7 @@ are "stamped with the revision the lister served it under", and both name
 | | |
 | --- | --- |
 | **The draft says** | A registry entry's `type` names an adapter the hub constructs; [the registry](#the-registry) lists `oxap` as Zig's own agent loop. |
-| **Go does** | Refuses the entry: `buildAdapter` has no `oxap` case, because there is no Go adapter over oapx's loop. |
+| **Go does** | Refuses the entry: `buildAdapter` has no `oxap` case, because there is no Go adapter over oxap's loop. |
 | **Zig does** | Builds it from the same production runtime as a raw Agent selecting an `oxap` entry. |
 | **Why it matters** | One document is not portable between the two hubs once it names an `oxap` entry, which is why `examples/oxap-serve.json` does not name one. Closing it needs a Go adapter that spawns `oxap serve --config` with a raw Agent selecting an `oxap` entry, which is adapter work rather than hub work. |
 | **Now** | Not a divergence: [the registry](#the-registry) lets a hub refuse an entry it does not build, and `goxap`'s refusal is that rule (owner, 2026-10-17, #1133). |
@@ -2838,24 +2838,24 @@ are "stamped with the revision the lister served it under", and both name
 | **Zig did** | `Hub.submit`, `compact`, `resolve`, `resolveCall` and `cancel` released the session on the adapter's `SessionClosed` and answered `404 unknown_session`. |
 | **Now** | They release it and answer `session_closed`, as `Hub.updateSettings` already did. Pinned by `a control the adapter finds closed answers session_closed and releases the session, as Go does`. A later request for the released session is `unknown_session` in both trees. |
 
-### D29 — a `codex` entry naming an `endpoint` relays to Codex's shared app-server in `oapx serve` and is refused by `goxap serve` — CLOSED
+### D29 — a `codex` entry naming an `endpoint` relays to Codex's shared app-server in `oxap serve` and is refused by `goxap serve` — CLOSED
 
 | | |
 | --- | --- |
 | **The draft says** | An entry's `endpoint` names a server the adapter connects to rather than a process it starts (the `attach` way proposed in #905). |
 | **Go does** | Refuses a `codex` entry with an `endpoint`: there is no Go client for the WebSocket Codex's managed daemon speaks on its control socket. |
-| **Zig does** | Accepts `unix://<path>`: the adapter starts `oapx codex-bridge --sock <path>` in place of `codex app-server`, and the bridge relays the adapter's newline-framed JSON-RPC to that socket's WebSocket. Any other scheme is refused, and so is an entry naming an `endpoint` beside an `executable` or `args`. The relay runs whatever Codex version the daemon is (0.159.2 when probed), not the pinned corpus version: the adapter does not check it. |
+| **Zig does** | Accepts `unix://<path>`: the adapter starts `oxap codex-bridge --sock <path>` in place of `codex app-server`, and the bridge relays the adapter's newline-framed JSON-RPC to that socket's WebSocket. Any other scheme is refused, and so is an entry naming an `endpoint` beside an `executable` or `args`. The relay runs whatever Codex version the daemon is (0.159.2 when probed), not the pinned corpus version: the adapter does not check it. |
 | **Why it matters** | A document naming a codex `endpoint` is not portable between the hubs. Closing it needs the same relay in Go. |
 | **Now** | Not a divergence: [the registry](#the-registry) lets a hub refuse a way of reaching a harness it does not build, and `goxap`'s refusal is that rule (owner, 2026-10-17, #1133). |
 
-### D30 — the work verbs are served by `oapx serve` and not by `goxap serve` (closed 2026-10-07)
+### D30 — the work verbs are served by `oxap serve` and not by `goxap serve` (closed 2026-10-07)
 
 | | |
 | --- | --- |
 | **The draft says** | `serve` answers the work profile's verbs ([work](work.md)), starting with `work.status` and `work.list` over the sessions it holds. |
 | **Go does** | Serves them on both transports since 2026-10-07, through one implementation both call (`go/internal/workwire`): the same projection, history, turns, adoption flag and `any_directory` placement, with the same answers and refusals, including `backend_failed` when a native list fails during adoption. The stdio differential (`the work verbs refuse what they cannot serve and list an empty hub`) and the TypeScript client test run the verbs against both trees. The Go adapters list their native sessions where Zig does (ACP, Claude, Codex, Hermes, OpenCode, Pi), and all of those but Hermes read them. |
-| **Zig does** | Serves both on both transports. A piece of work's status is projected from the session's state and, when it is idle, the latest terminal envelope in its journal; `last_reply` is the latest `run.completed`'s `final_response` text, cut at 4 KiB. `work.list` groups by directory, most recent first, filtered by `directory` and `adapters`, paged by `limit` and `cursor`, and searched through the native lists that take a term, as the draft says. `work.start` opens with the message (D11) and keeps the title, or, given a `native_id` from `work.list`, adopts that harness session by resuming it under a new OAP id and submits the message to it, refused `run_active` while the harness lists it running; `work.send` submits with `delivery: auto`; `work.stop` cancels the active run and answers a session with none unchanged; A session the history names that `serve` does not hold (closed, or left by a restart) is listed with `held: false` and its `live` or `closed` state, closed ones only on `include_closed`; `work.status`, `work.read` and `work.stop` answer it without reopening, and `work.send` reopens it through its binding (0040) first, which an adapter without `session.open.reopen` refuses. `work.read` reads the harness's own transcript where the adapter can (Claude Code's project jsonl, Codex `thread/turns/list`, Pi's session file, OpenCode's `GET /api/session/<id>/message`, an ACP agent's `session/load` replay), for held and unheld sessions, so it survives a restart; otherwise, or when that transcript is empty or unreadable, it returns the turns `serve` recorded in memory: each submitted user message, and each run's outcome with its reply text, the last 512 kept, each cut at 64 KiB. |
-| **Why it matters** | Recorded as how it was: a caller of the work profile had to use `oapx serve` until Go served it. |
+| **Zig does** | Serves both on both transports. A piece of work's status is projected from the session's state and, when it is idle, the latest terminal envelope in its journal; `last_reply` is the latest `run.completed`'s `final_response` text, cut at 4 KiB. `work.list` groups by directory, most recent first, filtered by `directory` and `adapters`, paged by `limit` and `cursor`, and searched through the native lists that take a term, as the draft says. `work.start` opens with the message (D11) and keeps the title, or, given a `native_id` from `work.list`, adopts that harness session by resuming it under a new OXAP id and submits the message to it, refused `run_active` while the harness lists it running; `work.send` submits with `delivery: auto`; `work.stop` cancels the active run and answers a session with none unchanged; A session the history names that `serve` does not hold (closed, or left by a restart) is listed with `held: false` and its `live` or `closed` state, closed ones only on `include_closed`; `work.status`, `work.read` and `work.stop` answer it without reopening, and `work.send` reopens it through its binding (0040) first, which an adapter without `session.open.reopen` refuses. `work.read` reads the harness's own transcript where the adapter can (Claude Code's project jsonl, Codex `thread/turns/list`, Pi's session file, OpenCode's `GET /api/session/<id>/message`, an ACP agent's `session/load` replay), for held and unheld sessions, so it survives a restart; otherwise, or when that transcript is empty or unreadable, it returns the turns `serve` recorded in memory: each submitted user message, and each run's outcome with its reply text, the last 512 kept, each cut at 64 KiB. |
+| **Why it matters** | Recorded as how it was: a caller of the work profile had to use `oxap serve` until Go served it. |
 
 ### D31 — Go refused a schema-valid `sequence` spelled `1.0` as `malformed_json` — FIXED
 
@@ -3166,7 +3166,7 @@ says `Allow: GET`, and its route test pins that. Answering `GET, HEAD` for a
 ### D37 — Parking is not in every tree yet
 
 [Parking](#parking) lands one tree at a time. Zig parks and wakes a session, by
-default after five idle seconds and never with `--park-after 0`; Go and Rust have no
+default after five idle seconds and never with `agent.park_after: 0`; Go and Rust have no
 park at all.
 
 ### D38 — Session model switch has no HTTP route
@@ -3184,7 +3184,7 @@ first two; the third is about bytes and is named here so nobody reads the
 member comparison as a byte comparison.
 
 - **An envelope's member order.** Go's `protocol.Envelope` struct writes
-  `payload` straight after `id`; `zig/src/protocol/oap/envelope.zig` writes it
+  `payload` straight after `id`; `zig/src/protocol/oxap/envelope.zig` writes it
   last. Same members, same values, different bytes. The ids, the codes, the
   wording and every member agree, and the zig stdio frontend mints the same
   `oxap-request-N` and `oxap-response-N` in the same per-op order Go spends its

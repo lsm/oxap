@@ -3380,7 +3380,7 @@ not yet contain. Makai graduates T3c by adding that case and advertising
 ### Where the MCP client lives
 
 Adapter-side passthrough (T3a and T3b) first: the harness owns the MCP
-client; OAP describes, attaches, and observes. Serve-side connector second,
+client; OXAP describes, attaches, and observes. Serve-side connector second,
 as a `serve` feature on T3c, and only onto adapters that can carry it: the
 hub can host the MCP client, but it cannot execute a tool the adapter will
 never call. Provisioning requires the adapter to accept
@@ -4198,7 +4198,7 @@ One envelope pair, `transcript.load.request` / `transcript.load.response`: a
 cursored read of a session's persisted entries. Pi is the evidence —
 `get_entries { since }`, which its ledger calls "a genuine cursor-shaped
 transcript reconstruction primitive, but reconstruction, not event replay".
-That distinction is the unit's boundary: OAP already has replay, resume and
+That distinction is the unit's boundary: OXAP already has replay, resume and
 reconciliation as core recovery, and has never had a read of what was
 persisted.
 
@@ -4210,10 +4210,10 @@ older evidence and more of it, and behind T7, since a client reopens a session
 before it reads the session's history.
 
 [Decision 0039](../decisions/0039-a-session-is-oaps-and-a-harness-is-where-it-runs.md)
-adds one constraint: the unit's entries and its cursor are OAP's vocabulary,
+adds one constraint: the unit's entries and its cursor are OXAP's vocabulary,
 not a harness's rows. That answers the first question in part — the cursor is
-OAP's opaque string, not a harness entry id — and it lets the same read serve
-a session whose store is later OAP's own. ACP's `session/load`, which replays
+OXAP's opaque string, not a harness entry id — and it lets the same read serve
+a session whose store is later OXAP's own. ACP's `session/load`, which replays
 the whole conversation through `session/update` before it answers, is a second
 piece of evidence beside pi's.
 
@@ -4299,7 +4299,7 @@ the `session-list` unit, judged by both validators, with positive and negative
 fixtures. The second slice is step 1 of the gate: `goxap serve agent`, over the
 memory reference and given `--session-history`, advertises `session.list` at
 `emulated` and answers it from that file, the Go conformance runner checks it, and
-both `oapx` endpoints refuse it naming the key. No pinned harness is evidence
+both `oxap` endpoints refuse it naming the key. No pinned harness is evidence
 for it yet, since the list is the host's records rather than a harness's.
 
 ## T4. Steer
@@ -5201,17 +5201,17 @@ probe of the 2.1.288 binary shows the flags merge, a `null` clears one, and the
 effort the CLI sends follows. An update is refused `run_active` while a run is
 open, because the CLI would apply it to the running run's next request.
 
-`oapx`'s own endpoint follows, which Decision 0045 names beside Claude Code.
+`oxap`'s own endpoint follows, which Decision 0045 names beside Claude Code.
 `oapx serve agent` advertises `session.reasoning` at `native` with both modes
 under `oapx-oap-core-v3`: an open or an update sets the session's level, the
 state reports it, and each run's native message carries the level it was
 submitted under, so an update reaches only the runs after it and is never
 refused for a run in progress. `minimal`, which the loop would run as `low`, is
 refused, and a compaction policy is refused unadvertised until the endpoint
-compacts. The hub-served `--backend oapx` adapter takes the same level at
+compacts. The hub-served built-in adapter takes the same level at
 `oapx-agent-v4`, refusing an update while a run is open.
 
-The hub-served `--backend oapx` adapter then compacts, under `oapx-agent-v5`.
+The hub-served built-in adapter then compacts, under `oapx-agent-v5`.
 `session.compact` on an idle session is a run of its own in which the loop
 summarizes the history with the session's model, the focus as its
 instructions, and settles `compacted` with the summary. It is admitted under
@@ -5221,7 +5221,7 @@ reservation; continue is refused. `session.compaction.policy` is taken at open a
 percentage of the window, `tokens` a count, and `off` never. The loop checks
 the threshold between the turns of a run, so a `threshold` compaction is
 always inside a run, after a tool round; it never compacts for `overflow`.
-`oapx tui` over OAP carries both: `/compact` sends `session.compact.request`
+`oxap tui` over OXAP carries both: `/compact` sends `session.compact.request`
 and `/autocompact` sends its setting as the session's `compaction_policy` before
 each turn (#866). The default `oapx serve agent` endpoint refuses both: it keeps
 no history between runs, so there is nothing to compact.
@@ -5257,7 +5257,7 @@ counterpart, so `session.compaction.policy` stays `session_open` and a live
 policy is refused unadvertised.
 A reopen reports the level `thread/resume` answers the thread last ran under,
 `none` as `off`, unless the open named one; `ultra`, `persistent` and a
-model-defined effort have no OAP value and leave the level unreported.
+model-defined effort have no OXAP value and leave the level unreported.
 
 OpenCode takes the reasoning level live. Both OpenCode adapters switch the
 session to the model it records with the new level as its variant

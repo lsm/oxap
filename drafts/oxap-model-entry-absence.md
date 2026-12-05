@@ -11,10 +11,10 @@ published `"lifecycle":"stable"` the peer never sent.
 
 ## What this does not claim
 
-**Not every publisher is corrected.** The OAP provider codec and the
+**Not every publisher is corrected.** The OXAP provider codec and the
 `ModelEntry` type are; nothing else is fixed by the `lifecycle` change, #665.
 
-The rows `populateOapProviderCatalog` serves were the clearest case. They used
+The rows `populateOxapProviderCatalog` serves were the clearest case. They used
 to be three built-in fallback rows whose type had no `lifecycle` member, so
 they published `stable` only because the type supplied the default. They are
 now the models the runtime loaded for each provider that has a key present or

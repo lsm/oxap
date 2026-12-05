@@ -8,10 +8,10 @@ python3 .claude/skills/verify/scripts/rust-open-settings.py --output-dir /tmp/ox
 ```
 
 The helper builds Go's public validator, Rust's public `validate` example and
-ReleaseSafe `oapx`, then replays synthetic opens, their repairs and controls.
+ReleaseSafe `oxap`, then replays synthetic opens, their repairs and controls.
 Inspect `results.json` and retained inputs/stdout/stderr: exact code sets,
 semantic phases, exits and diagnostic indices must agree across all three.
-Repeated diagnostics on one response remain observable. Direct `oapx validate`
+Repeated diagnostics on one response remain observable. Direct `oxap validate`
 avoids Zig fixture-test cache reuse. No endpoint or real data is read.
 
 Supplying reasoning or a compaction policy requires affirmative disclosure of

@@ -1,4 +1,4 @@
-# OAP Command Line: One Verb Set
+# OXAP Command Line: One Verb Set
 
 Status: proposed design
 Governs: the `oxap` command line
@@ -73,7 +73,7 @@ remote provider service and `OXAP_PROVIDER_SERVICE_SECURITY` selects `loopback`,
 header on every service request. A token requires a URL and an RFC 6750
 b64token value consisting of ASCII letters, digits and `-._~+/`, followed by
 optional trailing `=` padding. Inherited child environments omit this variable.
-Invalid token configuration produces a typed startup refusal. The token stays outside OAP data and diagnostic output,
+Invalid token configuration produces a typed startup refusal. The token stays outside OXAP data and diagnostic output,
 and authenticated requests refuse redirects. A raw built-in Agent launch
 with both remote-provider settings and a Provider binding exits 1 before
 serving. To use the Provider HTTP binding in the same document, set

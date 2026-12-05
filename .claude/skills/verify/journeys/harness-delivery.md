@@ -1,7 +1,7 @@
 # Harness turn delivery
 
 Use the shared verification mutex and isolated setup from SKILL.md. Run this
-journey on Linux. The built-in oapx adapter loads its model catalog at startup,
+journey on Linux. The built-in oxap adapter loads its model catalog at startup,
 which can import from the macOS Keychain.
 
 ```sh

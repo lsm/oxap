@@ -31,7 +31,7 @@ startup. Use an `oxap` build that supports `serve --config`. The SDKs pass custo
 }
 ```
 
-The wire remains OAP 0.1. The `agent` and `provider` profiles route on one pipe
+The raw bindings use the OXAP 0.2 wire. The `agent` and `provider` profiles route on one pipe
 when both bindings are raw. The [Agent Service](../drafts/agent-service.md)
 uses a separate multi-session binding and owns its stdio pipe exclusively.
 

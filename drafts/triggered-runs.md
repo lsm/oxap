@@ -1,6 +1,6 @@
 # Triggered Runs and Background Tasks
 
-Status: proposal. The owner decided on 2026-10-18 that OAP support triggered
+Status: proposal. The owner decided on 2026-10-18 that OXAP support triggered
 runs, and that:
 
 - every host accepts them;
@@ -16,9 +16,9 @@ against its pin is listed under *Where it lands*.
 [Decision 0069](../decisions/0069-triggered-runs-graduate.md) graduates
 `run.started.trigger` and the rules for admitting one. The rest stays a proposal.
 
-`oapx`'s own loop needs this too:
+`oxap`'s own loop needs this too:
 [Decision 0068](../decisions/0068-a-slow-shell-command-becomes-a-background-job.md)
-reports a job's end as a triggered run, so `oapx` adopts it first.
+reports a job's end as a triggered run, so `oxap` adopts it first.
 
 Base protocol: `oxap` version `0.2`
 Profile: `oxap.agent-control-core`
@@ -30,7 +30,7 @@ host submitted a message. Several kinds of trigger do this:
 - a timer or cron schedule fires;
 - a message arrives from a peer or a monitor.
 
-Each of these starts a turn the model answers. OAP has no run the host did not
+Each of these starts a turn the model answers. OXAP has no run the host did not
 submit, so today every adapter either drops such a turn or ends the session
 over it. This draft makes such a turn a first-class run, a **triggered run**.
 It also makes the work behind most triggers, a **background task**, visible,
@@ -90,7 +90,7 @@ over `stream-json` against the `providertest` loopback.
   - The Stop hook's `session_crons` and `UserPromptSubmit`'s
     `source: "schedule_wakeup"` only observe.
   - Removing a durable cron's entry from `.claude/scheduled_tasks.json` does
-    stop it (recorded), but OAP never writes a harness's own files, so no
+    stop it (recorded), but OXAP never writes a harness's own files, so no
     adapter uses that.
 - **Messaging a background agent.** `send_task_message` to a running
   background agent answers `Unsupported control request subtype:
@@ -189,7 +189,7 @@ over `stream-json` against the `providertest` loopback.
 | `kind` | `background_task`, `schedule`, `message`, or `other` |
 | `input` | optional content blocks: the notice or prompt the harness gave the model |
 | `task_id` | the task that fired, when one did; it names a task this session has announced |
-| `source_id` | optional opaque id of a sender, for `message`; scoped to the session, never an OAP identity |
+| `source_id` | optional opaque id of a sender, for `message`; scoped to the session, never an OXAP identity |
 | `extensions` | the native origin, namespaced |
 
 How each harness's native origin maps to a kind:
@@ -305,7 +305,7 @@ inside that rule as follows.
    rules as during any run.
 10. **Wake loops are the harness's to bound.** A triggered run can start work
     whose completion triggers again. DeepSeek bounds this with
-    `maxConsecutiveWakes`. OAP adds no bound and reports each run.
+    `maxConsecutiveWakes`. OXAP adds no bound and reports each run.
 
 ## Background tasks
 
@@ -321,7 +321,7 @@ call or turn that started it.
   a task, but it is the tool call's lifecycle and stays inside the run.
 - **Excluded:** work the harness does not attribute to this session, namely
   DeepSeek's unowned jobs and another session's durable crons. A session's
-  task list is that session's, and OAP has no endpoint-wide task list.
+  task list is that session's, and OXAP has no endpoint-wide task list.
 
 ### The task
 
@@ -363,7 +363,7 @@ the run the fire triggers names it in `trigger.task_id`.
     endpoint chooses. Past the bound the oldest ended tasks are dropped, and
     `tasks_truncated: true` says so.
   - The state document is authoritative, as for runs.
-  - In oapx a session holding any task record does not park, so a reopen
+  - In oxap a session holding any task record does not park, so a reopen
     never loses an ended task. See [parking](agent-service.md#parking); carrying task
     records across a park is a later decision.
 - **`session.task.cancel.request {session_id, task_id}`** answers
@@ -406,12 +406,12 @@ and cancelling them and reading their output are `unavailable`, because the
 job service is not on its HTTP API.
 
 Claude refuses `send_task_message` on the SDK connection, and no other
-harness is established to let the host message a background agent. So OAP
+harness is established to let the host message a background agent. So OXAP
 defines no request for it.
 
 ## Schedules created by the host
 
-A host that wants a reminder submits a message when the reminder is due. OAP
+A host that wants a reminder submits a message when the reminder is due. OXAP
 already carries that submit, and the host is where the clock and the user
 are, so the protocol adds no request for a host to create a schedule inside
 the harness. A harness's own schedules are created by its model and reported
@@ -436,7 +436,7 @@ timer.
 2. **What the harness keeps comes back on reopen** (Decision 0040).
    - The reopen's `state.tasks` lists every task the harness restored.
    - Where the harness keeps its own id across the restart (Claude does), the
-     endpoint keeps the same OAP `task_id`, because it records the mapping in
+     endpoint keeps the same OXAP `task_id`, because it records the mapping in
      the session's binding. That adds a member to the binding record
      Decision 0040 enumerates, so it lands with an amendment to 0040.
    - Claude restores a session's crons on `--resume` (recorded) and its
@@ -454,7 +454,7 @@ timer.
      without a message lists no run under way still holds.
    - DeepSeek's reminders cannot reach an endpoint: they live only in its web
      host, and its adapter advertises reopen `unavailable` (Decision 0040).
-4. **No harness revives a closed OAP session.** A session is OAP's
+4. **No harness revives a closed OXAP session.** A session is OXAP's
    (Decision 0039).
    - A harness path that restores a cold session to deliver a reminder must not
      be reachable through an endpoint. That is DeepSeek's web host, which the

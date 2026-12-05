@@ -35,7 +35,7 @@ are compiled and run by `go test`:
 ## What it is for
 
 A Go program uses this library to **drive a coding harness** — Claude Code,
-Codex, ACP agents, pi, Hermes, OpenCode, DeepSeek — and to **serve OAP** to
+Codex, ACP agents, pi, Hermes, OpenCode, DeepSeek — and to **serve OXAP** to
 other programs. Two directions, one set of types:
 
 - **Outbound.** Open a harness, submit messages, stream a run, answer its
@@ -70,7 +70,7 @@ being one.
 | package | what it is for | `goxap` file that uses it |
 | --- | --- | --- |
 | `go/protocol` | The wire: envelope types, payloads, the status and code vocabularies, and the codecs. Every other package speaks in these types, and nothing else defines them. | `go/cmd/goxap/main.go`, `conformance.go` |
-| `go/validation` | The validator: the embedded schema bytes, the semantic rules, and the fixture gate. `goxap validate` is the command over it — `oapx validate` is the Zig binary's own partial validator, which says so itself. | `go/cmd/goxap/main.go`, `conformance.go` |
+| `go/validation` | The validator: the embedded schema bytes, the semantic rules, and the fixture gate. `goxap validate` is the command over it — `oxap validate` is the Zig binary's own partial validator, which says so itself. | `go/cmd/goxap/main.go`, `conformance.go` |
 | `go/adapter` | The adapter boundary, and `RunToTerminal` — the shortest path from a prompt to a response. | `go/cmd/goxap/main.go` |
 | `go/adapter/claude` | Claude Code, over the Agent SDK's stdio protocol. | `go/cmd/goxap/harnesses.go` |
 | `go/adapter/codex/appserver` | The Codex app-server, over its JSON-RPC stdio protocol. | `go/cmd/goxap/harnesses.go` |
@@ -84,10 +84,10 @@ being one.
 | `go/providercatalog` | Provider and model facts, and the rule that an unpublished entry is unknown. | `go/cmd/goxap/providers.go` |
 | `go/serve` | The hub: sessions, runs, subscriptions, the snapshot and the close semantics, over a transport-agnostic core. | `go/cmd/goxap/serve.go`, `endpoint.go` |
 | `go/serve/servehttp` | The HTTP + SSE binding of the hub, including the body gate, the allowlists and the stream endings. | `go/cmd/goxap/serve.go` |
-| `go/serve/serveendpoint` | The endpoint binding: raw OAP envelopes over a pair of streams, `Server.Run(ctx, io.Reader, io.Writer)`, with no listener and no HTTP — the stdio form the endpoint profile specifies. The embeddable **HTTP** handler is `servehttp.Server.Handler()`. | `go/cmd/goxap/endpoint.go` |
+| `go/serve/serveendpoint` | The endpoint binding: raw OXAP envelopes over a pair of streams, `Server.Run(ctx, io.Reader, io.Writer)`, with no listener and no HTTP — the stdio form the endpoint profile specifies. The embeddable **HTTP** handler is `servehttp.Server.Handler()`. | `go/cmd/goxap/endpoint.go` |
 | `go/serve/servestdio` | The stdio binding: fourteen ops over a pipe, with its own op set rather than the endpoint's raw envelopes. | `go/cmd/goxap/serve.go` |
 | `go/client` | A Go client for the hub's HTTP + SSE wire. Also the far-side proof that the wire is implementable from outside this module. | — |
-| `go/sdk` | A client for a **running endpoint**: it spawns `oxap serve --config` with both raw stdio profiles and exposes four namespaces over profiled newline-delimited OAP envelopes — `Auth`, `Models`, `Provider` and `Agent`. Where `go/client` speaks the hub's HTTP + SSE wire to a daemon you started, this speaks the stdio wire to a process it owns. | `go/cmd/goxap` does not use it; it is the library a Go program embeds |
+| `go/sdk` | A client for a **running endpoint**: it spawns `oxap serve --config` with both raw stdio profiles and exposes four namespaces over profiled newline-delimited OXAP envelopes — `Auth`, `Models`, `Provider` and `Agent`. Where `go/client` speaks the hub's HTTP + SSE wire to a daemon you started, this speaks the stdio wire to a process it owns. | `go/cmd/goxap` does not use it; it is the library a Go program embeds |
 | `harnesses` | The embedded harness pin catalogue, so a consumer reads the same pins the repository does. | `go/cmd/goxap/harnesses.go` |
 | `providers` | The embedded provider catalogue. | `go/cmd/goxap/providers.go` |
 | `schema` | The embedded JSON Schema bytes for `v0.1`, which `go/validation` loads. | — (via `go/validation`) |
@@ -148,7 +148,7 @@ convention:
   session's default model for future runs, and `Agent.AttachProvider` sends the
   optional provider-attachment request — which an endpoint that does not support
   refuses explicitly. Client-executed agent tools and per-run sampling or token
-  options are **not** in the current OAP endpoint and are refused with
+  options are **not** in the current OXAP endpoint and are refused with
   `unsupported_feature` rather than silently ignored.
 - **Failures are typed and reachable through `errors.As`.** `StreamError` for
   provider, transport and abort failures on provider and agent calls,

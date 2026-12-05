@@ -59,8 +59,8 @@ traces against the loaded packs, are not run, and that is a Zig port gap of the
 same kind as the descriptor schema below.
 
 The uncoded refusals carry no code **on purpose**. goxap records no code for the
-same shapes, so inventing one would make oapx louder than its peer and put a word
-in the vocabulary `fixtures/manifest.json` does not have. When oapx prints an
+same shapes, so inventing one would make oxap louder than its peer and put a word
+in the vocabulary `fixtures/manifest.json` does not have. When oxap prints an
 uncoded refusal on stderr it renders the label `unresolved-schema-reference`;
 goxap prints its refusal message instead. The *code* is identical, the label is
 not, and the label is the CLI's doing rather than the loader's.
@@ -68,11 +68,11 @@ not, and the label is the CLI's doing rather than the loader's.
 ## The descriptor schema is not applied
 
 goxap validates every `pack.json` against `schema/v0.1/pack.schema.json` before
-any coded check, and refuses a descriptor the schema rejects, uncoded. oapx does
+any coded check, and refuses a descriptor the schema rejects, uncoded. oxap does
 not apply that schema. The schema is part of the normative bundle and Decision
 0004 makes the descriptor the declaration the loader checks (L84–90), so this is
 a **Zig port gap**, not a difference of rule. Until it is closed, a descriptor the
-schema rejects reaches oapx's own checks and meets one of three fates:
+schema rejects reaches oxap's own checks and meets one of three fates:
 
 - **Skipped.** The shape reads as absent and the load can succeed: a non-array
   `payload_members`, `envelope_types`, `gates`, `depends_on`, `capability_keys`
@@ -196,18 +196,18 @@ These shapes load and **contribute**, so they are not on the skipped list:
   the leading slash, so the key misses and `resolveBranch` returns the uncoded
   "schema is not one the descriptor contributes" refusal
   (`go/validation/pack.go:997-1000`), which `LoadPacks` turns into a failed load
-  (`go/validation/pack.go:204-205`). oapx accepts where `goxap` refuses; this
+  (`go/validation/pack.go:204-205`). oxap accepts where `goxap` refuses; this
   asymmetry is the divergence Decision 0032 requires recording here, and it is
   recorded rather than aligned in this cut.
 
-  What is defective on the oapx side is the **spelling's identity**: the
+  What is defective on the oxap side is the **spelling's identity**: the
   descriptor's `schemas` lists `types.schema.json`, and the citation is
   `/types.schema.json`, which is not a spelling that appears anywhere in the
   descriptor. A reader auditing the pack by its own text cannot find the resource
   the branch uses, and nothing in the load says the citation was rewritten. Whether
   a citation must *be* one of the descriptor's own spellings is a
   **registered-resource identity question against Decision 0004**, and it is not
-  answered here. oapx measured on `7dd74dd30d`: `valid:true`, exit 0, no refusal.
+  answered here. oxap measured on `7dd74dd30d`: `valid:true`, exit 0, no refusal.
   (A *climbing* name is different: `..` is refused uncoded on both loaders, as
   measured above.)
 

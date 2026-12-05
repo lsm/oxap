@@ -1,13 +1,13 @@
 # oxap-adapter-hermes
 
-The Rust port of `go/adapter/hermes`: an OAP adapter over the Hermes TUI
+The Rust port of `go/adapter/hermes`: an OXAP adapter over the Hermes TUI
 gateway's JSON-RPC on stdio, pinned by `harnesses/hermes.json` and judged by
 the corpus in `fixtures/adapters/hermes-v0.23.3`.
 
 On Unix, `Adapter` implements the shared adapter contract for creating,
 reopening, inspecting and closing Hermes sessions. Construct it with a
 `ProcessConfig` and a configured model. The shared session submits text
-and returns an owned OAP run stream after admission. Its state is queued
+and returns an owned OXAP run stream after admission. Its state is queued
 while admission is pending, running after the gateway opens a turn, and
 idle again after a turn settles or the gateway expressly refuses admission.
 While idle, matching session metadata and usage leave the session idle.
@@ -55,13 +55,13 @@ the turn's final response or failure. Stop at the first completion or
 failure. Other observations pass through in order, including gateway
 requests.
 
-`GatewaySession::start_run` takes an OAP session ID, the effective model ID
+`GatewaySession::start_run` takes an OXAP session ID, the effective model ID
 and the runtime clock and ID source. The returned `GatewayRun` emits
 `run.started`, content deltas and a completion or failure with contiguous
-OAP sequence numbers. Native tool starts produce linked action requests and
+OXAP sequence numbers. Native tool starts produce linked action requests and
 starts. Native tool completions produce results on the same action call,
 and unfinished tools fail before run settlement. Approval, clarification,
-sudo and secret requests produce OAP input requests and a waiting status.
+sudo and secret requests produce OXAP input requests and a waiting status.
 Pass the declared identities and all required answers to
 `GatewayRun::resolve_input`. It validates the answers before writing a reply
 to the matching gateway request. A successful reply produces a linked
@@ -77,7 +77,7 @@ without consuming a sequence number.
 Reading ends after settlement. To interrupt a running turn, use
 `GatewayRun::interrupt` and continue reading its settlement.
 
-Use `GatewaySession::reopen` with the stored Hermes binding and the same OAP
+Use `GatewaySession::reopen` with the stored Hermes binding and the same OXAP
 session ID. It starts a new gateway, reloads the conversation through
 `session.resume`, and returns idle recovered state with the restored model
 when Hermes reports it. The stored ID is retained and later calls use the

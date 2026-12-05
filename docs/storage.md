@@ -2,7 +2,7 @@
 
 Status: accepted 2026-10-18 (owner). No protocol change.
 
-OAP's durable state is written by two hard-wired file stores today:
+OXAP's durable state is written by two hard-wired file stores today:
 
 - **Bindings.** `zig/src/hub/binding.zig` `Store`: one JSONL file
   (`~/.oxap/sessions.jsonl` by default), a CRC-32 per line, an exclusive

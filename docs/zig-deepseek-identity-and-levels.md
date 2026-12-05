@@ -59,7 +59,7 @@ the lane's own and was not made while other lanes were mid-change.
 | `xhigh`, `max`, `ultra` | `max` |
 | anything else | `high` (unchanged fallback; not decided here) |
 
-`xhigh` is sent as `max`. The OAP provider wire's `reasoningLevel` stops at
+`xhigh` is sent as `max`. The OXAP provider wire's `reasoningLevel` stops at
 `xhigh` (`schema/v0.1/provider.schema.json`), so a request that crosses it
 (`reasoningEffortName` in `oxap_provider_bridge.zig`) asks for `max` as
 `xhigh`. Mapping `xhigh` to `high`, as an earlier cut of this record did, left

@@ -1,7 +1,7 @@
 # Rust ACP per-open MCP attachments
 
 Follow shared prerequisites and the mkdir mutex in SKILL.md. After the baseline
-builds ReleaseSafe oapx, run from the repository root:
+builds ReleaseSafe oxap, run from the repository root:
 
 ```sh
 python3 .claude/skills/verify/scripts/rust-acp-attachments.py --output-dir "$EVIDENCE/attachments"

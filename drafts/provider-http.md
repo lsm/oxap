@@ -1,4 +1,4 @@
-# OAP Provider Binding: Inference Envelopes over HTTP and SSE
+# OXAP Provider Binding: Inference Envelopes over HTTP and SSE
 
 Status: draft
 Profile: `oxap.model-provider-core`
@@ -18,24 +18,24 @@ responsible for authorizing clients as well as protecting transport traffic.
 
 ## Endpoint and framing
 
-The service exposes `POST /oxap/v0.1/provider` with exactly one UTF-8 JSON OAP
+The service exposes `POST /oxap/v0.1/provider` with exactly one UTF-8 JSON OXAP
 request envelope in the body. The request uses
 `Content-Type: application/json`; an unsupported media type is an HTTP 415.
 An endpoint declares a maximum request-body size and refuses excess input with
 HTTP 413 before decoding. It never silently truncates a body. HTTP transport
-headers and status codes are binding metadata, not OAP payloads.
+headers and status codes are binding metadata, not OXAP payloads.
 
 For a unary operation the response is HTTP 200,
-`Content-Type: application/json`, and exactly one OAP response envelope. The
-envelope has `in_reply_to` equal to the request `id`. An OAP refusal uses the
+`Content-Type: application/json`, and exactly one OXAP response envelope. The
+envelope has `in_reply_to` equal to the request `id`. An OXAP refusal uses the
 profile's `error` envelope or the operation's refused response in HTTP 200,
-not an HTTP error with an invented OAP shape. A syntactically valid but
-unsupported OAP envelope gets a correlated `error` envelope.
+not an HTTP error with an invented OXAP shape. A syntactically valid but
+unsupported OXAP envelope gets a correlated `error` envelope.
 
 An `inference.create.request` that starts a streaming inference receives HTTP
 200 and `Content-Type: text/event-stream`. Each SSE event has one `data:` field
-whose value is one complete OAP response or event envelope; an optional SSE
-comment heartbeat carries no OAP meaning. The first non-heartbeat SSE event is
+whose value is one complete OXAP response or event envelope; an optional SSE
+comment heartbeat carries no OXAP meaning. The first non-heartbeat SSE event is
 the correlated `inference.create.response` or `error` envelope. Subsequent
 events for that inference use the profile's `inference_id` and contiguous
 per-inference `sequence`. The SSE stream ends only after the inference's one
@@ -46,14 +46,14 @@ or `error` envelope with HTTP 200.
 `inference.cancel.request` and other controls are separate POSTs and receive
 unary responses. The service must accept them while a streaming response is
 open. Parallel inference streams are separate HTTP requests; no connection-
-global event order is implied. An HTTP client must route on OAP `in_reply_to`
+global event order is implied. An HTTP client must route on OXAP `in_reply_to`
 and `inference_id`, not an SSE `id`, TCP connection, or arrival order.
 
 ## Retired 0.1 requests in OXAP 0.2
 
 A request object declaring `protocol: "open-agent-protocol"` and
 `version: "0.1"`, with a non-empty string `id`, receives `200 OK` with
-`Content-Type: application/json`. This is an OAP refusal, not an HTTP transport
+`Content-Type: application/json`. This is an OXAP refusal, not an HTTP transport
 failure, and it applies even when the request's `profile` is absent, unknown,
 or wrong.
 
@@ -62,12 +62,12 @@ carries `protocol: "oxap"`, `version: "0.2"`, profile
 `oxap.model-provider-core`, a fresh response id, `in_reply_to` equal to the
 request id, `payload.error.code: "unsupported_version"`, and
 `payload.protocol_versions: ["0.2"]`. Without a correlatable id, the existing
-HTTP transport-failure rules apply; no OAP envelope is invented for one.
+HTTP transport-failure rules apply; no OXAP envelope is invented for one.
 
 ## Transport failures
 
 HTTP statuses 400, 413, 415, 429, and 5xx report failures to accept or carry
-the OAP exchange. Their bodies are diagnostics, not OAP envelopes. A missing
+the OXAP exchange. Their bodies are diagnostics, not OXAP envelopes. A missing
 response envelope, wrong profile, mismatched `in_reply_to`, malformed SSE
 data, repeated or skipped inference sequence, or EOF before a terminal is a
 transport/protocol failure. None is an inference success. This version has no
@@ -84,9 +84,9 @@ agent admits an attachment by operator `service_id`.
 
 The remote service manages its provider-account credentials and advertises
 `credential_grant: none`. A credential grant
-request is a typed refusal, never an invitation to put a secret into an OAP
+request is a typed refusal, never an invitation to put a secret into an OXAP
 envelope or HTTP request body. Connection authentication, if used, is
-operator-configured transport metadata and is excluded from OAP traces and
+operator-configured transport metadata and is excluded from OXAP traces and
 logs. An agent attachment carries only the provider alias, provider identity,
 and optional operator service identity defined by Decision 0028.
 

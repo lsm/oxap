@@ -1,11 +1,11 @@
 # oxap-adapter-claude
 
-The Rust port of `go/adapter/claude`: an OAP adapter over Claude Code's
+The Rust port of `go/adapter/claude`: an OXAP adapter over Claude Code's
 stream-json control protocol on stdio, pinned by `harnesses/claude-code.json`
 and judged by the catalog-selected corpora in `fixtures/adapters`.
 
 The Rust CI suite replays the current and retained Claude manifests through a
-stdio peer. It compares normalized OAP trace bytes, native writes and recovered
+stdio peer. It compares normalized OXAP trace bytes, native writes and recovered
 session state with the shared expectations, then validates the emitted run
 traces. The comparison omits envelope timestamps as Go does. It carries the
 current descriptor revision when replaying a retired capture and correlates
@@ -110,7 +110,7 @@ session catalog attributes an echoed name to the declared opener and source.
 The public provision capability stays gated until tool calls can be resolved.
 
 Top-level native tool uses emit requested and started events with a shared
-OAP call ID. Tool results complete or fail that call, and unfinished calls
+OXAP call ID. Tool results complete or fail that call, and unfinished calls
 are cancelled in request order before the run settles. Results from an
 earlier run are ignored. Tool progress stays on the native wire.
 

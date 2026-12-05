@@ -1,6 +1,6 @@
 ## Redelivery wire journey
 
-After changing `recovery.redelivered_runs`, build oapx and run:
+After changing `recovery.redelivered_runs`, build oxap and run:
 
 ```sh
 python3 .claude/skills/verify/scripts/redelivery-wire.py --output-dir /tmp/oxap-redelivery-wire-<unique-name>

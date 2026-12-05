@@ -1,8 +1,8 @@
 # Zig 0.17.0 Downstream Migration Guide
 
-OAP's Zig runtime (`.makai`, executable `oapx`) and its vendored zigzag now require Zig 0.17.0. Update the compiler, CI pins, and package metadata together. The product version in `zig/build.zig.zon` is independent of the compiler version.
+The `oxap` Zig package, its executable, and the vendored zigzag now require Zig 0.17.0. Update the compiler, CI pins, and package metadata together. The product version in `zig/build.zig.zon` is independent of the compiler version.
 
-This migration preserves OAP envelopes, provider policies, public runtime boundaries, and the supported `compat.*` I/O abstractions documented in [the 0.16 guide](zig-0.16.0-downstream-migration.md). It does not require downstream applications to expose `std.Io` in their constructors.
+This migration preserves OXAP envelopes, provider policies, public runtime boundaries, and the supported `compat.*` I/O abstractions documented in [the 0.16 guide](zig-0.16.0-downstream-migration.md). It does not require downstream applications to expose `std.Io` in their constructors.
 
 ## Build and dependency changes
 
@@ -27,17 +27,17 @@ CI toolchain pins use 0.17.0, and Zig cache keys include the compiler version an
 
 - Array multiplication (`a ** n`) is removed. Single-value arrays use `@splat` with a known array type. Repeated strings use a compile-time helper that copies the whole byte pattern, preserves UTF-8, and provides a trailing zero sentinel. Repeating `"é"`, `"漢"`, or `"😀"` must not become a splat of an individual UTF-8 byte.
 - `std.ascii.indexOfIgnoreCase` becomes `std.ascii.findIgnoreCase`.
-- `Uri.getHost` becomes `std.Io.net.HostName.fromUri`; OAP maps host-validation failures to its existing invalid-provider-URL error and retains its loopback/TLS checks. Bracketed IPv6 literals are validated as IP addresses separately, because HostName validates DNS names and rejects IPv6 colons.
+- `Uri.getHost` becomes `std.Io.net.HostName.fromUri`; OXAP maps host-validation failures to its existing invalid-provider-URL error and retains its loopback/TLS checks. Bracketed IPv6 literals are validated as IP addresses separately, because HostName validates DNS names and rejects IPv6 colons.
 - Struct reflection uses parallel `field_names`, `field_types`, and related arrays. Enum reflection also uses `field_names` and `field_values`; runtime compilation identified four additional enum loops beyond the initial struct audit.
 - `std.StaticBitSet` becomes `std.bit_set.Static`, and `.initFull()` becomes `.full`.
 - Prefer `std.lang.Optimize` and the `debug`, `safe`, `fast`, and `small` tags.
 - The compat layer uses `@Int` instead of the removed `std.meta.Int` and the new networking operation interface for socket writes. Linux `waitpid` now takes a signed `i32` status pointer even without libc; process polling uses `c_int` and preserves the status bits when decoding termination.
 
-Deprecated `std.fmt.allocPrint`/`allocPrintSentinel`, `@intFromEnum`/`@enumFromInt`, and builtin target shortcut fields are not all removed by this migration. They still compile in 0.17.0 and can be cleaned up in focused follow-ups. New enum conversions must use the exact backing integer type. The five audited OAP `@bitCast` calls are integer-to-integer conversions, unaffected by the new array/vector logical-bit semantics.
+Deprecated `std.fmt.allocPrint`/`allocPrintSentinel`, `@intFromEnum`/`@enumFromInt`, and builtin target shortcut fields are not all removed by this migration. They still compile in 0.17.0 and can be cleaned up in focused follow-ups. New enum conversions must use the exact backing integer type. The five audited OXAP `@bitCast` calls are integer-to-integer conversions, unaffected by the new array/vector logical-bit semantics.
 
 ## Zig 0.17.0 regression handling
 
-The shipped `std.Io.net.Stream.read` attempts to destructure `ReadResult` as a tuple and fails when instantiated. OAP's `compat.net.Stream.readSome` uses `readWithControl` with an empty control buffer and reads `data_len` instead. This retains a single socket read without modifying the compiler.
+The shipped `std.Io.net.Stream.read` attempts to destructure `ReadResult` as a tuple and fails when instantiated. OXAP's `compat.net.Stream.readSome` uses `readWithControl` with an empty control buffer and reads `data_len` instead. This retains a single socket read without modifying the compiler.
 
 The other published regressions include response-file Run-step use cases, weak/strong symbol selection with some self-hosted linkers, soft-float compiler-rt, simple panic, and SPIR-V. Do not infer that a green cross-compilation validates execution on the target OS. Keep Windows stdio/hub and platform smoke jobs enabled. Apple Silicon builds retain the normal LLVM backend; this upgrade does not force `-fno-llvm`.
 

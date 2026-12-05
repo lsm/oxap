@@ -1,6 +1,6 @@
 # TUI rendering model
 
-Date: 2026-09-15. Describes how the terminal UI (`oapx`) paints the terminal after the inline
+Date: 2026-09-15. Describes how the terminal UI (`oxap`) paints the terminal after the inline
 renderer rewrite, what each layer owns, and the invariants tests and future changes
 must keep. The previous scroll-region design (bottom-anchored frame plus DECSTBM
 history insertion) is gone; this document replaces the implicit contract it had.
@@ -467,7 +467,7 @@ closes; reopening a picker clears its filter.
 The window in effect is the model's own `context_window` until the session says
 otherwise. `/context` with no argument reports it, naming the model, the provider and
 the ceiling; `/context <tokens>` sets it for the session, and `/context default`
-restores the catalog's window. `oapx tui --context-window <tokens>` sets the same
+restores the catalog's window. `oxap tui --context-window <tokens>` sets the same
 window at startup, and a later `/context` in that session replaces it. A count is a
 whole number, optionally scaled by `k` or `m`, so `1m`, `272k` and `1000000` are the
 same request; anything else — a sign, a decimal, an empty string, a count that
@@ -588,7 +588,7 @@ every part through `quiet`, `normal` and `verbose` (a mixed setting goes to `nor
 
 The TUI prints finished entries into the terminal's own scrollback, which it cannot
 edit afterwards. `/redraw` clears the screen and the scrollback and reprints the
-session at the current level; that also clears what the terminal showed before oapx
+session at the current level; that also clears what the terminal showed before oxap
 started. A change to `thinking`, `tools`, `output` or `notices` redraws on its own
 when no turn is running and the TUI is not inside tmux or screen (`TMUX`, `STY`),
 which may ignore the scrollback clear and leave both copies; otherwise it says to

@@ -1,4 +1,4 @@
-# Native OAP Implementers
+# Native OXAP Implementers
 
 This is the register named by section 6 of the
 [stability commitment](STABILITY.md). After the first tagged v0.1 release,
@@ -12,7 +12,7 @@ nobody has been turned away, and no entry is pending.
 
 ## Who belongs here
 
-Anyone shipping, or actively building, an endpoint that speaks OAP natively —
+Anyone shipping, or actively building, an endpoint that speaks OXAP natively —
 an implementation of the wire rather than an adapter maintained in this
 repository. Being listed costs nothing, commits you to nothing, confers no
 veto, and is not a conformance claim.
@@ -37,5 +37,5 @@ required and none will be asked for.
   the decision states what changed because of it.
 - Silence does not block a decision. After 30 days it may proceed, recording
   who did not respond.
-- Nothing here obliges you to keep implementing OAP, to track a version, or to
+- Nothing here obliges you to keep implementing OXAP, to track a version, or to
   respond at all.

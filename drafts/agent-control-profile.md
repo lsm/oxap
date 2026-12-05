@@ -1,4 +1,4 @@
-# Open Agent Protocol Agent Control Profile
+# OXAP Agent Control Profile
 
 Status: draft
 Profile ID: `oxap.agent-control`
@@ -38,7 +38,7 @@ Principles:
 - The control layer gates features from capabilities, not implementation names.
 - Agent loops own orchestration across lower model, action, workspace,
   artifact, and memory boundaries.
-- Adapters are implementation shims for non-OAP SDKs or protocols, not a
+- Adapters are implementation shims for non-OXAP SDKs or protocols, not a
   semantic layer.
 - Per-run model, instruction, and tool selection is explicit and capability
   gated.
@@ -87,7 +87,7 @@ call those lower boundaries.
 
 `Adapter implementation`
 
-Not a semantic layer. An adapter presents this profile over a non-OAP agent
+Not a semantic layer. An adapter presents this profile over a non-OXAP agent
 SDK, hosted agent API, CLI-backed agent, provider-specific protocol, or legacy
 loop. It is responsible for capability descriptors, degradation records, event
 normalization, stable IDs, and preserving the agent-control lifecycle at the
@@ -124,7 +124,7 @@ The adjacent presentation/control boundary is a separate layer. A presentation
 layer sends renderable user intent to the control layer; the control layer
 decides which agent-control operations to issue.
 
-An adapter may implement this same boundary on top of a non-OAP SDK or
+An adapter may implement this same boundary on top of a non-OXAP SDK or
 protocol. The adapter is not an extra layer in the protocol model; it is an
 implementation of the agent-control boundary. The loop/lower-provider
 boundaries are separate: an agent loop may use model IO, action/tool,
@@ -366,7 +366,7 @@ These request events are the control layer's primary agent-control surface:
 | List sessions | `session.list.request` | `session.list.response` |
 | Open session | `session.open.request` | `session.open.response` |
 | Switch session model | `session.model.switch.request` | `session.model.switch.response`, then canonical state reflects the new default |
-| Attach OAP provider to session | `session.provider.attach.request` | `session.provider.attach.response`; optional `+provider-attach` |
+| Attach OXAP provider to session | `session.provider.attach.request` | `session.provider.attach.response`; optional `+provider-attach` |
 | Load transcript | `transcript.load.request` | `transcript.load.response` |
 | Submit session message | `session.message.submit.request` | `session.message.submit.response`, then run stream when admitted |
 | Interrupt run | `run.interrupt.request` | `run.interrupted` |
@@ -423,7 +423,7 @@ unavailable.
 
 `session.model.switch.request` is different from the per-submit `model_id`:
 it changes the session default for future runs and does not retarget an active
-run. Optional `session.provider.attach.request` makes an OAP provider service
+run. Optional `session.provider.attach.request` makes an OXAP provider service
 available to that session; it does not select one of its models. The client
 switches explicitly after the catalog includes the attachment.
 
@@ -495,7 +495,7 @@ disabled states, or alternate controls.
 
 ## Adapter Guidance
 
-Native OAP agent loops should expose their own sessions, runs, model events,
+Native OXAP agent loops should expose their own sessions, runs, model events,
 tool events, artifacts, and control-plane state directly through this profile.
 
 Adapters over an existing SDK, CLI, hosted agent API, or agent-control protocol

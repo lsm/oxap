@@ -171,7 +171,7 @@ is checked. Fixture counts are positive / negative traces citing the decision.
 | rule | code | Go / Zig | fixtures | note |
 | --- | --- | --- | --- | --- |
 | 0003 the graduation gate (all rules) | — | — | — | process; pinned by review and by `goxap check`'s unit inventory |
-| 0004 unprefixed namespace, prefix-free set, a pack declares what it defines, a pack adds and does not amend, a pack is someone else's document | 19 `pack_*` load codes and `ext_claim_without_pack` | both, all 20; per-code status in [`drafts/validator-rules/0004-packs.md`](../drafts/validator-rules/0004-packs.md) | 6 / 23 load-invalid | the Zig fixture gate judges all 23 `load-invalid` fixtures; oapx does not yet apply `pack.schema.json` ([record](../drafts/extension-pack-load-refusals.md#the-descriptor-schema-is-not-applied)) |
+| 0004 unprefixed namespace, prefix-free set, a pack declares what it defines, a pack adds and does not amend, a pack is someone else's document | 19 `pack_*` load codes and `ext_claim_without_pack` | both, all 20; per-code status in [`drafts/validator-rules/0004-packs.md`](../drafts/validator-rules/0004-packs.md) | 6 / 23 load-invalid | the Zig fixture gate judges all 23 `load-invalid` fixtures; oxap does not yet apply `pack.schema.json` ([record](../drafts/extension-pack-load-refusals.md#the-descriptor-schema-is-not-applied)) |
 | 0004 a load refusal is not a diagnostic | (by construction) | both | — | |
 | 0004 a pack's conformance claim is its own | `pack_fixture_claims_core_unit` | both | 1 | |
 | 0004 pack members gated on their capability | `unavailable_capability`, `unhonoured_capability` | both (Zig's `packEnvelope` raises `unhonoured_capability` for a refusal outside a typed gate's `refusals`) | 4 / 1 | |
@@ -325,7 +325,7 @@ validator, and how much of it.
 | Go adapters (`go/adapter/*`) | `adaptertest.AssertProtocolValid*` in 21 test files, and the corpus tests | the trace it builds is `capabilities` + optional `action.tools.list` + the submit + the run's events. It carries no `protocol.initialize` and no `session.open.request`, so every rule keyed on the control participant (0011 ownership and interactions, 0031 settlement) and every participant rule is skipped. A test that wants them builds its own trace, as `go/adapter/claude/provided_test.go` does |
 | Zig adapters (`zig/src/adapter/*`) | `codex` and `opencode` corpora run `semantic` and `jsonschema` on what they emit; `acp`, `claude`, `deepseek`, `hermes` and `pi` go through the shared harness, which requires each case's emitted envelopes to equal its expectation exactly (`equalValues`) | validity for those five is transitive: the Go corpus validates every run of the same cases and holds Go's output to the same expectation, so a Zig-only defect shows as a mismatch. What no validator sees is a Zig path no corpus case reaches |
 | `oxap` (in-process loop) | `zig/src/adapter/oxap` tests validate selected traces with `semantic` | no corpus; coverage is what the tests chose |
-| hubs (`serve`, `oapx hub`) | not validated, by design (`serve` adds no semantics) | hub op answers carrying protocol payloads are not schema-checked |
+| hubs (`serve`, `oxap hub`) | not validated, by design (`serve` adds no semantics) | hub op answers carrying protocol payloads are not schema-checked |
 | `serve agent` (both trees) | the Go conformance runner over raw envelopes | runs on demand and in CI for Go; the Zig `serve agent` is exercised by the parity job |
 | provider profile | `ProviderValidator` / `provider_semantic` over `fixtures/provider/` | six semantic codes; provider adapters' live output is checked only where a test records it |
 | real-process gates | the shared validator, when a gate runs | never in CI (`OXAP_<HARNESS>_SMOKE`), so a harness drift reaches a validator only through a re-recorded corpus |
@@ -427,7 +427,7 @@ smallest fix.
 11. **Zig pack loading refuses eighteen ways of twenty.** Its fixture gate runs
     the `load-invalid` fixtures since #1261, exempting the two codes it does
     not yet refuse, so a pack Go refuses for one of those can still load in
-    `oapx`.
+    `oxap`.
 12. **Hub answers with protocol payloads are not schema-checked.** `history`
     answers `session.list.response`'s payload and `transcript` answers
     `transcript.load.response`'s; the hub tests assert fields, so a member the

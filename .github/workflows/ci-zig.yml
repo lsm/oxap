@@ -334,7 +334,7 @@ jobs:
 
 
   backend-parity:
-    name: Parity - oapx served backends against goxap
+    name: Parity - oxap served backends against goxap
     needs: [unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -447,7 +447,7 @@ jobs:
         run: go test ./go/cmd/goxap/ -run 'TestBackendsMatchOxap/pi$' -count=20
 
   memory-conformance:
-    name: Conformance and parity - oapx memory backend
+    name: Conformance and parity - oxap memory backend
     needs: [unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -626,7 +626,7 @@ jobs:
 
   # =============================================================================
   hub-clients-ts:
-    name: Differential - the TypeScript client against oapx serve
+    name: Differential - the TypeScript client against oxap serve
     needs: [unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 10

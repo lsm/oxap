@@ -31,9 +31,9 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     real_home = str(Path.home())
     session = None
-    with tempfile.TemporaryDirectory(prefix="oap-verify-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="oxap-verify-") as temporary:
         root = Path(temporary).resolve()
-        binary = root / "oapx"
+        binary = root / "oxap"
         shutil.copy2(ROOT / "zig/zig-out/bin/oxap", binary)
         home = root / "home"
         home.mkdir()
@@ -47,20 +47,21 @@ def main():
         environment = {
             "PATH": "/usr/bin:/bin",
             "HOME": str(home),
+            "NODE_ENV": "test",
             "TMPDIR": str(root),
             "TERM": "xterm-256color",
-            "OXAP_KEYCHAIN_SERVICE": "oap-verify-" + str(uuid.uuid4()),
+            "OXAP_KEYCHAIN_SERVICE": "oxap-verify-" + str(uuid.uuid4()),
         }
         command = ["/usr/bin/sandbox-exec", "-f", str(profile), str(binary)]
         result = subprocess.run(command + ["--help"], env=environment, cwd=root,
                                 capture_output=True, timeout=15)
         (output / "help.txt").write_bytes(result.stdout + result.stderr)
         if result.returncode != 0 or b"validate" not in result.stdout + result.stderr:
-            raise RuntimeError("sandboxed oapx --help failed; see help.txt")
+            raise RuntimeError("sandboxed oxap --help failed; see help.txt")
         os.environ.clear()
         os.environ.update(environment)
         options = argparse.Namespace(binary=command[0], width=100, height=30,
-                                     fixture_text="oap-verify-fixture-reply")
+                                     fixture_text="oxap-verify-fixture-reply")
         try:
             session = driver.PtySession(options, home=str(home), cwd=str(root),
                                         argv=command[1:])
@@ -129,7 +130,7 @@ def main():
             if session.screen.col != 0:
                 raise AssertionError(f"exit left cursor in composer column {session.screen.col}")
             print("PASS: caret escapes, ASCII/CJK/wrap/edit/resize, exit cursor restoration;")
-            print("PASS: sandboxed oapx --help; PTY welcome -> prompt -> fixture reply -> /quit (exit 0)")
+            print("PASS: sandboxed oxap --help; PTY welcome -> prompt -> fixture reply -> /quit (exit 0)")
         finally:
             if session is not None:
                 (output / "transcript.bin").write_bytes(b"".join(chunk for _, chunk in session.chunks))

@@ -1,6 +1,6 @@
 # Resource benchmark stall capture
 
-Run on the designated test host with a ReleaseSafe oapx built from the current
+Run on the designated test host with a ReleaseSafe oxap built from the current
 tree. This check holds one synthetic model request and exercises the normal
 benchmark CLI, its timeout, the retained diagnostics and run directory. It also
 checks an unusable capture destination, a timeout without capture and an

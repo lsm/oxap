@@ -1,7 +1,7 @@
 # Rust ACP capability-gated native reload
 
 Follow shared setup and the mkdir mutex in SKILL.md. After the baseline builds
-ReleaseSafe `oapx`, run from the repository root:
+ReleaseSafe `oxap`, run from the repository root:
 
 ```sh
 python3 .claude/skills/verify/scripts/rust-acp-reload.py --output-dir "$EVIDENCE/reload"
@@ -12,7 +12,7 @@ python3 .claude/skills/verify/scripts/rust-acp-reload-ownership.py --output-dir 
 The public Adapter/Session consumer opens an existing bound ACP conversation
 through a synthetic stdio process with an empty environment and a one-entry
 inbound queue. The agent sends 320 historical chunks and a reverse request
-before its reload result. The adapter must drain them without inventing an OAP
+before its reload result. The adapter must drain them without inventing an OXAP
 run, sequence, transcript cursor or message, and answer the reverse request
 method-not-supported. A fresh submitted turn starts at sequence 1 and reports
 only the continued response. Reloaded cumulative turn counts remain in the ACP

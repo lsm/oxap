@@ -1,4 +1,4 @@
-## Local oapx/TUI journey (PTY, no real credentials)
+## Local oxap/TUI journey (PTY, no real credentials)
 
 Run the bundled script, supplying a new artifact directory outside the worktree:
 
@@ -10,7 +10,7 @@ It copies the built binary into a temporary directory, clears the child
 environment, supplies a fresh HOME and unique `OXAP_KEYCHAIN_SERVICE`, and
 uses macOS `sandbox-exec` to deny network access, Security Mach services, and
 reads under the real HOME. It reuses the existing PTY driver's terminal decoder
-and bounded waits. It checks `oapx --help`, then observes welcome -> typed prompt
+and bounded waits. It checks `oxap --help`, then observes welcome -> typed prompt
 -> fixture-provider reply -> `/quit` with exit 0, saves help/transcript/screen
 artifacts, kills/reaps the child on failure, and deletes temporary state.
 Inspect `screen.txt` and the transcript for the actual rendered reply. The journey
@@ -27,7 +27,7 @@ zig build --build-file zig/vendor/zigzag/build.zig test
 A PTY cannot generate a terminal emulator's IME preedit. Real IME behaviour is
 **unverified** until a human checks it in their own terminal:
 
-1. Start the rebuilt `oapx`, enable a Chinese IME, and type a syllable without
+1. Start the rebuilt `oxap`, enable a Chinese IME, and type a syllable without
    committing it; preedit should appear at the composer caret without scrolling.
 2. Commit characters, fill/wrap an input row, move the caret left, and compose
    again; the frame should stay still and preedit should follow the caret.

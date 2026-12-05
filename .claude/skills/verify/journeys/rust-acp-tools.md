@@ -28,7 +28,7 @@ results and errors.
 
 Each normal public trace contains actual Rust admission and events with a
 synthetic host request prefix. Go, Rust and Zig must accept it. Independently
-inspect event kinds, OAP tool identity/scope, retained raw values and final
+inspect event kinds, OXAP tool identity/scope, retained raw values and final
 session state. Retain the signed failing public stdio regression before the
 implementation commit.
 

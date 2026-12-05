@@ -1,6 +1,6 @@
 # Rust control-tool journey
 
-After building the ReleaseSafe `oapx` binary, run the public-library consumer against
+After building the ReleaseSafe `oxap` binary, run the public-library consumer against
 all ported control-call/provisioning fixtures and nine consumer variations:
 
 ```sh

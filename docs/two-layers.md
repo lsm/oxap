@@ -1,7 +1,7 @@
 # Two ways oxap runs a model
 
 The Agent binding of `oxap serve --config`, the TUI, the SDKs and `oxap run`
-use the same OAP envelopes. A service document selects the adapter with
+use the same OXAP envelopes. A service document selects the adapter with
 `agent.adapter`. The `run` command selects it with `--backend`.
 
 | | Provider layer | Harness layer |
@@ -33,11 +33,11 @@ service with `oxap serve --config` and a `provider.http` binding.
 
 ## Harness layer
 
-An adapter drives the vendor's harness and translates it to OAP. Pick this when
+An adapter drives the vendor's harness and translates it to OXAP. Pick this when
 the model works better, or costs less, inside its own harness: its prompts,
 tools and context handling come with it. Each adapter is pinned to the
 versions its catalog entry names, and its ledger records what the harness
-cannot express in OAP. [Choosing a backend](choosing-a-backend.md) lists every
+cannot express in OXAP. [Choosing a backend](choosing-a-backend.md) lists every
 backend, what it needs and how it authenticates.
 
 ```sh
@@ -55,4 +55,4 @@ layer would otherwise serve.
   OAuth auth are #1848.
 - **`acp`:** takes the session's `tool_sources` at open and hands them to the
   agent, stdio sources only at the current pin.
-- **The other harnesses:** take no tool sources from OAP.
+- **The other harnesses:** take no tool sources from OXAP.

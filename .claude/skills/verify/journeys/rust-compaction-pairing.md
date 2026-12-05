@@ -8,11 +8,11 @@ python3 .claude/skills/verify/scripts/rust-compaction-pairing.py --output-dir /t
 ```
 
 The helper builds Go's public validator, Rust's public `validate` example and
-ReleaseSafe `oapx`, then directly replays shared synthetic traces and repaired
+ReleaseSafe `oxap`, then directly replays shared synthetic traces and repaired
 controls. Inspect the retained input/stdout/stderr and `results.json`: all
 three must agree on exact codes, semantic phase and exits. The wrong-end case
 also pins diagnostic indices, so moving the fault to a later correct end does
-not pass. Direct `oapx validate` avoids cached Zig fixture-test results.
+not pass. Direct `oxap validate` avoids cached Zig fixture-test results.
 
 A second start while a pair is open draws `compaction_unpaired` and preserves
 the first start. An end with no matching open start in its own run draws

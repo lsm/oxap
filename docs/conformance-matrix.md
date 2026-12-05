@@ -31,7 +31,7 @@ records where each tree stands against it. Rule-level validator coverage is in
 | Binding and run stores | done | done | done: `oxap-binding`'s file and memory session histories and run store (#1473); the hub records opens, closes and refusals (#1489) |
 | `transcript.load` (Decision 0051) | done | partial: hub route pending | partial: the stdio op and the HTTP route; no Rust adapter has a reader yet |
 | Shutdown (Decision 0050) | partial: signals and restart recovery pending | partial: same | partial: the stdio op, `POST /shutdown`, the endpoint's request and its signals, the stdio and HTTP hubs' signals; restart recovery pending |
-| Client SDK | n/a (oapx is the runtime) | done | done (delegates to oapx) |
+| Client SDK | n/a (oxap is the runtime) | done | done (delegates to oxap) |
 | Agent loop and provider runtime | done | done | partial: `oxap-rust-hub serve provider --stdio` serves `inference.create` through `oxap-inference-serve`, held to the Go runner's traces in CI, `provider.describe` and `provider.models.list` over environment and stored credentials, held to oxap's answers by `TestRustHubCatalogMatchesOxap`, and `inference.cancel` and `inference.sync`, held to oxap's by `TestInferenceCancelAndSyncMatchBetweenOxapAndRustHub`. Builds with the secure socket backend serve out-of-band credential grants. The agent loop remains partial |
 
 Totals over the 19 rows that apply to all three trees (the SDK row does not
@@ -44,7 +44,7 @@ missing; Rust 10 done, 5 partial, 4 missing.
 | --- | --- | --- | --- |
 | `fixtures/manifest.json`, 785 traces | gates judge 669; skip codes not yet implemented | all 785, exact codes | 68 decode and schema traces only |
 | Adapter corpora, byte for byte | yes | yes | no |
-| Hub differential (`goxap` vs `oapx` stdio) | yes | yes | yes, against `oxap-rust-hub`, every scenario |
+| Hub differential (`goxap` vs `oxap` stdio) | yes | yes | yes, against `oxap-rust-hub`, every scenario |
 | HTTP hub differential (`goxap serve --addr` vs Rust) | no | yes | yes, `TestHubHTTPAnswersGoxapAndRustTheSame` against `oxap-rust-hub serve --addr` |
 | Served backend parity (`TestBackendsMatchOxap`) | yes | yes | partial: `TestBackendsMatchRustHub` holds `oxap-rust-hub serve agent` to goxap on the memory, acp, claude, deepseek, codex, copilot and hermes fixtures; Pi's two-open-calls fixture also includes Rust. OpenCode runs on all three hubs in the harness delivery journey |
 
@@ -77,7 +77,7 @@ Correctness and proof before features, smallest verifiable slice first.
 
 | Gap | Owner |
 | --- | --- |
-| 1, 2, 4 | OAP zigzag |
-| 3, 6 | OAP rust |
-| 5, and validator gaps 2, 5, 8, 10, 12 of validation-coverage.md | OAP dev |
-| Zig decode and pack loading (#1257, #1261), TUI quit (#1262) | OAP TUI |
+| 1, 2, 4 | OXAP zigzag |
+| 3, 6 | OXAP rust |
+| 5, and validator gaps 2, 5, 8, 10, 12 of validation-coverage.md | OXAP dev |
+| Zig decode and pack loading (#1257, #1261), TUI quit (#1262) | OXAP TUI |

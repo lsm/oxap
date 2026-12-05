@@ -1,7 +1,7 @@
 # Zig 0.15.2 → 0.16.0 Upgrade Impact Assessment
 
 Date: 2026-05-07  
-Scope: Makai `zig/` codebase (`zig/src/**`, `zig/test/**`, `zig/build.zig`, `zig/build.zig.zon`)  
+Scope: OXAP `zig/` codebase (`zig/src/**`, `zig/test/**`, `zig/build.zig`, `zig/build.zig.zon`)<br>
 Target release: Zig 0.16.0, released 2026-04-14, “Juicy Main”
 
 > **Note (added with the dead-code deletion in this repository's `chore: delete
@@ -13,19 +13,19 @@ Target release: Zig 0.16.0, released 2026-04-14, “Juicy Main”
 
 ## Summary verdict
 
-Upgrading Makai from Zig 0.15.2 to Zig 0.16.0 is feasible, but it is **not a small version bump**. Zig 0.16.0 moves blocking and nondeterministic standard-library APIs behind the new `std.Io` interface and also changes container, filesystem, networking, process, time, entropy, formatting, and synchronization APIs. Makai uses many of those areas directly.
+Upgrading OXAP from Zig 0.15.2 to Zig 0.16.0 is feasible, but it is **not a small version bump**. Zig 0.16.0 moves blocking and nondeterministic standard-library APIs behind the new `std.Io` interface and also changes container, filesystem, networking, process, time, entropy, formatting, and synchronization APIs. OXAP uses many of those areas directly.
 
 Recommended classification: **medium-to-large migration**, roughly **1-2 focused engineering weeks** for compile/test parity, plus additional time if the project chooses to redesign around `std.Io` instead of making compatibility shims.
 
 Highest-impact findings:
 
-1. **I/O interface migration is the main risk.** Makai uses `std.http.Client`, `std.fs.File`, `std.io.getStdIn/getStdOut`, `std.net`, file `reader`/`writer` APIs, and many blocking sleeps/threads. These are directly affected by Zig 0.16.0's `std.Io` migration.
-2. **Thread synchronization APIs used by Makai moved.** Release notes say `std.Thread.Futex`, `std.Thread.Mutex`, `std.Thread.Condition`, `std.Thread.ResetEvent`, and related primitives are replaced by `std.Io.*` equivalents. Makai's `EventStream` and OAuth refresh/auth protocol code rely on these.
+1. **I/O interface migration is the main risk.** OXAP uses `std.http.Client`, `std.fs.File`, `std.io.getStdIn/getStdOut`, `std.net`, file `reader`/`writer` APIs, and many blocking sleeps/threads. These are directly affected by Zig 0.16.0's `std.Io` migration.
+2. **Thread synchronization APIs used by OXAP moved.** Release notes say `std.Thread.Futex`, `std.Thread.Mutex`, `std.Thread.Condition`, `std.Thread.ResetEvent`, and related primitives are replaced by `std.Io.*` equivalents. OXAP's `EventStream` and OAuth refresh/auth protocol code rely on these.
 3. **HTTP provider implementations need nontrivial updates.** All provider HTTP clients instantiate `std.http.Client{ .allocator = ... }`; release notes show `std.http.Client` now takes an `io` field and uses a new request flow.
-4. **`std.mem.indexOf*` rename is a high-volume breaking change.** The Zig 0.16.0 release notes list “mem: introduce cut functions; rename 'index of' to 'find'”; Makai has 223 direct `std.mem.indexOf(...)` calls across 29 production files, plus 27 related `indexOfScalar`, `indexOfAny`, and `indexOfPos` production call sites.
-5. **`std.ArrayList` migration risk needs compile verification.** Makai has 231 `std.ArrayList` mentions across 43 files in `zig/src/**`. A heuristic scan of locally declared `std.ArrayList` variables found 124 `append(...)` and 94 `appendSlice(...)` production call sites; exact workload still needs compiler-driven verification because some lists are stored in fields or passed through helper APIs. The 0.16.0 notes discuss unmanaged-container migration for priority queues, while ArrayList deprecation started in 0.15.x; whether Makai's exact aliases are removed in 0.16.0 must be verified by compiling.
+4. **`std.mem.indexOf*` rename is a high-volume breaking change.** The Zig 0.16.0 release notes list “mem: introduce cut functions; rename 'index of' to 'find'”; OXAP has 223 direct `std.mem.indexOf(...)` calls across 29 production files, plus 27 related `indexOfScalar`, `indexOfAny`, and `indexOfPos` production call sites.
+5. **`std.ArrayList` migration risk needs compile verification.** OXAP has 231 `std.ArrayList` mentions across 43 files in `zig/src/**`. A heuristic scan of locally declared `std.ArrayList` variables found 124 `append(...)` and 94 `appendSlice(...)` production call sites; exact workload still needs compiler-driven verification because some lists are stored in fields or passed through helper APIs. The 0.16.0 notes discuss unmanaged-container migration for priority queues, while ArrayList deprecation started in 0.15.x; whether OXAP's exact aliases are removed in 0.16.0 must be verified by compiling.
 6. **Dependency status is mixed and requires verification.** The currently pinned libxev commit in `zig/build.zig.zon` targets `0.15.2`. Current libxev documentation is Zig 0.16-aware, but this research did not run a libxev build against Zig 0.16, so compatibility must be verified. libxev also explicitly does **not** implement `std.Io`; issue #219 tracks `std.Io` support and is open.
-7. **No evidence of some feared blockers.** Makai does not use `@cImport`, direct `@Type(...)` reification, `std.heap.ThreadSafeAllocator`, `SegmentedList`, `FixedBufferStream`, `std.os`, `@Vector`, packed structs/unions, or extern structs/unions in `zig/**/*.zig`.
+7. **No evidence of some feared blockers.** OXAP does not use `@cImport`, direct `@Type(...)` reification, `std.heap.ThreadSafeAllocator`, `SegmentedList`, `FixedBufferStream`, `std.os`, `@Vector`, packed structs/unions, or extern structs/unions in `zig/**/*.zig`.
 
 ## Sources used
 
@@ -77,14 +77,14 @@ Negative scan results:
 - `packed struct` / `packed union`: no production hits in scan output
 - `extern struct` / `extern union`: no production hits in scan output
 
-## Breaking changes and Makai impact
+## Breaking changes and OXAP impact
 
 ### 1. New `std.Io` interface
 
 Severity: **breaking**  
 Release note basis: Zig 0.16.0 introduces I/O as an interface. Blocking or nondeterministic I/O now requires a `std.Io` instance. Implementations include `Io.Threaded`, `Io.Evented`, `Io.Uring`, `Io.Kqueue`, `Io.Dispatch`, and `Io.failing`. Tests should use `std.testing.io`.
 
-Affected Makai areas:
+Affected OXAP areas:
 
 - Provider HTTP clients:
   - `zig/src/providers/openai_completions_api.zig:1071`
@@ -118,7 +118,7 @@ Risk level: **high**, because this touches provider streaming, OAuth, transports
 Severity: **breaking**  
 Release note basis: The 0.16.0 notes show `std.http.Client` constructed with both `.allocator` and `.io`, and a new request flow using operations such as `request`, `sendBodiless`, and `receiveHead`.
 
-Makai patterns:
+OXAP patterns:
 
 ```zig
 var client = std.http.Client{ .allocator = allocator };
@@ -153,7 +153,7 @@ Risk level: **high**. This is the critical path for all external provider functi
 Severity: **breaking**  
 Release note basis: `fs.Dir` and `fs.File` migrated to `std.Io.Dir` and `std.Io.File`. Notable renames include `fs.cwd` → `std.Io.Dir.cwd`, `fs.openFileAbsolute` → `std.Io.Dir.openFileAbsolute`, `fs.makeDirAbsolute` → `std.Io.Dir.createDirAbsolute`, and file read/write methods such as `read`/`write` becoming streaming/positional forms.
 
-Makai patterns:
+OXAP patterns:
 
 - `std.fs.cwd()` in `zig/src/utils/oauth/storage.zig:52`, `:123`, `:134`, `:198`
 - `std.fs.openFileAbsolute` in `zig/test/e2e/test_helpers.zig:282`, `:366`, `:479`, `:599`
@@ -189,7 +189,7 @@ Expected work:
 
 - Port WebSocket transport connection setup to `std.Io.net` equivalents.
 - Port OAuth callback listener/server to the new listener and stream APIs.
-- Decide which `Io` implementation to use for network support. The release note caveat that `Io.Evented` lacks networking matters if Makai expects evented networking soon.
+- Decide which `Io` implementation to use for network support. The release note caveat that `Io.Evented` lacks networking matters if OXAP expects evented networking soon.
 
 Risk level: **medium-high** for WebSocket/callback server, lower for current in-process/stdout protocol tests.
 
@@ -230,7 +230,7 @@ Risk level: **high** because these are concurrency primitives and can fail subtl
 Severity: **breaking/deprecated/migration** depending on API  
 Release note basis: time APIs move conceptually to `std.Io.Timestamp`; `std.time.Instant`/`Timer` replacements are listed. `Io.Clock`, `Duration`, `Timestamp`, `Timeout` are introduced.
 
-Makai patterns:
+OXAP patterns:
 
 - `std.Thread.spawn`: 33 occurrences
 - `std.Thread.sleep`: 48 occurrences
@@ -258,7 +258,7 @@ Risk level: **medium**, but high-volume. Treat `std.time.timestamp` as confirmed
 Severity: **breaking**  
 Release note basis: the Zig 0.16.0 release notes include “mem: introduce cut functions; rename 'index of' to 'find'”.
 
-Makai patterns:
+OXAP patterns:
 
 Production (`zig/src/**`) counts:
 
@@ -329,9 +329,9 @@ Risk level: **medium**, with security review required for OAuth and protocol IDs
 ### 9. Container migration: managed → unmanaged `std.ArrayList`
 
 Severity: **unconfirmed breaking/migration risk**  
-Release note basis: Zig 0.16.0 release notes mention migration to unmanaged containers, but the visible release-note item specifically covers `PriorityQueue`/`PriorityDequeue`, not `ArrayList`. The `ArrayList` managed/unmanaged transition started in the 0.15.x timeframe. Therefore this should be treated as a compile-time verification item: Makai's exact `std.ArrayList(T){}` usage may still compile through compatibility aliases, or those aliases may be removed/changed in 0.16.0.
+Release note basis: Zig 0.16.0 release notes mention migration to unmanaged containers, but the visible release-note item specifically covers `PriorityQueue`/`PriorityDequeue`, not `ArrayList`. The `ArrayList` managed/unmanaged transition started in the 0.15.x timeframe. Therefore this should be treated as a compile-time verification item: OXAP's exact `std.ArrayList(T){}` usage may still compile through compatibility aliases, or those aliases may be removed/changed in 0.16.0.
 
-Makai patterns:
+OXAP patterns:
 
 - `std.ArrayList`: 231 occurrences across 43 files in `zig/src/**`
 - Heuristic ArrayList-specific `append(...)`: 124 calls across 17 files in `zig/src/**`
@@ -357,7 +357,7 @@ Expected work:
 
 - Compile with Zig 0.16.0 to identify exact changed method signatures.
 - Convert remaining managed-style initialization patterns if necessary.
-- Avoid mixing owned slices and ArrayList-backed buffers during migration; Makai's `OwnedSlice(T)` patterns depend on clear ownership semantics.
+- Avoid mixing owned slices and ArrayList-backed buffers during migration; OXAP's `OwnedSlice(T)` patterns depend on clear ownership semantics.
 
 Risk level: **medium-high** due to volume, but likely mechanical.
 
@@ -366,7 +366,7 @@ Risk level: **medium-high** due to volume, but likely mechanical.
 Severity: **breaking/deprecated**  
 Release note basis: `fmt.format` → `std.Io.Writer.print`; `Formatter` → `Alt`; `FormatOptions` → `Options`; `bufPrintZ` → `bufPrintSentinel`; `Io.GenericWriter`, `Io.AnyWriter`, `Io.null_writer`, `Io.CountingReader`, `Io.GenericReader`, and `FixedBufferStream` removed.
 
-Makai patterns:
+OXAP patterns:
 
 - `std.fmt.format` in:
   - `zig/src/json/writer.zig:64`, `:71`, `:128`, `:134`
@@ -388,7 +388,7 @@ Risk level: **medium**. The custom JSON writer is small but central.
 Severity: **unknown/minor-to-medium**  
 Release note basis: I did not find a direct 0.16.0 release-note entry that says `std.json.parseFromSlice` or `std.json.Stringify.valueAlloc` was renamed/removed. However, JSON-adjacent code is still exposed to two confirmed 0.16.0 changes: `fmt.format` → `std.Io.Writer.print`, and broader `Io.Reader`/`Io.Writer` migration seen in other stdlib serialization/compression APIs. Treat JSON parse APIs as unknown until compile-tested, and treat custom JSON serialization as higher risk because it depends on writer APIs.
 
-Makai patterns:
+OXAP patterns:
 
 - `std.json`: 144 occurrences
 - `std.json.parseFromSlice` and `parseFromSliceLeaky` throughout providers, protocol envelopes, OAuth, transports, CLI tests
@@ -409,7 +409,7 @@ Risk level: **medium** until exact 0.16 JSON API errors are known.
 Severity: **minor behavioral/performance change**  
 Release note basis: Zig 0.16.0 says `heap.ArenaAllocator` becomes thread-safe and lock-free.
 
-Makai patterns:
+OXAP patterns:
 
 - `zig/src/streaming_json.zig:45`: `arena: std.heap.ArenaAllocator`
 - `zig/src/streaming_json.zig:59`: `std.heap.ArenaAllocator.init(allocator)`
@@ -426,7 +426,7 @@ Risk level: **low**.
 Severity: **minor-to-medium**  
 Release note basis: `std.process.Child.*` moved to `std.process.spawn` / `std.process.run`; `std.process.execv` → `std.process.replace`; `main` can receive `std.process.Init`.
 
-Makai usage:
+OXAP usage:
 
 - `std.process.argsAlloc` / `argsFree` in `zig/src/tools/oxap.zig:1534-1535`
 - `std.process.exit` in login tools
@@ -445,7 +445,7 @@ Risk level: **low-to-medium**.
 Severity: **minor-to-medium**  
 Release note basis: `@cImport` deprecated in favor of `b.addTranslateC`; local package overrides supported; packages fetched into a project-local directory; unit test timeouts and diagnostic flags added.
 
-Makai impact:
+OXAP impact:
 
 - `zig/build.zig` already uses modern patterns such as `b.createModule`, `.root_module =`, `b.addTest`, `b.addExecutable`, and `b.addRunArtifact`.
 - No `@cImport` usage was found.
@@ -472,10 +472,10 @@ Risk level: **medium**, mainly because package hash and libxev pin must be coord
 
 ### 15. `@import`, module system, and `@cImport`
 
-Severity: **minor** for Makai  
+Severity: **minor** for OXAP<br>
 Release note basis: `@cImport` is deprecated and moved to build-system `addTranslateC`.
 
-Makai impact:
+OXAP impact:
 
 - No `@cImport` hits.
 - `@import` module usage is explicit via `b.createModule` and `addImport`; no obvious release-note blocker found.
@@ -487,7 +487,7 @@ Risk level: **low**.
 Severity: **low-to-medium**  
 Release note basis: direct `@Type` reification is removed and replaced with `@EnumLiteral`, `@Int`, `@Tuple`, `@Pointer`, `@Fn`, `@Struct`, `@Union`, `@Enum`; error sets can no longer be reified; various comptime/type rules changed.
 
-Makai impact:
+OXAP impact:
 
 - No direct `@Type(...)` calls found.
 - `@TypeOf` is widely used; this is not the removed builtin.
@@ -509,10 +509,10 @@ Risk level: **low-to-medium**.
 
 ### 17. Packed types, vectors, C interop, ABI
 
-Severity: **low** for Makai  
+Severity: **low** for OXAP<br>
 Release note basis: 0.16.0 changes packed union/struct behavior, forbids pointers in packed types, changes extern validity for inferred backing/tag types, forbids runtime vector indexes, and changes alignment/type coercion behavior.
 
-Makai impact:
+OXAP impact:
 
 - No relevant packed struct/union, extern struct/union, or vector patterns found in the scan.
 - No C interop usage found.
@@ -523,7 +523,7 @@ Risk level: **low**.
 
 ### libxev
 
-Current Makai pin:
+Current OXAP pin:
 
 - `zig/build.zig.zon:5` pins `git+https://github.com/mitchellh/libxev#42d4ead52667e03619dcd5b1a3ca8ef7d5dd24ed`
 - `zig/build.zig.zon:2` declares `.version = "0.15.2"`
@@ -538,8 +538,8 @@ Research findings:
 Impact:
 
 - The currently pinned commit/hash probably should be replaced with a candidate libxev commit or release, then verified by an actual Zig 0.16 build before treating dependency compatibility as established.
-- Makai should **not** plan on using libxev directly as a `std.Io` backend during the initial Zig 0.16 upgrade unless the project implements/maintains that adapter itself or waits for upstream issue #219.
-- If Makai wants full `std.Io` integration, libxev is a dependency risk rather than a ready-made solution.
+- OXAP should **not** plan on using libxev directly as a `std.Io` backend during the initial Zig 0.16 upgrade unless the project implements/maintains that adapter itself or waits for upstream issue #219.
+- If OXAP wants full `std.Io` integration, libxev is a dependency risk rather than a ready-made solution.
 
 Risk level: **medium-high**. Zig 0.16 compatibility for the selected libxev pin is unverified in this research and must be proven in the migration branch; `std.Io` integration remains an open upstream feature request.
 
@@ -621,7 +621,7 @@ Recommended sequence:
    - Run mock-based E2E protocol tests (`zig build test-e2e-protocol`).
    - Per standing instruction, skip external provider E2E unless separately requested/configured.
 
-Recommendation: **avoid attempting to redesign all of Makai around evented I/O in the first upgrade PR**. First get functional parity using the simplest supported `std.Io` backend, then follow up with targeted I/O improvements. Do not assume libxev can serve as that backend until upstream issue #219 is resolved or Makai owns an adapter.
+Recommendation: **avoid attempting to redesign all of OXAP around evented I/O in the first upgrade PR**. First get functional parity using the simplest supported `std.Io` backend, then follow up with targeted I/O improvements. Do not assume libxev can serve as that backend until upstream issue #219 is resolved or OXAP owns an adapter.
 
 ## Upgrade checklist
 
@@ -648,9 +648,9 @@ Recommendation: **avoid attempting to redesign all of Makai around evented I/O i
 
 ## Open questions for implementation phase
 
-1. Which `std.Io` backend should Makai use by default in CLI and tests: `Io.Threaded`, `Io.Dispatch`, or another backend?
+1. Which `std.Io` backend should OXAP use by default in CLI and tests: `Io.Threaded`, `Io.Dispatch`, or another backend?
 2. Should provider APIs accept an explicit `std.Io` parameter, or should the registry/context own a default I/O instance?
 3. Should `CancelToken` and `EventStream` remain atomics/futex-based, or be redesigned around `std.Io.Queue`, `Io.Event`, or `Io.Group`?
-4. Should Makai wait for libxev issue #219, implement its own libxev-to-`std.Io` adapter, or keep libxev independent of `std.Io` for the initial upgrade?
-5. Do public Makai APIs need to stay source-compatible for downstream users, or can they change to pass `std.Io` explicitly?
-6. Does `std.time.milliTimestamp` still exist in Zig 0.16.0, or should Makai introduce a `Timestamp.now`-based millisecond wrapper?
+4. Should OXAP wait for libxev issue #219, implement its own libxev-to-`std.Io` adapter, or keep libxev independent of `std.Io` for the initial upgrade?
+5. Do public OXAP APIs need to stay source-compatible for downstream users, or can they change to pass `std.Io` explicitly?
+6. Does `std.time.milliTimestamp` still exist in Zig 0.16.0, or should OXAP introduce a `Timestamp.now`-based millisecond wrapper?

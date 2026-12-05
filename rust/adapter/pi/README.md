@@ -1,6 +1,6 @@
 # oxap-adapter-pi
 
-The Rust port of `go/adapter/pi`: an OAP adapter over Pi's RPC mode on stdio,
+The Rust port of `go/adapter/pi`: an OXAP adapter over Pi's RPC mode on stdio,
 pinned by `harnesses/pi.json` and judged by the corpus in
 `fixtures/adapters/pi-v1.6.0`.
 

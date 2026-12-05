@@ -19,7 +19,7 @@ request must have the configured bearer header when set and omit it when unset.
 Startup cases cover a token without a service URL, an empty value, ASCII
 whitespace and controls, Unicode, punctuation outside the b64token alphabet,
 and misplaced or prefix-free padding. A synthetic provider asks the real Shell
-tool to run `env`, and the tool result and its OAP trace must omit the token
+tool to run `env`, and the tool result and its OXAP trace must omit the token
 while retaining an ordinary environment marker. Another Shell call reads the
 agent process environment through `/proc` on Linux or `ps` on macOS, targeting
 the served agent PID across the shell wrapper. That output and its trace must
@@ -28,6 +28,6 @@ exclude configured values. HTTP error responses deliberately contain the
 synthetic token to exercise diagnostic redaction. A redirect targets a second
 origin whose GET and POST observations must stay empty.
 
-The journey retains OAP traces, request bodies and diagnostic logs after
+The journey retains OXAP traces, request bodies and diagnostic logs after
 checking that they exclude the token. Authorization is checked in memory.
 The unit groups also check header ownership and allocation-failure cleanup.

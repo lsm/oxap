@@ -20,7 +20,7 @@ already legal and no schema change is needed.
 
 ## Serving behaviour: the served rows omit their source
 
-`populateOapProviderCatalog` used to serve three built-in fallback rows marked
+`populateOxapProviderCatalog` used to serve three built-in fallback rows marked
 `.fallback`. It now serves the models the runtime loaded for each provider with
 a key present or that needs none (#355), and that list mixes live listings,
 cached copies of them, models.dev data and endpoints' declared lists without
@@ -44,14 +44,14 @@ half, is what follows it. After both, both members are
 correction described in `drafts/oxap-model-entry-absence.md` is #665.
 
 **The SDK readers were decided separately, and they have now landed.** When
-this was written, `sdk/typescript` still mapped the OAP wire into the native
+this was written, `sdk/typescript` still mapped the OXAP wire into the native
 `ModelDescriptor` with absent `lifecycle` becoming `stable` and absent
 `source` becoming `dynamic`, and the recommendation here was an OAP-facing
 optional representation in the SDK.
 
 That recommendation was not adopted, and this section is corrected rather
 than left as a superseded proposal. The owner chose the shared catalog result
-carrying optional `lifecycle` and `source`, with **no separate OAP result
+carrying optional `lifecycle` and `source`, with **no separate OXAP result
 type** and no invented `stable` or `dynamic`. All three readers now implement
 that: Rust in #688 and #709, Go in #690 and #710, TypeScript in #705 and
 #712. Each distinguishes an absent key from a present value, records absence
@@ -107,7 +107,7 @@ any current tree; the row for every migrated SDK is now false.
 
 | SDK | absent lifecycle | absent source | mode |
 |---|---|---|---|
-| TypeScript | invents `stable` (`oap_client.ts:412`) | invents `dynamic` (`:417`) | silent invention, reachable from the default OAP factory |
+| TypeScript | invents `stable` (`oap_client.ts:412`) | invents `dynamic` (`:417`) | silent invention, reachable from the default SDK factory |
 | Rust | decode error, `missing field lifecycle` | decode error, `missing field source` | hard fail for `list` and `resolve` |
 | Go | empty string through a native enum (`oap.go:336-343`) | invents `dynamic` | invention plus an unrepresentable value |
 | Python | invents `stable` (`_oap.py:237-246`) | invents `dynamic` | silent invention |
@@ -129,7 +129,7 @@ must accept both shapes before it merges" in a section directly above one
 describing the same decision as settled.
 
 The owner chose **shared SDK catalog results carrying optional `lifecycle`
-and `source`**, with no separate OAP result type and no invented default. An
+and `source`**, with no separate OXAP result type and no invented default. An
 absent member reads as unknown; a member that is present must be a string
 naming a known value, so a present `null`, a wrong type or an unrecognised
 literal is a malformed response. The native envelope contracts keep their own
@@ -163,7 +163,7 @@ Audited on the base of the `source` change, Python had the same defect class in
 - `sdk/python/src/oap_sdk/types.py:395,397` — both members are required on the
   shared descriptor.
 
-The OAP reader's deprecation filter at `_oap.py:233` is already correct: it
+The OXAP reader's deprecation filter at `_oap.py:233` is already correct: it
 compares against the literal `"deprecated"`, so an absent member does not
 match and the model stays in the listing.
 
@@ -173,20 +173,20 @@ as the three readers above: both members are optional on the shared
 descriptor, both readers tell an absent key from a present value, and a
 present `null`, wrong type or unrecognised literal is a malformed response
 naming the field. Its sixteen cases cover both seams through a real fake
-process each, including every direction of the deprecation filter on the OAP
+process each, including every direction of the deprecation filter on the OXAP
 side.
 
 One asymmetry worth recording because it is easy to assume the wrong way: the
 **shared** reader has no client-side deprecation filter at all. It forwards
 `include_deprecated` to the server and keeps whatever comes back; the filter
-exists only on the OAP seam. Its test asserts that it does *not* drop entries
+exists only on the OXAP seam. Its test asserts that it does *not* drop entries
 locally, because asserting that it filters would be asserting behaviour it
 never had.
 
 All four SDK readers now implement the owner decision, so no reader is open.
 
 **Validating a member is not the same as validating it before the reader's
-filters run.** The OAP reader skips an entry whose `api`, `model_id`,
+filters run.** The OXAP reader skips an entry whose `api`, `model_id`,
 `lifecycle` or `auth_status` does not match the request. Validating only where
 the descriptor is constructed means a row skipped by any of those filters is
 never validated at all — `lifecycle="deprecated"` with a present `null` source
@@ -198,7 +198,7 @@ negative control reinstates the old ordering to show the cases fail.
 
 **Go had the same ordering and was the last SDK with it.** In
 `ModelsService.oapList` (`go/sdk/oap.go:303`), which is where
-`ModelsService.List` dispatches when the transport is OAP
+`ModelsService.List` dispatches when the transport is OXAP
 (`go/sdk/models.go:142`), the four filters on `wire`, `model_id`, `lifecycle`
 and `auth_status` ran before `oapModelSource` and `oapModelLifecycle`, so a row
 any of those filters dropped was never validated: `lifecycle` stating

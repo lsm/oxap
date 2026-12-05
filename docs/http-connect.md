@@ -49,5 +49,5 @@ The fixed outcomes are `success`, `http_error`, `transport_error` and
 `stream_error`. Successful inference completion records success. HTTP failures
 and send/receive failures record their respective outcomes; a later stream
 failure records stream_error. Retries each receive a record. OAuth refresh,
-CONNECT setup and remote OAP transport envelopes do not count as model POSTs.
+CONNECT setup and remote OXAP transport envelopes do not count as model POSTs.
 The records exclude provider error text, credentials and model content.

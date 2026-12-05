@@ -1,4 +1,4 @@
-# Open Agent Protocol Examples
+# OXAP Examples
 
 These files are illustrative JSON bindings for the draft protocol, not
 conformance tests. Start the configured Agent Service on loopback with

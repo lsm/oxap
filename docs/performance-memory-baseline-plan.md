@@ -2,7 +2,7 @@
 
 ## Finding
 
-Makai currently has no repeatable, repository-owned performance or memory baseline. It has strong
+OXAP currently has no repeatable, repository-owned performance or memory baseline. It has strong
 unit and mock-E2E coverage, and `scripts/websocket-poc-gate.sh` defines a JSON comparison gate for
 WebSocket latency and throughput. That script has no benchmark producer, does not record memory,
 and is intended for a future interop POC rather than ordinary refactoring.
@@ -35,7 +35,7 @@ separate in reports.
 ## First workloads
 
 The baseline should be offline and deterministic. External providers measure remote model and
-network behavior, not Makai changes.
+network behavior, not OXAP changes.
 
 | ID | Workload | Primary metrics | Why it comes first |
 |---|---|---|---|
