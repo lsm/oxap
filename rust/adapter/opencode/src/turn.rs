@@ -6,7 +6,7 @@ use oxap_adapter::{runtime::Runtime, Error, EventStream};
 use oxap_protocol::{Envelope, EnvelopeType, MessageContent, RunId, SessionState};
 use serde::Deserialize;
 
-use crate::client::Subscription;
+use crate::client::{Error as ClientError, Subscription};
 use crate::events::{RunEvents, RunOutput};
 use crate::native::{
     decode_data, observe_run, Event, RunObservation, TYPE_STEP_ENDED, TYPE_TEXT_ENDED,
@@ -49,6 +49,20 @@ impl Turn {
             },
             Box::pin(stream),
         )
+    }
+
+    pub(crate) fn admission_failed(mut self, error: ClientError) -> Result<(), Error> {
+        let (code, settled_by) = match &error {
+            ClientError::ForeignAdmission { .. } => ("opencode_foreign_admission", ""),
+            ClientError::Native(crate::native::Error::Api(_)) => {
+                ("opencode_admission_ambiguous", "")
+            }
+            _ => ("opencode_admission_ambiguous", "inferred"),
+        };
+        if let Some(event) = self.reducer.fail(code, error.to_string(), settled_by)? {
+            self.send.try_send(Ok(event)).map_err(Error::harness)?;
+        }
+        Ok(())
     }
 
     fn observe(

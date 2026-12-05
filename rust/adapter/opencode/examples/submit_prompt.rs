@@ -3,13 +3,14 @@ use oxap_adapter::{runtime::Runtime, Adapter as _, Error, OpenRequest, SubmitReq
 use oxap_adapter_opencode::adapter::{Adapter, Config};
 use oxap_protocol::{
     Admission, EnvelopeType, Message, MessageContent, MessageRole, MessageSubmitRequest,
-    Participant, RunCompletedPayload, SessionStatus,
+    Participant, RunCompletedPayload, RunFailedPayload, SessionStatus,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let endpoint = std::env::args()
         .nth(1)
         .ok_or("loopback endpoint required")?;
+    let expected_failure = std::env::args().nth(2);
     block_on(async move {
         let adapter = Adapter::new(Config {
             endpoint,
@@ -40,12 +41,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ..SubmitRequest::default()
             })
             .await?;
-        assert_eq!(admission.admission, Admission::STARTED);
         let events = stream
             .collect::<Vec<_>>()
             .await
             .into_iter()
             .collect::<Result<Vec<_>, _>>()?;
+        if let Some(expected) = expected_failure {
+            assert_eq!(admission.admission, Admission::QUEUED);
+            assert!(admission.accepted && admission.message_ids.is_empty());
+            assert_eq!(events.len(), 1);
+            assert_eq!(events[0].envelope_type, EnvelopeType::RUN_FAILED);
+            assert_eq!(events[0].run_id, admission.run_id);
+            assert_eq!(events[0].sequence, Some(1));
+            let failure: RunFailedPayload = events[0].decode_payload().map_err(Error::harness)?;
+            assert_eq!(failure.error.code, expected);
+            assert_eq!(session.state().await.unwrap_err(), Error::SessionClosed);
+            println!(
+                "queued admissions=1, run failures=1, code={}, session=closed",
+                failure.error.code
+            );
+            return Ok(());
+        }
+        assert_eq!(admission.admission, Admission::STARTED);
         assert_eq!(events.len(), 2);
         assert_eq!(events[0].envelope_type, EnvelopeType::RUN_STARTED);
         assert_eq!(events[1].envelope_type, EnvelopeType::RUN_COMPLETED);

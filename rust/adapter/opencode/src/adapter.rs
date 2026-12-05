@@ -334,7 +334,16 @@ fn submit_native(
     }
     let run_id: RunId = runtime.new_id("run").into();
     let submission_id = runtime.new_id("submission").into();
-    let (turn, stream) = Turn::new(&state, run_id.clone(), prompt.id.clone(), revision, runtime);
+    let new_turn = || {
+        Turn::new(
+            &state,
+            run_id.clone(),
+            prompt.id.clone(),
+            revision.clone(),
+            runtime.clone(),
+        )
+    };
+    let (turn, stream) = new_turn();
     {
         let mut active = session.turn.lock().unwrap();
         if active.is_some() {
@@ -342,25 +351,40 @@ fn submit_native(
         }
         *active = Some(turn);
     }
-    let receipt = match session.client.prompt(native_id, &prompt) {
-        Ok(receipt) => receipt,
-        Err(error) => {
-            let _ = session.close();
-            return Err(Error::harness(format!("submit OpenCode prompt: {error}")));
-        }
-    };
+    let (admission, effective_delivery, status, message_ids, stream) =
+        match session.client.prompt(native_id, &prompt) {
+            Ok(receipt) => (
+                Admission::STARTED,
+                EffectiveDeliveryMode::START,
+                RunStatus::RUNNING,
+                vec![receipt.id.into()],
+                stream,
+            ),
+            Err(error) => {
+                let _ = session.close();
+                let (failed, failure_stream) = new_turn();
+                failed.admission_failed(error)?;
+                (
+                    Admission::QUEUED,
+                    EffectiveDeliveryMode::QUEUE,
+                    RunStatus::QUEUED,
+                    Vec::new(),
+                    failure_stream,
+                )
+            }
+        };
     Ok((
         MessageSubmitResponse {
             session_id: state.session_id,
             accepted: true,
             submission_id,
             requested_delivery: RequestedDeliveryMode::AUTO,
-            effective_delivery: EffectiveDeliveryMode::START,
-            admission: Admission::STARTED,
+            effective_delivery,
+            admission,
             run_id: Some(run_id),
-            status: RunStatus::RUNNING,
+            status,
             model_id: state.current_model_id,
-            message_ids: vec![receipt.id.into()],
+            message_ids,
             ..MessageSubmitResponse::default()
         },
         stream,

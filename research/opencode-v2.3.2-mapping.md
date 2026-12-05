@@ -124,5 +124,5 @@ outside the probe.
 The Rust session currently accepts idle automatic text submits and returns
 the native receipt plus portable start and settlement. Queueing, reasoning
 and tool events are pending. A prompt exchange with no matching receipt
-closes the Rust session and returns an adapter error. Go and Zig return a
-queued admission and publish a failed run for an ambiguous exchange.
+returns a queued admission, settles the reserved run with one failure, and
+makes the session unusable, as in Go and Zig.
