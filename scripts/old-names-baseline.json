@@ -163,7 +163,6 @@
   ".claude/skills/verify/scripts/rust-hub-oauth-refresh.py": 1,
   ".claude/skills/verify/scripts/rust-hub-sse-shutdown.py": 1,
   ".claude/skills/verify/scripts/rust-mcp-bridge-oauth-discovery.py": 1,
-  ".claude/skills/verify/scripts/rust-mcp-endpoint.py": 1,
   ".claude/skills/verify/scripts/rust-mcp-oauth-credentials.py": 2,
   ".claude/skills/verify/scripts/rust-pack-compiled.py": 1,
   ".claude/skills/verify/scripts/rust-pack-resources.py": 1,

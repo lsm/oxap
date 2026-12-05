@@ -9,7 +9,8 @@ NODE_ENV=test python3 .claude/skills/verify/scripts/rust-mcp-endpoint.py rust/ta
 ```
 
 Require exit 0, `consumer_exit=0 output=hello requests=5`,
-`attachment_exit=0`, and `PASS`. The attachment run must print
+`attachment_exit=0`, and `PASS: process and HTTP clients identify as oxap`.
+The attachment run must print
 `refused=unregistered,unlisted-env,duplicate-env`, `sources=local,remote`,
 `local=allowed:explicit`, and `remote=hello`, with five remote requests. The
 fixture checks an endpoint mismatch, an unallowlisted variable, and duplicate
