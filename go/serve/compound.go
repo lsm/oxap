@@ -33,6 +33,7 @@ func ElectionGate(ctx context.Context, hub *Hub, name string, revision string, r
 		elected = append(elected, protocol.FeatureOpenReopen)
 	}
 	settings := base.OpenSettingKeys(request.ReasoningLevel, request.CompactionPolicy)
+	settings = append(settings, base.SessionSelectionKeys(request.ToolChoice, request.SkillChoice)...)
 	elected = append(elected, settings...)
 	if len(elected) == 0 {
 		return "", nil

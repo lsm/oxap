@@ -17654,6 +17654,79 @@
       "provenance": [
         "docs/design/session-tools-and-skills.md"
       ]
+    },
+    {
+      "id": "session-selection-retained",
+      "path": "valid/session-selection-retained.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "core"
+      ],
+      "provenance": [
+        "decisions/0074-session-tool-and-skill-selection.md"
+      ],
+      "rules": [
+        "0074#decision/1",
+        "0074#decision/3"
+      ]
+    },
+    {
+      "id": "session-selection-unexcludable-refused",
+      "path": "valid/session-selection-unexcludable-refused.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "core"
+      ],
+      "provenance": [
+        "decisions/0074-session-tool-and-skill-selection.md"
+      ],
+      "rules": [
+        "0074#decision/2"
+      ]
+    },
+    {
+      "id": "session-selection-state-forgot-tool-choice",
+      "path": "semantic-invalid/session-selection-state-forgot-tool-choice.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "session_state_mismatch"
+      ],
+      "units": [
+        "core"
+      ],
+      "provenance": [
+        "decisions/0074-session-tool-and-skill-selection.md"
+      ],
+      "rules": [
+        "0074#decision/1"
+      ]
+    },
+    {
+      "id": "session-selection-catalog-reenabled-skill",
+      "path": "semantic-invalid/session-selection-catalog-reenabled-skill.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "unapplied_control"
+      ],
+      "units": [
+        "core"
+      ],
+      "provenance": [
+        "decisions/0074-session-tool-and-skill-selection.md"
+      ],
+      "rules": [
+        "0074#decision/3"
+      ]
     }
   ]
 }

@@ -2,6 +2,7 @@ package validation
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/lsm/oxap/go/protocol"
 )
@@ -24,6 +25,82 @@ type settingsUpdate struct {
 
 func (s *state) settingsGate(i, line int, e protocol.Envelope, p protocol.SessionOpenRequest) {
 	s.gateSettings(i, line, e, p.ReasoningLevel, p.CompactionPolicy, p.AllowsDegraded, protocol.ModeSessionOpen, "an open")
+	if p.ToolChoice == nil && p.SkillChoice == nil {
+		return
+	}
+	pending := s.pendingSettings[e.ID]
+	if pending == nil {
+		pending = &pendingSettings{}
+		s.pendingSettings[e.ID] = pending
+	}
+	for _, key := range []string{protocol.FeatureSessionSkillSelection, protocol.FeatureSessionToolSelection} {
+		if key == protocol.FeatureSessionSkillSelection && p.SkillChoice == nil ||
+			key == protocol.FeatureSessionToolSelection && p.ToolChoice == nil {
+			continue
+		}
+		level, judged := s.controlDescriptor(i, line, e, key)
+		if !judged {
+			return
+		}
+		pointer := controlPointer(key)
+		support := s.featureDetail(key)
+		expect := &controlExpectation{key: key, pointer: pointer, detailName: "feature", detailValue: key}
+		switch {
+		case !affirmative(level) || !support.DisclosesMode(protocol.ModeSessionOpen):
+			expect.rung, expect.code, expect.reason, expect.diagnostic = rungCapability, errorUnsupportedFeature, reasonUnadvertised, CodeUnavailableCapability
+		case level == protocol.SupportDegraded && !p.AllowsDegraded(key):
+			expect.rung, expect.code, expect.diagnostic = rungDegradation, errorCapabilityDegraded, CodeDegradedWithoutOptin
+		default:
+			detail, name, message := s.sessionSelectionDefect(key, p)
+			if message == "" {
+				continue
+			}
+			expect.rung, expect.code, expect.reason, expect.diagnostic = rungUnsatisfiable, errorUnsupportedFeature, reasonUnsatisfiable, CodeUnsatisfiableControl
+			if name != "" {
+				expect.detailName, expect.detailValue = detail, name
+			}
+			expect.message = message
+		}
+		if expect.message == "" {
+			expect.message = "the opening selection did not clear its capability gate"
+		}
+		pending.expectations = append(pending.expectations, expect)
+	}
+}
+
+func (s *state) sessionSelectionDefect(key string, p protocol.SessionOpenRequest) (detail, name, message string) {
+	if p.Reopen {
+		if held := s.sessions[p.SessionID]; held != nil && held.selectionKnown {
+			changed := key == protocol.FeatureSessionToolSelection && !sameJSON(p.ToolChoice, held.toolChoice) ||
+				key == protocol.FeatureSessionSkillSelection && (held.skillChoice == nil || !slices.Equal(p.SkillChoice.Disallowed, held.skillChoice.Disallowed))
+			if changed {
+				return "", "", "a reopen retains its original selection"
+			}
+		}
+		return "", "", ""
+	}
+	unexcludable := s.featureDetail(key).Unexcludable()
+	if key == protocol.FeatureSessionSkillSelection {
+		for _, name := range p.SkillChoice.Disallowed {
+			if slices.Contains(unexcludable, name) {
+				return "skill", name, "disallowed names an unexcludable skill"
+			}
+		}
+		return "", "", ""
+	}
+	choice, err := protocol.ParseToolChoice(p.ToolChoice)
+	if err != nil {
+		return "", "", err.Error()
+	}
+	provided := make([]string, len(p.Tools))
+	for i, tool := range p.Tools {
+		provided[i] = tool.Name
+	}
+	catalog, known := s.toolCatalog(p.SessionID, provided...)
+	if defect := choice.UnsatisfiableWithConstraints(catalog, known && duplicateToolName(catalog) == "", unexcludable); defect != nil {
+		return "tool", defect.Tool, defect.Reason
+	}
+	return "", "", ""
 }
 
 func (s *state) gateSettings(i, line int, e protocol.Envelope, reasoning protocol.ReasoningLevel, policy *protocol.CompactionPolicy, allows func(string) bool, mode, subject string) {
@@ -230,4 +307,29 @@ func describeOptionalPolicy(policy *protocol.CompactionPolicy) string {
 		return "absent"
 	}
 	return describePolicy(*policy)
+}
+
+func (s *state) observeSessionSelection(i, line int, e protocol.Envelope, p protocol.SessionState, st *sessionTrack) {
+	if opening := s.requests[e.InReplyTo]; e.Type == protocol.TypeSessionOpenResponse && opening != nil {
+		var request protocol.SessionOpenRequest
+		_ = opening.envelope.DecodePayload(&request)
+		if !request.Reopen {
+			st.toolChoice, st.skillChoice = request.ToolChoice, request.SkillChoice
+			st.toolSelection, _ = protocol.ParseToolChoice(request.ToolChoice)
+			st.selectionKnown = true
+		}
+	}
+	if !st.selectionKnown {
+		st.toolChoice, st.skillChoice = p.ToolChoice, p.SkillChoice
+		st.toolSelection, _ = protocol.ParseToolChoice(p.ToolChoice)
+		st.selectionKnown = true
+		return
+	}
+	if (st.toolChoice != nil || p.ToolChoice != nil) && !sameJSON(st.toolChoice, p.ToolChoice) {
+		s.add(CodeSessionStateMismatch, i, line, e, "/payload/tool_choice", "session state must report the retained tool choice")
+	}
+	if (st.skillChoice == nil) != (p.SkillChoice == nil) ||
+		st.skillChoice != nil && !slices.Equal(st.skillChoice.Disallowed, p.SkillChoice.Disallowed) {
+		s.add(CodeSessionStateMismatch, i, line, e, "/payload/skill_choice", "session state must report the retained skill choice")
+	}
 }

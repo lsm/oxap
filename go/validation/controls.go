@@ -226,9 +226,9 @@ func controlPointer(key string) string {
 		return "/payload/model_id"
 	case protocol.FeatureInstructions:
 		return "/payload/instructions"
-	case protocol.FeatureSkillSelection:
+	case protocol.FeatureSkillSelection, protocol.FeatureSessionSkillSelection:
 		return "/payload/skill_choice"
-	case protocol.FeatureToolSelection:
+	case protocol.FeatureToolSelection, protocol.FeatureSessionToolSelection:
 		return "/payload/tool_choice"
 	case protocol.FeatureStructuredOutput:
 		return "/payload/output_schema"
@@ -582,6 +582,9 @@ func (s *state) recordCallChoice(e protocol.Envelope, r *runState) {
 	if choice := r.controls.choice; r.controls.present && choice != nil {
 		excluded = !choice.Permits(p.Name, r.controls.catalog, r.controls.catalogKnown)
 	}
+	if session := s.sessions[r.session]; session != nil && session.toolSelection != nil {
+		excluded = excluded || !session.toolSelection.Permits(p.Name, nil, false)
+	}
 	if r.controls.calls == nil {
 		r.controls.calls = map[protocol.ToolCallID]callChoice{}
 	}
@@ -695,6 +698,12 @@ func (s *state) checkProvideLimits(i, line int, e protocol.Envelope, p protocol.
 }
 
 func (s *state) checkSelectionModes(i, line int, e protocol.Envelope, p protocol.CapabilitiesResponse) {
+	for _, key := range []string{protocol.FeatureSessionSkillSelection, protocol.FeatureSessionToolSelection} {
+		if support, ok := p.EffectiveSupport(key); ok && affirmative(support.Level) &&
+			(support.Scope != protocol.ScopeSession || !support.DisclosesMode(protocol.ModeSessionOpen)) {
+			s.add(CodeUndisclosedSelectionScope, i, line, e, "/payload/features/"+key, "session selection must disclose session scope and session_open mode")
+		}
+	}
 	if support, ok := p.EffectiveSupport(protocol.FeatureSkillSelection); ok && affirmative(support.Level) && support.Scope != protocol.ScopeRun {
 		s.addExpected(CodeUndisclosedSelectionScope, i, line, e, "/payload/features/run.skill_selection/scope", "run.skill_selection must disclose run scope", protocol.ScopeRun, support.Scope)
 	}

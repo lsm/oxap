@@ -1,5 +1,8 @@
 # Decision 0021: A Tool Policy Says Whether It Outlives Its Run
 
+[Decision 0074](0074-session-tool-and-skill-selection.md) amends the
+deferral of session-scoped restrictions at open.
+
 Status: proposed
 Date: 2026-09-19
 Protocol: `open-agent-protocol` version `0.1`

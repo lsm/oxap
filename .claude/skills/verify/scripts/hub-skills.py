@@ -16,12 +16,12 @@ def envelope(kind, session_id, **payload):
     }
 
 
-def check(call):
+def check(call, expected_revision):
     caps = call("capabilities", "/adapters/memory/capabilities", adapter="memory")
     assert caps["id"].startswith("oxap-response-"), caps
     assert caps["in_reply_to"].startswith("oxap-request-"), caps
     revision = caps["capability_revision"]
-    assert revision == "reference-memory-v20", caps
+    assert revision == expected_revision, caps
     features = caps["payload"]["features"]
     assert features["skills.list"]["level"] == "emulated", features
     assert features["run.skill_selection"]["scope"] == "run", features
@@ -126,7 +126,7 @@ def run(binary, root, transport, go_client=None, rust=False):
             return wire["result"]
 
         try:
-            observed = check(call)
+            observed = check(call, "reference-memory-v21" if go_client else "reference-memory-v20")
             if "http" in transport:
                 if go_client:
                     checked = subprocess.run([go_client, address.split()[-1]], cwd=root, env=env, timeout=15)

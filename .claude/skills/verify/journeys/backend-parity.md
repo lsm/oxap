@@ -33,7 +33,12 @@ The memory comparison requires `reference-memory-v19` and
 three wires. It also requires `skills.list` and `run.skill_selection` to
 be absent from the raw endpoints.
 
-All three multi-session hubs advertise both skill features at
-`reference-memory-v20`. The wrapped stdio and HTTP parity checks compare the
-full descriptors. The hub skills journeys check the same full catalog on both
+All three multi-session hubs advertise both run skill features. Go also
+advertises both session selection keys at `reference-memory-v21`; Rust and
+Zig report `reference-memory-v20` and omit them. The wrapped stdio and HTTP
+checks assert these exact differences before comparing the remaining fields. The hub skills journeys check the same full catalog on both
 transports after the hub acknowledges the session open.
+
+The Rust payload fixture test also checks the four exact Go-only session
+selection frames while the Rust wire types are pending. Remove this exception
+when Rust preserves those fields.

@@ -149,8 +149,9 @@ func TestMemoryBackendMatchesOxap(t *testing.T) {
 }
 
 const (
-	memoryRevision    = "reference-memory-v19"
-	hubMemoryRevision = "reference-memory-v20"
+	memoryRevision      = "reference-memory-v19"
+	hubMemoryRevision   = "reference-memory-v20"
+	goHubMemoryRevision = "reference-memory-v21"
 )
 
 func assertMemoryFrames(t *testing.T, lines []string) {
@@ -184,12 +185,27 @@ func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revi
 	}
 	for key, want := range skillFeatures {
 		value, found := features[key]
-		if revision == hubMemoryRevision {
+		if revision == hubMemoryRevision || revision == goHubMemoryRevision {
 			if !found || !reflect.DeepEqual(value, want) {
 				t.Fatalf("expected skills hub %s at %s to be %v, got %v", key, revision, want, value)
 			}
 		} else if found {
 			t.Fatalf("unexpected staged %s in memory wire descriptor: %v", key, value)
+		}
+	}
+	for _, key := range []string{"session.skill_selection", "session.tool_selection"} {
+		got, found := features[key]
+		if revision == goHubMemoryRevision {
+			want := map[string]any{"level": "emulated", "scope": "session", "modes": []any{"session_open"}}
+			if key == "session.tool_selection" {
+				want["constraints"] = map[string]any{"unexcludable": []any{"scripted_tool"}}
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("expected staged %s to be %v, got %v", key, want, got)
+			}
+			delete(features, key)
+		} else if found {
+			t.Fatalf("unexpected staged %s in descriptor at %s", key, revision)
 		}
 	}
 	selection, _ := features["run.tool_selection"].(map[string]any)
@@ -199,7 +215,7 @@ func assertMemoryDescriptor(t *testing.T, frame, descriptor map[string]any, revi
 	}
 }
 
-func assertMemoryHub(t *testing.T, node any) {
+func assertMemoryHub(t *testing.T, node any, revision string) {
 	t.Helper()
 	switch value := node.(type) {
 	case map[string]any:
@@ -208,20 +224,23 @@ func assertMemoryHub(t *testing.T, node any) {
 		endpoint, _ := payload["endpoint"].(map[string]any)
 		switch {
 		case value["name"] == "memory" && capabilities != nil:
-			assertMemoryDescriptor(t, value, capabilities, hubMemoryRevision)
+			assertMemoryDescriptor(t, value, capabilities, revision)
 		case value["type"] == "capabilities.response" && endpoint["adapter"] == "process-memory-script":
-			assertMemoryDescriptor(t, value, payload, hubMemoryRevision)
-		case value["capability_revision"] == memoryRevision || value["capability_revision"] == hubMemoryRevision:
-			if actual := value["capability_revision"]; actual != hubMemoryRevision {
-				t.Fatalf("expected memory revision %s, got %v", hubMemoryRevision, actual)
+			assertMemoryDescriptor(t, value, payload, revision)
+		case value["capability_revision"] == memoryRevision || value["capability_revision"] == hubMemoryRevision || value["capability_revision"] == goHubMemoryRevision:
+			if actual := value["capability_revision"]; actual != revision {
+				t.Fatalf("expected memory revision %s, got %v", revision, actual)
 			}
 		}
+		if value["capability_revision"] == goHubMemoryRevision {
+			value["capability_revision"] = hubMemoryRevision
+		}
 		for _, child := range value {
-			assertMemoryHub(t, child)
+			assertMemoryHub(t, child, revision)
 		}
 	case []any:
 		for _, child := range value {
-			assertMemoryHub(t, child)
+			assertMemoryHub(t, child, revision)
 		}
 	}
 }

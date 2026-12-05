@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -91,7 +92,7 @@ var attachSupport = protocol.FeatureSupport{
 }
 
 const (
-	CapabilityRevision = "reference-memory-v20"
+	CapabilityRevision = "reference-memory-v21"
 	RawMemoryRevision  = "reference-memory-v19"
 )
 
@@ -195,6 +196,14 @@ func (m *Memory) Probe(context.Context) (Descriptor, error) {
 	if m.revision == RawMemoryRevision {
 		delete(features, protocol.FeatureSkillsList)
 		delete(features, protocol.FeatureSkillSelection)
+	} else {
+		features[protocol.FeatureSessionToolSelection] = protocol.FeatureSupport{
+			Level: protocol.SupportEmulated, Scope: protocol.ScopeSession, Modes: []string{protocol.ModeSessionOpen},
+			Constraints: map[string]json.RawMessage{protocol.ConstraintUnexcludable: mustJSON(scriptedUnexcludable)},
+		}
+		features[protocol.FeatureSessionSkillSelection] = protocol.FeatureSupport{
+			Level: protocol.SupportEmulated, Scope: protocol.ScopeSession, Modes: []string{protocol.ModeSessionOpen},
+		}
 	}
 	endpoint := protocol.EndpointDescriptor{ID: endpointID, Name: "Deterministic In-Memory Reference Adapter", Version: protocol.Version, Adapter: "process-memory-script"}
 	return Descriptor{
@@ -226,7 +235,11 @@ func (m *Memory) Admit(ctx context.Context, request OpenRequest) error {
 	if err != nil {
 		return err
 	}
-	if _, err := admitProvidedTools(request, attached); err != nil {
+	provided, err := admitProvidedTools(request, attached)
+	if err != nil {
+		return err
+	}
+	if _, err := m.openToolPolicy(ctx, request, provided); err != nil {
 		return err
 	}
 	_, err = compactionThreshold(request.CompactionPolicy)
@@ -251,6 +264,10 @@ func (m *Memory) Open(ctx context.Context, request OpenRequest) (Session, error)
 	if err != nil {
 		return nil, err
 	}
+	toolPolicy, err := m.openToolPolicy(ctx, request, provided)
+	if err != nil {
+		return nil, err
+	}
 	id := request.SessionID
 	if id == "" {
 		id = protocol.SessionID(m.ids.NewID("session"))
@@ -260,9 +277,13 @@ func (m *Memory) Open(ctx context.Context, request OpenRequest) (Session, error)
 	if err != nil {
 		return nil, err
 	}
-	kept, recovery, err := m.claim(id, request.Reopen)
+	kept, recovery, err := m.claim(id, request, toolPolicy)
 	if err != nil {
 		return nil, err
+	}
+	tool, skill := slices.Clone(request.ToolChoice), cloneSkillChoice(request.SkillChoice)
+	if request.Reopen {
+		tool, skill, toolPolicy = kept.tool, kept.skill, kept.toolPolicy
 	}
 	model := kept.model
 	if policy == nil && kept.policy != nil {
@@ -276,7 +297,8 @@ func (m *Memory) Open(ctx context.Context, request OpenRequest) (Session, error)
 		owner: m, clock: m.clock, ids: m.ids, capacity: m.capacity,
 		participant: request.Participant.ID,
 		threshold:   threshold,
-		state:       protocol.SessionState{SessionID: id, Status: protocol.SessionIdle, UpdatedAtMS: now, Sources: sessionSources(attached), CurrentModelID: model, Recovery: recovery, CompactionPolicy: effectivePolicy(policy)},
+		state:       protocol.SessionState{SessionID: id, Status: protocol.SessionIdle, UpdatedAtMS: now, Sources: sessionSources(attached), CurrentModelID: model, Recovery: recovery, CompactionPolicy: effectivePolicy(policy), ToolChoice: tool, SkillChoice: skill},
+		toolPolicy:  toolPolicy,
 		attached:    attached,
 		provided:    provided,
 		runs:        make(map[protocol.RunID]*memoryRun),
@@ -338,28 +360,69 @@ func historyTokens(messages []protocol.Message) uint64 {
 }
 
 type keptSession struct {
-	model  string
-	policy *protocol.CompactionPolicy
+	model      string
+	policy     *protocol.CompactionPolicy
+	tool       json.RawMessage
+	skill      *protocol.SkillChoice
+	toolPolicy *protocol.ToolChoice
 }
 
-func (m *Memory) claim(id protocol.SessionID, reopen bool) (keptSession, *protocol.RecoveryMetadata, error) {
+func cloneSkillChoice(skill *protocol.SkillChoice) *protocol.SkillChoice {
+	if skill == nil {
+		return nil
+	}
+	return &protocol.SkillChoice{Disallowed: slices.Clone(skill.Disallowed)}
+}
+
+func (m *Memory) openToolPolicy(ctx context.Context, request OpenRequest, provided []protocol.ToolDefinition) (*protocol.ToolChoice, error) {
+	if request.ToolChoice == nil && request.SkillChoice == nil {
+		return nil, nil
+	}
+	descriptor, _ := m.Probe(ctx)
+	if err := RefuseUnadvertisedSettings(request, descriptor.Capabilities); err != nil {
+		return nil, err
+	}
+	choice, err := protocol.ParseToolChoice(request.ToolChoice)
+	if err != nil {
+		return nil, &UnsupportedControlError{Feature: protocol.FeatureSessionToolSelection, Reason: ControlUnsatisfiable, Detail: err.Error()}
+	}
+	if choice != nil && !request.Reopen {
+		catalog := []string{scriptedTool}
+		for _, tool := range provided {
+			catalog = append(catalog, tool.Name)
+		}
+		if defect := choice.UnsatisfiableWithConstraints(catalog, true, scriptedUnexcludable); defect != nil {
+			return nil, &UnsupportedControlError{Feature: protocol.FeatureSessionToolSelection, Reason: ControlUnsatisfiable, Tool: defect.Tool, Detail: defect.Reason}
+		}
+	}
+	return choice, nil
+}
+
+func (m *Memory) claim(id protocol.SessionID, request OpenRequest, tool *protocol.ToolChoice) (keptSession, *protocol.RecoveryMetadata, error) {
 	m.closedMu.Lock()
 	defer m.closedMu.Unlock()
 	session, kept := m.closed[id]
-	delete(m.closed, id)
-	if !reopen {
+	if !request.Reopen {
+		delete(m.closed, id)
 		return keptSession{}, nil, nil
 	}
 	if !kept {
 		return keptSession{}, nil, &UnknownSessionError{ID: id}
 	}
+	if request.SkillChoice != nil && !reflect.DeepEqual(request.SkillChoice, session.skill) {
+		return keptSession{}, nil, &UnsupportedControlError{Feature: protocol.FeatureSessionSkillSelection, Reason: ControlUnsatisfiable, Detail: "a reopen retains its original skill choice"}
+	}
+	if tool != nil && !reflect.DeepEqual(tool, session.toolPolicy) {
+		return keptSession{}, nil, &UnsupportedControlError{Feature: protocol.FeatureSessionToolSelection, Reason: ControlUnsatisfiable, Detail: "a reopen retains its original tool choice"}
+	}
+	delete(m.closed, id)
 	return session, &protocol.RecoveryMetadata{Recovered: true}, nil
 }
 
-func (m *Memory) keep(id protocol.SessionID, model string, policy *protocol.CompactionPolicy) {
+func (m *Memory) keep(id protocol.SessionID, kept keptSession) {
 	m.closedMu.Lock()
 	defer m.closedMu.Unlock()
-	m.closed[id] = keptSession{model: model, policy: policy}
+	m.closed[id] = kept
 }
 
 func admitToolSources(request OpenRequest) ([]protocol.ToolSourceAttachment, error) {
@@ -483,6 +546,7 @@ type memorySession struct {
 	capacity    int
 	participant protocol.ParticipantID
 	state       protocol.SessionState
+	toolPolicy  *protocol.ToolChoice
 	attached    []protocol.ToolSourceAttachment
 
 	provided []protocol.ToolDefinition
@@ -1234,8 +1298,10 @@ func (s *memorySession) elect(policy *protocol.ToolChoice) (protocol.ToolDefinit
 	if len(s.provided) > 0 {
 		candidates = s.provided
 	}
+	catalog := s.catalog()
 	for _, tool := range candidates {
-		if policy == nil || policy.Permits(tool.Name, s.catalog(), true) {
+		if (s.toolPolicy == nil || s.toolPolicy.Permits(tool.Name, catalog, true)) &&
+			(policy == nil || policy.Permits(tool.Name, catalog, true)) {
 			return tool, true
 		}
 	}
@@ -1313,6 +1379,8 @@ func (s *memorySession) State(ctx context.Context) (protocol.SessionState, error
 
 func (s *memorySession) cloneStateLocked() protocol.SessionState {
 	state := s.state
+	state.ToolChoice = slices.Clone(state.ToolChoice)
+	state.SkillChoice = cloneSkillChoice(state.SkillChoice)
 	state.ActiveRuns = append([]protocol.ActiveRun(nil), s.state.ActiveRuns...)
 	for i := range state.ActiveRuns {
 		entry := state.ActiveRuns[i]
@@ -1357,6 +1425,11 @@ func (s *memorySession) Skills(ctx context.Context, request protocol.SkillsListR
 	skills := []protocol.SkillDescriptor{
 		{Name: "scripted_skill", Description: "A scripted skill enabled by default.", Enabled: true},
 		{Name: "inactive_skill", Description: "A scripted skill disabled by default."},
+	}
+	if choice := s.state.SkillChoice; choice != nil {
+		for i := range skills {
+			skills[i].Enabled = skills[i].Enabled && !slices.Contains(choice.Disallowed, skills[i].Name)
+		}
 	}
 	if run := s.active; run != nil && run.started && !run.terminal {
 		for i := range skills {
@@ -1824,7 +1897,8 @@ func (s *memorySession) Close(ctx context.Context) error {
 	s.state.ActiveRunID = ""
 	s.state.UpdatedAtMS = s.clock.Now().UnixMilli()
 	if s.owner != nil {
-		s.owner.keep(s.state.SessionID, s.state.CurrentModelID, s.state.CompactionPolicy)
+		s.owner.keep(s.state.SessionID, keptSession{model: s.state.CurrentModelID, policy: s.state.CompactionPolicy,
+			tool: s.state.ToolChoice, skill: s.state.SkillChoice, toolPolicy: s.toolPolicy})
 	}
 	var subscribers []chan Result
 	for _, run := range s.runs {

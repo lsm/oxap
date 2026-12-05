@@ -219,7 +219,7 @@ func (s *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusNotFound, "unknown_adapter", fmt.Sprintf("no adapter %q", name), envelope)
 		return
 	}
-	open := base.OpenRequest{SessionID: request.SessionID, Participant: protocol.Participant{ID: serve.DefaultParticipant}, AllowDegradedFeatures: request.AllowDegradedFeatures, Tools: request.Tools, Reopen: request.Reopen, WithdrawHeld: request.WithdrawHeld, ReasoningLevel: request.ReasoningLevel, CompactionPolicy: request.CompactionPolicy}
+	open := base.OpenRequest{SessionID: request.SessionID, Participant: protocol.Participant{ID: serve.DefaultParticipant}, AllowDegradedFeatures: request.AllowDegradedFeatures, Tools: request.Tools, Reopen: request.Reopen, WithdrawHeld: request.WithdrawHeld, ReasoningLevel: request.ReasoningLevel, CompactionPolicy: request.CompactionPolicy, ToolChoice: request.ToolChoice, SkillChoice: request.SkillChoice}
 
 	revision, refusal := serve.AttachmentGate(r.Context(), s.hub, name, envelope.CapabilityRevision, request)
 	if refusal == nil {

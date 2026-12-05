@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -119,6 +120,9 @@ type OpenRequest struct {
 	ReasoningLevel protocol.ReasoningLevel
 
 	CompactionPolicy *protocol.CompactionPolicy
+
+	ToolChoice  json.RawMessage
+	SkillChoice *protocol.SkillChoice
 
 	Adopted bool
 }
@@ -365,18 +369,34 @@ func OpenSettingKeys(level protocol.ReasoningLevel, policy *protocol.CompactionP
 	return keys
 }
 
+func SessionSelectionKeys(tool json.RawMessage, skill *protocol.SkillChoice) []string {
+	var keys []string
+	if skill != nil {
+		keys = append(keys, protocol.FeatureSessionSkillSelection)
+	}
+	if tool != nil {
+		keys = append(keys, protocol.FeatureSessionToolSelection)
+	}
+	return keys
+}
+
 func OpenSettingField(key string) string {
 	switch key {
 	case protocol.FeatureSessionReasoning:
 		return "reasoning_level"
 	case protocol.FeatureCompactionPolicy:
 		return "compaction_policy"
+	case protocol.FeatureSessionToolSelection:
+		return "tool_choice"
+	case protocol.FeatureSessionSkillSelection:
+		return "skill_choice"
 	}
 	return ""
 }
 
 func RefuseUnadvertisedSettings(request OpenRequest, descriptor protocol.CapabilityDescriptor) error {
-	for _, key := range OpenSettingKeys(request.ReasoningLevel, request.CompactionPolicy) {
+	keys := OpenSettingKeys(request.ReasoningLevel, request.CompactionPolicy)
+	for _, key := range append(keys, SessionSelectionKeys(request.ToolChoice, request.SkillChoice)...) {
 		support, advertised := descriptor.EffectiveSupport(key)
 		if !advertised || support.Level == "" || support.Level == protocol.SupportUnavailable || !support.DisclosesMode(protocol.ModeSessionOpen) {
 			return &UnsupportedControlError{Feature: key, Reason: ControlUnadvertised, Field: OpenSettingField(key)}

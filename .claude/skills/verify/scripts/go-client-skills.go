@@ -37,7 +37,7 @@ func verify(ctx context.Context, address string) error {
 		for _, skill := range catalog.Skills.Skills {
 			skills[skill.Name] = skill.Enabled
 		}
-		if catalog.Revision != "reference-memory-v20" || catalog.Skills.SessionID != session.ID() ||
+		if catalog.Revision != "reference-memory-v21" || catalog.Skills.SessionID != session.ID() ||
 			len(catalog.Skills.Skills) != 2 || !reflect.DeepEqual(skills, map[string]bool{"scripted_skill": enabled, "inactive_skill": false}) {
 			return fmt.Errorf("unexpected skill catalog: %+v", catalog)
 		}
