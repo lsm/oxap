@@ -271,7 +271,10 @@ fn event_stream_returns_the_native_status_error_and_refuses_a_closed_client() {
     let timeout = Duration::from_secs(2);
     match client.event_stream(timeout).err().unwrap() {
         Error::Native(native::Error::Api(error)) => {
-            assert_eq!((error.status, error.tag.as_str()), (401, "UnauthorizedError"));
+            assert_eq!(
+                (error.status, error.tag.as_str()),
+                (401, "UnauthorizedError")
+            );
         }
         other => panic!("{other}"),
     }
