@@ -357,3 +357,43 @@ fn subscription_reports_an_unknown_event_for_its_own_session() {
         Error::Native(native::Error::UnsupportedType("session.brand.new".into()))
     );
 }
+
+#[test]
+fn subscription_times_out_waiting_for_the_http_head() {
+    let (client, _requests) = serve(vec![String::new()], Options::default());
+    let error = client
+        .subscribe("ses_a", Duration::from_millis(200))
+        .err()
+        .unwrap();
+    assert!(
+        matches!(&error, Error::Subscription(detail) if detail.contains("before server.connected")),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn subscription_close_interrupts_an_idle_read_after_readiness() {
+    let response =
+        format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: {CONNECTED}\n\n");
+    let (client, _requests) = serve(vec![response], Options::default());
+    let mut sub = client.subscribe("ses_a", Duration::from_secs(2)).unwrap();
+    let closer = sub.close_handle().unwrap();
+    let (reading, started) = mpsc::channel();
+    let (send, result) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        reading.send(()).unwrap();
+        send.send(sub.next_event().unwrap_err()).unwrap();
+    });
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert_eq!(
+        result.recv_timeout(Duration::from_millis(100)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    closer.close().unwrap();
+    assert_eq!(
+        result.recv_timeout(Duration::from_secs(2)).unwrap(),
+        Error::Closed
+    );
+    reader.join().unwrap();
+    closer.close().unwrap();
+}
