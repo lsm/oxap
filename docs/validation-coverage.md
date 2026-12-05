@@ -1,6 +1,6 @@
 # Validation Coverage
 
-Status: audit of `main` at `fd04e53d4a`, 2026-10-18, with Zig cells updated since as ports landed. A ledger, not a plan: it
+Status: audit of `main` at `fd04e53d4a`, 2026-10-18, with Zig cells updated since as ports landed and skills coverage added for Decision 0073. A ledger, not a plan: it
 records what the shared validators enforce and what they do not, and fixes
 nothing.
 
@@ -71,6 +71,7 @@ Every code either tree declares, or a fixture expects. "defined, not in implemen
 | `duplicate_response` | semantic | yes | yes | 1 | 0 | — |
 | `duplicate_run_terminal` | semantic | yes | yes | 4 | 0 | 0002, endpoint-stdio |
 | `duplicate_session_entry` | semantic | yes | yes | 1 | 0 | 0046 |
+| `duplicate_skill_name` | semantic | yes | yes | 1 | 0 | 0073 |
 | `duplicate_steer` | semantic | yes | yes | 2 | 0 | 0013 |
 | `duplicate_tool_name` | semantic | yes | yes | 6 | 0 | 0005, 0008, 0011, staged-units-graduation |
 | `duplicate_tool_source` | semantic | yes | yes | 7 | 0 | 0008, staged-units-graduation |
@@ -287,6 +288,20 @@ error codes, no diagnostic yet), 0025 (superseded), 0027 (proposed), 0030
 (work layer: the work wire is the hub's, pinned by hub and workwire tests),
 0052 (proposed).
 
+### Decision 0073: skills catalog and run selection
+
+The [rule register](../drafts/validator-rules/0073-skills-catalog-and-run-selection.md)
+maps these obligations to Go, Zig, and Rust. Counts below are positive /
+negative fixtures tagged `skills` in the manifest.
+
+| rule | code | Go / Zig / Rust | fixtures |
+| --- | --- | --- | --- |
+| Catalog revision, unique names, and the started run's exclusions | S, `duplicate_skill_name`, `unapplied_control` | all three | 1 / 3 |
+| Listing and selection capability gates and degraded opt-in | `unavailable_capability`, `degraded_without_optin`, `unhonoured_capability` | all three | 5 / 5 |
+| Denylist shape, steer refusal, and unmatched names | S, `unsatisfiable_control` | all three | 2 / 3 |
+| Run selection discloses run scope | `undisclosed_selection_scope` | all three | no skills-specific trace |
+| A denylist cannot exclude an unexcludable skill (Decision 0072) | `unsatisfiable_control` | all three | 1 / 0 |
+
 ### Drafts, schema and the feedback ledger
 
 | source | coverage |
@@ -338,6 +353,7 @@ validator, and how much of it.
 | session-reattach | 8 | 2 | 5 | 0 | 0 |
 | session-settings | 7 | 4 | 6 | 0 | 0 |
 | session-settings-live | 4 | 1 | 7 | 0 | 0 |
+| skills | 9 | 2 | 9 | 0 | 0 |
 | steer | 18 | 1 | 30 | 0 | 0 |
 | tool-sources | 24 | 3 | 54 | 0 | 0 |
 | tools | 1 | 0 | 4 | 0 | 0 |

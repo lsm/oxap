@@ -29,7 +29,7 @@ listing that clears the gate is served. Selection discloses `scope: "run"`
 and honors any `constraints.unexcludable` it declares under
 [Decision 0072](0072-run-tool-selection-discloses-unexcludable-tools.md).
 
-This decision adopts the [skill validator rules](../drafts/validator-rules/staged-skills.md).
+This decision adopts the [skill validator rules](../drafts/validator-rules/0073-skills-catalog-and-run-selection.md).
 Their existing IDs stay stable for fixture references.
 
 ## Evidence
