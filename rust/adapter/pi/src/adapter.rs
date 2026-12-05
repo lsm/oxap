@@ -39,6 +39,10 @@ pub fn pin() -> &'static oxap_harness::Version {
     oxap_harness::current("pi").expect("embedded catalog pins pi")
 }
 
+pub(crate) fn capability_revision() -> String {
+    format!("{}-session-streaming", pin().capability_revision)
+}
+
 fn refused(detail: &str) -> Error {
     Error::Harness(format!("pi adapter: {detail}"))
 }
@@ -120,11 +124,13 @@ impl Adapter {
             "session.message.delivery.auto",
         ]
         .into_iter()
-        .map(|key| {
+        .map(|key| (key, SupportLevel::EMULATED))
+        .chain([("run.streaming", SupportLevel::NATIVE)])
+        .map(|(key, level)| {
             (
                 key.to_owned(),
                 FeatureSupport {
-                    level: SupportLevel::EMULATED,
+                    level,
                     ..FeatureSupport::default()
                 },
             )
@@ -143,7 +149,7 @@ impl Adapter {
                 features,
                 ..CapabilityDescriptor::default()
             },
-            capability_revision: format!("{}-session-submit", pin().capability_revision),
+            capability_revision: capability_revision(),
             max_active_runs_per_session: 1,
             journal: JournalDescriptor {
                 scope: "session".into(),

@@ -44,6 +44,7 @@ fn a_probe_matches_go_for_the_session_capabilities_rust_serves() {
                 | "session.state"
                 | "session.message.submit"
                 | "session.message.delivery.auto"
+                | "run.streaming"
         )
     });
     for support in capability.values_mut() {
