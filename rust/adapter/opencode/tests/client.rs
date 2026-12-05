@@ -261,13 +261,17 @@ fn event_stream_reads_frames_across_chunks_without_waiting_for_the_body_to_end()
 }
 
 #[test]
-fn event_stream_returns_the_native_status_error_and_refuses_a_closed_client() {
+fn event_stream_preserves_http_error_tags_above_the_sse_frame_limit() {
     let body = r#"{"_tag":"UnauthorizedError","message":"no"}"#;
     let response = format!(
         "HTTP/1.1 401 Unauthorized\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     );
-    let (client, _requests) = serve(vec![response], Options::default());
+    let options = Options {
+        frame_limit: 16,
+        ..Options::default()
+    };
+    let (client, _requests) = serve(vec![response], options);
     let timeout = Duration::from_secs(2);
     match client.event_stream(timeout).err().unwrap() {
         Error::Native(native::Error::Api(error)) => {
