@@ -23,8 +23,10 @@ within the request deadline. Use `--test session_open open_timeout` to isolate
 these checks.
 
 The submit check sends native start and settlement frames before the HTTP
-receipt. Use `--test session_open submit_reduces` to check that the caller still
-receives one ordered lifecycle and the session returns to idle.
+receipt. Use `--test session_open submit_` to check that the caller receives
+one ordered lifecycle and the session returns to idle. The fixture also checks
+that a synthetic subagent delivery leaves the active run intact and that an
+injected runtime works with both opaque and already-prefixed prompt IDs.
 
 Build the `submit_prompt` example with the same isolated environment as the
 Rust OpenCode HTTP client journey. In that journey's loopback command,

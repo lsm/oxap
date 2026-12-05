@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use futures_channel::mpsc;
@@ -50,7 +51,11 @@ impl Turn {
         )
     }
 
-    fn observe(&mut self, event: &Event) -> Result<Option<Envelope>, Error> {
+    fn observe(
+        &mut self,
+        event: &Event,
+        observation: Option<RunObservation>,
+    ) -> Result<Option<Envelope>, Error> {
         if self.reducer.running() {
             match event.kind.as_str() {
                 TYPE_TEXT_ENDED => {
@@ -72,7 +77,7 @@ impl Turn {
                 _ => {}
             }
         }
-        let Some(observation) = observe_run(event).map_err(Error::harness)? else {
+        let Some(observation) = observation else {
             return Ok(None);
         };
         if let RunObservation::InboxDelivered { inbox_id } = &observation {
@@ -91,20 +96,41 @@ impl Turn {
 }
 
 pub(crate) fn watch(mut subscription: Subscription, turn: &Mutex<Option<Turn>>) {
+    let mut unprompted = BTreeSet::new();
     let closed = loop {
         let event = match subscription.next_event() {
             Ok(event) => event,
             Err(error) => break error,
         };
+        let observation = observe_run(&event);
+        match &observation {
+            Ok(Some(RunObservation::InboxEnqueued {
+                inbox_id,
+                item_type,
+            })) if item_type != "user" => {
+                unprompted.insert(inbox_id.clone());
+                continue;
+            }
+            Ok(Some(
+                RunObservation::InboxDelivered { inbox_id }
+                | RunObservation::InboxCancelled { inbox_id },
+            )) if unprompted.remove(inbox_id) => {
+                continue;
+            }
+            _ => {}
+        }
         let mut active = turn.lock().unwrap();
         let Some(current) = active.as_mut() else {
             continue;
         };
-        let reduced = current.observe(&event).or_else(|error| {
-            current
-                .reducer
-                .abort("opencode_invalid_run_event", error.to_string())
-        });
+        let reduced = observation
+            .map_err(Error::harness)
+            .and_then(|observation| current.observe(&event, observation))
+            .or_else(|error| {
+                current
+                    .reducer
+                    .abort("opencode_invalid_run_event", error.to_string())
+            });
         let terminal = match reduced {
             Ok(Some(envelope)) => {
                 let terminal = envelope.envelope_type != EnvelopeType::RUN_STARTED;

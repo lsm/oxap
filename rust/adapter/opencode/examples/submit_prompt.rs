@@ -1,5 +1,5 @@
 use futures::{executor::block_on, StreamExt};
-use oxap_adapter::{Adapter as _, Error, OpenRequest, SubmitRequest};
+use oxap_adapter::{runtime::Runtime, Adapter as _, Error, OpenRequest, SubmitRequest};
 use oxap_adapter_opencode::adapter::{Adapter, Config};
 use oxap_protocol::{
     Admission, EnvelopeType, Message, MessageContent, MessageRole, MessageSubmitRequest,
@@ -14,7 +14,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let adapter = Adapter::new(Config {
             endpoint,
             ..Config::default()
-        })?;
+        })?
+        .with_runtime(Runtime::default());
         let session = adapter
             .open(OpenRequest {
                 session_id: "verify-session".into(),

@@ -40,17 +40,9 @@ pub struct Adapter {
 impl Adapter {
     pub fn new(config: Config) -> Result<Self, Error> {
         Client::new(&config.endpoint, config.options.clone()).map_err(Error::harness)?;
-        let runtime = Runtime::default();
-        let ids = runtime.clone();
         Ok(Self {
             config,
-            runtime: runtime.with_ids(move |kind| {
-                let id = ids.new_id(kind);
-                if kind == "opencode-message" {
-                    return format!("msg_{id}");
-                }
-                id
-            }),
+            runtime: Runtime::default(),
         })
     }
 
@@ -252,11 +244,13 @@ impl SessionContract for Session {
         Box::pin(async move {
             let request = request.request;
             refuse_unadvertised_controls(&request, &[])?;
-            let prompt = PromptRequest::from_submission(
-                self.runtime.new_id("opencode-message"),
-                &request,
-                false,
-            )?;
+            let id = self.runtime.new_id("opencode-message");
+            let id = if id.starts_with("msg_") {
+                id
+            } else {
+                format!("msg_{id}")
+            };
+            let prompt = PromptRequest::from_submission(id, &request, false)?;
             if request.session_id != self.state.session_id {
                 return Err(Error::UnknownSession(request.session_id));
             }
