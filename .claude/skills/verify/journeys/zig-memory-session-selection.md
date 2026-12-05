@@ -10,7 +10,8 @@ python3 .claude/skills/verify/scripts/zig-skills-fixtures.py "$EVIDENCE/zig/bin/
 ```
 
 Require exit 0 from both consumers. Open, state and reopen report the retained
-choices. The excluded skill stays disabled. Changing a retained choice returns
+choices. The excluded skill stays disabled and a run allowlist cannot restore
+a tool the session excluded. Changing a retained choice returns
 a typed refusal and leaves the session available for another reopen. A harness
 advertising neither session feature refuses the skill choice first. The
 validator reports the shared session selection fixture outcomes.

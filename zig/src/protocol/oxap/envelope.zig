@@ -215,6 +215,14 @@ fn serializeSessionState(w: *json_writer.JsonWriter, state: oxap_types.SessionSt
         try w.writeKey("compaction_policy");
         try writeJsonValueOrString(w, policy);
     }
+    if (state.tool_choice_json) |choice| {
+        try w.writeKey("tool_choice");
+        try writeJsonValueOrString(w, choice);
+    }
+    if (state.skill_choice_json) |choice| {
+        try w.writeKey("skill_choice");
+        try writeJsonValueOrString(w, choice);
+    }
     if (state.recovered) {
         try w.writeKey("recovery");
         try w.beginObject();
@@ -627,6 +635,14 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: oxap_types.Payload) !vo
             if (value.compaction_policy_json) |policy| {
                 try w.writeKey("compaction_policy");
                 try writeJsonValueOrString(w, policy);
+            }
+            if (value.tool_choice_json) |choice| {
+                try w.writeKey("tool_choice");
+                try writeJsonValueOrString(w, choice);
+            }
+            if (value.skill_choice_json) |choice| {
+                try w.writeKey("skill_choice");
+                try writeJsonValueOrString(w, choice);
             }
         },
         .session_state_request => |value| {
@@ -1508,6 +1524,8 @@ fn deserializeSessionState(obj: std.json.ObjectMap, allocator: std.mem.Allocator
         allocator.free(state.sources);
         if (state.reasoning_level) |owned| allocator.free(owned);
         if (state.compaction_policy_json) |owned| allocator.free(owned);
+        if (state.tool_choice_json) |owned| allocator.free(owned);
+        if (state.skill_choice_json) |owned| allocator.free(owned);
         if (state.recovery_reason) |owned| allocator.free(owned);
         for (state.interrupted_run_ids) |owned| allocator.free(owned);
         allocator.free(state.interrupted_run_ids);
@@ -1516,6 +1534,8 @@ fn deserializeSessionState(obj: std.json.ObjectMap, allocator: std.mem.Allocator
     }
     state.reasoning_level = try optionalOwnedString(obj, "reasoning_level", allocator);
     state.compaction_policy_json = try optionalObjectJson(obj, "compaction_policy", allocator);
+    state.tool_choice_json = try optionalObjectJson(obj, "tool_choice", allocator);
+    state.skill_choice_json = try optionalObjectJson(obj, "skill_choice", allocator);
     if (obj.get("active_runs")) |value| state.active_runs = try deserializeActiveRuns(value, allocator);
     if (obj.get("tasks")) |value| {
         if (value != .array) return DecodeError.InvalidField;
@@ -2236,6 +2256,14 @@ fn deserializeSessionOpen(obj: std.json.ObjectMap, allocator: std.mem.Allocator)
     errdefer if (reasoning_level) |owned| allocator.free(owned);
     const compaction_policy_json = try optionalObjectJson(obj, "compaction_policy", allocator);
     errdefer if (compaction_policy_json) |owned| allocator.free(owned);
+    const tool_choice_json = if (obj.get("tool_choice")) |value| try json_encode.valueAlloc(allocator, value) else null;
+    errdefer if (tool_choice_json) |owned| allocator.free(owned);
+    const skill_choice_json = if (obj.get("skill_choice")) |value| switch (value) {
+        .null => null,
+        .object => try json_encode.valueAlloc(allocator, value),
+        else => return DecodeError.InvalidField,
+    } else null;
+    errdefer if (skill_choice_json) |owned| allocator.free(owned);
     const withdraw_held: []const []const u8 = if (obj.get("withdraw_held") != null)
         try deserializeStringArray(obj, "withdraw_held", allocator)
     else
@@ -2252,6 +2280,8 @@ fn deserializeSessionOpen(obj: std.json.ObjectMap, allocator: std.mem.Allocator)
         .withdraw_held = withdraw_held,
         .reasoning_level = reasoning_level,
         .compaction_policy_json = compaction_policy_json,
+        .tool_choice_json = tool_choice_json,
+        .skill_choice_json = skill_choice_json,
         .message_json = message_json,
         .tools_json = tools_json,
         .tool_sources_json = tool_sources_json,

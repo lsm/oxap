@@ -827,6 +827,8 @@ pub const SessionOpenRequest = struct {
     allow_degraded_features: []const []const u8 = &.{},
     reasoning_level: ?[]const u8 = null,
     compaction_policy_json: ?[]const u8 = null,
+    tool_choice_json: ?[]const u8 = null,
+    skill_choice_json: ?[]const u8 = null,
 
     pub fn deinit(self: *SessionOpenRequest, allocator: std.mem.Allocator) void {
         freeStringList(allocator, self.withdraw_held);
@@ -834,6 +836,8 @@ pub const SessionOpenRequest = struct {
         if (self.message_json) |value| allocator.free(value);
         if (self.reasoning_level) |value| allocator.free(value);
         if (self.compaction_policy_json) |value| allocator.free(value);
+        if (self.tool_choice_json) |value| allocator.free(value);
+        if (self.skill_choice_json) |value| allocator.free(value);
         if (self.tools_json) |value| allocator.free(value);
         if (self.tool_sources_json) |value| allocator.free(value);
         freeStringList(allocator, self.allow_degraded_features);
@@ -1073,6 +1077,8 @@ pub const SessionState = struct {
     context_usage: ?ContextUsage = null,
     reasoning_level: ?[]const u8 = null,
     compaction_policy_json: ?[]const u8 = null,
+    tool_choice_json: ?[]const u8 = null,
+    skill_choice_json: ?[]const u8 = null,
 
     pub fn deinit(self: *SessionState, allocator: std.mem.Allocator) void {
         allocator.free(self.session_id);
@@ -1083,6 +1089,8 @@ pub const SessionState = struct {
         allocator.free(self.redelivered_runs);
         if (self.reasoning_level) |value| allocator.free(value);
         if (self.compaction_policy_json) |value| allocator.free(value);
+        if (self.tool_choice_json) |value| allocator.free(value);
+        if (self.skill_choice_json) |value| allocator.free(value);
         if (self.active_run_id) |value| allocator.free(value);
         for (self.active_runs) |*entry| entry.deinit(allocator);
         allocator.free(self.active_runs);

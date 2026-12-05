@@ -641,6 +641,8 @@ pub const Endpoint = struct {
             .reopen = payload.reopen,
             .reasoning_level = payload.reasoning_level,
             .compaction_policy_json = payload.compaction_policy_json,
+            .tool_choice_json = payload.tool_choice_json,
+            .skill_choice_json = payload.skill_choice_json,
         }, refusal);
         const state_now = session.state(arena, refusal) catch |failure| {
             session.teardown();

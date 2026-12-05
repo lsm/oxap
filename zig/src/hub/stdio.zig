@@ -2469,6 +2469,8 @@ pub const Frontend = struct {
             .tool_sources_json = try substitutedSources(arena, self.hub, open.tool_sources_json),
             .reasoning_level = open.reasoning_level,
             .compaction_policy_json = open.compaction_policy_json,
+            .tool_choice_json = open.tool_choice_json,
+            .skill_choice_json = open.skill_choice_json,
             .directory = request.directory orelse "",
         }, &refused) catch |err| {
             try ownRevisions(arena, &refused);
@@ -2613,7 +2615,19 @@ pub const Frontend = struct {
                 .{ .key = "expected_revision", .value = refused.expected_revision },
                 .{ .key = "current_revision", .value = refused.current_revision },
             })),
-            error.UnsupportedFeature, error.ToolCatalogUnavailable => try refusalWith(arena, "unsupported_feature", "the adapter does not advertise a feature the request elected", try detailForReason(arena, refused.reason)),
+            error.UnsupportedFeature, error.ToolCatalogUnavailable => blk: {
+                const reason = refused.reason;
+                if (std.mem.eql(u8, reason.feature, contract.feature_session_skill_selection) or
+                    std.mem.eql(u8, reason.feature, contract.feature_session_tool_selection))
+                {
+                    const message = if (reason.detail.len > 0)
+                        try std.fmt.allocPrint(arena, "adapter: unsupported input: {s} ({s}): {s}", .{ reason.feature, reason.reason, reason.detail })
+                    else
+                        try std.fmt.allocPrint(arena, "adapter: unsupported input: {s} ({s})", .{ reason.feature, reason.reason });
+                    break :blk try refusalWith(arena, "unsupported_feature", message, try detailForReason(arena, reason));
+                }
+                break :blk try refusalWith(arena, "unsupported_feature", "the adapter does not advertise a feature the request elected", try detailForReason(arena, reason));
+            },
             error.CapabilityDegraded => try refusalWith(arena, "capability_degraded", "a feature the request did not opt into is degraded", try featureOnly(arena, refused.reason)),
             error.ModelNotFound => try refusalWith(arena, "model_not_found", "the open names a model the adapter's catalog does not carry", try arena.dupe(oxap_types.DetailEntry, &.{.{ .key = "model_id", .value = refused.reason.model_id }})),
             error.AdapterDescriptorUnbound => .{ .code = "internal", .message = "the adapter descriptor carries no capability revision" },

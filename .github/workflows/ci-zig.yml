@@ -405,6 +405,7 @@ jobs:
           python3 .claude/skills/verify/scripts/hub-skills.py "$rust_hub" --rust
           python3 .claude/skills/verify/scripts/go-memory-session-selection.py "$rust_hub"
           python3 .claude/skills/verify/scripts/go-memory-session-selection.py "$ZIG_PARITY_BIN" --zig
+          python3 .claude/skills/verify/scripts/zig-skills-fixtures.py "$ZIG_PARITY_BIN" session-selection-
           python3 .claude/skills/verify/scripts/rust-hub-model-metadata.py "$rust_hub"
           python3 .claude/skills/verify/scripts/rust-copilot-stored-models.py "$rust_hub" \
             --zig "$ZIG_PARITY_BIN" --output-dir "$RUNNER_TEMP/copilot-stored-models"
