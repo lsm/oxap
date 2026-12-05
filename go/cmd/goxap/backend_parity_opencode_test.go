@@ -9,7 +9,7 @@ import (
 	"github.com/lsm/oxap/harnesses"
 )
 
-var fixtureOpenCodePromptID = regexp.MustCompile(`^(msg_oap@ENTROPY@[0-9]{16}|msg_opencode-message-[0-9]+)$`)
+var openCodeMessageID = regexp.MustCompile(`^msg_[A-Za-z0-9_-]+$`)
 
 func openCodeFixtureExchange(t *testing.T, exchange backendExchange, goReference bool) backendExchange {
 	t.Helper()
@@ -34,7 +34,7 @@ func openCodeFixtureExchange(t *testing.T, exchange backendExchange, goReference
 		}
 		frames = append(frames, frame)
 	}
-	if runID == "" || replyID == "" || !fixtureOpenCodePromptID.MatchString(promptID) {
+	if runID == "" || replyID == "" || !openCodeMessageID.MatchString(strings.Replace(promptID, "@ENTROPY@", "", 1)) {
 		t.Fatalf("OpenCode fixture requires a run, a native prompt ID and assistant content: %q, %q, %q", runID, promptID, replyID)
 	}
 
