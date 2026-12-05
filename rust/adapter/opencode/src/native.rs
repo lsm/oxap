@@ -156,8 +156,8 @@ impl PromptRequest {
         }
         let text = message.content.text().ok_or(Error::InvalidSubmission)?;
         if !valid_message_id(&id) {
-            return Err(Error::InvalidSubmissionDetail(
-                "OpenCode requires a msg_-prefixed native message ID",
+            return Err(Error::harness(
+                "OpenCode ID generator must produce a msg_-prefixed identity for kind opencode-message",
             ));
         }
         let delivery = match request.delivery.as_str() {
