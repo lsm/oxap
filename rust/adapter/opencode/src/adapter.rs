@@ -5,20 +5,21 @@ use std::time::Duration;
 use futures_channel::oneshot;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
-    refuse_unadvertised_controls, refuse_unadvertised_settings, refuse_unadvertised_tool_sources,
-    refuse_unadvertised_tools, Adapter as AdapterContract, BoxFuture, Descriptor, Error,
-    EventStream, InteractionResolution, OpenRequest, Recovery, ResumeRequest,
-    Session as SessionContract, SubmitRequest, UnsupportedControl,
+    refuse_unadvertised_settings, refuse_unadvertised_tool_sources, refuse_unadvertised_tools,
+    Adapter as AdapterContract, BoxFuture, Descriptor, Error, EventStream, InteractionResolution,
+    OpenRequest, Recovery, ResumeRequest, Session as SessionContract, SubmitRequest,
+    UnsupportedControl,
 };
 use oxap_protocol::{
     Admission, CapabilityDescriptor, EffectiveDeliveryMode, EndpointDescriptor, FeatureSupport,
-    MessageSubmitResponse, RequestedDeliveryMode, RunCancelResponse, RunId, RunStatus,
-    SessionState, SessionStatus, SupportLevel, FEATURE_OPEN_REOPEN, PROFILE, VERSION,
+    MessageSubmitRequest, MessageSubmitResponse, RequestedDeliveryMode, RunCancelResponse, RunId,
+    RunStatus, SessionState, SessionStatus, SupportLevel, FEATURE_DELIVERY_QUEUE,
+    FEATURE_OPEN_REOPEN, PROFILE, VERSION,
 };
 
 use crate::client::{Client, CreateSessionRequest, Options, Subscription, SubscriptionClose};
 use crate::native::{ModelRef, PromptRequest};
-use crate::turn::{watch, Turn};
+use crate::turn::{watch, Turn, Turns};
 
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -60,6 +61,7 @@ impl Adapter {
             ("session.state", SupportLevel::EMULATED),
             ("session.message.submit", SupportLevel::NATIVE),
             ("run.status", SupportLevel::NATIVE),
+            (FEATURE_DELIVERY_QUEUE, SupportLevel::NATIVE),
         ]
         .into_iter()
         .map(|(key, level)| {
@@ -85,8 +87,8 @@ impl Adapter {
                 features,
                 ..CapabilityDescriptor::default()
             },
-            capability_revision: format!("{}-submit", pin.capability_revision),
-            max_active_runs_per_session: 1,
+            capability_revision: format!("{}-queue", pin.capability_revision),
+            max_active_runs_per_session: 2,
             ..Descriptor::default()
         }
     }
@@ -188,14 +190,14 @@ struct NativeSession {
     closer: SubscriptionClose,
     reader: Mutex<Option<JoinHandle<()>>>,
     posting: Mutex<()>,
-    turn: Arc<Mutex<Option<Turn>>>,
+    turns: Arc<Mutex<Turns>>,
 }
 
 impl NativeSession {
     fn start(client: Client, mut subscription: Subscription) -> Result<Self, Error> {
         let closer = subscription.close_handle().map_err(Error::harness)?;
-        let turn = Arc::new(Mutex::new(None));
-        let observed = turn.clone();
+        let turns = Arc::new(Mutex::new(Turns::default()));
+        let observed = turns.clone();
         let reader = std::thread::Builder::new()
             .spawn(move || watch(subscription, &observed))
             .map_err(Error::harness)?;
@@ -204,7 +206,7 @@ impl NativeSession {
             closer,
             reader: Mutex::new(Some(reader)),
             posting: Mutex::new(()),
-            turn,
+            turns,
         })
     }
 
@@ -243,14 +245,9 @@ impl SessionContract for Session {
     ) -> BoxFuture<'_, (MessageSubmitResponse, EventStream)> {
         Box::pin(async move {
             let request = request.request;
-            refuse_unadvertised_controls(&request, &[])?;
-            let id = self.runtime.new_id("opencode-message");
-            let id = if id.starts_with("msg_") {
-                id
-            } else {
-                format!("msg_{id}")
-            };
-            let prompt = PromptRequest::from_submission(id, &request, false)?;
+            if request.session_id.as_str().is_empty() {
+                return Err(Error::InvalidSubmission);
+            }
             if request.session_id != self.state.session_id {
                 return Err(Error::UnknownSession(request.session_id));
             }
@@ -268,7 +265,7 @@ impl SessionContract for Session {
             std::thread::Builder::new()
                 .spawn(move || {
                     let result =
-                        submit_native(&native, &native_id, state, revision, runtime, prompt);
+                        submit_native(&native, &native_id, state, revision, runtime, request);
                     let _ = reply.send(result);
                 })
                 .map_err(Error::harness)?;
@@ -284,9 +281,8 @@ impl SessionContract for Session {
                 .filter(|native| !native.closed())
                 .ok_or(Error::SessionClosed)?;
             let mut state = self.state.clone();
-            if let Some(turn) = native.turn.lock().unwrap().as_ref() {
-                state.status = SessionStatus::RUNNING;
-                state.active_run_id = Some(turn.run_id.clone());
+            native.turns.lock().unwrap().project(&mut state);
+            if !state.active_runs.is_empty() {
                 state.updated_at_ms = self.runtime.now_ms();
             }
             Ok(state)
@@ -326,12 +322,25 @@ fn submit_native(
     state: SessionState,
     revision: String,
     runtime: Runtime,
-    prompt: PromptRequest,
+    request: MessageSubmitRequest,
 ) -> Result<(MessageSubmitResponse, EventStream), Error> {
     let _posting = session.posting.try_lock().map_err(|_| Error::RunActive)?;
     if session.closed() {
         return Err(Error::SessionClosed);
     }
+    let id = runtime.new_id("opencode-message");
+    let id = if id.starts_with("msg_") {
+        id
+    } else {
+        format!("msg_{id}")
+    };
+    let mut turns = session.turns.lock().unwrap();
+    let busy = turns.active.is_some();
+    let prompt = PromptRequest::from_submission(id, &request, busy)?;
+    if turns.queued.is_some() {
+        return Err(Error::RunActive);
+    }
+    let queued = prompt.delivery == "queue";
     let run_id: RunId = runtime.new_id("run").into();
     let submission_id = runtime.new_id("submission").into();
     let new_turn = || {
@@ -344,22 +353,31 @@ fn submit_native(
         )
     };
     let (turn, stream) = new_turn();
-    {
-        let mut active = session.turn.lock().unwrap();
-        if active.is_some() {
-            return Err(Error::RunActive);
-        }
-        *active = Some(turn);
+    if queued {
+        turns.queued = Some(turn);
+    } else {
+        turns.active = Some(turn);
     }
+    drop(turns);
     let (admission, effective_delivery, status, message_ids, stream) =
         match session.client.prompt(native_id, &prompt) {
-            Ok(receipt) => (
-                Admission::STARTED,
-                EffectiveDeliveryMode::START,
-                RunStatus::RUNNING,
-                vec![receipt.id.into()],
-                stream,
-            ),
+            Ok(receipt) => {
+                session.turns.lock().unwrap().mark_admitted(&run_id);
+                let (admission, delivery, status) = if queued {
+                    (
+                        Admission::QUEUED,
+                        EffectiveDeliveryMode::QUEUE,
+                        RunStatus::QUEUED,
+                    )
+                } else {
+                    (
+                        Admission::STARTED,
+                        EffectiveDeliveryMode::START,
+                        RunStatus::RUNNING,
+                    )
+                };
+                (admission, delivery, status, vec![receipt.id.into()], stream)
+            }
             Err(error) => {
                 let _ = session.close();
                 let (failed, failure_stream) = new_turn();
@@ -378,7 +396,16 @@ fn submit_native(
             session_id: state.session_id,
             accepted: true,
             submission_id,
-            requested_delivery: RequestedDeliveryMode::AUTO,
+            requested_delivery: if request.delivery.is_empty() {
+                RequestedDeliveryMode::AUTO
+            } else {
+                request.delivery
+            },
+            delivery_resolution: if busy {
+                "session_busy".into()
+            } else {
+                String::new()
+            },
             effective_delivery,
             admission,
             run_id: Some(run_id),

@@ -121,8 +121,9 @@ outside the probe.
 
 ## Rust session submit subset
 
-The Rust session currently accepts idle automatic text submits and returns
-the native receipt plus portable start and settlement. Queueing, reasoning
-and tool events are pending. A prompt exchange with no matching receipt
+The Rust session accepts idle automatic text submits and one queued prompt.
+A queued prompt starts on its own native inbox delivery. If that delivery
+arrives before the preceding running prompt's terminal, Rust settles the
+preceding run with inferred provenance. Reasoning and tool events are pending. A prompt exchange with no matching receipt
 returns a queued admission, settles the reserved run with one failure, and
 makes the session unusable, as in Go and Zig.

@@ -27,20 +27,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ..OpenRequest::default()
             })
             .await?;
-        let (admission, stream) = session
-            .submit(SubmitRequest {
-                request: MessageSubmitRequest {
-                    session_id: "verify-session".into(),
-                    messages: vec![Message {
-                        role: MessageRole::USER,
-                        content: MessageContent::from_text("Verify delivery."),
-                        ..Message::default()
-                    }],
-                    ..MessageSubmitRequest::default()
-                },
-                ..SubmitRequest::default()
-            })
-            .await?;
+        let submit = || SubmitRequest {
+            request: MessageSubmitRequest {
+                session_id: "verify-session".into(),
+                messages: vec![Message {
+                    role: MessageRole::USER,
+                    content: MessageContent::from_text("Verify delivery."),
+                    ..Message::default()
+                }],
+                ..MessageSubmitRequest::default()
+            },
+            ..SubmitRequest::default()
+        };
+        let (admission, mut stream) = session.submit(submit()).await?;
+        if expected_failure.as_deref() == Some("queue") {
+            assert_eq!(admission.admission, Admission::STARTED);
+            let start = stream.next().await.ok_or("missing first start")??;
+            assert_eq!(start.envelope_type, EnvelopeType::RUN_STARTED);
+            let (queued, mut queued_events) = session.submit(submit()).await?;
+            assert_eq!(queued.admission, Admission::QUEUED);
+            assert_eq!(queued.delivery_resolution, "session_busy");
+            let terminal = stream.next().await.ok_or("missing first completion")??;
+            assert_eq!(terminal.envelope_type, EnvelopeType::RUN_COMPLETED);
+            assert_eq!(terminal.run_id, admission.run_id);
+            let promoted = queued_events.next().await.ok_or("missing queued start")??;
+            assert_eq!(promoted.envelope_type, EnvelopeType::RUN_STARTED);
+            assert_eq!(promoted.sequence, Some(1));
+            let completed = queued_events
+                .next()
+                .await
+                .ok_or("missing queued completion")??;
+            assert_eq!(completed.envelope_type, EnvelopeType::RUN_COMPLETED);
+            assert_eq!(completed.run_id, queued.run_id);
+            assert!(queued_events.next().await.is_none());
+            assert_eq!(session.state().await?.status, SessionStatus::IDLE);
+            session.close().await?;
+            println!(
+                "started admissions=1, queued admissions=1, starts=2, completions=2, state=idle"
+            );
+            return Ok(());
+        }
         let events = stream
             .collect::<Vec<_>>()
             .await

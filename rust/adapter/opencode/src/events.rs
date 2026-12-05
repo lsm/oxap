@@ -95,7 +95,7 @@ impl RunEvents {
                     "",
                 )
             }
-            (Phase::Running, RunObservation::ExecutionSucceeded) => self.complete(output),
+            (Phase::Running, RunObservation::ExecutionSucceeded) => self.complete(output, ""),
             (Phase::Running, RunObservation::ExecutionFailed(failure)) => {
                 self.fail("opencode_execution_failed", failure.message, "")
             }
@@ -108,7 +108,18 @@ impl RunEvents {
         }
     }
 
-    fn complete(&mut self, output: &RunOutput) -> Result<Option<Envelope>, Error> {
+    pub(crate) fn complete_inferred(
+        &mut self,
+        output: &RunOutput,
+    ) -> Result<Option<Envelope>, Error> {
+        self.complete(output, "inferred")
+    }
+
+    fn complete(
+        &mut self,
+        output: &RunOutput,
+        settled_by: &str,
+    ) -> Result<Option<Envelope>, Error> {
         let payload = RunCompletedPayload {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
@@ -120,6 +131,7 @@ impl RunEvents {
             },
             stop_reason: output.stop_reason.clone(),
             usage: output.usage.clone(),
+            settled_by: settled_by.into(),
             ..RunCompletedPayload::default()
         };
         self.settle(EnvelopeType::RUN_COMPLETED, &payload)
