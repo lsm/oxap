@@ -214,7 +214,7 @@ func TestHubStdioAnswersGoxapAndOxapTheSame(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			goAnswers := runHubScript(t, goxapBinary(t), hubFlags(), lines)
 			zigAnswers := runHubScript(t, oxap, oxapHubArgs(t, memoryRegistry), lines)
-			assertSameHubAnswers(t, name, lines, goAnswers, zigAnswers)
+			assertSameHubAnswers(t, name, lines, goAnswers, zigAnswers, hubMemoryRevision)
 		})
 	}
 	for name, scenario := range hubConfiguredScenarios {
@@ -225,7 +225,7 @@ func TestHubStdioAnswersGoxapAndOxapTheSame(t *testing.T) {
 			}
 			goAnswers := runHubScript(t, goxapBinary(t), hubFlags("--config", config), scenario.lines)
 			zigAnswers := runHubScript(t, oxap, oxapHubArgs(t, scenario.config), scenario.lines)
-			assertSameHubAnswers(t, name, scenario.lines, goAnswers, zigAnswers)
+			assertSameHubAnswers(t, name, scenario.lines, goAnswers, zigAnswers, hubMemoryRevision)
 			scenario.check(t, goAnswers)
 			scenario.check(t, zigAnswers)
 		})
@@ -440,7 +440,7 @@ func expectedHubIDs(lines []string, stopAt int) []string {
 	return ids
 }
 
-func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, peerAnswers map[string]map[string]any) {
+func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, peerAnswers map[string]map[string]any, peerRevision string) {
 	t.Helper()
 	if len(goAnswers) != len(peerAnswers) {
 		t.Errorf("goxap answered %d requests and the peer answered %d", len(goAnswers), len(peerAnswers))
@@ -466,8 +466,9 @@ func assertSameHubAnswers(t *testing.T, name string, lines []string, goAnswers, 
 			t.Errorf("request %s: goxap answered %t, peer answered %t", id, goPresent, peerPresent)
 			continue
 		}
-		assertMemoryHub(t, goAnswer, sessionSelectionHubRevision, true)
-		assertMemoryHub(t, peerAnswer, hubMemoryRevision, true)
+		stageSelection := peerRevision == hubMemoryRevision
+		assertMemoryHub(t, goAnswer, sessionSelectionHubRevision, stageSelection)
+		assertMemoryHub(t, peerAnswer, peerRevision, stageSelection)
 		goJSON, _ := json.MarshalIndent(goAnswer, "", "  ")
 		peerJSON, _ := json.MarshalIndent(peerAnswer, "", "  ")
 		if string(goJSON) != string(peerJSON) {

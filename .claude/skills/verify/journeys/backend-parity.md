@@ -36,4 +36,4 @@ be absent from the raw endpoints.
 All three multi-session hubs advertise both run skill features. Go and Rust
 advertise both session selection keys at `reference-memory-v21`. Zig reports
 `reference-memory-v20` and omits them. The wrapped stdio comparison checks
-these exact differences. Go and Rust HTTP descriptors compare in full.
+these exact differences for Zig. Go and Rust compare in full over stdio and HTTP.

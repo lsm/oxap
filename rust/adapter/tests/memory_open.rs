@@ -367,5 +367,13 @@ fn the_descriptor_advertises_the_reference_revision_limits_and_catalog() {
     let selection = &capabilities.features[FEATURE_SKILL_SELECTION];
     assert_eq!(selection.level, SupportLevel::EMULATED);
     assert_eq!(selection.scope, SCOPE_RUN);
-    assert_eq!(capabilities.features.len(), 34);
+    for feature in [
+        FEATURE_SESSION_TOOL_SELECTION,
+        FEATURE_SESSION_SKILL_SELECTION,
+    ] {
+        let selection = &capabilities.features[feature];
+        assert_eq!(selection.level, SupportLevel::EMULATED);
+        assert_eq!(selection.scope, SCOPE_SESSION);
+    }
+    assert_eq!(capabilities.features.len(), 36);
 }
