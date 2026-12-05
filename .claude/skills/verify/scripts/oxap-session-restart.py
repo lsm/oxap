@@ -21,6 +21,8 @@ FOLLOWUP = "synthetic second turn 1170"
 PARTIAL_PROMPT = "synthetic partial storage turn"
 COMPACT_FOCUS = "synthetic compaction offset proof"
 PARK_PROMPT = "synthetic turn after automatic parking"
+TRY_EXCLUDED_READ = "try the excluded Read tool"
+READ_MARKER = "unread synthetic fixture"
 
 
 class Provider(http.server.BaseHTTPRequestHandler):
@@ -38,7 +40,8 @@ class Provider(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.requests.append(body)
-        current = json.dumps(body["messages"][-1])
+        last = body["messages"][-1]
+        current = json.dumps(last)
         if COMPACT_FOCUS in current:
             reply = f"<summary>{PROMPT} {REPLY}</summary>"
         elif PARTIAL_PROMPT in current:
@@ -48,7 +51,14 @@ class Provider(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        for delta, finish in [({"role": "assistant", "content": reply}, None), ({}, "stop")]:
+        delta, stop = {"role": "assistant", "content": reply}, "stop"
+        if last["role"] == "user" and TRY_EXCLUDED_READ in current:
+            delta = {"role": "assistant", "tool_calls": [{
+                "index": 0, "id": "excluded-read", "type": "function",
+                "function": {"name": "Read", "arguments": last["content"].split(": ", 1)[1]},
+            }]}
+            stop = "tool_calls"
+        for delta, finish in [(delta, None), ({}, stop)]:
             data = {"id": "synthetic-completion", "object": "chat.completion.chunk",
                     "model": "synthetic-model", "choices": [{"index": 0, "delta": delta,
                                                               "finish_reason": finish}]}
@@ -148,7 +158,7 @@ def wait_idle(hub, session_id):
     raise AssertionError("run did not return to idle")
 
 
-def verify_tool_selection(hub, output):
+def verify_tool_selection(hub, root, output):
     capability = hub.call("capabilities", adapter="loop")["payload"]["features"].get("run.tool_selection")
     assert capability and capability["level"] == "native" and capability["scope"] == "run", capability
     session = "selection-proof"
@@ -157,33 +167,60 @@ def verify_tool_selection(hub, output):
         "tool_choice": {"allowed": []}}})
     opened = hub.call("open", adapter="loop", request=opening)
     assert opened["type"] == "session.open.response", opened
+    hub.call("events", session_id=session)
     wait_idle(hub, session)
 
     submit(hub, session, "default tools")
     all_tools = {tool["function"]["name"] for tool in Provider.requests[-1]["tools"]}
     assert len(all_tools) > 1, all_tools
-    excluded = min(all_tools)
+    excluded = "Read"
+    assert excluded in all_tools, all_tools
+    (root / "selection-fixture.txt").write_text(READ_MARKER)
 
-    def choose(policy, delivery="auto"):
+    def choose(policy, delivery="auto", text="choose tools"):
         request = envelope("session.message.submit.request", {
             "session_id": session, "delivery": delivery, "tool_choice": policy,
-            "messages": [{"role": "user", "content": "choose tools"}]})
+            "messages": [{"role": "user", "content": text}]})
         request["session_id"] = session
         return hub.call("submit", session_id=session, request=request)
 
-    queued = choose({"disallowed": [excluded]}, "queue")
+    for policy, delivery in (({"allowed": ["missing-tool"]}, "auto"), ({"allowed": []}, "steer")):
+        try:
+            choose(policy, delivery)
+        except AssertionError as refusal:
+            assert isinstance(refusal.args[0], dict), refusal
+            error = refusal.args[0]["error"]
+            assert error["code"] == "unsupported_feature", error
+            assert error["details"]["feature"] == "run.tool_selection", error
+            assert error["details"]["reason"] == "unsatisfiable", error
+        else:
+            raise AssertionError(f"accepted unsatisfiable {delivery} tool choice")
+
+    arguments = json.dumps({"workspace_root": str(root), "path": "selection-fixture.txt",
+                            "description": "Read the synthetic fixture"})
+    queued = choose({"disallowed": [excluded]}, "queue", f"{TRY_EXCLUDED_READ}: {arguments}")
     assert queued["payload"]["admission"] == "queued", queued
     wait_idle(hub, session)
     admitted = choose({"allowed": [excluded]})
     assert admitted["payload"]["admission"] == "started", admitted
     wait_idle(hub, session)
     submit(hub, session, "restored tools")
+    catalog = hub.call("tools", session_id=session)["payload"]["tools"]
+    assert {tool["name"] for tool in catalog} == all_tools, catalog
 
     observed = [{tool["function"]["name"] for tool in req.get("tools", [])}
                 for req in Provider.requests]
-    expected = [set(), all_tools, all_tools - {excluded}, {excluded}, all_tools]
-    assert observed == expected, observed
+    without_read = all_tools - {excluded}
+    expected = [set(), all_tools, without_read, without_read, {excluded}, all_tools]
     (output / "provider-requests.json").write_text(json.dumps(Provider.requests, indent=2))
+    assert observed == expected, observed
+    events = [json.loads(line) for line in (output / "tool-selection.jsonl").read_text().splitlines()]
+    failures = [event["envelope"]["payload"] for event in events
+                if event.get("event") == "envelope" and event["envelope"]["type"] == "action.call.failed"]
+    assert any(call["name"] == excluded and call["error"]["code"] == "refused_by_policy"
+               for call in failures), failures
+    assert READ_MARKER not in json.dumps(Provider.requests)
+    print("PASS: the excluded Read attempt settled refused_by_policy")
     print(f"PASS: tool counts for open, default, queued deny, allow, restored = {list(map(len, observed))}")
 
 
@@ -236,8 +273,9 @@ def main():
         hub = None
         try:
             if args.tool_selection:
+                environment["NODE_ENV"] = "test"
                 hub = Hub(command, environment, root, output, "tool-selection", settings={"save_sessions": False})
-                verify_tool_selection(hub, output)
+                verify_tool_selection(hub, root, output)
                 hub.stop()
                 hub = None
                 assert not list(home.rglob("auth.json")), "credential file was written"
