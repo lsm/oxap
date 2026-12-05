@@ -46,7 +46,7 @@ CASES = {
                    registries=("zig", "go", "rust")),
     "oxap": Case(tool="", registries=("zig",)),
     "opencode": Case(stop="stop", result=[{"type": "text", **TOOL_RESULT}]),
-    "pi": Case(stop="stop"),
+    "pi": Case(stop="stop", registries=("zig", "go", "rust")),
 }
 
 

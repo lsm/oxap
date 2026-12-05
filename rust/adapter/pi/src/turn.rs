@@ -7,7 +7,7 @@ use oxap_adapter::{
 };
 use oxap_protocol::{
     Admission, EffectiveDeliveryMode, EnvelopeType, MessageRole, MessageSubmitRequest,
-    MessageSubmitResponse, RequestedDeliveryMode, RunId, RunStatus, SessionState,
+    MessageSubmitResponse, RequestedDeliveryMode, RunId, RunStatus, SessionState, SubmissionId,
     FEATURE_SKILL_SELECTION,
 };
 
@@ -27,7 +27,7 @@ struct Turn {
     id: RunId,
     events: RunEvents,
     subscriber: Subscriber,
-    started: Option<Sender<()>>,
+    started: Option<Sender<SubmissionId>>,
 }
 
 fn prepare(request: &MessageSubmitRequest) -> Result<Command, Error> {
@@ -106,15 +106,26 @@ impl Turns {
         }
         let subscriber = Subscriber::new(256);
         let (started, start) = bounded(1);
-        let run_id = RunId::from(runtime.new_id("run"));
+        let run_id;
+        let message_ids;
         {
             let mut active = self.active.lock().unwrap();
             if active.is_some() {
                 return Err(Error::RunActive);
             }
+            message_ids = request
+                .messages
+                .into_iter()
+                .map(|m| {
+                    m.id.filter(|id| !id.as_str().is_empty())
+                        .unwrap_or_else(|| runtime.new_id("message").into())
+                })
+                .collect();
+            run_id = RunId::from(runtime.new_id("run"));
             *active = Some(Turn {
                 id: run_id.clone(),
-                events: RunEvents::new(state.session_id.clone(), run_id.clone(), runtime.clone()),
+                events: RunEvents::new(state.session_id.clone(), run_id.clone(), runtime.clone())
+                    .with_model(state.current_model_id.clone()),
                 subscriber: subscriber.clone(),
                 started: Some(started),
             });
@@ -124,7 +135,7 @@ impl Turns {
             return Err(Error::harness(error));
         }
         drop(gate);
-        start.recv().map_err(|_| {
+        let submission_id = start.recv().map_err(|_| {
             Error::harness(
                 process
                     .err()
@@ -135,7 +146,7 @@ impl Turns {
             MessageSubmitResponse {
                 session_id: state.session_id,
                 accepted: true,
-                submission_id: runtime.new_id("submission").into(),
+                submission_id,
                 requested_delivery: RequestedDeliveryMode::AUTO,
                 effective_delivery: EffectiveDeliveryMode::START,
                 delivery_resolution: "session_idle".into(),
@@ -143,14 +154,7 @@ impl Turns {
                 run_id: Some(run_id),
                 status: RunStatus::RUNNING,
                 model_id: state.current_model_id,
-                message_ids: request
-                    .messages
-                    .into_iter()
-                    .map(|m| {
-                        m.id.filter(|id| !id.as_str().is_empty())
-                            .unwrap_or_else(|| runtime.new_id("message").into())
-                    })
-                    .collect(),
+                message_ids,
                 ..MessageSubmitResponse::default()
             },
             subscriber.stream(),
@@ -170,16 +174,15 @@ impl Turns {
                         if let Some(run) = active.as_mut() {
                             if let Ok(events) = run.events.observe(event) {
                                 for event in events {
-                                    let started = event.envelope_type == EnvelopeType::RUN_STARTED;
                                     let terminal = matches!(
                                         event.envelope_type.as_str(),
                                         "run.completed" | "run.failed" | "run.cancelled"
                                     );
                                     run.subscriber.offer(event, terminal);
-                                    if started {
-                                        if let Some(ready) = run.started.take() {
-                                            let _ = ready.send(());
-                                        }
+                                }
+                                if let Some(id) = run.events.take_submission_id() {
+                                    if let Some(ready) = run.started.take() {
+                                        let _ = ready.send(id);
                                     }
                                 }
                                 if settled {

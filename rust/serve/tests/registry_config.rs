@@ -50,8 +50,10 @@ fn a_config_the_rust_hub_cannot_serve_as_written_is_refused_naming_why() {
         r#"{"adapters":{"m":{"journal_capacity":-1,"type":"memory"}}}"#
     )
     .contains("journal_capacity -1 is negative"));
-    assert!(refused("harness", r#"{"adapters":{"p":{"type":"pi"}}}"#)
-        .contains("type \"pi\" is not built in the Rust tree yet"));
+    assert!(
+        refused("harness", r#"{"adapters":{"p":{"type":"opencode"}}}"#)
+            .contains("type \"opencode\" is not built in the Rust tree yet")
+    );
     assert!(refused(
         "posture",
         r#"{"adapters":{"c":{"type":"claude","executable":"/bin/claude"}}}"#
@@ -104,4 +106,15 @@ fn a_null_reads_as_absent_wherever_goxap_reads_it_so() {
     .err()
     .unwrap_or_default()
     .contains("unknown field \"colour\""));
+}
+
+#[test]
+fn a_named_pi_entry_is_built_by_the_rust_registry() {
+    let registry = loaded(
+        "pi",
+        r#"{"adapters":{"native":{"type":"pi","executable":"/bin/pi","working_directory":"/work","journal_capacity":9,"environment":["SET"]}}}"#,
+    )
+    .unwrap();
+    assert_eq!(registry.names(), ["native"]);
+    assert_eq!(registry.working_directory("native"), "/work");
 }

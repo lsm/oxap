@@ -76,6 +76,11 @@ impl Adapter {
         })
     }
 
+    pub fn with_runtime(mut self, runtime: Runtime) -> Self {
+        self.runtime = runtime;
+        self
+    }
+
     pub fn process_config(&self) -> ProcessConfig {
         let mut args = self.config.args.clone();
         args.push("--no-extensions".to_owned());

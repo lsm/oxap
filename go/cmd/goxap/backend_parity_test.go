@@ -69,7 +69,7 @@ func TestBackendsMatchOxap(t *testing.T) {
 					if backend == "memory" {
 						assertMemoryFrames(t, rustExchange.envelopes)
 					}
-					compareBackendExchanges(t, "oxap-rust-hub", goExchange, rustExchange)
+					compareBackendExchanges(t, "oxap-rust-hub", rustParityExpectations(t, dir, goExchange), rustExchange)
 				})
 			}
 		})

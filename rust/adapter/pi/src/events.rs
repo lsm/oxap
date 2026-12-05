@@ -3,7 +3,7 @@ use oxap_protocol::{
     ActionCallPayload, ContentDeltaPayload, ContentPart, ContentPartType, Envelope, EnvelopeId,
     EnvelopeType, Message, MessageContent, MessageId, MessageRole, ProtocolError,
     RunCancelledPayload, RunCompletedPayload, RunFailedPayload, RunId, RunStartedPayload,
-    RunStatus, SessionId, ToolCallId,
+    RunStatus, SessionId, SubmissionId, ToolCallId,
 };
 use serde::Serialize;
 use serde_json::{value::RawValue, Value};
@@ -23,6 +23,8 @@ pub struct RunEvents {
     session_id: SessionId,
     run_id: RunId,
     message_id: MessageId,
+    model_id: String,
+    submission_id: Option<SubmissionId>,
     runtime: Runtime,
     sequence: u64,
     terminal: bool,
@@ -38,10 +40,21 @@ impl RunEvents {
             session_id,
             run_id,
             message_id: runtime.new_id("message").into(),
+            model_id: String::new(),
+            submission_id: None,
             runtime,
             sequence: 0,
             terminal: false,
         }
+    }
+
+    pub(crate) fn with_model(mut self, model_id: String) -> Self {
+        self.model_id = model_id;
+        self
+    }
+
+    pub(crate) fn take_submission_id(&mut self) -> Option<SubmissionId> {
+        self.submission_id.take()
     }
 
     pub fn observe(&mut self, event: Event) -> Result<Vec<Envelope>, Error> {
@@ -57,10 +70,12 @@ impl RunEvents {
                         session_id: self.session_id.clone(),
                         run_id: self.run_id.clone(),
                         status: RunStatus::RUNNING,
+                        model_id: self.model_id.clone(),
                         started_at_ms: now,
                         ..RunStartedPayload::default()
                     };
                     events.push(self.emit(EnvelopeType::RUN_STARTED, &started, now)?);
+                    self.submission_id = Some(self.runtime.new_id("submission").into());
                 }
                 LifecycleNotice::Event(event) if event.kind == EVENT_MESSAGE_UPDATE => {
                     self.message_update(&event.raw, &mut events)?;

@@ -1323,6 +1323,7 @@ dependencies = [
  "oxap-adapter-copilot",
  "oxap-adapter-deepseek",
  "oxap-adapter-hermes",
+ "oxap-adapter-pi",
  "oxap-auth",
  "oxap-binding",
  "oxap-inference-serve",
