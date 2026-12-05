@@ -57,4 +57,10 @@ The Rust consumer and Zig CLI also replay the pinned streaming-deltas case.
 Require two ordered content deltas, reasoning then text, with the final
 response's message ID and one terminal completion. Four malformed assistant
 updates must each fail once. An empty final block list uses the streamed text.
-Tool action projection and full session corpus parity remain separate work.
+For the pinned tool-lifecycle recording, both entry points check two
+interleaved calls, each follow-up's reply link, progress, one tool result and
+one tool error. A final tool block must reuse the public call ID. An open
+call fails before normal completion and is cancelled before an inferred
+process failure. With the same final-message error code, a malformed block
+cancels an open tool and an unresolved call reference fails it as incomplete.
+Full session corpus parity remains separate work.

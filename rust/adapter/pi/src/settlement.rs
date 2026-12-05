@@ -3,10 +3,8 @@ use serde_json::{value::RawValue, Value};
 
 use crate::content;
 use crate::lifecycle::LifecycleNotice;
-use crate::native::{
-    decode_strict, Members, EVENT_MESSAGE_END, EVENT_TOOL_END, EVENT_TOOL_START, EVENT_TOOL_UPDATE,
-};
-use crate::tools::RunTools;
+use crate::native::{decode_strict, Members, EVENT_MESSAGE_END};
+use crate::tools::{is_tool_event, RunTools};
 
 #[derive(Debug)]
 pub struct FinalMessage {
@@ -14,17 +12,27 @@ pub struct FinalMessage {
     pub stop_reason: String,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum OpenTools {
+    Cancel,
+    Fail,
+}
+
 #[derive(Debug)]
 pub enum Settlement {
     Completed(FinalMessage),
     Cancelled,
-    Failed { code: &'static str, message: String },
+    Failed {
+        code: &'static str,
+        message: String,
+        open_tools: OpenTools,
+    },
 }
 
 #[derive(Default)]
 pub struct RunSettlement {
     fallback: Option<Assistant>,
-    tools: RunTools,
+    pub(crate) tools: RunTools,
     terminal: bool,
 }
 
@@ -41,6 +49,22 @@ struct Assistant {
 
 impl RunSettlement {
     pub fn observe(&mut self, notice: LifecycleNotice, cancel_intent: bool) -> Option<Settlement> {
+        let outcome = self.observe_candidate(notice, cancel_intent)?;
+        if let Settlement::Completed(message) = &outcome {
+            if let Err(error) = decode_strict(message.content.get())
+                .and_then(|content| self.tools.check_references(&content))
+            {
+                return Some(failed("pi_invalid_final_message", error, OpenTools::Fail));
+            }
+        }
+        Some(outcome)
+    }
+
+    pub(crate) fn observe_candidate(
+        &mut self,
+        notice: LifecycleNotice,
+        cancel_intent: bool,
+    ) -> Option<Settlement> {
         if self.terminal {
             return None;
         }
@@ -54,18 +78,13 @@ impl RunSettlement {
                         return None;
                     }
                     Ok(None) => return None,
-                    Err(error) => failed("pi_invalid_message_end", error),
+                    Err(error) => failed("pi_invalid_message_end", error, OpenTools::Cancel),
                 }
             }
-            LifecycleNotice::Event(event)
-                if matches!(
-                    event.kind.as_str(),
-                    EVENT_TOOL_START | EVENT_TOOL_UPDATE | EVENT_TOOL_END
-                ) =>
-            {
+            LifecycleNotice::Event(event) if is_tool_event(&event.kind) => {
                 match self.tools.observe(&event) {
-                    Ok(()) => return None,
-                    Err((code, message)) => failed(code, message),
+                    Ok(_) => return None,
+                    Err((code, message)) => failed(code, message, OpenTools::Cancel),
                 }
             }
             LifecycleNotice::Retrying => {
@@ -73,9 +92,9 @@ impl RunSettlement {
                 return None;
             }
             LifecycleNotice::Settled(candidate) => {
-                settle(candidate, self.fallback.take(), cancel_intent, &self.tools)
+                settle(candidate, self.fallback.take(), cancel_intent)
             }
-            LifecycleNotice::Failed { code, message } => Settlement::Failed { code, message },
+            LifecycleNotice::Failed { code, message } => failed(code, message, OpenTools::Cancel),
             _ => return None,
         };
         self.terminal = true;
@@ -87,12 +106,15 @@ fn settle(
     candidate: Option<Vec<Box<RawValue>>>,
     fallback: Option<Assistant>,
     cancel_intent: bool,
-    tools: &RunTools,
 ) -> Settlement {
     let Some(candidate) = candidate else {
         return match cancel_intent {
             true => Settlement::Cancelled,
-            false => failed("pi_missing_agent_end", "terminal agent_end is missing"),
+            false => failed(
+                "pi_missing_agent_end",
+                "terminal agent_end is missing",
+                OpenTools::Fail,
+            ),
         };
     };
     let message = candidate
@@ -101,12 +123,13 @@ fn settle(
         .find_map(|message| assistant(message).transpose());
     let message = match message.transpose() {
         Ok(message) => message.or(fallback),
-        Err(error) => return failed("pi_invalid_final_message", error),
+        Err(error) => return failed("pi_invalid_final_message", error, OpenTools::Cancel),
     };
     let Some(mut message) = message else {
         return failed(
             "pi_missing_final_message",
             "settlement omitted assistant message",
+            OpenTools::Fail,
         );
     };
     if cancel_intent && message.stop_reason == "aborted" {
@@ -118,12 +141,7 @@ fn settle(
         if message.error_message.is_empty() {
             message.error_message = "Pi agent failed".into();
         }
-        return failed("pi_agent_failed", message.error_message);
-    }
-    if let Err(error) =
-        decode_strict(message.content.get()).and_then(|content| tools.check_references(&content))
-    {
-        return failed("pi_invalid_final_message", error);
+        return failed("pi_agent_failed", message.error_message, OpenTools::Fail);
     }
     if message.stop_reason.is_empty() {
         message.stop_reason = "end_turn".into();
@@ -134,10 +152,11 @@ fn settle(
     })
 }
 
-fn failed(code: &'static str, message: impl Into<String>) -> Settlement {
+fn failed(code: &'static str, message: impl Into<String>, open_tools: OpenTools) -> Settlement {
     Settlement::Failed {
         code,
         message: message.into(),
+        open_tools,
     }
 }
 

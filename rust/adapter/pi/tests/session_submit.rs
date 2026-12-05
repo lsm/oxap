@@ -26,6 +26,7 @@ while IFS= read -r line; do
                     ;;
                 active) ;;
                 replay) /bin/cat events.jsonl ;;
+                replay-exit) /bin/cat events.jsonl; exit 0 ;;
                 *) exit 3 ;;
             esac
             ;;
@@ -142,13 +143,17 @@ fn an_active_run_rejects_a_second_prompt_and_close_settles_the_stream() {
 }
 
 fn replay(frames: &[serde_json::Value]) -> (Vec<oxap_protocol::Envelope>, String) {
+    replay_mode(frames, "replay")
+}
+
+fn replay_mode(frames: &[serde_json::Value], mode: &str) -> (Vec<oxap_protocol::Envelope>, String) {
     let root = TempDir::new().unwrap();
     let native = frames
         .iter()
         .map(serde_json::Value::to_string)
         .collect::<Vec<_>>();
     std::fs::write(root.path().join("events.jsonl"), native.join("\n") + "\n").unwrap();
-    let adapter = adapter(&root, "replay");
+    let adapter = adapter(&root, mode);
     let revision = adapter.describe().capability_revision;
     let session = block_on(adapter.open(open_request())).unwrap();
     let events = block_on(async {
@@ -242,4 +247,173 @@ fn malformed_assistant_updates_fail_once_and_empty_content_uses_deltas() {
         Some("from deltas")
     );
     println!("malformed updates=4 failed_once=4; empty final content=from deltas");
+}
+
+#[test]
+fn interleaved_tool_actions_match_the_pinned_trace() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join(&oxap_adapter_pi::adapter::pin().corpus)
+        .join("tool-lifecycle");
+    let native = std::fs::read_to_string(fixture.join("native.jsonl")).unwrap();
+    let frames: Vec<_> = native
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["raw"].clone())
+        .collect();
+    let expected: Vec<oxap_protocol::Envelope> =
+        serde_json::from_reader(std::fs::File::open(fixture.join("expected-oxap.json")).unwrap())
+            .unwrap();
+    let (actual, revision) = replay(&frames);
+    let shape = |events: &[oxap_protocol::Envelope]| {
+        let mut calls = Vec::new();
+        events
+            .iter()
+            .map(|event| {
+                let mut payload: serde_json::Value = event.decode_payload().unwrap();
+                let payload = payload.as_object_mut().unwrap();
+                for field in ["session_id", "run_id", "started_at_ms"] {
+                    payload.remove(field);
+                }
+                if let Some(tool) = payload.remove("tool_call_id") {
+                    assert_eq!(
+                        tool.as_str(),
+                        event.tool_call_id.as_ref().map(|id| id.as_str())
+                    );
+                    if event.envelope_type == EnvelopeType::ACTION_CALL_REQUESTED {
+                        calls.push(tool.clone());
+                    }
+                    payload.insert(
+                        "tool_slot".into(),
+                        calls.iter().position(|id| *id == tool).unwrap().into(),
+                    );
+                }
+                if let Some(final_response) = payload.get_mut("final_response") {
+                    final_response.as_object_mut().unwrap().remove("id");
+                }
+                let reply = event.in_reply_to.as_ref().map(|id| {
+                    events
+                        .iter()
+                        .find(|event| &event.id == id)
+                        .unwrap()
+                        .sequence
+                        .unwrap()
+                });
+                (
+                    event.envelope_type.clone(),
+                    event.sequence,
+                    reply,
+                    payload.clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shape(&actual), shape(&expected));
+    assert!(actual[1..8]
+        .iter()
+        .all(|event| event.capability_revision.as_deref() == Some(revision.as_str())));
+    println!("tool-lifecycle: sequence=1..9 requested=2 started=2 progress=1 tool_completed=1 tool_failed=1 run_completed=1");
+}
+
+#[test]
+fn final_tool_content_reuses_the_public_id_and_open_tools_settle_first() {
+    use serde_json::json;
+
+    let start = json!({"type":"tool_execution_start","toolCallId":"foreign","toolName":"read","args":{"path":"a"}});
+    let end = json!({"type":"agent_end","willRetry":false,"messages":[{
+        "role":"assistant","api":"a","provider":"p","model":"m","timestamp":1,
+        "usage":{},"stopReason":"stop",
+        "content":[{"type":"toolCall","id":"foreign","name":"read","arguments":{"path":"a"}}]
+    }]});
+    let (events, _) = replay(&[start, end, json!({"type":"agent_settled"})]);
+    let expected = [
+        EnvelopeType::RUN_STARTED,
+        EnvelopeType::ACTION_CALL_REQUESTED,
+        EnvelopeType::ACTION_CALL_STARTED,
+        EnvelopeType::ACTION_CALL_FAILED,
+        EnvelopeType::RUN_COMPLETED,
+    ];
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| event.envelope_type.clone())
+            .collect::<Vec<_>>(),
+        expected
+    );
+    let id = events[1].tool_call_id.as_ref().unwrap();
+    assert_ne!(id.as_str(), "foreign");
+    assert_eq!(events[3].tool_call_id.as_ref(), Some(id));
+    assert_eq!(events[3].in_reply_to.as_ref(), Some(&events[2].id));
+    let failed: oxap_protocol::ActionCallPayload = events[3].decode_payload().unwrap();
+    assert_eq!(failed.error.unwrap().code, "pi_incomplete_tool");
+    let completed: oxap_protocol::RunCompletedPayload = events[4].decode_payload().unwrap();
+    let parts = completed.final_response.content.parts().unwrap();
+    assert_eq!(parts[0].tool_call_id.as_ref(), Some(id));
+    assert_eq!(
+        parts[0].arguments_json.as_ref().unwrap().get(),
+        r#"{"path":"a"}"#
+    );
+    println!("open tool: failed before run.completed, final tool_call_id matches the action");
+}
+
+#[test]
+fn process_exit_cancels_the_open_tool_before_inferred_failure() {
+    let (events, _) = replay_mode(
+        &[serde_json::json!({
+            "type":"tool_execution_start","toolCallId":"foreign","toolName":"read","args":{}
+        })],
+        "replay-exit",
+    );
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| event.envelope_type.clone())
+            .collect::<Vec<_>>(),
+        [
+            EnvelopeType::RUN_STARTED,
+            EnvelopeType::ACTION_CALL_REQUESTED,
+            EnvelopeType::ACTION_CALL_STARTED,
+            EnvelopeType::ACTION_CALL_CANCELLED,
+            EnvelopeType::RUN_FAILED,
+        ]
+    );
+    assert_eq!(events[3].tool_call_id, events[2].tool_call_id);
+    assert_eq!(events[3].in_reply_to.as_ref(), Some(&events[2].id));
+    let failed: oxap_protocol::RunFailedPayload = events[4].decode_payload().unwrap();
+    assert_eq!(failed.error.code, "pi_process_exit");
+    assert_eq!(failed.settled_by, "inferred");
+    println!("tool process exit: cancelled before inferred run failure");
+}
+
+#[test]
+fn malformed_final_message_and_unknown_tool_reference_settle_open_tools_differently() {
+    use serde_json::json;
+
+    let start = json!({"type":"tool_execution_start","toolCallId":"t","toolName":"read","args":{}});
+    for (content, tool_terminal) in [
+        (
+            json!([{"type":"text","text":false}]),
+            EnvelopeType::ACTION_CALL_CANCELLED,
+        ),
+        (
+            json!([{"type":"toolCall","id":"unknown","name":"read","arguments":{}}]),
+            EnvelopeType::ACTION_CALL_FAILED,
+        ),
+    ] {
+        let final_message = json!({"role":"assistant","api":"a","provider":"p","model":"m",
+            "timestamp":1,"usage":{},"stopReason":"stop","content":content});
+        let (events, _) = replay(&[
+            start.clone(),
+            json!({"type":"agent_end","willRetry":false,"messages":[final_message]}),
+            json!({"type":"agent_settled"}),
+        ]);
+        assert_eq!(events.len(), 5);
+        assert_eq!(events[3].envelope_type, tool_terminal);
+        assert_eq!(events[3].in_reply_to.as_ref(), Some(&events[2].id));
+        assert_eq!(events[4].envelope_type, EnvelopeType::RUN_FAILED);
+        let failed: oxap_protocol::RunFailedPayload = events[4].decode_payload().unwrap();
+        assert_eq!(failed.error.code, "pi_invalid_final_message");
+    }
+    println!(
+        "invalid final message: malformed block cancels open tool; unresolved reference fails it"
+    );
 }

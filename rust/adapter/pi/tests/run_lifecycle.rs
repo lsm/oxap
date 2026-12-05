@@ -293,7 +293,7 @@ fn aborted_settlement_needs_cancel_intent_and_agent_errors_keep_their_message() 
     ));
     assert!(matches!(
         run_settlement(&[end, settled], false).as_slice(),
-        [Settlement::Failed { code: "pi_agent_failed", message }] if message == "interrupted"
+        [Settlement::Failed { code: "pi_agent_failed", message, .. }] if message == "interrupted"
     ));
     assert!(matches!(
         run_settlement(&[settled], true).as_slice(),

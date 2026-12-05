@@ -36,8 +36,8 @@ the pinned fixture. The Rust process test feeds live fixture RPC into the
 run event projector and checks the exact sequence, run and session IDs, and
 final text. It also checks reasoning projection and that a malformed final
 tool reference produces one failure envelope. The streaming-deltas recording also runs through public Rust session
-submission and Zig stdio, as described in rust-pi-adapter.md. Tool action
-projection and full corpus replay follow separately.
+submission and Zig stdio, as does the tool-lifecycle recording. See
+rust-pi-adapter.md for both. Full corpus replay follows separately.
 
 The Rust reducer validates native message blocks against their role. A bad
 block in `message_end` fails with `pi_invalid_message_end`. A bad block in a
