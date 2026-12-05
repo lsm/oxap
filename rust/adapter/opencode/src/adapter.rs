@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use futures_channel::oneshot;
@@ -15,7 +16,7 @@ use oxap_protocol::{
     PROFILE, VERSION,
 };
 
-use crate::client::{Client, CreateSessionRequest, Options, Subscription};
+use crate::client::{Client, CreateSessionRequest, Options, Subscription, SubscriptionClose};
 use crate::native::ModelRef;
 
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
@@ -132,7 +133,7 @@ impl Adapter {
         Ok(Box::new(Session {
             native_id: info.id,
             state,
-            native: Mutex::new(Some((client, subscription))),
+            native: Mutex::new(Some(NativeSession::start(client, subscription)?)),
         }))
     }
 }
@@ -170,7 +171,43 @@ fn model_id(model: Option<ModelRef>) -> String {
 struct Session {
     native_id: String,
     state: SessionState,
-    native: Mutex<Option<(Client, Subscription)>>,
+    native: Mutex<Option<NativeSession>>,
+}
+
+struct NativeSession {
+    client: Client,
+    closer: SubscriptionClose,
+    reader: JoinHandle<()>,
+}
+
+impl NativeSession {
+    fn start(client: Client, mut subscription: Subscription) -> Result<Self, Error> {
+        let closer = subscription.close_handle().map_err(Error::harness)?;
+        let reader = std::thread::Builder::new()
+            .spawn(move || while subscription.next_event().is_ok() {})
+            .map_err(Error::harness)?;
+        Ok(Self {
+            client,
+            closer,
+            reader,
+        })
+    }
+
+    fn close(self) -> Result<(), Error> {
+        self.client.close();
+        self.closer.close().map_err(Error::harness)?;
+        self.reader
+            .join()
+            .map_err(|_| Error::harness("OpenCode event reader panicked"))
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some(native) = self.native.get_mut().unwrap().take() {
+            let _ = native.close();
+        }
+    }
 }
 
 impl SessionContract for Session {
@@ -181,7 +218,10 @@ impl SessionContract for Session {
     fn state(&self) -> BoxFuture<'_, SessionState> {
         Box::pin(async {
             let native = self.native.lock().unwrap();
-            native.as_ref().ok_or(Error::SessionClosed)?;
+            native
+                .as_ref()
+                .filter(|native| !native.reader.is_finished())
+                .ok_or(Error::SessionClosed)?;
             Ok(self.state.clone())
         })
     }
@@ -200,10 +240,11 @@ impl SessionContract for Session {
 
     fn close(&self) -> BoxFuture<'_, ()> {
         Box::pin(async {
-            if let Some((client, _subscription)) = self.native.lock().unwrap().take() {
-                client.close();
+            let native = self.native.lock().unwrap().take();
+            match native {
+                Some(native) => native.close(),
+                None => Ok(()),
             }
-            Ok(())
         })
     }
 

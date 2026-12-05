@@ -14,3 +14,5 @@ over loopback and subscribe to its native event stream. Require the requested
 public identity, idle state, the server's recorded model and socket EOF after
 close. The Rust consumer also checks EOF before `server.connected`,
 subscription cleanup on drop and the advertised lifecycle operations.
+Send foreign events while the Rust session is idle. The peer must deliver
+the full burst, and closing the session must still end the event stream.

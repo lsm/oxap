@@ -1,4 +1,4 @@
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -163,5 +163,9 @@ fn idle_session_drains_the_shared_event_stream_until_close() {
         SessionStatus::IDLE
     );
     block_on(session.close()).unwrap();
-    assert_eq!(eof.recv_timeout(WAIT).unwrap().unwrap(), 0);
+    match eof.recv_timeout(WAIT).unwrap() {
+        Ok(0) => {}
+        Err(error) if error.kind() == ErrorKind::ConnectionReset => {}
+        outcome => panic!("subscription did not close: {outcome:?}"),
+    }
 }
