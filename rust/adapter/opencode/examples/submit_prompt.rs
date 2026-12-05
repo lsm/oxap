@@ -1,0 +1,69 @@
+use futures::{executor::block_on, StreamExt};
+use oxap_adapter::{runtime::Runtime, Adapter as _, Error, OpenRequest, SubmitRequest};
+use oxap_adapter_opencode::adapter::{Adapter, Config};
+use oxap_protocol::{
+    Admission, EnvelopeType, Message, MessageContent, MessageRole, MessageSubmitRequest,
+    Participant, RunCompletedPayload, SessionStatus,
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let endpoint = std::env::args()
+        .nth(1)
+        .ok_or("loopback endpoint required")?;
+    block_on(async move {
+        let adapter = Adapter::new(Config {
+            endpoint,
+            ..Config::default()
+        })?
+        .with_runtime(Runtime::default());
+        let session = adapter
+            .open(OpenRequest {
+                session_id: "verify-session".into(),
+                participant: Participant {
+                    id: "verify-user".into(),
+                    ..Participant::default()
+                },
+                ..OpenRequest::default()
+            })
+            .await?;
+        let (admission, stream) = session
+            .submit(SubmitRequest {
+                request: MessageSubmitRequest {
+                    session_id: "verify-session".into(),
+                    messages: vec![Message {
+                        role: MessageRole::USER,
+                        content: MessageContent::from_text("Verify delivery."),
+                        ..Message::default()
+                    }],
+                    ..MessageSubmitRequest::default()
+                },
+                ..SubmitRequest::default()
+            })
+            .await?;
+        assert_eq!(admission.admission, Admission::STARTED);
+        let events = stream
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].envelope_type, EnvelopeType::RUN_STARTED);
+        assert_eq!(events[1].envelope_type, EnvelopeType::RUN_COMPLETED);
+        assert_eq!(events[1].run_id, admission.run_id);
+        let terminal: RunCompletedPayload = events[1].decode_payload().map_err(Error::harness)?;
+        let text = terminal
+            .final_response
+            .content
+            .text()
+            .filter(|text| !text.is_empty())
+            .expect("the fixture returns text");
+        assert_eq!(terminal.stop_reason, "stop");
+        assert_eq!(session.state().await?.status, SessionStatus::IDLE);
+        session.close().await?;
+        println!(
+            "accepted prompts=1, run events=2, final text bytes={}, stop=stop, state=idle",
+            text.len()
+        );
+        Ok(())
+    })
+}

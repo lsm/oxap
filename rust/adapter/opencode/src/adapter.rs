@@ -1,23 +1,24 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use futures_channel::oneshot;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
-    refuse_unadvertised_settings, refuse_unadvertised_tool_sources, refuse_unadvertised_tools,
-    Adapter as AdapterContract, BoxFuture, Descriptor, Error, EventStream, InteractionResolution,
-    OpenRequest, Recovery, ResumeRequest, Session as SessionContract, SubmitRequest,
-    UnsupportedControl,
+    refuse_unadvertised_controls, refuse_unadvertised_settings, refuse_unadvertised_tool_sources,
+    refuse_unadvertised_tools, Adapter as AdapterContract, BoxFuture, Descriptor, Error,
+    EventStream, InteractionResolution, OpenRequest, Recovery, ResumeRequest,
+    Session as SessionContract, SubmitRequest, UnsupportedControl,
 };
 use oxap_protocol::{
-    CapabilityDescriptor, EndpointDescriptor, FeatureSupport, MessageSubmitResponse,
-    RunCancelResponse, RunId, SessionState, SessionStatus, SupportLevel, FEATURE_OPEN_REOPEN,
-    PROFILE, VERSION,
+    Admission, CapabilityDescriptor, EffectiveDeliveryMode, EndpointDescriptor, FeatureSupport,
+    MessageSubmitResponse, RequestedDeliveryMode, RunCancelResponse, RunId, RunStatus,
+    SessionState, SessionStatus, SupportLevel, FEATURE_OPEN_REOPEN, PROFILE, VERSION,
 };
 
 use crate::client::{Client, CreateSessionRequest, Options, Subscription, SubscriptionClose};
-use crate::native::ModelRef;
+use crate::native::{ModelRef, PromptRequest};
+use crate::turn::{watch, Turn};
 
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -57,6 +58,8 @@ impl Adapter {
             ("capabilities", SupportLevel::EMULATED),
             ("session.open", SupportLevel::NATIVE),
             ("session.state", SupportLevel::EMULATED),
+            ("session.message.submit", SupportLevel::NATIVE),
+            ("run.status", SupportLevel::NATIVE),
         ]
         .into_iter()
         .map(|(key, level)| {
@@ -82,7 +85,8 @@ impl Adapter {
                 features,
                 ..CapabilityDescriptor::default()
             },
-            capability_revision: format!("{}-lifecycle", pin.capability_revision),
+            capability_revision: format!("{}-submit", pin.capability_revision),
+            max_active_runs_per_session: 1,
             ..Descriptor::default()
         }
     }
@@ -102,6 +106,7 @@ impl Adapter {
     }
 
     fn open_native(self, request: OpenRequest) -> Result<Box<dyn SessionContract>, Error> {
+        let revision = self.describe().capability_revision;
         let timeout = self
             .config
             .request_timeout
@@ -133,7 +138,9 @@ impl Adapter {
         Ok(Box::new(Session {
             native_id: info.id,
             state,
-            native: Mutex::new(Some(NativeSession::start(client, subscription)?)),
+            runtime: self.runtime,
+            revision,
+            native: Mutex::new(Some(Arc::new(NativeSession::start(client, subscription)?))),
         }))
     }
 }
@@ -171,58 +178,118 @@ fn model_id(model: Option<ModelRef>) -> String {
 struct Session {
     native_id: String,
     state: SessionState,
-    native: Mutex<Option<NativeSession>>,
+    runtime: Runtime,
+    revision: String,
+    native: Mutex<Option<Arc<NativeSession>>>,
 }
 
 struct NativeSession {
     client: Client,
     closer: SubscriptionClose,
-    reader: JoinHandle<()>,
+    reader: Mutex<Option<JoinHandle<()>>>,
+    posting: Mutex<()>,
+    turn: Arc<Mutex<Option<Turn>>>,
 }
 
 impl NativeSession {
     fn start(client: Client, mut subscription: Subscription) -> Result<Self, Error> {
         let closer = subscription.close_handle().map_err(Error::harness)?;
+        let turn = Arc::new(Mutex::new(None));
+        let observed = turn.clone();
         let reader = std::thread::Builder::new()
-            .spawn(move || while subscription.next_event().is_ok() {})
+            .spawn(move || watch(subscription, &observed))
             .map_err(Error::harness)?;
         Ok(Self {
             client,
             closer,
-            reader,
+            reader: Mutex::new(Some(reader)),
+            posting: Mutex::new(()),
+            turn,
         })
     }
 
-    fn close(self) -> Result<(), Error> {
+    fn closed(&self) -> bool {
+        self.reader
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_none_or(JoinHandle::is_finished)
+    }
+
+    fn close(&self) -> Result<(), Error> {
         self.client.close();
         self.closer.close().map_err(Error::harness)?;
-        self.reader
-            .join()
-            .map_err(|_| Error::harness("OpenCode event reader panicked"))
+        if let Some(reader) = self.reader.lock().unwrap().take() {
+            reader
+                .join()
+                .map_err(|_| Error::harness("OpenCode event reader panicked"))?;
+        }
+        Ok(())
     }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
-        if let Some(native) = self.native.get_mut().unwrap().take() {
+        if let Some(native) = self.native.lock().unwrap().take() {
             let _ = native.close();
         }
     }
 }
 
 impl SessionContract for Session {
-    fn submit(&self, _: SubmitRequest) -> BoxFuture<'_, (MessageSubmitResponse, EventStream)> {
-        Box::pin(async { Err(Error::UnsupportedInput) })
+    fn submit(
+        &self,
+        request: SubmitRequest,
+    ) -> BoxFuture<'_, (MessageSubmitResponse, EventStream)> {
+        Box::pin(async move {
+            let request = request.request;
+            refuse_unadvertised_controls(&request, &[])?;
+            let id = self.runtime.new_id("opencode-message");
+            let id = if id.starts_with("msg_") {
+                id
+            } else {
+                format!("msg_{id}")
+            };
+            let prompt = PromptRequest::from_submission(id, &request, false)?;
+            if request.session_id != self.state.session_id {
+                return Err(Error::UnknownSession(request.session_id));
+            }
+            let native = self
+                .native
+                .lock()
+                .unwrap()
+                .clone()
+                .ok_or(Error::SessionClosed)?;
+            let native_id = self.native_id.clone();
+            let state = self.state.clone();
+            let revision = self.revision.clone();
+            let runtime = self.runtime.clone();
+            let (reply, submitted) = oneshot::channel();
+            std::thread::Builder::new()
+                .spawn(move || {
+                    let result =
+                        submit_native(&native, &native_id, state, revision, runtime, prompt);
+                    let _ = reply.send(result);
+                })
+                .map_err(Error::harness)?;
+            submitted.await.map_err(Error::harness)?
+        })
     }
 
     fn state(&self) -> BoxFuture<'_, SessionState> {
         Box::pin(async {
             let native = self.native.lock().unwrap();
-            native
+            let native = native
                 .as_ref()
-                .filter(|native| !native.reader.is_finished())
+                .filter(|native| !native.closed())
                 .ok_or(Error::SessionClosed)?;
-            Ok(self.state.clone())
+            let mut state = self.state.clone();
+            if let Some(turn) = native.turn.lock().unwrap().as_ref() {
+                state.status = SessionStatus::RUNNING;
+                state.active_run_id = Some(turn.run_id.clone());
+                state.updated_at_ms = self.runtime.now_ms();
+            }
+            Ok(state)
         })
     }
 
@@ -251,4 +318,51 @@ impl SessionContract for Session {
     fn native_session_id(&self) -> Option<String> {
         Some(self.native_id.clone())
     }
+}
+
+fn submit_native(
+    session: &NativeSession,
+    native_id: &str,
+    state: SessionState,
+    revision: String,
+    runtime: Runtime,
+    prompt: PromptRequest,
+) -> Result<(MessageSubmitResponse, EventStream), Error> {
+    let _posting = session.posting.try_lock().map_err(|_| Error::RunActive)?;
+    if session.closed() {
+        return Err(Error::SessionClosed);
+    }
+    let run_id: RunId = runtime.new_id("run").into();
+    let submission_id = runtime.new_id("submission").into();
+    let (turn, stream) = Turn::new(&state, run_id.clone(), prompt.id.clone(), revision, runtime);
+    {
+        let mut active = session.turn.lock().unwrap();
+        if active.is_some() {
+            return Err(Error::RunActive);
+        }
+        *active = Some(turn);
+    }
+    let receipt = match session.client.prompt(native_id, &prompt) {
+        Ok(receipt) => receipt,
+        Err(error) => {
+            let _ = session.close();
+            return Err(Error::harness(format!("submit OpenCode prompt: {error}")));
+        }
+    };
+    Ok((
+        MessageSubmitResponse {
+            session_id: state.session_id,
+            accepted: true,
+            submission_id,
+            requested_delivery: RequestedDeliveryMode::AUTO,
+            effective_delivery: EffectiveDeliveryMode::START,
+            admission: Admission::STARTED,
+            run_id: Some(run_id),
+            status: RunStatus::RUNNING,
+            model_id: state.current_model_id,
+            message_ids: vec![receipt.id.into()],
+            ..MessageSubmitResponse::default()
+        },
+        stream,
+    ))
 }

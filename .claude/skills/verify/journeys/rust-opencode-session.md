@@ -21,3 +21,15 @@ An exhausted request deadline must return without connecting. A peer that
 accepts the socket and stalls the request body must release the caller
 within the request deadline. Use `--test session_open open_timeout` to isolate
 these checks.
+
+The submit check sends native start and settlement frames before the HTTP
+receipt. Use `--test session_open submit_` to check that the caller receives
+one ordered lifecycle and the session returns to idle. The fixture also checks
+that a synthetic subagent delivery leaves the active run intact and that an
+injected runtime works with both opaque and already-prefixed prompt IDs.
+
+Build the `submit_prompt` example with the same isolated environment as the
+Rust OpenCode HTTP client journey. In that journey's loopback command,
+replace `observe_prompt` with `submit_prompt`. Require exit 0, one accepted
+prompt, two ordered run events, the final fixture text with stop reason
+`stop`, and idle state. This checks the public session API.

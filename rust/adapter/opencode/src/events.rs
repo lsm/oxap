@@ -92,15 +92,17 @@ impl RunEvents {
                 self.fail(
                     "opencode_input_cancelled",
                     "OpenCode cancelled the input before delivering it".into(),
+                    "",
                 )
             }
             (Phase::Running, RunObservation::ExecutionSucceeded) => self.complete(output),
             (Phase::Running, RunObservation::ExecutionFailed(failure)) => {
-                self.fail("opencode_execution_failed", failure.message)
+                self.fail("opencode_execution_failed", failure.message, "")
             }
             (Phase::Running, RunObservation::ExecutionInterrupted { reason }) => self.fail(
                 "opencode_execution_interrupted",
                 format!("OpenCode interrupted the execution: {reason}"),
+                "",
             ),
             _ => Ok(None),
         }
@@ -123,7 +125,20 @@ impl RunEvents {
         self.settle(EnvelopeType::RUN_COMPLETED, &payload)
     }
 
-    fn fail(&mut self, code: &str, message: String) -> Result<Option<Envelope>, Error> {
+    pub(crate) fn running(&self) -> bool {
+        self.phase == Phase::Running
+    }
+
+    pub(crate) fn abort(&mut self, code: &str, message: String) -> Result<Option<Envelope>, Error> {
+        self.fail(code, message, "inferred")
+    }
+
+    fn fail(
+        &mut self,
+        code: &str,
+        message: String,
+        settled_by: &str,
+    ) -> Result<Option<Envelope>, Error> {
         let payload = RunFailedPayload {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
@@ -132,6 +147,7 @@ impl RunEvents {
                 message,
                 ..ProtocolError::default()
             },
+            settled_by: settled_by.into(),
             ..RunFailedPayload::default()
         };
         self.settle(EnvelopeType::RUN_FAILED, &payload)
