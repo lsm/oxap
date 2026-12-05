@@ -467,8 +467,8 @@ func TestDiscoveryReadsOnlyTheOXAPGlobalBaseURL(t *testing.T) {
 		t.Errorf("both set: override = %q, want the OXAP value", got)
 	}
 	unrelated := Discoverer{Environment: []providercatalog.EnvironmentValue{{Name: "UNRELATED_BASE_URL", Value: "http://unrelated.test"}}}
-	if got := unrelated.baseOverride("openrouter", "openai-completions"); strings.Contains(got, "old.test") {
-		t.Errorf("only the unrelated name: override = %q, want the catalog's", got)
+	if got := unrelated.baseOverride("openrouter", "openai-completions"); got != "" {
+		t.Errorf("only the unrelated name: override = %q, want none", got)
 	}
 }
 
