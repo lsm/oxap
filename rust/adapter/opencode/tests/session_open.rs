@@ -244,8 +244,8 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
     use oxap_adapter::runtime::Runtime;
     use oxap_adapter::SubmitRequest;
     use oxap_protocol::{
-        Admission, ContentDeltaPayload, ContentPartType, EnvelopeType, Message, MessageContent,
-        MessageRole, RunCompletedPayload,
+        ActionCallPayload, Admission, ContentDeltaPayload, ContentPartType, EnvelopeType, Message,
+        MessageContent, MessageRole, RunCompletedPayload,
     };
     use serde_json::json;
 
@@ -285,6 +285,14 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
                 "text.ended",
                 json!({"text":"hello","ordinal":0,"assistantMessageID":"msg_assistant"}),
             ),
+            ("tool.input.started", json!({"id":"call_a","name":"read","assistantMessageID":"msg_assistant"})),
+            ("tool.called", json!({"id":"call_a","input":{"path":"fixture.txt"},"executed":true,"assistantMessageID":"msg_assistant"})),
+            ("tool.progress", json!({"id":"call_a","metadata":{"read":1},"assistantMessageID":"msg_assistant"})),
+            if synthetic {
+                ("tool.failed", json!({"id":"call_a","error":{"type":"unknown","message":"read failed"},"executed":true,"assistantMessageID":"msg_assistant"}))
+            } else {
+                ("tool.success", json!({"id":"call_a","content":[{"type":"text","text":"ok"}],"executed":true,"assistantMessageID":"msg_assistant"}))
+            },
             (
                 "step.ended",
                 json!({"finish":"stop","assistantMessageID":"msg_assistant"}),
@@ -298,7 +306,7 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
             let mut frame = json!({
                 "id":format!("evt_{seq}"), "type":format!("session.{kind}"), "data":data
             });
-            if !kind.ends_with(".delta") {
+            if !kind.ends_with(".delta") && kind != "tool.progress" {
                 frame["durable"] = json!({"aggregateID":NATIVE_ID,"seq":seq,"version":1});
             }
             write!(events, "data: {frame}\n\n").unwrap();
@@ -346,11 +354,11 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
         .into_iter()
         .collect::<Result<Vec<_>, _>>()
         .unwrap();
-    assert_eq!(stream.len(), 6);
+    assert_eq!(stream.len(), 10);
     assert_eq!(stream[0].envelope_type, EnvelopeType::RUN_STARTED);
-    assert_eq!(stream[5].envelope_type, EnvelopeType::RUN_COMPLETED);
-    assert_eq!(stream[5].run_id, admission.run_id);
-    let terminal: RunCompletedPayload = stream[5].decode_payload().unwrap();
+    assert_eq!(stream[9].envelope_type, EnvelopeType::RUN_COMPLETED);
+    assert_eq!(stream[9].run_id, admission.run_id);
+    let terminal: RunCompletedPayload = stream[9].decode_payload().unwrap();
     let parts = terminal.final_response.content.parts().unwrap();
     assert_eq!(parts.len(), 2);
     assert_eq!(parts[0].reasoning, "thought");
@@ -373,6 +381,52 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
         assert_eq!(
             format!("{}{}", delta.part.reasoning, delta.part.text),
             fragment
+        );
+    }
+    let tool = &stream[5..9];
+    let outcome = if synthetic {
+        EnvelopeType::ACTION_CALL_FAILED
+    } else {
+        EnvelopeType::ACTION_CALL_COMPLETED
+    };
+    assert_eq!(
+        tool.iter()
+            .map(|event| event.envelope_type.clone())
+            .collect::<Vec<_>>(),
+        [
+            EnvelopeType::ACTION_CALL_REQUESTED,
+            EnvelopeType::ACTION_CALL_STARTED,
+            EnvelopeType::ACTION_CALL_PROGRESS,
+            outcome
+        ]
+    );
+    let requested: ActionCallPayload = tool[0].decode_payload().unwrap();
+    assert_eq!(requested.name, "read");
+    assert_eq!(
+        requested.requested_by.as_ref().unwrap().as_str(),
+        "opencode.server"
+    );
+    assert_eq!(requested.execution_owner.as_str(), "opencode-server");
+    assert!(requested
+        .arguments_json
+        .as_ref()
+        .unwrap()
+        .get()
+        .contains("fixture.txt"));
+    assert_eq!(tool[1].in_reply_to.as_ref(), Some(&tool[0].id));
+    for event in &tool[2..] {
+        assert_eq!(event.in_reply_to.as_ref(), Some(&tool[1].id));
+    }
+    for event in tool {
+        assert_eq!(event.tool_call_id.as_ref(), Some(&requested.tool_call_id));
+    }
+    let ended: ActionCallPayload = tool[3].decode_payload().unwrap();
+    if synthetic {
+        assert_eq!(ended.error.unwrap().message, "read failed");
+    } else {
+        assert_eq!(
+            ended.result.unwrap().get(),
+            r#"[{"type":"text","text":"ok"}]"#
         );
     }
     assert_eq!(terminal.stop_reason, "stop");
