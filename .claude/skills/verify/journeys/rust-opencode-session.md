@@ -31,8 +31,9 @@ injected runtime works with both opaque and already-prefixed prompt IDs.
 Build the `submit_prompt` example with the same isolated environment as the
 Rust OpenCode HTTP client journey. In that journey's loopback command,
 replace `observe_prompt` with `submit_prompt`. Require exit 0, one accepted
-prompt, two ordered run events, the final fixture text with stop reason
-`stop`, and idle state. This checks the public session API.
+prompt, four ordered deltas between start and completion, and idle state.
+The reasoning and text deltas must reconstruct the two final fixture parts
+without repeated prefixes. Require stop reason `stop`. This checks the public session API.
 
 The receipt failure case sends a matching delivery before closing the prompt
 connection, returning a native refusal, or returning a foreign receipt. Require

@@ -2,8 +2,9 @@ use futures::{executor::block_on, StreamExt};
 use oxap_adapter::{runtime::Runtime, Adapter as _, Error, OpenRequest, SubmitRequest};
 use oxap_adapter_opencode::adapter::{Adapter, Config};
 use oxap_protocol::{
-    Admission, EnvelopeType, Message, MessageContent, MessageRole, MessageSubmitRequest,
-    Participant, RunCompletedPayload, RunFailedPayload, SessionStatus,
+    Admission, ContentDeltaPayload, ContentPartType, EnvelopeType, Message, MessageContent,
+    MessageRole, MessageSubmitRequest, Participant, RunCompletedPayload, RunFailedPayload,
+    SessionStatus,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -89,23 +90,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
         assert_eq!(admission.admission, Admission::STARTED);
-        assert_eq!(events.len(), 2);
+        assert_eq!(events.len(), 6);
         assert_eq!(events[0].envelope_type, EnvelopeType::RUN_STARTED);
-        assert_eq!(events[1].envelope_type, EnvelopeType::RUN_COMPLETED);
-        assert_eq!(events[1].run_id, admission.run_id);
-        let terminal: RunCompletedPayload = events[1].decode_payload().map_err(Error::harness)?;
-        let text = terminal
+        assert_eq!(events[5].envelope_type, EnvelopeType::RUN_COMPLETED);
+        assert_eq!(events[5].run_id, admission.run_id);
+        let terminal: RunCompletedPayload = events[5].decode_payload().map_err(Error::harness)?;
+        let parts = terminal
             .final_response
             .content
-            .text()
-            .filter(|text| !text.is_empty())
-            .expect("the fixture returns text");
+            .parts()
+            .ok_or("missing fixture parts")?;
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0].part_type, ContentPartType::REASONING);
+        assert_eq!(parts[1].part_type, ContentPartType::TEXT);
+        let mut reasoning = String::new();
+        let mut text = String::new();
+        for event in &events[1..5] {
+            assert_eq!(event.envelope_type, EnvelopeType::CONTENT_DELTA);
+            let delta: ContentDeltaPayload = event.decode_payload().map_err(Error::harness)?;
+            assert_eq!(delta.message_id, terminal.final_response.id);
+            reasoning.push_str(&delta.part.reasoning);
+            text.push_str(&delta.part.text);
+        }
+        assert_eq!(reasoning, parts[0].reasoning);
+        assert_eq!(text, parts[1].text);
         assert_eq!(terminal.stop_reason, "stop");
         assert_eq!(session.state().await?.status, SessionStatus::IDLE);
         session.close().await?;
         println!(
-            "accepted prompts=1, run events=2, final text bytes={}, stop=stop, state=idle",
-            text.len()
+            "accepted prompts=1, deltas=4, reasoning bytes={}, final text bytes={}, stop=stop, state=idle",
+            reasoning.len(), text.len()
         );
         Ok(())
     })

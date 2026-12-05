@@ -244,7 +244,8 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
     use oxap_adapter::runtime::Runtime;
     use oxap_adapter::SubmitRequest;
     use oxap_protocol::{
-        Admission, EnvelopeType, Message, MessageContent, MessageRole, RunCompletedPayload,
+        Admission, ContentDeltaPayload, ContentPartType, EnvelopeType, Message, MessageContent,
+        MessageRole, RunCompletedPayload,
     };
     use serde_json::json;
 
@@ -269,6 +270,18 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
         }
         frames.extend([
             (
+                "reasoning.delta",
+                json!({"delta":"th","ordinal":0,"assistantMessageID":"msg_assistant"}),
+            ),
+            (
+                "reasoning.ended",
+                json!({"text":"thought","ordinal":0,"assistantMessageID":"msg_assistant"}),
+            ),
+            (
+                "text.delta",
+                json!({"delta":"he","ordinal":0,"assistantMessageID":"msg_assistant"}),
+            ),
+            (
                 "text.ended",
                 json!({"text":"hello","ordinal":0,"assistantMessageID":"msg_assistant"}),
             ),
@@ -282,10 +295,12 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
             let seq = index + 1;
             let mut data = fields.as_object().unwrap().clone();
             data.insert("sessionID".into(), NATIVE_ID.into());
-            let frame = json!({
-                "id":format!("evt_{seq}"), "type":format!("session.{kind}"),
-                "durable":{"aggregateID":NATIVE_ID,"seq":seq,"version":1}, "data":data
+            let mut frame = json!({
+                "id":format!("evt_{seq}"), "type":format!("session.{kind}"), "data":data
             });
+            if !kind.ends_with(".delta") {
+                frame["durable"] = json!({"aggregateID":NATIVE_ID,"seq":seq,"version":1});
+            }
             write!(events, "data: {frame}\n\n").unwrap();
         }
         let response =
@@ -331,15 +346,35 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
         .into_iter()
         .collect::<Result<Vec<_>, _>>()
         .unwrap();
-    assert_eq!(stream.len(), 2);
+    assert_eq!(stream.len(), 6);
     assert_eq!(stream[0].envelope_type, EnvelopeType::RUN_STARTED);
-    assert_eq!(stream[1].envelope_type, EnvelopeType::RUN_COMPLETED);
-    assert_eq!(stream[1].run_id, admission.run_id);
-    let terminal: RunCompletedPayload = stream[1].decode_payload().unwrap();
-    assert_eq!(
-        terminal.final_response.content.text().as_deref(),
-        Some("hello")
-    );
+    assert_eq!(stream[5].envelope_type, EnvelopeType::RUN_COMPLETED);
+    assert_eq!(stream[5].run_id, admission.run_id);
+    let terminal: RunCompletedPayload = stream[5].decode_payload().unwrap();
+    let parts = terminal.final_response.content.parts().unwrap();
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0].reasoning, "thought");
+    assert_eq!(parts[1].text, "hello");
+    for (index, (kind, fragment)) in [
+        (ContentPartType::REASONING, "th"),
+        (ContentPartType::REASONING, "ought"),
+        (ContentPartType::TEXT, "he"),
+        (ContentPartType::TEXT, "llo"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let envelope = &stream[index + 1];
+        assert_eq!(envelope.envelope_type, EnvelopeType::CONTENT_DELTA);
+        assert_eq!(envelope.sequence, Some(index as u64 + 2));
+        let delta: ContentDeltaPayload = envelope.decode_payload().unwrap();
+        assert_eq!(delta.part.part_type, kind);
+        assert_eq!(delta.message_id, terminal.final_response.id);
+        assert_eq!(
+            format!("{}{}", delta.part.reasoning, delta.part.text),
+            fragment
+        );
+    }
     assert_eq!(terminal.stop_reason, "stop");
     assert_eq!(
         block_on(session.state()).unwrap().status,
