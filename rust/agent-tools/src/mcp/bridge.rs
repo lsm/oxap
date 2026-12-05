@@ -97,7 +97,7 @@ impl Bridge {
             let client_info = json!({
                 "protocolVersion": if remote { "2025-03-26" } else { "2024-11-05" },
                 "capabilities": {},
-                "clientInfo": {"name": "makai", "version": env!("CARGO_PKG_VERSION")},
+                "clientInfo": {"name": "oxap", "version": env!("CARGO_PKG_VERSION")},
             });
             let initialized =
                 session.request("initialize", &client_info, Some(DISCOVERY_TIMEOUT), &|| {

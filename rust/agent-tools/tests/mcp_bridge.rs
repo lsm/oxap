@@ -142,7 +142,7 @@ fn discovery_sends_the_client_info_zig_sends() {
     let asked: Value = serde_json::from_str(description.strip_suffix(" (mcp)").unwrap()).unwrap();
     assert_eq!(asked["protocolVersion"], "2024-11-05");
     assert_eq!(asked["capabilities"], json!({}));
-    assert_eq!(asked["clientInfo"]["name"], "makai");
+    assert_eq!(asked["clientInfo"]["name"], "oxap");
     assert!(asked["clientInfo"]["version"].is_string());
 }
 

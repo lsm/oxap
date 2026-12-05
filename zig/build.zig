@@ -619,6 +619,7 @@ pub fn build(b: *std.Build) void {
     codex_session_mod.addImport("jsonschema", jsonschema_mod);
     const codex_session_test = b.addTest(.{ .root_module = codex_session_mod });
 
+    const codex_conversation = b.path(b.fmt("../{s}-writes/conversation-v2.json", .{currentHarnessCorpus(b, "codex-app-server")}));
     const codex_corpus_mod = b.createModule(.{
         .root_source_file = b.path("src/adapter/codex/corpus.zig"),
         .target = target,
@@ -632,6 +633,7 @@ pub fn build(b: *std.Build) void {
     codex_corpus_mod.addImport("adapter_corpus", adapter_corpus_mod);
     codex_corpus_mod.addImport("semantic", semantic_mod);
     codex_corpus_mod.addImport("jsonschema", jsonschema_mod);
+    codex_corpus_mod.addAnonymousImport("codex_conversation", .{ .root_source_file = codex_conversation });
     codex_corpus_mod.addOptions("build_options", gate_options);
     const codex_corpus_test = b.addTest(.{ .root_module = codex_corpus_mod });
 
@@ -1430,9 +1432,7 @@ pub fn build(b: *std.Build) void {
     codex_adapter_mod.addImport("repeat", repeat_mod);
 
     codex_adapter_mod.addImport("harness_pins", harness_pins_mod);
-    codex_adapter_mod.addAnonymousImport("codex_conversation", .{
-        .root_source_file = b.path(b.fmt("../{s}-writes/conversation.json", .{currentHarnessCorpus(b, "codex-app-server")})),
-    });
+    codex_adapter_mod.addAnonymousImport("codex_conversation", .{ .root_source_file = codex_conversation });
     const codex_adapter_test = b.addTest(.{ .root_module = codex_adapter_mod });
 
     const claude_endpoint_test = b.addTest(.{

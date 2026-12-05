@@ -8,7 +8,6 @@ const semantic = @import("semantic");
 const jsonschema = @import("jsonschema");
 
 const corpus_relative = harness_pins.codex_app_server_corpus;
-const writes_relative = harness_pins.codex_app_server_corpus ++ "-writes/conversation-v2.json";
 const schema_tree_sha256 = harness_pins.codex_app_server_codex_source_tree_sha256;
 const participant = "user";
 
@@ -697,8 +696,7 @@ const Conversation = struct {
 };
 
 fn loadConversation(arena: std.mem.Allocator) !Conversation {
-    const path = try corpus.corpusRoot(arena, writes_relative);
-    const document = try parseDocument(arena, try readFile(arena, path));
+    const document = try parseDocument(arena, @embedFile("codex_conversation"));
     if (integerMember(document, "version") != 2) return error.ConversationPinMismatch;
     if (!std.mem.eql(u8, textMember(document, "codex_commit"), session.codex_commit)) return error.ConversationPinMismatch;
     if (!std.mem.eql(u8, textMember(document, "capability_revision"), session.capability_revision)) return error.ConversationPinMismatch;
