@@ -225,27 +225,59 @@ fn open_timeout_interrupts_the_write_when_a_peer_stops_reading() {
 
 #[test]
 fn submit_reduces_frames_that_arrive_before_the_prompt_receipt() {
-    verify_submit(false, None);
+    verify_submit(false, None, ToolOutcome::Success);
 }
 
 #[test]
 fn submit_ignores_a_synthetic_inbox_delivery_during_execution() {
-    verify_submit(true, None);
+    verify_submit(true, None, ToolOutcome::Failed);
 }
 
 #[test]
 fn submit_formats_native_ids_from_an_injected_runtime() {
-    verify_submit(false, Some(("external-1", "msg_external-1")));
-    verify_submit(false, Some(("msg_tagged_1", "msg_tagged_1")));
+    verify_submit(
+        false,
+        Some(("external-1", "msg_external-1")),
+        ToolOutcome::Success,
+    );
+    verify_submit(
+        false,
+        Some(("msg_tagged_1", "msg_tagged_1")),
+        ToolOutcome::Success,
+    );
 }
 
-fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
+#[test]
+fn submit_settles_unfinished_tools_without_progress_on_terminal_frames() {
+    verify_submit(false, None, ToolOutcome::Incomplete);
+    verify_submit(false, None, ToolOutcome::Interrupted);
+}
+
+#[test]
+fn submit_fails_when_a_tool_ends_twice() {
+    verify_submit(false, None, ToolOutcome::DuplicateEnd);
+}
+
+#[derive(Clone, Copy)]
+enum ToolOutcome {
+    Success,
+    Failed,
+    DuplicateEnd,
+    Incomplete,
+    Interrupted,
+}
+
+fn verify_submit(
+    synthetic: bool,
+    ids: Option<(&'static str, &'static str)>,
+    tool_outcome: ToolOutcome,
+) {
     use futures::StreamExt;
     use oxap_adapter::runtime::Runtime;
     use oxap_adapter::SubmitRequest;
     use oxap_protocol::{
         ActionCallPayload, Admission, ContentDeltaPayload, ContentPartType, EnvelopeType, Message,
-        MessageContent, MessageRole, RunCompletedPayload,
+        MessageContent, MessageRole, RunCompletedPayload, RunFailedPayload,
     };
     use serde_json::json;
 
@@ -288,17 +320,35 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
             ("tool.input.started", json!({"id":"call_a","name":"read","assistantMessageID":"msg_assistant"})),
             ("tool.called", json!({"id":"call_a","input":{"path":"fixture.txt"},"executed":true,"assistantMessageID":"msg_assistant"})),
             ("tool.progress", json!({"id":"call_a","metadata":{"read":1},"assistantMessageID":"msg_assistant"})),
-            if synthetic {
-                ("tool.failed", json!({"id":"call_a","error":{"type":"unknown","message":"read failed"},"executed":true,"assistantMessageID":"msg_assistant"}))
-            } else {
-                ("tool.success", json!({"id":"call_a","content":[{"type":"text","text":"ok"}],"executed":true,"assistantMessageID":"msg_assistant"}))
-            },
-            (
-                "step.ended",
-                json!({"finish":"stop","assistantMessageID":"msg_assistant"}),
-            ),
-            ("execution.succeeded", json!({})),
         ]);
+        let success = (
+            "tool.success",
+            json!({"id":"call_a","content":[{"type":"text","text":"ok"}],"executed":true,"assistantMessageID":"msg_assistant"}),
+        );
+        let failure = (
+            "tool.failed",
+            json!({"id":"call_a","error":{"type":"unknown","message":"read failed"},"executed":true,"assistantMessageID":"msg_assistant"}),
+        );
+        match tool_outcome {
+            ToolOutcome::Success => frames.push(success),
+            ToolOutcome::Failed => frames.push(failure),
+            ToolOutcome::DuplicateEnd => frames.extend([success, failure]),
+            ToolOutcome::Incomplete | ToolOutcome::Interrupted => {}
+        }
+        if matches!(tool_outcome, ToolOutcome::Interrupted) {
+            frames.push((
+                "execution.interrupted",
+                json!({"reason":"native interrupt"}),
+            ));
+        } else {
+            frames.extend([
+                (
+                    "step.ended",
+                    json!({"finish":"stop","assistantMessageID":"msg_assistant"}),
+                ),
+                ("execution.succeeded", json!({})),
+            ]);
+        }
         for (index, (kind, fields)) in frames.into_iter().enumerate() {
             let seq = index + 1;
             let mut data = fields.as_object().unwrap().clone();
@@ -356,13 +406,27 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
         .unwrap();
     assert_eq!(stream.len(), 10);
     assert_eq!(stream[0].envelope_type, EnvelopeType::RUN_STARTED);
-    assert_eq!(stream[9].envelope_type, EnvelopeType::RUN_COMPLETED);
     assert_eq!(stream[9].run_id, admission.run_id);
-    let terminal: RunCompletedPayload = stream[9].decode_payload().unwrap();
-    let parts = terminal.final_response.content.parts().unwrap();
-    assert_eq!(parts.len(), 2);
-    assert_eq!(parts[0].reasoning, "thought");
-    assert_eq!(parts[1].text, "hello");
+    let expected_failure = match tool_outcome {
+        ToolOutcome::DuplicateEnd => Some("opencode_invalid_tool_lifecycle"),
+        ToolOutcome::Interrupted => Some("opencode_execution_interrupted"),
+        _ => None,
+    };
+    let message_id = if let Some(code) = expected_failure {
+        assert_eq!(stream[9].envelope_type, EnvelopeType::RUN_FAILED);
+        let failure: RunFailedPayload = stream[9].decode_payload().unwrap();
+        assert_eq!(failure.error.code, code);
+        None
+    } else {
+        assert_eq!(stream[9].envelope_type, EnvelopeType::RUN_COMPLETED);
+        let terminal: RunCompletedPayload = stream[9].decode_payload().unwrap();
+        let parts = terminal.final_response.content.parts().unwrap();
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0].reasoning, "thought");
+        assert_eq!(parts[1].text, "hello");
+        assert_eq!(terminal.stop_reason, "stop");
+        terminal.final_response.id
+    };
     for (index, (kind, fragment)) in [
         (ContentPartType::REASONING, "th"),
         (ContentPartType::REASONING, "ought"),
@@ -377,17 +441,19 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
         assert_eq!(envelope.sequence, Some(index as u64 + 2));
         let delta: ContentDeltaPayload = envelope.decode_payload().unwrap();
         assert_eq!(delta.part.part_type, kind);
-        assert_eq!(delta.message_id, terminal.final_response.id);
+        if message_id.is_some() {
+            assert_eq!(delta.message_id, message_id);
+        }
         assert_eq!(
             format!("{}{}", delta.part.reasoning, delta.part.text),
             fragment
         );
     }
     let tool = &stream[5..9];
-    let outcome = if synthetic {
-        EnvelopeType::ACTION_CALL_FAILED
-    } else {
-        EnvelopeType::ACTION_CALL_COMPLETED
+    let outcome = match tool_outcome {
+        ToolOutcome::Failed | ToolOutcome::Incomplete => EnvelopeType::ACTION_CALL_FAILED,
+        ToolOutcome::Interrupted => EnvelopeType::ACTION_CALL_CANCELLED,
+        _ => EnvelopeType::ACTION_CALL_COMPLETED,
     };
     assert_eq!(
         tool.iter()
@@ -421,15 +487,16 @@ fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
         assert_eq!(event.tool_call_id.as_ref(), Some(&requested.tool_call_id));
     }
     let ended: ActionCallPayload = tool[3].decode_payload().unwrap();
-    if synthetic {
-        assert_eq!(ended.error.unwrap().message, "read failed");
-    } else {
-        assert_eq!(
+    assert!(ended.progress.is_none(), "{ended:?}");
+    match tool_outcome {
+        ToolOutcome::Success | ToolOutcome::DuplicateEnd => assert_eq!(
             serde_json::from_str::<serde_json::Value>(ended.result.unwrap().get()).unwrap(),
             json!([{"type":"text","text":"ok"}])
-        );
+        ),
+        ToolOutcome::Failed => assert_eq!(ended.error.unwrap().message, "read failed"),
+        ToolOutcome::Incomplete => assert_eq!(ended.error.unwrap().code, "incomplete_tool"),
+        ToolOutcome::Interrupted => {}
     }
-    assert_eq!(terminal.stop_reason, "stop");
     assert_eq!(
         block_on(session.state()).unwrap().status,
         SessionStatus::IDLE
