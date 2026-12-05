@@ -39,11 +39,13 @@ block in `message_end` fails with `pi_invalid_message_end`. A bad block in a
 terminal candidate fails with `pi_invalid_final_message`. The Zig probe
 replays both refusals and requires one terminal failure and no completion.
 
-Before wiring settlement to the Rust session, resolve each final `toolCall`
-against the run's recorded native tool ID and name. Unknown references or
-mismatched names must fail with `pi_invalid_final_message` before emitting
-`run.completed`. Replay both block and reference refusals on Rust session
-stdio and check that the failure is the only terminal event.
+Rust records each tool start by native ID and name through settlement.
+Rust and the Zig probe require `pi_invalid_tool_lifecycle` for duplicate
+starts and for tool updates or ends without a matching active start.
+They require `pi_invalid_final_message` for unknown tool references or
+mismatched names in the final message. Each refusal has exactly one
+terminal event. Replay the refusals through Rust session stdio after wiring
+settlement to the session.
 
 To see it bite, swap two keys in any host-to-Pi `raw` object of a corpus
 case: the test must fail with "is not canonical outbound JSON". Rename the

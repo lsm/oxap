@@ -3,7 +3,10 @@ use serde_json::{value::RawValue, Value};
 
 use crate::content;
 use crate::lifecycle::LifecycleNotice;
-use crate::native::{decode_strict, Members, EVENT_MESSAGE_END};
+use crate::native::{
+    decode_strict, Members, EVENT_MESSAGE_END, EVENT_TOOL_END, EVENT_TOOL_START, EVENT_TOOL_UPDATE,
+};
+use crate::tools::RunTools;
 
 #[derive(Debug)]
 pub struct FinalMessage {
@@ -21,6 +24,7 @@ pub enum Settlement {
 #[derive(Default)]
 pub struct RunSettlement {
     fallback: Option<Assistant>,
+    tools: RunTools,
     terminal: bool,
 }
 
@@ -53,12 +57,23 @@ impl RunSettlement {
                     Err(error) => failed("pi_invalid_message_end", error),
                 }
             }
+            LifecycleNotice::Event(event)
+                if matches!(
+                    event.kind.as_str(),
+                    EVENT_TOOL_START | EVENT_TOOL_UPDATE | EVENT_TOOL_END
+                ) =>
+            {
+                match self.tools.observe(&event) {
+                    Ok(()) => return None,
+                    Err((code, message)) => failed(code, message),
+                }
+            }
             LifecycleNotice::Retrying => {
                 self.fallback = None;
                 return None;
             }
             LifecycleNotice::Settled(candidate) => {
-                settle(candidate, self.fallback.take(), cancel_intent)
+                settle(candidate, self.fallback.take(), cancel_intent, &self.tools)
             }
             LifecycleNotice::Failed { code, message } => Settlement::Failed { code, message },
             _ => return None,
@@ -72,6 +87,7 @@ fn settle(
     candidate: Option<Vec<Box<RawValue>>>,
     fallback: Option<Assistant>,
     cancel_intent: bool,
+    tools: &RunTools,
 ) -> Settlement {
     let Some(candidate) = candidate else {
         return match cancel_intent {
@@ -103,6 +119,11 @@ fn settle(
             message.error_message = "Pi agent failed".into();
         }
         return failed("pi_agent_failed", message.error_message);
+    }
+    if let Err(error) =
+        decode_strict(message.content.get()).and_then(|content| tools.check_references(&content))
+    {
+        return failed("pi_invalid_final_message", error);
     }
     if message.stop_reason.is_empty() {
         message.stop_reason = "end_turn".into();

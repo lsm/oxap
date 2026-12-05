@@ -75,15 +75,33 @@ def replay_refusals(binary):
         "timestamp": 2, "isError": False, "content": [{"type": "image", "data": "image"}],
     }
     settled = {"type": "agent_settled"}
-    for native, code in [
-        ([{"type": "message_end", "message": assistant}, settled], "pi_invalid_message_end"),
-        ([{"type": "agent_end", "messages": [tool_result], "willRetry": False}, settled],
-         "pi_invalid_final_message"),
-    ]:
+    start = {"type": "tool_execution_start", "toolCallId": "t", "toolName": "read", "args": {}}
+    end = {"type": "tool_execution_end", "toolCallId": "t", "toolName": "read",
+           "result": {}, "isError": False}
+    cases = [
+        ("bad-message-end", [{"type": "message_end", "message": assistant}, settled],
+         "pi_invalid_message_end"),
+        ("bad-final-block", [{"type": "agent_end", "messages": [tool_result], "willRetry": False},
+                             settled], "pi_invalid_final_message"),
+        ("tool-start-twice", [start, start, settled], "pi_invalid_tool_lifecycle"),
+        ("tool-end-twice", [start, end, end, settled], "pi_invalid_tool_lifecycle"),
+        ("tool-end-without-start", [end, settled], "pi_invalid_tool_lifecycle"),
+        ("tool-update-with-wrong-name",
+         [start, dict(start, type="tool_execution_update", toolName="write", partialResult={}),
+          settled], "pi_invalid_tool_lifecycle"),
+    ]
+    for label, native_id, name in [("unknown-final-tool", "missing", "read"),
+                                   ("mismatched-final-tool", "t", "write")]:
+        final = dict(assistant, content=[
+            {"type": "toolCall", "id": native_id, "name": name, "arguments": {}},
+        ])
+        candidate = {"type": "agent_end", "messages": [final], "willRetry": False}
+        cases.append((label, [start, end, candidate, settled], "pi_invalid_final_message"))
+    for label, native, code in cases:
         lifecycle = run(binary, native)
         assert [frame["type"] for frame in lifecycle] == ["run.started", "run.failed"], lifecycle
         assert lifecycle[-1]["payload"]["error"]["code"] == code, lifecycle
-        print(f"{code}: exit=0 started=1 failed=1")
+        print(f"{label}: exit=0 started=1 failed=1 code={code}")
 
 
 if __name__ == "__main__":
