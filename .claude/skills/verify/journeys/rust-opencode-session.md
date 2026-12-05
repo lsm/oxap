@@ -65,3 +65,6 @@ starts, two completions, and idle state after the second settlement.
 Use `--test session_open submit_` to check progress and both native tool
 outcomes. Require the request, start, and outcome to share a portable tool
 call ID, and verify each reply links to the preceding action it answers.
+Require unfinished tools to omit progress from terminal action payloads.
+A second native outcome for a settled call must fail the run with
+`opencode_invalid_tool_lifecycle`.

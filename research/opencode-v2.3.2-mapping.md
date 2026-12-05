@@ -140,3 +140,7 @@ gives its smaller descriptor a distinct revision. Clients with a cached
 Adding native `action.tools` changes Rust's revision suffix from `-stream`
 to `-tools`. Go and Zig keep the catalog revision for their broader
 descriptors. Rust reports the server as execution owner for these actions.
+
+Rust omits tool progress from forced action failures and cancellations as
+required by the action schema. Go and Zig can retain the last progress
+value when forcing those terminals.

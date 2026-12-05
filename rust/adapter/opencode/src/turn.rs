@@ -78,8 +78,13 @@ impl Turn {
         observation: Option<RunObservation>,
     ) -> Result<Option<Envelope>, Error> {
         if self.reducer.running() {
-            let actions = self.tools.observe(event, &mut self.reducer)?;
-            self.publish_actions(actions);
+            match self.tools.observe(event, &mut self.reducer) {
+                Ok(actions) => self.publish_actions(actions),
+                Err(failure) => {
+                    self.settle_tools(true)?;
+                    return self.reducer.fail(failure.code, failure.message, "");
+                }
+            }
             if event.kind == TYPE_STEP_ENDED {
                 #[derive(Deserialize)]
                 struct Finish {

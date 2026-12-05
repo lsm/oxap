@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt::Display;
 
 use oxap_adapter::{gojson::zero, Error};
 use oxap_protocol::{ActionCallPayload, Envelope, EnvelopeId, EnvelopeType, ProtocolError};
@@ -49,12 +50,33 @@ pub(crate) struct Tools {
     calls: Vec<Call>,
 }
 
+pub(crate) struct ToolFailure {
+    pub(crate) code: &'static str,
+    pub(crate) message: String,
+}
+
+impl ToolFailure {
+    fn invalid(error: impl Display) -> Self {
+        Self {
+            code: "opencode_invalid_tool_event",
+            message: error.to_string(),
+        }
+    }
+
+    fn lifecycle(message: &str) -> Self {
+        Self {
+            code: "opencode_invalid_tool_lifecycle",
+            message: message.into(),
+        }
+    }
+}
+
 impl Tools {
     pub(crate) fn observe(
         &mut self,
         event: &Event,
         run: &mut RunEvents,
-    ) -> Result<Vec<Envelope>, Error> {
+    ) -> Result<Vec<Envelope>, ToolFailure> {
         let kind = event.kind.as_str();
         if !matches!(
             kind,
@@ -66,7 +88,7 @@ impl Tools {
         ) {
             return Ok(Vec::new());
         }
-        let frame: ToolFrame = decode_data(event).map_err(Error::harness)?;
+        let frame: ToolFrame = decode_data(event).map_err(ToolFailure::invalid)?;
         if kind == TYPE_TOOL_INPUT_STARTED {
             self.names.insert(frame.id, frame.name);
             return Ok(Vec::new());
@@ -78,18 +100,26 @@ impl Tools {
             .iter()
             .position(|call| call.native_id == frame.id);
         let index = match (existing, name) {
+            (Some(_), _) if kind == TYPE_TOOL_CALLED => {
+                return Err(ToolFailure::lifecycle("duplicate or foreign tool start"));
+            }
             (Some(index), _) => index,
             (None, Some(name)) if kind != TYPE_TOOL_PROGRESS && !frame.id.is_empty() => {
-                let args = serde_json::value::to_raw_value(&frame.input).map_err(Error::harness)?;
+                let args =
+                    serde_json::value::to_raw_value(&frame.input).map_err(ToolFailure::invalid)?;
                 let mut payload = run.tool_payload(name.clone());
                 payload.arguments_json = Some(args);
-                let requested = run.action(EnvelopeType::ACTION_CALL_REQUESTED, &payload, None)?;
+                let requested = run
+                    .action(EnvelopeType::ACTION_CALL_REQUESTED, &payload, None)
+                    .map_err(ToolFailure::invalid)?;
                 payload.arguments_json = None;
-                let started = run.action(
-                    EnvelopeType::ACTION_CALL_STARTED,
-                    &payload,
-                    Some(requested.id.clone()),
-                )?;
+                let started = run
+                    .action(
+                        EnvelopeType::ACTION_CALL_STARTED,
+                        &payload,
+                        Some(requested.id.clone()),
+                    )
+                    .map_err(ToolFailure::invalid)?;
                 let index = self.calls.len();
                 self.calls.push(Call {
                     native_id: frame.id,
@@ -102,31 +132,41 @@ impl Tools {
             }
             (None, _) if kind == TYPE_TOOL_CALLED => return Ok(frames),
             (None, _) => {
-                return Err(Error::harness(
-                    "OpenCode tool update without a matching call",
-                ))
+                let message = if kind == TYPE_TOOL_PROGRESS {
+                    "tool progress without active start"
+                } else {
+                    "tool end without active start"
+                };
+                return Err(ToolFailure::lifecycle(message));
             }
         };
         let call = &mut self.calls[index];
-        if kind == TYPE_TOOL_CALLED || call.settled {
+        if kind == TYPE_TOOL_CALLED {
             return Ok(frames);
+        }
+        if call.settled {
+            let message = if kind == TYPE_TOOL_PROGRESS {
+                "tool progress without active start"
+            } else {
+                "duplicate or foreign tool end"
+            };
+            return Err(ToolFailure::lifecycle(message));
         }
         let mut payload = call.payload.clone();
         let event_type = match kind {
             TYPE_TOOL_PROGRESS => {
                 payload.progress = frame.metadata;
-                call.payload.progress = payload.progress.clone();
                 EnvelopeType::ACTION_CALL_PROGRESS
             }
             TYPE_TOOL_SUCCESS => {
-                payload.progress = None;
-                payload.result =
-                    Some(serde_json::value::to_raw_value(&frame.content).map_err(Error::harness)?);
+                payload.result = Some(
+                    serde_json::value::to_raw_value(&frame.content)
+                        .map_err(ToolFailure::invalid)?,
+                );
                 call.settled = true;
                 EnvelopeType::ACTION_CALL_COMPLETED
             }
             TYPE_TOOL_FAILED => {
-                payload.progress = None;
                 payload.error = Some(tool_error(
                     "opencode_tool_failed",
                     frame.error.unwrap_or_default().message,
@@ -136,7 +176,10 @@ impl Tools {
             }
             _ => unreachable!(),
         };
-        frames.push(run.action(event_type, &payload, Some(call.started.clone()))?);
+        frames.push(
+            run.action(event_type, &payload, Some(call.started.clone()))
+                .map_err(ToolFailure::invalid)?,
+        );
         Ok(frames)
     }
 
