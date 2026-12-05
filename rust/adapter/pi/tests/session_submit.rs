@@ -243,3 +243,109 @@ fn malformed_assistant_updates_fail_once_and_empty_content_uses_deltas() {
     );
     println!("malformed updates=4 failed_once=4; empty final content=from deltas");
 }
+
+#[test]
+fn interleaved_tool_actions_match_the_pinned_trace() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join(&oxap_adapter_pi::adapter::pin().corpus)
+        .join("tool-lifecycle");
+    let native = std::fs::read_to_string(fixture.join("native.jsonl")).unwrap();
+    let frames: Vec<_> = native
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["raw"].clone())
+        .collect();
+    let expected: Vec<oxap_protocol::Envelope> =
+        serde_json::from_reader(std::fs::File::open(fixture.join("expected-oxap.json")).unwrap())
+            .unwrap();
+    let (actual, revision) = replay(&frames);
+    let shape = |events: &[oxap_protocol::Envelope]| {
+        let mut calls = Vec::new();
+        events
+            .iter()
+            .map(|event| {
+                let mut payload: serde_json::Value = event.decode_payload().unwrap();
+                let payload = payload.as_object_mut().unwrap();
+                for field in ["session_id", "run_id", "started_at_ms"] {
+                    payload.remove(field);
+                }
+                if let Some(tool) = payload.remove("tool_call_id") {
+                    assert_eq!(
+                        tool.as_str(),
+                        event.tool_call_id.as_ref().map(|id| id.as_str())
+                    );
+                    if event.envelope_type == EnvelopeType::ACTION_CALL_REQUESTED {
+                        calls.push(tool.clone());
+                    }
+                    payload.insert(
+                        "tool_slot".into(),
+                        calls.iter().position(|id| *id == tool).unwrap().into(),
+                    );
+                }
+                if let Some(final_response) = payload.get_mut("final_response") {
+                    final_response.as_object_mut().unwrap().remove("id");
+                }
+                let reply = event.in_reply_to.as_ref().map(|id| {
+                    events
+                        .iter()
+                        .find(|event| &event.id == id)
+                        .unwrap()
+                        .sequence
+                        .unwrap()
+                });
+                (
+                    event.envelope_type.clone(),
+                    event.sequence,
+                    reply,
+                    payload.clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shape(&actual), shape(&expected));
+    assert!(actual[1..8]
+        .iter()
+        .all(|event| event.capability_revision.as_deref() == Some(revision.as_str())));
+    println!("tool-lifecycle: sequence=1..9 requested=2 started=2 progress=1 tool_completed=1 tool_failed=1 run_completed=1");
+}
+
+#[test]
+fn final_tool_content_reuses_the_public_id_and_open_tools_settle_first() {
+    use serde_json::json;
+
+    let start = json!({"type":"tool_execution_start","toolCallId":"foreign","toolName":"read","args":{"path":"a"}});
+    let end = json!({"type":"agent_end","willRetry":false,"messages":[{
+        "role":"assistant","api":"a","provider":"p","model":"m","timestamp":1,
+        "usage":{},"stopReason":"stop",
+        "content":[{"type":"toolCall","id":"foreign","name":"read","arguments":{"path":"a"}}]
+    }]});
+    let (events, _) = replay(&[start, end, json!({"type":"agent_settled"})]);
+    let expected = [
+        EnvelopeType::RUN_STARTED,
+        EnvelopeType::ACTION_CALL_REQUESTED,
+        EnvelopeType::ACTION_CALL_STARTED,
+        EnvelopeType::ACTION_CALL_FAILED,
+        EnvelopeType::RUN_COMPLETED,
+    ];
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| event.envelope_type.clone())
+            .collect::<Vec<_>>(),
+        expected
+    );
+    let id = events[1].tool_call_id.as_ref().unwrap();
+    assert_ne!(id.as_str(), "foreign");
+    assert_eq!(events[3].tool_call_id.as_ref(), Some(id));
+    assert_eq!(events[3].in_reply_to.as_ref(), Some(&events[2].id));
+    let failed: oxap_protocol::ActionCallPayload = events[3].decode_payload().unwrap();
+    assert_eq!(failed.error.unwrap().code, "pi_incomplete_tool");
+    let completed: oxap_protocol::RunCompletedPayload = events[4].decode_payload().unwrap();
+    let parts = completed.final_response.content.parts().unwrap();
+    assert_eq!(parts[0].tool_call_id.as_ref(), Some(id));
+    assert_eq!(
+        parts[0].arguments_json.as_ref().unwrap().get(),
+        r#"{"path":"a"}"#
+    );
+    println!("open tool: failed before run.completed, final tool_call_id matches the action");
+}
