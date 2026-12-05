@@ -47,7 +47,7 @@ name is free to say what the fixture is *for*.
 
 **Every fixture that submits streams that run's envelopes**, so the ordered
 comparison has always had runs to walk — #475 caught the `pi` fixture announcing
-`run.status.updated{status:cancelling}` and then answering, where oapx answers
+`run.status.updated{status:cancelling}` and then answering, where oxap answers
 and then announces. What subscribes is the submit handler
 (`go/serve/serveendpoint`), not the session-open `subscribe` member: `memory` is
 the only fixture that asks for it, and asking is not what makes the run
@@ -105,7 +105,7 @@ the fixture, not to the backend test.
 
 **The provider profile has its own test.** `TestInferenceTracesMatchOxap`
 (`go/internal/inferenceserve`) serves one `inference.create.request` from
-`oapx serve provider` and from the Go `Runner` against the same loopback
+the raw Provider binding of `oxap serve --config` and from the Go `Runner` against the same loopback
 provider, model discovery included, for five turns: text, reasoning then
 text, text then a tool call, two tool calls, and a provider that refuses the
 key. It compares the two traces as parsed
@@ -131,13 +131,13 @@ never `sequence`.
 ## Running it
 
 ```sh
-zig build --build-file zig/build.zig install --prefix /tmp/oapx
+zig build --build-file zig/build.zig install --prefix /tmp/oxap
 cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
-OXAP_ZIG_BIN=/tmp/oapx/bin/oxap OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
+OXAP_ZIG_BIN=/tmp/oxap/bin/oxap OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
   bash .claude/skills/verify/scripts/backend-parity.sh
-OXAP_ZIG_BIN=/tmp/oapx/bin/oxap go test ./go/cmd/goxap/ \
+OXAP_ZIG_BIN=/tmp/oxap/bin/oxap go test ./go/cmd/goxap/ \
   -run TestMemoryBackendMatchesOxap
-OXAP_ZIG_BIN=/tmp/oapx/bin/oxap go test ./go/internal/inferenceserve/ \
+OXAP_ZIG_BIN=/tmp/oxap/bin/oxap go test ./go/internal/inferenceserve/ \
   -run TestInferenceTracesMatchOxap
 ```
 

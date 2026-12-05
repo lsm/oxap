@@ -6,10 +6,10 @@ agents should cost about what 10 do, so its headline number is the per-agent
 slope, not a total.
 
 ```sh
-python3 scripts/bench-resources.py --out /tmp/oap-bench
+python3 scripts/bench-resources.py --out /tmp/oxap-bench
 ```
 
-That builds `goxap`, `oxap-rust-hub` and ReleaseSafe `oapx`, runs every scenario
+That builds `goxap`, `oxap-rust-hub` and ReleaseSafe `oxap`, runs every scenario
 at N = 10, 100, 1,000 and 10,000, prints one Markdown table per target and
 writes `results.json` and `results.md`. Narrow a run with `--targets`,
 `--scenarios` and `--n` (comma lists), and skip the builds with `--no-build`
@@ -18,7 +18,7 @@ macOS and Linux.
 
 `--park-after <seconds>` serves the Zig targets with that flag and settles past it,
 so a `history` run with and without it shows what parking saves per idle agent.
-Without it they are served with a limit of a million seconds, because `oapx
+Without it they are served with a limit of a million seconds, because `oxap
 serve` parks an idle session after five seconds by default. That limit, unlike
 `0`, is also accepted by a binary from before that default.
 Go and Rust ignore it until they can park.
@@ -151,7 +151,7 @@ program on the machine then fails to connect. So a flight is skipped or stopped
 at `--max-time-wait` (12,000) sockets. On a shared machine, run one such case at
 a time, at least 35 s apart.
 
-`--loop-binary` runs `zig-loop` on another binary taking `oapx`'s `serve`
+`--loop-binary` runs `zig-loop` on another binary taking `oxap`'s `serve`
 arguments.
 
 ## Columns
@@ -172,7 +172,7 @@ arguments.
   see write amplification.
 - **step p50/p99**: the timed step above, measured from the driver. It includes
   the driver's stdio round trips and its polling of `state`. The scripted
-  provider sets `TCP_NODELAY`, as production HTTP servers do. Without it, oapx's
+  provider sets `TCP_NODELAY`, as production HTTP servers do. Without it, oxap's
   reused connection turns each reply's separate header and body writes into a
   wait on Linux's delayed ACK, about 40 ms per model call.
 - **per agent**: the least-squares slope over the N values that finished,
@@ -197,7 +197,7 @@ the row then records how many steps it reached.
 - The file run stores (`zig/src/hub/run_store.zig`, `go/binding/runs.go`,
   `rust/binding/src/runs.rs`): none of the three served hubs calls them yet, so
   their append cost is not on any path this drives. The session history and
-  oapx's saved transcripts are.
+  oxap's saved transcripts are.
 - Zig shell job watcher threads exit when their command does and are joined
   only when the session ends or the job is killed; an exited, unjoined thread is no longer in the
   thread count, so `jobs` shows its residue in RSS, not in threads.

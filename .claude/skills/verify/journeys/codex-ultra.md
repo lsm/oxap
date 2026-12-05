@@ -26,7 +26,7 @@ The SDK wire fixtures in CI must carry `ultra` from public run options into
 the focused SDK consumers on the build host:
 
 ```sh
-go test ./go/sdk -run '^TestOAPCombinedFakeHost$'
+go test ./go/sdk -run '^TestOXAPCombinedFakeHost$'
 npm run build:sdk
 node --test dist/test/oxap_client.test.js dist/test/model_facts.test.js
 PYTHONPATH=sdk/python/src python3 sdk/python/tests/test_oxap_wire.py OxapWireTests.test_combined_profile_models_provider_and_agent

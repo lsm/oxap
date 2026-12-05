@@ -1,6 +1,6 @@
 ## Codex command result consumer journey
 
-After changing Codex command normalization, rebuild `oapx`, then run:
+After changing Codex command normalization, rebuild `oxap`, then run:
 
 ```sh
 python3 .claude/skills/verify/scripts/codex-command-result.py --output-dir /tmp/oxap-codex-command-<unique-name>

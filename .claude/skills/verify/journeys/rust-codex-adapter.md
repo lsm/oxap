@@ -25,7 +25,7 @@ repository root.
 The descriptor test reads Go's recorded capabilities and catalog revision
 from the shared Codex conversation fixture. The other tests pin Go's construction
 refusal, the default journal capacity, the `thread/start` config an open
-carries, and the mapping from a resumed effort back to an OAP level. To see
+carries, and the mapping from a resumed effort back to an OXAP level. To see
 them bite, send `off` to Codex as `off`: the thread-config test must fail.
 Accept `auto` as a refusal: the same test must fail. Read Codex's `off` as a
 level: the effort-mapping test must fail.

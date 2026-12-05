@@ -1,16 +1,16 @@
 # TigerBeetle Zig Patterns Research
 
 > A focused study of [TigerBeetle](https://github.com/tigerbeetle/tigerbeetle), at
-> commit `47aeb22` (2026-09-01), to identify practices that can improve Makai.
+> commit `47aeb22` (2026-09-01), to identify practices that can improve OXAP.
 >
-> This replaces neither Makai's existing conventions nor Zig's standard-library guidance. It
+> This replaces neither OXAP's existing conventions nor Zig's standard-library guidance. It
 > identifies patterns that fit a networked, dynamically configured AI streaming runtime.
 
 ## Executive summary
 
 TigerBeetle is an excellent source for *how to make invariants, capacity, and failure modes
 explicit*. Its primary goal is a deterministic, fixed-resource database, so copying its policies
-literally would be counterproductive for Makai. In particular, Makai accepts variable-sized HTTP
+literally would be counterproductive for OXAP. In particular, OXAP accepts variable-sized HTTP
 and JSON input, has a public SDK, and deliberately allocates request/response data at runtime.
 
 The high-value adaptation is:
@@ -44,11 +44,11 @@ that policy with three mutually supporting techniques:
 For a primary source discussion of the testing model, see TigerBeetle's [deterministic simulation
 testing documentation](https://github.com/tigerbeetle/tigerbeetle/blob/47aeb22/docs/internals/vopr.md).
 
-## Patterns to adopt in Makai
+## Patterns to adopt in OXAP
 
 ### 1. State-machine invariants at internal transitions
 
-Makai already has an appropriate bounded core: `EventStream(T, R)` has a fixed ring capacity and
+OXAP already has an appropriate bounded core: `EventStream(T, R)` has a fixed ring capacity and
 completion semantics. Its parsers and transports, however, have several related mutable fields
 whose relationship is currently spread across methods. Model the TigerBeetle approach, not its
 assertion count:
@@ -70,7 +70,7 @@ Start with [SSE parser](../zig/src/providers/sse_parser.zig), then use the same 
 
 ### 2. Name and enforce input budgets
 
-`std.ArrayList` is appropriate for Makai's variable-size messages; it needs a policy boundary.
+`std.ArrayList` is appropriate for OXAP's variable-size messages; it needs a policy boundary.
 The most important unbounded accumulators are parser line/event buffers, WebSocket receive and
 fragment buffers, stdio leftovers, and HTTP error/response buffers. Add a small `Limits` type at
 the owning component rather than a global collection of unrelated constants:
@@ -93,11 +93,11 @@ If the returned batch itself needs a bound, redesign the parser/consumer boundar
 batches independently of read calls.
 
 This is a direct application of TigerBeetle's "put a limit on everything" rule, adapted to
-Makai's public API instead of a fixed database message size.
+OXAP's public API instead of a fixed database message size.
 
 ### 3. Make ownership and transfer points structural
 
-Makai has already adopted `OwnedSlice(T)` and a documented producer/consumer ownership boundary.
+OXAP has already adopted `OwnedSlice(T)` and a documented producer/consumer ownership boundary.
 Keep that direction. The next improvement is to eliminate ownership flags only where a value can
 become externally visible or cross a thread/stream boundary; do not rewrite every local slice.
 
@@ -113,12 +113,12 @@ The current [ownership convention](../CLAUDE.md) correctly warns not to make a *
 `EventStream` free event strings. The supported owned mode must still free cloned queued events in
 `EventStream.deinit()`. TigerBeetle's message pool offers the relevant conceptual model—ownership is
 explicit at the hand-off—but its intrusive reference-counted fixed pool is not a suitable drop-in
-for Makai yet.
+for OXAP yet.
 
 ### 4. Use explicit domain state, not boolean combinations
 
 TigerBeetle uses ordered cursors and enums (`iterator_state`, `invalid`) instead of a loose set of
-booleans. In Makai, when a component has mutually exclusive lifecycle states, prefer a small enum
+booleans. In OXAP, when a component has mutually exclusive lifecycle states, prefer a small enum
 or tagged union over combinations such as `started`, `completed`, `failed`, and nullable callbacks.
 This reduces invalid representable states and makes exhaustive `switch` handling compiler-checked.
 
@@ -148,19 +148,19 @@ deterministic database simulator.
 ### 6. Use compile-time assertions for wire/layout facts only
 
 TigerBeetle's `@sizeOf`, `@alignOf`, `@offsetOf`, `stdx.no_padding`, and enum-field assertions are
-especially valuable where it writes fixed binary records. Makai should use them for any fixed
+especially valuable where it writes fixed binary records. OXAP should use them for any fixed
 binary WebSocket frame header, C ABI, packed protocol record, or compile-time provider registry
 assumption. JSON fields and heap-owned SDK objects do not benefit from forced layout constraints.
 
 ## Patterns deliberately not copied
 
-| TigerBeetle policy | Why Makai should not copy it literally |
+| TigerBeetle policy | Why OXAP should not copy it literally |
 |---|---|
-| No allocation after initialization | Makai must process variable-sized network/JSON data and return independently owned SDK values. Predictable *limits* are the right goal. |
+| No allocation after initialization | OXAP must process variable-sized network/JSON data and return independently owned SDK values. Predictable *limits* are the right goal. |
 | Fixed pools and intrusive reference counts everywhere | They add lifecycle complexity. Consider a pool only after a benchmark identifies allocation churn in a bounded hot path and ownership is fully specified. |
 | Crash on all unexpected external input | Malformed provider/network input must surface as an error and preserve availability. Assert only after data becomes an internal invariant. |
 | Two assertions per function / 70-line hard limit | Useful review prompts, not useful mechanical gates for a multi-provider application. Require material invariants, focused functions, and tests instead. |
-| Zero dependencies | Makai has a different product boundary. Evaluate dependencies case by case for maintenance, security, portability, and measured value. |
+| Zero dependencies | OXAP has a different product boundary. Evaluate dependencies case by case for maintenance, security, portability, and measured value. |
 | Whole-system deterministic simulator immediately | Valuable long term, but costly. Begin with deterministic parser/transport fault injection and a fake clock/I/O seam. |
 
 ## Recommended refactoring sequence
@@ -197,7 +197,7 @@ Before implementation, decide these product-level choices:
 
 ## Local baseline
 
-Makai already has several foundations that fit this direction: a fixed-capacity `EventStream`,
+OXAP already has several foundations that fit this direction: a fixed-capacity `EventStream`,
 `OwnedSlice`, two-pass `StringBuilder`, `HiveArray`, source-local tests, grouped build test steps,
 and [`scripts/check-zig-patterns.sh`](../scripts/check-zig-patterns.sh). Preserve those instead of
 introducing a second competing convention. The initial repository scan also shows extensive

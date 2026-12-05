@@ -1,4 +1,4 @@
-# Open Agent Protocol Layered Draft
+# OXAP Layered Draft
 
 Status: draft
 Protocol ID: `oxap`
@@ -7,7 +7,7 @@ Scope: a shared semantic protocol for agent software layers, agent loops,
 model providers, tool executors, execution resources, and independent agent
 tooling.
 
-This document defines the portable layered model behind Open Agent Protocol. It
+This document defines the portable layered model behind OXAP. It
 is not a project-specific wire protocol, a project-specific UI API, a
 deployment-side model, or a replacement for existing provider, tool, or
 agent-control protocols. The first practical conformance target is the
@@ -59,7 +59,7 @@ complete JSON examples live beside it:
 
 ## Layer Model
 
-OAP layers are logical software layers, not deployment sides. A caller and
+OXAP layers are logical software layers, not deployment sides. A caller and
 callee may be two functions in one process, two modules linked through an SDK,
 two processes over stdio, or two services over WebSocket or HTTP. The same
 profile should describe the boundary in each deployment.
@@ -179,17 +179,17 @@ and degradation.
 
 Adapters are an implementation pattern, not a semantic layer.
 
-An adapter presents an OAP boundary over something that does not natively speak
-OAP, such as an agent SDK, hosted agent API, CLI-backed agent, provider-specific
+An adapter presents an OXAP boundary over something that does not natively speak
+OXAP, such as an agent SDK, hosted agent API, CLI-backed agent, provider-specific
 agent protocol, or legacy in-process loop. For example, a Codex SDK adapter or
 Anthropic agent SDK adapter can implement the agent-control profile toward a
 control layer while translating to the SDK's native calls underneath.
 
 An adapter owns:
 
-- stable OAP IDs for the boundary it implements;
+- stable OXAP IDs for the boundary it implements;
 - request/response and stream normalization;
-- mapping native events into OAP events;
+- mapping native events into OXAP events;
 - capability descriptors and degradation records;
 - preserving extension fields where possible.
 
@@ -728,7 +728,7 @@ Capability descriptors contain:
 - `capability_revision`: an opaque, non-empty identity for the complete
   effective snapshot. In JSON envelopes this is carried as the envelope field
   of the same name.
-- `endpoint`: identity for the OAP boundary, with `id`, `name`, optional
+- `endpoint`: identity for the OXAP boundary, with `id`, `name`, optional
   `version`, and optional `adapter`.
 - `protocol_versions`: supported protocol versions.
 - `bindings`: supported bindings such as `in_process`, `json_stdio`,
@@ -875,7 +875,7 @@ Example:
 ## Relationship To Existing Protocols
 
 Existing provider, tool-host, and agent-control protocols can be bridged into
-Open Agent Protocol, but they are not the internal source of truth.
+OXAP, but they are not the internal source of truth.
 
 A full agent-control protocol may already expose sessions, prompts, runs,
 resume, and progress. If it does not expose controls relevant to the control or

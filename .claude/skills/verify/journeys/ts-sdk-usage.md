@@ -1,7 +1,7 @@
 # TypeScript SDK usage consumer journey
 
 After changing TypeScript SDK usage decoding, install dependencies with
-`npm ci --ignore-scripts`, rebuild `oapx` in ReleaseSafe, then run:
+`npm ci --ignore-scripts`, rebuild `oxap` in ReleaseSafe, then run:
 
 ```sh
 python3 .claude/skills/verify/scripts/ts-sdk-usage.py --output-dir /tmp/oxap-ts-sdk-usage-<unique-name>

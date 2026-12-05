@@ -1,9 +1,9 @@
 ---
 name: verify
-description: Build and verify OAP validators and the oapx terminal surface on macOS before opening or merging coding changes.
+description: Build and verify OXAP validators and the oxap terminal surface on macOS before opening or merging coding changes.
 ---
 
-# Verify OAP on this Mac
+# Verify OXAP on this Mac
 
 Run from the repository root. Read `CLAUDE.md` for architecture and additional
 checks for the area changed. This baseline checks all three validators and the
@@ -45,7 +45,7 @@ Journeys that use `$EVIDENCE` write their separate artifact directories below a
 fresh shared root. Set it once before running those journeys:
 
 ```sh
-export EVIDENCE=$(mktemp -d "${TMPDIR:-/tmp}/oap-journeys.XXXXXX")
+export EVIDENCE=$(mktemp -d "${TMPDIR:-/tmp}/oxap-journeys.XXXXXX")
 ```
 
 The Rust SDK usage consumer has an explicit 10-second fixture handshake budget.

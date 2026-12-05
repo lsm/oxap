@@ -23,7 +23,7 @@ explicit error on both peers. Abandonment retains the observed prefix. Focused
 tests also drop the text-run producer, consume its retained prefix and require
 the subscriber to finish immediately. Keep that ownership regression passing.
 
-Multiple native message identities retain their separate OAP ids and text, and
+Multiple native message identities retain their separate OXAP ids and text, and
 the terminal response uses the last current message. Tool lifecycle is covered
 by `rust-acp-tools.md`. The consumer retains both peers' outputs and verifies
 the declared Rust failures. `run.cancelled` requires accepted host cancellation

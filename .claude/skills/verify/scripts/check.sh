@@ -35,7 +35,10 @@ run go test ./go/protocol
 run zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
 run zig build --build-file zig/build.zig test-unit-validation -Doptimize=ReleaseSafe
 run zig build --build-file zig/build.zig test-unit-reactor -Doptimize=ReleaseSafe
-run env OXAP_ZIG_BIN="$PWD/zig/zig-out/bin/oxap" go test ./go/cmd/goxap -run '^TestHubStdioBudgetsTheRawRequestMember$' -count=1 -v
+mkdir -p "$artifacts/hub-budget-home"
+run env HOME="$artifacts/hub-budget-home" GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" \
+    NODE_ENV=test OXAP_ZIG_BIN="$PWD/zig/zig-out/bin/oxap" \
+    go test ./go/cmd/goxap -run '^TestHubStdioBudgetsTheRawRequestMember$' -count=1 -v
 run go run ./go/tools/nocomment --check
 run node scripts/check-no-comments.mjs --check
 run ./scripts/check-zig-patterns.sh
@@ -66,7 +69,7 @@ run python3 .claude/skills/verify/scripts/rust-memory-trace.py --output-dir "$ar
 run python3 .claude/skills/verify/scripts/rust-provider-parity.py --output-dir "$artifacts/rust-provider"
 run python3 .claude/skills/verify/scripts/rust-steer-parity.py --output-dir "$artifacts/rust-steer"
 run python3 .claude/skills/verify/scripts/rust-go-parity.py --output-dir "$artifacts/rust-go"
-printf '\nRUN: oapx validate fixtures/schema-invalid/missing-envelope-id.json (expect exit 1, schema_invalid)\n'
+printf '\nRUN: oxap validate fixtures/schema-invalid/missing-envelope-id.json (expect exit 1, schema_invalid)\n'
 set +e
 ./zig/zig-out/bin/oxap validate fixtures/schema-invalid/missing-envelope-id.json > "$artifacts/invalid.txt" 2>&1
 code=$?

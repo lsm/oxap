@@ -1,4 +1,4 @@
-# Stability Commitment: Open Agent Protocol v0.1 Core
+# Stability Commitment: OXAP v0.1 Core
 
 Status: pre-release draft; binding begins with the first tagged v0.1 release
 Date: 2026-09-17
@@ -7,7 +7,7 @@ live session-control design in Decisions 0027 and 0028
 Applies to: profile `open-agent-protocol.agent-control-core`, protocol version
 `0.1`
 
-This document is for people implementing OAP natively — writing an endpoint
+This document is for people implementing OXAP natively — writing an endpoint
 that speaks these envelopes, rather than an adapter this repository maintains.
 It says what will not change under you **after v0.1 is first tagged**, what
 happens if it must, and what you are owed before it does. No v0.1 release has
@@ -264,7 +264,7 @@ register below has been sent the proposal and given **at least 30 days** to
 respond.
 
 - The register lives at `IMPLEMENTERS.md` in this repository. Anyone shipping a
-  native OAP endpoint may add themselves by pull request, with a contact route.
+  native OXAP endpoint may add themselves by pull request, with a contact route.
   Being on it costs nothing and commits you to nothing.
 - The proposal goes out as a `proposed` decision record, linked from an issue,
   before it is implemented — not alongside an implementation waiting to merge.

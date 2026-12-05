@@ -3,17 +3,17 @@
 Use the shared build/tool setup in `SKILL.md`, then run from the root:
 
 ```sh
-python3 .claude/skills/verify/scripts/copilot-harness-corpus.py --output-dir /tmp/oap-copilot-corpus-<unique-name>
+python3 .claude/skills/verify/scripts/copilot-harness-corpus.py --output-dir /tmp/oxap-copilot-corpus-<unique-name>
 ```
 
 Zig's production native decoder and reducer replay every manifest case against
-fixed expected OAP: text and reasoning deltas, queued runs sharing one busy period,
+fixed expected OXAP: text and reasoning deltas, queued runs sharing one busy period,
 accumulated usage, tool success/denial, session errors, foreign sessions and unknown
 events. The full reasoning message is observed without producing a duplicate.
 The native codec must reject malformed JSON-RPC and malformed event bodies
-without emitting OAP events.
+without emitting OXAP events.
 The script wraps each event sequence with its checked-in admission exchange and
-runs the public Go and oapx validators. Require exit 0 and `PASS`; inspect
+runs the public Go and oxap validators. Require exit 0 and `PASS`; inspect
 `zig-replay.txt`, the full trace and both validator outputs. The replay also
 refuses a mislabeled outbound response, so its direction is part of the contract.
 The driver then runs the Rust Copilot native consumer against the manifest;
@@ -37,7 +37,7 @@ under temporary HOME and an explicit environment: an RPC reads that HOME, a
 stalled call must return DeadlineExceeded, and close/cancellation must reap the
 child. The script disables Go's test cache so this process proof really runs.
 No real Copilot binary or authentication is used. The Go reducer additionally
-matches fixed OAP for text, queue, unknown events, session errors and foreign
+matches fixed OXAP for text, queue, unknown events, session errors and foreign
 sessions and usage. The queued case also injects delayed delta/final text for the
 completed interaction after its successor starts; neither may enter the next run.
 Usage additionally pins measured zero, sparse calls, exact
@@ -78,10 +78,10 @@ remain unadvertised; the Rust lane follows separately.
 Run the registered command-line surface with a token-free synthetic peer:
 
 ```sh
-python3 .claude/skills/verify/scripts/copilot-hub.py --output-dir /tmp/oap-copilot-hub-<unique-name>
+python3 .claude/skills/verify/scripts/copilot-hub.py --output-dir /tmp/oxap-copilot-hub-<unique-name>
 ```
 
-Require `PASS` after all four actual hub traces are accepted by Go and oapx.
+Require `PASS` after all four actual hub traces are accepted by Go and oxap.
 `zig-registry-refusal.txt` must also show that Zig refuses the dedicated Go-only
 example as an unknown `copilot` type before serving; this records the permitted
 registry availability difference in `drafts/agent-service.md`.

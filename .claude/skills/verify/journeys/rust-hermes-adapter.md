@@ -88,7 +88,7 @@ text and usage, and one clean shutdown. This uses a credential-free replay
 gateway. The targeted gateway session test also covers invalid usage, failed
 and interrupted turns, and a child mirror on the parent stream.
 
-To verify the OAP run stream, run the same consumer with the `--run` mode:
+To verify the OXAP run stream, run the same consumer with the `--run` mode:
 
 ```sh
 python3 .claude/skills/verify/scripts/rust-hermes-prompt-projection.py \
@@ -97,7 +97,7 @@ python3 .claude/skills/verify/scripts/rust-hermes-prompt-projection.py \
 
 Expect five envelopes matching `streaming-provenance/expected-oxap.json` byte
 for byte after compacting the fixture, and one clean gateway shutdown.
-The pinned replay also sends native observations that consume no OAP sequence.
+The pinned replay also sends native observations that consume no OXAP sequence.
 
 Replay tool observations through the same consumer:
 
@@ -161,7 +161,7 @@ python3 .claude/skills/verify/scripts/rust-hermes-prompt-projection.py \
 ```
 
 The gateway waits for each reply before it sends the next tool observation.
-Expect four native replies and 31 OAP envelopes matching the pinned fixture
+Expect four native replies and 31 OXAP envelopes matching the pinned fixture
 byte for byte, and one clean shutdown. The sudo and secret answers are fixture
 strings. The gateway replay executes no tools and receives no credentials.
 
@@ -190,7 +190,7 @@ done
 
 Each replay checks the recorded `session.resume` write byte for byte and
 requires EOF without another gateway write. The idle reload preserves the
-stored ID, uses the new runtime ID, and matches the recovered OAP state.
+stored ID, uses the new runtime ID, and matches the recovered OXAP state.
 The auto-continue reply matches the recorded unsatisfiable reopen, includes
 the full Go refusal detail with recovery guidance, and returns no session.
 

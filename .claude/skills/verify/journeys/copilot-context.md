@@ -7,7 +7,7 @@ After building ReleaseSafe, run:
 python3 .claude/skills/verify/scripts/copilot-context.py --output-dir /tmp/oxap-copilot-context-<unique-name>
 ```
 
-For a release archive, pass `--binary /absolute/path/to/extracted/oapx` to
+For a release archive, pass `--binary /absolute/path/to/extracted/oxap` to
 exercise the shipped binary with the same isolation and assertions.
 
 The real TUI loads a synthetic Copilot catalog with a default 200K prompt tier

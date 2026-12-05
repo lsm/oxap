@@ -11,7 +11,7 @@ cargo test --locked --manifest-path rust/Cargo.toml \
 Require exit 0 and one passing replay for every case in the current catalog
 manifest. The run prints each case ID and the total. It opens and submits
 through the Rust Codex adapter, feeds it the recorded native frames, checks
-its reverse replies, and validates and compares the OAP events with the
+its reverse replies, and validates and compares the OXAP events with the
 shared expectation. The byte comparison uses compact Go JSON and preserves
 member order, IDs, timestamps and the capability revision. The scripted
 transport supplies the recorded disconnect reason, as the Go replay does.
@@ -42,6 +42,6 @@ OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
   go test ./go/cmd/goxap -run '^TestBackendsMatchRustHub$/^codex$' -count=1 -v
 ```
 
-Require `TestBackendsMatchRustHub/codex` to pass. This compares the OAP
+Require `TestBackendsMatchRustHub/codex` to pass. This compares the OXAP
 stdio endpoints and the messages both hubs write to the scripted Codex
 process.

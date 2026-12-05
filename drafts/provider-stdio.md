@@ -1,4 +1,4 @@
-# OAP Provider Binding: Inference Envelopes Over stdio
+# OXAP Provider Binding: Inference Envelopes Over stdio
 
 Status: draft
 Profile: `oxap.model-provider-core`

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Open Agent Protocol (OAP): a CC0 draft protocol for the boundary between a
+OXAP: a CC0 draft protocol for the boundary between a
 control layer and an agent loop, with three peer implementations: the Zig runtime
 `oxap`, which is the product, a Go tree that serves Go users natively, and a
 Rust tree under `rust/` that is porting all of Go (Decision 0052). The
@@ -25,8 +25,8 @@ The Zig runtime and the SDK wire have their own normative pair, which the
 protocol records do not cover and which is easy to miss now that they live in
 one file: `DESIGN.md` is authoritative for architecture, protocol boundaries,
 ownership, sequencing and transport posture, and
-`docs/v1-sdk-agent-provider-spec.md` was the normative SDK spec for the Makai v1
-wire, which is retired (#376): every SDK now speaks OAP to
+`docs/v1-sdk-agent-provider-spec.md` was the normative SDK spec for the retired v1 agent
+wire (#376). Every SDK now speaks OXAP to
 `oxap serve --config` with a generated service document. The v1 spec is
 historical. Read DESIGN.md before changing SDK or Zig protocol behavior.
 
@@ -169,7 +169,7 @@ A strict stack; lower layers never import higher ones.
 | `cmd/goxap` parity fixtures | one per harness plus `memory`; what the job is for, and what the corpora cover instead, is [`docs/parity-job.md`](docs/parity-job.md) |
 | `serve/serveendpoint`, `conformance` | One agent loop over raw envelopes, and the runner that checks it |
 | `client`, `clients/ts` | Far-side conformance proofs, invisible SSE resume |
-| `sdk` | The Go client for a running endpoint: it spawns `oxap serve --config` with both raw profiles and exposes `Auth`, `Models`, `Provider`, `Agent` over profiled envelopes. Every OAP envelope it sends or receives is a `protocol.Envelope` or, for the provider profile, a `protocol.ProviderEnvelope`, read from the line's own bytes; a line neither can read fails the request it answers. |
+| `sdk` | The Go client for a running endpoint: it spawns `oxap serve --config` with both raw profiles and exposes `Auth`, `Models`, `Provider`, `Agent` over profiled envelopes. Every OXAP envelope it sends or receives is a `protocol.Envelope` or, for the provider profile, a `protocol.ProviderEnvelope`, read from the line's own bytes; a line neither can read fails the request it answers. |
 | `provider`, `internal/providertest` | Provider wire evidence (Z.AI); no Go `model-provider-core` runtime yet |
 | `cmd/goxap` | Dispatcher; `serve.go` wires signals, loopback allowlist, bounded shutdown |
 
@@ -177,13 +177,13 @@ A strict stack; lower layers never import higher ones.
 different layer from `hub --stdio`. `hub --stdio` exposes the **hub** — fourteen ops, an adapter
 dimension, cursor replay, multiplexed subscriptions — each line wrapping an
 envelope in a transport object. `serve agent` exposes **one agent loop** carrying
-raw OAP envelopes, one per line, per `drafts/endpoint-stdio.md`.
+raw OXAP envelopes, one per line, per `drafts/endpoint-stdio.md`.
 
 ## Architecture — Zig
 
 `zig/src/`: hosts (`tools/oxap.zig`, which builds the `oxap` binary, and
 `tui/`) over the agent layer (`agent/`, `tools/`) over
-`protocol/{auth,provider,agent,tool,oap}/` over `transport.zig` +
+`protocol/{auth,provider,agent,tool,oxap}/` over `transport.zig` +
 `transports/` over the streaming core (`ai_types`, `event_stream`,
 `api_registry`, `stream`, `model_catalog`) over `providers/` and `compat/`
 (wrappers over Zig 0.17 `std.Io`). `zig/src/adapter/` is the adapter port, run
@@ -209,7 +209,7 @@ external timeout, so a hang is visible instead of silent.
 
 `OXAP_KEYCHAIN_SERVICE` redirects the whole store — every read and write, not
 one item — so a local run can use a throwaway service. Use a genuinely unique
-name per run (`makai-test-$(uuidgen)`; `$(date +%s)-$$` collides between
+name per run (`oxap-test-$(uuidgen)`; `$(date +%s)-$$` collides between
 subshells). It is not isolation on its own, and the four gaps are why:
 
 1. It does not cover `~/.oxap/auth.json`. With no item under the overridden
@@ -432,7 +432,7 @@ and the wrong side is fixed or the divergence recorded in its own section.
 - The hub, codecs and clients never log envelope payloads or resolved
   environment values.
 - Foreign-harness identifiers stay in namespaced `extensions`; they never become
-  OAP identities.
+  OXAP identities.
 - If behavior changes, update the spec or draft it touches in the same PR, and
   say what changed in the PR description, because the release notes are written
   from it. A pull request does not edit `CHANGELOG.md`: the release process

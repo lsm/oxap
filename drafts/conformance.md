@@ -1,12 +1,12 @@
-# Open Agent Protocol Conformance Draft
+# OXAP Conformance Draft
 
 Status: draft
 Base protocol: `oxap` version `0.2`
 License: CC0-1.0 public domain dedication, or the nearest legally valid equivalent in jurisdictions that do not recognize public domain dedication.
-Scope: profile and conformance-unit claims for Open Agent Protocol implementations.
+Scope: profile and conformance-unit claims for OXAP implementations.
 
 Conformance is profile-based. Implementations should not make a broad
-"implements Open Agent Protocol" claim without naming the profile and optional
+"implements OXAP" claim without naming the profile and optional
 conformance units they support.
 
 The first conformance target is:
@@ -745,7 +745,7 @@ An implementation conforms if it:
 
 The conformance runners check the fail-closed half over a single endpoint: a
 reopen naming a session the endpoint never had must be refused, never answered
-with a fresh session. Reopening a closed session needs a close, which core OAP
+with a fresh session. Reopening a closed session needs a close, which core OXAP
 has no verb for, so that half is pinned by each tree's hub tests instead.
 
 ### `+session-list`
@@ -775,7 +775,7 @@ The Go and Rust conformance runners ask for the list right after opening. An end
 advertising `session.list` must answer with a page naming the open session as
 `live`, and one that does not must refuse `unsupported_feature`. `goxap serve
 agent --session-history <path>` advertises it at `emulated` and answers from
-that file; without the flag it, and both `oapx` endpoints, refuse it naming the
+that file; without the flag it, and both `oxap` endpoints, refuse it naming the
 key.
 The Zig runner does not ask yet, because the Zig tree has no `session.list`
 envelope types to decode the answer with.

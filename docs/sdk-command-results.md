@@ -22,7 +22,7 @@ Other tools, including `Bash` without `exitCode`, retain their existing
 action-lifecycle error projection. Their non-error flag reports action completion;
 it is not a claim of numeric process-exit evidence.
 
-These are SDK event projections over the existing free-JSON OAP result; the
+These are SDK event projections over the existing free-JSON OXAP result; the
 wire schema and validator rules are unchanged. Rust has no native Codex
 adapter in this repository; native normalization is supplied by Go or Zig.
 The SDK parity journey replays issue #1386's native fixture through both real

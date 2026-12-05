@@ -1,7 +1,7 @@
 # Rust ACP bounded journal, resume and live-follow
 
 Use shared prerequisites and the mkdir mutex in SKILL.md. From the repository
-root, after the baseline builds ReleaseSafe oapx, run:
+root, after the baseline builds ReleaseSafe oxap, run:
 
 ```sh
 python3 .claude/skills/verify/scripts/rust-acp-journal.py --output-dir "$EVIDENCE/journal"

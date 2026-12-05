@@ -204,7 +204,7 @@ An HTTP server supplies `endpoint` in place of `command` and negotiates
 protocol `2025-03-26`.
 
 `Bridge::from_attachments` prepares a fresh bridge and source descriptors from
-resolved OAP `session.open` attachments. Hosts apply their transport admission
+resolved OXAP `session.open` attachments. Hosts apply their transport admission
 policy before calling it. A process starts with explicit `NAME=value` entries
 and values looked up from the host's allowlist for bare `NAME` entries. An
 attachment that names an environment variable twice is refused. A

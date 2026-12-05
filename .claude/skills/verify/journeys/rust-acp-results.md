@@ -40,7 +40,7 @@ that cost, and no price is calculated from tokens.
 Each public Rust trace uses its actual returned admission and events with a
 synthetic host request prefix. Go, Rust and Zig validators must all accept it.
 Multiple native message ids retain separate accumulated text, repeat ids reuse
-their OAP ids, and an omitted id continues the current message. The final
+their OXAP ids, and an omitted id continues the current message. The final
 response contains the last current message's text.
 
 Focused public engine tests also cover Go floating-point JSON spelling, Unicode

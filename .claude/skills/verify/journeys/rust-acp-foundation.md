@@ -1,6 +1,6 @@
 # Rust ACP configuration and capability admission
 
-After the baseline builds ReleaseSafe `oapx`, run from the repository root:
+After the baseline builds ReleaseSafe `oxap`, run from the repository root:
 
 ```sh
 python3 .claude/skills/verify/scripts/rust-acp-foundation.py --output-dir /tmp/oxap-acp-foundation-<unique>

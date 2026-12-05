@@ -17,7 +17,7 @@ refresh must instead report `unavailable_capability` under the refreshed
 features while retaining the admitted revision echo, matching Go and Zig.
 The script retains each input and result.
 The baseline script runs this journey too, and validates the positive traces
-with the rebuilt `oapx` binary.
+with the rebuilt `oxap` binary.
 
 Replay every steer fixture through both CLIs, the Rust `validate` example and
 `goxap validate --format json`:

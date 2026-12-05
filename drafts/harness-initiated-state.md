@@ -8,7 +8,7 @@ Prompt: the last clause of
 [issue #1177](https://github.com/lsm/oxap/issues/1177), split
 out of [#1179](https://github.com/lsm/oxap/pull/1179)
 
-When a harness changes a session's canonical state on its own, with no OAP
+When a harness changes a session's canonical state on its own, with no OXAP
 request behind the change, the endpoint should publish the change. Today the
 endpoint records it and publishes nothing. This document records that gap, the
 three places it lives, and a proposal for each. It graduates nothing; a
@@ -20,7 +20,7 @@ decision does.
 event to "emit when canonical session state changes", and says it "broadcasts
 the same shape when canonical state changes". Its sequence is in the session's
 own domain, never compared with any run's. Nothing there limits the event to a
-change an OAP request caused. So publishing a harness-initiated change is not
+change an OXAP request caused. So publishing a harness-initiated change is not
 new protocol: it is the draft's rule, which no implementation honours outside
 a switch or a settings update.
 

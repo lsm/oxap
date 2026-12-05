@@ -4,9 +4,8 @@ Part of #365. This is #373's deliverable: what `zig/src/tui/` calls today, what
 `drafts/agent-control-core.md` says about each call, and what the Zig endpoint
 can actually answer. It is a map, not a plan — the step order lives in #375.
 
-**Status, 2026-10-07.** `oapx tui` is the terminal UI over this seam, and what
-`oapx` alone starts; `oapx --tui`, the local loop without OAP, was removed once
-the parity sweep showed no difference: the TUI's `SessionRuntime`
+**Status.** Both `oxap tui` and bare `oxap` open the terminal UI over this seam.
+The parity sweep against the former direct loop showed no difference: the TUI's `SessionRuntime`
 (`zig/src/session/runtime.zig`, shared with the `oxap` adapter and so outside
 `zig/src/tui/`) takes an injected `RemoteExecution` (`zig/src/tui/oxap_execution.zig`) that hosts
 `zig/src/adapter/endpoint.zig` with the `oxap` adapter in-process and turns its
@@ -23,10 +22,10 @@ passes the Zig schema and semantic validators envelope for envelope
 (`oxap_execution.zig`, recorded through `OxapExecution.tap`). Recording it is what showed
 the `oxap` adapter's tool listing named no source, which both validators read as
 `unmatched_tool_source` once the TUI started listing tools: the adapter now declares
-one native source, `oapx`, in its descriptor and attributes its own tools and calls to
+one native source, `oxap`, in its descriptor and attributes its own tools and calls to
 it. A provided tool must now name a declared source wherever tools are listed
 (Decision 0048), so none is listed without one. Runs, streaming, tools,
-cancel and model switch cross the boundary as OAP, and so does the tool list the TUI
+cancel and model switch cross the boundary as OXAP, and so does the tool list the TUI
 labels calls from: it lists the session's tools with `action.tools.list` once the
 session opens and shows each by its `annotations.title`, falling back to its name. A
 `/model refresh` hands the in-process endpoint the
@@ -47,7 +46,7 @@ back as `action.permission.resolve.request` naming the choice the user made: the
 `oxap` adapter offers `approve_always` and `reject_always` beside `approve` and
 `deny`, and passes an always answer to its loop, which remembers it for the session; an endpoint that does not offer them gets `approve` or `deny`. The model's questions (`user.input.*`) stay off: the
 open declines `user_input`, because the TUI has no prompt for them. A run's terminal
-event carries `usage.output_tokens`, and the oapx adapter adds the context the run
+event carries `usage.output_tokens`, and the oxap adapter adds the context the run
 filled as `extensions.oxap.context_tokens`, which the TUI shows on its context gauge
 once the run ends rather than per model call. Each assistant message also ends with a
 `content.completed` (Decision 0049) carrying that model call's own `usage`, and the TUI
@@ -56,7 +55,7 @@ measured, a run that calls tools included. From an endpoint that sends no
 `content.completed`, the run's output total replaces the estimate only for a run with one
 assistant message; a run that spoke before a tool call keeps the per-message estimates
 rather than counting its tokens twice. Each `action.call.completed` or `failed` from the
-oapx adapter carries the loop's raw and returned bytes, its token estimate and its artifact
+oxap adapter carries the loop's raw and returned bytes, its token estimate and its artifact
 count as `extensions.oxap.tool_usage`, which the TUI shows beside the call as `~N tok`; an
 endpoint that sends none leaves the call without one.
 A follow-up queued during a turn is submitted with `delivery: "queue"`, and the turn stays
@@ -71,26 +70,26 @@ sends its setting as the session's `compaction_policy` before each turn, when th
 endpoint advertises them; the TUI's attach link (`zig/src/tui/hub_link.zig`) sends
 the compaction to the hub's submit route and follows the run it starts, and the
 policy to its settings
-route. `/resume` reopens the saved session over OAP: the TUI halts its execution and opens again with `reopen: true` under the saved session's id, and the `oxap` adapter, which advertises `session.open.reopen`, loads that transcript from `~/.oxap/sessions` into a fresh loop and reports the session recovered; a successful reopen closes the in-process session it left, and a refused one keeps it running. Over `--attach` the hub's `oxap` entry keeps no saved sessions yet, so it does not advertise `session.open.reopen` and a resume there is refused `unsupported_feature`. Reopening the session already open keeps it, unless the saved session's workspace differs from the one it opened with, which is refused. `oapx tui --attach URL` runs the
+route. `/resume` reopens the saved session over OXAP: the TUI halts its execution and opens again with `reopen: true` under the saved session's id, and the `oxap` adapter, which advertises `session.open.reopen`, loads that transcript from `~/.oxap/sessions` into a fresh loop and reports the session recovered; a successful reopen closes the in-process session it left, and a refused one keeps it running. Over `--attach` the hub's `oxap` entry keeps no saved sessions yet, so it does not advertise `session.open.reopen` and a resume there is refused `unsupported_feature`. Reopening the session already open keeps it, unless the saved session's workspace differs from the one it opened with, which is refused. `oxap tui --attach URL` runs the
 same execution over a running hub's HTTP wire (`zig/src/tui/hub_link.zig`): each envelope
 goes to its route, and each run is followed on its own SSE stream replayed from its first
 event, read by polling the socket on the execution's pump thread. A model switch, which
 the hub has no route for, is refused to its request, and a model the hub's catalog lacks
-leaves the session on the hub's default with a warning. `oapx tui --backend opencode`
-runs the same execution in process over the OpenCode adapter instead of `oapx`'s own, on
-a server oapx starts or an entry's `endpoint`: the session keeps OpenCode's own model,
+leaves the session on the hub's default with a warning. `oxap tui --backend opencode`
+runs the same execution in process over the OpenCode adapter instead of `oxap`'s own, on
+a server oxap starts or an entry's `endpoint`: the session keeps OpenCode's own model,
 since the TUI asks only its own loop to switch to a catalog model, and a text-only
 message goes out as a string, the one content shape every adapter takes. An in-process
 execution given an OpenCode route moves there when the user switches to one of OpenCode's
 models (a model whose `api` is `opencode-server`): it opens a new session on OpenCode's
 endpoint, created on that model, closes the loop's, and switching back to a loop model
 opens a new loop session the same way. A move that fails keeps the session it left.
-`oapx` alone gives the execution that route whenever an `opencode` on `PATH` is a
+`oxap` alone gives the execution that route whenever an `opencode` on `PATH` is a
 version the catalog admits: it starts that server in the background, lists the models
 its `/api/model` reports (reading only their ids, names, limits and input kinds) in
 `/model` under the provider `opencode-server`, and keeps them there across catalog
 refreshes; a server that is refused is named once in the transcript instead. The map that follows predates
-this and still describes the server path `oapx serve agent` without `--backend` uses.
+this and describes the built-in Agent endpoint.
 
 Every claim here was read off `origin/main` at `cbfa3b96d6`. The endpoint's own
 capability list is the authority on what it can serve, and where that list
@@ -101,7 +100,7 @@ disagrees with the TUI's needs, the disagreement is the finding.
 When this map was drawn, `zig/src/protocol/oap/server.zig` was the
 agent-control-core endpoint `oapx serve agent` ran, `zig/src/protocol/oap/bridge.zig`
 translated its envelopes onto the inner agent profile, and the TUI bypassed both.
-That endpoint is gone: `oapx serve agent` now serves the `oxap` adapter, the same
+A raw Agent binding can now serve the `oxap` adapter, the same
 loop the TUI runs over the in-process endpoint. The table below is what the removed
 endpoint advertised, kept as the starting point the gaps were measured from.
 
@@ -163,10 +162,10 @@ without going through the ops table.
 ## Measuring parity
 
 Parity was measured by `scripts/tui-pty-driver.py --scenario all`, which ran
-every sweep scenario on `oapx --tui` and again on `oapx tui` and compared the
-two runs' saved session records field by field. With no scenario failing and no
-record differing, `oapx tui` became the default and `--tui` was removed. The
-sweep now runs every scenario on `oapx` alone, and a command in
+every scenario through the former direct loop and again through the Agent
+endpoint. It compared the saved session records field by field. With no
+scenario failing and no record differing, the endpoint became the default. The
+sweep now runs every scenario on `oxap`, and a command in
 `zig/src/tui/commands.zig` that no scenario drives still fails it.
 
 ## Gaps
@@ -196,8 +195,8 @@ primary mid-run controls, and queued messages are also what
 optional core features, so this is an endpoint gap rather than a protocol one.
 Filed as #615.
 
-**Status: both are carried by the in-process `oxap` adapter that `oapx tui`
-runs over OAP; `server.zig`'s `handleSubmit` still resolves `auto` only.** A
+**Status: both are carried by the in-process `oxap` adapter that `oxap tui`
+runs over OXAP; `server.zig`'s `handleSubmit` still resolves `auto` only.** A
 queued follow-up is a reservation the adapter promotes when the turn ends
 (#823). A steer is admitted `steered` against the running run and joins the
 loop at its next boundary, after a tool result or at the end of a turn; the
@@ -252,7 +251,7 @@ accepts.
 ### G5 — auth is served, and stays TUI-local anyway
 
 `auth.providers` and `auth.login` are advertised `native` and are genuinely
-served: `zig/src/protocol/oap/auth_adapter.zig:173` dispatches
+served: `zig/src/protocol/oxap/auth_adapter.zig` dispatches
 `auth.providers.request`, `auth.login.start.request` and
 `auth.login.cancel.request`, and `StdioAgentAuth` in `zig/src/tools/oxap.zig` wires the adapter
 into the serve path. It is a separate adapter rather than a `server.zig` branch,
@@ -283,7 +282,7 @@ proposing an optional compaction unit covering the verb, its correlated
 response and its events, plus the continue-after-compaction case. [Decision
 0044](../decisions/0044-compaction.md) is that proposal, and is accepted. The
 in-process `oxap` adapter compacts on request and at the session's threshold, so
-`/compact` and `/autocompact` now cross the seam (#866). `oapx serve agent` keeps
+`/compact` and `/autocompact` now cross the seam (#866). At the time, the standalone Agent endpoint kept
 no history between runs, so it has nothing to compact and refuses both.
 
 ### G7 — the blocking idle wait

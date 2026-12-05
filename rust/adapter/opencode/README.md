@@ -1,6 +1,6 @@
 # oxap-adapter-opencode
 
-The Open Agent Protocol adapter over the OpenCode server, ported from
+The OXAP adapter over the OpenCode server, ported from
 `go/adapter/opencode` and judged against `fixtures/adapters/opencode-*`.
 
 `sse` is the event-stream frame decoder the transport reads with: CRLF or LF

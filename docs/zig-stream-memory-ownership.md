@@ -1,15 +1,15 @@
 # Zig stream/result memory ownership
 
-This document is for consumers of the Makai Zig package: code that starts a
+This document is for consumers of the OXAP Zig package: code that starts a
 provider stream (`stream(...)` / `streamSimple(...)` or a registered provider's
 `stream` function), polls the returned `AssistantMessageStream` for events, and
-reads the final `AssistantMessage` result. Makai does not use a garbage
+reads the final `AssistantMessage` result. OXAP does not use a garbage
 collector or arena-by-default; string fields inside events and results are
 `[]const u8` slices whose ownership follows the rules below. Violating them
 produces use-after-free / bus errors, not compile errors.
 
-Module names below (`ai_types`, `event_stream`) refer to the Makai modules under
-`zig/src/` — map them into your build the same way Makai's own `build.zig` does.
+Module names below (`ai_types`, `event_stream`) refer to the OXAP modules under
+`zig/src/` — map them into your build the same way OXAP's own `build.zig` does.
 
 ## TL;DR
 
@@ -112,12 +112,12 @@ One complete, leak-free flow (mirrored by the unit test
 ```zig
 const std = @import("std");
 const ai_types = @import("ai_types"); // zig/src/ai_types.zig
-const makai_stream = @import("stream"); // zig/src/stream.zig
+const oxap_stream = @import("stream"); // zig/src/stream.zig
 
 const allocator = gpa.allocator();
 
 // Start a stream through the registry facade (or a provider directly).
-const s = try makai_stream.stream(registry, model, context, options, allocator);
+const s = try oxap_stream.stream(registry, model, context, options, allocator);
 defer {
     s.deinit(); // frees the stream's internal result copy
     allocator.destroy(s);

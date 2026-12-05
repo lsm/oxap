@@ -10,7 +10,7 @@ python3 .claude/skills/verify/scripts/rust-acp-prompt.py --output-dir /tmp/oxap-
 (cd rust && cargo test -p oxap-adapter-acp)
 ```
 
-The `session_owner` public consumer opens an OAP session through the normal
+The `session_owner` public consumer opens an OXAP session through the normal
 adapter contract, using a credential-free synthetic ACP process with native
 queue capacity one. Its real child emits 256 idle notifications and an unknown
 reverse request. The recorded native response must be method-not-supported.
@@ -32,7 +32,7 @@ existing joining tests. Every failure cleans up its isolated process group.
 The model-switch journey is a Go/Rust differential regression. Its idle-inbound
 case must record the same native frames and successful model/reasoning update
 on both implementations. The previously failing case and its log establish the
-queue-overflow regression before this integration. Its returned-snapshot OAP
+queue-overflow regression before this integration. Its returned-snapshot OXAP
 exchange must still pass Go, Rust and Zig validators.
 
 Run the full baseline and Rust all-features suite too, and inspect the baseline

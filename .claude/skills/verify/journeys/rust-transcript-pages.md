@@ -8,10 +8,10 @@ python3 .claude/skills/verify/scripts/rust-transcript-pages.py --output-dir /tmp
 ```
 
 The helper builds Go's public validator, Rust's `validate` example and the
-ReleaseSafe `oapx` binary. It replays synthetic shared traces, their repairs and
+ReleaseSafe `oxap` binary. It replays synthetic shared traces, their repairs and
 boundary controls through all three CLIs. Inspect `results.json` and retained
 input/stdout/stderr: exits, exact diagnostic code sets and semantic phase must
-agree, with zero disagreements. Direct `oapx validate` avoids Zig fixture-cache
+agree, with zero disagreements. Direct `oxap validate` avoids Zig fixture-cache
 reuse. No endpoint, provider or transcript store is contacted.
 
 A response exceeding its correlated request's limit draws

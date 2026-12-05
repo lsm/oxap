@@ -12,7 +12,7 @@ python3 .claude/skills/verify/scripts/rust-acp-foundation.py --output-dir /tmp/o
 
 The corpus test spawns `tests/support/corpus_agent.py` once per prompted case
 of the pinned corpus. The agent replays the case's native frames on its stdio,
-so the adapter's real process transport carries every byte. The OAP trace must
+so the adapter's real process transport carries every byte. The OXAP trace must
 equal the case's expected file byte for byte, including the catalog capability
 revision, clocks and ids. Read the test's failure output: it prints the wanted
 and actual trace for each case that differs.

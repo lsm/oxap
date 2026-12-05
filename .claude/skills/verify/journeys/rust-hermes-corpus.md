@@ -11,7 +11,7 @@ cargo test --locked --manifest-path rust/Cargo.toml \
 Require exit 0 and a passing replay for every case in the current Hermes
 catalog manifest. The replay drives the public adapter and session through
 an isolated stdio gateway. It checks native writes including reverse
-replies, OAP run envelopes, admission and close refusals, journal recovery,
+replies, OXAP run envelopes, admission and close refusals, journal recovery,
 stored-session reopen, and gateway EOF.
 
 The process-exit fixture injects a synthetic disconnect message in Go's

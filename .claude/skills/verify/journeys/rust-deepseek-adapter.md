@@ -92,7 +92,7 @@ python3 .claude/skills/verify/scripts/rust-deepseek-model-switch.py \
   --hub rust/target/debug/oxap-rust-hub --output-dir "$EVIDENCE/deepseek-switch"
 ```
 
-Require exit 0 and `PASS`. The script drives the served OAP endpoint with
+Require exit 0 and `PASS`. The script drives the served OXAP endpoint with
 the DeepSeek parity runtime. Inspect `oap.jsonl` for the correlated switch,
 the updated state, a completed run on the new model and both refusals.
 Inspect `stdin.log` and `patches` for the three initialize attempts, the

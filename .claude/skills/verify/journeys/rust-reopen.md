@@ -2,7 +2,7 @@
 
 After changing reopen state judgment, replay the shared idle, restored-queue,
 unrecovered and running-run fixtures through the Rust public validator example,
-Go CLI and rebuilt oapx:
+Go CLI and rebuilt oxap:
 
 ```sh
 python3 .claude/skills/verify/scripts/rust-reopen.py --output-dir /tmp/oxap-rust-reopen-<unique-name>
@@ -28,7 +28,7 @@ The focused assertions distinguish the reopen-loading reason from other
 a weakened reopen rule. A message exemption does not exempt its anchors.
 
 The same example judges a `model-provider-core` trace with `--provider` first,
-as `goxap validate --provider` does; `oapx validate` routes a provider trace by
+as `goxap validate --provider` does; `oxap validate` routes a provider trace by
 the profile it declares. Replay every provider fixture through all three:
 
 ```sh
@@ -37,7 +37,7 @@ python3 .claude/skills/verify/scripts/rust-provider-parity.py --output-dir /tmp/
 
 Rust and Go must report the same phase, code, envelope and pointer for every
 diagnostic, and both they and Zig must draw exactly the codes the manifest
-declares, exiting 0 only when it declares none. Build `oapx` first.
+declares, exiting 0 only when it declares none. Build `oxap` first.
 
 Capability/refusal elections and compound reopen ownership are checked by
 `rust-reopen-gates.md`; this journey retains the recovery/loading boundaries.

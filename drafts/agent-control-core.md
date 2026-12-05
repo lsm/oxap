@@ -1,4 +1,4 @@
-# Open Agent Protocol Agent Control Core
+# OXAP Agent Control Core
 
 Status: draft
 Profile ID: `oxap.agent-control-core`
@@ -86,13 +86,13 @@ Optional fields:
 - `extensions`: extension object for non-core fields.
 
 The flat envelope is normative for v0.1. Nested `scope` or `trace` objects do
-not substitute for the direct scope fields. OAP identifiers are opaque but
+not substitute for the direct scope fields. OXAP identifiers are opaque but
 belong to distinct domains: envelope, participant, endpoint, session,
 submission, run, message, tool call, and interaction IDs are not
 interchangeable. `in_reply_to` references an envelope request ID only. When a
 scope ID appears in both the envelope and payload, the values must agree.
 Native identifiers may be retained under namespaced `extensions`, but do not
-become portable OAP identities.
+become portable OXAP identities.
 
 Every run-scoped event carries a positive, contiguous `sequence` in one ordering
 domain for its `run_id`. Request and response envelopes do not consume that
@@ -107,7 +107,7 @@ same space, and one that ordered a run's events by the session counter would
 lose the per-run contiguity the previous paragraph promises. Deltas append; snapshots replace the state they identify; terminal
 values are final.
 
-Contiguity is an ordering guarantee at the OAP boundary, and nothing more. It is
+Contiguity is an ordering guarantee at the OXAP boundary, and nothing more. It is
 not a loss detector. The endpoint generates the numbers itself, from the order in
 which it emits events, so an unbroken run of them proves only that a consumer
 holds every event the endpoint emitted, in emission order. It proves nothing
@@ -137,7 +137,7 @@ handshakes, and backpressure are binding concerns.
 
 The scope line above says what this profile covers. This section says what it
 excludes, because an unstated boundary reads as an unfilled gap, and an
-implementer deciding whether they can move entirely onto OAP needs the
+implementer deciding whether they can move entirely onto OXAP needs the
 difference.
 
 **Direct model inference is not carried on this wire.** A call that sends a
@@ -147,21 +147,21 @@ path begins at a session and a submission and mints a run, because a run is the
 thing whose lifecycle there is anything to normalize.
 
 This is a statement about this profile's wire, not about the layers, and not
-about OAP. The provider boundary gets a protocol of its own:
+about OXAP. The provider boundary gets a protocol of its own:
 [Decision 0016](../decisions/0016-model-provider-profile.md) proposes
 `oxap.model-provider-core` for the agent loop's downward
 boundary, which is where an inference call belongs. The model provider is
-one of OAP's own layers, named as such in this repository's README beside the
+one of OXAP's own layers, named as such in this repository's README beside the
 control layer, the agent loop and the tool executor, and that README says those
 layers may live in one process. An endpoint that speaks to a vendor API
-directly is an ordinary OAP endpoint: how it obtains tokens is below this
-boundary. The first-party `oapx` agent loop makes a stronger architectural
+directly is an ordinary OXAP endpoint: how it obtains tokens is below this
+boundary. The first-party `oxap` agent loop makes a stronger architectural
 choice: it speaks `model-provider-core` downward, whether the provider
 service is co-hosted or operator-configured on another connection. The
 provider service, not the agent loop, owns OpenAI- and Anthropic-shaped
 request differences.
 
-What is excluded is exposing that inference call *through* OAP to the control
+What is excluded is exposing that inference call *through* OXAP to the control
 layer as its own operation. The distinction matters because the two get
 confused: a provider layer under an endpoint is in scope by the README's own
 model, and a `provider.complete` envelope on the control wire is not.
@@ -169,14 +169,14 @@ model, and a `provider.complete` envelope on the control wire is not.
 The two profiles answer different questions. Agent control normalizes
 sessions, runs, admission, and tools. Model-provider core normalizes direct
 inference and model discovery, without assigning that call a session or run.
-A harness that exposes both may expose both OAP profiles, including on one
+A harness that exposes both may expose both OXAP profiles, including on one
 stdio connection under
 [Decision 0027](../decisions/0027-composed-stdio-profiles.md). Their
 vocabularies remain distinct even when one process serves them together.
 
 It constrains what the wire exposes and not what an endpoint is built on. An
 implementer free to drop their passthrough surface, or one who never had it,
-can put the provider layer under an OAP endpoint and have no second wire at
+can put the provider layer under an OXAP endpoint and have no second wire at
 all.
 
 Emulating inference as a tool-less single-submit session is possible and is not
@@ -556,7 +556,7 @@ not retarget a running run. The decision is
 
 An endpoint advertising optional `action.providers.attach` in `session_live`
 mode may accept `session.provider.attach.request` while a session exists. Its
-`provider` object names an OAP `model-provider-core` service and provider,
+`provider` object names an OXAP `model-provider-core` service and provider,
 not a vendor protocol or credential. Acceptance makes models available in
 that session's catalog but does not change `current_model_id`; the control
 layer switches separately. A combined stdio host does not attach its provider
@@ -564,7 +564,7 @@ implicitly.
 
 Resume, reconciliation, and replay are separate capabilities. Resume restores
 an attachment to execution or conversation state. Reconciliation returns an
-authoritative state snapshot. Replay returns historical canonical OAP events
+authoritative state snapshot. Replay returns historical canonical OXAP events
 from a cursor. A transcript reconstructed after resume is not event replay.
 When a requested replay cursor cannot be satisfied, an implementation must
 report an explicit gap and return authoritative state rather than silently

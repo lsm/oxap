@@ -11,7 +11,7 @@ python3 .claude/skills/verify/scripts/rust-acp-permission-projection.py --output
 The standalone public consumer combines TextRun, typed permission requests and
 the existing owned PromptBridge. It publishes requests, prepares immutable
 native replies, writes them outside the TextRun mutex and commits their
-correlated OAP resolutions. Parent completion/failure prepares cancellation
+correlated OXAP resolutions. Parent completion/failure prepares cancellation
 replies, which settle permissions before tool and parent terminals.
 
 The consumer and public Go adapter/session reference drive identical synthetic

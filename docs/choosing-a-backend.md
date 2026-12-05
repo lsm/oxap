@@ -6,7 +6,7 @@
 harness behind the same envelopes, and `oxap tui --backend <name>` runs the
 terminal UI over it. This page says what
 each backend needs before it starts. The pins come from `harnesses/*.json`,
-the only place a pin is written; what each harness cannot express in OAP is in
+the only place a pin is written; what each harness cannot express in OXAP is in
 the ledger linked from its row. [Two ways oxap runs a model](two-layers.md)
 says when to pick a harness over the built-in loop.
 

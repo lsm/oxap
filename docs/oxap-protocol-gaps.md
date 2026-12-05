@@ -1,6 +1,6 @@
 # oxap protocol gaps for a model backend
 
-What `oapx` implements of the OAP surface a control layer needs to use it as a
+What `oxap` implements of the OXAP surface a control layer needs to use it as a
 model backend without losing capabilities, checked against `main` on
 2026-10-17. HyperNeo is the first such control layer, and the order below is
 its order: the items that let a hub or daemon restart without losing a
@@ -14,8 +14,8 @@ replaces that list as the record of what is missing.
 
 Status words:
 
-- **implemented**: specified, and `oapx` does it on the path a control layer
-  uses, `oapx serve` (the hub) over its own loop or a harness adapter.
+- **implemented**: specified, and `oxap` does it on the path a control layer
+  uses, `oxap serve` (the hub) over its own loop or a harness adapter.
 - **partial**: specified and implemented, but with a gap the control layer
   would hit, named in the row.
 - **specified**: specified and not implemented.
@@ -31,18 +31,18 @@ Paths are relative to the repository root, and every line number is at
 
 | # | Feature | Status | Spec revision |
 |---|---|---|---|
-| 1 | Transcript persistence and load | partial (harness adapters), missing (oapx's own loop under `serve`) | yes, `transcript-load` is staged, not decided |
-| 2 | Resume attachment (reattach) | partial: implemented for harness adapters, not for oapx's own loop under `serve` | no |
+| 1 | Transcript persistence and load | partial (harness adapters), missing (oxap's own loop under `serve`) | yes, `transcript-load` is staged, not decided |
+| 2 | Resume attachment (reattach) | partial: implemented for harness adapters, not for oxap's own loop under `serve` | no |
 | 3 | Event replay with cursors | partial: implemented within one hub process, lost on restart | yes, for replay across a restart |
 | 4 | Run-scoped cancellation | implemented | no |
 | 5 | Admission receipts, stable run and submission identity | partial: stable within a process, not across a restart | no for the receipt; yes for identity across a restart |
-| 6 | Negotiated capabilities, `capabilities.updated` | implemented for what can change: request and response served; under `serve` the oapx catalog never moves, so there is nothing to announce | no |
+| 6 | Negotiated capabilities, `capabilities.updated` | implemented for what can change: request and response served; under `serve` the oxap catalog never moves, so there is nothing to announce | no |
 | 7 | queue, steer and btw delivery | partial: queue and steer implemented, btw specified and refused | no (btw needs its unit decided) |
-| 8 | Control-layer-provided tools (`action.tools.provide`) | implemented on oapx's own loop only | no |
+| 8 | Control-layer-provided tools (`action.tools.provide`) | implemented on oxap's own loop only | no |
 | 9 | `session.list` | implemented | no |
 | 10 | Endpoint and participant identity | partial: endpoint identity implemented, the hub is one participant | yes, for more than one participant |
 | 11 | Multi-connection session ownership | missing | yes |
-| 12 | Tool sources changed without a hub restart | partial: at open on ACP only; refused by oapx's own loop; no live change | yes, for a live change |
+| 12 | Tool sources changed without a hub restart | partial: at open on ACP only; refused by oxap's own loop; no live change | yes, for a live change |
 | 13 | Per-session environment and credential grants | missing | yes |
 
 ## Restart without losing context
@@ -55,40 +55,40 @@ questions still open: what the cursor is, what an entry is, whether a read is
 bounded, and how an endpoint with no store declines
 (`decisions/0012-persistence-is-not-in-v0.1-core.md:60`,
 `drafts/staged-units-graduation.md:4184`). Decision 0039 adds that entries
-and the cursor are OAP's vocabulary, not a harness's rows, and that the
-harness's store is the store of record until OAP has its own
+and the cursor are OXAP's vocabulary, not a harness's rows, and that the
+harness's store is the store of record until OXAP has its own
 (`decisions/0039-a-session-is-oaps-and-a-harness-is-where-it-runs.md:126`,
 `:148`). `transcript.delta` is deliberately not staged, because Pi's evidence
 contradicts it (`decisions/0012-persistence-is-not-in-v0.1-core.md:74`).
 Neither pair is in `schema/v0.1/envelope.schema.json`.
 
-**Implementation.** No OAP envelope. The nearest surface is the hub's
+**Implementation.** No OXAP envelope. The nearest surface is the hub's
 `work.read` op (`zig/src/hub/stdio.zig:39`, `:919`; `drafts/work.md:215`),
-which reads turns rather than OAP entries:
+which reads turns rather than OXAP entries:
 
 - For Codex, Claude Code, Pi, OpenCode and an ACP agent that advertises
   `loadSession`, it reads the harness's own transcript. That survives a hub
   restart (`zig/src/adapter/codex/adapter.zig:129`,
   `zig/src/adapter/claude/adapter.zig:162`, `zig/src/adapter/pi/adapter.zig:131`,
   `zig/src/adapter/opencode/adapter.zig:146`, `zig/src/adapter/acp/adapter.zig:160`).
-- For oapx's own loop, Hermes and DeepSeek, it answers only the turns the hub
+- For oxap's own loop, Hermes and DeepSeek, it answers only the turns the hub
   recorded in memory, and `serve` writes no message text to disk
   (`drafts/work.md:41`, `:229`). Those are gone after a restart.
 
-oapx's own loop can save and reload its transcript: it carries a transcript
+oxap's own loop can save and reload its transcript: it carries a transcript
 store and a history loader (`zig/src/adapter/oxap/adapter.zig:106`, `:109`,
 `:436`). But only the terminal UI wires them
-(`zig/src/tui/oxap_execution.zig:186`). `oapx serve` builds the adapter
-without either (`zig/src/tools/oxap.zig:322`), so a served oapx session
+(`zig/src/tui/oxap_execution.zig:186`). `oxap serve` builds the adapter
+without either (`zig/src/tools/oxap.zig:322`), so a served oxap session
 advertises "a session does not outlive the process"
 (`zig/src/adapter/oxap/adapter.zig:39`).
 
 **Status.** Partial for harness adapters, through the harness's store and
-`work.read`. Missing for oapx's own loop under `serve`, the loop that is
+`work.read`. Missing for oxap's own loop under `serve`, the loop that is
 HyperNeo's default for GLM, Kimi and DeepSeek.
 
-**Spec revision.** Yes. `transcript-load` must be decided before an OAP
-envelope exists. Wiring the oapx loop's existing transcript store into
+**Spec revision.** Yes. `transcript-load` must be decided before an OXAP
+envelope exists. Wiring the oxap loop's existing transcript store into
 `serve` needs no revision, and it is the first step that gives that loop
 durable history.
 
@@ -111,7 +111,7 @@ left behind (`drafts/agent-service.md:72`, `:1398`).
   `zig/src/adapter/opencode/adapter.zig:38`, `zig/src/adapter/pi/adapter.zig:69`);
 - native in DeepSeek, through `session/resume` with the bound native id right
   after `initialize` (`zig/src/adapter/deepseek/adapter.zig:38`);
-- emulated in oapx's own loop, but only with a history loader
+- emulated in oxap's own loop, but only with a history loader
   (`zig/src/adapter/oxap/adapter.zig:64`). Under `serve` it advertises the
   unsaved descriptor without reopen (`:35`, `:180`), for the reason in row 1.
 
@@ -120,9 +120,9 @@ no session" because reattach is staged. That row is stale: reattach has
 landed.
 
 **Status.** Partial. Implemented for every pinned harness; not available on
-oapx's own loop under `serve`.
+oxap's own loop under `serve`.
 
-**Spec revision.** No. The oapx gap closes with row 1's wiring.
+**Spec revision.** No. The oxap gap closes with row 1's wiring.
 
 ### 3. Event replay with cursors
 
@@ -151,7 +151,7 @@ promise.
 **Spec.** `run.cancel` targets a run, and acceptance is judged when the cancel
 is checked (`decisions/0041-cancel-acceptance-is-judged-when-the-cancel-is-checked.md:46`).
 
-**Implementation.** oapx's own loop: native, "cancelling a run leaves its
+**Implementation.** oxap's own loop: native, "cancelling a run leaves its
 session open" (`zig/src/adapter/oxap/adapter.zig:48`). The historical
 conflict, that a cancel closed the session (`docs/oxap-alignment.md`,
 *Conflicts raised*), no longer holds. For harnesses, Codex is native
@@ -188,7 +188,7 @@ restart, which belongs with row 1's persistence decision.
 **Implementation.** Request and response are served by every adapter, with a
 capability revision checked on every optional feature. Nothing in
 `zig/src` emits `capabilities.updated`, and under `serve` nothing needs to: the
-only caller of the oapx adapter's `setCatalog` is the terminal UI's own model
+only caller of the oxap adapter's `setCatalog` is the terminal UI's own model
 refresh (`zig/src/tui/oxap_execution.zig:1019`), so a served entry's catalog is
 fixed when the entry is built. The loop's `models.list` reason says so
 (`zig/src/adapter/oxap/adapter.zig:55`); its "no capabilities.updated" applies
@@ -208,7 +208,7 @@ the delivery enum (`schema/v0.1/session.schema.json:7`) and the conformance
 draft (`drafts/conformance.md:38`), but its unit is not decided
 (`decisions/0007-queue-delivery.md:690`).
 
-**Implementation.** oapx's own loop: `queue` and `steer` native
+**Implementation.** oxap's own loop: `queue` and `steer` native
 (`zig/src/adapter/oxap/adapter.zig:42`, `:43`). Harnesses: OpenCode `queue`
 native (`zig/src/adapter/opencode/adapter.zig:34`), Pi `steer` emulated
 (`zig/src/adapter/pi/adapter.zig:66`). The rest refuse both. No adapter takes
@@ -226,12 +226,12 @@ native (`zig/src/adapter/opencode/adapter.zig:34`), Pi `steer` emulated
 **Spec.** `decisions/0011-control-layer-provided-tools.md:81` (provided at
 open) and `:139` (a call is an interaction).
 
-**Implementation.** oapx's own loop: native, up to 64 tools
+**Implementation.** oxap's own loop: native, up to 64 tools
 (`zig/src/adapter/oxap/adapter.zig:54`). The hub routes the resolution to the
 session (`zig/src/hub/hub.zig:1197`). No harness adapter advertises it, so every one
 refuses a provided tool at open, as Decision 0011 requires.
 
-**Status.** Implemented on oapx's own loop, which is where HyperNeo needs it.
+**Status.** Implemented on oxap's own loop, which is where HyperNeo needs it.
 
 **Spec revision.** No.
 
@@ -244,12 +244,12 @@ accepts; no adapter declares `session_live` for it.
 
 **Implementation.** The operator's sources come from the registry document,
 read at start. Of the adapters, only ACP attaches a source at open
-(`zig/src/adapter/acp/adapter.zig:117`). oapx's own loop refuses an open that
+(`zig/src/adapter/acp/adapter.zig:117`). oxap's own loop refuses an open that
 carries one (`zig/src/adapter/oxap/adapter.zig:186`), so its tools are its
 workspace tools plus provided tools (row 8).
 
 **Status.** Partial. On ACP a new session can attach a source without a
-restart. On oapx's own loop no source can be attached at all. No open session
+restart. On oxap's own loop no source can be attached at all. No open session
 can change its sources, and changing the operator's list needs a restart.
 
 **Spec revision.** Yes, for a live change to an open session.
@@ -276,7 +276,7 @@ harness's own sessions where the adapter can list them (`drafts/agent-service.md
 **Spec.** `protocol.initialize.response` declares the endpoint id, and every
 agent `requested_by` must be it. An open names its participant.
 
-**Implementation.** Every adapter names its endpoint, for example oapx's own
+**Implementation.** Every adapter names its endpoint, for example oxap's own
 loop (`zig/src/adapter/oxap/adapter.zig:69`). The hub, though, is
 one participant: "The daemon is participant `user`" (`drafts/agent-service.md:220`).
 
@@ -317,8 +317,8 @@ wire, which Decision 0025 currently rules out.
 ## Harness coverage
 
 HyperNeo's provider-by-harness matrix: GLM, Kimi and DeepSeek default to
-oapx's own loop, with other harnesses optional; Claude stays on the Claude
-Agent SDK and does not go through OAP; Codex, Copilot and OpenCode go through
+oxap's own loop, with other harnesses optional; Claude stays on the Claude
+Agent SDK and does not go through OXAP; Codex, Copilot and OpenCode go through
 their native CLI or server; Devin goes through ACP. Priority follows that
 matrix.
 
@@ -327,14 +327,14 @@ Levels are the adapter's own feature table. "Model switch" is
 
 | Harness | Adapter | Sessions and resume | Tools | Permissions | Model switch | Missing | HyperNeo priority |
 |---|---|---|---|---|---|---|---|
-| oapx's own loop | `zig/src/adapter/oxap/adapter.zig:169`, served at `zig/src/tools/oxap.zig:322` | live only under `serve`; reopen needs the history loader `serve` does not wire (`:64`, `:180`) | native, plus `action.tools.provide` (`:51`, `:54`); no tool sources (`:186`) | native (`:44`) | native (`:56`) | transcript persistence and reopen under `serve` (rows 1 and 2); tool sources (row 12); `capabilities.updated` (row 6) | **P0** |
+| oxap's own loop | `zig/src/adapter/oxap/adapter.zig:169`, served at `zig/src/tools/oxap.zig:322` | live only under `serve`; reopen needs the history loader `serve` does not wire (`:64`, `:180`) | native, plus `action.tools.provide` (`:51`, `:54`); no tool sources (`:186`) | native (`:44`) | native (`:56`) | transcript persistence and reopen under `serve` (rows 1 and 2); tool sources (row 12); `capabilities.updated` (row 6) | **P0** |
 | Codex app-server | `zig/src/adapter/codex/adapter.zig:129` | reopen native (`zig/src/adapter/codex/session.zig:1251`); native list and read | degraded, observed families (`:1233`) | native (`:1232`) | per run only, `run.model_selection` (`:1239`) | a session model switch; models list; `action.tools.provide` | P1 |
 | Copilot CLI (headless server) | none; the reducer is `zig/src/adapter/copilot/session.zig`, tools and permissions in review (#1166) | not wired | not wired | not wired | not wired; the native `session.model.switchTo` exists | the adapter, its catalog entry, corpus and `--backend` wiring | P1 |
 | OpenCode server | `zig/src/adapter/opencode/adapter.zig:146` | reopen native (`:38`); native list and read | native (`:21`) | native (`:20`) | none; models list degraded (`:24`) | model switch | P1 |
 | ACP (Devin) | `zig/src/adapter/acp/adapter.zig:160` | reopen native (`:103`); native list and read | degraded, observed only (`:116`) | native (`:119`) | in review (#1163); models list degraded (`:105`) | model switch (#1163); permissions answered at cancel (#1168) | P1 |
 | Pi | `zig/src/adapter/pi/adapter.zig:131` | reopen native (`:69`); native list and read | degraded (`:52`) | unavailable (`:51`) | none | permissions, model switch, models list | P2 |
-| DeepSeek's own harness | `zig/src/adapter/deepseek/adapter.zig:106` | native reopen through `session/resume` | degraded (`:19`) | unavailable (`:18`) | none | cancel (`:23`), permissions, model switch | P3 (oapx's loop is the default for DeepSeek) |
-| Claude Code / Agent SDK | `zig/src/adapter/claude/adapter.zig:162` | reopen native (`:27`); native list and read | degraded (`:43`) | native (`:46`) | none | model switch | P3 (HyperNeo keeps Claude on the Agent SDK, outside OAP) |
+| DeepSeek's own harness | `zig/src/adapter/deepseek/adapter.zig:106` | native reopen through `session/resume` | degraded (`:19`) | unavailable (`:18`) | none | cancel (`:23`), permissions, model switch | P3 (oxap's loop is the default for DeepSeek) |
+| Claude Code / Agent SDK | `zig/src/adapter/claude/adapter.zig:162` | reopen native (`:27`); native list and read | degraded (`:43`) | native (`:46`) | none | model switch | P3 (HyperNeo keeps Claude on the Agent SDK, outside OXAP) |
 
 ## HyperNeo's plan against this inventory
 
@@ -343,29 +343,29 @@ From the dependency analysis of HyperNeo's `docs/architecture/oap-backend-plan.m
 
 - **Available today:** PR 6 (open, submit, `events` after a cursor,
   run-scoped cancel, admission receipts, state), PR 8 (permissions and
-  questions on oapx's own loop), PR 9 (`action.tools.provide` on oapx's own
+  questions on oxap's own loop), PR 9 (`action.tools.provide` on oxap's own
   loop), PR 12's queue and steer.
-- **Blocked:** PR 10 and PR 12's restart recovery, on rows 1 and 2 for oapx's
+- **Blocked:** PR 10 and PR 12's restart recovery, on rows 1 and 2 for oxap's
   own loop. A seeded reopen (a new session plus a summary) still works.
 - **Degraded by harness choice:** PR 9's provided tools reach only sessions
-  on oapx's own loop, because no Codex, OpenCode or Copilot adapter advertises
+  on oxap's own loop, because no Codex, OpenCode or Copilot adapter advertises
   `action.tools.provide`. Copilot is not a served backend yet.
 
 What a control layer has to assume today, which the spec should state:
 
 1. A cursor is a per-run sequence held in memory. After a hub restart every
    cursor is a gap, and catching up is `work.read`, not replay (row 3).
-2. After a hub restart, `open` with `reopen` on a session of oapx's own loop
+2. After a hub restart, `open` with `reopen` on a session of oxap's own loop
    is refused `unsupported_feature` (`zig/src/adapter/oxap/adapter.zig:189`),
    while the harness adapters reopen it from the session history (row 2).
 3. No hub-wide "no run is active" answer exists; a supervisor that must not
    restart mid-run derives it from `sessions` and each session's state.
 4. `environment` is per adapter entry, so one proxy token covers every
    session of that entry (row 13).
-5. oapx's own loop queues at most 8 runs behind the running one
+5. oxap's own loop queues at most 8 runs behind the running one
    (`zig/src/adapter/oxap/adapter.zig:25`, `:73`), and the descriptor's
    `max_queued_runs_per_session` says so.
-6. oapx's own loop refuses a model switch `run_active` while a run is live or
+6. oxap's own loop refuses a model switch `run_active` while a run is live or
    queued (`zig/src/adapter/oxap/adapter.zig:1701`).
 7. A second hub on one session history is refused while the first holds its
    lock (`zig/src/hub/binding.zig:146`), so each daemon needs its own
@@ -373,11 +373,11 @@ What a control layer has to assume today, which the spec should state:
 
 ## What to do first
 
-1. Wire the oapx loop's transcript store and history loader into `serve`, so a
-   served oapx session survives a hub restart and reopens (rows 1 and 2). No
+1. Wire the oxap loop's transcript store and history loader into `serve`, so a
+   served oxap session survives a hub restart and reopens (rows 1 and 2). No
    spec revision.
 2. Decide `transcript-load` (row 1), answering Decision 0012's four questions,
-   so a control layer can read an OAP session's history in OAP's vocabulary.
+   so a control layer can read an OXAP session's history in OXAP's vocabulary.
 3. Decide whether replay may span a restart (row 3), and with it the identity
    of runs across one (row 5).
 4. Land the Copilot adapter and the model-switch gaps on the P1 harnesses.

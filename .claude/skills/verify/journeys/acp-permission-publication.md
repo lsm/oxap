@@ -1,6 +1,6 @@
 # ACP permission publication and prompt settlement
 
-Build the ReleaseSafe `oapx` binary, then run from the repository root:
+Build the ReleaseSafe `oxap` binary, then run from the repository root:
 
 ```sh
 python3 .claude/skills/verify/scripts/acp-permission-publication.py --output-dir /tmp/oxap-acp-permission-check
@@ -11,7 +11,7 @@ GOMAXPROCS=8 go test -race ./go/adapter/acp -run '^Test(PromptSettlementResolves
 The standalone public Go consumer starts a synthetic ACP agent over real stdio.
 The agent requests two permissions and waits on a local Unix-socket barrier
 until the consumer has observed both events before completing its prompt.
-Both permissions must resolve once, before the run terminal. The generated OAP
+Both permissions must resolve once, before the run terminal. The generated OXAP
 trace must pass Go, Rust and Zig validation. Removing one resolution and
 renumbering the remaining events must yield only
 `pending_interaction_at_terminal` in all three. No live ACP harness or credentials

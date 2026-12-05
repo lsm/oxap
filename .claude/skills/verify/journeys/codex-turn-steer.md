@@ -18,7 +18,7 @@ original run's terminal, and the guidance in the next model request. Both a
 wrong target and a completed target must be refused. A steer with run controls
 must be refused for the specific control, with an unadvertised control taking
 precedence over an advertised one. The script retains the native requests,
-OAP events and hub stderr.
+OXAP events and hub stderr.
 
 Run the raw stdio agent endpoint against the scripted Codex app server to
 test the case where a native delta arrives before the steer acknowledgment.

@@ -5,7 +5,7 @@ its own interpreter. Pass `--python-sdk /path/to/python3.11-or-newer` to overrid
 
 After changing tool-event SDK projection, install the root and client dependencies
 with `npm ci --ignore-scripts` and `npm --prefix clients/ts ci --ignore-scripts`,
-rebuild `oapx`, then run:
+rebuild `oxap`, then run:
 
 ```sh
 python3 .claude/skills/verify/scripts/sdk-command-result.py --output-dir /tmp/oxap-sdk-command-<unique-name>

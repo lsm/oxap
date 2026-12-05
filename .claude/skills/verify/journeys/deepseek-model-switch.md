@@ -10,8 +10,8 @@ refuse the switch once it has run (Decision 0028). The unit tests in
 each check one tree. The served check compares them over stdio:
 
 ```sh
-zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oapx"
-OXAP_ZIG_BIN="$EVIDENCE/oapx/bin/oxap" go test ./go/cmd/goxap/ \
+zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oxap"
+OXAP_ZIG_BIN="$EVIDENCE/oxap/bin/oxap" go test ./go/cmd/goxap/ \
   -run 'TestBackendsMatchOxap/deepseek-switch' -count=1 -v
 ```
 
@@ -33,7 +33,7 @@ session. Run the same scenario against each binary:
 ```sh
 go build -o "$EVIDENCE/goxap" ./go/cmd/goxap
 CARGO_TARGET_DIR="$EVIDENCE/rust" cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
-python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/oapx/bin/oxap"
+python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/oxap/bin/oxap"
 python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/goxap" --verb hub
 python3 .claude/skills/verify/scripts/stdio-deepseek-model-switch.py "$EVIDENCE/rust/debug/oxap-rust-hub" --verb serve
 ```

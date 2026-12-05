@@ -9,11 +9,11 @@ npm run build:sdk
 python3 - <<'PY'
 import os, subprocess, tempfile
 from pathlib import Path
-with tempfile.TemporaryDirectory(prefix='oap-smoke-observe-') as root:
+with tempfile.TemporaryDirectory(prefix='oxap-smoke-observe-') as root:
     env = dict(os.environ, TMPDIR=root, TMP=root, TEMP=root, NODE_DISABLE_COMPILE_CACHE='1')
     env.pop('NODE_TEST_CONTEXT', None)
     env.pop('OXAP_SDK_BINARY_PATH', None)
-    env['OXAP_SDK_BINARY_PATH'] = str(Path(root) / 'missing-oapx')
+    env['OXAP_SDK_BINARY_PATH'] = str(Path(root) / 'missing-oxap')
     result = subprocess.run(['node', '--test', 'dist/test/oxap_binary_smoke.test.js'], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
     print(result.stdout)
     remaining = sorted(p.name for p in Path(root).iterdir())

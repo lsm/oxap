@@ -1,4 +1,4 @@
-# Open Agent Protocol Model Provider Core
+# OXAP Model Provider Core
 
 Status: draft
 Profile ID: `oxap.model-provider-core`
@@ -311,16 +311,16 @@ profile — a single profile constant, a hello that rejects anything else, a
 profile mismatch on any envelope mapped to a decode error, and no flag that
 widens it. Its other mode hosts auth, provider and agent protocol servers in one
 process over a line binding, but those speak that project's own native wire, and
-none of its OAP files is reachable from that path.
+none of its OXAP files is reachable from that path.
 
 So the **architecture** is already there — a provider protocol server behind a
 line binding — and a serving mode for this profile would be a translation layer
-over it rather than new plumbing, the same relationship its OAP bridge has to
+over it rather than new plumbing, the same relationship its OXAP bridge has to
 its agent loop. What does not exist anywhere is a mode that speaks this profile.
 The shape is there; the mode is not, and building it is the work.
 
 [The provider stdio binding](provider-stdio.md) is the transport, and it is the
-same shape as [the endpoint binding](endpoint-stdio.md) — raw OAP envelopes, one
+same shape as [the endpoint binding](endpoint-stdio.md) — raw OXAP envelopes, one
 per line, the profile distinguishing which vocabulary is in play. What it adds
 is what a connection carrying many inferences at once needs, and the credential
 channel this profile leaves to a binding.
@@ -342,7 +342,7 @@ Eighteen, in five groups.
 control requires it on `capabilities.response` and `models.response`: the whole
 content is bound to one descriptor snapshot.
 
-`oapx` reloads its served catalog after a sign-in, and after refusing a
+`oxap` reloads its served catalog after a sign-in, and after refusing a
 provider whose key appeared out of band, so its revision follows the catalog:
 it is the build's version, `+`, and a digest of the described providers and
 listed models. A reload that changes either list changes the revision, and one
@@ -415,7 +415,7 @@ own dataset records on some models — is not in v0.1: no provider in the eviden
 publishes one, and a shape nothing fills is a claim about the schema rather than
 about a model.
 
-`oapx` publishes `cost`, `release_date` and `family` from models.dev's entry for
+`oxap` publishes `cost`, `release_date` and `family` from models.dev's entry for
 a model whenever it reads models.dev for that model's limits, which is most
 rows, since few listings carry every limit. A rate models.dev omits, or lists
 as negative, stays absent, and an empty string is not published. A catalog row
@@ -424,7 +424,7 @@ carries every limit publishes none of the three. Anthropic always reads it when
 a credential is present, so an Anthropic model models.dev lists publishes its
 facts whatever its listing carries.
 
-`oapx` publishes `lifecycle: deprecated` for a model whose own models.dev entry
+`oxap` publishes `lifecycle: deprecated` for a model whose own models.dev entry
 says `status: deprecated`, and reads models.dev for that whenever the row has a
 models.dev key, whatever its listing carries. The entry is matched by the exact
 model id under the row's models.dev key, so `glm-5` being deprecated says
@@ -448,7 +448,7 @@ and its capability revision. The provider listing is available while the
 refresh runs and remains available if the download fails.
 
 Provider catalog rows may state request `headers` as literal strings or as
-`{"env":"NAME"}` references. `oapx` resolves environment references when the
+`{"env":"NAME"}` references. `oxap` resolves environment references when the
 provider is used; a missing or empty value prevents its request. Catalog headers
 accompany model discovery and inference. An explicit model or endpoint override
 header of the same name takes precedence, case-insensitively.
@@ -461,13 +461,13 @@ on model discovery and inference. Models requiring other endpoints are not
 offered on that row.
 
 OpenCode Zen and OpenCode Go serve each model on the wire its models.dev entry
-names through the entry's own `provider.npm`, and `oapx` reads that for those two
+names through the entry's own `provider.npm`, and `oxap` reads that for those two
 rows only. `@ai-sdk/openai` publishes the model on `openai-responses`,
 `@ai-sdk/anthropic` on `anthropic-messages` and `@ai-sdk/openai-compatible` on
 `openai-completions`, each with the base URL the catalog gives that row for the
 wire; a model whose entry names no package, or a wire the row does not declare,
 keeps the row's default. A model whose entry names any other package is not
-offered, because `oapx` has no wire that speaks it and the provider refuses it
+offered, because `oxap` has no wire that speaks it and the provider refuses it
 on the ones it has; this is the one place models.dev, rather than the
 provider's listing, decides that a listed model is omitted.
 
@@ -555,7 +555,7 @@ envelope. A native `ModelDescriptor` states `auth_status` as required
 (`docs/v1-sdk-agent-provider-spec.md`), and the native readers keep it that way:
 a native response that omits it is malformed there and is not repaired by this
 rule. The two envelopes have different requiredness on this member, and
-conflating them would either excuse a native omission or over-refuse an OAP
+conflating them would either excuse a native omission or over-refuse an OXAP
 one.
 
 **A reader that judges a present value, and one that coerces it, are not
@@ -571,7 +571,7 @@ distinction this member exists to carry.
 **What the tree does today, measured, without settling which set is
 conforming.** `common.schema.json` publishes seven literals — `authenticated`,
 `login_required`, `expired`, `refreshing`, `login_in_progress`, `failed`,
-`unknown` — and the OAP readers validate a present value against that set, so
+`unknown` — and the OXAP readers validate a present value against that set, so
 `refreshing` and `login_in_progress` are accepted and carried through today.
 The paragraph above excludes those two from this profile as transient states.
 **That disagreement is open, and nothing here resolves it**: this profile, the
@@ -1289,7 +1289,7 @@ holds. A caller holding a key the implementation has never seen — bring your o
 key, a per-tenant key, Vertex's documented per-call key — cannot introduce one.
 
 An implementation that keeps a native path beside this profile pays nothing for
-that gap: it expresses the case natively and lets OAP be the lossy outer wire.
+that gap: it expresses the case natively and lets OXAP be the lossy outer wire.
 An implementation whose *only* inference wire is this profile cannot do what the
 profile cannot express, and dropping a documented provider path is a real loss.
 
@@ -1651,10 +1651,10 @@ not to delete every such member, because some of them carry things a deployment
 genuinely needs. It is to make sure a correct path exists, make the incorrect
 path non-conformant, and catch the cases a validator can see.
 
-**What oapx forwards today.** oapx accepts one caller header: the session header
+**What oxap forwards today.** oxap accepts one caller header: the session header
 a provider's catalog endpoint names (`session_header`, for example
 `x-opencode-session` on OpenCode Go), matched without regard to case. Its value,
-with surrounding spaces and tabs trimmed as HTTP does, replaces the session key oapx would otherwise derive from the system prompt and
+with surrounding spaces and tabs trimmed as HTTP does, replaces the session key oxap would otherwise derive from the system prompt and
 first user message, so a caller can keep calls with different prompts in one
 upstream session. A blank value, or one carrying a control character (any byte
 below 0x20 but tab, or 0x7F), is refused with `invalid_request`, and any other
@@ -1888,7 +1888,7 @@ An implementation claiming `oxap.model-provider-core`:
 
 1. Answers `provider.describe.request`, naming each described provider's
    `wire` and `framing`. An implementation that serves a provider only once it
-   can reach it, as `oapx` does with a credential (#355), may describe none
+   can reach it, as `oxap` does with a credential (#355), may describe none
    until one is present; it still answers, and an `inference.create.request`
    naming a provider that awaits a credential is refused as
    `credential_missing` rather than `model_not_found`, and one whose credential
@@ -2074,7 +2074,7 @@ serialization or tests passes the sweep while never reaching the provider — an
 every member of a type that round-trips through its own codec has such a reader.
 A fourth case was found this way and not by the probe: a replayed `reasoning`
 content part was decoded, cloned, serialized and asserted on, and then dropped
-by the one function that turns an OAP message into a provider request, whose
+by the one function that turns an OXAP message into a provider request, whose
 switch handled `text` and fell through everything else. "Has a consumer" was
 true and useless.
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes the design for implementing an agent loop in the Makai Zig codebase, mirroring the pi-mono TypeScript implementation. The agent package provides:
+This document describes the design for implementing an agent loop in the OXAP Zig codebase, mirroring the pi-mono TypeScript implementation. The agent package provides:
 
 1. **Low-level API**: `agentLoop()` / `agentLoopContinue()` functions - stateless generator functions
 2. **High-level API**: `Agent` class - stateful, manages subscriptions, queues messages
@@ -1095,7 +1095,7 @@ pub fn main() !void {
 
 ## Differences from pi-mono
 
-| Aspect | pi-mono (TypeScript) | Makai (Zig) |
+| Aspect | pi-mono (TypeScript) | OXAP (Zig) |
 |--------|---------------------|-------------|
 | Memory | GC | Manual with deinit |
 | Async | Promise/async-await | Polling-based (can add fiber later) |

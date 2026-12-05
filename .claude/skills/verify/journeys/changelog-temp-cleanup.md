@@ -8,7 +8,7 @@ after it exits. It removes only its own root, including on failure.
 python3 - <<'PY'
 import os, subprocess, tempfile
 from pathlib import Path
-with tempfile.TemporaryDirectory(prefix='oap-changelog-observe-') as root:
+with tempfile.TemporaryDirectory(prefix='oxap-changelog-observe-') as root:
     env = dict(os.environ, TMPDIR=root, TMP=root, TEMP=root, NODE_DISABLE_COMPILE_CACHE='1')
     env.pop('NODE_TEST_CONTEXT', None)
 

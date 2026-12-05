@@ -33,7 +33,7 @@ zig test --dep oxap_types -Mroot=zig/src/adapter/contract.zig -Moxap_types=zig/s
 zig build --build-file zig/build.zig test-unit-adapter -Doptimize=ReleaseSafe -j4
 ```
 
-The oapx endpoint test submits optional empty text beside required text, checks
+The oxap endpoint test submits optional empty text beside required text, checks
 that the native tool receives the answer, preserves `text: ""` in the resolved
 event, and validates the complete emitted exchange. Pi's required text dialog
 must still reject empty text without writing a native response. No

@@ -316,7 +316,7 @@ finished its turn, not that the work is finished. Three things follow:
   task. Closing a session ends its jobs, so a host that closes at its first
   terminal loses a moved command. Such a host has to read `state.tasks` first.
 
-Triggered runs are not on the wire yet, so `oapx` adopts `run.started.trigger` and
+Triggered runs are not on the wire yet, so `oxap` adopts `run.started.trigger` and
 `session.task.*` from `drafts/triggered-runs.md` before the budget lands. The
 budget must not land first, or it would strand results.
 
@@ -340,7 +340,7 @@ waiting on a long command stays resident, and slow commands become the common
 case once this rule moves them.
 
 What has to stay alive is the process and one exit watch, not the agent. So for
-`oapx`:
+`oxap`:
 
 - The job table moves out of the session to the Hub, then to a reactor at stage 6.
   A row holds the session id, `task_id`, process group, `output_path`, deadline and
@@ -371,7 +371,7 @@ The loop alone cannot reach the goal, because the Hub is the first bottleneck, s
 this work comes first and does not wait for the reactor.
 
 `Hub.pump` visits every entry each pass: `drive` pumps it, then `drain` reads it.
-`awaitAny` rebuilds a `pollfd` list of every session too. For `oapx`, `pump` also
+`awaitAny` rebuilds a `pollfd` list of every session too. For `oxap`, `pump` also
 records each streamed event on that one thread.
 
 These fit the existing loop:
@@ -429,7 +429,7 @@ home, and run parking extends it rather than restating it:
 
 | Level | What it does | Condition |
 |---|---|---|
-| Session (#1615) | Stops an idle session's harness and keeps the session in Hub memory | No active run, no pending interaction, no tool source that cannot be restored, and no live job. A third-party adapter parks only if it declares it can report live background work. For `oapx`, a job in the Hub's table does not count |
+| Session (#1615) | Stops an idle session's harness and keeps the session in Hub memory | No active run, no pending interaction, no tool source that cannot be restored, and no live job. A third-party adapter parks only if it declares it can report live background work. For `oxap`, a job in the Hub's table does not count |
 | Run (stage 7) | Saves a run to disk and frees it, on the new loop | The run is in `idle`, `gate`, `backoff` or a model or tool queue, and no tool source is live. A job in the table does not count |
 
 A subscriber blocks neither level. Both use one resident summary, so `state` can
@@ -585,7 +585,7 @@ every agent parked at a gate, then released through the tool queue:
 Read these numbers as a ceiling, not a forecast.
 
 - It has no real permission engine: anything but `Read` simply gates. It also has
-  no OAP envelopes or validation, replay, subscriptions, steering, compaction, MCP,
+  no OXAP envelopes or validation, replay, subscriptions, steering, compaction, MCP,
   background jobs, TLS in the run path, credentials, or second provider.
 - Its histories are a few short messages, so the 2 KiB and 10 KiB figures say
   little about a real session.
@@ -625,7 +625,7 @@ The agent limit starts moving at stage 5, and the Hub's bottleneck moves at stag
 
 [Slow commands](#slow-commands) is its own track, because it works on the existing
 loop and does not wait for the reactor. Triggered runs and `session.task.*` in
-`oapx` land first, then the budget. Its acceptance test:
+`oxap` land first, then the budget. Its acceptance test:
 
 - A long command returns in about 5 s with its `task_id`, and the model keeps
   working.
