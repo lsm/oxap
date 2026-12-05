@@ -49,6 +49,11 @@ A submit request requires a session ID and exactly one user text message.
 Go and Rust distinguish unsupported roles and structured content from an
 invalid request shape. Zig currently reports invalid submission for both.
 
+Rust's lifecycle reducer projects an unsolicited native inbox cancellation as
+`run.failed`. An OXAP `run.cancelled` event requires an accepted cancel
+exchange under Decision 0002. The Go and Zig reducers currently project a
+matching inbox cancellation directly as `run.cancelled`.
+
 ## Corpus and process evidence
 
 The v2.2.7 corpus is retained as a floor with its original native frames and

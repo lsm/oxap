@@ -73,6 +73,9 @@ with fixture["fake_http"]() as endpoint:
 PY
 ```
 
-Require exit 0 with one inbox delivery for the prompt's receipt and one
-successful execution. The consumer observes native frames before the OXAP
-session reducer is connected.
+Require exit 0 with one `run.started` event at sequence 1 for the matching
+inbox delivery and one `run.completed` event at sequence 2 with the final
+fixture text. The consumer supplies the output captured from the fixture
+stream to the reducer. Use `--test run_events` to check that unsolicited
+withdrawal and interruption fail once and that unrelated inbox deliveries
+produce no run event.

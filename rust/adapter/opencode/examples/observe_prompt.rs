@@ -1,7 +1,10 @@
 use std::time::Duration;
 
+use oxap_adapter::runtime::Runtime;
 use oxap_adapter_opencode::client::{Client, CreateSessionRequest, Options};
-use oxap_adapter_opencode::native::{observe_run, PromptRequest, RunObservation};
+use oxap_adapter_opencode::events::{RunEvents, RunOutput};
+use oxap_adapter_opencode::native::{decode_data, observe_run, PromptRequest, TYPE_TEXT_ENDED};
+use oxap_protocol::{EnvelopeType, MessageContent, RunCompletedPayload};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let endpoint = std::env::args()
@@ -20,18 +23,53 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     )?;
 
-    let mut delivered = 0;
+    let mut reducer = RunEvents::new(
+        "session-1".into(),
+        "run-1".into(),
+        receipt.id,
+        "fixture/fixture".into(),
+        "fixture-revision".into(),
+        Runtime::default(),
+    );
+    let mut output = RunOutput::default();
+    let mut starts = 0;
     loop {
-        match observe_run(&events.next_event()?)? {
-            Some(RunObservation::InboxDelivered { inbox_id }) if inbox_id == receipt.id => {
-                delivered += 1;
+        let event = events.next_event()?;
+        if event.kind == TYPE_TEXT_ENDED {
+            let data: serde_json::Value = decode_data(&event)?;
+            let text = data["text"].as_str().ok_or("missing fixture text")?;
+            output.content = MessageContent::from_text(text);
+        }
+        let Some(observation) = observe_run(&event)? else {
+            continue;
+        };
+        let Some(envelope) = reducer.observe(observation, &output)? else {
+            continue;
+        };
+        match &envelope.envelope_type {
+            kind if *kind == EnvelopeType::RUN_STARTED && envelope.sequence == Some(1) => {
+                starts += 1
             }
-            Some(RunObservation::ExecutionSucceeded) if delivered == 1 => {
-                println!("inbox deliveries={delivered}, successful executions=1");
+            kind if *kind == EnvelopeType::RUN_COMPLETED
+                && starts == 1
+                && envelope.sequence == Some(2) =>
+            {
+                let terminal: RunCompletedPayload = envelope.decode_payload()?;
+                let text = terminal
+                    .final_response
+                    .content
+                    .text()
+                    .ok_or("missing response")?;
+                if text.is_empty() {
+                    return Err("empty fixture response".into());
+                }
+                println!(
+                    "run starts={starts}, completions=1, final text bytes={}",
+                    text.len()
+                );
                 return Ok(());
             }
-            Some(outcome) => return Err(format!("unexpected observation: {outcome:?}").into()),
-            None => {}
+            other => return Err(format!("unexpected run event: {other}").into()),
         }
     }
 }
