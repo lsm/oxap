@@ -19,6 +19,7 @@ const reopen_recovery_reason = "Pi restored the bound conversation and reports t
 const Binding = struct {
     sessionId: []const u8,
     sessionFile: []const u8,
+    tool_choice: ?std.json.Value = null,
 };
 
 fn readBinding(arena: std.mem.Allocator, raw: []const u8) !Binding {
@@ -47,6 +48,53 @@ fn readBinding(arena: std.mem.Allocator, raw: []const u8) !Binding {
     return binding;
 }
 
+fn selectionRefusal(refusal: *contract.Refusal, detail: []const u8, tool: []const u8) contract.Failure {
+    refusal.* = .{ .feature = contract.feature_session_tool_selection, .reason = contract.reason_unsatisfiable, .detail = detail, .tool = tool };
+    return error.UnsupportedFeature;
+}
+
+fn parseSelection(arena: std.mem.Allocator, text: []const u8, refusal: *contract.Refusal) contract.Failure!contract.ToolChoice {
+    return contract.parseToolChoice(arena, text) catch |err| switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.InvalidPolicy => selectionRefusal(refusal, try contract.toolChoiceDefect(arena, text), ""),
+    };
+}
+
+fn toolFlags(arena: std.mem.Allocator, args: []const []const u8, raw: ?[]const u8, refusal: *contract.Refusal) contract.Failure![]const []const u8 {
+    const text = raw orelse return &.{};
+    const policy = try parseSelection(arena, text, refusal);
+    for (args) |arg| {
+        const flag = arg[0 .. std.mem.indexOfScalar(u8, arg, '=') orelse arg.len];
+        if (oneOf(flag, &.{ "--tools", "-t", "--exclude-tools", "-xt", "--no-tools", "-nt", "--no-builtin-tools", "-nbt" })) {
+            return selectionRefusal(refusal, "Pi launch arguments already select tools", "");
+        }
+    }
+    const names = policy.allowed orelse policy.disallowed;
+    var names_mcp = false;
+    for (names) |name| {
+        names_mcp = names_mcp or std.mem.startsWith(u8, name, "mcp__");
+        if (name.len == 0 or std.mem.trim(u8, name, &std.ascii.whitespace).len != name.len or std.mem.indexOfAny(u8, name, ",*\x00") != null or name[0] == '+' or name[0] == '-') {
+            return selectionRefusal(refusal, "the name is not a literal Pi tool selector", name);
+        }
+    }
+    const joined = try std.mem.join(arena, ",", names);
+    const allow = policy.allowed != null;
+    const selection = if (allow and names.len > 0 and !names_mcp) try std.mem.concat(arena, u8, &.{ joined, ",mcp__" }) else joined;
+    return try arena.dupe([]const u8, &.{ if (allow) "--tools" else "--exclude-tools", selection });
+}
+
+fn retainedChoice(arena: std.mem.Allocator, bound: Binding, requested: ?[]const u8, refusal: *contract.Refusal) contract.Failure!?[]const u8 {
+    const kept = if (bound.tool_choice) |raw| try json_encode.valueAlloc(arena, raw) else null;
+    if (requested) |raw| {
+        _ = try parseSelection(arena, raw, refusal);
+        const value = std.json.parseFromSliceLeaky(std.json.Value, arena, raw, .{}) catch |err| return lift(err);
+        const canonical = try json_encode.valueAlloc(arena, value);
+        if (kept == null or !std.mem.eql(u8, kept.?, canonical))
+            return selectionRefusal(refusal, "a reopen retains its original tool choice", "");
+    }
+    return kept;
+}
+
 const features = [_]contract.Feature{
     .{ .key = "action.permissions", .level = .unavailable, .reason = "extension dialogs are generic user input, not permissions" },
     .{ .key = "action.tools", .level = .degraded, .reason = "observed tool lifecycle only; no portable catalog" },
@@ -68,6 +116,7 @@ const features = [_]contract.Feature{
     .{ .key = "session.open", .level = .emulated, .reason = "one ready Pi process is associated with one OXAP session" },
     .{ .key = contract.feature_open_reopen, .level = .native, .reason = reopen_support_reason },
     .{ .key = "session.state", .level = .emulated, .reason = "adapter projection reconciled with get_state" },
+    .{ .key = contract.feature_session_tool_selection, .level = .native, .scope = "session", .modes = &.{contract.mode_session_open}, .reason = "Pi applies tool names at process start" },
     .{ .key = contract.feature_session_reasoning, .level = .native, .reason = "set_thinking_level once the process is ready and again between runs, confirmed by get_state; a level Pi does not run the model at is refused, and a live change restores the level it replaced", .modes = &.{ contract.mode_session_open, contract.mode_session_live } },
     .{ .key = contract.feature_compaction_policy, .level = .native, .reason = "set_auto_compaction switches Pi's own threshold on or off, at open and between runs; its threshold is a settings-file reserve, so share and tokens are refused", .modes = &.{ contract.mode_session_open, contract.mode_session_live } },
 };
@@ -210,6 +259,7 @@ pub const Session = struct {
     reaped: bool = false,
     reports_level: bool = false,
     reported_policy: ?[]const u8 = null,
+    tool_choice: ?[]const u8 = null,
 
     fn open(owner: *Adapter, arena: std.mem.Allocator, request: contract.OpenRequest, refusal: *contract.Refusal) contract.Failure!*Session {
         const compaction = try compactionEnabled(arena, request.compaction_policy_json, refusal);
@@ -217,8 +267,11 @@ pub const Session = struct {
             if (err == error.OutOfMemory) return error.OutOfMemory;
             return refusal.unsupported(contract.feature_open_reopen, contract.reason_unsatisfiable);
         } else null;
-        const self = try construct(owner, arena, request, refusal);
+        var launch = request;
+        if (binding) |bound| launch.tool_choice_json = try retainedChoice(arena, bound, request.tool_choice_json, refusal);
+        const self = try construct(owner, arena, launch, refusal);
         errdefer self.destroy();
+        if (launch.tool_choice_json) |raw| self.tool_choice = try self.owned().dupe(u8, raw);
         var state_data = try self.command(arena, "get_state", null, &.{}, refusal);
         if (binding) |bound| state_data = try self.reopenNative(arena, bound, refusal);
         try self.initializeState(state_data, refusal);
@@ -266,7 +319,17 @@ pub const Session = struct {
         self.current_model = modelOf(self.owned(), memberOf(state_data, "model")) catch |err| return lift(err);
         self.native_session = try self.owned().dupe(u8, native_session.string);
         const file_path = textOf(state_data, "sessionFile");
-        if (std.fs.path.isAbsolute(file_path)) self.native_binding = try std.json.Stringify.valueAlloc(self.owned(), Binding{ .sessionId = self.native_session, .sessionFile = file_path }, .{});
+        if (std.fs.path.isAbsolute(file_path)) {
+            const selected = if (self.tool_choice) |raw|
+                std.json.parseFromSliceLeaky(std.json.Value, self.owned(), raw, .{}) catch |err| return lift(err)
+            else
+                null;
+            self.native_binding = try std.json.Stringify.valueAlloc(self.owned(), Binding{
+                .sessionId = self.native_session,
+                .sessionFile = file_path,
+                .tool_choice = selected,
+            }, .{ .emit_null_optional_fields = false });
+        }
     }
 
     fn construct(owner: *Adapter, arena: std.mem.Allocator, request: contract.OpenRequest, refusal: *contract.Refusal) contract.Failure!*Session {
@@ -286,7 +349,8 @@ pub const Session = struct {
         errdefer gpa.destroy(reducer_arena);
         reducer_arena.* = std.heap.ArenaAllocator.init(gpa);
         errdefer reducer_arena.deinit();
-        const argv = try std.mem.concat(arena, []const u8, &.{ config.args, &.{ "--mode", "rpc", "--no-extensions" } });
+        const selection = try toolFlags(arena, config.args, request.tool_choice_json, refusal);
+        const argv = try std.mem.concat(arena, []const u8, &.{ config.args, &.{ "--mode", "rpc", "--no-extensions" }, selection });
         const transport = process.Transport.open(gpa, .{
             .executable = config.executable,
             .args = argv,
@@ -651,6 +715,7 @@ pub const Session = struct {
             .updated_at_ms = wallClock(),
             .reasoning_level = reasoning_level,
             .compaction_policy_json = compaction_policy_json,
+            .tool_choice_json = if (self.tool_choice) |raw| try arena.dupe(u8, raw) else null,
             .recovered = self.recovered,
             .recovery_reason = if (self.recovered) reopen_recovery_reason else null,
         };
@@ -2114,7 +2179,10 @@ test "Pi reopens its recorded file and reports the restored settings without OAP
     try fake.tmp.dir.writeFile(testing.io, .{ .sub_path = "pi", .data = script, .flags = .{ .permissions = .executable_file } });
     var adapter = Adapter.init(testing.allocator, fake.config());
     var refusal = contract.Refusal{};
-    const encoded = try std.json.Stringify.valueAlloc(held, binding, .{});
+    const encoded = try std.json.Stringify.valueAlloc(held, .{
+        .sessionId = binding.sessionId,
+        .sessionFile = binding.sessionFile,
+    }, .{});
     const opened = try adapter.adapter().open(held, .{ .session_id = "oap-session", .participant = "user", .reopen = true, .native_session_id = encoded }, &refusal);
     defer opened.teardown();
     const state_value = try opened.state(held, &refusal);

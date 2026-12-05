@@ -6,7 +6,7 @@
       "label": "v1.6.0-oxap",
       "status": "current",
       "endpoint_version": "v1.6.0",
-      "capability_revision": "pi-v1.6.0-oxap-v1",
+      "capability_revision": "pi-v1.6.0-oxap-v2",
       "admits": ["1.6.0"],
       "ledgers": ["research/pi-v1.6.0-mapping.md", "research/pi-v1.5.2-mapping.md", "research/pi-v1.5.0-mapping.md", "research/pi-v1.3.0-mapping.md", "research/pi-v1.1.0-mapping.md", "research/pi-v1.0.4-mapping.md", "research/pi-v1.0.1-mapping.md"],
       "corpus_from": "v1.5.2",

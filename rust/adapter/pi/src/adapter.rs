@@ -9,7 +9,8 @@ use oxap_adapter::{
 };
 use oxap_protocol::{
     CapabilityDescriptor, CompactionKind, EndpointDescriptor, FeatureSupport, SupportLevel,
-    FEATURE_COMPACTION_POLICY, FEATURE_OPEN_REOPEN, PROFILE, VERSION,
+    ToolChoice, FEATURE_COMPACTION_POLICY, FEATURE_OPEN_REOPEN, FEATURE_SESSION_TOOL_SELECTION,
+    MODE_SESSION_OPEN, PROFILE, SCOPE_SESSION, VERSION,
 };
 
 use crate::process::{Process, ProcessConfig};
@@ -45,6 +46,63 @@ pub(crate) fn capability_revision() -> String {
 
 fn refused(detail: &str) -> Error {
     Error::Harness(format!("pi adapter: {detail}"))
+}
+
+fn selection_refusal(detail: String, tool: String) -> Error {
+    Error::UnsupportedControl(Box::new(UnsupportedControl {
+        feature: FEATURE_SESSION_TOOL_SELECTION.into(),
+        reason: CONTROL_UNSATISFIABLE,
+        detail,
+        tool,
+        ..UnsupportedControl::default()
+    }))
+}
+
+fn tool_flags(config: &[String], request: &OpenRequest) -> Result<Vec<String>, Error> {
+    let Some(policy) = ToolChoice::parse(request.tool_choice.as_deref())
+        .map_err(|err| selection_refusal(err.to_string(), String::new()))?
+    else {
+        return Ok(Vec::new());
+    };
+    if config.iter().any(|arg| {
+        matches!(
+            arg.split('=').next(),
+            Some(
+                "--tools"
+                    | "-t"
+                    | "--exclude-tools"
+                    | "-xt"
+                    | "--no-tools"
+                    | "-nt"
+                    | "--no-builtin-tools"
+                    | "-nbt"
+            )
+        )
+    }) {
+        return Err(selection_refusal(
+            "Pi launch arguments already select tools".into(),
+            String::new(),
+        ));
+    }
+    let allow = policy.allowed.is_some();
+    let names = policy.allowed.or(policy.disallowed).unwrap_or_default();
+    if let Some(name) = names.iter().find(|name| {
+        name.is_empty()
+            || name.trim() != *name
+            || name.contains([',', '*', '\0'])
+            || name.starts_with(['+', '-'])
+    }) {
+        return Err(selection_refusal(
+            "the name is not a literal Pi tool selector".into(),
+            name.clone(),
+        ));
+    }
+    let mut selection = names.join(",");
+    if allow && !names.is_empty() && !names.iter().any(|name| name.starts_with("mcp__")) {
+        selection.push_str(",mcp__");
+    }
+    let flag = if allow { "--tools" } else { "--exclude-tools" };
+    Ok(vec![flag.to_owned(), selection])
 }
 
 impl Adapter {
@@ -116,11 +174,13 @@ impl Adapter {
                 UnsupportedControl::unadvertised(FEATURE_OPEN_REOPEN),
             )));
         }
-        refuse_unadvertised_settings(request, &self.describe().capabilities)
+        refuse_unadvertised_settings(request, &self.describe().capabilities)?;
+        tool_flags(&self.config.args, request)?;
+        Ok(())
     }
 
     pub fn describe(&self) -> Descriptor {
-        let features = [
+        let mut features: std::collections::BTreeMap<_, _> = [
             "protocol.initialize",
             "capabilities",
             "session.open",
@@ -144,6 +204,16 @@ impl Adapter {
             )
         })
         .collect();
+        features.insert(
+            FEATURE_SESSION_TOOL_SELECTION.into(),
+            FeatureSupport {
+                level: SupportLevel::NATIVE,
+                scope: SCOPE_SESSION.into(),
+                modes: vec![MODE_SESSION_OPEN.into()],
+                reason: "Pi applies tool names at process start".into(),
+                ..FeatureSupport::default()
+            },
+        );
         Descriptor {
             capabilities: CapabilityDescriptor {
                 endpoint: EndpointDescriptor {
@@ -178,14 +248,21 @@ impl AdapterContract for Adapter {
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             self.admit(&request)?;
-            let config = self.process_config();
+            let mut config = self.process_config();
+            config.args.extend(tool_flags(&self.config.args, &request)?);
             let runtime = self.runtime.clone();
             off_thread(move || {
                 let (process, initial) =
                     Process::start(&config, Some(Instant::now() + START_TIMEOUT))
                         .map_err(Error::harness)?;
-                Session::open(process, initial, request.session_id, &runtime)
-                    .map(|session| Box::new(session) as Box<dyn SessionContract>)
+                Session::open(
+                    process,
+                    initial,
+                    request.session_id,
+                    request.tool_choice,
+                    &runtime,
+                )
+                .map(|session| Box::new(session) as Box<dyn SessionContract>)
             })
             .await
         })

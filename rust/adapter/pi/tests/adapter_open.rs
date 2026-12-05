@@ -46,10 +46,13 @@ fn a_probe_matches_go_for_the_session_capabilities_rust_serves() {
                 | "session.message.delivery.auto"
                 | "run.streaming"
                 | "action.tools"
+                | "session.tool_selection"
         )
     });
-    for support in capability.values_mut() {
-        support.as_object_mut().unwrap().remove("reason");
+    for (name, support) in capability {
+        if name != "session.tool_selection" {
+            support.as_object_mut().unwrap().remove("reason");
+        }
     }
     assert_eq!(
         serde_json::to_value(&described.capabilities).unwrap(),

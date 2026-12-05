@@ -15,7 +15,7 @@
     "timestamp_ms": 4,
     "session_id": "session",
     "run_id": "run-2",
-    "capability_revision": "pi-v1.6.0-oxap-v1"
+    "capability_revision": "pi-v1.6.0-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -36,7 +36,7 @@
     "timestamp_ms": 5,
     "session_id": "session",
     "run_id": "run-2",
-    "capability_revision": "pi-v1.6.0-oxap-v1"
+    "capability_revision": "pi-v1.6.0-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -57,7 +57,7 @@
     "timestamp_ms": 6,
     "session_id": "session",
     "run_id": "run-2",
-    "capability_revision": "pi-v1.6.0-oxap-v1"
+    "capability_revision": "pi-v1.6.0-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -84,6 +84,6 @@
     "timestamp_ms": 7,
     "session_id": "session",
     "run_id": "run-2",
-    "capability_revision": "pi-v1.6.0-oxap-v1"
+    "capability_revision": "pi-v1.6.0-oxap-v2"
   }
 ]

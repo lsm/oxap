@@ -102,6 +102,12 @@
         "session_live"
       ]
     },
+    "session.tool_selection": {
+      "level": "native",
+      "scope": "session",
+      "modes": ["session_open"],
+      "reason": "Pi applies tool names at process start"
+    },
     "session.state": {
       "level": "emulated",
       "reason": "adapter projection reconciled with get_state"

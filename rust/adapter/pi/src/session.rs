@@ -64,6 +64,7 @@ impl Session {
         process: Arc<Process>,
         initial: NativeState,
         id: SessionId,
+        tool_choice: Option<Box<serde_json::value::RawValue>>,
         runtime: &Runtime,
     ) -> Result<Self, Error> {
         if initial.is_streaming {
@@ -79,6 +80,7 @@ impl Session {
                 id
             },
             status: SessionStatus::IDLE,
+            tool_choice,
             current_model_id: model_id(&initial),
             updated_at_ms: runtime.now_ms(),
             ..SessionState::default()

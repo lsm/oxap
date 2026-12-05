@@ -17,3 +17,33 @@ The corpus carries v1.5.2 cases with their original provenance and updated OAP r
 | `packages/agent/src/types.ts` | `24bdd7531caf7035653255acab9c04e0ef5f485f` |
 | `packages/coding-agent/src/rpc-entry.ts` | `11059a8d47f6d4f22469802f8dca0a6af6c8db88` |
 | `packages/coding-agent/src/cli/args.ts` | `bf38841d2f052acbcb252f7c612cad3be39755e3` |
+
+## Session-start tool selection
+
+The [tool selection probe](pi-session-tools-probe.py) checked the pinned
+darwin-arm64 archive against the catalog digest and drove Pi RPC against an
+isolated loopback model endpoint. It observed the tools in the outgoing model
+request. Defaults were `bash,edit,read,write`. `--tools read,mcp__` sent only
+`read`, `--exclude-tools bash,write` sent `edit,read`, and `--tools ""` sent
+no tools. `--tools r*` selected `read`, confirming that passing a pattern as
+an exact OXAP tool name changes its meaning.
+
+The pinned `AgentSession` filters the MCP registry with a plain allowlist only
+when it is empty or contains an entry starting with `mcp__`. The bare
+`mcp__` entry activates that filtering and cannot name a built-in tool or a
+namespaced MCP tool. The SDK applies `excludeTools` after its default tool
+selection. The CLI trims and splits entries on commas, and leading plus or
+minus entries are modifiers in a `--tools` list. The RPC command table has no
+tool-selection command.
+
+The adapter refuses pattern and modifier syntax in portable tool names and
+refuses a portable choice if configured Pi arguments already select tools.
+For adapters with native reopen, the private binding saves the exact choice
+and passes it to the next launch. Legacy bindings without a choice still
+load normally.
+
+With a local two-tool server and Pi's built-in MCP extension explicitly
+enabled for the probe, naming `mcp__fixture__first` exposed that tool alone.
+Including the redundant bare marker produced the same single tool.
+`--tools read,mcp__` exposed only `read`. With the adapters' normal
+`--no-extensions` posture, Pi exposed no MCP tools from that configuration.
