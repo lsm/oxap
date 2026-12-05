@@ -139,7 +139,7 @@
     {
       "harness": "copilot-cli",
       "pin": "v1.0.114-oxap",
-      "capability_revision": "copilot-cli-1.0.114-oxap-v1",
+      "capability_revision": "copilot-cli-1.0.114-oxap-v2",
       "corpus": "fixtures/adapters/copilot-cli-v1.0.114-oxap",
       "cells": [
         {

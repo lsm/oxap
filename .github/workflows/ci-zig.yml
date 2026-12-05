@@ -407,6 +407,7 @@ jobs:
           python3 .claude/skills/verify/scripts/go-memory-session-selection.py "$ZIG_PARITY_BIN" --zig
           python3 .claude/skills/verify/scripts/zig-skills-fixtures.py "$ZIG_PARITY_BIN" session-selection-
           python3 .claude/skills/verify/scripts/pi-session-selection.py rust "$rust_hub"
+          python3 .claude/skills/verify/scripts/copilot-session-selection.py "$rust_hub"
           python3 .claude/skills/verify/scripts/rust-hub-model-metadata.py "$rust_hub"
           python3 .claude/skills/verify/scripts/rust-copilot-stored-models.py "$rust_hub" \
             --zig "$ZIG_PARITY_BIN" --output-dir "$RUNNER_TEMP/copilot-stored-models"
@@ -528,9 +529,10 @@ jobs:
       - name: Verify Go hub session tool and skill choices
         run: python3 .claude/skills/verify/scripts/go-memory-session-selection.py /tmp/oxap-hub/bin/goxap
 
-      - name: Verify Pi opening tool selection in the Go and Zig hubs
+      - name: Verify opening tool selection in the Go and Zig hubs
         run: |
           python3 .claude/skills/verify/scripts/pi-session-selection.py go /tmp/oxap-hub/bin/goxap
+          python3 .claude/skills/verify/scripts/copilot-session-selection.py /tmp/oxap-hub/bin/goxap
           python3 .claude/skills/verify/scripts/pi-session-selection.py zig /tmp/oxap-hub/bin/oxap
 
       - name: Verify Go hub skill catalogs over stdio, HTTP and Session.Skills

@@ -51,3 +51,21 @@ provenance, as declared by `corpus_from`. The new tool-progress and child-agent
 cases identify the v1.0.114 schema as their basis. The `parentToolCallId` field
 removed from several event data objects is not used by the adapter. The new
 optional `user.message.hasSubmittedTask` is not projected.
+
+## Session-open tool selection
+
+Run `python3 research/copilot-session-tools-probe.py /path/to/copilot` with
+the standalone 1.0.114 binary. The probe inspects the declarations sent to a
+loopback model with an isolated home and no credentials. It compares prompt mode
+with the protocol 4 `--headless --stdio` transport used by the adapters.
+
+In headless mode the baseline had 17 tools. Both `--available-tools view`
+and `--excluded-tools bash` left those declarations intact. The same flags
+filtered the prompt-mode declarations. In headless mode
+`session.create.tools.availableTools: ["view"]` exposed only `view`,
+`excludedTools: ["bash"]` omitted only `bash`, and an empty
+`availableTools` array exposed zero tools.
+
+With a configured local MCP server exposing two fixture tools, the same
+allowlist selected an individual MCP tool or a built-in tool. The denylist
+omitted one MCP tool by name, and an empty allowlist exposed zero tools.

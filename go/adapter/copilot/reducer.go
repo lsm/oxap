@@ -1,6 +1,8 @@
 package copilot
 
 import (
+	"encoding/json"
+
 	base "github.com/lsm/oxap/go/adapter"
 	"github.com/lsm/oxap/go/adapter/copilot/internal/native"
 	"github.com/lsm/oxap/go/protocol"
@@ -22,13 +24,14 @@ type run struct {
 }
 
 type reducer struct {
-	sessionID protocol.SessionID
-	nativeID  string
-	ids       base.IDGenerator
-	clock     base.Clock
-	runs      []*run
-	current   *run
-	events    []protocol.Envelope
+	sessionID  protocol.SessionID
+	nativeID   string
+	toolChoice json.RawMessage
+	ids        base.IDGenerator
+	clock      base.Clock
+	runs       []*run
+	current    *run
+	events     []protocol.Envelope
 }
 
 func newReducer(sessionID protocol.SessionID, nativeID string, ids base.IDGenerator, clock base.Clock) *reducer {
