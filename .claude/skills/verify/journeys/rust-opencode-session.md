@@ -47,3 +47,15 @@ python3 -B .claude/skills/verify/scripts/opencode-submit-receipt.py rust/target/
 ```
 
 Require exit 0 with one queued admission and one terminal failure per case.
+
+Use `--test session_open queued_prompt` to check an explicit queue request,
+the automatic queue behind a running prompt, queue-full rejection, and
+promotion with and without a preceding terminal frame. Run the same public
+example with the two-prompt loopback peer:
+
+```sh
+python3 -B .claude/skills/verify/scripts/opencode-submit-queue.py rust/target/debug/examples/submit_prompt
+```
+
+Require exit 0 with one started admission, one queued admission, two
+starts, two completions, and idle state after the second settlement.

@@ -3,7 +3,10 @@ use std::sync::Mutex;
 
 use futures_channel::mpsc;
 use oxap_adapter::{runtime::Runtime, Error, EventStream};
-use oxap_protocol::{Envelope, EnvelopeType, MessageContent, RunId, SessionState};
+use oxap_protocol::{
+    ActiveRun, Envelope, EnvelopeType, MessageContent, RunId, RunStatus, SessionState,
+    SessionStatus,
+};
 use serde::Deserialize;
 
 use crate::client::{Error as ClientError, Subscription};
@@ -15,6 +18,7 @@ use crate::native::{
 pub(crate) struct Turn {
     pub(crate) run_id: RunId,
     inbox_id: String,
+    admitted: bool,
     reducer: RunEvents,
     output: RunOutput,
     text: String,
@@ -42,6 +46,7 @@ impl Turn {
             Self {
                 run_id,
                 inbox_id,
+                admitted: false,
                 reducer,
                 output: RunOutput::default(),
                 text: String::new(),
@@ -107,9 +112,113 @@ impl Turn {
         }
         self.reducer.observe(observation, &self.output)
     }
+
+    fn publish(&mut self, reduced: Result<Option<Envelope>, Error>) -> bool {
+        let Some(frame) = reduced.transpose() else {
+            return false;
+        };
+        let terminal = frame.as_ref().map_or(true, |event| {
+            event.envelope_type != EnvelopeType::RUN_STARTED
+        });
+        let _ = self.send.try_send(frame);
+        terminal
+    }
 }
 
-pub(crate) fn watch(mut subscription: Subscription, turn: &Mutex<Option<Turn>>) {
+#[derive(Default)]
+pub(crate) struct Turns {
+    pub(crate) active: Option<Turn>,
+    pub(crate) queued: Option<Turn>,
+}
+
+impl Turns {
+    pub(crate) fn mark_admitted(&mut self, id: &RunId) {
+        for turn in [&mut self.active, &mut self.queued].into_iter().flatten() {
+            if &turn.run_id == id {
+                turn.admitted = true;
+            }
+        }
+    }
+
+    pub(crate) fn project(&self, state: &mut SessionState) {
+        if let Some(turn) = self.active.as_ref().filter(|turn| turn.admitted) {
+            state.active_run_id = Some(turn.run_id.clone());
+            state.status = SessionStatus::RUNNING;
+            state.active_runs.push(ActiveRun {
+                run_id: turn.run_id.clone(),
+                status: RunStatus::RUNNING,
+                relationship: "primary".into(),
+                ..ActiveRun::default()
+            });
+        }
+        if let Some(turn) = self.queued.as_ref().filter(|turn| turn.admitted) {
+            if state.active_run_id.is_none() {
+                state.status = SessionStatus::QUEUED;
+            }
+            state.active_runs.push(ActiveRun {
+                run_id: turn.run_id.clone(),
+                status: RunStatus::QUEUED,
+                relationship: "primary".into(),
+                queue_position: Some(1),
+                ..ActiveRun::default()
+            });
+        }
+    }
+
+    fn observe(
+        &mut self,
+        event: &Event,
+        observation: Result<Option<RunObservation>, crate::native::Error>,
+    ) {
+        let slot = match &observation {
+            Ok(Some(RunObservation::InboxDelivered { inbox_id }))
+                if self
+                    .queued
+                    .as_ref()
+                    .is_some_and(|turn| &turn.inbox_id == inbox_id) =>
+            {
+                if let Some(mut previous) = self.active.take() {
+                    let terminal = if previous.reducer.running() {
+                        previous.output.content = MessageContent::from_text(&previous.text);
+                        previous.reducer.complete_inferred(&previous.output)
+                    } else {
+                        previous.reducer.abort(
+                            "opencode_delivery_replaced",
+                            "OpenCode delivered the queued prompt before the active prompt started"
+                                .into(),
+                        )
+                    };
+                    previous.publish(terminal);
+                }
+                self.active = self.queued.take();
+                &mut self.active
+            }
+            Ok(Some(RunObservation::InboxCancelled { inbox_id }))
+                if self
+                    .queued
+                    .as_ref()
+                    .is_some_and(|turn| &turn.inbox_id == inbox_id) =>
+            {
+                &mut self.queued
+            }
+            _ => &mut self.active,
+        };
+        if let Some(turn) = slot {
+            let reduced = observation
+                .map_err(Error::harness)
+                .and_then(|observation| turn.observe(event, observation))
+                .or_else(|error| {
+                    turn.reducer
+                        .abort("opencode_invalid_run_event", error.to_string())
+                });
+            if turn.publish(reduced) {
+                *slot = None;
+            }
+        }
+    }
+}
+
+pub(crate) fn watch(mut subscription: Subscription, turns: &Mutex<Turns>) {
     let mut unprompted = BTreeSet::new();
     let closed = loop {
         let event = match subscription.next_event() {
@@ -133,41 +242,16 @@ pub(crate) fn watch(mut subscription: Subscription, turn: &Mutex<Option<Turn>>) 
             }
             _ => {}
         }
-        let mut active = turn.lock().unwrap();
-        let Some(current) = active.as_mut() else {
-            continue;
-        };
-        let reduced = observation
-            .map_err(Error::harness)
-            .and_then(|observation| current.observe(&event, observation))
-            .or_else(|error| {
-                current
-                    .reducer
-                    .abort("opencode_invalid_run_event", error.to_string())
-            });
-        let terminal = match reduced {
-            Ok(Some(envelope)) => {
-                let terminal = envelope.envelope_type != EnvelopeType::RUN_STARTED;
-                let _ = current.send.try_send(Ok(envelope));
-                terminal
-            }
-            Ok(None) => false,
-            Err(error) => {
-                let _ = current.send.try_send(Err(error));
-                true
-            }
-        };
-        if terminal {
-            *active = None;
-        }
+        turns.lock().unwrap().observe(&event, observation);
     };
-    if let Some(mut current) = turn.lock().unwrap().take() {
-        if let Some(envelope) = current
-            .reducer
-            .abort("opencode_event_stream_closed", closed.to_string())
-            .transpose()
-        {
-            let _ = current.send.try_send(envelope);
+    let mut turns = turns.lock().unwrap();
+    for (slot, code) in [
+        (turns.active.take(), "opencode_event_stream_closed"),
+        (turns.queued.take(), "queue_dropped"),
+    ] {
+        if let Some(mut turn) = slot {
+            let failure = turn.reducer.abort(code, closed.to_string());
+            turn.publish(failure);
         }
     }
 }

@@ -429,11 +429,20 @@ fn submit_keeps_the_admitted_run_when_its_native_receipt_is_uncertain() {
 
 #[test]
 fn queued_prompt_waits_for_its_own_delivery() {
+    verify_queue(false);
+}
+
+#[test]
+fn queued_prompt_can_promote_when_the_previous_terminal_was_missing() {
+    verify_queue(true);
+}
+
+fn verify_queue(early_promotion: bool) {
     use futures::StreamExt;
     use oxap_adapter::SubmitRequest;
     use oxap_protocol::{
         Admission, EffectiveDeliveryMode, EnvelopeType, Message, MessageContent, MessageRole,
-        MessageSubmitRequest, RunStatus,
+        MessageSubmitRequest, RequestedDeliveryMode, RunCompletedPayload, RunStatus,
     };
     use serde_json::json;
 
@@ -465,19 +474,22 @@ fn queued_prompt_waits_for_its_own_delivery() {
             .unwrap();
             id
         };
-        let first = receive_prompt("steer");
+        let first = receive_prompt(if early_promotion { "queue" } else { "steer" });
         emit(1, "inbox.delivered", json!({"inboxID":first}));
         let second = receive_prompt("queue");
         released.recv_timeout(WAIT).unwrap();
-        emit(2, "execution.succeeded", json!({}));
+        if !early_promotion {
+            emit(2, "execution.succeeded", json!({}));
+        }
         emit(3, "inbox.delivered", json!({"inboxID":second}));
         emit(4, "execution.succeeded", json!({}));
         let _ = events.read(&mut [0; 1]);
     });
     let session = block_on(adapter.open(open_request())).unwrap();
-    let submit = || SubmitRequest {
+    let submit = |delivery| SubmitRequest {
         request: MessageSubmitRequest {
             session_id: "public-session".into(),
+            delivery,
             messages: vec![Message {
                 role: MessageRole::USER,
                 content: MessageContent::from_text("hello"),
@@ -487,10 +499,23 @@ fn queued_prompt_waits_for_its_own_delivery() {
         },
         ..SubmitRequest::default()
     };
-    let (first, mut first_events) = block_on(session.submit(submit())).unwrap();
+    let first_delivery = if early_promotion {
+        RequestedDeliveryMode::QUEUE
+    } else {
+        RequestedDeliveryMode::AUTO
+    };
+    let (first, mut first_events) = block_on(session.submit(submit(first_delivery))).unwrap();
+    assert_eq!(
+        first.admission,
+        if early_promotion {
+            Admission::QUEUED
+        } else {
+            Admission::STARTED
+        }
+    );
     let started = block_on(first_events.next()).unwrap().unwrap();
     assert_eq!(started.envelope_type, EnvelopeType::RUN_STARTED);
-    let (second, second_events) = block_on(session.submit(submit()))
+    let (second, second_events) = block_on(session.submit(submit(RequestedDeliveryMode::AUTO)))
         .unwrap_or_else(|error| panic!("cannot reserve behind the running prompt: {error}"));
     assert_eq!(second.admission, Admission::QUEUED);
     assert_eq!(second.effective_delivery, EffectiveDeliveryMode::QUEUE);
@@ -501,13 +526,18 @@ fn queued_prompt_waits_for_its_own_delivery() {
     assert_eq!(Some(&state.active_runs[1].run_id), second.run_id.as_ref());
     assert_eq!(state.active_runs[1].queue_position, Some(1));
     assert!(matches!(
-        block_on(session.submit(submit())),
+        block_on(session.submit(submit(RequestedDeliveryMode::AUTO))),
         Err(Error::RunActive)
     ));
     release.send(()).unwrap();
     let terminal = block_on(first_events.next()).unwrap().unwrap();
     assert_eq!(terminal.envelope_type, EnvelopeType::RUN_COMPLETED);
     assert_eq!(terminal.run_id, first.run_id);
+    let completed: RunCompletedPayload = terminal.decode_payload().unwrap();
+    assert_eq!(
+        completed.settled_by,
+        if early_promotion { "inferred" } else { "" }
+    );
     let second_events = block_on(second_events.collect::<Vec<_>>())
         .into_iter()
         .collect::<Result<Vec<_>, _>>()
