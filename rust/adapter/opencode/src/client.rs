@@ -70,6 +70,7 @@ pub struct Client {
     authorization: Option<String>,
     frame: usize,
     closed: AtomicBool,
+    request_timeout: Option<Duration>,
 }
 
 pub fn path_escape(segment: &str) -> String {
@@ -166,7 +167,13 @@ impl Client {
                 options.frame_limit
             },
             closed: AtomicBool::new(false),
+            request_timeout: None,
         })
+    }
+
+    pub(crate) fn with_request_timeout(mut self, timeout: Duration) -> Self {
+        self.request_timeout = Some(timeout);
+        self
     }
 
     pub fn close(&self) {
@@ -305,13 +312,16 @@ impl Client {
         path: &str,
         body: Option<String>,
     ) -> Result<Option<Vec<u8>>, Error> {
-        let (status, response) = self.open_response(
-            method,
-            path,
-            body.as_deref(),
-            "application/json",
-            ReadLimit::None,
-        )?;
+        let limit = match self.request_timeout {
+            Some(timeout) => ReadLimit::Deadline(
+                Instant::now()
+                    .checked_add(timeout)
+                    .ok_or_else(|| Error::Http("invalid request timeout".into()))?,
+            ),
+            None => ReadLimit::None,
+        };
+        let (status, response) =
+            self.open_response(method, path, body.as_deref(), "application/json", limit)?;
         if status == 204 {
             return Ok(None);
         }
