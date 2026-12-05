@@ -169,3 +169,46 @@ fn idle_session_drains_the_shared_event_stream_until_close() {
         outcome => panic!("subscription did not close: {outcome:?}"),
     }
 }
+
+#[test]
+fn open_timeout_expired_before_connect_sends_no_request() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let adapter = OpenCode::new(Config {
+        endpoint: format!("http://{}", listener.local_addr().unwrap()),
+        request_timeout: Some(Duration::ZERO),
+        ..Config::default()
+    })
+    .unwrap();
+    let error = block_on(adapter.open(open_request())).err().unwrap();
+    assert!(error.to_string().contains("deadline reached"), "{error}");
+
+    listener.set_nonblocking(true).unwrap();
+    assert_eq!(listener.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
+}
+
+#[test]
+fn open_timeout_interrupts_the_write_when_a_peer_stops_reading() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let adapter = OpenCode::new(Config {
+        endpoint: format!("http://{}", listener.local_addr().unwrap()),
+        agent: "a".repeat(8 * 1024 * 1024),
+        request_timeout: Some(Duration::from_millis(500)),
+        ..Config::default()
+    })
+    .unwrap();
+    let (send, result) = mpsc::channel();
+    let opening = thread::spawn(move || {
+        let _ = send.send(block_on(adapter.open(open_request())).err());
+    });
+    let (peer, _) = listener.accept().unwrap();
+    let error = result
+        .recv_timeout(WAIT)
+        .expect("open remained blocked writing to an unread socket")
+        .expect("open succeeded against an unread socket");
+    assert!(
+        error.to_string().starts_with("create OpenCode session:"),
+        "{error}"
+    );
+    drop(peer);
+    opening.join().unwrap();
+}
