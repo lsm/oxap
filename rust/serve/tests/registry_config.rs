@@ -105,3 +105,14 @@ fn a_null_reads_as_absent_wherever_goxap_reads_it_so() {
     .unwrap_or_default()
     .contains("unknown field \"colour\""));
 }
+
+#[test]
+fn a_named_pi_entry_is_built_by_the_rust_registry() {
+    let registry = loaded(
+        "pi",
+        r#"{"adapters":{"native":{"type":"pi","executable":"/bin/pi","working_directory":"/work","journal_capacity":9,"environment":["SET"]}}}"#,
+    )
+    .unwrap();
+    assert_eq!(registry.names(), ["native"]);
+    assert_eq!(registry.working_directory("native"), "/work");
+}
