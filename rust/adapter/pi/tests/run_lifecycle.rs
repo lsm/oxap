@@ -305,3 +305,102 @@ fn message_durations_must_be_numbers_or_null() {
         }
     }
 }
+
+#[test]
+fn malformed_native_blocks_fail_at_the_correct_message_boundary() {
+    use serde_json::json;
+
+    let settled = r#"{"type":"agent_settled"}"#;
+    let fallback = r#"{"type":"agent_end","willRetry":false,"messages":[]}"#;
+    for block in [
+        json!(false),
+        json!({"type":"bogus"}),
+        json!({"type":"text","TEXT":"missing canonical text"}),
+        json!({"type":"text","text":"visible","textSIGNATURE":7}),
+        json!({"type":"thinking","thinking":"plan","redacted":"yes"}),
+        json!({"type":"toolCall","id":"t","name":"read"}),
+        json!({"type":"toolCall","id":"t","name":"read","arguments":{},"namespace":4}),
+        json!({"type":"image","data":"image","mimeType":"image/png"}),
+    ] {
+        let assistant = json!({
+            "role":"assistant","api":"a","provider":"p","model":"m","usage":{},
+            "stopReason":"stop","timestamp":1,"content":[block]
+        });
+        let message_end = json!({"type":"message_end","message":assistant}).to_string();
+        let candidate = json!({
+            "type":"agent_end","willRetry":false,"messages":[assistant]
+        })
+        .to_string();
+        for (frames, expected_code) in [
+            (
+                [message_end.as_str(), fallback, settled],
+                "pi_invalid_message_end",
+            ),
+            (
+                [candidate.as_str(), settled, settled],
+                "pi_invalid_final_message",
+            ),
+        ] {
+            let outcomes = run_settlement(&frames, false);
+            assert!(
+                matches!(outcomes.as_slice(), [Settlement::Failed { code, .. }] if *code == expected_code),
+                "{block}: {outcomes:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn terminal_messages_validate_content_for_each_role_and_preserve_native_blocks() {
+    use serde_json::json;
+
+    let assistant = json!({
+        "role":"assistant","api":"a","provider":"p","model":"m","usage":{},
+        "stopReason":"stop","timestamp":1,"content":[
+            {"type":"text","text":"answer","TEXTSIGNATURE":null},
+            {"type":"thinking","thinking":"plan","redacted":false},
+            {"type":"toolCall","id":"t","name":"read","arguments":{"file":"example"}}
+        ]
+    });
+    let image = json!({"type":"image","data":"image","mimeType":"image/png"});
+    let user = json!({"role":"user","timestamp":1,"content":[image]});
+    let system = json!({"role":"system","timestamp":1,"content":[{"type":"text","text":null}]});
+    let tool_result = json!({
+        "role":"toolResult","toolCallId":"t","toolName":"read",
+        "timestamp":1,"isError":false,"content":[image]
+    });
+    let settled = r#"{"type":"agent_settled"}"#;
+    let candidate = json!({
+        "type":"agent_end","willRetry":false,"messages":[assistant,user,system,tool_result]
+    })
+    .to_string();
+    let outcomes = run_settlement(&[&candidate, settled], false);
+    let [Settlement::Completed(message)] = outcomes.as_slice() else {
+        panic!("expected one completion, got {outcomes:?}");
+    };
+    let content: serde_json::Value = serde_json::from_str(message.content.get()).unwrap();
+    assert_eq!(content, assistant["content"]);
+
+    for invalid in [
+        json!({"role":"user","timestamp":1,"content":[{"type":"thinking","thinking":"x"}]}),
+        json!({"role":"system","timestamp":1,"content":[image]}),
+        json!({"role":"toolResult","toolCallId":"t","toolName":"read","timestamp":1,"isError":false,
+               "content":[{"type":"image","data":"image"}]}),
+    ] {
+        let candidate = json!({
+            "type":"agent_end","willRetry":false,"messages":[assistant,invalid]
+        })
+        .to_string();
+        let outcomes = run_settlement(&[&candidate, settled], false);
+        assert!(
+            matches!(
+                outcomes.as_slice(),
+                [Settlement::Failed {
+                    code: "pi_invalid_final_message",
+                    ..
+                }]
+            ),
+            "{invalid}: {outcomes:?}"
+        );
+    }
+}

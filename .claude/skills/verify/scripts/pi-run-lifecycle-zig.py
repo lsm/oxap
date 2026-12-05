@@ -11,13 +11,7 @@ ROOT = Path(__file__).resolve().parents[4]
 SCENARIO = ROOT / "go/cmd/goxap/testdata/parity/pi/scenario.jsonl"
 
 
-def run(binary, fixture):
-    native = [json.loads(line)["raw"] for line in
-              (fixture / "native.jsonl").read_text().splitlines()]
-    expected_file, = fixture.glob("expected-*.json")
-    expected = json.loads(expected_file.read_text())
-    final = next(frame["payload"]["final_response"]["content"]
-                 for frame in expected if frame["type"] == "run.completed")
+def run(binary, native):
     with tempfile.TemporaryDirectory(prefix="pi-run-zig.") as directory:
         work = Path(directory)
         child = work / "pi"
@@ -54,15 +48,48 @@ for line in sys.stdin:
         )
         assert exited.returncode == 0, exited.stderr
         frames = [json.loads(line) for line in exited.stdout.splitlines()]
-        lifecycle = [frame for frame in frames if frame["type"] in {
+        return [frame for frame in frames if frame["type"] in {
             "run.started", "run.completed", "run.failed", "run.cancelled"}]
-        assert [frame["type"] for frame in lifecycle] == ["run.started", "run.completed"], frames
-        assert lifecycle[-1]["payload"]["final_response"]["content"] == final, lifecycle
-        print(f"{fixture.name}: exit={exited.returncode} started=1 completed=1 final={final}")
+
+
+def replay_recording(binary, fixture):
+    native = [json.loads(line)["raw"] for line in
+              (fixture / "native.jsonl").read_text().splitlines()]
+    expected = json.loads((fixture / "expected-oxap.json").read_text())
+    final = next(frame["payload"]["final_response"]["content"]
+                 for frame in expected if frame["type"] == "run.completed")
+    lifecycle = run(binary, native)
+    assert [frame["type"] for frame in lifecycle] == ["run.started", "run.completed"], lifecycle
+    assert lifecycle[-1]["payload"]["final_response"]["content"] == final, lifecycle
+    print(f"{fixture.name}: exit=0 started=1 completed=1 final={final}")
+
+
+def replay_refusals(binary):
+    assistant = {
+        "role": "assistant", "api": "fixture", "provider": "fixture", "model": "model",
+        "usage": {}, "stopReason": "stop", "timestamp": 1,
+        "content": [{"type": "thinking", "thinking": "plan", "redacted": "yes"}],
+    }
+    tool_result = {
+        "role": "toolResult", "toolCallId": "t", "toolName": "read",
+        "timestamp": 2, "isError": False, "content": [{"type": "image", "data": "image"}],
+    }
+    settled = {"type": "agent_settled"}
+    for native, code in [
+        ([{"type": "message_end", "message": assistant}, settled], "pi_invalid_message_end"),
+        ([{"type": "agent_end", "messages": [tool_result], "willRetry": False}, settled],
+         "pi_invalid_final_message"),
+    ]:
+        lifecycle = run(binary, native)
+        assert [frame["type"] for frame in lifecycle] == ["run.started", "run.failed"], lifecycle
+        assert lifecycle[-1]["payload"]["error"]["code"] == code, lifecycle
+        print(f"{code}: exit=0 started=1 failed=1")
 
 
 if __name__ == "__main__":
     catalog = json.loads((ROOT / "harnesses/pi.json").read_text())
     current = next(row for row in catalog["versions"] if row["status"] == "current")
+    binary = Path(sys.argv[1]).resolve()
     for case in ("completed-text", "retry-compaction"):
-        run(Path(sys.argv[1]).resolve(), ROOT / current["corpus"] / case)
+        replay_recording(binary, ROOT / current["corpus"] / case)
+    replay_refusals(binary)
