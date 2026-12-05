@@ -11,9 +11,9 @@ OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
   bash .claude/skills/verify/scripts/backend-parity.sh
 ```
 
-Require exit 0 and `Three-way fixture passes: 8/8`. The verifier checks
-ACP, Claude, Codex, DeepSeek, DeepSeek model switching, Hermes, memory
-and Pi with two open tool calls through the three real stdio endpoints. Each fixture compares the envelopes, sequenced
+Require exit 0 and `Three-way fixture passes: 9/9`. The verifier checks
+ACP, Claude, Codex, DeepSeek, DeepSeek model switching, Hermes, memory,
+OpenCode and Pi with two open tool calls through the three real stdio endpoints. Each fixture compares the envelopes, sequenced
 run order and data written to the scripted harness. The memory adapter
 runs in-process.
 
@@ -21,6 +21,14 @@ For Codex, the Zig comparison expects the cataloged steer revision, the
 native feature, and an `invalid_steer_target` refusal for idle steering.
 Both comparisons still check all shared run events and native messages. Use `-run '^TestBackendsMatchOxap$/^codex$'` with
 `go test ./go/cmd/goxap -count=1 -v` to isolate this fixture.
+
+For OpenCode, use `-run '^TestBackendsMatchOxap$/^opencode$'` to isolate
+the fixture. Expect a started run, its text delta, a completed reply with native
+usage and cost, and a return to idle. The loopback transcript must contain the
+same session creation, event subscription and prompt body. The Rust comparison
+expects its narrower descriptor and state projection. It maps generated IDs
+while keeping the native prompt tied to the submit response and all sequenced
+events tied to the admitted run.
 
 For Pi, use `-run '^TestBackendsMatchOxap$/^pi-two-open-calls$'` to isolate
 the fixture. It compares both tools' settlement order, raw request and reply

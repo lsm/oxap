@@ -87,10 +87,15 @@ steering under its own `-steer` capability revision. The parity comparison
 expects the cataloged Zig revision and native feature. It also expects Zig
 to refuse an idle steer with `invalid_steer_target` and `no_active_run`.
 The other envelope fields, run order, and native traffic are compared directly. The three-way fixtures are `acp`,
-`claude`, `codex`, `deepseek`, `deepseek-switch`, `hermes`, `memory` and
-`pi-two-open-calls`. Rust Pi's capability response describes the supported
+`claude`, `codex`, `deepseek`, `deepseek-switch`, `hermes`, `memory`,
+`opencode` and `pi-two-open-calls`. Rust Pi's capability response describes the supported
 subset under a separate revision. The settlement order and native requests
 are compared directly. The separate Pi cancellation fixture compares Go and Zig.
+OpenCode compares the prompt, ordered run events, reply, usage and native HTTP
+transcript. Rust advertises a subset at its own revision and does not project
+the native transcript cursor or settlement watermarks into session state. The
+comparison maps generated run, prompt and assistant message IDs, keeping each
+event linked to the admitted run and the native prompt linked to its receipt.
 `copilot` is covered
 by the Go and Rust job's `TestBackendsMatchRustHub`.
 `TestMemoryBackendMatchesOxap` compares the memory backend's output as a
