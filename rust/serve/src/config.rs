@@ -39,6 +39,8 @@ const TOOL_SOURCE_MEMBERS: [&str; 7] = [
     "environment",
 ];
 
+const HARNESS_TYPES: [&str; 1] = ["opencode"];
+
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("serve: read config: {0}")]
@@ -306,10 +308,10 @@ impl Registry {
                     .map_err(|err| refuse(err.to_string()))?
                     .with_runtime(runtime.clone()),
                 ),
-                "opencode" => {
-                    return Err(refuse(
-                        "type \"opencode\" is not built in the Rust tree yet".into(),
-                    ))
+                harness if HARNESS_TYPES.contains(&harness) => {
+                    return Err(refuse(format!(
+                        "type {harness:?} is not built in the Rust tree yet"
+                    )))
                 }
                 other => return Err(refuse(format!("unknown type {other:?}"))),
             };

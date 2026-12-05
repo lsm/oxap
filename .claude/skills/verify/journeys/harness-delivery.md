@@ -25,6 +25,8 @@ sequence gap in either case.
 
 The table checks the Zig, Go and Rust registries and runs each case on every
 hub that registers its adapter. Adding a registered type requires a case.
+Pi runs on all three hubs and delivers eight events, including three tool
+events and one completed reply. Add `--case pi` to isolate it.
 Each harness fixture requires reasoning before the assistant reply. The
 in-memory reference backend has no native reasoning and checks text delivery.
 
