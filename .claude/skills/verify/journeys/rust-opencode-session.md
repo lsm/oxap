@@ -40,7 +40,10 @@ The receipt failure case sends a matching delivery before closing the prompt
 connection, returning a native refusal, or returning a foreign receipt. Require
 a queued admission and one sequence-1 failure for the same run in each case.
 Require inferred provenance only when the receipt is missing. The submission
-must expose no start event and the native subscription must close.
+must expose no start event and the native subscription must close. The peer
+may see EOF or a TCP reset because shutdown can race with the reader consuming
+the early delivery frame. Both close the connection. A read timeout or any
+received bytes still fail this check.
 
 Run the same example against the missing and foreign receipt fixture:
 
