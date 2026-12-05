@@ -95,8 +95,10 @@ for line in sys.stdin:
                     process.wait(timeout=5)
         features = answers[0]["result"]["payload"]["features"]
         support = features.get("session.tool_selection")
-        assert support and (support["level"], support["scope"], support["modes"]) == (
-            "native", "session", ["session_open"]), support
+        assert support == {
+            "level": "native", "scope": "session", "modes": ["session_open"],
+            "reason": "Pi applies tool names at process start",
+        }, support
         assert "run.tool_selection" not in features and "session.skill_selection" not in features, features
         launched = list(map(json.loads, argv_log.read_text().splitlines()))
         assert len(launched) == len(cases) + int(kind != "rust"), (launched, answers.get(12))

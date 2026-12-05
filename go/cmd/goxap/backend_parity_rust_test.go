@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/lsm/oxap/go/protocol"
 	"github.com/lsm/oxap/harnesses"
 )
 
@@ -58,6 +59,7 @@ func rustParityExpectations(t *testing.T, dir string, goExchange backendExchange
 	shared := []string{
 		"action.tools", "capabilities", "protocol.initialize", "run.streaming",
 		"session.message.delivery.auto", "session.message.submit", "session.open", "session.state",
+		protocol.FeatureSessionToolSelection,
 	}
 	expected := make([]string, 0, len(goExchange.envelopes))
 	for _, line := range goExchange.envelopes {
@@ -77,7 +79,11 @@ func rustParityExpectations(t *testing.T, dir string, goExchange backendExchange
 				if !ok || support["level"] == nil {
 					t.Fatalf("Pi fixture requires Go support for %q", name)
 				}
-				subset[name] = map[string]any{"level": support["level"]}
+				if name == protocol.FeatureSessionToolSelection {
+					subset[name] = support
+				} else {
+					subset[name] = map[string]any{"level": support["level"]}
+				}
 			}
 			payload["features"] = subset
 		}

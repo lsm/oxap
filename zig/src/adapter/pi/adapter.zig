@@ -53,12 +53,16 @@ fn selectionRefusal(refusal: *contract.Refusal, detail: []const u8, tool: []cons
     return error.UnsupportedFeature;
 }
 
+fn parseSelection(arena: std.mem.Allocator, text: []const u8, refusal: *contract.Refusal) contract.Failure!contract.ToolChoice {
+    return contract.parseToolChoice(arena, text) catch |err| switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.InvalidPolicy => selectionRefusal(refusal, try contract.toolChoiceDefect(arena, text), ""),
+    };
+}
+
 fn toolFlags(arena: std.mem.Allocator, args: []const []const u8, raw: ?[]const u8, refusal: *contract.Refusal) contract.Failure![]const []const u8 {
     const text = raw orelse return &.{};
-    const policy = contract.parseToolChoice(arena, text) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.InvalidPolicy => return selectionRefusal(refusal, try contract.toolChoiceDefect(arena, text), ""),
-    };
+    const policy = try parseSelection(arena, text, refusal);
     for (args) |arg| {
         const flag = arg[0 .. std.mem.indexOfScalar(u8, arg, '=') orelse arg.len];
         if (oneOf(flag, &.{ "--tools", "-t", "--exclude-tools", "-xt", "--no-tools", "-nt", "--no-builtin-tools", "-nbt" })) {
@@ -80,10 +84,8 @@ fn toolFlags(arena: std.mem.Allocator, args: []const []const u8, raw: ?[]const u
 fn retainedChoice(arena: std.mem.Allocator, bound: Binding, requested: ?[]const u8, refusal: *contract.Refusal) contract.Failure!?[]const u8 {
     const kept = if (bound.tool_choice) |raw| try json_encode.valueAlloc(arena, raw) else null;
     if (requested) |raw| {
-        const value = std.json.parseFromSliceLeaky(std.json.Value, arena, raw, .{}) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-            return selectionRefusal(refusal, "the name is not a literal Pi tool selector", "");
-        };
+        _ = try parseSelection(arena, raw, refusal);
+        const value = std.json.parseFromSliceLeaky(std.json.Value, arena, raw, .{}) catch |err| return lift(err);
         const canonical = try json_encode.valueAlloc(arena, value);
         if (kept == null or !std.mem.eql(u8, kept.?, canonical))
             return selectionRefusal(refusal, "a reopen retains its original tool choice", "");
