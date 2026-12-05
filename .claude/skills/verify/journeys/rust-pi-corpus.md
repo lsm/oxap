@@ -32,7 +32,11 @@ Require both cases to start once and complete once. The completed case selects
 precedence, fallback, retry reset, malformed frames, and abort intent. It
 returns the native content for subsequent conversion by the session reducer.
 The Zig probe drives the CLI over stdio and checks the terminal content against
-the pinned fixture.
+the pinned fixture. The Rust process test feeds live fixture RPC into the
+run event projector and checks the exact sequence, run and session IDs, and
+final text. It also checks reasoning projection and that a malformed final
+tool reference produces one failure envelope. Full Rust session submission,
+delta and tool event emission follow separately.
 
 The Rust reducer validates native message blocks against their role. A bad
 block in `message_end` fails with `pi_invalid_message_end`. A bad block in a

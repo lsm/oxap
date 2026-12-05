@@ -175,11 +175,16 @@ fn recorded_pi_runs_hold_the_final_candidate_through_settlement() {
         ("retry-compaction", "recovered", 1),
     ] {
         let mut lifecycle = RunLifecycle::default();
-        let mut notices = lifecycle.observe(event(r#"{"type":"agent_start"}"#));
+        let start = event(r#"{"type":"agent_start"}"#);
+        let mut notices = lifecycle.observe(start.clone());
+        let mut projected = projection();
+        let mut envelopes = projected.observe(start).unwrap();
         let native = std::fs::read_to_string(corpus.join(case).join("native.jsonl")).unwrap();
         for line in native.lines() {
             let frame: serde_json::Value = serde_json::from_str(line).unwrap();
-            notices.extend(lifecycle.observe(event(&frame["raw"].to_string())));
+            let event = event(&frame["raw"].to_string());
+            envelopes.extend(projected.observe(event.clone()).unwrap());
+            notices.extend(lifecycle.observe(event));
         }
         assert!(matches!(notices.first(), Some(LifecycleNotice::Started)));
         assert_eq!(
@@ -199,7 +204,25 @@ fn recorded_pi_runs_hold_the_final_candidate_through_settlement() {
         let content: serde_json::Value = serde_json::from_str(message.content.get()).unwrap();
         assert_eq!(content[0]["text"], expected, "{case}");
         assert!(settlements.next().is_none(), "{case}");
-        println!("{case}: started=1 completed=1 text={expected}");
+        assert_run_envelopes(
+            &envelopes,
+            &[EnvelopeType::RUN_STARTED, EnvelopeType::RUN_COMPLETED],
+        );
+        let completed: RunCompletedPayload = envelopes[1].decode_payload().unwrap();
+        let expected_frames: Vec<serde_json::Value> = serde_json::from_reader(
+            std::fs::File::open(corpus.join(case).join("expected-oxap.json")).unwrap(),
+        )
+        .unwrap();
+        let reference = expected_frames
+            .iter()
+            .find(|frame| frame["type"] == "run.completed")
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(completed.final_response.content).unwrap(),
+            reference["payload"]["final_response"]["content"],
+            "{case}"
+        );
+        println!("{case}: sequence=1,2 started=1 completed=1 text={expected}");
     }
 }
 
