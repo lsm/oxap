@@ -312,10 +312,11 @@ and adds nothing else:
   `unsupported_feature`, and an unsatisfiable filter is refused before the
   session opens.
 
-Claude's `--disable-slash-commands` and Pi's `--no-skills` turn every skill
-off or none. `unexcludable` cannot say "all or nothing", so those two map
-skills only if a probe finds a per-skill switch. Pi's and Copilot CLI's
-tool switches are per name, and fit as they are.
+Pi and Copilot CLI have per-name tool controls. The pinned skill probes found
+no session-local name denylist that covers every skill the adapters can load.
+Claude Code's `skillOverrides` covers project skills but leaves plugin skills
+enabled. Pi selects individual skill files by path and excludes paths in
+settings. Both adapters leave `session.skill_selection` unadvertised.
 
 ## Pull requests, in order
 
@@ -413,8 +414,9 @@ The start-only harnesses, each after its own probe, all three trees:
     (`availableTools` or `excludedTools`) at session open. The reviewed change
     to this step follows the [pinned probe](../../research/copilot-cli-v1.0.114-mapping.md#session-open-tool-selection),
     which showed the original launch flags affect prompt mode only.
-18. Claude Code and Pi skills: `session.skill_selection`, only if a probe
-    finds a per-skill switch.
+18. Claude Code and Pi skills: the [Claude Code probe](../../research/claude-code-agent-sdk-2.1.330-mapping.md#session-open-skill-selection)
+    and [Pi probe](../../research/pi-v1.6.0-mapping.md#session-open-skill-selection)
+    found partial controls. Neither adapter can apply the session skill denylist.
 
 HyperNeo, last, each after an oxap release carrying what it reads:
 
