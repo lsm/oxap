@@ -19,7 +19,7 @@ def verify(binary):
         pin = next(entry for entry in json.loads((ROOT / "harnesses/copilot-cli.json").read_text())["versions"]
                    if entry["status"] == "current")
         env = {"HOME": directory, "PATH": os.defpath, "TMPDIR": directory, "NODE_ENV": "test",
-               "OAP_SYNTHETIC_LOG": str(log), "OAP_SYNTHETIC_VERSION": pin["endpoint_version"]}
+               "OXAP_SYNTHETIC_LOG": str(log), "OXAP_SYNTHETIC_VERSION": pin["endpoint_version"]}
         config.write_text(json.dumps({"adapters": {"copilot": {
             "type": "copilot", "executable": sys.executable, "working_directory": directory,
             "args": [str(Path(__file__).with_name("copilot-synthetic-server.py"))],

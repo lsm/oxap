@@ -45,7 +45,7 @@ def send_headless(args, env, directory, origin, requests, tools):
             assert call(1, "ping")["protocolVersion"] == 4
             assert call(2, "status.get")["version"] == "1.0.114"
             opening = {
-                "clientName": "open-agent-protocol", "workingDirectory": directory,
+                "clientName": "oxap", "workingDirectory": directory,
                 "streaming": True, "requestPermission": False, "requestUserInput": False,
                 "envValueMode": "direct", "model": "loopback/gpt-4.1",
                 "github": {"capi": {"enabled": False}},

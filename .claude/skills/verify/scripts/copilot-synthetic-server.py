@@ -29,7 +29,7 @@ def read():
 
 def main():
     assert {"--headless", "--stdio", "--no-auto-update"} <= set(sys.argv[1:])
-    log = open(os.environ["OAP_SYNTHETIC_LOG"], "a", buffering=1)
+    log = open(os.environ["OXAP_SYNTHETIC_LOG"], "a", buffering=1)
     log.write(json.dumps({"pid": os.getpid(), "started": True}) + "\n")
     session = "native-synthetic"
     def event(kind, data):
@@ -44,7 +44,7 @@ def main():
         if method == "ping":
             result = {"protocolVersion": 4}
         elif method == "status.get":
-            result = {"version": os.environ["OAP_SYNTHETIC_VERSION"], "protocolVersion": 4}
+            result = {"version": os.environ["OXAP_SYNTHETIC_VERSION"], "protocolVersion": 4}
         elif method == "session.create":
             assert params["requestPermission"] is False and params["requestUserInput"] is False
             assert params["streaming"] is True and params["workingDirectory"] == os.environ["HOME"]

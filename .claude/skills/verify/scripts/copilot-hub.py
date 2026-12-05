@@ -110,8 +110,8 @@ def main():
     native_log = output / "native.jsonl"
     traces = []
     with tempfile.TemporaryDirectory(prefix="oap-copilot-home-") as home:
-        env = {"HOME": home, "PATH": os.defpath, "OAP_SYNTHETIC_LOG": str(native_log),
-               "OAP_SYNTHETIC_VERSION": pin["endpoint_version"]}
+        env = {"HOME": home, "PATH": os.defpath, "OXAP_SYNTHETIC_LOG": str(native_log),
+               "OXAP_SYNTHETIC_VERSION": pin["endpoint_version"]}
         example = json.loads((ROOT / "examples/oap-serve-go-copilot.json").read_text())
         server = output / "zig-server.json"
         server.write_text(json.dumps({"agent": {"stdio": "multi_session", "save_sessions": False, **example}}))
