@@ -44,7 +44,7 @@ ends.
 submission, starts Pi with
 `--no-extensions`, checks its idle state over RPC, and closes the child when
 the session ends. A fresh open requires a participant and an executable.
-Streaming deltas, tool events, reopen and settings are unavailable. Go's
+Tool events, reopen and settings are unavailable. Go's
 `Config.Factory` and `ProcessFactory` test seams have no Rust twin yet.
 
 `reopen::read_binding` is Go's `readBinding`: the binding's two members match
@@ -61,5 +61,5 @@ at `agent_settled`. It can be driven directly with the decoded RPC events.
 The run event projector gives those observations sequenced OXAP start,
 completion and failure envelopes. It maps final text and reasoning. The
 session admits one automatic prompt at a time and waits for both the native
-response and start before admitting it. Tool and delta events remain separate
-slices.
+response and start before admitting it. It streams native text and reasoning
+deltas under the final message ID. Tool action events follow separately.

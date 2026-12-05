@@ -1,19 +1,23 @@
 use oxap_adapter::{runtime::Runtime, Error};
 use oxap_protocol::{
-    ContentPart, ContentPartType, Envelope, EnvelopeType, Message, MessageContent, MessageId,
-    MessageRole, ProtocolError, RunCancelledPayload, RunCompletedPayload, RunFailedPayload, RunId,
+    ContentDeltaPayload, Envelope, EnvelopeType, Message, MessageContent, MessageId, MessageRole,
+    ProtocolError, RunCancelledPayload, RunCompletedPayload, RunFailedPayload, RunId,
     RunStartedPayload, RunStatus, SessionId,
 };
 use serde::Serialize;
 use serde_json::{value::RawValue, Value};
 
+use crate::adapter::capability_revision;
+use crate::delta::{self, reasoning_part, text_part, Deltas};
 use crate::lifecycle::{LifecycleNotice, RunLifecycle};
-use crate::native::{decode_strict, Event};
+use crate::native::{decode_strict, Event, EVENT_MESSAGE_UPDATE};
 use crate::settlement::{FinalMessage, RunSettlement, Settlement};
 
 pub struct RunEvents {
     lifecycle: RunLifecycle,
     settlement: RunSettlement,
+    deltas: Deltas,
+    revision: String,
     session_id: SessionId,
     run_id: RunId,
     message_id: MessageId,
@@ -27,6 +31,8 @@ impl RunEvents {
         Self {
             lifecycle: RunLifecycle::default(),
             settlement: RunSettlement::default(),
+            deltas: Deltas::default(),
+            revision: capability_revision(),
             session_id,
             run_id,
             message_id: runtime.new_id("message").into(),
@@ -38,9 +44,12 @@ impl RunEvents {
 
     pub fn observe(&mut self, event: Event) -> Result<Vec<Envelope>, Error> {
         let mut events = Vec::new();
-        if !self.terminal {
-            for notice in self.lifecycle.observe(event) {
-                if matches!(notice, LifecycleNotice::Started) {
+        if self.terminal {
+            return Ok(events);
+        }
+        for notice in self.lifecycle.observe(event) {
+            let envelope = match notice {
+                LifecycleNotice::Started => {
                     let now = self.runtime.now_ms();
                     let started = RunStartedPayload {
                         session_id: self.session_id.clone(),
@@ -49,14 +58,47 @@ impl RunEvents {
                         started_at_ms: now,
                         ..RunStartedPayload::default()
                     };
-                    events.push(self.emit(EnvelopeType::RUN_STARTED, &started, now)?);
-                } else if let Some(settlement) = self.settlement.observe(notice, false) {
-                    events.push(self.settle(settlement)?);
-                    break;
+                    Some(self.emit(EnvelopeType::RUN_STARTED, &started, now)?)
                 }
+                LifecycleNotice::Event(event) if event.kind == EVENT_MESSAGE_UPDATE => {
+                    self.message_update(&event.raw)?
+                }
+                notice => self
+                    .settlement
+                    .observe(notice, false)
+                    .map(|settlement| self.settle(settlement))
+                    .transpose()?,
+            };
+            events.extend(envelope);
+            if self.terminal {
+                break;
             }
         }
         Ok(events)
+    }
+
+    fn message_update(&mut self, raw: &str) -> Result<Option<Envelope>, Error> {
+        let part = match delta::decode(raw) {
+            Ok(Some(part)) => part,
+            Ok(None) => return Ok(None),
+            Err(message) => {
+                return self
+                    .settle(Settlement::Failed {
+                        code: "pi_invalid_message_update",
+                        message,
+                    })
+                    .map(Some)
+            }
+        };
+        self.deltas.record(&part);
+        let payload = ContentDeltaPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            message_id: Some(self.message_id.clone()),
+            part,
+        };
+        self.emit(EnvelopeType::CONTENT_DELTA, &payload, self.runtime.now_ms())
+            .map(Some)
     }
 
     pub(crate) fn process_exit(&mut self, message: String) -> Result<Option<Envelope>, Error> {
@@ -101,7 +143,7 @@ impl RunEvents {
             final_response: Message {
                 id: Some(self.message_id.clone()),
                 role: MessageRole::ASSISTANT,
-                content: final_content(&message.content)?,
+                content: final_content(&message.content, &self.deltas)?,
                 ..Message::default()
             },
             stop_reason: message.stop_reason,
@@ -139,31 +181,26 @@ impl RunEvents {
         event.timestamp_ms = Some(now);
         event.session_id = Some(self.session_id.clone());
         event.run_id = Some(self.run_id.clone());
+        event.capability_revision = Some(self.revision.clone());
         Ok(event)
     }
 }
 
-fn final_content(content: &RawValue) -> Result<MessageContent, String> {
+fn final_content(content: &RawValue, deltas: &Deltas) -> Result<MessageContent, String> {
     let blocks = match decode_strict(content.get())? {
         Value::String(text) => return Ok(MessageContent::from_text(&text)),
         Value::Null => return Ok(MessageContent::from_text("")),
-        Value::Array(blocks) if blocks.is_empty() => return Ok(MessageContent::from_text("")),
+        Value::Array(blocks) if blocks.is_empty() => return Ok(deltas.fallback()),
         Value::Array(blocks) => blocks,
         _ => return Err("invalid final content".into()),
     };
     let parts = blocks
         .into_iter()
         .map(|block| match block["type"].as_str() {
-            Some("text") => Ok(ContentPart {
-                part_type: ContentPartType::TEXT,
-                text: block["text"].as_str().unwrap_or_default().into(),
-                ..ContentPart::default()
-            }),
-            Some("thinking") => Ok(ContentPart {
-                part_type: ContentPartType::REASONING,
-                reasoning: block["thinking"].as_str().unwrap_or_default().into(),
-                ..ContentPart::default()
-            }),
+            Some("text") => Ok(text_part(block["text"].as_str().unwrap_or_default())),
+            Some("thinking") => Ok(reasoning_part(
+                block["thinking"].as_str().unwrap_or_default(),
+            )),
             _ => Err("final content requires an emitted tool call".into()),
         })
         .collect::<Result<Vec<_>, String>>()?;

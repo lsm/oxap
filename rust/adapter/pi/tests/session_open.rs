@@ -112,11 +112,13 @@ fn probe_only_advertises_the_session_operations_it_serves() {
             SupportLevel::EMULATED
         );
     }
-    for feature in ["session.open.reopen", "run.streaming"] {
-        assert!(features
-            .effective_support(feature)
-            .is_none_or(|support| support.level == SupportLevel::UNAVAILABLE));
-    }
+    assert_eq!(
+        features.effective_support("run.streaming").unwrap().level,
+        SupportLevel::NATIVE
+    );
+    assert!(features
+        .effective_support("session.open.reopen")
+        .is_none_or(|support| support.level == SupportLevel::UNAVAILABLE));
 }
 
 #[test]

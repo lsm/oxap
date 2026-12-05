@@ -12,6 +12,7 @@ pub mod rpc_client;
 pub mod settlement;
 
 mod content;
+mod delta;
 mod session;
 mod tools;
 mod turn;
