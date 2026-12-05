@@ -42,3 +42,7 @@ unknown event for the requested session fail the stream, and that EOF before
 readiness fails the subscription. A peer that withholds the HTTP headers
 also fails as a readiness error. After readiness, close the subscription
 from another thread and verify that an idle read returns `Closed`.
+
+Use `--test client prompt` to check the native prompt wire. Idle auto sends
+`steer`, busy auto and explicit queue send `queue`. Check that a receipt for
+a different message or session is refused, even with HTTP success.
