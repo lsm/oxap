@@ -36,10 +36,9 @@ fn request(stream: TcpStream) -> (TcpStream, String, String) {
     (reader.into_inner(), first, String::from_utf8(body).unwrap())
 }
 
-fn fixture(ready: bool) -> (OpenCode, Receiver<usize>) {
+fn with_peer(serve_events: impl FnOnce(TcpStream) + Send + 'static) -> OpenCode {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
-    let (send, eof) = mpsc::channel();
     thread::spawn(move || {
         let (mut create, first, body) = request(listener.accept().unwrap().0);
         assert_eq!(first, "POST /api/session HTTP/1.1\r\n");
@@ -54,19 +53,12 @@ fn fixture(ready: bool) -> (OpenCode, Receiver<usize>) {
         )
         .unwrap();
         drop(create);
-        let (mut events, second, body) = request(listener.accept().unwrap().0);
+        let (events, second, body) = request(listener.accept().unwrap().0);
         assert_eq!(second, "GET /api/event HTTP/1.1\r\n");
         assert!(body.is_empty());
-        if ready {
-            events.write_all(READY.as_bytes()).unwrap();
-            send.send(events.read(&mut [0; 1]).unwrap()).unwrap();
-        } else {
-            events
-                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
-                .unwrap();
-        }
+        serve_events(events);
     });
-    let adapter = OpenCode::new(Config {
+    OpenCode::new(Config {
         endpoint,
         agent: "build".into(),
         model: Some(ModelRef {
@@ -77,7 +69,21 @@ fn fixture(ready: bool) -> (OpenCode, Receiver<usize>) {
         request_timeout: Some(WAIT),
         ..Config::default()
     })
-    .unwrap();
+    .unwrap()
+}
+
+fn fixture(ready: bool) -> (OpenCode, Receiver<usize>) {
+    let (send, eof) = mpsc::channel();
+    let adapter = with_peer(move |mut events| {
+        if ready {
+            events.write_all(READY.as_bytes()).unwrap();
+            send.send(events.read(&mut [0; 1]).unwrap()).unwrap();
+        } else {
+            events
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                .unwrap();
+        }
+    });
     (adapter, eof)
 }
 
@@ -133,4 +139,29 @@ fn open_needs_native_event_readiness_and_drop_releases_a_ready_subscription() {
     let session = block_on(adapter.open(open_request())).unwrap();
     drop(session);
     assert_eq!(eof.recv_timeout(WAIT).unwrap(), 0);
+}
+
+#[test]
+fn idle_session_drains_the_shared_event_stream_until_close() {
+    let (sent, delivered) = mpsc::channel();
+    let (closed, eof) = mpsc::channel();
+    let adapter = with_peer(move |mut stream| {
+        stream.set_write_timeout(Some(WAIT)).unwrap();
+        stream.write_all(READY.as_bytes()).unwrap();
+        let payload = "a".repeat(32 * 1024);
+        let foreign = format!(
+            "data: {{\"id\":\"evt_foreign\",\"type\":\"session.text.delta\",\"data\":{{\"sessionID\":\"ses_other\",\"delta\":\"{payload}\"}}}}\n\n"
+        );
+        let writes = (0..256).try_for_each(|_| stream.write_all(foreign.as_bytes()));
+        sent.send(writes).unwrap();
+        closed.send(stream.read(&mut [0; 1])).unwrap();
+    });
+    let session = block_on(adapter.open(open_request())).unwrap();
+    delivered.recv_timeout(WAIT * 3).unwrap().unwrap();
+    assert_eq!(
+        block_on(session.state()).unwrap().status,
+        SessionStatus::IDLE
+    );
+    block_on(session.close()).unwrap();
+    assert_eq!(eof.recv_timeout(WAIT).unwrap().unwrap(), 0);
 }
