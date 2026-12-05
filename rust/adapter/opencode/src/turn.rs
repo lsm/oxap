@@ -1,19 +1,16 @@
 use std::collections::BTreeSet;
 use std::sync::Mutex;
 
-use futures_channel::mpsc;
-use oxap_adapter::{runtime::Runtime, Error, EventStream};
+use oxap_adapter::{runtime::Runtime, subscriber::Subscriber, Error, EventStream};
 use oxap_protocol::{
-    ActiveRun, Envelope, EnvelopeType, MessageContent, RunId, RunStatus, SessionState,
-    SessionStatus,
+    ActiveRun, Envelope, EnvelopeType, RunId, RunStatus, SessionState, SessionStatus,
 };
 use serde::Deserialize;
 
 use crate::client::{Error as ClientError, Subscription};
+use crate::content::Parts;
 use crate::events::{RunEvents, RunOutput};
-use crate::native::{
-    decode_data, observe_run, Event, RunObservation, TYPE_STEP_ENDED, TYPE_TEXT_ENDED,
-};
+use crate::native::{decode_data, observe_run, Event, RunObservation, TYPE_STEP_ENDED};
 
 pub(crate) struct Turn {
     pub(crate) run_id: RunId,
@@ -21,8 +18,8 @@ pub(crate) struct Turn {
     admitted: bool,
     reducer: RunEvents,
     output: RunOutput,
-    text: String,
-    send: mpsc::Sender<Result<Envelope, Error>>,
+    parts: Parts,
+    subscriber: Subscriber,
 }
 
 impl Turn {
@@ -33,7 +30,8 @@ impl Turn {
         revision: String,
         runtime: Runtime,
     ) -> (Self, EventStream) {
-        let (send, stream) = mpsc::channel(2);
+        let subscriber = Subscriber::new(64);
+        let stream = subscriber.stream();
         let reducer = RunEvents::new(
             state.session_id.clone(),
             run_id.clone(),
@@ -49,10 +47,10 @@ impl Turn {
                 admitted: false,
                 reducer,
                 output: RunOutput::default(),
-                text: String::new(),
-                send,
+                parts: Parts::default(),
+                subscriber,
             },
-            Box::pin(stream),
+            stream,
         )
     }
 
@@ -65,7 +63,7 @@ impl Turn {
             _ => ("opencode_admission_ambiguous", "inferred"),
         };
         if let Some(event) = self.reducer.fail(code, error.to_string(), settled_by)? {
-            self.send.try_send(Ok(event)).map_err(Error::harness)?;
+            self.subscriber.offer(event, true);
         }
         Ok(())
     }
@@ -76,24 +74,16 @@ impl Turn {
         observation: Option<RunObservation>,
     ) -> Result<Option<Envelope>, Error> {
         if self.reducer.running() {
-            match event.kind.as_str() {
-                TYPE_TEXT_ENDED => {
-                    #[derive(Deserialize)]
-                    struct FinalText {
-                        text: String,
-                    }
-                    let part: FinalText = decode_data(event).map_err(Error::harness)?;
-                    self.text.push_str(&part.text);
+            if event.kind == TYPE_STEP_ENDED {
+                #[derive(Deserialize)]
+                struct Finish {
+                    finish: String,
                 }
-                TYPE_STEP_ENDED => {
-                    #[derive(Deserialize)]
-                    struct Finish {
-                        finish: String,
-                    }
-                    self.output.stop_reason =
-                        decode_data::<Finish>(event).map_err(Error::harness)?.finish;
-                }
-                _ => {}
+                self.output.stop_reason =
+                    decode_data::<Finish>(event).map_err(Error::harness)?.finish;
+            }
+            if let Some(part) = self.parts.observe(event).map_err(Error::harness)? {
+                return self.reducer.delta(part).map(Some);
             }
         }
         let Some(observation) = observation else {
@@ -108,20 +98,31 @@ impl Turn {
             }
         }
         if observation == RunObservation::ExecutionSucceeded && self.reducer.running() {
-            self.output.content = MessageContent::from_text(&self.text);
+            self.output.content = self.parts.content();
         }
         self.reducer.observe(observation, &self.output)
     }
 
     fn publish(&mut self, reduced: Result<Option<Envelope>, Error>) -> bool {
-        let Some(frame) = reduced.transpose() else {
-            return false;
-        };
-        let terminal = frame.as_ref().map_or(true, |event| {
-            event.envelope_type != EnvelopeType::RUN_STARTED
-        });
-        let _ = self.send.try_send(frame);
-        terminal
+        match reduced {
+            Ok(Some(event)) => {
+                let terminal = event.envelope_type == EnvelopeType::RUN_COMPLETED
+                    || event.envelope_type == EnvelopeType::RUN_FAILED;
+                self.subscriber.offer(event, terminal);
+                terminal
+            }
+            Ok(None) => false,
+            Err(error) => {
+                self.subscriber.fail(error);
+                true
+            }
+        }
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        self.subscriber.close();
     }
 }
 
@@ -179,7 +180,7 @@ impl Turns {
             {
                 if let Some(mut previous) = self.active.take() {
                     let terminal = if previous.reducer.running() {
-                        previous.output.content = MessageContent::from_text(&previous.text);
+                        previous.output.content = previous.parts.content();
                         previous.reducer.complete_inferred(&previous.output)
                     } else {
                         previous.reducer.abort(

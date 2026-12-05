@@ -124,6 +124,7 @@ outside the probe.
 The Rust session accepts idle automatic text submits and one queued prompt.
 A queued prompt starts on its own native inbox delivery. If that delivery
 arrives before the preceding running prompt's terminal, Rust settles the
-preceding run with inferred provenance. Reasoning and tool events are pending. A prompt exchange with no matching receipt
+preceding run with inferred provenance. The Rust session streams reasoning and text and keeps the completed parts in
+arrival order. Tool events are pending. A prompt exchange with no matching receipt
 returns a queued admission, settles the reserved run with one failure, and
 makes the session unusable, as in Go and Zig.

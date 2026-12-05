@@ -1,7 +1,8 @@
 use oxap_adapter::{runtime::Runtime, Error};
 use oxap_protocol::{
-    Envelope, EnvelopeType, Message, MessageContent, MessageId, MessageRole, ProtocolError,
-    RunCompletedPayload, RunFailedPayload, RunId, RunStartedPayload, RunStatus, SessionId, Usage,
+    ContentDeltaPayload, ContentPart, Envelope, EnvelopeType, Message, MessageContent, MessageId,
+    MessageRole, ProtocolError, RunCompletedPayload, RunFailedPayload, RunId, RunStartedPayload,
+    RunStatus, SessionId, Usage,
 };
 use serde::Serialize;
 
@@ -135,6 +136,16 @@ impl RunEvents {
             ..RunCompletedPayload::default()
         };
         self.settle(EnvelopeType::RUN_COMPLETED, &payload)
+    }
+
+    pub(crate) fn delta(&mut self, part: ContentPart) -> Result<Envelope, Error> {
+        let payload = ContentDeltaPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            message_id: Some(self.message_id.clone()),
+            part,
+        };
+        self.emit(EnvelopeType::CONTENT_DELTA, &payload, self.runtime.now_ms())
     }
 
     pub(crate) fn running(&self) -> bool {

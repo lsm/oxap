@@ -61,6 +61,7 @@ impl Adapter {
             ("session.state", SupportLevel::EMULATED),
             ("session.message.submit", SupportLevel::NATIVE),
             ("run.status", SupportLevel::NATIVE),
+            ("run.streaming", SupportLevel::NATIVE),
             (FEATURE_DELIVERY_QUEUE, SupportLevel::NATIVE),
         ]
         .into_iter()
@@ -87,7 +88,7 @@ impl Adapter {
                 features,
                 ..CapabilityDescriptor::default()
             },
-            capability_revision: format!("{}-queue", pin.capability_revision),
+            capability_revision: format!("{}-stream", pin.capability_revision),
             max_active_runs_per_session: 2,
             ..Descriptor::default()
         }
