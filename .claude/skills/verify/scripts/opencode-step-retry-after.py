@@ -81,6 +81,19 @@ def verify_case(args, version, frames, requests, expected_error, expected_delay)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
+            if args.verb == "rust":
+                endpoint = f"http://127.0.0.1:{server.server_port}"
+                env = {"PATH": os.environ["PATH"], "HOME": tmp, "NODE_ENV": "test"}
+                result = subprocess.run(
+                    [str(args.binary.resolve()), endpoint, "step-failure"],
+                    env=env, check=True, capture_output=True, timeout=10,
+                )
+                actual = json.loads(result.stdout)
+                assert all(actual["error"].get(key) == value for key, value in expected_error.items()), actual
+                assert actual.get("retry_after_ms") == expected_delay, actual
+                print(f"Rust session: exit=0, failures=1, code={actual['error']['code']}, "
+                      f"retry_after_ms={actual.get('retry_after_ms', 'absent')}")
+                return
             config = Path(tmp) / "hub.json"
             entry = {"type": "opencode", "endpoint": f"http://127.0.0.1:{server.server_port}",
                      "working_directory": tmp}
@@ -100,7 +113,7 @@ def verify_case(args, version, frames, requests, expected_error, expected_delay)
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--verb", default="serve", choices=("serve", "hub"))
+    parser.add_argument("--verb", default="serve", choices=("serve", "hub", "rust"))
     args = parser.parse_args()
     catalog = json.loads((ROOT / "harnesses/opencode.json").read_text())
     current = next(v for v in catalog["versions"] if v["status"] == "current")

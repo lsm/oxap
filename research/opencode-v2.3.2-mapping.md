@@ -144,3 +144,8 @@ descriptors. Rust reports the server as execution owner for these actions.
 Rust omits tool progress from forced action failures and cancellations as
 required by the action schema. Go and Zig can retain the last progress
 value when forcing those terminals.
+
+Rust now sums native completed-step token and cache counts, reports step
+cost with the run terminal, and preserves the step failure message and retry
+delay when execution settles. Go and Zig additionally summarize usage-limit
+response bodies. Rust currently reports the native error message directly.

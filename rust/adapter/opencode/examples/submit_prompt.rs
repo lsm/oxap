@@ -73,6 +73,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .await
             .into_iter()
             .collect::<Result<Vec<_>, _>>()?;
+        if expected_failure.as_deref() == Some("step-failure") {
+            assert_eq!(admission.admission, Admission::STARTED);
+            assert_eq!(events.len(), 2);
+            assert_eq!(events[0].envelope_type, EnvelopeType::RUN_STARTED);
+            assert_eq!(events[1].envelope_type, EnvelopeType::RUN_FAILED);
+            assert_eq!(events[1].run_id, admission.run_id);
+            let failure: RunFailedPayload = events[1].decode_payload().map_err(Error::harness)?;
+            println!("{}", serde_json::to_string(&failure)?);
+            session.close().await?;
+            return Ok(());
+        }
         if let Some(expected) = expected_failure {
             assert_eq!(admission.admission, Admission::QUEUED);
             assert!(admission.accepted && admission.message_ids.is_empty());
@@ -129,10 +140,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(reasoning, parts[0].reasoning);
         assert_eq!(text, parts[1].text);
         assert_eq!(terminal.stop_reason, "stop");
+        let usage = terminal.usage.ok_or("missing native step usage")?;
+        assert_eq!(usage.input_tokens, Some(1));
+        assert_eq!(usage.output_tokens, Some(1));
+        assert_eq!(usage.total_tokens, Some(2));
         assert_eq!(session.state().await?.status, SessionStatus::IDLE);
         session.close().await?;
         println!(
-            "accepted prompts=1, deltas=4, tool actions=3, reasoning bytes={}, final text bytes={}, stop=stop, state=idle",
+            "accepted prompts=1, deltas=4, tool actions=3, reasoning bytes={}, final text bytes={}, stop=stop, total tokens=2, state=idle",
             reasoning.len(), text.len()
         );
         Ok(())

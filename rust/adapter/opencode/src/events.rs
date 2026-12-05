@@ -187,6 +187,16 @@ impl RunEvents {
         message: String,
         settled_by: &str,
     ) -> Result<Option<Envelope>, Error> {
+        self.fail_with_retry(code, message, settled_by, None)
+    }
+
+    pub(crate) fn fail_with_retry(
+        &mut self,
+        code: &str,
+        message: String,
+        settled_by: &str,
+        retry_after_ms: Option<u64>,
+    ) -> Result<Option<Envelope>, Error> {
         let payload = RunFailedPayload {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
@@ -196,6 +206,7 @@ impl RunEvents {
                 ..ProtocolError::default()
             },
             settled_by: settled_by.into(),
+            retry_after_ms,
             ..RunFailedPayload::default()
         };
         self.settle(EnvelopeType::RUN_FAILED, &payload)

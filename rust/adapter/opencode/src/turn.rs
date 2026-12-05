@@ -5,12 +5,12 @@ use oxap_adapter::{runtime::Runtime, subscriber::Subscriber, Error, EventStream}
 use oxap_protocol::{
     ActiveRun, Envelope, EnvelopeType, RunId, RunStatus, SessionState, SessionStatus,
 };
-use serde::Deserialize;
 
 use crate::client::{Error as ClientError, Subscription};
 use crate::content::Parts;
 use crate::events::{RunEvents, RunOutput};
-use crate::native::{decode_data, observe_run, Event, RunObservation, TYPE_STEP_ENDED};
+use crate::native::{observe_run, Event, RunObservation};
+use crate::steps::Steps;
 
 use crate::tools::Tools;
 
@@ -22,6 +22,7 @@ pub(crate) struct Turn {
     output: RunOutput,
     parts: Parts,
     tools: Tools,
+    steps: Steps,
     subscriber: Subscriber,
 }
 
@@ -52,6 +53,7 @@ impl Turn {
                 output: RunOutput::default(),
                 parts: Parts::default(),
                 tools: Tools::default(),
+                steps: Steps::default(),
                 subscriber,
             },
             stream,
@@ -66,9 +68,8 @@ impl Turn {
             }
             _ => ("opencode_admission_ambiguous", "inferred"),
         };
-        if let Some(event) = self.reducer.fail(code, error.to_string(), settled_by)? {
-            self.subscriber.offer(event, true);
-        }
+        let failure = self.reducer.fail(code, error.to_string(), settled_by)?;
+        self.publish(Ok(failure));
         Ok(())
     }
 
@@ -85,13 +86,11 @@ impl Turn {
                     return self.reducer.fail(failure.code, failure.message, "");
                 }
             }
-            if event.kind == TYPE_STEP_ENDED {
-                #[derive(Deserialize)]
-                struct Finish {
-                    finish: String,
-                }
-                self.output.stop_reason =
-                    decode_data::<Finish>(event).map_err(Error::harness)?.finish;
+            if let Err(error) = self.steps.observe(event, &mut self.output) {
+                self.settle_tools(true)?;
+                return self
+                    .reducer
+                    .fail("opencode_invalid_step_event", error.to_string(), "");
             }
             if let Some(part) = self.parts.observe(event).map_err(Error::harness)? {
                 return self.reducer.delta(part).map(Some);
@@ -110,6 +109,11 @@ impl Turn {
         }
         if self.reducer.running() {
             match observation {
+                RunObservation::ExecutionSucceeded | RunObservation::ExecutionFailed(_)
+                    if self.steps.failure.is_some() =>
+                {
+                    return self.settle_failed_step("");
+                }
                 RunObservation::ExecutionSucceeded => {
                     self.settle_tools(false)?;
                     self.output.content = self.parts.content();
@@ -136,7 +140,23 @@ impl Turn {
         Ok(())
     }
 
+    fn settle_failed_step(&mut self, settled_by: &str) -> Result<Option<Envelope>, Error> {
+        self.settle_tools(false)?;
+        let Some(failure) = self.steps.failure.take() else {
+            return Ok(None);
+        };
+        self.reducer.fail_with_retry(
+            "opencode_step_failed",
+            failure.message,
+            settled_by,
+            failure.retry_after_ms,
+        )
+    }
+
     fn infer_completion(&mut self) -> Result<Option<Envelope>, Error> {
+        if self.steps.failure.is_some() {
+            return self.settle_failed_step("inferred");
+        }
         self.settle_tools(false)?;
         self.output.content = self.parts.content();
         self.reducer.complete_inferred(&self.output)
@@ -149,9 +169,12 @@ impl Turn {
 
     fn publish(&mut self, reduced: Result<Option<Envelope>, Error>) -> bool {
         match reduced {
-            Ok(Some(event)) => {
+            Ok(Some(mut event)) => {
                 let terminal = event.envelope_type == EnvelopeType::RUN_COMPLETED
                     || event.envelope_type == EnvelopeType::RUN_FAILED;
+                if terminal {
+                    self.steps.attach_cost(&mut event);
+                }
                 self.subscriber.offer(event, terminal);
                 terminal
             }
