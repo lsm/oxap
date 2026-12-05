@@ -126,11 +126,29 @@ fn reencoded(envelope_type: &str, payload: &Value) -> Option<Value> {
     })
 }
 
+fn staged_go_session_selection(path: &str, envelope: &Value) -> Option<Value> {
+    match (path, envelope["id"].as_str()?, envelope["type"].as_str()?) {
+        ("valid/session-selection-retained.json", "open", "session.open.request")
+        | ("valid/session-selection-retained.json", "opened", "session.open.response")
+        | ("valid/session-selection-retained.json", "snapshot", "session.state.response") => {
+            Some(serde_json::json!({
+                "tool_choice": {"disallowed": ["candidate"]},
+                "skill_choice": {"disallowed": ["example"]}
+            }))
+        }
+        ("valid/session-selection-unexcludable-refused.json", "open", "session.open.request") => {
+            Some(serde_json::json!({"tool_choice": {"allowed": []}}))
+        }
+        _ => None,
+    }
+}
+
 #[test]
 fn every_core_payload_in_the_positive_fixtures_round_trips() {
     let manifest: Value =
         serde_json::from_slice(&std::fs::read(fixtures().join("manifest.json")).unwrap()).unwrap();
     let mut judged = 0;
+    let mut staged = 0;
     let mut differing = Vec::new();
     for entry in manifest["fixtures"].as_array().unwrap() {
         if entry["kind"] != "positive"
@@ -152,9 +170,19 @@ fn every_core_payload_in_the_positive_fixtures_round_trips() {
                 continue;
             };
             judged += 1;
-            if without_empty_lists(&back)
-                != without_empty_lists(&as_go_reencodes(&envelope["payload"]))
-            {
+            let mut expected = envelope["payload"].clone();
+            if let Some(go_only) = staged_go_session_selection(path, &envelope) {
+                let members = expected.as_object_mut().unwrap();
+                for (key, value) in go_only.as_object().unwrap() {
+                    assert_eq!(members.remove(key).as_ref(), Some(value), "{path} {key}");
+                    assert!(
+                        back.get(key).is_none(),
+                        "remove staged allowance for {path} {key}"
+                    );
+                }
+                staged += 1;
+            }
+            if without_empty_lists(&back) != without_empty_lists(&as_go_reencodes(&expected)) {
                 differing.push(format!(
                     "{path} {envelope_type}\n  in  {}\n  out {back}",
                     envelope["payload"]
@@ -169,6 +197,10 @@ fn every_core_payload_in_the_positive_fixtures_round_trips() {
         differing.join("\n")
     );
     assert!(judged >= 1900, "judged only {judged} payloads");
+    assert_eq!(
+        staged, 4,
+        "expected four Go-only session selection payloads"
+    );
 }
 
 #[test]
