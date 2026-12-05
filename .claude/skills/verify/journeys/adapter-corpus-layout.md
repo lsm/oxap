@@ -20,3 +20,8 @@ Use the Claude, DeepSeek and Hermes corpus replay suites in CI to cover
 synthetic control frames. The fixtures use the `oxap-control` action and
 `oxap_control` type. The replays must accept those controls and emit the
 same expected envelopes.
+
+The Zig adapter job also replays the pinned Codex outbound exchange. Its
+cancellation reply must say `OXAP run terminated before interaction resolution`.
+The replay checks the error code, request ID and all other bytes against
+the original capture.
