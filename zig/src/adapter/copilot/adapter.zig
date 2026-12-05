@@ -18,6 +18,7 @@ const features = [_]contract.Feature{
     .{ .key = "protocol.initialize", .level = .emulated, .reason = "the adapter checks the server's protocol version with ping and creates the native session" },
     .{ .key = "capabilities", .level = .emulated, .reason = "a conservative descriptor for the pinned headless server" },
     .{ .key = "session.open", .level = .native, .reason = "session.create in one headless server per OXAP session" },
+    .{ .key = contract.feature_session_tool_selection, .level = .native, .scope = "session", .modes = &.{contract.mode_session_open}, .reason = "Copilot applies tool names in session.create" },
     .{ .key = "session.state", .level = .emulated, .reason = "adapter-owned projection of the runs it admitted" },
     .{ .key = contract.feature_submit, .level = .emulated, .reason = "session.send answers a message id at once; the run starts at its own user.message" },
     .{ .key = "session.message.delivery.auto", .level = .emulated, .reason = "start when no run is open, otherwise queue behind it, as session.send enqueues" },
@@ -86,6 +87,31 @@ pub const Adapter = struct {
     }
 };
 
+fn selectionRefusal(refusal: *contract.Refusal, detail: []const u8, tool: []const u8) contract.Failure {
+    refusal.* = .{ .feature = contract.feature_session_tool_selection, .reason = contract.reason_unsatisfiable, .detail = detail, .tool = tool };
+    return error.UnsupportedFeature;
+}
+
+fn openingTools(arena: std.mem.Allocator, raw: ?[]const u8, refusal: *contract.Refusal) contract.Failure!?std.json.Value {
+    const text = raw orelse return null;
+    const policy = contract.parseToolChoice(arena, text) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InvalidPolicy => return selectionRefusal(refusal, try contract.toolChoiceDefect(arena, text), ""),
+    };
+    const names = policy.allowed orelse policy.disallowed;
+    var items = std.json.Array.init(arena);
+    try items.ensureTotalCapacity(names.len);
+    for (names) |name| {
+        if (name.len == 0 or std.mem.indexOfAny(u8, name, "*\x00") != null) {
+            return selectionRefusal(refusal, "the name is not a literal Copilot tool selector", name);
+        }
+        items.appendAssumeCapacity(.{ .string = name });
+    }
+    var tools: std.json.ObjectMap = .empty;
+    try tools.put(arena, if (policy.allowed != null) "availableTools" else "excludedTools", .{ .array = items });
+    return .{ .object = tools };
+}
+
 const Answer = struct { result: ?std.json.Value, failure: []const u8 };
 
 pub const Session = struct {
@@ -93,6 +119,7 @@ pub const Session = struct {
     gpa: std.mem.Allocator,
     id: []u8,
     native_id: []const u8 = "",
+    tool_choice: ?[]const u8 = null,
     reducer_arena: *std.heap.ArenaAllocator,
     transport: *process.Transport,
     reducer: session.Reducer,
@@ -107,9 +134,11 @@ pub const Session = struct {
         if (request.reopen) return refusal.unsupported(contract.feature_open_reopen, contract.reason_unadvertised);
         if (request.participant.len == 0) return refusal.fail(error.InvalidSubmission, "open requires a non-empty participant id");
         if (!std.fs.path.isAbsolute(owner.config.working_directory)) return refusal.fail(error.BackendFailed, "the copilot adapter needs an absolute working directory");
+        const tools = try openingTools(arena, request.tool_choice_json, refusal);
         const self = try construct(owner, arena, request, refusal);
         errdefer self.destroy();
-        try self.connect(arena, request, refusal);
+        if (request.tool_choice_json) |raw| self.tool_choice = try self.owned().dupe(u8, raw);
+        try self.connect(arena, tools, refusal);
         return self;
     }
 
@@ -154,8 +183,7 @@ pub const Session = struct {
         return std.fmt.allocPrint(allocator, "session-{d}", .{owner.ids});
     }
 
-    fn connect(self: *Session, arena: std.mem.Allocator, request: contract.OpenRequest, refusal: *contract.Refusal) contract.Failure!void {
-        _ = request;
+    fn connect(self: *Session, arena: std.mem.Allocator, tools: ?std.json.Value, refusal: *contract.Refusal) contract.Failure!void {
         const pong = try self.call(arena, "ping", .{ .object = .empty }, refusal);
         const spoken = if (pong == .object) pong.object.get("protocolVersion") else null;
         if (spoken == null or spoken.? != .integer or spoken.?.integer != protocol_version) {
@@ -177,6 +205,7 @@ pub const Session = struct {
         try params.put(self.owned(), "workingDirectory", .{ .string = self.owner.config.working_directory });
         try params.put(self.owned(), "streaming", .{ .bool = true });
         try params.put(self.owned(), "envValueMode", .{ .string = "direct" });
+        if (tools) |value| try params.put(self.owned(), "tools", value);
         const created = try self.call(arena, "session.create", .{ .object = params }, refusal);
         const native_id = if (created == .object) native.text(created.object, "sessionId") else "";
         if (native_id.len == 0) {
@@ -363,7 +392,7 @@ pub const Session = struct {
             try entries.append(arena, .{ .run_id = run_id, .status = .running, .relationship = "primary" });
         }
         const status: oxap_types.SessionStatus = if (executing != null) .running else if (entries.items.len > 0) .queued else .idle;
-        return .{ .session_id = self.id, .status = status, .active_run_id = executing, .active_runs = entries.items, .updated_at_ms = wallClock() };
+        return .{ .session_id = self.id, .status = status, .active_run_id = executing, .active_runs = entries.items, .updated_at_ms = wallClock(), .tool_choice_json = if (self.tool_choice) |raw| try arena.dupe(u8, raw) else null };
     }
 
     fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
@@ -651,35 +680,24 @@ test "an open checks the protocol version and creates the native session, and a 
 }
 
 test "Copilot applies and retains its session-open tool choice" {
-    const cases = .{
-        .{
-            \\{"allowed":["view"]}
-            ,
-            \\"tools":{"availableTools":["view"]}
-        },
-        .{
-            \\{"disallowed":["bash"]}
-            ,
-            \\"tools":{"excludedTools":["bash"]}
-        },
-        .{
-            \\{"allowed":[]}
-            ,
-            \\"tools":{"availableTools":[]}
-        },
+    const cases = [_]struct { choice: []const u8, native_tools: []const u8 }{
+        .{ .choice = "{\"allowed\":[\"view\"]}", .native_tools = "\"tools\":{\"availableTools\":[\"view\"]}" },
+        .{ .choice = "{\"disallowed\":[\"bash\"]}", .native_tools = "\"tools\":{\"excludedTools\":[\"bash\"]}" },
+        .{ .choice = "{\"allowed\":[]}", .native_tools = "\"tools\":{\"availableTools\":[]}" },
+        .{ .choice = "{\"disallowed\":[]}", .native_tools = "\"tools\":{\"excludedTools\":[]}" },
     };
-    inline for (cases) |case| {
+    for (cases) |case| {
         var probe: Probe = undefined;
         try probe.init(fake_connect ++ fake_idle);
         defer probe.deinit();
         var refusal = contract.Refusal{};
         const arena = probe.arena.allocator();
-        const opened = try probe.adapter.adapter().open(arena, .{ .session_id = "s1", .participant = "user", .tool_choice_json = case[0] }, &refusal);
+        const opened = try probe.adapter.adapter().open(arena, .{ .session_id = "s1", .participant = "user", .tool_choice_json = case.choice }, &refusal);
         probe.handle = opened;
         const snapshot = try opened.state(arena, &refusal);
-        try testing.expectEqualStrings(case[0], snapshot.tool_choice_json orelse "");
+        try testing.expectEqualStrings(case.choice, snapshot.tool_choice_json orelse "");
         const written = try probe.fake.written(arena);
-        try testing.expect(std.mem.indexOf(u8, written, case[1]) != null);
+        try testing.expect(std.mem.indexOf(u8, written, case.native_tools) != null);
     }
 }
 

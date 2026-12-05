@@ -14,7 +14,7 @@
     "timestamp_ms": 1,
     "session_id": "s1",
     "run_id": "run-1",
-    "capability_revision": "copilot-cli-1.0.114-oxap-v1"
+    "capability_revision": "copilot-cli-1.0.114-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -41,7 +41,7 @@
     "timestamp_ms": 2,
     "session_id": "s1",
     "run_id": "run-1",
-    "capability_revision": "copilot-cli-1.0.114-oxap-v1"
+    "capability_revision": "copilot-cli-1.0.114-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -58,7 +58,7 @@
     "timestamp_ms": 3,
     "session_id": "s1",
     "run_id": "run-3",
-    "capability_revision": "copilot-cli-1.0.114-oxap-v1"
+    "capability_revision": "copilot-cli-1.0.114-oxap-v2"
   },
   {
     "protocol": "oxap",
@@ -85,6 +85,6 @@
     "timestamp_ms": 4,
     "session_id": "s1",
     "run_id": "run-3",
-    "capability_revision": "copilot-cli-1.0.114-oxap-v1"
+    "capability_revision": "copilot-cli-1.0.114-oxap-v2"
   }
 ]

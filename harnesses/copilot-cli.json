@@ -6,7 +6,7 @@
       "label": "v1.0.114-oxap",
       "status": "current",
       "endpoint_version": "1.0.114",
-      "capability_revision": "copilot-cli-1.0.114-oxap-v1",
+      "capability_revision": "copilot-cli-1.0.114-oxap-v2",
       "ledgers": [
         "research/copilot-cli-v1.0.114-mapping.md",
         "research/copilot-cli-1.0.109-mapping.md",

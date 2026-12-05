@@ -8,11 +8,12 @@ use oxap_adapter::memory::{Clock, IdGenerator};
 use oxap_adapter::{
     refuse_unadvertised_settings, refuse_unadvertised_tool_sources, refuse_unadvertised_tools,
     Adapter as AdapterContract, BoxFuture, Descriptor, Error, JournalDescriptor, OpenRequest,
-    Session as SessionContract, UnsupportedControl,
+    Session as SessionContract, UnsupportedControl, CONTROL_UNSATISFIABLE,
 };
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
-    FEATURE_OPEN_REOPEN, PROFILE, VERSION,
+    ToolChoice, FEATURE_OPEN_REOPEN, FEATURE_SESSION_TOOL_SELECTION, MODE_SESSION_OPEN, PROFILE,
+    VERSION,
 };
 
 use serde::de::DeserializeOwned;
@@ -119,6 +120,11 @@ impl Adapter {
             ("protocol.initialize", feature(SupportLevel::EMULATED, "the adapter checks the server's protocol version with ping and creates the native session")),
             ("capabilities", feature(SupportLevel::EMULATED, "a conservative descriptor for the pinned headless server")),
             ("session.open", feature(SupportLevel::NATIVE, "session.create in one headless server per OXAP session")),
+            (FEATURE_SESSION_TOOL_SELECTION, FeatureSupport {
+                scope: "session".into(),
+                modes: vec![MODE_SESSION_OPEN.into()],
+                ..feature(SupportLevel::NATIVE, "Copilot applies tool names in session.create")
+            }),
             ("session.state", feature(SupportLevel::EMULATED, "adapter-owned projection of the runs it admitted")),
             ("session.message.submit", feature(SupportLevel::EMULATED, "session.send answers a message id at once; the run starts at its own user.message")),
             ("session.message.delivery.auto", feature(SupportLevel::EMULATED, "start when no run is open, otherwise queue behind it, as session.send enqueues")),
@@ -163,6 +169,10 @@ impl Adapter {
     }
 
     pub fn admit(&self, request: &OpenRequest) -> Result<(), Error> {
+        self.opening_tools(request).map(drop)
+    }
+
+    fn opening_tools(&self, request: &OpenRequest) -> Result<Option<Value>, Error> {
         if request.reopen || !request.native_session_id.is_empty() || request.adopted {
             return Err(Error::UnsupportedControl(Box::new(
                 UnsupportedControl::unadvertised(FEATURE_OPEN_REOPEN),
@@ -173,11 +183,32 @@ impl Adapter {
         }
         refuse_unadvertised_settings(request, &self.describe().capabilities)?;
         refuse_unadvertised_tool_sources(request, &[])?;
-        refuse_unadvertised_tools(request, &[])
+        refuse_unadvertised_tools(request, &[])?;
+        let Some(policy) = ToolChoice::parse(request.tool_choice.as_deref())
+            .map_err(|err| selection_refusal(err.to_string(), String::new()))?
+        else {
+            return Ok(None);
+        };
+        let key = if policy.allowed.is_some() {
+            "availableTools"
+        } else {
+            "excludedTools"
+        };
+        let names = policy.allowed.or(policy.disallowed).unwrap_or_default();
+        if let Some(name) = names
+            .iter()
+            .find(|name| name.is_empty() || name.contains(['*', '\0']))
+        {
+            return Err(selection_refusal(
+                "the name is not a literal Copilot tool selector".into(),
+                name.clone(),
+            ));
+        }
+        Ok(Some(json!({key: names})))
     }
 
     pub fn open(&self, request: OpenRequest) -> Result<Session, Error> {
-        self.admit(&request)?;
+        let tools = self.opening_tools(&request)?;
         let config = &self.config;
         let process = Process::start(&ProcessConfig {
             path: config.executable.clone(),
@@ -188,7 +219,7 @@ impl Adapter {
             queue_capacity: config.queue_capacity,
         })
         .map_err(Error::harness)?;
-        let native = match self.handshake(&process) {
+        let native = match self.handshake(&process, tools) {
             Ok(native) => native,
             Err(error) => {
                 process.close();
@@ -199,7 +230,8 @@ impl Adapter {
         if id.as_str().is_empty() {
             id = self.ids.new_id("session").into();
         }
-        let reducer = Reducer::new(id, native, self.ids.clone(), self.clock.clone());
+        let mut reducer = Reducer::new(id, native, self.ids.clone(), self.clock.clone());
+        reducer.tool_choice = request.tool_choice;
         let timeout = config.request_timeout;
         Ok(Session::new(
             reducer,
@@ -209,7 +241,7 @@ impl Adapter {
         ))
     }
 
-    fn handshake(&self, process: &Process) -> Result<String, Error> {
+    fn handshake(&self, process: &Process, tools: Option<Value>) -> Result<String, Error> {
         let config = &self.config;
         let call = |method: &str, params: &Value| -> Result<Handshake, Error> {
             decode(process, method, params, config.request_timeout)
@@ -233,6 +265,9 @@ impl Adapter {
         if !config.model.is_empty() {
             params["model"] = json!(config.model);
         }
+        if let Some(tools) = tools {
+            params["tools"] = tools;
+        }
         let created = call("session.create", &params)?.session_id;
         if created.is_empty() {
             let message = "copilot: session.create returned no sessionId";
@@ -240,6 +275,16 @@ impl Adapter {
         }
         Ok(created)
     }
+}
+
+fn selection_refusal(detail: String, tool: String) -> Error {
+    Error::UnsupportedControl(Box::new(UnsupportedControl {
+        feature: FEATURE_SESSION_TOOL_SELECTION.into(),
+        reason: CONTROL_UNSATISFIABLE,
+        detail,
+        tool,
+        ..UnsupportedControl::default()
+    }))
 }
 
 fn decode<T: DeserializeOwned + Default>(

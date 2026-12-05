@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 from queue import Queue
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 
@@ -70,11 +71,19 @@ def send_headless(args, env, directory, origin, requests, tools):
             reader.join(timeout=5)
 
 
-def observe(binary, origin, requests, *, flags=(), tools=None, prompt=False):
+def observe(binary, origin, requests, *, flags=(), tools=None, prompt=False, mcp=False):
     with TemporaryDirectory(prefix="copilot-tool-selection-") as directory:
         env = {"HOME": directory, "TMPDIR": directory, "PATH": os.defpath,
                "COPILOT_HOME": str(Path(directory) / "copilot"), "NODE_ENV": "test",
                "COPILOT_OFFLINE": "true"}
+        if mcp:
+            home = Path(env["COPILOT_HOME"])
+            home.mkdir()
+            peer = Path(__file__).resolve().with_name("pi-session-tools-probe.py")
+            (home / "mcp-config.json").write_text(json.dumps({"mcpServers": {"fixture": {
+                "type": "local", "command": sys.executable,
+                "args": [str(peer), "--mcp-peer"], "tools": ["*"],
+            }}}))
         command = [binary, "--no-auto-update", "--disable-builtin-mcps", *flags]
         env.update(COPILOT_PROVIDER_BASE_URL=origin, COPILOT_PROVIDER_TYPE="openai",
                    COPILOT_MODEL="gpt-4.1")
@@ -130,6 +139,12 @@ def main():
             assert run("prompt --available-tools view", flags=("--available-tools", "view"), prompt=True) == {"view"}
             prompt_denied = run("prompt --excluded-tools bash", flags=("--excluded-tools", "bash"), prompt=True)
             assert "view" in prompt_denied and "bash" not in prompt_denied
+            mcp_baseline = run("headless MCP baseline", mcp=True)
+            assert mcp_baseline == baseline | {"fixture-first", "fixture-second"}
+            assert run("headless MCP view only", mcp=True, tools={"availableTools": ["view"]}) == {"view"}
+            assert run("headless MCP first only", mcp=True, tools={"availableTools": ["fixture-first"]}) == {"fixture-first"}
+            assert run("headless MCP exclude first", mcp=True, tools={"excludedTools": ["fixture-first"]}) == mcp_baseline - {"fixture-first"}
+            assert run("headless MCP empty allowlist", mcp=True, tools={"availableTools": []}) == set()
             print("PASS: launch flags apply in prompt mode; session.create applies the filters in headless mode")
         finally:
             server.shutdown()

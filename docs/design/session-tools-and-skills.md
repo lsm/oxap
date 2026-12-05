@@ -287,9 +287,9 @@ and compaction settings, and the Rust adapter sends no `mcp_servers`.
 
 ## Later unit: session-scoped choice
 
-Pi, Copilot CLI and Claude's skills can turn things off only when the
-process starts. This unit covers them, after the run-scoped units have
-landed. It amends Decision 0021, which deferred session-scoped tool policy
+This unit covers choices at session open for Pi, Copilot CLI and Claude's
+skills, after the run-scoped units have landed. It amends Decision 0021,
+which deferred session-scoped tool policy
 and a restriction at open until a retained policy and a state field to
 report it existed, and Decision 0022, which kept that deferral; this unit
 supplies both. It reuses the same filters and the same `unexcludable` rule,
@@ -409,8 +409,10 @@ The session-scoped unit, after all of the above:
 The start-only harnesses, each after its own probe, all three trees:
 
 16. Pi: `session.tool_selection` from `--tools` / `--exclude-tools`.
-17. Copilot CLI: `session.tool_selection` from `--available-tools` /
-    `--excluded-tools`.
+17. Copilot CLI: `session.tool_selection` from `session.create.tools`
+    (`availableTools` or `excludedTools`) at session open. The reviewed change
+    to this step follows the [pinned probe](../../research/copilot-cli-v1.0.114-mapping.md#session-open-tool-selection),
+    which showed the original launch flags affect prompt mode only.
 18. Claude Code and Pi skills: `session.skill_selection`, only if a probe
     finds a per-skill switch.
 

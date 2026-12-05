@@ -65,3 +65,7 @@ filtered the prompt-mode declarations. In headless mode
 `session.create.tools.availableTools: ["view"]` exposed only `view`,
 `excludedTools: ["bash"]` omitted only `bash`, and an empty
 `availableTools` array exposed zero tools.
+
+With a configured local MCP server exposing two fixture tools, the same
+allowlist selected an individual MCP tool or a built-in tool. The denylist
+omitted one MCP tool by name, and an empty allowlist exposed zero tools.

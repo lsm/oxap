@@ -2,6 +2,7 @@ package copilot
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -48,7 +49,7 @@ func (s *session) State(ctx context.Context) (protocol.SessionState, error) {
 }
 
 func (s *session) state() protocol.SessionState {
-	state := protocol.SessionState{SessionID: s.reducer.sessionID, Status: protocol.SessionIdle}
+	state := protocol.SessionState{SessionID: s.reducer.sessionID, Status: protocol.SessionIdle, ToolChoice: slices.Clone(s.reducer.toolChoice)}
 	position := 0
 	for _, run := range s.reducer.runs {
 		if run.terminal || run == s.pending {
