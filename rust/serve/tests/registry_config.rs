@@ -50,8 +50,10 @@ fn a_config_the_rust_hub_cannot_serve_as_written_is_refused_naming_why() {
         r#"{"adapters":{"m":{"journal_capacity":-1,"type":"memory"}}}"#
     )
     .contains("journal_capacity -1 is negative"));
-    assert!(refused("harness", r#"{"adapters":{"p":{"type":"pi"}}}"#)
-        .contains("type \"pi\" is not built in the Rust tree yet"));
+    assert!(
+        refused("harness", r#"{"adapters":{"p":{"type":"opencode"}}}"#)
+            .contains("type \"opencode\" is not built in the Rust tree yet")
+    );
     assert!(refused(
         "posture",
         r#"{"adapters":{"c":{"type":"claude","executable":"/bin/claude"}}}"#

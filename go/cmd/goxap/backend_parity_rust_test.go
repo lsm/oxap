@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/lsm/oxap/harnesses"
 )
 
 func TestBackendsMatchRustHub(t *testing.T) {
@@ -39,7 +41,7 @@ func TestBackendsMatchRustHub(t *testing.T) {
 				assertMemoryFrames(t, goExchange.envelopes)
 				assertMemoryFrames(t, rustExchange.envelopes)
 			}
-			compareBackendExchanges(t, "oxap-rust-hub", goExchange, rustExchange)
+			compareBackendExchanges(t, "oxap-rust-hub", rustParityExpectations(t, dir, goExchange), rustExchange)
 		})
 	}
 	if compared == 0 {
@@ -47,8 +49,53 @@ func TestBackendsMatchRustHub(t *testing.T) {
 	}
 }
 
+func rustParityExpectations(t *testing.T, dir string, goExchange backendExchange) backendExchange {
+	t.Helper()
+	if filepath.Base(dir) != "pi-two-open-calls" {
+		return goExchange
+	}
+	revision := harnesses.Current("pi").CapabilityRevision
+	shared := []string{
+		"action.tools", "capabilities", "protocol.initialize", "run.streaming",
+		"session.message.delivery.auto", "session.message.submit", "session.open", "session.state",
+	}
+	expected := make([]string, 0, len(goExchange.envelopes))
+	for _, line := range goExchange.envelopes {
+		var frame map[string]any
+		if err := json.Unmarshal([]byte(line), &frame); err != nil {
+			t.Fatal(err)
+		}
+		if frame["capability_revision"] == revision {
+			frame["capability_revision"] = revision + "-session-tools"
+		}
+		if frame["type"] == "capabilities.response" {
+			payload := frame["payload"].(map[string]any)
+			features := payload["features"].(map[string]any)
+			subset := make(map[string]any, len(shared))
+			for _, name := range shared {
+				support, ok := features[name].(map[string]any)
+				if !ok || support["level"] == nil {
+					t.Fatalf("Pi fixture requires Go support for %q", name)
+				}
+				subset[name] = map[string]any{"level": support["level"]}
+			}
+			payload["features"] = subset
+		}
+		encoded, err := json.Marshal(frame)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected = append(expected, string(encoded))
+	}
+	goExchange.envelopes = expected
+	return goExchange
+}
+
 func rustHubServes(t *testing.T, dir string) bool {
 	t.Helper()
+	if filepath.Base(dir) == "pi-two-open-calls" {
+		return servesOnly(t, dir, "pi")
+	}
 	return servesOnly(t, dir, "memory", "acp", "deepseek", "codex", "copilot", "hermes", "claude")
 }
 

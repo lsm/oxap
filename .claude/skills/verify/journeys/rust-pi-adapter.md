@@ -63,4 +63,6 @@ one tool error. A final tool block must reuse the public call ID. An open
 call fails before normal completion and is cancelled before an inferred
 process failure. With the same final-message error code, a malformed block
 cancels an open tool and an unresolved call reference fails it as incomplete.
-Full session corpus parity remains separate work.
+The served backend parity journey runs the contested two-open-calls fixture
+through Go, Rust and Zig. Its separate Pi cancellation case runs through Go
+and Zig.

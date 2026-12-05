@@ -39,8 +39,6 @@ const TOOL_SOURCE_MEMBERS: [&str; 7] = [
     "environment",
 ];
 
-const HARNESS_TYPES: [&str; 2] = ["opencode", "pi"];
-
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("serve: read config: {0}")]
@@ -297,10 +295,21 @@ impl Registry {
                         .with_runtime(runtime.clone()),
                     )
                 }
-                harness if HARNESS_TYPES.contains(&harness) => {
-                    return Err(refuse(format!(
-                        "type {harness:?} is not built in the Rust tree yet"
-                    )))
+                "pi" => Arc::new(
+                    oxap_adapter_pi::adapter::Adapter::new(oxap_adapter_pi::adapter::Config {
+                        executable: entry.executable,
+                        args: entry.args,
+                        working_directory: entry.working_directory.clone(),
+                        environment: Some(environment),
+                        journal_capacity: entry.journal_capacity as usize,
+                    })
+                    .map_err(|err| refuse(err.to_string()))?
+                    .with_runtime(runtime.clone()),
+                ),
+                "opencode" => {
+                    return Err(refuse(
+                        "type \"opencode\" is not built in the Rust tree yet".into(),
+                    ))
                 }
                 other => return Err(refuse(format!("unknown type {other:?}"))),
             };
