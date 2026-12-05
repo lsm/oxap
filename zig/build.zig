@@ -1349,7 +1349,7 @@ pub fn build(b: *std.Build) void {
     });
     adapter_config_mod.addImport("json_encode", json_encode_mod);
     adapter_config_mod.addAnonymousImport("example_registry", .{
-        .root_source_file = b.path("../examples/oap-serve.json"),
+        .root_source_file = b.path("../examples/oxap-serve.json"),
     });
     const adapter_config_test = b.addTest(.{ .root_module = adapter_config_mod });
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Observe a served oapx session call a synthetic Streamable HTTP MCP tool."""
+"""Observe a served oxap session call a synthetic Streamable HTTP MCP tool."""
 import http.server
 import importlib.util
 import json
@@ -41,6 +41,7 @@ class Mcp(http.server.BaseHTTPRequestHandler):
         if 'id' not in request:
             self.send_response(202); self.end_headers(); return
         if method == 'initialize':
+            assert request['params']['clientInfo']['name'] == 'oxap', request
             result = {'protocolVersion':'2025-03-26','capabilities':{'tools':{}},'serverInfo':{'name':'fixture','version':'1'}}
         elif method == 'tools/list':
             result = {'tools':[{'name':'echo','description':'Echo input','inputSchema':{'type':'object','properties':{'text':{'type':'string'}}}}]}
@@ -74,7 +75,7 @@ class Unconfigured(Mcp):
 
 def main():
     output = Path(sys.argv[1]).resolve(); output.mkdir(parents=True, exist_ok=False)
-    with tempfile.TemporaryDirectory(prefix='oap-mcp-http-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='oxap-mcp-http-') as temporary:
         root = Path(temporary).resolve(); home = root / 'home'; data = home / '.oxap'; data.mkdir(parents=True)
         binary = root / 'oxap'; shutil.copy2(base.ROOT / 'zig/zig-out/bin/oxap', binary)
         provider = http.server.ThreadingHTTPServer(('127.0.0.1', 0), stdio.Provider)
@@ -94,7 +95,7 @@ def main():
         services = {'adapters':{'loop':{'type':'oxap'}},'tool_sources':{'demo':{'kind':'remote','protocol':'mcp','endpoint':f'{scheme}://127.0.0.1:{mcp.server_port}/mcp'}}}
         (root / 'hub.json').write_text(json.dumps(services))
         (root / 'server.json').write_text(json.dumps({'agent':{'stdio':'raw','adapter':'loop',**services}}))
-        environment = {'PATH':'/usr/bin:/bin','HOME':str(home),'TMPDIR':str(root),'NODE_ENV':'test','OXAP_KEYCHAIN_SERVICE':'oap-verify-'+str(uuid.uuid4())}
+        environment = {'PATH':'/usr/bin:/bin','HOME':str(home),'TMPDIR':str(root),'NODE_ENV':'test','OXAP_KEYCHAIN_SERVICE':'oxap-verify-'+str(uuid.uuid4())}
         command = [str(binary)]
         if sys.platform == 'darwin':
             profile = root / 'isolation.sb'
@@ -113,9 +114,10 @@ def main():
                 raise AssertionError('unconfigured remote source was accepted')
             assert not Unconfigured.methods, Unconfigured.methods
             capabilities = hub.call('capabilities', adapter='loop')
-            assert capabilities['capability_revision'] != 'oapx-agent-v20', capabilities['capability_revision']
             feature = capabilities['payload']['features']['action.tool_sources.attach']
             assert 'remote' in feature['modes'] and 'remote' in feature['limits']['transports'], feature
+            native_source, = [source for source in capabilities['payload']['sources'] if source['kind'] == 'native']
+            assert (native_source['id'], native_source['display_name']) == ('oxap', 'oxap'), native_source
             request = base.envelope('session.open.request', {'session_id':'http-proof','tool_sources':[{'id':'demo','kind':'remote'}], 'metadata':{'oxap':{'permission_mode':'bypass'}}})
             if os.environ.get('OXAP_VERIFY_TLS_EXPECT_REFUSAL'):
                 try:
@@ -150,7 +152,7 @@ def main():
             expected = ['initialize','notifications/initialized','tools/list','tools/call']
             if Mcp.stateful: expected.append('DELETE')
             assert Mcp.methods == expected, Mcp.methods
-            print(f'PASS: {len(Mcp.methods)} {scheme.upper()} lifecycle messages; tool result reached model')
+            print(f'PASS: {len(Mcp.methods)} {scheme.upper()} lifecycle messages; oxap client and native source; tool result reached model')
         finally:
             if hub: hub.stop()
             for server in (provider, mcp, unconfigured): server.shutdown(); server.server_close()

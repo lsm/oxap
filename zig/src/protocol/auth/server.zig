@@ -1060,7 +1060,7 @@ test "the providers response counts a key in the provider's environment variable
     const allocator = std.testing.allocator;
     try provider_catalog.blankEnvironment(allocator);
     defer compat.clearTestEnv();
-    try compat.setTestEnv(allocator, "HOME", "/nonexistent/oapx-auth-status-test-home");
+    try compat.setTestEnv(allocator, "HOME", "/nonexistent/oxap-auth-status-test-home");
     var server = AuthProtocolServer.init(allocator, .{
         .persist_credentials = false,
         .enable_real_oauth = false,

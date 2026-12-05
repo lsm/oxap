@@ -95,7 +95,7 @@ if {mode!r} == 'close-timeout':
                 raise AssertionError(f'native child {pid} remains')
             frames = [json.loads(line) for line in (case / 'wire.jsonl').read_text().splitlines()]
             assert [frame['method'] for frame in frames] == ['initialize', 'session/new'], frames
-            assert frames[0]['params']['clientInfo'] == {'name': 'open-agent-protocol', 'version': '0.1'}
+            assert frames[0]['params']['clientInfo'] == {'name': 'oxap', 'version': '0.1'}
             assert frames[1]['params'] == {
                 'cwd': str(directory), 'mcpServers': [{'name': 'local', 'command': '/synthetic/mcp'}]}, frames
             if mode in ['empty-id', 'null', 'bad-id']:

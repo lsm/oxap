@@ -42,7 +42,7 @@ func TestACPHelperProcess(t *testing.T) {
 		os.Exit(11)
 	}
 	var initialize InitializeRequest
-	if json.Unmarshal(message.Params, &initialize) != nil || initialize.ProtocolVersion != 1 || initialize.ClientCapabilities == nil || initialize.ClientInfo == nil || initialize.ClientInfo.Name != "open-agent-protocol" {
+	if json.Unmarshal(message.Params, &initialize) != nil || initialize.ProtocolVersion != 1 || initialize.ClientCapabilities == nil || initialize.ClientInfo == nil || initialize.ClientInfo.Name != "oxap" {
 		os.Exit(12)
 	}
 	if mode == "stderr-error" {
@@ -115,7 +115,7 @@ func helperConfig(mode string) ProcessConfig {
 	return ProcessConfig{
 		Path: os.Args[0], Args: []string{"-test.run=TestACPHelperProcess", "--"},
 		Env:                append(os.Environ(), "OXAP_ACP_RPC_HELPER="+mode),
-		ClientInfo:         &Implementation{Name: "open-agent-protocol", Version: "0.1"},
+		ClientInfo:         &Implementation{Name: "oxap", Version: "0.1"},
 		ClientCapabilities: ClientCapabilities{}, ShutdownTimeout: time.Second,
 	}
 }
@@ -124,7 +124,7 @@ func envlessHelperConfig() ProcessConfig {
 	return ProcessConfig{
 		Path: os.Args[0], Args: []string{"-test.run=TestACPHelperProcess", "--", "--acp-emptyenv"},
 		Env:                []string{},
-		ClientInfo:         &Implementation{Name: "open-agent-protocol", Version: "0.1"},
+		ClientInfo:         &Implementation{Name: "oxap", Version: "0.1"},
 		ClientCapabilities: ClientCapabilities{}, ShutdownTimeout: 5 * time.Second,
 	}
 }

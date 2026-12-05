@@ -21,7 +21,7 @@ impl IdGenerator for TaggedIds {
     fn new_id(&self, kind: &str) -> String {
         let n = self.next.fetch_add(1, Ordering::SeqCst) + 1;
         if kind == "opencode-message" {
-            return format!("msg_oap{}{n:016}", self.tag);
+            return format!("msg_oxap{}{n:016}", self.tag);
         }
         format!("{kind}-{}-{n}", self.tag)
     }

@@ -94,7 +94,7 @@ impl Session {
         process_config
             .client_info
             .get_or_insert_with(|| Implementation {
-                name: "open-agent-protocol".into(),
+                name: "oxap".into(),
                 version: CLIENT_VERSION.into(),
                 ..Implementation::default()
             });

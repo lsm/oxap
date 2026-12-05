@@ -37,7 +37,7 @@ func mustMemory() base.Adapter {
 }
 
 func TestTheExampleHermesEntryStartsTheGatewayModule(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "examples", "oap-serve.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "examples", "oxap-serve.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

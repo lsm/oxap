@@ -551,7 +551,7 @@ const Runner = struct {
         };
         init_fields[0] = try self.allocator.dupe(u8, "conformance");
         init_built = 1;
-        init_fields[1] = try self.allocator.dupe(u8, "OAP conformance runner");
+        init_fields[1] = try self.allocator.dupe(u8, "OXAP conformance runner");
         init_built = 2;
         const participant_id = init_fields[0];
         const participant_name = init_fields[1];

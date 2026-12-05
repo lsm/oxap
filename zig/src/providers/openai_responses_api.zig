@@ -2706,7 +2706,7 @@ fn headersSentFor(provider: []const u8, session_id: []const u8) !SentHeaders {
     return .{ .session = mock.session_header, .session_len = mock.session_header_len, .agent = mock.user_agent, .agent_len = mock.user_agent_len };
 }
 
-test "an OpenCode Go request over responses names its session and identifies oapx, and a Zen one does neither" {
+test "an OpenCode Go request over responses names its session and identifies oxap, and a Zen one does neither" {
     const go = try headersSentFor("opencode-go", "ses-go-1");
     try std.testing.expectEqualStrings("ses-go-1", go.session[0..go.session_len]);
     try std.testing.expectEqualStrings(client_user_agent, go.agent[0..go.agent_len]);

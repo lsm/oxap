@@ -93,7 +93,7 @@ const Conversation = struct {
 
     fn open(self: *Conversation) !void {
         const initialized = try self.send(try self.envelope("protocol.initialize.request", "",
-            \\{"participant":{"id":"conformance","name":"OAP conformance runner"},"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}
+            \\{"participant":{"id":"conformance","name":"OXAP conformance runner"},"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}
         ));
         try testing.expectEqualStrings("protocol.initialize.response", typeOf(initialized[0]));
         const described = try self.send(try self.envelope("capabilities.request", "", "{}"));

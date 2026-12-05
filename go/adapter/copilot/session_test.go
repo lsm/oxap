@@ -72,7 +72,7 @@ func TestSyntheticCopilotChild(t *testing.T) {
 		case "session.create":
 			var params map[string]json.RawMessage
 			_ = json.Unmarshal(message.Params, &params)
-			if native.Text(params, "clientName") != "open-agent-protocol" || string(params["requestPermission"]) != "false" || string(params["requestUserInput"]) != "false" || string(params["streaming"]) != "true" || native.Text(params, "workingDirectory") != os.Getenv("HOME") || flag.Lookup("headless").Value.String() != "true" || flag.Lookup("stdio").Value.String() != "true" || flag.Lookup("no-auto-update").Value.String() != "true" {
+			if native.Text(params, "clientName") != "oxap" || string(params["requestPermission"]) != "false" || string(params["requestUserInput"]) != "false" || string(params["streaming"]) != "true" || native.Text(params, "workingDirectory") != os.Getenv("HOME") || flag.Lookup("headless").Value.String() != "true" || flag.Lookup("stdio").Value.String() != "true" || flag.Lookup("no-auto-update").Value.String() != "true" {
 				say(map[string]any{"jsonrpc": "2.0", "id": message.ID, "error": map[string]any{"code": -32602, "message": "invalid synthetic session configuration"}})
 				continue
 			}

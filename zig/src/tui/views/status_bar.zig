@@ -951,7 +951,7 @@ fn cwdRowState(allocator: std.mem.Allocator, display: []const u8, branch: []cons
 }
 
 test "cwd row left-aligns the path and right-aligns the branch" {
-    var state = try cwdRowState(std.testing.allocator, "~/focus/open-agent-protocol", "main");
+    var state = try cwdRowState(std.testing.allocator, "~/projects/long-oxap-project", "main");
     defer state.deinit();
 
     const row = try renderCwdRow(std.testing.allocator, &state, 60);
@@ -959,9 +959,9 @@ test "cwd row left-aligns the path and right-aligns the branch" {
 
     try std.testing.expectEqual(@as(usize, 60), tui_text.visibleWidth(row));
     try std.testing.expect(std.mem.endsWith(u8, row, "main" ++ zz.ansi.reset));
-    const path_at = std.mem.indexOf(u8, row, "~/focus/open-agent-protocol").?;
+    const path_at = std.mem.indexOf(u8, row, "~/projects/long-oxap-project").?;
     const branch_at = std.mem.indexOf(u8, row, "main").?;
-    try std.testing.expect(branch_at > path_at + "~/focus/open-agent-protocol".len);
+    try std.testing.expect(branch_at > path_at + "~/projects/long-oxap-project".len);
     try std.testing.expect(tui_text.visibleWidth(row[0..path_at]) == 0);
 }
 
@@ -982,7 +982,7 @@ test "cwd row drops the branch before it drops the path" {
 }
 
 test "cwd row left-aligns the path when there is no branch" {
-    var state = try cwdRowState(std.testing.allocator, "~/focus/open-agent-protocol", "");
+    var state = try cwdRowState(std.testing.allocator, "~/projects/long-oxap-project", "");
     defer state.deinit();
 
     const row = try renderCwdRow(std.testing.allocator, &state, 60);
@@ -990,12 +990,12 @@ test "cwd row left-aligns the path when there is no branch" {
 
     try std.testing.expectEqual(@as(usize, 60), tui_text.visibleWidth(row));
     try std.testing.expect(std.mem.endsWith(u8, row, zz.ansi.reset));
-    const path_at = std.mem.indexOf(u8, row, "~/focus/open-agent-protocol").?;
+    const path_at = std.mem.indexOf(u8, row, "~/projects/long-oxap-project").?;
     try std.testing.expect(tui_text.visibleWidth(row[0..path_at]) == 0);
 }
 
 test "cwd row left-truncates a directory longer than the width and drops the branch" {
-    var state = try cwdRowState(std.testing.allocator, "/Users/lsm/focus/open-agent-protocol", "main");
+    var state = try cwdRowState(std.testing.allocator, "/home/user/projects/long-oxap-project", "main");
     defer state.deinit();
 
     const row = try renderCwdRow(std.testing.allocator, &state, 24);
@@ -1004,7 +1004,7 @@ test "cwd row left-truncates a directory longer than the width and drops the bra
     try std.testing.expect(tui_text.visibleWidth(row) == 24);
     try std.testing.expect(std.mem.indexOf(u8, row, "…") != null);
     try std.testing.expect(std.mem.indexOf(u8, row, "main") == null);
-    try std.testing.expect(std.mem.endsWith(u8, row, "open-agent-protocol" ++ zz.ansi.reset));
+    try std.testing.expect(std.mem.endsWith(u8, row, "long-oxap-project" ++ zz.ansi.reset));
 }
 
 test "cwd row keeps a path that only just fits beside the branch" {
@@ -1168,7 +1168,7 @@ test "agentCwdFromArgs survives an allocation failure at every step" {
 }
 
 fn renderCwdRowProbe(allocator: std.mem.Allocator) !void {
-    var state = try cwdRowState(allocator, "~/focus/open-agent-protocol", "main");
+    var state = try cwdRowState(allocator, "~/projects/long-oxap-project", "main");
     defer state.deinit();
     const row = try renderCwdRow(allocator, &state, 24);
     allocator.free(row);
@@ -1195,7 +1195,7 @@ test "status bar render survives an allocation failure at every step" {
 }
 
 test "cwd row leads with the session title, muted, before the path" {
-    var state = try cwdRowState(std.testing.allocator, "~/focus/open-agent-protocol", "main");
+    var state = try cwdRowState(std.testing.allocator, "~/projects/long-oxap-project", "main");
     defer state.deinit();
     try state.setSessionTitle(std.testing.allocator, "Fix the freeze");
 
@@ -1204,7 +1204,7 @@ test "cwd row leads with the session title, muted, before the path" {
 
     try std.testing.expectEqual(@as(usize, 70), tui_text.visibleWidth(row));
     const title_at = std.mem.indexOf(u8, row, "Fix the freeze \u{b7} ").?;
-    const path_at = std.mem.indexOf(u8, row, "~/focus/open-agent-protocol").?;
+    const path_at = std.mem.indexOf(u8, row, "~/projects/long-oxap-project").?;
     try std.testing.expect(tui_text.visibleWidth(row[0..title_at]) == 0);
     try std.testing.expect(path_at > title_at);
     try std.testing.expect(std.mem.endsWith(u8, row, "main" ++ zz.ansi.reset));

@@ -1448,7 +1448,7 @@ pub const Reducer = struct {
         }
         for (unsettled.items) |at| {
             const interaction = self.interactions.items[at];
-            try self.respondError(interaction.request, -32800, "OAP run terminated before interaction resolution", null);
+            try self.respondError(interaction.request, -32800, "OXAP run terminated before interaction resolution", null);
             var payload = try self.interactionPayload(interaction, index);
             if (interaction.kind == .permission) {
                 try self.putNonEmpty(&payload, "tool_call_id", interaction.tool_call_id);
@@ -2397,8 +2397,8 @@ test "a terminal closes open interactions with -32800 and settles open actions b
         try feed(&reducer, input_frame);
         const before = reducer.envelopes.items.len;
         try feed(&reducer, try std.fmt.allocPrint(arena.allocator(), "{{\"method\":\"turn/completed\",\"params\":{{\"threadId\":\"native-thread\",\"turn\":{{\"id\":\"native-turn\",\"status\":\"{s}\"}}}}}}", .{case.status}));
-        try testing.expectEqualStrings("{\"error\":{\"code\":-32800,\"message\":\"OAP run terminated before interaction resolution\"},\"id\":7}", reducer.writes.items[reducer.writes.items.len - 2]);
-        try testing.expectEqualStrings("{\"error\":{\"code\":-32800,\"message\":\"OAP run terminated before interaction resolution\"},\"id\":9}", lastWrite(&reducer));
+        try testing.expectEqualStrings("{\"error\":{\"code\":-32800,\"message\":\"OXAP run terminated before interaction resolution\"},\"id\":7}", reducer.writes.items[reducer.writes.items.len - 2]);
+        try testing.expectEqualStrings("{\"error\":{\"code\":-32800,\"message\":\"OXAP run terminated before interaction resolution\"},\"id\":9}", lastWrite(&reducer));
         try testing.expectEqualStrings("action.permission.resolved", typeAt(&reducer, before));
         try testing.expectEqualStrings(case.outcome, payloadAt(&reducer, before).get("outcome").?.string);
         try testing.expectEqualStrings("run_terminated", payloadAt(&reducer, before).get("reason").?.object.get("code").?.string);

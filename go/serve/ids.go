@@ -24,7 +24,7 @@ func TaggedIDs() base.IDGenerator {
 func (g *taggedIDs) NewID(kind string) string {
 	n := g.next.Add(1)
 	if kind == "opencode-message" {
-		return fmt.Sprintf("msg_oap%s%016d", g.tag, n)
+		return fmt.Sprintf("msg_oxap%s%016d", g.tag, n)
 	}
 	return kind + "-" + g.tag + "-" + strconv.FormatUint(n, 10)
 }

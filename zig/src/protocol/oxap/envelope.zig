@@ -3007,7 +3007,7 @@ test "round trips a capabilities response with features and degradation" {
         .in_reply_to = "req-2",
         .capability_revision = "rev-1",
         .payload = .{ .capabilities_response = .{
-            .endpoint = .{ .id = "makai", .name = "Makai", .version = "0.2.0" },
+            .endpoint = .{ .id = "oxap", .name = "Oxap", .version = "0.2.0" },
             .protocol_versions = &versions,
             .profiles = &profiles,
             .bindings = &bindings,
@@ -3026,7 +3026,7 @@ test "round trips a capabilities response with features and degradation" {
 
     try std.testing.expectEqualStrings("rev-1", decoded.capability_revision.?);
     const capabilities = decoded.payload.capabilities_response;
-    try std.testing.expectEqualStrings("makai", capabilities.endpoint.id);
+    try std.testing.expectEqualStrings("oxap", capabilities.endpoint.id);
     try std.testing.expectEqual(oxap_types.SupportLevel.degraded, capabilities.feature("run.cancel").?.level);
     try std.testing.expectEqualStrings("run", capabilities.feature("run.model_selection").?.scope.?);
     try std.testing.expectEqual(@as(usize, 1), capabilities.degradation.len);
@@ -3054,7 +3054,7 @@ test "rejects an unknown delivery mode in a capabilities response" {
     const allocator = std.testing.allocator;
 
     const line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oxap_types.PROFILE ++
-        "\",\"type\":\"capabilities.response\",\"id\":\"cap-2\",\"payload\":{\"endpoint\":{\"id\":\"makai\"}," ++
+        "\",\"type\":\"capabilities.response\",\"id\":\"cap-2\",\"payload\":{\"endpoint\":{\"id\":\"oxap\"}," ++
         "\"layers\":{\"agent_loop\":{\"requested_delivery_modes\":[\"telepathy\"]}}}}";
 
     try std.testing.expectError(DecodeError.InvalidField, deserializeEnvelope(line, allocator));
@@ -3076,8 +3076,8 @@ test "a recognized frame that fails validation late frees what it already decode
         prefix ++ "run.completed\",\"payload\":{\"session_id\":\"s\",\"run_id\":\"r\",\"final_response\":{\"role\":\"assistant\",\"content\":\"hi\"},\"stop_reason\":\"end_turn\",\"model_id\":\"m\",\"duration_ms\":\"later\"}}",
         prefix ++ "session.message.submit.response\",\"payload\":{\"session_id\":\"s\",\"submission_id\":\"sub\",\"delivery_resolution\":\"why\",\"run_id\":\"r\",\"model_id\":\"m\",\"accepted\":true,\"requested_delivery\":\"auto\",\"effective_delivery\":\"start\",\"admission\":\"telepathic\"}}",
         prefix ++ "session.state.response\",\"payload\":{\"session_id\":\"s\",\"status\":\"open\",\"active_run_id\":\"r\",\"current_model_id\":\"m\",\"updated_at_ms\":\"soon\"}}",
-        prefix ++ "capabilities.response\",\"payload\":{\"endpoint\":{\"id\":\"makai\"},\"degradation\":[{\"feature\":\"run.cancel\",\"reason\":\"why\",\"to\":\"levitating\"}]}}",
-        prefix ++ "capabilities.response\",\"payload\":{\"endpoint\":{\"id\":\"makai\"},\"layers\":{\"agent_loop\":{\"effective_delivery_modes\":[\"telepathy\"]}}}}",
+        prefix ++ "capabilities.response\",\"payload\":{\"endpoint\":{\"id\":\"oxap\"},\"degradation\":[{\"feature\":\"run.cancel\",\"reason\":\"why\",\"to\":\"levitating\"}]}}",
+        prefix ++ "capabilities.response\",\"payload\":{\"endpoint\":{\"id\":\"oxap\"},\"layers\":{\"agent_loop\":{\"effective_delivery_modes\":[\"telepathy\"]}}}}",
     };
 
     for (lines) |line| {

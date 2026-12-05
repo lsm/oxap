@@ -9,7 +9,7 @@ const mcp_http = @import("mcp_http");
 const mcp_oauth = @import("mcp_oauth");
 const mcp_credentials = @import("mcp_oauth_credentials");
 
-const mcp_client_info_json = std.fmt.comptimePrint("{{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{{}},\"clientInfo\":{{\"name\":\"makai\",\"version\":\"{s}\"}}}}", .{build_options.version});
+const mcp_client_info_json = std.fmt.comptimePrint("{{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{{}},\"clientInfo\":{{\"name\":\"oxap\",\"version\":\"{s}\"}}}}", .{build_options.version});
 
 pub const tool_prefix = "mcp_";
 
@@ -475,7 +475,7 @@ pub const McpBridge = struct {
 
     pub fn discover(self: *McpBridge) !void {
         for (self.servers.items, 0..) |*server, server_index| {
-            const client_info = if (server.config.endpoint != null) std.fmt.comptimePrint("{{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{{}},\"clientInfo\":{{\"name\":\"makai\",\"version\":\"{s}\"}}}}", .{build_options.version}) else mcp_client_info_json;
+            const client_info = if (server.config.endpoint != null) std.fmt.comptimePrint("{{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{{}},\"clientInfo\":{{\"name\":\"oxap\",\"version\":\"{s}\"}}}}", .{build_options.version}) else mcp_client_info_json;
             var initialize_response = try server.sendRequest(self.allocator, "initialize", client_info, null, mcp_discovery_timeout_ms);
             defer initialize_response.deinit();
             try validateRpcResult(initialize_response.value);

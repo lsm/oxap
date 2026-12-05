@@ -7,8 +7,9 @@ NODE_ENV=test python3 .claude/skills/verify/scripts/oxap-mcp-http.py /tmp/oxap-m
 ```
 
 Require exit 0 and `PASS`. The isolated hub uses a synthetic loopback model
-provider and a stateful Streamable HTTP MCP server. It checks initialization,
-the revision of the remote-capable descriptor, session propagation, JSON and
+provider and a stateful Streamable HTTP MCP server. It checks that initialization
+identifies the client as `oxap` and the capabilities list `oxap` as the native
+tool source. It also checks session propagation, JSON and
 SSE replies, an inbound ping while the stream is
 open, tool discovery and execution, and session deletion. Both served entry
 points refuse a wire-supplied unconfigured endpoint before connecting to it.

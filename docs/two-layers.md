@@ -10,7 +10,7 @@ use the same OAP envelopes. A service document selects the adapter with
 | Selected by | an adapter of type `oxap` | an adapter of type `claude`, `codex`, `pi`, `opencode`, `acp`, `hermes` or `deepseek` |
 | Model chosen by | `--model <provider>/<api>@<model>` | the harness's own configuration, or the entry's `model` |
 | Endpoints come from | [`providers/catalog.json`](../providers/catalog.json), and custom providers in `~/.oxap/providers.json` | the harness, or a catalog provider the entry routes it to |
-| Configured in | the provider catalog and [custom endpoints](custom-endpoints.md) | a registry entry shaped like [`examples/oap-serve.json`](../examples/oap-serve.json) |
+| Configured in | the provider catalog and [custom endpoints](custom-endpoints.md) | a registry entry shaped like [`examples/oxap-serve.json`](../examples/oxap-serve.json) |
 | Pins and gaps | none: the loop is oxap's own | [`harnesses/*.json`](../harnesses), and each harness's ledger in `research/` |
 
 ## Provider layer

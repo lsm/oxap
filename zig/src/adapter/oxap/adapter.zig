@@ -20,8 +20,8 @@ pub const LocalLoop = local_loop.LocalLoop;
 pub const endpoint_id = "oxap.agent";
 pub const capability_revision = "oxap-agent-v22";
 const feature_tool_selection = "run.tool_selection";
-const native_source = "oapx";
-const native_sources = [_]oxap_types.ToolSourceDescriptor{.{ .id = native_source, .kind = "native", .display_name = "oapx" }};
+const native_source = "oxap";
+const native_sources = [_]oxap_types.ToolSourceDescriptor{.{ .id = native_source, .kind = "native", .display_name = native_source }};
 
 pub const journal_capacity: usize = 1 << 16;
 pub const queue_capacity: usize = 8;
@@ -61,7 +61,7 @@ const unsaved_features = [_]contract.Feature{
     .{ .key = feature_tool_selection, .level = .native, .scope = "run" },
     .{ .key = contract.feature_tool_sources_attach, .level = .native, .modes = &.{ "session_open", "remote" }, .limits_json = "{\"transports\":[\"process\",\"remote\"]}" },
     .{ .key = contract.feature_tools_provide, .level = .native, .reason = "a provided tool joins the loop's tools for the session, and each call to it waits for the opener's resolution", .limits_json = "{\"max_tools\":64,\"name_pattern\":\"^[a-zA-Z0-9_-]{1,64}$\",\"schema_dialect\":\"https://json-schema.org/draft/2020-12/schema\"}" },
-    .{ .key = contract.feature_models_list, .level = .degraded, .reason = "the catalog is the one the terminal UI offers; served by oapx serve it is fixed when the entry is built, and only the terminal UI's own refresh moves it, at the session's next model switch, under the same revision and with no capabilities.updated" },
+    .{ .key = contract.feature_models_list, .level = .degraded, .reason = "the catalog is the one the terminal UI offers; served by oxap serve it is fixed when the entry is built, and only the terminal UI's own refresh moves it, at the session's next model switch, under the same revision and with no capabilities.updated" },
     .{ .key = contract.feature_model_switch, .level = .native },
     .{ .key = "run.model_selection", .level = .native, .scope = "run", .reason = "a submit's model_id runs that run on the model and leaves the session's model as it was" },
     .{ .key = contract.feature_session_compact, .level = .native, .reason = "a compaction is a run of its own in which the loop summarizes the history with the session's model, the focus as its instructions, admitted under submit's rules; continue is refused" },
@@ -3727,7 +3727,7 @@ test "a full journal drops its oldest half at once, keeping the newest entries i
     for (session.journal.items, 5..) |entry, expected| try testing.expectEqual(@as(u64, expected), entry.sequence);
 }
 
-test "an open's oapx metadata sets the session's thinking level, window, output limit and workspace, and anything else is ignored" {
+test "an open's oxap metadata sets the session's thinking level, window, output limit and workspace, and anything else is ignored" {
     const base = session_runtime.SessionRuntimeOptions{ .thinking_level = .low, .permission_mode = .bypass, .workspace_root = "/base" };
     var parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator,
         \\{"oxap":{"thinking_level":"high","context_window":1000000,"output":64000,"permission_mode":"bypass","workspace_root":"/work","unknown":1}}
@@ -3755,7 +3755,7 @@ test "an open's oapx metadata sets the session's thinking level, window, output 
     try testing.expectEqualStrings("/base", kept.workspace_root);
 }
 
-test "an open's oapx metadata names the session's model by the reference the catalog prints, and one it lacks refuses the open" {
+test "an open's oxap metadata names the session's model by the reference the catalog prints, and one it lacks refuses the open" {
     var script = Script{};
     var harness: Harness = undefined;
     try harness.init(&script);
@@ -3781,7 +3781,7 @@ test "an open's oapx metadata names the session's model by the reference the cat
 
 test "each session holds its own permission engine, so one session's bypass never answers another's ask" {
     var script = Script{};
-    var shared = try permission.PermissionEngine.initEmpty(testing.allocator, .{ .workspace_root = "/shared", .persistence_path = "/nonexistent/oapx-permissions.json" });
+    var shared = try permission.PermissionEngine.initEmpty(testing.allocator, .{ .workspace_root = "/shared", .persistence_path = "/nonexistent/oxap-permissions.json" });
     defer shared.deinit();
     var owner = Adapter.init(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
@@ -3836,7 +3836,7 @@ test "a permissions file the engine cannot read leaves a session its own empty e
     try testing.expectEqual(@as(usize, 0), held.engine.?.persisted.items.len);
 }
 
-test "an open's oapx metadata can ask for ask mode, which this adapter now answers with permission interactions" {
+test "an open's oxap metadata can ask for ask mode, which this adapter now answers with permission interactions" {
     const base = session_runtime.SessionRuntimeOptions{ .permission_mode = .bypass };
     var parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator, "{\"oxap\":{\"permission_mode\":\"ask\"}}", .{});
     defer parsed.deinit();
@@ -5183,7 +5183,7 @@ test "a live update sets the context window, a null clears it, and a refused upd
 }
 
 const provided_lookup =
-    \\[{"name":"lookup","description":"Look a word up","input_schema":{"type":"object"},"execution_owner":"user","source":"oapx"}]
+    \\[{"name":"lookup","description":"Look a word up","input_schema":{"type":"object"},"execution_owner":"user","source":"oxap"}]
 ;
 
 const ProvidedWire = struct {
@@ -5237,7 +5237,7 @@ const ProvidedWire = struct {
 
 test "a provided tool's call waits for the opener, and the opener's acknowledgement and result settle it as schema and semantic valid conversations" {
     for (0..3) |variant| {
-        var script = Script{ .tool_first = true, .tool_name = "lookup", .tool_arguments = "{\"word\":\"oap\"}" };
+        var script = Script{ .tool_first = true, .tool_name = "lookup", .tool_arguments = "{\"word\":\"oxap\"}" };
         var provided: ProvidedWire = .{ .wire = undefined };
         try provided.start(&script);
         defer provided.wire.deinit();
@@ -5252,7 +5252,7 @@ test "a provided tool's call waits for the opener, and the opener's acknowledgem
             try testing.expect(acknowledged.get("accepted").?.bool);
             try testing.expect(provided.payloadOf("action.call.started") != null);
         }
-        const settled = try provided.resolve(if (variant == 2) "{\"error\":{\"code\":\"not_found\",\"message\":\"no such word\"}}" else "{\"result\":{\"meaning\":\"open agent protocol\",\"score\":1.50}}", &.{});
+        const settled = try provided.resolve(if (variant == 2) "{\"error\":{\"code\":\"not_found\",\"message\":\"no such word\"}}" else "{\"result\":{\"meaning\":\"oxap\",\"score\":1.50}}", &.{});
         try testing.expect(settled.get("accepted").?.bool);
         _ = try provided.wire.wait("run.completed");
         try provided.wire.validate();
@@ -5264,7 +5264,7 @@ test "a provided tool's call waits for the opener, and the opener's acknowledgem
             try testing.expectEqualStrings("no such word", failed.get("error").?.object.get("message").?.string);
         } else {
             const completed = provided.payloadOf("action.call.completed").?;
-            try testing.expectEqualStrings("open agent protocol", completed.get("result").?.object.get("meaning").?.string);
+            try testing.expectEqualStrings("oxap", completed.get("result").?.object.get("meaning").?.string);
         }
     }
 }
@@ -5277,7 +5277,7 @@ test "a provided tool that names the loop's source keeps it on the listing and o
 
     try testing.expectEqualStrings(native_source, provided.asked.get("source").?.string);
     _ = try provided.resolve("{\"started\":{}}", &.{});
-    _ = try provided.resolve("{\"result\":{\"meaning\":\"open agent protocol\"}}", &.{});
+    _ = try provided.resolve("{\"result\":{\"meaning\":\"oxap\"}}", &.{});
     _ = try provided.wire.wait("run.completed");
     try provided.wire.validate();
     try testing.expectEqualStrings(native_source, provided.payloadOf("action.call.started").?.get("source").?.string);
@@ -5361,13 +5361,13 @@ test "an open is refused, naming the tool, when a provided definition breaks a r
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const cases = [_]struct { tools: []const u8, tool: []const u8, says: []const u8 }{
-        .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"someone-else\",\"source\":\"oapx\"}]", .tool = "lookup", .says = "execution_owner" },
+        .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"someone-else\",\"source\":\"oxap\"}]", .tool = "lookup", .says = "execution_owner" },
         .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"user\"}]", .tool = "lookup", .says = "must name a source" },
-        .{ .tools = "[{\"name\":\"echo_tool\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oapx\"}]", .tool = "echo_tool", .says = "already resolves" },
-        .{ .tools = "[{\"name\":\"look up\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oapx\"}]", .tool = "look up", .says = "name_pattern" },
-        .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{\"$schema\":\"http://json-schema.org/draft-07/schema#\"},\"execution_owner\":\"user\",\"source\":\"oapx\"}]", .tool = "lookup", .says = "dialect" },
+        .{ .tools = "[{\"name\":\"echo_tool\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oxap\"}]", .tool = "echo_tool", .says = "already resolves" },
+        .{ .tools = "[{\"name\":\"look up\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oxap\"}]", .tool = "look up", .says = "name_pattern" },
+        .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{\"$schema\":\"http://json-schema.org/draft-07/schema#\"},\"execution_owner\":\"user\",\"source\":\"oxap\"}]", .tool = "lookup", .says = "dialect" },
         .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"mcp\"}]", .tool = "lookup", .says = "resolves to nothing" },
-        .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oapx\"},{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oapx\"}]", .tool = "lookup", .says = "already resolves" },
+        .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oxap\"},{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oxap\"}]", .tool = "lookup", .says = "already resolves" },
     };
     for (cases) |case| {
         var refusal = contract.Refusal{};
@@ -5378,7 +5378,7 @@ test "an open is refused, naming the tool, when a provided definition breaks a r
         try testing.expect(std.mem.indexOf(u8, refusal.detail, case.says) != null);
     }
     for (local_tools.defaultTools()) |builtin_tool| {
-        const shadowing = try std.fmt.allocPrint(arena.allocator(), "[{{\"name\":\"{s}\",\"input_schema\":{{}},\"execution_owner\":\"user\",\"source\":\"oapx\"}}]", .{builtin_tool.name});
+        const shadowing = try std.fmt.allocPrint(arena.allocator(), "[{{\"name\":\"{s}\",\"input_schema\":{{}},\"execution_owner\":\"user\",\"source\":\"oxap\"}}]", .{builtin_tool.name});
         var refusal = contract.Refusal{};
         try testing.expectError(error.UnsupportedFeature, owner.adapter().open(arena.allocator(), .{ .participant = "user", .tools_json = shadowing }, &refusal));
         try testing.expectEqualStrings(builtin_tool.name, refusal.tool);
@@ -5388,7 +5388,7 @@ test "an open is refused, naming the tool, when a provided definition breaks a r
     try many.append(testing.allocator, '[');
     for (0..max_provided_tools + 1) |index| {
         if (index > 0) try many.append(testing.allocator, ',');
-        try many.print(testing.allocator, "{{\"name\":\"tool_{d}\",\"input_schema\":{{}},\"execution_owner\":\"user\",\"source\":\"oapx\"}}", .{index});
+        try many.print(testing.allocator, "{{\"name\":\"tool_{d}\",\"input_schema\":{{}},\"execution_owner\":\"user\",\"source\":\"oxap\"}}", .{index});
     }
     try many.append(testing.allocator, ']');
     var refusal = contract.Refusal{};

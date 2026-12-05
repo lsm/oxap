@@ -213,7 +213,7 @@ func exchangeWithChild(t *testing.T, fixture, backend string, scenario []string,
 	}
 	out := settledExchange(t, cmd, scenario)
 	if server != nil {
-		return backendExchange{out, messageEntropy.ReplaceAllString(server.transcript(), "msg_oap@ENTROPY@${1}")}
+		return backendExchange{out, messageEntropy.ReplaceAllString(server.transcript(), "msg_oxap@ENTROPY@${1}")}
 	}
 	written, err := os.ReadFile(filepath.Join(work, "stdin.log"))
 	if err != nil && !os.IsNotExist(err) {
@@ -227,7 +227,7 @@ var nativeSessionEntropy = regexp.MustCompile(`"sessionId":"[0-9a-f]{32}"`)
 
 var requestEntropy = regexp.MustCompile(`\b(req_[0-9]+)_[0-9a-f]{8}\b`)
 
-var messageEntropy = regexp.MustCompile(`\bmsg_oap[0-9a-f]{16}([0-9]{16})\b`)
+var messageEntropy = regexp.MustCompile(`\bmsg_oxap[0-9a-f]{16}([0-9]{16})\b`)
 
 var turnEntropy = regexp.MustCompile(`\bturn-[0-9a-f]{16}-([0-9]+)\b`)
 
@@ -408,7 +408,7 @@ func settledExchange(t *testing.T, cmd *exec.Cmd, lines []string) []string {
 	_ = cmd.Wait()
 	normalized := make([]string, 0, len(out))
 	for _, line := range normalizeSelectedNativeBindings(t, out) {
-		normalized = append(normalized, normalizedLine(t, messageEntropy.ReplaceAllString(requestEntropy.ReplaceAllString(line, "${1}_@ENTROPY@"), "msg_oap@ENTROPY@${1}")))
+		normalized = append(normalized, normalizedLine(t, messageEntropy.ReplaceAllString(requestEntropy.ReplaceAllString(line, "${1}_@ENTROPY@"), "msg_oxap@ENTROPY@${1}")))
 	}
 	return normalized
 }
@@ -513,8 +513,8 @@ func TestChildLinesCompareDataNotBytes(t *testing.T) {
 	if _, extra := childLineDifference(t, "--- GET\n", "--- GET\n/api/session/ses_1/event\n"); len(extra) != 1 {
 		t.Fatalf("a request the other tree never made compared equal: %v", extra)
 	}
-	withID := "{\"id\":\"msg_oap0000000000000001\",\"params\":{\"text\":\"a<b>c&d\"}}"
-	otherID := "{\"id\":\"msg_oap0000000000000002\",\"params\":{\"text\":\"a<b>c&d\"}}"
+	withID := "{\"id\":\"msg_oxap0000000000000001\",\"params\":{\"text\":\"a<b>c&d\"}}"
+	otherID := "{\"id\":\"msg_oxap0000000000000002\",\"params\":{\"text\":\"a<b>c&d\"}}"
 	if missing, extra := childLineDifference(t, withID+"\n", otherID+"\n"); len(missing) != 1 || len(extra) != 1 {
 		t.Fatalf("two trees minting different ids compared equal: only goxap %v, only oxap %v", missing, extra)
 	}

@@ -71,7 +71,7 @@ version, giving each handshake RPC its own request deadline, then produces
 validator-accepted events. Mismatched versions and
 unsupported open controls are refused; each open owns a separate process.
 The Go registry exposes this adapter as `copilot`; its dedicated example is
-`examples/oap-serve-go-copilot.json`, because the shared registry must stay usable
+`examples/oxap-serve-go-copilot.json`, because the shared registry must stay usable
 by both trees. Unsupported host capabilities
 remain unadvertised; the Rust lane follows separately.
 

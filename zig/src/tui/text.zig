@@ -271,11 +271,11 @@ fn previousCodepointStart(text: []const u8, cursor: usize) usize {
 }
 
 test "takeTrailingWidth keeps the tail and marks the cut" {
-    const kept = try takeTrailingWidth(std.testing.allocator, "/Users/lsm/focus/open-agent-protocol", 20);
+    const kept = try takeTrailingWidth(std.testing.allocator, "/home/user/projects/long-oxap-project", 20);
     defer std.testing.allocator.free(kept);
     try std.testing.expect(visibleWidth(kept) <= 20);
     try std.testing.expect(std.mem.startsWith(u8, kept, ellipsis));
-    try std.testing.expect(std.mem.endsWith(u8, kept, "protocol"));
+    try std.testing.expect(std.mem.endsWith(u8, kept, "oxap-project"));
 }
 
 test "takeTrailingWidth returns the input when it fits" {
@@ -285,7 +285,7 @@ test "takeTrailingWidth returns the input when it fits" {
 }
 
 fn takeTrailingWidthProbe(allocator: std.mem.Allocator) !void {
-    const kept = try takeTrailingWidth(allocator, "/Users/lsm/focus/open-agent-protocol", 20);
+    const kept = try takeTrailingWidth(allocator, "/home/user/projects/long-oxap-project", 20);
     allocator.free(kept);
 }
 

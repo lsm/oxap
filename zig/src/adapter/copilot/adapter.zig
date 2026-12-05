@@ -198,7 +198,7 @@ pub const Session = struct {
             return refusal.fail(error.BackendFailed, message);
         }
         var params: std.json.ObjectMap = .empty;
-        try params.put(self.owned(), "clientName", .{ .string = "open-agent-protocol" });
+        try params.put(self.owned(), "clientName", .{ .string = "oxap" });
         if (self.owner.config.model.len > 0) try params.put(self.owned(), "model", .{ .string = self.owner.config.model });
         try params.put(self.owned(), "requestPermission", .{ .bool = false });
         try params.put(self.owned(), "requestUserInput", .{ .bool = false });

@@ -2240,9 +2240,9 @@ test "OXAP model wire reference resolves to local API without changing provider 
     try std.testing.expectError(error.InvalidModelRef, modelFromCanonicalRef(allocator, "acme/other:no-such-wire@m"));
 }
 
-const OAP_PROVIDER_PROFILE_REVISION = "ea5e5b9b29dc27a3e84eb6fe6a0f5055fb437988";
+const OXAP_PROVIDER_PROFILE_REVISION = "ea5e5b9b29dc27a3e84eb6fe6a0f5055fb437988";
 
-const OAP_PROVIDER_EXHAUSTED_MESSAGE = "oxap serve: out of memory decoding a line on stdin; the endpoint is stopping rather than continuing in an unknown state\n";
+const OXAP_PROVIDER_EXHAUSTED_MESSAGE = "oxap serve: out of memory decoding a line on stdin; the endpoint is stopping rather than continuing in an unknown state\n";
 
 test "the only failure that escapes handleLine is the one the stderr message names" {
     const E = @typeInfo(@typeInfo(@TypeOf(oxap_provider_server.Server.handleLine)).@"fn".return_type.?).error_union.error_set;
@@ -3034,7 +3034,7 @@ test "the served rows publish no lifecycle, because none states one" {
         .grant_channel = if (oxap_provider_grant_channel.GrantChannel.supported) .out_of_band else .unsupported,
         .accepts_inference = true,
         .resolves_own_credentials = true,
-        .profile_revision = OAP_PROVIDER_PROFILE_REVISION,
+        .profile_revision = OXAP_PROVIDER_PROFILE_REVISION,
         .catalog = oxapFallbackCatalogState(),
     });
     defer server.deinit();
@@ -3337,7 +3337,7 @@ fn servedOxapProviderOptions(grant_channel: oxap_provider_server.GrantChannel) o
         .grant_channel = grant_channel,
         .accepts_inference = true,
         .resolves_own_credentials = true,
-        .profile_revision = OAP_PROVIDER_PROFILE_REVISION,
+        .profile_revision = OXAP_PROVIDER_PROFILE_REVISION,
         .catalog = oxapFallbackCatalogState(),
     };
 }
@@ -3493,16 +3493,16 @@ const oxap_test_served_models = [_]ai_types.Model{
     },
 };
 
-const OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS: i64 = 600_000;
+const OXAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS: i64 = 600_000;
 
 fn oxapProviderStreamIdleTtlMs(allocator: std.mem.Allocator) i64 {
-    const raw = provider_base_url.envOwnedOrNull(allocator, "OXAP_OAP_PROVIDER_STREAM_IDLE_TTL_MS") catch
-        return OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
-    const value = raw orelse return OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
+    const raw = provider_base_url.envOwnedOrNull(allocator, "OXAP_PROVIDER_STREAM_IDLE_TTL_MS") catch
+        return OXAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
+    const value = raw orelse return OXAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
     defer allocator.free(value);
     const parsed = std.fmt.parseInt(i64, std.mem.trim(u8, value, " \t\r\n"), 10) catch
-        return OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
-    if (parsed < 0) return OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
+        return OXAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
+    if (parsed < 0) return OXAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
     return parsed;
 }
 
@@ -4946,7 +4946,7 @@ fn runProviderStdio(
             }
             server.handleLine(line) catch |err| {
                 _ = try drainOxapProviderOutbound(&output, allocator, &server);
-                try compat.stdio.writeAll(stderr, OAP_PROVIDER_EXHAUSTED_MESSAGE);
+                try compat.stdio.writeAll(stderr, OXAP_PROVIDER_EXHAUSTED_MESSAGE);
                 return err;
             };
             did_work = true;
@@ -6895,7 +6895,7 @@ test "the host drops a granted secret when the grant passes its expiry" {
         .grant_channel = .out_of_band,
         .accepts_inference = true,
         .resolves_own_credentials = false,
-        .profile_revision = OAP_PROVIDER_PROFILE_REVISION,
+        .profile_revision = OXAP_PROVIDER_PROFILE_REVISION,
         .default_grant_ttl_ms = 1_000,
     });
     defer server.deinit();
@@ -6949,7 +6949,7 @@ test "a granted credential crosses the side channel and reaches the inference" {
         .grant_channel = .out_of_band,
         .accepts_inference = true,
         .resolves_own_credentials = false,
-        .profile_revision = OAP_PROVIDER_PROFILE_REVISION,
+        .profile_revision = OXAP_PROVIDER_PROFILE_REVISION,
     });
     defer server.deinit();
     try populateOxapProviderCatalog(allocator, &server);
@@ -7232,22 +7232,22 @@ test "describe names a draft revision that identifies a state rather than a stre
 
     const streams = [_][]const u8{ "main", "master", "HEAD", "head", "latest", "trunk", "drafts/main" };
     for (streams) |stream| {
-        if (std.ascii.eqlIgnoreCase(OAP_PROVIDER_PROFILE_REVISION, stream)) {
+        if (std.ascii.eqlIgnoreCase(OXAP_PROVIDER_PROFILE_REVISION, stream)) {
             std.debug.print(
                 "\nprofile_revision is \"{s}\", which names a stream and not a state\n",
-                .{OAP_PROVIDER_PROFILE_REVISION},
+                .{OXAP_PROVIDER_PROFILE_REVISION},
             );
             return error.ProfileRevisionNamesAStream;
         }
     }
-    try std.testing.expect(OAP_PROVIDER_PROFILE_REVISION.len > 0);
+    try std.testing.expect(OXAP_PROVIDER_PROFILE_REVISION.len > 0);
 
     var server = oxap_provider_server.Server.init(allocator, .{
         .capability_revision = VERSION,
         .grant_channel = .unsupported,
         .accepts_inference = true,
         .resolves_own_credentials = true,
-        .profile_revision = OAP_PROVIDER_PROFILE_REVISION,
+        .profile_revision = OXAP_PROVIDER_PROFILE_REVISION,
     });
     defer server.deinit();
 
@@ -7263,7 +7263,7 @@ test "describe names a draft revision that identifies a state rather than a stre
     defer parsed.deinit();
 
     const published = parsed.value.object.get("payload").?.object.get("profile_revision").?.string;
-    try std.testing.expectEqualStrings(OAP_PROVIDER_PROFILE_REVISION, published);
+    try std.testing.expectEqualStrings(OXAP_PROVIDER_PROFILE_REVISION, published);
 }
 
 fn populateCatalogUnderFailure(allocator: std.mem.Allocator) !void {

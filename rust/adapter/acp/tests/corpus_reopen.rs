@@ -47,6 +47,7 @@ fn the_reopen_case_loads_its_bound_session_with_the_recorded_wire_and_state() {
         .join("cases/session-reopen");
     let definition = read(source.join("case.json"));
     let native = std::fs::read_to_string(source.join("native.jsonl")).unwrap();
+    let initialize: Value = serde_json::from_str(native.lines().next().unwrap()).unwrap();
     let load: Value = serde_json::from_str(native.lines().nth(2).unwrap()).unwrap();
     assert_eq!(load["raw"]["method"], "session/load");
     let native_id = load["raw"]["params"]["sessionId"]
@@ -80,6 +81,8 @@ fn the_reopen_case_loads_its_bound_session_with_the_recorded_wire_and_state() {
             ],
             dir: cwd,
             env: Some(Vec::new()),
+            client_info: serde_json::from_value(initialize["raw"]["params"]["clientInfo"].clone())
+                .unwrap(),
             shutdown_timeout: Some(Duration::from_secs(1)),
             ..ProcessConfig::default()
         },

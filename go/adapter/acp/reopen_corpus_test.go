@@ -29,6 +29,10 @@ func runACPReopenCorpus(t *testing.T, frames []acpCorpusFrame, messages []rpc.Me
 	if definition.IdentityMap[params.SessionID] != "session" {
 		t.Fatal("native binding is not declared")
 	}
+	var initialize rpc.InitializeRequest
+	if err := json.Unmarshal(messages[0].Params, &initialize); err != nil {
+		t.Fatal(err)
+	}
 	host, agent := net.Pipe()
 	defer agent.Close()
 	client := rpc.NewClient(host, host, rpc.ClientOptions{CloseReadWriter: host, StrictResponseIDs: true})
@@ -66,7 +70,7 @@ func runACPReopenCorpus(t *testing.T, frames []acpCorpusFrame, messages []rpc.Me
 	}()
 	implementation, err := New(Config{WorkingDirectory: params.Cwd, Factory: ClientFactoryFunc(func(ctx context.Context) (Client, rpc.InitializeResponse, error) {
 		var initialized rpc.InitializeResponse
-		err := client.Call(ctx, "initialize", rpc.InitializeRequest{ProtocolVersion: 1, ClientCapabilities: rpc.ClientCapabilities{}, ClientInfo: &rpc.Implementation{Name: "open-agent-protocol", Version: clientVersion}}, &initialized)
+		err := client.Call(ctx, "initialize", initialize, &initialized)
 		return client, initialized, err
 	})})
 	if err != nil {
