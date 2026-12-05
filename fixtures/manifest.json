@@ -17708,6 +17708,22 @@
       ]
     },
     {
+      "id": "session-selection-descriptor-missing-scope-or-mode",
+      "path": "semantic-invalid/session-selection-descriptor-missing-scope-or-mode.json",
+      "kind": "semantic-invalid",
+      "valid": false,
+      "phase": "semantic",
+      "codes": [
+        "undisclosed_selection_scope"
+      ],
+      "units": [
+        "core"
+      ],
+      "provenance": [
+        "decisions/0074-session-tool-and-skill-selection.md"
+      ]
+    },
+    {
       "id": "session-selection-state-forgot-tool-choice",
       "path": "semantic-invalid/session-selection-state-forgot-tool-choice.json",
       "kind": "semantic-invalid",

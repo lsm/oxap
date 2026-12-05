@@ -9,6 +9,7 @@
     "queue-compound-open-model-anchor",
     "queue-compound-open-model-genesis",
     "session-selection-catalog-reenabled-skill",
+    "session-selection-descriptor-missing-scope-or-mode",
     "session-selection-state-forgot-tool-choice"
   ],
   "rust": []
