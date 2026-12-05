@@ -31,3 +31,9 @@ oversized, unknown-member or repeated-key answer as Go's client does.
 The HTTP client also opens the global `/api/event` stream. It returns one
 SSE frame at a time as bytes arrive, including on chunked responses. The
 caller supplies the socket read timeout and owns the stream.
+
+A session-scoped subscription waits for `server.connected`, keeps only
+events belonging to that session, and refuses a durable sequence that
+repeats or goes backwards. Frames received for the session before readiness
+are delivered in order after readiness. The caller can use a close handle
+from another thread to interrupt a blocked subscription read.
