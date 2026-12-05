@@ -2,12 +2,36 @@
 
 use std::time::{Duration, Instant};
 
+use oxap_adapter::runtime::Runtime;
 use oxap_adapter_pi::client::Client;
+use oxap_adapter_pi::events::RunEvents;
 use oxap_adapter_pi::lifecycle::{LifecycleNotice, RunLifecycle};
 use oxap_adapter_pi::native::Event;
 use oxap_adapter_pi::process::{Process, ProcessConfig};
 use oxap_adapter_pi::rpc::{decode_frame, Frame, Inbound};
 use oxap_adapter_pi::settlement::{RunSettlement, Settlement};
+use oxap_protocol::{Envelope, EnvelopeType, RunCompletedPayload, RunFailedPayload};
+
+fn projection() -> RunEvents {
+    RunEvents::new("session".into(), "run".into(), Runtime::default())
+}
+
+fn assert_run_envelopes(envelopes: &[Envelope], types: &[EnvelopeType]) {
+    assert_eq!(
+        envelopes
+            .iter()
+            .map(|event| event.envelope_type.clone())
+            .collect::<Vec<_>>(),
+        types,
+    );
+    for (index, event) in envelopes.iter().enumerate() {
+        assert_eq!(event.sequence, Some(index as u64 + 1));
+        assert_eq!(event.session_id.as_ref().unwrap().as_str(), "session");
+        assert_eq!(event.run_id.as_ref().unwrap().as_str(), "run");
+        assert!(!event.id.as_str().is_empty());
+        assert!(event.timestamp_ms.is_some());
+    }
+}
 
 fn event(line: &str) -> Event {
     match decode_frame(line).unwrap() {
@@ -35,10 +59,13 @@ while IFS= read -r line; do :; done"#;
     let mut seen = Vec::new();
     let mut reducer = RunSettlement::default();
     let mut outcomes = Vec::new();
+    let mut events = projection();
+    let mut envelopes = Vec::new();
     for _ in 0..6 {
         let Inbound::Event(event) = inbound.recv_timeout(Duration::from_secs(3)).unwrap() else {
             panic!("expected an event from Pi");
         };
+        envelopes.extend(events.observe(event.clone()).unwrap());
         for notice in lifecycle.observe(event) {
             seen.push(match &notice {
                 LifecycleNotice::Started => "started",
@@ -59,7 +86,17 @@ while IFS= read -r line; do :; done"#;
         panic!("expected one completion, got {outcomes:?}");
     };
     assert_eq!(message.content.get(), r#""from Pi""#);
-    println!("fixture Pi process: closed=1 completed=1 text=from Pi");
+    assert_run_envelopes(
+        &envelopes,
+        &[EnvelopeType::RUN_STARTED, EnvelopeType::RUN_COMPLETED],
+    );
+    let completed: RunCompletedPayload = envelopes[1].decode_payload().unwrap();
+    assert_eq!(completed.stop_reason, "stop");
+    assert_eq!(
+        completed.final_response.content.text().as_deref(),
+        Some("from Pi")
+    );
+    println!("fixture Pi process: closed=1 sequence=1,2 completed=1 text=from Pi");
 }
 
 #[test]
@@ -138,11 +175,16 @@ fn recorded_pi_runs_hold_the_final_candidate_through_settlement() {
         ("retry-compaction", "recovered", 1),
     ] {
         let mut lifecycle = RunLifecycle::default();
-        let mut notices = lifecycle.observe(event(r#"{"type":"agent_start"}"#));
+        let start = event(r#"{"type":"agent_start"}"#);
+        let mut notices = lifecycle.observe(start.clone());
+        let mut projected = projection();
+        let mut envelopes = projected.observe(start).unwrap();
         let native = std::fs::read_to_string(corpus.join(case).join("native.jsonl")).unwrap();
         for line in native.lines() {
             let frame: serde_json::Value = serde_json::from_str(line).unwrap();
-            notices.extend(lifecycle.observe(event(&frame["raw"].to_string())));
+            let event = event(&frame["raw"].to_string());
+            envelopes.extend(projected.observe(event.clone()).unwrap());
+            notices.extend(lifecycle.observe(event));
         }
         assert!(matches!(notices.first(), Some(LifecycleNotice::Started)));
         assert_eq!(
@@ -162,7 +204,25 @@ fn recorded_pi_runs_hold_the_final_candidate_through_settlement() {
         let content: serde_json::Value = serde_json::from_str(message.content.get()).unwrap();
         assert_eq!(content[0]["text"], expected, "{case}");
         assert!(settlements.next().is_none(), "{case}");
-        println!("{case}: started=1 completed=1 text={expected}");
+        assert_run_envelopes(
+            &envelopes,
+            &[EnvelopeType::RUN_STARTED, EnvelopeType::RUN_COMPLETED],
+        );
+        let completed: RunCompletedPayload = envelopes[1].decode_payload().unwrap();
+        let expected_frames: Vec<serde_json::Value> = serde_json::from_reader(
+            std::fs::File::open(corpus.join(case).join("expected-oxap.json")).unwrap(),
+        )
+        .unwrap();
+        let reference = expected_frames
+            .iter()
+            .find(|frame| frame["type"] == "run.completed")
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(completed.final_response.content).unwrap(),
+            reference["payload"]["final_response"]["content"],
+            "{case}"
+        );
+        println!("{case}: sequence=1,2 started=1 completed=1 text={expected}");
     }
 }
 
@@ -465,5 +525,60 @@ fn tool_events_require_one_matching_active_start() {
             ),
             "{frames:?}: {outcomes:?}"
         );
+    }
+}
+
+#[test]
+fn protocol_events_preserve_final_blocks_and_refuse_invalid_terminals_once() {
+    use serde_json::json;
+
+    let assistant = |content| {
+        json!({
+            "role":"assistant","api":"a","provider":"p","model":"m","usage":{},
+            "stopReason":"stop","timestamp":1,"content":content
+        })
+    };
+    for (content, expected) in [
+        (
+            json!([{"type":"thinking","thinking":"plan"},{"type":"text","text":"answer"}]),
+            Ok(json!([{"type":"reasoning","reasoning":"plan"},{"type":"text","text":"answer"}])),
+        ),
+        (
+            json!([{"type":"toolCall","id":"missing","name":"read","arguments":{}}]),
+            Err("pi_invalid_final_message"),
+        ),
+    ] {
+        let end = json!({"type":"agent_end","messages":[assistant(content)],"willRetry":false});
+        let mut run = projection();
+        let mut envelopes = Vec::new();
+        for frame in [
+            r#"{"type":"agent_start"}"#,
+            end.to_string().as_str(),
+            r#"{"type":"agent_settled"}"#,
+            r#"{"type":"agent_settled"}"#,
+        ] {
+            envelopes.extend(run.observe(event(frame)).unwrap());
+        }
+        match expected {
+            Ok(content) => {
+                assert_run_envelopes(
+                    &envelopes,
+                    &[EnvelopeType::RUN_STARTED, EnvelopeType::RUN_COMPLETED],
+                );
+                let completed: RunCompletedPayload = envelopes[1].decode_payload().unwrap();
+                assert_eq!(
+                    serde_json::to_value(completed.final_response.content).unwrap(),
+                    content
+                );
+            }
+            Err(code) => {
+                assert_run_envelopes(
+                    &envelopes,
+                    &[EnvelopeType::RUN_STARTED, EnvelopeType::RUN_FAILED],
+                );
+                let failure: RunFailedPayload = envelopes[1].decode_payload().unwrap();
+                assert_eq!(failure.error.code, code);
+            }
+        }
     }
 }

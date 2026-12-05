@@ -104,10 +104,25 @@ def replay_refusals(binary):
         print(f"{label}: exit=0 started=1 failed=1 code={code}")
 
 
+def replay_reasoning(binary):
+    content = [{"type": "thinking", "thinking": "plan"}, {"type": "text", "text": "answer"}]
+    final = {"role": "assistant", "api": "fixture", "provider": "fixture", "model": "model",
+             "usage": {}, "stopReason": "stop", "timestamp": 1, "content": content}
+    lifecycle = run(binary, [{"type": "agent_end", "messages": [final], "willRetry": False},
+                             {"type": "agent_settled"}])
+    assert [frame["type"] for frame in lifecycle] == ["run.started", "run.completed"], lifecycle
+    assert [frame["sequence"] for frame in lifecycle] == [1, 2], lifecycle
+    assert lifecycle[-1]["payload"]["final_response"]["content"] == [
+        {"type": "reasoning", "reasoning": "plan"}, {"type": "text", "text": "answer"},
+    ], lifecycle
+    print("reasoning: exit=0 sequence=1,2 started=1 completed=1")
+
+
 if __name__ == "__main__":
     catalog = json.loads((ROOT / "harnesses/pi.json").read_text())
     current = next(row for row in catalog["versions"] if row["status"] == "current")
     binary = Path(sys.argv[1]).resolve()
     for case in ("completed-text", "retry-compaction"):
         replay_recording(binary, ROOT / current["corpus"] / case)
+    replay_reasoning(binary)
     replay_refusals(binary)

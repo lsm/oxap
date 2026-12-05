@@ -57,4 +57,6 @@ is an unsatisfiable `session.open.reopen`.
 The run lifecycle reducer passes observations through after `agent_start`,
 keeps a non-retrying `agent_end` as the settlement candidate, and releases it
 at `agent_settled`. It can be driven directly with the decoded RPC events.
-Session submit and OXAP run event emission land in later slices.
+The run event projector gives those observations sequenced OXAP start,
+completion and failure envelopes. It maps final text and reasoning. Session
+submission, tool and delta event emission remain separate slices.
