@@ -48,7 +48,9 @@ pub(super) fn features(revision: &str) -> BTreeMap<String, FeatureSupport> {
         ("action.tools", emulated("the reference adapter projects the scripted tool lifecycle")),
         ("action.tools.execute", emulated("the reference adapter executes a fixed deterministic script")),
         (FEATURE_SESSION_TOOL_SELECTION, FeatureSupport {
-            constraints: BTreeMap::from([(CONSTRAINT_UNEXCLUDABLE.to_owned(), json(UNEXCLUDABLE_TOOLS))]),
+            constraints: BTreeMap::from([(
+                CONSTRAINT_UNEXCLUDABLE.to_owned(), json(UNEXCLUDABLE_TOOLS),
+            )]),
             ..session_scoped()
         }),
         (FEATURE_SESSION_SKILL_SELECTION, session_scoped()),
@@ -77,7 +79,13 @@ pub(super) fn features(revision: &str) -> BTreeMap<String, FeatureSupport> {
     .into_iter()
     .filter(|(key, _)| {
         revision != RAW_CAPABILITY_REVISION
-            || !matches!(*key, FEATURE_SKILLS_LIST | FEATURE_SKILL_SELECTION | FEATURE_SESSION_TOOL_SELECTION | FEATURE_SESSION_SKILL_SELECTION)
+            || !matches!(
+                *key,
+                FEATURE_SKILLS_LIST
+                    | FEATURE_SKILL_SELECTION
+                    | FEATURE_SESSION_TOOL_SELECTION
+                    | FEATURE_SESSION_SKILL_SELECTION
+            )
     })
     .map(|(key, support)| (key.to_owned(), support))
     .collect()
