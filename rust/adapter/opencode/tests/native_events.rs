@@ -182,3 +182,89 @@ fn first_token_event_is_durable() {
     .unwrap();
     holds_go_s_invariants(&event);
 }
+
+#[test]
+fn run_observations_read_inbox_identity_and_execution_outcome() {
+    use oxap_adapter_opencode::native::{observe_run, RunObservation};
+
+    let mut delivered = 0;
+    let mut succeeded = 0;
+    let mut failed = 0;
+    for frame in corpus_frames() {
+        let event = decode_event(&frame).unwrap();
+        match observe_run(&event).unwrap() {
+            Some(RunObservation::InboxDelivered { inbox_id }) => {
+                assert!(inbox_id.starts_with("msg_"));
+                assert_eq!(
+                    inbox_id,
+                    serde_json::from_str::<Value>(&event.data).unwrap()["inboxID"]
+                );
+                delivered += 1;
+            }
+            Some(RunObservation::ExecutionSucceeded) => succeeded += 1,
+            Some(RunObservation::ExecutionFailed(error)) => {
+                assert_eq!(
+                    error.message,
+                    serde_json::from_str::<Value>(&event.data).unwrap()["error"]["message"]
+                );
+                failed += 1;
+            }
+            _ => {}
+        }
+    }
+    assert!(delivered > 0 && succeeded > 0 && failed > 0);
+}
+
+#[test]
+fn run_observations_keep_interrupts_distinct_and_refuse_malformed_settlement() {
+    use oxap_adapter_opencode::native::{observe_run, RunObservation};
+
+    let event = |kind: &str, data: &str| {
+        decode_event(&format!(
+            r#"{{"id":"evt_8","type":"{kind}","durable":{{"aggregateID":"ses_1","seq":8,"version":1}},"data":{data}}}"#
+        ))
+        .unwrap()
+    };
+    let interrupted = event(
+        "session.execution.interrupted",
+        r#"{"sessionID":"ses_1","reason":"abort"}"#,
+    );
+    assert_eq!(
+        observe_run(&interrupted).unwrap(),
+        Some(RunObservation::ExecutionInterrupted {
+            reason: "abort".into()
+        })
+    );
+    let cancelled = event(
+        "session.inbox.cancelled",
+        r#"{"sessionID":"ses_1","inboxID":"msg_pending"}"#,
+    );
+    assert_eq!(
+        observe_run(&cancelled).unwrap(),
+        Some(RunObservation::InboxCancelled {
+            inbox_id: "msg_pending".into()
+        })
+    );
+    let enqueued = event(
+        "session.inbox.enqueued",
+        r#"{"sessionID":"ses_1","inboxID":"msg_child","item":{"type":"subagent","delivery":"queue","payload":{}}}"#,
+    );
+    assert_eq!(
+        observe_run(&enqueued).unwrap(),
+        Some(RunObservation::InboxEnqueued {
+            inbox_id: "msg_child".into(),
+            item_type: "subagent".into()
+        })
+    );
+    let malformed = event(
+        "session.execution.failed",
+        r#"{"sessionID":"ses_1","error":{"message":42}}"#,
+    );
+    assert!(
+        matches!(observe_run(&malformed), Err(Error::InvalidWire(message)) if message.starts_with("session.execution.failed data:"))
+    );
+    assert_eq!(
+        observe_run(&decode_event(r#"{"id":"evt_1","type":"server.connected"}"#).unwrap()).unwrap(),
+        None
+    );
+}

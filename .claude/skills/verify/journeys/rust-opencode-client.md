@@ -50,3 +50,29 @@ A malformed adapter-generated ID must report a harness error for a valid
 submission.
 Require unsupported-input errors for non-user roles and structured content,
 and invalid-submission errors for an empty session ID or wrong message count.
+
+Use `--test native_events run_observations` to check inbox identity and
+execution outcomes against the pinned corpus. Require unknown event categories
+to leave the run observation empty and malformed settlement payloads to fail.
+
+Build the `observe_prompt` example and run it against the same credential-free
+loopback peer as the harness delivery journey. From the repository root:
+
+```sh
+cargo build --locked --manifest-path rust/Cargo.toml -p oxap-adapter-opencode --example observe_prompt
+python3 -B - <<'PY'
+import runpy
+import subprocess
+import sys
+
+script = ".claude/skills/verify/scripts/harness-delivery.py"
+sys.path.insert(0, script.rsplit("/", 1)[0])
+fixture = runpy.run_path(script)
+with fixture["fake_http"]() as endpoint:
+    subprocess.run(["rust/target/debug/examples/observe_prompt", endpoint], check=True, timeout=10)
+PY
+```
+
+Require exit 0 with one inbox delivery for the prompt's receipt and one
+successful execution. The consumer observes native frames before the OXAP
+session reducer is connected.

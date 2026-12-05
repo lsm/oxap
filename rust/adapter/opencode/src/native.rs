@@ -8,6 +8,10 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
+mod run;
+
+pub use run::{observe_run, ResponseBody, RunObservation, SessionError};
+
 pub type Raw = Option<Box<RawValue>>;
 
 fn suffix_ok(rest: &str) -> bool {
