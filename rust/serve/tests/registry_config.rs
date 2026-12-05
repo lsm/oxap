@@ -116,7 +116,7 @@ fn a_named_pi_entry_is_built_by_the_rust_registry() {
 }
 
 #[test]
-fn a_named_opencode_entry_attaches_to_an_explicit_server() {
+fn a_named_opencode_entry_is_built_by_the_rust_registry() {
     let registry = loaded(
         "opencode",
         r#"{"adapters":{"native":{"type":"opencode","endpoint":"http://127.0.0.1:4096","working_directory":"/work","agent":"build"}}}"#,
@@ -135,4 +135,17 @@ fn opencode_requires_a_running_server_endpoint() {
     );
     assert!(error(r#"{"adapters":{"native":{"type":"opencode","endpoint":"http://127.0.0.1:4096","executable":"opencode"}}}"#)
         .contains(r#"adapter "native": an OpenCode entry cannot name both "endpoint" and "executable""#));
+}
+
+#[test]
+fn opencode_refuses_a_nonzero_journal_capacity() {
+    let error = loaded(
+        "opencode-journal",
+        r#"{"adapters":{"native":{"type":"opencode","endpoint":"http://127.0.0.1:4096","journal_capacity":9}}}"#,
+    )
+    .err()
+    .unwrap();
+    assert!(error.contains(
+        r#"adapter "native": nonzero journal_capacity is not supported by the Rust OpenCode adapter"#
+    ));
 }
