@@ -439,7 +439,10 @@ fn native_prompt_projects_auto_and_queue_and_refuses_unsupported_input() {
     submit.delivery = "steer".into();
     assert!(PromptRequest::from_submission("msg_new".into(), &submit, false).is_err());
     submit.delivery = "auto".into();
-    assert!(PromptRequest::from_submission("invalid".into(), &submit, false).is_err());
+    assert!(matches!(
+        PromptRequest::from_submission("opencode-message-1".into(), &submit, false),
+        Err(oxap_adapter::Error::Harness(_))
+    ));
     submit.messages[0].role = MessageRole::ASSISTANT;
     assert!(PromptRequest::from_submission("msg_new".into(), &submit, false).is_err());
 }
