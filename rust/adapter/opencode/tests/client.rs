@@ -285,3 +285,75 @@ fn event_stream_preserves_http_error_tags_above_the_sse_frame_limit() {
     client.close();
     assert_eq!(client.event_stream(timeout).err().unwrap(), Error::Closed);
 }
+
+const CONNECTED: &str = r#"{"id":"evt_connected","type":"server.connected","data":{}}"#;
+const SESSION_A: &str = r#"{"id":"evt_a","type":"session.renamed","durable":{"aggregateID":"ses_a","seq":1,"version":1},"data":{"sessionID":"ses_a","title":"a"}}"#;
+const DELTA_A: &str =
+    r#"{"id":"evt_delta","type":"session.text.delta","data":{"sessionID":"ses_a","delta":"hi"}}"#;
+
+fn event_response(events: &[&str]) -> String {
+    let body = events
+        .iter()
+        .map(|event| format!("data: {event}\n\n"))
+        .collect::<String>();
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+#[test]
+fn subscription_keeps_its_sessions_events_across_readiness_and_rejects_regression() {
+    let foreign = SESSION_A.replace("ses_a", "ses_b").replace(":1,", ":9,");
+    let unknown_foreign =
+        r#"{"id":"evt_other","type":"session.brand.new","data":{"sessionID":"ses_b"}}"#;
+    let global = r#"{"id":"evt_project","type":"project.updated","data":{"id":"p"}}"#;
+    let response = event_response(&[
+        SESSION_A,
+        CONNECTED,
+        &foreign,
+        unknown_foreign,
+        global,
+        CONNECTED,
+        DELTA_A,
+        SESSION_A,
+    ]);
+    let (client, _requests) = serve(vec![response], Options::default());
+    let mut sub = client.subscribe("ses_a", Duration::from_secs(2)).unwrap();
+    let first = sub.next_event().unwrap();
+    assert_eq!(
+        (first.session_id.as_str(), first.id.as_str()),
+        ("ses_a", "evt_a")
+    );
+    assert_eq!(first.durable.unwrap().seq, 1);
+    assert_eq!(sub.next_event().unwrap().id, "evt_delta");
+    let error = sub.next_event().unwrap_err().to_string();
+    assert!(
+        error.contains("non-increasing durable sequence 1 after 1"),
+        "{error}"
+    );
+    assert_eq!(sub.next_event().unwrap_err(), Error::Closed);
+}
+
+#[test]
+fn subscription_refuses_a_stream_ending_before_readiness() {
+    let (client, _requests) = serve(vec![event_response(&[SESSION_A])], Options::default());
+    let error = client
+        .subscribe("ses_a", Duration::from_secs(2))
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(error.contains("before server.connected"), "{error}");
+}
+
+#[test]
+fn subscription_reports_an_unknown_event_for_its_own_session() {
+    let unknown = r#"{"id":"evt_unknown","type":"session.brand.new","data":{"sessionID":"ses_a"}}"#;
+    let response = event_response(&[CONNECTED, unknown]);
+    let (client, _requests) = serve(vec![response], Options::default());
+    let mut sub = client.subscribe("ses_a", Duration::from_secs(2)).unwrap();
+    assert_eq!(
+        sub.next_event().unwrap_err(),
+        Error::Native(native::Error::UnsupportedType("session.brand.new".into()))
+    );
+}
