@@ -42,6 +42,27 @@ authentication failure and exit 1. The probe exited 0 after checking both
 launches. Live model execution and Linux runtime behavior were outside this
 probe.
 
+## Session-open skill selection
+
+The [session skills probe](session-skills-probe.py) observed two project and
+two plugin skills in `initialize.commands`, `get_context_usage` and the first
+turn's `system/init.skills`. Passing `--settings` with `skillOverrides` set to
+`off` for a project skill removed it from all three views and blocked its
+direct slash invocation. The other project skill stayed available.
+
+Both plugin skills stayed available, including when the override named the
+target by its qualified and bare names. With `--setting-sources=` and
+`--plugin-dir`, adding `--disallowedTools Skill(probe-plugin:plugin-first)`
+still left the target listed and its direct slash invocation reached the
+authentication gate. The [upstream settings documentation](https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings)
+also excludes plugin skills from `skillOverrides`.
+
+The adapter can launch with plugin arguments, and plugin names depend on the
+launch. The capability cannot declare a fixed `unexcludable` list for them.
+Leave `session.skill_selection` unadvertised. The probe verified the darwin-arm64
+binary digest, received two control replies in each of four launches, and
+exited 0 without credentials. Model-initiated invocation remains unverified.
+
 ## Bound conversation reopen
 
 The Rust adapter replays the pinned `session-reopen` exchange. It supplies

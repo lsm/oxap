@@ -47,3 +47,22 @@ enabled for the probe, naming `mcp__fixture__first` exposed that tool alone.
 Including the redundant bare marker produced the same single tool.
 `--tools read,mcp__` exposed only `read`. With the adapters' normal
 `--no-extensions` posture, Pi exposed no MCP tools from that configuration.
+
+## Session-open skill selection
+
+The [session skills probe](session-skills-probe.py) drove `get_commands` over
+RPC with two skills and the adapters' `--no-extensions` posture. Both skill
+commands appeared by default. `--no-skills` removed both. Adding `--skill` with
+one file path restored just that skill. Supplying its name in place of a path
+restored neither.
+
+The `skills` array in the agent settings excluded one skill when passed its
+exact file path, while an exclusion by its declared name left both present.
+These [resource settings](https://github.com/earendil-works/pi/blob/v1.6.0/packages/coding-agent/docs/settings.md#resources)
+edit shared discovery configuration. A command-line allowlist of paths would
+require discovering and reloading the remaining skills. The pinned CLI and RPC
+command table provide no session-open exclusion by skill name, so leave
+`session.skill_selection` unadvertised.
+
+The probe verified the darwin-arm64 release archive digest and CLI version.
+All six launches returned one RPC reply and exited 0 without credentials.
