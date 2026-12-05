@@ -17674,6 +17674,23 @@
       ]
     },
     {
+      "id": "session-selection-catalog-does-not-exclude-call",
+      "path": "valid/session-selection-catalog-does-not-exclude-call.json",
+      "kind": "positive",
+      "valid": true,
+      "phase": "",
+      "codes": [],
+      "units": [
+        "core"
+      ],
+      "provenance": [
+        "decisions/0074-session-tool-and-skill-selection.md"
+      ],
+      "rules": [
+        "0074#decision/1"
+      ]
+    },
+    {
       "id": "session-selection-unexcludable-refused",
       "path": "valid/session-selection-unexcludable-refused.json",
       "kind": "positive",

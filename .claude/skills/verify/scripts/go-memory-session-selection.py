@@ -24,6 +24,11 @@ def main(binary):
         ("close", {"session_id": "demo"}),
         ("open", {"adapter": "memory", "request": opening("change", reopen=True,
                                                           skill_choice={"disallowed": []})}),
+        ("open", {"adapter": "memory", "request": opening("change-tool", reopen=True,
+                                                          tool_choice={"disallowed": []})}),
+        ("open", {"adapter": "memory", "request": opening("change-both", reopen=True,
+                                                          tool_choice={"disallowed": []},
+                                                          skill_choice={"disallowed": []})}),
         ("open", {"adapter": "memory", "request": opening("reopen", reopen=True)}),
         ("skills", {"session_id": "demo"}),
     ]
@@ -51,19 +56,24 @@ def main(binary):
     for key in ("session.tool_selection", "session.skill_selection"):
         support = descriptor.get(key)
         assert support and support["scope"] == "session" and "session_open" in support["modes"], support
-    assert not replies[6]["ok"], replies[6]
-    error = replies[6]["error"]
-    assert error["code"] == "unsupported_feature", error
-    assert error["details"] == {"feature": "session.skill_selection", "reason": "unsatisfiable"}, error
-    for index in (2, 3, 7):
+    for index, key in ((6, "skill"), (7, "tool"), (8, "skill")):
+        assert not replies[index]["ok"], replies[index]
+        error = replies[index]["error"]
+        feature = f"session.{key}_selection"
+        assert error["code"] == "unsupported_feature", error
+        assert error["details"] == {"feature": feature, "reason": "unsatisfiable"}, error
+        assert error["message"] == (
+            f"adapter: unsupported input: {feature} (unsatisfiable): a reopen retains its original {key} choice"
+        ), error
+    for index in (2, 3, 9):
         assert replies[index]["ok"], replies[index]
         snapshot = replies[index]["result"]["payload"]
         assert snapshot["tool_choice"] == tool and snapshot["skill_choice"] == skill, snapshot
-    for index in (4, 8):
+    for index in (4, 10):
         entries = replies[index]["result"]["payload"]["skills"]
         assert {"name": "scripted_skill", "description": "A scripted skill enabled by default.",
                 "enabled": False} in entries, entries
-    print("PASS: two capabilities, three retained state snapshots, two skill catalogs, one typed refusal, hub exit=0")
+    print("PASS: two session selection features, three retained state snapshots, two skill catalogs, three typed refusals, hub exit=0")
 
 
 if __name__ == "__main__":

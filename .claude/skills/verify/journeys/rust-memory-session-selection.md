@@ -11,4 +11,7 @@ python3 .claude/skills/verify/scripts/go-memory-session-selection.py "$rust_targ
 
 Require PASS and exit 0. Open, state and reopen report both opening choices.
 The excluded skill stays disabled across reopen, and changing the retained
-choice is refused. CI also checks the session selection validator fixtures.
+skill or tool choice is refused with its own wire error. If both change, the
+skill refusal is reported first. CI also checks the session selection validator
+fixtures, including a completed call outside the advertised catalog that the
+retained choice permits.
