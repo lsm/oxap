@@ -17667,6 +17667,10 @@
       ],
       "provenance": [
         "decisions/0074-session-tool-and-skill-selection.md"
+      ],
+      "rules": [
+        "0074#decision/1",
+        "0074#decision/3"
       ]
     },
     {
@@ -17681,6 +17685,9 @@
       ],
       "provenance": [
         "decisions/0074-session-tool-and-skill-selection.md"
+      ],
+      "rules": [
+        "0074#decision/2"
       ]
     },
     {
@@ -17697,6 +17704,9 @@
       ],
       "provenance": [
         "decisions/0074-session-tool-and-skill-selection.md"
+      ],
+      "rules": [
+        "0074#decision/1"
       ]
     },
     {
@@ -17713,6 +17723,9 @@
       ],
       "provenance": [
         "decisions/0074-session-tool-and-skill-selection.md"
+      ],
+      "rules": [
+        "0074#decision/3"
       ]
     }
   ]
