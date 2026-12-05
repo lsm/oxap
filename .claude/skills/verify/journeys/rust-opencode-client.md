@@ -22,3 +22,14 @@ To see it bite, write the body with `serde_json::to_string` alone: the create
 test must fail on the escapes. Skip the chunk-size lines: the session test
 must fail. Read a whole chunk before checking the limit: the endless-chunk
 test must hang. No live OpenCode server is exercised here.
+
+The client journey also reads two successive frames from a credential-free
+loopback event server that keeps the HTTP response open. One frame spans
+chunks and the two frames together exceed the per-frame limit. Check that both
+arrive, that the request names `/api/event` and accepts SSE, and that an HTTP
+refusal keeps its native status and tag with a frame limit below the error
+body size. Use `--test client event_stream` to isolate these checks.
+
+For the Zig and Go reference on Linux, run the harness delivery journey with
+`--case opencode`. Both hubs must open the event stream and deliver a completed
+turn through the scripted peer.
