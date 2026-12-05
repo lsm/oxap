@@ -38,5 +38,21 @@ tests also check worker exit after close and drop, an unsolicited native
 event during a state read, reporting a crashed child’s exit status, and binding text for a path with markup and Unicode
 separators. Rust reads
 once to open and once to answer state. Zig makes an additional state read
-when it publishes the open response. Run operations, reopen and settings
-remain unavailable on the Rust adapter until their ports land.
+when it publishes the open response. Reopen and settings remain unavailable on the Rust adapter.
+
+## Native prompt submission
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml -p oxap-adapter-pi --test session_submit -- --nocapture
+python3 .claude/skills/verify/scripts/pi-run-lifecycle-zig.py zig/zig-out/bin/oxap
+```
+
+The Rust consumer opens the public adapter and submits against a synthetic Pi
+RPC child. It requires successful admission when native start arrives before
+the prompt response, sequential completion of two prompts with distinct run
+IDs, and exactly one terminal event for each run. It checks the active run
+in session state, rejects a competing prompt and a slash command, and
+requires one terminal failure when a session closes during an active prompt.
+The Zig CLI companion replays terminal and retry sequences through stdio.
+Streaming deltas, tool action projection and full session corpus parity
+remain separate work.

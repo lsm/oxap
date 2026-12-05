@@ -192,6 +192,10 @@ impl Client for Process {
         self.child.exited()
     }
 
+    fn read_done(&self) -> Receiver<()> {
+        self.client.read_done()
+    }
+
     fn err(&self) -> Option<String> {
         wait_error(self.child.exit_status()).or_else(|| self.client.err())
     }

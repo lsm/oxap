@@ -113,6 +113,10 @@ fn an_active_run_rejects_a_second_prompt_and_close_settles_the_stream() {
     let adapter = adapter(&root, "active");
     let session = block_on(adapter.open(open_request())).unwrap();
     block_on(async {
+        assert!(matches!(
+            session.submit(prompt("/reset")).await,
+            Err(Error::UnsupportedInput)
+        ));
         let (admitted, mut stream) = session.submit(prompt("first")).await.unwrap();
         let state = session.state().await.unwrap();
         assert_eq!(state.status, SessionStatus::RUNNING);

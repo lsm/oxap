@@ -59,6 +59,17 @@ impl RunEvents {
         Ok(events)
     }
 
+    pub(crate) fn process_exit(&mut self, message: String) -> Result<Option<Envelope>, Error> {
+        if self.terminal {
+            return Ok(None);
+        }
+        self.settle(Settlement::Failed {
+            code: "pi_process_exit",
+            message,
+        })
+        .map(Some)
+    }
+
     fn settle(&mut self, settlement: Settlement) -> Result<Envelope, Error> {
         let now = self.runtime.now_ms();
         let session_id = self.session_id.clone();

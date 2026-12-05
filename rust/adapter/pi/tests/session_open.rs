@@ -101,17 +101,18 @@ fn probe_only_advertises_the_session_operations_it_serves() {
     let adapter = fixture(&root, "idle");
     let descriptor = block_on(adapter.probe()).unwrap();
     let features = descriptor.capabilities;
-    for feature in ["session.open", "session.state"] {
+    for feature in [
+        "session.open",
+        "session.state",
+        "session.message.submit",
+        "session.message.delivery.auto",
+    ] {
         assert_eq!(
             features.effective_support(feature).unwrap().level,
             SupportLevel::EMULATED
         );
     }
-    for feature in [
-        "session.message.submit",
-        "session.open.reopen",
-        "run.streaming",
-    ] {
+    for feature in ["session.open.reopen", "run.streaming"] {
         assert!(features
             .effective_support(feature)
             .is_none_or(|support| support.level == SupportLevel::UNAVAILABLE));
