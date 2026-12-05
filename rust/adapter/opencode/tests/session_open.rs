@@ -225,7 +225,23 @@ fn open_timeout_interrupts_the_write_when_a_peer_stops_reading() {
 
 #[test]
 fn submit_reduces_frames_that_arrive_before_the_prompt_receipt() {
+    verify_submit(false, None);
+}
+
+#[test]
+fn submit_ignores_a_synthetic_inbox_delivery_during_execution() {
+    verify_submit(true, None);
+}
+
+#[test]
+fn submit_formats_native_ids_from_an_injected_runtime() {
+    verify_submit(false, Some(("external-1", "msg_external-1")));
+    verify_submit(false, Some(("msg_tagged_1", "msg_tagged_1")));
+}
+
+fn verify_submit(synthetic: bool, ids: Option<(&'static str, &'static str)>) {
     use futures::StreamExt;
+    use oxap_adapter::runtime::Runtime;
     use oxap_adapter::SubmitRequest;
     use oxap_protocol::{
         Admission, EnvelopeType, Message, MessageContent, MessageRole, RunCompletedPayload,
@@ -240,21 +256,30 @@ fn submit_reduces_frames_that_arrive_before_the_prompt_receipt() {
         let body: serde_json::Value = serde_json::from_str(&body).unwrap();
         let id = body["id"].as_str().unwrap();
         assert!(id.starts_with("msg_"));
+        if let Some((_, expected)) = ids {
+            assert_eq!(id, expected);
+        }
         assert_eq!(body["delivery"], "steer");
-        for (seq, kind, fields) in [
-            (1, "inbox.delivered", json!({"inboxID":id})),
+        let mut frames = vec![("inbox.delivered", json!({"inboxID":id}))];
+        if synthetic {
+            frames.extend([
+                ("inbox.enqueued", json!({"inboxID":"msg_child","item":{"type":"subagent","delivery":"queue","payload":{}}})),
+                ("inbox.delivered", json!({"inboxID":"msg_child"})),
+            ]);
+        }
+        frames.extend([
             (
-                2,
                 "text.ended",
                 json!({"text":"hello","ordinal":0,"assistantMessageID":"msg_assistant"}),
             ),
             (
-                3,
                 "step.ended",
                 json!({"finish":"stop","assistantMessageID":"msg_assistant"}),
             ),
-            (4, "execution.succeeded", json!({})),
-        ] {
+            ("execution.succeeded", json!({})),
+        ]);
+        for (index, (kind, fields)) in frames.into_iter().enumerate() {
+            let seq = index + 1;
             let mut data = fields.as_object().unwrap().clone();
             data.insert("sessionID".into(), NATIVE_ID.into());
             let frame = json!({
@@ -274,6 +299,19 @@ fn submit_reduces_frames_that_arrive_before_the_prompt_receipt() {
         .unwrap();
         finish.send(events.read(&mut [0; 1]).unwrap()).unwrap();
     });
+    let adapter = match ids {
+        Some((issued, _)) => {
+            let runtime = Runtime::default();
+            adapter.with_runtime(runtime.clone().with_ids(move |kind| {
+                if kind == "opencode-message" {
+                    issued.into()
+                } else {
+                    runtime.new_id(kind)
+                }
+            }))
+        }
+        None => adapter,
+    };
     let session = block_on(adapter.open(open_request())).unwrap();
     let (admission, stream) = block_on(session.submit(SubmitRequest {
         request: oxap_protocol::MessageSubmitRequest {
