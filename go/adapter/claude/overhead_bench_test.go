@@ -357,7 +357,7 @@ func benchOXAP(t *testing.T, binary string, mock *benchMock, environment []strin
 		}
 	}
 	if terminal.Type != protocol.TypeRunCompleted || admission.RunID == "" {
-		t.Fatalf("oap run ended %s: %s", terminal.Type, terminal.Payload)
+		t.Fatalf("oxap run ended %s: %s", terminal.Type, terminal.Payload)
 	}
 	closeStart := time.Now()
 	closed = true
@@ -413,21 +413,21 @@ func TestClaudeOXAPOverheadAgainstScriptedMessages(t *testing.T) {
 	environment := claudeEnvironment(t, root, mock.server.URL)
 
 	benchNative(t, binary, mock, environment, benchWorkspace(t, root, -1, "native"))
-	benchOXAP(t, binary, mock, environment, benchWorkspace(t, root, -1, "oap"))
+	benchOXAP(t, binary, mock, environment, benchWorkspace(t, root, -1, "oxap"))
 
-	var native, oap []benchSample
+	var native, oxap []benchSample
 	for iteration := 0; iteration < iterations; iteration++ {
 		if iteration%2 == 0 {
 			native = append(native, benchNative(t, binary, mock, environment, benchWorkspace(t, root, iteration, "native")))
-			oap = append(oap, benchOXAP(t, binary, mock, environment, benchWorkspace(t, root, iteration, "oap")))
+			oxap = append(oxap, benchOXAP(t, binary, mock, environment, benchWorkspace(t, root, iteration, "oxap")))
 		} else {
-			oap = append(oap, benchOXAP(t, binary, mock, environment, benchWorkspace(t, root, iteration, "oap")))
+			oxap = append(oxap, benchOXAP(t, binary, mock, environment, benchWorkspace(t, root, iteration, "oxap")))
 			native = append(native, benchNative(t, binary, mock, environment, benchWorkspace(t, root, iteration, "native")))
 		}
 	}
 	for index := range native {
-		if native[index].MainTurns != toolTurns+1 || oap[index].MainTurns != toolTurns+1 {
-			t.Fatalf("iteration %d made %d native and %d oap model turns, want %d each", index, native[index].MainTurns, oap[index].MainTurns, toolTurns+1)
+		if native[index].MainTurns != toolTurns+1 || oxap[index].MainTurns != toolTurns+1 {
+			t.Fatalf("iteration %d made %d native and %d oxap model turns, want %d each", index, native[index].MainTurns, oxap[index].MainTurns, toolTurns+1)
 		}
 	}
 
@@ -437,22 +437,22 @@ func TestClaudeOXAPOverheadAgainstScriptedMessages(t *testing.T) {
 	}{
 		{"total (start to result)", func(s benchSample) time.Duration { return s.Total }},
 		{"startup (start to first model request)", func(s benchSample) time.Duration { return s.Startup }},
-		{"  oap open (spawn + initialize)", func(s benchSample) time.Duration { return s.Open }},
-		{"  oap submit to first envelope", func(s benchSample) time.Duration { return s.FirstEnv }},
+		{"  oxap open (spawn + initialize)", func(s benchSample) time.Duration { return s.Open }},
+		{"  oxap submit to first envelope", func(s benchSample) time.Duration { return s.FirstEnv }},
 		{"model time (mock, summed)", func(s benchSample) time.Duration { return s.Model }},
 		{"tool gaps (response end to next request, summed)", func(s benchSample) time.Duration { return s.ToolGaps }},
 		{"tail (last response to result)", func(s benchSample) time.Duration { return s.Tail }},
-		{"  oap close", func(s benchSample) time.Duration { return s.Close }},
+		{"  oxap close", func(s benchSample) time.Duration { return s.Close }},
 	}
 	var rows []benchRow
 	var report strings.Builder
 	fmt.Fprintf(&report, "\nnative flags: %s\nclaude %s, %d iterations, %d tool turns, first byte %s, %d text deltas per block every %s\n", strings.Join(benchNativeFlags(), " "), benchModel, iterations, toolTurns, firstByte, chunks, chunk)
-	fmt.Fprintf(&report, "%-52s %21s %21s %10s\n", "phase", "native p50 / p95", "oap p50 / p95", "Δp50")
+	fmt.Fprintf(&report, "%-52s %21s %21s %10s\n", "phase", "native p50 / p95", "oxap p50 / p95", "Δp50")
 	for _, phase := range phases {
 		var nv, ov []time.Duration
 		for index := range native {
 			nv = append(nv, phase.of(native[index]))
-			ov = append(ov, phase.of(oap[index]))
+			ov = append(ov, phase.of(oxap[index]))
 		}
 		row := benchRow{Phase: strings.TrimSpace(phase.name),
 			Native: [2]int64{benchPercentile(nv, 0.5).Microseconds(), benchPercentile(nv, 0.95).Microseconds()},
@@ -461,7 +461,7 @@ func TestClaudeOXAPOverheadAgainstScriptedMessages(t *testing.T) {
 		fmt.Fprintf(&report, "%-52s %9s / %9s %9s / %9s %10s\n", phase.name,
 			benchMS(row.Native[0]), benchMS(row.Native[1]), benchMS(row.OXAP[0]), benchMS(row.OXAP[1]), benchMS(row.OXAP[0]-row.Native[0]))
 	}
-	fmt.Fprintf(&report, "side calls per run (requests without the Read tool): native %d, oap %d\n", native[0].SideCalls, oap[0].SideCalls)
+	fmt.Fprintf(&report, "side calls per run (requests without the Read tool): native %d, oxap %d\n", native[0].SideCalls, oxap[0].SideCalls)
 	t.Log(report.String())
 	if out := os.Getenv("OXAP_CLAUDE_BENCH_OUT"); out != "" {
 		encoded, _ := json.MarshalIndent(map[string]any{"iterations": iterations, "tool_turns": toolTurns, "first_byte_ms": firstByte.Milliseconds(), "chunk_ms": chunk.Milliseconds(), "chunks": chunks, "phases": rows}, "", "  ")

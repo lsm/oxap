@@ -16,7 +16,7 @@ const (
 	CatalogFile = "catalog.json"
 )
 
-const schemaURL = "https://open-agent-protocol.local/providers/" + SchemaFile
+const schemaURL = "https://oxap.invalid/providers/" + SchemaFile
 
 type Catalog struct {
 	Providers []Provider

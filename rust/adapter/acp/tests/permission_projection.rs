@@ -28,7 +28,7 @@ fn permission_case(mode: &str) {
         .unwrap()
         .as_nanos();
     let fixture = Fixture(std::env::temp_dir().join(format!(
-        "oap-permission-engine-{}-{stamp}-{}",
+        "oxap-permission-engine-{}-{stamp}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));
@@ -417,7 +417,7 @@ fn native_usage_in_the_pending_window_reaches_the_next_run() {
         .unwrap()
         .as_nanos();
     let fixture = Fixture(std::env::temp_dir().join(format!(
-        "oap-pending-usage-{}-{stamp}-{}",
+        "oxap-pending-usage-{}-{stamp}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));

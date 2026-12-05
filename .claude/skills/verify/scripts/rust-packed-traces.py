@@ -114,7 +114,7 @@ def compare(goxap, rust, trace, directories, expected, output, label):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True)
-    parser.add_argument("--zig", type=Path, help="Rebuilt oapx binary for the shared reply-role controls")
+    parser.add_argument("--zig", type=Path, help="Rebuilt oxap binary for the shared packed controls")
     arguments = parser.parse_args()
     output = Path(arguments.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -285,10 +285,12 @@ def main():
     if arguments.zig:
         zig_results = []
         for fixture in manifest:
-            if "packs/reply-roles" not in fixture.get("packs", []):
-                continue
             label = fixture["id"]
-            result = run([arguments.zig.resolve(), "validate", "--pack", ROOT / "fixtures/packs/reply-roles",
+            packs = fixture.get("packs", [])
+            if "packs/reply-roles" not in packs and label != "ext-pack-cross-ref-declared":
+                continue
+            flags = [argument for pack in packs for argument in ["--pack", ROOT / "fixtures" / pack]]
+            result = run([arguments.zig.resolve(), "validate", *flags,
                           ROOT / "fixtures" / fixture["path"]], output, label + ".zig")
             codes = sorted(set(re.findall(r"semantic ([a-z_]+) at", result.stdout)))
             expected = sorted(fixture.get("codes", []))
@@ -296,7 +298,7 @@ def main():
             assert codes == expected, (label, codes, expected)
             assert result.stdout.startswith("PASS " if fixture["valid"] else "FAIL "), (label, result.stdout)
             zig_results.append({"id":label, "exit":result.returncode, "codes":codes})
-        assert len(zig_results) == 3, zig_results
+        assert len(zig_results) == 4, zig_results
         (output / "zig-results.json").write_text(json.dumps(zig_results, indent=2) + "\n")
     (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     print(f"PASS: {len(results)} native strict packed trace/load cases agree on verdict, phase, code and index")

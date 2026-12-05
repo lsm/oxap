@@ -98,7 +98,7 @@ func TestServeDefaultAddrIsLoopback(t *testing.T) {
 
 func writeServeConfig(t *testing.T) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "oap.json")
+	path := filepath.Join(t.TempDir(), "oxap.json")
 	document := `{"adapters": {"memory": {"type": "memory"}}}`
 	if err := os.WriteFile(path, []byte(document), 0o600); err != nil {
 		t.Fatal(err)

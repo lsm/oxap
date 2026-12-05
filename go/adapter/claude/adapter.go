@@ -235,7 +235,7 @@ type Provider struct {
 	Secret  string
 }
 
-const unauthenticatedKey = "oap-unauthenticated"
+const unauthenticatedKey = "oxap-unauthenticated"
 
 var providerVariables = []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}
 

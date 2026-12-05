@@ -13,7 +13,7 @@ import (
 	jsonschema "github.com/santhosh-tekuri/jsonschema/v6"
 )
 
-const schemaBase = "https://open-agent-protocol.local/v0.1/"
+const schemaBase = "https://oxap.invalid/v0.1/"
 
 type Mode string
 

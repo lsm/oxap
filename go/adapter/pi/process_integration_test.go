@@ -72,9 +72,9 @@ func TestPiProcessAgainstResponsesMock(t *testing.T) {
 	if err := os.MkdirAll(agentDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	models := map[string]any{"providers": map[string]any{"oap-loopback": map[string]any{
+	models := map[string]any{"providers": map[string]any{"oxap-loopback": map[string]any{
 		"baseUrl": mock.OpenAIBaseURL(), "api": "openai-responses", "apiKey": "$OXAP_PI_MOCK_KEY",
-		"models": []map[string]any{{"id": "fixture-model", "name": "OAP loopback fixture"}},
+		"models": []map[string]any{{"id": "fixture-model", "name": "OXAP loopback fixture"}},
 	}}}
 	data, err := json.Marshal(models)
 	if err != nil {
@@ -84,7 +84,7 @@ func TestPiProcessAgainstResponsesMock(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	args := []string{"--provider", "oap-loopback", "--model", "fixture-model"}
+	args := []string{"--provider", "oxap-loopback", "--model", "fixture-model"}
 	implementation := newPinnedPi(t, binary, root, piEnvironment(t, root, piMockSecret), args)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -151,9 +151,9 @@ func TestPiProcessCompactsPastItsThresholdInsideTheRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := map[string]any{
-		"models.json": map[string]any{"providers": map[string]any{"oap-loopback": map[string]any{
+		"models.json": map[string]any{"providers": map[string]any{"oxap-loopback": map[string]any{
 			"baseUrl": mock.OpenAIBaseURL(), "api": "openai-responses", "apiKey": "$OXAP_PI_MOCK_KEY",
-			"models": []map[string]any{{"id": "fixture-model", "name": "OAP loopback fixture", "contextWindow": 4000, "maxTokens": 100}},
+			"models": []map[string]any{{"id": "fixture-model", "name": "OXAP loopback fixture", "contextWindow": 4000, "maxTokens": 100}},
 		}}},
 		"settings.json": map[string]any{"compaction": map[string]any{"reserveTokens": 3990, "keepRecentTokens": 1}},
 	}
@@ -166,7 +166,7 @@ func TestPiProcessCompactsPastItsThresholdInsideTheRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	implementation := newPinnedPi(t, binary, root, piEnvironment(t, root, piMockSecret), []string{"--provider", "oap-loopback", "--model", "fixture-model"})
+	implementation := newPinnedPi(t, binary, root, piEnvironment(t, root, piMockSecret), []string{"--provider", "oxap-loopback", "--model", "fixture-model"})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	session, err := implementation.Open(ctx, base.OpenRequest{SessionID: "pi-threshold-session", Participant: protocol.Participant{ID: "integration-user"}})
@@ -236,9 +236,9 @@ func TestPiProcessCompactsOnRequestAndOnCancel(t *testing.T) {
 				t.Fatal(err)
 			}
 			files := map[string]any{
-				"models.json": map[string]any{"providers": map[string]any{"oap-loopback": map[string]any{
+				"models.json": map[string]any{"providers": map[string]any{"oxap-loopback": map[string]any{
 					"baseUrl": mock.OpenAIBaseURL(), "api": "openai-responses", "apiKey": "$OXAP_PI_MOCK_KEY",
-					"models": []map[string]any{{"id": "fixture-model", "name": "OAP loopback fixture"}},
+					"models": []map[string]any{{"id": "fixture-model", "name": "OXAP loopback fixture"}},
 				}}},
 				"settings.json": map[string]any{"compaction": map[string]any{"keepRecentTokens": 1}},
 			}
@@ -251,7 +251,7 @@ func TestPiProcessCompactsOnRequestAndOnCancel(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			implementation := newPinnedPi(t, binary, root, piEnvironment(t, root, piMockSecret), []string{"--provider", "oap-loopback", "--model", "fixture-model"})
+			implementation := newPinnedPi(t, binary, root, piEnvironment(t, root, piMockSecret), []string{"--provider", "oxap-loopback", "--model", "fixture-model"})
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			session, err := implementation.Open(ctx, base.OpenRequest{SessionID: "pi-compact-session", Participant: protocol.Participant{ID: "integration-user"}})
@@ -312,9 +312,9 @@ func TestPiProcessChangesItsLevelAndCompactionBetweenRuns(t *testing.T) {
 	if err := os.MkdirAll(agentDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	models, err := json.Marshal(map[string]any{"providers": map[string]any{"oap-loopback": map[string]any{
+	models, err := json.Marshal(map[string]any{"providers": map[string]any{"oxap-loopback": map[string]any{
 		"baseUrl": mock.OpenAIBaseURL(), "api": "openai-responses", "apiKey": "$OXAP_PI_MOCK_KEY",
-		"models": []map[string]any{{"id": "fixture-model", "name": "OAP loopback fixture", "reasoning": true}},
+		"models": []map[string]any{{"id": "fixture-model", "name": "OXAP loopback fixture", "reasoning": true}},
 	}}})
 	if err != nil {
 		t.Fatal(err)
@@ -322,7 +322,7 @@ func TestPiProcessChangesItsLevelAndCompactionBetweenRuns(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(agentDir, "models.json"), models, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	implementation := newPinnedPi(t, binary, root, piEnvironment(t, root, piMockSecret), []string{"--provider", "oap-loopback", "--model", "fixture-model"})
+	implementation := newPinnedPi(t, binary, root, piEnvironment(t, root, piMockSecret), []string{"--provider", "oxap-loopback", "--model", "fixture-model"})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	session, err := implementation.Open(ctx, base.OpenRequest{SessionID: "pi-live-session", Participant: protocol.Participant{ID: "integration-user"}})

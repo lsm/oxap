@@ -453,7 +453,7 @@ func runHermesFakeCase(t *testing.T, definition hmCorpusCase, frames []hmFrame, 
 				execution.closed = true
 				execution.closeErr = nil
 			default:
-				t.Fatalf("frame %d: unsupported oap control %q", i+1, control.Op)
+				t.Fatalf("frame %d: unsupported oxap control %q", i+1, control.Op)
 			}
 		case "process-exit":
 			client.transportClose(errors.New(decoded[i].Control.Error))
@@ -1150,7 +1150,7 @@ func hmLoadFrames(t *testing.T, filename string) ([]hmFrame, []hmDecodedFrame) {
 					}
 				case "close":
 				default:
-					t.Fatalf("frame %d invalid oap control op %q", i+1, control.Op)
+					t.Fatalf("frame %d invalid oxap control op %q", i+1, control.Op)
 				}
 			case "harness_sync":
 				if control.Op != "wait-submit" {

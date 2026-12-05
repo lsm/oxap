@@ -62,7 +62,7 @@ func servingDeepSeek() *Runner {
 			{ID: "deepseek", Auth: []string{"api_key"}, CredentialEnv: []string{"DEEPSEEK_API_KEY"}, Wires: []string{"openai-completions"}},
 			{ID: "ollama", Auth: []string{"none", "api_key"}, Wires: []string{"ollama"}},
 		}},
-		Environment: []providercatalog.EnvironmentValue{{Name: "DEEPSEEK_API_KEY", Value: "sk-oap-test"}},
+		Environment: []providercatalog.EnvironmentValue{{Name: "DEEPSEEK_API_KEY", Value: "sk-oxap-test"}},
 		Models:      []provider.ListedModel{{Model: provider.Model{ID: "deepseek-v4-pro", API: "openai-completions", Provider: "deepseek"}}},
 		NewID:       func() string { return "i1" },
 	}
@@ -358,7 +358,7 @@ func TestACancelledCreateSettlesAbortedAsOxapDoes(t *testing.T) {
 }
 
 func TestAStoredCredentialServesAsAnEnvironmentOneDoes(t *testing.T) {
-	key := "sk-oap-stored"
+	key := "sk-oxap-stored"
 	stored := func(string) *providercatalog.StoredCredential { return &providercatalog.StoredCredential{APIKey: &key} }
 	unserved := servingDeepSeek()
 	unserved.Models, unserved.Environment, unserved.Stored = nil, nil, stored

@@ -27,7 +27,7 @@ fn run(mut native: Value, mut input: Value) -> Value {
         .unwrap()
         .as_nanos();
     let fixture = Fixture(std::env::temp_dir().join(format!(
-        "oap-acp-opening-{}-{suffix}-{serial}",
+        "oxap-acp-opening-{}-{suffix}-{serial}",
         std::process::id()
     )));
     std::fs::create_dir(&fixture.0).unwrap();

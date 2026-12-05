@@ -1,7 +1,7 @@
 use jsonschema::{Draft, Retrieve, Uri, Validator};
 use serde_json::Value;
 
-pub const SCHEMA_BASE: &str = "https://open-agent-protocol.local/v0.1/";
+pub const SCHEMA_BASE: &str = "https://oxap.invalid/v0.1/";
 
 pub const SCHEMAS: [(&str, &str); 13] = [
     (

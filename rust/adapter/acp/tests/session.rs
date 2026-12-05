@@ -28,7 +28,7 @@ impl Fixture {
     fn with_timestamp(suffix: u128) -> Self {
         let unique = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "oap-acp-session-{}-{suffix}-{unique}",
+            "oxap-acp-session-{}-{suffix}-{unique}",
             std::process::id()
         ));
         std::fs::create_dir(&path).unwrap();

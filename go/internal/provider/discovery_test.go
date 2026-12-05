@@ -118,7 +118,7 @@ func modelKeys(found Discovery) []string {
 }
 
 func xiaomiKey() []providercatalog.EnvironmentValue {
-	return []providercatalog.EnvironmentValue{{Name: "XIAOMI_API_KEY", Value: "sk-oap-shared"}}
+	return []providercatalog.EnvironmentValue{{Name: "XIAOMI_API_KEY", Value: "sk-oxap-shared"}}
 }
 
 var xiaomiRows = []string{"xiaomi-token-plan-cn", "xiaomi-token-plan-sgp", "xiaomi-token-plan-ams", "xiaomi"}
@@ -190,7 +190,7 @@ func TestAKeyWithAPlanKeepsBothRowsPlanFirst(t *testing.T) {
 
 func TestA402DropsAPlanWithoutCallingTheKeyRefused(t *testing.T) {
 	server := newListingServer(t, map[string]listingAnswer{"kimi-china": {status: http.StatusPaymentRequired}})
-	env := []providercatalog.EnvironmentValue{{Name: "KIMI_API_KEY", Value: "sk-oap-kimi"}}
+	env := []providercatalog.EnvironmentValue{{Name: "KIMI_API_KEY", Value: "sk-oxap-kimi"}}
 	found := Discoverer{Catalog: server.catalog(t, "kimi"), Environment: env}.Discover(context.Background(), DiscoverAllowCache)
 	if len(found.Models) != 0 {
 		t.Fatalf("models = %v, want the unpaid plan dropped, declared models included", modelKeys(found))
@@ -227,7 +227,7 @@ func TestAnOutageKeepsThePlanOnItsCachedList(t *testing.T) {
 
 func TestAnOutageWithNoCacheFallsBackToTheDeclaredModels(t *testing.T) {
 	server := newListingServer(t, map[string]listingAnswer{"kimi-china": {status: http.StatusInternalServerError}})
-	env := []providercatalog.EnvironmentValue{{Name: "KIMI_API_KEY", Value: "sk-oap-kimi"}}
+	env := []providercatalog.EnvironmentValue{{Name: "KIMI_API_KEY", Value: "sk-oxap-kimi"}}
 	found := Discoverer{Catalog: server.catalog(t, "kimi"), Environment: env}.Discover(context.Background(), DiscoverAllowCache)
 	if len(found.Models) != 1 || found.Models[0].Model.ID != "kimi-k2.7-code" || found.Models[0].Discovered {
 		t.Fatalf("models = %+v, want the catalog's declared kimi model", found.Models)
@@ -243,7 +243,7 @@ func TestARefusedPayAsYouGoRowFallsBackToItsCachedList(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cache.Dir, "catalog-deepseek.json"), []byte(listingOf("deepseek-v4-pro").body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	env := []providercatalog.EnvironmentValue{{Name: "DEEPSEEK_API_KEY", Value: "sk-oap-deepseek"}}
+	env := []providercatalog.EnvironmentValue{{Name: "DEEPSEEK_API_KEY", Value: "sk-oxap-deepseek"}}
 	found := Discoverer{Catalog: server.catalog(t, "deepseek"), Environment: env, Cache: cache}.Discover(context.Background(), DiscoverForceFetch)
 	if got := modelKeys(found); !slices.Equal(got, []string{"deepseek/deepseek-v4-pro"}) {
 		t.Fatalf("models = %v, want the cached deepseek list", got)
@@ -256,7 +256,7 @@ func TestARefusedPayAsYouGoRowFallsBackToItsCachedList(t *testing.T) {
 func TestAFreshListingIsServedWithoutAFetchUntilAForcedRefresh(t *testing.T) {
 	server := newListingServer(t, map[string]listingAnswer{"deepseek": listingOf("deepseek-v4-flash")})
 	cache := ListingCache{Dir: t.TempDir()}
-	discoverer := Discoverer{Catalog: server.catalog(t, "deepseek"), Environment: []providercatalog.EnvironmentValue{{Name: "DEEPSEEK_API_KEY", Value: "sk-oap-deepseek"}}, Cache: cache}
+	discoverer := Discoverer{Catalog: server.catalog(t, "deepseek"), Environment: []providercatalog.EnvironmentValue{{Name: "DEEPSEEK_API_KEY", Value: "sk-oxap-deepseek"}}, Cache: cache}
 	first := discoverer.Discover(context.Background(), DiscoverAllowCache)
 	server.answer("deepseek", listingOf("deepseek-v4-pro"))
 	second := discoverer.Discover(context.Background(), DiscoverAllowCache)
@@ -274,7 +274,7 @@ func TestOneStoredOpenCodeCredentialListsBothOfferingsAndRemovingItListsNeither(
 		"opencode-go":  listingOf("glm-5.3"),
 		"opencode-zen": listingOf("deepseek-v4.1-flash"),
 	})
-	key := "sk-oap-opencode"
+	key := "sk-oxap-opencode"
 	stored := map[string]*providercatalog.StoredCredential{"opencode": {APIKey: &key}}
 	discoverer := Discoverer{
 		Catalog: server.catalog(t, "opencode-go", "opencode-zen"),
@@ -295,7 +295,7 @@ func TestOneStoredOpenCodeCredentialListsBothOfferingsAndRemovingItListsNeither(
 func TestAStoredKeyRefusalIsRememberedUntilAForcedRefreshSucceeds(t *testing.T) {
 	server := newListingServer(t, map[string]listingAnswer{"minimax-coding-plan": {status: http.StatusUnauthorized}})
 	cache := ListingCache{Dir: t.TempDir()}
-	key := "sk-oap-stored"
+	key := "sk-oxap-stored"
 	discoverer := Discoverer{
 		Catalog: server.catalog(t, "minimax-coding-plan"),
 		Stored:  func(string) *providercatalog.StoredCredential { return &providercatalog.StoredCredential{APIKey: &key} },
@@ -328,7 +328,7 @@ func TestAnEnvironmentKeyRefusalIsNotRemembered(t *testing.T) {
 	cache := ListingCache{Dir: t.TempDir()}
 	discoverer := Discoverer{
 		Catalog:     server.catalog(t, "minimax-coding-plan"),
-		Environment: []providercatalog.EnvironmentValue{{Name: "MINIMAX_API_KEY", Value: "sk-oap-env"}},
+		Environment: []providercatalog.EnvironmentValue{{Name: "MINIMAX_API_KEY", Value: "sk-oxap-env"}},
 		Cache:       cache,
 	}
 	discoverer.Discover(context.Background(), DiscoverAllowCache)
@@ -346,14 +346,14 @@ func TestTheListingRequestCarriesTheWiresCredentialHeader(t *testing.T) {
 		"minimax-coding-plan": listingOf("MiniMax-M3"),
 		"openrouter":          listingOf("openrouter/auto"),
 	})
-	env := []providercatalog.EnvironmentValue{{Name: "MINIMAX_API_KEY", Value: "sk-oap-minimax"}, {Name: "OPENROUTER_API_KEY", Value: "sk-oap-router"}}
+	env := []providercatalog.EnvironmentValue{{Name: "MINIMAX_API_KEY", Value: "sk-oxap-minimax"}, {Name: "OPENROUTER_API_KEY", Value: "sk-oxap-router"}}
 	found := Discoverer{Catalog: server.catalog(t, "minimax-coding-plan", "openrouter"), Environment: env}.Discover(context.Background(), DiscoverAllowCache)
 	anthropic := server.headerFor("minimax-coding-plan")
-	if anthropic.Get("x-api-key") != "sk-oap-minimax" || anthropic.Get("anthropic-version") != "2023-06-01" || anthropic.Get("authorization") != "" {
+	if anthropic.Get("x-api-key") != "sk-oxap-minimax" || anthropic.Get("anthropic-version") != "2023-06-01" || anthropic.Get("authorization") != "" {
 		t.Fatalf("anthropic-messages headers = %v", anthropic)
 	}
 	openai := server.headerFor("openrouter")
-	if openai.Get("authorization") != "Bearer sk-oap-router" || openai.Get("x-api-key") != "" || openai.Get("accept") != "application/json" {
+	if openai.Get("authorization") != "Bearer sk-oxap-router" || openai.Get("x-api-key") != "" || openai.Get("accept") != "application/json" {
 		t.Fatalf("openai-completions headers = %v", openai)
 	}
 	if found.Models[0].Model.API != "anthropic-messages" || found.Models[1].Model.API != "openai-completions" {
@@ -372,7 +372,7 @@ func TestARowWithoutACredentialIsNotProbed(t *testing.T) {
 func TestADeepSeekBaseOverrideMovesTheListingToTheCompletionsWire(t *testing.T) {
 	server := newListingServer(t, map[string]listingAnswer{"relay": listingOf("deepseek-v4-pro")})
 	env := []providercatalog.EnvironmentValue{
-		{Name: "DEEPSEEK_API_KEY", Value: "sk-oap-deepseek"},
+		{Name: "DEEPSEEK_API_KEY", Value: "sk-oxap-deepseek"},
 		{Name: "DEEPSEEK_BASE_URL", Value: server.server.URL + "/relay/v1/"},
 	}
 	found := Discoverer{Catalog: server.catalog(t, "deepseek"), Environment: env}.Discover(context.Background(), DiscoverAllowCache)
@@ -387,7 +387,7 @@ func TestADeepSeekBaseOverrideMovesTheListingToTheCompletionsWire(t *testing.T) 
 func TestTheKimiListingFollowsItsRegion(t *testing.T) {
 	server := newListingServer(t, map[string]listingAnswer{"kimi-global": listingOf("kimi-k2.7")})
 	cache := ListingCache{Dir: t.TempDir()}
-	env := []providercatalog.EnvironmentValue{{Name: "KIMI_API_KEY", Value: "sk-oap-kimi"}, {Name: "KIMI_REGION", Value: "moonshot"}}
+	env := []providercatalog.EnvironmentValue{{Name: "KIMI_API_KEY", Value: "sk-oxap-kimi"}, {Name: "KIMI_REGION", Value: "moonshot"}}
 	found := Discoverer{Catalog: server.catalog(t, "kimi"), Environment: env, Cache: cache}.Discover(context.Background(), DiscoverAllowCache)
 	if got := modelKeys(found); !slices.Equal(got, []string{"kimi/kimi-k2.7"}) {
 		t.Fatalf("models = %v, want the global endpoint's listing", got)
@@ -405,7 +405,7 @@ func TestAnEnvironmentKeyProbesPastAStoredKeysRefusal(t *testing.T) {
 	}
 	discoverer := Discoverer{
 		Catalog:     server.catalog(t, "minimax-coding-plan"),
-		Environment: []providercatalog.EnvironmentValue{{Name: "MINIMAX_API_KEY", Value: "sk-oap-env"}},
+		Environment: []providercatalog.EnvironmentValue{{Name: "MINIMAX_API_KEY", Value: "sk-oxap-env"}},
 		Cache:       cache,
 	}
 	found := discoverer.Discover(context.Background(), DiscoverAllowCache)
@@ -425,7 +425,7 @@ func TestAStaleStoredRefusalStaysDroppedWhenTheReprobeFails(t *testing.T) {
 	if err := os.Chtimes(marker, old, old); err != nil {
 		t.Fatal(err)
 	}
-	key := "sk-oap-stored"
+	key := "sk-oxap-stored"
 	found := Discoverer{
 		Catalog: server.catalog(t, "kimi"),
 		Stored:  func(string) *providercatalog.StoredCredential { return &providercatalog.StoredCredential{APIKey: &key} },
@@ -462,13 +462,13 @@ func TestTheHomeListingCacheLivesUnderOxapWhateverElseExists(t *testing.T) {
 }
 
 func TestDiscoveryReadsOnlyTheOXAPGlobalBaseURL(t *testing.T) {
-	both := Discoverer{Environment: []providercatalog.EnvironmentValue{{Name: "OAPX_BASE_URL", Value: "http://old.test"}, {Name: "OXAP_BASE_URL", Value: "http://new.test"}}}
+	both := Discoverer{Environment: []providercatalog.EnvironmentValue{{Name: "UNRELATED_BASE_URL", Value: "http://unrelated.test"}, {Name: "OXAP_BASE_URL", Value: "http://new.test"}}}
 	if got := both.baseOverride("openrouter", "openai-completions"); !strings.Contains(got, "new.test") {
 		t.Errorf("both set: override = %q, want the OXAP value", got)
 	}
-	old := Discoverer{Environment: []providercatalog.EnvironmentValue{{Name: "OAPX_BASE_URL", Value: "http://old.test"}}}
-	if got := old.baseOverride("openrouter", "openai-completions"); strings.Contains(got, "old.test") {
-		t.Errorf("only the old name: override = %q, want the catalog's", got)
+	unrelated := Discoverer{Environment: []providercatalog.EnvironmentValue{{Name: "UNRELATED_BASE_URL", Value: "http://unrelated.test"}}}
+	if got := unrelated.baseOverride("openrouter", "openai-completions"); strings.Contains(got, "old.test") {
+		t.Errorf("only the unrelated name: override = %q, want the catalog's", got)
 	}
 }
 

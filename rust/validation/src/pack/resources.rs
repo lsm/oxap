@@ -112,7 +112,7 @@ impl PackLoader {
 
 pub(super) fn base(descriptor: &Value) -> String {
     format!(
-        "https://open-agent-protocol.local/ext/{}/{}/",
+        "https://oxap.invalid/ext/{}/{}/",
         text(descriptor, "id"),
         text(descriptor, "version")
     )

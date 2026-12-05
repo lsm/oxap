@@ -552,7 +552,7 @@ fn normalize(pattern: &str) -> Result<String, ()> {
                     return Err(());
                 }
                 captures += 1;
-                result.push_str(&format!("(?P<oap_{captures}>"));
+                result.push_str(&format!("(?P<oxap_{captures}>"));
             } else {
                 let mut enabled = true;
                 let mut negative = false;

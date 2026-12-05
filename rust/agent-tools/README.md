@@ -188,7 +188,7 @@ config that is an array of servers or an object holding one under
 `mcp_servers` (an object without it adds nothing); each server needs a string
 `name` and `command`, and its optional `args` and `env` must hold strings. One
 malformed server refuses the whole config with `InvalidConfig`. `discover`
-sends each server Zig's `initialize` (protocol `2024-11-05`, client `makai`),
+sends each server Zig's `initialize` (protocol `2024-11-05`, client `oxap`),
 then `notifications/initialized`, then `tools/list` until no `nextCursor`
 comes back, giving each call 5 seconds. Like Zig, it stops after 100 pages, so
 a server that never stops paging cannot hold discovery forever. An `error`

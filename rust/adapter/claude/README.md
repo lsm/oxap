@@ -104,7 +104,7 @@ publishes the source attribution for subsequent calls. Until a scoped
 response serves an observed catalog, only built-in attribution is available.
 An unscoped list exposes only the built-in source.
 
-The staged provisioning path hosts the provided definitions in the `oap` SDK
+The staged provisioning path hosts the provided definitions in the `oxap` SDK
 MCP server and pre-allows their qualified names for Claude Code. The
 session catalog attributes an echoed name to the declared opener and source.
 The public provision capability stays gated until tool calls can be resolved.

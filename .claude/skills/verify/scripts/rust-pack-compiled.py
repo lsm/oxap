@@ -72,7 +72,7 @@ def main():
         ("root-fragment", "types.json#", {"type":"object", "properties":{"type":{"const":"com.example.compiled.event"}}}, None),
         ("noncontributing-file", "missing.json", {}, []),
         ("dangling-pointer", "types.json#/$defs/missing", {}, []),
-        ("unknown-core-resource", "types.json", {"properties":{"type":{"const":"com.example.compiled.event"}, "payload":{"$ref":"https://open-agent-protocol.local/v0.1/missing.schema.json"}}}, ["pack_external_ref"]),
+        ("unknown-core-resource", "types.json", {"properties":{"type":{"const":"com.example.compiled.event"}, "payload":{"$ref":"https://oxap.invalid/v0.1/missing.schema.json"}}}, ["pack_external_ref"]),
         ("invalid-schema-keyword", "types.json", {"properties":{"type":{"const":"com.example.compiled.event"}, "payload":{"type":17}}}, []),
     ]:
         directory = output / label

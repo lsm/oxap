@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "inference.schema.json",
-  "title": "Open Agent Protocol model-provider-core inference call",
+  "title": "OXAP model-provider-core inference call",
   "$defs": {
     "partKind": {
       "enum": [

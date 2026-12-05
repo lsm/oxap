@@ -37,7 +37,7 @@ fn launch_plan_matches_go_for_all_auth_modes() {
     assert_eq!(plan(config.clone()).env, config.environment);
     let base_url = "HTTPS://gateway.example/anthropic";
     for (auth, secret, credential) in [
-        (AuthMode::None, "", "ANTHROPIC_API_KEY=oap-unauthenticated"),
+        (AuthMode::None, "", "ANTHROPIC_API_KEY=oxap-unauthenticated"),
         (AuthMode::ApiKey, "key", "ANTHROPIC_API_KEY=key"),
         (AuthMode::Token, "token", "ANTHROPIC_AUTH_TOKEN=token"),
     ] {

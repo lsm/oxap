@@ -2,7 +2,7 @@ const std = @import("std");
 const jsonschema = @import("jsonschema");
 const schema_bundle = @import("schema_bytes");
 
-pub const pack_base_uri = "https://open-agent-protocol.local/ext/";
+pub const pack_base_uri = "https://oxap.invalid/ext/";
 
 pub const Branch = jsonschema.Alternative;
 
@@ -1108,10 +1108,10 @@ test "a loaded pack's schemas are registered under keys its own refs resolve" {
     }
 
     if (comptime std.Io.Dir.path.sep == '/') {
-        try std.testing.expect(registry.root("https://open-agent-protocol.local/ext/com.example.literal/1.0.0/back\\slash.schema.json") != null);
+        try std.testing.expect(registry.root("https://oxap.invalid/ext/com.example.literal/1.0.0/back\\slash.schema.json") != null);
     }
-    try std.testing.expect(registry.root("https://open-agent-protocol.local/ext/com.example.nested/1.0.0/sub/note.schema.json") != null);
-    try std.testing.expect(registry.root("https://open-agent-protocol.local/ext/com.example.nested/1.0.0/sub\\note.schema.json") == null);
+    try std.testing.expect(registry.root("https://oxap.invalid/ext/com.example.nested/1.0.0/sub/note.schema.json") != null);
+    try std.testing.expect(registry.root("https://oxap.invalid/ext/com.example.nested/1.0.0/sub\\note.schema.json") == null);
 }
 
 test "a descriptor schema path is read only when it lands beneath the pack root" {
@@ -1179,7 +1179,7 @@ test "a descriptor schema path is read only when it lands beneath the pack root"
         try std.testing.expectEqual(@as(usize, 0), refused.branches.len);
     }
 
-    try std.testing.expect(registry.root("https://open-agent-protocol.local/ext/com.example.pre/1.0.0/note.schema.json") == null);
+    try std.testing.expect(registry.root("https://oxap.invalid/ext/com.example.pre/1.0.0/note.schema.json") == null);
 
     try tmp.dir.createDir(std.testing.io, "malformed", .default_dir);
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "malformed/pack.json", .data =

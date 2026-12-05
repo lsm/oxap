@@ -63,7 +63,7 @@ func startProvider(t *testing.T, binary, baseURL string, rustHub bool) *servedPr
 	cmd := providerCommand(t, binary, rustHub)
 	cmd.Env = []string{
 		"HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH"), "OXAP_KEYCHAIN_SERVICE=" + service,
-		"DEEPSEEK_API_KEY=sk-oap-parity", "DEEPSEEK_BASE_URL=" + baseURL,
+		"DEEPSEEK_API_KEY=sk-oxap-parity", "DEEPSEEK_BASE_URL=" + baseURL,
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

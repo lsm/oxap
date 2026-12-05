@@ -250,7 +250,7 @@ func TestAProvidedToolIsListedUnderItsOwnNameOwnedByTheOpenerAndTheServerThatCar
 	plain := &Session{state: protocol.SessionState{SessionID: "session", Status: protocol.SessionIdle}}
 	plain.projectCatalogLocked(listedInit(t, []string{"mcp__oxap__echo"}, "oxap"))
 	if unprovided := servedCatalog(t, plain); unprovided[0].Name != "mcp__oxap__echo" || unprovided[0].ExecutionOwner != harnessOwner || unprovided[0].Source != mcpSourcePrefix+"oxap" {
-		t.Fatalf("an unprovided oap tool = %+v", unprovided[0])
+		t.Fatalf("an unprovided oxap tool = %+v", unprovided[0])
 	}
 }
 

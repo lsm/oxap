@@ -186,12 +186,12 @@ fn a_resolution_naming_a_run_the_session_never_ran_is_refused_run_not_found() {
             request(
                 "action.permission.resolve.request",
                 "p",
-                json!({"session_id": "s", "run_id": "r", "interaction_id": "i", "responded_by": "oap-hub", "decision": "allow"}),
+                json!({"session_id": "s", "run_id": "r", "interaction_id": "i", "responded_by": "oxap-hub", "decision": "allow"}),
             ),
             request(
                 "user.input.resolve.request",
                 "u",
-                json!({"session_id": "s", "run_id": "r", "interaction_id": "i", "responded_by": "oap-hub"}),
+                json!({"session_id": "s", "run_id": "r", "interaction_id": "i", "responded_by": "oxap-hub"}),
             ),
         ],
     );

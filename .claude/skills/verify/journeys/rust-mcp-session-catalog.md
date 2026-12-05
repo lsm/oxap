@@ -13,11 +13,13 @@ Require exit 0, `PASS`, `agent_exit=0`, and five HTTP requests. The consumer
 prints these observations:
 
 ```text
+native_source_id=oxap reserved=refused
 sources=local,remote model_tools=native,mcp_local_probe,mcp_local_echo,mcp_remote_echo isolated=native collision=refused
 permissions=external-asked,destructive-refused,no-gate-refused,native-allowed
 calls=process,http cancellation=observed close=process,http
 ```
 
+An attachment claiming the native source ID `oxap` is refused at session open.
 The recording model receives the same MCP names, descriptions and schemas as the
 session catalog, alongside its original tool. A second session gets only its
 original tool, and a collision is refused before the model is called. The HTTP

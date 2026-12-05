@@ -317,7 +317,7 @@ fn prompt_usage_preserves_reported_counts_and_optional_fields() {
 }
 
 #[test]
-fn native_message_identities_keep_separate_text_and_reuse_their_oap_ids() {
+fn native_message_identities_keep_separate_text_and_reuse_their_oxap_ids() {
     let mut run = engine();
     let stream = run.start(10).unwrap();
     for (text, id) in [

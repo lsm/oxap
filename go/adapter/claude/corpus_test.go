@@ -519,7 +519,7 @@ func runClaudeScriptedCase(t *testing.T, definition ccCorpusCase, frames []ccFra
 				}
 				execution.closed = true
 			default:
-				t.Fatalf("frame %d: unsupported oap control %q", i+1, control.Op)
+				t.Fatalf("frame %d: unsupported oxap control %q", i+1, control.Op)
 			}
 		case "process-exit":
 			_ = peer.client.Close()
@@ -695,7 +695,7 @@ func ccLoadFrames(t *testing.T, filename string) ([]ccFrame, []ccDecodedFrame) {
 					}
 				case "close":
 				default:
-					t.Fatalf("frame %d invalid oap control op %q", i+1, control.Op)
+					t.Fatalf("frame %d invalid oxap control op %q", i+1, control.Op)
 				}
 			case "harness_sync":
 				if control.Op != "drain" && control.Op != "wait-run" {

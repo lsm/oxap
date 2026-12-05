@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://open-agent-protocol.local/ext/com.example.storage/1.0.0/types.schema.json",
+  "$id": "https://oxap.invalid/ext/com.example.storage/1.0.0/types.schema.json",
   "$defs": {
     "ping": {
       "type": "object",

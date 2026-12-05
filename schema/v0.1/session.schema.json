@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "session.schema.json",
-  "title": "Open Agent Protocol session payloads",
+  "title": "OXAP session payloads",
   "$defs": {
     "taskSchedule": {"type": "object", "required": [], "properties": {"expression": {"type": "string"}, "time_zone": {"type": "string"}, "next_fire_at_ms": {"type": "integer"}, "recurring": {"type": "boolean"}, "durable": {"type": "boolean"}, "expires_at_ms": {"type": "integer"}}, "additionalProperties": false},
     "task": {"type": "object", "required": ["task_id", "kind", "status", "cancellable"], "properties": {"task_id": {"$ref": "common.schema.json#/$defs/opaqueID"}, "kind": {"enum": ["command", "agent", "schedule", "other"]}, "label": {"type": "string"}, "status": {"enum": ["pending", "running", "paused", "completed", "failed", "cancelled"]}, "run_id": {"$ref": "common.schema.json#/$defs/opaqueID"}, "tool_call_id": {"$ref": "common.schema.json#/$defs/opaqueID"}, "ambient": {"type": "boolean"}, "summary": {"type": "string"}, "cause": {"enum": ["finished", "cancelled_by_host", "cancelled_by_model", "expired", "session_closed"]}, "extensions": {"$ref": "common.schema.json#/$defs/jsonObject"}, "cancellable": {"type": "boolean"}, "schedule": {"$ref": "#/$defs/taskSchedule"}}, "additionalProperties": false},

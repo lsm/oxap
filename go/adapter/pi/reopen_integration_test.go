@@ -144,7 +144,7 @@ func TestPiProcessReopensItsFileWithTheConversation(t *testing.T) {
 	mock := providertest.New(t, providertest.Config{OpenAIKey: piMockSecret})
 	mock.Enqueue(providertest.OpenAIResponses, providertest.Success)
 	mock.Enqueue(providertest.OpenAIResponses, providertest.Success)
-	models := map[string]any{"providers": map[string]any{"oap-loopback": map[string]any{"baseUrl": mock.OpenAIBaseURL(), "api": "openai-responses", "apiKey": "$OXAP_PI_MOCK_KEY", "models": []map[string]any{{"id": "fixture-model", "name": "OAP loopback fixture", "reasoning": true}}}}}
+	models := map[string]any{"providers": map[string]any{"oxap-loopback": map[string]any{"baseUrl": mock.OpenAIBaseURL(), "api": "openai-responses", "apiKey": "$OXAP_PI_MOCK_KEY", "models": []map[string]any{{"id": "fixture-model", "name": "OXAP loopback fixture", "reasoning": true}}}}}
 	raw, err := json.Marshal(models)
 	if err != nil {
 		t.Fatal(err)
@@ -153,7 +153,7 @@ func TestPiProcessReopensItsFileWithTheConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	trace := &piTrace{}
-	config := Config{Executable: binary, Args: []string{"--provider", "oap-loopback", "--model", "fixture-model"}, Environment: environment, WorkingDirectory: workspace, ProcessFactory: recordingPiFactory(trace)}
+	config := Config{Executable: binary, Args: []string{"--provider", "oxap-loopback", "--model", "fixture-model"}, Environment: environment, WorkingDirectory: workspace, ProcessFactory: recordingPiFactory(trace)}
 	implementation, err := New(config)
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func TestPiProcessReopensItsFileWithTheConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.Recovery == nil || !state.Recovery.Recovered || state.ReasoningLevel != protocol.ReasoningHigh || state.CompactionPolicy == nil || state.CompactionPolicy.Kind != protocol.CompactionOff || state.CurrentModelID != "oap-loopback/fixture-model" || state.TranscriptCursor != "" {
+	if state.Recovery == nil || !state.Recovery.Recovered || state.ReasoningLevel != protocol.ReasoningHigh || state.CompactionPolicy == nil || state.CompactionPolicy.Kind != protocol.CompactionOff || state.CurrentModelID != "oxap-loopback/fixture-model" || state.TranscriptCursor != "" {
 		t.Fatalf("reopened=%+v", state)
 	}
 	if reopened.(base.NativeSession).NativeSessionID() != bindingText {

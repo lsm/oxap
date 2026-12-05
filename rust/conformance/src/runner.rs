@@ -114,7 +114,7 @@ impl<'a> Runner<'a> {
             profiles: vec![PROFILE.into()],
             participant: Some(Participant {
                 id: "conformance".into(),
-                name: "OAP conformance runner".into(),
+                name: "OXAP conformance runner".into(),
                 ..Participant::default()
             }),
         };

@@ -129,6 +129,7 @@ try:
             print(f'agent_exit={agent.returncode} output={agent.stdout.strip()} requests={len(seen)}')
             assert agent.returncode == 0, agent.stderr
             assert agent.stdout.splitlines() == [
+                'native_source_id=oxap reserved=refused',
                 'sources=local,remote model_tools=native,mcp_local_probe,mcp_local_echo,mcp_remote_echo isolated=native collision=refused',
                 'permissions=external-asked,destructive-refused,no-gate-refused,native-allowed',
                 'calls=process,http cancellation=observed close=process,http',

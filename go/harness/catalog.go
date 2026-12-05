@@ -14,7 +14,7 @@ import (
 
 const SchemaFile = "harness.schema.json"
 
-const schemaURL = "https://open-agent-protocol.local/harnesses/" + SchemaFile
+const schemaURL = "https://oxap.invalid/harnesses/" + SchemaFile
 
 type Status string
 

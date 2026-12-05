@@ -15,7 +15,7 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 #[test]
 fn native_confirmation_waits_for_the_accepted_write_to_commit_its_intent() {
     let directory = std::env::temp_dir().join(format!(
-        "oap-cancel-order-{}-{}",
+        "oxap-cancel-order-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));

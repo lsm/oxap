@@ -105,6 +105,7 @@ def hub_journey(goxap, root):
             {"mode": "graceful", "lost": [{"session_id": "busy", "run_id": queued}]},
             {"mode": "force"}], (sub, envelopes)
         for e in envelopes:
+            assert e["id"].startswith("oxap-shutdown-"), e
             assert "sequence" not in e and "session_id" not in e and "run_id" not in e, e
     return hub.seen
 
@@ -135,6 +136,8 @@ def agent_journey(binary, root, service_config=False):
     assert code == 0, code
     assert [line["payload"] for line in started] == [{"mode": "graceful"}, {"mode": "force"}], started
     for line in started:
+        if not service_config:
+            assert line["id"].startswith("oxap-shutdown-"), line
         assert "sequence" not in line and "session_id" not in line, line
     return agent.seen
 
@@ -216,6 +219,8 @@ def http_journey(binary, root, service_config=False):
             {"mode": "force"}], (session, started)
         for frame in started:
             value = json.loads(frame["data"])
+            if not service_config:
+                assert value["id"].startswith("oxap-shutdown-"), value
             assert "id" not in frame and "event" not in frame, frame
             assert "sequence" not in value and "session_id" not in value and "run_id" not in value, value
     assert code == 0, code
@@ -230,7 +235,7 @@ def main():
     args = parser.parse_args()
     output = Path(args.output_dir)
     output.mkdir(parents=True, exist_ok=True)
-    root = Path(tempfile.mkdtemp(prefix="oap-go-shutdown."))
+    root = Path(tempfile.mkdtemp(prefix="oxap-go-shutdown."))
     assert args.goxap or args.oxap, "name --goxap, --oxap or both"
     if args.goxap:
         goxap = str(Path(args.goxap).resolve())

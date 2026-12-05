@@ -214,7 +214,7 @@ func startServed(t *testing.T, binary, baseURL string, rustHub bool) (io.Writer,
 	if err := os.MkdirAll(filepath.Join(home, ".oxap"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	stored := []byte(`{"deepseek":{"api_key":"sk-oap-parity"}}`)
+	stored := []byte(`{"deepseek":{"api_key":"sk-oxap-parity"}}`)
 	if err := os.WriteFile(filepath.Join(home, ".oxap", "auth.json"), stored, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func startServed(t *testing.T, binary, baseURL string, rustHub bool) (io.Writer,
 func goTrace(t *testing.T, baseURL string) []map[string]any {
 	t.Helper()
 	catalog := heldParityCatalog(t)
-	env := []providercatalog.EnvironmentValue{{Name: "DEEPSEEK_API_KEY", Value: "sk-oap-parity"}, {Name: "DEEPSEEK_BASE_URL", Value: baseURL}}
+	env := []providercatalog.EnvironmentValue{{Name: "DEEPSEEK_API_KEY", Value: "sk-oxap-parity"}, {Name: "DEEPSEEK_BASE_URL", Value: baseURL}}
 	found := provider.Discoverer{Catalog: catalog, Environment: env}.Discover(context.Background(), provider.DiscoverForceFetch)
 	runner := &Runner{Catalog: catalog, Environment: env, Models: found.Models, KeyRefused: found.KeyRefused, NewID: func() string { return "i1" }}
 	var request CreateRequest

@@ -10,7 +10,7 @@ import (
 
 type OutputSchema struct{ compiled *jsonschema.Schema }
 
-const outputSchemaBase = "https://open-agent-protocol.local/output-schema"
+const outputSchemaBase = "https://oxap.invalid/output-schema"
 
 func CompileOutputSchema(raw json.RawMessage) (*OutputSchema, error) {
 	if len(raw) == 0 {
