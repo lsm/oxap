@@ -443,6 +443,29 @@ fn native_prompt_projects_auto_and_queue_and_refuses_unsupported_input() {
         PromptRequest::from_submission("opencode-message-1".into(), &submit, false),
         Err(oxap_adapter::Error::Harness(_))
     ));
+    let project = |submit: &MessageSubmitRequest| {
+        PromptRequest::from_submission("msg_new".into(), submit, false)
+    };
     submit.messages[0].role = MessageRole::ASSISTANT;
-    assert!(PromptRequest::from_submission("msg_new".into(), &submit, false).is_err());
+    assert_eq!(
+        project(&submit).unwrap_err(),
+        oxap_adapter::Error::UnsupportedInput
+    );
+    submit.messages[0].role = MessageRole::USER;
+    submit.messages[0].content = serde_json::from_str(r#"[{"type":"text","text":"hi"}]"#).unwrap();
+    assert_eq!(
+        project(&submit).unwrap_err(),
+        oxap_adapter::Error::UnsupportedInput
+    );
+    submit.session_id = "".into();
+    assert_eq!(
+        project(&submit).unwrap_err(),
+        oxap_adapter::Error::InvalidSubmission
+    );
+    submit.session_id = "public-session".into();
+    submit.messages.clear();
+    assert_eq!(
+        project(&submit).unwrap_err(),
+        oxap_adapter::Error::InvalidSubmission
+    );
 }
