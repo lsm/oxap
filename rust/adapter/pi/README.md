@@ -40,10 +40,11 @@ child at the shutdown timeout. A start given a deadline aborts and reaps the
 child when no state arrives by then, as Go's does when the caller's context
 ends.
 
-`adapter::Adapter` advertises fresh session open and state, starts Pi with
+`adapter::Adapter` advertises fresh session open, state and idle prompt
+submission, starts Pi with
 `--no-extensions`, checks its idle state over RPC, and closes the child when
 the session ends. A fresh open requires a participant and an executable.
-Prompting, run events, reopen and settings are unavailable. Go's
+Streaming deltas, tool events, reopen and settings are unavailable. Go's
 `Config.Factory` and `ProcessFactory` test seams have no Rust twin yet.
 
 `reopen::read_binding` is Go's `readBinding`: the binding's two members match
@@ -58,5 +59,7 @@ The run lifecycle reducer passes observations through after `agent_start`,
 keeps a non-retrying `agent_end` as the settlement candidate, and releases it
 at `agent_settled`. It can be driven directly with the decoded RPC events.
 The run event projector gives those observations sequenced OXAP start,
-completion and failure envelopes. It maps final text and reasoning. Session
-submission, tool and delta event emission remain separate slices.
+completion and failure envelopes. It maps final text and reasoning. The
+session admits one automatic prompt at a time and waits for both the native
+response and start before admitting it. Tool and delta events remain separate
+slices.

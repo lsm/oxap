@@ -38,7 +38,12 @@ fn a_probe_matches_go_for_the_session_capabilities_rust_serves() {
     capability.retain(|name, _| {
         matches!(
             name.as_str(),
-            "protocol.initialize" | "capabilities" | "session.open" | "session.state"
+            "protocol.initialize"
+                | "capabilities"
+                | "session.open"
+                | "session.state"
+                | "session.message.submit"
+                | "session.message.delivery.auto"
         )
     });
     for support in capability.values_mut() {
@@ -53,7 +58,7 @@ fn a_probe_matches_go_for_the_session_capabilities_rust_serves() {
     assert_eq!(described.journal.persistence, "process_memory");
     assert_eq!(described.journal.replay.as_str(), "unavailable");
     assert_eq!(described.journal.capacity, 256);
-    assert_eq!(described.max_active_runs_per_session, 0);
+    assert_eq!(described.max_active_runs_per_session, 1);
     assert!(!described.interactive_gates);
 }
 

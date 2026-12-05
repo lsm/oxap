@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use crossbeam_channel::select;
 use futures_channel::oneshot;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
@@ -16,7 +15,7 @@ use crate::client::Client;
 use crate::native::{decode_strict, validate_state, Command, SessionState as NativeState};
 use crate::process::Process;
 use crate::reopen::encode_binding;
-use crate::rpc::Inbound;
+use crate::turn::Turns;
 
 pub(crate) async fn off_thread<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, Error> + Send + 'static,
@@ -35,6 +34,8 @@ pub(crate) struct Session {
     native_id: String,
     binding: Option<String>,
     state: SessionState,
+    runtime: Runtime,
+    turns: Arc<Turns>,
 }
 
 #[derive(Default, Deserialize)]
@@ -88,40 +89,48 @@ impl Session {
             native_id: initial.session_id,
             binding,
             state,
+            runtime: runtime.clone(),
+            turns: Arc::new(Turns::default()),
         };
         let process = session.process.clone();
-        let inbound = process.inbound();
-        let done = process.done();
+        let turns = session.turns.clone();
         std::thread::Builder::new()
-            .spawn(move || loop {
-                select! {
-                    recv(done) -> _ => break,
-                    recv(inbound) -> message => match message {
-                        Ok(Inbound::Barrier(_)) => {}
-                        _ => {
-                            process.reject_observation();
-                            break;
-                        }
-                    }
-                }
-            })
+            .spawn(move || turns.observe(&process))
             .map_err(Error::harness)?;
         Ok(session)
     }
 }
 
 impl SessionContract for Session {
-    fn submit(&self, _: SubmitRequest) -> BoxFuture<'_, (MessageSubmitResponse, EventStream)> {
-        Box::pin(async { Err(Error::UnsupportedInput) })
+    fn submit(
+        &self,
+        request: SubmitRequest,
+    ) -> BoxFuture<'_, (MessageSubmitResponse, EventStream)> {
+        let process = self.process.clone();
+        let state = self.state.clone();
+        let turns = self.turns.clone();
+        let runtime = self.runtime.clone();
+        Box::pin(off_thread(move || {
+            turns.submit(&process, &runtime, state, request.request)
+        }))
     }
 
     fn state(&self) -> BoxFuture<'_, SessionState> {
         let process = self.process.clone();
         let native_id = self.native_id.clone();
-        let state = self.state.clone();
+        let mut state = self.state.clone();
+        let turns = self.turns.clone();
+        let runtime = self.runtime.clone();
         Box::pin(off_thread(move || {
+            let _gate = turns.command.lock().unwrap();
             if process.is_closed() {
                 return Err(Error::SessionClosed);
+            }
+            if let Some(id) = turns.active_id() {
+                state.status = SessionStatus::RUNNING;
+                state.active_run_id = Some(id);
+                state.updated_at_ms = runtime.now_ms();
+                return Ok(state);
             }
             let command = Command {
                 kind: "get_state".into(),

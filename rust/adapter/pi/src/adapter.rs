@@ -116,6 +116,8 @@ impl Adapter {
             "capabilities",
             "session.open",
             "session.state",
+            "session.message.submit",
+            "session.message.delivery.auto",
         ]
         .into_iter()
         .map(|key| {
@@ -141,7 +143,8 @@ impl Adapter {
                 features,
                 ..CapabilityDescriptor::default()
             },
-            capability_revision: format!("{}-session-open", pin().capability_revision),
+            capability_revision: format!("{}-session-submit", pin().capability_revision),
+            max_active_runs_per_session: 1,
             journal: JournalDescriptor {
                 scope: "session".into(),
                 persistence: "process_memory".into(),
