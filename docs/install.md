@@ -117,6 +117,10 @@ setting: `oxap` sets it in the environment of a Codex child it starts. The SDKs
 read only `OXAP_SDK_BINARY_PATH`, `OXAP_SDK_BINARY_URL` and
 `OXAP_SDK_BINARY_SHA256`; the old `OAP_SDK_BINARY_*` names are ignored.
 
+For local macOS builds, use `make build OXAP_CODESIGN_IDENTITY=<sha1>` with
+the SHA-1 hash of your signing certificate. The Makefile ignores the retired
+`OAPX_CODESIGN_IDENTITY` setting.
+
 Go harness checks and developer tools now use the `OXAP_` prefix for their
 opt-in variables. For example, change `OAP_PI_SMOKE` and `OAP_PI_BIN` to
 `OXAP_PI_SMOKE` and `OXAP_PI_BIN`. For Go parity checks, change
