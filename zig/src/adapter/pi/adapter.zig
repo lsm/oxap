@@ -2175,7 +2175,10 @@ test "Pi reopens its recorded file and reports the restored settings without OAP
     try fake.tmp.dir.writeFile(testing.io, .{ .sub_path = "pi", .data = script, .flags = .{ .permissions = .executable_file } });
     var adapter = Adapter.init(testing.allocator, fake.config());
     var refusal = contract.Refusal{};
-    const encoded = try std.json.Stringify.valueAlloc(held, binding, .{});
+    const encoded = try std.json.Stringify.valueAlloc(held, .{
+        .sessionId = binding.sessionId,
+        .sessionFile = binding.sessionFile,
+    }, .{});
     const opened = try adapter.adapter().open(held, .{ .session_id = "oap-session", .participant = "user", .reopen = true, .native_session_id = encoded }, &refusal);
     defer opened.teardown();
     const state_value = try opened.state(held, &refusal);
