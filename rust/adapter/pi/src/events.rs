@@ -12,7 +12,7 @@ use crate::adapter::{capability_revision, ENDPOINT_ID};
 use crate::delta::{self, reasoning_part, text_part, Deltas};
 use crate::lifecycle::{LifecycleNotice, RunLifecycle};
 use crate::native::{decode_strict, Event, EVENT_MESSAGE_UPDATE};
-use crate::settlement::{FinalMessage, RunSettlement, Settlement};
+use crate::settlement::{FinalMessage, OpenTools, RunSettlement, Settlement};
 use crate::tools::{is_tool_event, Change, RunTools};
 
 pub struct RunEvents {
@@ -90,6 +90,7 @@ impl RunEvents {
                     Settlement::Failed {
                         code: "pi_invalid_message_update",
                         message,
+                        open_tools: OpenTools::Cancel,
                     },
                     events,
                 )
@@ -110,7 +111,14 @@ impl RunEvents {
         let (index, change) = match self.settlement.tools.observe(event) {
             Ok(update) => update,
             Err((code, message)) => {
-                return self.settle(Settlement::Failed { code, message }, events)
+                return self.settle(
+                    Settlement::Failed {
+                        code,
+                        message,
+                        open_tools: OpenTools::Cancel,
+                    },
+                    events,
+                )
             }
         };
         let tool = &self.settlement.tools.0[index];
@@ -185,6 +193,7 @@ impl RunEvents {
                 Settlement::Failed {
                     code: "pi_process_exit",
                     message,
+                    open_tools: OpenTools::Cancel,
                 },
                 &mut events,
             )?;
@@ -194,13 +203,10 @@ impl RunEvents {
 
     fn settle(&mut self, settlement: Settlement, events: &mut Vec<Envelope>) -> Result<(), Error> {
         self.terminal = true;
-        let cancelled = match &settlement {
-            Settlement::Completed(_) => false,
-            Settlement::Cancelled => true,
-            Settlement::Failed { code, .. } => !matches!(
-                *code,
-                "pi_agent_failed" | "pi_missing_final_message" | "pi_missing_agent_end"
-            ),
+        let open_tools = match &settlement {
+            Settlement::Completed(_) => OpenTools::Fail,
+            Settlement::Cancelled => OpenTools::Cancel,
+            Settlement::Failed { open_tools, .. } => *open_tools,
         };
         let open: Vec<_> = self
             .settlement
@@ -214,14 +220,15 @@ impl RunEvents {
             .collect();
         for ((id, reply), name) in open {
             let mut payload = self.tool_payload(id, name);
-            let kind = if cancelled {
-                EnvelopeType::ACTION_CALL_CANCELLED
-            } else {
-                payload.error = Some(tool_failure(
-                    "pi_incomplete_tool",
-                    "Pi run settled before tool completion",
-                ));
-                EnvelopeType::ACTION_CALL_FAILED
+            let kind = match open_tools {
+                OpenTools::Cancel => EnvelopeType::ACTION_CALL_CANCELLED,
+                OpenTools::Fail => {
+                    payload.error = Some(tool_failure(
+                        "pi_incomplete_tool",
+                        "Pi run settled before tool completion",
+                    ));
+                    EnvelopeType::ACTION_CALL_FAILED
+                }
             };
             events.push(self.emit_tool(kind, &payload, Some(reply))?);
         }
@@ -231,7 +238,7 @@ impl RunEvents {
                 Ok(payload) => self.emit(EnvelopeType::RUN_COMPLETED, &payload, now),
                 Err(error) => self.fail("pi_invalid_final_message", error, now),
             },
-            Settlement::Failed { code, message } => self.fail(code, message, now),
+            Settlement::Failed { code, message, .. } => self.fail(code, message, now),
             Settlement::Cancelled => self.emit(
                 EnvelopeType::RUN_CANCELLED,
                 &RunCancelledPayload {

@@ -61,4 +61,6 @@ For the pinned tool-lifecycle recording, both entry points check two
 interleaved calls, each follow-up's reply link, progress, one tool result and
 one tool error. A final tool block must reuse the public call ID. An open
 call fails before normal completion and is cancelled before an inferred
-process failure. Full session corpus parity remains separate work.
+process failure. With the same final-message error code, a malformed block
+cancels an open tool and an unresolved call reference fails it as incomplete.
+Full session corpus parity remains separate work.

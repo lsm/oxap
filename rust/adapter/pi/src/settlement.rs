@@ -12,11 +12,21 @@ pub struct FinalMessage {
     pub stop_reason: String,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum OpenTools {
+    Cancel,
+    Fail,
+}
+
 #[derive(Debug)]
 pub enum Settlement {
     Completed(FinalMessage),
     Cancelled,
-    Failed { code: &'static str, message: String },
+    Failed {
+        code: &'static str,
+        message: String,
+        open_tools: OpenTools,
+    },
 }
 
 #[derive(Default)]
@@ -44,7 +54,7 @@ impl RunSettlement {
             if let Err(error) = decode_strict(message.content.get())
                 .and_then(|content| self.tools.check_references(&content))
             {
-                return Some(failed("pi_invalid_final_message", error));
+                return Some(failed("pi_invalid_final_message", error, OpenTools::Fail));
             }
         }
         Some(outcome)
@@ -68,13 +78,13 @@ impl RunSettlement {
                         return None;
                     }
                     Ok(None) => return None,
-                    Err(error) => failed("pi_invalid_message_end", error),
+                    Err(error) => failed("pi_invalid_message_end", error, OpenTools::Cancel),
                 }
             }
             LifecycleNotice::Event(event) if is_tool_event(&event.kind) => {
                 match self.tools.observe(&event) {
                     Ok(_) => return None,
-                    Err((code, message)) => failed(code, message),
+                    Err((code, message)) => failed(code, message, OpenTools::Cancel),
                 }
             }
             LifecycleNotice::Retrying => {
@@ -84,7 +94,7 @@ impl RunSettlement {
             LifecycleNotice::Settled(candidate) => {
                 settle(candidate, self.fallback.take(), cancel_intent)
             }
-            LifecycleNotice::Failed { code, message } => Settlement::Failed { code, message },
+            LifecycleNotice::Failed { code, message } => failed(code, message, OpenTools::Cancel),
             _ => return None,
         };
         self.terminal = true;
@@ -100,7 +110,11 @@ fn settle(
     let Some(candidate) = candidate else {
         return match cancel_intent {
             true => Settlement::Cancelled,
-            false => failed("pi_missing_agent_end", "terminal agent_end is missing"),
+            false => failed(
+                "pi_missing_agent_end",
+                "terminal agent_end is missing",
+                OpenTools::Fail,
+            ),
         };
     };
     let message = candidate
@@ -109,12 +123,13 @@ fn settle(
         .find_map(|message| assistant(message).transpose());
     let message = match message.transpose() {
         Ok(message) => message.or(fallback),
-        Err(error) => return failed("pi_invalid_final_message", error),
+        Err(error) => return failed("pi_invalid_final_message", error, OpenTools::Cancel),
     };
     let Some(mut message) = message else {
         return failed(
             "pi_missing_final_message",
             "settlement omitted assistant message",
+            OpenTools::Fail,
         );
     };
     if cancel_intent && message.stop_reason == "aborted" {
@@ -126,7 +141,7 @@ fn settle(
         if message.error_message.is_empty() {
             message.error_message = "Pi agent failed".into();
         }
-        return failed("pi_agent_failed", message.error_message);
+        return failed("pi_agent_failed", message.error_message, OpenTools::Fail);
     }
     if message.stop_reason.is_empty() {
         message.stop_reason = "end_turn".into();
@@ -137,10 +152,11 @@ fn settle(
     })
 }
 
-fn failed(code: &'static str, message: impl Into<String>) -> Settlement {
+fn failed(code: &'static str, message: impl Into<String>, open_tools: OpenTools) -> Settlement {
     Settlement::Failed {
         code,
         message: message.into(),
+        open_tools,
     }
 }
 

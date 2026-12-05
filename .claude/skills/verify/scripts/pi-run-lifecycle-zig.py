@@ -190,6 +190,19 @@ def replay_open_tools(binary):
     ], completed
     print("open-tool: exit=0 failed before run.completed, final tool_call_id matches the action")
 
+    for content, tool_terminal in [
+        ([{"type": "text", "text": False}], "action.call.cancelled"),
+        ([dict(call, id="unknown")], "action.call.failed"),
+    ]:
+        candidate = {"type": "agent_end", "messages": [dict(final, content=content)],
+                     "willRetry": False}
+        invalid = run(binary, [start, candidate, {"type": "agent_settled"}])
+        assert [frame["type"] for frame in invalid] == prefix + [
+            tool_terminal, "run.failed"], invalid
+        assert invalid[3]["in_reply_to"] == invalid[2]["id"], invalid
+        assert invalid[4]["payload"]["error"]["code"] == "pi_invalid_final_message", invalid
+    print("invalid-final-message: exit=0 malformed block cancels; unresolved reference fails tool")
+
     failed = run(binary, [start], exit_after=True)
     assert [frame["type"] for frame in failed] == prefix + [
         "action.call.cancelled", "run.failed"], failed

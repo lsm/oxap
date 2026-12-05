@@ -383,3 +383,37 @@ fn process_exit_cancels_the_open_tool_before_inferred_failure() {
     assert_eq!(failed.settled_by, "inferred");
     println!("tool process exit: cancelled before inferred run failure");
 }
+
+#[test]
+fn malformed_final_message_and_unknown_tool_reference_settle_open_tools_differently() {
+    use serde_json::json;
+
+    let start = json!({"type":"tool_execution_start","toolCallId":"t","toolName":"read","args":{}});
+    for (content, tool_terminal) in [
+        (
+            json!([{"type":"text","text":false}]),
+            EnvelopeType::ACTION_CALL_CANCELLED,
+        ),
+        (
+            json!([{"type":"toolCall","id":"unknown","name":"read","arguments":{}}]),
+            EnvelopeType::ACTION_CALL_FAILED,
+        ),
+    ] {
+        let final_message = json!({"role":"assistant","api":"a","provider":"p","model":"m",
+            "timestamp":1,"usage":{},"stopReason":"stop","content":content});
+        let (events, _) = replay(&[
+            start.clone(),
+            json!({"type":"agent_end","willRetry":false,"messages":[final_message]}),
+            json!({"type":"agent_settled"}),
+        ]);
+        assert_eq!(events.len(), 5);
+        assert_eq!(events[3].envelope_type, tool_terminal);
+        assert_eq!(events[3].in_reply_to.as_ref(), Some(&events[2].id));
+        assert_eq!(events[4].envelope_type, EnvelopeType::RUN_FAILED);
+        let failed: oxap_protocol::RunFailedPayload = events[4].decode_payload().unwrap();
+        assert_eq!(failed.error.code, "pi_invalid_final_message");
+    }
+    println!(
+        "invalid final message: malformed block cancels open tool; unresolved reference fails it"
+    );
+}
