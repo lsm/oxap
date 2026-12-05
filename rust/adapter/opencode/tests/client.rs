@@ -134,6 +134,7 @@ fn prompt_returns_the_receipt_and_types_a_conflict_and_refuses_a_foreign_receipt
             conflict.len()
         ),
         data(&receipt.replace("ses_a", "ses_b")),
+        data(&receipt.replace("msg_ok", "msg_other")),
     ];
     let (client, requests) = serve(responses, Options::default());
     let request = PromptRequest {
@@ -171,6 +172,10 @@ fn prompt_returns_the_receipt_and_types_a_conflict_and_refuses_a_foreign_receipt
         foreign,
         "opencode httpapi: subscription failed: admitted receipt for foreign session ses_b"
     );
+    let foreign = client.prompt("ses_a", &request).unwrap_err();
+    assert!(foreign
+        .to_string()
+        .contains("server admitted msg_other for request msg_ok"));
 }
 
 #[test]
@@ -396,4 +401,45 @@ fn subscription_close_interrupts_an_idle_read_after_readiness() {
     );
     reader.join().unwrap();
     closer.close().unwrap();
+}
+
+#[test]
+fn native_prompt_projects_auto_and_queue_and_refuses_unsupported_input() {
+    use oxap_protocol::{Message, MessageContent, MessageRole, MessageSubmitRequest};
+
+    let mut submit = MessageSubmitRequest {
+        session_id: "public-session".into(),
+        messages: vec![Message {
+            role: MessageRole::USER,
+            content: MessageContent::from_text("hi"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    for (requested, busy, expected) in [
+        ("", false, "steer"),
+        ("auto", false, "steer"),
+        ("auto", true, "queue"),
+        ("queue", false, "queue"),
+    ] {
+        submit.delivery = requested.into();
+        let receipt = format!(
+            r#"{{"id":"msg_new","sessionID":"ses_a","time":{{"created":9}},"type":"user","delivery":"{expected}"}}"#
+        );
+        let (client, requests) = serve(vec![data(&receipt)], Options::default());
+        let prompt = PromptRequest::from_submission("msg_new".into(), &submit, busy).unwrap();
+        assert_eq!(client.prompt("ses_a", &prompt).unwrap().delivery, expected);
+        assert!(requests
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+            .ends_with(&format!(
+                r#"{{"id":"msg_new","text":"hi","delivery":"{expected}"}}"#
+            )));
+    }
+    submit.delivery = "steer".into();
+    assert!(PromptRequest::from_submission("msg_new".into(), &submit, false).is_err());
+    submit.delivery = "auto".into();
+    assert!(PromptRequest::from_submission("invalid".into(), &submit, false).is_err());
+    submit.messages[0].role = MessageRole::ASSISTANT;
+    assert!(PromptRequest::from_submission("msg_new".into(), &submit, false).is_err());
 }
