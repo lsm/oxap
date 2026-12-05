@@ -1,0 +1,16 @@
+# Pi session tool selection
+
+Follow the shared setup in `SKILL.md` and run from the repository root. Verify an
+extracted Pi archive against the current `harnesses/pi.json` pin before running it.
+
+```sh
+python3 research/pi-session-tools-probe.py "$PI_BINARY"
+python3 .claude/skills/verify/scripts/pi-session-selection.py go "$GO_HUB"
+python3 .claude/skills/verify/scripts/pi-session-selection.py rust "$RUST_HUB"
+python3 .claude/skills/verify/scripts/pi-session-selection.py zig "$ZIG_HUB"
+```
+
+The native probe must show the default, allow, deny, empty and pattern tool sets
+in loopback model requests. Each hub must launch its fixture with the requested
+start flags, report the retained choice at open and state, and refuse a pattern
+before spawning Pi. Each hub must exit 0.
