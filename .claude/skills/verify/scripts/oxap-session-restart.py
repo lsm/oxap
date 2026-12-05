@@ -148,6 +148,45 @@ def wait_idle(hub, session_id):
     raise AssertionError("run did not return to idle")
 
 
+def verify_tool_selection(hub, output):
+    capability = hub.call("capabilities", adapter="loop")["payload"]["features"].get("run.tool_selection")
+    assert capability and capability["level"] == "native" and capability["scope"] == "run", capability
+    session = "selection-proof"
+    opening = envelope("session.open.request", {"session_id": session, "message": {
+        "delivery": "auto", "messages": [{"role": "user", "content": "open with no tools"}],
+        "tool_choice": {"allowed": []}}})
+    opened = hub.call("open", adapter="loop", request=opening)
+    assert opened["type"] == "session.open.response", opened
+    wait_idle(hub, session)
+
+    submit(hub, session, "default tools")
+    all_tools = {tool["function"]["name"] for tool in Provider.requests[-1]["tools"]}
+    assert len(all_tools) > 1, all_tools
+    excluded = min(all_tools)
+
+    def choose(policy, delivery="auto"):
+        request = envelope("session.message.submit.request", {
+            "session_id": session, "delivery": delivery, "tool_choice": policy,
+            "messages": [{"role": "user", "content": "choose tools"}]})
+        request["session_id"] = session
+        return hub.call("submit", session_id=session, request=request)
+
+    queued = choose({"disallowed": [excluded]}, "queue")
+    assert queued["payload"]["admission"] == "queued", queued
+    wait_idle(hub, session)
+    admitted = choose({"allowed": [excluded]})
+    assert admitted["payload"]["admission"] == "started", admitted
+    wait_idle(hub, session)
+    submit(hub, session, "restored tools")
+
+    observed = [{tool["function"]["name"] for tool in req.get("tools", [])}
+                for req in Provider.requests]
+    expected = [set(), all_tools, all_tools - {excluded}, {excluded}, all_tools]
+    assert observed == expected, observed
+    (output / "provider-requests.json").write_text(json.dumps(Provider.requests, indent=2))
+    print(f"PASS: tool counts for open, default, queued deny, allow, restored = {list(map(len, observed))}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True)
@@ -155,6 +194,7 @@ def main():
     parser.add_argument("--storage-recovery", action="store_true",
                         help="temporarily obstruct the transcript, then verify later saves recover metadata")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--tool-selection", action="store_true")
     mode.add_argument("--partial-write-recovery", action="store_true",
                         help="limit child file sizes, then recover after an oversized transcript append")
     mode.add_argument("--compaction-offset", action="store_true",
@@ -195,6 +235,14 @@ def main():
             command = ["/usr/bin/sandbox-exec", "-f", str(profile), str(binary)]
         hub = None
         try:
+            if args.tool_selection:
+                hub = Hub(command, environment, root, output, "tool-selection", settings={"save_sessions": False})
+                verify_tool_selection(hub, output)
+                hub.stop()
+                hub = None
+                assert not list(home.rglob("auth.json")), "credential file was written"
+                print("Hub exit=0")
+                return
             hub = Hub(command, environment, root, output, "opt-out", settings={"save_sessions": False})
             assert "session.open.reopen" not in json.dumps(hub.call("capabilities", adapter="loop"))
             open_session(hub, "unsaved-proof")
