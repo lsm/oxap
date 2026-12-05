@@ -650,6 +650,39 @@ test "an open checks the protocol version and creates the native session, and a 
     try testing.expect(std.mem.indexOf(u8, written, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"session.send\",\"params\":{\"sessionId\":\"ses-1\",\"prompt\":\"hi\"}}") != null);
 }
 
+test "Copilot applies and retains its session-open tool choice" {
+    const cases = .{
+        .{
+            \\{"allowed":["view"]}
+            ,
+            \\"tools":{"availableTools":["view"]}
+        },
+        .{
+            \\{"disallowed":["bash"]}
+            ,
+            \\"tools":{"excludedTools":["bash"]}
+        },
+        .{
+            \\{"allowed":[]}
+            ,
+            \\"tools":{"availableTools":[]}
+        },
+    };
+    inline for (cases) |case| {
+        var probe: Probe = undefined;
+        try probe.init(fake_connect ++ fake_idle);
+        defer probe.deinit();
+        var refusal = contract.Refusal{};
+        const arena = probe.arena.allocator();
+        const opened = try probe.adapter.adapter().open(arena, .{ .session_id = "s1", .participant = "user", .tool_choice_json = case[0] }, &refusal);
+        probe.handle = opened;
+        const snapshot = try opened.state(arena, &refusal);
+        try testing.expectEqualStrings(case[0], snapshot.tool_choice_json orelse "");
+        const written = try probe.fake.written(arena);
+        try testing.expect(std.mem.indexOf(u8, written, case[1]) != null);
+    }
+}
+
 test "an open refuses a server on another protocol version, and one that answers no session id" {
     var refusal = contract.Refusal{};
     var wrong: Probe = undefined;
