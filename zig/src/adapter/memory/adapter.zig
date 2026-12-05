@@ -8,7 +8,7 @@ const json_encode = @import("json_encode");
 const jsonschema = @import("jsonschema");
 
 pub const endpoint_id = "reference.memory";
-pub const capability_revision = "reference-memory-v20";
+pub const capability_revision = "reference-memory-v21";
 pub const raw_capability_revision = "reference-memory-v19";
 pub const model_primary = "reference-model-a";
 pub const model_secondary = "reference-model-b";
@@ -107,7 +107,10 @@ const scripted_catalog = [_]oxap_types.ToolDefinition{.{
     .features = &scripted_features,
 }};
 
-const features = skill_features ++ base_features;
+const features = skill_features ++ [_]contract.Feature{
+    .{ .key = contract.feature_session_skill_selection, .level = .emulated, .scope = "session", .modes = &.{contract.mode_session_open} },
+    .{ .key = contract.feature_session_tool_selection, .level = .emulated, .scope = "session", .modes = &.{contract.mode_session_open}, .constraints_json = "{\"unexcludable\":[\"" ++ scripted_tool ++ "\"]}" },
+} ++ base_features;
 
 pub const descriptor = contract.Descriptor{
     .endpoint = .{ .id = endpoint_id, .name = "Deterministic In-Memory Reference Adapter", .version = protocol_version, .adapter = "process-memory-script" },
@@ -141,7 +144,19 @@ pub const Adapter = struct {
 
     const Kept = struct {
         model: []const u8,
-        policy: []u8,
+        policy: []const u8,
+        choices: Choices,
+
+        fn copy(self: Kept, allocator: std.mem.Allocator) !Kept {
+            const policy = try allocator.dupe(u8, self.policy);
+            errdefer allocator.free(policy);
+            return .{ .model = self.model, .policy = policy, .choices = try self.choices.copy(allocator) };
+        }
+
+        fn free(self: Kept, allocator: std.mem.Allocator) void {
+            allocator.free(self.policy);
+            self.choices.free(allocator);
+        }
     };
 
     pub fn init(allocator: std.mem.Allocator) Adapter {
@@ -156,35 +171,37 @@ pub const Adapter = struct {
         var kept = self.closed.iterator();
         while (kept.next()) |entry| {
             self.allocator.free(entry.key_ptr.*);
-            self.allocator.free(entry.value_ptr.policy);
+            entry.value_ptr.free(self.allocator);
         }
         self.closed.deinit(self.allocator);
         self.* = undefined;
     }
 
-    fn keepClosed(self: *Adapter, id: []const u8, model: []const u8, policy: []const u8) !void {
-        const owned_policy = try self.allocator.dupe(u8, policy);
-        errdefer self.allocator.free(owned_policy);
+    fn keepClosed(self: *Adapter, id: []const u8, state: Kept) !void {
+        const retained = try state.copy(self.allocator);
+        errdefer retained.free(self.allocator);
         if (self.closed.getPtr(id)) |held| {
-            self.allocator.free(held.policy);
-            held.* = .{ .model = model, .policy = owned_policy };
+            held.free(self.allocator);
+            held.* = retained;
             return;
         }
         const owned = try self.allocator.dupe(u8, id);
         errdefer self.allocator.free(owned);
-        try self.closed.put(self.allocator, owned, .{ .model = model, .policy = owned_policy });
+        try self.closed.put(self.allocator, owned, retained);
     }
 
-    fn claim(self: *Adapter, arena: std.mem.Allocator, keep: std.mem.Allocator, id: []const u8, reopen: bool, refusal: *contract.Refusal) contract.Failure!?Kept {
-        const removed = self.closed.fetchRemove(id);
-        var restored: ?Kept = null;
-        if (removed) |entry| {
+    fn claim(self: *Adapter, arena: std.mem.Allocator, keep: std.mem.Allocator, id: []const u8, request: contract.OpenRequest, refusal: *contract.Refusal) contract.Failure!?Kept {
+        const held = self.closed.get(id);
+        const restored = if (request.reopen) blk: {
+            const state = held orelse return refusal.fail(error.UnknownSession, try std.fmt.allocPrint(arena, "no session \"{s}\"", .{id}));
+            try state.choices.checkReopen(arena, request, refusal);
+            break :blk try state.copy(keep);
+        } else null;
+        if (self.closed.fetchRemove(id)) |entry| {
             self.allocator.free(entry.key);
-            defer self.allocator.free(entry.value.policy);
-            if (reopen) restored = .{ .model = entry.value.model, .policy = try keep.dupe(u8, entry.value.policy) };
+            entry.value.free(self.allocator);
         }
-        if (!reopen) return null;
-        return restored orelse refusal.fail(error.UnknownSession, try std.fmt.allocPrint(arena, "no session \"{s}\"", .{id}));
+        return restored;
     }
 
     pub fn adapter(self: *Adapter) contract.Adapter {
@@ -196,7 +213,8 @@ pub const Adapter = struct {
         var trial = Session{ .owner = self, .gpa = arena, .keep = std.heap.ArenaAllocator.init(arena), .id = "", .participant = request.participant, .updated_at_ms = 0 };
         defer trial.keep.deinit();
         trial.attached = try admitToolSources(arena, arena, request.tool_sources_json, refusal);
-        _ = try trial.admitProvidedTools(arena, request.tools_json, refusal);
+        trial.provided = try trial.admitProvidedTools(arena, request.tools_json, refusal);
+        _ = try trial.openingToolChoice(arena, request, refusal);
         _ = try compactionThreshold(arena, request.compaction_policy_json, refusal);
     }
 
@@ -355,6 +373,73 @@ const Controls = struct {
     elected: ?oxap_types.ToolDefinition = null,
 };
 
+const SkillChoice = struct { disallowed: []const []const u8 };
+
+fn parseSkillChoice(arena: std.mem.Allocator, raw: []const u8, key: []const u8, refusal: *contract.Refusal) contract.Failure!SkillChoice {
+    return std.json.parseFromSliceLeaky(SkillChoice, arena, raw, .{}) catch |err| switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        else => refusal.unsupported(key, contract.reason_unsatisfiable),
+    };
+}
+
+const Choices = struct {
+    tool: ?[]const u8 = null,
+    skill: ?[]const u8 = null,
+
+    fn copy(self: Choices, allocator: std.mem.Allocator) !Choices {
+        const tool = if (self.tool) |raw| try allocator.dupe(u8, raw) else null;
+        errdefer if (tool) |raw| allocator.free(raw);
+        return .{ .tool = tool, .skill = if (self.skill) |raw| try allocator.dupe(u8, raw) else null };
+    }
+
+    fn free(self: Choices, allocator: std.mem.Allocator) void {
+        if (self.tool) |raw| allocator.free(raw);
+        if (self.skill) |raw| allocator.free(raw);
+    }
+
+    fn checkReopen(self: Choices, arena: std.mem.Allocator, request: contract.OpenRequest, refusal: *contract.Refusal) contract.Failure!void {
+        if (request.skill_choice_json) |asked| {
+            const requested = try parseSkillChoice(arena, asked, contract.feature_session_skill_selection, refusal);
+            const equal = if (self.skill) |raw|
+                equalNames(requested.disallowed, (try parseSkillChoice(arena, raw, contract.feature_session_skill_selection, refusal)).disallowed)
+            else
+                false;
+            if (!equal) {
+                refusal.* = .{ .feature = contract.feature_session_skill_selection, .reason = contract.reason_unsatisfiable, .detail = "a reopen retains its original skill choice" };
+                return error.UnsupportedFeature;
+            }
+        }
+        if (request.tool_choice_json) |asked| {
+            const requested = try parseToolChoice(arena, asked, contract.feature_session_tool_selection, refusal);
+            const equal = if (self.tool) |raw| blk: {
+                const retained = try parseToolChoice(arena, raw, contract.feature_session_tool_selection, refusal);
+                const same_allowed = if (requested.allowed) |allowed| if (retained.allowed) |kept| equalNames(allowed, kept) else false else retained.allowed == null;
+                break :blk same_allowed and equalNames(requested.disallowed, retained.disallowed);
+            } else false;
+            if (!equal) {
+                refusal.* = .{ .feature = contract.feature_session_tool_selection, .reason = contract.reason_unsatisfiable, .detail = "a reopen retains its original tool choice" };
+                return error.UnsupportedFeature;
+            }
+        }
+    }
+};
+
+fn equalNames(left: []const []const u8, right: []const []const u8) bool {
+    if (left.len != right.len) return false;
+    for (left, right) |a, b| if (!std.mem.eql(u8, a, b)) return false;
+    return true;
+}
+
+fn parseToolChoice(arena: std.mem.Allocator, raw: []const u8, key: []const u8, refusal: *contract.Refusal) contract.Failure!contract.ToolChoice {
+    return contract.parseToolChoice(arena, raw) catch |err| switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.InvalidPolicy => {
+            refusal.* = .{ .feature = key, .reason = contract.reason_unsatisfiable, .detail = try contract.toolChoiceDefect(arena, raw) };
+            return error.UnsupportedFeature;
+        },
+    };
+}
+
 pub const Session = struct {
     owner: *Adapter,
     gpa: std.mem.Allocator,
@@ -376,6 +461,9 @@ pub const Session = struct {
     threshold: u64 = 0,
     history: u64 = 0,
     policy_json: []const u8 = "",
+    choices: Choices = .{},
+    session_tool_policy: ?contract.ToolChoice = null,
+    session_skill_excluded: bool = false,
 
     fn create(owner: *Adapter, arena: std.mem.Allocator, request: contract.OpenRequest, refusal: *contract.Refusal) contract.Failure!*Session {
         const gpa = owner.allocator;
@@ -390,15 +478,40 @@ pub const Session = struct {
         self.threshold = try compactionThreshold(arena, request.compaction_policy_json, refusal);
         self.policy_json = try effectivePolicy(keep, arena, request.compaction_policy_json);
         self.id = if (request.session_id.len > 0) try keep.dupe(u8, request.session_id) else try owner.nextID(keep, "session");
-        if (try owner.claim(arena, keep, self.id, request.reopen, refusal)) |kept| {
+        const opening_tool = try self.openingToolChoice(keep, request, refusal);
+        if (request.skill_choice_json) |raw| _ = try parseSkillChoice(keep, raw, contract.feature_session_skill_selection, refusal);
+        if (try owner.claim(arena, keep, self.id, request, refusal)) |kept| {
+            self.choices = kept.choices;
+            if (self.choices.tool) |raw| self.session_tool_policy = try parseToolChoice(keep, raw, contract.feature_session_tool_selection, refusal);
             self.current_model = kept.model;
             self.recovered = true;
             if (request.compaction_policy_json == null) {
                 self.threshold = try compactionThreshold(arena, kept.policy, refusal);
                 self.policy_json = kept.policy;
             }
+        } else {
+            self.choices = try (Choices{ .tool = request.tool_choice_json, .skill = request.skill_choice_json }).copy(keep);
+            self.session_tool_policy = opening_tool;
+        }
+        if (self.choices.skill) |raw| {
+            const selection = try parseSkillChoice(keep, raw, contract.feature_session_skill_selection, refusal);
+            self.session_skill_excluded = listed(selection.disallowed, scripted_skill);
         }
         return self;
+    }
+
+    fn openingToolChoice(self: *Session, arena: std.mem.Allocator, request: contract.OpenRequest, refusal: *contract.Refusal) contract.Failure!?contract.ToolChoice {
+        const raw = request.tool_choice_json orelse return null;
+        const key = contract.feature_session_tool_selection;
+        const parsed = try parseToolChoice(arena, raw, key, refusal);
+        if (!request.reopen) {
+            const catalog = try self.callable(arena);
+            if (parsed.unsatisfiable(catalog, true, unexcludable_tools)) |defect| {
+                refusal.* = .{ .feature = key, .reason = contract.reason_unsatisfiable, .tool = defect.tool, .detail = defect.reason };
+                return error.UnsupportedFeature;
+            }
+        }
+        return parsed;
     }
 
     fn handle(self: *Session) contract.Session {
@@ -488,6 +601,8 @@ pub const Session = struct {
             .active_runs = entries.items,
             .current_model_id = if (self.current_model.len > 0) self.current_model else null,
             .compaction_policy_json = self.policy_json,
+            .tool_choice_json = self.choices.tool,
+            .skill_choice_json = self.choices.skill,
             .transcript_cursor = if (self.transcript_cursor > 0) try std.fmt.allocPrint(arena, "{d}", .{self.transcript_cursor}) else null,
             .updated_at_ms = self.updated_at_ms,
             .sources = try self.sessionSources(arena),
@@ -862,13 +977,7 @@ pub const Session = struct {
         const catalog = try self.callable(arena);
         var choice: ?contract.ToolChoice = null;
         if (request.tool_choice_json) |text| {
-            const parsed = contract.parseToolChoice(arena, text) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.InvalidPolicy => {
-                    refusal.* = .{ .feature = "run.tool_selection", .reason = contract.reason_unsatisfiable, .detail = try contract.toolChoiceDefect(arena, text) };
-                    return error.UnsupportedFeature;
-                },
-            };
+            const parsed = try parseToolChoice(arena, text, "run.tool_selection", refusal);
             if (parsed.unsatisfiable(catalog, true, unexcludable_tools)) |defect| {
                 refusal.* = .{ .feature = "run.tool_selection", .reason = contract.reason_unsatisfiable, .tool = defect.tool, .detail = defect.reason };
                 return error.UnsupportedFeature;
@@ -876,25 +985,26 @@ pub const Session = struct {
             choice = parsed;
         }
         if (request.skill_choice_json) |text| {
-            const selection = std.json.parseFromSliceLeaky(struct { disallowed: []const []const u8 }, arena, text, .{}) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => return refusal.unsupported(contract.feature_skill_selection, contract.reason_unsatisfiable),
-            };
+            const selection = try parseSkillChoice(arena, text, contract.feature_skill_selection, refusal);
             controls.scripted_skill_excluded = listed(selection.disallowed, scripted_skill);
         }
         controls.calls_tool = false;
         if (self.provided.len > 0) {
             for (self.provided) |tool| {
-                if (choice == null or choice.?.permits(tool.name)) {
+                if (self.permitsTool(tool.name, choice)) {
                     controls.elected = tool;
                     controls.calls_tool = true;
                     break;
                 }
             }
         } else {
-            controls.calls_tool = choice == null or choice.?.permits(scripted_tool);
+            controls.calls_tool = self.permitsTool(scripted_tool, choice);
         }
         return controls;
+    }
+
+    fn permitsTool(self: *Session, name: []const u8, choice: ?contract.ToolChoice) bool {
+        return (self.session_tool_policy == null or self.session_tool_policy.?.permits(name)) and (choice == null or choice.?.permits(name));
     }
 
     fn emitInitial(self: *Session, run: *Run) contract.Failure!void {
@@ -1406,7 +1516,7 @@ pub const Session = struct {
                 if (run.live()) return error.RunActive;
             }
         }
-        if (!force) try self.owner.keepClosed(self.id, self.current_model, self.policy_json);
+        if (!force) try self.owner.keepClosed(self.id, .{ .model = self.current_model, .policy = self.policy_json, .choices = self.choices });
         self.destroy();
     }
 
@@ -1432,7 +1542,7 @@ pub const Session = struct {
         if (!std.mem.eql(u8, request.session_id, self.id)) return error.RunNotFound;
         const excluded = if (self.active) |run| run.started and !run.terminal and run.scripted_skill_excluded else false;
         const catalog = try arena.dupe(wire.SkillDescriptor, &.{
-            .{ .name = scripted_skill, .description = "A scripted skill enabled by default.", .enabled = !excluded },
+            .{ .name = scripted_skill, .description = "A scripted skill enabled by default.", .enabled = !self.session_skill_excluded and !excluded },
             .{ .name = "inactive_skill", .description = "A scripted skill disabled by default.", .enabled = false },
         });
         return .{ .revision = self.owner.served_descriptor.capability_revision, .response = .{ .session_id = self.id, .skills = catalog } };
@@ -2309,7 +2419,7 @@ test "an already_resolved refusal names its settlement only when there is one" {
 }
 
 test "the reference descriptor advertises steer advice at the emulated level" {
-    try testing.expectEqualStrings("reference-memory-v20", capability_revision);
+    try testing.expectEqualStrings("reference-memory-v21", capability_revision);
     try testing.expectEqual(oxap_types.SupportLevel.emulated, descriptor.level("session.message.delivery.steer"));
 }
 

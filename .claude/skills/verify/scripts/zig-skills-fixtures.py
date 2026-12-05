@@ -24,5 +24,10 @@ for fixture in manifest["fixtures"]:
     print(f"{fixture['id']}: exit={result.returncode} {codes}", flush=True)
     assert "unjudged" not in report and codes == expected and result.returncode == int(bool(expected)), report
     count += 1
-assert count == (8 if prefixes == ("unexcludable-",) else 19)
+expected_counts = {
+    ("skill-choice-", "skills-list-"): 19,
+    ("unexcludable-",): 8,
+    ("session-selection-",): 6,
+}
+assert count == expected_counts[prefixes]
 print(f"PASS {count} Zig skills fixtures")

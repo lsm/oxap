@@ -33,7 +33,6 @@ The memory comparison requires `reference-memory-v19` and
 three wires. It also requires `skills.list` and `run.skill_selection` to
 be absent from the raw endpoints.
 
-All three multi-session hubs advertise both run skill features. Go and Rust
-advertise both session selection keys at `reference-memory-v21`. Zig reports
-`reference-memory-v20` and omits them. The wrapped stdio comparison checks
-these exact differences for Zig. Go and Rust compare in full over stdio and HTTP.
+All three multi-session hubs advertise both run skill features and both session
+selection features at `reference-memory-v21`. The wrapped stdio comparison
+checks the full descriptors. Go and Rust descriptors also compare over HTTP.

@@ -92,8 +92,8 @@ func TestHubHTTPAnswersGoxapAndRustTheSame(t *testing.T) {
 	want := httpExchange(t, goxapBinary(t), "--session-history=")
 	got := httpExchange(t, rust)
 	for index, request := range httpParityRequests {
-		assertMemoryHub(t, want[index], sessionSelectionHubRevision, false)
-		assertMemoryHub(t, got[index], sessionSelectionHubRevision, false)
+		assertMemoryHub(t, want[index], sessionSelectionHubRevision)
+		assertMemoryHub(t, got[index], sessionSelectionHubRevision)
 		if !reflect.DeepEqual(want[index], got[index]) {
 			t.Errorf("%s %s answers differently\n--- goxap\n%v\n--- oxap-rust-hub\n%v", request.method, request.path, want[index], got[index])
 		}

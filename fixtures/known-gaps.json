@@ -7,10 +7,7 @@
     "models-held-position-moved-no-model",
     "open-provide-refused-within-a-case-folding-pattern",
     "queue-compound-open-model-anchor",
-    "queue-compound-open-model-genesis",
-    "session-selection-catalog-reenabled-skill",
-    "session-selection-descriptor-missing-scope-or-mode",
-    "session-selection-state-forgot-tool-choice"
+    "queue-compound-open-model-genesis"
   ],
   "rust": []
 }
