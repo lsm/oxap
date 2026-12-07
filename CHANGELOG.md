@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.2.1] - 2026-12-07
+
+### Breaking changes
+
+- **go: Retain tool and skill choices for the session** ([#2371](https://github.com/lsm/oxap/pull/2371))
+
+- `go/adapter` changes `CapabilityRevision` to `reference-memory-v21` for the new session selection capabilities. Clients that pin the memory hub's revision must refresh it.
+
+### Merged pull requests
+
+- **runtime: Use current names in Go, Rust and shared schemas** ([#2391](https://github.com/lsm/oxap/pull/2391)): This cleanup applies the OXAP names to the Go and Rust runtimes and to the schemas shared with Zig.
+- **docs: Use current names for the Zig runtime** ([#2390](https://github.com/lsm/oxap/pull/2390)): This documentation cleanup brings the Zig runtime guides and verification instructions in line with the shipped OXAP names.
+- **zig: use current names across the runtime** ([#2389](https://github.com/lsm/oxap/pull/2389)): This cleanup applies Decision 0071 to Zig runtime names and the adapter identities shared with Go and Rust.
+- **research: Probe Claude Code and Pi session skill selection** ([#2388](https://github.com/lsm/oxap/pull/2388)): The pinned Claude Code and Pi releases expose partial skill controls.
+- **copilot: Retain tool choices from session open** ([#2387](https://github.com/lsm/oxap/pull/2387)): Headless Copilot CLI ignores the tool-selection launch flags.
+- **serve: Add Rust OpenCode to served backend parity** ([#2386](https://github.com/lsm/oxap/pull/2386)): The served parity job now drives the Rust OpenCode hub through the fixture Go and Zig already share.
+- **serve: Register OpenCode in the Rust hub** ([#2385](https://github.com/lsm/oxap/pull/2385)): The Rust hub can now serve a named OpenCode adapter backed by a running server.
+- **opencode: Preserve native step usage and failure details** ([#2384](https://github.com/lsm/oxap/pull/2384)): Rust OpenCode runs now report native step usage, cost and provider failure details.
+- **opencode: Emit native tool action events in Rust sessions** ([#2383](https://github.com/lsm/oxap/pull/2383)): Rust OpenCode sessions now report the lifecycle of tools that execute on the OpenCode server.
+- **opencode: Stream text and reasoning in Rust sessions** ([#2382](https://github.com/lsm/oxap/pull/2382)): Rust OpenCode sessions now stream text and reasoning as the native events arrive.
+- **pi: Retain tool choices from session start** ([#2381](https://github.com/lsm/oxap/pull/2381)): Pi now applies portable tool choices when its process starts.
+- **opencode: Promote queued prompts on inbox delivery** ([#2380](https://github.com/lsm/oxap/pull/2380)): Rust OpenCode sessions can hold one queued prompt while another runs.
+- **opencode: Settle reserved runs after an uncertain prompt receipt** ([#2379](https://github.com/lsm/oxap/pull/2379)): When OpenCode loses a prompt receipt or returns the wrong message ID, Rust callers now receive the reserved run and one terminal failure.
+- **zig: Retain tool and skill choices for the session** ([#2378](https://github.com/lsm/oxap/pull/2378)): The Zig memory hub now retains tool and skill choices from session open and reports them after reopen.
+- **opencode: Submit native prompts through the session** ([#2377](https://github.com/lsm/oxap/pull/2377)): Rust OpenCode sessions can submit an idle text prompt and return an OXAP run stream.
+- **opencode: Emit portable run start and settlement** ([#2376](https://github.com/lsm/oxap/pull/2376)): The OpenCode Rust reducer now turns native prompt delivery and execution settlement into ordered OXAP run events.
+- **opencode: Decode native inbox and execution outcomes** ([#2375](https://github.com/lsm/oxap/pull/2375)): The Rust OpenCode client now decodes the native events that tell the session reducer when a prompt was delivered and how execution ended.
+- **opencode: Project native prompt delivery and match receipts** ([#2374](https://github.com/lsm/oxap/pull/2374)): The Rust client can now map a text submission to the native OpenCode prompt.
+- **rust: Retain tool and skill choices for the session** ([#2373](https://github.com/lsm/oxap/pull/2373)): The Rust memory hub now accepts tool and skill choices when a session opens.
+- **opencode: Open and close native sessions in Rust** ([#2372](https://github.com/lsm/oxap/pull/2372)): Rust consumers can now open and close an OpenCode adapter session.
+- **go: Retain tool and skill choices for the session** ([#2371](https://github.com/lsm/oxap/pull/2371)): The Go hub accepts tool and skill choices at session open and reports them in state.
+- **opencode: Scope native event subscriptions to one session** ([#2370](https://github.com/lsm/oxap/pull/2370)): OpenCode exposes all sessions on one event stream.
+- **docs: Record the pinned ACP run selection probe** ([#2369](https://github.com/lsm/oxap/pull/2369)): The pinned ACP schema has no standard catalog or per-run selection surface.
+- **opencode: Stream native event frames in Rust** ([#2368](https://github.com/lsm/oxap/pull/2368)): The Rust OpenCode client can now read native events as they arrive.
+- **docs: Record the pinned DeepSeek run selection probe** ([#2367](https://github.com/lsm/oxap/pull/2367)): The pinned DeepSeek SDK rejected the catalog queries tested.
+- **serve: Add Rust Pi to the two-open-calls parity fixture** ([#2366](https://github.com/lsm/oxap/pull/2366)): The Rust hub can now serve a configured Pi session.
+- **docs: Record the pinned Hermes run selection probe** ([#2365](https://github.com/lsm/oxap/pull/2365)): The pinned Hermes gateway lists tools and enabled skill names.
+- **pi: Emit native tool action events** ([#2364](https://github.com/lsm/oxap/pull/2364)): Rust Pi sessions now surface native tool executions as protocol action events.
+- **oxap: Apply run-scoped tool choices in the native loop** ([#2363](https://github.com/lsm/oxap/pull/2363)): The native oxap loop accepts `tool_choice` for one run.
+- **pi: Stream native text and reasoning deltas** ([#2362](https://github.com/lsm/oxap/pull/2362)): Rust Pi sessions now stream native text and reasoning updates as they arrive.
+- **docs: Record pinned OpenCode tool discovery** ([#2361](https://github.com/lsm/oxap/pull/2361)): The OpenCode v2.3.2 probe found session-level permission updates and no native tool catalog.
+- **release: Cover the PRs merged after the 0.2.0 notes** ([#2360](https://github.com/lsm/oxap/pull/2360)): Release notes fix before tagging v0.2.0.
+
 ## [0.2.0] - 2026-12-03
 
 ### Breaking changes
