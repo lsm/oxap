@@ -9,7 +9,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[4]
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 PROBE = r'''import importlib.metadata, json
 import oxap_sdk
 print(json.dumps({

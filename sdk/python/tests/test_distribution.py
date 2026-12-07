@@ -8,4 +8,4 @@ import oxap_sdk
 
 
 def test_distribution_is_oxap_sdk_at_the_package_version() -> None:
-    assert importlib.metadata.version("oxap-sdk") == oxap_sdk.__version__ == "0.2.0"
+    assert importlib.metadata.version("oxap-sdk") == oxap_sdk.__version__ == "0.2.1"
