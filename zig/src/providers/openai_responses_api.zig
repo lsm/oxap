@@ -2715,7 +2715,7 @@ test "an OpenCode Go request over responses names its session and identifies oxa
     try std.testing.expect(!std.mem.eql(u8, client_user_agent, zen.agent[0..zen.agent_len]));
 }
 
-fn streamResponsesBody(body: []const u8) !StreamedParts {
+fn streamResponsesBody(body: []const u8, service_tier: ?ai_types.ServiceTier) !StreamedParts {
     const allocator = std.testing.allocator;
     var mock = try MockResponsesServer.listen(body);
     defer mock.stop();
@@ -2732,10 +2732,13 @@ fn streamResponsesBody(body: []const u8) !StreamedParts {
         .base_url = base_url,
         .reasoning = false,
         .input = &.{"text"},
-        .cost = .{ .input = 0, .output = 0, .cache_read = 0, .cache_write = 0 },
+        .cost = .{ .input = 2, .output = 8, .cache_read = 0, .cache_write = 0 },
         .context_window = 1024,
         .max_tokens = 16,
-    }, .{ .messages = &messages }, .{ .api_key = ai_types.OwnedSlice(u8).initBorrowed("test-key") }, allocator);
+    }, .{ .messages = &messages }, .{
+        .api_key = ai_types.OwnedSlice(u8).initBorrowed("test-key"),
+        .service_tier = service_tier,
+    }, allocator);
     defer {
         stream.deinit();
         allocator.destroy(stream);
@@ -2775,7 +2778,7 @@ test "a responses text part is ended before the stream settles, even when no out
     const body =
         "data: {\"type\":\"response.output_text.delta\",\"output_index\":0,\"delta\":\"ready\"}\n\n" ++
         "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":3,\"output_tokens\":1}}}\n\n";
-    var parts = try streamResponsesBody(body);
+    var parts = try streamResponsesBody(body, null);
     defer parts.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("tT", parts.kinds.items);
     const result = parts.result orelse return error.TestExpectedResult;
@@ -2784,13 +2787,14 @@ test "a responses text part is ended before the stream settles, even when no out
 }
 
 test "a responses text part ends before a tool call starts, and the settled message carries the call as tool use" {
-    var parts = try streamResponsesBody(responses_text_then_call);
+    var parts = try streamResponsesBody(responses_text_then_call, null);
     defer parts.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("tTcC", parts.kinds.items);
     const result = parts.result orelse return error.TestExpectedResult;
     try std.testing.expectEqual(ai_types.StopReason.tool_use, result.stop_reason);
     try std.testing.expectEqual(@as(usize, 2), result.content.len);
     try std.testing.expectEqualStrings("ready", result.content[0].text.text);
+    try std.testing.expectEqualStrings("call_1|fc_1", result.content[1].tool_call.id);
     try std.testing.expectEqualStrings("record_quirk", result.content[1].tool_call.name);
     try std.testing.expectEqualStrings("{\"note\":\"smoke\"}", result.content[1].tool_call.arguments_json);
 }
@@ -2804,7 +2808,7 @@ test "each responses message opens a text part of its own, so a second message i
         "data: {\"type\":\"response.output_text.delta\",\"output_index\":1,\"delta\":\"two\"}\n\n" ++
         "data: {\"type\":\"response.output_item.done\",\"output_index\":1,\"item\":{\"type\":\"message\",\"id\":\"msg_2\"}}\n\n" ++
         "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}}\n\n";
-    var parts = try streamResponsesBody(body);
+    var parts = try streamResponsesBody(body, null);
     defer parts.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("tTtT", parts.kinds.items);
     const result = parts.result orelse return error.TestExpectedResult;
@@ -2820,7 +2824,7 @@ test "a settled responses message keeps its parts in the order they streamed, a 
         "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc_1\",\"call_id\":\"call_1\",\"name\":\"record_quirk\",\"arguments\":\"{}\"}}\n\n" ++
         "data: {\"type\":\"response.output_text.delta\",\"output_index\":1,\"delta\":\"after\"}\n\n" ++
         "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}}\n\n";
-    var parts = try streamResponsesBody(body);
+    var parts = try streamResponsesBody(body, null);
     defer parts.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("cCtT", parts.kinds.items);
     const result = parts.result orelse return error.TestExpectedResult;
@@ -2828,6 +2832,43 @@ test "a settled responses message keeps its parts in the order they streamed, a 
     try std.testing.expectEqualStrings("record_quirk", result.content[0].tool_call.name);
     try std.testing.expectEqualStrings("after", result.content[1].text.text);
     try std.testing.expectEqual(ai_types.StopReason.tool_use, result.stop_reason);
+}
+
+test "responses preserve reasoning and call order and account for usage on an incomplete turn" {
+    const body =
+        "data: {\"type\":\"response.reasoning.delta\",\"output_index\":0,\"delta\":\"plan \"}\n\n" ++
+        "data: {\"type\":\"response.reasoning.delta\",\"output_index\":0,\"delta\":\"first\"}\n\n" ++
+        "data: {\"type\":\"response.output_item.added\",\"output_index\":1,\"item\":{\"type\":\"function_call\",\"id\":\"fc_1\",\"call_id\":\"call_1\",\"name\":\"lookup\"}}\n\n" ++
+        "data: {\"type\":\"response.function_call_arguments.delta\",\"output_index\":1,\"item_id\":\"fc_other\",\"delta\":\"ignored\"}\n\n" ++
+        "data: {\"type\":\"response.function_call_arguments.delta\",\"output_index\":1,\"item_id\":\"fc_1\",\"delta\":\"{\"}\n\n" ++
+        "data: {\"type\":\"response.function_call_arguments.delta\",\"output_index\":1,\"item_id\":\"fc_1\",\"delta\":\"}\"}\n\n" ++
+        "data: {\"type\":\"response.output_item.done\",\"output_index\":1,\"item\":{\"type\":\"function_call\",\"id\":\"fc_1\"}}\n\n" ++
+        "data: {\"type\":\"response.output_text.delta\",\"output_index\":2,\"delta\":\"after\"}\n\n" ++
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"incomplete\",\"usage\":{\"input_tokens\":3,\"output_tokens\":4}}}\n\n";
+    const cases = [_]struct { tier: ?ai_types.ServiceTier, multiplier: f64 }{
+        .{ .tier = null, .multiplier = 1 },
+        .{ .tier = .default, .multiplier = 1 },
+        .{ .tier = .flex, .multiplier = 0.5 },
+        .{ .tier = .priority, .multiplier = 2 },
+    };
+    for (cases) |case| {
+        var parts = try streamResponsesBody(body, case.tier);
+        defer parts.deinit(std.testing.allocator);
+        try std.testing.expectEqualStrings("rRcCtT", parts.kinds.items);
+        const result = parts.result orelse return error.TestExpectedResult;
+        try std.testing.expectEqual(ai_types.StopReason.length, result.stop_reason);
+        try std.testing.expectEqual(@as(usize, 3), result.content.len);
+        try std.testing.expectEqualStrings("plan first", result.content[0].thinking.thinking);
+        try std.testing.expectEqualStrings("call_1|fc_1", result.content[1].tool_call.id);
+        try std.testing.expectEqualStrings("{}", result.content[1].tool_call.arguments_json);
+        try std.testing.expectEqualStrings("after", result.content[2].text.text);
+        try std.testing.expectEqual(@as(u64, 3), result.usage.input);
+        try std.testing.expectEqual(@as(u64, 4), result.usage.output);
+        try std.testing.expectEqual(@as(u64, 7), result.usage.total_tokens);
+        try std.testing.expectApproxEqAbs(0.000006 * case.multiplier, result.usage.cost.input, 1e-12);
+        try std.testing.expectApproxEqAbs(0.000032 * case.multiplier, result.usage.cost.output, 1e-12);
+        try std.testing.expectApproxEqAbs(0.000038 * case.multiplier, result.usage.cost.total, 1e-12);
+    }
 }
 
 test "images in a user message and a tool result reach a vision model in a well-formed openai-responses body" {
