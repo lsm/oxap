@@ -1399,6 +1399,75 @@ fn buildRequestTarget(
     };
 }
 
+const SendError = error{ Cancelled, OpenFailed, SendFailed, ResponseFailed };
+
+fn sendAttempt(
+    client: *compat_mod.http.HttpClient,
+    target: *const RequestTarget,
+    body: []const u8,
+    request: *?compat_mod.http.Request,
+    head_buf: []u8,
+) SendError!compat_mod.http.Response {
+    request.* = client.openRequest(.POST, target.uri, .{
+        .extra_headers = target.headers.items,
+        .user_agent = target.user_agent,
+    }) catch return error.OpenFailed;
+    const req = &request.*.?;
+    compat_mod.http.sendRequest(req, body) catch return error.SendFailed;
+    return compat_mod.http.receiveResponse(req, head_buf) catch return error.ResponseFailed;
+}
+
+fn sendWithRetry(
+    client: *compat_mod.http.HttpClient,
+    target: *const RequestTarget,
+    body: []const u8,
+    retry_config: ?ai_types.RetryConfig,
+    cancel_token: ?ai_types.CancelToken,
+    request: *?compat_mod.http.Request,
+    head_buf: []u8,
+) SendError!compat_mod.http.Response {
+    var attempts = retry.Attempts.init(if (retry_config) |rc| rc.max_retry_delay_ms else null, if (retry_config) |rc| rc.max_rate_limit_retries else null);
+    const cancelled = if (cancel_token) |ct| ct.cancelled else null;
+
+    while (true) {
+        if (cancel_token) |ct| {
+            if (ct.isCancelled()) return error.Cancelled;
+        }
+        if (request.*) |*req| {
+            req.deinit();
+            request.* = null;
+        }
+
+        const response = sendAttempt(client, target, body, request, head_buf) catch |err| {
+            const delay = attempts.afterTransportError() orelse return err;
+            if (!retry.sleepMs(delay, cancelled)) return error.Cancelled;
+            continue;
+        };
+        if (response.head.status == .ok) return response;
+        const status_code: u16 = @intFromEnum(response.head.status);
+        const delay = attempts.afterStatus(status_code, retry.retryAfter(&response.head)) orelse return response;
+        if (!retry.sleepMs(delay, cancelled)) return error.Cancelled;
+    }
+}
+
+fn describeHttpError(allocator: std.mem.Allocator, provider: []const u8, response: *compat_mod.http.Response) ai_types.OwnedSlice(u8) {
+    const status_code: u16 = @intFromEnum(response.head.status);
+    var error_buf: [4096]u8 = undefined;
+    const reader = compat_mod.http.responseReader(response, &error_buf);
+    const body = compat_mod.http.allocRemainingResponse(allocator, reader, 8192) catch null;
+    defer if (body) |bytes| allocator.free(bytes);
+
+    const detail = if (body) |bytes| error_detail.describe(allocator, bytes) catch null else null;
+    defer if (detail) |text| allocator.free(text);
+
+    const message = std.fmt.allocPrint(allocator, "{s} request failed: HTTP {d}{s}", .{
+        provider,
+        status_code,
+        detail orelse "",
+    }) catch return .initBorrowed("openai request failed");
+    return .initOwned(message);
+}
+
 fn runThread(ctx: *ThreadCtx) void {
     const allocator = ctx.allocator;
     const stream = ctx.stream;
@@ -1446,101 +1515,24 @@ fn runThread(ctx: *ThreadCtx) void {
     };
     defer target.deinit(allocator);
 
-    var attempts = retry.Attempts.init(if (retry_config) |rc| rc.max_retry_delay_ms else null, if (retry_config) |rc| rc.max_rate_limit_retries else null);
-
-    var response: compat_mod.http.Response = undefined;
+    var request: ?compat_mod.http.Request = null;
+    defer if (request) |*req| req.deinit();
     var head_buf: [4096]u8 = undefined;
-    var req: compat_mod.http.Request = undefined;
-    var req_initialized = false;
-    defer if (req_initialized) req.deinit();
-
-    while (true) {
-        if (cancel_token) |ct| {
-            if (ct.isCancelled()) {
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-        }
-
-        if (req_initialized) {
-            req.deinit();
-            req_initialized = false;
-        }
-
-        req = client.openRequest(.POST, target.uri, .{ .extra_headers = target.headers.items, .user_agent = target.user_agent }) catch {
-            if (attempts.afterTransportError()) |delay| {
-                if (retry.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            ctx.deinit();
-            stream.completeWithError("failed to open request");
-            return;
-        };
-        req_initialized = true;
-
-        compat_mod.http.sendRequest(&req, request_body) catch {
-            if (attempts.afterTransportError()) |delay| {
-                if (retry.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            ctx.deinit();
-            stream.completeWithError("failed to send request");
-            return;
-        };
-
-        response = compat_mod.http.receiveResponse(&req, &head_buf) catch {
-            if (attempts.afterTransportError()) |delay| {
-                if (retry.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            ctx.deinit();
-            stream.completeWithError("failed to receive response");
-            return;
-        };
-
-        if (response.head.status == .ok) {
-            break;
-        }
-
-        const status_code: u16 = @intFromEnum(response.head.status);
-        if (attempts.afterStatus(status_code, retry.retryAfter(&response.head))) |delay| {
-            if (!retry.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) {
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            continue;
-        }
-
-        break;
-    }
-
-    if (response.head.status != .ok) {
-        var error_buf: [4096]u8 = undefined;
-        const error_reader = compat_mod.http.responseReader(&response, &error_buf);
-        const error_body = compat_mod.http.allocRemainingResponse(allocator, error_reader, 8192) catch null;
-        defer if (error_body) |eb| allocator.free(eb);
-
-        const detail = if (error_body) |eb| error_detail.describe(allocator, eb) catch null else null;
-        defer if (detail) |text| allocator.free(text);
-
-        const status_code: u16 = @intFromEnum(response.head.status);
-        const error_msg = std.fmt.allocPrint(allocator, "{s} request failed: HTTP {d}{s}", .{
-            model.provider,
-            status_code,
-            detail orelse "",
-        }) catch "openai request failed";
-        defer if (!std.mem.eql(u8, error_msg, "openai request failed")) allocator.free(error_msg);
-
+    var response = sendWithRetry(client, &target, request_body, retry_config, cancel_token, &request, &head_buf) catch |err| {
         ctx.deinit();
-        stream.completeWithError(error_msg);
+        stream.completeWithError(switch (err) {
+            error.Cancelled => "request cancelled",
+            error.OpenFailed => "failed to open request",
+            error.SendFailed => "failed to send request",
+            error.ResponseFailed => "failed to receive response",
+        });
+        return;
+    };
+    if (response.head.status != .ok) {
+        var message = describeHttpError(allocator, model.provider, &response);
+        defer message.deinit(allocator);
+        ctx.deinit();
+        stream.completeWithError(message.slice());
         return;
     }
 
@@ -3835,6 +3827,10 @@ const MockCompletionsServer = struct {
     saw_copilot_intent: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     saw_kimi_agent: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     response_headers: []const u8 = "",
+    rate_limit_first: bool = false,
+    first_body: [16384]u8 = undefined,
+    first_body_len: usize = 0,
+    retry_body_matches: bool = false,
 
     const trace_events =
         \\data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":"regression-model","choices":[{"index":0,"delta":{"role":"assistant","content":"hi"},"finish_reason":null}]}
@@ -3916,21 +3912,33 @@ const MockCompletionsServer = struct {
 
     fn serve(self: *MockCompletionsServer) void {
         defer self.served.store(true, .release);
+        if (self.rate_limit_first) self.serveRequest(true) catch return;
+        self.serveRequest(false) catch return;
+    }
 
-        var conn = compat_mod.net.accept(&self.server) catch return;
+    fn serveRequest(self: *MockCompletionsServer, rate_limit: bool) !void {
+        var conn = try compat_mod.net.accept(&self.server);
         defer conn.stream.close();
 
         var request: [16384]u8 = undefined;
-        const head_len = readHead(&conn.stream, &request) catch return;
+        const head_len = try readHead(&conn.stream, &request);
         const head = request[0..head_len];
 
         var body: [16384]u8 = undefined;
-        if (contentLength(head)) |length| {
-            if (length > 0 and length <= body.len) {
-                _ = conn.stream.read(body[0..length]) catch return;
-            }
+        const length = contentLength(head) orelse 0;
+        if (length > body.len) return error.StreamTooLong;
+        if (length > 0 and try conn.stream.read(body[0..length]) != length) return error.EndOfStream;
+        const body_slice = body[0..length];
+
+        if (rate_limit) {
+            @memcpy(self.first_body[0..length], body_slice);
+            self.first_body_len = length;
+            try conn.stream.writeAll("HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            return;
         }
-        const body_slice = body[0..@min(contentLength(head) orelse 0, body.len)];
+        if (self.rate_limit_first) {
+            self.retry_body_matches = std.mem.eql(u8, self.first_body[0..self.first_body_len], body_slice);
+        }
 
         if (std.mem.indexOf(u8, head, "/chat/completions ") != null) {
             self.saw_chat_path.store(true, .release);
@@ -3952,14 +3960,14 @@ const MockCompletionsServer = struct {
         }
 
         var head_buffer: [512]u8 = undefined;
-        const response_head = std.fmt.bufPrint(
+        const response_head = try std.fmt.bufPrint(
             &head_buffer,
             "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {d}\r\n{s}Connection: close\r\n\r\n",
             .{ self.body.len, self.response_headers },
-        ) catch return;
+        );
 
-        conn.stream.writeAll(response_head) catch return;
-        conn.stream.writeAll(self.body) catch return;
+        try conn.stream.writeAll(response_head);
+        try conn.stream.writeAll(self.body);
     }
 };
 
@@ -4019,6 +4027,41 @@ fn streamErrorWithHeaders(body: []const u8, response_headers: []const u8) !?[]u8
     const reported = stream.getError() orelse return null;
     try std.testing.expect(stream.getResult() == null);
     return try allocator.dupe(u8, reported);
+}
+
+test "completions retry the same POST body after a rate limit and start the reply once" {
+    const allocator = std.testing.allocator;
+    var mock = try MockCompletionsServer.listen(MockCompletionsServer.complete_stream);
+    mock.rate_limit_first = true;
+    var stopped = false;
+    defer if (!stopped) mock.stop();
+    const base_url = try mock.baseUrl(allocator);
+    defer allocator.free(base_url);
+    try mock.start();
+
+    const stream = try streamOpenAICompletions(traceModel(base_url), traceContext(), .{
+        .api_key = ai_types.OwnedSlice(u8).initBorrowed("test-key"),
+        .retry = .{ .max_rate_limit_retries = 1 },
+    }, allocator);
+    defer {
+        stream.deinit();
+        allocator.destroy(stream);
+    }
+    var starts: usize = 0;
+    while (stream.wait()) |event| {
+        var polled = event;
+        defer ai_types.deinitAssistantMessageEvent(allocator, &polled);
+        if (polled == .start) starts += 1;
+    }
+    try std.testing.expect(stream.waitForThread(5_000));
+    mock.stop();
+    stopped = true;
+    try std.testing.expect(mock.first_body_len > 0);
+    try std.testing.expect(mock.retry_body_matches);
+    try std.testing.expectEqual(@as(usize, 1), starts);
+    try std.testing.expect(stream.getError() == null);
+    const result = stream.getResult() orelse return error.TestExpectedResult;
+    try std.testing.expectEqual(ai_types.StopReason.tool_use, result.stop_reason);
 }
 
 test "a stream that ends with no reply fails instead of settling as a finished turn" {
