@@ -1468,73 +1468,90 @@ fn describeHttpError(allocator: std.mem.Allocator, provider: []const u8, respons
     return .initOwned(message);
 }
 
+const WorkerOutcome = union(enum) {
+    success: ai_types.AssistantMessage,
+    failure: ai_types.OwnedSlice(u8),
+
+    fn fail(message: []const u8) WorkerOutcome {
+        return .{ .failure = .initBorrowed(message) };
+    }
+
+    fn failOwned(message: []const u8) WorkerOutcome {
+        return .{ .failure = .initOwned(message) };
+    }
+};
+
+const RequestStorage = struct {
+    target: ?RequestTarget = null,
+    request: ?compat_mod.http.Request = null,
+    head_buf: [4096]u8 = undefined,
+};
+
 fn runThread(ctx: *ThreadCtx) void {
     const allocator = ctx.allocator;
     const stream = ctx.stream;
-    const model = ctx.model;
-    const request_body = ctx.request_body;
-    const cancel_token = ctx.cancel_token;
-    const on_payload_fn = ctx.on_payload_fn;
-    const on_payload_ctx = ctx.on_payload_ctx;
-    const retry_config = ctx.retry_config;
-
     defer {
         awaitCleanupRelease();
         stream.markThreadDone();
     }
 
-    if (on_payload_fn) |cb| {
-        cb(on_payload_ctx, request_body);
+    var storage = RequestStorage{};
+    defer if (storage.target) |*target| target.deinit(allocator);
+    defer if (storage.request) |*request| request.deinit();
+
+    var outcome = requestOutcome(ctx, &storage);
+    ctx.deinit();
+    switch (outcome) {
+        .success => |message| ai_types.settleProviderOutcome(stream, message),
+        .failure => |*message| {
+            stream.completeWithError(message.slice());
+            message.deinit(allocator);
+        },
+    }
+}
+
+fn requestOutcome(ctx: *const ThreadCtx, storage: *RequestStorage) WorkerOutcome {
+    const allocator = ctx.allocator;
+    const model = ctx.model;
+    const request_body = ctx.request_body;
+    const cancel_token = ctx.cancel_token;
+
+    if (ctx.on_payload_fn) |cb| {
+        cb(ctx.on_payload_ctx, request_body);
     }
     maybeDumpProviderPayload(allocator, request_body);
 
     if (cancel_token) |ct| {
-        if (ct.isCancelled()) {
-            ctx.deinit();
-            stream.completeWithError("request cancelled");
-            return;
-        }
+        if (ct.isCancelled()) return .fail("request cancelled");
     }
 
-    const client = compat_mod.http.sharedClient() catch {
-        ctx.deinit();
-        stream.completeWithError("HTTP client initialization failed");
-        return;
-    };
+    const client = compat_mod.http.sharedClient() catch return .fail("HTTP client initialization failed");
+    storage.target = buildRequestTarget(allocator, model, ctx.context, ctx.api_key, ctx.conversation_id) catch |err| return .fail(switch (err) {
+        error.BuildUrl => "oom building url",
+        error.BuildAuth => "oom building auth header",
+        error.InvalidUrl => "invalid provider URL",
+        error.BuildHeaders => "oom headers",
+        error.BuildCopilotHeaders => "oom copilot headers",
+    });
 
-    var target = buildRequestTarget(allocator, model, ctx.context, ctx.api_key, ctx.conversation_id) catch |err| {
-        ctx.deinit();
-        stream.completeWithError(switch (err) {
-            error.BuildUrl => "oom building url",
-            error.BuildAuth => "oom building auth header",
-            error.InvalidUrl => "invalid provider URL",
-            error.BuildHeaders => "oom headers",
-            error.BuildCopilotHeaders => "oom copilot headers",
-        });
-        return;
-    };
-    defer target.deinit(allocator);
-
-    var request: ?compat_mod.http.Request = null;
-    defer if (request) |*req| req.deinit();
-    var head_buf: [4096]u8 = undefined;
-    var response = sendWithRetry(client, &target, request_body, retry_config, cancel_token, &request, &head_buf) catch |err| {
-        ctx.deinit();
-        stream.completeWithError(switch (err) {
-            error.Cancelled => "request cancelled",
-            error.OpenFailed => "failed to open request",
-            error.SendFailed => "failed to send request",
-            error.ResponseFailed => "failed to receive response",
-        });
-        return;
-    };
+    var response = sendWithRetry(client, &storage.target.?, request_body, ctx.retry_config, cancel_token, &storage.request, &storage.head_buf) catch |err| return .fail(switch (err) {
+        error.Cancelled => "request cancelled",
+        error.OpenFailed => "failed to open request",
+        error.SendFailed => "failed to send request",
+        error.ResponseFailed => "failed to receive response",
+    });
     if (response.head.status != .ok) {
-        var message = describeHttpError(allocator, model.provider, &response);
-        defer message.deinit(allocator);
-        ctx.deinit();
-        stream.completeWithError(message.slice());
-        return;
+        return .{ .failure = describeHttpError(allocator, model.provider, &response) };
     }
+
+    return readStream(ctx, &response);
+}
+
+fn readStream(ctx: *const ThreadCtx, response: *compat_mod.http.Response) WorkerOutcome {
+    const allocator = ctx.allocator;
+    const stream = ctx.stream;
+    const model = ctx.model;
+    const cancel_token = ctx.cancel_token;
 
     var parser = sse_parser.SSEParser.init(allocator);
     defer parser.deinit();
@@ -1583,7 +1600,7 @@ fn runThread(ctx: *ThreadCtx) void {
 
     var transfer_buf: [4096]u8 = undefined;
     var read_buf: [8192]u8 = undefined;
-    const reader = compat_mod.http.responseReader(&response, &transfer_buf);
+    const reader = compat_mod.http.responseReader(response, &transfer_buf);
 
     var last_ping_time: i64 = 0;
     const ping_interval = ctx.ping_interval_ms orelse 0;
@@ -1612,25 +1629,13 @@ fn runThread(ctx: *ThreadCtx) void {
         }
 
         if (cancel_token) |ct| {
-            if (ct.isCancelled()) {
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
+            if (ct.isCancelled()) return .fail("request cancelled");
         }
 
-        const n = compat_mod.http.readResponse(reader, &read_buf) catch {
-            ctx.deinit();
-            stream.completeWithError("read error");
-            return;
-        };
+        const n = compat_mod.http.readResponse(reader, &read_buf) catch return .fail("read error");
         if (n == 0) break;
 
-        const events = parser.feed(read_buf[0..n]) catch |err| {
-            ctx.deinit();
-            stream.completeWithError(sse_parser.errorMessage(err));
-            return;
-        };
+        const events = parser.feed(read_buf[0..n]) catch |err| return .fail(sse_parser.errorMessage(err));
 
         for (events) |ev| {
             trace.observe(ev.data);
@@ -1651,9 +1656,7 @@ fn runThread(ctx: *ThreadCtx) void {
                     stop_reason = .length;
                     break :read_loop;
                 }
-                ctx.deinit();
-                stream.completeWithError("json parse error");
-                return;
+                return .fail("json parse error");
             };
             switch (outcome) {
                 .more => {},
@@ -1663,10 +1666,8 @@ fn runThread(ctx: *ThreadCtx) void {
                 },
                 .stream_error => {
                     const message = streamErrorMessage(allocator, ev.data);
-                    defer if (message) |owned| allocator.free(owned);
-                    ctx.deinit();
-                    stream.completeWithError(message orelse "provider stream error");
-                    return;
+                    if (message) |owned| return .failOwned(owned);
+                    return .fail("provider stream error");
                 },
             }
 
@@ -1676,11 +1677,7 @@ fn runThread(ctx: *ThreadCtx) void {
             }
 
             if (thinking.items.len > prev_thinking_len and !isKimiModel(model)) {
-                const index = parts.continueOrBegin(allocator, .thinking, prev_thinking_len) catch {
-                    ctx.deinit();
-                    stream.completeWithError("oom opening a part");
-                    return;
-                };
+                const index = parts.continueOrBegin(allocator, .thinking, prev_thinking_len) catch return .fail("oom opening a part");
                 pushEvent(stream, .{ .thinking_delta = .{
                     .content_index = index,
                     .delta = thinking.items[prev_thinking_len..],
@@ -1689,11 +1686,7 @@ fn runThread(ctx: *ThreadCtx) void {
             }
 
             if (text.items.len > prev_text_len) {
-                const index = parts.continueOrBegin(allocator, .text, prev_text_len) catch {
-                    ctx.deinit();
-                    stream.completeWithError("oom opening a part");
-                    return;
-                };
+                const index = parts.continueOrBegin(allocator, .text, prev_text_len) catch return .fail("oom opening a part");
                 pushEvent(stream, .{ .text_delta = .{
                     .content_index = index,
                     .delta = text.items[prev_text_len..],
@@ -1704,23 +1697,11 @@ fn runThread(ctx: *ThreadCtx) void {
             for (tool_call_events.items) |tce| {
                 if (tce.is_start) {
                     if (tool_call_tracker_instance.hasCall(tce.api_index)) continue;
-                    parts.close(allocator) catch {
-                        ctx.deinit();
-                        stream.completeWithError("oom closing a part");
-                        return;
-                    };
-                    const content_index = parts.begin(allocator, .{ .kind = .tool_call, .api_index = tce.api_index }) catch {
-                        ctx.deinit();
-                        stream.completeWithError("oom tool call start");
-                        return;
-                    };
+                    parts.close(allocator) catch return .fail("oom closing a part");
+                    const content_index = parts.begin(allocator, .{ .kind = .tool_call, .api_index = tce.api_index }) catch return .fail("oom tool call start");
                     const id = tce.id orelse "";
                     const name = tce.name orelse "";
-                    _ = tool_call_tracker_instance.startCall(tce.api_index, content_index, id, name) catch {
-                        ctx.deinit();
-                        stream.completeWithError("oom tool call start");
-                        return;
-                    };
+                    _ = tool_call_tracker_instance.startCall(tce.api_index, content_index, id, name) catch return .fail("oom tool call start");
                     tool_call_count += 1;
                     pushEvent(stream, .{ .toolcall_start = .{
                         .content_index = content_index,
@@ -1731,15 +1712,9 @@ fn runThread(ctx: *ThreadCtx) void {
                 } else if (tce.arguments_delta) |delta| {
                     const content_index = parts.openToolCall(tce.api_index) orelse {
                         if (!tool_call_tracker_instance.hasCall(tce.api_index)) continue;
-                        ctx.deinit();
-                        stream.completeWithError("the provider streamed arguments for a tool call after its part ended");
-                        return;
+                        return .fail("the provider streamed arguments for a tool call after its part ended");
                     };
-                    tool_call_tracker_instance.appendDelta(tce.api_index, delta) catch {
-                        ctx.deinit();
-                        stream.completeWithError("oom tool call delta");
-                        return;
-                    };
+                    tool_call_tracker_instance.appendDelta(tce.api_index, delta) catch return .fail("oom tool call delta");
                     pushEvent(stream, .{ .toolcall_delta = .{
                         .content_index = content_index,
                         .delta = delta,
@@ -1758,60 +1733,36 @@ fn runThread(ctx: *ThreadCtx) void {
     if (usage.total_tokens == 0) usage.total_tokens = usage.input + usage.output + usage.cache_read + usage.cache_write;
     usage.calculateCost(model.cost);
 
-    parts.close(allocator) catch {
-        ctx.deinit();
-        stream.completeWithError("oom closing a part");
-        return;
-    };
-    parts.finishTail(allocator, .thinking) catch {
-        ctx.deinit();
-        stream.completeWithError("oom closing a part");
-        return;
-    };
-    parts.finishTail(allocator, .text) catch {
-        ctx.deinit();
-        stream.completeWithError("oom closing a part");
-        return;
-    };
+    parts.close(allocator) catch return .fail("oom closing a part");
+    parts.finishTail(allocator, .thinking) catch return .fail("oom closing a part");
+    parts.finishTail(allocator, .text) catch return .fail("oom closing a part");
 
     const has_content = parts.parts.items.len > 0;
 
     if (!has_content and stop_reason != .length) {
         const summary = if (finished) "the model returned an empty reply" else "the stream ended before the model replied";
         const message = trace.describe(allocator, summary, usage) catch null;
-        defer if (message) |owned| allocator.free(owned);
-        ctx.deinit();
-        stream.completeWithError(message orelse summary);
-        return;
+        if (message) |owned| return .failOwned(owned);
+        return .fail(summary);
     }
 
     if (!has_content) {
-        var content = allocator.alloc(ai_types.AssistantContent, 1) catch {
-            ctx.deinit();
-            stream.completeWithError("oom building result");
-            return;
-        };
+        var content = allocator.alloc(ai_types.AssistantContent, 1) catch return .fail("oom building result");
         content[0] = .{ .text = .{ .text = "" } };
         const api = allocator.dupe(u8, model.api) catch {
             ai_types.deinitAssistantContent(allocator, content);
-            ctx.deinit();
-            stream.completeWithError("oom building result");
-            return;
+            return .fail("oom building result");
         };
         const provider = allocator.dupe(u8, model.provider) catch {
             allocator.free(api);
             ai_types.deinitAssistantContent(allocator, content);
-            ctx.deinit();
-            stream.completeWithError("oom building result");
-            return;
+            return .fail("oom building result");
         };
         const model_id = allocator.dupe(u8, model.id) catch {
             allocator.free(api);
             allocator.free(provider);
             ai_types.deinitAssistantContent(allocator, content);
-            ctx.deinit();
-            stream.completeWithError("oom building result");
-            return;
+            return .fail("oom building result");
         };
         const out = ai_types.AssistantMessage{
             .content = content,
@@ -1823,37 +1774,25 @@ fn runThread(ctx: *ThreadCtx) void {
             .timestamp = compat_mod.time.nowMillis(),
             .is_owned = true,
         };
-        ctx.deinit();
-        ai_types.settleProviderOutcome(stream, out);
-        return;
+        return .{ .success = out };
     }
 
-    const content = parts.assemble(allocator) catch {
-        ctx.deinit();
-        stream.completeWithError("oom building result");
-        return;
-    };
+    const content = parts.assemble(allocator) catch return .fail("oom building result");
 
     const api = allocator.dupe(u8, model.api) catch {
         ai_types.deinitAssistantContent(allocator, content);
-        ctx.deinit();
-        stream.completeWithError("oom");
-        return;
+        return .fail("oom");
     };
     const provider = allocator.dupe(u8, model.provider) catch {
         allocator.free(api);
         ai_types.deinitAssistantContent(allocator, content);
-        ctx.deinit();
-        stream.completeWithError("oom");
-        return;
+        return .fail("oom");
     };
     const model_id = allocator.dupe(u8, model.id) catch {
         allocator.free(api);
         allocator.free(provider);
         ai_types.deinitAssistantContent(allocator, content);
-        ctx.deinit();
-        stream.completeWithError("oom");
-        return;
+        return .fail("oom");
     };
 
     const out = ai_types.AssistantMessage{
@@ -1867,8 +1806,7 @@ fn runThread(ctx: *ThreadCtx) void {
         .is_owned = true,
     };
 
-    ctx.deinit();
-    ai_types.settleProviderOutcome(stream, out);
+    return .{ .success = out };
 }
 
 pub fn streamOpenAICompletions(
