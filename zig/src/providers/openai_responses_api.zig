@@ -946,6 +946,60 @@ const ThreadCtx = struct {
     }
 };
 
+const RequestTarget = struct {
+    url: []const u8,
+    uri: std.Uri,
+    auth: []const u8,
+    headers: std.ArrayList(std.http.Header),
+    user_agent: ?[]const u8,
+
+    fn deinit(self: *RequestTarget, allocator: std.mem.Allocator) void {
+        self.headers.deinit(allocator);
+        allocator.free(self.auth);
+        allocator.free(self.url);
+        self.* = undefined;
+    }
+};
+
+fn buildRequestTarget(
+    allocator: std.mem.Allocator,
+    model: ai_types.Model,
+    api_key: []const u8,
+    conversation_id: ?[]const u8,
+) error{ BuildUrl, BuildAuth, InvalidUrl, BuildHeaders }!RequestTarget {
+    const url = provider_catalog.joinModelUrlOwned(allocator, model, responsesWireForModel(model)) catch return error.BuildUrl;
+    errdefer allocator.free(url);
+    const auth = buildBearerAuthValue(allocator, api_key) catch return error.BuildAuth;
+    errdefer allocator.free(auth);
+    const uri = std.Uri.parse(url) catch return error.InvalidUrl;
+
+    var headers: std.ArrayList(std.http.Header) = .empty;
+    errdefer headers.deinit(allocator);
+    if (api_key.len > 0) {
+        headers.append(allocator, .{ .name = "authorization", .value = auth }) catch return error.BuildHeaders;
+    }
+    headers.append(allocator, .{ .name = "content-type", .value = "application/json" }) catch return error.BuildHeaders;
+
+    const session_header = sessionHeaderFor(model);
+    if (conversation_id) |id| if (session_header) |name| {
+        headers.append(allocator, .{ .name = name, .value = id }) catch return error.BuildHeaders;
+    };
+    if (model.headers) |model_headers| {
+        for (model_headers) |header| {
+            if (compat.http.headerPresent(headers.items, header.name)) continue;
+            headers.append(allocator, .{ .name = header.name, .value = header.value }) catch return error.BuildHeaders;
+        }
+    }
+
+    return .{
+        .url = url,
+        .uri = uri,
+        .auth = auth,
+        .headers = headers,
+        .user_agent = if (session_header != null) client_user_agent else null,
+    };
+}
+
 fn runThread(ctx: *ThreadCtx) void {
     const allocator = ctx.allocator;
     const stream = ctx.stream;
@@ -954,7 +1008,6 @@ fn runThread(ctx: *ThreadCtx) void {
         stream.markThreadDone();
     }
     const model = ctx.model;
-    const api_key = ctx.api_key;
     const body = ctx.body;
     const service_tier = ctx.service_tier;
     const cancel_token = ctx.cancel_token;
@@ -982,66 +1035,17 @@ fn runThread(ctx: *ThreadCtx) void {
         return;
     };
 
-    const url = provider_catalog.joinModelUrlOwned(allocator, model, responsesWireForModel(model)) catch {
+    var target = buildRequestTarget(allocator, model, ctx.api_key, ctx.conversation_id) catch |err| {
         ctx.deinit();
-        stream.completeWithError("oom url");
+        stream.completeWithError(switch (err) {
+            error.BuildUrl => "oom url",
+            error.BuildAuth => "oom auth",
+            error.InvalidUrl => "invalid URL",
+            error.BuildHeaders => "oom headers",
+        });
         return;
     };
-
-    const auth = buildBearerAuthValue(allocator, api_key) catch {
-        allocator.free(url);
-        ctx.deinit();
-        stream.completeWithError("oom auth");
-        return;
-    };
-
-    const uri = std.Uri.parse(url) catch {
-        allocator.free(auth);
-        allocator.free(url);
-        ctx.deinit();
-        stream.completeWithError("invalid URL");
-        return;
-    };
-
-    var headers: std.ArrayList(std.http.Header) = .empty;
-    defer headers.deinit(allocator);
-    if (api_key.len > 0) {
-        headers.append(allocator, .{ .name = "authorization", .value = auth }) catch {
-            allocator.free(auth);
-            allocator.free(url);
-            ctx.deinit();
-            stream.completeWithError("oom headers");
-            return;
-        };
-    }
-    headers.append(allocator, .{ .name = "content-type", .value = "application/json" }) catch {
-        allocator.free(auth);
-        allocator.free(url);
-        ctx.deinit();
-        stream.completeWithError("oom headers");
-        return;
-    };
-    if (ctx.conversation_id) |id| if (sessionHeaderFor(model)) |header_name| {
-        headers.append(allocator, .{ .name = header_name, .value = id }) catch {
-            allocator.free(auth);
-            allocator.free(url);
-            ctx.deinit();
-            stream.completeWithError("oom headers");
-            return;
-        };
-    };
-    if (model.headers) |model_headers| {
-        for (model_headers) |header| {
-            if (compat.http.headerPresent(headers.items, header.name)) continue;
-            headers.append(allocator, .{ .name = header.name, .value = header.value }) catch {
-                allocator.free(auth);
-                allocator.free(url);
-                ctx.deinit();
-                stream.completeWithError("oom headers");
-                return;
-            };
-        }
-    }
+    defer target.deinit(allocator);
 
     var attempts = retry_util.Attempts.init(if (retry_opts) |rc| rc.max_retry_delay_ms else null, if (retry_opts) |rc| rc.max_rate_limit_retries else null);
 
@@ -1054,8 +1058,6 @@ fn runThread(ctx: *ThreadCtx) void {
     while (true) {
         if (cancel_token) |ct| {
             if (ct.isCancelled()) {
-                allocator.free(auth);
-                allocator.free(url);
                 ctx.deinit();
                 stream.completeWithError("request cancelled");
                 return;
@@ -1067,17 +1069,13 @@ fn runThread(ctx: *ThreadCtx) void {
             req_initialized = false;
         }
 
-        req = client.openRequest(.POST, uri, .{ .extra_headers = headers.items, .user_agent = if (sessionHeaderFor(model) != null) client_user_agent else null }) catch {
+        req = client.openRequest(.POST, target.uri, .{ .extra_headers = target.headers.items, .user_agent = target.user_agent }) catch {
             if (attempts.afterTransportError()) |delay| {
                 if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                allocator.free(auth);
-                allocator.free(url);
                 ctx.deinit();
                 stream.completeWithError("request cancelled");
                 return;
             }
-            allocator.free(auth);
-            allocator.free(url);
             ctx.deinit();
             stream.completeWithError("request failed");
             return;
@@ -1089,14 +1087,10 @@ fn runThread(ctx: *ThreadCtx) void {
             audit.finish(.transport_error);
             if (attempts.afterTransportError()) |delay| {
                 if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                allocator.free(auth);
-                allocator.free(url);
                 ctx.deinit();
                 stream.completeWithError("request cancelled");
                 return;
             }
-            allocator.free(auth);
-            allocator.free(url);
             ctx.deinit();
             stream.completeWithError("send failed");
             return;
@@ -1106,14 +1100,10 @@ fn runThread(ctx: *ThreadCtx) void {
             audit.finish(.transport_error);
             if (attempts.afterTransportError()) |delay| {
                 if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                allocator.free(auth);
-                allocator.free(url);
                 ctx.deinit();
                 stream.completeWithError("request cancelled");
                 return;
             }
-            allocator.free(auth);
-            allocator.free(url);
             ctx.deinit();
             stream.completeWithError("receive failed");
             return;
@@ -1127,8 +1117,6 @@ fn runThread(ctx: *ThreadCtx) void {
         const status_code: u16 = @intFromEnum(response.head.status);
         if (attempts.afterStatus(status_code, retry_util.retryAfter(&response.head))) |delay| {
             if (!retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) {
-                allocator.free(auth);
-                allocator.free(url);
                 ctx.deinit();
                 stream.completeWithError("request cancelled");
                 return;
@@ -1156,8 +1144,6 @@ fn runThread(ctx: *ThreadCtx) void {
         }) catch "responses request failed";
         defer if (!std.mem.eql(u8, error_msg, "responses request failed")) allocator.free(error_msg);
 
-        allocator.free(auth);
-        allocator.free(url);
         ctx.deinit();
         stream.completeWithError(error_msg);
         return;
@@ -1232,8 +1218,6 @@ fn runThread(ctx: *ThreadCtx) void {
 
         if (cancel_token) |ct| {
             if (ct.isCancelled()) {
-                allocator.free(auth);
-                allocator.free(url);
                 ctx.deinit();
                 stream.completeWithError("request cancelled");
                 return;
@@ -1241,8 +1225,6 @@ fn runThread(ctx: *ThreadCtx) void {
         }
 
         const n = compat.http.readResponse(reader, &read_buf) catch {
-            allocator.free(auth);
-            allocator.free(url);
             ctx.deinit();
             stream.completeWithError("read failed");
             return;
@@ -1250,8 +1232,6 @@ fn runThread(ctx: *ThreadCtx) void {
         if (n == 0) break;
 
         const events = parser.feed(read_buf[0..n]) catch |err| {
-            allocator.free(auth);
-            allocator.free(url);
             ctx.deinit();
             stream.completeWithError(sse_parser.errorMessage(err));
             return;
@@ -1266,8 +1246,6 @@ fn runThread(ctx: *ThreadCtx) void {
                     if (open_text == null) {
                         closeOpen(stream, partialFor(model, usage, stop_reason), assembled.items, &open_thinking);
                         assembled.append(allocator, .{ .text = .empty }) catch {
-                            allocator.free(auth);
-                            allocator.free(url);
                             ctx.deinit();
                             stream.completeWithError("oom part");
                             return;
@@ -1285,8 +1263,6 @@ fn runThread(ctx: *ThreadCtx) void {
                         closeOpen(stream, partialFor(model, usage, stop_reason), assembled.items, &open_thinking);
                         closeOpen(stream, partialFor(model, usage, stop_reason), assembled.items, &open_text);
                         assembled.append(allocator, .{ .call = null }) catch {
-                            allocator.free(auth);
-                            allocator.free(url);
                             ctx.deinit();
                             stream.completeWithError("oom part");
                             return;
@@ -1296,8 +1272,6 @@ fn runThread(ctx: *ThreadCtx) void {
                         const name = item.name orelse "";
 
                         const compound_id = buildCompoundId(allocator, call_id, item_id) catch {
-                            allocator.free(auth);
-                            allocator.free(url);
                             ctx.deinit();
                             stream.completeWithError("oom compound id");
                             return;
@@ -1308,8 +1282,6 @@ fn runThread(ctx: *ThreadCtx) void {
 
                         const duped_item_id = allocator.dupe(u8, item_id) catch {
                             allocator.free(compound_id);
-                            allocator.free(auth);
-                            allocator.free(url);
                             ctx.deinit();
                             stream.completeWithError("oom item_id");
                             return;
@@ -1317,8 +1289,6 @@ fn runThread(ctx: *ThreadCtx) void {
                         item_id_to_content_index.put(duped_item_id, content_index) catch {
                             allocator.free(duped_item_id);
                             allocator.free(compound_id);
-                            allocator.free(auth);
-                            allocator.free(url);
                             ctx.deinit();
                             stream.completeWithError("oom item map");
                             return;
@@ -1326,23 +1296,17 @@ fn runThread(ctx: *ThreadCtx) void {
 
                         item_id_to_compound_id.put(allocator.dupe(u8, item_id) catch {
                             allocator.free(compound_id);
-                            allocator.free(auth);
-                            allocator.free(url);
                             ctx.deinit();
                             stream.completeWithError("oom compound map");
                             return;
                         }, compound_id) catch {
                             allocator.free(compound_id);
-                            allocator.free(auth);
-                            allocator.free(url);
                             ctx.deinit();
                             stream.completeWithError("oom compound map");
                             return;
                         };
 
                         _ = tool_call_tracker_instance.startCall(content_index, content_index, compound_id, name) catch {
-                            allocator.free(auth);
-                            allocator.free(url);
                             ctx.deinit();
                             stream.completeWithError("oom tool call start");
                             return;
@@ -1394,8 +1358,6 @@ fn runThread(ctx: *ThreadCtx) void {
                     if (open_thinking == null) {
                         closeOpen(stream, partialFor(model, usage, stop_reason), assembled.items, &open_text);
                         assembled.append(allocator, .{ .thinking = .empty }) catch {
-                            allocator.free(auth);
-                            allocator.free(url);
                             ctx.deinit();
                             stream.completeWithError("oom part");
                             return;
@@ -1477,8 +1439,6 @@ fn runThread(ctx: *ThreadCtx) void {
     }
 
     const content_slice = assembledContent(allocator, assembled.items) catch {
-        allocator.free(auth);
-        allocator.free(url);
         ctx.deinit();
         stream.completeWithError("oom building result");
         return;
@@ -1486,8 +1446,6 @@ fn runThread(ctx: *ThreadCtx) void {
 
     const api_dup = allocator.dupe(u8, model.api) catch {
         ai_types.deinitAssistantContent(allocator, content_slice);
-        allocator.free(auth);
-        allocator.free(url);
         ctx.deinit();
         stream.completeWithError("oom");
         return;
@@ -1495,8 +1453,6 @@ fn runThread(ctx: *ThreadCtx) void {
     const provider_dup = allocator.dupe(u8, model.provider) catch {
         allocator.free(api_dup);
         ai_types.deinitAssistantContent(allocator, content_slice);
-        allocator.free(auth);
-        allocator.free(url);
         ctx.deinit();
         stream.completeWithError("oom");
         return;
@@ -1505,8 +1461,6 @@ fn runThread(ctx: *ThreadCtx) void {
         allocator.free(provider_dup);
         allocator.free(api_dup);
         ai_types.deinitAssistantContent(allocator, content_slice);
-        allocator.free(auth);
-        allocator.free(url);
         ctx.deinit();
         stream.completeWithError("oom");
         return;
@@ -1523,8 +1477,6 @@ fn runThread(ctx: *ThreadCtx) void {
         .is_owned = true,
     };
 
-    allocator.free(auth);
-    allocator.free(url);
     ctx.deinit();
 
     if (out.stop_reason != .@"error" and out.stop_reason != .aborted) audit.finish(.success);
@@ -1724,6 +1676,42 @@ test "OpenAI Codex responses use Codex backend path" {
         .max_tokens = 16384,
     };
     try std.testing.expectEqualStrings("/responses", responsesWireForModel(model).suffix);
+}
+
+test "responses request targets release allocations and give built-in headers precedence" {
+    const Probe = struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            const model: ai_types.Model = .{
+                .id = "gpt-test",
+                .name = "GPT Test",
+                .api = "openai-responses",
+                .provider = "opencode-go",
+                .base_url = "https://example.invalid",
+                .reasoning = false,
+                .input = &.{"text"},
+                .cost = .{ .input = 0, .output = 0, .cache_read = 0, .cache_write = 0 },
+                .context_window = 1024,
+                .max_tokens = 16,
+                .headers = &.{
+                    .{ .name = "Authorization", .value = "ignored" },
+                    .{ .name = "X-OpenCode-Session", .value = "ignored" },
+                    .{ .name = "x-tenant", .value = "test" },
+                },
+            };
+            var target = buildRequestTarget(allocator, model, "test-key", "session") catch |err| switch (err) {
+                error.BuildUrl, error.BuildAuth, error.BuildHeaders => return error.OutOfMemory,
+                error.InvalidUrl => return err,
+            };
+            defer target.deinit(allocator);
+            try std.testing.expectEqualStrings("example.invalid", target.uri.host.?.percent_encoded);
+            try std.testing.expectEqualStrings(client_user_agent, target.user_agent.?);
+            try std.testing.expectEqual(@as(usize, 4), target.headers.items.len);
+            try std.testing.expectEqualStrings("Bearer test-key", target.headers.items[0].value);
+            try std.testing.expectEqualStrings("session", target.headers.items[2].value);
+            try std.testing.expectEqualStrings("test", target.headers.items[3].value);
+        }
+    };
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, Probe.run, .{});
 }
 
 test "OpenAI Codex request body includes default instructions" {
