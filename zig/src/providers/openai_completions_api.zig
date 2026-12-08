@@ -1323,13 +1323,87 @@ fn maybeDumpProviderPayload(allocator: std.mem.Allocator, request_body: []const 
     compat_mod.fs.writeFile(compat_mod.fs.getCwd(), path, request_body) catch {};
 }
 
+const RequestTarget = struct {
+    url: []const u8,
+    uri: std.Uri,
+    auth: []const u8,
+    headers: std.ArrayList(std.http.Header),
+    user_agent: ?[]const u8,
+
+    fn deinit(self: *RequestTarget, allocator: std.mem.Allocator) void {
+        self.headers.deinit(allocator);
+        allocator.free(self.auth);
+        allocator.free(self.url);
+        self.* = undefined;
+    }
+};
+
+fn buildRequestTarget(
+    allocator: std.mem.Allocator,
+    model: ai_types.Model,
+    context: ai_types.Context,
+    api_key: []const u8,
+    conversation_id: ?[]const u8,
+) error{ BuildUrl, BuildAuth, InvalidUrl, BuildHeaders, BuildCopilotHeaders }!RequestTarget {
+    const copilot = std.mem.eql(u8, model.provider, "github-copilot");
+    const wire = if (copilot) copilot_wire else request_wire;
+    const url = provider_catalog.joinModelUrlOwned(allocator, model, wire) catch return error.BuildUrl;
+    errdefer allocator.free(url);
+    const auth = buildBearerAuthValue(allocator, api_key) catch return error.BuildAuth;
+    errdefer allocator.free(auth);
+    const uri = std.Uri.parse(url) catch return error.InvalidUrl;
+
+    var headers: std.ArrayList(std.http.Header) = .empty;
+    errdefer headers.deinit(allocator);
+    if (api_key.len > 0) {
+        headers.append(allocator, .{ .name = "authorization", .value = auth }) catch return error.BuildHeaders;
+    }
+    headers.appendSlice(allocator, &.{
+        .{ .name = "content-type", .value = "application/json" },
+        .{ .name = "accept", .value = "text/event-stream" },
+    }) catch return error.BuildHeaders;
+
+    if (copilot) {
+        headers.appendSlice(allocator, &.{
+            .{ .name = "user-agent", .value = github_copilot.COPILOT_HEADERS.user_agent },
+            .{ .name = "editor-version", .value = github_copilot.COPILOT_HEADERS.editor_version },
+            .{ .name = "editor-plugin-version", .value = github_copilot.COPILOT_HEADERS.editor_plugin_version },
+            .{ .name = "copilot-integration-id", .value = github_copilot.COPILOT_HEADERS.copilot_integration_id },
+            .{ .name = "x-github-api-version", .value = github_copilot.COPILOT_HEADERS.api_version },
+        }) catch return error.BuildCopilotHeaders;
+
+        const has_images = github_copilot.hasCopilotVisionInput(context.messages);
+        const dynamic_headers = github_copilot.buildCopilotDynamicHeaders(context.messages, has_images, allocator) catch return error.BuildCopilotHeaders;
+        defer allocator.free(dynamic_headers);
+        headers.appendSlice(allocator, dynamic_headers) catch return error.BuildHeaders;
+    }
+
+    if (model.headers) |model_headers| {
+        for (model_headers) |header| {
+            if (compat_mod.http.headerPresent(headers.items, header.name)) continue;
+            headers.append(allocator, .{ .name = header.name, .value = header.value }) catch return error.BuildHeaders;
+        }
+    }
+
+    const session_header = sessionHeaderFor(model);
+    if (conversation_id) |id| if (session_header) |name| {
+        headers.append(allocator, .{ .name = name, .value = id }) catch return error.BuildHeaders;
+    };
+
+    return .{
+        .url = url,
+        .uri = uri,
+        .auth = auth,
+        .headers = headers,
+        .user_agent = if (isKimiModel(model)) "claude-code/0.1.0" else if (session_header != null) client_user_agent else null,
+    };
+}
+
 fn runThread(ctx: *ThreadCtx) void {
     const allocator = ctx.allocator;
     const stream = ctx.stream;
     const model = ctx.model;
-    const api_key = ctx.api_key;
     const request_body = ctx.request_body;
-    const context = ctx.context;
     const cancel_token = ctx.cancel_token;
     const on_payload_fn = ctx.on_payload_fn;
     const on_payload_ctx = ctx.on_payload_ctx;
@@ -1359,121 +1433,18 @@ fn runThread(ctx: *ThreadCtx) void {
         return;
     };
 
-    const wire = if (std.mem.eql(u8, model.provider, "github-copilot")) copilot_wire else request_wire;
-    const url = provider_catalog.joinModelUrlOwned(allocator, model, wire) catch {
+    var target = buildRequestTarget(allocator, model, ctx.context, ctx.api_key, ctx.conversation_id) catch |err| {
         ctx.deinit();
-        stream.completeWithError("oom building url");
+        stream.completeWithError(switch (err) {
+            error.BuildUrl => "oom building url",
+            error.BuildAuth => "oom building auth header",
+            error.InvalidUrl => "invalid provider URL",
+            error.BuildHeaders => "oom headers",
+            error.BuildCopilotHeaders => "oom copilot headers",
+        });
         return;
     };
-    defer allocator.free(url);
-
-    const auth = buildBearerAuthValue(allocator, api_key) catch {
-        ctx.deinit();
-        stream.completeWithError("oom building auth header");
-        return;
-    };
-    defer allocator.free(auth);
-
-    const uri = std.Uri.parse(url) catch {
-        ctx.deinit();
-        stream.completeWithError("invalid provider URL");
-        return;
-    };
-
-    var headers: std.ArrayList(std.http.Header) = .empty;
-    defer headers.deinit(allocator);
-    if (api_key.len > 0) {
-        headers.append(allocator, .{ .name = "authorization", .value = auth }) catch {
-            ctx.deinit();
-            stream.completeWithError("oom headers");
-            return;
-        };
-    }
-    headers.append(allocator, .{ .name = "content-type", .value = "application/json" }) catch {
-        ctx.deinit();
-        stream.completeWithError("oom headers");
-        return;
-    };
-    headers.append(allocator, .{ .name = "accept", .value = "text/event-stream" }) catch {
-        ctx.deinit();
-        stream.completeWithError("oom headers");
-        return;
-    };
-
-    if (std.mem.eql(u8, model.provider, "github-copilot")) {
-        headers.append(allocator, .{ .name = "user-agent", .value = github_copilot.COPILOT_HEADERS.user_agent }) catch {
-            ctx.deinit();
-            stream.completeWithError("oom copilot headers");
-            return;
-        };
-        headers.append(allocator, .{ .name = "editor-version", .value = github_copilot.COPILOT_HEADERS.editor_version }) catch {
-            ctx.deinit();
-            stream.completeWithError("oom copilot headers");
-            return;
-        };
-        headers.append(allocator, .{ .name = "editor-plugin-version", .value = github_copilot.COPILOT_HEADERS.editor_plugin_version }) catch {
-            ctx.deinit();
-            stream.completeWithError("oom copilot headers");
-            return;
-        };
-        headers.append(allocator, .{ .name = "copilot-integration-id", .value = github_copilot.COPILOT_HEADERS.copilot_integration_id }) catch {
-            ctx.deinit();
-            stream.completeWithError("oom copilot headers");
-            return;
-        };
-
-        headers.append(allocator, .{ .name = "x-github-api-version", .value = github_copilot.COPILOT_HEADERS.api_version }) catch {
-            ctx.deinit();
-            stream.completeWithError("oom copilot headers");
-            return;
-        };
-
-        const has_images = github_copilot.hasCopilotVisionInput(context.messages);
-        const copilot_headers = github_copilot.buildCopilotDynamicHeaders(
-            context.messages,
-            has_images,
-            allocator,
-        ) catch {
-            ctx.deinit();
-            stream.completeWithError("oom copilot headers");
-            return;
-        };
-        defer allocator.free(copilot_headers);
-
-        for (copilot_headers) |h| {
-            headers.append(allocator, h) catch {
-                ctx.deinit();
-                stream.completeWithError("oom headers");
-                return;
-            };
-        }
-    }
-
-    if (model.headers) |model_headers| {
-        for (model_headers) |header| {
-            if (compat_mod.http.headerPresent(headers.items, header.name)) continue;
-            headers.append(allocator, .{ .name = header.name, .value = header.value }) catch {
-                ctx.deinit();
-                stream.completeWithError("oom headers");
-                return;
-            };
-        }
-    }
-
-    if (ctx.conversation_id) |id| if (sessionHeaderFor(model)) |header_name| {
-        headers.append(allocator, .{ .name = header_name, .value = id }) catch {
-            ctx.deinit();
-            stream.completeWithError("oom headers");
-            return;
-        };
-    };
-
-    const user_agent_override: ?[]const u8 = if (isKimiModel(model))
-        "claude-code/0.1.0"
-    else if (wantsConversationId(model))
-        client_user_agent
-    else
-        null;
+    defer target.deinit(allocator);
 
     var attempts = retry.Attempts.init(if (retry_config) |rc| rc.max_retry_delay_ms else null, if (retry_config) |rc| rc.max_rate_limit_retries else null);
 
@@ -1497,7 +1468,7 @@ fn runThread(ctx: *ThreadCtx) void {
             req_initialized = false;
         }
 
-        req = client.openRequest(.POST, uri, .{ .extra_headers = headers.items, .user_agent = user_agent_override }) catch {
+        req = client.openRequest(.POST, target.uri, .{ .extra_headers = target.headers.items, .user_agent = target.user_agent }) catch {
             if (attempts.afterTransportError()) |delay| {
                 if (retry.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
                 ctx.deinit();
@@ -3782,6 +3753,36 @@ test "the openai completions request url drops a trailing slash and keeps a suff
         defer std.testing.allocator.free(url);
         try std.testing.expectEqualStrings(case.want, url);
     }
+}
+
+test "completions request targets release their owned fields on allocation failure" {
+    const Probe = struct {
+        fn run(allocator: std.mem.Allocator, provider: []const u8) !void {
+            var model = traceModel("https://example.invalid");
+            model.provider = provider;
+            model.headers = &.{
+                .{ .name = "Authorization", .value = "ignored" },
+                .{ .name = "x-tenant", .value = "test" },
+                .{ .name = "x-region", .value = "test" },
+            };
+            var target = buildRequestTarget(allocator, model, traceContext(), "test-key", "session") catch |err| switch (err) {
+                error.BuildUrl, error.BuildAuth, error.BuildHeaders, error.BuildCopilotHeaders => return error.OutOfMemory,
+                error.InvalidUrl => return err,
+            };
+            defer target.deinit(allocator);
+            try std.testing.expectEqualStrings("example.invalid", target.uri.host.?.percent_encoded);
+            try std.testing.expectEqualStrings("Bearer test-key", target.headers.items[0].value);
+            for (target.headers.items[1..]) |header| {
+                try std.testing.expect(!std.ascii.eqlIgnoreCase(header.name, "authorization"));
+            }
+            try std.testing.expect(compat_mod.http.headerPresent(target.headers.items, "x-tenant"));
+            if (std.mem.eql(u8, provider, "opencode-go")) {
+                try std.testing.expectEqualStrings("session", target.headers.items[target.headers.items.len - 1].value);
+            }
+        }
+    };
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, Probe.run, .{"github-copilot"});
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, Probe.run, .{"opencode-go"});
 }
 
 test "the copilot request url drops a trailing slash and never doubles the version segment" {
