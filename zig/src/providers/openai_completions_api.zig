@@ -3830,6 +3830,9 @@ const MockCompletionsServer = struct {
     saw_session_header: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     saw_client_agent: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     saw_copilot_api_version: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
+    saw_copilot_initiator: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
+    saw_copilot_intent: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
+    saw_kimi_agent: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     response_headers: []const u8 = "",
 
     const trace_events =
@@ -3940,6 +3943,9 @@ const MockCompletionsServer = struct {
         if (std.mem.eql(u8, headerValue(head, "x-github-api-version") orelse "", "2026-08-01")) {
             self.saw_copilot_api_version.store(true, .release);
         }
+        self.saw_copilot_initiator.store(std.mem.eql(u8, headerValue(head, "x-initiator") orelse "", "user"), .release);
+        self.saw_copilot_intent.store(std.mem.eql(u8, headerValue(head, "openai-intent") orelse "", "conversation-edits"), .release);
+        self.saw_kimi_agent.store(std.mem.eql(u8, headerValue(head, "user-agent") orelse "", "claude-code/0.1.0"), .release);
         if (std.mem.eql(u8, headerValue(head, "user-agent") orelse "", client_user_agent)) {
             self.saw_client_agent.store(true, .release);
         }
@@ -4010,6 +4016,7 @@ fn streamErrorWithHeaders(body: []const u8, response_headers: []const u8) !?[]u8
     mock.stop();
     stopped = true;
     const reported = stream.getError() orelse return null;
+    try std.testing.expect(stream.getResult() == null);
     return try allocator.dupe(u8, reported);
 }
 
@@ -4340,6 +4347,18 @@ fn everyPartFor(allocator: std.mem.Allocator, body: []const u8, provider: []cons
         .image => {},
     };
     return seen.toOwnedSlice(allocator);
+}
+
+test "a completions EOF keeps delivered text while an explicit provider error fails the reply" {
+    const text = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"},\"finish_reason\":null}]}\n\n";
+    const seen = try everyPartFor(std.testing.allocator, text, "gateway");
+    defer std.testing.allocator.free(seen);
+    try std.testing.expectEqualStrings("text 0 partial\nresult text partial\n", seen);
+
+    const body = text ++ "data: {\"error\":{\"message\":\"upstream interrupted\"}}\n\n";
+    const reported = try streamErrorFor(body) orelse return error.TestExpectedStreamError;
+    defer std.testing.allocator.free(reported);
+    try std.testing.expectEqualStrings("provider stream error: upstream interrupted", reported);
 }
 
 test "kimi reasoning that never streamed ends as a part of its own, so every terminal block has an ended part" {
@@ -4703,9 +4722,9 @@ test "images in a user message and a tool result reach a vision model in a well-
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, body, "data:image/png;base64,aGk="));
 }
 
-test "Copilot inference requests carry the versioned API header without changing other providers" {
+test "completions send Copilot inference headers and the Kimi user agent only for those providers" {
     const allocator = std.testing.allocator;
-    for ([_][]const u8{ "github-copilot", "gateway" }) |provider| {
+    for ([_][]const u8{ "github-copilot", "kimi", "gateway" }) |provider| {
         var mock = try MockCompletionsServer.listen(MockCompletionsServer.complete_stream);
         var stopped = false;
         defer if (!stopped) mock.stop();
@@ -4728,6 +4747,11 @@ test "Copilot inference requests carry the versioned API header without changing
         try std.testing.expect(stream.waitForThread(5_000));
         mock.stop();
         stopped = true;
-        try std.testing.expectEqual(std.mem.eql(u8, provider, "github-copilot"), mock.saw_copilot_api_version.load(.acquire));
+        try std.testing.expect(mock.saw_chat_path.load(.acquire));
+        const copilot = std.mem.eql(u8, provider, "github-copilot");
+        try std.testing.expectEqual(copilot, mock.saw_copilot_api_version.load(.acquire));
+        try std.testing.expectEqual(copilot, mock.saw_copilot_initiator.load(.acquire));
+        try std.testing.expectEqual(copilot, mock.saw_copilot_intent.load(.acquire));
+        try std.testing.expectEqual(std.mem.eql(u8, provider, "kimi"), mock.saw_kimi_agent.load(.acquire));
     }
 }
