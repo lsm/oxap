@@ -1012,18 +1012,27 @@ fn parseAnthropicEventType(data: []const u8, allocator: std.mem.Allocator) !Pars
     }
 
     if (std.mem.eql(u8, type_val.string, "error")) {
-        var err_msg: []const u8 = "anthropic api error";
-        if (obj.get("error")) |ev| {
-            if (ev == .object) {
-                if (ev.object.get("message")) |m| {
-                    if (m == .string) err_msg = m.string;
-                }
-            }
-        }
-        return .{ .api_error = try allocator.dupe(u8, err_msg) };
+        return .{ .api_error = try allocator.dupe(u8, apiErrorMessage(obj)) };
     }
 
     return .{ .none = {} };
+}
+
+fn apiErrorMessage(obj: std.json.ObjectMap) []const u8 {
+    const fallback = "anthropic api error";
+    const detail = obj.get("error") orelse return fallback;
+    if (detail != .object) return fallback;
+    const message = detail.object.get("message") orelse return fallback;
+    return if (message == .string) message.string else fallback;
+}
+
+fn rawApiError(allocator: std.mem.Allocator, body: []const u8) ?[]u8 {
+    const parsed = std.json.parseFromSlice(std.json.Value, allocator, body, .{}) catch return null;
+    defer parsed.deinit();
+    if (parsed.value != .object) return null;
+    const kind = parsed.value.object.get("type") orelse return null;
+    if (kind != .string or !std.mem.eql(u8, kind.string, "error")) return null;
+    return allocator.dupe(u8, apiErrorMessage(parsed.value.object)) catch null;
 }
 
 const ThreadCtx = struct {
@@ -1321,12 +1330,19 @@ fn runThread(ctx: *ThreadCtx) void {
         return;
     }
 
+    var transfer_buf: [4096]u8 = undefined;
+    readStream(ctx, compat.http.responseReader(&response, &transfer_buf));
+}
+
+fn readStream(ctx: *ThreadCtx, reader: *compat.http.ResponseReader) void {
+    const allocator = ctx.allocator;
+    const stream = ctx.stream;
+    const model = ctx.model;
+    const cancel_token = ctx.cancel_token;
+
     var parser = sse_parser.SSEParser.init(allocator);
     defer parser.deinit();
-
-    var transfer_buf: [4096]u8 = undefined;
     var read_buf: [8192]u8 = undefined;
-    const reader = compat.http.responseReader(&response, &transfer_buf);
 
     const BlockInfo = struct {
         content_type: ParseResult.ContentType,
@@ -1441,6 +1457,7 @@ fn runThread(ctx: *ThreadCtx) void {
                             _ = stream.pushBlocking(.{ .thinking_start = .{ .content_index = content_idx, .partial = partial } });
                         },
                         .tool_use => {
+                            defer result.deinit(allocator);
                             _ = tc_tracker.startCall(cbs.index, content_idx, cbs.tool_id, cbs.tool_name) catch {};
 
                             _ = stream.pushBlocking(.{ .toolcall_start = .{
@@ -1449,15 +1466,13 @@ fn runThread(ctx: *ThreadCtx) void {
                                 .name = cbs.tool_name,
                                 .partial = createPartialMessage(model),
                             } });
-
-                            allocator.free(cbs.tool_id);
-                            allocator.free(cbs.tool_name);
                         },
                     }
 
                     block_map.put(cbs.index, .{ .content_type = cbs.block_type, .content_index = content_idx }) catch {};
                 },
                 .content_block_delta => |cbd| {
+                    defer result.deinit(allocator);
                     if (block_map.get(cbd.index)) |block_info| {
                         const partial = createPartialMessage(model);
 
@@ -1465,16 +1480,13 @@ fn runThread(ctx: *ThreadCtx) void {
                             .text => |txt| {
                                 current_text.appendSlice(allocator, txt) catch {};
                                 _ = stream.pushBlocking(.{ .text_delta = .{ .content_index = block_info.content_index, .delta = txt, .partial = partial } });
-                                allocator.free(txt);
                             },
                             .thinking => |thk| {
                                 current_thinking.appendSlice(allocator, thk) catch {};
                                 _ = stream.pushBlocking(.{ .thinking_delta = .{ .content_index = block_info.content_index, .delta = thk, .partial = partial } });
-                                allocator.free(thk);
                             },
                             .signature => |sig| {
                                 current_thinking_signature.appendSlice(allocator, sig) catch {};
-                                allocator.free(sig);
                             },
                             .input_json => |json_delta| {
                                 tc_tracker.appendDelta(cbd.index, json_delta) catch {};
@@ -1486,12 +1498,7 @@ fn runThread(ctx: *ThreadCtx) void {
                                         .partial = createPartialMessage(model),
                                     } });
                                 }
-                                allocator.free(json_delta);
                             },
-                        }
-                    } else {
-                        switch (cbd.delta) {
-                            inline else => |s| allocator.free(s),
                         }
                     }
                 },
@@ -1501,13 +1508,7 @@ fn runThread(ctx: *ThreadCtx) void {
 
                         switch (block_info.content_type) {
                             .text => {
-                                const text_copy = allocator.dupe(u8, current_text.items) catch {
-                                    ctx.deinit();
-                                    stream.completeWithError("oom text");
-                                    return;
-                                };
-                                content_blocks.append(allocator, .{ .text = .{ .text = text_copy } }) catch {
-                                    allocator.free(text_copy);
+                                appendTextBlock(allocator, &content_blocks, current_text.items) catch {
                                     ctx.deinit();
                                     stream.completeWithError("oom text");
                                     return;
@@ -1557,7 +1558,7 @@ fn runThread(ctx: *ThreadCtx) void {
                 },
                 .message_stop => {},
                 .api_error => |err| {
-                    defer allocator.free(err);
+                    defer result.deinit(allocator);
                     ctx.deinit();
                     stream.completeWithError(err);
                     return;
@@ -1587,13 +1588,7 @@ fn runThread(ctx: *ThreadCtx) void {
     usage.calculateCost(model.cost);
 
     if (content_blocks.items.len == 0 and current_text.items.len > 0) {
-        const text_copy = allocator.dupe(u8, current_text.items) catch {
-            ctx.deinit();
-            stream.completeWithError("oom text");
-            return;
-        };
-        content_blocks.append(allocator, .{ .text = .{ .text = text_copy } }) catch {
-            allocator.free(text_copy);
+        appendTextBlock(allocator, &content_blocks, current_text.items) catch {
             ctx.deinit();
             stream.completeWithError("oom text");
             return;
@@ -1606,30 +1601,9 @@ fn runThread(ctx: *ThreadCtx) void {
         defer if (err_owned) |e| allocator.free(e);
 
         if (raw_body.items.len > 0) {
-            if (std.json.parseFromSlice(std.json.Value, allocator, raw_body.items, .{})) |body_json| {
-                defer body_json.deinit();
-                if (body_json.value == .object) {
-                    if (body_json.value.object.get("type")) |bt| {
-                        if (bt == .string and std.mem.eql(u8, bt.string, "error")) {
-                            var emsg: []const u8 = "anthropic api error";
-                            if (body_json.value.object.get("error")) |e| {
-                                if (e == .object) {
-                                    if (e.object.get("message")) |m| {
-                                        if (m == .string) emsg = m.string;
-                                    }
-                                }
-                            }
-                            err_owned = allocator.dupe(u8, emsg) catch null;
-                            if (err_owned) |e| err_text = e;
-                        }
-                    }
-                }
-            } else |_| {}
-
-            if (err_owned == null) {
-                err_owned = std.fmt.allocPrint(allocator, "anthropic: empty response ({d} raw bytes, no SSE events)", .{raw_body.items.len}) catch null;
-                if (err_owned) |e| err_text = e;
-            }
+            err_owned = rawApiError(allocator, raw_body.items) orelse
+                (std.fmt.allocPrint(allocator, "anthropic: empty response ({d} raw bytes, no SSE events)", .{raw_body.items.len}) catch null);
+            if (err_owned) |e| err_text = e;
         }
 
         ctx.deinit();
@@ -1672,6 +1646,12 @@ fn runThread(ctx: *ThreadCtx) void {
     ctx.deinit();
 
     ai_types.settleProviderOutcome(stream, out);
+}
+
+fn appendTextBlock(allocator: std.mem.Allocator, blocks: *std.ArrayList(ai_types.AssistantContent), text: []const u8) !void {
+    const copy = try allocator.dupe(u8, text);
+    errdefer allocator.free(copy);
+    try blocks.append(allocator, .{ .text = .{ .text = copy } });
 }
 
 fn createPartialMessage(model: ai_types.Model) ai_types.AssistantMessage {
@@ -2672,6 +2652,36 @@ test "an anthropic rate limit retries the same body before emitting events" {
         try tags.append(allocator, std.meta.activeTag(polled));
     }
     try std.testing.expectEqualSlices(EventTag, &.{ .start, .toolcall_start, .toolcall_delta, .toolcall_delta, .toolcall_end }, tags.items);
+}
+
+test "anthropic errors in SSE and raw JSON settle after the start event" {
+    const allocator = std.testing.allocator;
+    const body = "{\"type\":\"error\",\"error\":{\"message\":\"server refused\"}}";
+    for ([_][]const u8{ body, "data: " ++ body ++ "\n\n", "data: " ++ body }) |fixture| {
+        var mock = try MockAnthropicServer.listen(fixture);
+        defer mock.stop();
+        const base_url = try mock.baseUrl(allocator);
+        defer allocator.free(base_url);
+        try mock.start();
+
+        const stream = try streamSimpleAnthropicMessages(
+            regressionModel("anthropic-messages", "anthropic", base_url),
+            regressionContext(),
+            .{ .api_key = "test-key" },
+            allocator,
+        );
+        defer {
+            stream.deinit();
+            allocator.destroy(stream);
+        }
+
+        try std.testing.expect(stream.waitForThread(5_000));
+        try std.testing.expectEqualStrings("server refused", stream.getError() orelse return error.TestUnexpectedResult);
+        var first = stream.poll() orelse return error.TestUnexpectedResult;
+        defer ai_types.deinitAssistantMessageEvent(allocator, &first);
+        try std.testing.expect(first == .start);
+        try std.testing.expect(stream.poll() == null);
+    }
 }
 
 test "a streamed tool call frees the id and name it hands the consumer" {
