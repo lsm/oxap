@@ -2745,7 +2745,7 @@ fn streamResponsesFrom(mock: *MockResponsesServer, service_tier: ?ai_types.Servi
     }, .{ .messages = &messages }, .{
         .api_key = ai_types.OwnedSlice(u8).initBorrowed("test-key"),
         .service_tier = service_tier,
-        .retry = if (mock.rate_limit_first) .{ .max_rate_limit_retries = 1 } else null,
+        .retry = .{ .max_rate_limit_retries = if (mock.rate_limit_first) 1 else null },
     }, allocator);
     defer {
         stream.deinit();
