@@ -1113,6 +1113,46 @@ fn buildAnthropicHeaders(allocator: std.mem.Allocator, api_key: []const u8, mode
     return out;
 }
 
+const RequestTarget = struct {
+    url: []const u8,
+    uri: std.Uri,
+    header_set: AnthropicHeaderSet,
+    user_agent: ?[]const u8,
+
+    fn deinit(self: *RequestTarget, allocator: std.mem.Allocator) void {
+        self.header_set.deinit(allocator);
+        allocator.free(self.url);
+        self.* = undefined;
+    }
+};
+
+fn buildRequestTarget(
+    allocator: std.mem.Allocator,
+    model: ai_types.Model,
+    api_key: []const u8,
+    conversation_id: ?[]const u8,
+) error{ BuildUrl, InvalidUrl, BuildHeaders }!RequestTarget {
+    const url = provider_catalog.joinModelUrlOwned(allocator, model, request_wire) catch return error.BuildUrl;
+    errdefer allocator.free(url);
+
+    const uri = std.Uri.parse(url) catch return error.InvalidUrl;
+
+    var header_set = buildAnthropicHeaders(allocator, api_key, model.headers) catch return error.BuildHeaders;
+    errdefer header_set.deinit(allocator);
+
+    const session_header = sessionHeaderFor(model);
+    if (conversation_id) |id| if (session_header) |name| {
+        header_set.headers.append(allocator, .{ .name = name, .value = id }) catch return error.BuildHeaders;
+    };
+
+    return .{
+        .url = url,
+        .uri = uri,
+        .header_set = header_set,
+        .user_agent = if (session_header != null) client_user_agent else null,
+    };
+}
+
 const ThinkingEnd = enum { ended, oom };
 
 fn endThinkingBlock(
@@ -1153,7 +1193,6 @@ fn runThread(ctx: *ThreadCtx) void {
     const stream = ctx.stream;
     defer stream.markThreadDone();
     const model = ctx.model;
-    const api_key = ctx.api_key;
     const request_body = ctx.request_body;
     const cancel_token = ctx.cancel_token;
     const on_payload_fn = ctx.on_payload_fn;
@@ -1178,33 +1217,16 @@ fn runThread(ctx: *ThreadCtx) void {
         return;
     };
 
-    const url = provider_catalog.joinModelUrlOwned(allocator, model, request_wire) catch {
+    var target = buildRequestTarget(allocator, model, ctx.api_key, ctx.conversation_id) catch |err| {
         ctx.deinit();
-        stream.completeWithError("oom building url");
+        stream.completeWithError(switch (err) {
+            error.BuildUrl => "oom building url",
+            error.InvalidUrl => "invalid anthropic URL",
+            error.BuildHeaders => "oom headers",
+        });
         return;
     };
-    defer allocator.free(url);
-
-    const uri = std.Uri.parse(url) catch {
-        ctx.deinit();
-        stream.completeWithError("invalid anthropic URL");
-        return;
-    };
-
-    var header_set = buildAnthropicHeaders(allocator, api_key, model.headers) catch {
-        ctx.deinit();
-        stream.completeWithError("oom headers");
-        return;
-    };
-    defer header_set.deinit(allocator);
-    if (ctx.conversation_id) |id| if (sessionHeaderFor(model)) |header_name| {
-        header_set.headers.append(allocator, .{ .name = header_name, .value = id }) catch {
-            ctx.deinit();
-            stream.completeWithError("oom headers");
-            return;
-        };
-    };
-    const headers = header_set.headers.items;
+    defer target.deinit(allocator);
 
     var attempts = retry_util.Attempts.init(if (retry_options) |ro| ro.max_retry_delay_ms else null, if (retry_options) |ro| ro.max_rate_limit_retries else null);
 
@@ -1236,10 +1258,10 @@ fn runThread(ctx: *ThreadCtx) void {
             return;
         }
 
-        req = http_client.openRequest(.POST, uri, .{
-            .extra_headers = headers,
+        req = http_client.openRequest(.POST, target.uri, .{
+            .extra_headers = target.header_set.headers.items,
             .accept_encoding = "identity",
-            .user_agent = if (sessionHeaderFor(model) != null) client_user_agent else null,
+            .user_agent = target.user_agent,
         }) catch {
             if (attempts.afterTransportError()) |delay| {
                 if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
@@ -1882,6 +1904,44 @@ test "the anthropic request url drops the wire's version only when the fact says
         defer std.testing.allocator.free(url);
         try std.testing.expectEqualStrings(case.want, url);
     }
+}
+
+test "the anthropic request target releases its URL and headers when allocation fails" {
+    const Probe = struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            var model = regressionModel("anthropic-messages", "opencode-go", "https://example.invalid");
+            model.headers = &.{
+                .{ .name = "x-tenant", .value = "test" },
+                .{ .name = "x-region", .value = "test" },
+                .{ .name = "x-project", .value = "test" },
+            };
+            var target = buildRequestTarget(allocator, model, "sk-ant-oat-test", "session") catch |err| switch (err) {
+                error.BuildUrl, error.BuildHeaders => return error.OutOfMemory,
+                error.InvalidUrl => return err,
+            };
+            defer target.deinit(allocator);
+            try std.testing.expectEqualStrings("example.invalid", target.uri.host.?.percent_encoded);
+            try std.testing.expectEqualStrings(client_user_agent, target.user_agent.?);
+        }
+    };
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, Probe.run, .{});
+}
+
+test "an invalid anthropic URL fails before the start event" {
+    const allocator = std.testing.allocator;
+    const stream = try streamSimpleAnthropicMessages(
+        regressionModel("anthropic-messages", "anthropic", "missing-scheme"),
+        regressionContext(),
+        .{ .api_key = "test-key" },
+        allocator,
+    );
+    defer {
+        stream.deinit();
+        allocator.destroy(stream);
+    }
+    try std.testing.expect(stream.waitForThread(5_000));
+    try std.testing.expectEqualStrings("invalid anthropic URL", stream.getError() orelse return error.TestUnexpectedResult);
+    try std.testing.expect(stream.poll() == null);
 }
 
 test "anthropicErrorDetail surfaces the API error type and message" {
