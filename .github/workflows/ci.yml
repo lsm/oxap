@@ -62,6 +62,13 @@ jobs:
         run: go test ./...
       - name: Race test
         run: go test -race ./...
+      - name: Check inference provider wire outcomes
+        run: |
+          probe_home=$(mktemp -d)
+          trap 'rm -rf "$probe_home"' EXIT
+          env -i PATH="$PATH" HOME="$probe_home" NODE_ENV=test \
+            GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" \
+            go run go/internal/inferenceserve/testdata/sse-smoke.go
       - name: Check executable core
         run: go run ./go/cmd/goxap check
       - name: Record adapter evidence
