@@ -1,8 +1,16 @@
 mod support;
 
+use std::sync::Arc;
+
+use futures::executor::block_on;
+use oxap_adapter::{
+    Adapter, BoxFuture, Descriptor, Error, EventStream, InteractionResolution, OpenRequest,
+    Recovery, ResumeRequest, Session, SubmitRequest,
+};
 use oxap_protocol::{
     Envelope, EnvelopeType, Message, MessageContent, MessageRole, MessageSubmitRequest,
-    RequestedDeliveryMode, SessionCompactRequest,
+    MessageSubmitResponse, RequestedDeliveryMode, RunCancelResponse, RunId, RunStatus,
+    SessionCompactRequest, SessionState,
 };
 use oxap_serve::stdio::StdioOptions;
 use oxap_serve::{Hub, Registry};
@@ -233,4 +241,145 @@ fn an_unframable_steer_acknowledgement_leaves_the_run_it_steered_running() {
         "{:?}",
         state.active_runs
     );
+}
+
+#[derive(Clone, Copy)]
+enum Rollback {
+    SettlesBeforeCancel,
+    AcknowledgesWithoutSettling,
+}
+
+struct RollbackAdapter(Rollback);
+
+impl Adapter for RollbackAdapter {
+    fn probe(&self) -> BoxFuture<'_, Descriptor> {
+        Box::pin(async { Ok(Descriptor::default()) })
+    }
+
+    fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn Session>> {
+        Box::pin(async move {
+            let memory = oxap_adapter::memory::Memory::new(Default::default())
+                .open(request)
+                .await?;
+            Ok(Box::new(RollbackSession(self.0, memory)) as Box<dyn Session>)
+        })
+    }
+}
+
+struct RollbackSession(Rollback, Box<dyn Session>);
+
+impl Session for RollbackSession {
+    fn submit(
+        &self,
+        request: SubmitRequest,
+    ) -> BoxFuture<'_, (MessageSubmitResponse, EventStream)> {
+        self.1.submit(request)
+    }
+
+    fn state(&self) -> BoxFuture<'_, SessionState> {
+        self.1.state()
+    }
+
+    fn resolve(&self, resolution: InteractionResolution) -> BoxFuture<'_, ()> {
+        self.1.resolve(resolution)
+    }
+
+    fn cancel(&self, run_id: RunId) -> BoxFuture<'_, RunCancelResponse> {
+        Box::pin(async move {
+            match self.0 {
+                Rollback::SettlesBeforeCancel => {
+                    self.1.cancel(run_id.clone()).await?;
+                    Err(Error::RunAlreadyTerminal {
+                        run_id: Some(run_id),
+                        status: Some(RunStatus::CANCELLED),
+                    })
+                }
+                Rollback::AcknowledgesWithoutSettling => Ok(RunCancelResponse {
+                    session_id: "s".into(),
+                    run_id,
+                    accepted: true,
+                    status: RunStatus::CANCELLING,
+                }),
+            }
+        })
+    }
+
+    fn resume(&self, request: ResumeRequest) -> BoxFuture<'_, (Recovery, EventStream)> {
+        self.1.resume(request)
+    }
+
+    fn close(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            if let Some(run) = self.1.state().await?.active_run_id {
+                self.1.cancel(run).await?;
+            }
+            self.1.close().await
+        })
+    }
+}
+
+fn unframable_rollback(rollback: Rollback, expected: &str) -> Value {
+    let mut registry = Registry::new();
+    registry
+        .register("scripted", Arc::new(RollbackAdapter(rollback)))
+        .unwrap();
+    let hub = Hub::new(registry);
+    let entry = block_on(hub.open(
+        "scripted",
+        OpenRequest {
+            session_id: "s".into(),
+            ..OpenRequest::default()
+        },
+    ))
+    .unwrap();
+    let line = submit_line(
+        1,
+        &envelope(
+            EnvelopeType::SESSION_MESSAGE_SUBMIT_REQUEST,
+            &"x".repeat(400),
+            &submit("s"),
+        ),
+    );
+    let options = StdioOptions {
+        frame_limit: line.len() + 8,
+        ..StdioOptions::default()
+    };
+    let answered = lines_within(&hub, &[line], &options);
+    let state = lines(
+        &hub,
+        &[r#"{"id":2,"op":"state","session_id":"s"}"#.to_owned()],
+    );
+    block_on(entry.session.close()).unwrap();
+
+    assert_eq!(answered.len(), 1);
+    assert_eq!(answered[0]["id"], 1);
+    assert_eq!(answered[0]["ok"], false);
+    assert_eq!(answered[0]["error"]["code"], "response_too_large");
+    assert_eq!(
+        answered[0]["error"]["message"],
+        format!("the submit acknowledgement exceeds the frame limit; {expected}")
+    );
+    assert_eq!(state[0]["ok"], true, "{}", state[0]);
+    state[0]["result"]["payload"].clone()
+}
+
+#[test]
+fn an_unframable_acknowledgement_reports_when_rollback_finds_the_run_settled() {
+    let state = unframable_rollback(
+        Rollback::SettlesBeforeCancel,
+        "the run settled before the rollback",
+    );
+    assert_eq!(state["status"], "idle");
+    assert!(state["active_run_id"].is_null());
+    assert!(state["active_runs"].is_null());
+}
+
+#[test]
+fn an_unframable_acknowledgement_reports_when_cancellation_has_not_settled() {
+    let state = unframable_rollback(
+        Rollback::AcknowledgesWithoutSettling,
+        "the run's cancellation did not settle within the rollback window and may still be live",
+    );
+    assert!(state["active_run_id"].is_string(), "{state}");
+    assert_eq!(state["active_runs"][0]["run_id"], state["active_run_id"]);
 }
