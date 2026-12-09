@@ -234,6 +234,7 @@ type responseShape struct {
 type signalShape struct {
 	Event    string          `json:"event"`
 	ID       int64           `json:"id"`
+	Session  string          `json:"session_id"`
 	Sequence *uint64         `json:"sequence"`
 	Envelope json.RawMessage `json:"envelope"`
 }
@@ -419,6 +420,23 @@ func driveFullSession(t *testing.T, c *child) {
 
 	c.send(`{"id":22,"op":"close","session_id":"e2e"}`)
 	c.response(22)
+
+	firstEnding := len(c.transcript)
+	pending := map[int64]struct{}{5: {}, 21: {}}
+	for len(pending) > 0 {
+		line := c.signal()
+		var signal signalShape
+		if err := json.Unmarshal([]byte(line), &signal); err != nil {
+			t.Fatal(err)
+		}
+		if _, waiting := pending[signal.ID]; !waiting || signal.Event != "oxap-session-closed" || signal.Session != "e2e" {
+			t.Fatalf("unexpected closing signal: %s", line)
+		}
+		delete(pending, signal.ID)
+	}
+	sort.Slice(c.transcript[firstEnding:], func(i, j int) bool {
+		return c.decode(c.transcript[firstEnding+i]).ID < c.decode(c.transcript[firstEnding+j]).ID
+	})
 
 	if err := c.stdin.Close(); err != nil {
 		t.Fatal(err)
