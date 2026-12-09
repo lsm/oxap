@@ -33,9 +33,9 @@ func TestSessionEventFramingPreservesRunCursor(t *testing.T) {
 	if !strings.Contains(string(parsed["envelope"]), `"sequence":9`) {
 		t.Fatalf("missing session sequence: %s", line)
 	}
-	run, after := advanceCursor("r", 4, event)
-	if run != "r" || after != 4 {
-		t.Fatalf("cursor: %q %d", run, after)
+	cursor := runCursor{run: "r", sequence: 4}
+	if got := cursor.advance(event); got != cursor {
+		t.Fatalf("cursor: %+v, want %+v", got, cursor)
 	}
 	event.RunID = "r"
 	if got := runEventSequence(event); got == nil || *got != 9 {
