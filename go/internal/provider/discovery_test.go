@@ -269,6 +269,63 @@ func TestAFreshListingIsServedWithoutAFetchUntilAForcedRefresh(t *testing.T) {
 	}
 }
 
+func TestForcedRefreshWithAnUnusableListingPreservesTheCacheAndRefusal(t *testing.T) {
+	const id = "minimax-coding-plan"
+	ctx := context.Background()
+	for _, response := range []struct {
+		name   string
+		answer listingAnswer
+	}{
+		{"malformed", listingAnswer{status: http.StatusOK, body: `{"data":[`}},
+		{"empty", listingOf()},
+	} {
+		for _, state := range []struct {
+			name     string
+			refusal  bool
+			fallback []string
+		}{
+			{"stale cache", false, []string{id + "/cached"}},
+			{"remembered refusal", true, nil},
+		} {
+			t.Run(response.name+"/"+state.name, func(t *testing.T) {
+				server := newListingServer(t, map[string]listingAnswer{id: listingOf("cached")})
+				key := "sk-oxap-stored"
+				d := Discoverer{
+					Catalog: server.catalog(t, id),
+					Stored:  func(string) *providercatalog.StoredCredential { return &providercatalog.StoredCredential{APIKey: &key} },
+					Cache:   ListingCache{Dir: t.TempDir()},
+				}
+				d.Discover(ctx, DiscoverForceFetch)
+				old := time.Now().Add(-2 * ListingMaxAge)
+				if err := os.Chtimes(filepath.Join(d.Cache.Dir, "catalog-"+id+".json"), old, old); err != nil {
+					t.Fatal(err)
+				}
+				if state.refusal {
+					server.answer(id, listingAnswer{status: http.StatusUnauthorized})
+					d.Discover(ctx, DiscoverForceFetch)
+				}
+				server.answer(id, response.answer)
+				hits := server.hitsFor(id)
+				for range 2 {
+					found := d.Discover(ctx, DiscoverForceFetch)
+					if got := modelKeys(found); !slices.Equal(got, state.fallback) || len(found.KeyRefused) != 0 {
+						t.Fatalf("forced models = %v, refused = %v, want %v and no new refusal", got, found.KeyRefused, state.fallback)
+					}
+				}
+				if got := server.hitsFor(id) - hits; got != 2 {
+					t.Fatalf("forced refreshes made %d requests, want 2", got)
+				}
+				if state.refusal {
+					found := d.Discover(ctx, DiscoverAllowCache)
+					if len(found.Models) != 0 || !slices.Equal(found.KeyRefused, []string{id}) || server.hitsFor(id) != hits+2 {
+						t.Fatalf("cached discovery = %+v, want remembered refusal without a request", found)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestOneStoredOpenCodeCredentialListsBothOfferingsAndRemovingItListsNeither(t *testing.T) {
 	server := newListingServer(t, map[string]listingAnswer{
 		"opencode-go":  listingOf("glm-5.3"),
