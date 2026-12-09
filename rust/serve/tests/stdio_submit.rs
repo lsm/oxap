@@ -309,7 +309,12 @@ impl Session for RollbackSession {
     }
 
     fn close(&self) -> BoxFuture<'_, ()> {
-        self.1.close()
+        Box::pin(async move {
+            if let Some(run) = self.1.state().await?.active_run_id {
+                self.1.cancel(run).await?;
+            }
+            self.1.close().await
+        })
     }
 }
 
