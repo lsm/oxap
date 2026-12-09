@@ -42,7 +42,7 @@ struct Request {
     line: usize,
     envelope: Envelope,
     capability_revision: String,
-    settled_under: String,
+    settled_under: Option<String>,
     session: String,
     run: String,
     interaction: String,
@@ -59,7 +59,6 @@ pub(crate) struct State {
     requests: HashMap<String, Request>,
     current_capability: String,
     previous_capability: String,
-    settling: bool,
     capabilities_stale: bool,
     runs: HashMap<String, runs::Run>,
     active: HashMap<String, String>,
@@ -331,9 +330,7 @@ fn envelope_interaction(e: &Envelope) -> String {
     }
 }
 
-const REFRESH_EXEMPT: [EnvelopeType; 7] = [
-    EnvelopeType::PROTOCOL_INITIALIZE_REQUEST,
-    EnvelopeType::CAPABILITIES_REQUEST,
+const SETTLEMENT_REQUESTS: [EnvelopeType; 5] = [
     EnvelopeType::RUN_CANCEL_REQUEST,
     EnvelopeType::ACTION_PERMISSION_RESOLVE_REQUEST,
     EnvelopeType::USER_INPUT_RESOLVE_REQUEST,
@@ -348,6 +345,46 @@ const REVISION_EXEMPT: [EnvelopeType; 4] = [
     EnvelopeType::ERROR_RESPONSE,
 ];
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RevisionUse {
+    Ordinary,
+    Settlement,
+    SettlementRequest,
+}
+
+impl RevisionUse {
+    fn decide(
+        e: &Envelope,
+        previous: Option<&str>,
+        is_response: bool,
+        request_revision: Option<&str>,
+    ) -> Self {
+        let Some(revision) = e.capability_revision.as_deref().filter(|r| !r.is_empty()) else {
+            return Self::Ordinary;
+        };
+        if is_response {
+            return if request_revision == Some(revision) {
+                Self::Settlement
+            } else {
+                Self::Ordinary
+            };
+        }
+        if previous != Some(revision) {
+            return Self::Ordinary;
+        }
+        let kind = &e.envelope_type;
+        if *kind == EnvelopeType::ACTION_PERMISSION_RESOLVED
+            || *kind == EnvelopeType::USER_INPUT_RESOLVED
+        {
+            Self::Settlement
+        } else if SETTLEMENT_REQUESTS.contains(kind) {
+            Self::SettlementRequest
+        } else {
+            Self::Ordinary
+        }
+    }
+}
+
 impl State {
     pub fn new(fixture: &str) -> Self {
         Self {
@@ -359,7 +396,6 @@ impl State {
             requests: HashMap::new(),
             current_capability: String::new(),
             previous_capability: String::new(),
-            settling: false,
             capabilities_stale: false,
             runs: HashMap::new(),
             active: HashMap::new(),
@@ -469,8 +505,9 @@ impl State {
             return;
         }
         self.ids.insert(id.clone(), i);
-        let revision = e.capability_revision.clone().unwrap_or_default();
-        if self.packed_role(&e.envelope_type, "request") {
+        let revision = e.capability_revision.as_deref().unwrap_or_default();
+        let is_request = self.packed_role(&e.envelope_type, "request");
+        if is_request {
             let (session, run) = if self.extension_scoped(&e.envelope_type) {
                 packed::scope(e)
             } else {
@@ -484,8 +521,8 @@ impl State {
                 index: i,
                 line,
                 envelope: e.clone(),
-                capability_revision: revision.clone(),
-                settled_under: String::new(),
+                capability_revision: revision.to_owned(),
+                settled_under: None,
                 session,
                 run,
                 interaction: envelope_interaction(e),
@@ -494,10 +531,30 @@ impl State {
             };
             self.requests.insert(id, request);
         }
-        let duplicate_response =
-            self.packed_role(&e.envelope_type, "response") && !self.response(at, e);
-        self.settling = self.settles_under_previous(e);
-        if !self.settling
+        let is_response = self.packed_role(&e.envelope_type, "response");
+        let duplicate_response = is_response && !self.response(at, e);
+        let settled_request_revision = is_response
+            .then(|| {
+                e.in_reply_to
+                    .as_ref()
+                    .map(|reply| reply.as_str())
+                    .unwrap_or_default()
+            })
+            .and_then(|reply| self.requests.get(reply))
+            .and_then(|request| request.settled_under.as_deref());
+        let revision_use = RevisionUse::decide(
+            e,
+            self.capabilities_stale
+                .then_some(self.previous_capability.as_str()),
+            is_response,
+            settled_request_revision,
+        );
+        if revision_use == RevisionUse::SettlementRequest {
+            if let Some(request) = self.requests.get_mut(e.id.as_str()) {
+                request.settled_under = Some(revision.to_owned());
+            }
+        }
+        if revision_use == RevisionUse::Ordinary
             && !revision.is_empty()
             && !self.current_capability.is_empty()
             && revision != self.current_capability
@@ -511,7 +568,7 @@ impl State {
                 "/capability_revision",
                 "operation uses a stale capability revision",
                 &current,
-                &revision,
+                revision,
                 &[],
             );
         }
@@ -532,7 +589,7 @@ impl State {
             && !self.current_capability.is_empty()
             && revision != self.current_capability
         {
-            self.pack_envelope(at, e);
+            self.pack_envelope(at, e, revision_use);
             return;
         }
         self.payload_scope(at, e);
@@ -552,17 +609,17 @@ impl State {
             self.snapshot_descriptor();
         }
         self.record_features(e);
-        self.feature_for(at, e);
+        self.feature_for(at, e, revision_use);
         self.auth_dispatch(at, e);
         self.redelivery_held(e);
-        self.run_dispatch(at, e);
+        self.run_dispatch(at, e, revision_use);
         self.mark_started_model(at, e);
         self.reconcile_held_positions();
-        self.participants_from(at, e);
+        self.participants_from(at, e, revision_use);
         self.controls_dispatch(at, e);
         let t = &e.envelope_type;
         if *t == EnvelopeType::CAPABILITIES_RESPONSE {
-            self.current_capability = revision;
+            self.current_capability = revision.to_owned();
             self.capabilities_stale = false;
         } else if *t == EnvelopeType::CAPABILITIES_UPDATED {
             let p: CapabilitiesUpdated = payload(e);
@@ -590,12 +647,14 @@ impl State {
                 );
             }
             self.previous_capability = self.current_capability.clone();
-            self.current_capability = revision;
+            self.current_capability = revision.to_owned();
             self.capabilities_stale = true;
             self.limits = None;
-        } else if self.packed_role(t, "request")
+        } else if is_request
             && self.capabilities_stale
-            && !REFRESH_EXEMPT.contains(t)
+            && *t != EnvelopeType::PROTOCOL_INITIALIZE_REQUEST
+            && *t != EnvelopeType::CAPABILITIES_REQUEST
+            && !SETTLEMENT_REQUESTS.contains(t)
         {
             self.add(
                 codes::STALE_CAPABILITY_REVISION,
@@ -605,48 +664,11 @@ impl State {
                 "request occurred before the refreshed capabilities capabilities.updated owes",
             );
         }
-        if self.extension_scoped(&e.envelope_type)
-            && !self.extension_run_event(e)
-            && !self.packed_role(&e.envelope_type, "request")
-        {
+        if self.extension_scoped(&e.envelope_type) && !self.extension_run_event(e) && !is_request {
             let (session, run) = packed::scope(e);
             self.check_scope(at, e, &session, &run);
         }
-        self.pack_envelope(at, e);
-    }
-
-    fn settles_under_previous(&mut self, e: &Envelope) -> bool {
-        let Some(revision) = e.capability_revision.as_deref().filter(|r| !r.is_empty()) else {
-            return false;
-        };
-        if self.packed_role(&e.envelope_type, "response") {
-            return self
-                .requests
-                .get(&os(&e.in_reply_to))
-                .is_some_and(|request| request.settled_under == revision);
-        }
-        if !self.capabilities_stale || revision != self.previous_capability {
-            return false;
-        }
-        let t = &e.envelope_type;
-        if *t == EnvelopeType::ACTION_PERMISSION_RESOLVED || *t == EnvelopeType::USER_INPUT_RESOLVED
-        {
-            return true;
-        }
-        if matches!(
-            t.as_str(),
-            "run.cancel.request"
-                | "action.permission.resolve.request"
-                | "user.input.resolve.request"
-                | "user.input.cancel.request"
-                | "action.call.resolve.request"
-        ) {
-            if let Some(request) = self.requests.get_mut(e.id.as_str()) {
-                request.settled_under = revision.to_owned();
-            }
-            return true;
-        }
-        false
+        self.pack_envelope(at, e, revision_use);
     }
 
     fn response(&mut self, at: (usize, usize), e: &Envelope) -> bool {
