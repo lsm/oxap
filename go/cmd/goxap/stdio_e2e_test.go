@@ -261,7 +261,9 @@ func TestHubStdioDrivesAFullSessionAsGoxapDoes(t *testing.T) {
 
 	goLines, zigLines := normalisedTranscript(t, goxap.transcript, sessionSelectionHubRevision), normalisedTranscript(t, zig.transcript, sessionSelectionHubRevision)
 	if len(goLines) != len(zigLines) {
-		t.Errorf("goxap answered %d lines and oxap answered %d", len(goLines), len(zigLines))
+		shared := min(len(goLines), len(zigLines))
+		t.Errorf("goxap answered %d lines and oxap answered %d\nextra goxap: %v\nextra oxap: %v",
+			len(goLines), len(zigLines), goLines[shared:], zigLines[shared:])
 	}
 	for i := 0; i < len(goLines) && i < len(zigLines); i++ {
 		if goLines[i] != zigLines[i] {
