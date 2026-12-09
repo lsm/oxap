@@ -3,6 +3,7 @@ package servestdio
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -103,6 +104,61 @@ func TestSessionEventStdioDeliveryAndUnframeableRecovery(t *testing.T) {
 	}
 	if ending.Event != signalStreamFailed || ending.RunID != "" || ending.Sequence != 0 || !strings.Contains(ending.Message, "read state") {
 		t.Fatalf("ending: %+v", ending)
+	}
+	if err := f.finish(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUnframeableSessionEventResumesAtTheDeliveredRunCursor(t *testing.T) {
+	hub := newTestHub(t, 64, 64)
+	session := openSessionEntry(t, hub, "task-events")
+	run, terminal := runToCompletion(t, hub, session)
+	f := startFrontend(t, hub, Options{FrameLimit: 800})
+	f.send(fmt.Sprintf(`{"id":1,"op":"events","session_id":"task-events","run_id":%q,"after":%d}`, run, terminal-1))
+	requireOK(t, f.expectResponse(1))
+	last := f.expectSignal(1, signalEnvelope)
+	if last.Sequence == nil || *last.Sequence != terminal {
+		t.Fatalf("expected run cursor %d, got %+v", terminal, last)
+	}
+
+	publish := func(kind protocol.EnvelopeType, id protocol.EnvelopeID, taskID string) {
+		t.Helper()
+		event, err := protocol.NewEnvelope(kind, id, struct {
+			TaskID string `json:"task_id"`
+		}{taskID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		event.SessionID = session.ID()
+		if err := session.PublishSessionEvent(event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish(protocol.TypeSessionTaskStarted, "task-started", "t")
+	if start := f.expectSignal(1, signalEnvelope); start.Sequence != nil {
+		t.Fatalf("session event has an outer run cursor: %+v", start)
+	}
+	publish(protocol.TypeSessionTaskEnded, "oversized", strings.Repeat("x", 1200))
+	var ending frameLimitLine
+	if err := json.Unmarshal([]byte(f.line()), &ending); err != nil {
+		t.Fatal(err)
+	}
+	if ending.Event != signalFrameLimit || ending.ID != 1 || ending.SessionID != string(session.ID()) ||
+		ending.RunID != string(run) || ending.Sequence != terminal || !strings.Contains(ending.Message, "read state") {
+		t.Fatalf("ending did not preserve run %q at %d: %+v", run, terminal, ending)
+	}
+
+	f.send(fmt.Sprintf(`{"id":2,"op":"events","session_id":%q,"run_id":%q,"after":%d}`, ending.SessionID, ending.RunID, ending.Sequence))
+	requireOK(t, f.expectResponse(2))
+	publish(protocol.TypeSessionTaskStarted, "next-task", "u")
+	next := f.expectSignal(2, signalEnvelope)
+	envelope, err := protocol.ParseEnvelope(next.Envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if envelope.ID != "next-task" || next.Sequence != nil {
+		t.Fatalf("resume must begin with the next live event, got %s", next.Envelope)
 	}
 	if err := f.finish(); err != nil {
 		t.Fatal(err)
