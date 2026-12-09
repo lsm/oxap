@@ -425,6 +425,9 @@ and the wrong side is fixed or the divergence recorded in its own section.
 
 ## Conventions
 
+- For work in `zig/`, follow the [Zig style guide](docs/style/zig.md).
+- For work in `rust/`, follow the [Rust style guide](docs/style/rust.md).
+- For work in `go/`, follow the [Go style guide](docs/style/go.md).
 - Commit subjects are `<area>: <imperative sentence>`, area being a package or
   adapter (`serve:`, `codex:`, `adapter:`, `zig:`, `fix:`).
 - Changing `schema/v0.1/*.json` requires matching edits to `protocol/`, the
