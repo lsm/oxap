@@ -152,7 +152,7 @@ fn an_unterminated_last_stop_is_not_applied_and_the_text_still_completes() {
 }
 
 #[test]
-fn an_empty_stream_fails_with_the_message_of_the_raw_error_body() {
+fn finishing_without_content_fails_with_the_message_of_the_raw_error_body() {
     let events = run_with(
         &StreamOptions::default(),
         || 42,
