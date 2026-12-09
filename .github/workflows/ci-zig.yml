@@ -116,6 +116,14 @@ jobs:
           zig build --build-file zig/build.zig build-http-connect-probe -Doptimize=ReleaseSafe
           python3 .claude/skills/verify/scripts/http-connect.py --binary zig/zig-out/bin/http-connect-probe --output-dir "$RUNNER_TEMP/http-connect"
 
+      - name: Verify Google provider retries and cancellation over loopback
+        if: matrix.group == 'providers'
+        run: |
+          zig build --build-file zig/build.zig build-google-provider-probe -Doptimize=ReleaseSafe
+          scratch=$(mktemp -d "$RUNNER_TEMP/oxap-google.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          env -i HOME="$scratch" TMPDIR="$scratch" PATH=/usr/bin:/bin NODE_ENV=test zig/zig-out/bin/google-provider-probe
+
       - name: Run ${{ matrix.group }} unit tests
         run: zig build --build-file zig/build.zig test-unit-${{ matrix.group }}
 
