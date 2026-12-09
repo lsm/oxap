@@ -1109,9 +1109,10 @@ func TestAdvanceCursorHoldsItsHighWaterMark(t *testing.T) {
 		{"the first envelope sets both", "", 0, at("run-1", 1), "run-1", 1},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			run, sequence := advanceCursor(protocol.RunID(testCase.run), testCase.sequence, testCase.envelope)
-			if string(run) != testCase.wantRun || sequence != testCase.wantSequence {
-				t.Fatalf("cursor (%s, %d), want (%s, %d)", run, sequence, testCase.wantRun, testCase.wantSequence)
+			start := runCursor{run: protocol.RunID(testCase.run), sequence: testCase.sequence}
+			got := start.advance(testCase.envelope)
+			if string(got.run) != testCase.wantRun || got.sequence != testCase.wantSequence {
+				t.Fatalf("cursor (%s, %d), want (%s, %d)", got.run, got.sequence, testCase.wantRun, testCase.wantSequence)
 			}
 		})
 	}

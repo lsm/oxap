@@ -1240,6 +1240,27 @@ func (s *Server) serveEvents(ctx context.Context, run *runState, request request
 	}()
 }
 
+type runCursor struct {
+	run      protocol.RunID
+	sequence uint64
+}
+
+type subscriptionEndingKind uint8
+
+const (
+	subscriptionQuiet subscriptionEndingKind = iota
+	subscriptionOverflow
+	subscriptionClosed
+	subscriptionFailed
+	subscriptionFrameLimit
+)
+
+type subscriptionEnding struct {
+	kind    subscriptionEndingKind
+	cursor  runCursor
+	message string
+}
+
 func (s *Server) pump(ctx context.Context, entry *serve.Session, subscription *serve.Subscription, id int64, resumeFrom uint64, lines chan<- outLine) {
 	defer subscription.Close()
 
@@ -1250,101 +1271,72 @@ func (s *Server) pump(ctx context.Context, entry *serve.Session, subscription *s
 		}
 	}
 
-	var deliveredRun protocol.RunID
-	deliveredSequence := resumeFrom
+	ending := s.pumpEvents(ctx, entry, subscription, id, runCursor{sequence: resumeFrom}, lines)
+	s.writeSubscriptionEnding(ctx, lines, id, entry.ID(), ending)
+}
+
+func (s *Server) pumpEvents(ctx context.Context, entry *serve.Session, subscription *serve.Subscription, id int64, cursor runCursor, lines chan<- outLine) subscriptionEnding {
 	for {
 		envelope, err := subscription.Next()
-		if err == nil {
-			data, marshalErr := json.Marshal(envelope)
-			if marshalErr != nil {
-
-				s.logger.Printf("servestdio: subscription %d: encode envelope: %v", id, marshalErr)
-				s.failSubscription(ctx, lines, entry, id, deliveredRun, deliveredSequence)
-				return
+		if err != nil {
+			var overflow *serve.OverflowError
+			switch {
+			case errors.As(err, &overflow):
+				return subscriptionEnding{kind: subscriptionOverflow, cursor: runCursor{overflow.RunID, overflow.LastSequence}}
+			case errors.Is(err, io.EOF):
+				if entry.IsClosed() {
+					return subscriptionEnding{kind: subscriptionClosed}
+				}
+				return subscriptionEnding{}
+			case ctx.Err() != nil:
+				return subscriptionEnding{}
+			default:
+				s.logger.Printf("servestdio: subscription %d: %v", id, err)
+				return streamFailure(cursor)
 			}
-			line := envelopeLine{
-				Event: signalEnvelope, ID: id, SessionID: string(entry.ID()),
-				Sequence: runEventSequence(envelope), Envelope: data,
-			}
-			sendErr := s.send(ctx, lines, line)
-			if errors.Is(sendErr, ErrLineTooLarge) && envelope.Type == protocol.TypeEndpointShutdownStarted {
-				var started struct {
-					Mode protocol.ShutdownMode `json:"mode"`
-				}
-				if envelope.DecodePayload(&started) == nil {
-					envelope.Payload, _ = json.Marshal(started)
-					line.Envelope, marshalErr = json.Marshal(envelope)
-					if marshalErr == nil {
-						sendErr = s.send(ctx, lines, line)
-					}
-				}
-				if errors.Is(sendErr, ErrLineTooLarge) {
-					continue
-				}
-			}
-			if sendErr != nil {
-				s.logger.Printf("servestdio: subscription %d: %v", id, sendErr)
-				if !errors.Is(sendErr, ErrLineTooLarge) {
-
-					return
-				}
-				if envelope.RunID == "" {
-					if deliveredRun == "" {
-						s.endSubscription(ctx, lines, id, streamFailedLine{Event: signalStreamFailed, ID: id, SessionID: string(entry.ID()), Sequence: 0, Message: "session event too large; read state, then resume the run if present"}, streamFailedLine{Event: signalStreamFailed, ID: id})
-					} else {
-						s.endSubscription(ctx, lines, id, frameLimitLine{Event: signalFrameLimit, ID: id, SessionID: string(entry.ID()), RunID: string(deliveredRun), Sequence: deliveredSequence, Message: "session event too large; read state, then resume the run if present"}, frameLimitLine{Event: signalFrameLimit, ID: id, Sequence: deliveredSequence})
-					}
-					return
-				}
-				sequence := deliveredSequence
-				if envelope.Sequence != nil {
-					sequence = *envelope.Sequence
-				}
-				s.endSubscription(ctx, lines, id,
-					frameLimitLine{
-						Event: signalFrameLimit, ID: id, SessionID: string(entry.ID()),
-						RunID: string(envelope.RunID), Sequence: sequence,
-						Message: "envelope exceeds the frame limit; the subscription ended — resume with a cursor after this sequence to continue past it",
-					},
-					frameLimitLine{Event: signalFrameLimit, ID: id, Sequence: sequence})
-				return
-			}
-			deliveredRun, deliveredSequence = advanceCursor(deliveredRun, deliveredSequence, envelope)
-			continue
-		}
-		var overflow *serve.OverflowError
-		if errors.As(err, &overflow) {
-			s.endSubscription(ctx, lines, id,
-				overflowLine{
-					Event: signalOverflow, ID: id, SessionID: string(entry.ID()),
-					RunID:        string(overflow.RunID),
-					LastSequence: overflow.LastSequence,
-					Message:      "event stream consumer fell behind; resume with a cursor after this sequence",
-				},
-				overflowLine{Event: signalOverflow, ID: id, LastSequence: overflow.LastSequence})
-			return
-		}
-		if errors.Is(err, io.EOF) {
-			if entry.IsClosed() {
-				s.endSubscription(ctx, lines, id,
-					sessionClosedLine{
-						Event: signalSessionClosed, ID: id, SessionID: string(entry.ID()),
-						Message: "the session is closed",
-					},
-					sessionClosedLine{Event: signalSessionClosed, ID: id})
-			}
-
-			return
-		}
-		if ctx.Err() != nil {
-
-			return
 		}
 
-		s.logger.Printf("servestdio: subscription %d: %v", id, err)
-		s.failSubscription(ctx, lines, entry, id, deliveredRun, deliveredSequence)
-		return
+		data, err := json.Marshal(envelope)
+		if err != nil {
+			s.logger.Printf("servestdio: subscription %d: encode envelope: %v", id, err)
+			return streamFailure(cursor)
+		}
+		line := envelopeLine{
+			Event: signalEnvelope, ID: id, SessionID: string(entry.ID()),
+			Sequence: runEventSequence(envelope), Envelope: data,
+		}
+		err = s.send(ctx, lines, line)
+		if errors.Is(err, ErrLineTooLarge) && envelope.Type == protocol.TypeEndpointShutdownStarted {
+			err = s.sendShutdownMode(ctx, lines, line, envelope)
+			if errors.Is(err, ErrLineTooLarge) {
+				continue
+			}
+		}
+		if err != nil {
+			s.logger.Printf("servestdio: subscription %d: %v", id, err)
+			if errors.Is(err, ErrLineTooLarge) {
+				return frameLimitEnding(cursor, envelope)
+			}
+			return subscriptionEnding{}
+		}
+		cursor = cursor.advance(envelope)
 	}
+}
+
+func (s *Server) sendShutdownMode(ctx context.Context, lines chan<- outLine, line envelopeLine, envelope protocol.Envelope) error {
+	var started struct {
+		Mode protocol.ShutdownMode `json:"mode"`
+	}
+	if envelope.DecodePayload(&started) != nil {
+		return ErrLineTooLarge
+	}
+	envelope.Payload, _ = json.Marshal(started)
+	data, err := json.Marshal(envelope)
+	if err != nil {
+		return ErrLineTooLarge
+	}
+	line.Envelope = data
+	return s.send(ctx, lines, line)
 }
 
 func runEventSequence(envelope protocol.Envelope) *uint64 {
@@ -1354,31 +1346,65 @@ func runEventSequence(envelope protocol.Envelope) *uint64 {
 	return envelope.Sequence
 }
 
-func advanceCursor(run protocol.RunID, sequence uint64, envelope protocol.Envelope) (protocol.RunID, uint64) {
+func (cursor runCursor) advance(envelope protocol.Envelope) runCursor {
 	if envelope.RunID == "" {
-		return run, sequence
+		return cursor
 	}
 	next := uint64(0)
 	if envelope.Sequence != nil {
 		next = *envelope.Sequence
 	}
-	if envelope.RunID != run {
-		return envelope.RunID, next
+	if envelope.RunID != cursor.run || next > cursor.sequence {
+		return runCursor{run: envelope.RunID, sequence: next}
 	}
-	if next > sequence {
-		return run, next
-	}
-	return run, sequence
+	return cursor
 }
 
-func (s *Server) failSubscription(ctx context.Context, lines chan<- outLine, entry *serve.Session, id int64, run protocol.RunID, sequence uint64) {
-	s.endSubscription(ctx, lines, id,
-		streamFailedLine{
-			Event: signalStreamFailed, ID: id, SessionID: string(entry.ID()),
-			RunID: string(run), Sequence: sequence,
-			Message: "the run's event stream failed; resume with a cursor after this sequence",
-		},
-		streamFailedLine{Event: signalStreamFailed, ID: id, Sequence: sequence})
+func streamFailure(cursor runCursor) subscriptionEnding {
+	return subscriptionEnding{kind: subscriptionFailed, cursor: cursor, message: "the run's event stream failed; resume with a cursor after this sequence"}
+}
+
+func frameLimitEnding(cursor runCursor, envelope protocol.Envelope) subscriptionEnding {
+	if envelope.RunID == "" {
+		const message = "session event too large; read state, then resume the run if present"
+		if cursor.run == "" {
+			return subscriptionEnding{kind: subscriptionFailed, message: message}
+		}
+		return subscriptionEnding{kind: subscriptionFrameLimit, cursor: cursor, message: message}
+	}
+	sequence := cursor.sequence
+	if envelope.Sequence != nil {
+		sequence = *envelope.Sequence
+	}
+	return subscriptionEnding{
+		kind:    subscriptionFrameLimit,
+		cursor:  runCursor{run: envelope.RunID, sequence: sequence},
+		message: "envelope exceeds the frame limit; the subscription ended — resume with a cursor after this sequence to continue past it",
+	}
+}
+
+func (s *Server) writeSubscriptionEnding(ctx context.Context, lines chan<- outLine, id int64, session protocol.SessionID, ending subscriptionEnding) {
+	run, sequence := string(ending.cursor.run), ending.cursor.sequence
+	switch ending.kind {
+	case subscriptionQuiet:
+	case subscriptionOverflow:
+		s.endSubscription(ctx, lines, id,
+			overflowLine{Event: signalOverflow, ID: id, SessionID: string(session), RunID: run,
+				LastSequence: sequence, Message: "event stream consumer fell behind; resume with a cursor after this sequence"},
+			overflowLine{Event: signalOverflow, ID: id, LastSequence: sequence})
+	case subscriptionClosed:
+		s.endSubscription(ctx, lines, id,
+			sessionClosedLine{Event: signalSessionClosed, ID: id, SessionID: string(session), Message: "the session is closed"},
+			sessionClosedLine{Event: signalSessionClosed, ID: id})
+	case subscriptionFailed:
+		s.endSubscription(ctx, lines, id,
+			streamFailedLine{Event: signalStreamFailed, ID: id, SessionID: string(session), RunID: run, Sequence: sequence, Message: ending.message},
+			streamFailedLine{Event: signalStreamFailed, ID: id, Sequence: sequence})
+	case subscriptionFrameLimit:
+		s.endSubscription(ctx, lines, id,
+			frameLimitLine{Event: signalFrameLimit, ID: id, SessionID: string(session), RunID: run, Sequence: sequence, Message: ending.message},
+			frameLimitLine{Event: signalFrameLimit, ID: id, Sequence: sequence})
+	}
 }
 
 func (s *Server) announceJoin(ctx context.Context, lines chan<- outLine, entry *serve.Session, id int64, run protocol.RunID, joined uint64) error {
