@@ -395,7 +395,7 @@ if mode in {"submit-text", "submit-parts", "submit-abandon"} or mode.startswith(
     wire = json.dumps(expected, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
     wire = wire.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     assert raw == wire + "\n", raw
-    if mode == "admission-control-routing":
+    if mode in {"admission-control-routing", "admission-terminal-cleanup"}:
         def send_control(request_id, subtype, **fields):
             print(json.dumps({"type": "control_request", "request_id": request_id,
                               "request": dict(fields, subtype=subtype)}), flush=True)
@@ -410,6 +410,27 @@ if mode in {"submit-text", "submit-parts", "submit-abandon"} or mode.startswith(
         def ask(request_id):
             send_control(request_id, "can_use_tool", tool_name="Read", tool_use_id="tool",
                          input={"file_path": "fixture.txt"})
+
+        if mode == "admission-terminal-cleanup":
+            def observe(raw):
+                print(json.dumps(dict(raw, session_id=binding)), flush=True)
+
+            marker = {"user_message_uuid": frame["uuid"], "user_message_uuids": []}
+            observe(dict(frames[6]["raw"], **marker))
+            observe({"type": "assistant", "message": {"model": "claude-test", "content": [
+                {"type": "tool_use", "id": "tool", "name": "Read",
+                 "input": {"file_path": "fixture.txt"}},
+            ]}})
+            ask("pending-permission")
+            observe({"type": "system", "subtype": "status", "status": "compacting"})
+            result = dict(frames[8]["raw"], **marker)
+            observe(result)
+            observe(result)
+            read_reply("pending-permission", subtype="error", error="claude adapter: run settled")
+            assert select.select([sys.stdin], [], [], 5)[0], "session did not close"
+            assert not sys.stdin.readline(), "unexpected duplicate reply"
+            Path("eof").touch()
+            sys.exit(0)
 
         send_control("hook", "hook_callback", callback_id="oxap_tool_selection",
                      input={"hook_event_name": "PreToolUse"})
