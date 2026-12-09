@@ -1157,58 +1157,71 @@ func (session *session) onCompleted(value native.TurnCompletedNotification) {
 		return
 	}
 	session.selection.completedTurn = true
-	session.closePendingInteractions(run, value.Turn.Status)
-	session.closePendingActions(run, value.Turn.Status)
-	switch value.Turn.Status {
+	snapshot := session.snapshotTurn(run)
+	session.settleRun(run, completedTurnOutcome(value.Turn, snapshot))
+}
+
+type turnSnapshot struct {
+	text      string
+	finalText *string
+	schema    *validation.OutputSchema
+	usage     *protocol.Usage
+}
+
+func (session *session) snapshotTurn(run *runState) turnSnapshot {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	return turnSnapshot{text: run.text, finalText: run.finalText, schema: run.schema, usage: run.usage}
+}
+
+type turnOutcome struct {
+	status    protocol.RunStatus
+	text      string
+	result    json.RawMessage
+	failure   protocol.ProtocolError
+	usage     *protocol.Usage
+	settledBy string
+}
+
+func completedTurnOutcome(turn native.Turn, snapshot turnSnapshot) turnOutcome {
+	switch turn.Status {
 	case native.TurnCompleted:
-		session.mu.Lock()
-		text, final, schema, usage := run.text, run.finalText, run.schema, run.usage
-		session.mu.Unlock()
-		payload := protocol.RunCompletedPayload{SessionID: session.state.SessionID, RunID: run.id, FinalResponse: protocol.Message{ID: run.messageID, Role: protocol.RoleAssistant, Content: protocol.TextContent(text)}, StopReason: "end_turn", Usage: usage}
-		if schema != nil {
-			result, defect := structuredResult(schema, final)
-			if defect != "" {
-				_ = session.emit(run, protocol.TypeRunFailed, protocol.RunFailedPayload{SessionID: session.state.SessionID, RunID: run.id, Error: protocol.ProtocolError{Code: "structured_output_failed", Message: defect}, Usage: usage}, true)
-				return
-			}
-			payload.Result = result
+		result, err := structuredResult(snapshot.schema, snapshot.finalText)
+		if err != nil {
+			return failedTurnOutcome("structured_output_failed", err.Error(), snapshot.usage, "")
 		}
-		_ = session.emit(run, protocol.TypeRunCompleted, payload, true)
+		return turnOutcome{status: protocol.RunCompleted, text: snapshot.text, result: result, usage: snapshot.usage}
 	case native.TurnInterrupted:
-		_ = session.emit(run, protocol.TypeRunCancelled, protocol.RunCancelledPayload{SessionID: session.state.SessionID, RunID: run.id, Reason: "native turn interrupted", Usage: session.usageOf(run)}, true)
+		return turnOutcome{status: protocol.RunCancelled, usage: snapshot.usage}
 	case native.TurnFailed:
 		message := "native turn failed"
-		code := "native_turn_failed"
-		if value.Turn.Error != nil && value.Turn.Error.Message != "" {
-			message = value.Turn.Error.Message
+		if turn.Error != nil && turn.Error.Message != "" {
+			message = turn.Error.Message
 		}
-		_ = session.emit(run, protocol.TypeRunFailed, protocol.RunFailedPayload{SessionID: session.state.SessionID, RunID: run.id, Error: protocol.ProtocolError{Code: code, Message: message}, Usage: session.usageOf(run)}, true)
+		return failedTurnOutcome("native_turn_failed", message, snapshot.usage, "")
 	default:
-		session.failRun(run, "invalid_native_terminal", "turn/completed did not contain a terminal status")
+		return failedTurnOutcome("invalid_native_terminal", "turn/completed did not contain a terminal status", nil, "")
 	}
 }
 
-func structuredResult(schema *validation.OutputSchema, final *string) (json.RawMessage, string) {
+func structuredResult(schema *validation.OutputSchema, final *string) (json.RawMessage, error) {
+	if schema == nil {
+		return nil, nil
+	}
 	if final == nil {
-		return nil, "the turn completed without a final assistant message to read the structured result from"
+		return nil, errors.New("the turn completed without a final assistant message to read the structured result from")
 	}
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, []byte(strings.TrimSpace(*final))); err != nil {
-		return nil, "the final assistant message is not JSON"
+		return nil, errors.New("the final assistant message is not JSON")
 	}
 	if err := schema.Validate(compact.Bytes()); err != nil {
-		return nil, "the final assistant message does not conform to the output_schema"
+		return nil, errors.New("the final assistant message does not conform to the output_schema")
 	}
-	return compact.Bytes(), ""
+	return compact.Bytes(), nil
 }
 
-func (session *session) usageOf(run *runState) *protocol.Usage {
-	session.mu.Lock()
-	defer session.mu.Unlock()
-	return run.usage
-}
-
-func (session *session) closePendingInteractions(run *runState, status native.TurnStatus) {
+func (session *session) closePendingInteractions(run *runState, status protocol.RunStatus) {
 	session.mu.Lock()
 	type pendingInteraction struct {
 		id      protocol.InteractionID
@@ -1227,7 +1240,7 @@ func (session *session) closePendingInteractions(run *runState, status native.Tu
 		_ = entry.binding.request.RespondError(context.Background(), -32800, "OXAP run terminated before interaction resolution", nil)
 		if entry.binding.kind == permissionInteraction {
 			outcome := protocol.InteractionFailed
-			if status == native.TurnInterrupted {
+			if status == protocol.RunCancelled {
 				outcome = protocol.InteractionCancelled
 			}
 			reason := protocol.ProtocolError{Code: "run_terminated", Message: "run terminated before permission resolution"}
@@ -1238,7 +1251,7 @@ func (session *session) closePendingInteractions(run *runState, status native.Tu
 	}
 }
 
-func (session *session) closePendingActions(run *runState, status native.TurnStatus) {
+func (session *session) closePendingActions(run *runState, status protocol.RunStatus) {
 	session.mu.Lock()
 	var pending []itemBinding
 	for id, binding := range session.items {
@@ -1252,7 +1265,7 @@ func (session *session) closePendingActions(run *runState, status native.TurnSta
 	sort.Slice(pending, func(i, j int) bool { return pending[i].order < pending[j].order })
 	for _, binding := range pending {
 		payload := actionTerminalPayload(session.state.SessionID, run.id, binding)
-		if status == native.TurnInterrupted {
+		if status == protocol.RunCancelled {
 			session.emitAction(run, protocol.TypeActionCallCancelled, payload, binding.nativeItem)
 			continue
 		}
@@ -1279,12 +1292,35 @@ func (session *session) failRun(run *runState, code, message string) {
 }
 
 func (session *session) failRunSettled(run *runState, code, message, settledBy string) {
+	session.settleRun(run, failedTurnOutcome(code, message, nil, settledBy))
+}
+
+func failedTurnOutcome(code, message string, usage *protocol.Usage, settledBy string) turnOutcome {
 	if message == "" {
 		message = code
 	}
-	session.closePendingInteractions(run, native.TurnFailed)
-	session.closePendingActions(run, native.TurnFailed)
-	_ = session.emit(run, protocol.TypeRunFailed, protocol.RunFailedPayload{SessionID: session.state.SessionID, RunID: run.id, Error: protocol.ProtocolError{Code: code, Message: message}, SettledBy: settledBy}, true)
+	return turnOutcome{status: protocol.RunFailed, failure: protocol.ProtocolError{Code: code, Message: message}, usage: usage, settledBy: settledBy}
+}
+
+func (session *session) settleRun(run *runState, outcome turnOutcome) {
+	session.closePendingInteractions(run, outcome.status)
+	session.closePendingActions(run, outcome.status)
+	sessionID := session.state.SessionID
+	switch outcome.status {
+	case protocol.RunCompleted:
+		_ = session.emit(run, protocol.TypeRunCompleted, protocol.RunCompletedPayload{
+			SessionID: sessionID, RunID: run.id, StopReason: "end_turn", Usage: outcome.usage, Result: outcome.result,
+			FinalResponse: protocol.Message{ID: run.messageID, Role: protocol.RoleAssistant, Content: protocol.TextContent(outcome.text)},
+		}, true)
+	case protocol.RunCancelled:
+		_ = session.emit(run, protocol.TypeRunCancelled, protocol.RunCancelledPayload{
+			SessionID: sessionID, RunID: run.id, Reason: "native turn interrupted", Usage: outcome.usage,
+		}, true)
+	case protocol.RunFailed:
+		_ = session.emit(run, protocol.TypeRunFailed, protocol.RunFailedPayload{
+			SessionID: sessionID, RunID: run.id, Error: outcome.failure, Usage: outcome.usage, SettledBy: outcome.settledBy,
+		}, true)
+	}
 }
 
 func errorString(err error) string {
