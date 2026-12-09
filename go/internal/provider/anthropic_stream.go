@@ -1,6 +1,9 @@
 package provider
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"errors"
+)
 
 type anthropicEventKind string
 
@@ -195,7 +198,7 @@ type blockInfo struct {
 
 type anthropicState struct {
 	model       Model
-	clock       *streamClock
+	rawBody     func() string
 	usage       Usage
 	stopReason  StopReason
 	blocks      map[int]blockInfo
@@ -209,7 +212,6 @@ type anthropicState struct {
 func newAnthropicState(model Model) *anthropicState {
 	return &anthropicState{
 		model:      model,
-		clock:      &streamClock{},
 		stopReason: StopStop,
 		blocks:     map[int]blockInfo{},
 		tracker:    newToolTracker(),
@@ -224,11 +226,18 @@ func (s *anthropicState) partial(content []AssistantBlock) PartialMessage {
 		Model:      s.model.ID,
 		Usage:      s.usage,
 		StopReason: s.stopReason,
-		Timestamp:  s.clock.millis(),
 	}
 }
 
-func (s *anthropicState) apply(event anthropicEvent, sink *EventSink) bool {
+func (s *anthropicState) decode(data string) (anthropicEvent, error) {
+	event := parseAnthropicEvent(data)
+	if event.kind == anthropicAPIError {
+		return anthropicEvent{}, errors.New(event.errMsg)
+	}
+	return event, nil
+}
+
+func (s *anthropicState) push(event anthropicEvent, sink *streamProgress) error {
 	switch event.kind {
 	case anthropicMessageStart:
 		s.usage.InputTokens = event.usage.InputTokens
@@ -261,7 +270,7 @@ func (s *anthropicState) apply(event anthropicEvent, sink *EventSink) bool {
 	case anthropicBlockDelta:
 		info, known := s.blocks[event.index]
 		if !known {
-			return true
+			return nil
 		}
 		switch event.deltaType {
 		case deltaText:
@@ -282,7 +291,7 @@ func (s *anthropicState) apply(event anthropicEvent, sink *EventSink) bool {
 	case anthropicBlockStop:
 		info, known := s.blocks[event.index]
 		if !known {
-			return true
+			return nil
 		}
 		switch info.contentType {
 		case blockText:
@@ -308,7 +317,7 @@ func (s *anthropicState) apply(event anthropicEvent, sink *EventSink) bool {
 		case blockToolUse:
 			completed, ok := s.tracker.completeCall(event.index)
 			if !ok {
-				return true
+				return nil
 			}
 			s.completed = append(s.completed, AssistantBlock{ToolCall: &completed})
 			sink.emit(Event{
@@ -324,17 +333,7 @@ func (s *anthropicState) apply(event anthropicEvent, sink *EventSink) bool {
 		s.usage.OutputTokens = event.usage.OutputTokens
 		s.usage.Cost = calculateCost(s.usage, s.model.Cost)
 	}
-	return true
-}
-
-func (s *anthropicState) emitStart(sink *EventSink) {
-	sink.emit(Event{
-		Kind: EventStart,
-		Partial: PartialMessage{
-			API: s.model.API, Provider: s.model.Provider, Model: s.model.ID,
-			StopReason: StopStop, Timestamp: s.clock.millis(),
-		},
-	})
+	return nil
 }
 
 func emptyResponseError(rawBody string) string {
@@ -360,97 +359,34 @@ func itoa(n int) string {
 	return string(encoded)
 }
 
+func (s *anthropicState) finish(_ *streamProgress) (AssistantMessage, error) {
+	if s.usage.TotalTokens == 0 {
+		s.usage.TotalTokens = s.usage.InputTokens + s.usage.CacheReadTokens + s.usage.CacheWriteTokens + s.usage.OutputTokens
+	}
+	s.usage.Cost = calculateCost(s.usage, s.model.Cost)
+
+	if len(s.completed) == 0 && s.currentText != "" {
+		s.completed = append(s.completed, AssistantBlock{Text: &TextPart{Text: s.currentText}})
+	}
+	if len(s.completed) == 0 {
+		body := ""
+		if s.rawBody != nil {
+			body = s.rawBody()
+		}
+		return AssistantMessage{}, errors.New(emptyResponseError(body))
+	}
+	return AssistantMessage{
+		Content:    s.completed,
+		API:        s.model.API,
+		Provider:   s.model.Provider,
+		Model:      s.model.ID,
+		Usage:      s.usage,
+		StopReason: s.stopReason,
+	}, nil
+}
+
 func StreamAnthropic(sink *EventSink, model Model, ctx Context, options AnthropicOptions, read ReadChunkFunc, cancelled CancelledFunc, rawBody func() string) {
 	state := newAnthropicState(model)
-	state.clock = &streamClock{now: options.Now, pingMillis: options.PingMillis}
-	state.emitStart(sink)
-
-	parser := NewSSEParser()
-	handle := func(events []SSEEvent) bool {
-		for _, event := range events {
-			if cancelled != nil && cancelled() {
-				sink.fail("request cancelled")
-				return false
-			}
-			parsed := parseAnthropicEvent(event.Data)
-			if parsed.kind == anthropicAPIError {
-				sink.fail(parsed.errMsg)
-				return false
-			}
-			state.apply(parsed, sink)
-		}
-		return true
-	}
-
-	for {
-		if state.clock.pingMillis > 0 {
-			now := state.clock.millis()
-			if now-state.clock.lastPing >= state.clock.pingMillis {
-				sink.emit(Event{Kind: EventKeepalive})
-				state.clock.lastPing = now
-			}
-		}
-		if cancelled != nil && cancelled() {
-			sink.fail("request cancelled")
-			return
-		}
-		chunk, err := read()
-		if err != nil {
-			sink.fail("read error")
-			return
-		}
-		if len(chunk) == 0 {
-			break
-		}
-		parsed, feedErr := parser.Feed(chunk)
-		if feedErr != nil {
-			sink.fail(SSEErrorMessage(feedErr))
-			return
-		}
-		if !handle(parsed) {
-			return
-		}
-	}
-
-	tail, tailErr := parser.Feed([]byte("\n\n"))
-	if tailErr != nil {
-		sink.fail(SSEErrorMessage(tailErr))
-		return
-	}
-	for _, event := range tail {
-		flushed := parseAnthropicEvent(event.Data)
-		if flushed.kind == anthropicAPIError {
-			sink.fail(flushed.errMsg)
-			return
-		}
-	}
-
-	if state.usage.TotalTokens == 0 {
-		state.usage.TotalTokens = state.usage.InputTokens + state.usage.CacheReadTokens + state.usage.CacheWriteTokens + state.usage.OutputTokens
-	}
-	state.usage.Cost = calculateCost(state.usage, state.model.Cost)
-
-	if len(state.completed) == 0 && state.currentText != "" {
-		state.completed = append(state.completed, AssistantBlock{Text: &TextPart{Text: state.currentText}})
-	}
-	if len(state.completed) == 0 {
-		body := ""
-		if rawBody != nil {
-			body = rawBody()
-		}
-		sink.fail(emptyResponseError(body))
-		return
-	}
-	sink.emit(Event{
-		Kind: EventDone,
-		Message: &AssistantMessage{
-			Content:    state.completed,
-			API:        model.API,
-			Provider:   model.Provider,
-			Model:      model.ID,
-			Usage:      state.usage,
-			StopReason: state.stopReason,
-			Timestamp:  state.clock.millis(),
-		},
-	})
+	state.rawBody = rawBody
+	pumpSSE(sink, model, state, streamClock{now: options.Now, pingMillis: options.PingMillis}, read, cancelled, true)
 }

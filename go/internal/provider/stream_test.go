@@ -1023,6 +1023,27 @@ func TestArgumentsForAToolCallThatAlreadyEndedFailTheStreamRatherThanTruncateThe
 	}
 }
 
+func TestToolProgressInAFailingChunkPrecedesTheOnlyTerminal(t *testing.T) {
+	events := runStream(t, streamModel(),
+		sseFrame(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_a","function":{"name":"read","arguments":"{}"}}]}}]}`),
+		sseFrame(`{"choices":[{"delta":{"tool_calls":[{"index":1,"id":"call_b","function":{"name":"read","arguments":"{"}},{"index":0,"function":{"arguments":"late"}},{"index":1,"function":{"arguments":"}"}}]}}]}`)+
+			sseFrame(`{"choices":[{"delta":{"content":"ignored"}}]}`),
+	)
+	want := []EventKind{EventToolCallEnd, EventToolCallStart, EventToolCallDelta, EventToolCallDelta, EventError}
+	if len(events) < len(want) {
+		t.Fatalf("events = %v, want suffix %v", kindsOf(events), want)
+	}
+	tail := events[len(events)-len(want):]
+	for i, kind := range want {
+		if tail[i].Kind != kind {
+			t.Fatalf("events = %v, want suffix %v", kindsOf(events), want)
+		}
+	}
+	if tail[2].Delta != "{" || tail[3].Delta != "}" || tail[4].Reason != LateArgumentsReason || countKind(events, EventError) != 1 || countKind(events, EventDone) != 0 {
+		t.Fatalf("events = %+v, want both deltas from the open call before one late-arguments error", tail)
+	}
+}
+
 func TestAToolCallSignatureLandsOnItsPartAndTerminalAlikeBesideItsStartOrLaterAndALateOneIsDropped(t *testing.T) {
 	events := runStream(t, streamModel(),
 		sseFrame(`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_a","function":{"name":"read","arguments":"{}"}}]}}]}`),

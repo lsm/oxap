@@ -73,8 +73,6 @@ type EventSink struct {
 	OnEvent func(Event)
 
 	events []Event
-	err    string
-	done   bool
 }
 
 func (s *EventSink) emit(event Event) {
@@ -178,24 +176,32 @@ func (c *streamClock) millis() int64 {
 	return c.now()
 }
 
+func (c *streamClock) keepaliveDue() bool {
+	if c.pingMillis <= 0 {
+		return false
+	}
+	now := c.millis()
+	if now-c.lastPing < c.pingMillis {
+		return false
+	}
+	c.lastPing = now
+	return true
+}
+
 type streamState struct {
-	model         Model
-	clock         *streamClock
-	usage         Usage
-	stopReason    StopReason
-	thinking      string
-	text          string
-	signature     string
-	hasSig        bool
-	parts         []streamPart
-	open          bool
-	lateArguments bool
-	toolCalls     int
-	tracker       *toolTracker
-	prevText      int
-	prevThink     int
-	lastToolCalls []toolCallEvent
-	lastDetails   []reasoningDetail
+	model      Model
+	usage      Usage
+	stopReason StopReason
+	thinking   string
+	text       string
+	signature  string
+	hasSig     bool
+	parts      []streamPart
+	open       bool
+	toolCalls  int
+	tracker    *toolTracker
+	prevText   int
+	prevThink  int
 }
 
 type streamPart struct {
@@ -207,7 +213,7 @@ type streamPart struct {
 
 func newStreamState(model Model) *streamState {
 	return &streamState{
-		model: model, stopReason: "stop", tracker: newToolTracker(), clock: &streamClock{},
+		model: model, stopReason: "stop", tracker: newToolTracker(),
 	}
 }
 
@@ -227,7 +233,6 @@ func (s *streamState) partial(content []AssistantBlock) PartialMessage {
 		Model:      s.model.ID,
 		Usage:      s.usage,
 		StopReason: s.stopReason,
-		Timestamp:  s.clock.millis(),
 	}
 }
 

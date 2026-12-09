@@ -341,6 +341,23 @@ func TestAnErrorEventWithNoMessageUsesTheLiteral(t *testing.T) {
 	}
 }
 
+func TestTextProgressInAReadPrecedesTheOnlyAnthropicTerminal(t *testing.T) {
+	events := runAnthropic(t, anthropicStreamModel(), textBlockFrame(0, "before")+
+		sseFrame(`{"type":"error","error":{"message":"overloaded"}}`)+textBlockFrame(1, "ignored"))
+	want := []EventKind{EventStart, EventTextStart, EventTextDelta, EventTextEnd, EventError}
+	if len(events) != len(want) {
+		t.Fatalf("events = %v, want %v", kindsOf(events), want)
+	}
+	for i, kind := range want {
+		if events[i].Kind != kind {
+			t.Fatalf("events = %v, want %v", kindsOf(events), want)
+		}
+	}
+	if events[2].Delta != "before" || events[4].Reason != "overloaded" {
+		t.Fatalf("events = %+v, want text progress before the provider error", events)
+	}
+}
+
 func TestAPingEventOnTheWireIsIgnored(t *testing.T) {
 	events := runAnthropic(t, anthropicStreamModel(),
 		sseFrame(`{"type":"ping"}`),
