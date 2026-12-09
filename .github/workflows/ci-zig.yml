@@ -124,6 +124,14 @@ jobs:
           trap 'rm -rf "$scratch"' EXIT
           env -i HOME="$scratch" TMPDIR="$scratch" PATH=/usr/bin:/bin NODE_ENV=test zig/zig-out/bin/google-provider-probe
 
+      - name: Verify Azure Responses over loopback
+        if: matrix.group == 'providers'
+        run: |
+          zig build --build-file zig/build.zig build-azure-provider-probe -Doptimize=ReleaseSafe
+          scratch=$(mktemp -d "$RUNNER_TEMP/oxap-azure.XXXXXX")
+          trap 'rm -rf "$scratch"' EXIT
+          timeout 20s env -i HOME="$scratch" TMPDIR="$scratch" PATH=/usr/bin:/bin NODE_ENV=test zig/zig-out/bin/azure-provider-probe
+
       - name: Run ${{ matrix.group }} unit tests
         run: zig build --build-file zig/build.zig test-unit-${{ matrix.group }}
 

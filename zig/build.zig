@@ -1006,6 +1006,23 @@ pub fn build(b: *std.Build) void {
         },
     });
 
+    const azure_provider_probe = b.addExecutable(.{
+        .name = "azure-provider-probe",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("../.claude/skills/verify/scripts/azure-provider-probe.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "compat", .module = compat_mod },
+                .{ .name = "ai_types", .module = ai_types_mod },
+                .{ .name = "azure_openai_responses_api", .module = azure_openai_responses_api_mod },
+            },
+        }),
+    });
+    const install_azure_provider_probe = b.addInstallArtifact(azure_provider_probe, .{});
+    b.step("build-azure-provider-probe", "Build the Azure Responses provider loopback journey probe").dependOn(&install_azure_provider_probe.step);
+
     const google_generative_api_mod = b.createModule(.{
         .root_source_file = b.path("src/providers/google_generative_api.zig"),
         .target = target,
