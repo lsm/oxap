@@ -189,46 +189,64 @@ fn writeInputImage(w: *json_writer.JsonWriter, img: ai_types.ImageContent, alloc
     try w.endObject();
 }
 
+const DecodedEvent = union(enum) {
+    text_delta: []const u8,
+    completed: struct {
+        incomplete: bool,
+        usage: ?struct {
+            input: ?u64,
+            output: ?u64,
+        },
+    },
+};
+
+fn decodeEvent(value: std.json.Value) ?DecodedEvent {
+    if (value != .object) return null;
+    const obj = value.object;
+    const kind = obj.get("type") orelse return null;
+    if (kind != .string) return null;
+
+    if (std.mem.eql(u8, kind.string, "response.output_text.delta")) {
+        const delta = obj.get("delta") orelse return null;
+        return if (delta == .string) .{ .text_delta = delta.string } else null;
+    }
+    if (!std.mem.eql(u8, kind.string, "response.completed")) return null;
+    const response = obj.get("response") orelse return null;
+    if (response != .object) return null;
+
+    const status = response.object.get("status");
+    const usage = response.object.get("usage") orelse .null;
+    return .{ .completed = .{
+        .incomplete = if (status) |st| st == .string and std.mem.eql(u8, st.string, "incomplete") else false,
+        .usage = if (usage == .object) .{
+            .input = usageTokens(usage.object, "input_tokens"),
+            .output = usageTokens(usage.object, "output_tokens"),
+        } else null,
+    } };
+}
+
+fn usageTokens(usage: std.json.ObjectMap, field: []const u8) ?u64 {
+    const tokens = usage.get(field) orelse return null;
+    return if (tokens == .integer) @intCast(tokens.integer) else null;
+}
+
 fn parseEvent(data: []const u8, text: *std.ArrayList(u8), usage: *ai_types.Usage, stop_reason: *ai_types.StopReason, allocator: std.mem.Allocator) !void {
     if (std.mem.eql(u8, data, "[DONE]")) return;
 
     var parsed = std.json.parseFromSlice(std.json.Value, allocator, data, .{}) catch return;
     defer parsed.deinit();
+    const event = decodeEvent(parsed.value) orelse return;
 
-    if (parsed.value != .object) return;
-    const obj = parsed.value.object;
-
-    const t = obj.get("type") orelse return;
-    if (t != .string) return;
-
-    if (std.mem.eql(u8, t.string, "response.output_text.delta")) {
-        if (obj.get("delta")) |d| {
-            if (d == .string) try text.appendSlice(allocator, d.string);
-        }
-        return;
-    }
-
-    if (std.mem.eql(u8, t.string, "response.completed")) {
-        const resp = obj.get("response") orelse return;
-        if (resp != .object) return;
-
-        if (resp.object.get("status")) |st| {
-            if (st == .string and std.mem.eql(u8, st.string, "incomplete")) {
-                stop_reason.* = .length;
-            }
-        }
-
-        if (resp.object.get("usage")) |u| {
-            if (u == .object) {
-                if (u.object.get("input_tokens")) |v| {
-                    if (v == .integer) usage.input = @intCast(v.integer);
-                }
-                if (u.object.get("output_tokens")) |v| {
-                    if (v == .integer) usage.output = @intCast(v.integer);
-                }
+    switch (event) {
+        .text_delta => |delta| try text.appendSlice(allocator, delta),
+        .completed => |completed| {
+            if (completed.incomplete) stop_reason.* = .length;
+            if (completed.usage) |tokens| {
+                if (tokens.input) |input| usage.input = input;
+                if (tokens.output) |output| usage.output = output;
                 usage.total_tokens = usage.input + usage.output;
             }
-        }
+        },
     }
 }
 
@@ -255,97 +273,105 @@ const ThreadCtx = struct {
     }
 };
 
+const WorkerOutcome = union(enum) {
+    success: ai_types.AssistantMessage,
+    failure: ai_types.OwnedSlice(u8),
+
+    fn fail(message: []const u8) WorkerOutcome {
+        return .{ .failure = .initBorrowed(message) };
+    }
+};
+
 fn runThread(ctx: *ThreadCtx) void {
-    const done_stream = ctx.stream;
+    const stream = ctx.stream;
     defer {
         ctx.deinit();
-        done_stream.markThreadDone();
+        stream.markThreadDone();
     }
 
-    if (ctx.cancel_token) |ct| {
-        if (ct.isCancelled()) {
-            ctx.stream.completeWithError("request cancelled");
-            return;
-        }
+    var outcome = requestOutcome(ctx);
+    switch (outcome) {
+        .success => |message| ai_types.settleProviderOutcome(stream, message),
+        .failure => |*message| {
+            defer message.deinit(ctx.allocator);
+            stream.completeWithError(message.slice());
+        },
     }
+}
 
-    const client = compat.http.sharedClient() catch {
-        ctx.stream.completeWithError("HTTP client initialization failed");
-        return;
-    };
-
-    const url = std.fmt.allocPrint(ctx.allocator, "{s}/openai/v1/responses", .{ctx.base_url}) catch {
-        ctx.stream.completeWithError("oom url");
-        return;
-    };
-    defer ctx.allocator.free(url);
-
-    const uri = std.Uri.parse(url) catch {
-        ctx.stream.completeWithError("invalid URL");
-        return;
-    };
-
+fn buildHeaders(allocator: std.mem.Allocator, api_key: []const u8, extra: ?[]const ai_types.HeaderPair) !std.ArrayList(std.http.Header) {
     var headers: std.ArrayList(std.http.Header) = .empty;
-    defer headers.deinit(ctx.allocator);
-    headers.append(ctx.allocator, .{ .name = "api-key", .value = ctx.api_key }) catch {
-        return ctx.stream.completeWithError("oom headers");
-    };
-    headers.append(ctx.allocator, .{ .name = "content-type", .value = "application/json" }) catch {
-        return ctx.stream.completeWithError("oom headers");
-    };
-    if (ctx.model.headers) |extra| for (extra) |header| {
+    errdefer headers.deinit(allocator);
+    try headers.append(allocator, .{ .name = "api-key", .value = api_key });
+    try headers.append(allocator, .{ .name = "content-type", .value = "application/json" });
+    if (extra) |model_headers| for (model_headers) |header| {
         if (compat.http.headerPresent(headers.items, header.name)) continue;
-        headers.append(ctx.allocator, .{ .name = header.name, .value = header.value }) catch {
-            return ctx.stream.completeWithError("oom headers");
-        };
+        try headers.append(allocator, .{ .name = header.name, .value = header.value });
     };
+    return headers;
+}
 
-    var req = client.openRequest(.POST, uri, .{ .extra_headers = headers.items }) catch {
-        ctx.stream.completeWithError("request failed");
-        return;
-    };
-    defer req.deinit();
+fn requestOutcome(ctx: *const ThreadCtx) WorkerOutcome {
+    const allocator = ctx.allocator;
+    if (ctx.cancel_token) |token| {
+        if (token.isCancelled()) return .fail("request cancelled");
+    }
 
-    compat.http.sendRequest(&req, ctx.body) catch {
-        ctx.stream.completeWithError("send failed");
-        return;
-    };
+    const client = compat.http.sharedClient() catch return .fail("HTTP client initialization failed");
+    const url = std.fmt.allocPrint(allocator, "{s}/openai/v1/responses", .{ctx.base_url}) catch return .fail("oom url");
+    defer allocator.free(url);
+    const uri = std.Uri.parse(url) catch return .fail("invalid URL");
+    var headers = buildHeaders(allocator, ctx.api_key, ctx.model.headers) catch return .fail("oom headers");
+    defer headers.deinit(allocator);
+
+    var request = client.openRequest(.POST, uri, .{ .extra_headers = headers.items }) catch return .fail("request failed");
+    defer request.deinit();
+    compat.http.sendRequest(&request, ctx.body) catch return .fail("send failed");
 
     var head_buf: [4096]u8 = undefined;
-    var response = compat.http.receiveResponse(&req, &head_buf) catch {
-        ctx.stream.completeWithError("receive failed");
-        return;
-    };
-
-    if (response.head.status != .ok) {
-        var error_buf: [4096]u8 = undefined;
-        const error_reader = compat.http.responseReader(&response, &error_buf);
-        const error_body = compat.http.allocRemainingResponse(ctx.allocator, error_reader, 8192) catch null;
-        defer if (error_body) |eb| ctx.allocator.free(eb);
-
-        const detail = if (error_body) |eb| error_detail.describe(ctx.allocator, eb) catch null else null;
-        defer if (detail) |text| ctx.allocator.free(text);
-
-        const status_code: u16 = @backingInt(response.head.status);
-        const error_msg = std.fmt.allocPrint(ctx.allocator, "azure request failed: HTTP {d}{s}", .{
-            status_code,
-            detail orelse "",
-        }) catch "azure request failed";
-        defer if (!std.mem.eql(u8, error_msg, "azure request failed")) ctx.allocator.free(error_msg);
-
-        ctx.stream.completeWithError(error_msg);
-        return;
+    var response = compat.http.receiveResponse(&request, &head_buf) catch return .fail("receive failed");
+    const status = response.head.status;
+    if (status != .ok) {
+        const body = readErrorBody(allocator, &response) catch null;
+        defer if (body) |bytes| allocator.free(bytes);
+        return .{ .failure = describeHttpError(allocator, status, body) };
     }
 
-    var parser = sse_parser.SSEParser.init(ctx.allocator);
+    return readStream(ctx, &response);
+}
+
+fn readErrorBody(allocator: std.mem.Allocator, response: *compat.http.Response) ![]u8 {
+    var buffer: [4096]u8 = undefined;
+    const reader = compat.http.responseReader(response, &buffer);
+    return compat.http.allocRemainingResponse(allocator, reader, 8192);
+}
+
+fn describeHttpError(allocator: std.mem.Allocator, status: std.http.Status, body: ?[]const u8) ai_types.OwnedSlice(u8) {
+    const detail = if (body) |bytes| error_detail.describe(allocator, bytes) catch null else null;
+    defer if (detail) |message| allocator.free(message);
+
+    const message = std.fmt.allocPrint(allocator, "azure request failed: HTTP {d}{s}", .{
+        @backingInt(status),
+        detail orelse "",
+    }) catch return .initBorrowed("azure request failed");
+    return .initOwned(message);
+}
+
+fn pushKeepaliveBestEffort(stream: *event_stream.AssistantMessageEventStream) void {
+    stream.push(.{ .keepalive = {} }) catch {};
+}
+
+fn readStream(ctx: *const ThreadCtx, response: *compat.http.Response) WorkerOutcome {
+    const allocator = ctx.allocator;
+    var parser = sse_parser.SSEParser.init(allocator);
     defer parser.deinit();
 
     var transfer_buf: [4096]u8 = undefined;
     var read_buf: [8192]u8 = undefined;
-    const reader = compat.http.responseReader(&response, &transfer_buf);
+    const reader = compat.http.responseReader(response, &transfer_buf);
 
     var text = std.ArrayList(u8).empty;
-    defer text.deinit(ctx.allocator);
+    defer text.deinit(allocator);
     var usage = ai_types.Usage{};
     var stop_reason: ai_types.StopReason = .stop;
 
@@ -356,67 +382,38 @@ fn runThread(ctx: *ThreadCtx) void {
         if (ping_interval > 0) {
             const now = compat.time.nowMillis();
             if (now - last_ping_time >= ping_interval) {
-                ctx.stream.push(.{ .keepalive = {} }) catch {};
+                pushKeepaliveBestEffort(ctx.stream);
                 last_ping_time = now;
             }
         }
 
-        const n = compat.http.readResponse(reader, &read_buf) catch {
-            ctx.stream.completeWithError("read failed");
-            return;
-        };
+        const n = compat.http.readResponse(reader, &read_buf) catch return .fail("read failed");
         if (n == 0) break;
 
-        const events = parser.feed(read_buf[0..n]) catch |err| {
-            ctx.stream.completeWithError(sse_parser.errorMessage(err));
-            return;
-        };
-
-        for (events) |ev| {
-            parseEvent(ev.data, &text, &usage, &stop_reason, ctx.allocator) catch {
-                ctx.stream.completeWithError("event parse failed");
-                return;
-            };
+        const events = parser.feed(read_buf[0..n]) catch |err| return .fail(sse_parser.errorMessage(err));
+        for (events) |event| {
+            parseEvent(event.data, &text, &usage, &stop_reason, allocator) catch return .fail("event parse failed");
         }
     }
 
-    if (usage.total_tokens == 0) usage.total_tokens = usage.input + usage.output;
+    const message = finishMessage(allocator, ctx.model, text.items, usage, stop_reason, compat.time.nowMillis()) catch |err| return .fail(switch (err) {
+        error.ResultAllocation => "oom result",
+        error.TextAllocation => "oom text",
+        error.OutOfMemory => "oom",
+    });
+    return .{ .success = message };
+}
 
-    var content = ctx.allocator.alloc(ai_types.AssistantContent, 1) catch {
-        ctx.stream.completeWithError("oom result");
-        return;
-    };
-    content[0] = .{ .text = .{ .text = ctx.allocator.dupe(u8, text.items) catch {
-        ctx.allocator.free(content);
-        ctx.stream.completeWithError("oom text");
-        return;
-    } } };
+fn finishMessage(allocator: std.mem.Allocator, model: ai_types.Model, text: []const u8, usage: ai_types.Usage, stop_reason: ai_types.StopReason, now_ms: i64) error{ ResultAllocation, TextAllocation, OutOfMemory }!ai_types.AssistantMessage {
+    const content = allocator.alloc(ai_types.AssistantContent, 1) catch return error.ResultAllocation;
+    errdefer allocator.free(content);
+    const owned_text = allocator.dupe(u8, text) catch return error.TextAllocation;
+    errdefer allocator.free(owned_text);
+    content[0] = .{ .text = .{ .text = owned_text } };
 
-    var result_content = ai_types.AssistantMessage{
-        .content = content,
-        .api = "",
-        .provider = "",
-        .model = "",
-        .usage = .{},
-        .stop_reason = .stop,
-        .timestamp = 0,
-        .is_owned = true,
-    };
-    const out = ai_types.buildOwnedMessage(
-        ctx.allocator,
-        content,
-        ctx.model.api,
-        ctx.model.provider,
-        ctx.model.id,
-        usage,
-        stop_reason,
-        compat.time.nowMillis(),
-    ) catch {
-        result_content.deinit(ctx.allocator);
-        return ctx.stream.completeWithError("oom");
-    };
-
-    ai_types.settleProviderOutcome(ctx.stream, out);
+    var totals = usage;
+    if (totals.total_tokens == 0) totals.total_tokens = totals.input + totals.output;
+    return ai_types.buildOwnedMessage(allocator, content, model.api, model.provider, model.id, totals, stop_reason, now_ms);
 }
 
 pub fn streamAzureOpenAIResponses(model: ai_types.Model, context: ai_types.Context, options: ?ai_types.StreamOptions, allocator: std.mem.Allocator) !*event_stream.AssistantMessageEventStream {
