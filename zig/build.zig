@@ -1026,6 +1026,23 @@ pub fn build(b: *std.Build) void {
         },
     });
 
+    const google_provider_probe = b.addExecutable(.{
+        .name = "google-provider-probe",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("../.claude/skills/verify/scripts/google-provider-probe.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "compat", .module = compat_mod },
+                .{ .name = "ai_types", .module = ai_types_mod },
+                .{ .name = "google_generative_api", .module = google_generative_api_mod },
+            },
+        }),
+    });
+    const install_google_provider_probe = b.addInstallArtifact(google_provider_probe, .{});
+    b.step("build-google-provider-probe", "Build the Google provider loopback journey probe").dependOn(&install_google_provider_probe.step);
+
     const ollama_api_mod = b.createModule(.{
         .root_source_file = b.path("src/providers/ollama_api.zig"),
         .target = target,
