@@ -138,6 +138,52 @@ impl RunSettlement {
     }
 }
 
+enum TerminalStatus {
+    Completed,
+    Failed,
+    Cancelled,
+}
+
+impl TerminalStatus {
+    fn run_status(self) -> RunStatus {
+        match self {
+            Self::Completed => RunStatus::COMPLETED,
+            Self::Failed => RunStatus::FAILED,
+            Self::Cancelled => RunStatus::CANCELLED,
+        }
+    }
+
+    fn compaction_outcome(&self) -> Result<CompactionOutcome, ProtocolError> {
+        match self {
+            Self::Cancelled => Ok(CompactionOutcome::CANCELLED),
+            Self::Completed | Self::Failed => Err(ProtocolError {
+                code: "claude_compaction_unreported".into(),
+                message: "the run ended before the CLI reported how its compaction ended".into(),
+                ..Default::default()
+            }),
+        }
+    }
+}
+
+struct RunTerminal {
+    event: Envelope,
+    status: TerminalStatus,
+}
+
+impl RunTerminal {
+    fn new(status: TerminalStatus, id: String, payload: &impl serde::Serialize) -> Self {
+        let kind = match status {
+            TerminalStatus::Completed => EnvelopeType::RUN_COMPLETED,
+            TerminalStatus::Failed => EnvelopeType::RUN_FAILED,
+            TerminalStatus::Cancelled => EnvelopeType::RUN_CANCELLED,
+        };
+        Self {
+            event: Envelope::new(kind, id, payload).expect("terminal payload serializes"),
+            status,
+        }
+    }
+}
+
 struct ActiveTurn {
     uuid: String,
     run_id: RunId,
@@ -206,8 +252,46 @@ struct ProvidedCall {
     reply: Option<String>,
 }
 
+enum ToolCleanup {
+    Provided(ObservedTool),
+    Native {
+        kind: EnvelopeType,
+        payload: ActionCallPayload,
+        started: EnvelopeId,
+    },
+}
+
+struct ProvidedCancellation {
+    event: Envelope,
+    held: Option<(Arc<IncomingControl>, Box<RawValue>)>,
+}
+
 impl ObservedTool {
-    fn cancel_provided(&mut self, runtime: &Runtime) -> Option<Envelope> {
+    fn terminal_cleanup(mut self, denied: &HashSet<String>) -> Option<ToolCleanup> {
+        match self.progress {
+            ToolProgress::Provided(Some(_)) => Some(ToolCleanup::Provided(self)),
+            ToolProgress::Native(Some(started)) => {
+                let kind = if denied.contains(&self.native_id) {
+                    self.payload.error = Some(ProtocolError {
+                        code: REFUSED_BY_POLICY.into(),
+                        message: "refused by the run's tool_choice".into(),
+                        ..Default::default()
+                    });
+                    EnvelopeType::ACTION_CALL_FAILED
+                } else {
+                    EnvelopeType::ACTION_CALL_CANCELLED
+                };
+                Some(ToolCleanup::Native {
+                    kind,
+                    payload: self.payload,
+                    started,
+                })
+            }
+            ToolProgress::Provided(None) | ToolProgress::Native(None) => None,
+        }
+    }
+
+    fn cancel_provided(&mut self, runtime: &Runtime) -> Option<ProvidedCancellation> {
         let ToolProgress::Provided(Some(call)) = &mut self.progress else {
             return None;
         };
@@ -217,10 +301,19 @@ impl ObservedTool {
         let kind = EnvelopeType::ACTION_CALL_CANCELLED;
         let event = tool_event(kind, &self.payload, call.started.clone(), runtime);
         call.settlement = Some(event.id.clone());
-        if let Some((control, id)) = call.held.take() {
+        Some(ProvidedCancellation {
+            event,
+            held: call.held.take(),
+        })
+    }
+}
+
+impl ProvidedCancellation {
+    fn reply(self) -> Envelope {
+        if let Some((control, id)) = self.held {
             send_mcp(&control, &id, "error", MCP_CANCELLED);
         }
-        Some(event)
+        self.event
     }
 }
 
@@ -757,7 +850,7 @@ impl SessionData {
                 .expect("settlement requires a matching result");
             self.publish_result(frame, runtime);
         } else if let Some(event) = event {
-            self.publish(event, runtime);
+            self.append_event(event, false, runtime);
         }
     }
 
@@ -772,8 +865,8 @@ impl SessionData {
                 return;
             }
         }
-        let event = turn.terminal(&self.session.session_id, &frame, runtime.new_id("event"));
-        self.publish(event, runtime);
+        let terminal = turn.terminal(&self.session.session_id, &frame, runtime.new_id("event"));
+        self.publish_terminal(terminal, runtime);
     }
 
     fn apply_tools(
@@ -801,10 +894,9 @@ impl SessionData {
                     },
                     ..Default::default()
                 };
-                let event =
-                    Envelope::new(EnvelopeType::RUN_FAILED, runtime.new_id("event"), &payload)
-                        .expect("tool lifecycle failure serializes");
-                self.publish(event, runtime);
+                let terminal =
+                    RunTerminal::new(TerminalStatus::Failed, runtime.new_id("event"), &payload);
+                self.publish_terminal(terminal, runtime);
                 return;
             }
         }
@@ -896,7 +988,8 @@ impl SessionData {
         let tool = &mut turn.tools[*index];
         let denied = turn.policy.denied.remove(&block.tool_use_id);
         let ToolProgress::Native(started) = &mut tool.progress else {
-            if let Some(event) = tool.cancel_provided(runtime) {
+            if let Some(cancellation) = tool.cancel_provided(runtime) {
+                let event = cancellation.reply();
                 self.append_event(event, false, runtime);
                 self.interaction_status(runtime);
             }
@@ -959,70 +1052,62 @@ impl SessionData {
         self.journal.append(event, terminal);
     }
 
-    fn publish(&mut self, event: Envelope, runtime: &Runtime) {
-        let settled = match event.envelope_type.as_str() {
-            "run.completed" => Some(RunStatus::COMPLETED),
-            "run.failed" => Some(RunStatus::FAILED),
-            "run.cancelled" => Some(RunStatus::CANCELLED),
-            _ => None,
-        };
-        if let Some(status) = settled {
-            let turn = self.active.as_mut().unwrap();
-            let run_id = turn.run_id.clone();
-            let denied = std::mem::take(&mut turn.policy.denied);
-            for mut tool in std::mem::take(&mut turn.tools) {
-                if let Some(event) = tool.cancel_provided(runtime) {
+    fn publish_terminal(&mut self, terminal: RunTerminal, runtime: &Runtime) {
+        let turn = self
+            .active
+            .as_mut()
+            .expect("settlement requires an active run");
+        let run_id = turn.run_id.clone();
+        let denied = std::mem::take(&mut turn.policy.denied);
+        let tools = std::mem::take(&mut turn.tools);
+        let gates = std::mem::take(&mut turn.gates);
+        let compaction = turn
+            .compaction
+            .as_ref()
+            .map(|_| terminal.status.compaction_outcome());
+
+        for cleanup in tools
+            .into_iter()
+            .filter_map(|tool| tool.terminal_cleanup(&denied))
+        {
+            match cleanup {
+                ToolCleanup::Provided(mut tool) => {
+                    if let Some(cancellation) = tool.cancel_provided(runtime) {
+                        let event = cancellation.reply();
+                        self.append_event(event, false, runtime);
+                    }
+                    self.settled_calls.push(tool);
+                }
+                ToolCleanup::Native {
+                    kind,
+                    payload,
+                    started,
+                } => {
+                    let event = tool_event(kind, &payload, Some(started), runtime);
                     self.append_event(event, false, runtime);
                 }
-                if matches!(tool.progress, ToolProgress::Provided(Some(_))) {
-                    self.settled_calls.push(tool);
-                } else if let ToolProgress::Native(Some(started)) = tool.progress {
-                    let mut payload = tool.payload;
-                    let kind = if denied.contains(&tool.native_id) {
-                        payload.error = Some(ProtocolError {
-                            code: REFUSED_BY_POLICY.into(),
-                            message: "refused by the run's tool_choice".into(),
-                            ..Default::default()
-                        });
-                        EnvelopeType::ACTION_CALL_FAILED
-                    } else {
-                        EnvelopeType::ACTION_CALL_CANCELLED
-                    };
-                    let settled = tool_event(kind, &payload, Some(started), runtime);
-                    self.append_event(settled, false, runtime);
-                }
             }
-            for gate in std::mem::take(&mut self.active.as_mut().unwrap().gates) {
-                let _ = gate
-                    .control
-                    .respond_error("claude adapter: run settled", deadline());
-                self.append_event(gate.resolved(Vec::new(), runtime), false, runtime);
-            }
-            let turn = self.active.as_mut().unwrap();
-            if turn.compaction.is_some() {
-                let outcome = if status == RunStatus::CANCELLED {
-                    Ok(CompactionOutcome::CANCELLED)
-                } else {
-                    Err(ProtocolError {
-                        code: "claude_compaction_unreported".into(),
-                        message: "the run ended before the CLI reported how its compaction ended"
-                            .into(),
-                        ..Default::default()
-                    })
-                };
-                if let Some(ended) = turn.end_compaction(&self.session.session_id, outcome, runtime)
-                {
-                    self.append_event(ended, false, runtime);
-                }
-            }
-            self.append_event(event, true, runtime);
-            self.settled_runs.insert(run_id, status);
-            self.active = None;
-            self.session.status = SessionStatus::IDLE;
-            self.session.active_run_id = None;
-        } else {
-            self.append_event(event, false, runtime);
         }
+        for gate in gates {
+            let _settlement_reply = gate
+                .control
+                .respond_error("claude adapter: run settled", deadline());
+            self.append_event(gate.resolved(Vec::new(), runtime), false, runtime);
+        }
+        if let Some(ended) = compaction.and_then(|outcome| {
+            self.active
+                .as_mut()
+                .unwrap()
+                .end_compaction(&self.session.session_id, outcome, runtime)
+        }) {
+            self.append_event(ended, false, runtime);
+        }
+        self.append_event(terminal.event, true, runtime);
+        self.settled_runs
+            .insert(run_id, terminal.status.run_status());
+        self.active = None;
+        self.session.status = SessionStatus::IDLE;
+        self.session.active_run_id = None;
     }
 
     fn disconnect(&mut self, error: Option<ClientError>, runtime: &Runtime) {
@@ -1049,10 +1134,9 @@ impl SessionData {
                 settled_by: SETTLED_BY_INFERRED.into(),
                 ..Default::default()
             };
-            let failure =
-                Envelope::new(EnvelopeType::RUN_FAILED, runtime.new_id("event"), &payload)
-                    .expect("disconnect payload serializes");
-            self.publish(failure, runtime);
+            let terminal =
+                RunTerminal::new(TerminalStatus::Failed, runtime.new_id("event"), &payload);
+            self.publish_terminal(terminal, runtime);
         }
         if !self.pending.as_ref().is_some_and(PendingTurn::has_terminal) {
             self.pending = None;
@@ -1171,7 +1255,12 @@ impl ActiveTurn {
         )
     }
 
-    fn terminal(&self, session: &SessionId, frame: &native::ResultFrame, id: String) -> Envelope {
+    fn terminal(
+        &self,
+        session: &SessionId,
+        frame: &native::ResultFrame,
+        id: String,
+    ) -> RunTerminal {
         let [input, output, cache_read, cache_write] = [
             frame.usage.input_tokens,
             frame.usage.output_tokens,
@@ -1193,7 +1282,7 @@ impl ActiveTurn {
         let max_turns = frame.max_turns();
         let success = frame.subtype == native::RESULT_SUCCESS;
         let aborted = frame.cancelled();
-        let mut event = if aborted && self.cancel_accepted {
+        let mut terminal = if aborted && self.cancel_accepted {
             let cancelled = RunCancelledPayload {
                 session_id: session.clone(),
                 run_id: self.run_id.clone(),
@@ -1205,7 +1294,7 @@ impl ActiveTurn {
                 duration_ms,
                 ..Default::default()
             };
-            Envelope::new(EnvelopeType::RUN_CANCELLED, id, &cancelled)
+            RunTerminal::new(TerminalStatus::Cancelled, id, &cancelled)
         } else if !aborted && (max_turns || (success && !frame.is_error)) {
             let stop_reason = if max_turns {
                 "max_turns"
@@ -1232,7 +1321,7 @@ impl ActiveTurn {
                 duration_ms,
                 ..Default::default()
             };
-            Envelope::new(EnvelopeType::RUN_COMPLETED, id, &completed)
+            RunTerminal::new(TerminalStatus::Completed, id, &completed)
         } else {
             let reason = if aborted || (success && !frame.terminal_reason.is_empty()) {
                 &frame.terminal_reason
@@ -1266,9 +1355,8 @@ impl ActiveTurn {
                 duration_ms,
                 ..Default::default()
             };
-            Envelope::new(EnvelopeType::RUN_FAILED, id, &failed)
-        }
-        .expect("terminal payload serializes");
+            RunTerminal::new(TerminalStatus::Failed, id, &failed)
+        };
         let total_cost = frame
             .total_cost_usd
             .map(oxap_adapter::gojson::go_float)
@@ -1282,7 +1370,7 @@ impl ActiveTurn {
         let cost = cost.as_object_mut().expect("cost is an object");
         cost.retain(|_, value| !value.is_null());
         if !cost.is_empty() {
-            event.extensions.insert(
+            terminal.event.extensions.insert(
                 "com.anthropic.claude-code.cost".into(),
                 to_raw_value(cost).expect("cost serializes"),
             );
@@ -1292,12 +1380,12 @@ impl ActiveTurn {
             .as_ref()
             .filter(|raw| raw.get() != "null")
         {
-            event.extensions.insert(
+            terminal.event.extensions.insert(
                 "com.anthropic.claude-code.structured_output".into(),
                 output.clone(),
             );
         }
-        event
+        terminal
     }
 }
 
