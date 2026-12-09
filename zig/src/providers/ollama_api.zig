@@ -1517,3 +1517,149 @@ test "images in a user message and a tool result reach a vision model in a well-
     defer parsed.deinit();
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, body, "aGk="));
 }
+
+const MockOllamaServer = struct {
+    listener: compat.net.Server,
+    reply: []const u8,
+    result: anyerror!void = {},
+
+    fn serve(self: *MockOllamaServer) void {
+        self.result = self.respond();
+    }
+
+    fn respond(self: *MockOllamaServer) !void {
+        var first_body: [4096]u8 = undefined;
+        const first_len = try self.serveRequest(&first_body, "429 Too Many Requests", "Retry-After: 0\r\n", "");
+        try std.testing.expect(std.mem.indexOf(u8, first_body[0..first_len], "\"stream\":true") != null);
+
+        var retry_body: [4096]u8 = undefined;
+        const retry_len = try self.serveRequest(&retry_body, "200 OK", "Content-Type: application/x-ndjson\r\n", self.reply);
+        try std.testing.expectEqualStrings(first_body[0..first_len], retry_body[0..retry_len]);
+    }
+
+    fn serveRequest(self: *MockOllamaServer, body: []u8, status: []const u8, headers: []const u8, reply: []const u8) !usize {
+        if (!try compat.net.readableWithin(compat.net.serverHandle(&self.listener), 5_000)) return error.TestUnexpectedResult;
+        var conn = try compat.net.accept(&self.listener);
+        defer conn.stream.close();
+
+        var request: [4096]u8 = undefined;
+        var head_len: usize = 0;
+        while (head_len < request.len) {
+            if (try conn.stream.read(request[head_len .. head_len + 1]) != 1) return error.EndOfStream;
+            head_len += 1;
+            if (std.mem.endsWith(u8, request[0..head_len], "\r\n\r\n")) break;
+        }
+        var lines = std.mem.splitSequence(u8, request[0..head_len], "\r\n");
+        try std.testing.expectEqualStrings("POST /api/chat HTTP/1.1", lines.next() orelse "");
+        var length: ?usize = null;
+        while (lines.next()) |line| {
+            if (!std.ascii.startsWithIgnoreCase(line, "content-length:")) continue;
+            length = try std.fmt.parseInt(usize, std.mem.trim(u8, line["content-length:".len..], " \t"), 10);
+        }
+        const len = length orelse return error.TestUnexpectedResult;
+        if (len > body.len) return error.StreamTooLong;
+        if (try conn.stream.read(body[0..len]) != len) return error.EndOfStream;
+
+        var response: [256]u8 = undefined;
+        const head = try std.fmt.bufPrint(&response, "HTTP/1.1 {s}\r\n{s}Content-Length: {d}\r\nConnection: close\r\n\r\n", .{ status, headers, reply.len });
+        try conn.stream.writeAll(head);
+        try conn.stream.writeAll(reply);
+        return len;
+    }
+};
+
+fn expectOllamaReply(reply: []const u8) !void {
+    const allocator = std.testing.allocator;
+    const address = try compat.net.resolveAddress(allocator, "127.0.0.1", 0);
+    var mock = MockOllamaServer{
+        .listener = try compat.net.tcpListen(address, .{ .reuse_address = true }),
+        .reply = reply,
+    };
+    defer compat.net.closeServer(&mock.listener);
+    const base_url = try std.fmt.allocPrint(allocator, "http://127.0.0.1:{d}", .{compat.net.listenAddress(&mock.listener).getPort()});
+    defer allocator.free(base_url);
+    const server_thread = try std.Thread.spawn(.{}, MockOllamaServer.serve, .{&mock});
+    var joined = false;
+    defer if (!joined) server_thread.join();
+
+    const stream = try streamOllama(regressionModel("ollama", "fixture", base_url), regressionContext(), .{
+        .retry = .{ .max_rate_limit_retries = 1 },
+    }, allocator);
+    defer {
+        stream.deinit();
+        allocator.destroy(stream);
+    }
+    try std.testing.expect(stream.waitForCompletion(5_000));
+    try std.testing.expect(stream.waitForThread(5_000));
+    try std.testing.expect(stream.getError() == null);
+    const result = stream.getResult() orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqual(.tool_use, result.stop_reason);
+    try std.testing.expectEqual(@as(u64, 3), result.usage.input);
+    try std.testing.expectEqual(@as(u64, 4), result.usage.output);
+    try std.testing.expectEqual(@as(u64, 7), result.usage.total_tokens);
+    try std.testing.expectEqual(@as(usize, 3), result.content.len);
+    try std.testing.expectEqualStrings("checking", result.content[0].text.text);
+
+    const Tag = std.meta.Tag(ai_types.AssistantMessageEvent);
+    const order = [_]Tag{ .start, .text_start, .text_delta, .text_end, .toolcall_start, .toolcall_delta, .toolcall_end, .toolcall_start, .toolcall_delta, .toolcall_end };
+    for (order, 0..) |tag, index| {
+        var event = stream.poll() orelse return error.TestUnexpectedResult;
+        defer ai_types.deinitAssistantMessageEvent(allocator, &event);
+        try std.testing.expectEqual(tag, std.meta.activeTag(event));
+        const part = if (index < 4) 0 else 1 + (index - 4) / 3;
+        switch (event) {
+            .text_start => |value| try std.testing.expectEqual(part, value.content_index),
+            .text_delta => |value| {
+                try std.testing.expectEqual(part, value.content_index);
+                try std.testing.expectEqualStrings("checking", value.delta);
+            },
+            .text_end => |value| {
+                try std.testing.expectEqual(part, value.content_index);
+                try std.testing.expectEqualStrings("checking", value.content);
+            },
+            .toolcall_start => |value| {
+                try std.testing.expectEqual(part, value.content_index);
+                try std.testing.expectEqualStrings(result.content[part].tool_call.id, value.id);
+                try std.testing.expectEqualStrings("read", value.name);
+            },
+            .toolcall_delta => |value| {
+                try std.testing.expectEqual(part, value.content_index);
+                try std.testing.expectEqualStrings(result.content[part].tool_call.arguments_json, value.delta);
+            },
+            .toolcall_end => |value| {
+                try std.testing.expectEqual(part, value.content_index);
+                try std.testing.expectEqualStrings(result.content[part].tool_call.id, value.tool_call.id);
+                try std.testing.expectEqualStrings(result.content[part].tool_call.arguments_json, value.tool_call.arguments_json);
+            },
+            else => {},
+        }
+    }
+    try std.testing.expect(stream.poll() == null);
+
+    for (result.content[1..], [_][]const u8{ "1", "2" }, [_][]const u8{ "a", "b" }) |content, counter, path| {
+        const tool = content.tool_call;
+        try std.testing.expectEqualStrings("read", tool.name);
+        var id = std.mem.splitScalar(u8, tool.id, '_');
+        try std.testing.expectEqualStrings("read", id.next() orelse "");
+        const timestamp = try std.fmt.parseInt(i64, id.next() orelse "", 10);
+        try std.testing.expect(timestamp > 0);
+        try std.testing.expectEqualStrings(counter, id.next() orelse "");
+        try std.testing.expect(id.next() == null);
+        var expected: [32]u8 = undefined;
+        try std.testing.expectEqualStrings(try std.fmt.bufPrint(&expected, "{{\"path\":\"{s}\"}}", .{path}), tool.arguments_json);
+    }
+    server_thread.join();
+    joined = true;
+    try mock.result;
+}
+
+test "ollama retries the POST and preserves tool order and usage at either NDJSON boundary" {
+    if (!compat.net.supports_unix_channels) return error.SkipZigTest;
+
+    const reply =
+        \\{"message":{"content":"checking"}}
+        \\{"message":{"tool_calls":[{"function":{"name":"read","arguments":{"path":"a"}}},{"function":{"name":"read","arguments":{"path":"b"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":3,"eval_count":4}
+    ;
+    try expectOllamaReply(reply);
+    try expectOllamaReply(reply ++ "\n");
+}
