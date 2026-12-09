@@ -1883,6 +1883,79 @@ fn listing(
     serde_json::to_value(&response).map_err(|err| wire("internal", err))
 }
 
+enum SubmitOperation {
+    Message(oxap_adapter::SubmitRequest),
+    Compact(oxap_adapter::CompactRequest),
+}
+
+impl SubmitOperation {
+    fn decode(envelope: &oxap_protocol::Envelope) -> Result<Self, WireError> {
+        if envelope.envelope_type == oxap_protocol::EnvelopeType::SESSION_COMPACT_REQUEST {
+            Ok(Self::Compact(oxap_adapter::CompactRequest {
+                request: payload(envelope)?,
+                envelope_id: envelope.id.clone(),
+            }))
+        } else {
+            Ok(Self::Message(oxap_adapter::SubmitRequest {
+                request: payload(envelope)?,
+                envelope_id: envelope.id.clone(),
+            }))
+        }
+    }
+
+    fn admit(self, entry: &Arc<HubSession>) -> Result<SubmitAdmission, WireError> {
+        use oxap_protocol::EnvelopeType;
+        match self {
+            Self::Message(request) => {
+                let admission = block_on(entry.submit(request)).map_err(submit_refusal)?;
+                Ok(SubmitAdmission {
+                    kind: EnvelopeType::SESSION_MESSAGE_SUBMIT_RESPONSE,
+                    payload: serde_json::to_value(&admission)
+                        .map_err(|err| wire("internal", err))?,
+                    session: admission.session_id,
+                    run: admission.run_id,
+                    mode: admission.admission,
+                })
+            }
+            Self::Compact(request) => {
+                let admission = block_on(entry.compact(request)).map_err(submit_refusal)?;
+                Ok(SubmitAdmission {
+                    kind: EnvelopeType::SESSION_COMPACT_RESPONSE,
+                    payload: serde_json::to_value(&admission)
+                        .map_err(|err| wire("internal", err))?,
+                    session: admission.session_id,
+                    run: admission.run_id,
+                    mode: admission.admission,
+                })
+            }
+        }
+    }
+}
+
+struct SubmitAdmission {
+    kind: oxap_protocol::EnvelopeType,
+    payload: Value,
+    session: oxap_protocol::SessionId,
+    run: Option<oxap_protocol::RunId>,
+    mode: oxap_protocol::Admission,
+}
+
+impl SubmitAdmission {
+    fn acknowledgement(&self, request: &oxap_protocol::Envelope, ids: &Ids) -> Answer {
+        let mut response = oxap_protocol::Envelope::new(
+            self.kind.clone(),
+            next_id(ids, "response"),
+            &self.payload,
+        )
+        .map_err(|err| wire("internal", err))?;
+        response.in_reply_to = Some(request.id.clone());
+        response.session_id = Some(self.session.clone());
+        response.run_id = self.run.clone();
+        response.capability_revision = request.capability_revision.clone();
+        serde_json::to_value(&response).map_err(|err| wire("internal", err))
+    }
+}
+
 fn submit(hub: &Hub, request: &Request, ids: &Ids, limit: usize) -> Answer {
     use oxap_protocol::EnvelopeType;
     let envelope = gate_request(
@@ -1892,95 +1965,61 @@ fn submit(hub: &Hub, request: &Request, ids: &Ids, limit: usize) -> Answer {
             EnvelopeType::SESSION_COMPACT_REQUEST,
         ],
     )?;
-    let compacting = envelope.envelope_type == EnvelopeType::SESSION_COMPACT_REQUEST;
-    let (message, compaction) = if compacting {
-        (
-            None,
-            Some(payload::<oxap_protocol::SessionCompactRequest>(&envelope)?),
-        )
-    } else {
-        (
-            Some(payload::<oxap_protocol::MessageSubmitRequest>(&envelope)?),
-            None,
-        )
-    };
+    let operation = SubmitOperation::decode(&envelope)?;
     let entry = session(hub, &request.session_id)?;
-    let admitted = match (message, compaction) {
-        (Some(message), _) => block_on(entry.submit(oxap_adapter::SubmitRequest {
-            request: message,
-            envelope_id: envelope.id.clone(),
-        }))
-        .map(|admission| {
-            let (session, run) = (admission.session_id.clone(), admission.run_id.clone());
-            let steered = admission.admission == oxap_protocol::Admission::STEERED;
-            (
-                EnvelopeType::SESSION_MESSAGE_SUBMIT_RESPONSE,
-                serde_json::to_value(&admission),
-                session,
-                run,
-                steered,
-            )
-        }),
-        (None, compaction) => block_on(entry.compact(oxap_adapter::CompactRequest {
-            request: compaction.unwrap_or_default(),
-            envelope_id: envelope.id.clone(),
-        }))
-        .map(|admission| {
-            let (session, run) = (admission.session_id.clone(), admission.run_id.clone());
-            let steered = admission.admission == oxap_protocol::Admission::STEERED;
-            (
-                EnvelopeType::SESSION_COMPACT_RESPONSE,
-                serde_json::to_value(&admission),
-                session,
-                run,
-                steered,
-            )
-        }),
-    };
-    let (kind, admission, session_id, run_id, steered) = admitted.map_err(submit_refusal)?;
-    let admission = admission.map_err(|err| wire("internal", err))?;
-    let mut response = oxap_protocol::Envelope::new(kind, next_id(ids, "response"), &admission)
-        .map_err(|err| wire("internal", err))?;
-    response.in_reply_to = Some(envelope.id.clone());
-    response.session_id = Some(session_id);
-    response.run_id = run_id.clone();
-    response.capability_revision = envelope.capability_revision.clone();
-    let answer = serde_json::to_value(&response).map_err(|err| wire("internal", err))?;
+    let admission = operation.admit(&entry)?;
+    let answer = admission.acknowledgement(&envelope, ids)?;
     if response_line(request.id, Ok(answer.clone())).is_ok_and(|line| line.len() <= limit) {
         return Ok(answer);
     }
-    let outcome = match run_id {
-        Some(_) if steered => "the steered run was left running".to_owned(),
-        Some(run) => match rollback_run(hub, &entry, &run) {
-            Ok(Some(settled)) if settled == EnvelopeType::RUN_CANCELLED => {
-                "the run was cancelled".to_owned()
-            }
-            Ok(Some(settled)) => format!("the run settled before the rollback ({settled})"),
-            Ok(None) => "the run's cancellation did not settle within the rollback window and may still be live".to_owned(),
-            Err(
-                HubError::Adapter(
-                    oxap_adapter::Error::RunAlreadyTerminal { .. }
-                    | oxap_adapter::Error::RunNotFound
-                    | oxap_adapter::Error::SessionClosed,
-                )
-                | HubError::SessionClosed(_),
-            ) => "the run settled before the rollback".to_owned(),
-            Err(_) => "rolling the run back failed and the run may still be live".to_owned(),
-        },
-        None => "the run settled before the rollback".to_owned(),
+    let rollback = match admission.run {
+        Some(_) if admission.mode == oxap_protocol::Admission::STEERED => Ok(Rollback::Steered),
+        Some(run) => rollback_run(hub, &entry, &run),
+        None => Ok(Rollback::AlreadySettled),
     };
-    Err(wire(
+    Err(rollback_refusal(rollback))
+}
+
+enum Rollback {
+    Steered,
+    AlreadySettled,
+    Observed(oxap_protocol::EnvelopeType),
+    Unconfirmed,
+}
+
+fn rollback_refusal(rollback: Result<Rollback, HubError>) -> WireError {
+    let outcome = match rollback {
+        Ok(Rollback::Steered) => "the steered run was left running".to_owned(),
+        Ok(Rollback::Observed(kind)) if kind == oxap_protocol::EnvelopeType::RUN_CANCELLED => {
+            "the run was cancelled".to_owned()
+        }
+        Ok(Rollback::Observed(kind)) => format!("the run settled before the rollback ({kind})"),
+        Ok(Rollback::Unconfirmed) => {
+            "the run's cancellation did not settle within the rollback window and may still be live"
+                .to_owned()
+        }
+        Ok(Rollback::AlreadySettled)
+        | Err(
+            HubError::Adapter(
+                oxap_adapter::Error::RunAlreadyTerminal { .. }
+                | oxap_adapter::Error::RunNotFound
+                | oxap_adapter::Error::SessionClosed,
+            )
+            | HubError::SessionClosed(_),
+        ) => "the run settled before the rollback".to_owned(),
+        Err(_) => "rolling the run back failed and the run may still be live".to_owned(),
+    };
+    wire(
         "response_too_large",
         format!("the submit acknowledgement exceeds the frame limit; {outcome}"),
-    ))
+    )
 }
 
 fn rollback_run(
     hub: &Hub,
     entry: &HubSession,
     run: &oxap_protocol::RunId,
-) -> Result<Option<oxap_protocol::EnvelopeType>, HubError> {
-    use oxap_protocol::EnvelopeType;
+) -> Result<Rollback, HubError> {
     let mut subscription = hub.subscribe(entry.id())?;
     let canceller = subscription.canceller();
     let (done, waiting) = std::sync::mpsc::channel::<()>();
@@ -1991,26 +2030,26 @@ fn rollback_run(
         }
     });
     block_on(entry.cancel(run.clone()))?;
-    let settled = loop {
-        match block_on(futures_next(&mut subscription)) {
-            Some(Ok(envelope)) if envelope.run_id.as_ref() == Some(run) => {
-                let kind = envelope.envelope_type;
-                if [
-                    EnvelopeType::RUN_CANCELLED,
-                    EnvelopeType::RUN_COMPLETED,
-                    EnvelopeType::RUN_FAILED,
-                ]
-                .contains(&kind)
-                {
-                    break Some(kind);
-                }
-            }
-            Some(Ok(_)) => {}
-            _ => break None,
-        }
-    };
+    let outcome = await_rollback(&mut subscription, run);
     drop(done);
-    Ok(settled)
+    Ok(outcome)
+}
+
+fn await_rollback(subscription: &mut Subscription, run: &oxap_protocol::RunId) -> Rollback {
+    use oxap_protocol::EnvelopeType;
+    while let Some(Ok(envelope)) = block_on(futures_next(subscription)) {
+        if envelope.run_id.as_ref() == Some(run)
+            && [
+                EnvelopeType::RUN_CANCELLED,
+                EnvelopeType::RUN_COMPLETED,
+                EnvelopeType::RUN_FAILED,
+            ]
+            .contains(&envelope.envelope_type)
+        {
+            return Rollback::Observed(envelope.envelope_type);
+        }
+    }
+    Rollback::Unconfirmed
 }
 
 const TASK_CANCEL_REQUEST: oxap_protocol::EnvelopeType =
