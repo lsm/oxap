@@ -86,14 +86,39 @@ type listingTarget struct {
 }
 
 type listing struct {
-	models     []DiscoveredModel
-	fetched    bool
-	keyRefused bool
+	models  []DiscoveredModel
+	refusal refusal
+	dropped bool
 }
 
-type refusal struct{ key bool }
+type refusal uint8
+
+const (
+	noRefusal refusal = iota
+	paymentRefusal
+	keyRefusal
+)
 
 func (refusal) Error() string { return "the models endpoint refused the credential" }
+
+type probeResult struct {
+	body   []byte
+	models []DiscoveredModel
+}
+
+type probeAction uint8
+
+const (
+	probeFallback probeAction = iota
+	probeSave
+	probeDrop
+	probeRememberRefusal
+)
+
+type probePlan struct {
+	action  probeAction
+	refusal refusal
+}
 
 func (d Discoverer) Discover(ctx context.Context, mode DiscoveryMode) Discovery {
 	var found Discovery
@@ -123,15 +148,15 @@ func (d Discoverer) discoverRow(ctx context.Context, id string, mode DiscoveryMo
 	if err != nil {
 		return
 	}
-	models, keyRefused, dropped := d.discoverTarget(ctx, target, credential.Key, mode, credential.Source == providercatalog.SourceStored)
-	if keyRefused {
+	found := d.discoverTarget(ctx, target, credential.Key, mode, credential.Source == providercatalog.SourceStored)
+	if found.refusal == keyRefusal {
 		out.KeyRefused = append(out.KeyRefused, id)
 	}
-	if dropped {
+	if found.dropped {
 		return
 	}
-	if len(models) > 0 {
-		for _, model := range models {
+	if len(found.models) > 0 {
+		for _, model := range found.models {
 			if id == "command-code" && !model.ChatEndpoint {
 				continue
 			}
@@ -235,61 +260,68 @@ func dropsOnRefusal(catalog providercatalog.Catalog, id string) bool {
 	return providercatalog.Offering(catalog, id) == "coding_plan"
 }
 
-func (d Discoverer) discoverTarget(ctx context.Context, target listingTarget, token string, mode DiscoveryMode, honour bool) ([]DiscoveredModel, bool, bool) {
+func (d Discoverer) discoverTarget(ctx context.Context, target listingTarget, token string, mode DiscoveryMode, honour bool) listing {
+	name := listingCacheName(target)
 	marker := refusalMarkerName(target)
 	marked := honour && d.Cache.refusalRemembered(marker)
-	if marked && mode == DiscoverAllowCache && d.Cache.fresh(marker, ListingMaxAge) {
-		return nil, d.Cache.rememberedKeyRefusal(marker), true
+	if mode == DiscoverAllowCache {
+		if marked && d.Cache.fresh(marker, ListingMaxAge) {
+			return listing{refusal: d.Cache.rememberedRefusal(marker), dropped: true}
+		}
+		if !marked {
+			if models := d.Cache.load(name, ListingMaxAge); models != nil {
+				return listing{models: models}
+			}
+		}
 	}
-	found, err := d.cacheThenProbe(ctx, target, token, mode, marked)
-	var refused refusal
-	if errors.As(err, &refused) {
+	fetched, err := d.probe(ctx, target, token)
+	plan := afterProbe(err, dropsOnRefusal(d.Catalog, target.id), marked)
+	switch plan.action {
+	case probeSave:
+		d.Cache.saveBestEffort(name, fetched.body)
 		if honour {
-			d.Cache.rememberRefusal(marker, refused.key)
+			d.Cache.forget(marker)
 		}
-		return nil, refused.key, true
+		return listing{models: fetched.models}
+	case probeRememberRefusal:
+		if honour {
+			d.Cache.rememberRefusal(marker, plan.refusal)
+		}
+		fallthrough
+	case probeDrop:
+		return listing{refusal: plan.refusal, dropped: true}
+	default:
+		return listing{models: d.Cache.load(name, 0), refusal: plan.refusal}
 	}
-	if found.models != nil && found.fetched && honour {
-		d.Cache.forget(marker)
-	}
-	if marked && !found.fetched {
-		return nil, found.keyRefused, true
-	}
-	return found.models, found.keyRefused, false
 }
 
-func (d Discoverer) cacheThenProbe(ctx context.Context, target listingTarget, token string, mode DiscoveryMode, skipCache bool) (listing, error) {
-	name := listingCacheName(target)
-	if mode == DiscoverAllowCache && !skipCache {
-		if models := d.Cache.load(name, ListingMaxAge); models != nil {
-			return listing{models: models}, nil
-		}
+func afterProbe(err error, dropOnRefusal, marked bool) probePlan {
+	if err == nil {
+		return probePlan{action: probeSave}
 	}
-	body, err := d.fetchListing(ctx, target, token)
 	var refused refusal
-	if errors.As(err, &refused) {
-		if dropsOnRefusal(d.Catalog, target.id) {
-			return listing{}, refused
-		}
-		found := d.cachedOrNothing(name, skipCache)
-		found.keyRefused = refused.key
-		return found, nil
+	if errors.As(err, &refused) && dropOnRefusal {
+		return probePlan{action: probeRememberRefusal, refusal: refused}
 	}
-	if err != nil {
-		return d.cachedOrNothing(name, skipCache), nil
+	if marked {
+		return probePlan{action: probeDrop, refusal: refused}
 	}
-	if models, err := ParseModelListing(body); err == nil && len(models) > 0 {
-		d.Cache.save(name, body)
-		return listing{models: models, fetched: true}, nil
-	}
-	return d.cachedOrNothing(name, skipCache), nil
+	return probePlan{action: probeFallback, refusal: refused}
 }
 
-func (d Discoverer) cachedOrNothing(name string, skipCache bool) listing {
-	if skipCache {
-		return listing{}
+func (d Discoverer) probe(ctx context.Context, target listingTarget, token string) (probeResult, error) {
+	body, err := d.fetchListing(ctx, target, token)
+	if err != nil {
+		return probeResult{}, err
 	}
-	return listing{models: d.Cache.load(name, 0)}
+	models, err := ParseModelListing(body)
+	if err != nil {
+		return probeResult{}, err
+	}
+	if len(models) == 0 {
+		return probeResult{}, errInvalidListing
+	}
+	return probeResult{body: body, models: models}, nil
 }
 
 func (d Discoverer) fetchListing(ctx context.Context, target listingTarget, token string) ([]byte, error) {
@@ -325,9 +357,9 @@ func (d Discoverer) fetchListing(ctx context.Context, target listingTarget, toke
 	defer response.Body.Close()
 	switch response.StatusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return nil, refusal{key: true}
+		return nil, keyRefusal
 	case http.StatusPaymentRequired:
-		return nil, refusal{}
+		return nil, paymentRefusal
 	case http.StatusOK:
 	default:
 		return nil, errors.New("models endpoint answered " + strconv.Itoa(response.StatusCode))
@@ -623,7 +655,7 @@ func (c ListingCache) load(name string, maxAge time.Duration) []DiscoveredModel 
 	return models
 }
 
-func (c ListingCache) save(name string, body []byte) {
+func (c ListingCache) saveBestEffort(name string, body []byte) {
 	if c.Dir == "" {
 		return
 	}
@@ -649,15 +681,18 @@ func (c ListingCache) refusalRemembered(name string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-func (c ListingCache) rememberedKeyRefusal(name string) bool {
+func (c ListingCache) rememberedRefusal(name string) refusal {
 	if c.Dir == "" {
-		return false
+		return noRefusal
 	}
 	data, err := os.ReadFile(c.path(name))
-	return err == nil && string(data) == keyRefusalMarker
+	if err == nil && string(data) == keyRefusalMarker {
+		return keyRefusal
+	}
+	return noRefusal
 }
 
-func (c ListingCache) rememberRefusal(name string, key bool) {
+func (c ListingCache) rememberRefusal(name string, refused refusal) {
 	if c.Dir == "" {
 		return
 	}
@@ -665,7 +700,7 @@ func (c ListingCache) rememberRefusal(name string, key bool) {
 		return
 	}
 	body := ""
-	if key {
+	if refused == keyRefusal {
 		body = keyRefusalMarker
 	}
 	os.WriteFile(c.path(name), []byte(body), 0o600)
