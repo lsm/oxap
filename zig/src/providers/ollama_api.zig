@@ -591,6 +591,70 @@ fn buildRequestTarget(
     return .{ .url = url, .uri = uri, .auth_value = auth_value, .headers = headers };
 }
 
+const SendError = error{ Cancelled, OpenFailed, SendFailed, ResponseFailed };
+
+fn sendAttempt(
+    client: *compat.http.HttpClient,
+    target: *const RequestTarget,
+    body: []const u8,
+    request: *?compat.http.Request,
+    head_buf: []u8,
+) SendError!compat.http.Response {
+    request.* = client.openRequest(.POST, target.uri, .{ .extra_headers = target.headers.items }) catch return error.OpenFailed;
+    const req = &request.*.?;
+    compat.http.sendRequest(req, body) catch return error.SendFailed;
+    return compat.http.receiveResponse(req, head_buf) catch return error.ResponseFailed;
+}
+
+fn sendWithRetry(
+    client: *compat.http.HttpClient,
+    target: *const RequestTarget,
+    body: []const u8,
+    retry_config: ?ai_types.RetryConfig,
+    cancel_token: ?ai_types.CancelToken,
+    request: *?compat.http.Request,
+    head_buf: []u8,
+) SendError!compat.http.Response {
+    var attempts = retry_util.Attempts.init(if (retry_config) |rc| rc.max_retry_delay_ms else null, if (retry_config) |rc| rc.max_rate_limit_retries else null);
+    const cancelled = if (cancel_token) |ct| ct.cancelled else null;
+
+    while (true) {
+        if (cancel_token) |ct| {
+            if (ct.isCancelled()) return error.Cancelled;
+        }
+        if (request.*) |*req| {
+            req.deinit();
+            request.* = null;
+        }
+
+        const response = sendAttempt(client, target, body, request, head_buf) catch |err| {
+            const delay = attempts.afterTransportError() orelse return err;
+            if (!retry_util.sleepMs(delay, cancelled)) return error.Cancelled;
+            continue;
+        };
+        if (response.head.status == .ok) return response;
+        const status_code: u16 = @backingInt(response.head.status);
+        const delay = attempts.afterStatus(status_code, retry_util.retryAfter(&response.head)) orelse return response;
+        if (!retry_util.sleepMs(delay, cancelled)) return error.Cancelled;
+    }
+}
+
+fn describeHttpError(allocator: std.mem.Allocator, response: *compat.http.Response) ai_types.OwnedSlice(u8) {
+    const status_code = @backingInt(response.head.status);
+    var transfer_buf: [4096]u8 = undefined;
+    const reader = compat.http.responseReader(response, &transfer_buf);
+    const body = compat.http.allocRemainingResponse(allocator, reader, 8192) catch null;
+    defer if (body) |text| allocator.free(text);
+    const detail = if (body) |text| ollamaErrorDetail(allocator, text) catch null else null;
+    defer if (detail) |text| allocator.free(text);
+
+    const message = std.fmt.allocPrint(allocator, "ollama request failed: HTTP {d}{s}", .{
+        status_code,
+        detail orelse "",
+    }) catch return .initBorrowed("ollama request failed");
+    return .initOwned(message);
+}
+
 fn runThread(ctx: *ThreadCtx) void {
     const allocator = ctx.allocator;
     const stream = ctx.stream;
@@ -601,7 +665,6 @@ fn runThread(ctx: *ThreadCtx) void {
     const cancel_token = ctx.cancel_token;
     const on_payload_fn = ctx.on_payload_fn;
     const on_payload_ctx = ctx.on_payload_ctx;
-    const retry_opts = ctx.retry_config;
 
     if (on_payload_fn) |cb| {
         cb(on_payload_ctx, body);
@@ -633,98 +696,25 @@ fn runThread(ctx: *ThreadCtx) void {
     };
     defer target.deinit(allocator);
 
-    var attempts = retry_util.Attempts.init(if (retry_opts) |rc| rc.max_retry_delay_ms else null, if (retry_opts) |rc| rc.max_rate_limit_retries else null);
-
-    var response: compat.http.Response = undefined;
     var head_buf: [4096]u8 = undefined;
-    var req: compat.http.Request = undefined;
-    var req_initialized = false;
-    defer if (req_initialized) req.deinit();
+    var request: ?compat.http.Request = null;
+    defer if (request) |*req| req.deinit();
 
-    while (true) {
-        if (cancel_token) |ct| {
-            if (ct.isCancelled()) {
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-        }
-
-        if (req_initialized) {
-            req.deinit();
-            req_initialized = false;
-        }
-
-        req = client.openRequest(.POST, target.uri, .{ .extra_headers = target.headers.items }) catch {
-            if (attempts.afterTransportError()) |delay| {
-                if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            ctx.deinit();
-            stream.completeWithError("request failed");
-            return;
-        };
-        req_initialized = true;
-
-        compat.http.sendRequest(&req, body) catch {
-            if (attempts.afterTransportError()) |delay| {
-                if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            ctx.deinit();
-            stream.completeWithError("send failed");
-            return;
-        };
-
-        response = compat.http.receiveResponse(&req, &head_buf) catch {
-            if (attempts.afterTransportError()) |delay| {
-                if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            ctx.deinit();
-            stream.completeWithError("receive failed");
-            return;
-        };
-
-        if (response.head.status == .ok) {
-            break;
-        }
-
-        const status_code: u16 = @backingInt(response.head.status);
-        if (attempts.afterStatus(status_code, retry_util.retryAfter(&response.head))) |delay| {
-            if (!retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) {
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            continue;
-        }
-
-        break;
-    }
-
-    if (response.head.status != .ok) {
-        const status_code = @backingInt(response.head.status);
-        var error_transfer_buf: [4096]u8 = undefined;
-        const error_reader = compat.http.responseReader(&response, &error_transfer_buf);
-        const error_body = compat.http.allocRemainingResponse(allocator, error_reader, 8192) catch null;
-        defer if (error_body) |text| allocator.free(text);
-        const detail = if (error_body) |text| ollamaErrorDetail(allocator, text) catch null else null;
-        defer if (detail) |text| allocator.free(text);
-        const message = std.fmt.allocPrint(allocator, "ollama request failed: HTTP {d}{s}", .{
-            status_code,
-            detail orelse "",
-        }) catch null;
-        defer if (message) |text| allocator.free(text);
-
+    var response = sendWithRetry(client, &target, body, ctx.retry_config, cancel_token, &request, &head_buf) catch |err| {
         ctx.deinit();
-        stream.completeWithError(message orelse "ollama request failed");
+        stream.completeWithError(switch (err) {
+            error.Cancelled => "request cancelled",
+            error.OpenFailed => "request failed",
+            error.SendFailed => "send failed",
+            error.ResponseFailed => "receive failed",
+        });
+        return;
+    };
+    if (response.head.status != .ok) {
+        var message = describeHttpError(allocator, &response);
+        defer message.deinit(allocator);
+        ctx.deinit();
+        stream.completeWithError(message.slice());
         return;
     }
 
