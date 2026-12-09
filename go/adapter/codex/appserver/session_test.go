@@ -1008,6 +1008,73 @@ func TestPendingInteractionClosesBeforeRunTerminal(t *testing.T) {
 	}
 }
 
+func TestStructuredOutputFailureSettlesPendingWorkBeforeRun(t *testing.T) {
+	client, session, descriptor := openFake(t)
+	t.Cleanup(func() { _ = session.Close(context.Background()) })
+	request := fakeSubmit
+	request.OutputSchema = json.RawMessage(`{"type":"object","required":["verdict"],"properties":{"verdict":{"type":"string"}}}`)
+	admission, stream, err := session.Submit(context.Background(), adapter.SubmitRequest{Request: request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn := native.Turn{ID: client.turnID, Status: native.TurnInProgress}
+	client.send(t, native.MethodTurnStarted, native.TurnStartedNotification{ThreadID: client.threadID, Turn: turn})
+	for _, id := range []string{"command-z", "command-a"} {
+		client.send(t, native.MethodItemStarted, native.ItemNotification{
+			ThreadID: client.threadID, TurnID: client.turnID,
+			Item: native.Item{ID: id, Type: "commandExecution", Command: id},
+		})
+	}
+	_, nativeResponse := client.request(t, 9, native.MethodUserInput, native.UserInputRequestParams{
+		ThreadID: client.threadID, TurnID: client.turnID, ItemID: "input", IsBlocking: true,
+		Questions: []native.UserInputQuestion{{ID: "note", Header: "Note", Question: "Add note"}},
+	})
+	client.send(t, native.MethodAgentDelta, native.AgentMessageDeltaNotification{
+		ThreadID: client.threadID, TurnID: client.turnID, ItemID: "message", Delta: "{}",
+	})
+	client.send(t, native.MethodItemCompleted, native.ItemNotification{
+		ThreadID: client.threadID, TurnID: client.turnID, Item: native.Item{ID: "message", Type: "agentMessage", Text: "{}"},
+	})
+	client.send(t, native.MethodTokenUsage, native.ThreadTokenUsageUpdatedNotification{
+		ThreadID: client.threadID, TurnID: client.turnID,
+		TokenUsage: native.ThreadTokenUsage{Total: native.TokenUsageBreakdown{InputTokens: 7, OutputTokens: 2, TotalTokens: 9}},
+	})
+	turn.Status = native.TurnCompleted
+	client.send(t, native.MethodTurnCompleted, native.TurnCompletedNotification{ThreadID: client.threadID, Turn: turn})
+
+	events := drainClosed(t, stream)
+	adaptertest.AssertTypes(t, events, protocol.TypeRunStarted,
+		protocol.TypeActionCallRequested, protocol.TypeActionCallStarted, protocol.TypeActionCallRequested, protocol.TypeActionCallStarted,
+		protocol.TypeUserInputRequested, protocol.TypeRunStatusUpdated, protocol.TypeContentDelta, protocol.TypeUserInputResolved,
+		protocol.TypeActionCallFailed, protocol.TypeActionCallFailed, protocol.TypeRunFailed)
+	for i := range 2 {
+		var failed protocol.ActionCallPayload
+		if err := events[9+i].DecodePayload(&failed); err != nil {
+			t.Fatal(err)
+		}
+		if failed.ToolCallID != events[2+2*i].ToolCallID || failed.Error == nil || failed.Error.Code != "native_action_incomplete" {
+			t.Fatalf("action cleanup %d: %+v", i, failed)
+		}
+	}
+	var failed protocol.RunFailedPayload
+	if err := events[11].DecodePayload(&failed); err != nil {
+		t.Fatal(err)
+	}
+	if failed.Error.Code != "structured_output_failed" || failed.Error.Message != "the final assistant message does not conform to the output_schema" ||
+		failed.Usage == nil || failed.Usage.TotalTokens == nil || *failed.Usage.TotalTokens != 9 || failed.SettledBy != "" {
+		t.Fatalf("run failure: %+v", failed)
+	}
+	select {
+	case response := <-nativeResponse:
+		if response.Kind != rpc.MessageError || response.Error.Code != -32800 {
+			t.Fatalf("native response: %+v", response)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("pending input received no native response")
+	}
+	adaptertest.AssertProtocolValidWithSubmit(t, request, admission, descriptor, events, adaptertest.Opened(adapter.OpenRequest{Participant: protocol.Participant{ID: "user"}}))
+}
+
 func TestInteractionResolutionValidation(t *testing.T) {
 	client, session, _ := openFake(t)
 	admission, stream := submitFake(t, session)
