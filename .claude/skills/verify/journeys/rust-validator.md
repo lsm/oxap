@@ -15,6 +15,9 @@ responses must report `stale_capability_revision`, expected `v1`, actual `v2`,
 and exit 1, with no decode or schema failures. A response delayed until after
 refresh must instead report `unavailable_capability` under the refreshed
 features while retaining the admitted revision echo, matching Go and Zig.
+An unrelated request using the previous revision immediately after a settling
+exchange must report exactly two stale-revision diagnostics, in order: first
+for arriving before the descriptor refresh, then for citing the old revision.
 The script retains each input and result.
 The baseline script runs this journey too, and validates the positive traces
 with the rebuilt `oxap` binary.
