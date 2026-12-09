@@ -99,9 +99,12 @@ test "the ollama request url drops a trailing slash and keeps a suffix already p
         .{ .base = "http://localhost:11434/api/chat/", .want = "http://localhost:11434/api/chat" },
     };
     for (cases) |case| {
-        const url = try provider_catalog.joinUrlOwned(std.testing.allocator, case.base, request_wire, false);
-        defer std.testing.allocator.free(url);
-        try std.testing.expectEqualStrings(case.want, url);
+        var target = try buildRequestTarget(std.testing.allocator, case.base, null, null);
+        defer target.deinit(std.testing.allocator);
+        try std.testing.expectEqualStrings(case.want, target.url);
+        try std.testing.expectEqual(@as(usize, 1), target.headers.items.len);
+        try std.testing.expectEqualStrings("content-type", target.headers.items[0].name);
+        try std.testing.expectEqualStrings("application/json", target.headers.items[0].value);
     }
 }
 
@@ -547,14 +550,53 @@ fn createPartialMessage(model: ai_types.Model) ai_types.AssistantMessage {
     };
 }
 
+const RequestTarget = struct {
+    url: []const u8,
+    uri: std.Uri,
+    auth_value: ?[]u8,
+    headers: std.ArrayList(std.http.Header),
+
+    fn deinit(self: *RequestTarget, allocator: std.mem.Allocator) void {
+        self.headers.deinit(allocator);
+        if (self.auth_value) |value| allocator.free(value);
+        allocator.free(self.url);
+        self.* = undefined;
+    }
+};
+
+fn buildRequestTarget(
+    allocator: std.mem.Allocator,
+    base_url: []const u8,
+    api_key: ?[]const u8,
+    model_headers: ?[]const ai_types.HeaderPair,
+) error{ BuildUrl, InvalidUrl, BuildHeaders, BuildAuth }!RequestTarget {
+    const url = provider_catalog.joinUrlOwned(allocator, base_url, request_wire, false) catch return error.BuildUrl;
+    errdefer allocator.free(url);
+    const uri = std.Uri.parse(url) catch return error.InvalidUrl;
+
+    var headers: std.ArrayList(std.http.Header) = .empty;
+    errdefer headers.deinit(allocator);
+    headers.append(allocator, .{ .name = "content-type", .value = "application/json" }) catch return error.BuildHeaders;
+
+    const auth_value = if (api_key) |key| buildBearerAuthValue(allocator, key) catch return error.BuildAuth else null;
+    errdefer if (auth_value) |value| allocator.free(value);
+    if (auth_value) |value| {
+        headers.append(allocator, .{ .name = "authorization", .value = value }) catch return error.BuildHeaders;
+    }
+    if (model_headers) |extra| for (extra) |header| {
+        if (compat.http.headerPresent(headers.items, header.name)) continue;
+        headers.append(allocator, .{ .name = header.name, .value = header.value }) catch return error.BuildHeaders;
+    };
+
+    return .{ .url = url, .uri = uri, .auth_value = auth_value, .headers = headers };
+}
+
 fn runThread(ctx: *ThreadCtx) void {
     const allocator = ctx.allocator;
     const stream = ctx.stream;
     defer stream.markThreadDone();
 
     const model = ctx.model;
-    const base_url = ctx.base_url;
-    const api_key = ctx.api_key;
     const body = ctx.body;
     const cancel_token = ctx.cancel_token;
     const on_payload_fn = ctx.on_payload_fn;
@@ -579,51 +621,17 @@ fn runThread(ctx: *ThreadCtx) void {
         return;
     };
 
-    const url = provider_catalog.joinUrlOwned(allocator, base_url, request_wire, false) catch {
+    var target = buildRequestTarget(allocator, ctx.base_url, ctx.api_key, model.headers) catch |err| {
         ctx.deinit();
-        stream.completeWithError("oom url");
+        stream.completeWithError(switch (err) {
+            error.BuildUrl => "oom url",
+            error.InvalidUrl => "invalid URL",
+            error.BuildHeaders => "oom headers",
+            error.BuildAuth => "oom auth header",
+        });
         return;
     };
-    defer allocator.free(url);
-
-    const uri = std.Uri.parse(url) catch {
-        ctx.deinit();
-        stream.completeWithError("invalid URL");
-        return;
-    };
-
-    var headers: std.ArrayList(std.http.Header) = .empty;
-    defer headers.deinit(allocator);
-    headers.append(allocator, .{ .name = "content-type", .value = "application/json" }) catch {
-        ctx.deinit();
-        stream.completeWithError("oom headers");
-        return;
-    };
-
-    var auth_value: ?[]u8 = null;
-    defer if (auth_value) |v| allocator.free(v);
-
-    if (api_key) |k| {
-        auth_value = buildBearerAuthValue(allocator, k) catch {
-            ctx.deinit();
-            stream.completeWithError("oom auth header");
-            return;
-        };
-        headers.append(allocator, .{ .name = "authorization", .value = auth_value.? }) catch {
-            ctx.deinit();
-            stream.completeWithError("oom headers");
-            return;
-        };
-    }
-
-    if (model.headers) |extra| for (extra) |header| {
-        if (compat.http.headerPresent(headers.items, header.name)) continue;
-        headers.append(allocator, .{ .name = header.name, .value = header.value }) catch {
-            ctx.deinit();
-            stream.completeWithError("oom headers");
-            return;
-        };
-    };
+    defer target.deinit(allocator);
 
     var attempts = retry_util.Attempts.init(if (retry_opts) |rc| rc.max_retry_delay_ms else null, if (retry_opts) |rc| rc.max_rate_limit_retries else null);
 
@@ -647,7 +655,7 @@ fn runThread(ctx: *ThreadCtx) void {
             req_initialized = false;
         }
 
-        req = client.openRequest(.POST, uri, .{ .extra_headers = headers.items }) catch {
+        req = client.openRequest(.POST, target.uri, .{ .extra_headers = target.headers.items }) catch {
             if (attempts.afterTransportError()) |delay| {
                 if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
                 ctx.deinit();
@@ -1662,4 +1670,33 @@ test "ollama retries the POST and preserves tool order and usage at either NDJSO
     ;
     try expectOllamaReply(reply);
     try expectOllamaReply(reply ++ "\n");
+}
+
+test "the Ollama request target keeps the first header value and frees partial allocations" {
+    const Probe = struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            var target = buildRequestTarget(allocator, "https://example.invalid", "fixture", &.{
+                .{ .name = "Authorization", .value = "ignored" },
+                .{ .name = "Content-Type", .value = "ignored" },
+                .{ .name = "x-tenant", .value = "first" },
+                .{ .name = "X-Tenant", .value = "ignored" },
+                .{ .name = "x-test-1", .value = "1" },
+                .{ .name = "x-test-2", .value = "2" },
+                .{ .name = "x-test-3", .value = "3" },
+                .{ .name = "x-test-4", .value = "4" },
+                .{ .name = "x-test-5", .value = "5" },
+                .{ .name = "x-test-6", .value = "6" },
+            }) catch |err| switch (err) {
+                error.BuildUrl, error.BuildAuth, error.BuildHeaders => return error.OutOfMemory,
+                error.InvalidUrl => return err,
+            };
+            defer target.deinit(allocator);
+            try std.testing.expectEqual(@as(usize, 9), target.headers.items.len);
+            try std.testing.expectEqualStrings("authorization", target.headers.items[1].name);
+            try std.testing.expectEqualStrings("Bearer fixture", target.headers.items[1].value);
+            try std.testing.expectEqualStrings("x-tenant", target.headers.items[2].name);
+            try std.testing.expectEqualStrings("first", target.headers.items[2].value);
+        }
+    };
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, Probe.run, .{});
 }
