@@ -1,13 +1,13 @@
 use std::io::Read;
 
 use crate::anthropic_event::{parse_anthropic_event, AnthropicEvent};
-use crate::anthropic_stream::AnthropicStream;
-use crate::events::Event;
+use crate::anthropic_stream::{AnthropicFailure, AnthropicStream};
+use crate::events::{AssistantMessage, Event};
 use crate::google_stream::GoogleStream;
 use crate::ollama_stream::OllamaStream;
 use crate::responses::ServiceTier;
 use crate::responses_stream::ResponsesStream;
-use crate::sse::SseParser;
+use crate::sse::{SseError, SseParser};
 use crate::stream::OpenAiStream;
 use crate::types::{Model, StreamOptions};
 
@@ -67,28 +67,19 @@ pub fn stream_ollama(
     emit(stream.start());
     let mut line = Vec::new();
     let mut out = Vec::new();
-    let reason = READ_FAILED_REASON;
-    let pumped = pump(
-        options,
-        &now,
-        body,
-        &cancelled,
-        reason,
-        &mut emit,
-        |bytes, emit| {
-            let mut rest = bytes;
-            while let Some(end) = rest.iter().position(|&byte| byte == b'\n') {
-                line.extend_from_slice(&rest[..end]);
-                stream.push(&line, &mut out);
-                line.clear();
-                out.drain(..).for_each(&mut *emit);
-                rest = &rest[end + 1..];
-            }
-            line.extend_from_slice(rest);
-            true
-        },
-    );
-    if !pumped {
+    let pumped = pump(options, &now, body, &cancelled, &mut emit, |bytes, emit| {
+        let mut rest = bytes;
+        while let Some(end) = rest.iter().position(|&byte| byte == b'\n') {
+            line.extend_from_slice(&rest[..end]);
+            stream.push(&line, &mut out);
+            line.clear();
+            out.drain(..).for_each(&mut *emit);
+            rest = &rest[end + 1..];
+        }
+        line.extend_from_slice(rest);
+        Ok(())
+    });
+    if settle_legacy(pumped, READ_FAILED_REASON, &mut emit).is_none() {
         return;
     }
     stream.push(&line, &mut out);
@@ -279,40 +270,76 @@ pub fn stream_anthropic(
     raw_body: impl FnOnce() -> String,
     mut emit: impl FnMut(Event),
 ) {
-    let mut stream = AnthropicStream::new(model, now.clone());
+    let stream = AnthropicStream::new(model, now.clone());
     emit(stream.start());
+    let outcome = pump_anthropic(stream, options, &now, body, &cancelled, raw_body, &mut emit);
+    emit(match outcome {
+        Ok(message) => Event::Done { message },
+        Err(failure) => failure
+            .transport_event(READ_ERROR_REASON)
+            .unwrap_or_else(AnthropicFailure::into_event),
+    });
+}
+
+fn pump_anthropic<E: FnMut(Event)>(
+    mut stream: AnthropicStream,
+    options: &StreamOptions,
+    now: &impl Fn() -> i64,
+    body: impl Read,
+    cancelled: &impl Fn() -> bool,
+    raw_body: impl FnOnce() -> String,
+    emit: &mut E,
+) -> Result<AssistantMessage, PumpFailure<AnthropicFailure>> {
     let mut out = Vec::new();
-    let pumped = pump_sse(
-        options,
-        &now,
-        body,
-        &cancelled,
-        READ_ERROR_REASON,
-        &mut emit,
-        |data, emit| {
-            let alive = stream.push(data, &mut out);
-            out.drain(..).for_each(emit);
-            alive
-        },
-    );
-    let Some(mut parser) = pumped else {
-        return;
-    };
-    let tail = match parser.feed(b"\n\n") {
-        Ok(tail) => tail,
-        Err(failure) => {
-            emit(error(&failure.to_string()));
-            return;
-        }
-    };
-    for event in tail {
+    let mut parser = read_sse(options, now, body, cancelled, emit, |data, emit| {
+        stream.apply(parse_anthropic_event(data), &mut out)?;
+        out.drain(..).for_each(emit);
+        Ok(())
+    })?;
+    for event in parser.feed(b"\n\n").map_err(PumpFailure::Sse)? {
         if let Some(AnthropicEvent::ApiError(reason)) = parse_anthropic_event(&event.data) {
-            emit(Event::Error { reason });
-            return;
+            return Err(PumpFailure::Consumer(AnthropicFailure::Api(reason)));
         }
     }
-    stream.finish(&raw_body(), &mut out);
-    out.into_iter().for_each(emit);
+    stream
+        .finish_message(&raw_body())
+        .map_err(PumpFailure::Consumer)
+}
+
+enum PumpFailure<F> {
+    Cancelled,
+    Read,
+    Sse(SseError),
+    Consumer(F),
+}
+
+impl<F> PumpFailure<F> {
+    fn transport_event(self, read_error: &str) -> Result<Event, F> {
+        Ok(match self {
+            Self::Cancelled => error(CANCELLED_REASON),
+            Self::Read => error(read_error),
+            Self::Sse(failure) => Event::Error {
+                reason: failure.to_string(),
+            },
+            Self::Consumer(failure) => return Err(failure),
+        })
+    }
+}
+
+fn settle_legacy<T>(
+    result: Result<T, PumpFailure<()>>,
+    read_error: &str,
+    emit: &mut impl FnMut(Event),
+) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(failure) => {
+            if let Ok(event) = failure.transport_event(read_error) {
+                emit(event);
+            }
+            None
+        }
+    }
 }
 
 fn pump_sse<E: FnMut(Event)>(
@@ -324,46 +351,41 @@ fn pump_sse<E: FnMut(Event)>(
     emit: &mut E,
     mut push: impl FnMut(&str, &mut E) -> bool,
 ) -> Option<SseParser> {
-    let mut parser = SseParser::new();
-    let pumped = pump(
-        options,
-        now,
-        body,
-        cancelled,
-        read_error,
-        emit,
-        |bytes, emit| {
-            let events = match parser.feed(bytes) {
-                Ok(events) => events,
-                Err(failure) => {
-                    emit(error(&failure.to_string()));
-                    return false;
-                }
-            };
-            for event in events {
-                if cancelled() {
-                    emit(error(CANCELLED_REASON));
-                    return false;
-                }
-                if !push(&event.data, emit) {
-                    return false;
-                }
-            }
-            true
-        },
-    );
-    pumped.then_some(parser)
+    let result = read_sse(options, now, body, cancelled, emit, |data, emit| {
+        push(data, emit).then_some(()).ok_or(())
+    });
+    settle_legacy(result, read_error, emit)
 }
 
-fn pump<E: FnMut(Event)>(
+fn read_sse<E: FnMut(Event), F>(
+    options: &StreamOptions,
+    now: &impl Fn() -> i64,
+    body: impl Read,
+    cancelled: &impl Fn() -> bool,
+    emit: &mut E,
+    mut push: impl FnMut(&str, &mut E) -> Result<(), F>,
+) -> Result<SseParser, PumpFailure<F>> {
+    let mut parser = SseParser::new();
+    pump(options, now, body, cancelled, emit, |bytes, emit| {
+        for event in parser.feed(bytes).map_err(PumpFailure::Sse)? {
+            if cancelled() {
+                return Err(PumpFailure::Cancelled);
+            }
+            push(&event.data, emit).map_err(PumpFailure::Consumer)?;
+        }
+        Ok(())
+    })?;
+    Ok(parser)
+}
+
+fn pump<E: FnMut(Event), F>(
     options: &StreamOptions,
     now: &impl Fn() -> i64,
     mut body: impl Read,
     cancelled: &impl Fn() -> bool,
-    read_error: &str,
     emit: &mut E,
-    mut feed: impl FnMut(&[u8], &mut E) -> bool,
-) -> bool {
+    mut feed: impl FnMut(&[u8], &mut E) -> Result<(), PumpFailure<F>>,
+) -> Result<(), PumpFailure<F>> {
     let mut buffer = vec![0; READ_BUFFER_BYTES];
     let mut last_ping = 0;
     loop {
@@ -375,20 +397,13 @@ fn pump<E: FnMut(Event)>(
             }
         }
         if cancelled() {
-            emit(error(CANCELLED_REASON));
-            return false;
+            return Err(PumpFailure::Cancelled);
         }
-        let read = match body.read(&mut buffer) {
-            Ok(0) => return true,
-            Ok(read) => read,
-            Err(_) => {
-                emit(error(read_error));
-                return false;
-            }
-        };
-        if !feed(&buffer[..read], emit) {
-            return false;
+        let read = body.read(&mut buffer).map_err(|_| PumpFailure::Read)?;
+        if read == 0 {
+            return Ok(());
         }
+        feed(&buffer[..read], emit)?;
     }
 }
 

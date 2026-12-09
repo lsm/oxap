@@ -8,6 +8,20 @@ use crate::chunk::calculate_cost;
 use crate::events::{AssistantBlock, AssistantMessage, Event};
 use crate::types::{Model, StopReason, TextPart, ThinkingPart, ToolCall, Usage};
 
+pub(crate) enum AnthropicFailure {
+    Api(String),
+    Empty(String),
+}
+
+impl AnthropicFailure {
+    pub(crate) fn into_event(self) -> Event {
+        let reason = match self {
+            Self::Api(reason) | Self::Empty(reason) => reason,
+        };
+        Event::Error { reason }
+    }
+}
+
 pub struct AnthropicStream {
     model: Model,
     now: Box<dyn Fn() -> i64>,
@@ -44,11 +58,22 @@ impl AnthropicStream {
     }
 
     pub fn push(&mut self, data: &str, out: &mut Vec<Event>) -> bool {
-        match parse_anthropic_event(data) {
-            Some(AnthropicEvent::ApiError(reason)) => {
-                out.push(Event::Error { reason });
-                return false;
+        match self.apply(parse_anthropic_event(data), out) {
+            Ok(()) => true,
+            Err(failure) => {
+                out.push(failure.into_event());
+                false
             }
+        }
+    }
+
+    pub(crate) fn apply(
+        &mut self,
+        event: Option<AnthropicEvent>,
+        out: &mut Vec<Event>,
+    ) -> Result<(), AnthropicFailure> {
+        match event {
+            Some(AnthropicEvent::ApiError(reason)) => return Err(AnthropicFailure::Api(reason)),
             Some(AnthropicEvent::MessageStart(usage)) => {
                 self.usage.input_tokens = usage.input_tokens;
                 self.usage.output_tokens = usage.output_tokens;
@@ -78,10 +103,20 @@ impl AnthropicStream {
             | Some(AnthropicEvent::MessageStop)
             | None => {}
         }
-        true
+        Ok(())
     }
 
-    pub fn finish(mut self, raw_body: &str, out: &mut Vec<Event>) {
+    pub fn finish(self, raw_body: &str, out: &mut Vec<Event>) {
+        out.push(match self.finish_message(raw_body) {
+            Ok(message) => Event::Done { message },
+            Err(failure) => failure.into_event(),
+        });
+    }
+
+    pub(crate) fn finish_message(
+        mut self,
+        raw_body: &str,
+    ) -> Result<AssistantMessage, AnthropicFailure> {
         if self.usage.total_tokens == 0 {
             self.usage.total_tokens = self.usage.input_tokens
                 + self.usage.cache_read_tokens
@@ -94,15 +129,12 @@ impl AnthropicStream {
             self.completed.push(AssistantBlock::Text(TextPart { text }));
         }
         if self.completed.is_empty() {
-            out.push(Event::Error {
-                reason: anthropic_empty_response_reason(raw_body),
-            });
-            return;
+            return Err(AnthropicFailure::Empty(anthropic_empty_response_reason(
+                raw_body,
+            )));
         }
         let content = std::mem::take(&mut self.completed);
-        out.push(Event::Done {
-            message: self.partial(content),
-        });
+        Ok(self.partial(content))
     }
 
     fn partial(&self, content: Vec<AssistantBlock>) -> AssistantMessage {
