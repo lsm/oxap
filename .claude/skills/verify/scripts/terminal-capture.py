@@ -3,6 +3,7 @@ import copy
 import json
 import subprocess
 from pathlib import Path
+from rust_workspace import TARGET
 
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -24,7 +25,7 @@ def main():
         assert result.returncode == 0, (name, result.stderr)
     commands = {
         "go": [str(output / "goxap"), "validate", "--format=json"],
-        "rust": [str(ROOT / "rust/target/debug/examples/validate")],
+        "rust": [str(TARGET / "debug/examples/validate")],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format=json"],
     }
     base = json.loads((ROOT / "fixtures/valid/queue-state-lists-run-settled-in-window.json").read_text())

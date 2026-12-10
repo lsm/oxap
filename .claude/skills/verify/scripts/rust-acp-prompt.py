@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 AGENT = '''import json, os, sys, time
@@ -68,7 +69,7 @@ def main():
                            cwd=ROOT, capture_output=True, text=True, timeout=180)
     (output / 'build.log').write_text(built.stdout + built.stderr)
     assert built.returncode == 0, built.stderr
-    binary = ROOT / 'rust/target/debug/examples/prompt'
+    binary = TARGET / 'debug/examples/prompt'
     with tempfile.TemporaryDirectory(prefix='oap-acp-prompt-') as temporary:
         fake = Path(temporary) / 'agent.py'
         fake.write_text(AGENT)

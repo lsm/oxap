@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import runpy
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 RESOURCES = runpy.run_path(str(Path(__file__).with_name("rust-pack-resources.py")))
@@ -24,7 +25,8 @@ def main():
         '[package]\nname="pack-uri-consumer"\nversion="0.0.0"\nedition="2021"\n'
         f'[dependencies]\noxap-validation={{path={json.dumps(str(ROOT / "rust/validation"))}}}\nserde_json="1"\n')
     (project / "src/main.rs").write_text(RESOURCES["CONSUMER"])
-    build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"), "--target-dir", str(ROOT / "rust/target")], "consumer-build")
+    pin(project)
+    build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"), "--target-dir", str(TARGET)], "consumer-build")
     assert build.returncode == 0, build.stderr
     goxap = output / "goxap"
     build = run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], "go-build")
@@ -61,7 +63,7 @@ def main():
             "gates": [{"type": "com.example.compat.event", "ungated": True}],
         }
         (directory / "pack.json").write_text(json.dumps(descriptor))
-        rust = run([str(ROOT / "rust/target/debug/pack-uri-consumer"), str(directory)], label + ".rust")
+        rust = run([str(TARGET / "debug/pack-uri-consumer"), str(directory)], label + ".rust")
         go = run([str(goxap), "validate", "--pack", str(directory), "--format", "json", str(ROOT / "fixtures/valid/core-completed.json")], label + ".go")
         zig = run([str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--pack", str(directory), "--format", "json", str(ROOT / "fixtures/valid/core-completed.json")], label + ".zig")
         rust_data = json.loads(rust.stdout)

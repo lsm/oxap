@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import signal
 import sys
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location('results', Path(__file__).with_name('rust-acp-results.py'))
@@ -136,7 +137,7 @@ def main():
         case = output/mode
         case.mkdir()
         observed, wires = {}, {}
-        for language, binary in [('rust', ROOT/'rust/target/debug/examples/session_cancel'), ('go', output/'reference')]:
+        for language, binary in [('rust', TARGET/'debug/examples/session_cancel'), ('go', output/'reference')]:
             directory = case/language
             directory.mkdir()
             request = dict(path=sys.executable, args=['-u', str(agent), str(directory), mode], case=str(directory), mode=mode)
@@ -164,7 +165,7 @@ def main():
                 assert answer['result']['outcome'] == dict(outcome='cancelled'), answer
         path = case/'trace.json'
         path.write_text(json.dumps(trace(observed['rust']), ensure_ascii=False, indent=2))
-        for language, command in [('go', [str(output/'goxap'), 'validate']), ('rust', [str(ROOT/'rust/target/debug/examples/validate')]), ('zig', [str(ROOT/'zig/zig-out/bin/oxap'), 'validate'])]:
+        for language, command in [('go', [str(output/'goxap'), 'validate']), ('rust', [str(TARGET/'debug/examples/validate')]), ('zig', [str(ROOT/'zig/zig-out/bin/oxap'), 'validate'])]:
             peer.run(command+[str(path)], case/f'validate-{language}.log')
         print(f'PASS {mode}: public cancel intent/confirmation, Go/Rust events and parsed native frames agree; three validators accept actual Rust events; peers reaped', flush=True)
     integration = peer.run(['cargo', 'test', '--manifest-path', 'rust/Cargo.toml', '-p', 'oxap-adapter-acp', '--test', 'cancel', '--test', 'cancel_order', '--', '--nocapture'], output/'integration.log')

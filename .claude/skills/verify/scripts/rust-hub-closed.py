@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+from rust_workspace import pin
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -38,6 +39,7 @@ fn main() {
     dependencies = "\n".join(name + " = { path = " + json.dumps(str(ROOT / path)) + " }" for name, path in [("oxap-adapter", "rust/adapter"), ("oxap-protocol", "rust/protocol"), ("oxap-serve", "rust/serve")])
     manifest = source.parent / "Cargo.toml"
     manifest.write_text('[package]\nname = "oap-hub-closed-proof"\nversion = "0.0.0"\nedition = "2021"\n[dependencies]\nfutures = "0.3"\n' + dependencies + "\n")
+    pin(manifest.parent)
     built = subprocess.run(["cargo", "build", "--offline", "--manifest-path", str(manifest), "--target-dir", str(out / "target")], capture_output=True, text=True, timeout=300)
     (out / "build.txt").write_text(built.stdout + built.stderr)
     assert built.returncode == 0, "standalone consumer did not compile; inspect build.txt"

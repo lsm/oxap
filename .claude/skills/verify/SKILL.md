@@ -23,9 +23,18 @@ only the directory acquired by this invocation in an exit trap. Keep the mutex
 through the baseline, relevant journeys and broader language suites.
 
 Use Go >=1.26, Zig 0.17.0, Rust/Cargo with rustfmt and clippy, Node, and Python >=3.11.
-Check `python3 --version` before running the scripts. If it selects an older
-Xcode Python, put a temporary `python3` launcher for an installed Python 3.11 or
-newer first on PATH for the baseline and journeys, then remove the launcher.
+`check.sh` uses the first of `python3`, `python3.14` … `python3.11` on PATH that
+is 3.11 or newer, and stops at once naming the Python it found when there is
+none. For journeys run by hand, check `python3 --version`; if it selects an
+older Xcode Python, put a temporary `python3` launcher for an installed Python
+3.11 or newer first on PATH, then remove the launcher.
+
+Cargo decides where Rust build output goes (`CARGO_TARGET_DIR` or a cargo
+config), so scripts take it from `scripts/rust_workspace.py`, which asks
+`cargo metadata`; run that file to print the directory. Where a journey writes
+`rust/target`, substitute that directory. A consumer crate a script builds
+outside the workspace starts from the workspace's `Cargo.lock` (`pin`), so it
+compiles the dependency versions the workspace does, offline too.
 Run `npm ci --ignore-scripts --include=dev` at the root and
 `npm --prefix clients/ts ci --ignore-scripts --include=dev` for SDK/client
 consumer journeys and the comment checker. `--include=dev` keeps TypeScript,

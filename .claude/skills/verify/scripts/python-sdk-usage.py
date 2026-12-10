@@ -10,6 +10,7 @@ import shutil
 import signal
 import subprocess
 import sys
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 FIELDS = {"input_tokens": "input", "output_tokens": "output", "total_tokens": "total",
@@ -48,7 +49,7 @@ def validators(output):
     run(["cargo", "build", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation",
          "--example", "validate"], output, "rust-build")
     commands = {"go": [str(output / "goxap"), "validate", "--format", "json"],
-                "rust": [str(ROOT / "rust/target/debug/examples/validate")],
+                "rust": [str(TARGET / "debug/examples/validate")],
                 "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate"]}
     template = json.loads((ROOT / "fixtures/valid/core-completed.json").read_text())
     cases = [("absent", True), ("{}", True)]

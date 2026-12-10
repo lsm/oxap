@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import runpy
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 PREVIOUS = runpy.run_path(str(Path(__file__).with_name("rust-pack-declarations.py")))
@@ -47,12 +48,13 @@ def main():
         '[package]\nname="pack-resource-consumer"\nversion="0.0.0"\nedition="2021"\n'
         f'[dependencies]\noxap-validation={{path={json.dumps(str(ROOT / "rust/validation"))}}}\nserde_json="1"\n')
     (project / "src/main.rs").write_text(CONSUMER)
-    build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"), "--target-dir", str(ROOT / "rust/target")], "consumer-build")
+    pin(project)
+    build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"), "--target-dir", str(TARGET)], "consumer-build")
     assert build.returncode == 0, build.stderr
     goxap = output / "goxap"
     build = run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], "go-build")
     assert build.returncode == 0, build.stderr
-    consumer = ROOT / "rust/target/debug/pack-resource-consumer"
+    consumer = TARGET / "debug/pack-resource-consumer"
     fixtures = json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
     cases = [(f["id"], [ROOT / "fixtures" / p for p in [f["path"], *f.get("packs", [])]], f["codes"])
              for f in fixtures if f["kind"] == "load-invalid" and set(f["codes"]) <= codes_to_judge]

@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -71,7 +72,7 @@ console.log('clients/ts preserved every payload, including numeric and null exit
         consumers = {
             "python": [args.python_sdk, "sdk/python/examples/command_result.py"],
             "go": [str(go)],
-            "rust": [str(ROOT / "rust/target/debug/examples/command_result")],
+            "rust": [str(TARGET / "debug/examples/command_result")],
             "ts": [shutil.which("node"), "sdk/typescript/test/fixtures/command-result-consumer.cjs"],
         }
         for sdk, command in consumers.items():

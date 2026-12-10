@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCE = '''use std::error::Error;
@@ -63,13 +64,14 @@ def build_native(output):
         '[package]\nname="native-packed-consumer"\nversion="0.0.0"\nedition="2021"\n'
         f'[dependencies]\noxap-validation={{path={json.dumps(str(ROOT / "rust/validation"))}}}\nserde_json="1"\n')
     (project / "src/main.rs").write_text(SOURCE)
+    pin(project)
     result = subprocess.run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"),
-                             "--target-dir", str(ROOT / "rust/target")], cwd=ROOT, capture_output=True,
+                             "--target-dir", str(TARGET)], cwd=ROOT, capture_output=True,
                             text=True, timeout=900)
     (output / "native-build.stdout").write_text(result.stdout)
     (output / "native-build.stderr").write_text(result.stderr)
     assert result.returncode == 0, result.stderr
-    return ROOT / "rust/target/debug/native-packed-consumer"
+    return TARGET / "debug/native-packed-consumer"
 
 
 def run(command, output, label):
