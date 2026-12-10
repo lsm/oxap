@@ -5,7 +5,7 @@ repository root:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test reopen_gates --test reopen
-python3 .claude/skills/verify/scripts/rust-reopen-gates.py --output-dir /tmp/oap-reopen-gates-<unique>
+python3 .claude/skills/verify/scripts/rust-reopen-gates.py --output-dir /tmp/oxap-reopen-gates-<unique>
 ```
 
 The external Rust consumer and Go CLI must agree in strict and tolerant modes on
@@ -30,4 +30,4 @@ shared parity replay, full serial Rust workspace and complete Verify baseline.
 Observe the actual sandboxed fixture reply and `/quit`, with child and temporary
 state cleanup. All inputs are synthetic; no live session store or provider is
 contacted. Query register coverage from the preceding slice must name its real
-Rust sites; `go run ./go/cmd/goap check` validates the register.
+Rust sites; `go run ./go/cmd/goxap check` validates the register.

@@ -4,7 +4,7 @@ Follow shared Python/toolchain setup in SKILL.md, then run from the repository
 root with a unique evidence directory:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-prompt.py --output-dir /tmp/oap-acp-prompt-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-prompt.py --output-dir /tmp/oxap-acp-prompt-<unique>
 (cd rust && cargo test -p oxap-adapter-acp --test prompt)
 (cd rust && cargo test -p oxap-adapter --test jsonrpc_client)
 ```
@@ -36,9 +36,9 @@ peer reads EOF, then exits after 300 ms; close must succeed and reap that peer.
 Keep the signed failing reproduction before this fixture-budget correction.
 Quiet and blocked fixtures retain their 150 ms budget and cleanup assertions.
 
-This journey observes the native bridge layer. Normal OAP text submission is
+This journey observes the native bridge layer. Normal OXAP text submission is
 covered by `rust-acp-submit.md`. Run the existing ACP foundation/session/model-switch journeys to
-confirm those public OAP surfaces still work, the complete shared baseline and
+confirm those public OXAP surfaces still work, the complete shared baseline and
 Rust all-features suite, then inspect the baseline's isolated PTY reply/quit
 proof. Remaining event mappings and the byte-for-byte adapter corpus retain
 their approved later slices. Shared grandchild-held-pipe limitations remain applicable.

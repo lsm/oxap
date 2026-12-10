@@ -158,7 +158,7 @@ fn reopen_case() -> (String, Value) {
     let case: Value =
         serde_json::from_str(&fs::read_to_string(corpus.join("case.json")).unwrap()).unwrap();
     let expected =
-        serde_json::from_str(&fs::read_to_string(corpus.join("expected-oap.json")).unwrap())
+        serde_json::from_str(&fs::read_to_string(corpus.join("expected-oxap.json")).unwrap())
             .unwrap();
     (
         case["identity_map"]["native_session_id"]
@@ -408,7 +408,7 @@ fn claude_admission_waits_for_corroboration() {
                 Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("../../..")
                     .join(&pin().corpus)
-                    .join("admission-corroboration/expected-oap.json"),
+                    .join("admission-corroboration/expected-oxap.json"),
             )
             .unwrap(),
         )
@@ -521,6 +521,59 @@ fn claude_control_routing_preserves_native_order_across_admission() {
     println!(
         "PASS reverse controls: hook before admission, permissions ordered around the terminal"
     );
+}
+
+#[test]
+fn claude_terminal_cleanup_preserves_event_order() {
+    let (adapter, directory, _) = fixture("admission-terminal-cleanup");
+    let session = block_on(adapter.open(OpenRequest {
+        session_id: "session".into(),
+        ..Default::default()
+    }))
+    .unwrap();
+    let (admission, stream) = block_on(session.submit(text_submit("hello"))).unwrap();
+    let events = block_on(stream.collect::<Vec<_>>())
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| event.envelope_type.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "run.started",
+            "action.call.requested",
+            "action.call.started",
+            "user.input.requested",
+            "run.status.updated",
+            "run.compaction.started",
+            "action.call.cancelled",
+            "user.input.resolved",
+            "run.compaction.ended",
+            "run.completed",
+        ]
+    );
+    for (index, event) in events.iter().enumerate() {
+        assert_eq!(event.run_id, admission.run_id);
+        assert_eq!(event.sequence, Some(index as u64 + 1));
+    }
+    assert_eq!(events[6].in_reply_to.as_ref(), Some(&events[2].id));
+    assert_eq!(events[7].in_reply_to.as_ref(), Some(&events[3].id));
+    let events = serde_json::to_value(events).unwrap();
+    assert_eq!(events[7]["payload"]["status"], "cancelled");
+    assert_eq!(events[8]["payload"]["outcome"], "failed");
+    assert_eq!(
+        events[8]["payload"]["compaction_id"],
+        events[5]["payload"]["compaction_id"]
+    );
+    assert_eq!(
+        events[8]["payload"]["error"]["code"],
+        "claude_compaction_unreported"
+    );
+    assert!(block_on(session.state()).unwrap().active_run_id.is_none());
+    block_on(session.close()).unwrap();
+    wait_for_peer(directory.path(), "eof");
 }
 
 #[test]
@@ -1511,7 +1564,7 @@ fn expected_run_events(case: &str) -> Vec<Value> {
         .join("../../..")
         .join(&pin().corpus)
         .join(case)
-        .join("expected-oap.json");
+        .join("expected-oxap.json");
     serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }
 

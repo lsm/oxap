@@ -4,7 +4,7 @@ Use shared setup from `SKILL.md`, then run
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-conformance --test replay
-python3 .claude/skills/verify/scripts/rust-conformance-wire.py --output-dir /tmp/oap-conformance-replay-<unique-name>
+python3 .claude/skills/verify/scripts/rust-conformance-wire.py --output-dir /tmp/oxap-conformance-replay-<unique-name>
 ```
 
 Require the real rebuilt Rust memory endpoint to accept cursor replay and

@@ -1,5 +1,5 @@
 use super::interactions::Interaction;
-use super::{os, payload, s, State};
+use super::{os, payload, s, RevisionUse, State};
 use crate::codes;
 use oxap_protocol::*;
 use serde_json::Value;
@@ -238,9 +238,14 @@ impl State {
         }
     }
 
-    pub(super) fn control_resolve_request(&mut self, at: (usize, usize), e: &Envelope) {
+    pub(super) fn control_resolve_request(
+        &mut self,
+        at: (usize, usize),
+        e: &Envelope,
+        revision_use: RevisionUse,
+    ) {
         let p: ActionCallResolveRequest = payload(e);
-        self.feature(at, e, "tools");
+        self.feature(at, e, "tools", revision_use);
         let mut pending = PendingResolve {
             run: s(&p.run_id),
             interaction: s(&p.interaction_id),
@@ -290,9 +295,14 @@ impl State {
         self.pending_resolves.insert(s(&e.id), pending);
     }
 
-    pub(super) fn control_resolve_response(&mut self, at: (usize, usize), e: &Envelope) {
+    pub(super) fn control_resolve_response(
+        &mut self,
+        at: (usize, usize),
+        e: &Envelope,
+        revision_use: RevisionUse,
+    ) {
         let p: ActionCallResolveResponse = payload(e);
-        self.feature(at, e, "tools");
+        self.feature(at, e, "tools", revision_use);
         let Some(pending) = self.pending_resolves.get(&os(&e.in_reply_to)) else {
             return;
         };

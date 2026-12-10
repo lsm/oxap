@@ -9,7 +9,7 @@ npm run build:sdk
 python3 - <<'PY'
 import os, subprocess, tempfile
 from pathlib import Path
-with tempfile.TemporaryDirectory(prefix='oap-logger-observe-') as root:
+with tempfile.TemporaryDirectory(prefix='oxap-logger-observe-') as root:
     env = dict(os.environ, TMPDIR=root, TMP=root, TEMP=root, NODE_DISABLE_COMPILE_CACHE='1')
     env.pop('NODE_TEST_CONTEXT', None)
     env.pop('OXAP_SDK_BINARY_PATH', None)

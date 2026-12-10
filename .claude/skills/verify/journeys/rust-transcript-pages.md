@@ -4,14 +4,14 @@ From the repository root, run:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test transcript_pages
-python3 .claude/skills/verify/scripts/rust-transcript-pages.py --output-dir /tmp/oap-transcript-pages-<unique>
+python3 .claude/skills/verify/scripts/rust-transcript-pages.py --output-dir /tmp/oxap-transcript-pages-<unique>
 ```
 
 The helper builds Go's public validator, Rust's `validate` example and the
-ReleaseSafe `oapx` binary. It replays synthetic shared traces, their repairs and
+ReleaseSafe `oxap` binary. It replays synthetic shared traces, their repairs and
 boundary controls through all three CLIs. Inspect `results.json` and retained
 input/stdout/stderr: exits, exact diagnostic code sets and semantic phase must
-agree, with zero disagreements. Direct `oapx validate` avoids Zig fixture-cache
+agree, with zero disagreements. Direct `oxap validate` avoids Zig fixture-cache
 reuse. No endpoint, provider or transcript store is contacted.
 
 A response exceeding its correlated request's limit draws
@@ -30,7 +30,7 @@ stopping after its limit violation. Every invalid trace has a repair control.
 With no concurrent edit or build in this worktree, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-transcript-pages.py --mutation-check --output-dir /tmp/oap-transcript-mutations-<unique>
+python3 .claude/skills/verify/scripts/rust-transcript-pages.py --mutation-check --output-dir /tmp/oxap-transcript-mutations-<unique>
 ```
 
 Every source mutation must compile and produce its exact changed public CLI

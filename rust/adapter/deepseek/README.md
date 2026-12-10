@@ -1,6 +1,6 @@
 # oxap-adapter-deepseek
 
-The Rust port of `go/adapter/deepseek`: an OAP adapter over the DeepSeek
+The Rust port of `go/adapter/deepseek`: an OXAP adapter over the DeepSeek
 harness SDK runtime's JSON-RPC on stdio, pinned by
 `harnesses/deepseek-harness.json` and judged by the corpus in
 `fixtures/adapters/deepseek-harness-dsh-v0.2.2-rc.5`.
@@ -145,7 +145,7 @@ anything else waits. Go's `observeCandidate` has
 no counterpart: the rescan overwrites everything of it that is ever read, as the
 ledger traces field by field.
 
-`prompt::native_prompt` is Go's `nativePrompt`: it turns an OAP submit into the
+`prompt::native_prompt` is Go's `nativePrompt`: it turns an OXAP submit into the
 native text blocks `session/prompt` carries. It refuses any unadvertised
 control, including a `queue`, `steer` or `btw` delivery, then refuses as an
 invalid submission an unscoped or empty request, an unknown delivery, a
@@ -155,7 +155,7 @@ and a missing one is refused, as in Go.
 A message without an id gets one minted from the session's id source.
 
 `content` holds the session's pure content mapping. `stream_parts` expands
-assistant stream records into OAP deltas: text and reasoning chunk lists, and a
+assistant stream records into OXAP deltas: text and reasoning chunk lists, and a
 `chunk` record whose strictly decoded delta is text or reasoning, a null
 member decoding as its zero value as in Go; every other
 record carries no delta. `final_content` turns a completed turn's blocks into
@@ -169,7 +169,7 @@ which the ledger records.
 
 `tests/corpus.rs` replays the pinned corpus: each case's recorded native frames
 are played by a fixture runtime over a real process, and the trace must equal
-the case's `expected-oap.json` byte for byte, ids and timestamps included. Go
+the case's `expected-oxap.json` byte for byte, ids and timestamps included. Go
 records an empty trace as `null`, and its in-process transport reports a
 case's own exit reason where a real process reports `EOF`; the replay accepts
 both. The two lifecycle cases also compare the bytes the adapter writes to the runtime,

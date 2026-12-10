@@ -13,10 +13,10 @@
           "const": "com.example.decoy.run.started"
         },
         "session_id": {
-          "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+          "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
         },
         "run_id": {
-          "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+          "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
         },
         "payload": {
           "type": "object",
@@ -25,7 +25,7 @@
           ],
           "properties": {
             "run_id": {
-              "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+              "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
             }
           },
           "additionalProperties": false

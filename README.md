@@ -1,9 +1,8 @@
 # OXAP
 
-**OXAP** is the new name of Open Agent Protocol (OAP). The command is `oxap`;
-from 0.2 the old `oapx` alias is gone. [docs/install.md](docs/install.md)
-lists the new package names and how to move from the old ones, and
-[Decision 0067](decisions/0067-the-project-is-named-oxap.md) records them.
+The command is `oxap`. See the [install and migration guide](docs/install.md)
+for package names and upgrade steps.
+[Decision 0067](decisions/0067-the-project-is-named-oxap.md) records the rename.
 The wire is now version 0.2: envelopes carry the protocol value `oxap` and
 the `oxap.` profiles, and the 0.1 `open-agent-protocol` wire is retired.
 
@@ -17,14 +16,14 @@ fixtures, SDKs in Go, Python, Rust and TypeScript, and `oxap` — a single
 binary that serves both profiles, runs its own agent loop, and adapts
 third-party harnesses onto the same wire.
 
-![Diagram: clients — the terminal UI, the SDKs, any OAP client — drive an agent over agent-control-core, served by oxap's built-in loop or a pinned harness adapter; the loop's model IO crosses model-provider-core to catalogued model providers.](docs/oap-overview.svg)
+![Diagram: clients — the terminal UI, the SDKs, any OXAP client — drive an agent over agent-control-core, served by oxap's built-in loop or a pinned harness adapter; the loop's model IO crosses model-provider-core to catalogued model providers.](docs/oxap-overview.svg)
 
 The first conformance target is an agent-control core covering the boundary
 between a control layer and an agent loop: capabilities, session state, message
 submission, run lifecycle, streamed content, cancellation, and state recovery
 without binding to a specific transport.
 
-OAP layers are logical software boundaries, not deployment sides. A
+OXAP layers are logical software boundaries, not deployment sides. A
 presentation layer, control layer, agent loop, model provider, tool executor,
 resource provider, and binding can live in one process or across multiple
 transports while preserving the same protocol semantics. Adapters for existing
@@ -51,7 +50,7 @@ SDKs internally.
 - **Agent harness authors.** Put an existing runtime behind the same endpoint
   with a pinned adapter (`claude`, `codex`, `pi`, `acp`, `hermes`, `deepseek`,
   `opencode`), or implement the profile natively and judge it with
-  `go run ./go/cmd/goap conformance`.
+  `go run ./go/cmd/goxap conformance`.
 - **Model providers and inference services.** Serve `model-provider-core`
   over stdio or the HTTP binding. The `oxap` loop is itself a client of the
   profile, so a remote provider service can stand in for the local one.
@@ -79,7 +78,7 @@ oxap serve --config server.json          # start the services selected by the do
 ## How oxap works
 
 `oxap` sits between whatever drives an agent and whatever runs it. Every
-client speaks the same OAP envelopes to it. Behind it there are two kinds of
+client speaks the same OXAP envelopes to it. Behind it there are two kinds of
 backend:
 
 - its own agent loop, which reaches any catalogued model provider;
@@ -93,10 +92,10 @@ flowchart TB
         direction LR
         tui["Terminal UI<br/><code>oxap</code>"]
         sdk["SDKs<br/>Python · Rust · TypeScript · Go"]
-        remote["Any OAP client<br/>stdio or HTTP + SSE"]
+        remote["Any OXAP client<br/>stdio or HTTP + SSE"]
     end
 
-    subgraph oapx["oxap — one binary"]
+    subgraph oxap["oxap — one binary"]
         direction TB
         hub["<b>serve</b><br/>many sessions · replay"]
         agent["<b>Raw Agent</b><br/>agent-control-core"]
@@ -233,7 +232,7 @@ only the old `~/.oapx` must be moved by hand first; `oxap` exits and says so.
 
 Select an adapter in the service document to run a third-party harness. The client sees the same envelopes either way. Each adapter is pinned
 to the harness versions its catalog entry in `harnesses/` names. Its
-`research/` ledger records everything the harness cannot express in OAP, and
+`research/` ledger records everything the harness cannot express in OXAP, and
 the client is told about those gaps rather than having them hidden.
 [Choosing a backend](docs/choosing-a-backend.md) says what each one needs to
 start and how it authenticates.
@@ -314,7 +313,7 @@ Run `oxap serve --config server.json` with raw stdio for both services.
 The [server migration guide](docs/server-config-migration.md) shows a complete document.
 
 The four SDKs — Python and TypeScript in `sdk/`, Rust in `rust/sdk/`, and Go
-in `go/sdk/` — use this OAP mode by default. The agent's selected
+in `go/sdk/` — use this OXAP mode by default. The agent's selected
 model can be changed mid-session with `session.model.switch`, and local
 authentication flows use the optional `+auth` unit. Dynamic provider
 attachment is specified but optional; a remote HTTP provider binding is
@@ -322,7 +321,7 @@ specified in [the HTTP binding](drafts/provider-http.md). `oxap` can use an
 operator-configured remote provider for agent inference by setting
 `OXAP_PROVIDER_SERVICE_URL` and `OXAP_PROVIDER_SERVICE_SECURITY` to `loopback`,
 `tls`, or `mesh_proxy`; the remote service must expose
-`POST /oap/v0.1/provider`. An `oxap` provider can serve that endpoint with
+`POST /oxap/v0.1/provider`. An `oxap` provider can serve that endpoint with
 `provider.http: "127.0.0.1:8080"` in its service document. Use a sidecar or
 reverse proxy for authenticated cross-Pod exposure. Remote-provider environment
 settings apply to a standalone raw Agent using the built-in adapter. Configure
@@ -358,7 +357,7 @@ An entry of type `oxap` serves `oxap`'s own agent loop as the terminal UI builds
 the same model catalog, workspace tools and permission engine —
 through the adapter in `zig/src/adapter/oxap/`, so a session gets every
 catalogued provider and the loop's tools, and cancelling a run leaves the
-session open; it passes `goap conformance` against a live model. It is the
+session open; it passes `goxap conformance` against a live model. It is the
 adapter the terminal UI moves onto (#375). The host selects ask or bypass
 mode. In ask mode, tool permissions reach the
 client as `action.permission.requested` and wait for one matching response from
@@ -380,7 +379,7 @@ summarizes the history with the session's model; the session's compaction
 policy sets the threshold at which the loop compacts between the turns of a
 run.
 `--backend memory` serves the in-memory reference script and answers exactly as
-`goap`'s does: CI runs `goap conformance` against it and a parity job that
+`goxap`'s does: CI runs `goxap conformance` against it and a parity job that
 feeds both trees the same traffic and requires identical output. What that job
 is the last check on, and what the corpora cover instead, is written down in
 [docs/parity-job.md](docs/parity-job.md). What each cannot do through this path
@@ -394,16 +393,15 @@ Claude's `session.open.reopen` reloads the bound CLI UUID through `--resume`,
 then reads `get_settings` for the actual model, effort and compaction policy.
 Recovery discloses that configuration belongs to the new process; only the
 conversation is restored. Missing native sessions return a typed
-`unsupported_feature` refusal; earlier OAP run events remain unavailable.
+`unsupported_feature` refusal; earlier OXAP run events remain unavailable.
 
 ## Specifications
 
-Implementing OAP natively? [**STABILITY.md**](STABILITY.md) describes the
-v0.1 pre-release contract: what will freeze at the first tag, what may still
-be added, how conformance is defined and answered, how long a deprecation runs,
-and what you are owed before a breaking change lands. Implementers who want
-notice of proposed breaking changes add themselves to
-[IMPLEMENTERS.md](IMPLEMENTERS.md).
+Implementing OXAP natively? Use the 0.2 drafts below and the wire identity in
+[Decision 0070](decisions/0070-one-server-with-agent-provider-and-hub-services.md#the-02-cutover-uses-one-set-of-names).
+[STABILITY.md](STABILITY.md) records the proposed commitment for the retired
+0.1 wire. Implementers who want notice of proposed breaking changes add
+themselves to [IMPLEMENTERS.md](IMPLEMENTERS.md).
 
 Current drafts:
 
@@ -421,15 +419,15 @@ Current drafts:
 Protocol artifacts:
 
 - [Illustrative protocol envelopes](examples/README.md)
-- [The system map](docs/oap-system-map.html) — what the pieces are and where the port stands, as one page. Open it in a browser; GitHub serves an `.html` file as source.
+- [The system map](docs/oxap-system-map.html) — what the pieces are and where the port stands, as one page. Open it in a browser; GitHub serves an `.html` file as source.
 - `fixtures/`: normative executable conformance traces
-- `fixtures/packs/`: extension packs, loadable with `go run ./go/cmd/goap validate -pack`
+- `fixtures/packs/`: extension packs, loadable with `go run ./go/cmd/goxap validate -pack`
 - `schema/v0.1/`: JSON Schema bundle for agent control and model provider profiles
 
 Executable core (Go 1.26 or later, the `go.mod` floor; CI runs 1.27.x):
 
 ```sh
-go run ./go/cmd/goap check
+go run ./go/cmd/goxap check
 ```
 
 The command validates positive and negative fixtures and drives the deterministic
@@ -437,10 +435,10 @@ in-memory reference adapter. The reference adapter proves the public adapter
 boundary and bounded process-memory recovery; it is not a production harness or
 a durable persistence implementation.
 
-### Validating a trace (`goap validate`)
+### Validating a trace (`goxap validate`)
 
 ```sh
-go run ./go/cmd/goap validate [--format=human|json] [-mode strict|tolerant] [-pack <dir>]... <trace.json>...
+go run ./go/cmd/goxap validate [--format=human|json] [-mode strict|tolerant] [-pack <dir>]... <trace.json>...
 ```
 
 `-mode strict` (the default) compiles the bundle exactly as published: an
@@ -456,6 +454,10 @@ tolerant unknown path. Both flags are the caller's stated choice and neither is
 inferred from the input: a live envelope saved to a file is indistinguishable
 from a fixture. `fixtures/packs/storage` is a worked pack, and
 [Decision 0004](decisions/0004-extension-packs.md) specifies the format.
+
+Absolute schema references use `https://oxap.invalid/v0.1/` for the core bundle
+and `https://oxap.invalid/ext/<pack-id>/<version>/` for extension packs.
+Validators resolve these references locally.
 
 ### Run controls (`+run-controls`)
 
@@ -622,11 +624,11 @@ Start the product's Agent Service with
 many sessions over HTTP and SSE or multi-session stdio. See the
 [Agent Service binding](drafts/agent-service.md) and
 [server migration guide](docs/server-config-migration.md).
-`goap serve` runs the corresponding daemon from the Go tree using `go run`.
+`goxap serve` runs the corresponding daemon from the Go tree using `go run`.
 
 
-`goap serve` exposes the adapter registry over HTTP + Server-Sent Events so any
-client — not only Go hosts — can drive any OAP adapter. The daemon is a thin
+`goxap serve` exposes the adapter registry over HTTP + Server-Sent Events so any
+client — not only Go hosts — can drive any OXAP adapter. The daemon is a thin
 HTTP+SSE codec (`serve/servehttp`) over the embeddable `serve` package; its
 wire behavior is the contract the `client` package proves:
 
@@ -634,17 +636,17 @@ wire behavior is the contract the `client` package proves:
 wants the hub driven inside its own test binary imports `go/serve` and calls it
 directly — no socket, no port, no second process. `oxap serve` is the product's
 daemon, and the two are held to one wire by CI rather than by assumption:
-`go/cmd/goap`'s differential drives both over stdio and compares every line,
+`go/cmd/goxap`'s differential drives both over stdio and compares every line,
 and `clients/ts`'s suite runs against each over HTTP + SSE.
 
 ```sh
-go run ./go/cmd/goap serve [--config examples/oap-serve.json] [--addr 127.0.0.1:6270]
+go run ./go/cmd/goxap serve [--config examples/oxap-serve.json] [--addr 127.0.0.1:6270]
 ```
 
 Without `--config` the daemon serves the built-in memory reference adapter
 only. The registry document maps names to in-repo adapter configurations
-(`examples/oap-serve.json` shows the shared entry types; the Copilot entry, which
-oapx does not serve, is in `examples/oap-serve-go-copilot.json`); constructor requirements
+(`examples/oxap-serve.json` shows the shared entry types; the Copilot entry, which
+oxap does not serve, is in `examples/oxap-serve-go-copilot.json`); constructor requirements
 (absolute working directories, provider settings) surface at startup. The
 `environment` list of an entry is an explicit allowlist: a bare `NAME`
 forwards the value the daemon itself carries (unset names are omitted) and
@@ -696,7 +698,7 @@ state persists across restarts. Session entries accumulate for the daemon's
 lifetime (closed sessions stay listed with their final state); there is no
 eviction in v0.
 
-OAP operations exchange verbatim schema/v0.1 envelopes (rejected input gets a
+OXAP operations exchange verbatim schema/v0.1 envelopes (rejected input gets a
 correlated `error.response`; `GET /capabilities` responses cite a
 daemon-minted correlation id a client can pair with its own request envelope):
 
@@ -760,13 +762,13 @@ and closes every session inside a bounded window — active runs that refuse
 Close are cancelled first — so child agent processes are settled rather than
 orphaned.
 
-### Subprocess embedding (`goap serve --stdio`)
+### Subprocess embedding (`goxap serve --stdio`)
 
 A host that would rather spawn a child process than manage a port gets the
 same surface over newline-delimited JSON on the process's own pipes:
 
 ```sh
-go run ./go/cmd/goap serve --stdio [--config examples/oap-serve.json]
+go run ./go/cmd/goxap serve --stdio [--config examples/oxap-serve.json]
 ```
 
 Spawning the process is the authorization, so there is no port, no TLS and no
@@ -861,7 +863,7 @@ answered is refused `unknown_session` rather than silently queued.
 `drafts/compound-open.md` proposes removing that constraint for the common
 case.
 
-`examples/oap-stdio-session.ndjson` is the host's half of a full session —
+`examples/oxap-stdio-session.ndjson` is the host's half of a full session —
 listings, open, subscription, an interactive run with both gates answered,
 cursor replay, close. It is a script rather than something to `cat` into the
 process, for the reason just given: each line follows the previous answer, and
@@ -943,7 +945,7 @@ boundary, exactly as `servehttp` does against the bundled schema.
 
 Pick the tier that fits: `adapter.Session` directly for one embedded session
 (a single run stream with a single consumer, replay through `Resume`);
-`serve` for multi-adapter, multi-session hosts in process; `goap serve` plus
+`serve` for multi-adapter, multi-session hosts in process; `goxap serve` plus
 `client` for out-of-process or non-Go consumers over HTTP + SSE.
 
 ### Depending on the Go library
@@ -952,7 +954,7 @@ A Go program depends on this repository as a module, and one tag carries both
 the library and the released `oxap` binary:
 
 ```
-go get github.com/lsm/oxap@v0.2.0
+go get github.com/lsm/oxap@v0.2.1
 ```
 
 Versions before `v0.1.0-alpha.33` still declare the old module path
@@ -970,10 +972,10 @@ The public packages are the ones a program should import: `protocol`,
 `harness`, `providercatalog`, `serve` with its three bindings (`servehttp`,
 `serveendpoint`, `servestdio`), `validation`, and the embedded-data packages
 `harnesses`, `providers` and `schema`. Everything else lives under
-`go/internal`, and `goap check` fails on a package that is in neither set, so
+`go/internal`, and `goxap check` fails on a package that is in neither set, so
 the list cannot drift by adding a directory.
 [`docs/go-library.md`](docs/go-library.md) says what each of those is for and
-which file in `goap` uses it, which is where to start when the signature alone
+which file in `goxap` uses it, which is where to start when the signature alone
 does not answer the question.
 [`docs/go-agent-loop.md`](docs/go-agent-loop.md) covers the agent loop the Go
 tree is growing its own (#370): what `oxap`'s loop does, which parts the Go
@@ -991,7 +993,7 @@ answer interactions itself.
 ### Go client (`client`)
 
 The `client` package is the far-side conformance proof for that wire: a public
-Go client that drives `goap serve` over HTTP + SSE, and the template later
+Go client that drives `goxap serve` over HTTP + SSE, and the template later
 clients (TypeScript) copy. It speaks verbatim schema/v0.1 envelopes, consumes
 the event stream through a real `text/event-stream` parser, and resolves
 interactive gates as participant `user` by default:
@@ -1061,7 +1063,7 @@ Which upstream versions each adapter is proven against lives once, in
 its status (one `current`; `supported`, `floor`, `retired`), endpoint version,
 capability revision, ledgers, corpus, and artifact digests per platform.
 Go and Zig both read their pins from it, so moving a pin touches no source
-file. `goap check` fails offline when the catalog disagrees with a ledger or a
+file. `goxap check` fails offline when the catalog disagrees with a ledger or a
 corpus's expectations, or when Go or Zig source spells a pin value as a literal.
 
 Provider catalog:
@@ -1092,7 +1094,7 @@ rather than that it is empty, and no credential is ever catalogued. A row with n
 `status` is `supported`, and a `withheld` row keeps its id reserved, so a
 `providers.json` entry still cannot shadow it.
 
-Go embeds the file and `goap check` fails when a row is malformed, when one id is
+Go embeds the file and `goxap check` fails when a row is malformed, when one id is
 catalogued twice, when an `offering` or `status` is not a known value, or when Go
 or Zig source
 outside test code spells a catalogued base URL as a literal. Zig does not parse it at run time: `build.zig` turns the
@@ -1115,23 +1117,23 @@ Research:
 - [OpenCode provider breadth and its model catalog](research/opencode-provider-catalog-mapping.md), with [Decision 0035](decisions/0035-a-model-entry-publishes-its-facts-and-absence-means-unknown.md) accepted on it
 - [Protocol feedback from eight adapter tranches](research/protocol-feedback-2026-09.md)
 
-### Implementing OAP natively
+### Implementing OXAP natively
 
-Every adapter in this repository translates a harness *into* OAP. An endpoint
-is the other direction: one agent loop that speaks OAP itself.
+Every adapter in this repository translates a harness *into* OXAP. An endpoint
+is the other direction: one agent loop that speaks OXAP itself.
 
-`drafts/endpoint-stdio.md` is the binding — OAP envelopes, one per line, over
-stdin and stdout. It is deliberately narrower than `goap serve --stdio`, which
+`drafts/endpoint-stdio.md` is the binding — OXAP envelopes, one per line, over
+stdin and stdout. It is deliberately narrower than `goxap serve --stdio`, which
 exposes a hub; an implementer should not have to build a registry, fourteen ops
 and multiplexed subscriptions to be conformant.
 
 ```sh
-go run ./go/cmd/goap serve agent --backend memory # the reference endpoint: one adapter, raw envelopes
-go run ./go/cmd/goap conformance                  # drive that reference endpoint and judge it
-go run ./go/cmd/goap conformance --command "some-agent --oap" # drive somebody else's
+go run ./go/cmd/goxap serve agent --backend memory # the reference endpoint: one adapter, raw envelopes
+go run ./go/cmd/goxap conformance                  # drive that reference endpoint and judge it
+go run ./go/cmd/goxap conformance --command "some-agent --stdio" # drive somebody else's
 ```
 
-`oxap serve --config` can serve a raw Agent endpoint. `goap` is this
+`oxap serve --config` can serve a raw Agent endpoint. `goxap` is this
 repository's own tool.
 
 The Rust Unix process runner is `oxap_conformance::run`. Its `Options` select
@@ -1140,17 +1142,17 @@ validator diagnostics and an in-memory trace. Its JSON representation omits
 the trace. The repository example prints the report and exits 1 on failure.
 
 ```sh
-cargo build --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
-cargo run --manifest-path rust/Cargo.toml -p oxap-conformance --example endpoint_conformance -- rust/target/debug/oap-rust-hub serve agent
+cargo build --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
+cargo run --manifest-path rust/Cargo.toml -p oxap-conformance --example endpoint_conformance -- rust/target/debug/oxap-rust-hub serve agent
 ```
 
 The binding carries cursor replay as a transport control frame — the same
 place the HTTP binding puts it, where `?after=` and `Last-Event-ID` are not
 envelopes either.
 
-`goap conformance` spawns the command as a process, drives a scripted session
+`goxap conformance` spawns the command as a process, drives a scripted session
 over the binding, assembles every envelope it sent and received into a trace,
-and hands that trace to the same validator `goap validate` uses. The runner
+and hands that trace to the same validator `goxap validate` uses. The runner
 drives; the validator judges. Driving a process rather than linking a library
 is what keeps the runner usable against an endpoint written in any language.
 
@@ -1173,7 +1175,7 @@ Decisions:
 - [0015 — evidence from implementations we do not control](decisions/0015-evidence-from-implementations-we-do-not-control.md) (accepted)
 - [0016 — the model provider profile](decisions/0016-model-provider-profile.md) (proposed)
 - [0017 — provider provisioning](decisions/0017-provider-provisioning.md) (superseded before graduation by 0028)
-- [0018 — makai becomes first-party](decisions/0018-makai-becomes-first-party.md) (accepted)
+- [0018 — Makai Becomes First-Party, And What That Costs](decisions/0018-makai-becomes-first-party.md) (accepted)
 - [0019 — one binary, and the rewrite that gets there](decisions/0019-one-binary.md) (accepted; its oracle and retirement clauses are superseded by [0032](decisions/0032-go-and-zig-are-peers.md))
 - [0020 — error codes are declared, not enumerated](decisions/0020-error-codes-are-declared.md) (proposed)
 - [0021 — a tool policy says whether it outlives its run](decisions/0021-a-tool-policy-says-whether-it-outlives-its-run.md) (proposed)
@@ -1194,7 +1196,7 @@ Decisions:
 - [0036 — a presentation layer is not evidence for its own profile](decisions/0036-a-presentation-layer-is-not-evidence-for-its-own-profile.md) (accepted)
 - [0037 — presentation state is versioned, and every intent is idempotent](decisions/0037-presentation-state-is-versioned-and-every-intent-is-idempotent.md) (proposed)
 - [0038 — one released binary, and a library for every language](decisions/0038-one-released-binary-and-a-library-for-every-language.md) (accepted)
-- [0039 — a session is OAP's, and a harness is where it runs](decisions/0039-a-session-is-oaps-and-a-harness-is-where-it-runs.md) (accepted)
+- [0039 — A Session Is OAP's, and a Harness Is Where It Runs](decisions/0039-a-session-is-oaps-and-a-harness-is-where-it-runs.md) (accepted)
 - [0040 — a session reopens through its own binding](decisions/0040-a-session-reopens-through-its-own-binding.md) (accepted)
 - [0041 — cancel acceptance is judged when the cancel is checked](decisions/0041-cancel-acceptance-is-judged-when-the-cancel-is-checked.md) (accepted)
 - [0043 — auth providers carry how they accept a credential](decisions/0043-auth-providers-carry-how-they-accept-a-credential.md) (accepted)
@@ -1213,7 +1215,7 @@ Provider compatibility is tested independently from harness conformance. Inspect
 the credential-free China Coding Plan presets with:
 
 ```sh
-go run ./go/cmd/goap providers zai-cn
+go run ./go/cmd/goxap providers zai-cn
 ```
 
 Ordinary tests use fake credentials and loopback provider servers. Credentialed
@@ -1223,40 +1225,40 @@ credential presence alone never enables network traffic.
 Both Pi adapter trees reopen the recorded UUID and session file through
 `switch_session`. A missing, empty or mismatched file is refused before the
 native loader can create a new conversation. Recovered state reports the
-current model, thinking level and compaction switch; OAP runs and cursors do
+current model, thinking level and compaction switch; OXAP runs and cursors do
 not survive. The loopback gate also verifies conversation history survives a
-new process, and `OAP_PI_CAPTURE_DIR` optionally records its native exchange.
+new process, and `OXAP_PI_CAPTURE_DIR` optionally records its native exchange.
 
 Pi real-process checks are also explicitly opt-in and skipped by ordinary CI.
-Provide an absolute Pi v1.6.0 executable in `OAP_PI_BIN`, then set
-`OAP_PI_SMOKE=1` for the credential-free readiness check or
-`OAP_PI_INTEGRATION=1` for the loopback-provider path. The executable's reported
+Provide an absolute Pi v1.6.0 executable in `OXAP_PI_BIN`, then set
+`OXAP_PI_SMOKE=1` for the credential-free readiness check or
+`OXAP_PI_INTEGRATION=1` for the loopback-provider path. The executable's reported
 semver is runtime-version evidence only; it does not prove the source commit.
-Set `OAP_PI_SHA256` to the expected 64-character artifact digest when exact
+Set `OXAP_PI_SHA256` to the expected 64-character artifact digest when exact
 artifact provenance is required. The gate never downloads an executable and
 passes no ambient credentials to it.
 
 DeepSeek Harness real-process checks follow the same opt-in gate. Provide an
 absolute runtime built from, or launched over, the pinned source commit in
-`OAP_DEEPSEEK_HARNESS_BIN` (the release publishes no binary), then set
-`OAP_DEEPSEEK_HARNESS_SMOKE=1` for the credential-free initialize/shutdown
-check or `OAP_DEEPSEEK_HARNESS_INTEGRATION=1` for the loopback-provider path.
+`OXAP_DEEPSEEK_HARNESS_BIN` (the release publishes no binary), then set
+`OXAP_DEEPSEEK_HARNESS_SMOKE=1` for the credential-free initialize/shutdown
+check or `OXAP_DEEPSEEK_HARNESS_INTEGRATION=1` for the loopback-provider path.
 The gates never download a runtime and pass no ambient credentials. The
 runtime boots the shipped `sdk` profile (`--profile sdk`) against an isolated
 `DSH_HOME`; the loopback gate redirects the stock deepseek provider, which
 speaks the Messages API, with `DEEPSEEK_BASE_URL`. The wire `serverInfo` version and any release text are
 runtime-version evidence only; the pinned source commit and tree in the
-mapping ledger remain the provenance. Set `OAP_DEEPSEEK_HARNESS_SHA256` to the
+mapping ledger remain the provenance. Set `OXAP_DEEPSEEK_HARNESS_SHA256` to the
 expected 64-character artifact digest when exact artifact provenance is
 required.
 
 Hermes agent real-process checks follow the same opt-in gate. Provide an
-absolute python interpreter in `OAP_HERMES_BIN` (able to import the pinned
+absolute python interpreter in `OXAP_HERMES_BIN` (able to import the pinned
 checkout's dependencies) and the
 pinned hermes-agent v0.23.3 checkout in
-`OAP_HERMES_ROOT` (the gateway's cwd), then set `OAP_HERMES_SMOKE=1` for the
+`OXAP_HERMES_ROOT` (the gateway's cwd), then set `OXAP_HERMES_SMOKE=1` for the
 credential-free ready/session.create/EOF-teardown check or
-`OAP_HERMES_INTEGRATION=1` for the loopback-provider paths (streaming OpenAI
+`OXAP_HERMES_INTEGRATION=1` for the loopback-provider paths (streaming OpenAI
 chat completions against an in-process mock, test-owned key only: a plain
 turn, and an approval answered through the gateway's server request). The gates
 never download anything and pass no ambient credentials; teardown evidence is
@@ -1265,21 +1267,21 @@ from the child's `PATH` every directory holding a `copilot` CLI, because the
 gateway starts one it finds there, which outlives it and writes into the
 isolated `HOME`
 ([ledger](research/hermes-v0.22.2-mapping.md#the-live-gates-start-the-users-copilot-cli)). Set
-`OAP_HERMES_SHA256` to the expected 64-character interpreter digest when exact
+`OXAP_HERMES_SHA256` to the expected 64-character interpreter digest when exact
 artifact provenance is required.
 
 Both Hermes adapter trees reopen the stored session they bound through
 `session.resume`. A reload Hermes would auto-continue after a crash is refused,
 as is one still running, and an unknown stored session answers `4007` and is
-refused. Recovered state reports the model the session last ran under; OAP runs
+refused. Recovered state reports the model the session last ran under; OXAP runs
 and cursors do not survive. The integration gate also verifies the conversation
-survives a new gateway process, and `OAP_HERMES_CAPTURE_DIR` optionally records
+survives a new gateway process, and `OXAP_HERMES_CAPTURE_DIR` optionally records
 both native reload exchanges.
 
 Claude Code real-process checks follow the same opt-in gate. Provide an
-absolute path to the pinned claude 2.1.330 binary in `OAP_CLAUDE_BIN`, then
-set `OAP_CLAUDE_SMOKE=1` for the credential-free spawn/initialize/EOF-teardown
-check or `OAP_CLAUDE_INTEGRATION=1` for the loopback-provider paths (streaming
+absolute path to the pinned claude 2.1.330 binary in `OXAP_CLAUDE_BIN`, then
+set `OXAP_CLAUDE_SMOKE=1` for the credential-free spawn/initialize/EOF-teardown
+check or `OXAP_CLAUDE_INTEGRATION=1` for the loopback-provider paths (streaming
 Anthropic Messages against an in-process mock, test-owned key only;
 structural request assertions only, per the mapping pin). The integration
 gate also drives a read-only review posture, `AllowTools("Read", "Grep",
@@ -1289,34 +1291,34 @@ and checks that the file reaches the provider only when `Config.ExpandPrompts`
 is set. The gates never
 download anything and pass no ambient credentials; readiness is the
 initialize control exchange, and teardown evidence is stdin EOF. Set
-`OAP_CLAUDE_SHA256` to the expected 64-character binary digest when exact
-artifact provenance is required. `OAP_CLAUDE_CAPTURE_DIR`, an absolute
+`OXAP_CLAUDE_SHA256` to the expected 64-character binary digest when exact
+artifact provenance is required. `OXAP_CLAUDE_CAPTURE_DIR`, an absolute
 directory outside the repository, records the corpus probes' raw stream-json
 in both directions into that directory; it is how
 `fixtures/adapters/claude-code-2.1.302` was recorded; the 2.1.330 corpus is a synthetic adaptation.
 
 Both ACP adapter trees reopen the binding's native session through the agent's
 advertised load or resume operation. Native load history stays outside the new
-OAP journal, and recovery reports the returned settings. The opt-in ACP gate
+OXAP journal, and recovery reports the returned settings. The opt-in ACP gate
 also verifies conversation history survives close and reopen, as recorded in the
 [current mapping ledger](research/acp-v1.21.2-mapping.md).
 
 ACP real-process checks follow the same opt-in gate, driven against an
 independent open-source ACP agent rather than a Devin product. Provide an
 absolute `docker-agent` binary built from the pinned docker/cagent release
-(Apache-2.0, tag `v1.143.0`) in `OAP_ACP_BIN`, then set `OAP_ACP_SMOKE=1` for
+(Apache-2.0, tag `v1.143.0`) in `OXAP_ACP_BIN`, then set `OXAP_ACP_SMOKE=1` for
 the credential-free `initialize`/`session/new`/teardown check or
-`OAP_ACP_INTEGRATION=1` for one prompt through the production adapter against
+`OXAP_ACP_INTEGRATION=1` for one prompt through the production adapter against
 an in-process loopback chat-completions mock. The generated agent file points
 `base_url` at the loopback endpoint; the checked-in real-provider examples are
-never reused. Building cagent needs Go 1.27. Set `OAP_ACP_SHA256` to the
+never reused. Building cagent needs Go 1.27. Set `OXAP_ACP_SHA256` to the
 expected 64-character artifact digest when exact artifact provenance is
 required. Devin CLI also speaks ACP (`devin acp`) but is proprietary and
 prebuilt-only, so it cannot be pinned as evidence.
 
 ### Real-process gate coverage
 
-CI runs `gofmt`, `go vet`, the full and race suites, and `goap check` on every
+CI runs `gofmt`, `go vet`, the full and race suites, and `goxap check` on every
 push and pull request. The real-process gates above are **not** run in CI:
 they need pinned third-party binaries, are skip-by-default, and require an
 explicit opt-in variable plus an absolute binary path (and optionally a
@@ -1326,13 +1328,13 @@ how far each adapter is ported and what its CI covers.
 
 | Adapter | Gate variables | CI | Rust |
 | --- | --- | --- | --- |
-| Codex app-server | `OAP_CODEX_INTEGRATION`, `_BIN`, `_COMMIT`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
-| OpenCode | `OAP_OPENCODE_INTEGRATION`, `_BIN`, `_SHA256` | skipped | native codec only; no adapter yet |
-| pi | `OAP_PI_SMOKE` / `OAP_PI_INTEGRATION`, `_BIN`, `_SHA256` | skipped | adapter, not served by the Rust hub; no corpus replay |
-| DeepSeek Harness | `OAP_DEEPSEEK_HARNESS_SMOKE` / `_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
-| Hermes | `OAP_HERMES_SMOKE` / `OAP_HERMES_INTEGRATION`, `_BIN`, `_ROOT`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
-| Claude Code | `OAP_CLAUDE_SMOKE` / `OAP_CLAUDE_INTEGRATION` / `OAP_CLAUDE_CAPTURE_DIR`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
-| ACP (docker/cagent) | `OAP_ACP_SMOKE` / `OAP_ACP_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| Codex app-server | `OXAP_CODEX_INTEGRATION`, `_BIN`, `_COMMIT`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| OpenCode | `OXAP_OPENCODE_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub over an explicit HTTP endpoint |
+| pi | `OXAP_PI_SMOKE` / `OXAP_PI_INTEGRATION`, `_BIN`, `_SHA256` | skipped | adapter, not served by the Rust hub; no corpus replay |
+| DeepSeek Harness | `OXAP_DEEPSEEK_HARNESS_SMOKE` / `_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| Hermes | `OXAP_HERMES_SMOKE` / `OXAP_HERMES_INTEGRATION`, `_BIN`, `_ROOT`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| Claude Code | `OXAP_CLAUDE_SMOKE` / `OXAP_CLAUDE_INTEGRATION` / `OXAP_CLAUDE_CAPTURE_DIR`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
+| ACP (docker/cagent) | `OXAP_ACP_SMOKE` / `OXAP_ACP_INTEGRATION`, `_BIN`, `_SHA256` | skipped | served by the Rust hub; corpus replayed in CI |
 | Copilot CLI | no live gate; synthetic Content-Length process and corpus proof only | synthetic checks run | served by the Rust hub; reducer corpus replayed in CI |
 
 Each adapter additionally has a hermetic corpus that runs in CI: it decodes
@@ -1340,8 +1342,8 @@ sanitized native frames through the production codec and drives the
 production reducer, so codec and reducer regressions are caught without any
 external process.
 
-Go callers can use `go/adapter/copilot.New`, and goap or the Rust hub can serve the
-configuration [`examples/oap-serve-go-copilot.json`](examples/oap-serve-go-copilot.json). The adapter pins CLI 1.0.114 over headless stdio,
+Go callers can use `go/adapter/copilot.New`, and goxap or the Rust hub can serve the
+configuration [`examples/oxap-serve-go-copilot.json`](examples/oxap-serve-go-copilot.json). The adapter pins CLI 1.0.114 over headless stdio,
 checks the reported version/protocol before opening, and supports text auto/queue
 delivery, streaming, state, bounded in-memory replay and Copilot-owned tools.
 Reopen, portable cancellation and interactive answers are not advertised.

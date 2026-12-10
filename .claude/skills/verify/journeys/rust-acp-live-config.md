@@ -1,7 +1,7 @@
 # Rust ACP live config, state and model catalog
 
 Follow shared isolation and mutex setup in SKILL.md. After the baseline builds
-ReleaseSafe `oapx`, run from the repository root:
+ReleaseSafe `oxap`, run from the repository root:
 
 ```sh
 python3 .claude/skills/verify/scripts/rust-acp-live-config.py --output-dir "$EVIDENCE/live-config"
@@ -13,7 +13,7 @@ credential-free synthetic ACP agent with a one-entry inbound queue. The agent
 sends `config_option_update`, then a reverse RPC. Its answered marker proves
 the ordered dispatcher processed the update before the consumer reads state.
 Every case closes and reaps its native child. Native wire in both directions,
-raw consumer snapshots, wrapped OAP traces and validator outputs are retained.
+raw consumer snapshots, wrapped OXAP traces and validator outputs are retained.
 
 Ten cases compare idle and active updates, replacement catalogs and option ids,
 later model switches, removed model/reasoning options, placeholders, unknown

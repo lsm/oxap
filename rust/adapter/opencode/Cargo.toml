@@ -2,17 +2,23 @@
 name = "oxap-adapter-opencode"
 version = "0.1.0"
 edition = "2021"
-description = "The Open Agent Protocol adapter over the OpenCode server's HTTP API and event stream"
+description = "The OXAP adapter over the OpenCode server's HTTP API and event stream"
 repository = "https://github.com/lsm/oxap"
 license = "CC0-1.0"
 publish = false
 
 [dependencies]
 base64 = "0.22"
+futures-channel = "0.3"
 httparse = "1"
 oxap-adapter = { path = "..", version = "=0.1.0" }
+oxap-harness = { path = "../../harness", version = "=0.1.0" }
+oxap-protocol = { path = "../../protocol", version = "=0.1.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+
+[dev-dependencies]
+futures = "0.3"
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -149,9 +149,9 @@ fn server_matches(rest: &str, server: &str) -> bool {
         .is_some_and(|suffix| suffix.starts_with("__"))
 }
 
-pub(crate) const SDK_SERVER: &str = "oap";
+pub(crate) const SDK_SERVER: &str = "oxap";
 const SDK_SERVER_VERSION: &str = "0.1";
-pub(crate) const SDK_PREFIX: &str = "mcp__oap__";
+pub(crate) const SDK_PREFIX: &str = "mcp__oxap__";
 const MAX_TOOLS: usize = 64;
 const NAME_LIMIT: usize = 64 - SDK_PREFIX.len();
 const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";

@@ -10,7 +10,7 @@ RUST = ["cargo", "run", "--quiet", "--manifest-path", "rust/Cargo.toml",
         "-p", "oxap-validation", "--example", "validate", "--"]
 COMMANDS = {
     "rust": RUST,
-    "go": ["go", "run", "./go/cmd/goap", "validate", "--format", "json"],
+    "go": ["go", "run", "./go/cmd/goxap", "validate", "--format", "json"],
     "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format", "json"],
 }
 

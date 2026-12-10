@@ -60,6 +60,15 @@ impl Subscriber {
         });
     }
 
+    pub fn fail(&self, error: Error) {
+        self.with(|queue| {
+            if !queue.closed {
+                queue.items.push_back(Err(error));
+                queue.closed = true;
+            }
+        });
+    }
+
     pub fn close(&self) {
         self.with(|queue| queue.closed = true);
     }

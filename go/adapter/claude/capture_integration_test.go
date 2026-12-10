@@ -381,9 +381,9 @@ func claudeRepositoryRoot(t *testing.T) string {
 }
 
 func TestClaudeProcessRecordsCorpusProbes(t *testing.T) {
-	directory := os.Getenv("OAP_CLAUDE_CAPTURE_DIR")
+	directory := os.Getenv("OXAP_CLAUDE_CAPTURE_DIR")
 	if directory == "" {
-		t.Skip("set OAP_CLAUDE_CAPTURE_DIR to an absolute directory outside the repository, with absolute OAP_CLAUDE_BIN (pinned claude 2.1.330 binary), to record the corpus probes; optionally set OAP_CLAUDE_SHA256 (64 hex characters) for exact-artifact evidence")
+		t.Skip("set OXAP_CLAUDE_CAPTURE_DIR to an absolute directory outside the repository, with absolute OXAP_CLAUDE_BIN (pinned claude 2.1.330 binary), to record the corpus probes; optionally set OXAP_CLAUDE_SHA256 (64 hex characters) for exact-artifact evidence")
 	}
 	if testing.Short() {
 		t.Skip("skipping opt-in Claude Code corpus capture in short mode")
@@ -391,7 +391,7 @@ func TestClaudeProcessRecordsCorpusProbes(t *testing.T) {
 	repository := claudeRepositoryRoot(t)
 	relative, err := filepath.Rel(repository, directory)
 	if !filepath.IsAbs(directory) || err != nil || relative == "." || !strings.HasPrefix(relative, "..") {
-		t.Fatalf("OAP_CLAUDE_CAPTURE_DIR must be an absolute directory outside %s", repository)
+		t.Fatalf("OXAP_CLAUDE_CAPTURE_DIR must be an absolute directory outside %s", repository)
 	}
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		t.Fatal(err)
@@ -518,11 +518,11 @@ func recordClaudeProbe(t *testing.T, directory string, sink *proxySink, probe ca
 		t.Logf("close: %v", err)
 	}
 	transcript.save(t, filepath.Join(directory, probe.name+".jsonl"))
-	oap, err := json.MarshalIndent(envelopes, "", "  ")
+	oxap, err := json.MarshalIndent(envelopes, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(directory, probe.name+".oap.json"), append(oap, '\n'), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, probe.name+".oxap.json"), append(oxap, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	requests, err := json.MarshalIndent(mock.RequestsFor(providertest.AnthropicMessages), "", "  ")

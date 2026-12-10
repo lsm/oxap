@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use oxap_protocol::*;
 use serde_json::Value;
 
-use super::{os, payload, State};
+use super::{os, payload, RevisionUse, State};
 use crate::codes;
 use crate::pack::{entries, text, CompiledPacks};
 
@@ -112,7 +112,12 @@ impl State {
         gates
     }
 
-    pub(super) fn pack_envelope(&mut self, at: (usize, usize), e: &Envelope) {
+    pub(super) fn pack_envelope(
+        &mut self,
+        at: (usize, usize),
+        e: &Envelope,
+        revision_use: RevisionUse,
+    ) {
         if self.packed_role(&e.envelope_type, "request") {
             let gates = self.pack_gates(e, true);
             if let Some(request) = self.requests.get_mut(e.id.as_str()) {
@@ -122,7 +127,7 @@ impl State {
         }
         let event = !self.packed_role(&e.envelope_type, "response");
         for gate in self.pack_gates(e, event) {
-            self.feature_keys(at, e, &[gate.key]);
+            self.feature_keys(at, e, &[gate.key], revision_use);
         }
         let gates = self
             .requests

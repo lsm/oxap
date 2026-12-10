@@ -9,7 +9,7 @@ use oxap_protocol::{
 use serde_json::Value;
 
 fn first_run_id(history: Option<&Path>) -> String {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_oap-rust-hub"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"));
     command.args(["serve", "--stdio"]);
     if let Some(history) = history {
         command.arg("--session-history").arg(history);
@@ -88,7 +88,7 @@ fn tagged(id: &str) -> bool {
 
 #[test]
 fn a_hub_with_a_session_history_tags_run_ids_per_start_and_one_without_keeps_them_plain() {
-    let directory = std::env::temp_dir().join(format!("oap-hub-run-ids-{}", std::process::id()));
+    let directory = std::env::temp_dir().join(format!("oxap-hub-run-ids-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     let before = first_run_id(Some(&directory.join("first.jsonl")));
     let after = first_run_id(Some(&directory.join("second.jsonl")));

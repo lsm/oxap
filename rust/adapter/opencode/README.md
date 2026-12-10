@@ -1,6 +1,6 @@
 # oxap-adapter-opencode
 
-The Open Agent Protocol adapter over the OpenCode server, ported from
+The OXAP adapter over the OpenCode server, ported from
 `go/adapter/opencode` and judged against `fixtures/adapters/opencode-*`.
 
 `sse` is the event-stream frame decoder the transport reads with: CRLF or LF
@@ -27,3 +27,21 @@ durable position that type declares, or without one if the type is ephemeral.
 takes `https`. It sends one request per connection, reads a `Content-Length`,
 chunked or close-delimited answer up to the frame limit, and refuses an
 oversized, unknown-member or repeated-key answer as Go's client does.
+
+The HTTP client also opens the global `/api/event` stream. It returns one
+SSE frame at a time as bytes arrive, including on chunked responses. The
+caller supplies the socket read timeout and owns the stream.
+
+A session-scoped subscription waits for `server.connected`, keeps only
+events belonging to that session, and refuses a durable sequence that
+repeats or goes backwards. Frames received for the session before readiness
+are delivered in order after readiness. The caller can use a close handle
+from another thread to interrupt a blocked subscription read.
+
+The public adapter creates a native session, waits for the scoped event stream
+and projects the recorded model into idle session state. A reader drains
+the event stream while the session is idle. Closing stops the reader,
+releases the subscription and leaves the native session on the server.
+
+The adapter bounds socket connect, write and response reads by the request
+deadline. Hostname resolution uses the operating system resolver.

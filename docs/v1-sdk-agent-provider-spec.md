@@ -1,19 +1,12 @@
-# Makai V1 SDK + Protocol Spec
+# Retired V1 SDK and Protocol Spec
 
-Status: retired (#376). Every SDK now speaks OAP to
-`oapx serve agent,provider --stdio`; `oapx --stdio`, the v1 agent protocol and the
-SDKs' legacy-wire switches are removed. This document is kept as the record of
-what the v1 wire was. It is not a contract for any current behaviour.
+Status: retired (#376). This document records the v1 wire and its original SDK API.
+Current SDKs speak OXAP to `oxap serve --config` with raw Agent and Provider
+stdio bindings. See the [server configuration guide](server-config-migration.md).
 
-Naming: the TypeScript identifiers in §3 (`MakaiAuthApi`, `MakaiClient`,
-`createMakaiClient`, `MakaiStreamError`, and the rest) are the **shipped public
-API** and keep the `Makai` prefix; renaming them is a breaking change to every
-consumer and is not proposed here. What did change is the binary they drive and
-the commands they must not shell out to: Decision 0018 made Makai first-party and
-it ships as `oapx`, so the CLI commands this spec names as `makai auth ...` are
-`oapx auth ...`. Both spellings appear below; the `oapx` form is the current one.
-References to Makai issues (#3, #198, #199, #201, #202) name the upstream
-project and are left as they are.
+The TypeScript names and CLI spellings below are the ones used when this
+specification shipped. See the [TypeScript SDK](../sdk/typescript/README.md)
+for the current API.
 
 ## 1. Scope
 
@@ -1013,7 +1006,7 @@ wire-format changes); since amended by the #198 rename — the `agent_start` pay
 section's one wire change. Vocabulary is aligned to the Open Agent Protocol (OAP)
 agent-control core — the
 full OAP term → makai construct mapping is the deviations ledger in
-[`docs/oap-alignment.md`](oap-alignment.md); the governing OAP references are
+[`docs/oxap-alignment.md`](oxap-alignment.md); the governing OAP references are
 Decision 0001 ("Agent-Control v0.1 Executable Core") and the cross-repo coordination
 issue lsm/open-agent-protocol#3 (makai is queued as OAP adapter #3).
 
@@ -1289,7 +1282,7 @@ Rules:
   rejected as a breaking change for echo-relying consumers that would buy only
   the cross-class monotonicity the rule above already forbids depending on.
   Recorded as a permanent deviation in the deviations ledger
-  ([`oap-alignment.md`](oap-alignment.md)).
+  ([`oxap-alignment.md`](oxap-alignment.md)).
 - When a scoped identifier appears in both the envelope and the payload of one frame,
   the values MUST agree (OAP rule). On `agent_start` — when the payload id is
   present — the envelope `session_id` and the payload key select the same
@@ -1474,7 +1467,7 @@ server eviction (rule 6), and holds no transcript and no persistence.
    sequence counter exercises that path — so the protocol supports per-submit
    provisioning and only the SDKs decline to use it. A persistent-session API with
    steering messages reopens the question and MUST revisit this rule rather than
-   route around it. Ledger row: [`docs/oap-alignment.md`](oap-alignment.md),
+   route around it. Ledger row: [`docs/oxap-alignment.md`](oxap-alignment.md),
    "control-layer-provided tools".
 
 ### 13.3 Frame Routing (Normative)
@@ -1828,7 +1821,7 @@ Rules:
 
 ### 13.6 OAP Alignment
 
-The deviations ledger in [`docs/oap-alignment.md`](oap-alignment.md) is the
+The deviations ledger in [`docs/oxap-alignment.md`](oxap-alignment.md) is the
 convergence contract between makai and OAP: adapter #3 (lsm/open-agent-protocol#3)
 maps against it, and per that issue's feedback rule, an adapter mismatch resolves as
 either an OAP revision or a makai change — never silent adapter-side compensation.

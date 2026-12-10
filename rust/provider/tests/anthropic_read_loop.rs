@@ -123,19 +123,18 @@ fn a_text_block_split_across_reads_ends_the_stream_with_a_done_carrying_its_text
 }
 
 #[test]
-fn an_error_in_an_unterminated_last_frame_is_found_by_the_tail_and_ends_the_stream() {
-    let events = run(vec![
-        text_start(),
-        text_delta("tail"),
-        unterminated(&frame(
-            r#"{"type":"error","error":{"message":"late failure"}}"#,
-        )),
-    ]);
-    assert_eq!(
-        kinds(&events),
-        ["start", "text_start", "text_delta", "error"]
-    );
-    assert_eq!(failure(&events), "late failure");
+fn an_api_error_after_progress_ends_the_stream_with_or_without_a_final_delimiter() {
+    let error = frame(r#"{"type":"error","error":{"message":"late failure"}}"#);
+    let progress = text_start() + &text_delta("partial") + &text_stop();
+    for last in [&error, error.trim_end()] {
+        let events = run(vec![progress.clone() + last]);
+        assert_eq!(
+            kinds(&events),
+            ["start", "text_start", "text_delta", "text_end", "error"]
+        );
+        assert!(matches!(&events[2], Event::TextDelta { delta, .. } if delta == "partial"));
+        assert_eq!(failure(&events), "late failure");
+    }
 }
 
 #[test]
@@ -153,15 +152,15 @@ fn an_unterminated_last_stop_is_not_applied_and_the_text_still_completes() {
 }
 
 #[test]
-fn an_empty_stream_fails_with_the_message_of_the_raw_error_body() {
+fn finishing_without_content_fails_with_the_message_of_the_raw_error_body() {
     let events = run_with(
         &StreamOptions::default(),
         || 42,
-        Vec::new(),
+        vec![Ok(text_start())],
         || false,
         r#"{"type":"error","error":{"message":"overloaded"}}"#,
     );
-    assert_eq!(kinds(&events), ["start", "error"]);
+    assert_eq!(kinds(&events), ["start", "text_start", "error"]);
     assert_eq!(failure(&events), "overloaded");
 }
 
@@ -189,15 +188,22 @@ fn a_cancel_between_two_buffered_frames_stops_before_the_second_delta() {
 }
 
 #[test]
-fn a_failed_read_ends_the_stream_with_the_read_error_reason() {
+fn a_failed_read_ends_the_stream_before_flushing_an_unterminated_api_error() {
+    let tail = r#"data: {"type":"error","error":{"message":"buffered failure"}}"#;
     let events = run_with(
         &StreamOptions::default(),
         || 42,
-        vec![Ok(text_start()), Err(io::Error::other("reset"))],
+        vec![
+            Ok(text_start() + &text_delta("partial") + tail),
+            Err(io::Error::other("reset")),
+        ],
         || false,
         "",
     );
-    assert_eq!(kinds(&events), ["start", "text_start", "error"]);
+    assert_eq!(
+        kinds(&events),
+        ["start", "text_start", "text_delta", "error"]
+    );
     assert_eq!(failure(&events), READ_ERROR_REASON);
 }
 

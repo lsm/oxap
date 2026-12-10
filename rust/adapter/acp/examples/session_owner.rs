@@ -44,7 +44,7 @@ fn main() {
     .unwrap();
     phase(serde_json::json!({"phase":"booted"}));
     let session = block_on(adapter.open(OpenRequest {
-        session_id: "oap-session".into(),
+        session_id: "oxap-session".into(),
         participant: Participant {
             id: "fixture-user".into(),
             ..Participant::default()
@@ -64,7 +64,7 @@ fn main() {
         "cancel-switch" | "close-with-switch" => {
             let mut switching = Box::pin(session.model_switcher().unwrap().switch_model(
                 SessionModelSwitchRequest {
-                    session_id: "oap-session".into(),
+                    session_id: "oxap-session".into(),
                     model_id: "luna".into(),
                     allow_degraded_features: vec![FEATURE_SESSION_MODEL_SWITCH.into()],
                 },

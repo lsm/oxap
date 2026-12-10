@@ -4,17 +4,17 @@
 takes a cancellation and compacts. This note says which parts of it the Go
 tree needs, in what order, and which one the first slice takes. It is the
 companion to [`go-library.md`](go-library.md): that one lists the packages
-`goap` has, this one covers the one it is about to grow.
+`goxap` has, this one covers the one it is about to grow.
 
 Decision 0038 makes the Go tree native, and #370 is its loop. Until that lands,
-`go/sdk`'s `Agent` runs a loop it does not own — it spawns `oapx serve
-agent,provider --stdio` and projects the other tree's envelopes
+`go/sdk`'s `Agent` runs a loop it does not own — it spawns the Zig runtime with
+raw Agent and Provider stdio bindings and projects the other tree's envelopes
 (`go/sdk/oxap.go`). Every parity question about the Go loop is
-therefore a question about `oapx` today, and the step that removes the process
+therefore a question about `oxap` today, and the step that removes the process
 is the one that makes the Go tree's answers its own. Nothing here claims a
 parity result: it says what the Go tree needs and what the first slice is.
 
-## What `oapx`'s loop actually is
+## What `oxap`'s loop actually is
 
 The loop is `runLoop` in `zig/src/agent/agent_loop.zig:1137`, and it is
 smaller than the surrounding files suggest. `agent.zig` (1903 lines) is the
@@ -157,7 +157,7 @@ might stop reading early has to cancel the context rather than walk away.
 **Calls are asked for one at a time.** A reply carrying several tool calls has
 them asked in the order the model wrote them, and the loop waits for the
 answer to the first before asking for the second. A client therefore cannot
-run two of a turn's calls in parallel, which `oapx` can — it opens every call
+run two of a turn's calls in parallel, which `oxap` can — it opens every call
 in a reply and settles them in the order the run settles. That is a
 difference in what a client *may* do rather than in what the wire carries, so
 it shows up in a trace only as one call's `action.call.requested` where two
@@ -171,7 +171,7 @@ way.
 model's own stop reason. The model that wanted another turn said `tool_use`;
 the reason the run ended is that the loop stopped asking, and a consumer
 reading `tool_use` off a `run.completed` would conclude the turn finished on
-the model's terms when it did not. `oapx` reports the same at
+the model's terms when it did not. `oxap` reports the same at
 `bridge.zig:1010`, where an `agent_end` carrying `stop_reason: max_turns`
 becomes a `run.completed` with `stop_reason: max_turns` and whatever partial
 text the last turn produced. The partial text is the other half: a run cut off
@@ -235,13 +235,13 @@ At the loop, `provider.Stream` reports a provider that refuses through
 `Event{Kind: EventError}` rather than a Go `error`, so the loop makes a final
 message with `StopReason: StopError` and an `agent_end` — the run got far
 enough to end, and `termination` is null, which is the CLAUDE.md rule written
-about. Above the loop, the OAP server turns that into the wire's settlement:
+about. Above the loop, the OXAP server turns that into the wire's settlement:
 `Bridge.settleFromEvidence` (`bridge.zig:285`) reads the stop reason, and
 `"error"` becomes `settleFailed` — a `run.failed` carrying
-`err.code: provider_error` (`server.zig:1515`). So `oapx` emits a `run.failed`
+`err.code: provider_error` (`server.zig:1515`). So `oxap` emits a `run.failed`
 on the wire for a provider refusal, and a Go loop that returned a Go `error`
 all the way to the endpoint would reach the same settlement by a different
-route, or — worse — a `run.failed` where `oapx` completes. The rule for the Go
+route, or — worse — a `run.failed` where `oxap` completes. The rule for the Go
 loop is the narrower one: **the terminal is the loop's own event, and what it
 settles as is the endpoint's decision, not the loop's.**
 
@@ -261,21 +261,21 @@ malformed argument are three results, not three failures.
 | client-executed tool calls | yes | — | `action.call.*`, the Decision 0011 lifecycle |
 | `max_iterations` | yes | — | one counter; without it a tool-calling model spins |
 | streaming, per-run `sequence` | via `serveendpoint` | — | the endpoint already owns sequence and pump |
-| permissions as policy | — | yes | the Zig order is `evaluate`, then approval callback, then persistence where `canPersistDecision` allows; Go's version is OAP's `action.permission.requested`/`resolved` pair, and it is a *protocol* exchange, so it wants the endpoint in the loop rather than beside it |
+| permissions as policy | — | yes | the Zig order is `evaluate`, then approval callback, then persistence where `canPersistDecision` allows; Go's version is OXAP's `action.permission.requested`/`resolved` pair, and it is a *protocol* exchange, so it wants the endpoint in the loop rather than beside it |
 | steering, follow-up | — | yes | `get_steering_messages_fn` is a callback polled between turns and after each tool. A steering message re-enters the `inner` loop and a follow-up re-enters the `outer` one, which buys a fresh cancel-token check before the next turn; `state.iterations` is not reset on either path, so `max_iterations` keeps binding across follow-ups |
 | compaction | — | yes | `compaction.zig` plus the overflow detection in `zig/src/utils/overflow.zig`; it needs transcript files, so it is storage work as much as loop work |
 | token accounting, `context_usage` | — | yes | a `len/4` estimate; not worth carrying until something reads it |
 
-## Served as `goap serve agent` with no backend
+## Served as `goxap serve agent` with no backend
 
-`oapx serve agent` without `--backend` runs its own loop
-(`runRawAgent` in `zig/src/tools/oxap.zig`); with `--backend` it
-runs an adapter. The Go `serve agent` always runs an adapter — the flag
-defaults to `memory` (`go/cmd/goap/endpoint.go:39`), so there is no
-no-backend case to fill. The third step gives it one: `goap serve agent` with
+A raw Agent binding selects an adapter in the service document. A type
+`oxap` entry runs the built-in Zig loop (`runRawAgent` in
+`zig/src/tools/oxap.zig`). The Go `serve agent` always runs an adapter — the flag
+defaults to `memory` (`go/cmd/goxap/endpoint.go:39`), so there is no
+no-backend case to fill. The third step gives it one: `goxap serve agent` with
 no `--backend` serves the Go tree's own loop, so the parity harness can drive
-`goap serve agent` and `oapx serve agent` over the same scenario with no
-adapter in either, and compare the two loops' traces.
+`goxap serve agent` and `oxap serve --config` over the same scenario with their
+built-in loops, and compare the traces.
 
 That is the comparison worth making. The eight harness fixtures compare
 adapters, and the `memory` fixture compares two scripted loops; neither reaches
@@ -297,21 +297,21 @@ provider, and only a second tree shows that.
 
 `go/sdk`'s `Agent` keeps its OXAP path (`oxapBegin`) as the shape a
 caller sees, and the fourth step swaps the delegation for the native loop: no
-`oapx` process, the loop in-process, the same `AgentService.Run` and
+`oxap` process, the loop in-process, the same `AgentService.Run` and
 `AgentService.Stream` signatures. `docs/go-library.md` says what
 `go/sdk` spawns today, so that page changes with it.
 
 The step is last because it is the one the parity claim rests on. Until the Go
-loop's traces match `oapx`'s, swapping the delegation would change what a Go
+loop's traces match `oxap`'s, swapping the delegation would change what a Go
 program observes and nothing in the tree would say why.
 
 ## What is not settled here
 
 - **Cancellation scope.** The Zig loop's `cancel_token` ends the run and sets
-  `termination: cancelled`; `oapx`'s former OAP server advertised `run.cancel` as
-  `degraded` because its cancellation was a session-scoped teardown; the `oapx`
+  `termination: cancelled`; `oxap`'s former OXAP server advertised `run.cancel` as
+  `degraded` because its cancellation was a session-scoped teardown; the `oxap`
   adapter that replaced it advertises `run.cancel` with the session left open. Go's loop should be run-scoped and
-  advertise `native` — but that is a difference from `oapx` the parity harness
+  advertise `native` — but that is a difference from `oxap` the parity harness
   will report, so it needs the draft it touches updated in the same PR, not
   left to a later reader.
 - **Whether the parity fixture is its own loop or a shared provider.** #528

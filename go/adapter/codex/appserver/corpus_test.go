@@ -61,12 +61,12 @@ type corpusManifestCase struct {
 }
 
 type corpusCase struct {
-	Version     int    `json:"version"`
-	ID          string `json:"id"`
-	Native      string `json:"native"`
-	ExpectedOAP string `json:"expected_oap"`
-	Mapping     string `json:"mapping"`
-	Omissions   string `json:"omissions"`
+	Version      int    `json:"version"`
+	ID           string `json:"id"`
+	Native       string `json:"native"`
+	ExpectedOXAP string `json:"expected_oxap"`
+	Mapping      string `json:"mapping"`
+	Omissions    string `json:"omissions"`
 
 	ModelID      string          `json:"model_id,omitempty"`
 	OutputSchema json.RawMessage `json:"output_schema,omitempty"`
@@ -113,10 +113,10 @@ type corpusOmission struct {
 }
 
 type corpusCasePaths struct {
-	native      string
-	expectedOAP string
-	mapping     string
-	omissions   string
+	native       string
+	expectedOXAP string
+	mapping      string
+	omissions    string
 }
 
 func TestCodexEvidenceCorpus(t *testing.T) {
@@ -250,9 +250,9 @@ func runCorpusCase(t *testing.T, root string, entry corpusManifestCase) {
 
 		adaptertest.AssertProtocolValidWithSubmit(t, request, admission, descriptor, events, adaptertest.Opened(adapter.OpenRequest{Participant: protocol.Participant{ID: "user"}}))
 	}
-	expected := loadJSON[[]protocol.Envelope](t, paths.expectedOAP)
+	expected := loadJSON[[]protocol.Envelope](t, paths.expectedOXAP)
 	if len(expected) == 0 {
-		writeExpected(t, paths.expectedOAP, events)
+		writeExpected(t, paths.expectedOXAP, events)
 		expected = events
 	}
 	want, err := json.Marshal(expected)
@@ -373,10 +373,10 @@ func casePaths(t *testing.T, dir string, definition corpusCase) corpusCasePaths 
 		return path
 	}
 	return corpusCasePaths{
-		native:      resolve("native", definition.Native),
-		expectedOAP: resolve("expected_oap", definition.ExpectedOAP),
-		mapping:     resolve("mapping", definition.Mapping),
-		omissions:   resolve("omissions", definition.Omissions),
+		native:       resolve("native", definition.Native),
+		expectedOXAP: resolve("expected_oxap", definition.ExpectedOXAP),
+		mapping:      resolve("mapping", definition.Mapping),
+		omissions:    resolve("omissions", definition.Omissions),
 	}
 }
 
@@ -504,8 +504,8 @@ func loadJSON[T any](t *testing.T, filename string) T {
 
 func writeExpected(t *testing.T, filename string, events []protocol.Envelope) {
 	t.Helper()
-	if os.Getenv("OAP_UPDATE_CODEX_CORPUS") != "1" {
-		t.Fatalf("%s is empty; run OAP_UPDATE_CODEX_CORPUS=1 go test ./adapter/codex/appserver -run TestCodexEvidenceCorpus", filename)
+	if os.Getenv("OXAP_UPDATE_CODEX_CORPUS") != "1" {
+		t.Fatalf("%s is empty; run OXAP_UPDATE_CODEX_CORPUS=1 go test ./adapter/codex/appserver -run TestCodexEvidenceCorpus", filename)
 	}
 	data, err := json.MarshalIndent(events, "", "  ")
 	if err != nil {
@@ -524,7 +524,7 @@ func assertCorpusInventory(t *testing.T, root string, manifest corpusManifest) {
 		dir := filepath.Join(root, entry.Path)
 		definition := loadJSON[corpusCase](t, filepath.Join(dir, "case.json"))
 		paths := casePaths(t, dir, definition)
-		for _, name := range []string{"case.json", filepath.Base(paths.native), filepath.Base(paths.expectedOAP), filepath.Base(paths.mapping), filepath.Base(paths.omissions)} {
+		for _, name := range []string{"case.json", filepath.Base(paths.native), filepath.Base(paths.expectedOXAP), filepath.Base(paths.mapping), filepath.Base(paths.omissions)} {
 			listed[filepath.ToSlash(filepath.Join(entry.Path, name))] = true
 		}
 	}

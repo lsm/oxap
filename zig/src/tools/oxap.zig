@@ -1316,8 +1316,8 @@ fn lineOf(items: []const decode.Item, index: usize) usize {
     return if (index < items.len) items[index].line else 0;
 }
 
-const partial_semantic_note = "semantic rules partial: this validator has not ported every rule; goap validate checks them all";
-const partial_load_note = "pack load checks partial: a descriptor whose id, version or schemas is the wrong shape is refused, a schemas path is checked to stay relative, lexically contained and beneath the pack root with symlinks resolved, and a declared name outside the pack's own id or an id overlapping another's is refused; a refusal now fails the whole load and prints its codes, so no pack is silently dropped. Other descriptor fields are not shape-checked, so a wrong-shaped payload_members or envelope_types reads as absent, a payload_members entry missing payload_type, member or an object schema contributes no member, and a schema ref that is absent or not a string is skipped without a refusal. A ref that names a file the pack does not contribute, or a pointer that does not resolve or does not land on an object, is refused with no code and the load fails; a branch whose resolved schema carries no type const is refused pack_branch_unpinned, and one whose const names a type other than its own declared type is refused pack_branch_undeclared_type. A schema ref carrying no fragment is judged against the document itself, so it is accepted when that document carries the pin and refused pack_branch_unpinned when it does not; a cited name that climbs out is refused with no code. A cited name spelled with a leading separator is not a spelling the descriptor's schemas lists, but it normalises to the same name that is registered, so the branch resolves and is accepted; a declared type with no usable (absent or non-string) schema is skipped for its branch rather than refused, though its type is still registered. The rest of Decision 0004's load refusals do not run, and a pack's payload members are not widened, so a pack goap refuses may be accepted here and a trace carrying a declared member is refused schema_invalid in strict mode; in tolerant mode the core schemas are widened and the member subschema is not run on its own, so a declared member can pass unchecked";
+const partial_semantic_note = "semantic rules partial: this validator has not ported every rule; goxap validate checks them all";
+const partial_load_note = "pack load checks partial: a descriptor whose id, version or schemas is the wrong shape is refused, a schemas path is checked to stay relative, lexically contained and beneath the pack root with symlinks resolved, and a declared name outside the pack's own id or an id overlapping another's is refused; a refusal now fails the whole load and prints its codes, so no pack is silently dropped. Other descriptor fields are not shape-checked, so a wrong-shaped payload_members or envelope_types reads as absent, a payload_members entry missing payload_type, member or an object schema contributes no member, and a schema ref that is absent or not a string is skipped without a refusal. A ref that names a file the pack does not contribute, or a pointer that does not resolve or does not land on an object, is refused with no code and the load fails; a branch whose resolved schema carries no type const is refused pack_branch_unpinned, and one whose const names a type other than its own declared type is refused pack_branch_undeclared_type. A schema ref carrying no fragment is judged against the document itself, so it is accepted when that document carries the pin and refused pack_branch_unpinned when it does not; a cited name that climbs out is refused with no code. A cited name spelled with a leading separator is not a spelling the descriptor's schemas lists, but it normalises to the same name that is registered, so the branch resolves and is accepted; a declared type with no usable (absent or non-string) schema is skipped for its branch rather than refused, though its type is still registered. The rest of Decision 0004's load refusals do not run, and a pack's payload members are not widened, so a pack goxap refuses may be accepted here and a trace carrying a declared member is refused schema_invalid in strict mode; in tolerant mode the core schemas are widened and the member subschema is not run on its own, so a declared member can pass unchecked";
 
 fn writeHumanReport(out: *std.ArrayList(u8), allocator: std.mem.Allocator, path: []const u8, verdict: ValidateVerdict) !void {
     switch (verdict) {
@@ -1935,7 +1935,7 @@ test "handleAuth login end-to-end drives prompt loop through CLI wrapper" {
     try std.testing.expect(std.mem.find(
         u8,
         stdout_bytes,
-        "https://example.invalid/makai-test-fixture-login",
+        "https://example.invalid/oxap-test-fixture-login",
     ) != null);
     try std.testing.expect(std.mem.find(u8, stdout_bytes, "Login successful.") != null);
 
@@ -2240,9 +2240,9 @@ test "OXAP model wire reference resolves to local API without changing provider 
     try std.testing.expectError(error.InvalidModelRef, modelFromCanonicalRef(allocator, "acme/other:no-such-wire@m"));
 }
 
-const OAP_PROVIDER_PROFILE_REVISION = "ea5e5b9b29dc27a3e84eb6fe6a0f5055fb437988";
+const OXAP_PROVIDER_PROFILE_REVISION = "ea5e5b9b29dc27a3e84eb6fe6a0f5055fb437988";
 
-const OAP_PROVIDER_EXHAUSTED_MESSAGE = "oxap serve: out of memory decoding a line on stdin; the endpoint is stopping rather than continuing in an unknown state\n";
+const OXAP_PROVIDER_EXHAUSTED_MESSAGE = "oxap serve: out of memory decoding a line on stdin; the endpoint is stopping rather than continuing in an unknown state\n";
 
 test "the only failure that escapes handleLine is the one the stderr message names" {
     const E = @typeInfo(@typeInfo(@TypeOf(oxap_provider_server.Server.handleLine)).@"fn".return_type.?).error_union.error_set;
@@ -3034,7 +3034,7 @@ test "the served rows publish no lifecycle, because none states one" {
         .grant_channel = if (oxap_provider_grant_channel.GrantChannel.supported) .out_of_band else .unsupported,
         .accepts_inference = true,
         .resolves_own_credentials = true,
-        .profile_revision = OAP_PROVIDER_PROFILE_REVISION,
+        .profile_revision = OXAP_PROVIDER_PROFILE_REVISION,
         .catalog = oxapFallbackCatalogState(),
     });
     defer server.deinit();
@@ -3337,7 +3337,7 @@ fn servedOxapProviderOptions(grant_channel: oxap_provider_server.GrantChannel) o
         .grant_channel = grant_channel,
         .accepts_inference = true,
         .resolves_own_credentials = true,
-        .profile_revision = OAP_PROVIDER_PROFILE_REVISION,
+        .profile_revision = OXAP_PROVIDER_PROFILE_REVISION,
         .catalog = oxapFallbackCatalogState(),
     };
 }
@@ -3493,16 +3493,16 @@ const oxap_test_served_models = [_]ai_types.Model{
     },
 };
 
-const OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS: i64 = 600_000;
+const OXAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS: i64 = 600_000;
 
 fn oxapProviderStreamIdleTtlMs(allocator: std.mem.Allocator) i64 {
-    const raw = provider_base_url.envOwnedOrNull(allocator, "OXAP_OAP_PROVIDER_STREAM_IDLE_TTL_MS") catch
-        return OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
-    const value = raw orelse return OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
+    const raw = provider_base_url.envOwnedOrNull(allocator, "OXAP_PROVIDER_STREAM_IDLE_TTL_MS") catch
+        return OXAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
+    const value = raw orelse return OXAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
     defer allocator.free(value);
     const parsed = std.fmt.parseInt(i64, std.mem.trim(u8, value, " \t\r\n"), 10) catch
-        return OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
-    if (parsed < 0) return OAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
+        return OXAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
+    if (parsed < 0) return OXAP_PROVIDER_STREAM_IDLE_TTL_DEFAULT_MS;
     return parsed;
 }
 
@@ -4123,6 +4123,41 @@ fn oxapMessageText(allocator: std.mem.Allocator, message: oxap_types.Message) ![
     };
 }
 
+fn stdioUserContent(allocator: std.mem.Allocator, message: oxap_types.Message) !ai_types.UserContent {
+    if (message.content == .parts) {
+        const parts = message.content.parts;
+        for (parts) |part| {
+            if (part == .image) return .{ .parts = try stdioUserParts(allocator, parts) };
+        }
+    }
+    return .{ .text = try oxapMessageText(allocator, message) };
+}
+
+fn stdioUserParts(allocator: std.mem.Allocator, source: []const oxap_types.ContentPart) ![]ai_types.UserContentPart {
+    var parts = std.ArrayList(ai_types.UserContentPart).empty;
+    errdefer {
+        for (parts.items) |*part| part.deinit(allocator);
+        parts.deinit(allocator);
+    }
+    for (source) |part| {
+        switch (part) {
+            .text => |text| {
+                try parts.ensureUnusedCapacity(allocator, 1);
+                parts.appendAssumeCapacity(.{ .text = .{ .text = try allocator.dupe(u8, text) } });
+            },
+            .image => |image| {
+                try parts.ensureUnusedCapacity(allocator, 1);
+                const data = try allocator.dupe(u8, image.data.?);
+                errdefer allocator.free(data);
+                const media_type = try allocator.dupe(u8, image.media_type.?);
+                parts.appendAssumeCapacity(.{ .image = .{ .data = data, .mime_type = media_type } });
+            },
+            else => {},
+        }
+    }
+    return parts.toOwnedSlice(allocator);
+}
+
 fn buildOxapInferenceTools(
     allocator: std.mem.Allocator,
     source: []const oxap_provider_types.ToolDefinition,
@@ -4194,43 +4229,32 @@ fn buildOxapInferenceContext(
             continue;
         }
 
-        if (oxapMessageToolResults(message)) |parts| {
-            for (parts) |part| {
-                if (part != .tool_result) continue;
-                const result = try buildOxapToolResult(allocator, part.tool_result, source);
-                var result_transferred = false;
-                errdefer if (!result_transferred) {
-                    var owned = result;
-                    owned.deinit(allocator);
-                };
-                try built_messages.ensureUnusedCapacity(allocator, 1);
-                built_messages.appendAssumeCapacity(.{ .tool_result = result });
-                result_transferred = true;
-            }
-
-            const spoken = try oxapMessageText(allocator, message);
-            errdefer allocator.free(spoken);
-            if (spoken.len == 0) {
-                allocator.free(spoken);
-                continue;
-            }
-            try built_messages.ensureUnusedCapacity(allocator, 1);
-            built_messages.appendAssumeCapacity(.{
-                .user = .{ .content = .{ .text = spoken }, .timestamp = compat.time.nowMillis() },
-            });
-            continue;
-        }
-
-        const text = try oxapMessageText(allocator, message);
         if (oxapRoleIsSystem(message.role)) {
+            const text = try oxapMessageText(allocator, message);
             defer allocator.free(text);
             if (system.items.len > 0) try system.appendSlice(allocator, "\n\n");
             try system.appendSlice(allocator, text);
             continue;
         }
-        errdefer allocator.free(text);
+
+        const results = oxapMessageToolResults(message);
+        if (results) |parts| {
+            for (parts) |part| {
+                if (part != .tool_result) continue;
+                try built_messages.ensureUnusedCapacity(allocator, 1);
+                const result = try buildOxapToolResult(allocator, part.tool_result, source);
+                built_messages.appendAssumeCapacity(.{ .tool_result = result });
+            }
+        }
+
+        var content = try stdioUserContent(allocator, message);
+        errdefer content.deinit(allocator);
+        if (results != null and content == .text and content.text.len == 0) {
+            content.deinit(allocator);
+            continue;
+        }
         try built_messages.ensureUnusedCapacity(allocator, 1);
-        built_messages.appendAssumeCapacity(.{ .user = .{ .content = .{ .text = text }, .timestamp = compat.time.nowMillis() } });
+        built_messages.appendAssumeCapacity(.{ .user = .{ .content = content, .timestamp = compat.time.nowMillis() } });
     }
 
     const messages = try built_messages.toOwnedSlice(allocator);
@@ -4506,7 +4530,7 @@ fn readHttpProviderBody(allocator: std.mem.Allocator, stream: *compat.net.Stream
     var lines = std.mem.splitSequence(u8, header.items, "\r\n");
     const request_line = lines.next() orelse return error.InvalidHttpRequest;
     if (!std.mem.startsWith(u8, request_line, "POST ")) return error.HttpMethodNotAllowed;
-    if (!std.mem.eql(u8, request_line, "POST /oap/v0.1/provider HTTP/1.1")) return error.HttpNotFound;
+    if (!std.mem.eql(u8, request_line, "POST " ++ oxap_provider_http_policy.ENDPOINT_PATH ++ " HTTP/1.1")) return error.HttpNotFound;
     var content_length: ?usize = null;
     var json_content_type = false;
     while (lines.next()) |line| {
@@ -4922,7 +4946,7 @@ fn runProviderStdio(
             }
             server.handleLine(line) catch |err| {
                 _ = try drainOxapProviderOutbound(&output, allocator, &server);
-                try compat.stdio.writeAll(stderr, OAP_PROVIDER_EXHAUSTED_MESSAGE);
+                try compat.stdio.writeAll(stderr, OXAP_PROVIDER_EXHAUSTED_MESSAGE);
                 return err;
             };
             did_work = true;
@@ -5334,7 +5358,7 @@ fn routedCodex(
     const credential = try routedCredential(surface, arena, entry, row, environ, load_storage);
 
     const base = if (std.mem.endsWith(u8, request, "/responses")) request[0 .. request.len - "/responses".len] else request;
-    const provider = try std.fmt.allocPrint(arena, "oapx-{s}", .{id});
+    const provider = try std.fmt.allocPrint(arena, "oxap-{s}", .{id});
     return codexRoute(arena, entry, provider, row.display_name orelse id, base, credential.key);
 }
 
@@ -5404,7 +5428,7 @@ fn codexBackendConfig(
     const custom = entry.model_endpoint;
     const key = if (custom) |endpoint| environ.get(endpoint.credential_env).? else "";
     const route: CodexRoute = if (custom) |endpoint|
-        try codexRoute(arena, entry, "oapx-custom", "Custom endpoint", endpoint.base_url, key)
+        try codexRoute(arena, entry, "oxap-custom", "Custom endpoint", endpoint.base_url, key)
     else if (entry.model_provider.len > 0)
         try routedCodex(surface, arena, entry, environ, routeStorage)
     else
@@ -6216,15 +6240,15 @@ test "a codex entry naming a catalog provider points the child at that row's Res
     const want_args = [_][]const u8{
         "--enable-feature",
         "-c",
-        "model_provider=\"oapx-openai\"",
+        "model_provider=\"oxap-openai\"",
         "-c",
-        "model_providers.oapx-openai.name=\"OpenAI\"",
+        "model_providers.oxap-openai.name=\"OpenAI\"",
         "-c",
-        "model_providers.oapx-openai.base_url=\"https://api.openai.com/v1\"",
+        "model_providers.oxap-openai.base_url=\"https://api.openai.com/v1\"",
         "-c",
-        "model_providers.oapx-openai.env_key=\"OXAP_PROVIDER_API_KEY\"",
+        "model_providers.oxap-openai.env_key=\"OXAP_PROVIDER_API_KEY\"",
         "-c",
-        "model_providers.oapx-openai.wire_api=\"responses\"",
+        "model_providers.oxap-openai.wire_api=\"responses\"",
     };
     try std.testing.expectEqual(want_args.len, config.args.len);
     for (want_args, config.args) |want, got| try std.testing.expectEqualStrings(want, got);
@@ -6538,7 +6562,7 @@ test "naming one pack twice, however it is spelled, loads one pack" {
     }
 }
 
-test "validate says the pack load checks are not the ones goap runs" {
+test "validate says the pack load checks are not the ones goxap runs" {
     const allocator = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -6590,7 +6614,7 @@ test "validate refuses a flag it has never heard of, by the name it was given" {
     try std.testing.expectEqualStrings("oxap validate: --bogus: unavailable: oxap validate does not carry this flag\n", complained);
 }
 
-test "validate names the goap flag it is refusing rather than a generic one" {
+test "validate names the goxap flag it is refusing rather than a generic one" {
     try std.testing.expectEqualStrings("the override is not carried; a trace declaring the profile routes itself, in #367", validateFlagRefusal("--provider").?);
 }
 
@@ -6871,7 +6895,7 @@ test "the host drops a granted secret when the grant passes its expiry" {
         .grant_channel = .out_of_band,
         .accepts_inference = true,
         .resolves_own_credentials = false,
-        .profile_revision = OAP_PROVIDER_PROFILE_REVISION,
+        .profile_revision = OXAP_PROVIDER_PROFILE_REVISION,
         .default_grant_ttl_ms = 1_000,
     });
     defer server.deinit();
@@ -6925,7 +6949,7 @@ test "a granted credential crosses the side channel and reaches the inference" {
         .grant_channel = .out_of_band,
         .accepts_inference = true,
         .resolves_own_credentials = false,
-        .profile_revision = OAP_PROVIDER_PROFILE_REVISION,
+        .profile_revision = OXAP_PROVIDER_PROFILE_REVISION,
     });
     defer server.deinit();
     try populateOxapProviderCatalog(allocator, &server);
@@ -7051,10 +7075,24 @@ fn buildContextUnderFailure(allocator: std.mem.Allocator, source: []const oxap_t
         .api = "anthropic-messages",
         .model_id = "claude-sonnet-4-5",
     });
-    context.deinit(allocator);
+    defer context.deinit(allocator);
+
+    try std.testing.expectEqual(@as(usize, 4), context.messages.len);
+    try std.testing.expect(context.messages[2] == .tool_result);
+    try std.testing.expectEqualStrings("c1", context.messages[2].tool_result.tool_call_id);
+    for ([_][2]usize{ .{ 0, 1 }, .{ 3, 0 } }) |location| {
+        const message = context.messages[location[0]];
+        try std.testing.expect(message == .user and message.user.content == .parts);
+        const content = message.user.content.parts;
+        try std.testing.expectEqual(@as(usize, 2), content.len);
+        const part = content[location[1]];
+        try std.testing.expect(part == .image);
+        try std.testing.expectEqualStrings("aGk=", part.image.data);
+        try std.testing.expectEqualStrings("image/png", part.image.mime_type);
+    }
 }
 
-test "building an inference context leaks nothing and frees nothing twice under allocation failure" {
+test "inference context releases inline images and tool results on allocation failure" {
     var parts = [_]oxap_types.ContentPart{
         .{ .reasoning = .{ .text = "prior thinking", .carry = "SIG-MARKER" } },
         .{ .text = "spoken" },
@@ -7065,15 +7103,24 @@ test "building an inference context leaks nothing and frees nothing twice under 
             .carry = "TOOL-SIG",
         } },
     };
+    var question = [_]oxap_types.ContentPart{
+        .{ .text = "first question" },
+        .{ .image = .{ .data = "aGk=", .media_type = "image/png" } },
+    };
+    var answer = [_]oxap_types.ContentPart{
+        .{ .tool_result = .{ .tool_call_id = "c1", .result_json = "[]" } },
+        .{ .image = .{ .data = "aGk=", .media_type = "image/png" } },
+        .{ .text = "second question" },
+    };
     const source = [_]oxap_types.Message{
         .{ .role = .system, .content = .{ .text = "be brief" } },
-        .{ .role = .user, .content = .{ .text = "first question" } },
+        .{ .role = .user, .content = .{ .parts = question[0..] } },
         .{ .role = .assistant, .content = .{ .parts = parts[0..] } },
-        .{ .role = .user, .content = .{ .text = "second question" } },
+        .{ .role = .user, .content = .{ .parts = answer[0..] } },
     };
 
     try std.testing.checkAllAllocationFailures(
-        std.testing.allocator,
+        std.heap.smp_allocator,
         buildContextUnderFailure,
         .{source[0..]},
     );
@@ -7185,22 +7232,22 @@ test "describe names a draft revision that identifies a state rather than a stre
 
     const streams = [_][]const u8{ "main", "master", "HEAD", "head", "latest", "trunk", "drafts/main" };
     for (streams) |stream| {
-        if (std.ascii.eqlIgnoreCase(OAP_PROVIDER_PROFILE_REVISION, stream)) {
+        if (std.ascii.eqlIgnoreCase(OXAP_PROVIDER_PROFILE_REVISION, stream)) {
             std.debug.print(
                 "\nprofile_revision is \"{s}\", which names a stream and not a state\n",
-                .{OAP_PROVIDER_PROFILE_REVISION},
+                .{OXAP_PROVIDER_PROFILE_REVISION},
             );
             return error.ProfileRevisionNamesAStream;
         }
     }
-    try std.testing.expect(OAP_PROVIDER_PROFILE_REVISION.len > 0);
+    try std.testing.expect(OXAP_PROVIDER_PROFILE_REVISION.len > 0);
 
     var server = oxap_provider_server.Server.init(allocator, .{
         .capability_revision = VERSION,
         .grant_channel = .unsupported,
         .accepts_inference = true,
         .resolves_own_credentials = true,
-        .profile_revision = OAP_PROVIDER_PROFILE_REVISION,
+        .profile_revision = OXAP_PROVIDER_PROFILE_REVISION,
     });
     defer server.deinit();
 
@@ -7216,7 +7263,7 @@ test "describe names a draft revision that identifies a state rather than a stre
     defer parsed.deinit();
 
     const published = parsed.value.object.get("payload").?.object.get("profile_revision").?.string;
-    try std.testing.expectEqualStrings(OAP_PROVIDER_PROFILE_REVISION, published);
+    try std.testing.expectEqualStrings(OXAP_PROVIDER_PROFILE_REVISION, published);
 }
 
 fn populateCatalogUnderFailure(allocator: std.mem.Allocator) !void {

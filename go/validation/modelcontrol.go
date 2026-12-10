@@ -130,7 +130,7 @@ func (s *state) providerAttachResponse(i, line int, e protocol.Envelope) {
 	}
 	if old, exists := st.attachedProviders[p.ProviderID]; exists {
 		if old != requested.Provider {
-			s.addExpected(CodeDuplicateProvider, i, line, e, "/payload/provider_id", "attach reused a provider alias for a different OAP service/provider", "the original binding", "a conflicting binding", p.ProviderID)
+			s.addExpected(CodeDuplicateProvider, i, line, e, "/payload/provider_id", "attach reused a provider alias for a different OXAP service/provider", "the original binding", "a conflicting binding", p.ProviderID)
 		}
 		return
 	}

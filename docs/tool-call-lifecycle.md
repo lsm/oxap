@@ -23,7 +23,7 @@ shares, plus invariants that make loss safe rather than paths that patch each lo
 ### 1. Occurrences and identity
 
 A **provider id** (`tool_call_id` on the wire) correlates only concurrently in-flight
-calls (`docs/oap-alignment.md`); a value reused in a later turn names a new invocation.
+calls (`docs/oxap-alignment.md`); a value reused in a later turn names a new invocation.
 An **occurrence** is one invocation. The registry (`state.tools`) holds occurrences
 append-only, keyed by an internal **occurrence key**: the provider id for a family's first
 occurrence, `provider_id ++ "\x1f" ++ decimal(n)` for the n-th. All entries of one
@@ -168,9 +168,9 @@ Two boundaries are worth stating because they are not the helper's to decide:
   packs both streams into `text` before calling, so for shell the limit already covers
   both; the other callers pass no stderr at all. Changing that split is a caller decision.
 - **How the stored bytes are read back.** There is no retrieval tool. A file-backed
-  artifact is saved under `.oapx/tool-artifacts/` and the marker names its absolute path,
+  artifact is saved under `.oxap/tool-artifacts/` and the marker names its absolute path,
   so the agent reads the rest with `Shell` (`grep`, `sed -n`). A store-backed artifact is
-  referenced by a `makai-artifact://` URI and is read through the artifact store instead.
+  referenced by a `oxap-artifact://` URI and is read through the artifact store instead.
 
 ## Slices
 

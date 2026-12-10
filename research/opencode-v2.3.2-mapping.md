@@ -43,6 +43,17 @@ from prompted runs. Child output is not projected as a separate OXAP run by this
 adapter. The exact timing and cancellation behavior of a live subagent run has
 not been exercised at this release.
 
+## Submission refusals
+
+A submit request requires a session ID and exactly one user text message.
+Go and Rust distinguish unsupported roles and structured content from an
+invalid request shape. Zig currently reports invalid submission for both.
+
+Rust's lifecycle reducer projects an unsolicited native inbox cancellation as
+`run.failed`. An OXAP `run.cancelled` event requires an accepted cancel
+exchange under Decision 0002. The Go and Zig reducers currently project a
+matching inbox cancellation directly as `run.cancelled`.
+
 ## Corpus and process evidence
 
 The v2.2.7 corpus is retained as a floor with its original native frames and
@@ -58,3 +69,83 @@ initialized OXAP and opened a session against the v2.3.2 binary. The endpoint
 exited 0; the server exited 143 after deliberate termination. The probe did not
 submit a prompt, so model execution, tool output and subagent behavior remain
 unverified against a live process.
+
+## Skill discovery probe
+
+The pinned `skill.list` route is `GET /api/skill`. It returns
+`{location, data}` for the directory selected by `location[directory]`. The
+probe retrieved a different project fixture from each of two locations.
+Both fixtures returned an ID, name, description, path and content. The
+manual-only fixture also returned `autoinvoke: false`, from its
+`disable-model-invocation: true` frontmatter. The default fixture omitted
+`autoinvoke`. Neither had an `enabled` field.
+
+A session created in the second location retained its `skill` deny rule in
+the create reply. The same location's skill list still returned the denied
+skill with the same fields. The list has no session argument. It exposes
+registration and optional automatic invocation metadata. The
+[pinned skill service](https://github.com/anomalyco/opencode/blob/c0ad18b402eb2827fc1ee71c171b1177b3fc02d1/packages/core/src/skill.ts)
+evaluates skill permissions separately from listing. The route alone
+cannot supply the effective `enabled` value required by
+[design step 12](../docs/design/session-tools-and-skills.md#pull-requests-in-order).
+
+The [probe](opencode-skills-probe.py) ran against the macOS arm64 binary
+with the recorded SHA-256. It exited 0 after checking the three skill reads
+and session creation. OpenCode exited 143 after deliberate termination.
+Linux and model execution were outside this probe.
+
+OpenCode `skills.list` remains unadvertised. A future native-permission
+probe could check whether the session and agent rules can supply effective
+skill enablement.
+
+## Tool catalog and selection probe
+
+The pinned [OpenAPI document](https://github.com/anomalyco/opencode/blob/c0ad18b402eb2827fc1ee71c171b1177b3fc02d1/packages/protocol/openapi.json)
+has no tool catalog route. Authenticated GETs to `/api/tool`,
+`/api/tool/ids`, `/api/experimental/tool` and `/api/experimental/tool/ids`
+all returned 404 on the pinned process. `GET /api/mcp` and `GET /api/agent`
+returned 200. The schema gives MCP server status and agent permissions, but
+neither response schema lists tools.
+
+`PATCH /api/session/{sessionID}` accepted a `bash` deny rule with HTTP 204.
+The rule remained in both subsequent session reads. The prompt request
+schema has no tools or permissions field. This shows a persistent session
+permission setting. A per-run tool switch and a listing were not established,
+so OpenCode tool selection remains unadvertised under
+[design step 12](../docs/design/session-tools-and-skills.md#pull-requests-in-order).
+
+The [probe](opencode-skills-probe.py) ran with `--tools` on the pinned macOS
+arm64 binary and exited 0. The server exited 143 after deliberate
+termination. Linux, live MCP tool enumeration and model execution were
+outside the probe.
+
+## Rust session submit subset
+
+The Rust session accepts idle automatic text submits and one queued prompt.
+A queued prompt starts on its own native inbox delivery. If that delivery
+arrives before the preceding running prompt's terminal, Rust settles the
+preceding run with inferred provenance. The Rust session streams reasoning
+and text and keeps the completed parts in arrival order. It projects
+native tool requests, starts, progress and outcomes. Permission interactions
+are pending. A prompt exchange with no matching receipt returns a queued
+admission, settles the reserved run with one failure, and makes the session
+unusable, as in Go and Zig.
+
+Adding native `run.streaming` changes the Rust capability revision suffix from
+`-queue` to `-stream`. Go and Zig use the bare catalog revision for their
+broader descriptor, which also advertises native streaming. Rust's suffix
+gives its smaller descriptor a distinct revision. Clients with a cached
+`-queue` revision need to fetch the descriptor again before citing it.
+
+Adding native `action.tools` changes Rust's revision suffix from `-stream`
+to `-tools`. Go and Zig keep the catalog revision for their broader
+descriptors. Rust reports the server as execution owner for these actions.
+
+Rust omits tool progress from forced action failures and cancellations as
+required by the action schema. Go and Zig can retain the last progress
+value when forcing those terminals.
+
+Rust now sums native completed-step token and cache counts, reports step
+cost with the run terminal, and preserves the step failure message and retry
+delay when execution settles. Go and Zig additionally summarize usage-limit
+response bodies. Rust currently reports the native error message directly.

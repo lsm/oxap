@@ -1,6 +1,6 @@
 # oxap-adapter-copilot
 
-The Rust port of `go/adapter/copilot`: an OAP adapter over the GitHub Copilot
+The Rust port of `go/adapter/copilot`: an OXAP adapter over the GitHub Copilot
 CLI's headless JSON-RPC, pinned by `harnesses/copilot-cli.json` and judged by
 the corpus in `fixtures/adapters/copilot-cli-v1.0.98`.
 

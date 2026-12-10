@@ -54,9 +54,9 @@ async function startAgentService(t: TestContext): Promise<string> {
   if (binary === '') {
     assert.ok(go);
     const workdir = mkdtempSync(join(tmpdir(), 'oxap-ts-'));
-    binary = join(workdir, 'goap');
+    binary = join(workdir, 'goxap');
     t.after(() => rmSync(workdir, { recursive: true, force: true }));
-    const build = spawnSync(go.binary, ['build', '-o', binary, './go/cmd/goap'], {
+    const build = spawnSync(go.binary, ['build', '-o', binary, './go/cmd/goxap'], {
       cwd: repoRoot,
       env: go.env,
       encoding: 'utf8',
@@ -105,7 +105,7 @@ test(
     const adapters = await client.adapters();
     assert.ok(adapters.some((adapter) => adapter.name === 'memory'));
     const caps = await client.capabilities('memory');
-    assert.equal(caps.revision, 'reference-memory-v20');
+    assert.equal(caps.revision, 'reference-memory-v21');
     assert.equal(caps.descriptor.endpoint.id, 'reference.memory');
 
     await assert.rejects(client.open('nope'), /unknown_adapter/);

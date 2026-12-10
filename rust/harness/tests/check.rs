@@ -225,10 +225,10 @@ fn an_adapter_pinned_to_a_harness_the_catalog_lacks_fails() {
     let catalog = catalog();
     let mut held = pins(&catalog);
     held.insert(
-        "makai".into(),
+        "unknown-harness".into(),
         AdapterPin {
-            capability_revision: "makai-oap-v1".into(),
-            corpus: "fixtures/adapters/makai".into(),
+            capability_revision: "unknown-harness-oxap-v1".into(),
+            corpus: "fixtures/adapters/unknown-harness".into(),
         },
     );
     assert_only(

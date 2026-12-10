@@ -1,12 +1,12 @@
 # Rust ACP confirmed model switches
 
-After the baseline builds ReleaseSafe `oapx`, run from the repository root with
+After the baseline builds ReleaseSafe `oxap`, run from the repository root with
 Python selected as specified in shared setup:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-model-switch.py --output-dir /tmp/oap-acp-model-switch-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-session.py --output-dir /tmp/oap-acp-session-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-foundation.py --output-dir /tmp/oap-acp-foundation-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-model-switch.py --output-dir /tmp/oxap-acp-model-switch-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-session.py --output-dir /tmp/oxap-acp-session-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-foundation.py --output-dir /tmp/oxap-acp-foundation-<unique>
 (cd rust && cargo test -p oxap-adapter-acp)
 ```
 
@@ -28,7 +28,7 @@ The Go consumer uses the existing public adapter and establishes the pinned
 mapping, including dotted-capital-I lowercase behavior.
 
 The script retains actual pre-switch state, returned response, post-switch state
-and a wrapped OAP exchange. A host's required `session.state.updated` is built
+and a wrapped OXAP exchange. A host's required `session.state.updated` is built
 from the returned snapshot, with session sequence 1. Go, Rust and Zig must accept
 that exchange. This validates the library's response/state handoff; served
 adapter parity remains the later C8 hand-off. An inconclusive or rejected trace

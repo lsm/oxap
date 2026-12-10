@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "auth.schema.json",
-  "title": "Open Agent Protocol agent-control authentication payloads",
+  "title": "OXAP agent-control authentication payloads",
   "$defs": {
     "provider": {
       "type": "object",

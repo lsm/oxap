@@ -124,7 +124,7 @@ func (s *Server) refuseBrowserOrigins(next http.Handler) http.Handler {
 }
 
 func (s *Server) nextID(kind string) protocol.EnvelopeID {
-	return protocol.EnvelopeID(fmt.Sprintf("oap-%s-%d", kind, s.nextIDValue.Add(1)))
+	return protocol.EnvelopeID(fmt.Sprintf("oxap-%s-%d", kind, s.nextIDValue.Add(1)))
 }
 
 func (s *Server) lookupSession(w http.ResponseWriter, id string) (*serve.Session, bool) {
@@ -219,7 +219,7 @@ func (s *Server) handleOpen(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusNotFound, "unknown_adapter", fmt.Sprintf("no adapter %q", name), envelope)
 		return
 	}
-	open := base.OpenRequest{SessionID: request.SessionID, Participant: protocol.Participant{ID: serve.DefaultParticipant}, AllowDegradedFeatures: request.AllowDegradedFeatures, Tools: request.Tools, Reopen: request.Reopen, WithdrawHeld: request.WithdrawHeld, ReasoningLevel: request.ReasoningLevel, CompactionPolicy: request.CompactionPolicy}
+	open := base.OpenRequest{SessionID: request.SessionID, Participant: protocol.Participant{ID: serve.DefaultParticipant}, AllowDegradedFeatures: request.AllowDegradedFeatures, Tools: request.Tools, Reopen: request.Reopen, WithdrawHeld: request.WithdrawHeld, ReasoningLevel: request.ReasoningLevel, CompactionPolicy: request.CompactionPolicy, ToolChoice: request.ToolChoice, SkillChoice: request.SkillChoice}
 
 	revision, refusal := serve.AttachmentGate(r.Context(), s.hub, name, envelope.CapabilityRevision, request)
 	if refusal == nil {
@@ -1000,7 +1000,7 @@ func (s *Server) writeErrorDetails(w http.ResponseWriter, status int, code, mess
 		Error: protocol.ProtocolError{Code: code, Message: trimMessage(message), Details: details},
 	})
 	if err != nil {
-		http.Error(w, "oap: internal error", http.StatusInternalServerError)
+		http.Error(w, "oxap: internal error", http.StatusInternalServerError)
 		return
 	}
 	envelope.InReplyTo = request.ID
@@ -1015,7 +1015,7 @@ func (s *Server) writeErrorDetails(w http.ResponseWriter, status int, code, mess
 func writeEnvelope(w http.ResponseWriter, status int, envelope protocol.Envelope) {
 	body, err := json.Marshal(envelope)
 	if err != nil {
-		http.Error(w, "oap: internal error", http.StatusInternalServerError)
+		http.Error(w, "oxap: internal error", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -1026,7 +1026,7 @@ func writeEnvelope(w http.ResponseWriter, status int, envelope protocol.Envelope
 func writeJSON(w http.ResponseWriter, status int, value any) {
 	body, err := json.Marshal(value)
 	if err != nil {
-		http.Error(w, "oap: internal error", http.StatusInternalServerError)
+		http.Error(w, "oxap: internal error", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

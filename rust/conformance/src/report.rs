@@ -49,7 +49,7 @@ pub fn run(command: &mut Command, options: Options) -> Result<Report, ClientErro
                 .map(|validator| validator.validate(&bytes, "endpoint-conformance"))
                 .map_err(|error| error.to_string())
         });
-    const VALID: &str = "the exchange validates as an OAP trace";
+    const VALID: &str = "the exchange validates as an OXAP trace";
     report.checks.push(match validation {
         Ok(result) => {
             let valid = result.valid();

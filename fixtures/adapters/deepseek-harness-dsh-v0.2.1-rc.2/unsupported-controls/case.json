@@ -4,7 +4,7 @@
     "run.cancel": "unavailable",
     "session.message.submit": "degraded"
   },
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "unsupported-controls",
   "identity_map": {
     "child.sessionId": "adapter_child_settlement_identity",

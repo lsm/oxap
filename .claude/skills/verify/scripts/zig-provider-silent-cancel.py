@@ -1,6 +1,10 @@
+import argparse
+import http.client
 import http.server
 import json
 import os
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -51,27 +55,69 @@ def envelope(kind, ident, inference=None, payload=None):
     return value
 
 
+def check_idle_timeout(port):
+    deadline = time.monotonic() + 10
+    request = json.dumps(envelope("inference.create.request", "idle",
+        payload={"model_ref": MODEL_REF, "messages": [{"role": "user", "content": "hi"}]}))
+    while time.monotonic() < deadline:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            conn.request("POST", "/oxap/v0.1/provider", request, {"Content-Type": "application/json"})
+            response = conn.getresponse()
+            assert response.status == 200, response.status
+            delta_at = None
+            for line in response:
+                if line.startswith(b"data: "):
+                    frame = json.loads(line[6:])
+                    if frame["type"] == "inference.part.delta":
+                        delta_at = time.monotonic()
+            if delta_at is not None:
+                elapsed = time.monotonic() - delta_at
+                print(f"HTTP stream reached EOF {elapsed:.2f}s after a delta; upstream still silent: {not release.is_set()}")
+                assert 0.5 < elapsed < 5 and not release.is_set()
+                return
+        except ConnectionRefusedError:
+            pass
+        finally:
+            conn.close()
+        time.sleep(0.1)
+    raise AssertionError("HTTP stream did not produce a delta")
+
+
 def main():
-    binary = sys.argv[1]
+    parser = argparse.ArgumentParser()
+    parser.add_argument('binary')
+    parser.add_argument('--idle-timeout', action='store_true')
+    args = parser.parse_args()
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SilentProvider)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    home = tempfile.mkdtemp(prefix="oap-silent-cancel.")
+    temporary = tempfile.TemporaryDirectory(prefix="oxap-silent-cancel.")
+    home = temporary.name
     os.makedirs(os.path.join(home, ".oxap"))
     with open(os.path.join(home, ".oxap", "auth.json"), "w") as stored:
-        json.dump({"deepseek": {"api_key": "sk-oap-verify"}}, stored)
-    service = "makai-test-" + uuid.uuid4().hex
+        json.dump({"deepseek": {"api_key": "sk-oxap-verify"}}, stored)
+    service = "oxap-test-" + uuid.uuid4().hex
     env = {
         "HOME": home,
+        "TMPDIR": home,
         "PATH": "/usr/bin:/bin",
         "NODE_ENV": "test",
         "OXAP_KEYCHAIN_SERVICE": service,
         "DEEPSEEK_BASE_URL": "http://127.0.0.1:%d" % server.server_address[1],
     }
+    if args.idle_timeout:
+        env["OXAP_PROVIDER_STREAM_IDLE_TTL_MS"] = "1000"
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+        provider = {"http": f"127.0.0.1:{port}"}
+    else:
+        provider = {"stdio": "raw"}
     config = os.path.join(home, "provider.json")
     with open(config, "w") as document:
-        json.dump({"provider": {"stdio": "raw"}}, document)
-    child = subprocess.Popen([binary, "serve", "--config", config], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+        json.dump({"provider": provider}, document)
+    child = subprocess.Popen([args.binary, "serve", "--config", config], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
     lines = []
 
     def read():
@@ -98,6 +144,10 @@ def main():
 
     verdict = 1
     try:
+        if args.idle_timeout:
+            check_idle_timeout(port)
+            print("verdict: PASS")
+            return 0
         answer = None
         for attempt in range(50):
             ident = "c%d" % attempt
@@ -112,19 +162,25 @@ def main():
             return 2
         delta = until(lambda e: e.get("type") == "inference.part.delta", 10)
         print("delta seen:", delta is not None)
+        if delta is None:
+            return 2
         send(envelope("inference.cancel.request", "x1", inference))
         cancelled = until(lambda e: e.get("in_reply_to") == "x1", 5)
         print("cancel:", json.dumps(cancelled and cancelled.get("payload")))
+        if not cancelled or not cancelled.get("payload", {}).get("accepted"):
+            return 2
         started = time.monotonic()
         settled = until(lambda e: e.get("type") in ("inference.failed", "inference.completed"), 5)
         print("terminal:", json.dumps(settled and {"type": settled["type"], "payload": settled["payload"]}))
-        print("seconds to settle after cancel: %.2f" % (time.monotonic() - started))
+        print("seconds to settle: %.2f" % (time.monotonic() - started))
         print("provider still silent:", not release.is_set())
         code = settled and settled.get("payload", {}).get("error", {}).get("code")
         verdict = 0 if code == "aborted" else 1
     finally:
         release.set()
         child.stdin.close()
+        if args.idle_timeout:
+            child.send_signal(signal.SIGINT)
         try:
             child.wait(15)
         except subprocess.TimeoutExpired:
@@ -135,6 +191,9 @@ def main():
         server.shutdown()
         if sys.platform == "darwin":
             subprocess.run(["security", "delete-generic-password", "-s", service], capture_output=True)
+        temporary.cleanup()
+        if child.returncode:
+            verdict = 1
     print("verdict:", "PASS" if verdict == 0 else "FAIL")
     return verdict
 

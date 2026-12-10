@@ -235,7 +235,7 @@ type Provider struct {
 	Secret  string
 }
 
-const unauthenticatedKey = "oap-unauthenticated"
+const unauthenticatedKey = "oxap-unauthenticated"
 
 var providerVariables = []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}
 
@@ -365,7 +365,7 @@ func advertisedFeatures() map[string]protocol.FeatureSupport {
 		"run.streaming":                  {Level: protocol.SupportNative, Reason: "stream_event deltas with --include-partial-messages always on"},
 		"run.status":                     {Level: protocol.SupportEmulated},
 		"run.cancel":                     {Level: protocol.SupportDegraded, Reason: "interrupt intent; settlement only via terminal_reason aborted_*"},
-		"run.resume":                     {Level: protocol.SupportDegraded, Reason: "OAP run resume replays the adapter journal; conversation reload uses session.open.reopen"},
+		"run.resume":                     {Level: protocol.SupportDegraded, Reason: "OXAP run resume replays the adapter journal; conversation reload uses session.open.reopen"},
 		"run.replay":                     {Level: protocol.SupportDegraded, Reason: "bounded adapter journal; gaps are explicit and transcript persistence is not event replay"},
 		"run.reconciliation":             {Level: protocol.SupportDegraded, Reason: "system/init and session state frames corroborate"},
 		"action.tools":                   {Level: protocol.SupportDegraded, Reason: "tool_use/tool_result projection; started synthesized; tool_progress observed-only"},

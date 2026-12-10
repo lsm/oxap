@@ -2,7 +2,7 @@
 
 ## Goal
 
-Deliver the largest reliability and resource-safety improvement for Makai's streaming boundaries
+Deliver the largest reliability and resource-safety improvement for OXAP's streaming boundaries
 with a deliberately small, reviewable change set. Stop after the first tranche, measure it, and
 retrospect before broadening scope.
 
@@ -12,7 +12,7 @@ resources, deterministic failure tests, and clear ownership at asynchronous hand
 
 ## Why this is the first 20%
 
-The audit found that Makai already has several sound foundations: `EventStream` is bounded (1,023
+The audit found that OXAP already has several sound foundations: `EventStream` is bounded (1,023
 usable slots), code has grouped test steps, and ownership conventions are documented. The clearest
 common exposure is instead externally controlled growth in framing/parsing buffers:
 
@@ -165,7 +165,7 @@ Publish the findings in the PR/release notes. Continue only if a measured proble
 | Reusable bounded buffers | Allocation profiling identifies a specific high-churn, bounded hot path. | Component-local pool with an ownership proof, maximum capacity, exhaustion behavior, and stress tests. |
 | Deterministic I/O fault harness | Repeated bugs depend on partial reads/writes, timing, cancellation, or retries. | Fake clock and scripted reader/writer shared by SSE, stdio, WebSocket, and retry tests. |
 | EventStream contract tightening | A targeted concurrency test or production issue shows a transition/liveness gap. | Small invariant/state update and stress regression—never a speculative lock-free rewrite. |
-| Wire-layout checks | Makai adds a fixed binary protocol/C ABI or a binary framing regression occurs. | Focused comptime size/alignment/offset assertions at that boundary. |
+| Wire-layout checks | OXAP adds a fixed binary protocol/C ABI or a binary framing regression occurs. | Focused comptime size/alignment/offset assertions at that boundary. |
 
 ## Execution order and review gates
 

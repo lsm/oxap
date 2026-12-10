@@ -1,15 +1,15 @@
 ## Rust hub withdraw_held journey
 
 After changing how a Rust hub reopen withdraws held prompts (Decision 0050
-rule 5), build `oap-rust-hub` with `cargo build -p oxap-serve --bin
-oap-rust-hub` in `rust/`, then run:
+rule 5), build `oxap-rust-hub` with `cargo build -p oxap-serve --bin
+oxap-rust-hub` in `rust/`, then run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-run-withdraw.py --hub rust/target/debug/oap-rust-hub --output-dir /tmp/oap-rust-run-withdraw-<unique-name>
+python3 .claude/skills/verify/scripts/rust-run-withdraw.py --hub rust/target/debug/oxap-rust-hub --output-dir /tmp/oxap-rust-run-withdraw-<unique-name>
 ```
 
 Like the re-delivery journey, the script stands in for the crash inside one
-`oap-rust-hub serve --stdio --session-history <path>` process: a run waiting on
+`oxap-rust-hub serve --stdio --session-history <path>` process: a run waiting on
 a permission plus one queued prompt (the memory adapter holds only one), the
 run file snapshotted, both cancelled, the session closed, and the snapshot
 written back. A reopen naming `withdraw_held: ["run-never-admitted"]` must be

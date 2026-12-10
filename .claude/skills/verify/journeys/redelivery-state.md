@@ -3,11 +3,11 @@
 From the repository root, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/redelivery-state.py --output-dir /tmp/oap-redelivery-state-<unique>
+python3 .claude/skills/verify/scripts/redelivery-state.py --output-dir /tmp/oxap-redelivery-state-<unique>
 ```
 
-The helper builds and directly invokes Go's `goap validate`, Rust's public
-`validate` example and the rebuilt `oapx validate` on every `redelivery-state-*`
+The helper builds and directly invokes Go's `goxap validate`, Rust's public
+`validate` example and the rebuilt `oxap validate` on every `redelivery-state-*`
 fixture plus the original redelivery wire trace. It checks each exit status,
 exact diagnostic codes and phase against the manifest, retaining stdout and
 stderr in the output directory. It does not rely on Zig's cached fixture tests.
@@ -43,7 +43,7 @@ For repeatable source mutation checks, run with no other builds or edits in this
 worktree:
 
 ```sh
-python3 .claude/skills/verify/scripts/redelivery-state.py --mutation-check --output-dir /tmp/oap-redelivery-mutations-<unique>
+python3 .claude/skills/verify/scripts/redelivery-state.py --mutation-check --output-dir /tmp/oxap-redelivery-mutations-<unique>
 ```
 
 Use `--language go`, `--language rust` or `--language zig` to run one tree.

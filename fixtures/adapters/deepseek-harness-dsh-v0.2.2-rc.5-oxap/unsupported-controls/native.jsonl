@@ -1,0 +1,3 @@
+{"direction":"harness-control","classification":"required-unmapped","fidelity":"unsupported","action":"oxap-control","raw":{"expect":"unavailable","op":"cancel","type":"oxap_control"}}
+{"direction":"harness-control","classification":"required-unmapped","fidelity":"unsupported","action":"oxap-control","raw":{"expect":"unavailable","op":"resolve","type":"oxap_control"}}
+{"direction":"harness-control","classification":"mapped","fidelity":"synthesized","action":"oxap-control","raw":{"expect":"","op":"assert-state","status":"idle","type":"oxap_control"}}

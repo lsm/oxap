@@ -124,7 +124,7 @@ struct Case {
     version: u32,
     id: String,
     native: String,
-    expected_oap: String,
+    expected_oxap: String,
     mapping: String,
     omissions: String,
     provenance: Provenance,
@@ -176,7 +176,7 @@ struct Mapping {
     classification: String,
     fidelity: String,
     #[serde(default)]
-    oap: String,
+    oxap: String,
 }
 
 #[derive(Deserialize)]
@@ -327,11 +327,11 @@ fn assert_classifications(
         );
         let omission = omitted.get(&index);
         let consistent = match step.classification.as_str() {
-            "mapped" => omission.is_none() && !mapping.oap.is_empty(),
+            "mapped" => omission.is_none() && !mapping.oxap.is_empty(),
             "required-unmapped" => {
-                omission.is_none() && mapping.oap.is_empty() && step.fidelity == "unsupported"
+                omission.is_none() && mapping.oxap.is_empty() && step.fidelity == "unsupported"
             }
-            "observed-only" => omission.is_some_and(|o| o.kind == kind) && mapping.oap.is_empty(),
+            "observed-only" => omission.is_some_and(|o| o.kind == kind) && mapping.oxap.is_empty(),
             other => panic!("frame {index} has invalid classification {other:?}"),
         };
         assert!(consistent, "frame {index} classification is inconsistent");
@@ -493,7 +493,7 @@ fn every_corpus_frame_decodes_and_every_outbound_command_re_encodes_byte_for_byt
         for name in [
             "case.json",
             &case.native,
-            &case.expected_oap,
+            &case.expected_oxap,
             &case.mapping,
             &case.omissions,
         ] {
@@ -521,7 +521,7 @@ fn every_corpus_frame_decodes_and_every_outbound_command_re_encodes_byte_for_byt
         assert_actions(&case, &steps);
         assert_ledger_evidence(&entry.ledger_fixtures, &steps, &decoded);
         if case.codec_only || case.prompt_failure {
-            let expected = std::fs::read_to_string(dir.join(&case.expected_oap)).unwrap();
+            let expected = std::fs::read_to_string(dir.join(&case.expected_oxap)).unwrap();
             assert_eq!(
                 expected.trim(),
                 "null",

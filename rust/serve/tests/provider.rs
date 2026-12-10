@@ -246,7 +246,7 @@ fn runner_at(base: String) -> Runner {
                 ..Provider::default()
             }],
         },
-        environment: vec![EnvironmentValue::new("DEEPSEEK_API_KEY", "sk-oap-test")],
+        environment: vec![EnvironmentValue::new("DEEPSEEK_API_KEY", "sk-oxap-test")],
         models: vec![ListedModel {
             model: Model {
                 id: "deepseek-v4-pro".into(),

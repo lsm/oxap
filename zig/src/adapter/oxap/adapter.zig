@@ -18,9 +18,10 @@ const local_loop = @import("local_loop.zig");
 pub const LocalLoop = local_loop.LocalLoop;
 
 pub const endpoint_id = "oxap.agent";
-pub const capability_revision = "oapx-agent-v21";
-const native_source = "oapx";
-const native_sources = [_]oxap_types.ToolSourceDescriptor{.{ .id = native_source, .kind = "native", .display_name = "oapx" }};
+pub const capability_revision = "oxap-agent-v22";
+const feature_tool_selection = "run.tool_selection";
+const native_source = "oxap";
+const native_sources = [_]oxap_types.ToolSourceDescriptor{.{ .id = native_source, .kind = "native", .display_name = native_source }};
 
 pub const journal_capacity: usize = 1 << 16;
 pub const queue_capacity: usize = 8;
@@ -57,9 +58,10 @@ const unsaved_features = [_]contract.Feature{
     .{ .key = "action.tools", .level = .native, .reason = "the agent loop runs its own workspace tools" },
     .{ .key = "action.tools.execute", .level = .native, .reason = "the agent loop runs its own workspace tools" },
     .{ .key = contract.feature_tools_list, .level = .native },
+    .{ .key = feature_tool_selection, .level = .native, .scope = "run" },
     .{ .key = contract.feature_tool_sources_attach, .level = .native, .modes = &.{ "session_open", "remote" }, .limits_json = "{\"transports\":[\"process\",\"remote\"]}" },
     .{ .key = contract.feature_tools_provide, .level = .native, .reason = "a provided tool joins the loop's tools for the session, and each call to it waits for the opener's resolution", .limits_json = "{\"max_tools\":64,\"name_pattern\":\"^[a-zA-Z0-9_-]{1,64}$\",\"schema_dialect\":\"https://json-schema.org/draft/2020-12/schema\"}" },
-    .{ .key = contract.feature_models_list, .level = .degraded, .reason = "the catalog is the one the terminal UI offers; served by oapx serve it is fixed when the entry is built, and only the terminal UI's own refresh moves it, at the session's next model switch, under the same revision and with no capabilities.updated" },
+    .{ .key = contract.feature_models_list, .level = .degraded, .reason = "the catalog is the one the terminal UI offers; served by oxap serve it is fixed when the entry is built, and only the terminal UI's own refresh moves it, at the session's next model switch, under the same revision and with no capabilities.updated" },
     .{ .key = contract.feature_model_switch, .level = .native },
     .{ .key = "run.model_selection", .level = .native, .scope = "run", .reason = "a submit's model_id runs that run on the model and leaves the session's model as it was" },
     .{ .key = contract.feature_session_compact, .level = .native, .reason = "a compaction is a run of its own in which the loop summarizes the history with the session's model, the focus as its instructions, admitted under submit's rules; continue is refused" },
@@ -311,6 +313,7 @@ const Run = struct {
     after_tool: bool = false,
     calls: std.ArrayList(ProvidedCall) = .empty,
     model_override: bool = false,
+    tool_choice: contract.ToolChoice = .{},
 
     fn callNamed(self: *Run, interaction_id: []const u8) ?*ProvidedCall {
         for (self.calls.items) |*call| if (std.mem.eql(u8, call.interaction_id, interaction_id)) return call;
@@ -1016,13 +1019,41 @@ pub const Session = struct {
         return result;
     }
 
+    fn checkToolChoice(self: *Session, arena: std.mem.Allocator, raw: []const u8, refusal: *contract.Refusal) contract.Failure!contract.ToolChoice {
+        const choice = contract.parseToolChoice(arena, raw) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.InvalidPolicy => {
+                refusal.* = .{ .feature = feature_tool_selection, .reason = contract.reason_unsatisfiable, .detail = try contract.toolChoiceDefect(arena, raw) };
+                return error.UnsupportedFeature;
+            },
+        };
+        if (choice.allowed != null) {
+            const available = self.runtime.availableTools();
+            const names = try arena.alloc([]const u8, available.len);
+            for (available, names) |tool, *name| name.* = tool.name;
+            if (choice.unsatisfiable(names, true, &.{})) |defect| {
+                refusal.* = .{ .feature = feature_tool_selection, .reason = contract.reason_unsatisfiable, .tool = defect.tool, .field = "tool_choice", .detail = defect.reason };
+                return error.UnsupportedFeature;
+            }
+        }
+        return choice;
+    }
+
+    fn keepToolNames(keep: std.mem.Allocator, names: []const []const u8) ![]const []const u8 {
+        const saved = try keep.alloc([]const u8, names.len);
+        for (names, saved) |name, *slot| slot.* = try keep.dupe(u8, name);
+        return saved;
+    }
+
     fn submit(ptr: *anyopaque, arena: std.mem.Allocator, request: *const oxap_types.MessageSubmitRequest, envelope_id: []const u8, refusal: *contract.Refusal) contract.Failure!oxap_types.MessageSubmitResponse {
         const self = cast(ptr);
-        try contract.refuseUnadvertisedControls(descriptor, request, refusal);
+        if (request.delivery == .steer) {
+            try contract.refuseSteerControls(descriptor, request, refusal);
+        } else try contract.refuseUnadvertisedControls(descriptor, request, refusal);
         if (request.session_id.len == 0 or request.messages.len == 0) return error.InvalidSubmission;
         if (!std.mem.eql(u8, request.session_id, self.id)) return error.RunNotFound;
-        if (request.delivery == .steer and request.model_id != null) return refusal.unsupported("run.model_selection", contract.reason_unsatisfiable);
         if (request.delivery == .steer) return self.steer(arena, request, envelope_id, refusal);
+        const choice = if (request.tool_choice_json) |raw| try self.checkToolChoice(arena, raw, refusal) else contract.ToolChoice{};
         const busy = self.live() != null or self.queuedCount() > 0;
         const reservation = busy or request.delivery == .queue;
         if (reservation and self.queuedCount() >= queue_capacity) return error.RunActive;
@@ -1038,8 +1069,18 @@ pub const Session = struct {
             if ((try findModel(arena, self.runtime.availableModels(), wanted)) == null) return refusal.missingModel(wanted);
         }
         const model_id = if (request.model_id) |wanted| try keep.dupe(u8, wanted) else (try self.currentModelRef(keep)) orelse "";
+        const allowed = if (choice.allowed) |names| try keepToolNames(keep, names) else null;
+        const disallowed = try keepToolNames(keep, choice.disallowed);
         const run = try keep.create(Run);
-        run.* = .{ .id = run_id, .input_text = input_text, .submit_id = submit_id, .model_id = model_id, .status = if (reservation) .queued else .running, .model_override = request.model_id != null };
+        run.* = .{
+            .id = run_id,
+            .input_text = input_text,
+            .submit_id = submit_id,
+            .model_id = model_id,
+            .status = if (reservation) .queued else .running,
+            .model_override = request.model_id != null,
+            .tool_choice = .{ .allowed = allowed, .disallowed = disallowed },
+        };
         try self.runs.ensureUnusedCapacity(self.gpa, 1);
         const message_ids = try arena.alloc([]const u8, request.messages.len);
         for (request.messages, message_ids) |message, *slot| slot.* = if (message.id) |carried| carried else try self.owner.nextID(arena, "message");
@@ -1192,6 +1233,8 @@ pub const Session = struct {
             };
         } else {
             try self.rearm();
+            self.loop.next_tool_choice = run.tool_choice;
+            defer self.loop.next_tool_choice = .{};
             self.runtime.submitTurn(run.input_text) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => return refusal.fail(error.BackendFailed, @errorName(err)),
@@ -1770,8 +1813,13 @@ pub const Session = struct {
             },
             .thinking_delta => |payload| try self.emitPart(a, run, "reasoning", "reasoning", payload.delta.slice()),
             .tool_execution_start => |payload| {
-                if (self.providedNamed(payload.tool_name.slice()) != null) return self.requestCall(a, run, payload.tool_call_id.slice(), payload.tool_name.slice(), payload.args_json.slice());
-                if (std.mem.eql(u8, payload.tool_name.slice(), "Shell")) {
+                const name = payload.tool_name.slice();
+                const excluded = !run.tool_choice.permits(name);
+                if (self.providedNamed(name) != null) {
+                    if (excluded) return;
+                    return self.requestCall(a, run, payload.tool_call_id.slice(), name, payload.args_json.slice());
+                }
+                if (!excluded and std.mem.eql(u8, name, "Shell")) {
                     const keep = self.keep.allocator();
                     try self.shell_calls.put(keep, try keep.dupe(u8, payload.tool_call_id.slice()), run.id);
                 }
@@ -1785,14 +1833,15 @@ pub const Session = struct {
             .tool_execution_end => |payload| {
                 run.after_tool = true;
                 if (self.providedNamed(payload.tool_name.slice()) != null) return self.endCall(a, run, payload.tool_call_id.slice());
-                if (std.mem.eql(u8, payload.tool_name.slice(), "Shell")) {
+                const excluded = !run.tool_choice.permits(payload.tool_name.slice());
+                if (!excluded and std.mem.eql(u8, payload.tool_name.slice(), "Shell")) {
                     try self.captureTasks(payload.tool_call_id.slice(), null);
                     _ = self.shell_calls.remove(payload.tool_call_id.slice());
                 }
                 var ended = try self.callPayload(a, run, payload.tool_call_id.slice(), payload.tool_name.slice());
                 if (payload.is_error) {
                     var failure = Payload.init(a);
-                    try failure.put("code", .{ .string = "tool_failed" });
+                    try failure.put("code", .{ .string = if (excluded) "refused_by_policy" else "tool_failed" });
                     const text = payload.result_text.slice();
                     try failure.put("message", .{ .string = if (text.len > 0) text else try errorText(a, payload.result_json.slice()) });
                     const details = try jsonOrString(a, payload.result_json.slice());
@@ -2710,6 +2759,9 @@ const Script = struct {
     calls: usize = 0,
     last_model: []const u8 = "",
     last_max_tokens: ?u32 = null,
+    first_tool_count: ?usize = null,
+    last_tool_count: usize = 0,
+    last_offered_echo: bool = false,
     reply: []const u8 = "hello",
     tool_first: bool = false,
     tool_twice: bool = false,
@@ -2785,6 +2837,12 @@ fn scriptedStream(ctx: ?*anyopaque, model: ai_types.Model, context: ai_types.Con
     script.calls += 1;
     script.last_model = model.id;
     script.last_max_tokens = options.max_tokens;
+    const tools = context.tools orelse &.{};
+    if (script.calls == 1) script.first_tool_count = tools.len;
+    script.last_tool_count = tools.len;
+    script.last_offered_echo = for (tools) |tool| {
+        if (std.mem.eql(u8, tool.name, "echo_tool")) break true;
+    } else false;
     for (context.messages) |message| {
         if (message == .user and messageHolds(message.user, "SYSTEM NOTIFICATION")) script.saw_notice.store(true, .release);
         if (message == .user and message.user.content == .text and std.mem.indexOf(u8, message.user.content.text, "change course") != null) script.saw_steer.store(true, .release);
@@ -3669,7 +3727,7 @@ test "a full journal drops its oldest half at once, keeping the newest entries i
     for (session.journal.items, 5..) |entry, expected| try testing.expectEqual(@as(u64, expected), entry.sequence);
 }
 
-test "an open's oapx metadata sets the session's thinking level, window, output limit and workspace, and anything else is ignored" {
+test "an open's oxap metadata sets the session's thinking level, window, output limit and workspace, and anything else is ignored" {
     const base = session_runtime.SessionRuntimeOptions{ .thinking_level = .low, .permission_mode = .bypass, .workspace_root = "/base" };
     var parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator,
         \\{"oxap":{"thinking_level":"high","context_window":1000000,"output":64000,"permission_mode":"bypass","workspace_root":"/work","unknown":1}}
@@ -3697,7 +3755,7 @@ test "an open's oapx metadata sets the session's thinking level, window, output 
     try testing.expectEqualStrings("/base", kept.workspace_root);
 }
 
-test "an open's oapx metadata names the session's model by the reference the catalog prints, and one it lacks refuses the open" {
+test "an open's oxap metadata names the session's model by the reference the catalog prints, and one it lacks refuses the open" {
     var script = Script{};
     var harness: Harness = undefined;
     try harness.init(&script);
@@ -3723,7 +3781,7 @@ test "an open's oapx metadata names the session's model by the reference the cat
 
 test "each session holds its own permission engine, so one session's bypass never answers another's ask" {
     var script = Script{};
-    var shared = try permission.PermissionEngine.initEmpty(testing.allocator, .{ .workspace_root = "/shared", .persistence_path = "/nonexistent/oapx-permissions.json" });
+    var shared = try permission.PermissionEngine.initEmpty(testing.allocator, .{ .workspace_root = "/shared", .persistence_path = "/nonexistent/oxap-permissions.json" });
     defer shared.deinit();
     var owner = Adapter.init(testing.allocator, .{
         .protocol = .{ .stream_fn = scriptedStream, .ctx = &script },
@@ -3778,7 +3836,7 @@ test "a permissions file the engine cannot read leaves a session its own empty e
     try testing.expectEqual(@as(usize, 0), held.engine.?.persisted.items.len);
 }
 
-test "an open's oapx metadata can ask for ask mode, which this adapter now answers with permission interactions" {
+test "an open's oxap metadata can ask for ask mode, which this adapter now answers with permission interactions" {
     const base = session_runtime.SessionRuntimeOptions{ .permission_mode = .bypass };
     var parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator, "{\"oxap\":{\"permission_mode\":\"ask\"}}", .{});
     defer parsed.deinit();
@@ -4059,10 +4117,14 @@ const Wire = struct {
     }
 
     fn wait(self: *Wire, kind: []const u8) !std.json.Value {
+        return self.waitFrom(kind, 0);
+    }
+
+    fn waitFrom(self: *Wire, kind: []const u8, offset: usize) !std.json.Value {
         for (0..5000) |_| {
             _ = try self.endpoint.pump(0);
             try self.collect();
-            for (self.trace.items) |event| {
+            for (self.trace.items[offset..]) |event| {
                 if (std.mem.eql(u8, event.object.get("type").?.string, kind)) return event;
             }
             std.testing.io.sleep(.fromNanoseconds(std.time.ns_per_ms), .boot) catch {};
@@ -5121,7 +5183,7 @@ test "a live update sets the context window, a null clears it, and a refused upd
 }
 
 const provided_lookup =
-    \\[{"name":"lookup","description":"Look a word up","input_schema":{"type":"object"},"execution_owner":"user","source":"oapx"}]
+    \\[{"name":"lookup","description":"Look a word up","input_schema":{"type":"object"},"execution_owner":"user","source":"oxap"}]
 ;
 
 const ProvidedWire = struct {
@@ -5175,7 +5237,7 @@ const ProvidedWire = struct {
 
 test "a provided tool's call waits for the opener, and the opener's acknowledgement and result settle it as schema and semantic valid conversations" {
     for (0..3) |variant| {
-        var script = Script{ .tool_first = true, .tool_name = "lookup", .tool_arguments = "{\"word\":\"oap\"}" };
+        var script = Script{ .tool_first = true, .tool_name = "lookup", .tool_arguments = "{\"word\":\"oxap\"}" };
         var provided: ProvidedWire = .{ .wire = undefined };
         try provided.start(&script);
         defer provided.wire.deinit();
@@ -5190,7 +5252,7 @@ test "a provided tool's call waits for the opener, and the opener's acknowledgem
             try testing.expect(acknowledged.get("accepted").?.bool);
             try testing.expect(provided.payloadOf("action.call.started") != null);
         }
-        const settled = try provided.resolve(if (variant == 2) "{\"error\":{\"code\":\"not_found\",\"message\":\"no such word\"}}" else "{\"result\":{\"meaning\":\"open agent protocol\",\"score\":1.50}}", &.{});
+        const settled = try provided.resolve(if (variant == 2) "{\"error\":{\"code\":\"not_found\",\"message\":\"no such word\"}}" else "{\"result\":{\"meaning\":\"oxap\",\"score\":1.50}}", &.{});
         try testing.expect(settled.get("accepted").?.bool);
         _ = try provided.wire.wait("run.completed");
         try provided.wire.validate();
@@ -5202,7 +5264,7 @@ test "a provided tool's call waits for the opener, and the opener's acknowledgem
             try testing.expectEqualStrings("no such word", failed.get("error").?.object.get("message").?.string);
         } else {
             const completed = provided.payloadOf("action.call.completed").?;
-            try testing.expectEqualStrings("open agent protocol", completed.get("result").?.object.get("meaning").?.string);
+            try testing.expectEqualStrings("oxap", completed.get("result").?.object.get("meaning").?.string);
         }
     }
 }
@@ -5215,7 +5277,7 @@ test "a provided tool that names the loop's source keeps it on the listing and o
 
     try testing.expectEqualStrings(native_source, provided.asked.get("source").?.string);
     _ = try provided.resolve("{\"started\":{}}", &.{});
-    _ = try provided.resolve("{\"result\":{\"meaning\":\"open agent protocol\"}}", &.{});
+    _ = try provided.resolve("{\"result\":{\"meaning\":\"oxap\"}}", &.{});
     _ = try provided.wire.wait("run.completed");
     try provided.wire.validate();
     try testing.expectEqualStrings(native_source, provided.payloadOf("action.call.started").?.get("source").?.string);
@@ -5299,13 +5361,13 @@ test "an open is refused, naming the tool, when a provided definition breaks a r
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const cases = [_]struct { tools: []const u8, tool: []const u8, says: []const u8 }{
-        .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"someone-else\",\"source\":\"oapx\"}]", .tool = "lookup", .says = "execution_owner" },
+        .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"someone-else\",\"source\":\"oxap\"}]", .tool = "lookup", .says = "execution_owner" },
         .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"user\"}]", .tool = "lookup", .says = "must name a source" },
-        .{ .tools = "[{\"name\":\"echo_tool\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oapx\"}]", .tool = "echo_tool", .says = "already resolves" },
-        .{ .tools = "[{\"name\":\"look up\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oapx\"}]", .tool = "look up", .says = "name_pattern" },
-        .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{\"$schema\":\"http://json-schema.org/draft-07/schema#\"},\"execution_owner\":\"user\",\"source\":\"oapx\"}]", .tool = "lookup", .says = "dialect" },
+        .{ .tools = "[{\"name\":\"echo_tool\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oxap\"}]", .tool = "echo_tool", .says = "already resolves" },
+        .{ .tools = "[{\"name\":\"look up\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oxap\"}]", .tool = "look up", .says = "name_pattern" },
+        .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{\"$schema\":\"http://json-schema.org/draft-07/schema#\"},\"execution_owner\":\"user\",\"source\":\"oxap\"}]", .tool = "lookup", .says = "dialect" },
         .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"mcp\"}]", .tool = "lookup", .says = "resolves to nothing" },
-        .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oapx\"},{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oapx\"}]", .tool = "lookup", .says = "already resolves" },
+        .{ .tools = "[{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oxap\"},{\"name\":\"lookup\",\"input_schema\":{},\"execution_owner\":\"user\",\"source\":\"oxap\"}]", .tool = "lookup", .says = "already resolves" },
     };
     for (cases) |case| {
         var refusal = contract.Refusal{};
@@ -5316,7 +5378,7 @@ test "an open is refused, naming the tool, when a provided definition breaks a r
         try testing.expect(std.mem.indexOf(u8, refusal.detail, case.says) != null);
     }
     for (local_tools.defaultTools()) |builtin_tool| {
-        const shadowing = try std.fmt.allocPrint(arena.allocator(), "[{{\"name\":\"{s}\",\"input_schema\":{{}},\"execution_owner\":\"user\",\"source\":\"oapx\"}}]", .{builtin_tool.name});
+        const shadowing = try std.fmt.allocPrint(arena.allocator(), "[{{\"name\":\"{s}\",\"input_schema\":{{}},\"execution_owner\":\"user\",\"source\":\"oxap\"}}]", .{builtin_tool.name});
         var refusal = contract.Refusal{};
         try testing.expectError(error.UnsupportedFeature, owner.adapter().open(arena.allocator(), .{ .participant = "user", .tools_json = shadowing }, &refusal));
         try testing.expectEqualStrings(builtin_tool.name, refusal.tool);
@@ -5326,7 +5388,7 @@ test "an open is refused, naming the tool, when a provided definition breaks a r
     try many.append(testing.allocator, '[');
     for (0..max_provided_tools + 1) |index| {
         if (index > 0) try many.append(testing.allocator, ',');
-        try many.print(testing.allocator, "{{\"name\":\"tool_{d}\",\"input_schema\":{{}},\"execution_owner\":\"user\",\"source\":\"oapx\"}}", .{index});
+        try many.print(testing.allocator, "{{\"name\":\"tool_{d}\",\"input_schema\":{{}},\"execution_owner\":\"user\",\"source\":\"oxap\"}}", .{index});
     }
     try many.append(testing.allocator, ']');
     var refusal = contract.Refusal{};
@@ -5379,6 +5441,51 @@ test "a submit's model_id runs that run on the model and leaves the session's mo
     try wire.send("session.state.request", scope, try parseValue(a, "{\"session_id\":\"wire-session\"}"));
     const state = try wire.wait("session.state.response");
     try testing.expectEqualStrings("scripted/openai-completions@scripted-model", state.object.get("payload").?.object.get("current_model_id").?.string);
+    try wire.validate();
+}
+
+test "a run tool choice filters provider tools and settles refused attempts without restricting the next run" {
+    var script = Script{ .tool_first = true, .tool_name = "echo_tool" };
+    var wire: Wire = undefined;
+    wire.init(&script);
+    defer wire.deinit();
+    const a = wire.arena.allocator();
+    try wire.send("protocol.initialize.request", "", try parseValue(a,
+        \\{"participant":{"id":"user","name":"Test"},"protocol_versions":["0.2"],"profiles":["oxap.agent-control-core"]}
+    ));
+    try wire.send("capabilities.request", "", try parseValue(a, "{}"));
+    try wire.send("session.open.request", wire_scope, try parseValue(a, "{\"session_id\":\"wire-session\"}"));
+    try wire.send("action.tools.list.request", wire_scope, try parseValue(a, "{\"session_id\":\"wire-session\"}"));
+    const catalog = try wire.wait("action.tools.list.response");
+    const listed = catalog.object.get("payload").?.object.get("tools").?.array.items;
+    try testing.expect(listed.len > 0);
+
+    try wire.send("session.message.submit.request", wire_scope, try parseValue(a,
+        \\{"session_id":"wire-session","delivery":"auto","tool_choice":{"allowed":[]},"messages":[{"role":"user","content":"no tools"}]}
+    ));
+    const failed = try wire.wait("action.call.failed");
+    const call = failed.object.get("payload").?.object;
+    try testing.expectEqualStrings("echo_tool", call.get("name").?.string);
+    try testing.expectEqualStrings("refused_by_policy", call.get("error").?.object.get("code").?.string);
+    _ = try wire.wait("run.completed");
+    try testing.expectEqual(@as(?usize, 0), script.first_tool_count);
+    try testing.expectEqual(@as(usize, 0), script.last_tool_count);
+
+    try wire.send("session.message.submit.request", wire_scope, try parseValue(a,
+        \\{"session_id":"wire-session","delivery":"steer","tool_choice":{"allowed":[]},"messages":[{"role":"user","content":"no tools"}]}
+    ));
+    const refused = try wire.wait("error.response");
+    const refusal = refused.object.get("payload").?.object.get("error").?.object.get("details").?.object;
+    try testing.expectEqualStrings(feature_tool_selection, refusal.get("feature").?.string);
+    try testing.expectEqualStrings(contract.reason_unsatisfiable, refusal.get("reason").?.string);
+
+    const offset = wire.trace.items.len;
+    try wire.send("session.message.submit.request", wire_scope, try parseValue(a,
+        \\{"session_id":"wire-session","delivery":"auto","messages":[{"role":"user","content":"use default tools"}]}
+    ));
+    _ = try wire.waitFrom("run.completed", offset);
+    try testing.expectEqual(listed.len, script.last_tool_count);
+    try testing.expect(script.last_offered_echo);
     try wire.validate();
 }
 

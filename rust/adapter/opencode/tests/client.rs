@@ -2,6 +2,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::mpsc;
 use std::thread;
+use std::time::Duration;
 
 use oxap_adapter_opencode::client::{Client, CreateSessionRequest, Error, Options};
 use oxap_adapter_opencode::native::{self, ModelRef, PromptRequest};
@@ -133,6 +134,7 @@ fn prompt_returns_the_receipt_and_types_a_conflict_and_refuses_a_foreign_receipt
             conflict.len()
         ),
         data(&receipt.replace("ses_a", "ses_b")),
+        data(&receipt.replace("msg_ok", "msg_other")),
     ];
     let (client, requests) = serve(responses, Options::default());
     let request = PromptRequest {
@@ -170,6 +172,10 @@ fn prompt_returns_the_receipt_and_types_a_conflict_and_refuses_a_foreign_receipt
         foreign,
         "opencode httpapi: subscription failed: admitted receipt for foreign session ses_b"
     );
+    let foreign = client.prompt("ses_a", &request).unwrap_err();
+    assert!(foreign
+        .to_string()
+        .contains("server admitted msg_other for request msg_ok"));
 }
 
 #[test]
@@ -232,5 +238,234 @@ fn the_endpoint_path_is_cleaned_its_query_kept_and_comma_and_semicolon_escaped()
     assert!(
         sent.starts_with("GET /b/api/session/ses_a%2Cb%3Bc?x=1 HTTP/1.1\r\n"),
         "{sent}"
+    );
+}
+
+#[test]
+fn event_stream_reads_frames_across_chunks_without_waiting_for_the_body_to_end() {
+    let connected = r#"{"id":"evt_connected","type":"server.connected","data":{}}"#;
+    let delta = r#"{"id":"evt_delta","type":"session.text.delta","data":{"sessionID":"ses_a","delta":"hi"}}"#;
+    let events = format!("data: {connected}\n\ndata: {delta}\n\n");
+    let (head, tail) = events.split_at(17);
+    let body = format!(
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: text/event-stream\r\n\r\n{:x}\r\n{head}\r\n{:x}\r\n{tail}\r\n",
+        head.len(),
+        tail.len()
+    );
+    let options = Options {
+        frame_limit: 100,
+        ..Options::default()
+    };
+    let (client, requests) = serve_at("/nested?fixture=1", vec![body], options);
+    let mut stream = client.event_stream(Duration::from_secs(2)).unwrap();
+    let request = requests.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(request.starts_with("GET /nested/api/event?fixture=1 HTTP/1.1\r\n"));
+    assert!(request.contains("\r\nAccept: text/event-stream\r\n"));
+    assert_eq!(stream.next_frame().unwrap().data, connected);
+    assert_eq!(stream.next_frame().unwrap().data, delta);
+}
+
+#[test]
+fn event_stream_preserves_http_error_tags_above_the_sse_frame_limit() {
+    let body = r#"{"_tag":"UnauthorizedError","message":"no"}"#;
+    let response = format!(
+        "HTTP/1.1 401 Unauthorized\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let options = Options {
+        frame_limit: 16,
+        ..Options::default()
+    };
+    let (client, _requests) = serve(vec![response], options);
+    let timeout = Duration::from_secs(2);
+    match client.event_stream(timeout).err().unwrap() {
+        Error::Native(native::Error::Api(error)) => {
+            assert_eq!(
+                (error.status, error.tag.as_str()),
+                (401, "UnauthorizedError")
+            );
+        }
+        other => panic!("{other}"),
+    }
+    client.close();
+    assert_eq!(client.event_stream(timeout).err().unwrap(), Error::Closed);
+}
+
+const CONNECTED: &str = r#"{"id":"evt_connected","type":"server.connected","data":{}}"#;
+const SESSION_A: &str = r#"{"id":"evt_a","type":"session.renamed","durable":{"aggregateID":"ses_a","seq":1,"version":1},"data":{"sessionID":"ses_a","title":"a"}}"#;
+const DELTA_A: &str =
+    r#"{"id":"evt_delta","type":"session.text.delta","data":{"sessionID":"ses_a","delta":"hi"}}"#;
+
+fn event_response(events: &[&str]) -> String {
+    let body = events
+        .iter()
+        .map(|event| format!("data: {event}\n\n"))
+        .collect::<String>();
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+#[test]
+fn subscription_keeps_its_sessions_events_across_readiness_and_rejects_regression() {
+    let foreign = SESSION_A.replace("ses_a", "ses_b").replace(":1,", ":9,");
+    let unknown_foreign =
+        r#"{"id":"evt_other","type":"session.brand.new","data":{"sessionID":"ses_b"}}"#;
+    let global = r#"{"id":"evt_project","type":"project.updated","data":{"id":"p"}}"#;
+    let response = event_response(&[
+        SESSION_A,
+        CONNECTED,
+        &foreign,
+        unknown_foreign,
+        global,
+        CONNECTED,
+        DELTA_A,
+        SESSION_A,
+    ]);
+    let (client, _requests) = serve(vec![response], Options::default());
+    let mut sub = client.subscribe("ses_a", Duration::from_secs(2)).unwrap();
+    let first = sub.next_event().unwrap();
+    assert_eq!(
+        (first.session_id.as_str(), first.id.as_str()),
+        ("ses_a", "evt_a")
+    );
+    assert_eq!(first.durable.unwrap().seq, 1);
+    assert_eq!(sub.next_event().unwrap().id, "evt_delta");
+    let error = sub.next_event().unwrap_err().to_string();
+    assert!(
+        error.contains("non-increasing durable sequence 1 after 1"),
+        "{error}"
+    );
+    assert_eq!(sub.next_event().unwrap_err(), Error::Closed);
+}
+
+#[test]
+fn subscription_refuses_a_stream_ending_before_readiness() {
+    let (client, _requests) = serve(vec![event_response(&[SESSION_A])], Options::default());
+    let error = client
+        .subscribe("ses_a", Duration::from_secs(2))
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(error.contains("before server.connected"), "{error}");
+}
+
+#[test]
+fn subscription_reports_an_unknown_event_for_its_own_session() {
+    let unknown = r#"{"id":"evt_unknown","type":"session.brand.new","data":{"sessionID":"ses_a"}}"#;
+    let response = event_response(&[CONNECTED, unknown]);
+    let (client, _requests) = serve(vec![response], Options::default());
+    let mut sub = client.subscribe("ses_a", Duration::from_secs(2)).unwrap();
+    assert_eq!(
+        sub.next_event().unwrap_err(),
+        Error::Native(native::Error::UnsupportedType("session.brand.new".into()))
+    );
+}
+
+#[test]
+fn subscription_times_out_waiting_for_the_http_head() {
+    let (client, _requests) = serve(vec![String::new()], Options::default());
+    let error = client
+        .subscribe("ses_a", Duration::from_millis(200))
+        .err()
+        .unwrap();
+    assert!(
+        matches!(&error, Error::Subscription(detail) if detail.contains("before server.connected")),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn subscription_close_interrupts_an_idle_read_after_readiness() {
+    let response =
+        format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: {CONNECTED}\n\n");
+    let (client, _requests) = serve(vec![response], Options::default());
+    let mut sub = client.subscribe("ses_a", Duration::from_secs(2)).unwrap();
+    let closer = sub.close_handle().unwrap();
+    let (reading, started) = mpsc::channel();
+    let (send, result) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        reading.send(()).unwrap();
+        send.send(sub.next_event().unwrap_err()).unwrap();
+    });
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert_eq!(
+        result.recv_timeout(Duration::from_millis(100)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    closer.close().unwrap();
+    assert_eq!(
+        result.recv_timeout(Duration::from_secs(2)).unwrap(),
+        Error::Closed
+    );
+    reader.join().unwrap();
+    closer.close().unwrap();
+}
+
+#[test]
+fn native_prompt_projects_auto_and_queue_and_refuses_unsupported_input() {
+    use oxap_protocol::{Message, MessageContent, MessageRole, MessageSubmitRequest};
+
+    let mut submit = MessageSubmitRequest {
+        session_id: "public-session".into(),
+        messages: vec![Message {
+            role: MessageRole::USER,
+            content: MessageContent::from_text("hi"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    for (requested, busy, expected) in [
+        ("", false, "steer"),
+        ("auto", false, "steer"),
+        ("auto", true, "queue"),
+        ("queue", false, "queue"),
+    ] {
+        submit.delivery = requested.into();
+        let receipt = format!(
+            r#"{{"id":"msg_new","sessionID":"ses_a","time":{{"created":9}},"type":"user","delivery":"{expected}"}}"#
+        );
+        let (client, requests) = serve(vec![data(&receipt)], Options::default());
+        let prompt = PromptRequest::from_submission("msg_new".into(), &submit, busy).unwrap();
+        assert_eq!(client.prompt("ses_a", &prompt).unwrap().delivery, expected);
+        assert!(requests
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap()
+            .ends_with(&format!(
+                r#"{{"id":"msg_new","text":"hi","delivery":"{expected}"}}"#
+            )));
+    }
+    submit.delivery = "steer".into();
+    assert!(PromptRequest::from_submission("msg_new".into(), &submit, false).is_err());
+    submit.delivery = "auto".into();
+    assert!(matches!(
+        PromptRequest::from_submission("opencode-message-1".into(), &submit, false),
+        Err(oxap_adapter::Error::Harness(_))
+    ));
+    let project = |submit: &MessageSubmitRequest| {
+        PromptRequest::from_submission("msg_new".into(), submit, false)
+    };
+    submit.messages[0].role = MessageRole::ASSISTANT;
+    assert_eq!(
+        project(&submit).unwrap_err(),
+        oxap_adapter::Error::UnsupportedInput
+    );
+    submit.messages[0].role = MessageRole::USER;
+    submit.messages[0].content = serde_json::from_str(r#"[{"type":"text","text":"hi"}]"#).unwrap();
+    assert_eq!(
+        project(&submit).unwrap_err(),
+        oxap_adapter::Error::UnsupportedInput
+    );
+    submit.session_id = "".into();
+    assert_eq!(
+        project(&submit).unwrap_err(),
+        oxap_adapter::Error::InvalidSubmission
+    );
+    submit.session_id = "public-session".into();
+    submit.messages.clear();
+    assert_eq!(
+        project(&submit).unwrap_err(),
+        oxap_adapter::Error::InvalidSubmission
     );
 }

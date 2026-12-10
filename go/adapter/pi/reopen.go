@@ -17,11 +17,12 @@ import (
 )
 
 const reopenSupportReason = "switch_session loads the bound session file; an absent, empty or mismatched file is refused"
-const reopenRecoveryReason = "Pi restored the bound conversation and reports the current model, thinking level and compaction switch; OAP runs and cursors remain process-local"
+const reopenRecoveryReason = "Pi restored the bound conversation and reports the current model, thinking level and compaction switch; OXAP runs and cursors remain process-local"
 
 type sessionBinding struct {
-	SessionID   string `json:"sessionId"`
-	SessionFile string `json:"sessionFile"`
+	SessionID   string          `json:"sessionId"`
+	SessionFile string          `json:"sessionFile"`
+	ToolChoice  json.RawMessage `json:"tool_choice,omitempty"`
 }
 
 func (s *Session) NativeSessionID() string {
@@ -31,10 +32,21 @@ func (s *Session) NativeSessionID() string {
 }
 
 func encodeBinding(state native.SessionState) string {
+	return encodeBindingChoice(state, nil)
+}
+
+func encodeBindingChoice(state native.SessionState, choice json.RawMessage) string {
 	if state.SessionID == "" || !filepath.IsAbs(state.SessionFile) {
 		return ""
 	}
-	return bindingText(state.SessionID, state.SessionFile)
+	if choice == nil {
+		return bindingText(state.SessionID, state.SessionFile)
+	}
+	data, err := json.Marshal(sessionBinding{SessionID: state.SessionID, SessionFile: state.SessionFile, ToolChoice: choice})
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }
 
 func readBinding(raw string) (sessionBinding, error) {

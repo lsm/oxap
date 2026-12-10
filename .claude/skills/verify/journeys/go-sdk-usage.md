@@ -1,9 +1,9 @@
 # Go SDK usage consumer journey
 
-After changing Go SDK usage types or decoding, rebuild `oapx` in ReleaseSafe and run:
+After changing Go SDK usage types or decoding, rebuild `oxap` in ReleaseSafe and run:
 
 ```sh
-python3 .claude/skills/verify/scripts/go-sdk-usage.py --output-dir /tmp/oap-go-sdk-usage-<unique-name>
+python3 .claude/skills/verify/scripts/go-sdk-usage.py --output-dir /tmp/oxap-go-sdk-usage-<unique-name>
 ```
 
 The standalone consumer imports the public `go/sdk` package and calls provider

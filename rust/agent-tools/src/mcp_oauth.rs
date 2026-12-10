@@ -16,14 +16,52 @@ pub enum Error {
     Url,
     #[error("the WWW-Authenticate challenge is not a usable Bearer challenge")]
     Challenge,
-    #[error("the OAuth metadata could not be fetched or is malformed")]
+    #[error("the OAuth metadata is malformed or has a failing HTTP status")]
     Metadata,
+    #[error(transparent)]
+    Response(#[from] ResponseError),
     #[error("the protected resource metadata names another resource")]
     Resource,
     #[error("the authorization server metadata names another issuer")]
     Issuer,
     #[error("the authorization server does not support S256 PKCE")]
     Pkce,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ResponseError {
+    #[error("the OAuth HTTP request failed")]
+    Request,
+    #[error("the OAuth HTTP request timed out")]
+    Timeout,
+    #[error("the OAuth response is not valid JSON")]
+    Syntax,
+    #[error("the OAuth response contains incomplete JSON")]
+    Incomplete,
+    #[error("the OAuth response contains a duplicate JSON field")]
+    DuplicateField,
+}
+
+impl ResponseError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Request => "RequestFailed",
+            Self::Timeout => "Timeout",
+            Self::Syntax => "SyntaxError",
+            Self::Incomplete => "UnexpectedEndOfInput",
+            Self::DuplicateField => "DuplicateField",
+        }
+    }
+}
+
+impl From<reqwest::Error> for ResponseError {
+    fn from(error: reqwest::Error) -> Self {
+        if error.is_timeout() {
+            Self::Timeout
+        } else {
+            Self::Request
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,31 +161,60 @@ fn text<'a>(object: &'a Map<String, Value>, name: &str) -> Result<&'a str, Error
 }
 
 fn fetch(url: &str) -> Result<Map<String, Value>, Error> {
-    exchange(|client| client.get(url), |status| status == 200).ok_or(Error::Metadata)
+    match exchange(|client| client.get(url), |status| status == 200)? {
+        Some(Value::Object(object)) => Ok(object),
+        _ => Err(Error::Metadata),
+    }
 }
 
 pub(crate) fn exchange(
     request: impl FnOnce(&Client) -> RequestBuilder,
     accept: impl Fn(u16) -> bool,
-) -> Option<Map<String, Value>> {
+) -> Result<Option<Value>, ResponseError> {
     let client = Client::builder()
         .redirect(Policy::none())
         .timeout(TIMEOUT)
-        .build()
-        .ok()?;
-    let response = request(&client).send().ok()?;
-    if !accept(response.status().as_u16()) {
-        return None;
-    }
+        .build()?;
+    let response = request(&client).send()?;
+    let status = response.status().as_u16();
     let mut body = Vec::new();
-    response.take(LIMIT + 1).read_to_end(&mut body).ok()?;
+    response
+        .take(LIMIT + 1)
+        .read_to_end(&mut body)
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::TimedOut
+                || error
+                    .get_ref()
+                    .and_then(|source| source.downcast_ref::<reqwest::Error>())
+                    .is_some_and(reqwest::Error::is_timeout)
+            {
+                ResponseError::Timeout
+            } else {
+                ResponseError::Request
+            }
+        })?;
     if body.len() as u64 > LIMIT {
-        return None;
+        return Err(ResponseError::Request);
     }
-    match serde_json::from_slice(&body) {
-        Ok(Value::Object(object)) => Some(object),
-        _ => None,
+    if !accept(status) {
+        return Ok(None);
     }
+    parse_json(&body).map(Some)
+}
+
+fn parse_json(body: &[u8]) -> Result<Value, ResponseError> {
+    let raw = std::str::from_utf8(body).map_err(|_| ResponseError::Syntax)?;
+    let value = serde_json::from_str(raw).map_err(|error| {
+        if error.is_eof() {
+            ResponseError::Incomplete
+        } else {
+            ResponseError::Syntax
+        }
+    })?;
+    if oxap_validation::duplicate_key(raw).is_some() {
+        return Err(ResponseError::DuplicateField);
+    }
+    Ok(value)
 }
 
 pub fn discover(endpoint: &str, challenge: &str) -> Result<Metadata, Error> {

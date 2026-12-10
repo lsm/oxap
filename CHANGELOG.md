@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## [0.2.1] - 2026-12-07
+
+### Breaking changes
+
+- **go: Retain tool and skill choices for the session** ([#2371](https://github.com/lsm/oxap/pull/2371))
+
+- `go/adapter` changes `CapabilityRevision` to `reference-memory-v21` for the new session selection capabilities. Clients that pin the memory hub's revision must refresh it.
+
+### Merged pull requests
+
+- **runtime: Use current names in Go, Rust and shared schemas** ([#2391](https://github.com/lsm/oxap/pull/2391)): This cleanup applies the OXAP names to the Go and Rust runtimes and to the schemas shared with Zig.
+- **docs: Use current names for the Zig runtime** ([#2390](https://github.com/lsm/oxap/pull/2390)): This documentation cleanup brings the Zig runtime guides and verification instructions in line with the shipped OXAP names.
+- **zig: use current names across the runtime** ([#2389](https://github.com/lsm/oxap/pull/2389)): This cleanup applies Decision 0071 to Zig runtime names and the adapter identities shared with Go and Rust.
+- **research: Probe Claude Code and Pi session skill selection** ([#2388](https://github.com/lsm/oxap/pull/2388)): The pinned Claude Code and Pi releases expose partial skill controls.
+- **copilot: Retain tool choices from session open** ([#2387](https://github.com/lsm/oxap/pull/2387)): Headless Copilot CLI ignores the tool-selection launch flags.
+- **serve: Add Rust OpenCode to served backend parity** ([#2386](https://github.com/lsm/oxap/pull/2386)): The served parity job now drives the Rust OpenCode hub through the fixture Go and Zig already share.
+- **serve: Register OpenCode in the Rust hub** ([#2385](https://github.com/lsm/oxap/pull/2385)): The Rust hub can now serve a named OpenCode adapter backed by a running server.
+- **opencode: Preserve native step usage and failure details** ([#2384](https://github.com/lsm/oxap/pull/2384)): Rust OpenCode runs now report native step usage, cost and provider failure details.
+- **opencode: Emit native tool action events in Rust sessions** ([#2383](https://github.com/lsm/oxap/pull/2383)): Rust OpenCode sessions now report the lifecycle of tools that execute on the OpenCode server.
+- **opencode: Stream text and reasoning in Rust sessions** ([#2382](https://github.com/lsm/oxap/pull/2382)): Rust OpenCode sessions now stream text and reasoning as the native events arrive.
+- **pi: Retain tool choices from session start** ([#2381](https://github.com/lsm/oxap/pull/2381)): Pi now applies portable tool choices when its process starts.
+- **opencode: Promote queued prompts on inbox delivery** ([#2380](https://github.com/lsm/oxap/pull/2380)): Rust OpenCode sessions can hold one queued prompt while another runs.
+- **opencode: Settle reserved runs after an uncertain prompt receipt** ([#2379](https://github.com/lsm/oxap/pull/2379)): When OpenCode loses a prompt receipt or returns the wrong message ID, Rust callers now receive the reserved run and one terminal failure.
+- **zig: Retain tool and skill choices for the session** ([#2378](https://github.com/lsm/oxap/pull/2378)): The Zig memory hub now retains tool and skill choices from session open and reports them after reopen.
+- **opencode: Submit native prompts through the session** ([#2377](https://github.com/lsm/oxap/pull/2377)): Rust OpenCode sessions can submit an idle text prompt and return an OXAP run stream.
+- **opencode: Emit portable run start and settlement** ([#2376](https://github.com/lsm/oxap/pull/2376)): The OpenCode Rust reducer now turns native prompt delivery and execution settlement into ordered OXAP run events.
+- **opencode: Decode native inbox and execution outcomes** ([#2375](https://github.com/lsm/oxap/pull/2375)): The Rust OpenCode client now decodes the native events that tell the session reducer when a prompt was delivered and how execution ended.
+- **opencode: Project native prompt delivery and match receipts** ([#2374](https://github.com/lsm/oxap/pull/2374)): The Rust client can now map a text submission to the native OpenCode prompt.
+- **rust: Retain tool and skill choices for the session** ([#2373](https://github.com/lsm/oxap/pull/2373)): The Rust memory hub now accepts tool and skill choices when a session opens.
+- **opencode: Open and close native sessions in Rust** ([#2372](https://github.com/lsm/oxap/pull/2372)): Rust consumers can now open and close an OpenCode adapter session.
+- **go: Retain tool and skill choices for the session** ([#2371](https://github.com/lsm/oxap/pull/2371)): The Go hub accepts tool and skill choices at session open and reports them in state.
+- **opencode: Scope native event subscriptions to one session** ([#2370](https://github.com/lsm/oxap/pull/2370)): OpenCode exposes all sessions on one event stream.
+- **docs: Record the pinned ACP run selection probe** ([#2369](https://github.com/lsm/oxap/pull/2369)): The pinned ACP schema has no standard catalog or per-run selection surface.
+- **opencode: Stream native event frames in Rust** ([#2368](https://github.com/lsm/oxap/pull/2368)): The Rust OpenCode client can now read native events as they arrive.
+- **docs: Record the pinned DeepSeek run selection probe** ([#2367](https://github.com/lsm/oxap/pull/2367)): The pinned DeepSeek SDK rejected the catalog queries tested.
+- **serve: Add Rust Pi to the two-open-calls parity fixture** ([#2366](https://github.com/lsm/oxap/pull/2366)): The Rust hub can now serve a configured Pi session.
+- **docs: Record the pinned Hermes run selection probe** ([#2365](https://github.com/lsm/oxap/pull/2365)): The pinned Hermes gateway lists tools and enabled skill names.
+- **pi: Emit native tool action events** ([#2364](https://github.com/lsm/oxap/pull/2364)): Rust Pi sessions now surface native tool executions as protocol action events.
+- **oxap: Apply run-scoped tool choices in the native loop** ([#2363](https://github.com/lsm/oxap/pull/2363)): The native oxap loop accepts `tool_choice` for one run.
+- **pi: Stream native text and reasoning deltas** ([#2362](https://github.com/lsm/oxap/pull/2362)): Rust Pi sessions now stream native text and reasoning updates as they arrive.
+- **docs: Record pinned OpenCode tool discovery** ([#2361](https://github.com/lsm/oxap/pull/2361)): The OpenCode v2.3.2 probe found session-level permission updates and no native tool catalog.
+- **release: Cover the PRs merged after the 0.2.0 notes** ([#2360](https://github.com/lsm/oxap/pull/2360)): Release notes fix before tagging v0.2.0.
+
 ## [0.2.0] - 2026-12-03
 
 ### Breaking changes
@@ -17,10 +60,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `oxap serve --config <path>` is the only way to start a server. `oxap hub`, the role-less `serve` forms, the positional `serve agent` and `serve provider` forms and the `--oap` and `--oap-provider` flags exit 2 and point to `serve --config`; `-p` exits 2 and points to `oxap run`. ([#2217](https://github.com/lsm/oxap/pull/2217), [#2275](https://github.com/lsm/oxap/pull/2275), [#2277](https://github.com/lsm/oxap/pull/2277))
 - The built-in adapter is `oxap`, with no `oapx` alias: a service document entry of type `oapx` is refused, the endpoint id is `oxap.agent`, settings are read from `metadata.oxap`, and Pi and OpenCode take `oxap/<model-id>`. ([#2276](https://github.com/lsm/oxap/pull/2276))
 - Only `OXAP_*` settings and `.oxap` state are read. `OAPX_*` and `OAP_SDK_BINARY_*` variables are ignored, the SDKs read `OXAP_SDK_BINARY_PATH`, `_URL` and `_SHA256`, and the `oapx` binary name is gone. A home or workspace holding only `.oapx` makes a state-initialising command exit before writing, naming both paths; move it by hand. In `go/sdk`, the `Env*Oxap` constants are removed, and in `go/providercatalog`, `GlobalBaseURLEnv` is `OXAP_BASE_URL` and `OXAPGlobalBaseURLEnv` is removed. ([#2104](https://github.com/lsm/oxap/pull/2104), [#2115](https://github.com/lsm/oxap/pull/2115), [#2127](https://github.com/lsm/oxap/pull/2127))
-- `go/adapter`: the memory adapter's capability revision moves to `reference-memory-v19`, so callers pinning it must refresh capabilities, and an explicit tool policy must keep `scripted_tool` callable. ([#2268](https://github.com/lsm/oxap/pull/2268), [#2295](https://github.com/lsm/oxap/pull/2295))
+- `go/adapter`: the memory adapter's capability revision moves to `reference-memory-v20` (the raw stdio endpoint serves `reference-memory-v19`), so callers pinning it must refresh capabilities, and an explicit tool policy must keep `scripted_tool` callable. ([#2268](https://github.com/lsm/oxap/pull/2268), [#2295](https://github.com/lsm/oxap/pull/2295), [#2329](https://github.com/lsm/oxap/pull/2329))
+- Every old project name is retired (Decision 0071); [docs/install.md](docs/install.md) lists each rename. `@oxap/sdk` renames every `Makai*` and `Oap*` export to `Oxap*`, and `createMakaiClient` and `createOapClient` become `createOxapClient`. `@oxap/client` renames `OapClient`, `OapSession` and `OapError` to `Oxap*`. The Python SDK's `Makai*` classes become `Oxap*`, and `resolve_makai_binary` becomes `resolve_oxap_binary`. Every SDK caches a downloaded binary under `oxap/bin`, and the Go SDK's errors begin `oxap sdk:`. `OXAP_OAP_MODEL` is now `OXAP_MODEL`, `OAP_ATTEMPT_AUDIT_ID` is `OXAP_ATTEMPT_AUDIT_ID` and `OAP_LOOP_TRACE_OUT` is `OXAP_LOOP_TRACE_OUT`. Providers receive `User-Agent: oxap/<version>`. The Provider HTTP path, correlation ids, WebSocket subprotocol, artifact URIs and capability reasons and revisions use OXAP spellings. ([#2311](https://github.com/lsm/oxap/pull/2311), [#2312](https://github.com/lsm/oxap/pull/2312), [#2313](https://github.com/lsm/oxap/pull/2313), [#2314](https://github.com/lsm/oxap/pull/2314), [#2315](https://github.com/lsm/oxap/pull/2315), [#2323](https://github.com/lsm/oxap/pull/2323), [#2328](https://github.com/lsm/oxap/pull/2328), [#2341](https://github.com/lsm/oxap/pull/2341))
+- `oxap` now withholds every variable ending in `_PROVIDER_SERVICE_TOKEN` from the children it starts. ([#2332](https://github.com/lsm/oxap/pull/2332))
 
 ### Merged pull requests
 
+- **Use the OXAP prefix for local macOS signing** ([#2357](https://github.com/lsm/oxap/pull/2357)): The local macOS signing setting still used the retired prefix after the 0.2 cutover.
+- **pi: Project native settlement into protocol run events** ([#2356](https://github.com/lsm/oxap/pull/2356)): This adds the OXAP run-event reducer for Pi.
+- **docs: Record the Claude Code skill discovery probe** ([#2355](https://github.com/lsm/oxap/pull/2355)): This records the pinned Claude Code skill discovery probe for step 11.
+- **pi: Validate tool execution identities before settling** ([#2354](https://github.com/lsm/oxap/pull/2354)): Rust could complete a Pi run with a final tool call that had no matching execution.
+- **docs: Graduate the skills conformance unit** ([#2353](https://github.com/lsm/oxap/pull/2353)): This decision graduates `+skills` on the strength of the reference adapter, protocol fixtures, and pinned Codex corpus.
+- **pi: Validate native message blocks before settlement** ([#2352](https://github.com/lsm/oxap/pull/2352)): Pi’s Rust reducer now rejects malformed native content before selecting a final assistant message.
+- **pi: Select the final assistant message at settlement** ([#2351](https://github.com/lsm/oxap/pull/2351)): This ports Pi’s final assistant selection to the Rust reducer.
+- **codex: List skills and apply run-scoped exclusions** ([#2350](https://github.com/lsm/oxap/pull/2350)): Codex sessions can now list skills and opt in to excluding skills for one run.
+- **pi: Reduce run start, retry and settlement events** ([#2349](https://github.com/lsm/oxap/pull/2349)): This adds the native run lifecycle reducer for the Rust Pi adapter.
+- **adapter: Use OXAP names in corpus layout** ([#2348](https://github.com/lsm/oxap/pull/2348)): This cleanup gives the shared adapter corpora one OXAP layout across Go, Rust, and Zig.
+- **serve: Match generic chat HTTP error handling in Rust and Zig** ([#2347](https://github.com/lsm/oxap/pull/2347)): Rust could report a completed chat stream from an HTTP 201 response and show details from HTTP error bodies larger than Zig accepts.
+- **Use OXAP names in docs and verification paths** ([#2346](https://github.com/lsm/oxap/pull/2346)): This cleanup updates documentation, site links, and verification paths to use the current OXAP name.
+- **rust: Align developer tooling with OXAP** ([#2345](https://github.com/lsm/oxap/pull/2345)): This cleanup applies Decision 0071 to Rust developer tooling.
+- **codex: Apply run-scoped tool choices** ([#2344](https://github.com/lsm/oxap/pull/2344)): Codex sessions can now choose which MCP tools a run may use.
+- **Use OXAP names in Go developer tooling** ([#2343](https://github.com/lsm/oxap/pull/2343)): This cleanup applies Decision 0071 to Go developer tooling.
+- **protocol: Use OXAP names on runtime wires** ([#2341](https://github.com/lsm/oxap/pull/2341)): Finish the Decision 0071 wire rename across Go, Rust, and Zig.
+- **go: Rename the repository command to goxap** ([#2340](https://github.com/lsm/oxap/pull/2340)): Decision 0071 renames the checkout-only Go command to `goxap`.
+- **zig: Rename the oxap host's OAP-era identifiers and messages** ([#2339](https://github.com/lsm/oxap/pull/2339)): Decision 0071 keeps only oxap names.
+- **codex: List session MCP tools and attribute calls** ([#2338](https://github.com/lsm/oxap/pull/2338)): Clients can now list the MCP tools available to a Codex session and match them to action events.
+- **zig: Rename the catalog helpers and other internal OAP-era identifiers** ([#2337](https://github.com/lsm/oxap/pull/2337)): Decision 0071 keeps only oxap names.
+- **tui: Show oxap in the terminal UI and rename its OAP-era identifiers** ([#2336](https://github.com/lsm/oxap/pull/2336)): Decision 0071 keeps only oxap names.
+- **codex: Wire host MCP sources into Go and Rust thread config** ([#2335](https://github.com/lsm/oxap/pull/2335)): The Go and Rust Codex adapters can now send host-resolved MCP sources when a thread starts or reopens.
+- **zig: Name the Zig package oxap** ([#2334](https://github.com/lsm/oxap/pull/2334)): Decision 0071 keeps only oxap names.
+- **docs: Reattach Codex threads through an unload for run selection** ([#2333](https://github.com/lsm/oxap/pull/2333)): Design revision.
+- **zig: Scrub every _PROVIDER_SERVICE_TOKEN variable from children** ([#2332](https://github.com/lsm/oxap/pull/2332)): Decision 0071 keeps only `OXAP_*` names.
+- **research: Record Codex resume configuration behavior** ([#2331](https://github.com/lsm/oxap/pull/2331)): The Codex 0.171.0 probe records when a resume applies new MCP and skill filters.
+- **hub: Serve run-scoped skill catalogs in Rust** ([#2330](https://github.com/lsm/oxap/pull/2330)): The Rust hub serves session skill catalogs and applies skill choices on submit and opening messages.
+- **hub: Serve run-scoped skill catalogs in Go** ([#2329](https://github.com/lsm/oxap/pull/2329)): Expose run-scoped skills through the Go Agent Service.
+- **zig: Read OXAP_* names for the model, audit, trace and smoke variables** ([#2328](https://github.com/lsm/oxap/pull/2328)): Decision 0071 keeps only `OXAP_*` variables.
+- **protocol: Enforce unexcludable run selections in Zig** ([#2327](https://github.com/lsm/oxap/pull/2327)): The Zig validator now checks `constraints.unexcludable` for run-scoped tool and skill selections.
+- **hub: Serve run-scoped skill catalogs in Zig** ([#2326](https://github.com/lsm/oxap/pull/2326)): Expose run-scoped skills through the Zig Agent Service.
+- **zig: Rename the oap_* build modules and steps to oxap** ([#2325](https://github.com/lsm/oxap/pull/2325)): Decision 0071 keeps only oxap names.
+- **zig: Rename the oxap host and its OAP-era files to oxap** ([#2324](https://github.com/lsm/oxap/pull/2324)): Decision 0071 keeps only oxap names.
+- **zig: Send oxap/<version> as the provider User-Agent** ([#2323](https://github.com/lsm/oxap/pull/2323)): Decision 0071 retires the old names.
+- **serve: Forward images and tool results through provider stdio** ([#2322](https://github.com/lsm/oxap/pull/2322)): Provider stdio refused inline images in Rust and Zig and refused replayed tool calls in Rust.
+- **Allow Rust tool output to spill into an artifact store** ([#2321](https://github.com/lsm/oxap/pull/2321)): Read and Shell can now spill large Rust tool results into a caller-supplied artifact store, matching Zig's optional backend.
+- **agent: Route approved calls to attached MCP sources** ([#2320](https://github.com/lsm/oxap/pull/2320)): Approved MCP calls will execute against the process and HTTP sources attached to the native Rust session.
+- **zig: Move the built-in adapter to adapter/oxap** ([#2319](https://github.com/lsm/oxap/pull/2319)): Decision 0071 retires the old names; second Zig slice, independent of the protocol/oxap one.
+- **zig: Move the protocol modules to protocol/oxap** ([#2318](https://github.com/lsm/oxap/pull/2318)): Decision 0071 retires the old names; first Zig slice.
+- **protocol: Add run-scoped skills in Zig** ([#2317](https://github.com/lsm/oxap/pull/2317)): Zig adapter consumers can now list skills and disable them for a single run.
+- **protocol: Enforce unexcludable run selections in Rust** ([#2316](https://github.com/lsm/oxap/pull/2316)): Rust now enforces the selection constraints advertised by an endpoint.
+- **clients/ts: Name the client's exports and test variables Oxap** ([#2315](https://github.com/lsm/oxap/pull/2315)): Decision 0071 retires the old names; this does `@oxap/client`.
+- **sdk: Name the Rust SDK's internals, fake and cache Oxap** ([#2314](https://github.com/lsm/oxap/pull/2314)): Decision 0071 retires the old names; this does the Rust SDK.
+- **sdk: Name the Go SDK's internals, errors and cache Oxap** ([#2313](https://github.com/lsm/oxap/pull/2313)): Decision 0071 retires the old names; this does the Go SDK.
+- **sdk: Name the Python SDK's classes and env Oxap** ([#2312](https://github.com/lsm/oxap/pull/2312)): Decision 0071 retires the old names; this does the Python SDK.
+- **sdk: Name the TypeScript SDK's exports Oxap** ([#2311](https://github.com/lsm/oxap/pull/2311)): Renames every `Makai*` and `Oap*` export of `@oxap/sdk` to `Oxap*`, under Decision 0071 (lsm/oxap#2310).
+- **scripts: Fail CI when an old project name is added** ([#2310](https://github.com/lsm/oxap/pull/2310)): Retires every old project spelling (`oapx`, `makai`, `OAP`/`oap`, `open-agent-protocol`, `goap`) and adds a CI gate so none can come back.
+- **pi: Open and close native sessions in Rust** ([#2308](https://github.com/lsm/oxap/pull/2308)): Rust could probe a configured Pi adapter but refused every session open.
+- **serve: Route configured Codex Responses models** ([#2304](https://github.com/lsm/oxap/pull/2304)): The Rust provider endpoint omitted configured Codex Responses models and refused inference for them.
+- **serve: Discover Copilot models from the stored login** ([#2303](https://github.com/lsm/oxap/pull/2303)): Rust provider stdio now lists the models recorded by a GitHub Copilot login.
+- **Return structured details from Rust Write and Edit** ([#2296](https://github.com/lsm/oxap/pull/2296)): Rust Write and Edit report success as text.
+- **mcp: Match Zig diagnostics for malformed OAuth replies** ([#2294](https://github.com/lsm/oxap/pull/2294)): Malformed MCP OAuth replies could appear as generic request failures in the Rust CLI.
+- **protocol: Add run-scoped skills in Rust** ([#2293](https://github.com/lsm/oxap/pull/2293)): Rust consumers can list a session’s skills and disable selected skills for one run.
+- **agent: Route native MCP tool permissions** ([#2282](https://github.com/lsm/oxap/pull/2282)): Native Rust sessions now apply the permission policy before dispatching attached MCP tools.
 - **serve: Renew expired stored Anthropic logins** ([#2302](https://github.com/lsm/oxap/pull/2302)): The Rust provider hub could not discover Anthropic deployments from a stored OAuth login or renew that login for inference.
 - **serve: Route configured Azure Responses deployments** ([#2300](https://github.com/lsm/oxap/pull/2300)): The Rust provider endpoint omitted configured Azure deployments from discovery and refused inference on their Responses wire.
 - **provider: Renew stored Copilot tokens during Rust inference** ([#2299](https://github.com/lsm/oxap/pull/2299)): Rust inference used a stored Copilot token after expiry and failed immediately when GitHub rejected it.

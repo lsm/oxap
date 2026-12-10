@@ -2,10 +2,12 @@ package copilot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -71,17 +73,18 @@ func (a *Adapter) Probe(ctx context.Context) (base.Descriptor, error) {
 		return base.Descriptor{}, err
 	}
 	features := map[string]protocol.FeatureSupport{
-		"protocol.initialize":            {Level: protocol.SupportEmulated, Reason: "the adapter checks the server's protocol version with ping and creates the native session"},
-		"capabilities":                   {Level: protocol.SupportEmulated, Reason: "a conservative descriptor for the pinned headless server"},
-		"session.open":                   {Level: protocol.SupportNative, Reason: "session.create in one headless server per OAP session"},
-		"session.state":                  {Level: protocol.SupportEmulated, Reason: "adapter-owned projection of the runs it admitted"},
-		"session.message.submit":         {Level: protocol.SupportEmulated, Reason: "session.send answers a message id at once; the run starts at its own user.message"},
-		"session.message.delivery.auto":  {Level: protocol.SupportEmulated, Reason: "start when no run is open, otherwise queue behind it, as session.send enqueues"},
-		"session.message.delivery.queue": {Level: protocol.SupportEmulated, Reason: "session.send enqueues behind an open run; an explicit queue on an idle session is admitted as a reservation that Copilot promotes at once"},
-		"run.streaming":                  {Level: protocol.SupportNative},
-		"run.status":                     {Level: protocol.SupportEmulated},
-		"action.tools":                   {Level: protocol.SupportNative, Reason: "tool.execution_start and tool.execution_complete with progress between"},
-		"action.tools.execute":           {Level: protocol.SupportUnavailable, Reason: "Copilot executes its own tools"},
+		"protocol.initialize":                {Level: protocol.SupportEmulated, Reason: "the adapter checks the server's protocol version with ping and creates the native session"},
+		"capabilities":                       {Level: protocol.SupportEmulated, Reason: "a conservative descriptor for the pinned headless server"},
+		"session.open":                       {Level: protocol.SupportNative, Reason: "session.create in one headless server per OXAP session"},
+		protocol.FeatureSessionToolSelection: {Level: protocol.SupportNative, Scope: protocol.ScopeSession, Modes: []string{protocol.ModeSessionOpen}, Reason: "Copilot applies tool names in session.create"},
+		"session.state":                      {Level: protocol.SupportEmulated, Reason: "adapter-owned projection of the runs it admitted"},
+		"session.message.submit":             {Level: protocol.SupportEmulated, Reason: "session.send answers a message id at once; the run starts at its own user.message"},
+		"session.message.delivery.auto":      {Level: protocol.SupportEmulated, Reason: "start when no run is open, otherwise queue behind it, as session.send enqueues"},
+		"session.message.delivery.queue":     {Level: protocol.SupportEmulated, Reason: "session.send enqueues behind an open run; an explicit queue on an idle session is admitted as a reservation that Copilot promotes at once"},
+		"run.streaming":                      {Level: protocol.SupportNative},
+		"run.status":                         {Level: protocol.SupportEmulated},
+		"action.tools":                       {Level: protocol.SupportNative, Reason: "tool.execution_start and tool.execution_complete with progress between"},
+		"action.tools.execute":               {Level: protocol.SupportUnavailable, Reason: "Copilot executes its own tools"},
 	}
 	caps := protocol.CapabilityDescriptor{Endpoint: protocol.EndpointDescriptor{ID: "copilot.headless", Name: "GitHub Copilot CLI Adapter", Version: PinnedVersion, Adapter: "copilot-headless-stdio"}, ProtocolVersions: []string{protocol.Version}, Profiles: []string{protocol.Profile}, Features: features, Limits: &protocol.CapabilityLimits{MaxActiveRunsPerSession: protocol.Limit(maxQueued + 1), MaxQueuedRunsPerSession: protocol.Limit(maxQueued)}}
 	return base.Descriptor{Capabilities: caps, CapabilityRevision: CapabilityRevision, Journal: base.JournalDescriptor{Scope: "session", Persistence: "process_memory", Replay: protocol.SupportEmulated, Capacity: a.config.JournalCapacity}, MaxActiveRunsPerSession: maxQueued + 1, CancellationTarget: "none", CancellationImplementation: "unavailable"}, nil
@@ -105,6 +108,10 @@ func (a *Adapter) Open(ctx context.Context, request base.OpenRequest) (base.Sess
 		return nil, err
 	}
 	if err := base.RefuseUnadvertisedTools(request); err != nil {
+		return nil, err
+	}
+	tools, err := openingTools(request.ToolChoice)
+	if err != nil {
 		return nil, err
 	}
 	config := a.config
@@ -141,9 +148,12 @@ func (a *Adapter) Open(ctx context.Context, request base.OpenRequest) (base.Sess
 	if status.Version != PinnedVersion {
 		return nil, fmt.Errorf("copilot: server does not report pinned CLI version %s", PinnedVersion)
 	}
-	params := map[string]any{"clientName": "open-agent-protocol", "workingDirectory": config.WorkingDirectory, "streaming": true, "requestPermission": false, "requestUserInput": false, "envValueMode": "direct"}
+	params := map[string]any{"clientName": "oxap", "workingDirectory": config.WorkingDirectory, "streaming": true, "requestPermission": false, "requestUserInput": false, "envValueMode": "direct"}
 	if config.Model != "" {
 		params["model"] = config.Model
+	}
+	if tools != nil {
+		params["tools"] = tools
 	}
 	var created struct {
 		SessionID string `json:"sessionId"`
@@ -158,7 +168,29 @@ func (a *Adapter) Open(ctx context.Context, request base.OpenRequest) (base.Sess
 	if id == "" {
 		id = protocol.SessionID(config.IDs.NewID("session"))
 	}
-	session := newSession(newReducer(id, created.SessionID, config.IDs, config.Clock), process, config.JournalCapacity, config.RequestTimeout)
+	reducer := newReducer(id, created.SessionID, config.IDs, config.Clock)
+	reducer.toolChoice = slices.Clone(request.ToolChoice)
+	session := newSession(reducer, process, config.JournalCapacity, config.RequestTimeout)
 	kept = true
 	return session, nil
+}
+
+func openingTools(raw json.RawMessage) (map[string][]string, error) {
+	policy, err := protocol.ParseToolChoice(raw)
+	if err != nil {
+		return nil, &base.UnsupportedControlError{Feature: protocol.FeatureSessionToolSelection, Reason: base.ControlUnsatisfiable, Detail: err.Error()}
+	}
+	if policy == nil {
+		return nil, nil
+	}
+	key, names := "excludedTools", policy.Disallowed
+	if policy.Allowed != nil {
+		key, names = "availableTools", policy.Allowed
+	}
+	for _, name := range names {
+		if name == "" || strings.ContainsAny(name, "*\x00") {
+			return nil, &base.UnsupportedControlError{Feature: protocol.FeatureSessionToolSelection, Reason: base.ControlUnsatisfiable, Detail: "the name is not a literal Copilot tool selector", Tool: name}
+		}
+	}
+	return map[string][]string{key: names}, nil
 }

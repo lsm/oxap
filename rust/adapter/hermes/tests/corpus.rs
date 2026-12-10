@@ -50,7 +50,7 @@ struct Entry {
 struct Case {
     id: String,
     native: String,
-    expected_oap: String,
+    expected_oxap: String,
     advertised_capabilities: BTreeMap<String, String>,
     #[serde(default)]
     journal_capacity: usize,
@@ -86,6 +86,7 @@ impl Peer {
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => None,
             Err(error) => panic!("{error}"),
         });
+        stream.set_nonblocking(false).unwrap();
         stream.set_read_timeout(Some(WAIT)).unwrap();
         stream.set_write_timeout(Some(WAIT)).unwrap();
         Self(BufReader::new(stream))
@@ -382,7 +383,7 @@ fn replay(root: &Path, entry: &Entry) -> usize {
     let dir = root.join(&entry.path);
     let case: Case = serde_json::from_slice(&fs::read(dir.join("case.json")).unwrap()).unwrap();
     assert_eq!(case.id, entry.id);
-    let expected = fs::read_to_string(dir.join(case.expected_oap)).unwrap();
+    let expected = fs::read_to_string(dir.join(case.expected_oxap)).unwrap();
     let frames: Vec<Frame> = fs::read_to_string(dir.join(case.native))
         .unwrap()
         .lines()
@@ -543,7 +544,7 @@ fn replay(root: &Path, entry: &Entry) -> usize {
                 }
             }
             "wait-submit" => replay.admit(),
-            "oap-control" => replay.control(&frame.raw, &session),
+            "oxap-control" => replay.control(&frame.raw, &session),
             "process-exit" => {
                 peer.command("disconnect", ());
                 disconnected = true;

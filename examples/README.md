@@ -1,4 +1,4 @@
-# Open Agent Protocol Examples
+# OXAP Examples
 
 These files are illustrative JSON bindings for the draft protocol, not
 conformance tests. Start the configured Agent Service on loopback with
@@ -44,5 +44,5 @@ executable rather than illustrative: `../fixtures/packs/storage` is a worked
 pack — a descriptor, the branches it contributes, the members it adds to core
 payloads, and its own fixture corpus — and the traces that exercise it are
 normative fixtures listed in `../fixtures/manifest.json`. Load one with
-`go run ../go/cmd/goap validate -pack ../fixtures/packs/storage <trace.json>`; see
+`go run ../go/cmd/goxap validate -pack ../fixtures/packs/storage <trace.json>`; see
 [Decision 0004](../decisions/0004-extension-packs.md).

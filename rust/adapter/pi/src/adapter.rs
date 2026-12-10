@@ -1,6 +1,7 @@
-use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
+use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
     refuse_unadvertised_settings, refuse_unadvertised_tool_sources, refuse_unadvertised_tools,
     Adapter as AdapterContract, BoxFuture, Descriptor, Error, JournalDescriptor, OpenRequest,
@@ -8,16 +9,17 @@ use oxap_adapter::{
 };
 use oxap_protocol::{
     CapabilityDescriptor, CompactionKind, EndpointDescriptor, FeatureSupport, SupportLevel,
-    FEATURE_COMPACTION_POLICY, FEATURE_DELIVERY_QUEUE, FEATURE_DELIVERY_STEER, FEATURE_OPEN_REOPEN,
-    FEATURE_RUN_COMPACTION, FEATURE_SESSION_COMPACT, FEATURE_SESSION_REASONING, MODE_SESSION_LIVE,
-    MODE_SESSION_OPEN, PROFILE, VERSION,
+    ToolChoice, FEATURE_COMPACTION_POLICY, FEATURE_OPEN_REOPEN, FEATURE_SESSION_TOOL_SELECTION,
+    MODE_SESSION_OPEN, PROFILE, SCOPE_SESSION, VERSION,
 };
 
-use crate::process::ProcessConfig;
+use crate::process::{Process, ProcessConfig};
 use crate::reopen::read_binding;
+use crate::session::{off_thread, Session};
 
-const ENDPOINT_ID: &str = "pi.rpc";
+pub(crate) const ENDPOINT_ID: &str = "pi.rpc";
 const DEFAULT_JOURNAL_CAPACITY: usize = 256;
+const START_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, Default)]
 pub struct Config {
@@ -31,14 +33,76 @@ pub struct Config {
 #[derive(Clone, Debug)]
 pub struct Adapter {
     config: Config,
+    runtime: Runtime,
 }
 
 pub fn pin() -> &'static oxap_harness::Version {
     oxap_harness::current("pi").expect("embedded catalog pins pi")
 }
 
+pub(crate) fn capability_revision() -> String {
+    format!("{}-session-tools", pin().capability_revision)
+}
+
 fn refused(detail: &str) -> Error {
     Error::Harness(format!("pi adapter: {detail}"))
+}
+
+fn selection_refusal(detail: String, tool: String) -> Error {
+    Error::UnsupportedControl(Box::new(UnsupportedControl {
+        feature: FEATURE_SESSION_TOOL_SELECTION.into(),
+        reason: CONTROL_UNSATISFIABLE,
+        detail,
+        tool,
+        ..UnsupportedControl::default()
+    }))
+}
+
+fn tool_flags(config: &[String], request: &OpenRequest) -> Result<Vec<String>, Error> {
+    let Some(policy) = ToolChoice::parse(request.tool_choice.as_deref())
+        .map_err(|err| selection_refusal(err.to_string(), String::new()))?
+    else {
+        return Ok(Vec::new());
+    };
+    if config.iter().any(|arg| {
+        matches!(
+            arg.split('=').next(),
+            Some(
+                "--tools"
+                    | "-t"
+                    | "--exclude-tools"
+                    | "-xt"
+                    | "--no-tools"
+                    | "-nt"
+                    | "--no-builtin-tools"
+                    | "-nbt"
+            )
+        )
+    }) {
+        return Err(selection_refusal(
+            "Pi launch arguments already select tools".into(),
+            String::new(),
+        ));
+    }
+    let allow = policy.allowed.is_some();
+    let names = policy.allowed.or(policy.disallowed).unwrap_or_default();
+    if let Some(name) = names.iter().find(|name| {
+        name.is_empty()
+            || name.trim() != *name
+            || name.contains([',', '*', '\0'])
+            || name.starts_with(['+', '-'])
+    }) {
+        return Err(selection_refusal(
+            "the name is not a literal Pi tool selector".into(),
+            name.clone(),
+        ));
+    }
+    let mut selection = names.join(",");
+    if allow && !names.is_empty() && !names.iter().any(|name| name.starts_with("mcp__")) {
+        selection.push_str(",mcp__");
+    }
+    let flag = if allow { "--tools" } else { "--exclude-tools" };
+    Ok(vec![flag.to_owned(), selection])
 }
 
 impl Adapter {
@@ -64,7 +128,15 @@ impl Adapter {
         if config.journal_capacity == 0 {
             config.journal_capacity = DEFAULT_JOURNAL_CAPACITY;
         }
-        Ok(Self { config })
+        Ok(Self {
+            config,
+            runtime: Runtime::default(),
+        })
+    }
+
+    pub fn with_runtime(mut self, runtime: Runtime) -> Self {
+        self.runtime = runtime;
+        self
     }
 
     pub fn process_config(&self) -> ProcessConfig {
@@ -85,7 +157,6 @@ impl Adapter {
         if request.participant.id.as_str().is_empty() {
             return Err(Error::InvalidParticipant);
         }
-        refuse_unadvertised_settings(request, &self.describe().capabilities)?;
         if let Some(policy) = &request.compaction_policy {
             if policy.kind != CompactionKind::AUTO && policy.kind != CompactionKind::OFF {
                 return Err(Error::UnsupportedControl(Box::new(UnsupportedControl {
@@ -99,47 +170,50 @@ impl Adapter {
         }
         if request.reopen {
             read_binding(&request.native_session_id)?;
+            return Err(Error::UnsupportedControl(Box::new(
+                UnsupportedControl::unadvertised(FEATURE_OPEN_REOPEN),
+            )));
         }
+        refuse_unadvertised_settings(request, &self.describe().capabilities)?;
+        tool_flags(&self.config.args, request)?;
         Ok(())
     }
 
     pub fn describe(&self) -> Descriptor {
-        let feature = |level, reason: &str| FeatureSupport {
-            level,
-            reason: reason.into(),
-            ..FeatureSupport::default()
-        };
-        let opening = |level, reason: &str| FeatureSupport {
-            modes: vec![MODE_SESSION_OPEN.into(), MODE_SESSION_LIVE.into()],
-            ..feature(level, reason)
-        };
-        let features: BTreeMap<String, FeatureSupport> = [
-            ("protocol.initialize", feature(SupportLevel::EMULATED, "Pi has no negotiation; readiness is a get_state handshake")),
-            ("capabilities", feature(SupportLevel::EMULATED, "conservative descriptor synthesized for the pinned RPC vocabulary")),
-            (FEATURE_OPEN_REOPEN, feature(SupportLevel::NATIVE, "switch_session loads the bound session file; an absent, empty or mismatched file is refused")),
-            ("session.open", feature(SupportLevel::EMULATED, "one ready Pi process is associated with one OAP session")),
-            ("session.state", feature(SupportLevel::EMULATED, "adapter projection reconciled with get_state")),
-            ("session.message.submit", feature(SupportLevel::EMULATED, "successful prompt response proves admission only")),
-            ("session.message.delivery.auto", feature(SupportLevel::EMULATED, "idle auto is normalized to native prompt/start")),
-            (FEATURE_DELIVERY_QUEUE, feature(SupportLevel::UNAVAILABLE, "v0.1 admission cannot expose Pi queued prompt semantics safely")),
-            (FEATURE_DELIVERY_STEER, feature(SupportLevel::EMULATED, "guidance rides Pi's native steer command and settles at the turn boundary Pi injects it")),
-            ("run.streaming", feature(SupportLevel::NATIVE, "")),
-            ("run.status", feature(SupportLevel::EMULATED, "")),
-            ("run.cancel", feature(SupportLevel::DEGRADED, "abort intent is local; agent_settled remains terminal authority")),
-            ("run.resume", feature(SupportLevel::DEGRADED, "bounded process-memory replay")),
-            ("run.reconciliation", feature(SupportLevel::EMULATED, "get_state reconciles streaming state")),
-            ("run.replay", feature(SupportLevel::DEGRADED, "bounded adapter journal; gaps explicit")),
-            ("action.tools", feature(SupportLevel::DEGRADED, "observed tool lifecycle only; no portable catalog")),
-            ("action.tools.execute", feature(SupportLevel::UNAVAILABLE, "Pi executes tools internally")),
-            ("action.permissions", feature(SupportLevel::UNAVAILABLE, "extension dialogs are generic user input, not permissions")),
-            (FEATURE_SESSION_REASONING, opening(SupportLevel::NATIVE, "set_thinking_level once the process is ready and again between runs, confirmed by get_state; a level Pi does not run the model at is refused, and a live change restores the level it replaced")),
-            (FEATURE_SESSION_COMPACT, feature(SupportLevel::NATIVE, "a compaction request on an idle session runs Pi's compact command, with focus as its custom instructions; Pi never continues the turn, so continue is refused")),
-            (FEATURE_RUN_COMPACTION, feature(SupportLevel::NATIVE, "Pi's compaction_start and compaction_end inside a prompt run, threshold and overflow alike, become the run's compaction events; it compacts before agent_settled, so the run is still open")),
-            (FEATURE_COMPACTION_POLICY, opening(SupportLevel::NATIVE, "set_auto_compaction switches Pi's own threshold on or off, at open and between runs; its threshold is a settings-file reserve, so share and tokens are refused")),
+        let mut features: std::collections::BTreeMap<_, _> = [
+            "protocol.initialize",
+            "capabilities",
+            "session.open",
+            "session.state",
+            "session.message.submit",
+            "session.message.delivery.auto",
         ]
         .into_iter()
-        .map(|(key, support)| (key.to_owned(), support))
+        .map(|key| (key, SupportLevel::EMULATED))
+        .chain([
+            ("run.streaming", SupportLevel::NATIVE),
+            ("action.tools", SupportLevel::DEGRADED),
+        ])
+        .map(|(key, level)| {
+            (
+                key.to_owned(),
+                FeatureSupport {
+                    level,
+                    ..FeatureSupport::default()
+                },
+            )
+        })
         .collect();
+        features.insert(
+            FEATURE_SESSION_TOOL_SELECTION.into(),
+            FeatureSupport {
+                level: SupportLevel::NATIVE,
+                scope: SCOPE_SESSION.into(),
+                modes: vec![MODE_SESSION_OPEN.into()],
+                reason: "Pi applies tool names at process start".into(),
+                ..FeatureSupport::default()
+            },
+        );
         Descriptor {
             capabilities: CapabilityDescriptor {
                 endpoint: EndpointDescriptor {
@@ -153,17 +227,15 @@ impl Adapter {
                 features,
                 ..CapabilityDescriptor::default()
             },
-            capability_revision: pin().capability_revision.clone(),
+            capability_revision: capability_revision(),
+            max_active_runs_per_session: 1,
             journal: JournalDescriptor {
                 scope: "session".into(),
                 persistence: "process_memory".into(),
-                replay: SupportLevel::DEGRADED,
+                replay: SupportLevel::UNAVAILABLE,
                 capacity: self.config.journal_capacity,
             },
-            max_active_runs_per_session: 1,
-            interactive_gates: false,
-            cancellation_target: "run".into(),
-            cancellation_implementation: "native_abort_with_agent_settled_authority".into(),
+            ..Descriptor::default()
         }
     }
 }
@@ -176,7 +248,23 @@ impl AdapterContract for Adapter {
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             self.admit(&request)?;
-            Err(refused("opening a session is not implemented yet"))
+            let mut config = self.process_config();
+            config.args.extend(tool_flags(&self.config.args, &request)?);
+            let runtime = self.runtime.clone();
+            off_thread(move || {
+                let (process, initial) =
+                    Process::start(&config, Some(Instant::now() + START_TIMEOUT))
+                        .map_err(Error::harness)?;
+                Session::open(
+                    process,
+                    initial,
+                    request.session_id,
+                    request.tool_choice,
+                    &runtime,
+                )
+                .map(|session| Box::new(session) as Box<dyn SessionContract>)
+            })
+            .await
         })
     }
 }

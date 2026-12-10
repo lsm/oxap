@@ -2,7 +2,7 @@
 name = "oxap-adapter-hermes"
 version = "0.1.0"
 edition = "2021"
-description = "The Open Agent Protocol adapter over the Hermes TUI gateway on stdio"
+description = "The OXAP adapter over the Hermes TUI gateway on stdio"
 repository = "https://github.com/lsm/oxap"
 license = "CC0-1.0"
 publish = false

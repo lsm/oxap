@@ -50,8 +50,8 @@ def main():
         store = root / "store"
         store.mkdir()
         if args.hub is None and args.rust_hub is None:
-            goap = root / "goap"
-            built = subprocess.run(["go", "build", "-o", str(goap), "./go/cmd/goap"], capture_output=True, text=True)
+            goxap = root / "goxap"
+            built = subprocess.run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], capture_output=True, text=True)
             assert built.returncode == 0, built.stderr
         launcher = root / "dsh"
         launcher.write_text(f"#!/bin/sh\nexec {sys.executable} -I {FIXTURE} --runtime {store}\n")
@@ -64,7 +64,7 @@ def main():
             registry = {"agent": {"stdio": "multi_session", "session_history": str(history), **registry}}
             command = [str(args.hub.resolve()), "serve", "--config", str(root / "hub.json")]
         else:
-            hub = [str(args.rust_hub.resolve())] if args.rust_hub else [str(goap)]
+            hub = [str(args.rust_hub.resolve())] if args.rust_hub else [str(goxap)]
             command = [*hub, "serve", "--stdio", "--config", str(root / "hub.json"), "--session-history", str(history)]
         (root / "hub.json").write_text(json.dumps(registry))
 

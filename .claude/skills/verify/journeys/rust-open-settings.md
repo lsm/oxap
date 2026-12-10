@@ -4,14 +4,14 @@ From the repository root, run:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test open_settings
-python3 .claude/skills/verify/scripts/rust-open-settings.py --output-dir /tmp/oap-open-settings-<unique>
+python3 .claude/skills/verify/scripts/rust-open-settings.py --output-dir /tmp/oxap-open-settings-<unique>
 ```
 
 The helper builds Go's public validator, Rust's public `validate` example and
-ReleaseSafe `oapx`, then replays synthetic opens, their repairs and controls.
+ReleaseSafe `oxap`, then replays synthetic opens, their repairs and controls.
 Inspect `results.json` and retained inputs/stdout/stderr: exact code sets,
 semantic phases, exits and diagnostic indices must agree across all three.
-Repeated diagnostics on one response remain observable. Direct `oapx validate`
+Repeated diagnostics on one response remain observable. Direct `oxap validate`
 avoids Zig fixture-test cache reuse. No endpoint or real data is read.
 
 Supplying reasoning or a compaction policy requires affirmative disclosure of
@@ -37,7 +37,7 @@ correct refusals and repaired traces remain valid.
 With no concurrent edit or build in this worktree, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-open-settings.py --mutation-check --output-dir /tmp/oap-open-settings-mutations-<unique>
+python3 .claude/skills/verify/scripts/rust-open-settings.py --mutation-check --output-dir /tmp/oxap-open-settings-mutations-<unique>
 ```
 
 Every mutation must compile and produce its exact changed public result,
@@ -64,7 +64,7 @@ For live updates and compaction diagnostics, compare the public expected/actual
 values and related request/run identities too:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-compaction-live-settings.py --output-dir /tmp/oap-live-settings-details-<unique>
+python3 .claude/skills/verify/scripts/rust-compaction-live-settings.py --output-dir /tmp/oxap-live-settings-details-<unique>
 ```
 
 Inspect `results.json` and raw outputs. Every declared verdict and structured

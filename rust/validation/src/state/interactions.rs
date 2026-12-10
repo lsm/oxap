@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use oxap_protocol::*;
 
-use super::{os, payload, s, State};
+use super::{os, payload, s, RevisionUse, State};
 use crate::codes;
 
 #[derive(Default)]
@@ -225,7 +225,12 @@ impl State {
         }
     }
 
-    pub(super) fn participants_from(&mut self, at: (usize, usize), e: &Envelope) {
+    pub(super) fn participants_from(
+        &mut self,
+        at: (usize, usize),
+        e: &Envelope,
+        revision_use: RevisionUse,
+    ) {
         let t = &e.envelope_type;
         if *t == EnvelopeType::PROTOCOL_INITIALIZE_REQUEST {
             let p: InitializeRequest = payload(e);
@@ -283,9 +288,9 @@ impl State {
         {
             self.resolution_request(at, e, "input");
         } else if *t == EnvelopeType::ACTION_CALL_RESOLVE_REQUEST {
-            self.control_resolve_request(at, e);
+            self.control_resolve_request(at, e, revision_use);
         } else if *t == EnvelopeType::ACTION_CALL_RESOLVE_RESPONSE {
-            self.control_resolve_response(at, e);
+            self.control_resolve_response(at, e, revision_use);
         }
     }
 
@@ -303,7 +308,13 @@ impl State {
         }
     }
 
-    pub(super) fn live_run_event(&mut self, at: (usize, usize), e: &Envelope, run_id: &str) {
+    pub(super) fn live_run_event(
+        &mut self,
+        at: (usize, usize),
+        e: &Envelope,
+        run_id: &str,
+        revision_use: RevisionUse,
+    ) {
         let t = &e.envelope_type;
         let gated = if tool_step(t).is_some() {
             Some("tools")
@@ -323,7 +334,7 @@ impl State {
             None
         };
         if let Some(name) = gated {
-            self.feature(at, e, name);
+            self.feature(at, e, name, revision_use);
         }
         if let Some(step) = tool_step(t) {
             self.tool(at, e, run_id, step);
@@ -741,18 +752,32 @@ impl State {
         }
     }
 
-    pub(super) fn feature(&mut self, at: (usize, usize), e: &Envelope, name: &str) {
+    pub(super) fn feature(
+        &mut self,
+        at: (usize, usize),
+        e: &Envelope,
+        name: &str,
+        revision_use: RevisionUse,
+    ) {
         let keys = [
             name.to_owned(),
             format!("session.message.{name}"),
             format!("agent_control.{name}"),
             format!("action.{name}"),
         ];
-        self.feature_keys(at, e, &keys);
+        self.feature_keys(at, e, &keys, revision_use);
     }
 
-    pub(super) fn feature_keys(&mut self, at: (usize, usize), e: &Envelope, keys: &[String]) {
-        if !self.settling && (self.current_capability.is_empty() || self.capabilities_stale) {
+    pub(super) fn feature_keys(
+        &mut self,
+        at: (usize, usize),
+        e: &Envelope,
+        keys: &[String],
+        revision_use: RevisionUse,
+    ) {
+        if revision_use == RevisionUse::Ordinary
+            && (self.current_capability.is_empty() || self.capabilities_stale)
+        {
             self.add(
                 codes::UNAVAILABLE_CAPABILITY,
                 at,
@@ -763,7 +788,7 @@ impl State {
             return;
         }
         let revision = e.capability_revision.clone().unwrap_or_default();
-        if !self.settling && revision != self.current_capability {
+        if revision_use == RevisionUse::Ordinary && revision != self.current_capability {
             let current = self.current_capability.clone();
             self.add_expected(
                 codes::STALE_CAPABILITY_REVISION,
@@ -794,7 +819,12 @@ impl State {
         }
     }
 
-    pub(super) fn feature_for(&mut self, at: (usize, usize), e: &Envelope) {
+    pub(super) fn feature_for(
+        &mut self,
+        at: (usize, usize),
+        e: &Envelope,
+        revision_use: RevisionUse,
+    ) {
         if self.extension_scoped(&e.envelope_type)
             || super::runs::RUN_EVENTS.contains(&e.envelope_type)
         {
@@ -815,7 +845,7 @@ impl State {
                 return;
             }
             let key = format!("delivery.{}", delivery.as_str());
-            self.feature(at, e, &key);
+            self.feature(at, e, &key, revision_use);
             return;
         } else if *t == *EnvelopeType::SESSION_COMPACT_REQUEST.as_str() {
             FEATURE_SESSION_COMPACT
@@ -828,6 +858,6 @@ impl State {
         } else {
             return;
         };
-        self.feature(at, e, name);
+        self.feature(at, e, name, revision_use);
     }
 }

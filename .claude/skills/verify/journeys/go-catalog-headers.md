@@ -3,7 +3,7 @@
 With the shared setup in `SKILL.md`, run:
 
 ```sh
-NODE_ENV=test python3 .claude/skills/verify/scripts/go-catalog-headers.py /tmp/oap-go-catalog-headers-<unique-name>
+NODE_ENV=test python3 .claude/skills/verify/scripts/go-catalog-headers.py /tmp/oxap-go-catalog-headers-<unique-name>
 ```
 
 Require exit 0 and `PASS`. A standalone Go consumer drives the actual provider

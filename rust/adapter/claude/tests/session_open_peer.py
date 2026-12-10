@@ -12,7 +12,7 @@ assert Path(os.environ["HOME"]) == Path.cwd()
 mode = os.environ["MODE"]
 if mode == "provider":
     assert os.environ["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:1/gateway"
-    assert os.environ["ANTHROPIC_API_KEY"] == "oap-unauthenticated"
+    assert os.environ["ANTHROPIC_API_KEY"] == "oxap-unauthenticated"
     assert "ANTHROPIC_AUTH_TOKEN" not in os.environ
     assert "CLAUDE_CODE_OAUTH_TOKEN" not in os.environ
     assert os.environ["ANTHROPIC_CUSTOM_HEADERS"] == "X-Host: first\nX-Trace: two words\nx-trace: third"
@@ -395,7 +395,7 @@ if mode in {"submit-text", "submit-parts", "submit-abandon"} or mode.startswith(
     wire = json.dumps(expected, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
     wire = wire.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     assert raw == wire + "\n", raw
-    if mode == "admission-control-routing":
+    if mode in {"admission-control-routing", "admission-terminal-cleanup"}:
         def send_control(request_id, subtype, **fields):
             print(json.dumps({"type": "control_request", "request_id": request_id,
                               "request": dict(fields, subtype=subtype)}), flush=True)
@@ -411,10 +411,31 @@ if mode in {"submit-text", "submit-parts", "submit-abandon"} or mode.startswith(
             send_control(request_id, "can_use_tool", tool_name="Read", tool_use_id="tool",
                          input={"file_path": "fixture.txt"})
 
-        send_control("hook", "hook_callback", callback_id="oap_tool_selection",
+        if mode == "admission-terminal-cleanup":
+            def observe(raw):
+                print(json.dumps(dict(raw, session_id=binding)), flush=True)
+
+            marker = {"user_message_uuid": frame["uuid"], "user_message_uuids": []}
+            observe(dict(frames[6]["raw"], **marker))
+            observe({"type": "assistant", "message": {"model": "claude-test", "content": [
+                {"type": "tool_use", "id": "tool", "name": "Read",
+                 "input": {"file_path": "fixture.txt"}},
+            ]}})
+            ask("pending-permission")
+            observe({"type": "system", "subtype": "status", "status": "compacting"})
+            result = dict(frames[8]["raw"], **marker)
+            observe(result)
+            observe(result)
+            read_reply("pending-permission", subtype="error", error="claude adapter: run settled")
+            assert select.select([sys.stdin], [], [], 5)[0], "session did not close"
+            assert not sys.stdin.readline(), "unexpected duplicate reply"
+            Path("eof").touch()
+            sys.exit(0)
+
+        send_control("hook", "hook_callback", callback_id="oxap_tool_selection",
                      input={"hook_event_name": "PreToolUse"})
         read_reply("hook", subtype="success", response={})
-        send_control("invalid-hook", "hook_callback", callback_id="oap_tool_selection",
+        send_control("invalid-hook", "hook_callback", callback_id="oxap_tool_selection",
                      input={"hook_event_name": "PostToolUse"})
         read_reply("invalid-hook", subtype="error", error="claude adapter: unregistered hook callback")
         ask("before-echo")

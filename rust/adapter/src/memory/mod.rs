@@ -38,7 +38,7 @@ use crate::{
 pub const DEFAULT_JOURNAL_CAPACITY: usize = 64;
 pub const MODEL_PRIMARY: &str = "reference-model-a";
 pub const MODEL_SECONDARY: &str = "reference-model-b";
-pub const CAPABILITY_REVISION: &str = "reference-memory-v20";
+pub const CAPABILITY_REVISION: &str = "reference-memory-v21";
 const RAW_CAPABILITY_REVISION: &str = "reference-memory-v19";
 pub const FIXED_RESULT: &str = r#"{"ok":true}"#;
 pub const SCRIPTED_TOOL: &str = "scripted_tool";
@@ -179,6 +179,9 @@ pub struct Config {
 
 #[derive(Clone, Default)]
 struct KeptSession {
+    tool_choice: Option<Box<RawValue>>,
+    tool_policy: Option<ToolChoice>,
+    skill_choice: Option<SkillChoice>,
     model: String,
     policy: Option<CompactionPolicy>,
 }
@@ -429,21 +432,52 @@ impl Memory {
 
     pub fn check_admission(&self, request: &OpenRequest) -> Result<(), Error> {
         let attached = admit_tool_sources(request)?;
-        admit_provided_tools(request, &attached)?;
+        let provided = admit_provided_tools(request, &attached)?;
+        self.opening_tool_policy(request, &provided)?;
         compaction_threshold(request.compaction_policy.as_ref()).map(|_| ())
+    }
+
+    fn opening_tool_policy(
+        &self,
+        request: &OpenRequest,
+        provided: &[ToolDefinition],
+    ) -> Result<Option<ToolChoice>, Error> {
+        if request.tool_choice.is_some() || request.skill_choice.is_some() {
+            crate::refuse_unadvertised_settings(request, &self.describe().capabilities)?;
+        }
+        controls::opening_tool_policy(request, provided)
     }
 
     fn claim(
         &self,
         id: &str,
-        reopen: bool,
+        request: &OpenRequest,
+        tool_policy: Option<&ToolChoice>,
     ) -> Result<(KeptSession, Option<RecoveryMetadata>), Error> {
         let mut closed = self
             .closed
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(kept) = closed.get(id).filter(|_| request.reopen) {
+            for (changed, feature, detail) in [
+                (
+                    request.skill_choice.is_some() && request.skill_choice != kept.skill_choice,
+                    FEATURE_SESSION_SKILL_SELECTION,
+                    "a reopen retains its original skill choice",
+                ),
+                (
+                    tool_policy.is_some() && tool_policy != kept.tool_policy.as_ref(),
+                    FEATURE_SESSION_TOOL_SELECTION,
+                    "a reopen retains its original tool choice",
+                ),
+            ] {
+                if changed {
+                    return Err(controls::unsatisfiable(feature, detail.into()));
+                }
+            }
+        }
         let kept = closed.remove(id);
-        match (reopen, kept) {
+        match (request.reopen, kept) {
             (false, _) => Ok((KeptSession::default(), None)),
             (true, None) => Err(Error::UnknownSession(SessionId::from(id))),
             (true, Some(kept)) => Ok((
@@ -466,6 +500,7 @@ impl Memory {
             KeptSession {
                 model: model.to_owned(),
                 policy,
+                ..KeptSession::default()
             },
         );
     }
@@ -483,7 +518,9 @@ impl Memory {
         };
         let mut policy = request.compaction_policy.clone();
         let mut threshold = compaction_threshold(policy.as_ref())?;
-        let (kept, recovery) = self.claim(&id, request.reopen)?;
+        let tool_policy = self.opening_tool_policy(request, &provided)?;
+        let (kept, recovery) = self.claim(&id, request, tool_policy.as_ref())?;
+        let tool_policy = tool_policy.or(kept.tool_policy);
         if policy.is_none() && kept.policy.is_some() {
             policy = kept.policy;
             threshold = compaction_threshold(policy.as_ref())?;
@@ -494,6 +531,8 @@ impl Memory {
             updated_at_ms: self.clock.now_ms(),
             sources: session_sources(&attached),
             current_model_id: kept.model,
+            tool_choice: kept.tool_choice.or_else(|| request.tool_choice.clone()),
+            skill_choice: kept.skill_choice.or_else(|| request.skill_choice.clone()),
             recovery,
             compaction_policy: Some(effective_policy(policy.as_ref())),
             ..SessionState::default()
@@ -506,6 +545,7 @@ impl Memory {
             capacity: self.capacity,
             participant: request.participant.id.clone(),
             state,
+            tool_policy,
             attached,
             provided,
             closed: false,

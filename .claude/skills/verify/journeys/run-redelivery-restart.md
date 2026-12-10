@@ -1,14 +1,14 @@
 ## Queued prompt after a hub restart journey
 
 After changing how a reopen handles queued prompts (Decision 0050 rule 1),
-kill a real `goap serve --stdio --session-history <path>` with a prompt queued and
+kill a real `goxap serve --stdio --session-history <path>` with a prompt queued and
 reopen the session on a fresh one:
 
 ```sh
-python3 .claude/skills/verify/scripts/run-redelivery-restart.py --output-dir /tmp/oap-run-redelivery-<unique-name>
+python3 .claude/skills/verify/scripts/run-redelivery-restart.py --output-dir /tmp/oxap-run-redelivery-<unique-name>
 ```
 
-The script builds `goap` and serves a fake OpenCode server from its own process,
+The script builds `goxap` and serves a fake OpenCode server from its own process,
 so the native session, and the queued prompt in its inbox, outlive both hubs.
 The first hub starts a run that never ends, queues a second prompt and is
 killed with SIGKILL. `<path>.runs` must then hold three records. The second hub
@@ -36,7 +36,7 @@ re-delivery itself is pinned by
 adapter, not by a real process.
 
 `--hub zig/zig-out/bin/oxap` drives a built `oxap` (`oxap serve --config`)
-instead of building `goap`, with every check above unchanged. The Zig memory
+instead of building `goxap`, with every check above unchanged. The Zig memory
 adapter refuses a reopen after a restart too, so Zig's re-delivery is likewise
 pinned by `a reopen redelivers a prompt a restart left queued under a new run
 id` in `zig/src/hub/hub.zig`.

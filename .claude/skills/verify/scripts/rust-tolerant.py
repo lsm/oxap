@@ -26,8 +26,8 @@ def main():
     output = Path(parser.parse_args().output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
     rust = NATIVE["build_native"](output)
-    goap = output / "goap"
-    result = NATIVE["run"](["go", "build", "-o", goap, "./go/cmd/goap"], output, "go-build")
+    goxap = output / "goxap"
+    result = NATIVE["run"](["go", "build", "-o", goxap, "./go/cmd/goxap"], output, "go-build")
     assert result.returncode == 0, result.stderr
     results = []
     failures = []
@@ -37,7 +37,7 @@ def main():
         path.write_text(json.dumps(trace))
         flags = [v for directory in directories for v in ["--pack", directory]]
         for mode, valid in [("strict", strict), ("tolerant", tolerant)]:
-            go = NATIVE["run"]([goap, "validate", "--format", "json", "--mode", mode, *flags, path], output, label + "." + mode + ".go")
+            go = NATIVE["run"]([goxap, "validate", "--format", "json", "--mode", mode, *flags, path], output, label + "." + mode + ".go")
             rs = NATIVE["run"]([rust, *(["--tolerant"] if mode == "tolerant" else []), *flags, path], output, label + "." + mode + ".rust")
             go_report, rust_report = json.loads(go.stdout)[0], json.loads(rs.stdout)
             pointers = {"ext-packed-type-malformed":"/payload", "started-const":"/payload/status"}
@@ -251,7 +251,7 @@ def main():
     groups = collections.defaultdict(list)
     for fixture in manifest:
         if fixture["kind"] == "load-invalid":
-            codes = NATIVE["load_refusal"](goap, rust, fixture, output, tolerant=True)
+            codes = NATIVE["load_refusal"](goxap, rust, fixture, output, tolerant=True)
             results.append({"id":fixture["id"], "mode":"tolerant", "load_codes":codes})
         elif fixture["kind"] == "semantic-invalid" and fixture.get("packs"):
             judge(fixture["id"], json.loads((ROOT / "fixtures" / fixture["path"]).read_text()),
@@ -261,7 +261,7 @@ def main():
     for index, (packs, fixtures) in enumerate(sorted(groups.items())):
         flags = [v for pack in packs for v in ["--pack", ROOT / "fixtures" / pack]]
         paths = [ROOT / "fixtures" / f["path"] for f in fixtures]
-        go = NATIVE["run"]([goap, "validate", "--format", "json", "--mode", "tolerant", *flags, *paths], output, f"positives-{index}.go")
+        go = NATIVE["run"]([goxap, "validate", "--format", "json", "--mode", "tolerant", *flags, *paths], output, f"positives-{index}.go")
         rs = NATIVE["run"]([rust, "--tolerant", *flags, *paths], output, f"positives-{index}.rust")
         go_reports = json.loads(go.stdout)
         rust_reports = [json.loads(line) for line in rs.stdout.splitlines()]

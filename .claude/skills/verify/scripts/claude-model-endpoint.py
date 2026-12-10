@@ -151,7 +151,7 @@ def verify(binary, root, endpoint, key, auth):
     environment = {"PATH": os.defpath, "HOME": str(root), "TMPDIR": str(root),
                    "OXAP_KEYCHAIN_SERVICE": f"oxap-verify-{uuid.uuid4()}", "NODE_ENV": "test", VARIABLE: key}
     command = [str(binary), "serve", "--config", str(registry)]
-    fixture = ROOT / "go/cmd/goap/testdata/parity/claude/scenario.jsonl"
+    fixture = ROOT / "go/cmd/goxap/testdata/parity/claude/scenario.jsonl"
     frames = [json.loads(line) for line in fixture.read_text().splitlines()]
     opening = frames[2]
     submit = frames[4]

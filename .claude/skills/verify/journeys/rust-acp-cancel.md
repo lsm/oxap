@@ -4,8 +4,8 @@ Follow shared setup and the verification mutex in SKILL.md. Run from the
 repository root with the ReleaseSafe validator built and fresh output paths.
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-cancel.py --output-dir /tmp/oap-cancel-public-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-cancel-ownership.py --output-dir /tmp/oap-cancel-ownership-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-cancel.py --output-dir /tmp/oxap-cancel-public-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-cancel-ownership.py --output-dir /tmp/oxap-cancel-ownership-<unique>
 ```
 
 The first command uses normal public Go/Rust Adapter and Session consumers

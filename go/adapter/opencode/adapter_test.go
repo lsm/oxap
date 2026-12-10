@@ -15,7 +15,7 @@ func TestTwoAdaptersMintDistinctNativeMessageIDs(t *testing.T) {
 			t.Fatal(err)
 		}
 		id := adapter.ids.NewID("opencode-message")
-		if !native.MessageID(id).Valid() || !strings.HasPrefix(id, "msg_oap") || !strings.HasSuffix(id, "0000000000000001") {
+		if !native.MessageID(id).Valid() || !strings.HasPrefix(id, "msg_oxap") || !strings.HasSuffix(id, "0000000000000001") {
 			t.Fatalf("minted %q", id)
 		}
 		minted = append(minted, id)

@@ -88,7 +88,7 @@
     },
     "session.open": {
       "level": "emulated",
-      "reason": "one ready Pi process is associated with one OAP session"
+      "reason": "one ready Pi process is associated with one OXAP session"
     },
     "session.open.reopen": {
       "level": "native",
@@ -101,6 +101,12 @@
         "session_open",
         "session_live"
       ]
+    },
+    "session.tool_selection": {
+      "level": "native",
+      "scope": "session",
+      "modes": ["session_open"],
+      "reason": "Pi applies tool names at process start"
     },
     "session.state": {
       "level": "emulated",

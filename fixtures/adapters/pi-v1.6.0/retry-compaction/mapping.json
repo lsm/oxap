@@ -12,7 +12,7 @@
     "direction": "pi-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "adapter reducer projection"
+    "oxap": "adapter reducer projection"
   },
   {
     "index": 3,
@@ -27,7 +27,7 @@
     "direction": "pi-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "run.compaction.started"
+    "oxap": "run.compaction.started"
   },
   {
     "index": 5,
@@ -35,7 +35,7 @@
     "direction": "pi-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "run.compaction.ended"
+    "oxap": "run.compaction.ended"
   },
   {
     "index": 6,
@@ -43,7 +43,7 @@
     "direction": "pi-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "adapter reducer projection"
+    "oxap": "adapter reducer projection"
   },
   {
     "index": 7,
@@ -51,6 +51,6 @@
     "direction": "pi-to-host",
     "classification": "mapped",
     "fidelity": "normalized",
-    "oap": "adapter reducer projection"
+    "oxap": "adapter reducer projection"
   }
 ]

@@ -18,7 +18,7 @@ fn server(script: &str) -> ProcessConfig {
         env: Some(vec!["PATH=/usr/bin:/bin".into()]),
         shutdown_timeout: Some(Duration::from_secs(2)),
         client_info: ClientInfo {
-            name: "open-agent-protocol".into(),
+            name: "oxap".into(),
             version: "0.1".into(),
             ..ClientInfo::default()
         },
@@ -39,7 +39,7 @@ fn the_handshake_speaks_the_unversioned_wire_and_announces_initialized() {
     assert_eq!(process.close(), Ok(()));
     assert_eq!(
         process.stderr(),
-        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"open-agent-protocol\",\"version\":\"0.1\"}}}\n{\"method\":\"initialized\"}\napp-server --listen stdio://"
+        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"oxap\",\"version\":\"0.1\"}}}\n{\"method\":\"initialized\"}\napp-server --listen stdio://"
     );
 }
 
@@ -137,7 +137,7 @@ fn configured_capabilities_ride_in_the_initialize_params() {
     assert_eq!(process.close(), Ok(()));
     assert_eq!(
         process.stderr(),
-        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"open-agent-protocol\",\"version\":\"0.1\"},\"capabilities\":{\"experimentalApi\":true,\"optOutNotificationMethods\":[\"item/started\"],\"extensions\":{\"z\":{\"on\":true}}}}}"
+        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"oxap\",\"version\":\"0.1\"},\"capabilities\":{\"experimentalApi\":true,\"optOutNotificationMethods\":[\"item/started\"],\"extensions\":{\"z\":{\"on\":true}}}}}"
     );
 }
 

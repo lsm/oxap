@@ -1,10 +1,10 @@
-# OAP Endpoint Binding: Envelopes Over stdio
+# OXAP Endpoint Binding: Envelopes Over stdio
 
 Status: proposed design
 Protocol: `oxap` version `0.2`
 Profile: `oxap.agent-control-core`
-Reference implementation: `goap serve agent`
-Conformance runner: `goap conformance`
+Reference implementation: `goxap serve agent`
+Conformance runner: `goxap conformance`
 
 Start the product binding with `oxap serve --config server.json`, selecting
 `agent.stdio: raw` and an adapter from `agent.adapters`.
@@ -18,23 +18,23 @@ binding below remains valid without a provider profile.
 
 ## What this binding is for
 
-An *endpoint* is one agent loop that speaks OAP natively. It is the role a
-harness takes when it stops being translated into OAP by an adapter and starts
-emitting OAP itself.
+An *endpoint* is one agent loop that speaks OXAP natively. It is the role a
+harness takes when it stops being translated into OXAP by an adapter and starts
+emitting OXAP itself.
 
 This binding exists because the repository had no answer for an implementer
 asking "what do I build, and how do I know it is right". The corpus tests
 adapters, which reduce native frames; an endpoint has no native frames.
 `adapter/adaptertest` is an in-process Go kit. `client/` and `clients/ts` speak
-HTTP+SSE. What was left was hand-assembling a trace and running `goap validate`
+HTTP+SSE. What was left was hand-assembling a trace and running `goxap validate`
 over it, which is authored files agreeing with each other.
 
 ## What this binding is not
 
-`goap serve --stdio` is a different thing and implementers should not build it.
+`goxap serve --stdio` is a different thing and implementers should not build it.
 That frontend exposes a **hub**: operations, an `adapter` dimension, cursor
 replay, and several subscriptions multiplexed over one pipe, each line wrapping
-an OAP envelope inside a transport object with its own numeric `id`.
+an OXAP envelope inside a transport object with its own numeric `id`.
 
 An endpoint implements none of that. It is one agent loop, not a registry of
 them, and it carries the envelopes themselves — the payload `servestdio` puts
@@ -47,7 +47,7 @@ a hub share a vocabulary and a correlation idea, and nothing else.
 ## Framing
 
 - One JSON object per line, encoded as UTF-8 and terminated by `\n`.
-- A line is either an **OAP envelope** — carrying `protocol`, `version`,
+- A line is either an **OXAP envelope** — carrying `protocol`, `version`,
   `profile`, `type` and `id` — or a **binding control frame**, carrying a
   `control` member and no `protocol` member. Envelopes are the protocol;
   control frames are this transport's own business, and the only one defined
@@ -66,7 +66,7 @@ a hub share a vocabulary and a correlation idea, and nothing else.
 
 ## Correlation
 
-OAP envelopes already correlate. This binding adds no transport id.
+OXAP envelopes already correlate. This binding adds no transport id.
 
 - A request envelope carries `id`. Its answer carries `in_reply_to` set to that
   `id`.
@@ -118,7 +118,7 @@ what the protocol promises:
 Cancellation settlement has its core ordering: an accepted
 `run.cancel.response` precedes the `run.cancelled` it confirms, including for an
 unstarted queue reservation. The Zig adapter endpoint writes that acknowledgement
-before draining cancellation events. Its oapx adapter releases a cancelled
+before draining cancellation events. Its oxap adapter releases a cancelled
 reservation within the request, so a buffered next submit or model switch sees
 the freed capacity without an intervening pump. Go's `serve/serveendpoint` holds
 the cancelled run's events from the moment it asks the adapter to cancel until
@@ -132,7 +132,7 @@ An accepted `session.task.cancel.response` also precedes the
 A host can read a task's output by sending `session.task.output.request` as an
 ordinary envelope. An adapter that supports the operation returns the
 correlated response; an adapter that does not returns `unsupported_feature`.
-The oapx adapter reads the job's output with the raw-byte offsets and UTF-8
+The oxap adapter reads the job's output with the raw-byte offsets and UTF-8
 replacement rule in [triggered runs](triggered-runs.md).
 
 ## Streaming is implicit
@@ -199,10 +199,10 @@ cancels queued runs (`lost` until restart recovery lands) and lets running
 runs finish, then the endpoint exits as at EOF; `force` exits at once without
 the settle window. Once one is accepted, an open, a submit or a compaction is
 refused `shutting_down`. The raw Agent binding of `oxap serve --config` and
-`goap serve agent` both serve it.
+`goxap serve agent` both serve it.
 Both also map signals: the first SIGINT or SIGTERM is a graceful shutdown and
 the second a forced one, each announced on stderr with the runs still active,
-and a third ends `goap serve agent` outright. Each stops reading stdin once
+and a third ends `goxap serve agent` outright. Each stops reading stdin once
 forced, and while draining keeps reading, so a host may still answer an
 interaction. The EOF mapping of rule 4 is pending in both.
 
@@ -280,7 +280,7 @@ can distinguish a clean end from a framing fault without parsing stderr.
 A host that has fallen behind, or that wants a run's events again, asks for
 them from a cursor.
 
-Replay is a **transport control frame**, not an OAP envelope. This is the same
+Replay is a **transport control frame**, not an OXAP envelope. This is the same
 place the HTTP binding puts it: `GET /sessions/{id}/events?after=5` carries its
 cursor in the query string, and a reconnecting SSE client carries it in
 `Last-Event-ID`. Neither is an envelope, because a cursor is a fact about one
@@ -371,9 +371,9 @@ host that wants the first should not be handed the third.
 
 ## Conformance
 
-`goap conformance --command "<cmd>"` spawns the command, drives a scripted
+`goxap conformance --command "<cmd>"` spawns the command, drives a scripted
 session over this binding, assembles every envelope it sent and received into a
-trace, and runs that trace through the same validator `goap validate` uses. It
+trace, and runs that trace through the same validator `goxap validate` uses. It
 then asserts the exit contract above.
 
 The Rust `oxap_conformance::run` API drives the same process contract and uses
@@ -385,7 +385,7 @@ runner's own opinion. The runner drives; the validator judges; they are
 different code, and the validator is the one the adapters are already held to.
 
 The runner drives a **process**, not an in-process adapter, so it works against
-any binary regardless of implementation language. `goap serve agent` is the
+any binary regardless of implementation language. `goxap serve agent` is the
 known-good target it is developed against.
 
 **What the script needs from you, and what it does not.** It drives one run,
@@ -423,7 +423,7 @@ request in the retired 0.1 envelope — and those exchanges are kept out of the 
 endpoint's answer is what is under test and the request is a fault the runner
 committed on purpose.
 
-`oapx conformance` judges each correlation inside one absolute probe budget
+`oxap conformance` judges each correlation inside one absolute probe budget
 rather than a fresh allowance per frame, so an endpoint that keeps writing
 frames nobody asked for cannot hold a correlation open indefinitely;
 `--timeout-ms` sets it. Two rules keep such a verdict about the endpoint rather

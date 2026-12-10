@@ -1012,18 +1012,27 @@ fn parseAnthropicEventType(data: []const u8, allocator: std.mem.Allocator) !Pars
     }
 
     if (std.mem.eql(u8, type_val.string, "error")) {
-        var err_msg: []const u8 = "anthropic api error";
-        if (obj.get("error")) |ev| {
-            if (ev == .object) {
-                if (ev.object.get("message")) |m| {
-                    if (m == .string) err_msg = m.string;
-                }
-            }
-        }
-        return .{ .api_error = try allocator.dupe(u8, err_msg) };
+        return .{ .api_error = try allocator.dupe(u8, apiErrorMessage(obj)) };
     }
 
     return .{ .none = {} };
+}
+
+fn apiErrorMessage(obj: std.json.ObjectMap) []const u8 {
+    const fallback = "anthropic api error";
+    const detail = obj.get("error") orelse return fallback;
+    if (detail != .object) return fallback;
+    const message = detail.object.get("message") orelse return fallback;
+    return if (message == .string) message.string else fallback;
+}
+
+fn rawApiError(allocator: std.mem.Allocator, body: []const u8) ?[]u8 {
+    const parsed = std.json.parseFromSlice(std.json.Value, allocator, body, .{}) catch return null;
+    defer parsed.deinit();
+    if (parsed.value != .object) return null;
+    const kind = parsed.value.object.get("type") orelse return null;
+    if (kind != .string or !std.mem.eql(u8, kind.string, "error")) return null;
+    return allocator.dupe(u8, apiErrorMessage(parsed.value.object)) catch null;
 }
 
 const ThreadCtx = struct {
@@ -1113,6 +1122,105 @@ fn buildAnthropicHeaders(allocator: std.mem.Allocator, api_key: []const u8, mode
     return out;
 }
 
+const RequestTarget = struct {
+    url: []const u8,
+    uri: std.Uri,
+    header_set: AnthropicHeaderSet,
+    user_agent: ?[]const u8,
+
+    fn deinit(self: *RequestTarget, allocator: std.mem.Allocator) void {
+        self.header_set.deinit(allocator);
+        allocator.free(self.url);
+        self.* = undefined;
+    }
+};
+
+fn buildRequestTarget(
+    allocator: std.mem.Allocator,
+    model: ai_types.Model,
+    api_key: []const u8,
+    conversation_id: ?[]const u8,
+) error{ BuildUrl, InvalidUrl, BuildHeaders }!RequestTarget {
+    const url = provider_catalog.joinModelUrlOwned(allocator, model, request_wire) catch return error.BuildUrl;
+    errdefer allocator.free(url);
+
+    const uri = std.Uri.parse(url) catch return error.InvalidUrl;
+
+    var header_set = buildAnthropicHeaders(allocator, api_key, model.headers) catch return error.BuildHeaders;
+    errdefer header_set.deinit(allocator);
+
+    const session_header = sessionHeaderFor(model);
+    if (conversation_id) |id| if (session_header) |name| {
+        header_set.headers.append(allocator, .{ .name = name, .value = id }) catch return error.BuildHeaders;
+    };
+
+    return .{
+        .url = url,
+        .uri = uri,
+        .header_set = header_set,
+        .user_agent = if (session_header != null) client_user_agent else null,
+    };
+}
+
+const SendError = error{ Cancelled, OpenFailed, SendFailed, ResponseFailed };
+
+fn sendAttempt(
+    client: *compat.http.HttpClient,
+    target: *const RequestTarget,
+    body: []const u8,
+    cancel_token: ?ai_types.CancelToken,
+    request: *?compat.http.Request,
+    head_buf: []u8,
+) SendError!compat.http.Response {
+    if (testCancelAt(cancel_token, .connect_setup)) return error.Cancelled;
+
+    request.* = client.openRequest(.POST, target.uri, .{
+        .extra_headers = target.header_set.headers.items,
+        .accept_encoding = "identity",
+        .user_agent = target.user_agent,
+    }) catch return error.OpenFailed;
+    const req = &request.*.?;
+    compat.http.sendRequest(req, body) catch return error.SendFailed;
+
+    if (testCancelAt(cancel_token, .response_headers)) return error.Cancelled;
+    return compat.http.receiveResponse(req, head_buf) catch return error.ResponseFailed;
+}
+
+fn sendWithRetry(
+    client: *compat.http.HttpClient,
+    target: *const RequestTarget,
+    body: []const u8,
+    retry_options: ?ai_types.RetryConfig,
+    cancel_token: ?ai_types.CancelToken,
+    request: *?compat.http.Request,
+    head_buf: []u8,
+) SendError!compat.http.Response {
+    var attempts = retry_util.Attempts.init(if (retry_options) |ro| ro.max_retry_delay_ms else null, if (retry_options) |ro| ro.max_rate_limit_retries else null);
+    const cancelled = if (cancel_token) |ct| ct.cancelled else null;
+
+    while (true) {
+        if (cancel_token) |ct| {
+            if (ct.isCancelled()) return error.Cancelled;
+        }
+        if (request.*) |*req| {
+            req.deinit();
+            request.* = null;
+        }
+
+        const response = sendAttempt(client, target, body, cancel_token, request, head_buf) catch |err| {
+            if (err == error.Cancelled) return err;
+            const delay = attempts.afterTransportError() orelse return err;
+            if (!retry_util.sleepMs(delay, cancelled)) return error.Cancelled;
+            continue;
+        };
+
+        if (response.head.status == .ok) return response;
+        const status_code: u16 = @intFromEnum(response.head.status);
+        const delay = attempts.afterStatus(status_code, retry_util.retryAfter(&response.head)) orelse return response;
+        if (!retry_util.sleepMs(delay, cancelled)) return error.Cancelled;
+    }
+}
+
 const ThinkingEnd = enum { ended, oom };
 
 fn endThinkingBlock(
@@ -1148,12 +1256,50 @@ fn endThinkingBlock(
     carried.release(allocator);
     return .ended;
 }
+
+const WorkerOutcome = union(enum) {
+    success: ai_types.AssistantMessage,
+    failure: ai_types.OwnedSlice(u8),
+
+    fn fail(message: []const u8) WorkerOutcome {
+        return .{ .failure = .initBorrowed(message) };
+    }
+
+    fn failOwned(message: []const u8) WorkerOutcome {
+        return .{ .failure = .initOwned(message) };
+    }
+};
+
+const RequestStorage = struct {
+    target: ?RequestTarget = null,
+    request: ?compat.http.Request = null,
+    head_buf: [4096]u8 = undefined,
+    transfer_buf: [4096]u8 = undefined,
+};
+
 fn runThread(ctx: *ThreadCtx) void {
     const allocator = ctx.allocator;
     const stream = ctx.stream;
     defer stream.markThreadDone();
+
+    var storage = RequestStorage{};
+    defer if (storage.target) |*target| target.deinit(allocator);
+    defer if (storage.request) |*request| request.deinit();
+
+    var outcome = requestOutcome(ctx, &storage);
+    ctx.deinit();
+    switch (outcome) {
+        .success => |message| ai_types.settleProviderOutcome(stream, message),
+        .failure => |*message| {
+            stream.completeWithError(message.slice());
+            message.deinit(allocator);
+        },
+    }
+}
+
+fn requestOutcome(ctx: *const ThreadCtx, storage: *RequestStorage) WorkerOutcome {
+    const allocator = ctx.allocator;
     const model = ctx.model;
-    const api_key = ctx.api_key;
     const request_body = ctx.request_body;
     const cancel_token = ctx.cancel_token;
     const on_payload_fn = ctx.on_payload_fn;
@@ -1165,167 +1311,50 @@ fn runThread(ctx: *ThreadCtx) void {
     }
 
     if (cancel_token) |ct| {
-        if (ct.isCancelled()) {
-            ctx.deinit();
-            stream.completeWithError("request cancelled");
-            return;
-        }
+        if (ct.isCancelled()) return .fail("request cancelled");
     }
 
-    const http_client = compat.http.sharedClient() catch {
-        ctx.deinit();
-        stream.completeWithError("HTTP client initialization failed");
-        return;
-    };
+    const http_client = compat.http.sharedClient() catch return .fail("HTTP client initialization failed");
+    storage.target = buildRequestTarget(allocator, model, ctx.api_key, ctx.conversation_id) catch |err| return .fail(switch (err) {
+        error.BuildUrl => "oom building url",
+        error.InvalidUrl => "invalid anthropic URL",
+        error.BuildHeaders => "oom headers",
+    });
 
-    const url = provider_catalog.joinModelUrlOwned(allocator, model, request_wire) catch {
-        ctx.deinit();
-        stream.completeWithError("oom building url");
-        return;
-    };
-    defer allocator.free(url);
-
-    const uri = std.Uri.parse(url) catch {
-        ctx.deinit();
-        stream.completeWithError("invalid anthropic URL");
-        return;
-    };
-
-    var header_set = buildAnthropicHeaders(allocator, api_key, model.headers) catch {
-        ctx.deinit();
-        stream.completeWithError("oom headers");
-        return;
-    };
-    defer header_set.deinit(allocator);
-    if (ctx.conversation_id) |id| if (sessionHeaderFor(model)) |header_name| {
-        header_set.headers.append(allocator, .{ .name = header_name, .value = id }) catch {
-            ctx.deinit();
-            stream.completeWithError("oom headers");
-            return;
-        };
-    };
-    const headers = header_set.headers.items;
-
-    var attempts = retry_util.Attempts.init(if (retry_options) |ro| ro.max_retry_delay_ms else null, if (retry_options) |ro| ro.max_rate_limit_retries else null);
-
-    var response: compat.http.Response = undefined;
-    var head_buf: [4096]u8 = undefined;
-    var last_error: ?[]u8 = null;
-    defer if (last_error) |e| allocator.free(e);
-    var req: compat.http.Request = undefined;
-    var req_initialized = false;
-    defer if (req_initialized) req.deinit();
-
-    while (true) {
-        if (cancel_token) |ct| {
-            if (ct.isCancelled()) {
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-        }
-
-        if (req_initialized) {
-            req.deinit();
-            req_initialized = false;
-        }
-
-        if (testCancelAt(cancel_token, .connect_setup)) {
-            ctx.deinit();
-            stream.completeWithError("request cancelled");
-            return;
-        }
-
-        req = http_client.openRequest(.POST, uri, .{
-            .extra_headers = headers,
-            .accept_encoding = "identity",
-            .user_agent = if (sessionHeaderFor(model) != null) client_user_agent else null,
-        }) catch {
-            if (attempts.afterTransportError()) |delay| {
-                if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            ctx.deinit();
-            stream.completeWithError("request open failed");
-            return;
-        };
-        req_initialized = true;
-
-        compat.http.sendRequest(&req, request_body) catch {
-            if (attempts.afterTransportError()) |delay| {
-                if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            ctx.deinit();
-            stream.completeWithError("request send failed");
-            return;
-        };
-
-        if (testCancelAt(cancel_token, .response_headers)) {
-            ctx.deinit();
-            stream.completeWithError("request cancelled");
-            return;
-        }
-
-        response = compat.http.receiveResponse(&req, &head_buf) catch {
-            if (attempts.afterTransportError()) |delay| {
-                if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            ctx.deinit();
-            stream.completeWithError("response failed");
-            return;
-        };
-
-        if (response.head.status == .ok) {
-            break;
-        }
-
-        const status_code: u16 = @intFromEnum(response.head.status);
-        if (attempts.afterStatus(status_code, retry_util.retryAfter(&response.head))) |delay| {
-            if (!retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) {
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            continue;
-        }
-
-        break;
-    }
+    var response = sendWithRetry(http_client, &storage.target.?, request_body, retry_options, cancel_token, &storage.request, &storage.head_buf) catch |err| return .fail(switch (err) {
+        error.Cancelled => "request cancelled",
+        error.OpenFailed => "request open failed",
+        error.SendFailed => "request send failed",
+        error.ResponseFailed => "response failed",
+    });
 
     if (response.head.status != .ok) {
         const status_code = @intFromEnum(response.head.status);
-        if (last_error) |e| allocator.free(e);
-        var error_transfer_buf: [4096]u8 = undefined;
-        const error_reader = compat.http.responseReader(&response, &error_transfer_buf);
+        const error_reader = compat.http.responseReader(&response, &storage.transfer_buf);
         const error_body = compat.http.allocRemainingResponse(allocator, error_reader, 8192) catch null;
         defer if (error_body) |body| allocator.free(body);
         const detail = if (error_body) |body| error_detail.withOutputLimitHint(allocator, anthropicErrorDetail(allocator, body) catch null) catch null else null;
         defer if (detail) |text| allocator.free(text);
-        last_error = std.fmt.allocPrint(allocator, "anthropic request failed: HTTP {d}{s}{s}", .{
+        const message = std.fmt.allocPrint(allocator, "anthropic request failed: HTTP {d}{s}{s}", .{
             status_code,
             if (status_code == 401) " (check ANTHROPIC_API_KEY is valid)" else "",
             detail orelse "",
-        }) catch null;
-
-        ctx.deinit();
-        stream.completeWithError(last_error orelse "anthropic request failed");
-        return;
+        }) catch return .fail("anthropic request failed");
+        return .failOwned(message);
     }
+
+    return readStream(ctx, compat.http.responseReader(&response, &storage.transfer_buf));
+}
+
+fn readStream(ctx: *const ThreadCtx, reader: *compat.http.ResponseReader) WorkerOutcome {
+    const allocator = ctx.allocator;
+    const stream = ctx.stream;
+    const model = ctx.model;
+    const cancel_token = ctx.cancel_token;
 
     var parser = sse_parser.SSEParser.init(allocator);
     defer parser.deinit();
-
-    var transfer_buf: [4096]u8 = undefined;
     var read_buf: [8192]u8 = undefined;
-    const reader = compat.http.responseReader(&response, &transfer_buf);
 
     const BlockInfo = struct {
         content_type: ParseResult.ContentType,
@@ -1371,30 +1400,18 @@ fn runThread(ctx: *ThreadCtx) void {
         }
 
         if (cancel_token) |ct| {
-            if (ct.isCancelled()) {
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
+            if (ct.isCancelled()) return .fail("request cancelled");
         }
 
         if (testCancelAt(cancel_token, .between_sse_events)) {
-            ctx.deinit();
-            stream.completeWithError("request cancelled");
-            return;
+            return .fail("request cancelled");
         }
 
-        const n = compat.http.readResponse(reader, &read_buf) catch {
-            ctx.deinit();
-            stream.completeWithError("read error");
-            return;
-        };
+        const n = compat.http.readResponse(reader, &read_buf) catch return .fail("read error");
         if (n == 0) break;
 
         if (testCancelAt(cancel_token, .mid_event_payload)) {
-            ctx.deinit();
-            stream.completeWithError("request cancelled");
-            return;
+            return .fail("request cancelled");
         }
 
         if (raw_body.items.len < 8192) {
@@ -1402,18 +1419,10 @@ fn runThread(ctx: *ThreadCtx) void {
             raw_body.appendSlice(allocator, read_buf[0..@min(n, cap)]) catch {};
         }
 
-        const events = parser.feed(read_buf[0..n]) catch |err| {
-            ctx.deinit();
-            stream.completeWithError(sse_parser.errorMessage(err));
-            return;
-        };
+        const events = parser.feed(read_buf[0..n]) catch |err| return .fail(sse_parser.errorMessage(err));
 
         for (events) |ev| {
-            const result = parseAnthropicEventType(ev.data, allocator) catch {
-                ctx.deinit();
-                stream.completeWithError("event parse error");
-                return;
-            };
+            const result = parseAnthropicEventType(ev.data, allocator) catch return .fail("event parse error");
 
             switch (result) {
                 .none => {},
@@ -1440,6 +1449,7 @@ fn runThread(ctx: *ThreadCtx) void {
                             _ = stream.pushBlocking(.{ .thinking_start = .{ .content_index = content_idx, .partial = partial } });
                         },
                         .tool_use => {
+                            defer result.deinit(allocator);
                             _ = tc_tracker.startCall(cbs.index, content_idx, cbs.tool_id, cbs.tool_name) catch {};
 
                             _ = stream.pushBlocking(.{ .toolcall_start = .{
@@ -1448,15 +1458,13 @@ fn runThread(ctx: *ThreadCtx) void {
                                 .name = cbs.tool_name,
                                 .partial = createPartialMessage(model),
                             } });
-
-                            allocator.free(cbs.tool_id);
-                            allocator.free(cbs.tool_name);
                         },
                     }
 
                     block_map.put(cbs.index, .{ .content_type = cbs.block_type, .content_index = content_idx }) catch {};
                 },
                 .content_block_delta => |cbd| {
+                    defer result.deinit(allocator);
                     if (block_map.get(cbd.index)) |block_info| {
                         const partial = createPartialMessage(model);
 
@@ -1464,16 +1472,13 @@ fn runThread(ctx: *ThreadCtx) void {
                             .text => |txt| {
                                 current_text.appendSlice(allocator, txt) catch {};
                                 _ = stream.pushBlocking(.{ .text_delta = .{ .content_index = block_info.content_index, .delta = txt, .partial = partial } });
-                                allocator.free(txt);
                             },
                             .thinking => |thk| {
                                 current_thinking.appendSlice(allocator, thk) catch {};
                                 _ = stream.pushBlocking(.{ .thinking_delta = .{ .content_index = block_info.content_index, .delta = thk, .partial = partial } });
-                                allocator.free(thk);
                             },
                             .signature => |sig| {
                                 current_thinking_signature.appendSlice(allocator, sig) catch {};
-                                allocator.free(sig);
                             },
                             .input_json => |json_delta| {
                                 tc_tracker.appendDelta(cbd.index, json_delta) catch {};
@@ -1485,12 +1490,7 @@ fn runThread(ctx: *ThreadCtx) void {
                                         .partial = createPartialMessage(model),
                                     } });
                                 }
-                                allocator.free(json_delta);
                             },
-                        }
-                    } else {
-                        switch (cbd.delta) {
-                            inline else => |s| allocator.free(s),
                         }
                     }
                 },
@@ -1500,17 +1500,7 @@ fn runThread(ctx: *ThreadCtx) void {
 
                         switch (block_info.content_type) {
                             .text => {
-                                const text_copy = allocator.dupe(u8, current_text.items) catch {
-                                    ctx.deinit();
-                                    stream.completeWithError("oom text");
-                                    return;
-                                };
-                                content_blocks.append(allocator, .{ .text = .{ .text = text_copy } }) catch {
-                                    allocator.free(text_copy);
-                                    ctx.deinit();
-                                    stream.completeWithError("oom text");
-                                    return;
-                                };
+                                appendTextBlock(allocator, &content_blocks, current_text.items) catch return .fail("oom text");
 
                                 _ = stream.pushBlocking(.{ .text_end = .{ .content_index = block_info.content_index, .content = current_text.items, .partial = partial } });
                             },
@@ -1524,9 +1514,7 @@ fn runThread(ctx: *ThreadCtx) void {
                                     current_thinking_signature.items,
                                     block_info.content_index,
                                 ) == .oom) {
-                                    ctx.deinit();
-                                    stream.completeWithError("oom thinking");
-                                    return;
+                                    return .fail("oom thinking");
                                 }
                             },
                             .tool_use => {
@@ -1534,9 +1522,7 @@ fn runThread(ctx: *ThreadCtx) void {
                                     content_blocks.append(allocator, .{ .tool_call = tool_call }) catch {
                                         var orphan = tool_call;
                                         ai_types.deinitToolCall(allocator, &orphan);
-                                        ctx.deinit();
-                                        stream.completeWithError("oom tool call");
-                                        return;
+                                        return .fail("oom tool call");
                                     };
 
                                     _ = stream.pushBlocking(.{ .toolcall_end = .{
@@ -1555,30 +1541,17 @@ fn runThread(ctx: *ThreadCtx) void {
                     usage.calculateCost(model.cost);
                 },
                 .message_stop => {},
-                .api_error => |err| {
-                    defer allocator.free(err);
-                    ctx.deinit();
-                    stream.completeWithError(err);
-                    return;
-                },
+                .api_error => |err| return .failOwned(err),
             }
         }
     }
 
     {
-        const tail = parser.feed("\n\n") catch |err| {
-            ctx.deinit();
-            stream.completeWithError(sse_parser.errorMessage(err));
-            return;
-        };
+        const tail = parser.feed("\n\n") catch |err| return .fail(sse_parser.errorMessage(err));
         for (tail) |ev| {
             const result = parseAnthropicEventType(ev.data, allocator) catch continue;
-            defer result.deinit(allocator);
-            if (result == .api_error) {
-                ctx.deinit();
-                stream.completeWithError(result.api_error);
-                return;
-            }
+            if (result == .api_error) return .failOwned(result.api_error);
+            result.deinit(allocator);
         }
     }
 
@@ -1586,61 +1559,18 @@ fn runThread(ctx: *ThreadCtx) void {
     usage.calculateCost(model.cost);
 
     if (content_blocks.items.len == 0 and current_text.items.len > 0) {
-        const text_copy = allocator.dupe(u8, current_text.items) catch {
-            ctx.deinit();
-            stream.completeWithError("oom text");
-            return;
-        };
-        content_blocks.append(allocator, .{ .text = .{ .text = text_copy } }) catch {
-            allocator.free(text_copy);
-            ctx.deinit();
-            stream.completeWithError("oom text");
-            return;
-        };
+        appendTextBlock(allocator, &content_blocks, current_text.items) catch return .fail("oom text");
     }
 
     if (content_blocks.items.len == 0) {
-        var err_text: []const u8 = "anthropic returned empty response with no content blocks";
-        var err_owned: ?[]u8 = null;
-        defer if (err_owned) |e| allocator.free(e);
-
-        if (raw_body.items.len > 0) {
-            if (std.json.parseFromSlice(std.json.Value, allocator, raw_body.items, .{})) |body_json| {
-                defer body_json.deinit();
-                if (body_json.value == .object) {
-                    if (body_json.value.object.get("type")) |bt| {
-                        if (bt == .string and std.mem.eql(u8, bt.string, "error")) {
-                            var emsg: []const u8 = "anthropic api error";
-                            if (body_json.value.object.get("error")) |e| {
-                                if (e == .object) {
-                                    if (e.object.get("message")) |m| {
-                                        if (m == .string) emsg = m.string;
-                                    }
-                                }
-                            }
-                            err_owned = allocator.dupe(u8, emsg) catch null;
-                            if (err_owned) |e| err_text = e;
-                        }
-                    }
-                }
-            } else |_| {}
-
-            if (err_owned == null) {
-                err_owned = std.fmt.allocPrint(allocator, "anthropic: empty response ({d} raw bytes, no SSE events)", .{raw_body.items.len}) catch null;
-                if (err_owned) |e| err_text = e;
-            }
-        }
-
-        ctx.deinit();
-        stream.completeWithError(err_text);
-        return;
+        const fallback = "anthropic returned empty response with no content blocks";
+        if (raw_body.items.len == 0) return .fail(fallback);
+        const message = rawApiError(allocator, raw_body.items) orelse
+            (std.fmt.allocPrint(allocator, "anthropic: empty response ({d} raw bytes, no SSE events)", .{raw_body.items.len}) catch return .fail(fallback));
+        return .failOwned(message);
     }
 
-    const content_slice = content_blocks.toOwnedSlice(allocator) catch {
-        ctx.deinit();
-        stream.completeWithError("oom content");
-        return;
-    };
+    const content_slice = content_blocks.toOwnedSlice(allocator) catch return .fail("oom content");
 
     var result_content = ai_types.AssistantMessage{
         .content = content_slice,
@@ -1663,14 +1593,16 @@ fn runThread(ctx: *ThreadCtx) void {
         compat.time.nowMillis(),
     ) catch {
         result_content.deinit(allocator);
-        ctx.deinit();
-        stream.completeWithError("oom");
-        return;
+        return .fail("oom");
     };
 
-    ctx.deinit();
+    return .{ .success = out };
+}
 
-    ai_types.settleProviderOutcome(stream, out);
+fn appendTextBlock(allocator: std.mem.Allocator, blocks: *std.ArrayList(ai_types.AssistantContent), text: []const u8) !void {
+    const copy = try allocator.dupe(u8, text);
+    errdefer allocator.free(copy);
+    try blocks.append(allocator, .{ .text = .{ .text = copy } });
 }
 
 fn createPartialMessage(model: ai_types.Model) ai_types.AssistantMessage {
@@ -1882,6 +1814,44 @@ test "the anthropic request url drops the wire's version only when the fact says
         defer std.testing.allocator.free(url);
         try std.testing.expectEqualStrings(case.want, url);
     }
+}
+
+test "the anthropic request target releases its URL and headers when allocation fails" {
+    const Probe = struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            var model = regressionModel("anthropic-messages", "opencode-go", "https://example.invalid");
+            model.headers = &.{
+                .{ .name = "x-tenant", .value = "test" },
+                .{ .name = "x-region", .value = "test" },
+                .{ .name = "x-project", .value = "test" },
+            };
+            var target = buildRequestTarget(allocator, model, "sk-ant-oat-test", "session") catch |err| switch (err) {
+                error.BuildUrl, error.BuildHeaders => return error.OutOfMemory,
+                error.InvalidUrl => return err,
+            };
+            defer target.deinit(allocator);
+            try std.testing.expectEqualStrings("example.invalid", target.uri.host.?.percent_encoded);
+            try std.testing.expectEqualStrings(client_user_agent, target.user_agent.?);
+        }
+    };
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, Probe.run, .{});
+}
+
+test "an invalid anthropic URL fails before the start event" {
+    const allocator = std.testing.allocator;
+    const stream = try streamSimpleAnthropicMessages(
+        regressionModel("anthropic-messages", "anthropic", "missing-scheme"),
+        regressionContext(),
+        .{ .api_key = "test-key" },
+        allocator,
+    );
+    defer {
+        stream.deinit();
+        allocator.destroy(stream);
+    }
+    try std.testing.expect(stream.waitForThread(5_000));
+    try std.testing.expectEqualStrings("invalid anthropic URL", stream.getError() orelse return error.TestUnexpectedResult);
+    try std.testing.expect(stream.poll() == null);
 }
 
 test "anthropicErrorDetail surfaces the API error type and message" {
@@ -2434,6 +2404,11 @@ test "a parse result frees every string it duped, so an event nothing consumes c
 const MockAnthropicServer = struct {
     server: compat.net.Server,
     body: []const u8,
+    rate_limit_first: bool = false,
+    requests: usize = 0,
+    first_request_body: [16384]u8 = undefined,
+    first_request_len: usize = 0,
+    retry_body_matches: bool = false,
     thread: ?std.Thread = null,
     served: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     saw_messages_path: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
@@ -2532,18 +2507,40 @@ const MockAnthropicServer = struct {
     fn serve(self: *MockAnthropicServer) void {
         defer self.served.store(true, .release);
 
-        var conn = compat.net.accept(&self.server) catch return;
+        if (self.rate_limit_first) self.serveRequest(true) catch return;
+        self.serveRequest(false) catch return;
+    }
+
+    fn serveRequest(self: *MockAnthropicServer, rate_limit: bool) !void {
+        var conn = try compat.net.accept(&self.server);
         defer conn.stream.close();
 
         var request: [16384]u8 = undefined;
-        const head_len = readHead(&conn.stream, &request) catch return;
+        const head_len = try readHead(&conn.stream, &request);
         const head = request[0..head_len];
 
         if (contentLength(head)) |length| {
-            if (length > 0 and length <= request.len) {
-                var body: [16384]u8 = undefined;
-                _ = conn.stream.read(body[0..length]) catch return;
+            var body: [16384]u8 = undefined;
+            if (length > body.len) return error.StreamTooLong;
+            var filled: usize = 0;
+            while (filled < length) {
+                const n = try conn.stream.read(body[filled..length]);
+                if (n == 0) return error.EndOfStream;
+                filled += n;
             }
+
+            if (rate_limit) {
+                @memcpy(self.first_request_body[0..length], body[0..length]);
+                self.first_request_len = length;
+            } else if (self.rate_limit_first) {
+                self.retry_body_matches = std.mem.eql(u8, self.first_request_body[0..self.first_request_len], body[0..length]);
+            }
+        }
+
+        self.requests += 1;
+        if (rate_limit) {
+            try conn.stream.writeAll("HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            return;
         }
 
         if (std.mem.indexOf(u8, head, "POST /v1/messages ") != null) {
@@ -2556,16 +2553,87 @@ const MockAnthropicServer = struct {
         }
 
         var head_buffer: [128]u8 = undefined;
-        const response_head = std.fmt.bufPrint(
+        const response_head = try std.fmt.bufPrint(
             &head_buffer,
             "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n",
             .{self.body.len},
-        ) catch return;
+        );
 
-        conn.stream.writeAll(response_head) catch return;
-        conn.stream.writeAll(self.body) catch return;
+        try conn.stream.writeAll(response_head);
+        try conn.stream.writeAll(self.body);
     }
 };
+
+test "an anthropic rate limit retries the same body before emitting events" {
+    const allocator = std.testing.allocator;
+    var mock = try MockAnthropicServer.listen(MockAnthropicServer.complete_stream);
+    mock.rate_limit_first = true;
+    var stopped = false;
+    defer if (!stopped) mock.stop();
+
+    const base_url = try mock.baseUrl(allocator);
+    defer allocator.free(base_url);
+    try mock.start();
+
+    const stream = try streamSimpleAnthropicMessages(
+        regressionModel("anthropic-messages", "anthropic", base_url),
+        regressionContext(),
+        .{ .api_key = "test-key", .retry = .{ .max_rate_limit_retries = 1 } },
+        allocator,
+    );
+    defer {
+        stream.deinit();
+        allocator.destroy(stream);
+    }
+
+    try std.testing.expect(stream.waitForThread(5_000));
+    mock.stop();
+    stopped = true;
+    try std.testing.expectEqual(@as(usize, 2), mock.requests);
+    try std.testing.expect(mock.first_request_len > 0);
+    try std.testing.expect(mock.retry_body_matches);
+    try std.testing.expect(stream.getError() == null);
+
+    const EventTag = std.meta.Tag(ai_types.AssistantMessageEvent);
+    var tags: std.ArrayList(EventTag) = .empty;
+    defer tags.deinit(allocator);
+    while (stream.poll()) |event| {
+        var polled = event;
+        defer ai_types.deinitAssistantMessageEvent(allocator, &polled);
+        try tags.append(allocator, std.meta.activeTag(polled));
+    }
+    try std.testing.expectEqualSlices(EventTag, &.{ .start, .toolcall_start, .toolcall_delta, .toolcall_delta, .toolcall_end }, tags.items);
+}
+
+test "anthropic errors in SSE and raw JSON settle after the start event" {
+    const allocator = std.testing.allocator;
+    const body = "{\"type\":\"error\",\"error\":{\"message\":\"server refused\"}}";
+    for ([_][]const u8{ body, "data: " ++ body ++ "\n\n", "data: " ++ body }) |fixture| {
+        var mock = try MockAnthropicServer.listen(fixture);
+        defer mock.stop();
+        const base_url = try mock.baseUrl(allocator);
+        defer allocator.free(base_url);
+        try mock.start();
+
+        const stream = try streamSimpleAnthropicMessages(
+            regressionModel("anthropic-messages", "anthropic", base_url),
+            regressionContext(),
+            .{ .api_key = "test-key" },
+            allocator,
+        );
+        defer {
+            stream.deinit();
+            allocator.destroy(stream);
+        }
+
+        try std.testing.expect(stream.waitForThread(5_000));
+        try std.testing.expectEqualStrings("server refused", stream.getError() orelse return error.TestUnexpectedResult);
+        var first = stream.poll() orelse return error.TestUnexpectedResult;
+        defer ai_types.deinitAssistantMessageEvent(allocator, &first);
+        try std.testing.expect(first == .start);
+        try std.testing.expect(stream.poll() == null);
+    }
+}
 
 test "a streamed tool call frees the id and name it hands the consumer" {
     const allocator = std.testing.allocator;
@@ -2733,7 +2801,34 @@ test "provider_cancellation_anthropic_cancel_between_sse_events" {
 }
 
 test "provider_cancellation_anthropic_cancel_mid_event_payload" {
-    try expectSyntheticAnthropicBoundaryCancellation(.mid_event_payload);
+    const allocator = std.testing.allocator;
+    var mock = try MockAnthropicServer.listen(MockAnthropicServer.complete_stream);
+    defer mock.stop();
+    const base_url = try mock.baseUrl(allocator);
+    defer allocator.free(base_url);
+    try mock.start();
+
+    test_cancel_stage = .mid_event_payload;
+    defer test_cancel_stage = null;
+    var cancelled = std.atomic.Value(bool).init(false);
+    const stream = try streamSimpleAnthropicMessages(
+        regressionModel("anthropic-messages", "anthropic", base_url),
+        regressionContext(),
+        .{ .api_key = "test-key", .cancel_token = .{ .cancelled = &cancelled } },
+        allocator,
+    );
+    defer {
+        stream.deinit();
+        allocator.destroy(stream);
+    }
+
+    try std.testing.expect(stream.waitForThread(5_000));
+    try std.testing.expect(cancelled.load(.acquire));
+    try std.testing.expectEqualStrings("request cancelled", stream.getError() orelse return error.TestUnexpectedResult);
+    var first = stream.poll() orelse return error.TestUnexpectedResult;
+    defer ai_types.deinitAssistantMessageEvent(allocator, &first);
+    try std.testing.expect(first == .start);
+    try std.testing.expect(stream.poll() == null);
 }
 
 test "anthropic model headers are forwarded and never shadow a built-in" {
@@ -2904,7 +2999,7 @@ fn headersSentFor(provider: []const u8, session_id: []const u8) !SentHeaders {
     return .{ .session = mock.session_header, .session_len = mock.session_header_len, .agent = mock.user_agent, .agent_len = mock.user_agent_len };
 }
 
-test "an OpenCode Go request over messages names its session and identifies oapx, and a Zen one does neither" {
+test "an OpenCode Go request over messages names its session and identifies oxap, and a Zen one does neither" {
     const go = try headersSentFor("opencode-go", "ses-go-1");
     try std.testing.expectEqualStrings("ses-go-1", go.session[0..go.session_len]);
     try std.testing.expectEqualStrings(client_user_agent, go.agent[0..go.agent_len]);

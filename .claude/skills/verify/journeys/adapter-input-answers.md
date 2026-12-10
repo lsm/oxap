@@ -5,7 +5,7 @@ harness, provider, credentials or service is involved. Run from the repository
 root:
 
 ```sh
-python3 .claude/skills/verify/scripts/adapter-input-answers.py --output-dir /tmp/oap-input-answers-<unique>
+python3 .claude/skills/verify/scripts/adapter-input-answers.py --output-dir /tmp/oxap-input-answers-<unique>
 ```
 
 The public Rust example and Go reference call the real adapter helpers and
@@ -33,7 +33,7 @@ zig test --dep oxap_types -Mroot=zig/src/adapter/contract.zig -Moxap_types=zig/s
 zig build --build-file zig/build.zig test-unit-adapter -Doptimize=ReleaseSafe -j4
 ```
 
-The oapx endpoint test submits optional empty text beside required text, checks
+The oxap endpoint test submits optional empty text beside required text, checks
 that the native tool receives the answer, preserves `text: ""` in the resolved
 event, and validates the complete emitted exchange. Pi's required text dialog
 must still reject empty text without writing a native response. No
@@ -51,7 +51,7 @@ This does not relax schema validation of received envelopes.
 With no concurrent Rust/Go builds, verify the six independent source changes:
 
 ```sh
-python3 .claude/skills/verify/scripts/adapter-input-answers.py --mutation-check --output-dir /tmp/oap-input-answers-mutations-<unique>
+python3 .claude/skills/verify/scripts/adapter-input-answers.py --mutation-check --output-dir /tmp/oxap-input-answers-mutations-<unique>
 ```
 
 Each helper/serializer regression must fail runtime assertions. Compilation

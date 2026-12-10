@@ -1,6 +1,6 @@
 # Resource benchmark stall capture
 
-Run on the designated test host with a ReleaseSafe oapx built from the current
+Run on the designated test host with a ReleaseSafe oxap built from the current
 tree. This check holds one synthetic model request and exercises the normal
 benchmark CLI, its timeout, the retained diagnostics and run directory. It also
 checks an unusable capture destination, a timeout without capture and an
@@ -13,7 +13,7 @@ limit metadata to the hub. Invalid diagnostic bytes must be saved with
 replacement decoding while the timeout and run directory survive.
 
 ```sh
-python3 scripts/check-bench-stall-capture.py --binary zig/zig-out/bin/oxap --output-dir /tmp/oap-stall-check
+python3 scripts/check-bench-stall-capture.py --binary zig/zig-out/bin/oxap --output-dir /tmp/oxap-stall-check
 ```
 
 Require 5/5 checks, exit 0 and `live_stack_captured: true`. The macOS stack uses

@@ -50,11 +50,10 @@ fn resources_retain_schema_documents_and_contained_manifest_paths() {
         .unwrap();
     assert_eq!(resources.descriptors().count(), 2);
     let document = &resources.documents()
-        ["https://open-agent-protocol.local/ext/com.example.storage/1.0.0/storage.schema.json"];
+        ["https://oxap.invalid/ext/com.example.storage/1.0.0/storage.schema.json"];
     assert!(document["$defs"]["objectsRead"].is_object());
     assert_eq!(resources.documents().len(), 2);
-    let manifest =
-        &resources.manifests()["https://open-agent-protocol.local/ext/com.example.storage/1.0.0/"];
+    let manifest = &resources.manifests()["https://oxap.invalid/ext/com.example.storage/1.0.0/"];
     assert_eq!(
         *manifest,
         std::fs::canonicalize(root.join("storage/fixtures/manifest.json")).unwrap()
@@ -64,7 +63,7 @@ fn resources_retain_schema_documents_and_contained_manifest_paths() {
 #[test]
 fn a_member_needs_its_own_valid_gate() {
     let directory =
-        std::env::temp_dir().join(format!("oap-pack-member-gates-{}", std::process::id()));
+        std::env::temp_dir().join(format!("oxap-pack-member-gates-{}", std::process::id()));
     std::fs::create_dir(&directory).unwrap();
     let mut observed = Vec::new();
     for mixed in [false, true] {

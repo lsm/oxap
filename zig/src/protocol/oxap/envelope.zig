@@ -215,6 +215,14 @@ fn serializeSessionState(w: *json_writer.JsonWriter, state: oxap_types.SessionSt
         try w.writeKey("compaction_policy");
         try writeJsonValueOrString(w, policy);
     }
+    if (state.tool_choice_json) |choice| {
+        try w.writeKey("tool_choice");
+        try writeJsonValueOrString(w, choice);
+    }
+    if (state.skill_choice_json) |choice| {
+        try w.writeKey("skill_choice");
+        try writeJsonValueOrString(w, choice);
+    }
     if (state.recovered) {
         try w.writeKey("recovery");
         try w.beginObject();
@@ -627,6 +635,14 @@ fn serializePayload(w: *json_writer.JsonWriter, payload: oxap_types.Payload) !vo
             if (value.compaction_policy_json) |policy| {
                 try w.writeKey("compaction_policy");
                 try writeJsonValueOrString(w, policy);
+            }
+            if (value.tool_choice_json) |choice| {
+                try w.writeKey("tool_choice");
+                try writeJsonValueOrString(w, choice);
+            }
+            if (value.skill_choice_json) |choice| {
+                try w.writeKey("skill_choice");
+                try writeJsonValueOrString(w, choice);
             }
         },
         .session_state_request => |value| {
@@ -1508,6 +1524,8 @@ fn deserializeSessionState(obj: std.json.ObjectMap, allocator: std.mem.Allocator
         allocator.free(state.sources);
         if (state.reasoning_level) |owned| allocator.free(owned);
         if (state.compaction_policy_json) |owned| allocator.free(owned);
+        if (state.tool_choice_json) |owned| allocator.free(owned);
+        if (state.skill_choice_json) |owned| allocator.free(owned);
         if (state.recovery_reason) |owned| allocator.free(owned);
         for (state.interrupted_run_ids) |owned| allocator.free(owned);
         allocator.free(state.interrupted_run_ids);
@@ -1516,6 +1534,8 @@ fn deserializeSessionState(obj: std.json.ObjectMap, allocator: std.mem.Allocator
     }
     state.reasoning_level = try optionalOwnedString(obj, "reasoning_level", allocator);
     state.compaction_policy_json = try optionalObjectJson(obj, "compaction_policy", allocator);
+    state.tool_choice_json = try optionalObjectJson(obj, "tool_choice", allocator);
+    state.skill_choice_json = try optionalObjectJson(obj, "skill_choice", allocator);
     if (obj.get("active_runs")) |value| state.active_runs = try deserializeActiveRuns(value, allocator);
     if (obj.get("tasks")) |value| {
         if (value != .array) return DecodeError.InvalidField;
@@ -2236,6 +2256,14 @@ fn deserializeSessionOpen(obj: std.json.ObjectMap, allocator: std.mem.Allocator)
     errdefer if (reasoning_level) |owned| allocator.free(owned);
     const compaction_policy_json = try optionalObjectJson(obj, "compaction_policy", allocator);
     errdefer if (compaction_policy_json) |owned| allocator.free(owned);
+    const tool_choice_json = if (obj.get("tool_choice")) |value| try json_encode.valueAlloc(allocator, value) else null;
+    errdefer if (tool_choice_json) |owned| allocator.free(owned);
+    const skill_choice_json = if (obj.get("skill_choice")) |value| switch (value) {
+        .null => null,
+        .object => try json_encode.valueAlloc(allocator, value),
+        else => return DecodeError.InvalidField,
+    } else null;
+    errdefer if (skill_choice_json) |owned| allocator.free(owned);
     const withdraw_held: []const []const u8 = if (obj.get("withdraw_held") != null)
         try deserializeStringArray(obj, "withdraw_held", allocator)
     else
@@ -2252,6 +2280,8 @@ fn deserializeSessionOpen(obj: std.json.ObjectMap, allocator: std.mem.Allocator)
         .withdraw_held = withdraw_held,
         .reasoning_level = reasoning_level,
         .compaction_policy_json = compaction_policy_json,
+        .tool_choice_json = tool_choice_json,
+        .skill_choice_json = skill_choice_json,
         .message_json = message_json,
         .tools_json = tools_json,
         .tool_sources_json = tool_sources_json,
@@ -2977,7 +3007,7 @@ test "round trips a capabilities response with features and degradation" {
         .in_reply_to = "req-2",
         .capability_revision = "rev-1",
         .payload = .{ .capabilities_response = .{
-            .endpoint = .{ .id = "makai", .name = "Makai", .version = "0.2.0" },
+            .endpoint = .{ .id = "oxap", .name = "Oxap", .version = "0.2.0" },
             .protocol_versions = &versions,
             .profiles = &profiles,
             .bindings = &bindings,
@@ -2996,7 +3026,7 @@ test "round trips a capabilities response with features and degradation" {
 
     try std.testing.expectEqualStrings("rev-1", decoded.capability_revision.?);
     const capabilities = decoded.payload.capabilities_response;
-    try std.testing.expectEqualStrings("makai", capabilities.endpoint.id);
+    try std.testing.expectEqualStrings("oxap", capabilities.endpoint.id);
     try std.testing.expectEqual(oxap_types.SupportLevel.degraded, capabilities.feature("run.cancel").?.level);
     try std.testing.expectEqualStrings("run", capabilities.feature("run.model_selection").?.scope.?);
     try std.testing.expectEqual(@as(usize, 1), capabilities.degradation.len);
@@ -3024,7 +3054,7 @@ test "rejects an unknown delivery mode in a capabilities response" {
     const allocator = std.testing.allocator;
 
     const line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oxap_types.PROFILE ++
-        "\",\"type\":\"capabilities.response\",\"id\":\"cap-2\",\"payload\":{\"endpoint\":{\"id\":\"makai\"}," ++
+        "\",\"type\":\"capabilities.response\",\"id\":\"cap-2\",\"payload\":{\"endpoint\":{\"id\":\"oxap\"}," ++
         "\"layers\":{\"agent_loop\":{\"requested_delivery_modes\":[\"telepathy\"]}}}}";
 
     try std.testing.expectError(DecodeError.InvalidField, deserializeEnvelope(line, allocator));
@@ -3046,8 +3076,8 @@ test "a recognized frame that fails validation late frees what it already decode
         prefix ++ "run.completed\",\"payload\":{\"session_id\":\"s\",\"run_id\":\"r\",\"final_response\":{\"role\":\"assistant\",\"content\":\"hi\"},\"stop_reason\":\"end_turn\",\"model_id\":\"m\",\"duration_ms\":\"later\"}}",
         prefix ++ "session.message.submit.response\",\"payload\":{\"session_id\":\"s\",\"submission_id\":\"sub\",\"delivery_resolution\":\"why\",\"run_id\":\"r\",\"model_id\":\"m\",\"accepted\":true,\"requested_delivery\":\"auto\",\"effective_delivery\":\"start\",\"admission\":\"telepathic\"}}",
         prefix ++ "session.state.response\",\"payload\":{\"session_id\":\"s\",\"status\":\"open\",\"active_run_id\":\"r\",\"current_model_id\":\"m\",\"updated_at_ms\":\"soon\"}}",
-        prefix ++ "capabilities.response\",\"payload\":{\"endpoint\":{\"id\":\"makai\"},\"degradation\":[{\"feature\":\"run.cancel\",\"reason\":\"why\",\"to\":\"levitating\"}]}}",
-        prefix ++ "capabilities.response\",\"payload\":{\"endpoint\":{\"id\":\"makai\"},\"layers\":{\"agent_loop\":{\"effective_delivery_modes\":[\"telepathy\"]}}}}",
+        prefix ++ "capabilities.response\",\"payload\":{\"endpoint\":{\"id\":\"oxap\"},\"degradation\":[{\"feature\":\"run.cancel\",\"reason\":\"why\",\"to\":\"levitating\"}]}}",
+        prefix ++ "capabilities.response\",\"payload\":{\"endpoint\":{\"id\":\"oxap\"},\"layers\":{\"agent_loop\":{\"effective_delivery_modes\":[\"telepathy\"]}}}}",
     };
 
     for (lines) |line| {
@@ -3542,7 +3572,7 @@ test "every new payload decoder frees what it built when an allocation fails" {
     }
 }
 
-test "session state, models and capabilities round trip the members goap serves" {
+test "session state, models and capabilities round trip the members goxap serves" {
     const allocator = std.testing.allocator;
     const line = "{\"protocol\":\"oxap\",\"version\":\"0.2\",\"profile\":\"" ++ oxap_types.PROFILE ++
         "\",\"id\":\"e-1\",\"type\":\"session.state.response\",\"payload\":{\"session_id\":\"s\",\"status\":\"waiting_for_input\",\"active_run_id\":\"r\"," ++

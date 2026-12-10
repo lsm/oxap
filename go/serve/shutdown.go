@@ -88,7 +88,7 @@ func (h *Hub) Stopped(stopped []protocol.ShutdownQueuedRun) (held, lost []protoc
 var announcements atomic.Uint64
 
 func ShutdownStarted(started protocol.EndpointShutdownStarted) (protocol.Envelope, error) {
-	return protocol.NewEnvelope(protocol.TypeEndpointShutdownStarted, protocol.EnvelopeID(fmt.Sprintf("oap-shutdown-%d", announcements.Add(1))), started)
+	return protocol.NewEnvelope(protocol.TypeEndpointShutdownStarted, protocol.EnvelopeID(fmt.Sprintf("oxap-shutdown-%d", announcements.Add(1))), started)
 }
 
 func (h *Hub) AnnounceShutdown(started protocol.EndpointShutdownStarted) {

@@ -28,7 +28,9 @@ use crate::native::{
 use crate::permissions::confirm;
 use crate::process::{ClientInfo, ProcessConfig, ProcessFactory};
 use crate::rpc::{self, error, Fault};
+use crate::selection::{feature as selection_feature, Selection};
 use crate::session::{Session, Shared, TurnRoute};
+use crate::skills;
 
 pub(crate) const ENDPOINT_ID: &str = "codex.app-server";
 const DEFAULT_JOURNAL_CAPACITY: usize = 256;
@@ -75,8 +77,11 @@ impl Adapter {
         }
         let factory = config.factory.clone().unwrap_or_else(|| {
             let mut process = config.process.clone();
+            process
+                .args
+                .extend(["-c".into(), "thread_unload_delay_secs=0".into()]);
             process.client_info = ClientInfo {
-                name: "open-agent-protocol".into(),
+                name: "oxap".into(),
                 version: CLIENT_VERSION.into(),
                 ..ClientInfo::default()
             };
@@ -164,13 +169,34 @@ impl Adapter {
         let mut native_model = String::new();
         let mut level = request.reasoning_level.clone();
         let mut recovery = None;
+        let start = ThreadStartParams {
+            model: self.config.model.clone(),
+            cwd: self.config.process.dir.clone(),
+            approval_policy: self.config.approval_policy.clone(),
+            sandbox: self.config.sandbox.clone(),
+            config: settings,
+            ephemeral: false,
+        };
+        let mut skill_directory = start.cwd.clone();
+        let mut selection = Selection::new(start.clone(), !thread_id.is_empty());
         if thread_id.is_empty() {
+            if let Some(message) = &request.message {
+                selection
+                    .prepare_open(
+                        &*self.factory,
+                        caller,
+                        message.submit(request.session_id.clone()),
+                    )
+                    .map_err(fail)?;
+            }
+            let mut config = selection
+                .config(&*client, &selection.disabled)
+                .map_err(fail)?;
+            skills::add_config(&*client, &start.cwd, &mut config, &selection.skills)
+                .map_err(fail)?;
             let params = ThreadStartParams {
-                model: self.config.model.clone(),
-                cwd: self.config.process.dir.clone(),
-                approval_policy: self.config.approval_policy.clone(),
-                sandbox: self.config.sandbox.clone(),
-                config: settings,
+                config,
+                ..start.clone()
             };
             let response: ThreadStartResponse = caller
                 .call(&client, || call(&*client, METHOD_THREAD_START, &params))
@@ -183,6 +209,9 @@ impl Adapter {
                 })?;
             thread_id = response.thread.id;
             native_model = response.model;
+            if !response.cwd.is_empty() {
+                skill_directory = response.cwd;
+            }
             if thread_id.is_empty() {
                 return Err(fail(native_protocol("thread/start returned no thread id")));
             }
@@ -192,7 +221,7 @@ impl Adapter {
                 cwd: self.config.process.dir.clone(),
                 approval_policy: self.config.approval_policy.clone(),
                 sandbox: self.config.sandbox.clone(),
-                config: settings,
+                config: start.config.clone(),
             };
             let response: ThreadResumeResponse = caller
                 .call(&client, || call(&*client, METHOD_THREAD_RESUME, &params))
@@ -224,6 +253,9 @@ impl Adapter {
                 } else {
                     Error::Harness(format!("resume Codex thread: {detail}"))
                 }));
+            }
+            if !response.cwd.is_empty() {
+                skill_directory = response.cwd;
             }
             if !response.model.is_empty() {
                 model = response.model;
@@ -264,6 +296,8 @@ impl Adapter {
             request.participant.id.clone(),
             TurnRoute {
                 model,
+                skill_directory,
+                selection: std::sync::Mutex::new(selection),
                 images: self.images().clone(),
                 revision: descriptor.capability_revision,
                 frame_limit: if self.config.process.frame_limit == 0 {
@@ -390,7 +424,12 @@ pub(crate) fn features() -> BTreeMap<String, FeatureSupport> {
             ..feature(SupportLevel::NATIVE, "turn/start carries the model for one turn")
         }),
         (FEATURE_INSTRUCTIONS, feature(SupportLevel::UNAVAILABLE, "this pin exposes no per-turn instruction override")),
-        (FEATURE_TOOL_SELECTION, feature(SupportLevel::UNAVAILABLE, "this pin exposes no per-turn tool policy")),
+        ("run.skill_selection", FeatureSupport {
+            scope: SCOPE_RUN.into(),
+            ..feature(SupportLevel::DEGRADED, skills::REASON)
+        }),
+        ("skills.list", native()),
+        (FEATURE_TOOL_SELECTION, selection_feature()),
         (FEATURE_STRUCTURED_OUTPUT, feature(SupportLevel::NATIVE, "turn/start.outputSchema constrains the turn's final assistant message")),
         ("run.streaming", native()),
         ("run.status", native()),
@@ -402,7 +441,7 @@ pub(crate) fn features() -> BTreeMap<String, FeatureSupport> {
         ("action.tools.execute", feature(SupportLevel::DEGRADED, normalized)),
         ("action.tools.list", feature(SupportLevel::DEGRADED, "MCP tools only")),
         ("action.permissions", feature(SupportLevel::NATIVE, "command and file-change reverse approvals are correlated and round-trip once")),
-        ("user_input", feature(SupportLevel::DEGRADED, "Codex option questions normalize to OAP single-choice input")),
+        ("user_input", feature(SupportLevel::DEGRADED, "Codex option questions normalize to OXAP single-choice input")),
         (FEATURE_OPEN_REOPEN, feature(SupportLevel::NATIVE, "thread/resume reloads the thread the session's binding names and reports the model it resumed under")),
         (FEATURE_SESSION_REASONING, FeatureSupport {
             modes: vec![MODE_SESSION_OPEN.into(), MODE_SESSION_LIVE.into()],

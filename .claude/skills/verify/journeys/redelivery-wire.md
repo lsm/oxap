@@ -1,9 +1,9 @@
 ## Redelivery wire journey
 
-After changing `recovery.redelivered_runs`, build oapx and run:
+After changing `recovery.redelivered_runs`, build oxap and run:
 
 ```sh
-python3 .claude/skills/verify/scripts/redelivery-wire.py --output-dir /tmp/oap-redelivery-wire-<unique-name>
+python3 .claude/skills/verify/scripts/redelivery-wire.py --output-dir /tmp/oxap-redelivery-wire-<unique-name>
 (cd clients/ts && npm ci --ignore-scripts && npm test)
 ```
 
@@ -20,7 +20,7 @@ schema mirror with no
 concurrent Go/Rust/Zig builds:
 
 ```sh
-python3 .claude/skills/verify/scripts/redelivery-wire.py --mutation-check --output-dir /tmp/oap-redelivery-mutations-<unique-name>
+python3 .claude/skills/verify/scripts/redelivery-wire.py --mutation-check --output-dir /tmp/oxap-redelivery-mutations-<unique-name>
 ```
 
 The optional mode requires green baseline tests and assertion failures for each

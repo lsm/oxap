@@ -7,7 +7,7 @@ fn the_provider_hub_recognizes_the_codex_cli_login() {
         .join("../../.claude/skills/verify/scripts/rust-codex-cli-import.py");
     let result = Command::new("python3")
         .arg(script)
-        .arg(env!("CARGO_BIN_EXE_oap-rust-hub"))
+        .arg(env!("CARGO_BIN_EXE_oxap-rust-hub"))
         .output()
         .unwrap();
     assert!(

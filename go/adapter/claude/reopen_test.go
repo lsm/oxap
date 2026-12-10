@@ -99,7 +99,7 @@ func runClaudeReopenCorpus(t *testing.T, dir string, definition ccCorpusCase) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := ccLoadJSON[protocol.SessionState](t, filepath.Join(dir, definition.ExpectedOAP))
+	expected := ccLoadJSON[protocol.SessionState](t, filepath.Join(dir, definition.ExpectedOXAP))
 	if state.Status != protocol.SessionIdle || len(state.ActiveRuns) != 0 || state.ActiveRunID != "" || state.CurrentModelID != expected.CurrentModelID || state.ReasoningLevel != expected.ReasoningLevel || !reflect.DeepEqual(state.Recovery, expected.Recovery) || !reflect.DeepEqual(state.CompactionPolicy, expected.CompactionPolicy) {
 		t.Fatalf("state=%+v", state)
 	}

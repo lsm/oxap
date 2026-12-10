@@ -1,6 +1,6 @@
 # Validation Coverage
 
-Status: audit of `main` at `fd04e53d4a`, 2026-10-18, with Zig cells updated since as ports landed. A ledger, not a plan: it
+Status: audit of `main` at `fd04e53d4a`, 2026-10-18, with Zig cells updated since as ports landed and skills coverage added for Decision 0073. A ledger, not a plan: it
 records what the shared validators enforce and what they do not, and fixes
 nothing.
 
@@ -30,7 +30,7 @@ The question for every rule is three answers:
   only where the validators split it.
 - **Not every rule is a trace rule.** Process rules, binary and packaging rules,
   and the hub's wire, which carries ops rather than envelopes, are marked with
-  where they are pinned instead (`goap check`, hub tests, the conformance
+  where they are pinned instead (`goxap check`, hub tests, the conformance
   runner), so a reader does not mistake "no code" for "unchecked".
 - Counts were computed from the tree, not from memory: the code inventory from
   the constants each validator declares and the lists it implements, the
@@ -71,6 +71,7 @@ Every code either tree declares, or a fixture expects. "defined, not in implemen
 | `duplicate_response` | semantic | yes | yes | 1 | 0 | — |
 | `duplicate_run_terminal` | semantic | yes | yes | 4 | 0 | 0002, endpoint-stdio |
 | `duplicate_session_entry` | semantic | yes | yes | 1 | 0 | 0046 |
+| `duplicate_skill_name` | semantic | yes | yes | 1 | 0 | 0073 |
 | `duplicate_steer` | semantic | yes | yes | 2 | 0 | 0013 |
 | `duplicate_tool_name` | semantic | yes | yes | 6 | 0 | 0005, 0008, 0011, staged-units-graduation |
 | `duplicate_tool_source` | semantic | yes | yes | 7 | 0 | 0008, staged-units-graduation |
@@ -169,8 +170,8 @@ is checked. Fixture counts are positive / negative traces citing the decision.
 
 | rule | code | Go / Zig | fixtures | note |
 | --- | --- | --- | --- | --- |
-| 0003 the graduation gate (all rules) | — | — | — | process; pinned by review and by `goap check`'s unit inventory |
-| 0004 unprefixed namespace, prefix-free set, a pack declares what it defines, a pack adds and does not amend, a pack is someone else's document | 19 `pack_*` load codes and `ext_claim_without_pack` | both, all 20; per-code status in [`drafts/validator-rules/0004-packs.md`](../drafts/validator-rules/0004-packs.md) | 6 / 23 load-invalid | the Zig fixture gate judges all 23 `load-invalid` fixtures; oapx does not yet apply `pack.schema.json` ([record](../drafts/extension-pack-load-refusals.md#the-descriptor-schema-is-not-applied)) |
+| 0003 the graduation gate (all rules) | — | — | — | process; pinned by review and by `goxap check`'s unit inventory |
+| 0004 unprefixed namespace, prefix-free set, a pack declares what it defines, a pack adds and does not amend, a pack is someone else's document | 19 `pack_*` load codes and `ext_claim_without_pack` | both, all 20; per-code status in [`drafts/validator-rules/0004-packs.md`](../drafts/validator-rules/0004-packs.md) | 6 / 23 load-invalid | the Zig fixture gate judges all 23 `load-invalid` fixtures; oxap does not yet apply `pack.schema.json` ([record](../drafts/extension-pack-load-refusals.md#the-descriptor-schema-is-not-applied)) |
 | 0004 a load refusal is not a diagnostic | (by construction) | both | — | |
 | 0004 a pack's conformance claim is its own | `pack_fixture_claims_core_unit` | both | 1 | |
 | 0004 pack members gated on their capability | `unavailable_capability`, `unhonoured_capability` | both (Zig's `packEnvelope` raises `unhonoured_capability` for a refusal outside a typed gate's `refusals`) | 4 / 1 | |
@@ -282,10 +283,24 @@ is checked. Fixture counts are positive / negative traces citing the decision.
 
 0015, 0016 (proposed), 0017 (superseded), 0018, 0020 (proposed: declared
 error codes, no diagnostic yet), 0025 (superseded), 0027 (proposed), 0030
-(proposed), 0032, 0033 (harness pins: pinned by `goap check`), 0036, 0037
+(proposed), 0032, 0033 (harness pins: pinned by `goxap check`), 0036, 0037
 (proposed), 0038, 0039 (direction; its wire is 0040, 0046 and 0051), 0047
 (work layer: the work wire is the hub's, pinned by hub and workwire tests),
 0052 (proposed).
+
+### Decision 0073: skills catalog and run selection
+
+The [rule register](../drafts/validator-rules/0073-skills-catalog-and-run-selection.md)
+maps these obligations to Go, Zig, and Rust. Counts below are positive /
+negative fixtures tagged `skills` in the manifest.
+
+| rule | code | Go / Zig / Rust | fixtures |
+| --- | --- | --- | --- |
+| Catalog revision, unique names, and the started run's exclusions | S, `duplicate_skill_name`, `unapplied_control` | all three | 1 / 3 |
+| Listing and selection capability gates and degraded opt-in | `unavailable_capability`, `degraded_without_optin`, `unhonoured_capability` | all three | 5 / 5 |
+| Denylist shape, steer refusal, and unmatched names | S, `unsatisfiable_control` | all three | 2 / 3 |
+| Run selection discloses run scope | `undisclosed_selection_scope` | all three | no skills-specific trace |
+| A denylist cannot exclude an unexcludable skill (Decision 0072) | `unsatisfiable_control` | all three | 1 / 0 |
 
 ### Drafts, schema and the feedback ledger
 
@@ -294,7 +309,7 @@ error codes, no diagnostic yet), 0025 (superseded), 0027 (proposed), 0030
 | `drafts/agent-control-core.md`, `agent-control-profile.md`, `conformance.md` | restate the decisions above; `conformance.md`'s per-unit bullets map onto the rows above |
 | `drafts/agent-service.md` | the hub's own wire (ops, routes, HTTP statuses); out of the trace validator's scope by design, and every rule names its pinning Go and Zig test. Hub answers that carry a protocol payload (`history`, `transcript`) are pinned by field assertions; no test validates them against the schema |
 | `drafts/work.md` | work verbs; no validator; pinned by `go/internal/workwire` tests, Zig hub tests and `hub_parity_test` |
-| `drafts/endpoint-stdio.md` | framing and the serve-agent loop; pinned by the Go conformance runner (`goap conformance`), not by diagnostics |
+| `drafts/endpoint-stdio.md` | framing and the serve-agent loop; pinned by the Go conformance runner (`goxap conformance`), not by diagnostics |
 | `drafts/model-provider-core.md`, `provider-stdio.md`, `provider-http.md` | provider validator: `credential_in_trace`, `credential_in_headers`, `terminal_not_assembly`, `sequence_gap`, `sequence_regression`, `event_after_terminal` in both trees; the provider corpus holds 9 positive, 11 semantic-invalid, 16 schema-invalid and 2 decode fixtures |
 | `drafts/triggered-runs.md`, `harness-initiated-state.md`, `presentation-control-profile.md`, `composition.md`, `cli.md` | proposals or unbuilt; no wire on main to check |
 | `schema/v0.1` | both trees run the same schemas; [the manifest](../fixtures/manifest.json) lists the current agent and provider `schema-invalid` fixtures, including Decision 0050 redelivery record shapes |
@@ -310,10 +325,10 @@ validator, and how much of it.
 | Go adapters (`go/adapter/*`) | `adaptertest.AssertProtocolValid*` in 21 test files, and the corpus tests | the trace it builds is `capabilities` + optional `action.tools.list` + the submit + the run's events. It carries no `protocol.initialize` and no `session.open.request`, so every rule keyed on the control participant (0011 ownership and interactions, 0031 settlement) and every participant rule is skipped. A test that wants them builds its own trace, as `go/adapter/claude/provided_test.go` does |
 | Zig adapters (`zig/src/adapter/*`) | `codex` and `opencode` corpora run `semantic` and `jsonschema` on what they emit; `acp`, `claude`, `deepseek`, `hermes` and `pi` go through the shared harness, which requires each case's emitted envelopes to equal its expectation exactly (`equalValues`) | validity for those five is transitive: the Go corpus validates every run of the same cases and holds Go's output to the same expectation, so a Zig-only defect shows as a mismatch. What no validator sees is a Zig path no corpus case reaches |
 | `oxap` (in-process loop) | `zig/src/adapter/oxap` tests validate selected traces with `semantic` | no corpus; coverage is what the tests chose |
-| hubs (`serve`, `oapx hub`) | not validated, by design (`serve` adds no semantics) | hub op answers carrying protocol payloads are not schema-checked |
+| hubs (`serve`, `oxap hub`) | not validated, by design (`serve` adds no semantics) | hub op answers carrying protocol payloads are not schema-checked |
 | `serve agent` (both trees) | the Go conformance runner over raw envelopes | runs on demand and in CI for Go; the Zig `serve agent` is exercised by the parity job |
 | provider profile | `ProviderValidator` / `provider_semantic` over `fixtures/provider/` | six semantic codes; provider adapters' live output is checked only where a test records it |
-| real-process gates | the shared validator, when a gate runs | never in CI (`OAP_<HARNESS>_SMOKE`), so a harness drift reaches a validator only through a re-recorded corpus |
+| real-process gates | the shared validator, when a gate runs | never in CI (`OXAP_<HARNESS>_SMOKE`), so a harness drift reaches a validator only through a re-recorded corpus |
 
 ## Fixtures per unit
 
@@ -338,6 +353,7 @@ validator, and how much of it.
 | session-reattach | 8 | 2 | 5 | 0 | 0 |
 | session-settings | 7 | 4 | 6 | 0 | 0 |
 | session-settings-live | 4 | 1 | 7 | 0 | 0 |
+| skills | 9 | 2 | 9 | 0 | 0 |
 | steer | 18 | 1 | 30 | 0 | 0 |
 | tool-sources | 24 | 3 | 54 | 0 | 0 |
 | tools | 1 | 0 | 4 | 0 | 0 |
@@ -411,7 +427,7 @@ smallest fix.
 11. **Zig pack loading refuses eighteen ways of twenty.** Its fixture gate runs
     the `load-invalid` fixtures since #1261, exempting the two codes it does
     not yet refuse, so a pack Go refuses for one of those can still load in
-    `oapx`.
+    `oxap`.
 12. **Hub answers with protocol payloads are not schema-checked.** `history`
     answers `session.list.response`'s payload and `transcript` answers
     `transcript.load.response`'s; the hub tests assert fields, so a member the

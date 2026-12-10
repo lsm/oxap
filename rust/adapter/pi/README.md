@@ -1,6 +1,6 @@
 # oxap-adapter-pi
 
-The Rust port of `go/adapter/pi`: an OAP adapter over Pi's RPC mode on stdio,
+The Rust port of `go/adapter/pi`: an OXAP adapter over Pi's RPC mode on stdio,
 pinned by `harnesses/pi.json` and judged by the corpus in
 `fixtures/adapters/pi-v1.6.0`.
 
@@ -40,12 +40,12 @@ child at the shutdown timeout. A start given a deadline aborts and reaps the
 child when no state arrives by then, as Go's does when the caller's context
 ends.
 
-`adapter::Adapter` holds Go's descriptor, the refusals Go's `New` makes before
-any process starts, the launch arguments with `--no-extensions` appended, and
-Go's `Open` refusals of provided tools and tool sources, a missing participant,
-an unadvertised setting, a compaction policy Pi cannot run, and a reopen
-binding it cannot load. Opening a session is a later slice. Go's `Config.Factory` and `ProcessFactory` test seams have no
-twin yet, so an executable is always required.
+`adapter::Adapter` advertises fresh session open, state and idle prompt
+submission, starts Pi with
+`--no-extensions`, checks its idle state over RPC, and closes the child when
+the session ends. A fresh open requires a participant and an executable.
+Reopen and settings are unavailable. Go's
+`Config.Factory` and `ProcessFactory` test seams have no Rust twin yet.
 
 `reopen::read_binding` is Go's `readBinding`: the binding's two members match
 case-insensitively and nothing else may appear; the bound file must be a
@@ -54,3 +54,14 @@ the `session` header carrying the bound id. Header members match
 case-insensitively, the last of a key wins, and unknown members are ignored.
 Each invalid UTF-8 byte in the header reads as U+FFFD, as in Go. Every refusal
 is an unsatisfiable `session.open.reopen`.
+
+The run lifecycle reducer passes observations through after `agent_start`,
+keeps a non-retrying `agent_end` as the settlement candidate, and releases it
+at `agent_settled`. It can be driven directly with the decoded RPC events.
+The run event projector gives those observations sequenced OXAP start,
+completion and failure envelopes. It maps final text and reasoning. The
+session admits one automatic prompt at a time and waits for both the native
+response and start before admitting it. It streams native text and reasoning
+deltas under the final message ID. Tool actions use one public call ID and
+reply links per native execution, including final tool content. Open tool
+actions settle before the run.

@@ -53,8 +53,8 @@ def main():
     (project / "src/main.rs").write_text(CONSUMER)
     build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"), "--target-dir", str(ROOT / "rust/target")], "consumer-build")
     assert build.returncode == 0, build.stderr
-    goap = output / "goap"
-    build = run(["go", "build", "-o", str(goap), "./go/cmd/goap"], "go-build")
+    goxap = output / "goxap"
+    build = run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], "go-build")
     assert build.returncode == 0, build.stderr
     consumer = ROOT / "rust/target/debug/pack-compiled-consumer"
     manifest = json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
@@ -72,7 +72,7 @@ def main():
         ("root-fragment", "types.json#", {"type":"object", "properties":{"type":{"const":"com.example.compiled.event"}}}, None),
         ("noncontributing-file", "missing.json", {}, []),
         ("dangling-pointer", "types.json#/$defs/missing", {}, []),
-        ("unknown-core-resource", "types.json", {"properties":{"type":{"const":"com.example.compiled.event"}, "payload":{"$ref":"https://open-agent-protocol.local/v0.1/missing.schema.json"}}}, ["pack_external_ref"]),
+        ("unknown-core-resource", "types.json", {"properties":{"type":{"const":"com.example.compiled.event"}, "payload":{"$ref":"https://oxap.invalid/v0.1/missing.schema.json"}}}, ["pack_external_ref"]),
         ("invalid-schema-keyword", "types.json", {"properties":{"type":{"const":"com.example.compiled.event"}, "payload":{"type":17}}}, []),
     ]:
         directory = output / label
@@ -141,7 +141,7 @@ def main():
     for label, trace, directories, valid, codes in cases:
         rust = run([str(consumer), str(trace), *map(str, directories)], label + ".rust")
         data = json.loads(rust.stdout)
-        args = [str(goap), "validate", "--format", "json"]
+        args = [str(goxap), "validate", "--format", "json"]
         for directory in directories:
             args += ["--pack", str(directory)]
         go = run(args + [str(trace)], label + ".go")

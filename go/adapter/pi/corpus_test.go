@@ -74,7 +74,7 @@ type piCorpusCase struct {
 	Version          int                `json:"version"`
 	ID               string             `json:"id"`
 	Native           string             `json:"native"`
-	ExpectedOAP      string             `json:"expected_oap"`
+	ExpectedOXAP     string             `json:"expected_oxap"`
 	Mapping          string             `json:"mapping"`
 	Omissions        string             `json:"omissions"`
 	Provenance       piCorpusProvenance `json:"provenance"`
@@ -108,7 +108,7 @@ type piCorpusMapping struct {
 	Direction      string `json:"direction"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OAP            string `json:"oap,omitempty"`
+	OXAP           string `json:"oxap,omitempty"`
 }
 type piCorpusOmission struct {
 	Index  int    `json:"index"`
@@ -176,11 +176,11 @@ func runPiCorpusCase(t *testing.T, root string, entry piCorpusManifestCase) {
 	assertPiCaseActions(t, definition, frames)
 	assertPiLedgerEvidence(t, entry.LedgerFixtures, frames, decoded)
 	if definition.Reopen {
-		runPiReopenCorpus(t, frames, filepath.Join(dir, definition.ExpectedOAP))
+		runPiReopenCorpus(t, frames, filepath.Join(dir, definition.ExpectedOXAP))
 		return
 	}
 	if definition.CodecOnly {
-		assertPiExpected(t, filepath.Join(dir, definition.ExpectedOAP), nil)
+		assertPiExpected(t, filepath.Join(dir, definition.ExpectedOXAP), nil)
 		if definition.Noncanonical == "" {
 			t.Fatal("codec-only case must state its noncanonical mismatch")
 		}
@@ -225,7 +225,7 @@ func runPiCorpusCase(t *testing.T, root string, entry piCorpusManifestCase) {
 		if _, err := session.State(context.Background()); err == nil {
 			t.Fatal("rejected prompt did not leave session fail-closed")
 		}
-		assertPiExpected(t, filepath.Join(dir, definition.ExpectedOAP), nil)
+		assertPiExpected(t, filepath.Join(dir, definition.ExpectedOXAP), nil)
 		return
 	}
 	admission, stream = submitTest(t, session.(*Session))
@@ -297,7 +297,7 @@ func runPiCorpusCase(t *testing.T, root string, entry piCorpusManifestCase) {
 	if definition.ReplayAfter != nil {
 		assertPiReplay(t, session, admission.RunID, *definition.ReplayAfter, events)
 	}
-	assertPiExpected(t, filepath.Join(dir, definition.ExpectedOAP), events)
+	assertPiExpected(t, filepath.Join(dir, definition.ExpectedOXAP), events)
 }
 
 func piLoadFrames(t *testing.T, filename string) ([]piCorpusFrame, []rpc.Frame) {
@@ -508,15 +508,15 @@ func assertPiClassifications(t *testing.T, frames []piCorpusFrame, decoded []rpc
 		}
 		switch f.Classification {
 		case "mapped":
-			if omitted[i+1].Index != 0 || m.OAP == "" {
-				t.Fatalf("mapped frame %d must name its OAP projection and cannot be omitted", i+1)
+			if omitted[i+1].Index != 0 || m.OXAP == "" {
+				t.Fatalf("mapped frame %d must name its OXAP projection and cannot be omitted", i+1)
 			}
 		case "required-unmapped":
-			if omitted[i+1].Index != 0 || m.OAP != "" || f.Fidelity != "unsupported" {
+			if omitted[i+1].Index != 0 || m.OXAP != "" || f.Fidelity != "unsupported" {
 				t.Fatalf("required-unmapped frame %d has inconsistent mapping semantics", i+1)
 			}
 		case "observed-only":
-			if omitted[i+1].Index == 0 || omitted[i+1].Type != typ || m.OAP != "" {
+			if omitted[i+1].Index == 0 || omitted[i+1].Type != typ || m.OXAP != "" {
 				t.Fatalf("observed-only frame %d has inconsistent omission semantics", i+1)
 			}
 		default:
@@ -554,8 +554,8 @@ func assertPiExpected(t *testing.T, filename string, events []protocol.Envelope)
 	}
 	var expected []protocol.Envelope
 	if len(bytes.TrimSpace(data)) == 0 {
-		if os.Getenv("OAP_UPDATE_PI_CORPUS") != "1" {
-			t.Fatalf("%s empty; set OAP_UPDATE_PI_CORPUS=1", filename)
+		if os.Getenv("OXAP_UPDATE_PI_CORPUS") != "1" {
+			t.Fatalf("%s empty; set OXAP_UPDATE_PI_CORPUS=1", filename)
 		}
 		encoded, _ := json.MarshalIndent(events, "", "  ")
 		if err := os.WriteFile(filename, append(encoded, '\n'), 0o644); err != nil {
@@ -597,7 +597,7 @@ func assertPiCorpusInventory(t *testing.T, root string, manifest piCorpusManifes
 	listed := map[string]bool{"manifest.json": true}
 	for _, e := range manifest.Cases {
 		d := piLoadJSON[piCorpusCase](t, filepath.Join(root, e.Path, "case.json"))
-		for _, name := range []string{"case.json", d.Native, d.ExpectedOAP, d.Mapping, d.Omissions} {
+		for _, name := range []string{"case.json", d.Native, d.ExpectedOXAP, d.Mapping, d.Omissions} {
 			if !piSafeRelative(name) || filepath.Base(name) != name {
 				t.Fatalf("invalid corpus filename %q", name)
 			}

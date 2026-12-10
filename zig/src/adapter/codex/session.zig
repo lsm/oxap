@@ -16,7 +16,7 @@ pub const execution_owner = "codex.app-server";
 pub const protocol_name = oxap.PROTOCOL;
 pub const protocol_version = oxap.VERSION;
 pub const profile = oxap.PROFILE;
-pub const client_name = "open-agent-protocol";
+pub const client_name = "oxap";
 pub const client_version = "0.1";
 
 pub const Error = error{
@@ -98,6 +98,7 @@ pub const Settled = union(enum) {
     admitted: Admission,
     cancel: CancelResult,
     mcp_status: std.json.Value,
+    policy: std.json.Value,
     refused: Refusal,
 };
 
@@ -248,6 +249,7 @@ const Call = union(enum) {
     turn_steer: struct { index: usize, target_sequence: u64, status: oxap.RunStatus },
     turn_interrupt: usize,
     mcp_status,
+    policy: []const u8,
 };
 
 const Pending = struct {
@@ -331,6 +333,7 @@ pub const Reducer = struct {
     clock: i64 = 0,
     next_request: i64,
     thread_id: []const u8 = "",
+    skill_directory: []const u8 = "",
     session_id: []const u8 = "",
     thread_usage: TokenTotals = .{},
     context_usage: ?ContextUsage = null,
@@ -441,7 +444,7 @@ pub const Reducer = struct {
         try self.writes.append(self.allocator(), frame);
     }
 
-    fn hostPermissions(self: *const Reducer) native.ThreadStart {
+    pub fn hostPermissions(self: *const Reducer) native.ThreadStart {
         return .{
             .cwd = self.options.working_directory,
             .approval_policy = self.options.approval_policy,
@@ -455,6 +458,10 @@ pub const Reducer = struct {
     }
 
     pub fn openWithSources(self: *Reducer, mcp_servers: ?std.json.Value) !void {
+        try self.openWithPolicy(mcp_servers, null);
+    }
+
+    pub fn openWithPolicy(self: *Reducer, mcp_servers: ?std.json.Value, skill_config: ?std.json.Value) !void {
         if (self.options.participant.len == 0) return Error.InvalidParticipant;
         if (self.opening or self.opened) return Error.AlreadyOpened;
         self.opening = true;
@@ -466,12 +473,14 @@ pub const Reducer = struct {
                 .sandbox = self.options.sandbox,
                 .settings = self.options.settings,
                 .mcp_servers = mcp_servers,
+                .skill_config = skill_config,
             });
             try self.call(.thread_start, native.method_thread_start, params);
             return;
         }
         var host = self.hostPermissions();
         host.mcp_servers = mcp_servers;
+        host.skill_config = skill_config;
         const params = try native.threadResumeParams(self.allocator(), self.options.resume_thread_id, host);
         try self.call(.thread_resume, native.method_thread_resume, params);
     }
@@ -632,6 +641,7 @@ pub const Reducer = struct {
         kept.context_model = try keep.dupe(u8, self.context_model);
         if (self.context_compaction_id) |id| kept.context_compaction_id = try keep.dupe(u8, id);
         kept.saved = self.saved;
+        kept.skill_directory = try keep.dupe(u8, self.skill_directory);
         kept.spawned = self.spawned;
         try kept.commands.ensureTotalCapacity(keep, self.commands.count());
         for (self.commands.keys()) |id| kept.commands.putAssumeCapacity(try keep.dupe(u8, id), {});
@@ -780,13 +790,31 @@ pub const Reducer = struct {
         try self.callSucceeded(entry.call, message.result.?);
     }
 
+    pub fn policyCall(self: *Reducer, method: []const u8, params: std.json.Value) !void {
+        try self.call(.{ .policy = method }, method, params);
+    }
+
     const mcp_status_method = "mcpServerStatus/list";
 
     pub fn listMcp(self: *Reducer, cursor: []const u8) !void {
+        try self.listMcpFor(self.thread_id, cursor);
+    }
+
+    pub fn listMcpFor(self: *Reducer, thread: []const u8, cursor: []const u8) !void {
         var params = std.json.ObjectMap.empty;
-        try self.put(&params, "threadId", str(self.thread_id));
+        try self.put(&params, "threadId", str(thread));
         try self.putNonEmpty(&params, "cursor", cursor);
         try self.call(.mcp_status, mcp_status_method, .{ .object = params });
+    }
+
+    pub fn listSkills(self: *Reducer) !void {
+        const arena = self.allocator();
+        var params: std.json.ObjectMap = .empty;
+        var directories = std.json.Array.init(arena);
+        const cwd = if (self.skill_directory.len > 0) self.skill_directory else self.options.working_directory;
+        if (cwd.len > 0) try directories.append(str(cwd));
+        try params.put(arena, "cwds", .{ .array = directories });
+        try self.call(.mcp_status, "skills/list", .{ .object = params });
     }
 
     pub fn expireMcpStatus(self: *Reducer) void {
@@ -815,6 +843,7 @@ pub const Reducer = struct {
             .turn_steer => native.method_turn_steer,
             .turn_interrupt => native.method_turn_interrupt,
             .mcp_status => mcp_status_method,
+            .policy => |method| method,
         };
     }
 
@@ -828,6 +857,7 @@ pub const Reducer = struct {
                 if (!native.decodes(result, native.thread_start_response)) return self.callFailed(what, undecodable(what));
                 const thread = native.text(result, &.{ "thread", "id" });
                 if (thread.len == 0) return self.callFailed(what, .{ .method = callMethod(what), .message = "thread/start returned no thread id" });
+                self.skill_directory = native.text(result, &.{"cwd"});
                 try self.opens(thread);
                 if (self.options.model.len == 0) {
                     self.state.current_model_id = try self.allocator().dupe(u8, native.text(result, &.{"model"}));
@@ -844,6 +874,7 @@ pub const Reducer = struct {
                 if (resumed_model.len > 0) self.options.model = try self.allocator().dupe(u8, resumed_model);
                 const resumed_effort = native.text(result, &.{"reasoningEffort"});
                 if (self.options.settings.reasoning_effort.len == 0 and resumed_effort.len > 0) self.options.settings.reasoning_effort = try self.allocator().dupe(u8, resumed_effort);
+                self.skill_directory = native.text(result, &.{"cwd"});
                 try self.opens(thread);
                 self.state.recovered = self.options.reopen;
             },
@@ -881,6 +912,7 @@ pub const Reducer = struct {
                 try self.finishDeferredTurn(index);
             },
             .mcp_status => try self.settled.append(self.allocator(), .{ .mcp_status = result }),
+            .policy => try self.settled.append(self.allocator(), .{ .policy = result }),
             .turn_interrupt => |index| {
                 if (!native.decodes(result, native.turn_interrupt_response)) return self.callFailed(what, undecodable(what));
                 try self.interruptAcknowledged(index);
@@ -906,7 +938,7 @@ pub const Reducer = struct {
                 try self.finishDeferredTurn(steer_call.index);
             },
             .turn_interrupt => |index| self.runs.items[index].cancel_in_flight = false,
-            .mcp_status => {},
+            .mcp_status, .policy => {},
         }
         try self.settled.append(self.allocator(), .{ .refused = refusal });
     }
@@ -1416,7 +1448,7 @@ pub const Reducer = struct {
         }
         for (unsettled.items) |at| {
             const interaction = self.interactions.items[at];
-            try self.respondError(interaction.request, -32800, "OAP run terminated before interaction resolution", null);
+            try self.respondError(interaction.request, -32800, "OXAP run terminated before interaction resolution", null);
             var payload = try self.interactionPayload(interaction, index);
             if (interaction.kind == .permission) {
                 try self.putNonEmpty(&payload, "tool_call_id", interaction.tool_call_id);
@@ -1781,7 +1813,25 @@ const Feature = struct {
     modes: []const []const u8 = &.{},
 };
 
+pub const unexcludable = [_][]const u8{
+    "codex.command",             "codex.file_change",           "codex.subagent.activity",
+    "codex.collab.spawnAgent",   "codex.collab.sendInput",      "codex.collab.resumeAgent",
+    "codex.collab.wait",         "codex.collab.closeAgent",     "codex.collab.sendMessage",
+    "codex.collab.followupTask", "codex.collab.interruptAgent", "codex.collab.listAgents",
+};
+
+pub const selection_constraints = constraints: {
+    var json: []const u8 = "{\"unexcludable\":[";
+    for (unexcludable, 0..) |name, index| {
+        if (index != 0) json = json ++ ",";
+        json = json ++ "\"" ++ name ++ "\"";
+    }
+    break :constraints json ++ "]}";
+};
+
 const tool_families = "only pinned command, file-change, and MCP item families are normalized";
+
+pub const skill_selection_reason = "Reattaches the thread with skill filters. Earlier skill instructions stay in history. A first run's choice must ride the open message.";
 
 pub const features = [_]Feature{
     .{ .name = "action.permissions", .level = "native", .reason = "command and file-change reverse approvals are correlated and round-trip once" },
@@ -1796,10 +1846,11 @@ pub const features = [_]Feature{
     .{ .name = "run.reconciliation", .level = "emulated", .reason = "state is the adapter's canonical projection of native observations" },
     .{ .name = "run.replay", .level = "degraded", .reason = "only adapter-emitted events in bounded process memory are replayable" },
     .{ .name = "run.resume", .level = "degraded", .reason = "thread/resume restores native attachment; canonical replay is bounded process memory" },
+    .{ .name = "run.skill_selection", .level = "degraded", .scope = "run", .reason = skill_selection_reason },
     .{ .name = "run.status", .level = "native" },
     .{ .name = "run.streaming", .level = "native" },
     .{ .name = "run.structured_output", .level = "native", .reason = "turn/start.outputSchema constrains the turn's final assistant message" },
-    .{ .name = "run.tool_selection", .level = "unavailable", .reason = "this pin exposes no per-turn tool policy" },
+    .{ .name = "run.tool_selection", .level = "degraded", .scope = "run", .reason = "Reattaches the thread with MCP tool filters. Built-ins stay enabled. A first run's choice must ride the open message." },
     .{ .name = "session.compaction.policy", .level = "native", .reason = "thread/start's config sets model_auto_compact_token_limit for tokens; Codex has no off, and its share applies only at a turn's end, so both are refused", .modes = &.{"session_open"} },
     .{ .name = "session.message.delivery.auto", .level = "native" },
     .{ .name = "session.message.submit", .level = "native" },
@@ -1807,7 +1858,8 @@ pub const features = [_]Feature{
     .{ .name = "session.open.reopen", .level = "native", .reason = "thread/resume reloads the thread the session's binding names and reports the model it resumed under" },
     .{ .name = "session.reasoning", .level = "native", .reason = "thread/start's config sets model_reasoning_effort, and a live change rides the next turn/start's effort, which Codex keeps for the turns after it; off is Codex's none", .modes = &.{ "session_open", "session_live" } },
     .{ .name = "session.state", .level = "native" },
-    .{ .name = "user_input", .level = "degraded", .reason = "Codex option questions normalize to OAP single-choice input" },
+    .{ .name = "skills.list", .level = "native" },
+    .{ .name = "user_input", .level = "degraded", .reason = "Codex option questions normalize to OXAP single-choice input" },
 };
 
 pub fn descriptor(arena: std.mem.Allocator) !std.json.Value {
@@ -1830,6 +1882,10 @@ pub fn descriptor(arena: std.mem.Allocator) !std.json.Value {
             var modes = std.json.Array.init(arena);
             for (feature.modes) |mode| try modes.append(str(mode));
             try support.put(arena, "modes", .{ .array = modes });
+        }
+        if (std.mem.eql(u8, feature.name, "run.tool_selection")) {
+            const constraints = try std.json.parseFromSliceLeaky(std.json.Value, arena, selection_constraints, .{});
+            try support.put(arena, "constraints", constraints);
         }
         try table.put(arena, feature.name, .{ .object = support });
     }
@@ -2341,8 +2397,8 @@ test "a terminal closes open interactions with -32800 and settles open actions b
         try feed(&reducer, input_frame);
         const before = reducer.envelopes.items.len;
         try feed(&reducer, try std.fmt.allocPrint(arena.allocator(), "{{\"method\":\"turn/completed\",\"params\":{{\"threadId\":\"native-thread\",\"turn\":{{\"id\":\"native-turn\",\"status\":\"{s}\"}}}}}}", .{case.status}));
-        try testing.expectEqualStrings("{\"error\":{\"code\":-32800,\"message\":\"OAP run terminated before interaction resolution\"},\"id\":7}", reducer.writes.items[reducer.writes.items.len - 2]);
-        try testing.expectEqualStrings("{\"error\":{\"code\":-32800,\"message\":\"OAP run terminated before interaction resolution\"},\"id\":9}", lastWrite(&reducer));
+        try testing.expectEqualStrings("{\"error\":{\"code\":-32800,\"message\":\"OXAP run terminated before interaction resolution\"},\"id\":7}", reducer.writes.items[reducer.writes.items.len - 2]);
+        try testing.expectEqualStrings("{\"error\":{\"code\":-32800,\"message\":\"OXAP run terminated before interaction resolution\"},\"id\":9}", lastWrite(&reducer));
         try testing.expectEqualStrings("action.permission.resolved", typeAt(&reducer, before));
         try testing.expectEqualStrings(case.outcome, payloadAt(&reducer, before).get("outcome").?.string);
         try testing.expectEqualStrings("run_terminated", payloadAt(&reducer, before).get("reason").?.object.get("code").?.string);

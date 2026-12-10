@@ -1,6 +1,6 @@
 # Rust hub serves the provider profile
 
-`oap-rust-hub serve provider --stdio` serves `model-provider-core` over
+`oxap-rust-hub serve provider --stdio` serves `model-provider-core` over
 newline JSON with `oxap-inference-serve`'s runner, discovering models on a
 background worker from the environment's credentials and from the credential
 store (the keychain service, falling back to `$HOME/.oxap/auth.json`), as oxap
@@ -35,22 +35,22 @@ Run from the repository root:
 
 ```sh
 (cd rust && cargo test -p oxap-serve --test provider --test provider_stored --test provider_reload)
-(cd rust && cargo build --locked -p oxap-serve --bin oap-rust-hub)
-OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
+(cd rust && cargo build --locked -p oxap-serve --bin oxap-rust-hub)
+OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
   go test ./go/internal/inferenceserve -run 'TestInferenceTracesMatchRustHub' -count=1 -v
-OAP_OAPX_BIN=/absolute/path/to/oxap OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
-  go test ./go/internal/inferenceserve -run 'TestRustHubCatalogMatchesOapx' -count=1 -v
+OXAP_ZIG_BIN=/absolute/path/to/oxap OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
+  go test ./go/internal/inferenceserve -run 'TestRustHubCatalogMatchesOxap' -count=1 -v
 ```
 
 Require all five `TestInferenceTracesMatchRustHub` subtests to report `PASS`,
 not `SKIP`. Each subtest starts the hub against a loopback provider and requires
 the hub's trace to equal the Go runner's, apart from ids and timestamps. CI also
-runs the oxap comparison (`TestInferenceTracesMatchOapx`) in the same step, so
+runs the oxap comparison (`TestInferenceTracesMatchOxap`) in the same step, so
 all three trees are held to one trace. These fixtures put the credential in an
 isolated store and direct outbound HTTPS to an unreachable loopback proxy so
 the background models.dev download cannot change the listing or its revision.
 
-`TestRustHubCatalogMatchesOapx` must report `PASS`, not `SKIP`. It asks both
+`TestRustHubCatalogMatchesOxap` must report `PASS`, not `SKIP`. It asks both
 binaries to describe and list models against the same loopback provider, with
 the DeepSeek key only in a throwaway `$HOME/.oxap/auth.json` under a unique
 keychain service, then to create an inference for Anthropic, which has no
@@ -63,15 +63,15 @@ yet, and the test pins the Rust value: `snapshot_policies` is `["never"]`.
 `inference.sync.request`, and both describe `credential_grant: out_of_band` with
 `grant_kinds: ["static"]`.
 
-Setting `OAP_RUST_HUB_BIN=/bin/cat` must fail the test, which proves it reads
+Setting `OXAP_RUST_HUB_BIN=/bin/cat` must fail the test, which proves it reads
 the binary's output.
 
 Cancel and sync are compared with oxap rather than Go, which serves neither:
 with both binaries built,
 
 ```sh
-OAP_OAPX_BIN=/abs/path/to/oxap OAP_RUST_HUB_BIN="$PWD/rust/target/debug/oap-rust-hub" \
-  go test ./go/internal/inferenceserve -run 'TestInferenceCancelAndSyncMatchBetweenOapxAndRustHub' -count=1 -v
+OXAP_ZIG_BIN=/abs/path/to/oxap OXAP_RUST_HUB_BIN="$PWD/rust/target/debug/oxap-rust-hub" \
+  go test ./go/internal/inferenceserve -run 'TestInferenceCancelAndSyncMatchBetweenOxapAndRustHub' -count=1 -v
 ```
 
 must report `PASS`, not `SKIP`. Its provider holds the stream after the first
@@ -96,7 +96,7 @@ two-second startup wait is honoured once the wait ends.
 To see that a silent provider no longer holds startup, run
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-hub-silent-provider.py "$PWD/rust/target/debug/oap-rust-hub"
+python3 .claude/skills/verify/scripts/rust-hub-silent-provider.py "$PWD/rust/target/debug/oxap-rust-hub"
 ```
 
 It starts the hub with a throwaway `HOME` and keychain service,
@@ -110,10 +110,10 @@ and exits 1.
 On Linux, build both endpoints and run:
 
 ```sh
-cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oap-rust-hub
+cargo build --locked --manifest-path rust/Cargo.toml -p oxap-serve --bin oxap-rust-hub
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
 python3 .claude/skills/verify/scripts/rust-hub-specimens.py \
-  "${CARGO_TARGET_DIR:-rust/target}/debug/oap-rust-hub" --zig "$PWD/zig/zig-out/bin/oxap"
+  "${CARGO_TARGET_DIR:-rust/target}/debug/oxap-rust-hub" --zig "$PWD/zig/zig-out/bin/oxap"
 ```
 
 Require exit 0 and `failures=0`. Each binary starts with a throwaway home and
@@ -152,7 +152,7 @@ runs all of that against real sockets and a loopback provider that records the
 Run the grant exchange against the built executable:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-hub-grants.py "$PWD/rust/target/debug/oap-rust-hub"
+python3 .claude/skills/verify/scripts/rust-hub-grants.py "$PWD/rust/target/debug/oxap-rust-hub"
 ```
 
 The hub starts with an isolated home, no credentials in its environment and a

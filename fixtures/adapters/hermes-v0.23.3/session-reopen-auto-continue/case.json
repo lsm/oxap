@@ -2,7 +2,7 @@
   "advertised_capabilities": {
     "session.open.reopen": "native"
   },
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "id": "session-reopen-auto-continue",
   "identity_map": {
     "runtime session_id (uuid4 hex[:8])": "process-local runtime handle of the reloaded session",

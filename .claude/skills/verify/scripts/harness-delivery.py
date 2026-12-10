@@ -1,4 +1,5 @@
 import argparse
+import base64
 from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass
 import http.server
@@ -45,8 +46,9 @@ CASES = {
     "memory": Case(tool="scripted_tool", arguments={"operation": "golden"}, result={"ok": True},
                    registries=("zig", "go", "rust")),
     "oxap": Case(tool="", registries=("zig",)),
-    "opencode": Case(stop="stop", result=[{"type": "text", **TOOL_RESULT}]),
-    "pi": Case(stop="stop"),
+    "opencode": Case(stop="stop", result=[{"type": "text", **TOOL_RESULT}],
+                     registries=("zig", "go", "rust")),
+    "pi": Case(stop="stop", registries=("zig", "go", "rust")),
 }
 
 
@@ -68,6 +70,15 @@ def check_registries():
 
 
 class Fixture(http.server.BaseHTTPRequestHandler):
+    def check_auth(self):
+        if not self.server.opencode_auth:
+            return True
+        expected = base64.b64encode(b"opencode:fixture").decode()
+        if self.headers.get("Authorization") == f"Basic {expected}":
+            return True
+        self.send_error(401)
+        return False
+
     def send_json(self, obj):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -75,6 +86,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(obj).encode())
 
     def do_GET(self):
+        if not self.check_auth():
+            return
         if self.path == "/api/event":
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -95,8 +108,13 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):
+        if not self.check_auth():
+            return
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path == "/api/session":
+            if self.server.opencode_auth and request.get("agent") != "build":
+                self.send_error(400)
+                return
             self.send_json({"data": {"id": OPENCODE_SESSION, "projectID": "prj_fake",
                             "model": {"id": "fixture", "providerID": "fixture"},
                             "time": {"created": 1, "updated": 1}}})
@@ -152,8 +170,9 @@ class Fixture(http.server.BaseHTTPRequestHandler):
 
 
 @contextmanager
-def fake_http():
+def fake_http(opencode_auth=False):
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
+        server.opencode_auth = opencode_auth
         server.prompt = threading.Event()
         server.finished = threading.Event()
         server.events = []
@@ -171,7 +190,8 @@ def fake_http():
 def configuration(root, kind, url):
     entry = {"type": kind} if kind in ("memory", "oxap") else {"type": kind, "working_directory": str(root)}
     if kind == "opencode":
-        entry["endpoint"] = url
+        entry.update(endpoint=url, agent="build",
+                     environment=["OPENCODE_PASSWORD=fixture", "OPENCODE_SERVER_PASSWORD=legacy"])
     elif kind == "oxap":
         state = root / ".oxap"
         state.mkdir()
@@ -307,6 +327,8 @@ def check(kind, case, events):
             calls.append(event)
     assert events[0]["type"] == "run.started", events[0]
     terminal = events[-1]["payload"]
+    if kind == "opencode":
+        assert terminal["usage"]["total_tokens"] == 2, terminal["usage"]
     assert terminal["stop_reason"] == case.stop, terminal
     final = terminal["final_response"]
     assert final["role"] == "assistant", final
@@ -344,7 +366,10 @@ def verify(kind, case, binary, slow, output, runtime):
     if kind == "oxap" and sys.platform == "darwin":
         raise AssertionError("the built-in adapter's model catalog can import from the macOS Keychain; run this case on Linux")
     label = f"{runtime}-{kind}" + ("-slow" if slow else "")
-    endpoint = fake_http() if kind in ("opencode", "oxap") else nullcontext(None)
+    if kind in ("opencode", "oxap"):
+        endpoint = fake_http(opencode_auth=kind == "opencode")
+    else:
+        endpoint = nullcontext(None)
     with tempfile.TemporaryDirectory(prefix="harness-delivery-") as work, endpoint as url:
         root = Path(work).resolve()
         config = root / "registry.json"
@@ -377,7 +402,7 @@ def verify(kind, case, binary, slow, output, runtime):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--oxap", required=True, type=Path)
-    parser.add_argument("--goap", required=True, type=Path)
+    parser.add_argument("--goxap", required=True, type=Path)
     parser.add_argument("--rust-hub", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--case", choices=CASES, action="append")
@@ -385,7 +410,7 @@ def main():
     args = parser.parse_args()
     check_registries()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    binaries = {"zig": args.oxap.resolve(), "go": args.goap.resolve(), "rust": args.rust_hub.resolve()}
+    binaries = {"zig": args.oxap.resolve(), "go": args.goxap.resolve(), "rust": args.rust_hub.resolve()}
     failures = 0
     count = 0
     for kind in args.case or CASES:

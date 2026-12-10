@@ -92,7 +92,7 @@ pub const Adapter = struct {
         if (!std.mem.eql(u8, protocol, oxap_types.PROTOCOL) or
             !std.mem.eql(u8, version, oxap_types.VERSION))
         {
-            try self.emitError(request_id, "invalid_request", "invalid OAP auth envelope");
+            try self.emitError(request_id, "invalid_request", "invalid OXAP auth envelope");
             return true;
         }
         if (root.get("capability_revision")) |revision_value| {
@@ -326,7 +326,7 @@ pub const Adapter = struct {
                     .flow_id = flow_text,
                     .provider_id = value.provider_id.slice(),
                     .kind = "progress",
-                    .message = "manual login input is unavailable over OAP",
+                    .message = "manual login input is unavailable over OXAP",
                 });
                 const cancel_request: auth_types.Envelope = .{
                     .stream_id = flow_id,
@@ -383,7 +383,7 @@ pub const Adapter = struct {
                 .flow_id = flow_text,
                 .provider_id = result.provider_id.slice(),
                 .status = "failed",
-                .@"error" = .{ .code = "auth_input_unavailable", .message = "manual login input is unavailable over OAP" },
+                .@"error" = .{ .code = "auth_input_unavailable", .message = "manual login input is unavailable over OXAP" },
             });
         } else if (result.status == .failed) {
             try self.emit("auth.login.completed", null, flow.next_event, null, .{
@@ -486,7 +486,7 @@ fn requiredString(obj: std.json.ObjectMap, key: []const u8) ![]const u8 {
     return stringField(obj, key) orelse error.InvalidAuthPayload;
 }
 
-test "OAP auth adapter fails a manual prompt without carrying an answer" {
+test "OXAP auth adapter fails a manual prompt without carrying an answer" {
     const allocator = std.testing.allocator;
     var native = auth_server.AuthProtocolServer.init(allocator, .{
         .persist_credentials = false,
@@ -636,7 +636,7 @@ const FakeClaudeAuth = struct {
     }
 };
 
-test "OAP auth adapter logs into Claude through a localhost callback the browser returns to, and sends no secret" {
+test "OXAP auth adapter logs into Claude through a localhost callback the browser returns to, and sends no secret" {
     if (!compat.net.supports_unix_channels) return error.SkipZigTest;
     var native = FakeClaudeAuth.server();
     defer native.deinit();
@@ -656,7 +656,7 @@ test "OAP auth adapter logs into Claude through a localhost callback the browser
     try std.testing.expectEqualStrings("success", status);
 }
 
-test "OAP auth adapter cancels a Claude login that is still waiting for the browser" {
+test "OXAP auth adapter cancels a Claude login that is still waiting for the browser" {
     if (!compat.net.supports_unix_channels) return error.SkipZigTest;
     var native = FakeClaudeAuth.server();
     defer native.deinit();
@@ -721,7 +721,7 @@ const FakeCodexAuth = struct {
     }
 };
 
-test "OAP auth adapter logs into Codex with a device code it shows as a URL and user code, and sends no secret" {
+test "OXAP auth adapter logs into Codex with a device code it shows as a URL and user code, and sends no secret" {
     const allocator = std.testing.allocator;
     FakeCodexAuth.pending_polls = 0;
     FakeCodexAuth.polls = 0;
@@ -771,7 +771,7 @@ test "OAP auth adapter logs into Codex with a device code it shows as a URL and 
     try std.testing.expect(!adapter.takeSignIn());
 }
 
-test "OAP auth adapter cancels a Codex device login that is still waiting for approval" {
+test "OXAP auth adapter cancels a Codex device login that is still waiting for approval" {
     const allocator = std.testing.allocator;
     FakeCodexAuth.pending_polls = 3;
     FakeCodexAuth.polls = 0;
@@ -868,7 +868,7 @@ test "auth server shutdown stops a Codex device login that is still waiting for 
     try std.testing.expect(FakeCodexAuth.polls <= FakeCodexAuth.pending_polls);
 }
 
-test "OAP auth adapter takes the default for a question that allows an empty answer and goes on to the login URL" {
+test "OXAP auth adapter takes the default for a question that allows an empty answer and goes on to the login URL" {
     const allocator = std.testing.allocator;
     var native = auth_server.AuthProtocolServer.init(allocator, .{
         .persist_credentials = false,
@@ -978,7 +978,7 @@ const FakeCopilotAuth = struct {
     }
 };
 
-test "OAP auth adapter cancels a Copilot device login that is still waiting for approval, and it stops polling" {
+test "OXAP auth adapter cancels a Copilot device login that is still waiting for approval, and it stops polling" {
     var native = FakeCopilotAuth.server();
     defer native.deinit();
     var adapter = Adapter.init(std.testing.allocator, &native);
@@ -996,7 +996,7 @@ test "OAP auth adapter cancels a Copilot device login that is still waiting for 
     try std.testing.expectEqual(@as(usize, 0), native.activeFlowCount());
 }
 
-test "OAP auth adapter completes an approved Copilot device login through the injected fetch alone, and sends no secret" {
+test "OXAP auth adapter completes an approved Copilot device login through the injected fetch alone, and sends no secret" {
     var native = FakeCopilotAuth.server();
     defer native.deinit();
     FakeCopilotAuth.granted = true;

@@ -2,16 +2,16 @@
 
 Date: 2026-05-07  
 Source research: [`docs/zig-0.16.0-upgrade-impact-assessment.md`](./zig-0.16.0-upgrade-impact-assessment.md)  
-Target: Makai `zig/` codebase and CI, migrating from Zig 0.15.2 to Zig 0.16.0
+Target: OXAP `zig/` codebase and CI, migrating from Zig 0.15.2 to Zig 0.16.0
 
 ## Goal summary
 
-Migrate Makai from Zig 0.15.2 to Zig 0.16.0 while preserving current provider, protocol, transport, OAuth, agent-loop, and CLI behavior. The migration should be delivered as a staged sequence of reviewable PRs: first make a prerequisite I/O architecture decision, then add compatibility seams and focused regression tests that still compile on 0.15.2, then land a first green compiler/dependency baseline, then complete the core/std, I/O, provider/OAuth, transport, and validation work on 0.16.0. The initial objective is compile/test parity and controlled architectural churn, not a full redesign around evented I/O or a libxev-backed `std.Io` adapter.
+Migrate OXAP from Zig 0.15.2 to Zig 0.16.0 while preserving current provider, protocol, transport, OAuth, agent-loop, and CLI behavior. The migration should be delivered as a staged sequence of reviewable PRs: first make a prerequisite I/O architecture decision, then add compatibility seams and focused regression tests that still compile on 0.15.2, then land a first green compiler/dependency baseline, then complete the core/std, I/O, provider/OAuth, transport, and validation work on 0.16.0. The initial objective is compile/test parity and controlled architectural churn, not a full redesign around evented I/O or a libxev-backed `std.Io` adapter.
 
 ## Design decisions and rationale
 
 1. **Make the `std.Io` backend and ownership model an explicit prerequisite.**  
-   The wrapper APIs cannot be designed responsibly while the default backend and I/O lifecycle ownership are unresolved. The binding default for dispatch is: Phase 0 wrappers MUST NOT expose `std.Io` in public API signatures; public constructors and entry points should use Makai-owned context/default-I/O patterns, while internal helpers may accept explicit I/O handles where needed. Work item 1 must document where CLI, tests, providers, OAuth flows, and transports obtain their I/O handles within that default.
+   The wrapper APIs cannot be designed responsibly while the default backend and I/O lifecycle ownership are unresolved. The binding default for dispatch is: Phase 0 wrappers MUST NOT expose `std.Io` in public API signatures; public constructors and entry points should use OXAP-owned context/default-I/O patterns, while internal helpers may accept explicit I/O handles where needed. Work item 1 must document where CLI, tests, providers, OAuth flows, and transports obtain their I/O handles within that default.
 
 2. **Use a staged migration instead of one large rewrite.**  
    The impact assessment identifies high-volume mechanical changes and high-risk I/O/concurrency changes. Splitting architecture, wrapper/test preparation, compiler switch, and subsystem migration keeps PRs reviewable and prevents unrelated concerns from being coupled.
@@ -23,10 +23,10 @@ Migrate Makai from Zig 0.15.2 to Zig 0.16.0 while preserving current provider, p
    Introduce central wrappers for time, sleep, random, filesystem/stdio, HTTP client construction/request flows, and networking. The wrappers should reflect the prerequisite architecture decision and avoid duplicating 0.16-specific decisions across providers, OAuth flows, transports, and CLI code.
 
 5. **Use the simplest supported `std.Io` backend for initial parity.**  
-   Do not depend on libxev implementing `std.Io`; a fresh repo scan found no active Makai source/build usage beyond the `build.zig.zon` declaration. The initial migration should choose a standard Zig 0.16 backend with networking support and remove libxev from `build.zig.zon` during Phase 1.
+   Do not depend on libxev implementing `std.Io`; a fresh repo scan found no active OXAP source/build usage beyond the `build.zig.zon` declaration. The initial migration should choose a standard Zig 0.16 backend with networking support and remove libxev from `build.zig.zon` during Phase 1.
 
 6. **Preserve public behavior before redesigning APIs.**  
-   Public API churn should be limited to what the architecture decision and compiler require. The migration does not need to preserve Zig 0.15.2 source compatibility after Phase 1, but it must preserve documented Makai behavior where possible and provide migration notes for any public API signature changes. Where API changes are unavoidable, isolate them behind constructors/context objects and document them in the relevant implementation PR.
+   Public API churn should be limited to what the architecture decision and compiler require. The migration does not need to preserve Zig 0.15.2 source compatibility after Phase 1, but it must preserve documented OXAP behavior where possible and provide migration notes for any public API signature changes. Where API changes are unavoidable, isolate them behind constructors/context objects and document them in the relevant implementation PR.
 
 7. **Treat provider HTTP streaming and core stream synchronization as separate high-risk tracks.**  
    Provider/OAuth HTTP request flow changes and futex/mutex/condition migration can introduce subtle runtime failures even after compilation succeeds. Core `EventStream`/`stream` synchronization, auth/OAuth synchronization, shared HTTP abstraction, and provider-family rollout should each be reviewed in separate PRs.
@@ -41,7 +41,7 @@ Purpose: decide the foundational `std.Io` backend, ownership, and API model befo
 
 Priority: **urgent**
 
-Make the default `std.Io` backend and lifecycle ownership model an up-front architecture decision. Use the binding default that Phase 0 wrappers MUST NOT expose `std.Io` in public API signatures; public constructors use Makai-owned context/default-I/O patterns, while internal helpers may accept explicit I/O handles when the implementation requires them. Document where the default I/O instance is created for CLI runs, tests, providers, OAuth flows, transports, and protocol/agent runtime paths.
+Make the default `std.Io` backend and lifecycle ownership model an up-front architecture decision. Use the binding default that Phase 0 wrappers MUST NOT expose `std.Io` in public API signatures; public constructors use OXAP-owned context/default-I/O patterns, while internal helpers may accept explicit I/O handles when the implementation requires them. Document where the default I/O instance is created for CLI runs, tests, providers, OAuth flows, transports, and protocol/agent runtime paths.
 
 Suggested scope for one PR:
 - Add an architecture note or design section that records the backend, ownership, and context/default-I/O decision and rationale.
@@ -258,7 +258,7 @@ Depends on: work items 4 and 9.
 
 Priority: **high**
 
-Fix container and writer-related compile errors after the compiler switch. Verify whether Makai's `std.ArrayList` patterns still compile or need unmanaged-style allocator parameters, then migrate affected call sites consistently. Port `std.fmt.format` usage in the custom JSON writer and protocol envelope code to Zig 0.16 writer/print APIs, and fix any `std.json` parse/stringify drift.
+Fix container and writer-related compile errors after the compiler switch. Verify whether OXAP's `std.ArrayList` patterns still compile or need unmanaged-style allocator parameters, then migrate affected call sites consistently. Port `std.fmt.format` usage in the custom JSON writer and protocol envelope code to Zig 0.16 writer/print APIs, and fix any `std.json` parse/stringify drift.
 
 Suggested scope for one PR:
 - Convert only compile-confirmed ArrayList breakages; avoid speculative churn.
@@ -399,7 +399,7 @@ Update developer documentation, build instructions, CI comments, changelog/relea
 Suggested scope for one PR:
 - Update `CLAUDE.md`, including changing the build requirement from Zig 0.15.2 to Zig 0.16.0.
 - Add a changelog or release-notes entry for the Zig version upgrade.
-- Add a downstream migration guide for consumers depending on Makai public types and constructors.
+- Add a downstream migration guide for consumers depending on OXAP public types and constructors.
 - Update README/build docs if present and relevant internal docs.
 - Remove obsolete 0.15.2-only comments or code paths.
 - Confirm pattern guardrails and docs references are current.
@@ -469,7 +469,7 @@ Depends on: work item 23.
 
 ## Out of scope
 
-- Full evented-I/O redesign of Makai's public APIs beyond the explicit architecture decision required for this migration.
+- Full evented-I/O redesign of OXAP's public APIs beyond the explicit architecture decision required for this migration.
 - Preserving Zig 0.15.2 source compatibility after Phase 1; public API changes are allowed when documented in migration notes.
 - Implementing or maintaining a libxev-to-`std.Io` adapter.
 - Waiting for libxev issue #219 before starting the compiler migration.
@@ -483,7 +483,7 @@ Depends on: work item 23.
 
 | Decision | Status for dispatch | Earliest blocked work item | Notes |
 |---|---|---:|---|
-| Default `std.Io` backend and ownership model | Decided | 1 | See [`docs/zig-0.16.0-io-architecture-decision.md`](./zig-0.16.0-io-architecture-decision.md). Phase 0 wrappers MUST NOT expose `std.Io` in public APIs; public constructors use Makai context/default-I/O patterns, internal helpers may accept explicit handles. |
+| Default `std.Io` backend and ownership model | Decided | 1 | See [`docs/zig-0.16.0-io-architecture-decision.md`](./zig-0.16.0-io-architecture-decision.md). Phase 0 wrappers MUST NOT expose `std.Io` in public APIs; public constructors use OXAP context/default-I/O patterns, internal helpers may accept explicit handles. |
 | Branch strategy | Decided | 9 | Use main-branch path with a first green Zig 0.16 PR; no long-lived integration branch unless this plan is revised. |
 | libxev dependency posture | Decided | 9 | Remove libxev in Phase 1; current scan shows no active source/build usage beyond `build.zig.zon`. |
 | Zig 0.15.2 source compatibility after Phase 1 | Decided | 9 | Not required after compiler switch; public API changes must be documented in migration notes. |

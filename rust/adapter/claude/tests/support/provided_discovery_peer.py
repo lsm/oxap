@@ -8,11 +8,14 @@ import sys
 
 assert os.environ["NODE_ENV"] == "test"
 assert Path(os.environ["HOME"]) == Path.cwd()
-assert set(os.environ) <= {"HOME", "PATH", "MODE", "NODE_ENV", "LC_CTYPE"}
+allowed_environment = {"HOME", "PATH", "MODE", "NODE_ENV", "LC_CTYPE"}
+if sys.platform == "darwin":
+    allowed_environment.add("__CF_USER_TEXT_ENCODING")
+assert set(os.environ) <= allowed_environment
 mode = os.environ["MODE"]
 args = sys.argv[1:]
 binding_at = args.index("--session-id")
-expected_args = ["mcp__oap__echo", "mcp__oap__look"] if mode != "empty" else []
+expected_args = ["mcp__oxap__echo", "mcp__oxap__look"] if mode != "empty" else []
 if mode == "allow":
     assert args[args.index("--tools") + 1] == "Read"
     expected_args.insert(0, "Read")
@@ -55,21 +58,21 @@ def rpc(method, identifier, *, params=None, result=None, error=None):
         message["params"] = params
     reply = {"jsonrpc": "2.0", "id": identifier}
     reply.update({"error": error} if error is not None else {"result": result})
-    discovery("oap", message, {"mcp_response": reply})
+    discovery("oxap", message, {"mcp_response": reply})
 
 
 initialize = read()
 assert initialize["request"]["subtype"] == "initialize", initialize
 if mode == "empty":
     assert "sdkMcpServers" not in initialize["request"], initialize
-    discovery("oap", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    discovery("oxap", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 else:
-    assert initialize["request"]["sdkMcpServers"] == ["oap"], initialize
-    server = {"capabilities": {"tools": {}}, "serverInfo": {"name": "oap", "version": "0.1"}}
+    assert initialize["request"]["sdkMcpServers"] == ["oxap"], initialize
+    server = {"capabilities": {"tools": {}}, "serverInfo": {"name": "oxap", "version": "0.1"}}
     rpc("initialize", 0, params={"protocolVersion": "2025-06-18"},
         result=dict(server, protocolVersion="2025-06-18"))
     rpc("initialize", None, result=dict(server, protocolVersion="2025-11-25"))
-    discovery("oap", {"jsonrpc": "2.0", "method": "notifications/initialized"}, {})
+    discovery("oxap", {"jsonrpc": "2.0", "method": "notifications/initialized"}, {})
     rpc("tools/list", 1, result={"tools": [
         {"name": "echo", "description": "echo it", "inputSchema": {
             "type": "object", "properties": {"text": {"type": "string"}},
@@ -79,10 +82,10 @@ else:
     rpc("resources/list", 2, error={"code": -32601, "message": "method not found"})
     rpc("ping", "p", result={})
     discovery("other", {"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    tools = ["echo", "mcp__oap__look", "mcp__oap__echo", "mcp__oap__echo", "look"]
+    tools = ["echo", "mcp__oxap__look", "mcp__oxap__echo", "mcp__oxap__echo", "look"]
     send({"type": "system", "subtype": "init", "session_id": args[binding_at + 1],
           "model": "mock-model", "tools": tools,
-          "mcp_servers": [{"name": "oap"}]})
+          "mcp_servers": [{"name": "oxap"}]})
 
 Path("discovered").touch()
 send({"type":"control_response", "response": {

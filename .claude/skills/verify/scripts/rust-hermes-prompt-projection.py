@@ -387,7 +387,7 @@ def reject_unknown_method(send, request_id):
 
 
 def verify_unanswered_gates(envelopes, corpus):
-    expected = json.loads((corpus / "interaction-gates/expected-oap.json").read_text())
+    expected = json.loads((corpus / "interaction-gates/expected-oxap.json").read_text())
     gates = [event["payload"] for event in expected if event["type"] == "user.input.requested"]
     events = [json.loads(envelope) for envelope in envelopes]
     assert [event["type"] for event in events] == [
@@ -454,7 +454,7 @@ def verify(binary, corpus, mode, case):
         fixture = "streaming-provenance"
     if case in REOPEN_TIMEOUT_CASES or case == "shared-settings-reopen":
         fixture = "session-reopen"
-    expected_path = corpus / fixture / "expected-oap.json"
+    expected_path = corpus / fixture / "expected-oxap.json"
     if case in REOPEN_CASES | REOPEN_TIMEOUT_CASES or case == "shared-settings-reopen":
         native = frames(corpus / fixture / "native.jsonl")
         request = next(json.loads(frame["raw"]) for frame in native if frame["action"] == "expect-write")
@@ -705,4 +705,6 @@ def verify(binary, corpus, mode, case):
 if __name__ == "__main__":
     mode = sys.argv[2] if len(sys.argv) > 2 else "--project"
     case = sys.argv[3] if len(sys.argv) > 3 else "streaming-provenance"
-    verify(str(Path(sys.argv[1]).resolve()), Path("fixtures/adapters/hermes-v0.23.3").resolve(), mode, case)
+    catalog = json.loads(Path("harnesses/hermes.json").read_text())
+    pin = next(version for version in catalog["versions"] if version["status"] == "current")
+    verify(str(Path(sys.argv[1]).resolve()), Path(pin["corpus"]).resolve(), mode, case)

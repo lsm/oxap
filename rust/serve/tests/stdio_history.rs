@@ -49,7 +49,7 @@ fn capabilities_answers_the_adapters_descriptor_under_its_revision() {
     assert!(response["in_reply_to"]
         .as_str()
         .unwrap()
-        .starts_with("oap-request-"));
+        .starts_with("oxap-request-"));
     assert!(response["payload"]["features"].is_object());
 }
 

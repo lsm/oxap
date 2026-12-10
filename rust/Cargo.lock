@@ -1024,7 +1024,7 @@ checksum = "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e"
 
 [[package]]
 name = "oxap"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "oxap-sdk",
 ]
@@ -1143,8 +1143,12 @@ name = "oxap-adapter-opencode"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "futures",
+ "futures-channel",
  "httparse",
  "oxap-adapter",
+ "oxap-harness",
+ "oxap-protocol",
  "serde",
  "serde_json",
 ]
@@ -1155,6 +1159,7 @@ version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
  "futures",
+ "futures-channel",
  "oxap-adapter",
  "oxap-harness",
  "oxap-protocol",
@@ -1286,7 +1291,7 @@ dependencies = [
 
 [[package]]
 name = "oxap-sdk"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-stream",
  "futures",
@@ -1322,6 +1327,8 @@ dependencies = [
  "oxap-adapter-copilot",
  "oxap-adapter-deepseek",
  "oxap-adapter-hermes",
+ "oxap-adapter-opencode",
+ "oxap-adapter-pi",
  "oxap-auth",
  "oxap-binding",
  "oxap-inference-serve",

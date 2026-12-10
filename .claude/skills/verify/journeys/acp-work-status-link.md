@@ -4,8 +4,8 @@ Follow the shared setup and verification mutex in SKILL.md. From the repository
 root, build Zig OXAP and run the same hub exchange against Go and Zig:
 
 ```sh
-zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oapx"
-OAP_OAPX_BIN="$EVIDENCE/oapx/bin/oxap" go test ./go/cmd/goap \
+zig build --build-file zig/build.zig install -Doptimize=ReleaseSafe --prefix "$EVIDENCE/oxap"
+OXAP_ZIG_BIN="$EVIDENCE/oxap/bin/oxap" go test ./go/cmd/goxap \
   -run '^TestHubStdioACPWorkStatusLink$' -count=1 -v
 ```
 

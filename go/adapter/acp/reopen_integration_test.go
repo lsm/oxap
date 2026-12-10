@@ -98,7 +98,7 @@ func recordingACPFactory(binary, root string, environment []string, capture *rel
 		client.Client = rpc.NewClient(io.TeeReader(stdout, reloadTap{capture, "agent-to-host"}), io.MultiWriter(reloadTap{capture, "host-to-agent"}, stdin), rpc.ClientOptions{StrictResponseIDs: true})
 		go func() { client.wait <- command.Wait() }()
 		var initialized rpc.InitializeResponse
-		if err := client.Call(ctx, "initialize", rpc.InitializeRequest{ProtocolVersion: 1, ClientCapabilities: rpc.ClientCapabilities{}, ClientInfo: &rpc.Implementation{Name: "open-agent-protocol", Version: clientVersion}}, &initialized); err != nil {
+		if err := client.Call(ctx, "initialize", rpc.InitializeRequest{ProtocolVersion: 1, ClientCapabilities: rpc.ClientCapabilities{}, ClientInfo: &rpc.Implementation{Name: "oxap", Version: clientVersion}}, &initialized); err != nil {
 			_ = client.Close()
 			return nil, initialized, err
 		}
@@ -107,8 +107,8 @@ func recordingACPFactory(binary, root string, environment []string, capture *rel
 }
 
 func TestACPProcessReopensItsBoundConversation(t *testing.T) {
-	if os.Getenv("OAP_ACP_INTEGRATION") != "1" {
-		t.Skip("set OAP_ACP_INTEGRATION=1 and OAP_ACP_BIN to run the pinned agent against a loopback mock")
+	if os.Getenv("OXAP_ACP_INTEGRATION") != "1" {
+		t.Skip("set OXAP_ACP_INTEGRATION=1 and OXAP_ACP_BIN to run the pinned agent against a loopback mock")
 	}
 	binary := verifiedACPServerBinary(t)
 	mock := providertest.New(t, providertest.Config{OpenAIKey: acpMockSecret})
@@ -156,7 +156,7 @@ func TestACPProcessReopensItsBoundConversation(t *testing.T) {
 		t.Fatalf("state=%+v err=%v", state, err)
 	}
 	if len(reopened.(*session).journal) != 0 {
-		t.Fatal("load replay became new OAP history")
+		t.Fatal("load replay became new OXAP history")
 	}
 	admission, stream, err = reopened.Submit(ctx, base.SubmitRequest{Request: protocol.MessageSubmitRequest{SessionID: "bound", Messages: []protocol.Message{{Role: protocol.RoleUser, Content: protocol.TextContent("Continue the fixture conversation.")}}}})
 	if err != nil {
@@ -172,7 +172,7 @@ func TestACPProcessReopensItsBoundConversation(t *testing.T) {
 	if !errors.As(err, &refusal) || refusal.Feature != protocol.FeatureOpenReopen || refusal.Reason != base.ControlUnsatisfiable {
 		t.Fatalf("absent reload=%v", err)
 	}
-	if directory := os.Getenv("OAP_ACP_CAPTURE_DIR"); directory != "" {
+	if directory := os.Getenv("OXAP_ACP_CAPTURE_DIR"); directory != "" {
 		if err := os.MkdirAll(directory, 0700); err != nil {
 			t.Fatal(err)
 		}

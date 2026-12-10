@@ -99,6 +99,51 @@ fn discovery_and_the_answers_to_work_in_flight_are_exempt() {
 }
 
 #[test]
+fn settling_an_exchange_does_not_exempt_the_next_request() {
+    let validator = Validator::new().unwrap();
+    for (name, resolved) in [("permission", "e4"), ("user-input", "e3")] {
+        let mut trace = fixture(&format!("{name}-resolved-in-the-refresh-window"));
+        let settled = trace.iter().position(|e| e["id"] == resolved).unwrap();
+        trace.insert(
+            settled + 1,
+            envelope(json!({
+                "type": "session.state.request", "id": "r1", "session_id": "s1",
+                "capability_revision": "v1", "payload": {"session_id": "s1"}
+            })),
+        );
+        trace.insert(
+            settled + 2,
+            envelope(json!({
+                "type": "error.response", "id": "r2", "in_reply_to": "r1",
+                "payload": {"error": {"code": "invalid_request", "message": "Request refused"}}
+            })),
+        );
+        let result = check(&validator, &trace);
+        let diagnostics: Vec<_> = result
+            .diagnostics
+            .iter()
+            .map(|d| (d.envelope_id.as_str(), d.code.as_str(), d.message.as_str()))
+            .collect();
+        assert_eq!(
+            diagnostics,
+            [
+                (
+                    "r1",
+                    codes::STALE_CAPABILITY_REVISION,
+                    "request occurred before the refreshed capabilities capabilities.updated owes"
+                ),
+                (
+                    "r1",
+                    codes::STALE_CAPABILITY_REVISION,
+                    "operation uses a stale capability revision"
+                ),
+            ],
+            "{result:?}"
+        );
+    }
+}
+
+#[test]
 fn pending_interactions_settle_under_the_previous_descriptor_in_the_refresh_window() {
     let validator = Validator::new().unwrap();
     for (name, trace) in [

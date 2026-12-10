@@ -1,10 +1,10 @@
 # Rust control-tool journey
 
-After building the ReleaseSafe `oapx` binary, run the public-library consumer against
+After building the ReleaseSafe `oxap` binary, run the public-library consumer against
 all ported control-call/provisioning fixtures and nine consumer variations:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-control-tools.py --output-dir /tmp/oap-rust-control-<unique-name>
+python3 .claude/skills/verify/scripts/rust-control-tools.py --output-dir /tmp/oxap-rust-control-<unique-name>
 ```
 
 Valid round trips, cancellations, all three resolution arms and conforming

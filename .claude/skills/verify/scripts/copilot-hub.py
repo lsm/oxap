@@ -100,8 +100,8 @@ def main():
     args = parser.parse_args()
     output = Path(args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
-    binary = output / "goap"
-    built = subprocess.run(["go", "build", "-o", str(binary), "./go/cmd/goap"], cwd=ROOT,
+    binary = output / "goxap"
+    built = subprocess.run(["go", "build", "-o", str(binary), "./go/cmd/goxap"], cwd=ROOT,
                            capture_output=True, text=True, timeout=180)
     (output / "build.txt").write_text(built.stdout + built.stderr)
     assert built.returncode == 0, built.stdout + built.stderr
@@ -110,9 +110,9 @@ def main():
     native_log = output / "native.jsonl"
     traces = []
     with tempfile.TemporaryDirectory(prefix="oap-copilot-home-") as home:
-        env = {"HOME": home, "PATH": os.defpath, "OAP_SYNTHETIC_LOG": str(native_log),
-               "OAP_SYNTHETIC_VERSION": pin["endpoint_version"]}
-        example = json.loads((ROOT / "examples/oap-serve-go-copilot.json").read_text())
+        env = {"HOME": home, "PATH": os.defpath, "OXAP_SYNTHETIC_LOG": str(native_log),
+               "OXAP_SYNTHETIC_VERSION": pin["endpoint_version"]}
+        example = json.loads((ROOT / "examples/oxap-serve-go-copilot.json").read_text())
         server = output / "zig-server.json"
         server.write_text(json.dumps({"agent": {"stdio": "multi_session", "save_sessions": False, **example}}))
         refusal = subprocess.run([args.oapx, "serve", "--config", str(server)],

@@ -389,7 +389,7 @@ impl RunTrace {
             .validate(&trace, "adaptertest");
         assert!(
             result.valid(),
-            "adapter trace failed OAP validation: {:?}\ntrace: {}",
+            "adapter trace failed OXAP validation: {:?}\ntrace: {}",
             result.diagnostics,
             String::from_utf8_lossy(&trace)
         );
@@ -407,7 +407,7 @@ impl RunTrace {
             .validate(&trace, "adaptertest");
         assert!(
             !result.valid(),
-            "adapter trace was expected to fail OAP validation with {code}, but it passed\ntrace: {}",
+            "adapter trace was expected to fail OXAP validation with {code}, but it passed\ntrace: {}",
             String::from_utf8_lossy(&trace)
         );
         assert!(
@@ -415,7 +415,7 @@ impl RunTrace {
                 .diagnostics
                 .iter()
                 .any(|diagnostic| diagnostic.code == code),
-            "adapter trace failed OAP validation, but not with {code}: {:?}",
+            "adapter trace failed OXAP validation, but not with {code}: {:?}",
             result.diagnostics
         );
     }

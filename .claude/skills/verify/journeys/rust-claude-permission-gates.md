@@ -9,7 +9,7 @@ bash .claude/skills/verify/scripts/rust-claude-control-routing.sh
 ```
 
 Require exit 0. The credential-free native peer replays the pinned
-`permission-gates` turns. Match their OAP envelopes with generated IDs and
+`permission-gates` turns. Match their OXAP envelopes with generated IDs and
 timestamps normalized and the opening participant substituted. Check the
 reported waiting state and exact native hook, allow and deny responses.
 Wrong or missing responders, wrong run scope, invalid choices and duplicate

@@ -24,7 +24,7 @@ fn client(script: &str, within: Duration) -> Client {
 
 fn client_starting(script: &str, within: Duration, startup: Duration) -> Client {
     let fixture = Readiness(std::env::temp_dir().join(format!(
-        "oap-conformance-ready-{}-{}",
+        "oxap-conformance-ready-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));

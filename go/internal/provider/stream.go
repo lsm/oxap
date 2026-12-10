@@ -2,6 +2,7 @@ package provider
 
 import (
 	"encoding/json"
+	"errors"
 )
 
 var reasoningFields = []string{"reasoning_content", "reasoning", "reasoning_text"}
@@ -187,25 +188,13 @@ func parseChunkWithUsage(data string, current Usage) chunkResult {
 
 func (r chunkResult) hasThinking() bool { return r.thinkDelta != "" }
 
-func (s *streamState) applyData(data string) {
-	result := parseChunkWithUsage(data, s.usage)
-	if result.usage != nil {
-		s.usage = *result.usage
-	}
-	if result.hasStop {
-		s.stopReason = result.stopReason
-	}
-	if result.signatureField != "" && !s.hasSig {
-		s.signature = result.signatureField
-		s.hasSig = true
-	}
-	s.thinking += result.thinkDelta
-	s.text += result.textDelta
-	s.lastToolCalls = result.toolCalls
-	s.lastDetails = result.details
+func (s *streamState) decode(data string) (chunkResult, error) {
+	return parseChunkWithUsage(data, s.usage), nil
 }
 
 const LateArgumentsReason = "the provider streamed arguments for a tool call after its part ended"
+
+var errLateArguments = errors.New(LateArgumentsReason)
 
 func (s *streamState) openIndex(kind string) (int, bool) {
 	if !s.open {
@@ -241,7 +230,7 @@ func (s *streamState) begin(part streamPart) int {
 	return len(s.parts) - 1
 }
 
-func (s *streamState) continueOrBegin(sink *EventSink, kind string, start int) int {
+func (s *streamState) continueOrBegin(sink *streamProgress, kind string, start int) int {
 	if index, ok := s.openIndex(kind); ok {
 		return index
 	}
@@ -280,7 +269,7 @@ func (s *streamState) covered(kind string) int {
 	return covered
 }
 
-func (s *streamState) finishThinkingTail(sink *EventSink) {
+func (s *streamState) finishThinkingTail(sink *streamProgress) {
 	start := s.covered("thinking")
 	if len(s.thinking) <= start {
 		return
@@ -290,7 +279,7 @@ func (s *streamState) finishThinkingTail(sink *EventSink) {
 	s.close(sink)
 }
 
-func (s *streamState) close(sink *EventSink) {
+func (s *streamState) close(sink *streamProgress) {
 	if !s.open {
 		return
 	}
@@ -318,8 +307,21 @@ func (s *streamState) close(sink *EventSink) {
 	}
 }
 
-func (s *streamState) emitFor(sink *EventSink) {
-	for _, detail := range s.lastDetails {
+func (s *streamState) push(result chunkResult, sink *streamProgress) error {
+	if result.usage != nil {
+		s.usage = *result.usage
+	}
+	if result.hasStop {
+		s.stopReason = result.stopReason
+	}
+	if result.signatureField != "" && !s.hasSig {
+		s.signature = result.signatureField
+		s.hasSig = true
+	}
+	s.thinking += result.thinkDelta
+	s.text += result.textDelta
+	var err error
+	for _, detail := range result.details {
 		if s.openToolCallNamed(detail.toolCallID) {
 			s.tracker.setSignatureByID(detail.toolCallID, detail.detailJSON)
 		}
@@ -334,7 +336,7 @@ func (s *streamState) emitFor(sink *EventSink) {
 		sink.emit(Event{Kind: EventTextDelta, ContentIndex: index, Delta: s.text[s.prevText:], Partial: s.partial(nil)})
 	}
 	s.prevText = len(s.text)
-	for _, call := range s.lastToolCalls {
+	for _, call := range result.toolCalls {
 		if call.isStart {
 			if _, tracked := s.tracker.byAPI[call.apiIndex]; tracked {
 				continue
@@ -352,7 +354,7 @@ func (s *streamState) emitFor(sink *EventSink) {
 		index, open := s.openToolCall(call.apiIndex)
 		if !open {
 			if _, tracked := s.tracker.byAPI[call.apiIndex]; tracked {
-				s.lateArguments = true
+				err = errLateArguments
 			}
 			continue
 		}
@@ -361,16 +363,15 @@ func (s *streamState) emitFor(sink *EventSink) {
 		}
 		sink.emit(Event{Kind: EventToolCallDelta, ContentIndex: index, Delta: call.arguments, Partial: s.partial(nil)})
 	}
-	for _, detail := range s.lastDetails {
+	for _, detail := range result.details {
 		if s.openToolCallNamed(detail.toolCallID) {
 			s.tracker.setSignatureByID(detail.toolCallID, detail.detailJSON)
 		}
 	}
-	s.lastToolCalls = nil
-	s.lastDetails = nil
+	return err
 }
 
-func (s *streamState) finish(sink *EventSink) {
+func (s *streamState) finish(sink *streamProgress) (AssistantMessage, error) {
 	if s.usage.TotalTokens == 0 {
 		s.usage.TotalTokens = s.usage.InputTokens + s.usage.OutputTokens + s.usage.CacheReadTokens + s.usage.CacheWriteTokens
 	}
@@ -384,87 +385,16 @@ func (s *streamState) finish(sink *EventSink) {
 	if len(content) == 0 {
 		content = []AssistantBlock{{Text: &TextPart{}}}
 	}
-	sink.emit(Event{
-		Kind: EventDone,
-		Message: &AssistantMessage{
-			Content:    content,
-			API:        s.model.API,
-			Provider:   s.model.Provider,
-			Model:      s.model.ID,
-			Usage:      s.usage,
-			StopReason: s.stopReason,
-			Timestamp:  s.clock.millis(),
-		},
-	})
+	return AssistantMessage{
+		Content:    content,
+		API:        s.model.API,
+		Provider:   s.model.Provider,
+		Model:      s.model.ID,
+		Usage:      s.usage,
+		StopReason: s.stopReason,
+	}, nil
 }
-
-func (s *streamState) startEvent() Event {
-	return Event{
-		Kind: EventStart,
-		Partial: PartialMessage{
-			API:        s.model.API,
-			Provider:   s.model.Provider,
-			Model:      s.model.ID,
-			StopReason: StopStop,
-			Timestamp:  s.clock.millis(),
-		},
-	}
-}
-
-func (s *EventSink) fail(reason string) {
-	s.err = reason
-	s.done = true
-	s.emit(Event{Kind: EventError, Reason: reason})
-}
-
-type ReadChunkFunc func() ([]byte, error)
-
-type CancelledFunc func() bool
 
 func Stream(sink *EventSink, model Model, ctx Context, options StreamOptions, read ReadChunkFunc, cancelled CancelledFunc) {
-	state := newStreamState(model)
-	state.clock = &streamClock{now: options.Now, pingMillis: options.PingMillis}
-	sink.emit(state.startEvent())
-	parser := NewSSEParser()
-	for {
-		if state.clock.pingMillis > 0 {
-			now := state.clock.millis()
-			if now-state.clock.lastPing >= state.clock.pingMillis {
-				sink.emit(Event{Kind: EventKeepalive})
-				state.clock.lastPing = now
-			}
-		}
-		if cancelled != nil && cancelled() {
-			sink.fail("request cancelled")
-			return
-		}
-		chunk, err := read()
-		if err != nil {
-			sink.fail("read error")
-			return
-		}
-		if len(chunk) == 0 {
-			break
-		}
-		events, feedErr := parser.Feed(chunk)
-		if feedErr != nil {
-			sink.fail(SSEErrorMessage(feedErr))
-			return
-		}
-		for _, event := range events {
-			if cancelled != nil && cancelled() {
-				sink.fail("request cancelled")
-				return
-			}
-			state.lastToolCalls = nil
-			state.lastDetails = nil
-			state.applyData(event.Data)
-			state.emitFor(sink)
-			if state.lateArguments {
-				sink.fail(LateArgumentsReason)
-				return
-			}
-		}
-	}
-	state.finish(sink)
+	pumpSSE(sink, model, newStreamState(model), streamClock{now: options.Now, pingMillis: options.PingMillis}, read, cancelled, false)
 }

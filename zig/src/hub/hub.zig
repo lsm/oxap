@@ -94,6 +94,7 @@ pub const SubscribeOptions = struct {
 };
 
 pub const OpenRequest = struct {
+    message_json: ?[]const u8 = null,
     session_id: []const u8 = "",
     participant: []const u8 = default_participant,
     metadata: ?std.json.Value = null,
@@ -106,6 +107,8 @@ pub const OpenRequest = struct {
     tool_sources_json: ?[]const u8 = null,
     reasoning_level: ?[]const u8 = null,
     compaction_policy_json: ?[]const u8 = null,
+    tool_choice_json: ?[]const u8 = null,
+    skill_choice_json: ?[]const u8 = null,
     adopt_native_id: []const u8 = "",
     directory: []const u8 = "",
 
@@ -119,6 +122,8 @@ pub const OpenRequest = struct {
             .allow_degraded_features = self.allow_degraded_features,
             .reasoning_level = self.reasoning_level,
             .compaction_policy_json = self.compaction_policy_json,
+            .tool_choice_json = self.tool_choice_json,
+            .skill_choice_json = self.skill_choice_json,
         };
     }
 
@@ -126,6 +131,7 @@ pub const OpenRequest = struct {
         return .{
             .session_id = self.session_id,
             .participant = self.participant,
+            .message_json = self.message_json,
             .metadata = self.metadata,
             .allow_degraded_features = self.allow_degraded_features,
             .tools_json = self.tools_json,
@@ -136,6 +142,8 @@ pub const OpenRequest = struct {
             .adopted = adopted,
             .reasoning_level = self.reasoning_level,
             .compaction_policy_json = self.compaction_policy_json,
+            .tool_choice_json = self.tool_choice_json,
+            .skill_choice_json = self.skill_choice_json,
         };
     }
 };
@@ -557,6 +565,8 @@ fn keepState(allocator: std.mem.Allocator, state: oxap_types.SessionState) !oxap
     kept.recovery_reason = try keepOptional(allocator, state.recovery_reason);
     kept.reasoning_level = try keepOptional(allocator, state.reasoning_level);
     kept.compaction_policy_json = try keepOptional(allocator, state.compaction_policy_json);
+    kept.tool_choice_json = try keepOptional(allocator, state.tool_choice_json);
+    kept.skill_choice_json = try keepOptional(allocator, state.skill_choice_json);
     kept.as_of = null;
     kept.interrupted_run_ids = &.{};
     kept.redelivered_runs = &.{};
@@ -1019,7 +1029,7 @@ pub const Hub = struct {
         var local: OpenRefusal = .{};
         const refused = reported orelse &local;
         const descriptor = try registered.adapter.probe(&refused.reason);
-        if (request.subscribe or request.reopen or request.reasoning_level != null or request.compaction_policy_json != null or contract.carriesEntries(request.tool_sources_json)) {
+        if (request.subscribe or request.reopen or request.reasoning_level != null or request.compaction_policy_json != null or request.tool_choice_json != null or request.skill_choice_json != null or contract.carriesEntries(request.tool_sources_json)) {
             if (request.capability_revision) |wanted| {
                 if (wanted.len > 0 and !std.mem.eql(u8, wanted, registered.revision)) {
                     refused.expected_revision = registered.revision;
@@ -1223,6 +1233,8 @@ pub const Hub = struct {
             .adopted = record.adopted,
             .reasoning_level = reasoning_level orelse if (record.reasoning_level.len > 0) record.reasoning_level else null,
             .compaction_policy_json = compaction_policy orelse if (record.compaction_policy.len > 0) record.compaction_policy else null,
+            .tool_choice_json = stored.tool_choice_json,
+            .skill_choice_json = stored.skill_choice_json,
         }, &refusal);
         errdefer entry.session.teardown();
         try self.watch(entry);
@@ -5336,15 +5348,15 @@ test "a subscribing open is gated on the revision the host asked for" {
     const matched = try hub.open(arena, "memory", .{
         .session_id = "matched",
         .subscribe = true,
-        .capability_revision = "reference-memory-v20",
+        .capability_revision = memory.capability_revision,
     });
-    try testing.expectEqualStrings("reference-memory-v20", matched.revision);
+    try testing.expectEqualStrings(memory.capability_revision, matched.revision);
 
     const unstated = try hub.open(arena, "memory", .{
         .session_id = "unstated",
         .subscribe = true,
     });
-    try testing.expectEqualStrings("reference-memory-v20", unstated.revision);
+    try testing.expectEqualStrings(memory.capability_revision, unstated.revision);
 }
 
 test "the revision gate fires for a subscribing, reopening or attaching open, and for no other" {
@@ -7178,7 +7190,7 @@ test "a binding the store failed to write is reported at reopen rather than read
     var inner = memory.Adapter.init(testing.allocator);
     defer inner.deinit();
     var native = NativeMemory{ .inner = &inner };
-    var store = binding.Store{ .allocator = testing.allocator, .path = @constCast("/nonexistent-oap-binding-dir/bindings.jsonl"), .staging = @constCast("/nonexistent-oap-binding-dir/bindings.jsonl.writing") };
+    var store = binding.Store{ .allocator = testing.allocator, .path = @constCast("/nonexistent-oxap-binding-dir/bindings.jsonl"), .staging = @constCast("/nonexistent-oxap-binding-dir/bindings.jsonl.writing") };
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();

@@ -2,7 +2,7 @@
 name = "oxap-conformance"
 version = "0.1.0"
 edition = "2021"
-description = "Open Agent Protocol endpoint conformance runner"
+description = "OXAP endpoint conformance runner"
 repository = "https://github.com/lsm/oxap"
 license = "CC0-1.0"
 publish = false

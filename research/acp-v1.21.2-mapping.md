@@ -41,3 +41,27 @@ and the candidate Go endpoint merged with main. OAP initialized, a session
 opened, and the endpoint exited 0. The probe used a local custom provider
 without a credential and did not submit a prompt; model execution and subagent
 behavior remain unverified.
+
+## Run selection probe
+
+The pinned stable schema defines `session/prompt` with `sessionId`,
+`prompt`, and extension metadata `_meta`. It defines no standard tool or
+skill catalog or per-run selection method. The
+[pinned cagent prompt handler](https://github.com/docker/docker-agent/blob/38af81377b7322f0c6f6c3fcb4d27eeb03a9bf14/pkg/acp/agent.go)
+uses metadata for request tracing and runs the session's configured agent.
+
+The pinned cagent v1.163.0 process returned method-not-found for
+`tools/list`, `skills/list` and their `session/` variants. Two fresh sessions
+each completed a prompt against an unauthenticated loopback provider. One
+prompt carried an empty tool allowlist and an exclusion of a configured
+fixture skill, both as extra fields and in `_meta`. It still offered the
+same four file tools as the baseline, and the fixture skill was visible
+in both provider requests. These extensions provide no portable selection
+contract, so the ACP adapter leaves the run selection keys unadvertised
+under [design step 14](../docs/design/session-tools-and-skills.md#pull-requests-in-order).
+
+The [replay](acp-run-selection-probe.py) verified the pinned stable schema
+tree and the release binary (macOS arm64 SHA-256
+`019564e1bec026b48a8c919627a2dcb055dce7733c8f46a386f634d43473d44c`).
+The cagent process and probe exited 0. Other ACP agents, Linux and live
+model execution were outside this probe.

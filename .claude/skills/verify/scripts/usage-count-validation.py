@@ -31,9 +31,9 @@ def main():
     args = parser.parse_args()
     output = Path(args.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
-    goap = output / "goap"
+    goxap = output / "goxap"
     builds = [["python3", "scripts/generate-usage-count-fixtures.py", "--check"],
-              ["go", "build", "-o", str(goap), "./go/cmd/goap"],
+              ["go", "build", "-o", str(goxap), "./go/cmd/goxap"],
               ["cargo", "build", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation", "--example", "validate"],
               ["zig", "build", "--build-file", "zig/build.zig", "-Doptimize=ReleaseSafe"]]
     for index, command in enumerate(builds):
@@ -46,7 +46,7 @@ def main():
     mismatches = []
     for index, entry in enumerate(entries):
         path = ROOT / "fixtures" / entry["path"]
-        commands = {"go": [str(goap), "validate", "--format", "json"],
+        commands = {"go": [str(goxap), "validate", "--format", "json"],
                     "rust": [str(ROOT / "rust/target/debug/examples/validate")],
                     "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format", "json"]}
         if entry.get("profile") == "model-provider-core":

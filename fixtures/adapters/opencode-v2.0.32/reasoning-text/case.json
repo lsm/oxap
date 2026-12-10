@@ -2,7 +2,7 @@
   "version": 1,
   "id": "reasoning-text",
   "native": "native.jsonl",
-  "expected_oap": "expected-oap.json",
+  "expected_oxap": "expected-oxap.json",
   "mapping": "mapping.json",
   "omissions": "omissions.json",
   "provenance": {"repository": "https://github.com/anomalyco/opencode", "tag": "v2.0.32", "commit": "843a6c514e606b436a7fe713422ace0a93ad3d61", "commit_tree": "57396484a8423c80eb4ecb0df9f3886d6fc810c1", "session_event_blob": "0cffae27ad631740c4b7b59c09c01440b4b603a6", "session_input_blob": "361c0c492ce81aaea18fa31d36d3b00dc8d13c7b", "session_delivery_blob": "eeed241ae14e30645d4e0904c69d3ebfe919ef38", "session_group_blob": "a9ee5069e590f9c49077aea0a7c5270245eff3c0", "server_handler_blob": "dd85c2f4ff519635043c993f4cf39b52c42e999a", "core_session_blob": "39f5f36d3a56e017a8b474a52f7d3863ee0effaf"},

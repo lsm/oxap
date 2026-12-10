@@ -1,0 +1,13 @@
+{"action":"submit","classification":"mapped","direction":"host-to-gateway","fidelity":"native","raw":{"id":2,"jsonrpc":"2.0","method":"prompt.submit","params":{"session_id":"sess0001","text":"hello"}}}
+{"action":"reply","classification":"mapped","direction":"gateway-to-host","fidelity":"native","raw":{"id":2,"jsonrpc":"2.0","result":{"status":"streaming"}}}
+{"action":"observe","classification":"mapped","direction":"gateway-to-host","fidelity":"native","raw":{"jsonrpc":"2.0","method":"event","params":{"type":"message.start","session_id":"sess0001","seq":1}}}
+{"action":"wait-submit","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"harness_sync","op":"wait-submit"}}
+{"action":"observe","classification":"mapped","direction":"gateway-to-host","fidelity":"native","raw":{"jsonrpc":"2.0","method":"event","params":{"type":"message.complete","session_id":"sess0001","seq":2,"payload":{"text":"done","usage":{"model":"m","input":3,"output":5,"reasoning":1,"prompt":3,"completion":5,"total":8,"calls":2},"status":"complete"}}}}
+{"action":"wait-submit","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"harness_sync","op":"wait-submit"}}
+{"action":"oxap-control","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"oxap_control","op":"assert-state","status":"idle"}}
+{"action":"observe","classification":"required-unmapped","direction":"gateway-to-host","fidelity":"unsupported","raw":{"jsonrpc":"2.0","method":"event","params":{"type":"message.delta","session_id":"sess0001","seq":1,"payload":{"text":"restart"}}}}
+{"action":"oxap-control","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"oxap_control","op":"submit-closed","expect":"session-closed"}}
+{"action":"oxap-control","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"oxap_control","op":"resume","after":1,"expect":"replay"}}
+{"action":"oxap-control","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"oxap_control","op":"resume","after":0,"expect":"gap"}}
+{"action":"oxap-control","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"oxap_control","op":"resume","run_id":"run-never-admitted","expect":"run-not-found"}}
+{"action":"oxap-control","classification":"mapped","direction":"harness-control","fidelity":"synthesized","raw":{"type":"oxap_control","op":"close"}}

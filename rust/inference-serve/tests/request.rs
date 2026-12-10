@@ -5,7 +5,7 @@ use oxap_inference_serve::{
 use oxap_provider::{Message, ToolChoice, UserContent};
 
 const MISPLACED: &str = "a reasoning or tool_call part belongs to an assistant message, a tool_result to a user or tool message, and a tool-role message must carry one";
-const TEXT_ONLY: &str = "this endpoint forwards text content only";
+const INLINE_IMAGE: &str = "this endpoint forwards only inline images in user or tool messages";
 
 fn request(extra: &str) -> CreateRequest {
     let base = r#""model_ref":"deepseek/openai-chat-completions@deepseek-v4-pro","messages":[{"role":"user","content":"hi"}]"#;
@@ -93,7 +93,7 @@ fn a_create_naming_a_field_this_endpoint_does_not_forward_is_refused() {
 }
 
 #[test]
-fn the_field_refusals_follow_oapxs_order() {
+fn the_field_refusals_follow_oxaps_order() {
     let tool = |extra: &str| {
         serde_json::from_str::<CreateRequest>(&format!(
             r#"{{"model_ref":"m","messages":[{{"role":"tool","content":"x"}}]{extra}}}"#
@@ -112,7 +112,7 @@ fn the_field_refusals_follow_oapxs_order() {
 }
 
 #[test]
-fn a_message_oapx_refuses_is_refused_in_oapxs_words() {
+fn a_message_oxap_refuses_is_refused_in_oxaps_words() {
     let cases = [
         (r#"[{"role":"tool","content":"x"}]"#, MISPLACED),
         (
@@ -120,20 +120,20 @@ fn a_message_oapx_refuses_is_refused_in_oapxs_words() {
             MISPLACED,
         ),
         (
-            r#"[{"role":"user","content":[{"type":"image","url":"https://x"}]}]"#,
-            TEXT_ONLY,
+            r#"[{"role":"user","content":[{"type":"image","image":{"url":"https://x"}}]}]"#,
+            INLINE_IMAGE,
         ),
         (
             r#"[{"role":"user","content":[{"type":"reasoning","reasoning":"r"}]}]"#,
             MISPLACED,
         ),
         (
-            r#"[{"role":"assistant","content":[{"type":"tool_result","tool_call_id":"c","content":"r"}]}]"#,
+            r#"[{"role":"assistant","content":[{"type":"tool_result","tool_call_id":"c","result":"r"}]}]"#,
             MISPLACED,
         ),
         (
-            r#"[{"role":"tool","content":[{"type":"tool_result","tool_call_id":"c","content":"r"}]},{"role":"user","content":[{"type":"image","url":"https://x"}]}]"#,
-            TEXT_ONLY,
+            r#"[{"role":"tool","content":[{"type":"tool_result","tool_call_id":"c","result":"r"}]},{"role":"user","content":[{"type":"image","image":{"url":"https://x"}}]}]"#,
+            INLINE_IMAGE,
         ),
     ];
     for (messages, want) in cases {
@@ -148,16 +148,16 @@ fn a_message_oapx_refuses_is_refused_in_oapxs_words() {
 }
 
 #[test]
-fn a_message_this_layer_cannot_carry_yet_is_refused_by_its_part() {
+fn a_tool_result_without_a_value_is_refused() {
     let request: CreateRequest = serde_json::from_str(
-        r#"{"model_ref":"m","messages":[{"role":"tool","content":[{"type":"tool_result","tool_call_id":"c","content":"r"}]}]}"#,
+        r#"{"model_ref":"m","messages":[{"role":"tool","content":[{"type":"tool_result","tool_call_id":"c"}]}]}"#,
     )
     .unwrap();
     assert_eq!(
         refusal(&request),
         (
             CODE_UNSUPPORTED_FEATURE,
-            "this endpoint does not carry a tool_result part yet".into()
+            "this endpoint cannot read the message content".into()
         )
     );
 }
@@ -214,7 +214,7 @@ fn only_the_drafts_degrade_key_downgrades_a_snapshot_policy() {
 }
 
 #[test]
-fn every_system_and_developer_message_joins_the_system_prompt_as_oapx_joins_them() {
+fn every_system_and_developer_message_joins_the_system_prompt_as_oxap_joins_them() {
     let request: CreateRequest = serde_json::from_str(
         r#"{"model_ref":"m","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"hi"},{"role":"developer","content":[{"type":"text","text":"use tools"}]}],"tools":[{"name":"read","input_schema":{"type":"object"}}]}"#,
     )

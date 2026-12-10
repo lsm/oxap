@@ -4,10 +4,10 @@ After changing when a reopen re-delivers queued prompts relative to the
 subscription a compound open makes, run from the repository root:
 
 ```sh
-python3 .claude/skills/verify/scripts/run-redelivery-subscribe.py --output-dir /tmp/oap-run-redelivery-subscribe-<unique-name>
+python3 .claude/skills/verify/scripts/run-redelivery-subscribe.py --output-dir /tmp/oxap-run-redelivery-subscribe-<unique-name>
 ```
 
-The script builds `goap` and drives one `goap serve --stdio --session-history
+The script builds `goxap` and drives one `goxap serve --stdio --session-history
 <path>` over the memory adapter. It opens and closes a session, appends a framed
 `admitted` record with a queued prompt to `<path>.runs`, then reopens the
 session with `subscribe: true`. The reopen must pair `run-kept` with a new run

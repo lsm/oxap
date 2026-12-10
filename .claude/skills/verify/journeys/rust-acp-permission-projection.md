@@ -4,14 +4,14 @@ Follow shared prerequisites and the verification mutex in SKILL.md. Run from
 the repository root with the ReleaseSafe validator built.
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-permission-projection.py --output-dir /tmp/oap-permission-projection-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-permission-projection.py --output-dir /tmp/oxap-permission-projection-<unique>
 (cd rust && cargo test -p oxap-adapter-acp --test permission_projection)
 ```
 
 The standalone public consumer combines TextRun, typed permission requests and
 the existing owned PromptBridge. It publishes requests, prepares immutable
 native replies, writes them outside the TextRun mutex and commits their
-correlated OAP resolutions. Parent completion/failure prepares cancellation
+correlated OXAP resolutions. Parent completion/failure prepares cancellation
 replies, which settle permissions before tool and parent terminals.
 
 The consumer and public Go adapter/session reference drive identical synthetic

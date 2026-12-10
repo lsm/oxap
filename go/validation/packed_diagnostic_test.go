@@ -60,7 +60,7 @@ func TestPackedPrimaryDiagnosticReferencesAndGlobalConstraints(t *testing.T) {
 					document["$id"] = "alias%20space.json"
 				}
 			case "nested-core":
-				branch["properties"].(map[string]any)["payload"] = map[string]any{"$ref": "https://open-agent-protocol.local/v0.1/envelope.schema.json#/$defs/runCompleted"}
+				branch["properties"].(map[string]any)["payload"] = map[string]any{"$ref": "https://oxap.invalid/v0.1/envelope.schema.json#/$defs/runCompleted"}
 				payload = map[string]any{"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core", "type": "run.completed", "id": "inner", "session_id": "s", "run_id": "r", "sequence": 1, "payload": map[string]any{"session_id": "s", "run_id": "r", "final_response": map[string]any{"role": "assistant", "content": "ok"}}}
 				pointer = "/payload/payload"
 			}

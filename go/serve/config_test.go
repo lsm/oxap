@@ -18,7 +18,7 @@ import (
 
 func writeConfig(t *testing.T, document string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "oap.json")
+	path := filepath.Join(t.TempDir(), "oxap.json")
 	if err := os.WriteFile(path, []byte(document), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func mustMemory() base.Adapter {
 }
 
 func TestTheExampleHermesEntryStartsTheGatewayModule(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "examples", "oap-serve.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "examples", "oxap-serve.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestLoadRegistryRefusesDuplicateMembers(t *testing.T) {
 		t.Fatal("a duplicated member was accepted")
 	}
 	if !strings.Contains(err.Error(), "config: not one JSON object: DuplicateField") {
-		t.Fatalf("error %q does not report the duplicate as oapx does", err.Error())
+		t.Fatalf("error %q does not report the duplicate as oxap does", err.Error())
 	}
 }
 

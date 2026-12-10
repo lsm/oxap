@@ -37,7 +37,7 @@ were also invalid.
   three places: the line's own annotation, `mapping.json`, and an omission in
   `omissions.json`.
 - The `raw` member of every `native.jsonl` line is byte-identical.
-- The regenerated `expected-oap.json` loses only the reasoning delta `"wait"`.
+- The regenerated `expected-oxap.json` loses only the reasoning delta `"wait"`.
   The next envelope's id, sequence and timestamp shift up to fill the gap.
 - The `reasoning-deltas` ledger fixture now counts `reasoning.delta` alone. It
   also requires every `thinking.delta` in the case to be observed-only.

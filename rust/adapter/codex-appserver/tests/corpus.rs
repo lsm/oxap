@@ -41,7 +41,7 @@ struct Entry {
 struct Case {
     id: String,
     native: String,
-    expected_oap: String,
+    expected_oxap: String,
     model_id: Option<String>,
     output_schema: Option<Box<RawValue>>,
 }
@@ -145,7 +145,7 @@ fn replay(root: &Path, entry: &Entry) {
     let mut frames = native
         .lines()
         .map(|line| serde_json::from_str::<Frame>(line).unwrap());
-    let expected = fs::read_to_string(dir.join(case.expected_oap)).unwrap();
+    let expected = fs::read_to_string(dir.join(case.expected_oxap)).unwrap();
 
     let fake = Fake::new([
         Ok(r#"{"thread":{"id":"native-thread"}}"#),

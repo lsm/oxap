@@ -4,11 +4,11 @@ After changing what a Go hub graceful shutdown does with queued prompts
 (Decision 0050 rule 2), run:
 
 ```sh
-python3 .claude/skills/verify/scripts/go-graceful-hold.py --output-dir /tmp/oap-go-graceful-hold-<unique-name>
+python3 .claude/skills/verify/scripts/go-graceful-hold.py --output-dir /tmp/oxap-go-graceful-hold-<unique-name>
 ```
 
-The script builds `goap` (or takes `--goap <path>`) and runs one
-`goap hub --stdio --session-history <path>` process holding a run waiting on a
+The script builds `goxap` (or takes `--goxap <path>`) and runs one
+`goxap hub --stdio --session-history <path>` process holding a run waiting on a
 permission and one queued prompt. A graceful `shutdown` must answer `draining`
 with the queued run under `held` and nothing under `lost`, the `events`
 subscription must receive `endpoint.shutdown.started` with mode `graceful`, the

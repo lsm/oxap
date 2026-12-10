@@ -1182,7 +1182,7 @@ impl Served {
     ) -> Answer {
         let next = |kind: &str| {
             let next = self.ids.fetch_add(1, Ordering::SeqCst) + 1;
-            format!("oap-{kind}-{next}")
+            format!("oxap-{kind}-{next}")
         };
         let mut payload =
             serde_json::json!({ "error": { "code": error.code, "message": error.message } });
@@ -1195,7 +1195,7 @@ impl Served {
             &payload,
         ) {
             Ok(envelope) => envelope,
-            Err(_) => return plain(500, "oap: internal error\n"),
+            Err(_) => return plain(500, "oxap: internal error\n"),
         };
         let named = request
             .and_then(|request| serde_json::from_slice::<Value>(request).ok())
@@ -1218,7 +1218,7 @@ impl Served {
             .map(Into::into);
         match serde_json::to_value(&envelope) {
             Ok(value) => json(status, &value),
-            Err(_) => plain(500, "oap: internal error\n"),
+            Err(_) => plain(500, "oxap: internal error\n"),
         }
     }
 }

@@ -619,6 +619,7 @@ pub fn build(b: *std.Build) void {
     codex_session_mod.addImport("jsonschema", jsonschema_mod);
     const codex_session_test = b.addTest(.{ .root_module = codex_session_mod });
 
+    const codex_conversation = b.path(b.fmt("../{s}-writes/conversation-v2.json", .{currentHarnessCorpus(b, "codex-app-server")}));
     const codex_corpus_mod = b.createModule(.{
         .root_source_file = b.path("src/adapter/codex/corpus.zig"),
         .target = target,
@@ -632,6 +633,7 @@ pub fn build(b: *std.Build) void {
     codex_corpus_mod.addImport("adapter_corpus", adapter_corpus_mod);
     codex_corpus_mod.addImport("semantic", semantic_mod);
     codex_corpus_mod.addImport("jsonschema", jsonschema_mod);
+    codex_corpus_mod.addAnonymousImport("codex_conversation", .{ .root_source_file = codex_conversation });
     codex_corpus_mod.addOptions("build_options", gate_options);
     const codex_corpus_test = b.addTest(.{ .root_module = codex_corpus_mod });
 
@@ -1004,6 +1006,23 @@ pub fn build(b: *std.Build) void {
         },
     });
 
+    const azure_provider_probe = b.addExecutable(.{
+        .name = "azure-provider-probe",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("../.claude/skills/verify/scripts/azure-provider-probe.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "compat", .module = compat_mod },
+                .{ .name = "ai_types", .module = ai_types_mod },
+                .{ .name = "azure_openai_responses_api", .module = azure_openai_responses_api_mod },
+            },
+        }),
+    });
+    const install_azure_provider_probe = b.addInstallArtifact(azure_provider_probe, .{});
+    b.step("build-azure-provider-probe", "Build the Azure Responses provider loopback journey probe").dependOn(&install_azure_provider_probe.step);
+
     const google_generative_api_mod = b.createModule(.{
         .root_source_file = b.path("src/providers/google_generative_api.zig"),
         .target = target,
@@ -1023,6 +1042,23 @@ pub fn build(b: *std.Build) void {
             .{ .name = "compat", .module = compat_mod },
         },
     });
+
+    const google_provider_probe = b.addExecutable(.{
+        .name = "google-provider-probe",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("../.claude/skills/verify/scripts/google-provider-probe.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "compat", .module = compat_mod },
+                .{ .name = "ai_types", .module = ai_types_mod },
+                .{ .name = "google_generative_api", .module = google_generative_api_mod },
+            },
+        }),
+    });
+    const install_google_provider_probe = b.addInstallArtifact(google_provider_probe, .{});
+    b.step("build-google-provider-probe", "Build the Google provider loopback journey probe").dependOn(&install_google_provider_probe.step);
 
     const ollama_api_mod = b.createModule(.{
         .root_source_file = b.path("src/providers/ollama_api.zig"),
@@ -1349,7 +1385,7 @@ pub fn build(b: *std.Build) void {
     });
     adapter_config_mod.addImport("json_encode", json_encode_mod);
     adapter_config_mod.addAnonymousImport("example_registry", .{
-        .root_source_file = b.path("../examples/oap-serve.json"),
+        .root_source_file = b.path("../examples/oxap-serve.json"),
     });
     const adapter_config_test = b.addTest(.{ .root_module = adapter_config_mod });
 
@@ -1430,9 +1466,7 @@ pub fn build(b: *std.Build) void {
     codex_adapter_mod.addImport("repeat", repeat_mod);
 
     codex_adapter_mod.addImport("harness_pins", harness_pins_mod);
-    codex_adapter_mod.addAnonymousImport("codex_conversation", .{
-        .root_source_file = b.path(b.fmt("../{s}-writes/conversation.json", .{currentHarnessCorpus(b, "codex-app-server")})),
-    });
+    codex_adapter_mod.addAnonymousImport("codex_conversation", .{ .root_source_file = codex_conversation });
     const codex_adapter_test = b.addTest(.{ .root_module = codex_adapter_mod });
 
     const claude_endpoint_test = b.addTest(.{

@@ -1,8 +1,8 @@
-# OAP Composition: Layers, Profiles, and What A Client May Choose
+# OXAP Composition: Layers, Profiles, and What A Client May Choose
 
 Status: draft
 
-This describes how OAP's layers compose, and what a client may say about the
+This describes how OXAP's layers compose, and what a client may say about the
 layers below the one it talks to. It is the frame the individual decisions
 assume and none of them states, which is why several were written as isolated
 additions when they are parts of one shape.
@@ -19,7 +19,7 @@ additions when they are parts of one shape.
         |  model-provider-core              |  tool execution
         |  (decision 0016, proposed)        |  (sources, 0008; control-owned, 0011)
         v                                   v
-  OAP model provider                   tool executor
+  OXAP model provider                   tool executor
   (vendor APIs behind it)              process, local, remote,
                                       hosted, MCP, control-layer
 ```
@@ -34,9 +34,9 @@ The layers are logical, not deployment sides. All of this can be one process,
 or a client in a browser, a loop on a server, tools on a third machine, and a
 model behind a vendor's API.
 
-**How every OAP agent implementation builds its loop is not the protocol's
+**How every OXAP agent implementation builds its loop is not the protocol's
 business.** A loop may wrap a vendor SDK and expose `agent-control-core` above
-it; most pinned harnesses do. `oapx` uses a separate provider layer: its agent
+it; most pinned harnesses do. `oxap` uses a separate provider layer: its agent
 loop speaks `model-provider-core` to local or operator-configured provider
 services and does not speak OpenAI or Anthropic wire formats directly. The
 provider layer owns those vendor differences. The lower boundary is specified
@@ -66,7 +66,7 @@ For **providers**, the current design is:
 | Concern | Surface | Status |
 | --- | --- | --- |
 | Direct inference and discovery | `model-provider-core` | 0016 |
-| Make an OAP provider service available to a session | `session.provider.attach` with `provider_id` and optional operator service id | 0028, optional |
+| Make an OXAP provider service available to a session | `session.provider.attach` with `provider_id` and optional operator service id | 0028, optional |
 | What the agent session can use | `models.request`/`models.response`, with provider descriptors | 0006, 0014 |
 | Change the session default now | `session.model.switch` | 0028, core |
 | Change the reasoning level or compaction policy now | `session.settings.update` | 0045, optional |
@@ -103,7 +103,7 @@ exactly this hazard:
 - Gated on a capability key; an endpoint that does not advertise it refuses
   with a typed `unsupported_feature`.
 - Refused whole or admitted whole, with the refusal naming the entry at fault.
-- `goap serve` accepts an **id** naming operator configuration. `serve/attach.go`
+- `goxap serve` accepts an **id** naming operator configuration. `serve/attach.go`
   today refuses a command or arguments outright, refuses a process source whose
   id is not configured, and refuses any wire member — `endpoint` among them —
   that contradicts the configured source it names. A non-process attachment
@@ -192,7 +192,7 @@ was for.
 ## What stays out
 
 The agent loop's own strategy — how it decides to call a tool, when to stop,
-how it assembles context — is not a boundary and has no protocol. OAP
+how it assembles context — is not a boundary and has no protocol. OXAP
 describes what crosses between layers, not what a layer decides.
 
 Vendor APIs beyond one inference call: batching, embeddings, fine-tuning,

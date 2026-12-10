@@ -38,7 +38,7 @@ fn refused(config: &ProcessConfig) -> String {
 
 fn scratch(name: &str) -> PathBuf {
     let dir =
-        std::env::temp_dir().join(format!("oap-hermes-process-{name}-{}", std::process::id()));
+        std::env::temp_dir().join(format!("oxap-hermes-process-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }

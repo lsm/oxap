@@ -46,11 +46,11 @@ open is measured below, not blocking.
 Extend the `model_provider` member to `deepseek` entries, reusing the routing
 `claude` and `codex` entries already have (`zig/src/tools/oxap.zig`,
 `routedRow` / `routedCredential` / `routedClaudeEnvironment`). The member
-stays `oapx`'s own: Go and Rust keep refusing it as an unknown member, so a
+stays `oxap`'s own: Go and Rust keep refusing it as an unknown member, so a
 document carrying it remains an `oxap` document, exactly as for claude and
 codex today.
 
-For a `deepseek` entry naming `model_provider: "<row>"`, `oapx` translates at
+For a `deepseek` entry naming `model_provider: "<row>"`, `oxap` translates at
 startup, refusing the entry (naming it) on every failure:
 
 - The row must be catalogued and serve an `anthropic-messages` endpoint; the
@@ -71,7 +71,7 @@ startup, refusing the entry (naming it) on every failure:
   refuses `ANTHROPIC_*`.
 - The entry's `provider` member (the dsh-side provider, `deepseek-official`)
   is untouched, as are the adapter's capability rows: routing moves the model
-  IO destination below the harness, and changes nothing the OAP wire reports.
+  IO destination below the harness, and changes nothing the OXAP wire reports.
 
 Scope: `zig/src/adapter/config.zig` (admit the member on a third type and
 reword its refusal), `zig/src/tools/oxap.zig`
@@ -83,13 +83,13 @@ and Rust change nothing.
 
 The `oxap-deepseek` harness row gains one optional setting, the `model_provider`
 id. The daemon's environment already carries `OPENCODE_API_KEY`; what changes
-is that the hub process is launched with it, so `oapx` resolves the row's
+is that the hub process is launched with it, so `oxap` resolves the row's
 credential from its own environment (`routedCredential` reads the hub's, not
 the adapter's). The adapter entry's `environment` member does **not** gain the
 name: dsh receives only the two translated variables, and the raw OpenCode key
 never enters the harness process under its own name. The row's `entry()` emits
 `model_provider` when the setting is present, and `buildHubConfig` skips
-injecting its stored `row.key` (`DEEPSEEK_API_KEY`) in that case, since `oapx`
+injecting its stored `row.key` (`DEEPSEEK_API_KEY`) in that case, since `oxap`
 refuses an entry that sets the name twice. The Settings screen for DeepSeek's
 harness shows one field; the key field stays for the official path. No key
 value is stored or forwarded under a name it did not already have.

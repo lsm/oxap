@@ -17,6 +17,52 @@ The npm artifacts and extracted files have SHA-256 values:
 
 The old SDK package's recorded digest was reproduced before comparing declarations. The new SDK adds optional initialization, result and system fields and an `external-event` origin subtype. An isolated Linux process check using the 2.1.330 release binary and the candidate Go endpoint initialized OAP and opened a session without credentials. It did not execute a prompt; model execution and the new wire variants remain unverified.
 
+## Skill discovery probe
+
+The pinned CLI's stream-JSON interface did not yield a catalog with skill
+names, descriptions and enabled state as required by
+[design step 11](../docs/design/session-tools-and-skills.md#pull-requests-in-order).
+
+| Native surface | What it returned for the project fixtures |
+| --- | --- |
+| `initialize.commands` | The user-invocable skill and the legacy command both had names and descriptions. The model-only skill was absent. Entries had no enabled field. |
+| `get_context_usage.skills.skillFrontmatter` | All three fixtures appeared with name, source, path and token count. Descriptions and enabled state were absent. |
+| First turn's `system/init.skills` | Only the user-invocable fixture appeared, as a name. The model-only skill and legacy command were absent. |
+| `skills/list` control request | `unsupported_request`. |
+
+Launching with `--disable-slash-commands` emptied all three projections
+instead of reporting disabled entries. Joining the views would still leave
+the model-only skill without its description and give no explicit enabled
+state. Leave Claude Code's `skills.list` unadvertised.
+
+The [replayable probe](claude-code-skills-probe.py) ran on the macOS arm64
+binary whose SHA-256 is recorded above. Each launch returned three control
+replies and emitted the first turn's init frame before the expected
+authentication failure and exit 1. The probe exited 0 after checking both
+launches. Live model execution and Linux runtime behavior were outside this
+probe.
+
+## Session-open skill selection
+
+The [session skills probe](session-skills-probe.py) observed two project and
+two plugin skills in `initialize.commands`, `get_context_usage` and the first
+turn's `system/init.skills`. Passing `--settings` with `skillOverrides` set to
+`off` for a project skill removed it from all three views and blocked its
+direct slash invocation. The other project skill stayed available.
+
+Both plugin skills stayed available, including when the override named the
+target by its qualified and bare names. With `--setting-sources=` and
+`--plugin-dir`, adding `--disallowedTools Skill(probe-plugin:plugin-first)`
+still left the target listed and its direct slash invocation reached the
+authentication gate. The [upstream settings documentation](https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings)
+also excludes plugin skills from `skillOverrides`.
+
+The adapter can launch with plugin arguments, and plugin names depend on the
+launch. The capability cannot declare a fixed `unexcludable` list for them.
+Leave `session.skill_selection` unadvertised. The probe verified the darwin-arm64
+binary digest, received two control replies in each of four launches, and
+exited 0 without credentials. Model-initiated invocation remains unverified.
+
 ## Bound conversation reopen
 
 The Rust adapter replays the pinned `session-reopen` exchange. It supplies

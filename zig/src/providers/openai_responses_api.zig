@@ -946,6 +946,149 @@ const ThreadCtx = struct {
     }
 };
 
+const RequestTarget = struct {
+    url: []const u8,
+    uri: std.Uri,
+    auth: []const u8,
+    headers: std.ArrayList(std.http.Header),
+    user_agent: ?[]const u8,
+
+    fn deinit(self: *RequestTarget, allocator: std.mem.Allocator) void {
+        self.headers.deinit(allocator);
+        allocator.free(self.auth);
+        allocator.free(self.url);
+        self.* = undefined;
+    }
+};
+
+fn buildRequestTarget(
+    allocator: std.mem.Allocator,
+    model: ai_types.Model,
+    api_key: []const u8,
+    conversation_id: ?[]const u8,
+) error{ BuildUrl, BuildAuth, InvalidUrl, BuildHeaders }!RequestTarget {
+    const url = provider_catalog.joinModelUrlOwned(allocator, model, responsesWireForModel(model)) catch return error.BuildUrl;
+    errdefer allocator.free(url);
+    const auth = buildBearerAuthValue(allocator, api_key) catch return error.BuildAuth;
+    errdefer allocator.free(auth);
+    const uri = std.Uri.parse(url) catch return error.InvalidUrl;
+
+    var headers: std.ArrayList(std.http.Header) = .empty;
+    errdefer headers.deinit(allocator);
+    if (api_key.len > 0) {
+        headers.append(allocator, .{ .name = "authorization", .value = auth }) catch return error.BuildHeaders;
+    }
+    headers.append(allocator, .{ .name = "content-type", .value = "application/json" }) catch return error.BuildHeaders;
+
+    const session_header = sessionHeaderFor(model);
+    if (conversation_id) |id| if (session_header) |name| {
+        headers.append(allocator, .{ .name = name, .value = id }) catch return error.BuildHeaders;
+    };
+    if (model.headers) |model_headers| {
+        for (model_headers) |header| {
+            if (compat.http.headerPresent(headers.items, header.name)) continue;
+            headers.append(allocator, .{ .name = header.name, .value = header.value }) catch return error.BuildHeaders;
+        }
+    }
+
+    return .{
+        .url = url,
+        .uri = uri,
+        .auth = auth,
+        .headers = headers,
+        .user_agent = if (session_header != null) client_user_agent else null,
+    };
+}
+
+const SendError = error{ Cancelled, OpenFailed, SendFailed, ResponseFailed };
+
+fn sendAttempt(
+    client: *compat.http.HttpClient,
+    target: *const RequestTarget,
+    body: []const u8,
+    request: *?compat.http.Request,
+    head_buf: []u8,
+    audit: *AttemptAudit,
+) SendError!compat.http.Response {
+    request.* = client.openRequest(.POST, target.uri, .{
+        .extra_headers = target.headers.items,
+        .user_agent = target.user_agent,
+    }) catch return error.OpenFailed;
+    const req = &request.*.?;
+    audit.begin();
+    compat.http.sendRequest(req, body) catch return error.SendFailed;
+    return compat.http.receiveResponse(req, head_buf) catch return error.ResponseFailed;
+}
+
+fn sendWithRetry(
+    client: *compat.http.HttpClient,
+    target: *const RequestTarget,
+    body: []const u8,
+    retry_config: ?ai_types.RetryConfig,
+    cancel_token: ?ai_types.CancelToken,
+    request: *?compat.http.Request,
+    head_buf: []u8,
+    audit: *AttemptAudit,
+) SendError!compat.http.Response {
+    var attempts = retry_util.Attempts.init(if (retry_config) |rc| rc.max_retry_delay_ms else null, if (retry_config) |rc| rc.max_rate_limit_retries else null);
+    const cancelled = if (cancel_token) |ct| ct.cancelled else null;
+
+    while (true) {
+        if (cancel_token) |ct| {
+            if (ct.isCancelled()) return error.Cancelled;
+        }
+        if (request.*) |*req| {
+            req.deinit();
+            request.* = null;
+        }
+
+        const response = sendAttempt(client, target, body, request, head_buf, audit) catch |err| {
+            audit.finish(.transport_error);
+            const delay = attempts.afterTransportError() orelse return err;
+            if (!retry_util.sleepMs(delay, cancelled)) return error.Cancelled;
+            continue;
+        };
+        if (response.head.status == .ok) return response;
+        audit.finish(.http_error);
+        const status_code: u16 = @intFromEnum(response.head.status);
+        const delay = attempts.afterStatus(status_code, retry_util.retryAfter(&response.head)) orelse return response;
+        if (!retry_util.sleepMs(delay, cancelled)) return error.Cancelled;
+    }
+}
+
+fn describeHttpError(allocator: std.mem.Allocator, provider: []const u8, response: *compat.http.Response) ai_types.OwnedSlice(u8) {
+    const status_code: u16 = @intFromEnum(response.head.status);
+    var error_buf: [4096]u8 = undefined;
+    const reader = compat.http.responseReader(response, &error_buf);
+    const body = compat.http.allocRemainingResponse(allocator, reader, 8192) catch null;
+    defer if (body) |bytes| allocator.free(bytes);
+
+    const detail = if (body) |bytes| error_detail.describe(allocator, bytes) catch null else null;
+    defer if (detail) |text| allocator.free(text);
+
+    const message = std.fmt.allocPrint(allocator, "{s} request failed: HTTP {d}{s}", .{
+        provider,
+        status_code,
+        detail orelse "",
+    }) catch return .initBorrowed("responses request failed");
+    return .initOwned(message);
+}
+
+const WorkerOutcome = union(enum) {
+    success: ai_types.AssistantMessage,
+    failure: ai_types.OwnedSlice(u8),
+
+    fn fail(message: []const u8) WorkerOutcome {
+        return .{ .failure = .initBorrowed(message) };
+    }
+};
+
+const RequestStorage = struct {
+    target: ?RequestTarget = null,
+    request: ?compat.http.Request = null,
+    head_buf: [4096]u8 = undefined,
+};
+
 fn runThread(ctx: *ThreadCtx) void {
     const allocator = ctx.allocator;
     const stream = ctx.stream;
@@ -953,222 +1096,75 @@ fn runThread(ctx: *ThreadCtx) void {
         openai_responses_api_awaitCleanupRelease();
         stream.markThreadDone();
     }
-    const model = ctx.model;
-    const api_key = ctx.api_key;
-    const body = ctx.body;
-    const service_tier = ctx.service_tier;
-    const cancel_token = ctx.cancel_token;
-    const on_payload_fn = ctx.on_payload_fn;
-    const on_payload_ctx = ctx.on_payload_ctx;
-    const retry_opts = ctx.retry_config;
+
     var audit = AttemptAudit.init(allocator);
     defer audit.finish(.stream_error);
+    var storage = RequestStorage{};
+    defer if (storage.target) |*target| target.deinit(allocator);
+    defer if (storage.request) |*request| request.deinit();
 
-    if (on_payload_fn) |cb| {
-        cb(on_payload_ctx, body);
+    var outcome = requestOutcome(ctx, &storage, &audit);
+    ctx.deinit();
+    switch (outcome) {
+        .success => |message| {
+            if (message.stop_reason != .@"error" and message.stop_reason != .aborted) audit.finish(.success);
+            ai_types.settleProviderOutcome(stream, message);
+        },
+        .failure => |*message| {
+            stream.completeWithError(message.slice());
+            message.deinit(allocator);
+        },
+    }
+}
+
+fn requestOutcome(ctx: *const ThreadCtx, storage: *RequestStorage, audit: *AttemptAudit) WorkerOutcome {
+    const allocator = ctx.allocator;
+    const model = ctx.model;
+    const body = ctx.body;
+    const cancel_token = ctx.cancel_token;
+
+    if (ctx.on_payload_fn) |cb| {
+        cb(ctx.on_payload_ctx, body);
     }
 
     if (cancel_token) |ct| {
-        if (ct.isCancelled()) {
-            ctx.deinit();
-            stream.completeWithError("request cancelled");
-            return;
-        }
+        if (ct.isCancelled()) return .fail("request cancelled");
     }
 
-    const client = compat.http.sharedClient() catch {
-        ctx.deinit();
-        stream.completeWithError("HTTP client initialization failed");
-        return;
-    };
+    const client = compat.http.sharedClient() catch return .fail("HTTP client initialization failed");
+    storage.target = buildRequestTarget(allocator, model, ctx.api_key, ctx.conversation_id) catch |err| return .fail(switch (err) {
+        error.BuildUrl => "oom url",
+        error.BuildAuth => "oom auth",
+        error.InvalidUrl => "invalid URL",
+        error.BuildHeaders => "oom headers",
+    });
 
-    const url = provider_catalog.joinModelUrlOwned(allocator, model, responsesWireForModel(model)) catch {
-        ctx.deinit();
-        stream.completeWithError("oom url");
-        return;
-    };
-
-    const auth = buildBearerAuthValue(allocator, api_key) catch {
-        allocator.free(url);
-        ctx.deinit();
-        stream.completeWithError("oom auth");
-        return;
-    };
-
-    const uri = std.Uri.parse(url) catch {
-        allocator.free(auth);
-        allocator.free(url);
-        ctx.deinit();
-        stream.completeWithError("invalid URL");
-        return;
-    };
-
-    var headers: std.ArrayList(std.http.Header) = .empty;
-    defer headers.deinit(allocator);
-    if (api_key.len > 0) {
-        headers.append(allocator, .{ .name = "authorization", .value = auth }) catch {
-            allocator.free(auth);
-            allocator.free(url);
-            ctx.deinit();
-            stream.completeWithError("oom headers");
-            return;
-        };
-    }
-    headers.append(allocator, .{ .name = "content-type", .value = "application/json" }) catch {
-        allocator.free(auth);
-        allocator.free(url);
-        ctx.deinit();
-        stream.completeWithError("oom headers");
-        return;
-    };
-    if (ctx.conversation_id) |id| if (sessionHeaderFor(model)) |header_name| {
-        headers.append(allocator, .{ .name = header_name, .value = id }) catch {
-            allocator.free(auth);
-            allocator.free(url);
-            ctx.deinit();
-            stream.completeWithError("oom headers");
-            return;
-        };
-    };
-    if (model.headers) |model_headers| {
-        for (model_headers) |header| {
-            if (compat.http.headerPresent(headers.items, header.name)) continue;
-            headers.append(allocator, .{ .name = header.name, .value = header.value }) catch {
-                allocator.free(auth);
-                allocator.free(url);
-                ctx.deinit();
-                stream.completeWithError("oom headers");
-                return;
-            };
-        }
-    }
-
-    var attempts = retry_util.Attempts.init(if (retry_opts) |rc| rc.max_retry_delay_ms else null, if (retry_opts) |rc| rc.max_rate_limit_retries else null);
-
-    var response: compat.http.Response = undefined;
-    var head_buf: [4096]u8 = undefined;
-    var req: compat.http.Request = undefined;
-    var req_initialized = false;
-    defer if (req_initialized) req.deinit();
-
-    while (true) {
-        if (cancel_token) |ct| {
-            if (ct.isCancelled()) {
-                allocator.free(auth);
-                allocator.free(url);
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-        }
-
-        if (req_initialized) {
-            req.deinit();
-            req_initialized = false;
-        }
-
-        req = client.openRequest(.POST, uri, .{ .extra_headers = headers.items, .user_agent = if (sessionHeaderFor(model) != null) client_user_agent else null }) catch {
-            if (attempts.afterTransportError()) |delay| {
-                if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                allocator.free(auth);
-                allocator.free(url);
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            allocator.free(auth);
-            allocator.free(url);
-            ctx.deinit();
-            stream.completeWithError("request failed");
-            return;
-        };
-        req_initialized = true;
-
-        audit.begin();
-        compat.http.sendRequest(&req, body) catch {
-            audit.finish(.transport_error);
-            if (attempts.afterTransportError()) |delay| {
-                if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                allocator.free(auth);
-                allocator.free(url);
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            allocator.free(auth);
-            allocator.free(url);
-            ctx.deinit();
-            stream.completeWithError("send failed");
-            return;
-        };
-
-        response = compat.http.receiveResponse(&req, &head_buf) catch {
-            audit.finish(.transport_error);
-            if (attempts.afterTransportError()) |delay| {
-                if (retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) continue;
-                allocator.free(auth);
-                allocator.free(url);
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            allocator.free(auth);
-            allocator.free(url);
-            ctx.deinit();
-            stream.completeWithError("receive failed");
-            return;
-        };
-
-        if (response.head.status == .ok) {
-            break;
-        }
-
-        audit.finish(.http_error);
-        const status_code: u16 = @intFromEnum(response.head.status);
-        if (attempts.afterStatus(status_code, retry_util.retryAfter(&response.head))) |delay| {
-            if (!retry_util.sleepMs(delay, if (cancel_token) |ct| ct.cancelled else null)) {
-                allocator.free(auth);
-                allocator.free(url);
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
-            continue;
-        }
-
-        break;
-    }
-
+    var response = sendWithRetry(client, &storage.target.?, body, ctx.retry_config, cancel_token, &storage.request, &storage.head_buf, audit) catch |err| return .fail(switch (err) {
+        error.Cancelled => "request cancelled",
+        error.OpenFailed => "request failed",
+        error.SendFailed => "send failed",
+        error.ResponseFailed => "receive failed",
+    });
     if (response.head.status != .ok) {
-        var error_buf: [4096]u8 = undefined;
-        const error_reader = compat.http.responseReader(&response, &error_buf);
-        const error_body = compat.http.allocRemainingResponse(allocator, error_reader, 8192) catch null;
-        defer if (error_body) |eb| allocator.free(eb);
-
-        const detail = if (error_body) |eb| error_detail.describe(allocator, eb) catch null else null;
-        defer if (detail) |text| allocator.free(text);
-
-        const status_code: u16 = @intFromEnum(response.head.status);
-        const error_msg = std.fmt.allocPrint(allocator, "{s} request failed: HTTP {d}{s}", .{
-            model.provider,
-            status_code,
-            detail orelse "",
-        }) catch "responses request failed";
-        defer if (!std.mem.eql(u8, error_msg, "responses request failed")) allocator.free(error_msg);
-
-        allocator.free(auth);
-        allocator.free(url);
-        ctx.deinit();
-        stream.completeWithError(error_msg);
-        return;
+        return .{ .failure = describeHttpError(allocator, model.provider, &response) };
     }
+
+    return readStream(ctx, &response);
+}
+
+fn readStream(ctx: *const ThreadCtx, response: *compat.http.Response) WorkerOutcome {
+    const allocator = ctx.allocator;
+    const stream = ctx.stream;
+    const model = ctx.model;
+    const service_tier = ctx.service_tier;
+    const cancel_token = ctx.cancel_token;
 
     var parser = sse_parser.SSEParser.init(allocator);
     defer parser.deinit();
 
     var transfer_buf: [4096]u8 = undefined;
     var read_buf: [8192]u8 = undefined;
-    const reader = compat.http.responseReader(&response, &transfer_buf);
+    const reader = compat.http.responseReader(response, &transfer_buf);
 
     var assembled = std.ArrayList(Assembled).empty;
     defer {
@@ -1190,16 +1186,6 @@ fn runThread(ctx: *ThreadCtx) void {
             allocator.free(entry.key_ptr.*);
         }
         item_id_to_content_index.deinit();
-    }
-
-    var item_id_to_compound_id = std.StringHashMap([]const u8).init(allocator);
-    defer {
-        var iter = item_id_to_compound_id.iterator();
-        while (iter.next()) |entry| {
-            allocator.free(entry.key_ptr.*);
-            allocator.free(entry.value_ptr.*);
-        }
-        item_id_to_compound_id.deinit();
     }
 
     var next_content_index: usize = 0;
@@ -1231,31 +1217,13 @@ fn runThread(ctx: *ThreadCtx) void {
         }
 
         if (cancel_token) |ct| {
-            if (ct.isCancelled()) {
-                allocator.free(auth);
-                allocator.free(url);
-                ctx.deinit();
-                stream.completeWithError("request cancelled");
-                return;
-            }
+            if (ct.isCancelled()) return .fail("request cancelled");
         }
 
-        const n = compat.http.readResponse(reader, &read_buf) catch {
-            allocator.free(auth);
-            allocator.free(url);
-            ctx.deinit();
-            stream.completeWithError("read failed");
-            return;
-        };
+        const n = compat.http.readResponse(reader, &read_buf) catch return .fail("read failed");
         if (n == 0) break;
 
-        const events = parser.feed(read_buf[0..n]) catch |err| {
-            allocator.free(auth);
-            allocator.free(url);
-            ctx.deinit();
-            stream.completeWithError(sse_parser.errorMessage(err));
-            return;
-        };
+        const events = parser.feed(read_buf[0..n]) catch |err| return .fail(sse_parser.errorMessage(err));
 
         for (events) |ev| {
             var parsed = parseResponseEventToStruct(ev.data, allocator) orelse continue;
@@ -1265,13 +1233,7 @@ fn runThread(ctx: *ThreadCtx) void {
                 .text_delta => |delta| {
                     if (open_text == null) {
                         closeOpen(stream, partialFor(model, usage, stop_reason), assembled.items, &open_thinking);
-                        assembled.append(allocator, .{ .text = .empty }) catch {
-                            allocator.free(auth);
-                            allocator.free(url);
-                            ctx.deinit();
-                            stream.completeWithError("oom part");
-                            return;
-                        };
+                        assembled.append(allocator, .{ .text = .empty }) catch return .fail("oom part");
                         open_text = next_content_index;
                         next_content_index += 1;
                         _ = pushEvent(stream, .{ .text_start = .{ .content_index = open_text.?, .partial = partialFor(model, usage, stop_reason) } }) catch {};
@@ -1284,69 +1246,26 @@ fn runThread(ctx: *ThreadCtx) void {
                     if (std.mem.eql(u8, item.item_type, "function_call")) {
                         closeOpen(stream, partialFor(model, usage, stop_reason), assembled.items, &open_thinking);
                         closeOpen(stream, partialFor(model, usage, stop_reason), assembled.items, &open_text);
-                        assembled.append(allocator, .{ .call = null }) catch {
-                            allocator.free(auth);
-                            allocator.free(url);
-                            ctx.deinit();
-                            stream.completeWithError("oom part");
-                            return;
-                        };
+                        assembled.append(allocator, .{ .call = null }) catch return .fail("oom part");
                         const call_id = item.call_id orelse "";
                         const item_id = item.id orelse "";
                         const name = item.name orelse "";
 
-                        const compound_id = buildCompoundId(allocator, call_id, item_id) catch {
-                            allocator.free(auth);
-                            allocator.free(url);
-                            ctx.deinit();
-                            stream.completeWithError("oom compound id");
-                            return;
-                        };
+                        const compound_id = buildCompoundId(allocator, call_id, item_id) catch return .fail("oom compound id");
+                        defer allocator.free(compound_id);
 
                         const content_index = next_content_index;
                         next_content_index += 1;
 
-                        const duped_item_id = allocator.dupe(u8, item_id) catch {
-                            allocator.free(compound_id);
-                            allocator.free(auth);
-                            allocator.free(url);
-                            ctx.deinit();
-                            stream.completeWithError("oom item_id");
-                            return;
-                        };
-                        item_id_to_content_index.put(duped_item_id, content_index) catch {
+                        const duped_item_id = allocator.dupe(u8, item_id) catch return .fail("oom item_id");
+                        const entry = item_id_to_content_index.getOrPut(duped_item_id) catch {
                             allocator.free(duped_item_id);
-                            allocator.free(compound_id);
-                            allocator.free(auth);
-                            allocator.free(url);
-                            ctx.deinit();
-                            stream.completeWithError("oom item map");
-                            return;
+                            return .fail("oom item map");
                         };
+                        if (entry.found_existing) allocator.free(duped_item_id);
+                        entry.value_ptr.* = content_index;
 
-                        item_id_to_compound_id.put(allocator.dupe(u8, item_id) catch {
-                            allocator.free(compound_id);
-                            allocator.free(auth);
-                            allocator.free(url);
-                            ctx.deinit();
-                            stream.completeWithError("oom compound map");
-                            return;
-                        }, compound_id) catch {
-                            allocator.free(compound_id);
-                            allocator.free(auth);
-                            allocator.free(url);
-                            ctx.deinit();
-                            stream.completeWithError("oom compound map");
-                            return;
-                        };
-
-                        _ = tool_call_tracker_instance.startCall(content_index, content_index, compound_id, name) catch {
-                            allocator.free(auth);
-                            allocator.free(url);
-                            ctx.deinit();
-                            stream.completeWithError("oom tool call start");
-                            return;
-                        };
+                        _ = tool_call_tracker_instance.startCall(content_index, content_index, compound_id, name) catch return .fail("oom tool call start");
 
                         _ = pushEvent(stream, .{
                             .toolcall_start = .{
@@ -1393,13 +1312,7 @@ fn runThread(ctx: *ThreadCtx) void {
                 .reasoning_delta => |delta| {
                     if (open_thinking == null) {
                         closeOpen(stream, partialFor(model, usage, stop_reason), assembled.items, &open_text);
-                        assembled.append(allocator, .{ .thinking = .empty }) catch {
-                            allocator.free(auth);
-                            allocator.free(url);
-                            ctx.deinit();
-                            stream.completeWithError("oom part");
-                            return;
-                        };
+                        assembled.append(allocator, .{ .thinking = .empty }) catch return .fail("oom part");
                         open_thinking = next_content_index;
                         next_content_index += 1;
                         _ = pushEvent(stream, .{ .thinking_start = .{ .content_index = open_thinking.?, .partial = partialFor(model, usage, stop_reason) } }) catch {};
@@ -1476,40 +1389,22 @@ fn runThread(ctx: *ThreadCtx) void {
         usage.cost.total *= tier_multiplier;
     }
 
-    const content_slice = assembledContent(allocator, assembled.items) catch {
-        allocator.free(auth);
-        allocator.free(url);
-        ctx.deinit();
-        stream.completeWithError("oom building result");
-        return;
-    };
+    const content_slice = assembledContent(allocator, assembled.items) catch return .fail("oom building result");
 
     const api_dup = allocator.dupe(u8, model.api) catch {
         ai_types.deinitAssistantContent(allocator, content_slice);
-        allocator.free(auth);
-        allocator.free(url);
-        ctx.deinit();
-        stream.completeWithError("oom");
-        return;
+        return .fail("oom");
     };
     const provider_dup = allocator.dupe(u8, model.provider) catch {
         allocator.free(api_dup);
         ai_types.deinitAssistantContent(allocator, content_slice);
-        allocator.free(auth);
-        allocator.free(url);
-        ctx.deinit();
-        stream.completeWithError("oom");
-        return;
+        return .fail("oom");
     };
     const model_dup = allocator.dupe(u8, model.id) catch {
         allocator.free(provider_dup);
         allocator.free(api_dup);
         ai_types.deinitAssistantContent(allocator, content_slice);
-        allocator.free(auth);
-        allocator.free(url);
-        ctx.deinit();
-        stream.completeWithError("oom");
-        return;
+        return .fail("oom");
     };
 
     const out = ai_types.AssistantMessage{
@@ -1523,12 +1418,7 @@ fn runThread(ctx: *ThreadCtx) void {
         .is_owned = true,
     };
 
-    allocator.free(auth);
-    allocator.free(url);
-    ctx.deinit();
-
-    if (out.stop_reason != .@"error" and out.stop_reason != .aborted) audit.finish(.success);
-    ai_types.settleProviderOutcome(stream, out);
+    return .{ .success = out };
 }
 
 pub fn streamOpenAIResponses(model: ai_types.Model, context: ai_types.Context, options: ?ai_types.StreamOptions, allocator: std.mem.Allocator) !*event_stream.AssistantMessageEventStream {
@@ -1724,6 +1614,42 @@ test "OpenAI Codex responses use Codex backend path" {
         .max_tokens = 16384,
     };
     try std.testing.expectEqualStrings("/responses", responsesWireForModel(model).suffix);
+}
+
+test "responses request targets release allocations and give built-in headers precedence" {
+    const Probe = struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            const model: ai_types.Model = .{
+                .id = "gpt-test",
+                .name = "GPT Test",
+                .api = "openai-responses",
+                .provider = "opencode-go",
+                .base_url = "https://example.invalid",
+                .reasoning = false,
+                .input = &.{"text"},
+                .cost = .{ .input = 0, .output = 0, .cache_read = 0, .cache_write = 0 },
+                .context_window = 1024,
+                .max_tokens = 16,
+                .headers = &.{
+                    .{ .name = "Authorization", .value = "ignored" },
+                    .{ .name = "X-OpenCode-Session", .value = "ignored" },
+                    .{ .name = "x-tenant", .value = "test" },
+                },
+            };
+            var target = buildRequestTarget(allocator, model, "test-key", "session") catch |err| switch (err) {
+                error.BuildUrl, error.BuildAuth, error.BuildHeaders => return error.OutOfMemory,
+                error.InvalidUrl => return err,
+            };
+            defer target.deinit(allocator);
+            try std.testing.expectEqualStrings("example.invalid", target.uri.host.?.percent_encoded);
+            try std.testing.expectEqualStrings(client_user_agent, target.user_agent.?);
+            try std.testing.expectEqual(@as(usize, 4), target.headers.items.len);
+            try std.testing.expectEqualStrings("Bearer test-key", target.headers.items[0].value);
+            try std.testing.expectEqualStrings("session", target.headers.items[2].value);
+            try std.testing.expectEqualStrings("test", target.headers.items[3].value);
+        }
+    };
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, Probe.run, .{});
 }
 
 test "OpenAI Codex request body includes default instructions" {
@@ -2596,6 +2522,10 @@ const MockResponsesServer = struct {
     session_header_len: usize = 0,
     user_agent: [64]u8 = undefined,
     user_agent_len: usize = 0,
+    rate_limit_first: bool = false,
+    first_body: [32768]u8 = undefined,
+    first_body_len: usize = 0,
+    retry_body_matches: bool = false,
 
     fn stop(self: *MockResponsesServer) void {
         if (self.thread) |thread| {
@@ -2622,15 +2552,20 @@ const MockResponsesServer = struct {
 
     fn serve(self: *MockResponsesServer) void {
         defer self.served.store(true, .release);
-        var conn = compat.net.accept(&self.server) catch return;
+        if (self.rate_limit_first) self.serveRequest(true) catch return;
+        self.serveRequest(false) catch return;
+    }
+
+    fn serveRequest(self: *MockResponsesServer, rate_limit: bool) !void {
+        var conn = try compat.net.accept(&self.server);
         defer conn.stream.close();
         var request: [32768]u8 = undefined;
         var filled: usize = 0;
         var declared: usize = 0;
         var head_end: ?usize = null;
         while (filled < request.len) {
-            const read = conn.stream.readSome(request[filled..]) catch return;
-            if (read == 0) return;
+            const read = try conn.stream.readSome(request[filled..]);
+            if (read == 0) return error.EndOfStream;
             filled += read;
             if (head_end == null) {
                 if (std.mem.indexOf(u8, request[0..filled], "\r\n\r\n")) |at| {
@@ -2645,10 +2580,23 @@ const MockResponsesServer = struct {
             }
             if (head_end) |end| if (filled >= end + declared) break;
         }
+        const start = head_end orelse return error.EndOfStream;
+        if (declared > filled - start) return error.EndOfStream;
+        const body = request[start .. start + declared];
+        if (rate_limit) {
+            @memcpy(self.first_body[0..declared], body);
+            self.first_body_len = declared;
+            try conn.stream.writeAll("HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            return;
+        }
+        if (self.rate_limit_first) {
+            self.retry_body_matches = std.mem.eql(u8, self.first_body[0..self.first_body_len], body);
+        }
+
         var head_buffer: [256]u8 = undefined;
-        const head = std.fmt.bufPrint(&head_buffer, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n", .{self.body.len}) catch return;
-        conn.stream.writeAll(head) catch return;
-        conn.stream.writeAll(self.body) catch return;
+        const head = try std.fmt.bufPrint(&head_buffer, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n", .{self.body.len});
+        try conn.stream.writeAll(head);
+        try conn.stream.writeAll(self.body);
     }
 };
 
@@ -2706,7 +2654,7 @@ fn headersSentFor(provider: []const u8, session_id: []const u8) !SentHeaders {
     return .{ .session = mock.session_header, .session_len = mock.session_header_len, .agent = mock.user_agent, .agent_len = mock.user_agent_len };
 }
 
-test "an OpenCode Go request over responses names its session and identifies oapx, and a Zen one does neither" {
+test "an OpenCode Go request over responses names its session and identifies oxap, and a Zen one does neither" {
     const go = try headersSentFor("opencode-go", "ses-go-1");
     try std.testing.expectEqualStrings("ses-go-1", go.session[0..go.session_len]);
     try std.testing.expectEqualStrings(client_user_agent, go.agent[0..go.agent_len]);
@@ -2715,13 +2663,17 @@ test "an OpenCode Go request over responses names its session and identifies oap
     try std.testing.expect(!std.mem.eql(u8, client_user_agent, zen.agent[0..zen.agent_len]));
 }
 
-fn streamResponsesBody(body: []const u8) !StreamedParts {
-    const allocator = std.testing.allocator;
+fn streamResponsesBody(body: []const u8, service_tier: ?ai_types.ServiceTier) !StreamedParts {
     var mock = try MockResponsesServer.listen(body);
     defer mock.stop();
+    return streamResponsesFrom(&mock, service_tier);
+}
+
+fn streamResponsesFrom(mock: *MockResponsesServer, service_tier: ?ai_types.ServiceTier) !StreamedParts {
+    const allocator = std.testing.allocator;
     const base_url = try mock.baseUrl(allocator);
     defer allocator.free(base_url);
-    mock.thread = try std.Thread.spawn(.{}, MockResponsesServer.serve, .{&mock});
+    mock.thread = try std.Thread.spawn(.{}, MockResponsesServer.serve, .{mock});
 
     const messages = [_]ai_types.Message{.{ .user = .{ .content = .{ .text = "hello" }, .timestamp = 0 } }};
     const stream = try streamOpenAIResponses(.{
@@ -2732,10 +2684,14 @@ fn streamResponsesBody(body: []const u8) !StreamedParts {
         .base_url = base_url,
         .reasoning = false,
         .input = &.{"text"},
-        .cost = .{ .input = 0, .output = 0, .cache_read = 0, .cache_write = 0 },
+        .cost = .{ .input = 2, .output = 8, .cache_read = 0, .cache_write = 0 },
         .context_window = 1024,
         .max_tokens = 16,
-    }, .{ .messages = &messages }, .{ .api_key = ai_types.OwnedSlice(u8).initBorrowed("test-key") }, allocator);
+    }, .{ .messages = &messages }, .{
+        .api_key = ai_types.OwnedSlice(u8).initBorrowed("test-key"),
+        .service_tier = service_tier,
+        .retry = .{ .max_rate_limit_retries = if (mock.rate_limit_first) 1 else null },
+    }, allocator);
     defer {
         stream.deinit();
         allocator.destroy(stream);
@@ -2771,11 +2727,28 @@ const responses_text_then_call =
     "data: {\"type\":\"response.output_item.done\",\"output_index\":1,\"item\":{\"type\":\"function_call\",\"id\":\"fc_1\",\"call_id\":\"call_1\",\"name\":\"record_quirk\",\"arguments\":\"{\\\"note\\\":\\\"smoke\\\"}\"}}\n\n" ++
     "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":3,\"output_tokens\":4}}}\n\n";
 
+test "responses retry the same POST body after a rate limit" {
+    var mock = try MockResponsesServer.listen(responses_text_then_call);
+    mock.rate_limit_first = true;
+    var stopped = false;
+    defer if (!stopped) mock.stop();
+    var parts = try streamResponsesFrom(&mock, null);
+    defer parts.deinit(std.testing.allocator);
+    mock.stop();
+    stopped = true;
+
+    try std.testing.expect(mock.first_body_len > 0);
+    try std.testing.expect(mock.retry_body_matches);
+    try std.testing.expectEqualStrings("tTcC", parts.kinds.items);
+    const result = parts.result orelse return error.TestExpectedResult;
+    try std.testing.expectEqual(ai_types.StopReason.tool_use, result.stop_reason);
+}
+
 test "a responses text part is ended before the stream settles, even when no output item closes it" {
     const body =
         "data: {\"type\":\"response.output_text.delta\",\"output_index\":0,\"delta\":\"ready\"}\n\n" ++
         "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":3,\"output_tokens\":1}}}\n\n";
-    var parts = try streamResponsesBody(body);
+    var parts = try streamResponsesBody(body, null);
     defer parts.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("tT", parts.kinds.items);
     const result = parts.result orelse return error.TestExpectedResult;
@@ -2784,13 +2757,14 @@ test "a responses text part is ended before the stream settles, even when no out
 }
 
 test "a responses text part ends before a tool call starts, and the settled message carries the call as tool use" {
-    var parts = try streamResponsesBody(responses_text_then_call);
+    var parts = try streamResponsesBody(responses_text_then_call, null);
     defer parts.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("tTcC", parts.kinds.items);
     const result = parts.result orelse return error.TestExpectedResult;
     try std.testing.expectEqual(ai_types.StopReason.tool_use, result.stop_reason);
     try std.testing.expectEqual(@as(usize, 2), result.content.len);
     try std.testing.expectEqualStrings("ready", result.content[0].text.text);
+    try std.testing.expectEqualStrings("call_1|fc_1", result.content[1].tool_call.id);
     try std.testing.expectEqualStrings("record_quirk", result.content[1].tool_call.name);
     try std.testing.expectEqualStrings("{\"note\":\"smoke\"}", result.content[1].tool_call.arguments_json);
 }
@@ -2804,7 +2778,7 @@ test "each responses message opens a text part of its own, so a second message i
         "data: {\"type\":\"response.output_text.delta\",\"output_index\":1,\"delta\":\"two\"}\n\n" ++
         "data: {\"type\":\"response.output_item.done\",\"output_index\":1,\"item\":{\"type\":\"message\",\"id\":\"msg_2\"}}\n\n" ++
         "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}}\n\n";
-    var parts = try streamResponsesBody(body);
+    var parts = try streamResponsesBody(body, null);
     defer parts.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("tTtT", parts.kinds.items);
     const result = parts.result orelse return error.TestExpectedResult;
@@ -2820,7 +2794,7 @@ test "a settled responses message keeps its parts in the order they streamed, a 
         "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc_1\",\"call_id\":\"call_1\",\"name\":\"record_quirk\",\"arguments\":\"{}\"}}\n\n" ++
         "data: {\"type\":\"response.output_text.delta\",\"output_index\":1,\"delta\":\"after\"}\n\n" ++
         "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}}\n\n";
-    var parts = try streamResponsesBody(body);
+    var parts = try streamResponsesBody(body, null);
     defer parts.deinit(std.testing.allocator);
     try std.testing.expectEqualStrings("cCtT", parts.kinds.items);
     const result = parts.result orelse return error.TestExpectedResult;
@@ -2828,6 +2802,43 @@ test "a settled responses message keeps its parts in the order they streamed, a 
     try std.testing.expectEqualStrings("record_quirk", result.content[0].tool_call.name);
     try std.testing.expectEqualStrings("after", result.content[1].text.text);
     try std.testing.expectEqual(ai_types.StopReason.tool_use, result.stop_reason);
+}
+
+test "responses preserve reasoning and call order and account for usage on an incomplete turn" {
+    const body =
+        "data: {\"type\":\"response.reasoning.delta\",\"output_index\":0,\"delta\":\"plan \"}\n\n" ++
+        "data: {\"type\":\"response.reasoning.delta\",\"output_index\":0,\"delta\":\"first\"}\n\n" ++
+        "data: {\"type\":\"response.output_item.added\",\"output_index\":1,\"item\":{\"type\":\"function_call\",\"id\":\"fc_1\",\"call_id\":\"call_1\",\"name\":\"lookup\"}}\n\n" ++
+        "data: {\"type\":\"response.function_call_arguments.delta\",\"output_index\":1,\"item_id\":\"fc_other\",\"delta\":\"ignored\"}\n\n" ++
+        "data: {\"type\":\"response.function_call_arguments.delta\",\"output_index\":1,\"item_id\":\"fc_1\",\"delta\":\"{\"}\n\n" ++
+        "data: {\"type\":\"response.function_call_arguments.delta\",\"output_index\":1,\"item_id\":\"fc_1\",\"delta\":\"}\"}\n\n" ++
+        "data: {\"type\":\"response.output_item.done\",\"output_index\":1,\"item\":{\"type\":\"function_call\",\"id\":\"fc_1\"}}\n\n" ++
+        "data: {\"type\":\"response.output_text.delta\",\"output_index\":2,\"delta\":\"after\"}\n\n" ++
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"incomplete\",\"usage\":{\"input_tokens\":3,\"output_tokens\":4}}}\n\n";
+    const cases = [_]struct { tier: ?ai_types.ServiceTier, multiplier: f64 }{
+        .{ .tier = null, .multiplier = 1 },
+        .{ .tier = .default, .multiplier = 1 },
+        .{ .tier = .flex, .multiplier = 0.5 },
+        .{ .tier = .priority, .multiplier = 2 },
+    };
+    for (cases) |case| {
+        var parts = try streamResponsesBody(body, case.tier);
+        defer parts.deinit(std.testing.allocator);
+        try std.testing.expectEqualStrings("rRcCtT", parts.kinds.items);
+        const result = parts.result orelse return error.TestExpectedResult;
+        try std.testing.expectEqual(ai_types.StopReason.length, result.stop_reason);
+        try std.testing.expectEqual(@as(usize, 3), result.content.len);
+        try std.testing.expectEqualStrings("plan first", result.content[0].thinking.thinking);
+        try std.testing.expectEqualStrings("call_1|fc_1", result.content[1].tool_call.id);
+        try std.testing.expectEqualStrings("{}", result.content[1].tool_call.arguments_json);
+        try std.testing.expectEqualStrings("after", result.content[2].text.text);
+        try std.testing.expectEqual(@as(u64, 3), result.usage.input);
+        try std.testing.expectEqual(@as(u64, 4), result.usage.output);
+        try std.testing.expectEqual(@as(u64, 7), result.usage.total_tokens);
+        try std.testing.expectApproxEqAbs(0.000006 * case.multiplier, result.usage.cost.input, 1e-12);
+        try std.testing.expectApproxEqAbs(0.000032 * case.multiplier, result.usage.cost.output, 1e-12);
+        try std.testing.expectApproxEqAbs(0.000038 * case.multiplier, result.usage.cost.total, 1e-12);
+    }
 }
 
 test "images in a user message and a tool result reach a vision model in a well-formed openai-responses body" {

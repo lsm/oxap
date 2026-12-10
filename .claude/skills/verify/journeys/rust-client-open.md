@@ -4,7 +4,7 @@ Use the shared toolchain setup from `SKILL.md`, then run from the repository roo
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-client --test open --test validation
-python3 .claude/skills/verify/scripts/rust-client-open.py --output-dir /tmp/oap-client-open-<unique>
+python3 .claude/skills/verify/scripts/rust-client-open.py --output-dir /tmp/oxap-client-open-<unique>
 ```
 
 The tests open sessions on the Rust Hub in process and against a stub server
@@ -16,7 +16,7 @@ session its envelope does not. The `validation` tests check that
 `with_envelope_validation` refuses a success or `error.response` envelope the
 schema rejects, on every call, while a plain client accepts the same bytes.
 
-The script builds `oap-rust-hub`, the `open` example and `goap`, starts each
+The script builds `oxap-rust-hub`, the `open` example and `goxap`, starts each
 hub with a memory adapter, and runs the example against it. Require exit 0, the
 PASS line, and for both hubs `opened s-client memory`, `minted true memory`,
 `duplicate 409 session_exists` and `unknown 404 unknown_adapter`. `rust.json`

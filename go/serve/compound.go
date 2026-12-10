@@ -33,6 +33,7 @@ func ElectionGate(ctx context.Context, hub *Hub, name string, revision string, r
 		elected = append(elected, protocol.FeatureOpenReopen)
 	}
 	settings := base.OpenSettingKeys(request.ReasoningLevel, request.CompactionPolicy)
+	settings = append(settings, base.SessionSelectionKeys(request.ToolChoice, request.SkillChoice)...)
 	elected = append(elected, settings...)
 	if len(elected) == 0 {
 		return "", nil
@@ -60,6 +61,7 @@ func ElectionGate(ctx context.Context, hub *Hub, name string, revision string, r
 }
 
 func OpenCompound(ctx context.Context, hub *Hub, name string, open base.OpenRequest, compound CompoundOpen) (CompoundResult, error) {
+	open.Message = compound.Message
 	entry, state, err := hub.openIn(ctx, name, compound.Directory, open, nil)
 	if err != nil {
 		return CompoundResult{}, err

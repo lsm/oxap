@@ -19,6 +19,7 @@ for line in sys.stdin:
     if method == 'notifications/initialized':
         continue
     if method == 'initialize':
+        assert message['params']['clientInfo']['name'] == 'oxap', message['params']['clientInfo']
         result = {}
     elif method == 'tools/list':
         result = {'tools': [{'name': 'probe'}]}
@@ -45,6 +46,7 @@ for line in sys.stdin:
         (workspace / 'process-cancelled').touch()
         continue
     if method == 'initialize':
+        assert message['params']['clientInfo']['name'] == 'oxap', message['params']['clientInfo']
         result = {}
     elif method == 'tools/list':
         result = {'tools': [{'name': 'probe', 'annotations': {'destructiveHint': True}}, {'name': 'echo'}]}
@@ -74,6 +76,7 @@ class Server(http.server.BaseHTTPRequestHandler):
             return
         if method == 'initialize':
             assert message['params']['protocolVersion'] == '2025-03-26'
+            assert message['params']['clientInfo']['name'] == 'oxap', message['params']['clientInfo']
             result = {'protocolVersion': '2025-03-26', 'capabilities': {}}
             if self.path == '/unsupported-version':
                 result['protocolVersion'] = '2024-11-05'
@@ -112,7 +115,7 @@ try:
     env['NODE_ENV'] = 'test'
     with tempfile.TemporaryDirectory(prefix='rust-mcp-endpoint-') as home:
         env['HOME'] = home
-        env['OXAP_KEYCHAIN_SERVICE'] = f'oap-verify-{uuid.uuid4()}'
+        env['OXAP_KEYCHAIN_SERVICE'] = f'oxap-verify-{uuid.uuid4()}'
         result = subprocess.run([sys.argv[1], endpoint, home], text=True, capture_output=True, timeout=20, env=env)
         print(f'consumer_exit={result.returncode} output={result.stdout.strip()} requests={len(seen)}')
         assert result.returncode == 0, result.stderr
@@ -135,6 +138,7 @@ try:
             print(f'agent_exit={agent.returncode} output={agent.stdout.strip()} requests={len(seen)}')
             assert agent.returncode == 0, agent.stderr
             assert agent.stdout.splitlines() == [
+                'native_source_id=oxap reserved=refused',
                 'sources=local,remote model_tools=native,mcp_local_probe,mcp_local_echo,mcp_remote_echo isolated=native collision=refused',
                 'permissions=external-asked,destructive-refused,no-gate-refused,native-allowed',
                 'calls=process,http cancellation=observed close=process,http',
@@ -158,7 +162,7 @@ try:
             if (result.returncode, actual, seen) != (code, output, expected_requests):
                 failures.append((path, result.returncode, actual, seen.copy()))
         assert not failures, failures
-        print('PASS')
+        print('PASS: process and HTTP clients identify as oxap')
 finally:
     server.shutdown()
     thread.join()

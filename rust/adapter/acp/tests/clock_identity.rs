@@ -14,7 +14,7 @@ fn corpus_file(name: &str) -> std::path::PathBuf {
 }
 
 fn expected() -> Vec<Value> {
-    serde_json::from_slice(&std::fs::read(corpus_file("expected-oap.json")).unwrap()).unwrap()
+    serde_json::from_slice(&std::fs::read(corpus_file("expected-oxap.json")).unwrap()).unwrap()
 }
 
 #[test]
@@ -48,7 +48,7 @@ struct Fixture(std::path::PathBuf);
 impl Fixture {
     fn new() -> Self {
         let path = std::env::temp_dir().join(format!(
-            "oap-acp-clock-{}-{}",
+            "oxap-acp-clock-{}-{}",
             std::process::id(),
             NEXT_FIXTURE.fetch_add(1, Ordering::SeqCst)
         ));

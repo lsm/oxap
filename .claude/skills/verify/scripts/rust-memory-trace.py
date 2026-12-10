@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[4]
 CARGO = ["cargo", "run", "--quiet", "--manifest-path", "rust/Cargo.toml"]
 VALIDATORS = {
     "rust": CARGO + ["-p", "oxap-validation", "--example", "validate", "--"],
-    "go": ["go", "run", "./go/cmd/goap", "validate"],
+    "go": ["go", "run", "./go/cmd/goxap", "validate"],
     "zig": ["./zig/zig-out/bin/oxap", "validate"],
 }
 JOURNEYS = [

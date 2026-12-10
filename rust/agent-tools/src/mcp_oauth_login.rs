@@ -20,10 +20,12 @@ pub enum Error {
     NotRequired,
     #[error("the authorization server offers no dynamic client registration")]
     RegistrationUnavailable,
-    #[error("an OAuth request failed or its response is malformed")]
+    #[error("the OAuth response is malformed")]
     Response,
-    #[error("an OAuth request failed or its response is malformed")]
+    #[error("the OAuth server answered with a failing HTTP status")]
     Request,
+    #[error(transparent)]
+    HttpResponse(#[from] mcp_oauth::ResponseError),
     #[error("the registered OAuth client is not a public client")]
     Client,
     #[error("the OAuth token is not a Bearer token")]
@@ -65,11 +67,14 @@ pub(crate) fn post(
     url: &str,
     body: impl FnOnce(reqwest::blocking::RequestBuilder) -> reqwest::blocking::RequestBuilder,
 ) -> Result<Map<String, Value>, Error> {
-    exchange(
+    match exchange(
         |client| body(client.post(url)),
         |status| (200..300).contains(&status),
-    )
-    .ok_or(Error::Request)
+    )? {
+        Some(Value::Object(object)) => Ok(object),
+        Some(_) => Err(Error::Response),
+        None => Err(Error::Request),
+    }
 }
 
 pub fn login(endpoint: &str, show_url: &mut dyn FnMut(&str)) -> Result<Credentials, Error> {

@@ -387,7 +387,7 @@ impl Shared {
         for (key, interaction) in pending {
             let _ = interaction
                 .request
-                .respond_error(-32800, "OAP run terminated before interaction resolution");
+                .respond_error(-32800, "OXAP run terminated before interaction resolution");
             if interaction.questions.is_some() {
                 self.cancel_input(inner, id, key);
                 continue;

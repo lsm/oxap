@@ -1,6 +1,6 @@
 # oxap-adapter-acp
 
-The Rust port of `go/adapter/acp`: an OAP adapter over an Agent Client Protocol
+The Rust port of `go/adapter/acp`: an OXAP adapter over an Agent Client Protocol
 v1 agent on stdio, pinned by `harnesses/acp.json` and judged by the corpus in
 the `fixtures/adapters/` directory selected by that catalog.
 
@@ -92,8 +92,8 @@ cancellation, early-drop races, successful handoff and deadline evidence.
 ## Session opening and model catalog
 
 A valid open initializes the configured process, sends `session/new` with the
-absolute working directory and configured MCP servers, and returns idle OAP
-state plus the opaque native session id. An omitted OAP session id is generated
+absolute working directory and configured MCP servers, and returns idle OXAP
+state plus the opaque native session id. An omitted OXAP session id is generated
 per adapter. Missing or malformed native session ids fail and close the process.
 
 `model_lister().models(request)` requires explicit `models.list` degradation
@@ -126,7 +126,7 @@ alive, and requires all threads to return to the initial count.
 ## Confirmed model switches
 
 `model_switcher().switch_model(request)` requires explicit
-`session.model.switch` degradation opt-in, the matching OAP session id and a
+`session.model.switch` degradation opt-in, the matching OXAP session id and a
 model id in the latest catalog. It writes `session/set_config_option` using
 the native session/option ids. The returned list must contain exactly one
 matching option with an allowed kind and the requested current value before
@@ -172,13 +172,13 @@ owner also performs shutdown and joining. A child ignoring EOF is killed and
 reaped after the configured timeout. The shared helper's documented
 grandchild-held-pipe limitations remain applicable.
 
-The normal session integration below uses this native layer for OAP submission.
+The normal session integration below uses this native layer for OXAP submission.
 Its public synthetic stdio proof is in
-`.claude/skills/verify/journeys/rust-acp-prompt.md`. OAP run/event mapping is described below.
+`.claude/skills/verify/journeys/rust-acp-prompt.md`. OXAP run/event mapping is described below.
 
 ## Bounded native text-run engine
 
-`TextRun` projects one admitted ACP text run into OAP envelopes through the
+`TextRun` projects one admitted ACP text run into OXAP envelopes through the
 shared bounded `Subscriber`. Its context supplies valid session/run/message
 identities, the opaque native session id and an optional capability revision.
 The host supplies the event-id generator and observed timestamps. The engine
@@ -199,9 +199,9 @@ terminal. A slow consumer receives its bounded prefix and an explicit overflow.
 the native projection can still settle. `close()` or dropping the engine
 finishes the retained prefix when the owner abandons a run.
 
-Native message identities map to separate OAP message ids and accumulated text.
-Repeated native ids reuse their OAP ids, and an omitted id continues the current
-message. The terminal response contains the last message's own text. Cancellation without an accepted controller intent produces an explicit failure. OAP
+Native message identities map to separate OXAP message ids and accumulated text.
+Repeated native ids reuse their OXAP ids, and an omitted id continues the current
+message. The terminal response contains the last message's own text. Cancellation without an accepted controller intent produces an explicit failure. OXAP
 `run.cancelled` requires accepted host cancellation evidence. Configuration-update
 bodies are decoded structurally and malformed bodies fail the run. Session-owned
 live config projection is described below; the standalone text engine does not
@@ -267,7 +267,7 @@ Go/Rust replay, captured native frames and three-validator traces.
 ## Observed native tool calls
 
 The normal session projects ACP tool creation and sparse patches into scoped
-requested, started, progress and terminal events. Native tool ids receive OAP
+requested, started, progress and terminal events. Native tool ids receive OXAP
 ids, repeated observations retain them, and reuse across prompts is refused.
 Native string names override presentation titles. Invalid name patches retain
 the preceding name, and empty title patches retain the preceding title.
@@ -311,14 +311,14 @@ cleanup, deadlines, bounded admission and thread inventories. Normal Session per
 `TextRun.permission_request(request, participant, now_ms)` takes a decoded
 native permission request and the admitted control participant. It reuses the
 observed tool identity/input, filters native choices, publishes the permission
-and returns its OAP interaction id. Duplicate native option ids retain their
+and returns its OXAP interaction id. Duplicate native option ids retain their
 last grant meaning and their presented choices.
 
 `permission_reply(&resolution)` validates the control answer and returns an
 opaque `PermissionReply`. Its `interaction_id()` and immutable `response()`
 allow the caller to locate the actual incoming request and send the native
 response through the owned bridge. Write outside the TextRun mutex, then call
-`commit_permission(reply, now_ms)` to publish the correlated OAP resolution.
+`commit_permission(reply, now_ms)` to publish the correlated OXAP resolution.
 A reply belongs to its actual gate object. Another projection's coincident ids
 cannot authorize a commit, and a repeated resolution is refused.
 
@@ -464,7 +464,7 @@ uses session/load when loadSession is true, otherwise session/resume when its
 capability is an object. Missing bindings or unsupported agents refuse with
 an unsatisfiable session.open.reopen control. The descriptor advertises native
 reopen. Reopening creates a fresh journal;
-pre-close OAP run ids and events are not recovered from native history.
+pre-close OXAP run ids and events are not recovered from native history.
 
 The public Process.call_draining_async operation consumes ordered inbound
 messages while its scoped RPC worker waits. Historical notifications are
@@ -478,7 +478,7 @@ also makes the reverse reply fail with a broken pipe.
 A successful reload preserves the bound id when the response omits it or sends
 null, refuses a changed/empty id, and reports recovery plus returned model and
 reasoning through the existing config projection. A subsequent prompt starts a
-fresh OAP run at sequence 1. Reopened cumulative usage stays in ACP extensions;
+fresh OXAP run at sequence 1. Reopened cumulative usage stays in ACP extensions;
 it is not attributed to that run's core usage. Opening config/reasoning is
 covered below; the full byte corpus remains later.
 
@@ -519,7 +519,7 @@ served parity remain their separate gates.
 Config.journal_capacity bounds retained event records per Session; zero selects
 256, matching Go. The descriptor reports session/process_memory scope and
 degraded run.resume/run.replay, with emulated reconciliation. There is no disk
-persistence, native history import or recovery of pre-close OAP runs.
+persistence, native history import or recovery of pre-close OXAP runs.
 
 Session.resume returns the exact retained suffix after its cursor and follows
 that run through its terminal. Snapshot installation is serialized with event
@@ -605,7 +605,7 @@ real child process. The child answers each request with the case's recorded
 native frames, waits for the host's cancel or permission reply where the case
 records one, and exits where the case records a process exit. The adapter uses
 the corpus clock and ids: clocks count from 1 and ids are `<kind>-a`,
-`<kind>-b` and so on. The OAP trace must equal the expected file byte for byte
+`<kind>-b` and so on. The OXAP trace must equal the expected file byte for byte
 after Go's JSON escaping. One substitution is made: Go's fake client reports a
 lost transport as `fixture process exited`, and a real pipe reports `EOF`.
 

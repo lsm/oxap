@@ -91,6 +91,14 @@ impl Shared {
     fn reduce(&self, message: Inbound) {
         match message {
             Inbound::Barrier(ack) => drop(ack),
+            Inbound::Notification(notification) if notification.method == "thread/closed" => {
+                self.observe_thread_closed(&notification);
+            }
+            Inbound::Notification(notification)
+                if matches!(
+                    notification.method.as_str(),
+                    "thread/status/changed" | "thread/started" | "mcpServer/startupStatus/updated"
+                ) => {}
             message => {
                 let mut operating = hold(&self.operating);
                 if operating.starting {
@@ -267,6 +275,7 @@ impl Shared {
         if inner.runs.get(&id).is_none_or(|run| run.terminal) {
             return;
         }
+        inner.completed_turn = true;
         let interrupted = value.turn.status == TURN_INTERRUPTED;
         self.close_interactions(inner, &id, interrupted);
         self.close_pending(inner, &id, interrupted);

@@ -61,6 +61,8 @@ pub const feature_transcript_load = "transcript.load";
 pub const feature_tools_list = "action.tools.list";
 pub const feature_skills_list = "skills.list";
 pub const feature_skill_selection = "run.skill_selection";
+pub const feature_session_tool_selection = "session.tool_selection";
+pub const feature_session_skill_selection = "session.skill_selection";
 pub const feature_tools_provide = "action.tools.provide";
 pub const feature_tool_sources_attach = "action.tool_sources.attach";
 pub const feature_open_subscribe = "session.open.subscribe";
@@ -174,6 +176,7 @@ pub fn copyToolAttribution(arena: std.mem.Allocator, attribution: ?ToolAttributi
 }
 
 pub const OpenRequest = struct {
+    message_json: ?[]const u8 = null,
     tool_attribution: ?ToolAttribution = null,
     session_id: []const u8 = "",
     participant: []const u8,
@@ -188,6 +191,8 @@ pub const OpenRequest = struct {
     adopted: bool = false,
     reasoning_level: ?[]const u8 = null,
     compaction_policy_json: ?[]const u8 = null,
+    tool_choice_json: ?[]const u8 = null,
+    skill_choice_json: ?[]const u8 = null,
 };
 
 pub const Catalog = struct {
@@ -625,6 +630,8 @@ pub fn refuseUnadvertisedOpenElections(descriptor: Descriptor, request: *const o
     const settings = [_]struct { key: []const u8, field: []const u8, present: bool }{
         .{ .key = feature_session_reasoning, .field = "reasoning_level", .present = request.reasoning_level != null },
         .{ .key = feature_compaction_policy, .field = "compaction_policy", .present = request.compaction_policy_json != null },
+        .{ .key = feature_session_skill_selection, .field = "skill_choice", .present = request.skill_choice_json != null },
+        .{ .key = feature_session_tool_selection, .field = "tool_choice", .present = request.tool_choice_json != null },
     };
     for (settings) |setting| {
         if (!setting.present) continue;
@@ -1032,7 +1039,7 @@ test "an optional text answer may carry empty text under Decision 0056" {
     try testing.expect(!validInputAnswer(question, .{ .question_id = "note", .text = "", .selected_option_ids = &.{"a"} }));
 }
 
-test "a malformed tool_choice is worded as goap's decoder words it, first defect in document order" {
+test "a malformed tool_choice is worded as goxap's decoder words it, first defect in document order" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const cases = [_]struct { text: []const u8, want: []const u8 }{

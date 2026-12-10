@@ -24,7 +24,7 @@ var _ = flag.Bool("stdio", false, "")
 var _ = flag.Bool("no-auto-update", false, "")
 
 func TestSyntheticCopilotChild(t *testing.T) {
-	if os.Getenv("OAP_COPILOT_SESSION_CHILD") != "1" {
+	if os.Getenv("OXAP_COPILOT_SESSION_CHILD") != "1" {
 		return
 	}
 	wire := rpc.NewCodec(os.Stdin, os.Stdout, 0)
@@ -47,13 +47,13 @@ func TestSyntheticCopilotChild(t *testing.T) {
 		if err != nil {
 			os.Exit(3)
 		}
-		if path := os.Getenv("OAP_COPILOT_METHOD_LOG"); path != "" && message.Method != "" {
+		if path := os.Getenv("OXAP_COPILOT_METHOD_LOG"); path != "" && message.Method != "" {
 			if file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600); err == nil {
 				_, _ = file.WriteString(message.Method + "\n")
 				_ = file.Close()
 			}
 		}
-		if os.Getenv("OAP_COPILOT_SESSION_MODE") == "slow-handshake" && message.Method != "session.send" {
+		if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "slow-handshake" && message.Method != "session.send" {
 			time.Sleep(600 * time.Millisecond)
 		}
 		result := any(map[string]any{})
@@ -61,18 +61,18 @@ func TestSyntheticCopilotChild(t *testing.T) {
 		switch message.Method {
 		case "ping":
 			result = map[string]any{"protocolVersion": 4}
-			if os.Getenv("OAP_COPILOT_SESSION_MODE") == "bad-protocol" {
+			if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "bad-protocol" {
 				result = map[string]any{"protocolVersion": 3}
 			}
 		case "status.get":
 			result = map[string]any{"version": PinnedVersion, "protocolVersion": 4}
-			if os.Getenv("OAP_COPILOT_SESSION_MODE") == "bad-version" {
+			if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "bad-version" {
 				result = map[string]any{"version": "synthetic-other", "protocolVersion": 4}
 			}
 		case "session.create":
 			var params map[string]json.RawMessage
 			_ = json.Unmarshal(message.Params, &params)
-			if native.Text(params, "clientName") != "open-agent-protocol" || string(params["requestPermission"]) != "false" || string(params["requestUserInput"]) != "false" || string(params["streaming"]) != "true" || native.Text(params, "workingDirectory") != os.Getenv("HOME") || flag.Lookup("headless").Value.String() != "true" || flag.Lookup("stdio").Value.String() != "true" || flag.Lookup("no-auto-update").Value.String() != "true" {
+			if native.Text(params, "clientName") != "oxap" || string(params["requestPermission"]) != "false" || string(params["requestUserInput"]) != "false" || string(params["streaming"]) != "true" || native.Text(params, "workingDirectory") != os.Getenv("HOME") || flag.Lookup("headless").Value.String() != "true" || flag.Lookup("stdio").Value.String() != "true" || flag.Lookup("no-auto-update").Value.String() != "true" {
 				say(map[string]any{"jsonrpc": "2.0", "id": message.ID, "error": map[string]any{"code": -32602, "message": "invalid synthetic session configuration"}})
 				continue
 			}
@@ -83,21 +83,21 @@ func TestSyntheticCopilotChild(t *testing.T) {
 			prompt = native.Text(params, "prompt")
 			count++
 			id := fmt.Sprintf("m%d", count)
-			if os.Getenv("OAP_COPILOT_SESSION_MODE") == "queue-burst" && count == 2 {
+			if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "queue-burst" && count == 2 {
 				for range 80 {
 					event("assistant.message_delta", map[string]any{"deltaContent": "x"})
 					time.Sleep(time.Millisecond)
 				}
 				event("assistant.message", map[string]any{"content": strings.Repeat("x", 80)})
 			}
-			if os.Getenv("OAP_COPILOT_SESSION_MODE") == "refuse" {
+			if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "refuse" {
 				say(map[string]any{"jsonrpc": "2.0", "id": message.ID, "error": map[string]any{"code": -32602, "message": "synthetic refusal"}})
 				continue
 			}
-			if (os.Getenv("OAP_COPILOT_SESSION_MODE") != "queued" || count == 1) && os.Getenv("OAP_COPILOT_SESSION_MODE") != "all-queued" {
+			if (os.Getenv("OXAP_COPILOT_SESSION_MODE") != "queued" || count == 1) && os.Getenv("OXAP_COPILOT_SESSION_MODE") != "all-queued" {
 				event("user.message", map[string]any{"messageId": id, "content": "hello"})
 			}
-			if os.Getenv("OAP_COPILOT_SESSION_MODE") == "wait-reply" || (os.Getenv("OAP_COPILOT_SESSION_MODE") == "wait-second" && count == 2) {
+			if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "wait-reply" || (os.Getenv("OXAP_COPILOT_SESSION_MODE") == "wait-second" && count == 2) {
 				_ = os.WriteFile("send-received", nil, 0600)
 				for {
 					if _, err := os.Stat("release-send"); err == nil {
@@ -106,39 +106,39 @@ func TestSyntheticCopilotChild(t *testing.T) {
 					time.Sleep(time.Millisecond)
 				}
 			}
-			if os.Getenv("OAP_COPILOT_SESSION_MODE") == "unbound-burst" {
+			if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "unbound-burst" {
 				for range 80 {
 					event("assistant.message_delta", map[string]any{"deltaContent": "x"})
 					time.Sleep(time.Millisecond)
 				}
 			}
-			if os.Getenv("OAP_COPILOT_SESSION_MODE") == "early-complete" {
+			if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "early-complete" {
 				event("assistant.message_delta", map[string]any{"deltaContent": prompt})
 				event("assistant.message", map[string]any{"content": prompt})
 				event("session.idle", map[string]any{})
 			}
-			if os.Getenv("OAP_COPILOT_SESSION_MODE") == "early" || os.Getenv("OAP_COPILOT_SESSION_MODE") == "queue-burst" {
+			if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "early" || os.Getenv("OXAP_COPILOT_SESSION_MODE") == "queue-burst" {
 				time.Sleep(25 * time.Millisecond)
 			}
 			result = map[string]any{"messageId": id}
-			if os.Getenv("OAP_COPILOT_SESSION_MODE") == "missing-id" {
+			if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "missing-id" {
 				result = map[string]any{}
 			}
 		}
 		say(map[string]any{"jsonrpc": "2.0", "id": message.ID, "result": result})
-		if message.Method != "session.send" || os.Getenv("OAP_COPILOT_SESSION_MODE") == "early-complete" {
+		if message.Method != "session.send" || os.Getenv("OXAP_COPILOT_SESSION_MODE") == "early-complete" {
 			continue
 		}
-		if os.Getenv("OAP_COPILOT_SESSION_MODE") == "exit" {
+		if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "exit" {
 			os.Exit(0)
 		}
-		if os.Getenv("OAP_COPILOT_SESSION_MODE") == "burst-exit" {
+		if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "burst-exit" {
 			for range 100 {
 				event("assistant.message_delta", map[string]any{"deltaContent": "x"})
 			}
 			os.Exit(0)
 		}
-		if os.Getenv("OAP_COPILOT_SESSION_MODE") == "hold" || os.Getenv("OAP_COPILOT_SESSION_MODE") == "queued" || os.Getenv("OAP_COPILOT_SESSION_MODE") == "all-queued" || ((os.Getenv("OAP_COPILOT_SESSION_MODE") == "queue-burst" || os.Getenv("OAP_COPILOT_SESSION_MODE") == "wait-second") && count == 1) {
+		if os.Getenv("OXAP_COPILOT_SESSION_MODE") == "hold" || os.Getenv("OXAP_COPILOT_SESSION_MODE") == "queued" || os.Getenv("OXAP_COPILOT_SESSION_MODE") == "all-queued" || ((os.Getenv("OXAP_COPILOT_SESSION_MODE") == "queue-burst" || os.Getenv("OXAP_COPILOT_SESSION_MODE") == "wait-second") && count == 1) {
 			continue
 		}
 		event("assistant.message_delta", map[string]any{"deltaContent": prompt})
@@ -155,7 +155,7 @@ func syntheticProcessConfig(t *testing.T, mode string) rpc.ProcessConfig {
 		t.Fatal(err)
 	}
 	home := t.TempDir()
-	return rpc.ProcessConfig{Path: path, Args: []string{"-test.run=^TestSyntheticCopilotChild$"}, Dir: home, Env: []string{"HOME=" + home, "OAP_COPILOT_SESSION_CHILD=1", "OAP_COPILOT_SESSION_MODE=" + mode, "GORACE=atexit_sleep_ms=0"}, QueueCapacity: 256}
+	return rpc.ProcessConfig{Path: path, Args: []string{"-test.run=^TestSyntheticCopilotChild$"}, Dir: home, Env: []string{"HOME=" + home, "OXAP_COPILOT_SESSION_CHILD=1", "OXAP_COPILOT_SESSION_MODE=" + mode, "GORACE=atexit_sleep_ms=0"}, QueueCapacity: 256}
 }
 
 func syntheticSession(t *testing.T, mode string, capacity int) (*session, *run) {

@@ -1,7 +1,7 @@
 # Rust ACP confirmed opening configuration and reasoning
 
 Follow shared setup and the mkdir mutex in SKILL.md. Run from the repository
-root after the baseline builds ReleaseSafe `oapx`:
+root after the baseline builds ReleaseSafe `oxap`:
 
 ```sh
 python3 .claude/skills/verify/scripts/rust-acp-opening-config.py --output-dir "$EVIDENCE/opening-config"

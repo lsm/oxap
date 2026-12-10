@@ -1,12 +1,12 @@
-# Open Agent Protocol Conformance Draft
+# OXAP Conformance Draft
 
 Status: draft
 Base protocol: `oxap` version `0.2`
 License: CC0-1.0 public domain dedication, or the nearest legally valid equivalent in jurisdictions that do not recognize public domain dedication.
-Scope: profile and conformance-unit claims for Open Agent Protocol implementations.
+Scope: profile and conformance-unit claims for OXAP implementations.
 
 Conformance is profile-based. Implementations should not make a broad
-"implements Open Agent Protocol" claim without naming the profile and optional
+"implements OXAP" claim without naming the profile and optional
 conformance units they support.
 
 The first conformance target is:
@@ -31,6 +31,7 @@ Conformance units are additive:
 - `+tool-sources`
 - `+control-tools`
 - `+models`
+- `+skills`
 - `+provider-attach`
 - `+queue`
 - `+compound-open`
@@ -592,6 +593,27 @@ published and unjudged; a caller told the listing is a subset decides for
 itself what to publish in its own catalog, and that is judged under that
 catalog's own unit.
 
+### `+skills`
+
+Executable since [Decision 0073](../decisions/0073-skills-catalog-and-run-selection.md).
+An implementation claiming `+skills`:
+
+- serves a session catalog through `skills.list.request` and
+  `skills.list.response` under an advertised `skills.list` capability. The
+  response carries `capability_revision` and entries with a name, description,
+  and enabled value. Names are unique in the catalog. The enabled value
+  reflects the harness's setting with the started
+  run's exclusions applied;
+- advertises `run.skill_selection` at a supported level with `scope: "run"`.
+  It applies `skill_choice.disallowed` on submit or the open message before
+  the run's first turn. An unknown denylist name is accepted, a steer with
+  a choice is refused, and the choice ends with its run;
+- requires the matching `allow_degraded_features` opt-in for either
+  capability when its advertised level is `degraded`.
+
+Clients gate listing and selection independently from the advertised
+capabilities.
+
 ### `+provider-attach`
 
 An implementation conforms to optional `+provider-attach` if it advertises
@@ -723,7 +745,7 @@ An implementation conforms if it:
 
 The conformance runners check the fail-closed half over a single endpoint: a
 reopen naming a session the endpoint never had must be refused, never answered
-with a fresh session. Reopening a closed session needs a close, which core OAP
+with a fresh session. Reopening a closed session needs a close, which core OXAP
 has no verb for, so that half is pinned by each tree's hub tests instead.
 
 ### `+session-list`
@@ -751,9 +773,9 @@ defect, for the reason the decision gives.
 
 The Go and Rust conformance runners ask for the list right after opening. An endpoint
 advertising `session.list` must answer with a page naming the open session as
-`live`, and one that does not must refuse `unsupported_feature`. `goap serve
+`live`, and one that does not must refuse `unsupported_feature`. `goxap serve
 agent --session-history <path>` advertises it at `emulated` and answers from
-that file; without the flag it, and both `oapx` endpoints, refuse it naming the
+that file; without the flag it, and both `oxap` endpoints, refuse it naming the
 key.
 The Zig runner does not ask yet, because the Zig tree has no `session.list`
 envelope types to decode the answer with.

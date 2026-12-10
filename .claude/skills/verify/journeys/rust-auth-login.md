@@ -7,7 +7,7 @@ After changing `rust/serve/src/login.rs`, the hub binary's `auth` dispatch or
 (cd rust && cargo test -p oxap-serve --test auth_login && cargo test -p oxap-auth --test store)
 ```
 
-The `auth_login` tests run the real `oap-rust-hub` binary with a cleared
+The `auth_login` tests run the real `oxap-rust-hub` binary with a cleared
 environment and a throwaway `HOME`. With `OXAP_TEST_FIXTURE_PROVIDER=1`,
 `auth login --provider test-fixture` must print Zig's text flow (a wrong code
 reprompts, `ok` ends in `Login successful.`), print one JSON line per step with

@@ -14,4 +14,4 @@ authorization-server metadata) and still requires sign-in. Metadata naming
 another resource stops at two requests and reports the resource mismatch.
 The script asserts the exact request sequence and redacted error output.
 The fixture uses a throwaway state home and no credentials.
-Run `oapx-mcp-oauth-discovery.md` for the Zig side of the comparison.
+Run `oxap-mcp-oauth-discovery.md` for the Zig side of the comparison.

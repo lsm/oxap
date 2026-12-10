@@ -1,6 +1,6 @@
 # oxap-adapter
 
-The adapter/session contracts and an in-memory reference adapter for OAP.
+The adapter/session contracts and an in-memory reference adapter for OXAP.
 
 ## Collect a run's terminal result
 

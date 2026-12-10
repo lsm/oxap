@@ -3,7 +3,7 @@
 After changing the Go SDK binary resolver or its environment precedence, run:
 
 ```sh
-python3 .claude/skills/verify/scripts/go-sdk-binary-resolver.py --output-dir /tmp/oap-go-resolver-<unique-name>
+python3 .claude/skills/verify/scripts/go-sdk-binary-resolver.py --output-dir /tmp/oxap-go-resolver-<unique-name>
 ```
 
 The script builds a standalone consumer of the public `go/sdk` package and

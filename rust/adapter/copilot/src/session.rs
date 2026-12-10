@@ -119,6 +119,7 @@ impl Inner {
         let mut state = SessionState {
             session_id: self.reducer.session_id().clone(),
             status: SessionStatus::IDLE,
+            tool_choice: self.reducer.tool_choice.clone(),
             ..SessionState::default()
         };
         let mut position = 0;

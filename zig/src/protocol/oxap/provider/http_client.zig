@@ -376,7 +376,7 @@ const MockUnaryServer = struct {
             filled += n;
             if (filled >= 4 and std.mem.eql(u8, request[filled - 4 .. filled], "\r\n\r\n")) break;
         }
-        self.saw_provider_path.store(std.mem.startsWith(u8, request[0..filled], "POST /oap/v0.1/provider HTTP/1.1"), .release);
+        self.saw_provider_path.store(std.mem.startsWith(u8, request[0..filled], "POST /oxap/v0.1/provider HTTP/1.1"), .release);
         var lines = std.mem.splitSequence(u8, request[0..filled], "\r\n");
         var content_length: usize = 0;
         while (lines.next()) |line| {
@@ -419,7 +419,7 @@ const MockUnaryServer = struct {
     }
 };
 
-test "remote provider client posts an OAP envelope and receives a unary answer" {
+test "remote provider client posts an OXAP envelope and receives a unary answer" {
     const address = try compat.net.resolveAddress(std.testing.allocator, "127.0.0.1", 0);
     var server = MockUnaryServer{ .server = try compat.net.tcpListen(address, .{ .reuse_address = true }) };
     try server.start();

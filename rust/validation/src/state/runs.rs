@@ -5,7 +5,7 @@ use oxap_protocol::*;
 use super::controls::Controls;
 use super::interactions::{Interaction, ToolTrack};
 use super::steer::SteerTrack;
-use super::{os, payload, s, State};
+use super::{os, payload, s, RevisionUse, State};
 use crate::codes;
 
 #[derive(Default)]
@@ -139,7 +139,12 @@ fn admission_shape(tolerant: bool, p: &MessageSubmitResponse) -> bool {
 type Finding = (&'static str, &'static str, &'static str, String, String);
 
 impl State {
-    pub(super) fn run_dispatch(&mut self, at: (usize, usize), e: &Envelope) {
+    pub(super) fn run_dispatch(
+        &mut self,
+        at: (usize, usize),
+        e: &Envelope,
+        revision_use: RevisionUse,
+    ) {
         let t = &e.envelope_type;
         if *t == EnvelopeType::SESSION_MESSAGE_SUBMIT_RESPONSE {
             self.admit_submission(at, e, payload(e));
@@ -186,7 +191,7 @@ impl State {
                 Some(_) => {}
             }
         } else if RUN_EVENTS.contains(t) || self.extension_run_event(e) {
-            self.run_event(at, e);
+            self.run_event(at, e, revision_use);
         }
     }
 
@@ -361,7 +366,7 @@ impl State {
         self.runs.insert(run_id.to_owned(), run);
     }
 
-    fn run_event(&mut self, at: (usize, usize), e: &Envelope) {
+    fn run_event(&mut self, at: (usize, usize), e: &Envelope, revision_use: RevisionUse) {
         let (session_scope, run_scope) = super::packed::scope(e);
         self.check_scope(at, e, &session_scope, &run_scope);
         let run_id = os(&e.run_id);
@@ -424,10 +429,10 @@ impl State {
             if e.envelope_type == EnvelopeType::RUN_STEER_APPLIED
                 || e.envelope_type == EnvelopeType::RUN_STEER_DROPPED
             {
-                self.steer_settlement(at, e, &run_id);
+                self.steer_settlement(at, e, &run_id, revision_use);
             }
             self.check_queue_order(at, e, &run_id, was_started);
-            self.live_run_event(at, e, &run_id);
+            self.live_run_event(at, e, &run_id, revision_use);
             if is_terminal(&e.envelope_type) {
                 self.settle_run_controls(at, e, &run_id);
                 self.pending_at_terminal(at, e, &run_id);

@@ -14,7 +14,7 @@ struct Fixture(PathBuf);
 impl Fixture {
     fn run(active: bool, steps: Value) -> Value {
         let fixture = Self(std::env::temp_dir().join(format!(
-            "oap-acp-config-{}-{}",
+            "oxap-acp-config-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         )));

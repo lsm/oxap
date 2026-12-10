@@ -1,15 +1,15 @@
-# Makai Design (Single Source of Truth)
+# OXAP Design (Single Source of Truth)
 
 Status: authoritative
 Scope: architecture, protocol boundaries, ownership model, sequencing, transport posture, testing posture
 
 ## 1) Purpose
 
-Makai is a Zig-first streaming AI runtime with:
+OXAP is a Zig-first streaming AI runtime with:
 - distributed auth protocol,
 - multi-provider streaming abstraction,
 - distributed provider protocol,
-- an OAP agent-control endpoint (`oxap serve --config` with a raw Agent binding),
+- an OXAP agent-control endpoint (`oxap serve --config` with a raw Agent binding),
 - distributed tool protocol,
 - agent loop + tool execution bridge,
 - pluggable transports.
@@ -20,7 +20,7 @@ This document is the canonical design reference for the repository.
 
 ## 2) Core Architecture
 
-Makai is organized into four runtime layers:
+OXAP is organized into four runtime layers:
 
 1. **Streaming Core**
    - provider-agnostic event types and stream plumbing
@@ -36,12 +36,12 @@ Makai is organized into four runtime layers:
    - **provider protocol** (`protocol/provider/*`)
    - **tool protocol** (`protocol/tool/*`)
    - envelope serialization, sequence validation, client/server handlers
-   - the agent boundary is OAP agent-control-core, served by `adapter/oxap` through
-     `oxap serve --config` with a raw Agent binding. The Makai v1 agent protocol
-     (`protocol/agent/*`) and its stdio host are retired (#376). SDKs speak OAP
+   - the agent boundary is OXAP agent-control-core, served by `adapter/oxap` through
+     `oxap serve --config` with a raw Agent binding. The v1 agent protocol
+     (`protocol/agent/*`) and its stdio host are retired (#376). SDKs speak OXAP
      through a generated document enabling both raw stdio profiles. The auth
      and provider protocols above stay as
-     internal boundaries: the OAP auth adapter and the in-process provider bridge use them.
+     internal boundaries: the OXAP auth adapter and the in-process provider bridge use them.
 
 4. **Agent Layer**
    - agent loop
@@ -87,7 +87,7 @@ Sequence scopes:
 - Auth protocol:
   - standalone query scope = envelope ULID `stream_id` (for example `auth_providers_request`)
   - interactive login scope = ULID `flow_id` (`auth_login_start` -> `auth_event` -> `auth_login_result`)
-- Agent boundary: OAP agent-control-core, whose run events carry a per-run `sequence`
+- Agent boundary: OXAP agent-control-core, whose run events carry a per-run `sequence`
   (`drafts/agent-control-core.md`); the v1 per-session agent sequence is retired
 
 ### 4.2 Rules
@@ -104,7 +104,7 @@ Client implementations must maintain a sequence counter map keyed by session/str
 
 ## 5) Multiplexing Model (Normative)
 
-Auth and provider protocols, and the OAP agent endpoint, are designed for multi-session multiplexing:
+Auth and provider protocols, and the OXAP agent endpoint, are designed for multi-session multiplexing:
 - multiple active auth flows concurrently
 - multiple active provider streams concurrently
 - multiple active agent sessions concurrently
@@ -112,7 +112,7 @@ Auth and provider protocols, and the OAP agent endpoint, are designed for multi-
 - ordering guaranteed only within a session/stream, not globally
 
 Implementation objective:
-- auth and provider clients/servers and the OAP agent endpoint must support true concurrent multiplexing.
+- auth and provider clients/servers and the OXAP agent endpoint must support true concurrent multiplexing.
 
 ### 5.1 Provider protocol client lifecycle API (normative usage)
 
@@ -241,11 +241,11 @@ At minimum:
 1. **Option A (default): pure Zig + Zig 0.17 `std.Io` networking**
    - continue improving current websocket transport and tests
    - lowest integration risk and simplest ownership model
-   - Makai does not currently depend on `libxev`; any future event-loop backend must pass the objective gate below before adoption
+   - OXAP does not currently depend on `libxev`; any future event-loop backend must pass the objective gate below before adoption
 
 2. **Option B: hybrid C socket engine + Zig protocol/runtime**
    - wrap battle-tested C/C++ socket stack (for example uSockets/libuv-family)
-   - keep Makai protocol/agent/tool layers in Zig
+   - keep OXAP protocol/agent/tool layers in Zig
    - highest potential perf upside, highest build/debug complexity
 
 3. **Option C: focused interop slices only**
@@ -424,7 +424,7 @@ idiom.
 - protocol E2E mock lane green
 - auth protocol flow lane green (including prompt/cancel/terminal semantics)
 - provider fullstack lanes monitored for external flake patterns
-- CLI auth wrapper compatibility lane green (`makai auth providers/login` over auth protocol runtime)
+- CLI auth wrapper compatibility lane green (`oxap auth providers/login` over auth protocol runtime)
 
 ---
 
@@ -432,7 +432,7 @@ idiom.
 
 Target end-to-end topology:
 
-1. User/client connects to the **OAP agent endpoint** (`oxap serve --config` with a raw Agent binding), whose `+auth` reaches the auth protocol server
+1. User/client connects to the **OXAP agent endpoint** (`oxap serve --config` with a raw Agent binding), whose `+auth` reaches the auth protocol server
 2. OAuth flows execute through **auth protocol server** when login is required
 3. Agent loop executes on agent node
 4. Agent connects to **provider protocol server** for model streaming
@@ -452,10 +452,10 @@ flowchart LR
   U["App or User"] --> SDK["TS SDK Client"]
   SDK --> TP["Transport (stdio or HTTP/WS)"]
 
-  subgraph M["Makai Binary Runtime"]
+  subgraph M["OXAP Binary Runtime"]
     AR["Auth Protocol Runtime"]
     PR["Provider Protocol Runtime"]
-    GR["OAP Agent Endpoint"]
+    GR["OXAP Agent Endpoint"]
     TRR["Tool Protocol Runtime"]
     ST["Credential Storage"]
   end
@@ -532,7 +532,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant C as "SDK agent client"
-  participant G as "OAP agent endpoint (adapter/oxap)"
+  participant G as "OXAP agent endpoint (adapter/oxap)"
   participant P as "Provider protocol runtime"
   participant T as "Tool protocol runtime"
   participant U as "Upstream AI provider"
@@ -598,7 +598,7 @@ flowchart TB
     SDK["TS SDK"]
   end
 
-  subgraph Server["Makai Runtime Boundary"]
+  subgraph Server["OXAP Runtime Boundary"]
     AR["Auth Runtime"]
     PR["Provider Runtime"]
     ST["Credential Storage"]

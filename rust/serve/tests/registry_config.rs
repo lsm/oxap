@@ -3,8 +3,10 @@ use std::path::PathBuf;
 use oxap_serve::Registry;
 
 fn written(name: &str, body: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("oap-registry-config-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "oxap-registry-config-{}-{name}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("registry.json");
     std::fs::write(&path, body).unwrap();
@@ -48,8 +50,6 @@ fn a_config_the_rust_hub_cannot_serve_as_written_is_refused_naming_why() {
         r#"{"adapters":{"m":{"journal_capacity":-1,"type":"memory"}}}"#
     )
     .contains("journal_capacity -1 is negative"));
-    assert!(refused("harness", r#"{"adapters":{"p":{"type":"pi"}}}"#)
-        .contains("type \"pi\" is not built in the Rust tree yet"));
     assert!(refused(
         "posture",
         r#"{"adapters":{"c":{"type":"claude","executable":"/bin/claude"}}}"#
@@ -81,7 +81,7 @@ fn a_config_the_rust_hub_cannot_serve_as_written_is_refused_naming_why() {
 }
 
 #[test]
-fn a_null_reads_as_absent_wherever_goap_reads_it_so() {
+fn a_null_reads_as_absent_wherever_goxap_reads_it_so() {
     assert!(loaded("document", "null").unwrap().names().is_empty());
     assert!(
         loaded("members", r#"{"adapters":null,"tool_sources":null}"#)
@@ -102,4 +102,50 @@ fn a_null_reads_as_absent_wherever_goap_reads_it_so() {
     .err()
     .unwrap_or_default()
     .contains("unknown field \"colour\""));
+}
+
+#[test]
+fn a_named_pi_entry_is_built_by_the_rust_registry() {
+    let registry = loaded(
+        "pi",
+        r#"{"adapters":{"native":{"type":"pi","executable":"/bin/pi","working_directory":"/work","journal_capacity":9,"environment":["SET"]}}}"#,
+    )
+    .unwrap();
+    assert_eq!(registry.names(), ["native"]);
+    assert_eq!(registry.working_directory("native"), "/work");
+}
+
+#[test]
+fn a_named_opencode_entry_is_built_by_the_rust_registry() {
+    let registry = loaded(
+        "opencode",
+        r#"{"adapters":{"native":{"type":"opencode","endpoint":"http://127.0.0.1:4096","working_directory":"/work","agent":"build"}}}"#,
+    )
+    .unwrap();
+    assert_eq!(registry.names(), ["native"]);
+    assert_eq!(registry.working_directory("native"), "/work");
+}
+
+#[test]
+fn opencode_requires_a_running_server_endpoint() {
+    let error = |body| loaded("opencode-refused", body).err().unwrap();
+    assert!(
+        error(r#"{"adapters":{"native":{"type":"opencode","executable":"opencode"}}}"#)
+            .contains(r#"adapter "native": the Rust OpenCode adapter requires an "endpoint""#)
+    );
+    assert!(error(r#"{"adapters":{"native":{"type":"opencode","endpoint":"http://127.0.0.1:4096","executable":"opencode"}}}"#)
+        .contains(r#"adapter "native": an OpenCode entry cannot name both "endpoint" and "executable""#));
+}
+
+#[test]
+fn opencode_refuses_a_nonzero_journal_capacity() {
+    let error = loaded(
+        "opencode-journal",
+        r#"{"adapters":{"native":{"type":"opencode","endpoint":"http://127.0.0.1:4096","journal_capacity":9}}}"#,
+    )
+    .err()
+    .unwrap();
+    assert!(error.contains(
+        r#"adapter "native": nonzero journal_capacity is not supported by the Rust OpenCode adapter"#
+    ));
 }

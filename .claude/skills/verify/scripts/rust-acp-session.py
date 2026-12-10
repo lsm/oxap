@@ -95,7 +95,7 @@ if {mode!r} == 'close-timeout':
                 raise AssertionError(f'native child {pid} remains')
             frames = [json.loads(line) for line in (case / 'wire.jsonl').read_text().splitlines()]
             assert [frame['method'] for frame in frames] == ['initialize', 'session/new'], frames
-            assert frames[0]['params']['clientInfo'] == {'name': 'open-agent-protocol', 'version': '0.1'}
+            assert frames[0]['params']['clientInfo'] == {'name': 'oxap', 'version': '0.1'}
             assert frames[1]['params'] == {
                 'cwd': str(directory), 'mcpServers': [{'name': 'local', 'command': '/synthetic/mcp'}]}, frames
             if mode in ['empty-id', 'null', 'bad-id']:
@@ -148,9 +148,9 @@ if {mode!r} == 'close-timeout':
     path.write_text(json.dumps(trace))
     run(['cargo', 'build', '--manifest-path', 'rust/Cargo.toml', '-p', 'oxap-validation',
          '--example', 'validate'], output / 'validator-build.log')
-    run(['go', 'build', '-o', str(output / 'goap'), './go/cmd/goap'], output / 'go-build.log')
+    run(['go', 'build', '-o', str(output / 'goxap'), './go/cmd/goxap'], output / 'go-build.log')
     for name, command in [
-        ('go', [str(output / 'goap'), 'validate']),
+        ('go', [str(output / 'goxap'), 'validate']),
         ('rust', [str(ROOT / 'rust/target/debug/examples/validate')]),
         ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate']),
     ]:

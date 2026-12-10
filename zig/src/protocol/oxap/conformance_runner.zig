@@ -551,7 +551,7 @@ const Runner = struct {
         };
         init_fields[0] = try self.allocator.dupe(u8, "conformance");
         init_built = 1;
-        init_fields[1] = try self.allocator.dupe(u8, "OAP conformance runner");
+        init_fields[1] = try self.allocator.dupe(u8, "OXAP conformance runner");
         init_built = 2;
         const participant_id = init_fields[0];
         const participant_name = init_fields[1];
@@ -1399,7 +1399,7 @@ test "a control frame is answered, never judged" {
     try std.testing.expect(report.verdict("frames the endpoint writes after the run completes decode") == null);
 }
 
-test "an endpoint that ignores stdin EOF is reported under goap's check name" {
+test "an endpoint that ignores stdin EOF is reported under goxap's check name" {
     if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
     var report = try run(std.testing.allocator, .{
         .command = "/bin/sh",

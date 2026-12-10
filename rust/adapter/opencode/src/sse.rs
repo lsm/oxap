@@ -51,6 +51,10 @@ impl<R: BufRead> SseDecoder<R> {
         }
     }
 
+    pub(crate) fn reader_mut(&mut self) -> &mut R {
+        &mut self.reader
+    }
+
     pub fn decode(&mut self) -> Result<SseEvent, Error> {
         let mut data = String::new();
         let mut event = SseEvent::default();

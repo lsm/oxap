@@ -5,7 +5,7 @@ repository root.
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-validation --test tolerant --test packed_traces
-python3 .claude/skills/verify/scripts/rust-tolerant.py --output-dir /tmp/oap-rust-tolerant-<unique>
+python3 .claude/skills/verify/scripts/rust-tolerant.py --output-dir /tmp/oxap-rust-tolerant-<unique>
 ```
 
 The separate Rust consumer calls `Validator::tolerant` and

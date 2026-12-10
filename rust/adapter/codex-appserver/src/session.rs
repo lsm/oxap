@@ -14,7 +14,8 @@ use oxap_protocol::{
     MessageSubmitRequest, MessageSubmitResponse, ParticipantId, RequestedDeliveryMode,
     RunCancelResponse, RunId, RunStatus, SessionSettingsUpdateRequest,
     SessionSettingsUpdateResponse, SessionState, SessionStatus, SubmissionId, ToolCallId, Usage,
-    FEATURE_MODEL_SELECTION, FEATURE_STRUCTURED_OUTPUT,
+    FEATURE_MODEL_SELECTION, FEATURE_SKILL_SELECTION, FEATURE_STRUCTURED_OUTPUT,
+    FEATURE_TOOL_SELECTION,
 };
 use oxap_validation::OutputSchema;
 use serde_json::value::RawValue;
@@ -25,9 +26,11 @@ use crate::client::Client;
 use crate::images::{append_content, unsupported_image, ImageModels, MAX_IMAGE_TURN_FRAME};
 use crate::native::{TokenUsageBreakdown, TurnStartParams, TurnStartResponse, METHOD_TURN_START};
 use crate::rpc::{Inbound, IncomingRequest, Message, DIALECT};
+use crate::selection::Selection;
 
 pub(crate) struct Run {
     pub(crate) model: String,
+    pub(crate) blocked_skills: Vec<String>,
     pub(crate) message_id: MessageId,
     pub(crate) started: bool,
     pub(crate) terminal: bool,
@@ -79,13 +82,16 @@ pub(crate) struct Inner {
     pub(crate) next_order: u64,
     pub(crate) thread_usage: TokenUsageBreakdown,
     pub(crate) effort: String,
+    pub(crate) completed_turn: bool,
 }
 
 pub(crate) struct TurnRoute {
     pub(crate) model: String,
+    pub(crate) skill_directory: String,
     pub(crate) images: Arc<ImageModels>,
     pub(crate) revision: String,
     pub(crate) frame_limit: usize,
+    pub(crate) selection: Mutex<Selection>,
 }
 
 pub(crate) struct Shared {
@@ -98,6 +104,7 @@ pub(crate) struct Shared {
     pub(crate) operating: Mutex<Operating>,
     pub(crate) listing: Mutex<()>,
     idle: Condvar,
+    pub(crate) thread_closed: Mutex<Option<Sender<()>>>,
     inner: Mutex<Inner>,
     stop: Mutex<Option<Sender<()>>>,
     pub(crate) stopped: Receiver<()>,
@@ -146,8 +153,10 @@ impl Shared {
         state: SessionState,
     ) -> Self {
         let (stop, stopped) = crossbeam_channel::bounded(0);
+        let completed_turn = hold(&route.selection).completed_turn;
         Self {
             client,
+            thread_closed: Mutex::default(),
             thread_id,
             participant,
             route,
@@ -168,6 +177,7 @@ impl Shared {
                 next_order: 0,
                 thread_usage: TokenUsageBreakdown::default(),
                 effort: String::new(),
+                completed_turn,
             }),
             stop: Mutex::new(Some(stop)),
             stopped,
@@ -202,7 +212,12 @@ impl Shared {
         caller.here()?;
         refuse_unadvertised_controls(
             &request,
-            &[FEATURE_MODEL_SELECTION, FEATURE_STRUCTURED_OUTPUT],
+            &[
+                FEATURE_MODEL_SELECTION,
+                FEATURE_STRUCTURED_OUTPUT,
+                FEATURE_TOOL_SELECTION,
+                FEATURE_SKILL_SELECTION,
+            ],
         )?;
         let mut model = match &request.model_id {
             Some(model) if model.is_empty() => return Err(Error::ModelNotFound(String::new())),
@@ -225,7 +240,10 @@ impl Shared {
         if request.session_id != session_id
             || request.messages.is_empty()
             || !(request.delivery.is_empty() || request.delivery == RequestedDeliveryMode::AUTO)
-            || !request.allow_degraded_features.is_empty()
+            || request
+                .allow_degraded_features
+                .iter()
+                .any(|key| key != FEATURE_TOOL_SELECTION && key != FEATURE_SKILL_SELECTION)
             || !request.metadata.is_empty()
         {
             return Err(Error::InvalidSubmission);
@@ -280,6 +298,14 @@ impl Shared {
         } else {
             None
         };
+        if self.needs_run_policy(&request) {
+            operating.starting = true;
+            drop(operating);
+            let outcome = self.apply_run_policy(&request, caller);
+            operating = hold(&self.operating);
+            self.finish_start(&mut operating);
+            outcome?;
+        }
         let message_ids = request
             .messages
             .iter()
@@ -289,6 +315,7 @@ impl Shared {
             })
             .collect();
         let base = self.lock().thread_usage;
+        let blocked_skills = hold(&self.route.selection).skills.clone();
         let run_id = RunId::from(self.runtime.new_id("run"));
         let message_id = MessageId::from(self.runtime.new_id("message"));
         {
@@ -338,6 +365,7 @@ impl Shared {
                 run_id.clone(),
                 Run {
                     model: model.clone(),
+                    blocked_skills,
                     message_id,
                     started: false,
                     terminal: false,
@@ -373,13 +401,17 @@ impl Shared {
                 stream,
             ))
         })();
+        self.finish_start(&mut operating);
+        std::mem::forget(starting);
+        outcome
+    }
+
+    fn finish_start(&self, operating: &mut Operating) {
         for message in std::mem::take(&mut operating.deferred) {
             self.handle(message);
         }
         operating.starting = false;
         self.idle.notify_all();
-        std::mem::forget(starting);
-        outcome
     }
 
     pub fn resume(&self, request: ResumeRequest) -> Result<(Recovery, EventStream), Error> {

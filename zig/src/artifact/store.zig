@@ -7,7 +7,7 @@ const owned_slice_mod = @import("owned_slice");
 
 const OwnedSlice = owned_slice_mod.OwnedSlice;
 const default_mime_type = "application/octet-stream";
-const uri_prefix = "makai-artifact://";
+const uri_prefix = "oxap-artifact://";
 const index_file_name = "index.json";
 const index_tmp_file_name = "index.json.tmp";
 

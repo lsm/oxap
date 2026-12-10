@@ -19,7 +19,7 @@ fn source() -> Value {
 }
 fn run(mut input: Value, native: Value) -> Value {
     let fixture = Fixture(std::env::temp_dir().join(format!(
-        "oap-mcp-{}-{}",
+        "oxap-mcp-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )));

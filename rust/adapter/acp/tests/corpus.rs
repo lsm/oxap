@@ -87,7 +87,7 @@ impl Case {
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
         let directory = std::env::temp_dir().join(format!(
-            "oap-acp-corpus-{id}-{}-{}",
+            "oxap-acp-corpus-{id}-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -325,7 +325,7 @@ impl Case {
     }
 
     fn expected(&self) -> String {
-        let name = self.definition["expected_oap"].as_str().unwrap();
+        let name = self.definition["expected_oxap"].as_str().unwrap();
         compact(&std::fs::read_to_string(self.source.join(name)).unwrap())
     }
 }

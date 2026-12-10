@@ -98,6 +98,8 @@ pub struct TurnError {
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct ThreadStartParams {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ephemeral: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub model: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -116,6 +118,8 @@ pub struct ThreadStartResponse {
     pub thread: Thread,
     #[serde(default, deserialize_with = "zero")]
     pub model: String,
+    #[serde(default, deserialize_with = "zero")]
+    pub cwd: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]

@@ -47,14 +47,14 @@ def main():
         return result
 
     for name, command in [
-        ("go", ["go", "build", "-o", str(output / "goap"), "./go/cmd/goap"]),
+        ("go", ["go", "build", "-o", str(output / "goxap"), "./go/cmd/goxap"]),
         ("rust", ["cargo", "build", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation", "--example", "validate"]),
         ("zig", ["zig", "build", "--build-file", "zig/build.zig", "-Doptimize=ReleaseSafe"]),
     ]:
         result = run(command, f"{name}-build")
         assert result.returncode == 0, (name, result.stderr)
     commands = {
-        "go": [str(output / "goap"), "validate", "--format=json"],
+        "go": [str(output / "goxap"), "validate", "--format=json"],
         "rust": [str(ROOT / "rust/target/debug/examples/validate")],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format=json"],
     }
@@ -206,7 +206,7 @@ def main():
         ])
         builds = {
             "rust": ["cargo", "build", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation", "--example", "validate"],
-            "go": ["go", "build", "-o", str(output / "goap"), "./go/cmd/goap"],
+            "go": ["go", "build", "-o", str(output / "goxap"), "./go/cmd/goxap"],
             "zig": ["zig", "build", "--build-file", "zig/build.zig", "-Doptimize=ReleaseSafe"],
         }
         try:

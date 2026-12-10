@@ -2,9 +2,9 @@
 set -euo pipefail
 script_dir=$(cd "$(dirname "$0")" && pwd)
 cd "$script_dir/../../../.."
-artifacts=${OAP_VERIFY_ARTIFACTS:-$(mktemp -d "${TMPDIR:-/tmp}/oap-verify.XXXXXX")}
-if [[ -z ${OAP_VERIFY_ARTIFACTS:-} ]]; then
-    OAP_VERIFY_ARTIFACTS="$artifacts" bash "$script_dir/check.sh" 2>&1 | tee "$artifacts/check.log"
+artifacts=${OXAP_VERIFY_ARTIFACTS:-$(mktemp -d "${TMPDIR:-/tmp}/oxap-verify.XXXXXX")}
+if [[ -z ${OXAP_VERIFY_ARTIFACTS:-} ]]; then
+    OXAP_VERIFY_ARTIFACTS="$artifacts" bash "$script_dir/check.sh" 2>&1 | tee "$artifacts/check.log"
     exit "${PIPESTATUS[0]}"
 fi
 printf 'Artifacts: %s\n' "$artifacts"
@@ -35,7 +35,10 @@ run go test ./go/protocol
 run zig build --build-file zig/build.zig -Doptimize=ReleaseSafe
 run zig build --build-file zig/build.zig test-unit-validation -Doptimize=ReleaseSafe
 run zig build --build-file zig/build.zig test-unit-reactor -Doptimize=ReleaseSafe
-run env OAP_OAPX_BIN="$PWD/zig/zig-out/bin/oxap" go test ./go/cmd/goap -run '^TestHubStdioBudgetsTheRawRequestMember$' -count=1 -v
+mkdir -p "$artifacts/hub-budget-home"
+run env HOME="$artifacts/hub-budget-home" GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" \
+    NODE_ENV=test OXAP_ZIG_BIN="$PWD/zig/zig-out/bin/oxap" \
+    go test ./go/cmd/goxap -run '^TestHubStdioBudgetsTheRawRequestMember$' -count=1 -v
 run go run ./go/tools/nocomment --check
 run node scripts/check-no-comments.mjs --check
 run ./scripts/check-zig-patterns.sh
@@ -66,7 +69,7 @@ run python3 .claude/skills/verify/scripts/rust-memory-trace.py --output-dir "$ar
 run python3 .claude/skills/verify/scripts/rust-provider-parity.py --output-dir "$artifacts/rust-provider"
 run python3 .claude/skills/verify/scripts/rust-steer-parity.py --output-dir "$artifacts/rust-steer"
 run python3 .claude/skills/verify/scripts/rust-go-parity.py --output-dir "$artifacts/rust-go"
-printf '\nRUN: oapx validate fixtures/schema-invalid/missing-envelope-id.json (expect exit 1, schema_invalid)\n'
+printf '\nRUN: oxap validate fixtures/schema-invalid/missing-envelope-id.json (expect exit 1, schema_invalid)\n'
 set +e
 ./zig/zig-out/bin/oxap validate fixtures/schema-invalid/missing-envelope-id.json > "$artifacts/invalid.txt" 2>&1
 code=$?

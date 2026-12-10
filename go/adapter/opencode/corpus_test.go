@@ -62,7 +62,7 @@ type opencodeCorpusCase struct {
 	Version           int                `json:"version"`
 	ID                string             `json:"id"`
 	Native            string             `json:"native"`
-	ExpectedOAP       string             `json:"expected_oap"`
+	ExpectedOXAP      string             `json:"expected_oxap"`
 	Mapping           string             `json:"mapping"`
 	Omissions         string             `json:"omissions"`
 	Provenance        opencodeProvenance `json:"provenance"`
@@ -101,7 +101,7 @@ type opencodeCorpusMapping struct {
 	Source         string `json:"source"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OAP            string `json:"oap,omitempty"`
+	OXAP           string `json:"oxap,omitempty"`
 }
 type opencodeCorpusOmission struct {
 	Index  int    `json:"index"`
@@ -271,7 +271,7 @@ func runOpenCodeCorpusCase(t *testing.T, root string, entry opencodeCorpusCaseEn
 	if definition.Catalog != "" {
 		assertOpenCodeCatalog(t, session, filepath.Join(dir, definition.Catalog))
 	}
-	expectedPath := filepath.Join(dir, definition.ExpectedOAP)
+	expectedPath := filepath.Join(dir, definition.ExpectedOXAP)
 	stored, err := os.ReadFile(expectedPath)
 	if err != nil {
 		t.Fatal(err)
@@ -448,7 +448,7 @@ func assertOpenCodeCorpusInventory(t *testing.T, root string, manifest opencodeC
 	listed := map[string]bool{"manifest.json": true}
 	for _, entry := range manifest.Cases {
 		definition := opencodeLoadJSON[opencodeCorpusCase](t, filepath.Join(root, entry.Path, "case.json"))
-		names := []string{"case.json", definition.Native, definition.ExpectedOAP, definition.Mapping, definition.Omissions}
+		names := []string{"case.json", definition.Native, definition.ExpectedOXAP, definition.Mapping, definition.Omissions}
 		if definition.Catalog != "" {
 			names = append(names, definition.Catalog)
 		}
@@ -505,8 +505,8 @@ func opencodeDecodeStrict(t *testing.T, data []byte, value any, label string) {
 }
 func opencodeWriteExpected(t *testing.T, filename string, events []protocol.Envelope) {
 	t.Helper()
-	if os.Getenv("OAP_UPDATE_OPENCODE_CORPUS") != "1" {
-		t.Fatalf("%s empty; set OAP_UPDATE_OPENCODE_CORPUS=1", filename)
+	if os.Getenv("OXAP_UPDATE_OPENCODE_CORPUS") != "1" {
+		t.Fatalf("%s empty; set OXAP_UPDATE_OPENCODE_CORPUS=1", filename)
 	}
 	data, _ := json.MarshalIndent(events, "", "  ")
 	if err := os.WriteFile(filename, append(data, '\n'), 0o644); err != nil {

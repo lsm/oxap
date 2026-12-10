@@ -1654,7 +1654,9 @@ func (s *Session) State(ctx context.Context) (protocol.SessionState, error) {
 		return s.state, base.ErrSessionClosed
 	}
 	s.state.ActiveRuns = s.pendingSteerEntriesLocked()
-	return s.state, nil
+	snapshot := s.state
+	snapshot.ToolChoice = slices.Clone(snapshot.ToolChoice)
+	return snapshot, nil
 }
 
 func (s *Session) UpdateSettings(ctx context.Context, req protocol.SessionSettingsUpdateRequest) (protocol.SessionSettingsUpdateResponse, protocol.SessionState, error) {

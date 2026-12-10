@@ -5,7 +5,7 @@ Status: proposed design (companion to
 Date: 2026-09-13
 Base protocol: `oxap` version `0.2`
 Profile: `oxap.agent-control-core`
-Prompt: [issue #13](https://github.com/lsm/open-agent-protocol/issues/13)
+Prompt: [issue #13](https://github.com/lsm/oxap/issues/13)
 
 This document is the per-unit design behind Decision 0003. For each staged
 control unit it fixes the wire delta, the validator rules, the reference
@@ -51,7 +51,7 @@ The wire already carries more than the executable subset accepts:
 Decision 0003's four steps translate into these exit criteria for every unit:
 
 1. `adapter/memory.go` executes the unit and `adapter/adaptertest` asserts
-   it; `goap check` drives the reference path.
+   it; `goxap check` drives the reference path.
 2. `validation/state.go` enforces the unit's invariants with new diagnostic
    codes registered in `validation/diagnostic.go` and
    `validation/manifest.go`; `fixtures/manifest.json` lists the unit's
@@ -505,7 +505,7 @@ and `ext-pack-restates-core-member` (load refusal).
   invariant holds by construction rather than by a pack's good behaviour.
 - Containment is checked at load, before compilation, against the
   declared names in each descriptor.
-- `goap validate` gains a repeatable `-pack <path>`. Packs are opt-in on
+- `goxap validate` gains a repeatable `-pack <path>`. Packs are opt-in on
   the command line for the same reason tolerance is: which vocabulary is
   in force must be the caller's stated choice, not inferred from the
   input.
@@ -730,7 +730,7 @@ strictly while the same envelopes are tolerated without it; containment
 refusals are covered; the core fixture corpus passes identically with and
 without packs loaded; the corpus-completeness check runs in CI over the
 core corpus and over every loaded pack's corpus, and passes with the five
-fixtures above in place; and `goap validate -pack` is documented beside
+fixtures above in place; and `goxap validate -pack` is documented beside
 `-mode`.
 
 ## T1. Run controls
@@ -3380,7 +3380,7 @@ not yet contain. Makai graduates T3c by adding that case and advertising
 ### Where the MCP client lives
 
 Adapter-side passthrough (T3a and T3b) first: the harness owns the MCP
-client; OAP describes, attaches, and observes. Serve-side connector second,
+client; OXAP describes, attaches, and observes. Serve-side connector second,
 as a `serve` feature on T3c, and only onto adapters that can carry it: the
 hub can host the MCP client, but it cannot execute a tool the adapter will
 never call. Provisioning requires the adapter to accept
@@ -4198,7 +4198,7 @@ One envelope pair, `transcript.load.request` / `transcript.load.response`: a
 cursored read of a session's persisted entries. Pi is the evidence —
 `get_entries { since }`, which its ledger calls "a genuine cursor-shaped
 transcript reconstruction primitive, but reconstruction, not event replay".
-That distinction is the unit's boundary: OAP already has replay, resume and
+That distinction is the unit's boundary: OXAP already has replay, resume and
 reconciliation as core recovery, and has never had a read of what was
 persisted.
 
@@ -4210,10 +4210,10 @@ older evidence and more of it, and behind T7, since a client reopens a session
 before it reads the session's history.
 
 [Decision 0039](../decisions/0039-a-session-is-oaps-and-a-harness-is-where-it-runs.md)
-adds one constraint: the unit's entries and its cursor are OAP's vocabulary,
+adds one constraint: the unit's entries and its cursor are OXAP's vocabulary,
 not a harness's rows. That answers the first question in part — the cursor is
-OAP's opaque string, not a harness entry id — and it lets the same read serve
-a session whose store is later OAP's own. ACP's `session/load`, which replays
+OXAP's opaque string, not a harness entry id — and it lets the same read serve
+a session whose store is later OXAP's own. ACP's `session/load`, which replays
 the whole conversation through `session/update` before it answers, is a second
 piece of evidence beside pi's.
 
@@ -4296,10 +4296,10 @@ lists stay out until a host needs sessions no binding names. Both hubs serve it
 at `GET /sessions/history` and the `history` stdio op. The first graduation
 slice puts `session.list.request` and `session.list.response` on the wire under
 the `session-list` unit, judged by both validators, with positive and negative
-fixtures. The second slice is step 1 of the gate: `goap serve agent`, over the
+fixtures. The second slice is step 1 of the gate: `goxap serve agent`, over the
 memory reference and given `--session-history`, advertises `session.list` at
 `emulated` and answers it from that file, the Go conformance runner checks it, and
-both `oapx` endpoints refuse it naming the key. No pinned harness is evidence
+both `oxap` endpoints refuse it naming the key. No pinned harness is evidence
 for it yet, since the list is the host's records rather than a harness's.
 
 ## T4. Steer
@@ -4344,7 +4344,7 @@ last emitted sequence, settles the guidance at the turn boundary pi injects it,
 drops a pending steer before the run's terminal, and reports `pending_steers` on
 the target's `active_runs` entry. Both trees advertise
 `session.message.delivery.steer` at `emulated`, which moves the pin's capability
-revision to `pi-v0.87.1-oap-v3` in both ports (`v2` is the session-settings
+revision to `pi-v0.87.1-oxap-v3` in both ports (`v2` is the session-settings
 descriptor `v0.1.0-alpha.7` released), and the corpus case
 `native-controls` reclassifies its `steer` round trip from `required-unmapped` to
 mapped.
@@ -5165,7 +5165,7 @@ with `session_busy` behind a busy one, `run_active` when the queue is full, and
 opens with one `requested` compaction whose summary names any `focus`, and
 settles `compacted` unless the request asked to `continue`, in which case it
 takes the scripted turn. Both move to `reference-memory-v14`, and the memory
-parity scenario pins the two trees to the same trace. `goap serve agent` and
+parity scenario pins the two trees to the same trace. `goxap serve agent` and
 `oapx serve agent` route the request; the hub gains `Session.Compact` in Go.
 The third slice carries it over the hub: `submit` accepts a
 `session.compact.request` beside a `session.message.submit.request` and answers
@@ -5196,22 +5196,22 @@ its refusals.
 
 The first harness follows. Both Claude Code adapters serve the update through
 `apply_flag_settings`, the request the CLI already takes at open, at
-`session_live` for both settings under `claude-code-2.1.288-oap-v2`; a live
+`session_live` for both settings under `claude-code-2.1.288-oxap-v2`; a live
 probe of the 2.1.288 binary shows the flags merge, a `null` clears one, and the
 effort the CLI sends follows. An update is refused `run_active` while a run is
 open, because the CLI would apply it to the running run's next request.
 
-`oapx`'s own endpoint follows, which Decision 0045 names beside Claude Code.
+`oxap`'s own endpoint follows, which Decision 0045 names beside Claude Code.
 `oapx serve agent` advertises `session.reasoning` at `native` with both modes
 under `oapx-oap-core-v3`: an open or an update sets the session's level, the
 state reports it, and each run's native message carries the level it was
 submitted under, so an update reaches only the runs after it and is never
 refused for a run in progress. `minimal`, which the loop would run as `low`, is
 refused, and a compaction policy is refused unadvertised until the endpoint
-compacts. The hub-served `--backend oapx` adapter takes the same level at
+compacts. The hub-served built-in adapter takes the same level at
 `oapx-agent-v4`, refusing an update while a run is open.
 
-The hub-served `--backend oapx` adapter then compacts, under `oapx-agent-v5`.
+The hub-served built-in adapter then compacts, under `oapx-agent-v5`.
 `session.compact` on an idle session is a run of its own in which the loop
 summarizes the history with the session's model, the focus as its
 instructions, and settles `compacted` with the summary. It is admitted under
@@ -5221,14 +5221,14 @@ reservation; continue is refused. `session.compaction.policy` is taken at open a
 percentage of the window, `tokens` a count, and `off` never. The loop checks
 the threshold between the turns of a run, so a `threshold` compaction is
 always inside a run, after a tool round; it never compacts for `overflow`.
-`oapx tui` over OAP carries both: `/compact` sends `session.compact.request`
+`oxap tui` over OXAP carries both: `/compact` sends `session.compact.request`
 and `/autocompact` sends its setting as the session's `compaction_policy` before
 each turn (#866). The default `oapx serve agent` endpoint refuses both: it keeps
 no history between runs, so there is nothing to compact.
 
 Pi follows. Both pi adapters serve the update with the commands they already
 send at open, `set_thinking_level` and `set_auto_compaction`, at
-`session_live` for both settings under `pi-v1.0.1-oap-v4`. A level is
+`session_live` for both settings under `pi-v1.0.1-oxap-v4`. A level is
 confirmed by `get_state`; a level Pi clamps, such as `max` on a model whose
 ceiling is `high`, is refused unsatisfiable and Pi is put back on the level it
 replaced, before the policy is touched. An update is refused `run_active`
@@ -5245,39 +5245,39 @@ gain an overflow under `off`.
 
 Hermes takes the reasoning level live. Both Hermes adapters send the
 `config.set` with key `reasoning` they send at open again between runs, at
-`session_live` under `hermes-v2026.9.24-oap-v3`; the gateway swaps the agent's
+`session_live` under `hermes-v2026.9.24-oxap-v3`; the gateway swaps the agent's
 reasoning config, so the next run asks for the new effort. A level Hermes
 refuses is refused unsatisfiable. Compression stays `unavailable`.
 
 Codex takes the reasoning level live, and only that. Both Codex adapters send
 the new level as the next `turn/start`'s `effort`, which Codex keeps for the
-turns after it, at `session_live` under `codex-appserver-0.160.0-oap-v2`. Its
+turns after it, at `session_live` under `codex-appserver-0.160.0-oxap-v2`. Its
 compaction limit is a `thread/start` config value with no per-turn
 counterpart, so `session.compaction.policy` stays `session_open` and a live
 policy is refused unadvertised.
 A reopen reports the level `thread/resume` answers the thread last ran under,
 `none` as `off`, unless the open named one; `ultra`, `persistent` and a
-model-defined effort have no OAP value and leave the level unreported.
+model-defined effort have no OXAP value and leave the level unreported.
 
 OpenCode takes the reasoning level live. Both OpenCode adapters switch the
 session to the model it records with the new level as its variant
 (`POST /api/session/:id/model`), then read the session back and refuse a
 variant it does not record, at `session_live` under
-`opencode-v1.18.34-oap-v4`. Compaction stays `unavailable`.
+`opencode-v1.18.34-oxap-v4`. Compaction stays `unavailable`.
 
 Step 3, native evidence:
 
 - step 3 is pi's, as the decision names. Its first half is
   in: both pi adapters publish the compactions Pi starts on its own as the
   run's `run.compaction` events at `native`, from frames recorded against the
-  v1.0.1 binary, under `pi-v1.0.1-oap-v2`. Pi compacts between `agent_end`
+  v1.0.1 binary, under `pi-v1.0.1-oxap-v2`. Pi compacts between `agent_end`
   and `agent_settled`, so each one is inside the run. Both pi adapters also serve
   `session.compact` through Pi's `compact` command, as a run of its own that
   opens with its `requested` compaction, at `native` under
-  `pi-v1.0.1-oap-v3`, so step 3 is complete.
+  `pi-v1.0.1-oxap-v3`, so step 3 is complete.
 - the Claude Code adapters in both trees publish the CLI's own compactions as
   the run's `run.compaction` events at `native`, from `system/status` frames
-  recorded against the 2.1.296 binary, under `claude-code-2.1.296-oap-v2`.
+  recorded against the 2.1.296 binary, under `claude-code-2.1.296-oxap-v2`.
   The CLI does not say why it compacts, so the reason is always `threshold`;
   `session.compact` stays unserved.
 
@@ -5408,13 +5408,13 @@ phase therefore begins with a tolerance step that lands before T1 and that
 every later unit relies on:
 
 - `validation.CompileSchemas` gains a tolerant variant, used by the Go
-  client's dev-mode validation and by `goap validate` when it is asked
+  client's dev-mode validation and by `goxap validate` when it is asked
   for it. Which mode applies has to be a choice the caller makes, not
   one inferred from the input: `runValidate` takes file operands only
-  (`go/cmd/goap/main.go`), and a live envelope saved to a file is
+  (`go/cmd/goxap/main.go`), and a live envelope saved to a file is
   indistinguishable from a fixture, so inferring would either weaken the
   typo-catching the fixture path exists for or fail the
-  forward-compatibility the live path needs. `goap validate` therefore
+  forward-compatibility the live path needs. `goxap validate` therefore
   gains `-mode strict|tolerant`, defaulting to `strict` so the fixture
   behaviour every existing invocation relies on is unchanged, and the
   tolerant variant is what `-mode tolerant` and the Go client's dev-mode

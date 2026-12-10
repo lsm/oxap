@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${OAP_OAPX_BIN:?set OAP_OAPX_BIN to the built Zig endpoint}"
-: "${OAP_RUST_HUB_BIN:?set OAP_RUST_HUB_BIN to the built Rust endpoint}"
+: "${OXAP_ZIG_BIN:?set OXAP_ZIG_BIN to the built Zig endpoint}"
+: "${OXAP_RUST_HUB_BIN:?set OXAP_RUST_HUB_BIN to the built Rust endpoint}"
 
 log=$(mktemp)
 trap 'rm -- "$log"' EXIT
-go test ./go/cmd/goap -run '^TestBackendsMatchOapx$' -count=1 -v | tee "$log"
+go test ./go/cmd/goxap -run '^TestBackendsMatchOxap$' -count=1 -v | tee "$log"
 
-fixtures=(acp claude codex deepseek deepseek-switch hermes memory)
+fixtures=(acp claude codex deepseek deepseek-switch hermes memory opencode pi-two-open-calls)
 compared=0
 for fixture in "${fixtures[@]}"; do
-    if ! grep -Eq "^ +--- PASS: TestBackendsMatchOapx/$fixture/rust " "$log"; then
+    if ! grep -Eq "^ +--- PASS: TestBackendsMatchOxap/$fixture/rust " "$log"; then
         printf 'Missing Rust comparison for %s\n' "$fixture" >&2
         continue
     fi

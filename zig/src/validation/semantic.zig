@@ -415,7 +415,22 @@ const RunPosition = struct {
     index: usize,
 };
 
+const SessionSelection = struct {
+    tool: ?std.json.Value = null,
+    skill: ?std.json.Value = null,
+
+    fn from(payload: std.json.Value) SessionSelection {
+        return .{ .tool = member(payload, "tool_choice"), .skill = member(payload, "skill_choice") };
+    }
+
+    fn matches(self: SessionSelection, payload: std.json.Value) bool {
+        const reported = from(payload);
+        return sameStatement(self.tool, reported.tool) and sameStatement(self.skill, reported.skill);
+    }
+};
+
 const Session = struct {
+    selection: ?SessionSelection = null,
     redelivery_roots: std.StringArrayHashMapUnmanaged([]const u8) = .empty,
     redelivery_heads: std.StringArrayHashMapUnmanaged([]const u8) = .empty,
     redelivery_closed: std.StringArrayHashMapUnmanaged(void) = .empty,
@@ -497,6 +512,9 @@ const Pending = struct {
     reasoning: ?Expectation = null,
     compaction: ?Expectation = null,
     compact_focus: ?Expectation = null,
+    skill_selection: ?Expectation = null,
+    tool_selection: ?Expectation = null,
+    selection: SessionSelection = .{},
     asked_level: []const u8 = "",
     asked_policy: ?std.json.Value = null,
     fired: bool = false,
@@ -1333,6 +1351,23 @@ pub const Machine = struct {
             const seen = try names.getOrPut(self.allocator, name);
             if (seen.found_existing) try self.add(code_duplicate_skill_name, index);
             if (!memberBool(skill, "enabled")) continue;
+            if (self.sessions.get(session)) |holder| {
+                if (holder.selection) |selection| {
+                    if (selection.skill) |choice| {
+                        if (member(choice, "disallowed")) |disallowed| {
+                            const excluded = stringList(self.arena.allocator(), disallowed) catch |err| switch (err) {
+                                error.NotThePolicy => &.{},
+                                else => return err,
+                            };
+                            if (listedIn(excluded, name)) {
+                                try self.add(code_unapplied_control, index);
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+
             for (self.runs.values()) |run| {
                 if (run.started and !run.terminal and std.mem.eql(u8, run.session, session) and listedIn(run.controls.excluded_skills, name)) {
                     try self.add(code_unapplied_control, index);
@@ -1452,6 +1487,13 @@ pub const Machine = struct {
         if (self.features.get(feature_providers_attach)) |level| {
             if (affirmative(level) and !self.disclosedMode(feature_providers_attach, mode_session_live)) {
                 try self.add(code_undisclosed_attach_modes, index);
+            }
+        }
+        for ([_][]const u8{ feature_session_skill_selection, feature_session_tool_selection }) |key| {
+            if (affirmative(self.features.get(key) orelse "") and
+                (!std.mem.eql(u8, self.scopes.get(key) orelse "", "session") or !self.disclosedMode(key, mode_session_open)))
+            {
+                try self.add(code_undisclosed_selection_scope, index);
             }
         }
         if (affirmative(self.features.get(feature_skill_selection) orelse "") and
@@ -1614,6 +1656,45 @@ pub const Machine = struct {
         }
     }
 
+    fn selectionGate(self: *Machine, index: usize, envelope: std.json.Value, payload: std.json.Value, pending: *Pending) !void {
+        pending.selection = SessionSelection.from(payload);
+        const held = if (self.sessions.get(pending.session)) |session| session.selection else null;
+        for ([_]struct { key: []const u8, pointer: []const u8, raw: ?std.json.Value, prior: ?std.json.Value, slot: *?Expectation }{
+            .{ .key = feature_session_skill_selection, .pointer = "/payload/skill_choice", .raw = pending.selection.skill, .prior = if (held) |choice| choice.skill else null, .slot = &pending.skill_selection },
+            .{ .key = feature_session_tool_selection, .pointer = "/payload/tool_choice", .raw = pending.selection.tool, .prior = if (held) |choice| choice.tool else null, .slot = &pending.tool_selection },
+        }) |choice| {
+            const raw = choice.raw orelse continue;
+            const level = try self.controlDescriptor(index, envelope, choice.key) orelse break;
+            if (!affirmative(level) or !self.disclosesMode(choice.key, mode_session_open)) {
+                choice.slot.* = .{ .rung = rung_capability, .key = choice.key, .pointer = choice.pointer, .code = error_unsupported_feature, .reason = reason_unadvertised, .detail_name = "feature", .detail_value = choice.key, .diagnostic = code_unavailable_capability };
+            } else if (std.mem.eql(u8, level, "degraded") and !allowsDegraded(payload, choice.key)) {
+                choice.slot.* = .{ .rung = rung_degradation, .key = choice.key, .pointer = choice.pointer, .code = error_capability_degraded, .detail_name = "feature", .detail_value = choice.key, .diagnostic = code_degraded_without_optin };
+            } else if (pending.reopening) {
+                if (held != null and !sameStatement(choice.raw, choice.prior)) choice.slot.* = unsatisfiableAs(choice.key, choice.pointer, "", "");
+            } else if (std.mem.eql(u8, choice.key, feature_session_skill_selection)) {
+                const a = self.arena.allocator();
+                const excluded = member(raw, "disallowed") orelse continue;
+                const names = stringList(a, excluded) catch |err| switch (err) {
+                    error.NotThePolicy => continue,
+                    else => return err,
+                };
+                if (wire.deniedUnexcludable(names, try self.unexcludable(choice.key))) |name|
+                    choice.slot.* = unsatisfiableAs(choice.key, "/payload/skill_choice/disallowed", "skill", name);
+            } else {
+                const policy = toolChoicePolicy(self.arena.allocator(), raw) catch |err| switch (err) {
+                    error.NotThePolicy => {
+                        choice.slot.* = unsatisfiableAs(choice.key, choice.pointer, "", "");
+                        continue;
+                    },
+                    else => return err,
+                };
+                const catalog = try self.sessionCatalog(pending.session, pending.provided);
+                if (policy.unsatisfiable(catalog, self.catalog_known and duplicateToolName(catalog) == null, try self.unexcludable(choice.key))) |defect|
+                    choice.slot.* = unsatisfiableAs(choice.key, choice.pointer, "tool", defect.tool);
+            }
+        }
+    }
+
     fn settingsResponse(self: *Machine, index: usize, envelope: std.json.Value, payload: std.json.Value) !void {
         const pending = self.submits.get(field(envelope, "in_reply_to")) orelse return;
         if (pending.reasoning != null or pending.compaction != null) return;
@@ -1735,6 +1816,7 @@ pub const Machine = struct {
             pending.provided = names;
             pending.tools = tools;
         }
+        try self.selectionGate(index, envelope, payload, pending);
         if (attaching) pending.attachments = sources;
         if (member(payload, "message")) |message| {
             try self.submitControls(index, envelope, message, pending);
@@ -2078,6 +2160,8 @@ pub const Machine = struct {
                 if (pending.reopen) |expectation| try self.raise(expectation, index);
                 if (pending.reasoning) |expectation| try self.raise(expectation, index);
                 if (pending.compaction) |expectation| try self.raise(expectation, index);
+                if (pending.skill_selection) |expectation| try self.raise(expectation, index);
+                if (pending.tool_selection) |expectation| try self.raise(expectation, index);
             },
         }
     }
@@ -2820,23 +2904,21 @@ pub const Machine = struct {
         }
     }
 
+    fn unsatisfiableAs(control: []const u8, pointer: []const u8, name: []const u8, value: []const u8) Expectation {
+        return .{
+            .rung = rung_unsatisfiable,
+            .key = control,
+            .pointer = pointer,
+            .code = error_unsupported_feature,
+            .reason = reason_unsatisfiable,
+            .detail_name = if (value.len == 0) "" else name,
+            .detail_value = value,
+            .diagnostic = code_unsatisfiable_control,
+        };
+    }
+
     fn unsatisfiable(self: *Machine, key: []const u8, payload: std.json.Value, pending: *Pending) !?Expectation {
         pending.satisfies = true;
-        const unsatisfiableAs = struct {
-            fn at(control: []const u8, pointer: []const u8, name: []const u8, value: []const u8) Expectation {
-                return .{
-                    .rung = rung_unsatisfiable,
-                    .key = control,
-                    .pointer = pointer,
-                    .code = error_unsupported_feature,
-                    .reason = reason_unsatisfiable,
-                    .detail_name = if (value.len == 0) "" else name,
-                    .detail_value = value,
-                    .diagnostic = code_unsatisfiable_control,
-                };
-            }
-        }.at;
-
         if (std.mem.eql(u8, key, feature_model_selection)) {
             pending.controls.model_present = true;
             pending.controls.model = memberString(payload, "model_id");
@@ -2965,9 +3047,9 @@ pub const Machine = struct {
         if (outranks(candidate, held)) slot.* = candidate;
     }
 
-    fn retained(pending: *const Pending, out: *[8]Expectation) []const Expectation {
+    fn retained(pending: *const Pending, out: *[10]Expectation) []const Expectation {
         var at: usize = 0;
-        for ([_]?Expectation{ pending.control, pending.attachment, pending.subscribe, pending.reopen, pending.reasoning, pending.compaction, pending.compact_focus, pending.limit_refusal }) |slot| {
+        for ([_]?Expectation{ pending.control, pending.attachment, pending.subscribe, pending.reopen, pending.reasoning, pending.compaction, pending.skill_selection, pending.tool_selection, pending.compact_focus, pending.limit_refusal }) |slot| {
             if (slot) |held| {
                 out[at] = held;
                 at += 1;
@@ -3068,6 +3150,19 @@ pub const Machine = struct {
         if (run.controls.present) {
             if (run.controls.choice) |choice| excluded = !permits(choice, name, run.controls.catalog, run.controls.catalog_known);
         }
+        if (!excluded) {
+            if (self.sessions.get(run.session)) |holder| {
+                if (holder.selection) |selection| {
+                    if (selection.tool) |raw| {
+                        const policy: ?ToolChoice = toolChoicePolicy(self.arena.allocator(), raw) catch |err| switch (err) {
+                            error.NotThePolicy => null,
+                            else => return err,
+                        };
+                        if (policy) |choice| excluded = !choice.permits(name);
+                    }
+                }
+            }
+        }
         try run.controls.calls.put(self.arena.allocator(), call, excluded);
     }
 
@@ -3122,7 +3217,7 @@ pub const Machine = struct {
             if (std.mem.eql(u8, asked.declared, "session.open.request") and
                 openLevelRefusal(memberString(raised, "code"))) return true;
         }
-        var slots: [8]Expectation = undefined;
+        var slots: [10]Expectation = undefined;
         const held = retained(pending, &slots);
         if (held.len != 0) {
             var speaker = held[0];
@@ -4450,6 +4545,15 @@ pub const Machine = struct {
         {
             const holder = try self.sessionFor(session_id);
             if (self.submits.get(field(envelope, "in_reply_to"))) |opened| {
+                if (opened.skill_selection == null and opened.tool_selection == null) {
+                    if (!opened.reopening) {
+                        holder.selection = opened.selection;
+                    } else if (holder.selection == null) {
+                        holder.selection = SessionSelection.from(payload);
+                    }
+                    if (!holder.selection.?.matches(payload)) try self.add(code_session_state_mismatch, index);
+                }
+
                 if (opened.attachment == null) {
                     for (opened.provided) |name| {
                         if (listedIn(holder.provided.items, name)) continue;
@@ -4670,6 +4774,10 @@ pub const Machine = struct {
         const session_id = memberString(payload, "session_id");
         {
             const holder = try self.sessionFor(session_id);
+            if (holder.selection) |selection| {
+                if (!selection.matches(payload)) try self.add(code_session_state_mismatch, index);
+            }
+
             const reported = memberString(payload, "current_model_id");
             try self.checkCaptureModel(index, envelope, payload, holder);
             if (holder.guard_default and !std.mem.eql(u8, reported, holder.expected_default)) {
@@ -5397,6 +5505,8 @@ const feature_compaction_policy = "session.compaction.policy";
 const feature_instructions = "run.instructions";
 const feature_tool_selection = "run.tool_selection";
 const feature_skill_selection = "run.skill_selection";
+const feature_session_skill_selection = "session.skill_selection";
+const feature_session_tool_selection = "session.tool_selection";
 const feature_structured_output = "run.structured_output";
 const error_unsupported_feature = "unsupported_feature";
 const error_capability_degraded = "capability_degraded";

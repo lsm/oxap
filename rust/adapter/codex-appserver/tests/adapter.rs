@@ -53,8 +53,16 @@ fn policy(kind: CompactionKind, tokens: i64, share_percent: i64) -> Option<Compa
 #[test]
 fn the_descriptor_equals_go_for_the_catalog_revision() {
     let descriptor = Adapter::new(config()).unwrap().describe();
+    let conversation: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/adapters/codex-appserver-0.171.0-oxap-writes/conversation-v2.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        descriptor.capability_revision,
+        conversation["capability_revision"]
+    );
     let wanted: serde_json::Value =
-        serde_json::from_str(include_str!("go_capabilities.json")).unwrap();
+        serde_json::from_str(conversation["capabilities"].as_str().unwrap()).unwrap();
     assert_eq!(
         serde_json::to_value(&descriptor.capabilities).unwrap(),
         wanted
@@ -152,7 +160,7 @@ fn the_thread_config_refuses_off_and_share_compaction() {
 }
 
 #[test]
-fn a_resumed_effort_maps_to_the_oap_level() {
+fn a_resumed_effort_maps_to_the_oxap_level() {
     for (effort, level) in [
         ("none", ReasoningLevel::OFF),
         ("minimal", ReasoningLevel::MINIMAL),

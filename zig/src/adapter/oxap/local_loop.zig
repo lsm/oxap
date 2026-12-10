@@ -62,6 +62,8 @@ pub const LocalLoop = struct {
     runtime: ?*SessionRuntime = null,
     local_agent: ?agent.Agent = null,
     wrapped_tools: []agent.AgentTool = &.{},
+    selected_tools: std.ArrayList(agent.AgentTool) = .empty,
+    next_tool_choice: @import("oxap_types").ToolChoice = .{},
     approval_contexts: []ApprovalContext = &.{},
     tool_protocol: ?tool_local_runtime.LocalToolProtocol = null,
     tool_protocol_override_fn: ?agent_types.ToolProtocolExecuteFn = null,
@@ -102,6 +104,7 @@ pub const LocalLoop = struct {
         self.run_transcripts.deinit(self.allocator);
         self.allocator.free(self.approval_contexts);
         self.allocator.free(self.wrapped_tools);
+        self.selected_tools.deinit(self.allocator);
         self.* = undefined;
     }
 
@@ -288,6 +291,7 @@ pub const LocalLoop = struct {
         const local = &(self.local_agent orelse return error.RuntimeNotStarted);
         if (runtime.currentModel() == null) return error.NoModelConfigured;
         if (self.run_async) local.waitForIdle();
+        local.setTools(try self.selectTools());
         runtime.resetEventStreamForTurn();
         runtime.cancelled.store(false, .release);
         runtime.completed = false;
@@ -393,6 +397,7 @@ pub const LocalLoop = struct {
         if (runtime.currentModel() == null) return error.NoModelConfigured;
         if (!local.isIdle()) return error.AgentAlreadyStreaming;
         local.waitForIdle();
+        local.setTools(self.wrapped_tools);
         try local.ensureCompactable();
         const transcript = try self.allocator.dupe(u8, if (options.transcripts.len > 0) options.transcripts[options.transcripts.len - 1] else "");
         self.allocator.free(self.compaction_transcript);
@@ -528,6 +533,17 @@ pub const LocalLoop = struct {
         const focus = local.takeCompactionRequest() orelse return null;
         defer local._allocator.free(focus);
         return try allocator.dupe(u8, focus);
+    }
+
+    fn selectTools(self: *LocalLoop) ![]const agent.AgentTool {
+        const choice = self.next_tool_choice;
+        if (choice.allowed == null and choice.disallowed.len == 0) return self.wrapped_tools;
+        self.selected_tools.clearRetainingCapacity();
+        try self.selected_tools.ensureTotalCapacity(self.allocator, self.wrapped_tools.len);
+        for (self.wrapped_tools) |tool| {
+            if (choice.permits(tool.name)) self.selected_tools.appendAssumeCapacity(tool);
+        }
+        return self.selected_tools.items;
     }
 
     fn rebuildWrappedTools(self: *LocalLoop) void {

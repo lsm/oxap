@@ -60,7 +60,7 @@ def write_state(directory, server, work):
 def one_turn(binary, root, home, work, extra, settings):
     (root / "hub.json").write_text(json.dumps({"agent": {"stdio": "multi_session", "session_history": str(root / "sessions.jsonl"),
                                                           "adapters": {"loop": {"type": "oxap"}}}}))
-    environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
+    environment = {"PATH": "/usr/bin:/bin", "NODE_ENV": "test", "HOME": str(home), "TMPDIR": str(root),
                    "OXAP_KEYCHAIN_SERVICE": "oxap-probe-" + uuid.uuid4().hex, **extra}
     command = [str(binary), "serve", "--config", str(root / "hub.json")]
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -133,7 +133,7 @@ def legacy_only(binary, name, where):
         legacy.mkdir()
         (root / "hub.json").write_text(json.dumps({"agent": {"stdio": "multi_session", "session_history": str(root / "sessions.jsonl"),
                                                           "adapters": {"loop": {"type": "oxap"}}}}))
-        environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root),
+        environment = {"PATH": "/usr/bin:/bin", "NODE_ENV": "test", "HOME": str(home), "TMPDIR": str(root),
                        "OXAP_KEYCHAIN_SERVICE": "oxap-probe-" + uuid.uuid4().hex}
         command = [str(binary), "serve", "--config", str(root / "hub.json")]
         done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, env=environment, cwd=work, text=True, timeout=30)
@@ -153,7 +153,7 @@ def legacy_stateless(binary):
     try:
         (home / ".oapx").mkdir(parents=True)
         (work / ".oapx").mkdir(parents=True)
-        environment = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(root)}
+        environment = {"PATH": "/usr/bin:/bin", "NODE_ENV": "test", "HOME": str(home), "TMPDIR": str(root)}
         done = subprocess.run([str(binary), "validate", str(trace)], stdin=subprocess.DEVNULL, capture_output=True,
                               env=environment, cwd=work, text=True, timeout=30)
         untouched = not (home / ".oxap").exists() and not (work / ".oxap").exists()
@@ -167,7 +167,7 @@ def empty_token(binary):
     root = pathlib.Path(tempfile.mkdtemp(prefix="oxap-state-env-"))
     try:
         (root / "home").mkdir()
-        environment = {"PATH": "/usr/bin:/bin", "HOME": str(root / "home"), "TMPDIR": str(root),
+        environment = {"PATH": "/usr/bin:/bin", "NODE_ENV": "test", "HOME": str(root / "home"), "TMPDIR": str(root),
                        "OXAP_KEYCHAIN_SERVICE": "oxap-probe-" + uuid.uuid4().hex,
                        "OXAP_PROVIDER_SERVICE_URL": "http://127.0.0.1:9", "OXAP_PROVIDER_SERVICE_SECURITY": "loopback",
                        "OXAP_PROVIDER_SERVICE_TOKEN": ""}

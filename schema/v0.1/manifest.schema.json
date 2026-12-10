@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "manifest.schema.json",
-  "title": "Open Agent Protocol v0.1 schema manifest",
+  "title": "OXAP v0.1 schema manifest",
   "type": "object",
   "required": ["protocol", "version", "profile", "root_schema", "schemas"],
   "properties": {

@@ -33,7 +33,7 @@ fn serving_deepseek() -> Runner {
                 },
             ],
         },
-        environment: vec![EnvironmentValue::new("DEEPSEEK_API_KEY", "sk-oap-test")],
+        environment: vec![EnvironmentValue::new("DEEPSEEK_API_KEY", "sk-oxap-test")],
         models: vec![listed("deepseek", "openai-completions", "deepseek-v4-pro")],
         new_id: Some(Box::new(|| "i1".into())),
         ..Runner::default()
@@ -140,7 +140,7 @@ fn a_create_is_refused_before_anything_is_allocated_when_it_cannot_be_served() {
 }
 
 #[test]
-fn a_provider_this_endpoint_does_not_serve_is_refused_as_oapx_refuses_it() {
+fn a_provider_this_endpoint_does_not_serve_is_refused_as_oxap_refuses_it() {
     let unserved = |edit: &dyn Fn(&mut Runner)| {
         let mut runner = serving_deepseek();
         runner.models.clear();
@@ -239,7 +239,7 @@ fn a_model_the_provider_does_not_serve_is_accepted_then_fails_before_any_credent
 }
 
 #[test]
-fn a_served_provider_with_no_credential_is_accepted_then_fails_as_oapx_does() {
+fn a_served_provider_with_no_credential_is_accepted_then_fails_as_oxap_does() {
     let mut runner = serving_deepseek();
     runner.environment.clear();
     let (out, _) = outcome(
@@ -265,7 +265,7 @@ fn a_vendor_the_policy_blocks_from_anonymous_use_still_needs_a_key() {
 
 fn stored_key(_: &str) -> Option<StoredCredential> {
     Some(StoredCredential {
-        api_key: Some("sk-oap-stored".into()),
+        api_key: Some("sk-oxap-stored".into()),
         oauth_access: None,
     })
 }
@@ -288,7 +288,7 @@ fn a_stored_credential_serves_as_an_environment_one_does() {
         r#"[{"role":"user","content":"hi"}]"#,
     );
     assert_eq!(kinds(&out), ["inference.create.response"]);
-    assert_eq!(launch.unwrap().key, "sk-oap-stored");
+    assert_eq!(launch.unwrap().key, "sk-oxap-stored");
 }
 
 #[test]
@@ -337,7 +337,7 @@ fn both_wires_launch_with_the_requested_token_cap_temperature_and_tool_choice() 
         assert_eq!(kinds(&out), ["inference.create.response"], "{wire}");
         let launch = launch.unwrap();
         assert_eq!(launch.model.api, wire);
-        assert_eq!(launch.key, "sk-oap-test");
+        assert_eq!(launch.key, "sk-oxap-test");
         let named = Some(ToolChoice::Function("lookup".into()));
         assert_eq!(
             (launch.options.max_tokens, launch.options.temperature),

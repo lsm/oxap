@@ -147,7 +147,7 @@ type dshCorpusCase struct {
 	Version      int                 `json:"version"`
 	ID           string              `json:"id"`
 	Native       string              `json:"native"`
-	ExpectedOAP  string              `json:"expected_oap"`
+	ExpectedOXAP string              `json:"expected_oxap"`
 	Mapping      string              `json:"mapping"`
 	Omissions    string              `json:"omissions"`
 	Provenance   dshCorpusProvenance `json:"provenance"`
@@ -186,7 +186,7 @@ type dshCorpusMapping struct {
 	Direction      string `json:"direction"`
 	Classification string `json:"classification"`
 	Fidelity       string `json:"fidelity"`
-	OAP            string `json:"oap,omitempty"`
+	OXAP           string `json:"oxap,omitempty"`
 }
 type dshCorpusOmission struct {
 	Index  int    `json:"index"`
@@ -259,7 +259,7 @@ func runDSHCorpusCase(t *testing.T, root string, entry dshCorpusManifestCase) {
 			}
 		}
 		assertDSHLedgerEvidence(t, entry.LedgerFixtures, definition, frames, decoded, &execution)
-		assertDSHExpected(t, filepath.Join(dir, definition.ExpectedOAP), nil)
+		assertDSHExpected(t, filepath.Join(dir, definition.ExpectedOXAP), nil)
 		return
 	}
 	if definition.ServerMode != "" {
@@ -268,7 +268,7 @@ func runDSHCorpusCase(t *testing.T, root string, entry dshCorpusManifestCase) {
 		execution = runDSHFakeCase(t, definition, frames, decoded)
 	}
 	assertDSHLedgerEvidence(t, entry.LedgerFixtures, definition, frames, decoded, &execution)
-	assertDSHExpected(t, filepath.Join(dir, definition.ExpectedOAP), execution.envelopes)
+	assertDSHExpected(t, filepath.Join(dir, definition.ExpectedOXAP), execution.envelopes)
 }
 
 func runDSHFakeCase(t *testing.T, definition dshCorpusCase, frames []dshFrame, decoded []dshDecodedFrame) dshExecution {
@@ -365,7 +365,7 @@ func runDSHFakeCase(t *testing.T, definition dshCorpusCase, frames []dshFrame, d
 				t.Fatalf("frame %d: rejected overlap wrote a native request", i+1)
 			}
 			execution.overlapRejected = true
-		case "oap-control":
+		case "oxap-control":
 			control := decoded[i].Control
 			switch control.Op {
 			case "cancel":
@@ -416,7 +416,7 @@ func runDSHFakeCase(t *testing.T, definition dshCorpusCase, frames []dshFrame, d
 				}
 				execution.assertStates = append(execution.assertStates, control.Status)
 			default:
-				t.Fatalf("frame %d: unsupported oap control %q", i+1, control.Op)
+				t.Fatalf("frame %d: unsupported oxap control %q", i+1, control.Op)
 			}
 			if client.callCount() != submits {
 				t.Fatalf("frame %d: adapter control produced a native request", i+1)
@@ -453,13 +453,13 @@ func runDSHProcessCase(t *testing.T, dir string, definition dshCorpusCase, frame
 	workspace := t.TempDir()
 	logPath := filepath.Join(workspace, "wire.log")
 	environment := []string{
-		"OAP_DSH_FIXTURE_MODE=" + definition.ServerMode,
-		"OAP_DSH_FIXTURE_LOG=" + logPath,
-		"OAP_DSH_FIXTURE_SCRIPT=" + filepath.Join(dir, definition.Native),
-		"OAP_DSH_FIXTURE_PROMPT_ERROR=fixture prompt rejection",
+		"OXAP_DSH_FIXTURE_MODE=" + definition.ServerMode,
+		"OXAP_DSH_FIXTURE_LOG=" + logPath,
+		"OXAP_DSH_FIXTURE_SCRIPT=" + filepath.Join(dir, definition.Native),
+		"OXAP_DSH_FIXTURE_PROMPT_ERROR=fixture prompt rejection",
 	}
 	if receipts := dshResponseReceipts(decoded); len(receipts) > 0 {
-		environment = append(environment, "OAP_DSH_FIXTURE_RECEIPT="+receipts[0])
+		environment = append(environment, "OXAP_DSH_FIXTURE_RECEIPT="+receipts[0])
 	}
 	implementation, err := New(Config{NativeSessionID: sameNativeID, Executable: self, Args: []string{"--dsh-fixture-server"}, Environment: environment, WorkingDirectory: workspace, Provider: "fixture-provider", Model: "fixture-model", Clock: &testClock{}, IDs: &testIDs{}, JournalCapacity: 64})
 	if err != nil {
@@ -800,11 +800,11 @@ func dshLoadFrames(t *testing.T, filename string) ([]dshFrame, []dshDecodedFrame
 				if control.Error == "" {
 					t.Fatalf("frame %d invalid process-exit control", i+1)
 				}
-			case "oap_control":
+			case "oxap_control":
 				switch control.Op {
 				case "cancel", "resolve":
 					if control.Expect != "unavailable" || control.RunID != "" {
-						t.Fatalf("frame %d invalid oap control expectation", i+1)
+						t.Fatalf("frame %d invalid oxap control expectation", i+1)
 					}
 				case "resume":
 					if (control.Expect != "replay" || control.RunID != "") && (control.Expect != "run-not-found" || control.RunID == "") {
@@ -815,7 +815,7 @@ func dshLoadFrames(t *testing.T, filename string) ([]dshFrame, []dshDecodedFrame
 						t.Fatalf("frame %d invalid assert-state status", i+1)
 					}
 				default:
-					t.Fatalf("frame %d invalid oap control op %q", i+1, control.Op)
+					t.Fatalf("frame %d invalid oxap control op %q", i+1, control.Op)
 				}
 			case "harness_sync":
 				if control.Op != "wait-submit" {
@@ -867,7 +867,7 @@ func assertDSHCaseActions(t *testing.T, definition dshCorpusCase, frames []dshFr
 		case "host-to-dsh":
 			valid = map[string]bool{"submit": true, "open": true, "shutdown": true, "overlap-submit": true}
 		case "harness-control":
-			valid = map[string]bool{"process-exit": true, "oap-control": true, "wait-submit": true}
+			valid = map[string]bool{"process-exit": true, "oxap-control": true, "wait-submit": true}
 		}
 		if valid == nil || !valid[frame.Action] {
 			t.Fatalf("frame %d has unknown action %q for %q", i+1, frame.Action, frame.Direction)
@@ -891,7 +891,7 @@ func assertDSHCaseActions(t *testing.T, definition dshCorpusCase, frames []dshFr
 	} else {
 		for i, frame := range frames {
 			switch frame.Action {
-			case "submit", "reply", "reply-error", "observe", "overlap-submit", "oap-control", "process-exit", "observe-invalid", "decode-error", "decode-error-unterminated", "wait-submit":
+			case "submit", "reply", "reply-error", "observe", "overlap-submit", "oxap-control", "process-exit", "observe-invalid", "decode-error", "decode-error-unterminated", "wait-submit":
 			default:
 				t.Fatalf("frame %d action %q requires the process harness", i+1, frame.Action)
 			}
@@ -911,7 +911,7 @@ func dshFrameType(frame dshFrame, decoded dshDecodedFrame) string {
 		if decoded.Control.Type == "harness_sync" {
 			return "sync:" + decoded.Control.Op
 		}
-		return "oap_control:" + decoded.Control.Op
+		return "oxap_control:" + decoded.Control.Op
 	case "host-to-dsh":
 		if decoded.Message != nil {
 			return "request:" + decoded.Message.Method
@@ -956,15 +956,15 @@ func assertDSHClassifications(t *testing.T, frames []dshFrame, decoded []dshDeco
 		}
 		switch f.Classification {
 		case "mapped":
-			if omitted[i+1].Index != 0 || m.OAP == "" {
-				t.Fatalf("mapped frame %d must name its OAP projection and cannot be omitted", i+1)
+			if omitted[i+1].Index != 0 || m.OXAP == "" {
+				t.Fatalf("mapped frame %d must name its OXAP projection and cannot be omitted", i+1)
 			}
 		case "required-unmapped":
-			if omitted[i+1].Index != 0 || m.OAP != "" || f.Fidelity != "unsupported" {
+			if omitted[i+1].Index != 0 || m.OXAP != "" || f.Fidelity != "unsupported" {
 				t.Fatalf("required-unmapped frame %d has inconsistent mapping semantics", i+1)
 			}
 		case "observed-only":
-			if omitted[i+1].Index == 0 || m.OAP != "" {
+			if omitted[i+1].Index == 0 || m.OXAP != "" {
 				t.Fatalf("observed-only frame %d has inconsistent omission semantics", i+1)
 			}
 		default:
@@ -1030,7 +1030,7 @@ func hasDSHTurnEndKind(decoded []dshDecodedFrame, kind string) bool {
 func lastDSHEnvelope(t *testing.T, execution dshExecution) protocol.Envelope {
 	t.Helper()
 	if len(execution.envelopes) == 0 {
-		t.Fatal("case produced no OAP envelopes")
+		t.Fatal("case produced no OXAP envelopes")
 	}
 	return execution.envelopes[len(execution.envelopes)-1]
 }
@@ -1381,8 +1381,8 @@ func assertDSHExpected(t *testing.T, filename string, events []protocol.Envelope
 	}
 	var expected []protocol.Envelope
 	if len(bytes.TrimSpace(data)) == 0 {
-		if os.Getenv("OAP_UPDATE_DSH_CORPUS") != "1" {
-			t.Fatalf("%s empty; set OAP_UPDATE_DSH_CORPUS=1", filename)
+		if os.Getenv("OXAP_UPDATE_DSH_CORPUS") != "1" {
+			t.Fatalf("%s empty; set OXAP_UPDATE_DSH_CORPUS=1", filename)
 		}
 		encoded, _ := json.MarshalIndent(events, "", "  ")
 		if err := os.WriteFile(filename, append(encoded, '\n'), 0o644); err != nil {
@@ -1465,7 +1465,7 @@ func assertDSHCorpusInventory(t *testing.T, root string, manifest dshCorpusManif
 	listed := map[string]bool{"manifest.json": true}
 	for _, e := range manifest.Cases {
 		d := dshLoadJSON[dshCorpusCase](t, filepath.Join(root, e.Path, "case.json"))
-		for _, name := range []string{"case.json", d.Native, d.ExpectedOAP, d.Mapping, d.Omissions} {
+		for _, name := range []string{"case.json", d.Native, d.ExpectedOXAP, d.Mapping, d.Omissions} {
 			if !dshSafeRelative(name) || filepath.Base(name) != name {
 				t.Fatalf("invalid corpus filename %q", name)
 			}
@@ -1522,8 +1522,8 @@ func dshCorpusRoot(t *testing.T) string {
 }
 
 func TestCorpusProvenanceSourcesExistInTheirDeclaredCommits(t *testing.T) {
-	if os.Getenv("OAP_DSH_PROVENANCE_CHECK") != "1" {
-		t.Skip("set OAP_DSH_PROVENANCE_CHECK=1 to verify the recorded source blobs against the upstream commits over the network")
+	if os.Getenv("OXAP_DSH_PROVENANCE_CHECK") != "1" {
+		t.Skip("set OXAP_DSH_PROVENANCE_CHECK=1 to verify the recorded source blobs against the upstream commits over the network")
 	}
 	client := &http.Client{Timeout: 30 * time.Second}
 	for _, provenance := range []dshCorpusProvenance{dshCurrentProvenance(), dshPreviousProvenance(), dshCarriedProvenance()} {
@@ -1626,11 +1626,11 @@ const (
 )
 
 func dshServeFixture() {
-	mode := os.Getenv("OAP_DSH_FIXTURE_MODE")
-	logPath := os.Getenv("OAP_DSH_FIXTURE_LOG")
-	script := os.Getenv("OAP_DSH_FIXTURE_SCRIPT")
-	receipt := os.Getenv("OAP_DSH_FIXTURE_RECEIPT")
-	promptError := os.Getenv("OAP_DSH_FIXTURE_PROMPT_ERROR")
+	mode := os.Getenv("OXAP_DSH_FIXTURE_MODE")
+	logPath := os.Getenv("OXAP_DSH_FIXTURE_LOG")
+	script := os.Getenv("OXAP_DSH_FIXTURE_SCRIPT")
+	receipt := os.Getenv("OXAP_DSH_FIXTURE_RECEIPT")
+	promptError := os.Getenv("OXAP_DSH_FIXTURE_PROMPT_ERROR")
 	if logPath == "" || script == "" {
 		os.Exit(2)
 	}

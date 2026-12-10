@@ -14,7 +14,7 @@ pub const endpoint_id = session.endpoint_id;
 pub const capability_revision = harness_pins.opencode_capability_revision;
 
 const reopen_support_reason = "GET /api/session/:id attaches to the bound server session and follows its events from the attach on; an unknown or running session is refused";
-const reopen_recovery_reason = "OpenCode attached to the bound server session and reports the model it records; OAP runs and cursors remain process-local";
+const reopen_recovery_reason = "OpenCode attached to the bound server session and reports the model it records; OXAP runs and cursors remain process-local";
 
 const features = [_]contract.Feature{
     .{ .key = "action.permissions", .level = .native, .reason = "permission.asked for a tool call becomes action.permission.requested, answered once, always or reject through POST /api/session/:id/permission/:requestID/reply" },
@@ -26,7 +26,7 @@ const features = [_]contract.Feature{
     .{ .key = "run.cancel", .level = .degraded, .reason = "interrupt is intent with an idle no-op; a running run settles at session.execution.interrupted and a queued one at session.inbox.cancelled" },
     .{ .key = "run.reconciliation", .level = .emulated, .reason = "adapter-owned projection over the session events; when the event stream ends it subscribes again, retrying with backoff within the request timeout, and reconciles the open runs from the session record" },
     .{ .key = "run.replay", .level = .degraded, .reason = "bounded adapter journal; the native durable cursor is exposed as the transcript cursor" },
-    .{ .key = "run.resume", .level = .degraded, .reason = "conversation resume exists natively but is not exercised; OAP resume replays the adapter journal" },
+    .{ .key = "run.resume", .level = .degraded, .reason = "conversation resume exists natively but is not exercised; OXAP resume replays the adapter journal" },
     .{ .key = "run.status", .level = .native, .reason = "session.inbox.delivered starts a run and session.execution.* settles it" },
     .{ .key = "run.streaming", .level = .native, .reason = "session.text.delta and session.reasoning.delta are forwarded as they arrive, and a part's ended event adds only the text its deltas did not carry" },
     .{ .key = contract.feature_compaction_policy, .level = .unavailable, .reason = "compaction is the server's config, fixed when its operator starts it; the adapter attaches to a running server" },
@@ -129,17 +129,19 @@ fn monotonic() u64 {
     return compat.time.monotonicNanos() catch 0;
 }
 
+const message_prefix_tag = "msg_oxap";
+
 pub const Adapter = struct {
     allocator: std.mem.Allocator,
     config: Config,
     ids: u64 = 0,
-    message_prefix: [23]u8,
+    message_prefix: [message_prefix_tag.len + 16]u8,
 
     pub fn init(allocator: std.mem.Allocator, config: Config) Adapter {
         var nonce: [8]u8 = undefined;
         compat.random.fillSecureBytes(&nonce);
-        var prefix: [23]u8 = "msg_oap".* ++ @as([16]u8, @splat('0'));
-        @memcpy(prefix[7..], &std.fmt.bytesToHex(nonce, .lower));
+        var prefix = message_prefix_tag.* ++ @as([16]u8, @splat('0'));
+        @memcpy(prefix[message_prefix_tag.len..], &std.fmt.bytesToHex(nonce, .lower));
         return .{ .allocator = allocator, .config = config, .message_prefix = prefix };
     }
 
@@ -997,7 +999,7 @@ pub const FakeServer = struct {
                 if (std.mem.eql(u8, method, "GET") and std.mem.startsWith(u8, target, "/api/session/" ++ fake_session ++ "/message?")) {
                     _ = self.message_pages.fetchAdd(1, .acq_rel);
                     if (std.mem.eql(u8, target, "/api/session/" ++ fake_session ++ "/message?limit=200&order=asc")) {
-                        try respond(conn, "200 OK", "{\"data\":[{\"id\":\"msg_oap0000000000000004\",\"time\":{\"created\":1791355196016},\"text\":\"ping\",\"type\":\"user\"}],\"cursor\":{\"next\":\"n1\"}}");
+                        try respond(conn, "200 OK", "{\"data\":[{\"id\":\"msg_oxap0000000000000004\",\"time\":{\"created\":1791355196016},\"text\":\"ping\",\"type\":\"user\"}],\"cursor\":{\"next\":\"n1\"}}");
                     } else if (self.failed_reads > 0 and std.mem.eql(u8, target, "/api/session/" ++ fake_session ++ "/message?limit=200&order=desc")) {
                         self.failed_reads -= 1;
                         try respond(conn, "500 Internal Server Error", "{}");
@@ -1663,6 +1665,6 @@ test "two adapters mint distinct native message ids" {
     const first = Adapter.init(testing.allocator, .{ .endpoint = "http://127.0.0.1:1" });
     const second = Adapter.init(testing.allocator, .{ .endpoint = "http://127.0.0.1:1" });
     try testing.expect(native.validMessageID(&first.message_prefix));
-    try testing.expect(std.mem.startsWith(u8, &first.message_prefix, "msg_oap"));
+    try testing.expect(std.mem.startsWith(u8, &first.message_prefix, "msg_oxap"));
     try testing.expect(!std.mem.eql(u8, &first.message_prefix, &second.message_prefix));
 }

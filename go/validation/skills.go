@@ -14,6 +14,9 @@ func (s *state) skillsListResponse(i, line int, e protocol.Envelope) {
 		s.addExpected(pending.expectation.diagnostic, i, line, e, "/payload", pending.expectation.message, "a typed refusal naming "+protocol.FeatureSkillsList, "a served catalog", string(e.InReplyTo))
 	}
 	var disallowed []string
+	if track := s.sessions[p.SessionID]; track != nil && track.skillChoice != nil {
+		disallowed = slices.Clone(track.skillChoice.Disallowed)
+	}
 	for _, run := range s.runs {
 		if run.session == p.SessionID && run.started && !run.terminal && run.controls.skillChoice != nil {
 			disallowed = append(disallowed, run.controls.skillChoice.Disallowed...)
@@ -26,7 +29,7 @@ func (s *state) skillsListResponse(i, line int, e protocol.Envelope) {
 		}
 		names[skill.Name] = true
 		if skill.Enabled && slices.Contains(disallowed, skill.Name) {
-			s.addExpected(CodeUnappliedControl, i, line, e, "/payload/skills", "the listing enables a skill the started run excluded", "disabled", "enabled", skill.Name)
+			s.addExpected(CodeUnappliedControl, i, line, e, "/payload/skills", "the listing enables an excluded skill", "disabled", "enabled", skill.Name)
 		}
 	}
 }

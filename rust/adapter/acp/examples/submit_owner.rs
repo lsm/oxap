@@ -34,7 +34,7 @@ fn main() {
     .unwrap();
     phase(json!({"phase":"booted"}));
     let session = block_on(adapter.open(OpenRequest {
-        session_id: "oap-session".into(),
+        session_id: "oxap-session".into(),
         participant: Participant {
             id: "fixture-user".into(),
             ..Participant::default()
@@ -47,7 +47,7 @@ fn main() {
     );
     let request = SubmitRequest {
         request: MessageSubmitRequest {
-            session_id: "oap-session".into(),
+            session_id: "oxap-session".into(),
             messages: vec![Message {
                 role: "user".into(),
                 content: MessageContent::from_text(&if mode.contains("admission") {

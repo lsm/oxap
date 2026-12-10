@@ -189,8 +189,8 @@ fn replay(path: &Path, definition: &Value, native: &Path, mut expected: Value, h
         let frame: Value = serde_json::from_str(text).unwrap();
         let mut raw = frame["raw"].clone();
         let action = frame["action"].as_str().unwrap();
-        let control = raw["op"].as_str().unwrap_or_default();
-        if session.is_none() && (action == "submit" || action == "oap-control") {
+        let control = frame["raw"]["op"].as_str().unwrap_or_default();
+        if session.is_none() && (action == "submit" || action == "oxap-control") {
             session = Some(Arc::from(complete(opening.take().unwrap()).unwrap()));
         }
         if (matches!(action, "wait-run" | "drain") || matches!(control, "resolve" | "cancel"))
@@ -203,6 +203,18 @@ fn replay(path: &Path, definition: &Value, native: &Path, mut expected: Value, h
                     stream,
                     events: vec![],
                 });
+            }
+        }
+        if historical {
+            match raw["request"]["subtype"].as_str() {
+                Some("initialize") if raw["request"].get("hooks").is_some() => {
+                    raw["request"]["hooks"]["PreToolUse"][0]["hookCallbackIds"][0] =
+                        json!("oxap_tool_selection");
+                }
+                Some("hook_callback") => {
+                    raw["request"]["callback_id"] = json!("oxap_tool_selection");
+                }
+                _ => {}
             }
         }
         match action {
@@ -288,7 +300,7 @@ fn replay(path: &Path, definition: &Value, native: &Path, mut expected: Value, h
                 trace.cancelled = std::mem::take(&mut cancelled);
                 trace.assert_valid();
             }
-            "oap-control" => {
+            "oxap-control" => {
                 let session = session.as_ref().unwrap();
                 match control {
                     "resolve" => {
@@ -466,7 +478,8 @@ fn catalog_cases_match_the_shared_trace() {
         }
         assert!(replayed_versions.insert(label));
         let manifest = read(&dir.join("manifest.json"));
-        assert_eq!(manifest["tag"], label);
+        let cli_version = &version.component("cli").unwrap().version;
+        assert_eq!(manifest["tag"], cli_version.as_str());
         let cases = manifest["cases"].as_array().unwrap();
         assert!(!cases.is_empty());
         let mut ids = HashSet::new();
@@ -475,7 +488,7 @@ fn catalog_cases_match_the_shared_trace() {
             let definition = read(&path.join("case.json"));
             assert_eq!(definition["id"], case["id"]);
             let native = path.join(definition["native"].as_str().unwrap());
-            let expected = read(&path.join(definition["expected_oap"].as_str().unwrap()));
+            let expected = read(&path.join(definition["expected_oxap"].as_str().unwrap()));
             let id = case["id"].as_str().unwrap();
             assert!(ids.insert(id), "duplicate case {label}/{id}");
             let historical = label != pin().label;

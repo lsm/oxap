@@ -67,7 +67,7 @@ fn a_descriptor_reader_retains_the_named_roots_and_descriptors() {
 #[test]
 fn two_label_core_types_reserve_their_namespace() {
     let directory = std::env::temp_dir().join(format!(
-        "oap-pack-core-roots-{}-{}",
+        "oxap-pack-core-roots-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

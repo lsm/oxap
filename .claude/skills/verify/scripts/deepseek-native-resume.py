@@ -330,14 +330,14 @@ def main():
         return
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, help="Zig oxap binary")
-    parser.add_argument("--goap", type=Path, help="Go goap binary")
-    parser.add_argument("--rust-hub", type=Path, help="Rust oap-rust-hub binary")
+    parser.add_argument("--goxap", type=Path, help="Go goxap binary")
+    parser.add_argument("--rust-hub", type=Path, help="Rust oxap-rust-hub binary")
     args = parser.parse_args()
     hubs = []
     if args.binary:
         hubs.append(("zig", [str(args.binary.resolve()), "serve"]))
-    if args.goap:
-        hubs.append(("go", [str(args.goap.resolve()), "serve"]))
+    if args.goxap:
+        hubs.append(("go", [str(args.goxap.resolve()), "serve"]))
     if args.rust_hub:
         hubs.append(("rust", [str(args.rust_hub.resolve()), "serve"]))
     assert hubs, "name at least one hub binary"

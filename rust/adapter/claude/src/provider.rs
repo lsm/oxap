@@ -76,7 +76,7 @@ fn credential(provider: &Provider) -> Result<(&'static str, &str), Error> {
         AuthMode::None if !secret.is_empty() => {
             Err(refused("a provider with auth none takes no secret"))
         }
-        AuthMode::None => Ok((API_KEY, "oap-unauthenticated")),
+        AuthMode::None => Ok((API_KEY, "oxap-unauthenticated")),
         AuthMode::ApiKey if secret.is_empty() => {
             Err(refused("a provider with auth api_key needs a secret"))
         }

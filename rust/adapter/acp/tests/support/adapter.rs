@@ -11,7 +11,7 @@ use crate::process::ProcessConfig;
 fn opening_reuses_the_descriptor_built_with_the_adapter() {
     let adapter = Adapter::new(Config {
         process: ProcessConfig {
-            path: "/nonexistent/oap-acp-agent".into(),
+            path: "/nonexistent/oxap-acp-agent".into(),
             dir: "/".into(),
             ..ProcessConfig::default()
         },

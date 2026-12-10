@@ -22,14 +22,14 @@ def main():
     output = Path(parser.parse_args().output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
     parity = runpy.run_path(str(Path(__file__).with_name("rust-go-parity.py")))
-    goap, rust = parity["build"](output)
+    goxap, rust = parity["build"](output)
     fixtures = [f for f in json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
                 if f["id"].startswith(("compaction-", "session-settings-live-"))]
     results = []
     for fixture in fixtures:
         path = str(ROOT / "fixtures" / fixture["path"])
         reports = []
-        for language, command in (("go", [str(goap), "validate", "--format", "json"]),
+        for language, command in (("go", [str(goxap), "validate", "--format", "json"]),
                                   ("rust", [str(rust)])):
             run = subprocess.run(command + [path], cwd=ROOT, capture_output=True, text=True, timeout=60)
             (output / f"{fixture['id']}.{language}.json").write_text(run.stdout + run.stderr)

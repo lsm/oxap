@@ -611,7 +611,7 @@ Go expectation.
 The Go corpus test decodes every script line into `rpc.NotificationMessage` /
 `rpc.IncomingRequest` values and additionally asserts each frame's
 classification against `mapping.json` and `omissions.json`. The Zig driver
-reads only `native.jsonl` and `expected-oap.json`; `case.json`, `mapping.json`
+reads only `native.jsonl` and `expected-oxap.json`; `case.json`, `mapping.json`
 and `omissions.json` are the Go side's obligation and the Zig side does not
 duplicate it.
 

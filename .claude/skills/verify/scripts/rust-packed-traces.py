@@ -79,11 +79,11 @@ def run(command, output, label):
     return result
 
 
-def load_refusal(goap, rust, fixture, output, tolerant=False):
+def load_refusal(goxap, rust, fixture, output, tolerant=False):
     directories = [ROOT / "fixtures" / p for p in [fixture["path"], *fixture.get("packs", [])]]
     flags = [argument for directory in directories for argument in ["--pack", directory]]
     core = ROOT / "fixtures/valid/core-completed.json"
-    go = run([goap, "validate", "--format", "json", "--mode", "tolerant" if tolerant else "strict", *flags, core], output, fixture["id"] + ".go")
+    go = run([goxap, "validate", "--format", "json", "--mode", "tolerant" if tolerant else "strict", *flags, core], output, fixture["id"] + ".go")
     rs = run([rust, *(["--tolerant"] if tolerant else []), *flags, core], output, fixture["id"] + ".rust")
     go_codes = sorted(set(re.findall(r"\b(?:pack_[a-z_]+|ext_claim_without_pack)\b", go.stderr)))
     rust_codes = json.loads(rs.stdout)["load_codes"]
@@ -96,9 +96,9 @@ def shape(diagnostics):
     return sorted((d["phase"], d["code"], d.get("index", 0)) for d in diagnostics or [])
 
 
-def compare(goap, rust, trace, directories, expected, output, label):
+def compare(goxap, rust, trace, directories, expected, output, label):
     flags = [argument for directory in directories for argument in ["--pack", directory]]
-    go = run([goap, "validate", "--format", "json", *flags, trace], output, label + ".go")
+    go = run([goxap, "validate", "--format", "json", *flags, trace], output, label + ".go")
     rs = run([rust, *flags, trace], output, label + ".rust")
     go_report = json.loads(go.stdout)[0]
     rust_report = json.loads(rs.stdout)
@@ -114,25 +114,25 @@ def compare(goap, rust, trace, directories, expected, output, label):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", required=True)
-    parser.add_argument("--zig", type=Path, help="Rebuilt oapx binary for the shared reply-role controls")
+    parser.add_argument("--zig", type=Path, help="Rebuilt oxap binary for the shared packed controls")
     arguments = parser.parse_args()
     output = Path(arguments.output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
     rust = build_native(output)
-    goap = output / "goap"
-    result = run(["go", "build", "-o", goap, "./go/cmd/goap"], output, "go-build")
+    goxap = output / "goxap"
+    result = run(["go", "build", "-o", goxap, "./go/cmd/goxap"], output, "go-build")
     assert result.returncode == 0, result.stderr
     manifest = json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
     results = []
     for fixture in manifest:
         if fixture["kind"] == "load-invalid":
-            results.append({"id":fixture["id"], "load_codes":load_refusal(goap, rust, fixture, output)})
+            results.append({"id":fixture["id"], "load_codes":load_refusal(goxap, rust, fixture, output)})
         elif fixture.get("packs") and fixture.get("mode", "strict") == "strict":
-            results.append(compare(goap, rust, ROOT / "fixtures" / fixture["path"],
+            results.append(compare(goxap, rust, ROOT / "fixtures" / fixture["path"],
                                    [ROOT / "fixtures" / p for p in fixture["packs"]],
                                    fixture.get("codes", []), output, fixture["id"]))
     descriptor = ROOT / "fixtures/packs/descriptor-member"
-    results.append(compare(goap, rust, descriptor / "fixtures/region-on-stale-descriptor.json",
+    results.append(compare(goxap, rust, descriptor / "fixtures/region-on-stale-descriptor.json",
                            [descriptor], ["stale_capability_revision", "unavailable_capability"],
                            output, "stale-descriptor-member-gate"))
     storage = ROOT / "fixtures/packs/storage"
@@ -200,12 +200,12 @@ def main():
     trace.insert(3, event)
     path = output / "packed-scope-partial-decode.json"
     path.write_text(json.dumps(trace))
-    results.append(compare(goap, rust, path, [ROOT / "fixtures/packs/reply-roles"],
+    results.append(compare(goxap, rust, path, [ROOT / "fixtures/packs/reply-roles"],
                            ["scope_mismatch"], output, "packed-scope-partial-decode"))
     for label, trace, expected in mutations:
         path = output / (label + ".json")
         path.write_text(json.dumps(trace))
-        results.append(compare(goap, rust, path, [storage], expected, output, label))
+        results.append(compare(goxap, rust, path, [storage], expected, output, label))
     roles = output / "roles"
     roles.mkdir()
     request, response, event = ["com.example.roles." + name for name in ["operation.response", "answer.request", "event.request"]]
@@ -227,7 +227,7 @@ def main():
     trace[4]["payload"]["com.example.descriptor.region"] = image
     path = output / "stale-descriptor-member-image.json"
     path.write_text(json.dumps(trace))
-    judgment = compare(goap, rust, path, [image_pack], ["stale_capability_revision", "unavailable_capability"],
+    judgment = compare(goxap, rust, path, [image_pack], ["stale_capability_revision", "unavailable_capability"],
                        output, "stale-descriptor-member-image")
     assert judgment["diagnostics"] == [
         ("semantic", "stale_capability_revision", 4),
@@ -243,7 +243,7 @@ def main():
     ]:
         path = output / (label + ".json")
         path.write_text(json.dumps(trace))
-        results.append(compare(goap, rust, path, [roles], expected, output, label))
+        results.append(compare(goxap, rust, path, [roles], expected, output, label))
     misleading = output / "event-reply-field"
     misleading.mkdir()
     descriptor = json.loads((roles / "pack.json").read_text())
@@ -254,14 +254,14 @@ def main():
     (misleading / "types.json").write_text((roles / "types.json").read_text())
     path = output / "nonresponse-replies-to-is-ignored.json"
     path.write_text(json.dumps([envelope(request,"request",{}), envelope(response,"response",{},in_reply_to="request")]))
-    results.append(compare(goap, rust, path, [misleading], [], output, "nonresponse-replies-to-is-ignored"))
+    results.append(compare(goxap, rust, path, [misleading], [], output, "nonresponse-replies-to-is-ignored"))
     core_target = output / "core-reply-field"
     core_target.mkdir()
     descriptor = json.loads((misleading / "pack.json").read_text())
     descriptor["envelope_types"][0]["replies_to"] = "capabilities.request"
     (core_target / "pack.json").write_text(json.dumps(descriptor))
     (core_target / "types.json").write_text((roles / "types.json").read_text())
-    results.append(compare(goap, rust, ROOT / "fixtures/valid/core-completed.json", [core_target], [], output, "core-reply-target-is-preserved"))
+    results.append(compare(goxap, rust, ROOT / "fixtures/valid/core-completed.json", [core_target], [], output, "core-reply-target-is-preserved"))
     no_result = output / "no-result"
     no_result.mkdir()
     request_a = "com.example.noresult.read"
@@ -281,14 +281,16 @@ def main():
     ]:
         path = output / (label + ".json")
         path.write_text(json.dumps([envelope(request_a, "read", {}), response_envelope]))
-        results.append(compare(goap, rust, path, [no_result], expected, output, label))
+        results.append(compare(goxap, rust, path, [no_result], expected, output, label))
     if arguments.zig:
         zig_results = []
         for fixture in manifest:
-            if "packs/reply-roles" not in fixture.get("packs", []):
-                continue
             label = fixture["id"]
-            result = run([arguments.zig.resolve(), "validate", "--pack", ROOT / "fixtures/packs/reply-roles",
+            packs = fixture.get("packs", [])
+            if "packs/reply-roles" not in packs and label != "ext-pack-cross-ref-declared":
+                continue
+            flags = [argument for pack in packs for argument in ["--pack", ROOT / "fixtures" / pack]]
+            result = run([arguments.zig.resolve(), "validate", *flags,
                           ROOT / "fixtures" / fixture["path"]], output, label + ".zig")
             codes = sorted(set(re.findall(r"semantic ([a-z_]+) at", result.stdout)))
             expected = sorted(fixture.get("codes", []))
@@ -296,7 +298,7 @@ def main():
             assert codes == expected, (label, codes, expected)
             assert result.stdout.startswith("PASS " if fixture["valid"] else "FAIL "), (label, result.stdout)
             zig_results.append({"id":label, "exit":result.returncode, "codes":codes})
-        assert len(zig_results) == 3, zig_results
+        assert len(zig_results) == 4, zig_results
         (output / "zig-results.json").write_text(json.dumps(zig_results, indent=2) + "\n")
     (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     print(f"PASS: {len(results)} native strict packed trace/load cases agree on verdict, phase, code and index")

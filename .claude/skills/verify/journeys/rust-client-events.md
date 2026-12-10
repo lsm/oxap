@@ -4,7 +4,7 @@ Use the shared toolchain setup from `SKILL.md`, then run from the repository roo
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-client --test events
-python3 .claude/skills/verify/scripts/rust-client-events.py --output-dir /tmp/oap-client-events-<unique>
+python3 .claude/skills/verify/scripts/rust-client-events.py --output-dir /tmp/oxap-client-events-<unique>
 ```
 
 The tests drive `Session::events` on the Rust Hub in process and against a stub
@@ -30,7 +30,7 @@ That test opens one session through an unbounded client first: a hub's first
 open compiles the envelope schema, and on a loaded runner that alone outlasted
 the short timeout and failed the test at `open`.
 
-The script builds `oap-rust-hub`, the `events` example and `goap`, starts each
+The script builds `oxap-rust-hub`, the `events` example and `goxap`, starts each
 hub with a memory adapter, and runs the example with and without `validate`.
 Require exit 0 and the PASS line. Each run opens a session, opens its event
 stream, submits one message, cancels the run, and prints every envelope until

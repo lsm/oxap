@@ -49,8 +49,8 @@ def main():
     (project / "src/main.rs").write_text(CONSUMER)
     build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"), "--target-dir", str(ROOT / "rust/target")], "consumer-build")
     assert build.returncode == 0, build.stderr
-    goap = output / "goap"
-    build = run(["go", "build", "-o", str(goap), "./go/cmd/goap"], "go-build")
+    goxap = output / "goxap"
+    build = run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], "go-build")
     assert build.returncode == 0, build.stderr
     consumer = ROOT / "rust/target/debug/pack-resource-consumer"
     fixtures = json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
@@ -115,7 +115,7 @@ def main():
     for label, paths, codes in cases:
         rust = run([str(consumer), *map(str, paths)], label + ".rust")
         data = json.loads(rust.stdout)
-        args = [str(goap), "validate", "--format", "json"]
+        args = [str(goxap), "validate", "--format", "json"]
         for path in paths:
             args += ["--pack", str(path)]
         go = run(args + [str(ROOT / "fixtures/valid/core-completed.json")], label + ".go")
@@ -128,7 +128,7 @@ def main():
     positive = run([str(consumer), str(ROOT / "fixtures/packs/storage"), str(ROOT / "fixtures/packs/index")], "shared-positive")
     data = json.loads(positive.stdout)
     assert positive.returncode == 0 and len(data["documents"]) == 2 and data["manifests"] == 1, data
-    storage = "https://open-agent-protocol.local/ext/com.example.storage/1.0.0/storage.schema.json"
+    storage = "https://oxap.invalid/ext/com.example.storage/1.0.0/storage.schema.json"
     assert data["documents"][storage]["$defs"]["objectsRead"]["properties"]["type"]["const"] == "com.example.storage.objects.read", data
     (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
     print(f"PASS: {len(results)} public Rust/Go cases agree, with shared positive resources retained")

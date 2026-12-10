@@ -2019,14 +2019,14 @@ pub const Frontend = struct {
 
     pub fn capabilities(self: *Frontend, arena: std.mem.Allocator, name: []const u8) !Outcome {
         self.next_envelope += 1;
-        const correlation = try std.fmt.allocPrint(arena, "oap-request-{d}", .{self.next_envelope});
+        const correlation = try std.fmt.allocPrint(arena, "oxap-request-{d}", .{self.next_envelope});
         const descriptor = self.hub.probe(name) catch |err| switch (err) {
             error.UnknownAdapter => return .{ .refused = .{ .code = "unknown_adapter", .message = try std.fmt.allocPrint(arena, "no adapter \"{s}\"", .{name}) } },
             error.OutOfMemory => return error.OutOfMemory,
             else => return .{ .refused = .{ .code = "probe_failed", .message = try std.fmt.allocPrint(arena, "the adapter \"{s}\" could not be probed", .{name}) } },
         };
         self.next_envelope += 1;
-        const answer_id = try std.fmt.allocPrint(arena, "oap-response-{d}", .{self.next_envelope});
+        const answer_id = try std.fmt.allocPrint(arena, "oxap-response-{d}", .{self.next_envelope});
         const declared = try contract.servedFeatures(arena, descriptor.features, true);
         const definitions = try arena.dupe(oxap_types.ToolDefinition, descriptor.tools);
         const sources = try arena.dupe(oxap_types.ToolSourceDescriptor, descriptor.sources);
@@ -2053,9 +2053,9 @@ pub const Frontend = struct {
             return .{ .refused = try self.stateRefusal(arena, err, session_id) };
         };
         self.next_envelope += 1;
-        const answer_id = try std.fmt.allocPrint(arena, "oap-response-{d}", .{self.next_envelope});
+        const answer_id = try std.fmt.allocPrint(arena, "oxap-response-{d}", .{self.next_envelope});
         self.next_envelope += 1;
-        const correlation = try std.fmt.allocPrint(arena, "oap-request-{d}", .{self.next_envelope});
+        const correlation = try std.fmt.allocPrint(arena, "oxap-request-{d}", .{self.next_envelope});
         const envelope = oxap_types.Envelope{
             .id = answer_id,
             .in_reply_to = correlation,
@@ -2072,7 +2072,7 @@ pub const Frontend = struct {
 
     fn responseId(self: *Frontend, arena: std.mem.Allocator) ![]const u8 {
         self.next_envelope += 1;
-        return std.fmt.allocPrint(arena, "oap-response-{d}", .{self.next_envelope});
+        return std.fmt.allocPrint(arena, "oxap-response-{d}", .{self.next_envelope});
     }
 
     pub fn submitControl(self: *Frontend, arena: std.mem.Allocator, id: []const u8, value: std.json.Value) !Control {
@@ -2459,6 +2459,7 @@ pub const Frontend = struct {
         const opened = self.hub.openReporting(arena, adapter, .{
             .session_id = open.session_id orelse "",
             .metadata = metadata,
+            .message_json = open.message_json,
             .capability_revision = envelope.capability_revision,
             .subscribe = open.subscribe,
             .reopen = open.reopen,
@@ -2468,6 +2469,8 @@ pub const Frontend = struct {
             .tool_sources_json = try substitutedSources(arena, self.hub, open.tool_sources_json),
             .reasoning_level = open.reasoning_level,
             .compaction_policy_json = open.compaction_policy_json,
+            .tool_choice_json = open.tool_choice_json,
+            .skill_choice_json = open.skill_choice_json,
             .directory = request.directory orelse "",
         }, &refused) catch |err| {
             try ownRevisions(arena, &refused);
@@ -2510,7 +2513,7 @@ pub const Frontend = struct {
             return .{ .refused = interrupted_unsettled };
         };
         self.next_envelope += 1;
-        const answer_id = try std.fmt.allocPrint(arena, "oap-response-{d}", .{self.next_envelope});
+        const answer_id = try std.fmt.allocPrint(arena, "oxap-response-{d}", .{self.next_envelope});
         const opened_envelope = oxap_types.Envelope{
             .id = answer_id,
             .in_reply_to = envelope.id,
@@ -2612,7 +2615,16 @@ pub const Frontend = struct {
                 .{ .key = "expected_revision", .value = refused.expected_revision },
                 .{ .key = "current_revision", .value = refused.current_revision },
             })),
-            error.UnsupportedFeature, error.ToolCatalogUnavailable => try refusalWith(arena, "unsupported_feature", "the adapter does not advertise a feature the request elected", try detailForReason(arena, refused.reason)),
+            error.UnsupportedFeature, error.ToolCatalogUnavailable => blk: {
+                const reason = refused.reason;
+                const message = if (reason.feature.len == 0 or reason.reason.len == 0)
+                    "the adapter does not advertise a feature the request elected"
+                else if (reason.detail.len > 0)
+                    try std.fmt.allocPrint(arena, "adapter: unsupported input: {s} ({s}): {s}", .{ reason.feature, reason.reason, reason.detail })
+                else
+                    try std.fmt.allocPrint(arena, "adapter: unsupported input: {s} ({s})", .{ reason.feature, reason.reason });
+                break :blk try refusalWith(arena, "unsupported_feature", message, try detailForReason(arena, reason));
+            },
             error.CapabilityDegraded => try refusalWith(arena, "capability_degraded", "a feature the request did not opt into is degraded", try featureOnly(arena, refused.reason)),
             error.ModelNotFound => try refusalWith(arena, "model_not_found", "the open names a model the adapter's catalog does not carry", try arena.dupe(oxap_types.DetailEntry, &.{.{ .key = "model_id", .value = refused.reason.model_id }})),
             error.AdapterDescriptorUnbound => .{ .code = "internal", .message = "the adapter descriptor carries no capability revision" },
@@ -2631,9 +2643,9 @@ pub const Frontend = struct {
             return .{ .refused = try self.catalogRefusal(arena, err, session_id, contract.feature_models_list, "internal") };
         };
         self.next_envelope += 1;
-        const answer_id = try std.fmt.allocPrint(arena, "oap-response-{d}", .{self.next_envelope});
+        const answer_id = try std.fmt.allocPrint(arena, "oxap-response-{d}", .{self.next_envelope});
         self.next_envelope += 1;
-        const correlation = try std.fmt.allocPrint(arena, "oap-request-{d}", .{self.next_envelope});
+        const correlation = try std.fmt.allocPrint(arena, "oxap-request-{d}", .{self.next_envelope});
         const envelope = oxap_types.Envelope{
             .id = answer_id,
             .in_reply_to = correlation,
@@ -2646,7 +2658,7 @@ pub const Frontend = struct {
 
     fn requestId(self: *Frontend, arena: std.mem.Allocator) ![]const u8 {
         self.next_envelope += 1;
-        return std.fmt.allocPrint(arena, "oap-request-{d}", .{self.next_envelope});
+        return std.fmt.allocPrint(arena, "oxap-request-{d}", .{self.next_envelope});
     }
 
     pub fn tools(self: *Frontend, arena: std.mem.Allocator, session_id: ?[]const u8, degraded: []const []const u8) !Outcome {
@@ -2657,7 +2669,7 @@ pub const Frontend = struct {
             return .{ .refused = try self.catalogRefusal(arena, err, session_id orelse "", contract.feature_tools_list, "tools_failed") };
         };
         self.next_envelope += 1;
-        const answer_id = try std.fmt.allocPrint(arena, "oap-response-{d}", .{self.next_envelope});
+        const answer_id = try std.fmt.allocPrint(arena, "oxap-response-{d}", .{self.next_envelope});
         const correlation = try self.requestId(arena);
         const envelope = oxap_types.Envelope{
             .id = answer_id,
@@ -3934,8 +3946,8 @@ test "state answers a daemon-minted envelope and refuses an unknown session" {
     try harness.send("{\"id\":1,\"op\":\"state\",\"session_id\":\"asked\"}");
     const envelope = (try harness.lastValue()).object.get("result").?;
     try testing.expectEqualStrings("session.state.response", try textMember(harness.arena(), envelope, "type"));
-    try testing.expectEqualStrings("oap-response-1", try textMember(harness.arena(), envelope, "id"));
-    try testing.expectEqualStrings("oap-request-2", try textMember(harness.arena(), envelope, "in_reply_to"));
+    try testing.expectEqualStrings("oxap-response-1", try textMember(harness.arena(), envelope, "id"));
+    try testing.expectEqualStrings("oxap-request-2", try textMember(harness.arena(), envelope, "in_reply_to"));
     try testing.expectEqualStrings("asked", try textMember(harness.arena(), envelope, "session_id"));
     const payload = envelope.object.get("payload").?;
     try testing.expectEqualStrings("asked", try textMember(harness.arena(), payload, "session_id"));
@@ -4273,8 +4285,8 @@ test "models and tools answer a catalog, stamped with the lister's revision" {
     try harness.send("{\"id\":1,\"op\":\"models\",\"session_id\":\"catalog\"}");
     const models = (try harness.lastValue()).object.get("result").?;
     try testing.expectEqualStrings("models.response", try textMember(harness.arena(), models, "type"));
-    try testing.expectEqualStrings("oap-response-1", try textMember(harness.arena(), models, "id"));
-    try testing.expectEqualStrings("oap-request-2", try textMember(harness.arena(), models, "in_reply_to"));
+    try testing.expectEqualStrings("oxap-response-1", try textMember(harness.arena(), models, "id"));
+    try testing.expectEqualStrings("oxap-request-2", try textMember(harness.arena(), models, "in_reply_to"));
     try testing.expectEqualStrings("catalog", try textMember(harness.arena(), models, "session_id"));
     try testing.expectEqualStrings("reference-lister-v2", try textMember(harness.arena(), models, "capability_revision"));
     const models_payload = models.object.get("payload").?;
@@ -4283,8 +4295,8 @@ test "models and tools answer a catalog, stamped with the lister's revision" {
     try harness.send("{\"id\":2,\"op\":\"tools\",\"session_id\":\"catalog\"}");
     const tools = (try harness.lastValue()).object.get("result").?;
     try testing.expectEqualStrings("action.tools.list.response", try textMember(harness.arena(), tools, "type"));
-    try testing.expectEqualStrings("oap-response-3", try textMember(harness.arena(), tools, "id"));
-    try testing.expectEqualStrings("oap-request-4", try textMember(harness.arena(), tools, "in_reply_to"));
+    try testing.expectEqualStrings("oxap-response-3", try textMember(harness.arena(), tools, "id"));
+    try testing.expectEqualStrings("oxap-request-4", try textMember(harness.arena(), tools, "in_reply_to"));
     try testing.expectEqualStrings("reference-lister-v2", try textMember(harness.arena(), tools, "capability_revision"));
     _ = opened;
 }

@@ -18,7 +18,7 @@ struct Daemon {
 
 impl Daemon {
     fn start() -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_oap-rust-hub"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"))
             .args(["serve", "--addr", "127.0.0.1:0"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -146,7 +146,7 @@ fn a_first_signal_drains_naming_the_live_run_and_a_second_forces_the_http_hub_ou
     daemon.signal("INT");
     assert_eq!(
         daemon.logged("shutting down gracefully"),
-        format!("oap-rust-hub: shutting down gracefully; still active: s/{run}; 0 queued run(s) held for the next start; 0 lost; signal again to force")
+        format!("oxap-rust-hub: shutting down gracefully; still active: s/{run}; 0 queued run(s) held for the next start; 0 lost; signal again to force")
     );
     let (status, refused) = open(&daemon, "t");
     assert_eq!(
@@ -156,7 +156,7 @@ fn a_first_signal_drains_naming_the_live_run_and_a_second_forces_the_http_hub_ou
     daemon.signal("TERM");
     assert_eq!(
         daemon.logged("forced"),
-        format!("oap-rust-hub: forced shutdown; cut off: s/{run}")
+        format!("oxap-rust-hub: forced shutdown; cut off: s/{run}")
     );
     assert!(daemon.exits().success());
 }
@@ -168,7 +168,7 @@ fn a_signal_with_nothing_running_stops_the_http_hub_at_once() {
     daemon.signal("TERM");
     assert_eq!(
         daemon.logged("shutting down"),
-        "oap-rust-hub: shutting down gracefully; still active: none; 0 queued run(s) held for the next start; 0 lost; signal again to force"
+        "oxap-rust-hub: shutting down gracefully; still active: none; 0 queued run(s) held for the next start; 0 lost; signal again to force"
     );
     assert!(daemon.exits().success());
 }

@@ -1,12 +1,12 @@
 # Rust and Go validators, fixture by fixture
 
-Lane A's shared check (#1440). It builds `goap` and a standalone consumer of
+Lane A's shared check (#1440). It builds `goxap` and a standalone consumer of
 the public Rust validator once, then judges manifest fixtures with both consumers.
 Both load the fixture's packs and receive its declared validation mode, using the
 provider validator for provider traces:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-go-parity.py --output-dir /tmp/oap-rust-go-<unique-name>
+python3 .claude/skills/verify/scripts/rust-go-parity.py --output-dir /tmp/oxap-rust-go-<unique-name>
 ```
 
 Each fixture must draw the same phase, code, envelope and pointer from both

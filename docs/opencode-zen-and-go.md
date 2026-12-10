@@ -1,6 +1,6 @@
 # OpenCode Zen and OpenCode Go
 
-OpenCode sells model access two ways, and oapx keeps them as two provider rows.
+OpenCode sells model access two ways, and oxap keeps them as two provider rows.
 One OpenCode key works for both: the balance and the plan bill the same account
 through different offerings.
 
@@ -38,7 +38,7 @@ to the OpenCode client: a direct call answers `FreeTierError` ("OpenCode's free
 tier can only be used from within OpenCode"). So the `opencode-zen` and
 `opencode-go` rows offer no `-free` id, discovered or named in
 `~/.oxap/providers.json`, unless that file moves the row to another base URL, and
-oapx reaches those models only through an OpenCode server it runs, never by
+oxap reaches those models only through an OpenCode server it runs, never by
 presenting itself as OpenCode's client from its own loop.
 
 The terminal UI is that route: when an `opencode` it has been tested with is

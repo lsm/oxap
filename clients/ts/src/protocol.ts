@@ -509,6 +509,8 @@ export interface SessionOpenRequest {
   recovery?: RecoveryMetadata;
   reasoning_level?: ReasoningLevel;
   compaction_policy?: CompactionPolicy;
+  tool_choice?: ToolChoicePolicy;
+  skill_choice?: SkillChoice;
 }
 
 export type ReasoningLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
@@ -641,6 +643,8 @@ export interface SessionState {
   context_usage?: ContextUsage;
   reasoning_level?: ReasoningLevel;
   compaction_policy?: CompactionPolicy;
+  tool_choice?: ToolChoicePolicy;
+  skill_choice?: SkillChoice;
 }
 
 export type SessionTaskStatus = 'pending' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled';

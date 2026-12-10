@@ -171,7 +171,7 @@ def provider(binary, env, root):
     config.write_text(json.dumps({'provider': {'http': f'127.0.0.1:{port}'}}))
     listening = Listening(command, env, root, port)
     try:
-        status, media, body = listening.post('/oap/v0.1/provider', retired)
+        status, media, body = listening.post('/oxap/v0.1/provider', retired)
         expect('zig provider HTTP: retired request refused 200 with one unary error envelope',
                status == 200 and (media or '').startswith('application/json') and provider_error(body, 'old-p'),
                {'status': status, 'body': body})
@@ -194,7 +194,7 @@ def provider(binary, env, root):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--goap', required=True)
+    parser.add_argument('--goxap', required=True)
     parser.add_argument('--rust-hub', required=True)
     parser.add_argument('--oxap', required=True)
     args = parser.parse_args()
@@ -206,7 +206,7 @@ def main():
                'XDG_DATA_HOME': str(root / 'data'), 'XDG_CONFIG_HOME': str(root / 'config'),
                'OXAP_KEYCHAIN_SERVICE': service}
         try:
-            for name, binary in [('go', args.goap), ('rust', args.rust_hub), ('zig', args.oxap)]:
+            for name, binary in [('go', args.goxap), ('rust', args.rust_hub), ('zig', args.oxap)]:
                 binary = str(Path(binary).resolve())
                 hub_stdio(name, binary, env, root)
                 hub_http(name, binary, env, root)

@@ -4,7 +4,7 @@ Use the shared toolchain setup from `SKILL.md`, then run from the repository roo
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml -p oxap-client --test session
-python3 .claude/skills/verify/scripts/rust-client-session.py --output-dir /tmp/oap-client-session-<unique>
+python3 .claude/skills/verify/scripts/rust-client-session.py --output-dir /tmp/oxap-client-session-<unique>
 ```
 
 The tests drive `Session::submit`, `cancel`, `state`, `close`, `tools`,
@@ -19,7 +19,7 @@ envelope id its caller chose (`submit_with_envelope_id`), `final_text` reading
 only a `run.completed`, and requests going through a caller-built HTTP client
 (`with_http_client`).
 
-The script builds `oap-rust-hub`, the `session` example and `goap`, starts each
+The script builds `oxap-rust-hub`, the `session` example and `goxap`, starts each
 hub with a memory adapter, and runs the example with and without `validate`.
 Require exit 0 and the PASS line. The example talks to the hub through a
 caller-built `reqwest` client. Each run submits one message (accepted,

@@ -113,8 +113,8 @@ fn provided_discovery_refuses_unsatisfiable_definitions_before_spawn() {
         (vec![foreign], "echo".to_owned(), "elsewhere"),
         (vec![tool("echo"), tool("echo")], "echo".to_owned(), ""),
         (
-            vec![tool("mcp__oap__echo")],
-            "mcp__oap__echo".to_owned(),
+            vec![tool("mcp__oxap__echo")],
+            "mcp__oxap__echo".to_owned(),
             "",
         ),
         (vec![tool("Bash")], "Bash".to_owned(), ""),
@@ -470,6 +470,6 @@ fn provided_resolution_exchanges_results_in_both_orders_and_cancels_held_calls()
         wait_for("reply");
         block_on(session.close()).unwrap();
         assert!(dir.join("eof").is_file());
-        println!("PASS {mode}: OAP resolution, exact MCP reply, late refusal, and EOF");
+        println!("PASS {mode}: OXAP resolution, exact MCP reply, late refusal, and EOF");
     }
 }

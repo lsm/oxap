@@ -9,19 +9,19 @@ hub. Check the missing-Python skip with the isolated subprocess regression;
 then run the journey normally to ensure the supported surface still executes.
 
 ```sh
-go test ./go/cmd/goap -run '^TestHubOpenDirectorySkipsWithoutPython$' -count=1 -v
+go test ./go/cmd/goxap -run '^TestHubOpenDirectorySkipsWithoutPython$' -count=1 -v
 zig build --build-file zig/build.zig -Doptimize=ReleaseSafe -j4
-OAP_OAPX_BIN="$PWD/zig/zig-out/bin/oxap" go test ./go/cmd/goap -run '^TestHubOpenDirectory$' -count=1 -v
+OXAP_ZIG_BIN="$PWD/zig/zig-out/bin/oxap" go test ./go/cmd/goxap -run '^TestHubOpenDirectory$' -count=1 -v
 go test ./go/serve/servehttp -run '^TestAReopenDirectoryConflictIsABadRequest$' -count=1 -v
 zig build --build-file zig/build.zig test-unit-hub -Doptimize=ReleaseSafe -j4
 ```
 
-For retained wire, native-request and history artifacts, build `goap`, then
+For retained wire, native-request and history artifacts, build `goxap`, then
 run the same script once with each binary and a fresh output directory.
 
 ```sh
-go build -o /tmp/hub-directory-goap ./go/cmd/goap
-python3 .claude/skills/verify/scripts/hub-open-directory.py --binary /tmp/hub-directory-goap --output-dir /tmp/hub-directory-go-<unique-name>
+go build -o /tmp/hub-directory-goxap ./go/cmd/goxap
+python3 .claude/skills/verify/scripts/hub-open-directory.py --binary /tmp/hub-directory-goxap --output-dir /tmp/hub-directory-go-<unique-name>
 python3 .claude/skills/verify/scripts/hub-open-directory.py --binary zig/zig-out/bin/oxap --service-config --output-dir /tmp/hub-directory-zig-<unique-name>
 ```
 

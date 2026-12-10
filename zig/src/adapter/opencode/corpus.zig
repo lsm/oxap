@@ -391,7 +391,7 @@ fn runCase(allocator: std.mem.Allocator, registry: *const jsonschema.Registry, g
     const dir = try std.fs.path.join(scratch, &.{ root, id });
     const definition = try definitionOf(scratch, try readFile(scratch, try std.fs.path.join(scratch, &.{ dir, "case.json" })));
     const frames = try loadFrames(scratch, try readFile(scratch, try std.fs.path.join(scratch, &.{ dir, "native.jsonl" })));
-    const expected = try readFile(scratch, try std.fs.path.join(scratch, &.{ dir, "expected-oap.json" }));
+    const expected = try readFile(scratch, try std.fs.path.join(scratch, &.{ dir, "expected-oxap.json" }));
     if (adapter_corpus.isBlank(.zero_byte_only, expected)) return error.BlankExpectation;
 
     var played = try play(&arena, id, definition, frames);

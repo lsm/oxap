@@ -173,7 +173,7 @@ Source: [`decisions/0051-transcript-load.md`](../../decisions/0051-transcript-lo
 | `0051#4/2` | An entry with `truncated: true` MUST be the only entry on its page. | L89–96 | — | — | — | — |
 | `0051#4/3` | A `transcript.load.request` `limit` MUST lie in 1 to 500. | L90 | `schema_invalid` | schema | schema | schema |
 
-### [0051] 2. An entry is OAP's, and the transcript is a list
+### [0051] 2. An entry is OXAP's, and the transcript is a list
 
 Source: [`decisions/0051-transcript-load.md`](../../decisions/0051-transcript-load.md#2-an-entry-is-oaps-and-the-transcript-is-a-list).
 

@@ -15,7 +15,7 @@ pub(super) struct Controls {
     pub(super) calls_tool: bool,
 }
 
-fn unsatisfiable(feature: &str, detail: String) -> Error {
+pub(super) fn unsatisfiable(feature: &str, detail: String) -> Error {
     let control = UnsupportedControl {
         feature: feature.to_owned(),
         reason: CONTROL_UNSATISFIABLE,
@@ -39,20 +39,56 @@ fn callable(provided: &[ToolDefinition]) -> Vec<ToolDefinition> {
         .collect()
 }
 
-fn elect(provided: &[ToolDefinition], policy: Option<&ToolChoice>) -> Option<ToolDefinition> {
+fn elect(
+    provided: &[ToolDefinition],
+    policies: [Option<&ToolChoice>; 2],
+) -> Option<ToolDefinition> {
     let candidates = if provided.is_empty() {
         callable(provided)
     } else {
         provided.to_vec()
     };
     let catalog = catalog(provided);
-    candidates
-        .into_iter()
-        .find(|tool| policy.is_none_or(|policy| policy.permits(&tool.name, &catalog, true)))
+    candidates.into_iter().find(|tool| {
+        policies
+            .iter()
+            .flatten()
+            .all(|policy| policy.permits(&tool.name, &catalog, true))
+    })
+}
+
+pub(super) fn opening_tool_policy(
+    request: &crate::OpenRequest,
+    provided: &[ToolDefinition],
+) -> Result<Option<ToolChoice>, Error> {
+    let key = FEATURE_SESSION_TOOL_SELECTION;
+    let policy = ToolChoice::parse(request.tool_choice.as_deref())
+        .map_err(|err| unsatisfiable(key, err.to_string()))?;
+    if let Some(defect) = policy
+        .as_ref()
+        .filter(|_| !request.reopen)
+        .and_then(|policy| {
+            policy.unsatisfiable_with_constraints(
+                &catalog(provided),
+                true,
+                &UNEXCLUDABLE_TOOLS.map(str::to_owned),
+            )
+        })
+    {
+        return Err(Error::UnsupportedControl(Box::new(UnsupportedControl {
+            tool: defect.tool,
+            feature: key.to_owned(),
+            reason: CONTROL_UNSATISFIABLE,
+            detail: defect.reason.to_owned(),
+            ..UnsupportedControl::default()
+        })));
+    }
+    Ok(policy)
 }
 
 pub(super) fn admit(
     provided: &[ToolDefinition],
+    session_policy: Option<&ToolChoice>,
     request: &MessageSubmitRequest,
 ) -> Result<Controls, Error> {
     let mut controls = Controls {
@@ -98,7 +134,7 @@ pub(super) fn admit(
         },
         Ok(None) => {}
     }
-    match elect(provided, controls.choice.as_ref()) {
+    match elect(provided, [session_policy, controls.choice.as_ref()]) {
         Some(tool) => controls.elected = tool,
         None => controls.calls_tool = false,
     }
@@ -202,7 +238,7 @@ mod tests {
             ),
         ];
         for (choice, schema, feature, tool) in cases {
-            let (key, reason, named) = refused(admit(&[], &request(choice, schema)));
+            let (key, reason, named) = refused(admit(&[], None, &request(choice, schema)));
             assert_eq!(
                 (key.as_str(), reason, named.as_str()),
                 (feature, CONTROL_UNSATISFIABLE, tool),
@@ -217,13 +253,16 @@ mod tests {
             r#"{"allowed":["absent_tool"]}"#,
             r#"{"type":"object","required":"x"}"#,
         );
-        assert_eq!(refused(admit(&[], &both)).0, FEATURE_STRUCTURED_OUTPUT);
+        assert_eq!(
+            refused(admit(&[], None, &both)).0,
+            FEATURE_STRUCTURED_OUTPUT
+        );
         let with_model = MessageSubmitRequest {
             model_id: Some("no-such-model".into()),
             ..both
         };
         assert_eq!(
-            admit(&[], &with_model).err(),
+            admit(&[], None, &with_model).err(),
             Some(Error::ModelNotFound("no-such-model".into()))
         );
     }
@@ -235,7 +274,7 @@ mod tests {
             instructions: Some("Be terse.".into()),
             ..request(r#"{"allowed":["scripted_tool"]}"#, r#"{"type":"object"}"#)
         };
-        let controls = admit(&[], &full).unwrap();
+        let controls = admit(&[], None, &full).unwrap();
         assert_eq!(
             (controls.model.as_str(), controls.instructions.as_str()),
             (super::MODEL_SECONDARY, "Be terse.")
@@ -254,10 +293,13 @@ mod tests {
             ..ToolDefinition::default()
         }];
         assert_eq!(
-            admit(&provided, &request("", "")).unwrap().elected.name,
+            admit(&provided, None, &request("", ""))
+                .unwrap()
+                .elected
+                .name,
             "lookup"
         );
         let scripted_only = request(r#"{"allowed":["scripted_tool"]}"#, "");
-        assert!(!admit(&provided, &scripted_only).unwrap().calls_tool);
+        assert!(!admit(&provided, None, &scripted_only).unwrap().calls_tool);
     }
 }

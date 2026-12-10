@@ -1,11 +1,11 @@
 # AGENTS.md
 
-Open Agent Protocol (OAP): a CC0 draft protocol for the boundary between a
+OXAP: a CC0 draft protocol for the boundary between a
 control layer and an agent loop, with three peer implementations: the Zig runtime
 `oxap`, which is the product, a Go tree that serves Go users natively, and a
 Rust tree under `rust/` that is porting all of Go (Decision 0052). The
-Go tree's command is `goap`, and it is **internal to this repository**: it is
-run with `go run ./go/cmd/goap`, it is never installed, and it is not a second
+Go tree's command is `goxap`, and it is **internal to this repository**: it is
+run with `go run ./go/cmd/goxap`, it is never installed, and it is not a second
 product (Decision 0038: one released binary, and a library for every
 language). One invariant holds everywhere:
 an adapter over a third-party harness must emit traces the shared validator
@@ -25,8 +25,8 @@ The Zig runtime and the SDK wire have their own normative pair, which the
 protocol records do not cover and which is easy to miss now that they live in
 one file: `DESIGN.md` is authoritative for architecture, protocol boundaries,
 ownership, sequencing and transport posture, and
-`docs/v1-sdk-agent-provider-spec.md` was the normative SDK spec for the Makai v1
-wire, which is retired (#376): every SDK now speaks OAP to
+`docs/v1-sdk-agent-provider-spec.md` was the normative SDK spec for the retired v1 agent
+wire (#376). Every SDK now speaks OXAP to
 `oxap serve --config` with a generated service document. The v1 spec is
 historical. Read DESIGN.md before changing SDK or Zig protocol behavior.
 
@@ -45,12 +45,12 @@ order, failing on any `gofmt -l` output:
 test -z "$(gofmt -l .)"
 go run ./go/tools/nocomment --check
 go vet ./... && go test ./... && go test -race ./...
-go run ./go/cmd/goap check
+go run ./go/cmd/goxap check
 ```
 
 About 10 seconds. After changing the stdio binding, `serve/serveendpoint`, or
 the memory adapter's script, also run
-`go run ./go/cmd/goap conformance --command "go run ./go/cmd/goap serve agent"`; a
+`go run ./go/cmd/goxap conformance --command "go run ./go/cmd/goxap serve agent"`; a
 check it reports `skipped` is an obligation the endpoint does not carry, not one
 it failed.
 
@@ -78,7 +78,7 @@ and `cargo test --all-features`. `rust/sdk` is the thin SDK over `oxap`, and
 the rest of Go is ported into it crate by crate.
 
 TypeScript: `npm ci && npm test` at the root (the SDK) and in `clients/ts` (the
-daemon client). The latter builds `./go/cmd/goap`; set `OXAP_GO` if `go` is not on
+daemon client). The latter builds `./go/cmd/goxap`; set `OXAP_GO` if `go` is not on
 `PATH`, or `OXAP_TS_SKIP_INTEGRATION=1` to skip it.
 
 `OXAP_SDK_BINARY_PATH` is what gates the SDKs' real-binary coverage. Every test
@@ -159,31 +159,31 @@ A strict stack; lower layers never import higher ones.
 | --- | --- |
 | `protocol` | Envelope and the provider profile's `ProviderEnvelope`, typed ID domains, payload structs, `Type*` constants |
 | `schema` (repo root, `schema/embed.go`) | Embeds `schema/v0.1/*.json` (JSON Schema 2020-12) |
-| `harnesses` (repo root), `harness` | Embeds the harness catalog; `harness` loads it strictly and runs `goap check`'s drift rules |
+| `harnesses` (repo root), `harness` | Embeds the harness catalog; `harness` loads it strictly and runs `goxap check`'s drift rules |
 | `validation` | Decode (duplicate keys), schema, semantic state machine (`state.go`), typed diagnostic codes |
 | `adapter` | `Adapter`/`Session`/`EventStream`, error sentinels, `ValidateInputAnswer`, and `Memory` |
 | `adapter/adaptertest` | `Next`/`Drain`, `AssertProtocolValid*` |
 | `adapter/{acp,claude,codex/appserver,copilot,deepseek,hermes,opencode,pi}` | One per pinned upstream harness |
 | `serve` | Registry + multi-session hub, bounded fan-out, cursor replay; adds no semantics, never validates |
 | `serve/{servehttp,servestdio}` | HTTP+SSE and newline-JSON over one hub; `parity_test.go` enforces the mirror |
-| `cmd/goap` parity fixtures | one per harness plus `memory`; what the job is for, and what the corpora cover instead, is [`docs/parity-job.md`](docs/parity-job.md) |
+| `cmd/goxap` parity fixtures | one per harness plus `memory`; what the job is for, and what the corpora cover instead, is [`docs/parity-job.md`](docs/parity-job.md) |
 | `serve/serveendpoint`, `conformance` | One agent loop over raw envelopes, and the runner that checks it |
 | `client`, `clients/ts` | Far-side conformance proofs, invisible SSE resume |
-| `sdk` | The Go client for a running endpoint: it spawns `oxap serve --config` with both raw profiles and exposes `Auth`, `Models`, `Provider`, `Agent` over profiled envelopes. Every OAP envelope it sends or receives is a `protocol.Envelope` or, for the provider profile, a `protocol.ProviderEnvelope`, read from the line's own bytes; a line neither can read fails the request it answers. |
+| `sdk` | The Go client for a running endpoint: it spawns `oxap serve --config` with both raw profiles and exposes `Auth`, `Models`, `Provider`, `Agent` over profiled envelopes. Every OXAP envelope it sends or receives is a `protocol.Envelope` or, for the provider profile, a `protocol.ProviderEnvelope`, read from the line's own bytes; a line neither can read fails the request it answers. |
 | `provider`, `internal/providertest` | Provider wire evidence (Z.AI); no Go `model-provider-core` runtime yet |
-| `cmd/goap` | Dispatcher; `serve.go` wires signals, loopback allowlist, bounded shutdown |
+| `cmd/goxap` | Dispatcher; `serve.go` wires signals, loopback allowlist, bounded shutdown |
 
 `serve agent` (alias `endpoint`) and `conformance` are the endpoint-role pair, a
 different layer from `hub --stdio`. `hub --stdio` exposes the **hub** — fourteen ops, an adapter
 dimension, cursor replay, multiplexed subscriptions — each line wrapping an
 envelope in a transport object. `serve agent` exposes **one agent loop** carrying
-raw OAP envelopes, one per line, per `drafts/endpoint-stdio.md`.
+raw OXAP envelopes, one per line, per `drafts/endpoint-stdio.md`.
 
 ## Architecture — Zig
 
 `zig/src/`: hosts (`tools/oxap.zig`, which builds the `oxap` binary, and
 `tui/`) over the agent layer (`agent/`, `tools/`) over
-`protocol/{auth,provider,agent,tool,oap}/` over `transport.zig` +
+`protocol/{auth,provider,tool,oxap}/` over `transport.zig` +
 `transports/` over the streaming core (`ai_types`, `event_stream`,
 `api_registry`, `stream`, `model_catalog`) over `providers/` and `compat/`
 (wrappers over Zig 0.17 `std.Io`). `zig/src/adapter/` is the adapter port, run
@@ -209,7 +209,7 @@ external timeout, so a hang is visible instead of silent.
 
 `OXAP_KEYCHAIN_SERVICE` redirects the whole store — every read and write, not
 one item — so a local run can use a throwaway service. Use a genuinely unique
-name per run (`makai-test-$(uuidgen)`; `$(date +%s)-$$` collides between
+name per run (`oxap-test-$(uuidgen)`; `$(date +%s)-$$` collides between
 subshells). It is not isolation on its own, and the four gaps are why:
 
 1. It does not cover `~/.oxap/auth.json`. With no item under the overridden
@@ -240,11 +240,11 @@ Rules the source will not tell you:
 - **A provider's base URL and OAuth origin live in `providers/catalog.json` and
   nowhere else.** `build.zig` turns that file into typed rows
   (`providerCatalogDataModule`), so a Zig call site reads `provider_catalog` and
-  a value the catalog does not hold is a `compileError`; `goap check` fails a
+  a value the catalog does not hold is a `compileError`; `goxap check` fails a
   non-test Go or Zig literal that spells a catalogued base URL, and a test may
   still spell one because that is the assertion. A *credential or base-URL
   environment variable name* is read through the catalog but is not gated, so
-  keep the read in the catalog and let `goap check` grow the rule when a second
+  keep the read in the catalog and let `goxap check` grow the rule when a second
   one appears. A provider id and a wire id are **not** catalog-only: code
   compares them as literals, and the catalog's id list is what `custom_providers`
   reserves. Hoist a lookup to a file-scope const — that is where a
@@ -360,16 +360,16 @@ each version has a status (exactly one `current`; `supported`, `floor`,
 `retired`), its endpoint version and capability revision, its ledgers and
 corpus (`corpus_from` when the corpus was recorded at an older release), and
 per-platform artifact digests. A floor's corpus runs through the current
-adapter, so its expectations carry the current revision. `goap check` fails
+adapter, so its expectations carry the current revision. `goxap check` fails
 when a ledger or corpus is missing, a digest is in none of its version's
 ledgers, a corpus expects another revision, or a Go adapter's
 `CapabilityRevision` or `CorpusDirectory` differs from the current version.
 No tree spells a pin: Go reads `harnesses.Current("<id>")`, Zig reads the
 `harness_pins` module `build.zig` generates from the catalog, Rust reads
-`oxap_harness::current("<id>")`, and `goap check`
+`oxap_harness::current("<id>")`, and `goxap check`
 fails on any Go, Zig or Rust string literal equal to a catalog value. The shared
 descriptor uses `capability_revision`. If the catalog records a distinct
-`zig_capability_revision`, `TestBackendsMatchOapx` checks the expected Zig
+`zig_capability_revision`, `TestBackendsMatchOxap` checks the expected Zig
 descriptor and the shared behavior. Move an upstream pin by adding a version
 and a new corpus directory, never by editing one in place.
 
@@ -379,16 +379,16 @@ table over native events; `internal/rpc/` keeps one reader dispatching and one
 serialized writer sending, fail-closed with bounded lines; `internal/native/`
 holds pinned upstream types and nothing else. Adding an adapter also means a
 `case` in `serve/registry.go`, a registry example, and a README gate-table row.
-Keep `examples/oap-serve.json` usable by both trees; types implemented in only
-one tree need a separate example such as `examples/oap-serve-go-copilot.json`.
+Keep `examples/oxap-serve.json` usable by both trees; types implemented in only
+one tree need a separate example such as `examples/oxap-serve-go-copilot.json`.
 
 Corpus coverage is **not** uniform: what each manifest pins, what counts as a
 blank expectation, and how much of the codec is exercised differ per adapter.
 The README gate table and each `corpus_test.go` are the record.
 
-Real-process gates are skipped unless `OAP_<HARNESS>_SMOKE=1` or
-`OAP_<HARNESS>_INTEGRATION=1` is set with an absolute `OAP_<HARNESS>_BIN`, and
-every gate additionally accepts an optional `OAP_<HARNESS>_SHA256` binding the
+Real-process gates are skipped unless `OXAP_<HARNESS>_SMOKE=1` or
+`OXAP_<HARNESS>_INTEGRATION=1` is set with an absolute `OXAP_<HARNESS>_BIN`, and
+every gate additionally accepts an optional `OXAP_<HARNESS>_SHA256` binding the
 exact artifact digest. Both rules live in `adaptertest.VerifiedBinary`, which is
 the only implementation — a new gate gets them by calling it, and must, because
 a gate that resolves its own binary is how two adapters came to ignore a digest
@@ -410,11 +410,11 @@ deliberately absent from executable v0.1.
 
 ## Daemon trust model
 
-`goap serve` is a single-user local service: loopback bind by default, no auth,
+`goxap serve` is a single-user local service: loopback bind by default, no auth,
 `Host` allowlisted to loopback names on a loopback bind, and a restart kills
 every session. The registry config's `environment` list is an explicit
 allowlist — a child never inherits ambient variables that were not listed. Keep
-these when touching `serve/` or `cmd/goap/serve.go`.
+these when touching `serve/` or `cmd/goxap/serve.go`.
 
 `drafts/agent-service.md` is that trust model and the rest of the hub's wire written down
 as the specification every tree is judged against (Decisions 0032 and 0052). Every rule in
@@ -425,6 +425,9 @@ and the wrong side is fixed or the divergence recorded in its own section.
 
 ## Conventions
 
+- For work in `zig/`, follow the [Zig style guide](docs/style/zig.md).
+- For work in `rust/`, follow the [Rust style guide](docs/style/rust.md).
+- For work in `go/`, follow the [Go style guide](docs/style/go.md).
 - Commit subjects are `<area>: <imperative sentence>`, area being a package or
   adapter (`serve:`, `codex:`, `adapter:`, `zig:`, `fix:`).
 - Changing `schema/v0.1/*.json` requires matching edits to `protocol/`, the
@@ -432,7 +435,7 @@ and the wrong side is fixed or the divergence recorded in its own section.
 - The hub, codecs and clients never log envelope payloads or resolved
   environment values.
 - Foreign-harness identifiers stay in namespaced `extensions`; they never become
-  OAP identities.
+  OXAP identities.
 - If behavior changes, update the spec or draft it touches in the same PR, and
   say what changed in the PR description, because the release notes are written
   from it. A pull request does not edit `CHANGELOG.md`: the release process

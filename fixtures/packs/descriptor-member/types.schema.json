@@ -12,7 +12,7 @@
           "const": "com.example.descriptor.regions.list"
         },
         "session_id": {
-          "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+          "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
         },
         "payload": {
           "type": "object",
@@ -21,7 +21,7 @@
           ],
           "properties": {
             "session_id": {
-              "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+              "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
             }
           },
           "additionalProperties": false
@@ -39,7 +39,7 @@
           "const": "com.example.descriptor.regions.list.result"
         },
         "session_id": {
-          "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+          "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
         },
         "payload": {
           "type": "object",
@@ -49,7 +49,7 @@
           ],
           "properties": {
             "session_id": {
-              "$ref": "https://open-agent-protocol.local/v0.1/common.schema.json#/$defs/opaqueID"
+              "$ref": "https://oxap.invalid/v0.1/common.schema.json#/$defs/opaqueID"
             },
             "regions": {
               "type": "array",

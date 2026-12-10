@@ -3,14 +3,14 @@
 Follow shared setup in SKILL.md and run from the repository root:
 
 ```sh
-python3 .claude/skills/verify/scripts/rust-acp-session-bridge.py --output-dir /tmp/oap-session-bridge-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-model-switch.py --output-dir /tmp/oap-session-bridge-models-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-session.py --output-dir /tmp/oap-session-bridge-open-<unique>
-python3 .claude/skills/verify/scripts/rust-acp-prompt.py --output-dir /tmp/oap-session-bridge-native-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-session-bridge.py --output-dir /tmp/oxap-session-bridge-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-model-switch.py --output-dir /tmp/oxap-session-bridge-models-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-session.py --output-dir /tmp/oxap-session-bridge-open-<unique>
+python3 .claude/skills/verify/scripts/rust-acp-prompt.py --output-dir /tmp/oxap-session-bridge-native-<unique>
 (cd rust && cargo test -p oxap-adapter-acp)
 ```
 
-The `session_owner` public consumer opens an OAP session through the normal
+The `session_owner` public consumer opens an OXAP session through the normal
 adapter contract, using a credential-free synthetic ACP process with native
 queue capacity one. Its real child emits 256 idle notifications and an unknown
 reverse request. The recorded native response must be method-not-supported.
@@ -32,7 +32,7 @@ existing joining tests. Every failure cleans up its isolated process group.
 The model-switch journey is a Go/Rust differential regression. Its idle-inbound
 case must record the same native frames and successful model/reasoning update
 on both implementations. The previously failing case and its log establish the
-queue-overflow regression before this integration. Its returned-snapshot OAP
+queue-overflow regression before this integration. Its returned-snapshot OXAP
 exchange must still pass Go, Rust and Zig validators.
 
 Run the full baseline and Rust all-features suite too, and inspect the baseline

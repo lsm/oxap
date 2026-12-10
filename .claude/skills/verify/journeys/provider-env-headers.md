@@ -3,7 +3,7 @@
 Build ReleaseSafe with the shared setup in `SKILL.md`, then run:
 
 ```sh
-NODE_ENV=test python3 .claude/skills/verify/scripts/provider-env-headers.py /tmp/oap-provider-env-headers-<unique-name>
+NODE_ENV=test python3 .claude/skills/verify/scripts/provider-env-headers.py /tmp/oxap-provider-env-headers-<unique-name>
 ```
 
 Require exit 0 and `PASS`. An isolated served session uses a synthetic loopback

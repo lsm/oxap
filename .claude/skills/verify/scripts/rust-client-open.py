@@ -106,18 +106,18 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     target = output / "target"
     run(["cargo", "build", "--locked", "--manifest-path", str(ROOT / "rust/Cargo.toml"),
-         "-p", "oxap-serve", "--bin", "oap-rust-hub", "-p", "oxap-client",
+         "-p", "oxap-serve", "--bin", "oxap-rust-hub", "-p", "oxap-client",
          "--example", "open", "--target-dir", str(target)], output / "cargo.log")
-    goap = output / "goap"
-    run(["go", "build", "-o", str(goap), "./go/cmd/goap"], output / "go.log", cwd=ROOT)
+    goxap = output / "goxap"
+    run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], output / "go.log", cwd=ROOT)
     discover = target / "debug/examples/open"
     with tempfile.TemporaryDirectory(prefix="oap-client-open-") as temporary:
         root = Path(temporary)
         config = root / "hub.json"
         config.write_text(json.dumps({"adapters": {"memory": {"type": "memory"}}}))
-        probe("rust", [str(target / "debug/oap-rust-hub"), "serve", f"--config={config}"],
+        probe("rust", [str(target / "debug/oxap-rust-hub"), "serve", f"--config={config}"],
               discover, output, root)
-        probe("go", [str(goap), "serve", f"--config={config}"], discover, output, root)
+        probe("go", [str(goxap), "serve", f"--config={config}"], discover, output, root)
     print("PASS oxap-client opened named and minted sessions and read typed open refusals from the Rust and Go hubs, with and without envelope validation")
 
 

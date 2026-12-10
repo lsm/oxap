@@ -60,8 +60,8 @@ def main():
     (output / "pack-loader.html").write_text(page)
     words = html.unescape(re.sub(r"<[^>]+>", "", page))
     assert "Staged pack-loader construction" in words and "six loader slices" in words, words
-    goap = output / "goap"
-    build = run(["go", "build", "-o", str(goap), "./go/cmd/goap"], output, "go-build")
+    goxap = output / "goxap"
+    build = run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], output, "go-build")
     assert build.returncode == 0, build.stderr
     consumer = ROOT / "rust/target/debug/pack-stage-consumer"
     manifest = json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
@@ -97,7 +97,7 @@ def main():
         paths = fixture["directories"]
         rust = run([str(consumer), *map(str, paths)], output, fixture["id"] + ".rust")
         data = json.loads(rust.stdout)
-        args = [str(goap), "validate", "--format", "json"]
+        args = [str(goxap), "validate", "--format", "json"]
         for path in paths:
             args += ["--pack", str(path)]
         go = run(args + [str(ROOT / "fixtures/valid/core-completed.json")], output, fixture["id"] + ".go")

@@ -19,7 +19,7 @@ use oxap_provider_catalog::{
 };
 use serde_json::Value;
 
-const KEY: &str = "sk-oap-test";
+const KEY: &str = "sk-oxap-test";
 
 struct Seen {
     head: String,
@@ -125,7 +125,7 @@ fn runner_at(base: &str, wire: &str) -> Runner {
                     ..Endpoint::default()
                 }],
                 headers: BTreeMap::from([(
-                    "x-oap-tenant".to_owned(),
+                    "x-oxap-tenant".to_owned(),
                     HeaderValue::Literal("t1".into()),
                 )]),
                 ..Provider::default()
@@ -153,7 +153,7 @@ fn runner_at(base: &str, wire: &str) -> Runner {
     }
 }
 
-fn oap_wire(wire: &str) -> String {
+fn oxap_wire(wire: &str) -> String {
     match wire {
         "openai-completions" => "openai-chat-completions".into(),
         "google-generative-ai" | "google-gemini-cli" => format!("other:{wire}"),
@@ -175,7 +175,7 @@ fn run(runner: &Runner, payload: &str, cancelled: &dyn Fn() -> bool) -> Vec<Enve
 fn hello(wire: &str) -> String {
     format!(
         r#"{{"model_ref":"deepseek/{}@deepseek-v4-pro","messages":[{{"role":"user","content":"hi"}}]}}"#,
-        oap_wire(wire)
+        oxap_wire(wire)
     )
 }
 
@@ -202,7 +202,7 @@ fn both_wires_post_the_built_body_with_their_credential_and_the_catalog_headers(
             "openai-completions",
             "/v1/chat/completions",
             "authorization",
-            "Bearer sk-oap-test",
+            "Bearer sk-oxap-test",
         ),
         ("anthropic-messages", "/v1/messages", "x-api-key", KEY),
     ] {
@@ -210,7 +210,7 @@ fn both_wires_post_the_built_body_with_their_credential_and_the_catalog_headers(
         let runner = runner_at(&base, wire);
         let payload = format!(
             r#"{{"model_ref":"deepseek/{}@deepseek-v4-pro","messages":[{{"role":"user","content":"hi"}}],"max_output_tokens":100,"temperature":0.25,"tool_choice":{{"function":"read"}},"tools":[{{"name":"read","input_schema":{{"type":"object"}}}}]}}"#,
-            oap_wire(wire)
+            oxap_wire(wire)
         );
         run(&runner, &payload, &|| false);
         let seen = seen.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -220,7 +220,7 @@ fn both_wires_post_the_built_body_with_their_credential_and_the_catalog_headers(
             seen.head
         );
         assert_eq!(header(&seen.head, auth), Some(value), "{wire}");
-        assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"), "{wire}");
+        assert_eq!(header(&seen.head, "x-oxap-tenant"), Some("t1"), "{wire}");
         assert_eq!(
             header(&seen.head, "accept"),
             Some("text/event-stream"),
@@ -373,9 +373,9 @@ fn copilot_completions_send_versioned_headers_and_the_unversioned_chat_path() {
         assert_eq!(request_line, format!("POST {path} HTTP/1.1"), "{provider}");
         assert_eq!(
             header(&seen.head, "authorization"),
-            Some("Bearer sk-oap-test")
+            Some("Bearer sk-oxap-test")
         );
-        assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"));
+        assert_eq!(header(&seen.head, "x-oxap-tenant"), Some("t1"));
         for (name, value) in [
             ("user-agent", "GitHubCopilotChat/0.35.0"),
             ("editor-version", "vscode/1.107.0"),
@@ -490,9 +490,9 @@ fn a_responses_request_posts_the_responses_body_and_settles_completed_with_its_t
     );
     assert_eq!(
         header(&seen.head, "authorization"),
-        Some("Bearer sk-oap-test")
+        Some("Bearer sk-oxap-test")
     );
-    assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"));
+    assert_eq!(header(&seen.head, "x-oxap-tenant"), Some("t1"));
     let body: Value = serde_json::from_str(&seen.body).unwrap();
     assert_eq!(body["model"], "deepseek-v4-pro", "{body}");
     assert_eq!(body["stream"], true, "{body}");
@@ -524,7 +524,7 @@ fn an_azure_deployment_accepts_the_public_responses_wire_and_uses_an_api_key() {
     assert!(seen.head.starts_with("POST /openai/v1/responses "));
     assert_eq!(header(&seen.head, "api-key"), Some(KEY));
     assert_eq!(header(&seen.head, "authorization"), None);
-    assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"));
+    assert_eq!(header(&seen.head, "x-oxap-tenant"), Some("t1"));
 }
 
 #[test]
@@ -552,7 +552,7 @@ fn a_google_request_posts_the_generate_content_body_and_settles_completed_with_i
         );
         assert_eq!(header(&seen.head, "x-goog-api-key"), Some(KEY), "{wire}");
         assert_eq!(header(&seen.head, "authorization"), None, "{wire}");
-        assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"), "{wire}");
+        assert_eq!(header(&seen.head, "x-oxap-tenant"), Some("t1"), "{wire}");
         let body: Value = serde_json::from_str(&seen.body).unwrap();
         assert!(
             body["contents"].to_string().contains("hi"),
@@ -585,9 +585,9 @@ fn an_ollama_request_posts_the_chat_body_and_settles_completed_with_its_ndjson_t
     assert!(seen.head.starts_with("POST /api/chat "), "{}", seen.head);
     assert_eq!(
         header(&seen.head, "authorization"),
-        Some("Bearer sk-oap-test")
+        Some("Bearer sk-oxap-test")
     );
-    assert_eq!(header(&seen.head, "x-oap-tenant"), Some("t1"));
+    assert_eq!(header(&seen.head, "x-oxap-tenant"), Some("t1"));
     assert_eq!(header(&seen.head, "accept"), Some("*/*"), "{}", seen.head);
     let body: Value = serde_json::from_str(&seen.body).unwrap();
     assert_eq!(body["model"], "deepseek-v4-pro", "{body}");

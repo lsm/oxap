@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use oxap_protocol::*;
 use serde::Deserialize;
 
-use super::{os, payload, s, State};
+use super::{os, payload, s, RevisionUse, State};
 use crate::codes;
 
 #[derive(Clone, Default)]
@@ -216,8 +216,14 @@ impl State {
         }
     }
 
-    pub(super) fn steer_settlement(&mut self, at: (usize, usize), e: &Envelope, run_id: &str) {
-        self.feature(at, e, "delivery.steer");
+    pub(super) fn steer_settlement(
+        &mut self,
+        at: (usize, usize),
+        e: &Envelope,
+        run_id: &str,
+        revision_use: RevisionUse,
+    ) {
+        self.feature(at, e, "delivery.steer", revision_use);
         let settlement: Settlement = payload(e);
         let applied = e.envelope_type == EnvelopeType::RUN_STEER_APPLIED;
         let track = self

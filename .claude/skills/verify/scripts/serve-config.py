@@ -79,7 +79,7 @@ def assert_response(reply, request):
 
 def mixed(start, agent, provider, capabilities, describe):
     count = 0
-    path = '/oap/v0.1/provider'
+    path = '/oxap/v0.1/provider'
     for agent_mode, provider_mode in [
         (None, 'http'), ('http', 'raw'), ('raw', 'http'), ('multi_session', 'http'), ('http', 'http')
     ]:
@@ -128,7 +128,7 @@ def mixed(start, agent, provider, capabilities, describe):
 
 
 def inference_journeys(run, start, home, provider):
-    fixture = runpy.run_path(str(Path(__file__).with_name('oapx-session-restart.py')))
+    fixture = runpy.run_path(str(Path(__file__).with_name('oxap-session-restart.py')))
     upstream_type = fixture['Provider']
     model_ref = 'synthetic/openai-chat-completions@synthetic-model'
     peer = home / 'peer.py'

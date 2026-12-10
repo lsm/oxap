@@ -6,7 +6,7 @@ import tempfile
 
 
 RESUME = runpy.run_path(str(Path(__file__).with_name("deepseek-native-resume.py")))
-FIXTURE = Path(__file__).resolve().parents[4] / "go/cmd/goap/testdata/parity/deepseek-switch/child.sh"
+FIXTURE = Path(__file__).resolve().parents[4] / "go/cmd/goxap/testdata/parity/deepseek-switch/child.sh"
 FLASH = "deepseek-v4-flash"
 PRO = "deepseek-v4-pro"
 PNG = (
