@@ -559,6 +559,9 @@ impl Shared {
     }
 
     fn list_models(&self, request: ModelsRequest) -> Result<Catalog, Error> {
+        if self.lock().closed {
+            return Err(Error::SessionClosed);
+        }
         if !request.session_id.as_str().is_empty() && request.session_id != self.id {
             return Err(Error::InvalidSubmission);
         }
