@@ -5,7 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use oxap_provider::{
     allows_anonymous, AnthropicOptions, Context, Discoverer, ListedModel, ListingCache, Model,
-    StreamOptions, AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API, OPENAI_RESPONSES_API,
+    ResponsesOptions, StreamOptions, AZURE_OPENAI_RESPONSES_API, OPENAI_CODEX_RESPONSES_API,
+    OPENAI_RESPONSES_API,
 };
 use oxap_provider_catalog::{Catalog, EnvironmentValue, Provider, Source, StoredCredential};
 
@@ -52,13 +53,35 @@ pub struct Runner {
 
 pub struct Launch {
     pub state: Arc<Mutex<State>>,
+    pub turn: Turn,
+}
+
+pub struct Turn {
     pub model: Model,
     pub conversation: Context,
     pub options: StreamOptions,
     pub anthropic: AnthropicOptions,
+    pub responses: ResponsesOptions,
     pub key: String,
     pub(crate) stored_oauth: bool,
     pub headers: BTreeMap<String, String>,
+    pub session_id: Option<String>,
+    pub max_retry_delay_ms: Option<u64>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Failure {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl Failure {
+    pub(crate) fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Failure {
+            code,
+            message: message.into(),
+        }
+    }
 }
 
 impl Runner {
@@ -196,63 +219,86 @@ impl Runner {
             );
             return None;
         };
-        let (key, stored_oauth) = match granted {
-            Granted::Live(key) => (Some(key), false),
-            _ => self
-                .credential(&reference.provider_id)
-                .map_or((None, false), |credential| {
-                    let oauth = credential.source == Source::OAuth;
-                    if oauth
-                        && matches!(model.provider.as_str(), ANTHROPIC | CODEX)
-                        && !model.base_url.as_deref().is_some_and(|url| {
-                            self.catalog.matches_oauth_base_url(&model.provider, url)
-                        })
-                    {
-                        return (None, false);
-                    }
-                    (Some(credential.key), oauth)
-                }),
+        let granted = match granted {
+            Granted::Live(key) => Some(key),
+            _ => None,
         };
-        if key.is_none() && !allows_anonymous(&model) {
-            fail(
-                &mut state,
-                CODE_CREDENTIAL_MISSING,
-                "this provider needs a credential and none resolved",
-            );
-            return None;
-        }
-        let headers = match self
-            .catalog
-            .resolve_headers(&self.environment, &reference.provider_id)
-        {
-            Ok(headers) => headers,
-            Err(missing) => {
-                fail(&mut state, CODE_INVALID_REQUEST, &missing.to_string());
+        let mut turn = match self.turn(model, prepared.conversation, granted) {
+            Ok(turn) => turn,
+            Err(failure) => {
+                fail(&mut state, failure.code, &failure.message);
                 return None;
             }
         };
         let max_tokens = (request.max_output_tokens > 0)
             .then(|| u32::try_from(request.max_output_tokens).unwrap_or(u32::MAX));
+        turn.options = StreamOptions {
+            max_tokens,
+            temperature: request.temperature,
+            tool_choice: prepared.tool_choice.clone(),
+            ..StreamOptions::default()
+        };
+        turn.anthropic = AnthropicOptions {
+            max_tokens,
+            temperature: request.temperature,
+            tool_choice: prepared.tool_choice,
+            ..AnthropicOptions::default()
+        };
         Some(Launch {
             state: Arc::new(Mutex::new(state)),
+            turn,
+        })
+    }
+
+    pub fn turn(
+        &self,
+        model: Model,
+        conversation: Context,
+        key: Option<String>,
+    ) -> Result<Turn, Failure> {
+        let (key, stored_oauth) = match key {
+            Some(key) => (Some(key), false),
+            None => self.model_credential(&model),
+        };
+        if key.is_none() && !allows_anonymous(&model) {
+            return Err(Failure::new(
+                CODE_CREDENTIAL_MISSING,
+                "this provider needs a credential and none resolved",
+            ));
+        }
+        let headers = self
+            .catalog
+            .resolve_headers(&self.environment, &model.provider)
+            .map_err(|missing| Failure::new(CODE_INVALID_REQUEST, missing.to_string()))?;
+        Ok(Turn {
             model,
-            conversation: prepared.conversation,
-            options: StreamOptions {
-                max_tokens,
-                temperature: request.temperature,
-                tool_choice: prepared.tool_choice.clone(),
-                ..StreamOptions::default()
-            },
-            anthropic: AnthropicOptions {
-                max_tokens,
-                temperature: request.temperature,
-                tool_choice: prepared.tool_choice,
-                ..AnthropicOptions::default()
-            },
+            conversation,
+            options: StreamOptions::default(),
+            anthropic: AnthropicOptions::default(),
+            responses: ResponsesOptions::default(),
             key: key.unwrap_or_default(),
             stored_oauth,
             headers,
+            session_id: None,
+            max_retry_delay_ms: None,
         })
+    }
+
+    fn model_credential(&self, model: &Model) -> (Option<String>, bool) {
+        let Some(credential) = self.credential(&model.provider) else {
+            return (None, false);
+        };
+        let oauth = credential.source == Source::OAuth;
+        let withheld = oauth
+            && matches!(model.provider.as_str(), ANTHROPIC | CODEX)
+            && !model
+                .base_url
+                .as_deref()
+                .is_some_and(|url| self.catalog.matches_oauth_base_url(&model.provider, url));
+        if withheld {
+            return (None, false);
+        }
+        (Some(credential.key), oauth)
     }
 
     fn listed(&self, wanted: impl Fn(&Model) -> bool) -> bool {

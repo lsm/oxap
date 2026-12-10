@@ -21,12 +21,16 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::envelope::{Envelope, CODE_PROVIDER_UNAVAILABLE};
 use crate::pump::{CODE_ABORTED, CODE_ENDPOINT_ERROR, REASON_CANCELLED};
-use crate::runner::{Launch, Runner, ANTHROPIC, CODEX, CODE_CREDENTIAL_EXPIRED, COPILOT};
+use crate::request::CODE_UNSUPPORTED_FEATURE;
+use crate::runner::{
+    Failure, Launch, Runner, Turn, ANTHROPIC, CODEX, CODE_CREDENTIAL_EXPIRED, COPILOT,
+};
 use crate::state::State;
 use crate::usage::{failure_code, CODE_CREDENTIAL_REJECTED};
 
 const MAX_ERROR_BODY: usize = 64 * 1024;
 const MAX_CHAT_ERROR_BODY: usize = 8 * 1024;
+const COMPLETIONS_WIRE: &str = "openai-completions";
 const ANTHROPIC_WIRE: &str = "anthropic-messages";
 const CANCEL_POLL: Duration = Duration::from_millis(20);
 const KIMI: &str = "kimi";
@@ -43,15 +47,20 @@ enum Wire {
     Completions,
 }
 
-fn wire_of(api: &str) -> Wire {
-    match api {
+fn wire_of(api: &str) -> Option<Wire> {
+    Some(match api {
         ANTHROPIC_WIRE => Wire::Anthropic,
         OPENAI_RESPONSES_API | OPENAI_CODEX_RESPONSES_API => Wire::Responses,
         AZURE_OPENAI_RESPONSES_API => Wire::Azure,
         GOOGLE_GENERATIVE_API | GOOGLE_GEMINI_CLI_API => Wire::Google,
         OLLAMA_API => Wire::Ollama,
-        _ => Wire::Completions,
-    }
+        COMPLETIONS_WIRE => Wire::Completions,
+        _ => return None,
+    })
+}
+
+fn aborted() -> Failure {
+    Failure::new(CODE_ABORTED, "the caller cancelled this inference")
 }
 
 fn held(state: &Mutex<State>) -> MutexGuard<'_, State> {
@@ -91,6 +100,7 @@ fn copilot_headers(messages: &[Message]) -> Vec<(&'static str, &'static str)> {
 fn request_headers(
     wire: &Wire,
     provider: &str,
+    conversation_id: &str,
     conversation: &Context,
     wire_headers: Vec<(String, String)>,
     extra: impl IntoIterator<Item = (String, String)>,
@@ -112,8 +122,7 @@ fn request_headers(
         set(&mut headers, name, value, false);
     }
     if let Some(name) = session_header {
-        let id = conversation_id(None, conversation);
-        set(&mut headers, name.to_owned(), id, true);
+        set(&mut headers, name.to_owned(), conversation_id.into(), true);
     }
     let user_agent = if !matches!(wire, Wire::Anthropic) && provider == KIMI {
         Some(KIMI_USER_AGENT.to_owned())
@@ -133,26 +142,52 @@ impl Runner {
         cancelled: &dyn Fn() -> bool,
         emit: &mut dyn FnMut(Envelope),
     ) {
-        let Launch {
-            state,
+        let Launch { state, turn } = launch;
+        let now = self.clock();
+        let outcome = self.transmit(turn, cancelled, &mut |event| {
+            let pumped = held(&state).pump(&event, now());
+            if let Ok(out) = pumped {
+                out.into_iter().for_each(&mut *emit);
+            }
+        });
+        let failure = outcome.err().unwrap_or_else(|| {
+            Failure::new(
+                CODE_PROVIDER_UNAVAILABLE,
+                "the provider stream ended with no result",
+            )
+        });
+        let mut state = held(&state);
+        if !state.terminal {
+            if let Ok(envelope) = state.failed(failure.code, &failure.message) {
+                emit(envelope);
+            }
+        }
+    }
+
+    pub fn transmit(
+        &self,
+        turn: Turn,
+        cancelled: &dyn Fn() -> bool,
+        sink: &mut dyn FnMut(Event),
+    ) -> Result<(), Failure> {
+        let Turn {
             model,
             conversation,
             options,
             anthropic,
+            responses,
             mut key,
             stored_oauth,
             headers: mut extra,
-        } = launch;
-        let mut fail = |state: &Mutex<State>, code: &str, message: &str| {
-            if let Ok(envelope) = held(state).failed(code, message) {
-                emit(envelope);
-            }
+            session_id,
+            max_retry_delay_ms,
+        } = turn;
+        let Some(wire) = wire_of(&model.api) else {
+            let message = format!("this endpoint does not serve the {} wire", model.api);
+            return Err(Failure::new(CODE_UNSUPPORTED_FEATURE, message));
         };
-        let wire = wire_of(&model.api);
-        let aborted = "the caller cancelled this inference";
         if cancelled() {
-            fail(&state, CODE_ABORTED, aborted);
-            return;
+            return Err(aborted());
         }
         let base_url = model.base_url.as_deref().unwrap_or_default();
         let url = match wire {
@@ -164,12 +199,10 @@ impl Runner {
                 .request_url_for_wire(&model.provider, &model.api, base_url),
         };
         let Some(url) = url else {
-            fail(
-                &state,
+            return Err(Failure::new(
                 CODE_ENDPOINT_ERROR,
                 "the endpoint has no request url for this wire",
-            );
-            return;
+            ));
         };
         let stored_copilot = stored_oauth && model.provider == COPILOT;
         let stored_codex = stored_oauth && model.provider == CODEX;
@@ -195,32 +228,27 @@ impl Runner {
         if let Some(login) = login {
             match login {
                 _ if cancelled() => {
-                    fail(&state, CODE_ABORTED, aborted);
-                    return;
+                    return Err(aborted());
                 }
                 Ok((access, account_id)) => {
                     key = access;
                     account = account_id;
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
-                    fail(
-                        &state,
+                    return Err(Failure::new(
                         CODE_CREDENTIAL_REJECTED,
                         "the endpoint does not match the stored OAuth login origin",
-                    );
-                    return;
+                    ));
                 }
                 Err(_) => {
-                    fail(
-                        &state,
+                    return Err(Failure::new(
                         CODE_CREDENTIAL_EXPIRED,
                         if model.provider == COPILOT {
                             "could not renew the stored GitHub Copilot login"
                         } else {
                             "the stored credential could not be refreshed"
                         },
-                    );
-                    return;
+                    ));
                 }
             }
         }
@@ -244,7 +272,7 @@ impl Runner {
             Wire::Responses => {
                 let responses = ResponsesOptions {
                     max_tokens: options.max_tokens,
-                    ..ResponsesOptions::default()
+                    ..responses
                 };
                 let body = build_responses_body(&model, &conversation, &responses);
                 (body, bearer())
@@ -267,25 +295,26 @@ impl Runner {
         let mut headers = request_headers(
             &wire,
             &model.provider,
+            &conversation_id(session_id.as_deref(), &conversation),
             &conversation,
             wire_headers,
             extra,
             session_header,
         );
         if cancelled() {
-            fail(&state, CODE_ABORTED, aborted);
-            return;
+            return Err(aborted());
         }
         let Ok(runtime) = Builder::new_current_thread().enable_all().build() else {
-            fail(
-                &state,
+            return Err(Failure::new(
                 CODE_ENDPOINT_ERROR,
                 "the endpoint could not start its http client",
-            );
-            return;
+            ));
         };
         let clock = self.clock();
-        let mut attempts = Attempts::new(self.max_retry_delay_ms, self.max_rate_limit_retries);
+        let mut attempts = Attempts::new(
+            max_retry_delay_ms.or(self.max_retry_delay_ms),
+            self.max_rate_limit_retries,
+        );
         let sent = loop {
             let sent = runtime.block_on(unless_cancelled(
                 send(
@@ -324,16 +353,14 @@ impl Runner {
                     }
                     Some(Ok(_)) | None => {}
                     Some(Err(_)) => {
-                        fail(
-                            &state,
+                        return Err(Failure::new(
                             CODE_CREDENTIAL_REJECTED,
                             if stored_codex {
                                 "could not renew the rejected Codex login"
                             } else {
                                 "could not renew the rejected GitHub Copilot login"
                             },
-                        );
-                        return;
+                        ));
                     }
                 }
             }
@@ -364,17 +391,14 @@ impl Runner {
         let response = match sent {
             Some(Ok(response)) => response,
             None => {
-                fail(&state, CODE_ABORTED, aborted);
-                return;
+                return Err(aborted());
             }
             Some(Err(_)) if cancelled() => {
-                fail(&state, CODE_ABORTED, aborted);
-                return;
+                return Err(aborted());
             }
             Some(Err(error)) => {
                 let message = format!("{} request failed: {error}", model.provider);
-                fail(&state, failure_code(&message), &message);
-                return;
+                return Err(Failure::new(failure_code(&message), message));
             }
         };
         let status = response.status().as_u16();
@@ -404,22 +428,17 @@ impl Runner {
                 detail.clear();
             }
             let message = http_failure(&model, status, &detail);
-            fail(&state, failure_code(&message), &message);
-            return;
+            return Err(Failure::new(failure_code(&message), message));
         }
         let now = self.clock();
-        let pump_now = now.clone();
-        let mut sink = |event: Event| {
+        let mut emit = |event: Event| {
             let event = match event {
                 Event::Error { .. } if cancelled() => Event::Error {
                     reason: REASON_CANCELLED.into(),
                 },
                 event => event,
             };
-            let pumped = held(&state).pump(&event, pump_now());
-            if let Ok(out) = pumped {
-                out.into_iter().for_each(&mut *emit);
-            }
+            sink(event);
         };
         let clock = move || now();
         match wire {
@@ -430,33 +449,25 @@ impl Runner {
                     seen: seen.clone(),
                 };
                 let raw = move || String::from_utf8_lossy(&seen.borrow()).into_owned();
-                stream_anthropic(model, &options, clock, body, cancelled, raw, &mut sink);
+                stream_anthropic(model, &options, clock, body, cancelled, raw, &mut emit);
             }
             Wire::Responses => stream_responses(
-                model, &options, None, clock, status, response, cancelled, &mut sink,
+                model, &options, None, clock, status, response, cancelled, &mut emit,
             ),
             Wire::Azure => stream_azure(
-                model, &options, clock, status, response, cancelled, &mut sink,
+                model, &options, clock, status, response, cancelled, &mut emit,
             ),
             Wire::Google => stream_google(
-                model, &options, clock, status, response, cancelled, &mut sink,
+                model, &options, clock, status, response, cancelled, &mut emit,
             ),
             Wire::Ollama => stream_ollama(
-                model, &options, clock, status, response, cancelled, &mut sink,
+                model, &options, clock, status, response, cancelled, &mut emit,
             ),
             Wire::Completions => {
-                stream_openai(model, &options, clock, response, cancelled, &mut sink)
+                stream_openai(model, &options, clock, response, cancelled, &mut emit)
             }
         }
-        let mut state = held(&state);
-        if !state.terminal {
-            if let Ok(envelope) = state.failed(
-                CODE_PROVIDER_UNAVAILABLE,
-                "the provider stream ended with no result",
-            ) {
-                emit(envelope);
-            }
-        }
+        Ok(())
     }
 
     pub fn clock(&self) -> Arc<dyn Fn() -> i64 + Send + Sync> {

@@ -288,7 +288,7 @@ fn a_stored_credential_serves_as_an_environment_one_does() {
         r#"[{"role":"user","content":"hi"}]"#,
     );
     assert_eq!(kinds(&out), ["inference.create.response"]);
-    assert_eq!(launch.unwrap().key, "sk-oxap-stored");
+    assert_eq!(launch.unwrap().turn.key, "sk-oxap-stored");
 }
 
 #[test]
@@ -314,7 +314,7 @@ fn a_missing_provider_header_fails_the_accepted_inference() {
         PARITY_MODEL_REF,
         r#"[{"role":"user","content":"hi"}]"#,
     );
-    assert_eq!(launch.unwrap().headers["x-org"], "org-1");
+    assert_eq!(launch.unwrap().turn.headers["x-org"], "org-1");
 }
 
 #[test]
@@ -336,20 +336,26 @@ fn both_wires_launch_with_the_requested_token_cap_temperature_and_tool_choice() 
         );
         assert_eq!(kinds(&out), ["inference.create.response"], "{wire}");
         let launch = launch.unwrap();
-        assert_eq!(launch.model.api, wire);
-        assert_eq!(launch.key, "sk-oxap-test");
+        assert_eq!(launch.turn.model.api, wire);
+        assert_eq!(launch.turn.key, "sk-oxap-test");
         let named = Some(ToolChoice::Function("lookup".into()));
         assert_eq!(
-            (launch.options.max_tokens, launch.options.temperature),
+            (
+                launch.turn.options.max_tokens,
+                launch.turn.options.temperature
+            ),
             (Some(77), Some(0.25))
         );
-        assert_eq!(launch.options.tool_choice, named);
+        assert_eq!(launch.turn.options.tool_choice, named);
         assert_eq!(
-            (launch.anthropic.max_tokens, launch.anthropic.temperature),
+            (
+                launch.turn.anthropic.max_tokens,
+                launch.turn.anthropic.temperature
+            ),
             (Some(77), Some(0.25))
         );
-        assert_eq!(launch.anthropic.tool_choice, named);
-        assert_eq!(launch.conversation.messages.len(), 1);
+        assert_eq!(launch.turn.anthropic.tool_choice, named);
+        assert_eq!(launch.turn.conversation.messages.len(), 1);
     }
 }
 
@@ -367,7 +373,7 @@ fn a_live_granted_reference_sends_its_key_in_place_of_the_hosts_own() {
     let reference = runner.grants.bind("deepseek", "sk-granted".into(), 1_001);
     let (out, launch) = create_naming(&runner, &reference);
     assert_eq!(kinds(&out), ["inference.create.response"]);
-    assert_eq!(launch.unwrap().key, "sk-granted");
+    assert_eq!(launch.unwrap().turn.key, "sk-granted");
 }
 
 #[test]
@@ -447,17 +453,20 @@ fn a_live_grant_reaches_a_provider_that_awaits_a_credential_and_resolves_its_mod
     let (out, launch) = create_awaiting(&runner, &reference);
     assert_eq!(kinds(&out), ["inference.create.response"]);
     let launch = launch.unwrap();
-    assert_eq!(launch.key, "sk-granted");
+    assert_eq!(launch.turn.key, "sk-granted");
     assert_eq!(
         (
-            launch.model.provider.as_str(),
-            launch.model.api.as_str(),
-            launch.model.id.as_str()
+            launch.turn.model.provider.as_str(),
+            launch.turn.model.api.as_str(),
+            launch.turn.model.id.as_str()
         ),
         ("acme", "anthropic-messages", "acme-large")
     );
-    assert_eq!(launch.model.base_url.as_deref(), Some("https://acme.test"));
-    assert_eq!(launch.model.max_tokens, 4_096);
+    assert_eq!(
+        launch.turn.model.base_url.as_deref(),
+        Some("https://acme.test")
+    );
+    assert_eq!(launch.turn.model.max_tokens, 4_096);
 }
 
 #[test]
@@ -532,7 +541,7 @@ fn a_grant_for_a_provider_that_awaits_a_credential_resolves_the_wire_its_model_r
     let reference = runner.grants.bind("duo", "sk-granted".into(), i64::MAX);
     let (out, launch) = create_for(&runner, "duo/anthropic-messages@duo-large", &reference);
     assert_eq!(kinds(&out), ["inference.create.response"]);
-    let model = launch.unwrap().model;
+    let model = launch.unwrap().turn.model;
     assert_eq!(model.api, "anthropic-messages");
     assert_eq!(
         model.base_url.as_deref(),
