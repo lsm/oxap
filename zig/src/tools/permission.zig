@@ -951,3 +951,99 @@ test "a permissions file that will not parse is refused, and init frees each thi
         return error.TestUnexpectedResult;
     } else |_| {}
 }
+
+fn shellCall(command: []const u8) ToolCall {
+    return .{ .tool_name = "shell", .args_json = "{}", .operation = .shell, .command = command };
+}
+
+const SharedStore = struct {
+    tmp: std.testing.TmpDir,
+    path: []u8,
+
+    fn open() !SharedStore {
+        var tmp = std.testing.tmpDir(.{});
+        errdefer tmp.cleanup();
+        const dir = try tmp.dir.realPathFileAlloc(std.testing.io, ".", std.testing.allocator);
+        defer std.testing.allocator.free(dir);
+        const path = try std.fs.path.join(std.testing.allocator, &.{ dir, "permissions.json" });
+        return .{ .tmp = tmp, .path = path };
+    }
+
+    fn deinit(self: *SharedStore) void {
+        std.testing.allocator.free(self.path);
+        self.tmp.cleanup();
+        self.* = undefined;
+    }
+
+    fn session(self: *const SharedStore) !PermissionEngine {
+        return PermissionEngine.init(std.testing.allocator, .{ .workspace_root = "/workspace", .persistence_path = self.path });
+    }
+
+    fn expectSaved(self: *const SharedStore, command: []const u8, decision: PermissionDecision) !void {
+        var reopened = try self.session();
+        defer reopened.deinit();
+        try std.testing.expectEqual(decision, reopened.evaluateCall(shellCall(command)));
+    }
+};
+
+test "two open sessions keep each other's saved answers" {
+    var store = try SharedStore.open();
+    defer store.deinit();
+    var first = try store.session();
+    defer first.deinit();
+    var second = try store.session();
+    defer second.deinit();
+
+    try first.persistDecision(shellCall("make deploy"), .deny);
+    try second.persistDecision(shellCall("make test"), .deny);
+
+    try store.expectSaved("make deploy", .deny);
+    try store.expectSaved("make test", .deny);
+}
+
+test "a newer answer from another session outlasts an older one" {
+    var store = try SharedStore.open();
+    defer store.deinit();
+    var first = try store.session();
+    defer first.deinit();
+    var second = try store.session();
+    defer second.deinit();
+
+    try first.persistDecision(shellCall("make deploy"), .allow);
+    try second.persistDecision(shellCall("make deploy"), .deny);
+    try first.persistDecision(shellCall("make test"), .allow);
+
+    try store.expectSaved("make deploy", .deny);
+    try store.expectSaved("make test", .allow);
+    try std.testing.expectEqual(PermissionDecision.deny, first.evaluateCall(shellCall("make deploy")));
+}
+
+test "an answer removed from the file is not restored by an open session" {
+    var store = try SharedStore.open();
+    defer store.deinit();
+    var engine = try store.session();
+    defer engine.deinit();
+
+    try engine.persistDecision(shellCall("make deploy"), .allow);
+    try store.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "permissions.json", .data = "{\"decisions\":[]}" });
+    try engine.persistDecision(shellCall("make test"), .allow);
+
+    try store.expectSaved("make deploy", .prompt);
+    try store.expectSaved("make test", .allow);
+    try std.testing.expectEqual(PermissionDecision.prompt, engine.evaluateCall(shellCall("make deploy")));
+}
+
+test "a file that became unreadable after the session opened is left alone and the answer is not remembered" {
+    var store = try SharedStore.open();
+    defer store.deinit();
+    var engine = try store.session();
+    defer engine.deinit();
+
+    try store.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "permissions.json", .data = "{not json" });
+    if (engine.persistDecision(shellCall("make deploy"), .allow)) |_| return error.TestUnexpectedResult else |_| {}
+
+    const left = try store.tmp.dir.readFileAlloc(std.testing.io, "permissions.json", std.testing.allocator, .limited(1024));
+    defer std.testing.allocator.free(left);
+    try std.testing.expectEqualStrings("{not json", left);
+    try std.testing.expectEqual(PermissionDecision.prompt, engine.evaluateCall(shellCall("make deploy")));
+}
