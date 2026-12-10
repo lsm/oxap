@@ -2,6 +2,8 @@
 
 #[path = "session/mcp.rs"]
 mod mcp;
+#[path = "session/steer.rs"]
+mod steer;
 mod support;
 #[path = "session/tool_choice.rs"]
 mod tool_choice;
@@ -144,6 +146,15 @@ fn valid_as(
     admission: MessageSubmitResponse,
     events: Vec<Envelope>,
 ) {
+    trace(adapter, submitted, admission, events).assert_valid();
+}
+
+fn trace(
+    adapter: &Adapter,
+    submitted: MessageSubmitRequest,
+    admission: MessageSubmitResponse,
+    events: Vec<Envelope>,
+) -> RunTrace {
     let descriptor = block_on(adapter.probe()).unwrap();
     RunTrace {
         cancelled: kinds(&events).last() == Some(&"run.cancelled"),
@@ -151,7 +162,6 @@ fn valid_as(
         submitted: Some(submitted),
         ..RunTrace::new(admission, descriptor, events)
     }
-    .assert_valid();
 }
 
 fn payload(event: &Envelope) -> Value {
@@ -606,13 +616,13 @@ fn a_session_refuses_what_it_does_not_offer_and_every_submit_once_closed() {
     let adapter = adapter(config(Vec::new()));
     let session = open(&adapter);
     let refusal = |request| submit(session.as_ref(), request, "submit-1").err().unwrap();
-    let steer = MessageSubmitRequest {
-        delivery: RequestedDeliveryMode::STEER,
+    let aside = MessageSubmitRequest {
+        delivery: RequestedDeliveryMode::BTW,
         ..prompt("hi")
     };
     assert_eq!(
-        refused_feature(refusal(steer)),
-        "session.message.delivery.steer"
+        refused_feature(refusal(aside)),
+        "session.message.delivery.btw"
     );
     let elsewhere = MessageSubmitRequest {
         session_id: "session-2".into(),
