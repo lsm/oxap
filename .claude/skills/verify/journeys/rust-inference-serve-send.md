@@ -67,6 +67,10 @@ Both suites must pass. The Rust test must show:
 - An unreachable provider fails `provider_unavailable`, naming the provider.
 - A create cancelled before the reply settles `aborted` and sends nothing, and
   one cancelled mid-stream settles `aborted`.
+- `Runner::turn` and `Runner::transmit` send the same request without an
+  envelope state: provider events go to the caller, a failure comes back as its
+  return value, and the turn's own session id fills the session header. An API
+  no wire serves is refused without a request.
 
 The generic chat journey checks how the endpoint folds a provider error body
 into its message. The hub's conformance run is covered by the

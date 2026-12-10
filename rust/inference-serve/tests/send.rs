@@ -11,8 +11,8 @@ use oxap_inference_serve::{
     CODE_PROVIDER_UNAVAILABLE, CODE_RATE_LIMITED,
 };
 use oxap_provider::{
-    conversation_id, ContentPart, Context, ImagePart, ListedModel, Message, Model, ToolResult,
-    UserContent,
+    conversation_id, ContentPart, Context, EventKind, ImagePart, ListedModel, Message, Model,
+    ToolResult, UserContent,
 };
 use oxap_provider_catalog::{
     Catalog, Endpoint, EnvironmentValue, HeaderValue, Provider, StoredCredential,
@@ -358,7 +358,7 @@ fn copilot_completions_send_versioned_headers_and_the_unversioned_chat_path() {
                 data: "aGk=".into(),
                 media_type: "image/png".into(),
             })];
-            launch.conversation.messages.push(match image_in {
+            launch.turn.conversation.messages.push(match image_in {
                 "user" => Message::User(UserContent::Parts(parts)),
                 _ => Message::ToolResult(ToolResult {
                     tool_call_id: "call_1".into(),
@@ -817,4 +817,36 @@ fn a_cancelled_create_settles_aborted() {
             "a create cancelled first sends nothing"
         );
     }
+}
+
+#[test]
+fn a_turn_is_sent_with_its_own_session_and_reports_provider_events() {
+    let wire = "openai-completions";
+    let body = concat!(
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\n",
+        "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+    );
+    let (base, seen) = serve_each(vec![reply(200, body), reply(400, "")]);
+    let mut runner = runner_at(&base, wire);
+    runner.catalog.providers[0].endpoints[0].session_header = "x-session".into();
+    let sent = |api: &str| {
+        let mut model = runner.models[0].model.clone();
+        model.api = api.into();
+        let mut turn = runner.turn(model, Context::default(), None).unwrap();
+        turn.session_id = Some("ses-1".into());
+        let mut kinds = Vec::new();
+        let outcome = runner.transmit(turn, &|| false, &mut |event| kinds.push(event.kind()));
+        (outcome.map_err(|failure| failure.message), kinds)
+    };
+
+    let (outcome, kinds) = sent(wire);
+    assert_eq!(outcome, Ok(()));
+    assert_eq!(kinds.last(), Some(&EventKind::Done));
+    let request = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(header(&request.head, "x-session"), Some("ses-1"));
+
+    let refused = "deepseek request failed: HTTP 400".to_owned();
+    assert_eq!(sent(wire), (Err(refused), Vec::new()));
+    let unserved = "this endpoint does not serve the carrier-pigeon wire".to_owned();
+    assert_eq!(sent("carrier-pigeon"), (Err(unserved), Vec::new()));
 }

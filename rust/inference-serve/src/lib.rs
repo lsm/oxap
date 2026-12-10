@@ -17,7 +17,7 @@ pub use request::{
     CODE_INVALID_REQUEST, CODE_UNSUPPORTED_FEATURE,
 };
 pub use runner::{
-    CopilotCredential, Launch, OAuthCredential, Runner, CODE_CREDENTIAL_EXPIRED,
+    CopilotCredential, Failure, Launch, OAuthCredential, Runner, Turn, CODE_CREDENTIAL_EXPIRED,
     CODE_CREDENTIAL_MISSING, CODE_MODEL_NOT_FOUND,
 };
 pub use state::{parts_of, Part, Refused, State, TerminalBlock};
