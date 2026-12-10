@@ -85,8 +85,12 @@ pub fn execute(call: &ToolCall) -> Option<ToolResult> {
     execute_builtin(call, None, &|| false)
 }
 
-pub fn execute_cancellable(call: &ToolCall, cancelled: &dyn Fn() -> bool) -> Option<ToolResult> {
-    execute_builtin(call, None, cancelled)
+pub fn execute_cancellable(
+    call: &ToolCall,
+    store: Option<&ArtifactStore>,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<ToolResult> {
+    execute_builtin(call, store, cancelled)
 }
 
 pub fn execute_with_artifact_store(call: &ToolCall, store: &ArtifactStore) -> Option<ToolResult> {

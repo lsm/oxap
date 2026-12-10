@@ -21,7 +21,7 @@ with `run.cancelled`. A running one reports `cancelling`, closes its open tool
 call, signals the tool, cancels its open permission request, and ends with
 `run.cancelled` once the loop stops; a tool that ignores the signal holds that
 back, and its result is dropped. A tool runner that calls
-`oxap_tools::tool::execute_cancellable` with the signal ends a running `Shell`
+`oxap_tools::tool::execute_cancellable` with the signal, and with an artifact store for output too large to return, ends a running `Shell`
 command and everything it started. The next run still sees the conversation so
 far.
 

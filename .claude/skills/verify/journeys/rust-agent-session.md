@@ -54,4 +54,4 @@ overlap test must fail. In `permission.rs` beside it, replace
 test must fail. Restore the file afterwards. In `rust/agent-tools/src/tool.rs`, make
 `execute_cancellable` pass `&|| false` instead of `cancelled`: the Shell cancel
 test must fail. In `rust/adapter/oxap/src/cwd.rs`, delete
-`current.clone_from(reported);`: the `cd` test must fail. Restore both files.
+`*current = under;`: the `cd` test must fail. Restore both files.

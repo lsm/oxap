@@ -4,6 +4,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use oxap_provider::AssistantBlock;
+use oxap_tools::artifact::ArtifactStore;
 use oxap_tools::tool::execute_cancellable;
 
 use super::*;
@@ -27,8 +28,9 @@ fn shell(id: &str, root: &std::path::Path, command: &str) -> Turn {
 }
 
 fn tooled(config: Config, root: &std::path::Path) -> Adapter {
-    Adapter::new(config, |call, cancel| {
-        execute_cancellable(call, &|| cancel.is_cancelled()).unwrap()
+    let store = ArtifactStore::open(root.join(".artifacts")).unwrap();
+    Adapter::new(config, move |call, cancel| {
+        execute_cancellable(call, Some(&store), &|| cancel.is_cancelled()).unwrap()
     })
     .with_permission_mode(PermissionMode::Bypass)
     .with_workspace_root(root.to_str().unwrap())
