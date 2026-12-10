@@ -25,8 +25,12 @@ for line in sys.stdin:
 "#;
 
 fn server(home: &Path, config: &Value, flags: &[&str]) -> Command {
-    let path = home.join("service.json");
-    std::fs::write(&path, config.to_string()).unwrap();
+    written(home, "service.json", &config.to_string(), flags)
+}
+
+fn written(home: &Path, name: &str, text: &str, flags: &[&str]) -> Command {
+    let path = home.join(name);
+    std::fs::write(&path, text).unwrap();
     let service = format!("oxap-test-{}", home.file_name().unwrap().to_str().unwrap());
     let mut command = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"));
     command
@@ -124,22 +128,86 @@ fn a_document_this_server_cannot_serve_is_unavailable_before_serving() {
 }
 
 #[test]
-fn a_yaml_document_is_unavailable_and_a_missing_one_is_a_read_error() {
+fn a_missing_yaml_document_is_a_read_error() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("service.yaml");
-    let said = || {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"));
-        let output = command.args(["serve", "--config"]).arg(&path).output();
-        let output = output.unwrap();
-        assert_eq!(output.status.code(), Some(1));
-        String::from_utf8(output.stderr).unwrap()
-    };
-    let missing = said();
-    assert!(missing.contains("No such file"), "{missing}");
-    assert!(!missing.contains("unavailable"), "{missing}");
-    std::fs::write(&path, "agent:\n  stdio: multi_session\n").unwrap();
-    let yaml = said();
-    assert!(yaml.contains("unavailable"), "{yaml}");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"));
+    let output = command.args(["serve", "--config"]).arg(&path).output();
+    let output = output.unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let said = String::from_utf8(output.stderr).unwrap();
+    assert!(said.contains("No such file"), "{said}");
+}
+
+#[test]
+fn a_yaml_document_outside_the_strict_subset_exits_before_serving() {
+    let deep = format!("{}0{}", "[".repeat(70), "]".repeat(70));
+    let deep =
+        format!("agent: {{stdio: multi_session, adapters: {{memory: {{agent_config: {deep}}}}}}}");
+    for (text, diagnostic) in [
+        (
+            "{\"agent\":{},\"agent\":{}}",
+            "line 1, column 13: duplicate mapping key",
+        ),
+        (
+            "provider:\n  stdio: raw\n  \"stdio\": raw",
+            "line 3, column 3: duplicate mapping key",
+        ),
+        (
+            "provider: {stdio: raw, stdio: raw}",
+            "duplicate mapping key",
+        ),
+        ("provider: &p {stdio: raw}", "unsupported YAML indicator"),
+        ("provider: *p", "unsupported YAML indicator"),
+        (
+            "provider: !custom {stdio: raw}",
+            "unsupported YAML indicator",
+        ),
+        ("provider: |\n  stdio: raw", "unsupported YAML indicator"),
+        ("provider: {<<: {stdio: raw}}", "merge keys are unsupported"),
+        (
+            "provider: {stdio: raw}\n---\nprovider: {stdio: raw}",
+            "another document",
+        ),
+        ("provider:\n\tstdio: raw", "tabs cannot indent a block"),
+        ("provider: {stdio: \"raw}", "unterminated quoted string"),
+        ("provider: {true: raw}", "mapping keys must be strings"),
+        (
+            "agent: {park_after: 99999999999999999999}",
+            "outside the signed 64-bit range",
+        ),
+        ("agent: {stdio: raw extra}", "service document"),
+        ("hub: null", "service document"),
+        ("null", "must be an object"),
+        (deep.as_str(), "nesting limit exceeded"),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let output = written(home.path(), "service.yaml", text, &[])
+            .output()
+            .unwrap();
+        let said = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(1), "{text}: {said}");
+        assert!(output.stdout.is_empty(), "{text}");
+        assert!(said.contains(diagnostic), "{text}: {said}");
+    }
+}
+
+#[test]
+fn a_yaml_document_serves_its_raw_adapter() {
+    let home = tempfile::tempdir().unwrap();
+    let text = "---\n# served\nagent:\n  stdio: 'raw'\n  adapter: \"two\"\n  adapters:\n    one: {type: memory}\n    two:\n      type: memory # scripted\n...\n";
+    let mut command = written(home.path(), "service.yml", text, &[]);
+    command.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut serving = Serving(command.spawn().unwrap());
+    let initialize = json!({"protocol": "oxap", "version": "0.2",
+        "profile": "oxap.agent-control-core", "type": "protocol.initialize.request", "id": "i",
+        "payload": {"protocol_versions": ["0.2"], "profiles": ["oxap.agent-control-core"]}});
+    writeln!(serving.0.stdin.as_mut().unwrap(), "{initialize}").unwrap();
+    let mut line = String::new();
+    let output = serving.0.stdout.take().unwrap();
+    BufReader::new(output).read_line(&mut line).unwrap();
+    let answer: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(answer["type"], "protocol.initialize.response", "{answer}");
 }
 
 struct Serving(Child);
