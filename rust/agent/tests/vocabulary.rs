@@ -39,6 +39,7 @@ fn event_kinds_match_the_go_loop_and_only_agent_end_and_run_failed_are_terminal(
         messages: Vec::new(),
         final_message: reply(StopReason::Stop, Vec::new()),
         turns: 1,
+        usage: Default::default(),
         termination: Termination::Clean,
     };
     let events = [

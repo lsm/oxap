@@ -428,14 +428,15 @@ fn each_turn_uses_the_runner_that_is_current_when_it_starts() {
 }
 
 #[test]
-fn a_model_without_a_base_url_is_sent_to_the_catalog_endpoint() {
+fn an_anonymous_model_without_a_base_url_is_sent_to_the_catalog_endpoint() {
     let (base, seen) = serve(vec![answer("ok", 1, 1)]);
-    let mut runner = runner(COMPLETIONS, Some(KEY));
+    let mut runner = runner(COMPLETIONS, None);
     runner.catalog.providers[0].endpoints[0].base_url = base.clone();
     let runner = Arc::new(runner);
     let streamer = ProviderStreamer::new(move || runner.clone());
     let mut config = config(streamer, COMPLETIONS, &base);
     config.model.base_url = None;
+    config.model.allows_anonymous = true;
     assert_eq!(text(&finish(&start(config), |_| {})), "ok");
     assert_eq!(seen.try_iter().count(), 1);
 }

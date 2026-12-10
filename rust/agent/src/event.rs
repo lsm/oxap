@@ -1,5 +1,5 @@
 use crate::Compaction;
-use oxap_provider::{AssistantContent, Message, ToolCall, ToolResult};
+use oxap_provider::{AssistantContent, Message, ToolCall, ToolResult, Usage};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Termination {
@@ -24,6 +24,7 @@ pub struct RunResult {
     pub messages: Vec<Message>,
     pub final_message: AssistantContent,
     pub turns: usize,
+    pub usage: Usage,
     pub termination: Termination,
 }
 

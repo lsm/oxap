@@ -9,7 +9,7 @@ use crate::{
 use crossbeam_channel::{bounded, select, Receiver, Sender};
 use oxap_provider::{
     AssistantBlock, AssistantContent, AssistantMessage, ContentPart, Event as StreamEvent, Message,
-    Model, StopReason, StreamOptions, TextPart, Tool, ToolCall, ToolResult, UserContent,
+    Model, StopReason, StreamOptions, TextPart, Tool, ToolCall, ToolResult, Usage, UserContent,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -49,6 +49,7 @@ struct Attempt {
     closed_without: Option<&'static str>,
     refusal: Option<String>,
     shown: bool,
+    usage: Usage,
 }
 
 #[derive(Clone)]
@@ -292,6 +293,7 @@ impl Looper {
         }
         self.emit(Event::AgentStart);
         let mut turns = 0;
+        let mut usage = Usage::default();
         let mut cut_off_tool_turns = 0;
         let mut ended = false;
         while self.config.max_iterations == 0 || turns < self.config.max_iterations {
@@ -310,8 +312,14 @@ impl Looper {
             self.append(&mut history, steering, true);
             self.append_notice(&mut history);
             self.emit(Event::TurnStart);
-            let (assistant, closed_without) = self.stream_turn(&history);
+            let Attempt {
+                assistant,
+                closed_without,
+                usage: spent,
+                ..
+            } = self.stream_turn(&history);
             turns += 1;
+            add_usage(&mut usage, &spent);
             history.push(Message::Assistant(assistant.clone()));
             if let Some(reason) = closed_without {
                 self.emit(Event::TurnEnd(assistant));
@@ -363,6 +371,7 @@ impl Looper {
             final_message: self.last_assistant(&history),
             messages: history,
             turns,
+            usage,
             termination,
         });
     }
@@ -631,7 +640,7 @@ impl Looper {
         }
     }
 
-    fn stream_turn(&self, history: &[Message]) -> (AssistantContent, Option<&'static str>) {
+    fn stream_turn(&self, history: &[Message]) -> Attempt {
         let mut attempt = 0;
         loop {
             let outcome = self.stream_once(history);
@@ -639,7 +648,7 @@ impl Looper {
                 && !outcome.shown
                 && attempt < MAX_TURN_RETRIES;
             if !retry {
-                return (outcome.assistant, outcome.closed_without);
+                return outcome;
             }
             let limit = or_default(self.config.max_retry_delay, DEFAULT_MAX_RETRY_DELAY);
             let backoff = or_default(self.config.retry_delay, DEFAULT_RETRY_DELAY) * (1 << attempt);
@@ -647,7 +656,11 @@ impl Looper {
             let delay = backoff.min(limit).max(asked.unwrap_or_default().min(limit));
             select! {
                 recv(self.cancel.done) -> _ => {
-                    return (self.content(StopReason::Error, "the run was cancelled"), None);
+                    return Attempt {
+                        assistant: self.content(StopReason::Error, "the run was cancelled"),
+                        refusal: None,
+                        ..outcome
+                    };
                 }
                 default(delay) => attempt += 1,
             }
@@ -681,6 +694,7 @@ impl Looper {
             watch.done(),
         );
         let (mut assistant, mut refusal, mut shown) = (None, None, false);
+        let mut usage = Usage::default();
         for event in turn.iter() {
             watch.saw(&event);
             match event {
@@ -692,7 +706,10 @@ impl Looper {
                     shown = true;
                     self.emit(Event::ReasoningDelta(delta));
                 }
-                StreamEvent::Done { message } => assistant = Some(content_of(message)),
+                StreamEvent::Done { message } => {
+                    usage = message.usage;
+                    assistant = Some(content_of(message));
+                }
                 StreamEvent::Error { reason } => refusal = Some(reason),
                 _ => {}
             }
@@ -703,6 +720,7 @@ impl Looper {
             closed_without,
             refusal,
             shown,
+            usage,
         };
         if let Some(assistant) = assistant {
             return ended(assistant, None, None);
@@ -716,6 +734,27 @@ impl Looper {
         }
         let closed = self.content(StopReason::Error, CLOSED_WITHOUT_TERMINAL);
         ended(closed, Some(CLOSED_WITHOUT_TERMINAL), None)
+    }
+}
+
+fn add_usage(total: &mut Usage, spent: &Usage) {
+    for (sum, part) in [
+        (&mut total.input_tokens, spent.input_tokens),
+        (&mut total.output_tokens, spent.output_tokens),
+        (&mut total.total_tokens, spent.total_tokens),
+        (&mut total.cache_read_tokens, spent.cache_read_tokens),
+        (&mut total.cache_write_tokens, spent.cache_write_tokens),
+    ] {
+        *sum = sum.saturating_add(part);
+    }
+    for (sum, part) in [
+        (&mut total.cost.input, spent.cost.input),
+        (&mut total.cost.output, spent.cost.output),
+        (&mut total.cost.cache_read, spent.cost.cache_read),
+        (&mut total.cost.cache_write, spent.cost.cache_write),
+        (&mut total.cost.total, spent.cost.total),
+    ] {
+        *sum += part;
     }
 }
 

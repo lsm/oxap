@@ -8,6 +8,7 @@ license = "CC0-1.0"
 publish = false
 
 [dependencies]
+oxap-inference-serve = { path = "../inference-serve" }
 oxap-protocol = { path = "../protocol" }
 oxap-provider = { path = "../provider" }
 oxap-tools = { path = "../agent-tools" }
@@ -17,7 +18,6 @@ serde_json = { version = "1", features = ["raw_value"] }
 thiserror = "2"
 
 [dev-dependencies]
-oxap-inference-serve = { path = "../inference-serve" }
 oxap-provider-catalog = { path = "../provider-catalog" }
 tempfile = "3"
 

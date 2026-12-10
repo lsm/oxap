@@ -52,7 +52,10 @@ impl Watchdog {
     }
 
     pub(crate) fn saw(&mut self, event: &StreamEvent) {
-        if !matches!(event, StreamEvent::Start { .. } | StreamEvent::Keepalive) {
+        if !matches!(
+            event,
+            StreamEvent::Start { .. } | StreamEvent::Keepalive | StreamEvent::Error { .. }
+        ) {
             self.started = true;
             let _ = self.kick.try_send(());
         }

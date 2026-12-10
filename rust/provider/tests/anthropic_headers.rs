@@ -95,6 +95,7 @@ fn each_level_maps_to_an_effort_and_a_default_budget() {
         ("medium", "medium", 1024),
         ("high", "high", 2048),
         ("xhigh", "max", 4096),
+        ("max", "max", 8192),
     ];
     for (level, effort, budget) in cases {
         let options = anthropic_thinking_for_level(level, &HashMap::new());
