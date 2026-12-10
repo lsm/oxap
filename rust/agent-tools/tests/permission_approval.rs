@@ -221,6 +221,10 @@ fn an_always_that_cannot_be_saved_degrades_to_one_shot() {
         Approval::Reject
     );
     assert_eq!(recorder.calls(), 2);
+    assert_eq!(
+        approving.evaluate("file:write", WRITE_FILE),
+        Decision::Prompt
+    );
 }
 
 #[test]

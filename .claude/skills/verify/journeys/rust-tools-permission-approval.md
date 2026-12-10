@@ -18,5 +18,9 @@ A remembered answer never outranks a destructive call or a foreign
 `workspace_root`. A file written in Zig's shape loads, and one that will not
 parse is refused.
 
+Sessions sharing one file keep each other's answers, also when they save at the
+same moment. The newer answer for a rule wins, and an answer removed from the
+file is not written back by a session that had read it.
+
 The tests touch only their temporary directories, never `~/.oxap`. Run the
 shared baseline in `SKILL.md` as well.

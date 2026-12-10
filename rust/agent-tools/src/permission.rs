@@ -87,6 +87,30 @@ pub fn home_permissions_path(home: &Path) -> PathBuf {
     home.join(".oxap").join("permissions.json")
 }
 
+fn load(store: &Path) -> io::Result<Vec<Remembered>> {
+    match fs::read(store) {
+        Ok(bytes) => {
+            let object: Map<String, Value> = serde_json::from_slice(&bytes)?;
+            Ok(serde_json::from_value::<Remembrance>(Value::Object(object))?.decisions)
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(err) => Err(err),
+    }
+}
+
+fn remember(remembered: &mut Vec<Remembered>, entry: Remembered) {
+    match remembered.iter_mut().find(|known| known.matches(&entry)) {
+        Some(known) => known.decision = entry.decision,
+        None => remembered.push(entry),
+    }
+}
+
+fn beside(store: &Path, suffix: &str) -> PathBuf {
+    let mut name = store.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
+
 impl Engine {
     pub fn new(workspace_root: impl Into<String>) -> Self {
         Self {
@@ -100,17 +124,9 @@ impl Engine {
 
     pub fn open(workspace_root: impl Into<String>, store: impl Into<PathBuf>) -> io::Result<Self> {
         let store = store.into();
-        let remembered = match fs::read(&store) {
-            Ok(bytes) => {
-                let object: Map<String, Value> = serde_json::from_slice(&bytes)?;
-                serde_json::from_value::<Remembrance>(Value::Object(object))?.decisions
-            }
-            Err(err) if err.kind() == io::ErrorKind::NotFound => Vec::new(),
-            Err(err) => return Err(err),
-        };
         Ok(Self {
+            remembered: load(&store)?,
             store: Some(store),
-            remembered,
             ..Self::new(workspace_root)
         })
     }
@@ -245,29 +261,23 @@ impl Engine {
             command: call.command.clone(),
             decision,
         };
-        match self
-            .remembered
-            .iter_mut()
-            .find(|known| known.matches(&entry))
-        {
-            Some(known) => known.decision = decision,
-            None => self.remembered.push(entry),
-        }
-        self.save()
-    }
-
-    fn save(&self) -> io::Result<()> {
         let Some(store) = &self.store else {
+            remember(&mut self.remembered, entry);
             return Ok(());
         };
-        let body = serde_json::to_vec(&BTreeMap::from([("decisions", &self.remembered)]))?;
         if let Some(parent) = store.parent() {
             fs::create_dir_all(parent)?;
         }
-        let mut temporary = store.clone().into_os_string();
-        temporary.push(".tmp");
+        let lock = fs::File::create(beside(store, ".lock"))?;
+        lock.lock()?;
+        let mut latest = load(store)?;
+        remember(&mut latest, entry);
+        let temporary = beside(store, ".tmp");
+        let body = serde_json::to_vec(&BTreeMap::from([("decisions", &latest)]))?;
         fs::write(&temporary, body)?;
-        fs::rename(&temporary, store)
+        fs::rename(&temporary, store)?;
+        self.remembered = latest;
+        Ok(())
     }
 
     fn remembered(&self, call: &Call) -> Option<Decision> {
