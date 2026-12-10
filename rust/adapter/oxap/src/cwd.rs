@@ -12,6 +12,7 @@ pub(crate) fn carried(agent: Config, root: &str, foreign: Vec<String>) -> Config
         return agent;
     }
     let cwd = Arc::new(Mutex::new(root.to_owned()));
+    let foreign_shell = foreign.iter().any(|tool| tool == "Shell");
     let (named, current) = (root.to_owned(), cwd.clone());
     let own_rewrite = agent.rewrite_tool_args.clone();
     let rewrite = move |name: &str, arguments: &str| {
@@ -29,7 +30,9 @@ pub(crate) fn carried(agent: Config, root: &str, foreign: Vec<String>) -> Config
         if let Some(middleware) = &own_middleware {
             middleware(call, result);
         }
-        adopt(&cwd, &named, call, result);
+        if !foreign_shell {
+            adopt(&cwd, &named, call, result);
+        }
     };
     Config {
         rewrite_tool_args: Some(Arc::new(rewrite)),
@@ -60,7 +63,12 @@ fn adopt(cwd: &Mutex<String>, root: &str, call: &ToolCall, result: &mut ToolResu
     if call.name != "Shell" {
         return;
     }
-    let details = result.details.as_ref();
+    let details = result.details.as_ref().and_then(|details| {
+        match details.get("working_directory_observed") {
+            Some(_) => Some(details),
+            None => details.get("details"),
+        }
+    });
     let observed = details.and_then(|details| details.get("working_directory_observed"));
     let reported = details.and_then(|details| details.get("working_directory"));
     let (Some(Value::Bool(true)), Some(Value::String(reported))) = (observed, reported) else {

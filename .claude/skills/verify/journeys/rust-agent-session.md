@@ -27,7 +27,7 @@ cancelling a queued run ends only that run; that cancelling a run whose `Shell`
 command is running, with `oxap_tools::tool::execute_cancellable` as the session's
 tool runner, ends the command and the child it started; that a `cd` in one `Shell`
 call is reported as a `cwd:` line and is where the next call naming the default
-workspace root starts; that a call the session's permission
+workspace root starts, even when the call's output spills; that a call the session's permission
 policy refuses fails without running and the model is told; that an open picks
 its own permission mode and workspace; that remembered decisions are followed;
 that a call the policy asks about waits for the declared responder, refuses any
