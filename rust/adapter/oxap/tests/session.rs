@@ -3,6 +3,8 @@
 #[path = "session/mcp.rs"]
 mod mcp;
 mod support;
+#[path = "session/tool_choice.rs"]
+mod tool_choice;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -112,6 +114,7 @@ fn prompt(text: &str) -> MessageSubmitRequest {
             content: MessageContent::from_text(text),
             ..Message::default()
         }],
+        delivery: RequestedDeliveryMode::AUTO,
         ..MessageSubmitRequest::default()
     }
 }
@@ -128,10 +131,24 @@ fn submit(
 }
 
 fn valid(adapter: &Adapter, admission: MessageSubmitResponse, events: Vec<Envelope>) {
+    let plain = MessageSubmitRequest {
+        delivery: admission.requested_delivery.clone(),
+        ..prompt("hi")
+    };
+    valid_as(adapter, plain, admission, events);
+}
+
+fn valid_as(
+    adapter: &Adapter,
+    submitted: MessageSubmitRequest,
+    admission: MessageSubmitResponse,
+    events: Vec<Envelope>,
+) {
     let descriptor = block_on(adapter.probe()).unwrap();
     RunTrace {
         cancelled: kinds(&events).last() == Some(&"run.cancelled"),
         opened: Some(opening()),
+        submitted: Some(submitted),
         ..RunTrace::new(admission, descriptor, events)
     }
     .assert_valid();
