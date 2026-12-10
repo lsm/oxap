@@ -25,8 +25,8 @@ fails only its call; and that an open or a submit asking for a feature the
 descriptor does not offer is refused.
 
 To see these bite, in `rust/adapter/oxap/src/session.rs` delete `state.history =
-std::mem::take(&mut history);`: the two-turn, queue and failed-run tests must
-fail. Replace `return self.promote(&mut state);` with `return None;`: the queue
-and drop tests must time out. Change `events.project(uncancelled(event))` to
-`events.project(event)`: the drop test must fail. Remove `.chain(stopped)`: the
-loop panic test must time out. Restore the file afterwards.
+history;`: the two-turn, queue and failed-run tests must fail. In `settle`,
+replace `self.promote(&mut state)` with `None`: the queue and drop tests must
+time out. Change `uncancelled(*event)` there to `*event`: the drop test must fail.
+In `drive`, change `LOOP_STOPPED.into()` to `String::new()`: the loop panic test
+must fail. Restore the file afterwards.
