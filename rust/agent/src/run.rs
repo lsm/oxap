@@ -117,6 +117,7 @@ impl Default for Cancel {
 #[derive(Default)]
 pub struct TurnRequest {
     pub model: Model,
+    pub system_prompt: Option<String>,
     pub messages: Vec<Message>,
     pub tools: Vec<Tool>,
     pub options: StreamOptions,
@@ -133,6 +134,7 @@ pub trait Streamer: Send + Sync {
 #[derive(Clone)]
 pub struct Config {
     pub model: Model,
+    pub system_prompt: Option<String>,
     pub streamer: Arc<dyn Streamer>,
     pub options: StreamOptions,
     pub tools: Vec<Tool>,
@@ -683,6 +685,7 @@ impl Looper {
         let turn = self.config.streamer.stream(
             TurnRequest {
                 model: self.config.model.clone(),
+                system_prompt: self.config.system_prompt.clone(),
                 messages: self.request(history),
                 tools: self.config.tools.clone(),
                 options: self.config.options.clone(),
@@ -723,6 +726,7 @@ impl Looper {
             usage,
         };
         if let Some(assistant) = assistant {
+            self.emit(Event::ReplyEnd(usage));
             return ended(assistant, None, None);
         }
         if self.cancel.is_cancelled() {

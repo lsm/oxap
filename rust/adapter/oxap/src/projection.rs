@@ -1,0 +1,305 @@
+use oxap_adapter::runtime::Runtime;
+use oxap_agent::{Event, RunResult, Termination};
+use oxap_protocol::*;
+use oxap_provider::{
+    ContentPart as LoopPart, StopReason, ToolCall, ToolResult, Usage as LoopUsage,
+};
+use serde::Serialize;
+use serde_json::value::{to_raw_value, RawValue};
+use serde_json::{json, Value};
+
+use crate::{CAPABILITY_REVISION, ENDPOINT_ID, NATIVE_SOURCE};
+
+pub struct RunEvents {
+    runtime: Runtime,
+    session_id: SessionId,
+    run_id: RunId,
+    model_id: String,
+    message_id: Option<MessageId>,
+    sequence: u64,
+    spent: LoopUsage,
+}
+
+impl RunEvents {
+    pub fn new(runtime: Runtime, session_id: SessionId, run_id: RunId, model_id: String) -> Self {
+        RunEvents {
+            runtime,
+            session_id,
+            run_id,
+            model_id,
+            message_id: None,
+            sequence: 0,
+            spent: LoopUsage::default(),
+        }
+    }
+
+    pub fn started(&mut self) -> Envelope {
+        let payload = RunStartedPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            status: RunStatus::RUNNING,
+            model_id: self.model_id.clone(),
+            started_at_ms: self.runtime.now_ms(),
+            trigger: None,
+        };
+        self.event(EnvelopeType::RUN_STARTED, payload)
+    }
+
+    pub fn project(&mut self, event: Event) -> Vec<Envelope> {
+        match event {
+            Event::TextDelta(text) => self.delta(ContentPart {
+                part_type: ContentPartType::TEXT,
+                text,
+                ..ContentPart::default()
+            }),
+            Event::ReasoningDelta(reasoning) => self.delta(ContentPart {
+                part_type: ContentPartType::REASONING,
+                reasoning,
+                ..ContentPart::default()
+            }),
+            Event::ReplyEnd(usage) => vec![self.reply_end(&usage)],
+            Event::ToolCallRequested(call) => self.call_started(&call),
+            Event::ToolCallResolved { call, result } => vec![self.call_ended(&call, result)],
+            Event::ToolCallCancelled { call, .. } => {
+                vec![self.call_event(EnvelopeType::ACTION_CALL_CANCELLED, self.call(&call))]
+            }
+            Event::AgentEnd(result) => vec![self.settled(&result)],
+            Event::RunFailed(reason) => vec![self.failed(reason)],
+            _ => Vec::new(),
+        }
+    }
+
+    fn event(&mut self, kind: EnvelopeType, payload: impl Serialize) -> Envelope {
+        self.sequence += 1;
+        Envelope {
+            sequence: Some(self.sequence),
+            timestamp_ms: Some(self.runtime.now_ms()),
+            session_id: Some(self.session_id.clone()),
+            run_id: Some(self.run_id.clone()),
+            capability_revision: Some(CAPABILITY_REVISION.into()),
+            ..Envelope::new(kind, self.runtime.new_id("event"), &payload)
+                .expect("run event payload serializes")
+        }
+    }
+
+    fn message(&mut self) -> MessageId {
+        self.message_id
+            .get_or_insert_with(|| self.runtime.new_id("message").into())
+            .clone()
+    }
+
+    fn delta(&mut self, part: ContentPart) -> Vec<Envelope> {
+        if part.text.is_empty() && part.reasoning.is_empty() {
+            return Vec::new();
+        }
+        let payload = ContentDeltaPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            message_id: Some(self.message()),
+            part,
+        };
+        vec![self.event(EnvelopeType::CONTENT_DELTA, payload)]
+    }
+
+    fn reply_end(&mut self, usage: &LoopUsage) -> Envelope {
+        for (sum, part) in [
+            (&mut self.spent.input_tokens, usage.input_tokens),
+            (&mut self.spent.output_tokens, usage.output_tokens),
+            (&mut self.spent.cache_read_tokens, usage.cache_read_tokens),
+            (&mut self.spent.cache_write_tokens, usage.cache_write_tokens),
+        ] {
+            *sum = sum.saturating_add(part);
+        }
+        let payload = ContentCompletedPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            message_id: self.message(),
+            usage: usage_of(usage),
+        };
+        self.message_id = None;
+        self.event(EnvelopeType::CONTENT_COMPLETED, payload)
+    }
+
+    fn call(&self, call: &ToolCall) -> ActionCallPayload {
+        ActionCallPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            tool_call_id: call.id.as_str().into(),
+            execution_owner: ENDPOINT_ID.into(),
+            source: NATIVE_SOURCE.into(),
+            name: call.name.clone(),
+            ..ActionCallPayload::default()
+        }
+    }
+
+    fn call_event(&mut self, kind: EnvelopeType, payload: ActionCallPayload) -> Envelope {
+        Envelope {
+            tool_call_id: Some(payload.tool_call_id.clone()),
+            ..self.event(kind, payload)
+        }
+    }
+
+    fn call_started(&mut self, call: &ToolCall) -> Vec<Envelope> {
+        let requested = ActionCallPayload {
+            requested_by: Some(ENDPOINT_ID.into()),
+            arguments_json: Some(json_or_string(&call.arguments)),
+            ..self.call(call)
+        };
+        vec![
+            self.call_event(EnvelopeType::ACTION_CALL_REQUESTED, requested),
+            self.call_event(EnvelopeType::ACTION_CALL_STARTED, self.call(call)),
+        ]
+    }
+
+    fn call_ended(&mut self, call: &ToolCall, result: ToolResult) -> Envelope {
+        let text = result.parts.iter().find_map(|part| match part {
+            LoopPart::Text(part) if !part.text.is_empty() => Some(part.text.clone()),
+            _ => None,
+        });
+        if result.is_error {
+            let error = ProtocolError {
+                code: "tool_failed".into(),
+                message: text.unwrap_or_else(|| "the tool failed".into()),
+                details: match result.details {
+                    Some(Value::Object(details)) => details.into_iter().collect(),
+                    _ => Default::default(),
+                },
+                ..ProtocolError::default()
+            };
+            let failed = ActionCallPayload {
+                error: Some(error),
+                ..self.call(call)
+            };
+            return self.call_event(EnvelopeType::ACTION_CALL_FAILED, failed);
+        }
+        let carried = match image_parts(&result.parts) {
+            Some(parts) => raw(&parts),
+            None => raw(&result.details.unwrap_or_else(|| json!({}))),
+        };
+        let completed = ActionCallPayload {
+            result: Some(carried),
+            ..self.call(call)
+        };
+        let mut event = self.call_event(EnvelopeType::ACTION_CALL_COMPLETED, completed);
+        if let Some(text) = text {
+            let ours = raw(&json!({ "result_text": text }));
+            event.extensions.insert("oxap".into(), ours);
+        }
+        event
+    }
+
+    fn settled(&mut self, result: &RunResult) -> Envelope {
+        let reply = &result.final_message;
+        let text: String = reply
+            .parts
+            .iter()
+            .filter_map(|part| match part {
+                LoopPart::Text(part) => Some(part.text.as_str()),
+                _ => None,
+            })
+            .collect();
+        if result.termination == Termination::Cancelled {
+            let cancelled = RunCancelledPayload {
+                session_id: self.session_id.clone(),
+                run_id: self.run_id.clone(),
+                reason: "cancel confirmed".into(),
+                usage: usage_of(&self.spent),
+                ..RunCancelledPayload::default()
+            };
+            return self.event(EnvelopeType::RUN_CANCELLED, cancelled);
+        }
+        let stop_reason = match reply.stop_reason {
+            StopReason::Error | StopReason::Aborted => return self.failed(text),
+            StopReason::Stop => "end_turn",
+            StopReason::Length => "max_tokens",
+            StopReason::ToolUse => "tool_use",
+            StopReason::ContentFilter => "content_filter",
+        };
+        let completed = RunCompletedPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            final_response: Message {
+                role: MessageRole::ASSISTANT,
+                content: MessageContent::from_text(&text),
+                ..Message::default()
+            },
+            stop_reason: stop_reason.into(),
+            model_id: self.model_id.clone(),
+            usage: usage_of(&self.spent),
+            ..RunCompletedPayload::default()
+        };
+        self.event(EnvelopeType::RUN_COMPLETED, completed)
+    }
+
+    fn failed(&mut self, reason: String) -> Envelope {
+        let message = match reason.as_str() {
+            "" => "the agent loop ended in an error".into(),
+            _ => reason,
+        };
+        let failed = RunFailedPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            error: ProtocolError {
+                code: "provider_error".into(),
+                message,
+                retriable: Some(false),
+                ..ProtocolError::default()
+            },
+            usage: usage_of(&self.spent),
+            ..RunFailedPayload::default()
+        };
+        self.event(EnvelopeType::RUN_FAILED, failed)
+    }
+}
+
+fn raw(value: &impl Serialize) -> Box<RawValue> {
+    to_raw_value(value).expect("a JSON value serializes")
+}
+
+fn json_or_string(text: &str) -> Box<RawValue> {
+    let text = if text.is_empty() { "{}" } else { text };
+    RawValue::from_string(text.replace(['\n', '\r'], " ")).unwrap_or_else(|_| raw(&text))
+}
+
+fn image_parts(parts: &[LoopPart]) -> Option<Vec<ContentPart>> {
+    let carried: Vec<ContentPart> = parts
+        .iter()
+        .filter_map(|part| match part {
+            LoopPart::Text(part) => Some(ContentPart {
+                part_type: ContentPartType::TEXT,
+                text: part.text.clone(),
+                ..ContentPart::default()
+            }),
+            LoopPart::Image(image) => Some(ContentPart {
+                part_type: ContentPartType::IMAGE,
+                image: Some(ImageContent {
+                    data: image.data.clone(),
+                    media_type: image.media_type.clone(),
+                    ..ImageContent::default()
+                }),
+                ..ContentPart::default()
+            }),
+            _ => None,
+        })
+        .collect();
+    let any = carried.iter().any(|part| part.image.is_some());
+    any.then_some(carried)
+}
+
+fn usage_of(usage: &LoopUsage) -> Option<Usage> {
+    let count = |tokens: u64| tokens.min(i64::MAX as u64);
+    let cached = |tokens: u64| (tokens > 0).then(|| count(tokens));
+    let total = usage
+        .input_tokens
+        .saturating_add(usage.output_tokens)
+        .saturating_add(usage.cache_read_tokens)
+        .saturating_add(usage.cache_write_tokens);
+    (total > 0).then(|| Usage {
+        input_tokens: Some(count(usage.input_tokens)),
+        cache_read_input_tokens: cached(usage.cache_read_tokens),
+        cache_write_input_tokens: cached(usage.cache_write_tokens),
+        output_tokens: Some(count(usage.output_tokens)),
+        total_tokens: Some(count(total)),
+        ..Usage::default()
+    })
+}

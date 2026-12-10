@@ -18,7 +18,7 @@ Run from the repository root:
 
 The `run` test must pass and show, against a scripted streamer, that a text
 run emits `message_start message_end agent_start turn_start text_delta
-turn_end agent_end`; that a provider refusal ends with `agent_end` and an
+reply_end turn_end agent_end`; that a provider refusal ends with `agent_end` and an
 `error` stop reason rather than `run_failed`; that a stream closing without a
 terminal fails the run; that a cancel mid-turn or before the first turn
 settles `cancelled` without asking the model; and that a cancelled run whose

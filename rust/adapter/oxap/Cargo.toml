@@ -1,0 +1,23 @@
+[package]
+name = "oxap-adapter-oxap"
+version = "0.1.0"
+edition = "2021"
+description = "The OXAP adapter over the native Rust agent loop"
+repository = "https://github.com/lsm/oxap"
+license = "CC0-1.0"
+publish = false
+
+[dependencies]
+oxap-adapter = { path = "..", version = "=0.1.0" }
+oxap-agent = { path = "../../agent", version = "=0.1.0" }
+oxap-protocol = { path = "../../protocol", version = "=0.1.0" }
+oxap-provider = { path = "../../provider", version = "=0.1.0" }
+serde = "1"
+serde_json = { version = "1", features = ["raw_value"] }
+
+[dev-dependencies]
+crossbeam-channel = "0.5"
+oxap-adapter = { path = "..", version = "=0.1.0", features = ["testkit"] }
+
+[lints.rust]
+unsafe_code = "forbid"

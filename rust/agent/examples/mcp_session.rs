@@ -353,6 +353,7 @@ sys.exit('MCP process is still alive after session close')
     fn config(streamer: Arc<ModelProbe>, builtin: Tool) -> Config {
         Config {
             model: Model::default(),
+            system_prompt: None,
             streamer,
             options: Default::default(),
             tools: vec![builtin],
