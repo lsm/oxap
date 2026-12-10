@@ -177,8 +177,14 @@ impl Session {
         host: &Adapter,
     ) -> Self {
         let runtime = host.runtime.clone();
+        let model_id = model_ref(&agent.model);
+        let mut models = host.models.clone();
+        if !models.iter().any(|model| model_ref(model) == model_id) {
+            models.insert(0, agent.model.clone());
+        }
         Self(Arc::new(Shared {
-            model_id: model_ref(&agent.model),
+            model_id,
+            models,
             agent: Config {
                 session_id: Some(id.as_str().to_owned()),
                 ..agent
@@ -188,7 +194,6 @@ impl Session {
             tools,
             asked,
             execute: host.execute.clone(),
-            models: host.models.clone(),
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
             state: Mutex::new(State {
