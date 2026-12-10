@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -43,9 +44,7 @@ pub(crate) fn carried(agent: Config, root: &str, foreign: Vec<String>) -> Config
 
 fn started_in(cwd: &Mutex<String>, root: &str, arguments: &str) -> Option<String> {
     let current = cwd.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    if current == root || !Path::new(&current).is_dir() {
-        return None;
-    }
+    let current = inside(root, &current).filter(|current| current != root)?;
     let mut arguments: Map<String, Value> = serde_json::from_str(arguments).ok()?;
     let absolute = PATH_ARGUMENTS.iter().any(|key| {
         let value = arguments.get(*key).and_then(Value::as_str);
@@ -77,16 +76,28 @@ fn adopt(cwd: &Mutex<String>, root: &str, call: &ToolCall, result: &mut ToolResu
     let arguments: Option<Value> = serde_json::from_str(&call.arguments).ok();
     let started = arguments
         .as_ref()
-        .and_then(|args| args.get("workspace_root"));
-    if started.and_then(Value::as_str) == Some(reported.as_str()) {
+        .and_then(|args| args.get("workspace_root"))
+        .and_then(Value::as_str);
+    let real = inside(root, reported);
+    let unmoved = started.is_some_and(|started| {
+        started == reported
+            || real.is_some() && fs::canonicalize(started).ok() == real.as_deref().map(Into::into)
+    });
+    if unmoved {
         return;
     }
     let mut current = cwd.lock().unwrap_or_else(PoisonError::into_inner);
-    let directory = Path::new(reported.as_str());
-    if directory.is_absolute() && directory.starts_with(root) {
-        current.clone_from(reported);
+    if let Some(real) = real {
+        *current = real;
     }
     if let Some(ContentPart::Text(last)) = result.parts.last_mut() {
         last.text = format!("{}\ncwd: {}", last.text, current);
     }
+}
+
+fn inside(root: &str, directory: &str) -> Option<String> {
+    let root = fs::canonicalize(root).ok()?;
+    let real = fs::canonicalize(directory).ok()?;
+    let real = real.starts_with(&root).then_some(real)?;
+    real.to_str().map(str::to_owned)
 }

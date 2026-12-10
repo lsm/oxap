@@ -33,7 +33,7 @@ The model is told its default workspace root: the `workspace_root` in the
 `oxap` metadata of the open, or else the one given to
 `Adapter::with_workspace_root`. It follows any `Config::system_prompt`. As in
 Zig, a `cd` in a `Shell` call moves the session into a directory inside that
-root: the call's result ends with a `cwd:` line, and a later call naming the
+root, judged by real paths so a link out of the root moves nothing: the call's result ends with a `cwd:` line, and a later call naming the
 default root as its `workspace_root` and no absolute path starts there instead.
 The prompt says so.
 
