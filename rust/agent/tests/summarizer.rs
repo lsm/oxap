@@ -298,6 +298,7 @@ fn a_run_with_the_summarizer_carries_on_from_the_summary() {
     ]);
     let config = Config {
         model: model(0),
+        system_prompt: None,
         streamer: script.clone(),
         options: StreamOptions::default(),
         tools: Vec::new(),

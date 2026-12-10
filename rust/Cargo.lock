@@ -1154,6 +1154,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxap-adapter-oxap"
+version = "0.1.0"
+dependencies = [
+ "crossbeam-channel",
+ "oxap-adapter",
+ "oxap-agent",
+ "oxap-protocol",
+ "oxap-provider",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "oxap-adapter-pi"
 version = "0.1.0"
 dependencies = [

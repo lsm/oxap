@@ -61,8 +61,8 @@ fn reason_of(failure: Failure) -> String {
 fn turn_of(runner: &Runner, request: TurnRequest) -> Result<Turn, Failure> {
     let conversation = Context {
         messages: request.messages,
+        system_prompt: request.system_prompt,
         tools: request.tools,
-        ..Context::default()
     };
     let model = with_base_url(runner, request.model);
     let key = request.api_key.filter(|key| !key.is_empty());

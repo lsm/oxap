@@ -149,6 +149,7 @@ fn config(streamer: Arc<Scripted>) -> Config {
             provider: "local".to_string(),
             ..Model::default()
         },
+        system_prompt: None,
         streamer,
         options: StreamOptions::default(),
         tools: Vec::new(),
@@ -235,7 +236,7 @@ fn a_text_run_streams_its_deltas_and_ends_once() {
     let events = drain(&run);
     assert_eq!(
         kinds(&events),
-        "message_start message_end agent_start turn_start text_delta turn_end agent_end"
+        "message_start message_end agent_start turn_start text_delta reply_end turn_end agent_end"
     );
     let Event::AgentEnd(result) = terminal_of(&events) else {
         panic!("a run that answered ends with agent_end");
@@ -955,7 +956,7 @@ fn a_due_compaction_replaces_the_history_between_turns_and_asks_the_model_to_car
     let events = answering(&run, "contents");
     assert_eq!(
         kinds(&events),
-        "message_start message_end agent_start turn_start tool_call_requested tool_call_resolved turn_end message_start message_end compaction_start compaction_end message_start message_end turn_start text_delta turn_end agent_end"
+        "message_start message_end agent_start turn_start reply_end tool_call_requested tool_call_resolved turn_end message_start message_end compaction_start compaction_end message_start message_end turn_start text_delta reply_end turn_end agent_end"
     );
     let seen = summarizer.seen.lock().unwrap();
     assert_eq!(seen.len(), 1, "compaction runs once, between the turns");

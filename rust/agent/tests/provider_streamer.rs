@@ -141,6 +141,7 @@ fn config(streamer: ProviderStreamer, wire: &str, base: &str) -> Config {
             max_tokens: 8192,
             ..Model::default()
         },
+        system_prompt: None,
         streamer: Arc::new(streamer),
         options: StreamOptions::default(),
         tools: Vec::new(),
@@ -224,6 +225,7 @@ fn a_run_calls_a_tool_and_answers_from_its_result_over_the_provider_wire() {
     let (base, seen) = serve(vec![calls_read(), answer("done", 7, 3)]);
     let mut config = config(streamer(COMPLETIONS, Some(KEY)), COMPLETIONS, &base);
     config.session_id = Some("ses-1".into());
+    config.system_prompt = Some("Be brief.".into());
     config.tools = vec![Tool {
         name: "read".into(),
         description: "Read a file".into(),
@@ -260,6 +262,10 @@ fn a_run_calls_a_tool_and_answers_from_its_result_over_the_provider_wire() {
     );
     assert_eq!(first.header("authorization"), Some("Bearer sk-oxap-test"));
     assert_eq!(first.header("x-session"), Some("ses-1"));
+    assert_eq!(
+        first.body["messages"][0],
+        json!({"role": "system", "content": "Be brief."})
+    );
     assert_eq!(first.body["model"], "local-model");
     assert_eq!(first.body["tools"][0]["function"]["name"], "read");
     let second = seen.recv_timeout(WAIT).unwrap();
