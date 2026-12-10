@@ -76,12 +76,14 @@ none, so only attached tools carry one here.
 `Adapter::with_models` gives the catalog a session lists, `models.list`, which is
 degraded because it never changes while the process runs, so a request must opt
 in. Each model is listed by its reference, `provider/api@id`, and the session's
-own is the default; a catalog that omits it lists it first, so the current model
-is always one the list holds. The `model` in the `oxap` metadata of an open names the
+own is the default. `Config::model` belongs to the catalog even when
+`with_models` omits it: it is listed first and an open may name it. The `model` in the `oxap` metadata of an open names the
 model the session runs on, by that reference or by its provider wire as the
 provider profile names it, such as `local/openai-chat-completions@m`; a model
 outside the catalog refuses the open with `ModelNotFound`. Without it the session
-runs on `Config::model`. Zig does the same.
+runs on `Config::model`. Zig does the same. A fixed `Config::api_key` belongs to
+the provider of `Config::model`, so a session on another provider's model does
+not send it and relies on `Config::get_api_key`.
 
 Not connected yet, and not advertised: input requests, provided tools, steering,
 compaction on request, model switching, model and tool selection for one run,

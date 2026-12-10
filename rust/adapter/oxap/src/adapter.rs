@@ -60,7 +60,7 @@ pub struct Adapter {
     agent: Config,
     pub(crate) execute: Execute,
     pub(crate) runtime: Runtime,
-    pub(crate) models: Vec<Model>,
+    models: Vec<Model>,
     workspace_root: String,
     permission_mode: PermissionMode,
     permission_store: Option<PathBuf>,
@@ -119,6 +119,13 @@ impl Adapter {
         self
     }
 
+    pub(crate) fn catalog(&self) -> Vec<Model> {
+        let own = model_ref(&self.agent.model);
+        let listed = self.models.iter().any(|model| model_ref(model) == own);
+        let missing = (!listed).then(|| self.agent.model.clone());
+        missing.into_iter().chain(self.models.clone()).collect()
+    }
+
     fn system_prompt(&self, workspace_root: &str) -> Option<String> {
         let workspace = match workspace_root {
             "" => None,
@@ -150,9 +157,11 @@ impl AdapterContract for Adapter {
         Box::pin(async move {
             admit(&request)?;
             let model = match named(&request, "model").filter(|wanted| !wanted.is_empty()) {
-                Some(wanted) => chosen(&self.models, wanted)?,
+                Some(wanted) => chosen(&self.catalog(), wanted)?,
                 None => self.agent.model.clone(),
             };
+            let own_provider = model.provider == self.agent.model.provider;
+            let api_key = self.agent.api_key.clone().filter(|_| own_provider);
             let tools =
                 SessionTools::attach(&self.agent.tools, &request.tool_sources, &self.reach)?;
             let root = named(&request, "workspace_root").filter(|root| !root.is_empty());
@@ -173,6 +182,7 @@ impl AdapterContract for Adapter {
             };
             let agent = Config {
                 model,
+                api_key,
                 system_prompt,
                 gate: Some(gate),
                 ..self.agent.clone()
