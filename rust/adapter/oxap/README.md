@@ -1,7 +1,9 @@
 # oxap-adapter-oxap
 
 The OXAP adapter over the native Rust agent loop in `oxap-agent`, the Rust
-counterpart of `zig/src/adapter/oxap`. No endpoint serves it yet.
+counterpart of `zig/src/adapter/oxap`. `oxap-rust-hub serve --config F` serves
+it for a service document's type `oxap` entry; see
+[Service configuration](../../../drafts/cli.md#service-configuration-for-02).
 
 `Adapter::new` takes the loop's `Config` and a function that runs a tool call.
 That function also gets the run's `Cancel`, so a long call can stop early.

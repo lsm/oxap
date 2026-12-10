@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::Value;
 
 use crate::config::{document, parse_error};
+use crate::provider::Served;
 use crate::{ConfigError, Registry, RegistryOptions};
 
 const SERVICES: [&str; 3] = ["agent", "provider", "hub"];
@@ -99,10 +101,11 @@ impl AgentService {
         &self,
         environ: impl Fn(&str) -> Option<String>,
         options: RegistryOptions,
+        models: impl Fn() -> Arc<Served>,
     ) -> Result<Registry, ConfigError> {
         let raw = matches!(self.binding, Binding::Raw { .. });
         let path = Path::new(&self.path);
-        Registry::build(path, &self.members, environ, options, raw)
+        Registry::build(path, &self.members, environ, options, raw, Some(&models))
     }
 }
 

@@ -81,6 +81,11 @@ impl Adapter {
         }
     }
 
+    pub fn with_runtime(mut self, runtime: Runtime) -> Self {
+        self.runtime = runtime;
+        self
+    }
+
     pub fn with_workspace_root(mut self, root: impl Into<String>) -> Self {
         self.workspace_root = root.into();
         self

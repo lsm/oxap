@@ -45,7 +45,7 @@ CASES = {
     "hermes": Case(stop="completed", registries=("zig", "go", "rust")),
     "memory": Case(tool="scripted_tool", arguments={"operation": "golden"}, result={"ok": True},
                    registries=("zig", "go", "rust")),
-    "oxap": Case(tool="", registries=("zig",)),
+    "oxap": Case(tool="", registries=("zig", "rust")),
     "opencode": Case(stop="stop", result=[{"type": "text", **TOOL_RESULT}],
                      registries=("zig", "go", "rust")),
     "pi": Case(stop="stop", registries=("zig", "go", "rust")),
@@ -147,7 +147,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 self.server.events.append(event)
             self.server.prompt.set()
         elif self.path == "/v1/chat/completions":
-            assert "Authorization" not in self.headers
+            assert self.headers.get("Authorization") in (None, "Bearer fixture")
             assert request["messages"][-1]["content"] == "Verify delivery."
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -224,7 +224,7 @@ def envelope(kind, run=None, **payload):
             "profile": PROFILE, **scope, "payload": {**scope, **payload}}
 
 
-def exchange(hub, root, kind, slow, evidence):
+def exchange(hub, root, kind, slow, evidence, runtime):
     def send(id_, op, **fields):
         hub.stdin.write((json.dumps({"id": id_, "op": op, **fields}) + "\n").encode())
 
@@ -253,7 +253,7 @@ def exchange(hub, root, kind, slow, evidence):
     send(2, "events", session_id=SESSION)
     ack(2)
     controls = {
-        "oxap": {"model_id": "journey/openai-chat-completions@fixture"},
+        "oxap": {"model_id": "journey/openai-chat-completions@fixture"} if runtime == "zig" else {},
         "memory": {"output_schema": {"type": "object", "required": ["ok"]}},
     }.get(kind, {})
     send(3, "submit", session_id=SESSION, request=envelope("session.message.submit.request",
@@ -363,7 +363,7 @@ def check(kind, case, events):
 
 
 def verify(kind, case, binary, slow, output, runtime):
-    if kind == "oxap" and sys.platform == "darwin":
+    if kind == "oxap" and runtime == "zig" and sys.platform == "darwin":
         raise AssertionError("the built-in adapter's model catalog can import from the macOS Keychain; run this case on Linux")
     label = f"{runtime}-{kind}" + ("-slow" if slow else "")
     if kind in ("opencode", "oxap"):
@@ -374,20 +374,25 @@ def verify(kind, case, binary, slow, output, runtime):
         root = Path(work).resolve()
         config = root / "registry.json"
         registry = configuration(root, kind, url)
-        if runtime == "zig":
+        document = runtime == "zig" or kind == "oxap"
+        if runtime == "rust" and kind == "oxap":
+            registry["adapters"]["oxap"]["model"] = "openai/openai-completions@fixture"
+        if document:
             registry = {"agent": {"stdio": "multi_session", "save_sessions": False, **registry}}
         config.write_text(json.dumps(registry))
         env = {"HOME": str(root), "TMPDIR": str(root), "PATH": os.defpath, "NODE_ENV": "test",
                "OXAP_STATE_DIR": str(root / ".oxap"),
                "OXAP_KEYCHAIN_SERVICE": root.name}
+        if runtime == "rust" and kind == "oxap":
+            env.update(OPENAI_API_KEY="fixture", OPENAI_BASE_URL=f"{url}/v1")
         command = [str(binary), "serve", f"--config={config}"]
-        if runtime != "zig":
+        if not document:
             command.insert(2, "--stdio")
         with (output / f"{label}.jsonl").open("wb") as evidence, (output / f"{label}.stderr").open("wb") as stderr:
             with subprocess.Popen(command, cwd=root, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=stderr, bufsize=0) as hub:
                 try:
-                    events = exchange(hub, root, kind, slow, evidence)
+                    events = exchange(hub, root, kind, slow, evidence, runtime)
                 finally:
                     if hub.poll() is None:
                         hub.kill()
