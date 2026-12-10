@@ -5,6 +5,7 @@ mod gate;
 #[cfg(unix)]
 mod mcp_session;
 mod outcome;
+mod provider_streamer;
 mod retry_delay;
 mod run;
 mod summarizer;
@@ -19,6 +20,7 @@ pub use gate::{Gate, REJECTED};
 #[cfg(unix)]
 pub use mcp_session::{McpSession, McpSessionError};
 pub use outcome::{turn_outcome, Outcome, MAX_CUT_OFF_TOOL_TURNS};
+pub use provider_streamer::ProviderStreamer;
 pub use retry_delay::retry_delay;
 pub use run::{
     ApiKey, ArgsRewrite, Cancel, Config, NextModel, Notice, OutputMiddleware, Queue, Rewrite, Run,

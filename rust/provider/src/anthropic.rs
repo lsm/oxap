@@ -85,6 +85,7 @@ pub fn anthropic_thinking_for_level(
         "medium" => ("medium", 1024),
         "high" => ("high", 2048),
         "xhigh" => ("max", 4096),
+        "max" => ("max", 8192),
         _ => ("low", 0),
     };
     let budget = budgets.get(level).copied().unwrap_or(fallback);
