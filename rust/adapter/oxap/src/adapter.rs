@@ -9,7 +9,7 @@ use oxap_adapter::{
 use oxap_agent::Config;
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
-    ToolSourceDescriptor, FEATURE_OPEN_REOPEN, PROFILE, VERSION,
+    ToolSourceDescriptor, FEATURE_DELIVERY_QUEUE, FEATURE_OPEN_REOPEN, PROFILE, VERSION,
 };
 use oxap_provider::{ToolCall, ToolResult};
 
@@ -17,13 +17,15 @@ use crate::session::Session;
 use crate::{CAPABILITY_REVISION, ENDPOINT_ID, NATIVE_SOURCE};
 
 pub(crate) const JOURNAL_CAPACITY: usize = 1 << 16;
+pub(crate) const QUEUE_CAPACITY: usize = 8;
 
-const NATIVE: [&str; 10] = [
+const NATIVE: [&str; 11] = [
     "protocol.initialize",
     "capabilities",
     "session.open",
     "session.message.submit",
     "session.message.delivery.auto",
+    FEATURE_DELIVERY_QUEUE,
     "run.streaming",
     "run.status",
     "content.reasoning",
@@ -31,8 +33,9 @@ const NATIVE: [&str; 10] = [
     "action.tools.execute",
 ];
 
-const DEGRADED: [(&str, &str); 2] = [
+const DEGRADED: [(&str, &str); 3] = [
     ("session.state", "the state is live; no transcript is replayed and a session does not outlive the process"),
+    ("run.replay", "up to 65536 events across the session's runs are retained in process memory"),
     ("content.image", "an image is reported only as part of a tool's result; image parts in a submitted message are dropped"),
 ];
 
@@ -43,6 +46,7 @@ pub struct Adapter {
     agent: Config,
     execute: Execute,
     runtime: Runtime,
+    workspace_root: String,
 }
 
 impl Adapter {
@@ -54,7 +58,38 @@ impl Adapter {
             agent,
             execute: Arc::new(execute),
             runtime: Runtime::default(),
+            workspace_root: String::new(),
         }
+    }
+
+    pub fn with_workspace_root(mut self, root: impl Into<String>) -> Self {
+        self.workspace_root = root.into();
+        self
+    }
+
+    fn system_prompt(&self, request: &OpenRequest) -> Option<String> {
+        let named = request.metadata.get("oxap").and_then(|settings| {
+            let root = settings.get("workspace_root")?.as_str()?;
+            (!root.is_empty()).then_some(root)
+        });
+        let workspace = match named.unwrap_or(&self.workspace_root) {
+            "" => None,
+            root => Some(format!(
+                "Default workspace root: {root}\n\
+                 Pass the default workspace root as `workspace_root`, or name another directory \
+                 inside the root to work there instead; an absolute path is used as written. A \
+                 `cd` inside a command does not persist: every call starts in the directory it \
+                 names."
+            )),
+        };
+        let parts: Vec<String> = self
+            .agent
+            .system_prompt
+            .clone()
+            .into_iter()
+            .chain(workspace)
+            .collect();
+        (!parts.is_empty()).then(|| parts.join("\n\n"))
     }
 }
 
@@ -66,12 +101,16 @@ impl AdapterContract for Adapter {
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             admit(&request)?;
+            let system_prompt = self.system_prompt(&request);
             let id = match request.session_id.as_str() {
                 "" => self.runtime.new_id("session").into(),
                 _ => request.session_id,
             };
-            let (agent, execute) = (self.agent.clone(), self.execute.clone());
-            let session = Session::new(id, agent, execute, self.runtime.clone());
+            let agent = Config {
+                system_prompt,
+                ..self.agent.clone()
+            };
+            let session = Session::new(id, agent, self.execute.clone(), self.runtime.clone());
             Ok(Box::new(session) as Box<dyn SessionContract>)
         })
     }
@@ -129,8 +168,8 @@ fn descriptor() -> Descriptor {
             features,
             sources: vec![native_source()],
             limits: Some(CapabilityLimits {
-                max_active_runs_per_session: Some(1),
-                ..CapabilityLimits::default()
+                max_active_runs_per_session: Some(QUEUE_CAPACITY as i64 + 1),
+                max_queued_runs_per_session: Some(QUEUE_CAPACITY as i64),
             }),
             ..CapabilityDescriptor::default()
         },
@@ -138,10 +177,10 @@ fn descriptor() -> Descriptor {
         journal: JournalDescriptor {
             scope: "session".into(),
             persistence: "process_memory".into(),
-            replay: SupportLevel::UNAVAILABLE,
+            replay: SupportLevel::DEGRADED,
             capacity: JOURNAL_CAPACITY,
         },
-        max_active_runs_per_session: 1,
+        max_active_runs_per_session: QUEUE_CAPACITY + 1,
         ..Descriptor::default()
     }
 }

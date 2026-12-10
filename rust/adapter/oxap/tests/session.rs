@@ -6,20 +6,24 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use crossbeam_channel::{unbounded, Receiver, Sender};
+use crossbeam_channel::{bounded, unbounded, Receiver, Sender};
 use futures::executor::block_on;
 use oxap_adapter::testkit::{drain, next, RunTrace};
 use oxap_adapter::{
-    Adapter as _, Error, EventStream, OpenRequest, ResumeRequest, Session, SubmitRequest,
+    Adapter as _, Error, EventStream, OpenRequest, Recovery, ReplayGap, ResumeRequest, Session,
+    SubmitRequest,
 };
 use oxap_adapter_oxap::Adapter;
 use oxap_agent::{Config, ProviderStreamer, Streamer, TurnRequest};
 use oxap_inference_serve::Runner;
 use oxap_protocol::{
-    Envelope, Message, MessageContent, MessageRole, MessageSubmitRequest, MessageSubmitResponse,
-    Participant, RequestedDeliveryMode, SessionStatus, ToolDefinition,
+    Admission, EffectiveDeliveryMode, Envelope, Message, MessageContent, MessageRole,
+    MessageSubmitRequest, MessageSubmitResponse, Participant, RequestedDeliveryMode, RunId,
+    RunStatus, SessionStatus, ToolDefinition,
 };
-use oxap_provider::{ContentPart, Event, Message as LoopMessage, ToolResult, UserContent};
+use oxap_provider::{
+    ContentPart, Event, Message as LoopMessage, StopReason, ToolResult, UserContent,
+};
 use oxap_provider_catalog::{Catalog, Endpoint, EnvironmentValue, Provider};
 use serde_json::{json, Value};
 use support::*;
@@ -29,6 +33,17 @@ const WAIT: Duration = Duration::from_secs(10);
 struct Recording {
     script: Arc<dyn Streamer>,
     asked: Sender<Vec<LoopMessage>>,
+}
+
+struct Prompted(Sender<Option<String>>);
+
+impl Streamer for Prompted {
+    fn stream(&self, request: TurnRequest, _: Receiver<()>) -> Receiver<Event> {
+        self.0.send(request.system_prompt).unwrap();
+        let (out, events) = unbounded();
+        out.send(done(StopReason::Stop, "ok")).unwrap();
+        events
+    }
 }
 
 impl Streamer for Recording {
@@ -126,6 +141,33 @@ fn run(adapter: &Adapter, session: &dyn Session, text: &str, id: &str) -> Vec<En
     let events = drain(&mut stream, WAIT);
     valid(adapter, admission, events.clone());
     events
+}
+
+fn waiting_tool(config: Config) -> (Adapter, Sender<()>) {
+    let (release, released) = bounded(0);
+    let adapter = Adapter::new(config, move |_| {
+        released.recv_timeout(WAIT).unwrap();
+        ToolResult {
+            parts: vec![text_part("ran")],
+            ..ToolResult::default()
+        }
+    });
+    (adapter, release)
+}
+
+fn replay(
+    session: &dyn Session,
+    run: Option<&RunId>,
+    after_sequence: u64,
+) -> Result<(Recovery, EventStream), Error> {
+    block_on(session.resume(ResumeRequest {
+        run_id: run.unwrap().clone(),
+        after_sequence,
+    }))
+}
+
+fn ids(events: &[Envelope]) -> Vec<&str> {
+    events.iter().map(|event| event.id.as_str()).collect()
 }
 
 fn refused_feature(error: Error) -> String {
@@ -276,7 +318,7 @@ fn a_tool_call_runs_in_the_host_and_its_result_reaches_the_model() {
 }
 
 #[test]
-fn a_running_session_refuses_a_second_submit_and_a_close_and_fails_the_run_when_dropped() {
+fn a_running_session_refuses_a_close_and_fails_its_runs_when_dropped() {
     let adapter = adapter(config(vec![Turn::Hold(vec![says("hel")])]));
     let session = open(&adapter);
     let (admission, mut stream) = submit(session.as_ref(), prompt("hi"), "submit-1").unwrap();
@@ -296,8 +338,8 @@ fn a_running_session_refuses_a_second_submit_and_a_close_and_fails_the_run_when_
             "admitted_submit_requests": ["submit-1"],
         }])
     );
-    let second = submit(session.as_ref(), prompt("and"), "submit-2");
-    assert_eq!(second.err(), Some(Error::RunActive));
+    let (waiting, mut unstarted) =
+        submit(session.as_ref(), prompt("and"), "submit-2").expect("the run is queued");
     assert_eq!(block_on(session.close()), Err(Error::RunActive));
 
     drop(session);
@@ -309,6 +351,206 @@ fn a_running_session_refuses_a_second_submit_and_a_close_and_fails_the_run_when_
         "the session was dropped while the run was active"
     );
     valid(&adapter, admission, events);
+
+    let events = drain(&mut unstarted, WAIT);
+    assert_eq!(events.len(), 1, "a run that never started only fails");
+    assert_eq!(events[0].envelope_type.as_str(), "run.failed");
+    valid(&adapter, waiting, events);
+}
+
+#[test]
+fn a_busy_session_queues_eight_runs_and_runs_them_in_order() {
+    let mut turns = vec![calls("{}"), answers("reply 0")];
+    turns.extend((1..=8).map(|index| answers(&format!("reply {index}"))));
+    let (config, heard) = recorded(turns);
+    let (adapter, release) = waiting_tool(config);
+    let session = open(&adapter);
+    let ask = |index: usize| {
+        let (text, id) = (format!("ask {index}"), format!("submit-{index}"));
+        submit(session.as_ref(), prompt(&text), &id)
+    };
+    let mut runs: Vec<_> = (0..=8).map(|index| ask(index).unwrap()).collect();
+    assert_eq!(runs[0].0.admission, Admission::STARTED);
+    for (admission, _) in &runs[1..] {
+        assert_eq!(admission.admission, Admission::QUEUED);
+        assert_eq!(admission.status, RunStatus::QUEUED);
+        assert_eq!(admission.effective_delivery, EffectiveDeliveryMode::QUEUE);
+        assert_eq!(admission.delivery_resolution, "session_busy");
+    }
+    assert_eq!(ask(9).err(), Some(Error::RunActive));
+
+    let state = block_on(session.state()).unwrap();
+    assert_eq!(state.status, SessionStatus::RUNNING);
+    assert_eq!(state.active_run_id, runs[0].0.run_id);
+    let positions: Vec<_> = state
+        .active_runs
+        .iter()
+        .map(|run| run.queue_position)
+        .collect();
+    let places = std::iter::once(None).chain((1..=8).map(Some));
+    assert_eq!(positions, places.collect::<Vec<_>>());
+    let last = state.active_runs.last().unwrap();
+    assert_eq!(Some(&last.run_id), runs[8].0.run_id.as_ref());
+    assert_eq!(last.status, RunStatus::QUEUED);
+    assert_eq!(last.as_of_sequence, Some(0));
+    assert_eq!(state.as_of.unwrap().admitted_submit_requests.len(), 9);
+
+    release.send_timeout((), WAIT).unwrap();
+    for (index, (admission, stream)) in runs.iter_mut().enumerate() {
+        let events = drain(stream, WAIT);
+        assert_eq!(events[0].envelope_type.as_str(), "run.started");
+        assert_eq!(
+            payload(events.last().unwrap())["final_response"]["content"],
+            format!("reply {index}")
+        );
+        valid(&adapter, admission.clone(), events);
+    }
+    let mut spoken = vec![
+        "user: ask 0".to_owned(),
+        "assistant: call Read".into(),
+        "tool: ran".into(),
+    ];
+    for index in 1..=8 {
+        spoken.push(format!("assistant: reply {}", index - 1));
+        spoken.push(format!("user: ask {index}"));
+    }
+    assert_eq!(said(&heard.try_iter().last().unwrap()), spoken);
+    let state = block_on(session.state()).unwrap();
+    assert_eq!(state.status, SessionStatus::IDLE);
+    assert_eq!(state.as_of.unwrap().settled.len(), 9);
+    assert_eq!(block_on(session.close()), Ok(()));
+}
+
+#[test]
+fn an_explicit_queue_on_an_idle_session_is_a_reservation_that_then_runs() {
+    let adapter = adapter(config(vec![answers("done")]));
+    let session = open(&adapter);
+    let request = MessageSubmitRequest {
+        delivery: RequestedDeliveryMode::QUEUE,
+        ..prompt("hi")
+    };
+    let (admission, mut stream) = submit(session.as_ref(), request, "submit-1").unwrap();
+    assert_eq!(admission.admission, Admission::QUEUED);
+    assert_eq!(admission.delivery_resolution, "session_idle");
+    let events = drain(&mut stream, WAIT);
+    assert_eq!(
+        events.last().unwrap().envelope_type.as_str(),
+        "run.completed"
+    );
+    valid(&adapter, admission, events);
+}
+
+#[test]
+fn a_request_submitted_twice_is_listed_once_in_the_state() {
+    let adapter = adapter(config(vec![answers("one"), answers("two")]));
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "hi", "submit-1");
+    run(&adapter, session.as_ref(), "hi", "submit-1");
+    let as_of = block_on(session.state()).unwrap().as_of.unwrap();
+    assert_eq!(as_of.admitted_submit_requests, ["submit-1".into()]);
+    assert_eq!(as_of.settled.len(), 2);
+}
+
+#[test]
+fn a_replay_repeats_a_runs_events_after_the_cursor_and_follows_one_still_running() {
+    let (adapter, release) = waiting_tool(config(vec![calls("{}"), answers("done")]));
+    let session = open(&adapter);
+    let (admission, mut stream) = submit(session.as_ref(), prompt("hi"), "submit-1").unwrap();
+    let run = admission.run_id.as_ref();
+    let mut events: Vec<_> = (0..4).map(|_| next(&mut stream, WAIT)).collect();
+
+    let (recovery, mut live) = replay(session.as_ref(), run, 2).unwrap();
+    assert_eq!(recovery.state.status, SessionStatus::RUNNING);
+    assert_eq!((recovery.replayed_from, recovery.replayed_through), (3, 4));
+    release.send_timeout((), WAIT).unwrap();
+    events.extend(drain(&mut stream, WAIT));
+    assert_eq!(ids(&drain(&mut live, WAIT)), ids(&events)[2..]);
+
+    let latest = events.len() as u64;
+    let (_, mut whole) = replay(session.as_ref(), run, 0).unwrap();
+    assert_eq!(ids(&drain(&mut whole, WAIT)), ids(&events));
+    let (recovery, mut nothing) = replay(session.as_ref(), run, latest).unwrap();
+    assert_eq!(recovery.replayed_through, latest);
+    assert!(drain(&mut nothing, WAIT).is_empty());
+
+    let refusal = |run: &RunId, after| replay(session.as_ref(), Some(run), after).err();
+    assert_eq!(
+        refusal(run.unwrap(), latest + 1),
+        Some(Error::ReplayCursorFuture)
+    );
+    assert_eq!(
+        refusal(&"run-elsewhere".into(), 0),
+        Some(Error::RunNotFound)
+    );
+    block_on(session.close()).unwrap();
+    assert_eq!(refusal(run.unwrap(), 0), Some(Error::SessionClosed));
+}
+
+#[test]
+fn a_replay_from_events_the_session_no_longer_keeps_is_refused_as_a_gap() {
+    const KEPT: u64 = 1 << 16;
+    let mut reply: Vec<_> = (0..KEPT).map(|_| says("a")).collect();
+    reply.push(done(StopReason::Stop, "a"));
+    let adapter = adapter(config(vec![Turn::Reply(reply)]));
+    let session = open(&adapter);
+    let (admission, mut stream) = submit(session.as_ref(), prompt("go on"), "submit-1").unwrap();
+    let latest = KEPT + 3;
+    assert_eq!(drain(&mut stream, WAIT).len() as u64, latest);
+    let run = admission.run_id.as_ref();
+    let gap = ReplayGap {
+        requested_after: 2,
+        oldest_available: 4,
+        latest_available: latest,
+    };
+    assert_eq!(
+        replay(session.as_ref(), run, 2).err(),
+        Some(Error::ReplayGap(gap))
+    );
+    let (recovery, _) = replay(session.as_ref(), run, 3).unwrap();
+    assert_eq!(
+        (recovery.replayed_from, recovery.replayed_through),
+        (4, latest)
+    );
+}
+
+#[test]
+fn the_model_is_told_the_workspace_an_open_names_or_else_the_adapters_own() {
+    let (prompted, prompts) = unbounded();
+    let prompt_for = |own: &str, instructions: Option<&str>, metadata: Value| {
+        let config = Config {
+            streamer: Arc::new(Prompted(prompted.clone())),
+            system_prompt: instructions.map(str::to_owned),
+            ..config(Vec::new())
+        };
+        let adapter = adapter(config).with_workspace_root(own);
+        let request = OpenRequest {
+            metadata: metadata.as_object().unwrap().clone(),
+            ..opening()
+        };
+        let session = block_on(adapter.open(request)).unwrap();
+        run(&adapter, session.as_ref(), "hi", "submit-1");
+        prompts.recv_timeout(WAIT).unwrap()
+    };
+    let named = json!({"oxap": {"workspace_root": "/work"}});
+    let told = prompt_for("/base", None, named.clone()).unwrap();
+    assert!(
+        told.starts_with("Default workspace root: /work\n"),
+        "{told}"
+    );
+    assert!(told.contains("`workspace_root`"), "{told}");
+    for other in [json!({}), json!({"oxap": {"workspace_root": ""}})] {
+        let told = prompt_for("/base", None, other).unwrap();
+        assert!(
+            told.starts_with("Default workspace root: /base\n"),
+            "{told}"
+        );
+    }
+    let told = prompt_for("", Some("Be brief."), named).unwrap();
+    assert!(
+        told.starts_with("Be brief.\n\nDefault workspace root: /work\n"),
+        "{told}"
+    );
+    assert_eq!(prompt_for("", None, json!({})), None);
 }
 
 #[test]
@@ -337,13 +579,13 @@ fn a_session_refuses_what_it_does_not_offer_and_every_submit_once_closed() {
     let adapter = adapter(config(Vec::new()));
     let session = open(&adapter);
     let refusal = |request| submit(session.as_ref(), request, "submit-1").err().unwrap();
-    let queued = MessageSubmitRequest {
-        delivery: RequestedDeliveryMode::QUEUE,
+    let steer = MessageSubmitRequest {
+        delivery: RequestedDeliveryMode::STEER,
         ..prompt("hi")
     };
     assert_eq!(
-        refused_feature(refusal(queued)),
-        "session.message.delivery.queue"
+        refused_feature(refusal(steer)),
+        "session.message.delivery.steer"
     );
     let elsewhere = MessageSubmitRequest {
         session_id: "session-2".into(),
@@ -361,8 +603,6 @@ fn a_session_refuses_what_it_does_not_offer_and_every_submit_once_closed() {
     ));
     let cancel = block_on(session.cancel("run-1".into())).err().unwrap();
     assert_eq!(refused_feature(cancel), "run.cancel");
-    let resume = block_on(session.resume(ResumeRequest::default()));
-    assert_eq!(refused_feature(resume.err().unwrap()), "run.replay");
 
     assert_eq!(block_on(session.close()), Ok(()));
     assert_eq!(refusal(prompt("hi")), Error::SessionClosed);

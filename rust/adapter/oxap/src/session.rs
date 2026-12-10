@@ -16,25 +16,41 @@ use oxap_provider::{
     UserContent,
 };
 
-use crate::adapter::{native_source, unadvertised, Execute, JOURNAL_CAPACITY};
+use crate::adapter::{native_source, unadvertised, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY};
 use crate::RunEvents;
 
 const SESSION_DROPPED: &str = "the session was dropped while the run was active";
 const LOOP_STOPPED: &str = "the agent loop stopped without ending the run";
 
-struct Active {
-    run_id: RunId,
-    submit_id: Option<EnvelopeId>,
+struct Run {
+    id: RunId,
+    submit_id: EnvelopeId,
+    prompt: String,
+    status: RunStatus,
     sequence: u64,
+}
+
+impl Run {
+    fn queued(&self) -> bool {
+        self.status == RunStatus::QUEUED
+    }
+
+    fn live(&self) -> bool {
+        self.queued() || self.status == RunStatus::RUNNING
+    }
 }
 
 struct State {
     history: Vec<LoopMessage>,
-    active: Option<Active>,
-    submits: Vec<EnvelopeId>,
-    settled: Vec<SettledRun>,
+    runs: Vec<Run>,
     closed: bool,
     updated_at_ms: i64,
+}
+
+impl State {
+    fn busy(&self) -> bool {
+        self.runs.iter().any(Run::live)
+    }
 }
 
 struct Shared {
@@ -64,9 +80,7 @@ impl Session {
             cancel: Cancel::new(),
             state: Mutex::new(State {
                 history: Vec::new(),
-                active: None,
-                submits: Vec::new(),
-                settled: Vec::new(),
+                runs: Vec::new(),
                 closed: false,
                 updated_at_ms: runtime.now_ms(),
             }),
@@ -74,37 +88,38 @@ impl Session {
         }))
     }
 
-    fn start(&self, submit: SubmitRequest) -> Result<(MessageSubmitResponse, EventStream), Error> {
+    fn admit(&self, submit: SubmitRequest) -> Result<(MessageSubmitResponse, EventStream), Error> {
         let shared = &self.0;
         let prompt = shared.prompt_of(&submit.request)?;
         let mut state = shared.lock();
         if state.closed {
             return Err(Error::SessionClosed);
         }
-        if state.active.is_some() {
+        let busy = state.busy();
+        let queued = busy || submit.request.delivery == RequestedDeliveryMode::QUEUE;
+        let waiting = state.runs.iter().filter(|run| run.queued()).count();
+        if queued && waiting >= QUEUE_CAPACITY {
             return Err(Error::RunActive);
         }
-        let run_id: RunId = shared.runtime.new_id("run").into();
-        let response = shared.admission(submit.request, run_id.clone());
-        let stream = shared.journal.follow(run_id.as_str(), 0);
-        let submit_id = Some(submit.envelope_id).filter(|id| !id.as_str().is_empty());
-        state.submits.extend(submit_id.clone());
-        state.active = Some(Active {
-            run_id: run_id.clone(),
-            submit_id,
+        let id: RunId = shared.runtime.new_id("run").into();
+        let response = shared.admission(submit.request, id.clone(), busy, queued);
+        let stream = shared.journal.follow(id.as_str(), 0);
+        state.runs.push(Run {
+            id,
+            submit_id: submit.envelope_id,
+            prompt,
+            status: RunStatus::QUEUED,
             sequence: 0,
         });
-        let mut prompts = state.history.clone();
-        prompts.push(LoopMessage::User(UserContent::Text(prompt)));
-        let mut events = RunEvents::new(
-            shared.runtime.clone(),
-            shared.id.clone(),
-            run_id,
-            shared.model_id.clone(),
-        );
-        shared.publish(&mut state, events.started());
-        let shared = shared.clone();
-        thread::spawn(move || shared.drive(events, prompts));
+        state.updated_at_ms = shared.runtime.now_ms();
+        if !busy {
+            let started = match queued {
+                true => None,
+                false => shared.promote(&mut state),
+            };
+            let shared = shared.clone();
+            thread::spawn(move || shared.work(started));
+        }
         Ok((response, stream))
     }
 }
@@ -115,7 +130,7 @@ impl Shared {
     }
 
     fn prompt_of(&self, request: &MessageSubmitRequest) -> Result<String, Error> {
-        refuse_unadvertised_controls(request, &[])?;
+        refuse_unadvertised_controls(request, &[FEATURE_DELIVERY_QUEUE])?;
         if request.skill_choice.is_some() {
             return Err(unadvertised(FEATURE_SKILL_SELECTION));
         }
@@ -133,7 +148,21 @@ impl Shared {
         Ok(prompt)
     }
 
-    fn admission(&self, request: MessageSubmitRequest, run_id: RunId) -> MessageSubmitResponse {
+    fn admission(
+        &self,
+        request: MessageSubmitRequest,
+        run_id: RunId,
+        busy: bool,
+        queued: bool,
+    ) -> MessageSubmitResponse {
+        let (effective_delivery, admission, status) = if queued {
+            let delivery = EffectiveDeliveryMode::QUEUE;
+            (delivery, Admission::QUEUED, RunStatus::QUEUED)
+        } else {
+            let delivery = EffectiveDeliveryMode::START;
+            (delivery, Admission::STARTED, RunStatus::RUNNING)
+        };
+        let resolution = if busy { "session_busy" } else { "session_idle" };
         let new_id = || self.runtime.new_id("message").into();
         MessageSubmitResponse {
             session_id: self.id.clone(),
@@ -143,11 +172,11 @@ impl Shared {
                 true => RequestedDeliveryMode::AUTO,
                 false => request.delivery,
             },
-            effective_delivery: EffectiveDeliveryMode::START,
-            delivery_resolution: "session_idle".into(),
-            admission: Admission::STARTED,
+            effective_delivery,
+            delivery_resolution: resolution.into(),
+            admission,
             run_id: Some(run_id),
-            status: RunStatus::RUNNING,
+            status,
             model_id: self.model_id.clone(),
             message_ids: request
                 .messages
@@ -158,7 +187,41 @@ impl Shared {
         }
     }
 
-    fn drive(&self, mut events: RunEvents, prompts: Vec<LoopMessage>) {
+    fn promote(&self, state: &mut State) -> Option<(usize, RunEvents)> {
+        while let Some(index) = state.runs.iter().position(Run::queued) {
+            let mut events = RunEvents::new(
+                self.runtime.clone(),
+                self.id.clone(),
+                state.runs[index].id.clone(),
+                self.model_id.clone(),
+            );
+            if !self.cancel.is_cancelled() {
+                state.runs[index].status = RunStatus::RUNNING;
+                self.publish(state, index, events.started());
+                return Some((index, events));
+            }
+            for envelope in events.project(Event::RunFailed(SESSION_DROPPED.into())) {
+                self.publish(state, index, envelope);
+            }
+        }
+        None
+    }
+
+    fn work(&self, started: Option<(usize, RunEvents)>) {
+        let mut next = started.or_else(|| self.promote(&mut self.lock()));
+        while let Some((index, events)) = next {
+            next = self.drive(index, events);
+        }
+    }
+
+    fn drive(&self, index: usize, mut events: RunEvents) -> Option<(usize, RunEvents)> {
+        let prompts = {
+            let mut state = self.lock();
+            let prompt = std::mem::take(&mut state.runs[index].prompt);
+            let mut prompts = state.history.clone();
+            prompts.push(LoopMessage::User(UserContent::Text(prompt)));
+            prompts
+        };
         let run = LoopRun::start(self.cancel.clone(), self.agent.clone(), prompts);
         let mut history = Vec::new();
         let stopped = iter::once(Event::RunFailed(LOOP_STOPPED.into()));
@@ -174,16 +237,17 @@ impl Shared {
                 state.history = std::mem::take(&mut history);
             }
             for envelope in events.project(uncancelled(event)) {
-                self.publish(&mut state, envelope);
+                self.publish(&mut state, index, envelope);
+            }
+            if ended {
+                return self.promote(&mut state);
             }
             drop(state);
-            if ended {
-                break;
-            }
             if let Some(call) = asked {
                 let _cancelled_meanwhile = run.resolve_tool(&call.id, self.run_tool(&call));
             }
         }
+        None
     }
 
     fn run_tool(&self, call: &ToolCall) -> ToolResult {
@@ -196,51 +260,80 @@ impl Shared {
         })
     }
 
-    fn publish(&self, state: &mut State, envelope: Envelope) {
-        let sequence = envelope.sequence.unwrap_or_default();
-        let terminal = [EnvelopeType::RUN_COMPLETED, EnvelopeType::RUN_FAILED]
-            .contains(&envelope.envelope_type);
+    fn publish(&self, state: &mut State, index: usize, envelope: Envelope) {
+        let run = &mut state.runs[index];
+        run.sequence = envelope.sequence.unwrap_or_default();
+        if envelope.envelope_type == EnvelopeType::RUN_COMPLETED {
+            run.status = RunStatus::COMPLETED;
+        } else if envelope.envelope_type == EnvelopeType::RUN_FAILED {
+            run.status = RunStatus::FAILED;
+        }
         state.updated_at_ms = envelope.timestamp_ms.unwrap_or_default();
-        if let Some(active) = &mut state.active {
-            active.sequence = sequence;
-        }
-        if terminal {
-            let settled = state.active.take().map(|active| SettledRun {
-                run_id: active.run_id,
-                sequence,
-            });
-            state.settled.extend(settled);
-        }
-        self.journal.append(envelope, terminal);
+        self.journal.append(envelope, !run.live());
     }
 
-    fn snapshot(&self) -> SessionState {
-        let state = self.lock();
-        let active = state.active.as_ref();
+    fn snapshot(&self, state: &State) -> SessionState {
+        let live = || state.runs.iter().filter(|run| run.live());
+        let running = live().find(|run| !run.queued());
+        let first_place = if running.is_some() { 0 } else { 1 };
+        let settled = state.runs.iter().filter(|run| !run.live());
+        let mut submits: Vec<EnvelopeId> = Vec::new();
+        for id in state.runs.iter().filter_map(submit_of) {
+            if !submits.contains(&id) {
+                submits.push(id);
+            }
+        }
         SessionState {
             session_id: self.id.clone(),
-            status: match (state.closed, active) {
+            status: match (state.closed, running) {
                 (true, _) => SessionStatus::CLOSED,
                 (_, Some(_)) => SessionStatus::RUNNING,
+                _ if state.busy() => SessionStatus::QUEUED,
                 _ => SessionStatus::IDLE,
             },
-            active_run_id: active.map(|run| run.run_id.clone()),
-            active_runs: active.map(active_run).into_iter().collect(),
+            active_run_id: running.map(|run| run.id.clone()),
+            active_runs: live().zip(first_place..).map(active_run).collect(),
             current_model_id: self.model_id.clone(),
             updated_at_ms: state.updated_at_ms,
             sources: vec![native_source()],
             as_of: Some(SessionCapture {
-                admitted_submit_requests: state.submits.clone(),
-                settled: state.settled.clone(),
+                admitted_submit_requests: submits,
+                settled: settled
+                    .map(|run| SettledRun {
+                        run_id: run.id.clone(),
+                        sequence: run.sequence,
+                    })
+                    .collect(),
                 ..SessionCapture::default()
             }),
             ..SessionState::default()
         }
     }
 
+    fn replay(&self, request: ResumeRequest) -> Result<(Recovery, EventStream), Error> {
+        let state = self.lock();
+        if state.closed {
+            return Err(Error::SessionClosed);
+        }
+        let found = state.runs.iter().find(|run| run.id == request.run_id);
+        let run = found.ok_or(Error::RunNotFound)?;
+        let after = request.after_sequence;
+        if after > run.sequence {
+            return Err(Error::ReplayCursorFuture);
+        }
+        let snapshot = self.snapshot(&state);
+        let (recovery, stream) =
+            self.journal
+                .resume(snapshot, run.id.as_str(), after, run.sequence);
+        match recovery.replay_gap {
+            Some(gap) => Err(Error::ReplayGap(gap)),
+            None => Ok((recovery, stream)),
+        }
+    }
+
     fn close(&self) -> Result<(), Error> {
         let mut state = self.lock();
-        if state.active.is_some() {
+        if state.busy() {
             return Err(Error::RunActive);
         }
         state.closed = true;
@@ -253,11 +346,11 @@ impl SessionContract for Session {
         &self,
         request: SubmitRequest,
     ) -> BoxFuture<'_, (MessageSubmitResponse, EventStream)> {
-        Box::pin(async move { self.start(request) })
+        Box::pin(async move { self.admit(request) })
     }
 
     fn state(&self) -> BoxFuture<'_, SessionState> {
-        Box::pin(async { Ok(self.0.snapshot()) })
+        Box::pin(async { Ok(self.0.snapshot(&self.0.lock())) })
     }
 
     fn resolve(&self, _: InteractionResolution) -> BoxFuture<'_, ()> {
@@ -268,8 +361,8 @@ impl SessionContract for Session {
         Box::pin(async { Err(unadvertised("run.cancel")) })
     }
 
-    fn resume(&self, _: ResumeRequest) -> BoxFuture<'_, (Recovery, EventStream)> {
-        Box::pin(async { Err(unadvertised("run.replay")) })
+    fn resume(&self, request: ResumeRequest) -> BoxFuture<'_, (Recovery, EventStream)> {
+        Box::pin(async move { self.0.replay(request) })
     }
 
     fn close(&self) -> BoxFuture<'_, ()> {
@@ -303,13 +396,18 @@ fn remember(history: &mut Vec<LoopMessage>, event: &Event) {
     }
 }
 
-fn active_run(run: &Active) -> ActiveRun {
+fn submit_of(run: &Run) -> Option<EnvelopeId> {
+    (!run.submit_id.as_str().is_empty()).then(|| run.submit_id.clone())
+}
+
+fn active_run((run, place): (&Run, i64)) -> ActiveRun {
     ActiveRun {
-        run_id: run.run_id.clone(),
-        status: RunStatus::RUNNING,
+        run_id: run.id.clone(),
+        status: run.status.clone(),
         relationship: RELATIONSHIP_PRIMARY.into(),
+        queue_position: run.queued().then_some(place),
         as_of_sequence: Some(run.sequence),
-        admitted_submit_requests: run.submit_id.clone().into_iter().collect(),
+        admitted_submit_requests: submit_of(run).into_iter().collect(),
         ..ActiveRun::default()
     }
 }
