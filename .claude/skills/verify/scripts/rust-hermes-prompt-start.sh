@@ -11,7 +11,7 @@ if ((status != 0)); then
   exit "$status"
 fi
 
-example=${CARGO_TARGET_DIR:-rust/target}/debug/examples/gateway_session
+example=$(python3 .claude/skills/verify/scripts/rust_workspace.py)/debug/examples/gateway_session || exit
 output=$("$example" "${OAP_HERMES_BIN:?}" "${OAP_HERMES_ROOT:?}" "$state" --start 2>&1)
 status=$?
 printf '%s\nGATEWAY EXAMPLE EXIT: %s\n' "$output" "$status"

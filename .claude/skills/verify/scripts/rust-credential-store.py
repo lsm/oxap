@@ -6,6 +6,7 @@ from pathlib import Path
 import platform
 import subprocess
 import uuid
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -128,7 +129,8 @@ def main():
         (writer / "src").mkdir(parents=True)
         (writer / "Cargo.toml").write_text(WRITER_MANIFEST % (ROOT / "rust/auth"))
         (writer / "src/main.rs").write_text(WRITER)
-        run(["cargo", "build", "--quiet"], output, "writer-build", cwd=writer)
+        pin(writer)
+        run(["cargo", "build", "--quiet", "--target-dir", str(TARGET)], output, "writer-build", cwd=writer)
         lister_source = output / "lister.go"
         lister_source.write_text(LISTER)
         lister = output / "lister"
@@ -138,14 +140,14 @@ def main():
         written_home = output / "written-home"
         empty_home.mkdir()
         written_home.mkdir()
-        round_trip = run([str(writer / "target/debug/credential-writer"), str(written_home)],
+        round_trip = run([str(TARGET / "debug/credential-writer"), str(written_home)],
                          output, "writer").strip()
         before = statuses(lister, args.oxap, empty_home, service, output, "empty")
         after = statuses(lister, args.oxap, written_home, service, output, "written")
         if args.keychain:
             keychain_home = output / "keychain-home"
             keychain_home.mkdir()
-            keychain_round_trip = run([str(writer / "target/debug/credential-writer"),
+            keychain_round_trip = run([str(TARGET / "debug/credential-writer"),
                                        str(keychain_home), service], output, "keychain-writer").strip()
             keychain = statuses(lister, args.oxap, keychain_home, service, output, "keychain")
     finally:

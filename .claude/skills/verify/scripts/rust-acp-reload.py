@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import signal
 import sys
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 spec = importlib.util.spec_from_file_location('results', Path(__file__).with_name('rust-acp-results.py'))
@@ -126,7 +127,7 @@ def main():
         case = output / name
         case.mkdir()
         observed, wires = {}, {}
-        for language, binary in [('rust', ROOT / 'rust/target/debug/examples/reload'), ('go', output / 'reference')]:
+        for language, binary in [('rust', TARGET / 'debug/examples/reload'), ('go', output / 'reference')]:
             directory = case / language
             directory.mkdir()
             data = dict(capabilities=capabilities, result=result)
@@ -151,7 +152,7 @@ def main():
         if 'failure' not in observed['rust']:
             trace_path = case / 'trace.json'
             trace_path.write_text(json.dumps(trace(observed['rust'])))
-            for validator, command in [('go', [str(output / 'goxap'), 'validate']), ('rust', [str(ROOT / 'rust/target/debug/examples/validate')]), ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate'])]:
+            for validator, command in [('go', [str(output / 'goxap'), 'validate']), ('rust', [str(TARGET / 'debug/examples/validate')]), ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate'])]:
                 peer.run(command + [str(trace_path)], case / f'{validator}-validation.log')
         print(f'PASS {name}: public Go/Rust state, events and structured refusal agree; parsed native wire matches; children reaped', flush=True)
     print(f'PASS capability-gated reload. Evidence: {output}', flush=True)

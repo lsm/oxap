@@ -6,6 +6,7 @@ import copy
 import json
 from pathlib import Path
 import subprocess
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 CARGO = ["cargo", "build", "--manifest-path", "rust/Cargo.toml"]
@@ -91,7 +92,7 @@ def consumers(output):
     run(CARGO + ["-p", "oxap-adapter", "--example", "input_answers"], output, "build-rust")
     go = output / "go-answers"
     run(["go", "build", "-o", str(go), "./rust/adapter/tests/testdata/input_answers_reference.go"], output, "build-go")
-    return {"rust": [str(ROOT / "rust/target/debug/examples/input_answers")], "go": [str(go)]}
+    return {"rust": [str(TARGET / "debug/examples/input_answers")], "go": [str(go)]}
 
 
 def verify(output):
@@ -101,7 +102,7 @@ def verify(output):
     run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], output, "build-go-validator")
     run(["zig", "build", "--build-file", "zig/build.zig", "-Doptimize=ReleaseSafe"], output, "build-zig")
     validators = {
-        "rust": [str(ROOT / "rust/target/debug/examples/validate")],
+        "rust": [str(TARGET / "debug/examples/validate")],
         "go": [str(goxap), "validate"],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate"],
     }

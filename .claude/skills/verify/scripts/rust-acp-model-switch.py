@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 GO = r'''package main
@@ -138,7 +139,7 @@ def main():
     reference.write_text(GO)
     go = output / 'go-reference'
     run(['go', 'build', '-o', str(go), str(reference)], output / 'go-build.log')
-    rust = ROOT / 'rust/target/debug/examples/foundation'
+    rust = TARGET / 'debug/examples/foundation'
     model = {'id':'model', 'category':'model', 'type':'select', 'currentValue':'sol',
              'options':[{'value':'sol','name':'Sol'}, {'value':'luna','name':'Luna'}]}
     selected = dict(model, currentValue='luna')
@@ -260,7 +261,7 @@ for index, line in enumerate(sys.stdin):
          '--example', 'validate'], output / 'validator-build.log')
     run(['go', 'build', '-o', str(output / 'goxap'), './go/cmd/goxap'], output / 'goxap-build.log')
     for name, command in [('go', [str(output / 'goxap'), 'validate']),
-                          ('rust', [str(ROOT / 'rust/target/debug/examples/validate')]),
+                          ('rust', [str(TARGET / 'debug/examples/validate')]),
                           ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate'])]:
         run(command + [str(trace_path)], output / f'trace-{name}.log')
         print(f'PASS confirmed switch/state trace validates with {name}')

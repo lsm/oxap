@@ -18,7 +18,7 @@ def main():
     output = Path(parser.parse_args().output_dir).resolve()
     output.mkdir(parents=True, exist_ok=False)
     spelled = sorted(path.name for path in SCRIPTS.iterdir()
-                     if path.suffix in {".py", ".sh"} and SPELLED.search(path.read_text()))
+                     if path.suffix in {".py", ".sh"} and path != Path(__file__).resolve() and SPELLED.search(path.read_text()))
     print(f"scripts spelling rust/target: {spelled}", flush=True)
     metadata = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline",
                                "--manifest-path", str(ROOT / "rust/Cargo.toml")],

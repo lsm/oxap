@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCE = '''use oxap_protocol::{Admission, EnvelopeType, RequestedDeliveryMode, RunStatus};
@@ -42,8 +43,9 @@ def main():
     (project / "Cargo.toml").write_text(
         '[package]\nname="vocabulary-consumer"\nversion="0.0.0"\nedition="2021"\n'
         f'[dependencies]\noxap-protocol={{path={json.dumps(str(ROOT / "rust/protocol"))}}}\nserde_json="1"\n')
+    pin(project)
     result = subprocess.run(["cargo", "run", "--quiet", "--offline", "--manifest-path",
-                             str(project / "Cargo.toml"), "--target-dir", str(ROOT / "rust/target")],
+                             str(project / "Cargo.toml"), "--target-dir", str(TARGET)],
                             cwd=ROOT, capture_output=True, text=True, timeout=600)
     (output / "consumer.stdout").write_text(result.stdout)
     (output / "consumer.stderr").write_text(result.stderr)

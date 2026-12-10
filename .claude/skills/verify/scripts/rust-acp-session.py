@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -33,7 +34,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     run(['cargo', 'build', '--manifest-path', 'rust/Cargo.toml', '-p', 'oxap-adapter-acp',
          '--example', 'foundation'], output / 'build.log')
-    binary = ROOT / 'rust/target/debug/examples/foundation'
+    binary = TARGET / 'debug/examples/foundation'
     option = {
         'id': 'model', 'name': 'Model', 'type': 'select', 'category': 'model',
         'currentValue': 'luna', 'options': [
@@ -151,7 +152,7 @@ if {mode!r} == 'close-timeout':
     run(['go', 'build', '-o', str(output / 'goxap'), './go/cmd/goxap'], output / 'go-build.log')
     for name, command in [
         ('go', [str(output / 'goxap'), 'validate']),
-        ('rust', [str(ROOT / 'rust/target/debug/examples/validate')]),
+        ('rust', [str(TARGET / 'debug/examples/validate')]),
         ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate']),
     ]:
         run(command + [str(path)], output / f'trace-{name}.log')
