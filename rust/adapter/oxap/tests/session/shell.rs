@@ -125,3 +125,39 @@ fn a_cd_in_a_shell_call_whose_output_spills_still_moves_the_session() {
     assert!(texts[1].starts_with(&printed), "{}", texts[1]);
     fs::remove_dir_all(&root).unwrap();
 }
+
+fn moved_then_printed(root: &std::path::Path, first: &str) -> Vec<String> {
+    let turns = vec![
+        shell("call-1", root, first),
+        shell("call-2", root, "pwd"),
+        answers("ok"),
+    ];
+    let (config, heard) = recorded(turns);
+    let adapter = tooled(config, root);
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "hi", "submit-1");
+    tool_texts(&heard.try_iter().last().unwrap())
+}
+
+#[test]
+fn a_cd_through_a_link_that_leaves_the_workspace_does_not_move_the_session() {
+    let root = workspace("link");
+    let outside = workspace("link-outside");
+    std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+    let texts = moved_then_printed(&root, "cd link");
+    let stayed = format!("\ncwd: {}", root.display());
+    assert!(texts[0].ends_with(&stayed), "{}", texts[0]);
+    let printed = format!("stdout:\n{}\n", root.display());
+    assert!(texts[1].starts_with(&printed), "{}", texts[1]);
+    fs::remove_dir_all(&root).unwrap();
+    fs::remove_dir_all(&outside).unwrap();
+}
+
+#[test]
+fn a_cd_carries_over_when_the_workspace_root_is_written_with_dots() {
+    let root = workspace("dots");
+    let texts = moved_then_printed(&root.join("sub/.."), "cd sub");
+    let printed = format!("stdout:\n{}\n", root.join("sub").display());
+    assert!(texts[1].starts_with(&printed), "{}", texts[1]);
+    fs::remove_dir_all(&root).unwrap();
+}
