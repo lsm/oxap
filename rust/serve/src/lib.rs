@@ -12,6 +12,7 @@ pub mod login;
 pub mod provider;
 mod registry;
 mod schema;
+mod service;
 mod shutdown;
 pub mod stdio;
 mod transcript;
@@ -26,6 +27,7 @@ pub use hub::{
 pub use ids::tagged_ids;
 pub use live::{Canceller, Subscription};
 pub use registry::{Registry, RegistryError, RegistryOptions};
+pub use service::{AgentService, Binding};
 pub use shutdown::{asked_shutdown, ShutdownRefused};
 pub use transcript::NativeRef;
 pub use work::{Turn, Turns, Work, WorkStatus, LAST_REPLY_LIMIT, TURNS_KEPT, TURN_TEXT_LIMIT};

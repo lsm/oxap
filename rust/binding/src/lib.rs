@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 mod file;
 mod runs;
 
-pub use file::{frame, FileStore};
+pub use file::{frame, lock_history, FileStore};
 pub use runs::{open_runs, MemoryRuns, OpenRun, RunAction, RunRecord, Runs, RunsFile};
 
 pub const DEFAULT_LIMIT: usize = 50;
@@ -20,6 +20,8 @@ pub const MAX_LIMIT: usize = 100;
 pub enum Error {
     #[error("binding: a record was not written whole: {0}")]
     Torn(String),
+    #[error("binding: another hub is using this session history")]
+    InUse,
     #[error("binding: a cursor this history did not issue")]
     InvalidCursor,
     #[error("binding: limit must be from 1 to {MAX_LIMIT}")]
