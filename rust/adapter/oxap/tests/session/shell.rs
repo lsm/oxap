@@ -161,3 +161,35 @@ fn a_cd_carries_over_when_the_workspace_root_is_written_with_dots() {
     assert!(texts[1].starts_with(&printed), "{}", texts[1]);
     fs::remove_dir_all(&root).unwrap();
 }
+
+fn linked(name: &str) -> (PathBuf, PathBuf) {
+    let root = workspace(name);
+    let link = root.with_extension("link");
+    let _fresh = fs::remove_file(&link);
+    std::os::unix::fs::symlink(&root, &link).unwrap();
+    (root, link)
+}
+
+#[test]
+fn a_root_reached_through_a_link_keeps_its_calls_inside_the_asking_policy() {
+    let (root, link) = linked("asked");
+    fs::write(root.join("a.txt"), "a").unwrap();
+    let arguments = json!({"workspace_root": link, "path": "a.txt"});
+    let turns = vec![calls_to("Read", &arguments.to_string()), answers("ok")];
+    let adapter = tooled(config(turns), &link).with_permission_mode(PermissionMode::Ask);
+    assert_eq!(call_of(&adapter, open(&adapter).as_ref()), ran());
+    fs::remove_file(&link).unwrap();
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_cd_under_a_root_reached_through_a_link_is_reported_under_that_root() {
+    let (root, link) = linked("linked");
+    let texts = moved_then_printed(&link, "cd sub");
+    let moved = format!("\ncwd: {}", link.join("sub").display());
+    assert!(texts[0].ends_with(&moved), "{}", texts[0]);
+    let printed = format!("stdout:\n{}\n", root.join("sub").display());
+    assert!(texts[1].starts_with(&printed), "{}", texts[1]);
+    fs::remove_file(&link).unwrap();
+    fs::remove_dir_all(&root).unwrap();
+}
