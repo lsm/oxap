@@ -1,21 +1,42 @@
 #![cfg(unix)]
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
 use std::path::Path;
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, ChildStdin, Command, Output, Stdio};
+use std::sync::mpsc::{channel, Receiver};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+
+const WAIT: Duration = Duration::from_secs(20);
+const PEER: &str = r#"
+import json, os, pathlib, sys
+pathlib.Path(sys.argv[1]).write_text(str(os.getpid()))
+for line in sys.stdin:
+    message = json.loads(line)
+    if 'id' not in message:
+        continue
+    result = {'initialize': {}, 'tools/list': {'tools': [{'name': 'echo'}]}}.get(message['method'])
+    if result is None:
+        text = os.environ['GREETING'] + ' ' + message['params']['arguments']['text']
+        result = {'content': [{'type': 'text', 'text': text}]}
+    print(json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'result': result}), flush=True)
+"#;
 
 fn server(home: &Path, config: &Value, flags: &[&str]) -> Command {
     let path = home.join("service.json");
     std::fs::write(&path, config.to_string()).unwrap();
+    let service = format!("oxap-test-{}", home.file_name().unwrap().to_str().unwrap());
     let mut command = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"));
     command
         .args(["serve", "--config", path.to_str().unwrap()])
         .args(flags)
         .current_dir(home)
         .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
         .env("HOME", home)
+        .env("OXAP_KEYCHAIN_SERVICE", service)
         .stdin(Stdio::null());
     command
 }
@@ -68,7 +89,6 @@ fn a_document_this_server_cannot_serve_is_unavailable_before_serving() {
     assert!(refused(&provider, &[], 1).contains("unavailable: provider"));
     let agent = |section: &str, entry: Value| json!({"agent": {"stdio": "multi_session", section: {"t": entry}}});
     for (config, member) in [
-        (agent("adapters", json!({"type": "oxap"})), "oxap"),
         (
             agent(
                 "adapters",
@@ -171,4 +191,238 @@ fn each_agent_binding_serves_the_documents_adapters() {
         json!({"agent": {"http": "localhost:0", "session_history": "", "adapters": adapters}});
     let (_http, line) = first_line(home.path(), &http, &json!({}));
     assert!(line.starts_with("listening on http://127.0.0.1:"), "{line}");
+}
+
+#[test]
+fn an_oxap_entry_needs_a_service_document_and_a_listed_model() {
+    let registry = json!({"adapters": {"oxap": {"model": "a/b@c"}}});
+    assert!(refused(&registry, &["--stdio"], 1).contains("service document"));
+    for (entry, why) in [
+        (json!({}), "unavailable: name a model"),
+        (
+            json!({"model": "nobody/openai-completions@none"}),
+            "does not list",
+        ),
+    ] {
+        let config = json!({"agent": {"stdio": "multi_session", "session_history": "h",
+                                      "adapters": {"oxap": entry}}});
+        let said = refused(&config, &[], 1);
+        assert!(said.contains(why), "{said}");
+    }
+}
+
+fn peers() -> (String, Receiver<(String, Value)>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let (sender, seen) = channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut head, mut line) = (String::new(), String::new());
+            while reader.read_line(&mut line).unwrap() > 2 {
+                head.push_str(&line);
+                line.clear();
+            }
+            let length = head.lines().find_map(|line| {
+                let (name, value) = line.split_once(": ")?;
+                name.eq_ignore_ascii_case("content-length")
+                    .then(|| value.parse().unwrap())
+            });
+            let mut body = vec![0; length.unwrap_or(0)];
+            reader.read_exact(&mut body).unwrap();
+            let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+            let asked = head.split(" HTTP").next().unwrap().to_owned();
+            let (kind, reply) = match asked.as_str() {
+                "GET /v1/models" => (
+                    "application/json",
+                    json!({"data": [{"id": "fixture"}]}).to_string(),
+                ),
+                "POST /v1/chat/completions" => ("text/event-stream", turn(&body)),
+                _ => ("application/json", mcp(&body).to_string()),
+            };
+            sender.send((asked, body)).unwrap();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: {kind}\r\nconnection: close\r\n\
+                 mcp-session-id: peer-session\r\ncontent-length: {}\r\n\r\n{reply}",
+                reply.len()
+            )
+            .unwrap();
+        }
+    });
+    (base, seen)
+}
+
+fn mcp(message: &Value) -> Value {
+    let result = match message["method"].as_str() {
+        Some("initialize") => json!({"protocolVersion": "2025-03-26", "capabilities": {}}),
+        Some("tools/list") => json!({"tools": [{"name": "echo"}]}),
+        _ => json!({"content": [{"type": "text", "text": message["params"]["arguments"]["text"]}]}),
+    };
+    json!({"jsonrpc": "2.0", "id": message["id"], "result": result})
+}
+
+fn turn(request: &Value) -> String {
+    let mut said = request["messages"].as_array().unwrap().iter();
+    let call = |index: usize, name: &str, text: &str| {
+        json!({"index": index, "id": format!("call-{index}"), "type": "function",
+               "function": {"name": name, "arguments": json!({"text": text}).to_string()}})
+    };
+    let (delta, reason) = if said.any(|message| message["role"] == "tool") {
+        (json!({"content": "done"}), "stop")
+    } else {
+        let calls = [
+            call(0, "mcp_local_echo", "one"),
+            call(1, "mcp_remote_echo", "two"),
+            call(2, "missing", "three"),
+        ];
+        (json!({"tool_calls": calls}), "tool_calls")
+    };
+    let delta = json!({"choices": [{"delta": delta}]});
+    let stop = json!({"choices": [{"delta": {}, "finish_reason": reason}]});
+    format!("data: {delta}\n\ndata: {stop}\n\ndata: [DONE]\n\n")
+}
+
+struct Served {
+    child: Child,
+    input: ChildStdin,
+    lines: Receiver<Value>,
+    asked: u64,
+}
+
+impl Served {
+    fn start(mut command: Command) -> Self {
+        let command = command.stdin(Stdio::piped()).stdout(Stdio::piped());
+        let mut child = command.spawn().unwrap();
+        let (sender, lines) = channel();
+        let output = BufReader::new(child.stdout.take().unwrap());
+        std::thread::spawn(move || {
+            for line in output.lines() {
+                let _ = sender.send(serde_json::from_str(&line.unwrap()).unwrap());
+            }
+        });
+        let input = child.stdin.take().unwrap();
+        Self {
+            child,
+            input,
+            lines,
+            asked: 0,
+        }
+    }
+
+    fn until(&self, wanted: impl Fn(&Value) -> bool) -> Vec<Value> {
+        let mut seen = Vec::new();
+        while !seen.last().is_some_and(&wanted) {
+            let line = self.lines.recv_timeout(WAIT);
+            seen.push(line.unwrap_or_else(|err| panic!("{err} after {seen:?}")));
+        }
+        seen
+    }
+
+    fn send(&mut self, op: &str, mut request: Value) {
+        self.asked += 1;
+        request["id"] = json!(self.asked);
+        request["op"] = json!(op);
+        writeln!(self.input, "{request}").unwrap();
+    }
+
+    fn ask(&mut self, op: &str, request: Value) -> Value {
+        self.send(op, request);
+        let seen = self.until(|line| line["id"] == self.asked && line.get("ok").is_some());
+        let answer = seen.last().unwrap();
+        assert_eq!(answer["ok"], true, "{answer}");
+        answer["result"].clone()
+    }
+}
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn envelope(kind: &str, payload: Value) -> Value {
+    json!({"protocol": "oxap", "version": "0.2", "profile": "oxap.agent-control-core",
+           "type": kind, "id": kind, "session_id": "s", "payload": payload})
+}
+
+fn alive(pid: &str) -> bool {
+    let asked = Command::new("kill").args(["-0", pid]).output().unwrap();
+    asked.status.success()
+}
+
+#[test]
+fn a_served_native_session_calls_a_process_and_an_http_source_and_closes_both() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, seen) = peers();
+    let pid = home.path().join("pid");
+    let config = json!({"agent": {
+        "stdio": "multi_session",
+        "adapters": {"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}},
+        "tool_sources": {
+            "local": {"kind": "process", "protocol": "mcp", "command": "/usr/bin/env",
+                      "args": ["python3", "-u", "-c", PEER, pid],
+                      "environment": ["PATH", "GREETING=hi"]},
+            "remote": {"kind": "remote", "protocol": "mcp", "endpoint": format!("{base}/mcp")},
+        },
+    }});
+    let mut command = server(home.path(), &config, &[]);
+    command
+        .env("OPENAI_API_KEY", "fixture")
+        .env("OPENAI_BASE_URL", &base);
+    let mut served = Served::start(command);
+    let sources = json!([{"id": "local", "kind": "process"}, {"id": "remote", "kind": "remote"}]);
+    let opening = envelope(
+        "session.open.request",
+        json!({"session_id": "s", "tool_sources": sources}),
+    );
+    served.ask("open", json!({"adapter": "native", "request": opening}));
+    let listed = served.ask("tools", json!({"session_id": "s"}));
+    for (name, source) in [
+        ("Shell", "oxap"),
+        ("mcp_local_echo", "local"),
+        ("mcp_remote_echo", "remote"),
+    ] {
+        let mut tools = listed["payload"]["tools"].as_array().unwrap().iter();
+        let held = tools.any(|tool| tool["name"] == name && tool["source"] == source);
+        assert!(held, "{name} from {source}: {listed}");
+    }
+
+    served.ask("events", json!({"session_id": "s"}));
+    let message = json!({"role": "user", "content": [{"type": "text", "text": "go"}]});
+    let submit = envelope(
+        "session.message.submit.request",
+        json!({"session_id": "s", "delivery": "auto", "messages": [message]}),
+    );
+    served.send("submit", json!({"session_id": "s", "request": submit}));
+    let events = served.until(|line| line["envelope"]["type"] == "run.completed");
+    let events = events.iter().map(|line| &line["envelope"]);
+    let ended = events.filter(|event| event["type"] == "action.call.completed");
+    let sources: Vec<_> = ended.map(|event| &event["payload"]["source"]).collect();
+    assert_eq!(sources, ["local", "remote"]);
+
+    let process = std::fs::read_to_string(&pid).unwrap();
+    assert!(alive(&process));
+    let before: Vec<_> = seen.try_iter().collect();
+    assert!(before.iter().all(|(asked, _)| asked != "DELETE /mcp"));
+    let mut turns = before.iter();
+    let told = turns.rfind(|(asked, _)| asked == "POST /v1/chat/completions");
+    let told = told.unwrap().1["messages"].to_string();
+    for result in ["hi one", "two", "Tool execution failed: ToolNotFound"] {
+        assert!(told.contains(result), "{result}: {told}");
+    }
+
+    served.ask("close", json!({"session_id": "s"}));
+    let (asked, _) = seen.recv_timeout(WAIT).unwrap();
+    assert_eq!(asked, "DELETE /mcp");
+    let deadline = Instant::now() + WAIT;
+    while alive(&process) {
+        assert!(
+            Instant::now() < deadline,
+            "the process outlived its session"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }

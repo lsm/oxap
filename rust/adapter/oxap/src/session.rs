@@ -704,7 +704,7 @@ fn user_text(messages: &[Message]) -> String {
     texts.join("\n\n")
 }
 
-fn model_ref(model: &Model) -> String {
+pub fn model_ref(model: &Model) -> String {
     let refused = |part: &str| part.is_empty() || part.contains(['/', '@', '%']);
     if refused(&model.provider) || refused(&model.api) || model.id.is_empty() {
         return String::new();

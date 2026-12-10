@@ -168,6 +168,40 @@ pub struct Config {
     pub thinking_budgets: Option<ThinkingBudgets>,
 }
 
+impl Config {
+    pub fn new(model: Model, streamer: Arc<dyn Streamer>) -> Self {
+        Config {
+            model,
+            streamer,
+            system_prompt: None,
+            options: StreamOptions::default(),
+            tools: Vec::new(),
+            compact_tool_output: false,
+            max_iterations: 0,
+            retry_delay: Duration::ZERO,
+            max_retry_delay: Duration::ZERO,
+            first_byte_timeout: Duration::ZERO,
+            idle_timeout: Duration::ZERO,
+            compactor: None,
+            gate: None,
+            steering_messages: None,
+            follow_up_messages: None,
+            prompts_are_steering: false,
+            notice: None,
+            transform_context: None,
+            convert_to_llm: None,
+            next_model: None,
+            tool_output_middleware: None,
+            rewrite_tool_args: None,
+            raise_max_tokens_on_cut_off: false,
+            api_key: None,
+            get_api_key: None,
+            session_id: None,
+            thinking_budgets: None,
+        }
+    }
+}
+
 #[derive(Default)]
 struct State {
     result: Option<RunResult>,

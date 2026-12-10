@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -6,6 +7,8 @@ use oxap_adapter::runtime::Runtime;
 use oxap_protocol::ToolSourceAttachment;
 use serde_json::Value;
 
+use crate::native;
+use crate::provider::Served;
 use crate::{Registry, RegistryError, RegistryOptions};
 
 const ADAPTER_MEMBERS: [&str; 18] = [
@@ -117,7 +120,7 @@ impl Registry {
             let reason = format!("config: the file: unknown field {name:?}");
             return Err(parse_error(path, reason));
         }
-        Self::build(path, &top, environ, options, raw)
+        Self::build(path, &top, environ, options, raw, None)
     }
 
     pub(crate) fn build(
@@ -126,12 +129,14 @@ impl Registry {
         environ: impl Fn(&str) -> Option<String>,
         options: RegistryOptions,
         raw: bool,
+        models: Option<&dyn Fn() -> Arc<Served>>,
     ) -> Result<Self, ConfigError> {
         let runtime = match options.ids.clone() {
             Some(ids) => Runtime::default().with_ids(move |kind| ids.new_id(kind)),
             None => Runtime::default(),
         };
         let parse = |reason: String| parse_error(path, reason);
+        let served = OnceCell::new();
         let mut registry = Registry::new();
         for (name, value) in members(top, "adapters", &ADAPTER_MEMBERS, "adapter").map_err(parse)? {
             let entry: AdapterEntry =
@@ -157,11 +162,6 @@ impl Registry {
             } else {
                 entry.kind.clone()
             };
-            if kind == "oxap" {
-                return Err(refuse(
-                    "unavailable: type \"oxap\" is not served by the Rust server".into(),
-                ));
-            }
             let built: Arc<dyn oxap_adapter::Adapter> = match kind.as_str() {
                 "memory" => Arc::new(options.memory(entry.journal_capacity as usize, raw)),
                 "acp" => {
@@ -344,6 +344,23 @@ impl Registry {
                         .map_err(|err| refuse(err.to_string()))?
                         .with_runtime(runtime.clone()),
                     )
+                }
+                "oxap" => {
+                    let models = models.ok_or_else(|| {
+                        refuse("type \"oxap\" is served only from a service document".into())
+                    })?;
+                    if entry.model.is_empty() {
+                        return Err(refuse("unavailable: name a model, provider/api@model; the Rust server reads no saved default".into()));
+                    }
+                    native::adapter(
+                        served.get_or_init(models),
+                        &entry.model,
+                        &environment,
+                        top.get("tool_sources"),
+                        environ("HOME"),
+                        runtime.clone(),
+                    )
+                    .map_err(refuse)?
                 }
                 other => return Err(refuse(format!("unknown type {other:?}"))),
             };

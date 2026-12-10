@@ -1,0 +1,29 @@
+# Native Rust agent session served from a service document
+
+`oxap-rust-hub serve --config F` serves a service document's type `oxap` entry
+with the native Rust agent loop. The journey starts the real binary on
+multi-session stdio with a temporary `HOME` and a throwaway
+`OXAP_KEYCHAIN_SERVICE`. A loopback HTTP peer plays both the OpenAI-compatible
+model and a remote MCP server, and a Python stdio peer plays a process MCP
+server. It needs `python3`, no credential and no network beyond loopback.
+
+```sh
+(cd rust && cargo test -p oxap-serve --test service_config a_served_native_session)
+```
+
+Require one passing test. It must show that one session:
+
+- attaches the document's `process` and `remote` sources at open, and its tool
+  list names `Shell` from `oxap` and `echo` from each source;
+- routes the model's calls to the process and to the HTTP source, which report
+  `action.call.completed` from `local` and then `remote`, and answers a call to
+  a tool nobody lists with `Tool execution failed: ToolNotFound`; the next model
+  request carries all three results;
+- keeps the process alive and sends no `DELETE` until the close, then sends the
+  HTTP source its `DELETE` and the process exits.
+
+The turn through every registered harness also covers this type: on Linux, run
+`harness-delivery.py` with `--case oxap --runtime rust` and the other flags as
+in `.github/workflows/ci.yml`. The script refuses the Zig `oxap` case on macOS,
+not the Rust one, whose credential lookups use the temporary `HOME` and
+Keychain service.

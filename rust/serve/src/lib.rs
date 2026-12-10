@@ -9,6 +9,7 @@ mod hub;
 mod ids;
 mod live;
 pub mod login;
+mod native;
 pub mod provider;
 mod registry;
 mod schema;

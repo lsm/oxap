@@ -187,9 +187,18 @@ bindings. A file without a service section is still read as an adapter
 registry. It never parks a session and saves no built-in loop sessions. It
 answers `unavailable` and exits 1 before listening or writing state for a YAML
 file, a Provider section, a nonzero `park_after`, `save_sessions: true`,
-`session_tool_sources`, a type `oxap` entry, an entry's `model_provider` or
-`model_endpoint`, and a tool source's `auth` or `headers`. Like the other two
-trees, it locks the session history and refuses one another hub holds.
+`session_tool_sources`, an entry's `model_provider` or `model_endpoint`, and a
+tool source's `auth` or `headers`. Like the other two trees, it locks the
+session history and refuses one another hub holds.
+
+Its type `oxap` entry serves the native Rust agent loop, on Unix only, and only
+from a service document. The entry must name a `model` its provider catalog
+lists; the catalog comes from the environment and the credential store, as for
+Rust Provider stdio, and no saved default or `providers.json` is read. A
+session cannot choose another model, at open or per run. The loop works in the
+server's working directory, runs every call without asking, and may attach the
+document's `tool_sources`, a process inheriting only the variables its entry
+lists.
 
 ## Migration
 

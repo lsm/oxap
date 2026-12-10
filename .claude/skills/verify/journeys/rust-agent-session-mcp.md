@@ -1,9 +1,9 @@
 # Rust agent session with attached MCP sources
 
 A native Rust agent session opens the process and remote MCP sources its open
-names, lists and calls their tools, and closes them with itself. No endpoint
-serves the adapter yet, so this journey drives it through the adapter contract
-against a Python stdio peer and a loopback HTTP peer. It needs `python3` on
+names, lists and calls their tools, and closes them with itself. This journey
+drives it through the adapter contract, and `rust-served-native-session.md`
+through the Rust server, against a Python stdio peer and a loopback HTTP peer. It needs `python3` on
 `PATH`, no credential and no network.
 
 Run from the repository root:
