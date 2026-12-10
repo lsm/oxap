@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use oxap_provider::{ContentPart, TextPart, Tool, ToolCall, ToolResult};
+use serde_json::value::RawValue;
 use serde_json::{json, Map, Value};
 
 use super::{Error, ServerConfig, Session};
@@ -105,8 +107,11 @@ impl Bridge {
                 })?;
             let outcome = result(&initialized)?;
             if remote {
-                if outcome["protocolVersion"] != "2025-03-26" {
-                    return Err(Error::InvalidResponse);
+                let version = outcome["protocolVersion"]
+                    .as_str()
+                    .ok_or(Error::InvalidResponse)?;
+                if version != "2025-03-26" {
+                    return Err(Error::UnsupportedVersion(version.to_owned()));
                 }
                 session.set_initialized();
             }
@@ -144,8 +149,9 @@ impl Bridge {
         let arguments: Value =
             serde_json::from_str(&call.arguments).map_err(|_| Error::InvalidArguments)?;
         let params = json!({"name": tool.mcp_name, "arguments": arguments});
-        let response =
-            self.sessions[tool.server].request("tools/call", &params, None, cancelled)?;
+        let bytes =
+            self.sessions[tool.server].request_bytes("tools/call", &params, None, cancelled)?;
+        let response: Value = serde_json::from_slice(&bytes).map_err(|_| Error::InvalidResponse)?;
         let answer = |text: String, is_error: bool| ToolResult {
             tool_call_id: call.id.clone(),
             tool_name: call.name.clone(),
@@ -163,7 +169,7 @@ impl Bridge {
             .as_object()
             .ok_or(Error::InvalidResponse)?;
         Ok(answer(
-            outcome_text(outcome),
+            outcome_text(outcome, &bytes)?,
             outcome.get("isError") == Some(&Value::Bool(true)),
         ))
     }
@@ -259,7 +265,7 @@ fn server_config(value: &Value) -> Option<ServerConfig> {
     })
 }
 
-fn outcome_text(outcome: &Map<String, Value>) -> String {
+fn outcome_text(outcome: &Map<String, Value>, response: &[u8]) -> Result<String, Error> {
     let text = match outcome.get("content").and_then(Value::as_array) {
         Some(items) => items
             .iter()
@@ -272,12 +278,39 @@ fn outcome_text(outcome: &Map<String, Value>) -> String {
         None => String::new(),
     };
     if !text.is_empty() {
-        return text;
+        return Ok(text);
     }
-    match outcome.get("structuredContent") {
-        Some(structured) => structured.to_string(),
-        None => Value::Object(outcome.clone()).to_string(),
-    }
+    let envelope: BTreeMap<String, &RawValue> =
+        serde_json::from_slice(response).map_err(|_| Error::InvalidResponse)?;
+    let raw = envelope.get("result").ok_or(Error::InvalidResponse)?;
+    let fields: BTreeMap<String, &RawValue> =
+        serde_json::from_str(raw.get()).map_err(|_| Error::InvalidResponse)?;
+    Ok(compact_json(
+        fields.get("structuredContent").copied().unwrap_or(raw),
+    ))
+}
+
+fn compact_json(raw: &RawValue) -> String {
+    let mut quoted = false;
+    let mut escaped = false;
+    raw.get()
+        .chars()
+        .filter(|&character| {
+            if quoted {
+                if escaped {
+                    escaped = false;
+                } else if character == '\\' {
+                    escaped = true;
+                } else if character == '"' {
+                    quoted = false;
+                }
+                true
+            } else {
+                quoted = character == '"';
+                !character.is_ascii_whitespace()
+            }
+        })
+        .collect()
 }
 
 fn result(response: &Value) -> Result<&Value, Error> {
