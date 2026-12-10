@@ -2,7 +2,8 @@
 
 `oxap_adapter_oxap::RunEvents` turns the events of one native Rust agent run
 into OXAP run events, the Rust counterpart of `translate` and `settle` in
-`zig/src/adapter/oxap/adapter.zig`. No endpoint serves it yet.
+`zig/src/adapter/oxap/adapter.zig`. `rust-agent-session.md` covers the sessions
+that publish them.
 
 Run from the repository root:
 

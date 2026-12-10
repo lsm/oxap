@@ -1158,10 +1158,13 @@ name = "oxap-adapter-oxap"
 version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
+ "futures",
  "oxap-adapter",
  "oxap-agent",
+ "oxap-inference-serve",
  "oxap-protocol",
  "oxap-provider",
+ "oxap-provider-catalog",
  "serde",
  "serde_json",
 ]
