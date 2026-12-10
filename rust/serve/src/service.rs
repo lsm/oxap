@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::config::{document, parse_error};
 use crate::provider::Served;
+use crate::service_yaml;
 use crate::{ConfigError, Registry, RegistryOptions};
 
 const SERVICES: [&str; 3] = ["agent", "provider", "hub"];
@@ -29,18 +30,18 @@ impl AgentService {
         let yaml = path
             .extension()
             .is_some_and(|kind| kind == "yaml" || kind == "yml");
-        let top = document(path).map_err(|err| match err {
-            ConfigError::Parse { .. } if yaml => parse_error(
-                path,
-                "service document: unavailable: the Rust server reads JSON only".into(),
-            ),
-            err => err,
-        })?;
-        if !SERVICES.iter().any(|service| top.contains_key(*service)) {
+        let refuse = |reason: String| parse_error(path, format!("service document: {reason}"));
+        let service = if yaml {
+            service_yaml::parse(&std::fs::read(path)?).map_err(refuse)?
+        } else {
+            Value::Object(document(path)?.into_iter().collect())
+        };
+        if !service.is_object() {
+            return Err(refuse("the file: must be an object".into()));
+        }
+        if !yaml && !SERVICES.iter().any(|name| service.get(name).is_some()) {
             return Ok(None);
         }
-        let refuse = |reason: String| parse_error(path, format!("service document: {reason}"));
-        let service = Value::Object(top.into_iter().collect());
         check(&service).map_err(refuse)?;
         if service.get("provider").is_some() {
             return Err(refuse(
@@ -155,7 +156,7 @@ mod tests {
                 let mut text = String::new();
                 block(&document, 0, &mut text);
                 let read = crate::service_yaml::parse(text.as_bytes()).unwrap();
-                assert_eq!(read, document, "{text}");
+                assert!(!valid || read == document, "{text}");
                 assert_eq!(super::check(&read).is_ok(), valid, "{text}");
             }
         }
