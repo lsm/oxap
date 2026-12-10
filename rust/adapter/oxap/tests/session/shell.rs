@@ -54,7 +54,7 @@ fn tool_texts(messages: &[LoopMessage]) -> Vec<String> {
 #[test]
 fn cancelling_a_run_stops_its_running_shell_command_and_what_it_started() {
     let root = workspace("cancel");
-    let command = "sleep 30 & echo $! > child; wait";
+    let command = "sleep 30 & echo $! > started; mv started child; wait";
     let turns = vec![shell("call-1", &root, command), answers("ok")];
     let adapter = tooled(config(turns), &root);
     let session = open(&adapter);
