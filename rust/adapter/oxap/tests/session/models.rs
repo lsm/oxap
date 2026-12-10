@@ -223,3 +223,14 @@ fn a_fixed_key_reaches_only_the_provider_of_the_adapters_own_model() {
     assert_eq!(on(MODEL), format!("{MODEL} with local-key"));
     assert_eq!(on(CHOSEN), CHOSEN);
 }
+
+#[test]
+fn a_closed_session_refuses_the_model_list() {
+    let (adapter, _) = catalogued();
+    let session = block_on(adapter.open(opening_on(None))).unwrap();
+    block_on(session.close()).unwrap();
+    assert_eq!(
+        listed(session.as_ref(), "session-1").err(),
+        Some(Error::SessionClosed)
+    );
+}
