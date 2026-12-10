@@ -12,10 +12,11 @@ Run from the repository root:
 (cd rust && cargo test -p oxap-adapter-oxap --test session models::)
 ```
 
-Require seven passing tests. They must show that:
+Require eight passing tests. They must show that:
 
 - the probe advertises `models.list` as degraded, a list that does not opt in is
-  refused with that feature, and one naming another session is refused;
+  refused with that feature, one naming another session is refused, and a
+  closed session refuses it with `SessionClosed`;
 - the list carries every catalog model by its `provider/api@id` reference, with
   its display name, provider and context window, and only the session's model is
   the default;
