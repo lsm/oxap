@@ -3,7 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Barrier};
+use std::thread;
 
 use oxap_tools::permission::{home_permissions_path, Approval, Call, Decision, Engine, Operation};
 
@@ -313,6 +314,105 @@ fn a_permissions_file_that_will_not_parse_is_refused() {
     ] {
         fs::write(&path, corrupt).expect("write");
         assert!(Engine::open("/workspace", &path).is_err(), "{corrupt}");
+    }
+}
+
+fn shell(command: &str) -> Call {
+    Call {
+        tool_name: "shell".into(),
+        args_json: "{}".into(),
+        operation: Operation::Shell,
+        path: None,
+        command: Some(command.into()),
+        workspace_root: None,
+    }
+}
+
+fn saved(path: &Path, command: &str) -> Decision {
+    Engine::open("/workspace", path)
+        .expect("reopen")
+        .evaluate_call(&shell(command))
+}
+
+#[test]
+fn two_open_sessions_keep_each_others_saved_answers() {
+    let (_dir, path) = store();
+    let mut first = Engine::open("/workspace", &path).expect("open");
+    let mut second = Engine::open("/workspace", &path).expect("open");
+    first
+        .persist_decision(&shell("make deploy"), Decision::Deny)
+        .expect("first");
+    second
+        .persist_decision(&shell("make test"), Decision::Deny)
+        .expect("second");
+    assert_eq!(saved(&path, "make deploy"), Decision::Deny);
+    assert_eq!(saved(&path, "make test"), Decision::Deny);
+}
+
+#[test]
+fn a_newer_answer_from_another_session_outlasts_an_older_one() {
+    let (_dir, path) = store();
+    let mut first = Engine::open("/workspace", &path).expect("open");
+    let mut second = Engine::open("/workspace", &path).expect("open");
+    first
+        .persist_decision(&shell("make deploy"), Decision::Allow)
+        .expect("older");
+    second
+        .persist_decision(&shell("make deploy"), Decision::Deny)
+        .expect("newer");
+    first
+        .persist_decision(&shell("make test"), Decision::Allow)
+        .expect("unrelated");
+    assert_eq!(saved(&path, "make deploy"), Decision::Deny);
+    assert_eq!(first.evaluate_call(&shell("make deploy")), Decision::Deny);
+    assert_eq!(saved(&path, "make test"), Decision::Allow);
+}
+
+#[test]
+fn an_answer_removed_from_the_file_is_not_restored_by_an_open_session() {
+    let (_dir, path) = store();
+    let mut engine = Engine::open("/workspace", &path).expect("open");
+    engine
+        .persist_decision(&shell("make deploy"), Decision::Allow)
+        .expect("persist");
+    fs::write(&path, r#"{"decisions":[]}"#).expect("remove");
+    engine
+        .persist_decision(&shell("make test"), Decision::Allow)
+        .expect("persist");
+    assert_eq!(saved(&path, "make deploy"), Decision::Prompt);
+    assert_eq!(
+        engine.evaluate_call(&shell("make deploy")),
+        Decision::Prompt
+    );
+    assert_eq!(saved(&path, "make test"), Decision::Allow);
+}
+
+#[test]
+fn answers_saved_at_the_same_moment_are_all_kept() {
+    const SESSIONS: usize = 8;
+    const ANSWERS: usize = 10;
+    let (_dir, path) = store();
+    let start = Barrier::new(SESSIONS);
+    thread::scope(|scope| {
+        for session in 0..SESSIONS {
+            let (path, start) = (&path, &start);
+            scope.spawn(move || {
+                let mut engine = Engine::open("/workspace", path).expect("open");
+                start.wait();
+                for answer in 0..ANSWERS {
+                    let call = shell(&format!("make {session}-{answer}"));
+                    engine
+                        .persist_decision(&call, Decision::Deny)
+                        .expect("persist");
+                }
+            });
+        }
+    });
+    for session in 0..SESSIONS {
+        for answer in 0..ANSWERS {
+            let command = format!("make {session}-{answer}");
+            assert_eq!(saved(&path, &command), Decision::Deny, "{command}");
+        }
     }
 }
 
