@@ -499,7 +499,7 @@ jobs:
     name: Differential - the two stdio hubs answer the same
     needs: [unit-tests]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

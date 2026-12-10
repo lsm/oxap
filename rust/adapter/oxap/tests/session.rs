@@ -1054,6 +1054,7 @@ fn a_one_time_answer_is_asked_again_and_an_always_answer_reaches_later_sessions(
     assert_eq!(never, "action.call.failed");
     let later = open(&adapter);
     assert_eq!(call_of(&adapter, later.as_ref()), refused());
+    std::fs::remove_file(store.with_extension("json.lock")).unwrap();
     std::fs::remove_file(&store).unwrap();
 }
 
