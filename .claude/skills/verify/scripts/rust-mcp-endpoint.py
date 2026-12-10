@@ -78,15 +78,24 @@ class Server(http.server.BaseHTTPRequestHandler):
             assert message['params']['protocolVersion'] == '2025-03-26'
             assert message['params']['clientInfo']['name'] == 'oxap', message['params']['clientInfo']
             result = {'protocolVersion': '2025-03-26', 'capabilities': {}}
+            if self.path == '/unsupported-version':
+                result['protocolVersion'] = '2024-11-05'
+            if self.path == '/missing-version':
+                del result['protocolVersion']
         elif method == 'tools/list':
             result = {'tools': [{'name': 'echo'}]}
         else:
             assert method == 'tools/call'
             result = {'content': [{'type': 'text', 'text': message['params']['arguments']['text']}]}
+            if self.path == '/structured':
+                result = {'content': [], 'structuredContent': {'z': {'b': 'a b', 'a': 2}, 'a': 1}}
+            if self.path == '/fallback':
+                result = {'z': [{'b': 'a b', 'a': 2}], 'a': 1}
         body = json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'result': result}).encode()
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
-        self.send_header('Mcp-Session-Id', 'session')
+        if self.path not in ('/unsupported-version', '/missing-version'):
+            self.send_header('Mcp-Session-Id', 'session')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -137,6 +146,22 @@ try:
             assert seen == expected, seen
             assert headers == ['agent-session'] * 5, headers
             assert os.path.isfile(os.path.join(home, 'process-cancelled'))
+        failures = []
+        for path, code, output in (
+            ('structured', 0, '{"z":{"b":"a b","a":2},"a":1}'),
+            ('fallback', 0, '{"z":[{"b":"a b","a":2}],"a":1}'),
+            ('unsupported-version', 1, 'Error: UnsupportedVersion("2024-11-05")'),
+            ('missing-version', 1, 'Error: InvalidResponse'),
+        ):
+            seen.clear()
+            headers.clear()
+            result = subprocess.run([sys.argv[1], endpoint.rsplit('/', 1)[0] + '/' + path, home], text=True, capture_output=True, timeout=20, env=env)
+            actual = (result.stdout if code == 0 else result.stderr).strip()
+            expected_requests = expected if code == 0 else expected[:1]
+            print(f'{path}_exit={result.returncode} output={actual} requests={len(seen)}')
+            if (result.returncode, actual, seen) != (code, output, expected_requests):
+                failures.append((path, result.returncode, actual, seen.copy()))
+        assert not failures, failures
         print('PASS: process and HTTP clients identify as oxap')
 finally:
     server.shutdown()

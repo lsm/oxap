@@ -38,6 +38,8 @@ pub enum Error {
     Closed,
     #[error("the MCP server sent a malformed message")]
     InvalidResponse,
+    #[error("unsupported MCP HTTP protocol version {0:?}")]
+    UnsupportedVersion(String),
     #[error("the MCP server answered with a failing HTTP status")]
     HttpFailure,
     #[error("{0}")]
@@ -165,6 +167,17 @@ impl Session {
         timeout: Option<Duration>,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Value, Error> {
+        let response = self.request_bytes(method, params, timeout, cancelled)?;
+        serde_json::from_slice(&response).map_err(|_| Error::InvalidResponse)
+    }
+
+    fn request_bytes(
+        &mut self,
+        method: &str,
+        params: &Value,
+        timeout: Option<Duration>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Vec<u8>, Error> {
         if cancelled() {
             return Err(Error::Cancelled);
         }
@@ -188,7 +201,7 @@ impl Session {
             if let Some(session) = reply.session {
                 self.http_session = Some(session);
             }
-            return serde_json::from_str(&reply.body).map_err(|_| Error::InvalidResponse);
+            return Ok(reply.body.into_bytes());
         }
         self.start()?;
         if cancelled() {
@@ -216,7 +229,7 @@ impl Session {
                     return Err(Error::InvalidResponse);
                 }
                 if answers(&message, id) {
-                    matched = Some(message);
+                    matched = Some(line);
                 } else {
                     self.serve_inbound(&message)?;
                 }
