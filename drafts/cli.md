@@ -181,6 +181,16 @@ like the supported typed scalars. Anchors, aliases, tags, merge keys,
 complex keys, block strings and additional documents are refused. YAML
 syntax errors include a line and column.
 
+The repository's Rust server, `oxap-rust-hub serve --config F`, reads the same
+document in JSON and serves its Agent section on any of the three Agent
+bindings. A file without a service section is still read as an adapter
+registry. It never parks a session and saves no built-in loop sessions. It
+answers `unavailable` and exits 1 before listening or writing state for a YAML
+file, a Provider section, a nonzero `park_after`, `save_sessions: true`,
+`session_tool_sources`, a type `oxap` entry, an entry's `model_provider` or
+`model_endpoint`, and a tool source's `auth` or `headers`. Like the other two
+trees, it locks the session history and refuses one another hub holds.
+
 ## Migration
 
 - Convert old `oxap` launch commands using the [server migration guide](../docs/server-config-migration.md)

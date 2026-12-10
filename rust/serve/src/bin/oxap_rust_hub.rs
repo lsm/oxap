@@ -3,15 +3,15 @@ use std::process::ExitCode;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use oxap_binding::{FileStore, RunsFile};
+use oxap_binding::{lock_history, FileStore, RunsFile};
 use oxap_serve::endpoint::{Endpoint, EndpointOptions};
 use oxap_serve::http::{self, HttpOptions};
 use oxap_serve::login;
 use oxap_serve::provider;
 use oxap_serve::stdio::{serve_signalled, Signals, StdioOptions};
-use oxap_serve::{tagged_ids, Hub, HubOptions, Registry, RegistryOptions};
+use oxap_serve::{tagged_ids, AgentService, Binding, Hub, HubOptions, Registry, RegistryOptions};
 
-const USAGE: &str = "usage: oxap-rust-hub serve [--addr=A | --stdio] [--session-history=PATH] [--config=F] serves many sessions; oxap-rust-hub serve agent [--backend=B] [--config=F] [--stdio] [--session-history=PATH] serves one; oxap-rust-hub serve provider --stdio [--specimens] serves model-provider-core";
+const USAGE: &str = "usage: oxap-rust-hub serve [--addr=A | --stdio] [--session-history=PATH] [--config=F] serves many sessions; oxap-rust-hub serve --config=F with a service document serves its Agent section; oxap-rust-hub serve agent [--backend=B] [--config=F] [--stdio] [--session-history=PATH] serves one; oxap-rust-hub serve provider --stdio [--specimens] serves model-provider-core";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -26,7 +26,7 @@ fn main() -> ExitCode {
     if let Some((_, rest)) = flags.split_first().filter(|(role, _)| *role == "provider") {
         return serve_provider(rest);
     }
-    let (agent, flags) = match flags.split_first() {
+    let (mut agent, flags) = match flags.split_first() {
         Some((role, rest)) if role == "agent" => (true, rest),
         _ => (false, flags),
     };
@@ -35,6 +35,7 @@ fn main() -> ExitCode {
     let mut backend = "memory".to_owned();
     let mut config = None;
     let mut addr = None;
+    let plain = !agent;
     let mut flags = flags.iter();
     while let Some(flag) = flags.next() {
         if flag == "--stdio" {
@@ -67,13 +68,70 @@ fn main() -> ExitCode {
         eprintln!("oxap-rust-hub: serve --stdio takes no listen address; --addr and --stdio are mutually exclusive");
         return ExitCode::from(2);
     }
+    let config = config.filter(|path| !path.is_empty());
+    let service = match config
+        .as_deref()
+        .map(|path| AgentService::load(Path::new(path)))
+    {
+        None => None,
+        Some(Ok(service)) => service,
+        Some(Err(err)) => {
+            eprintln!("oxap-rust-hub: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Some(service) = &service {
+        if !plain || stdio || addr.is_some() || history.is_some() {
+            eprintln!("oxap-rust-hub: a service document names its own binding and session history; serve it with --config alone\n{USAGE}");
+            return ExitCode::from(2);
+        }
+        let home = || std::env::var("HOME").ok().filter(|home| !home.is_empty());
+        history = match (&service.binding, &service.session_history) {
+            (Binding::Raw { .. }, _) => None,
+            (_, Some(path)) => Some(path.clone()),
+            _ => home().map(|home| format!("{home}/.oxap/sessions.jsonl")),
+        };
+        match &service.binding {
+            Binding::Raw { adapter } => {
+                agent = true;
+                backend = adapter.clone();
+            }
+            Binding::MultiSession => stdio = true,
+            Binding::Http { address } => addr = Some(address.clone()),
+        }
+    }
+    let history = history.filter(|path| !path.is_empty());
+    let registry_options = RegistryOptions {
+        ids: history.is_some().then(tagged_ids),
+    };
+    let environ = |name: &str| std::env::var(name).ok();
+    let registry = match (service, config) {
+        (Some(service), _) => service.registry(environ, registry_options),
+        (None, Some(path)) => {
+            Registry::load_registry(Path::new(&path), environ, registry_options, agent)
+        }
+        (None, None) => Ok(Registry::memory_registry(registry_options, agent)),
+    };
+    let registry = match registry {
+        Ok(registry) => registry,
+        Err(err) => {
+            eprintln!("oxap-rust-hub: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
     let mut options = HubOptions {
         report: Some(Arc::new(|line| eprintln!("oxap-rust-hub: {line}"))),
         ..HubOptions::default()
     };
-    let mut registry_options = RegistryOptions::default();
-    if let Some(path) = history.filter(|path| !path.is_empty()) {
-        registry_options.ids = Some(tagged_ids());
+    let mut _held = None;
+    if let Some(path) = history {
+        match lock_history(Path::new(&path)) {
+            Ok(held) => _held = Some(held),
+            Err(err) => {
+                eprintln!("oxap-rust-hub: session history {path:?}: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
         match FileStore::open(Path::new(&path)) {
             Ok(store) => options.bindings = Some(Arc::new(store)),
             Err(err) => {
@@ -89,21 +147,6 @@ fn main() -> ExitCode {
             }
         }
     }
-    let registry = match config.filter(|path| !path.is_empty()) {
-        None => Registry::memory_registry(registry_options, agent),
-        Some(path) => match Registry::load_registry(
-            Path::new(&path),
-            |name| std::env::var(name).ok(),
-            registry_options,
-            agent,
-        ) {
-            Ok(registry) => registry,
-            Err(err) => {
-                eprintln!("oxap-rust-hub: {err}");
-                return ExitCode::FAILURE;
-            }
-        },
-    };
     let hub = Hub::with_options(registry, options);
     let input = std::io::BufReader::new(std::io::stdin());
     let pending = Arc::new(std::sync::atomic::AtomicUsize::new(0));

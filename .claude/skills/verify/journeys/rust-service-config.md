@@ -1,0 +1,21 @@
+# Service document in the Rust server
+
+`oxap-rust-hub serve --config F` serves the Agent section of a Decision 0070
+service document. The journey starts the real binary with a temporary `HOME`
+and no other environment. It needs no credential and no network beyond
+loopback. Run from the repository root:
+
+```sh
+(cd rust && cargo test -p oxap-serve --test service_config)
+```
+
+Require four passing tests. They must show that:
+
+- every document in `go/validation/testdata/service-invalid.json` exits 1 with
+  nothing on stdout and no state written, and a refused value is not printed;
+- a part the server cannot serve is reported `unavailable` the same way, and a
+  document combined with a binding or history flag exits 2;
+- raw stdio, multi-session stdio and HTTP each answer from the document's
+  adapters, with `localhost` bound as `127.0.0.1`;
+- a multi-session document without `session_history` uses
+  `~/.oxap/sessions.jsonl`, and a second server on the same history is refused.

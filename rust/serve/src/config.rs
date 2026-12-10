@@ -109,34 +109,31 @@ impl Registry {
         options: RegistryOptions,
         raw: bool,
     ) -> Result<Self, ConfigError> {
-        let runtime = match options.ids.clone() {
-            Some(ids) => Runtime::default().with_ids(move |kind| ids.new_id(kind)),
-            None => Runtime::default(),
-        };
-        let data = std::fs::read_to_string(path)?;
-        let parse = |reason: String| ConfigError::Parse {
-            path: path.display().to_string(),
-            reason,
-        };
-        if oxap_validation::duplicate_key(&data).is_some() {
-            return Err(parse("config: not one JSON object: DuplicateField".into()));
-        }
-        let top: BTreeMap<String, Value> = match serde_json::from_str(&data)
-            .map_err(|err| parse(err.to_string()))?
-        {
-            Value::Null => BTreeMap::new(),
-            document => serde_json::from_value(document).map_err(|err| parse(err.to_string()))?,
-        };
+        let top = document(path)?;
         if let Some(name) = top
             .keys()
             .find(|name| *name != "adapters" && *name != "tool_sources")
         {
-            return Err(parse(format!("config: the file: unknown field {name:?}")));
+            let reason = format!("config: the file: unknown field {name:?}");
+            return Err(parse_error(path, reason));
         }
+        Self::build(path, &top, environ, options, raw)
+    }
+
+    pub(crate) fn build(
+        path: &Path,
+        top: &BTreeMap<String, Value>,
+        environ: impl Fn(&str) -> Option<String>,
+        options: RegistryOptions,
+        raw: bool,
+    ) -> Result<Self, ConfigError> {
+        let runtime = match options.ids.clone() {
+            Some(ids) => Runtime::default().with_ids(move |kind| ids.new_id(kind)),
+            None => Runtime::default(),
+        };
+        let parse = |reason: String| parse_error(path, reason);
         let mut registry = Registry::new();
-        for (name, value) in
-            members(&top, "adapters", &ADAPTER_MEMBERS, "adapter").map_err(parse)?
-        {
+        for (name, value) in members(top, "adapters", &ADAPTER_MEMBERS, "adapter").map_err(parse)? {
             let entry: AdapterEntry =
                 serde_json::from_value(value).map_err(|err| parse(err.to_string()))?;
             if entry.journal_capacity < 0 {
@@ -343,13 +340,18 @@ impl Registry {
                         .with_runtime(runtime.clone()),
                     )
                 }
+                "oxap" => {
+                    return Err(refuse(
+                        "unavailable: type \"oxap\" is not served by the Rust server".into(),
+                    ))
+                }
                 other => return Err(refuse(format!("unknown type {other:?}"))),
             };
             registry.register(&name, built)?;
             registry.set_working_directory(&name, &entry.working_directory);
         }
         for (id, value) in
-            members(&top, "tool_sources", &TOOL_SOURCE_MEMBERS, "tool source").map_err(parse)?
+            members(top, "tool_sources", &TOOL_SOURCE_MEMBERS, "tool source").map_err(parse)?
         {
             let entry: ToolSourceEntry =
                 serde_json::from_value(value).map_err(|err| parse(err.to_string()))?;
@@ -385,6 +387,25 @@ impl Registry {
             )?;
         }
         Ok(registry)
+    }
+}
+
+pub(crate) fn parse_error(path: &Path, reason: String) -> ConfigError {
+    ConfigError::Parse {
+        path: path.display().to_string(),
+        reason,
+    }
+}
+
+pub(crate) fn document(path: &Path) -> Result<BTreeMap<String, Value>, ConfigError> {
+    let data = std::fs::read_to_string(path)?;
+    let parse = |reason: String| parse_error(path, reason);
+    if oxap_validation::duplicate_key(&data).is_some() {
+        return Err(parse("config: not one JSON object: DuplicateField".into()));
+    }
+    match serde_json::from_str(&data).map_err(|err| parse(err.to_string()))? {
+        Value::Null => Ok(BTreeMap::new()),
+        document => serde_json::from_value(document).map_err(|err| parse(err.to_string())),
     }
 }
 
