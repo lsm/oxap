@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use oxap_adapter::gojson::reject_duplicate_keys;
 use oxap_adapter::runtime::Runtime;
-use oxap_agent::{Event, RunResult, Termination};
+use oxap_agent::{Event, RunResult, Termination, ToolUsage};
 use oxap_protocol::*;
 use oxap_provider::{
-    ContentPart as LoopPart, StopReason, ToolCall, ToolResult, Usage as LoopUsage,
+    ArtifactReference, ContentPart as LoopPart, StopReason, ToolCall, ToolResult,
+    Usage as LoopUsage,
 };
 use oxap_tools::permission::{Approval, Call};
 use serde::Serialize;
@@ -26,6 +27,7 @@ pub struct RunEvents {
     open_request: Option<PermissionRequestedPayload>,
     sequence: u64,
     spent: LoopUsage,
+    context_tokens: u64,
 }
 
 impl RunEvents {
@@ -41,6 +43,7 @@ impl RunEvents {
             open_request: None,
             sequence: 0,
             spent: LoopUsage::default(),
+            context_tokens: 0,
         }
     }
 
@@ -76,10 +79,19 @@ impl RunEvents {
             Event::ReplyEnd(usage) => vec![self.reply_end(&usage)],
             Event::ToolCallRequested(call) if self.is_open(&call) => Vec::new(),
             Event::ToolCallGated(call) | Event::ToolCallRequested(call) => self.call_started(call),
-            Event::ToolCallResolved { result, .. } => match self.open_call.take() {
-                Some(call) => vec![self.call_ended(&call, result)],
+            Event::ToolCallResolved { result, usage, .. } => match self.open_call.take() {
+                Some(call) => vec![self.call_ended(&call, result, usage)],
                 None => Vec::new(),
             },
+            Event::ToolCallRefused {
+                call,
+                result,
+                usage,
+            } => self.refused(call, result, usage),
+            Event::ContextUsage(tokens) => {
+                self.context_tokens = tokens;
+                Vec::new()
+            }
             Event::ToolCallCancelled { .. } => self.cancel_open_call(),
             Event::AgentEnd(result) if result.termination == Termination::Cancelled => {
                 self.cancelled("cancel confirmed")
@@ -120,7 +132,7 @@ impl RunEvents {
             usage: usage_of(&self.spent),
             ..RunCancelledPayload::default()
         };
-        events.push(self.event(EnvelopeType::RUN_CANCELLED, payload));
+        events.push(self.terminal(EnvelopeType::RUN_CANCELLED, payload));
         events
     }
 
@@ -286,11 +298,47 @@ impl RunEvents {
         }
     }
 
-    fn call_ended(&mut self, call: &ToolCall, result: ToolResult) -> Envelope {
+    fn refused(
+        &mut self,
+        mut call: ToolCall,
+        result: ToolResult,
+        usage: ToolUsage,
+    ) -> Vec<Envelope> {
+        if call.name.is_empty() {
+            return Vec::new();
+        }
+        if call.id.is_empty() {
+            call.id = self.runtime.new_id("call");
+        }
+        let mut events = self.call_started(call.clone());
+        self.open_call = None;
+        events.push(self.call_ended(&call, result, usage));
+        events
+    }
+
+    fn call_ended(&mut self, call: &ToolCall, result: ToolResult, usage: ToolUsage) -> Envelope {
         let text = result.parts.iter().find_map(|part| match part {
             LoopPart::Text(part) if !part.text.is_empty() => Some(part.text.clone()),
             _ => None,
         });
+        let mut ours = serde_json::Map::new();
+        if usage != ToolUsage::default() || !result.artifacts.is_empty() {
+            ours.insert("tool_usage".into(), tool_usage(usage, &result.artifacts));
+        }
+        let mut event = self.call_outcome(call, result, text, &mut ours);
+        if !ours.is_empty() {
+            event.extensions.insert("oxap".into(), raw(&ours));
+        }
+        event
+    }
+
+    fn call_outcome(
+        &mut self,
+        call: &ToolCall,
+        result: ToolResult,
+        text: Option<String>,
+        ours: &mut serde_json::Map<String, Value>,
+    ) -> Envelope {
         if result.is_error {
             let error = ProtocolError {
                 code: "tool_failed".into(),
@@ -315,12 +363,10 @@ impl RunEvents {
             result: Some(carried),
             ..self.call(call)
         };
-        let mut event = self.call_event(EnvelopeType::ACTION_CALL_COMPLETED, completed);
         if let Some(text) = text {
-            let ours = raw(&json!({ "result_text": text }));
-            event.extensions.insert("oxap".into(), ours);
+            ours.insert("result_text".into(), text.into());
         }
-        event
+        self.call_event(EnvelopeType::ACTION_CALL_COMPLETED, completed)
     }
 
     fn settled(&mut self, result: &RunResult) -> Envelope {
@@ -353,7 +399,7 @@ impl RunEvents {
             usage: usage_of(&self.spent),
             ..RunCompletedPayload::default()
         };
-        self.event(EnvelopeType::RUN_COMPLETED, completed)
+        self.terminal(EnvelopeType::RUN_COMPLETED, completed)
     }
 
     fn failed(&mut self, reason: String) -> Envelope {
@@ -373,12 +419,37 @@ impl RunEvents {
             usage: usage_of(&self.spent),
             ..RunFailedPayload::default()
         };
-        self.event(EnvelopeType::RUN_FAILED, failed)
+        self.terminal(EnvelopeType::RUN_FAILED, failed)
+    }
+
+    fn terminal(&mut self, kind: EnvelopeType, payload: impl Serialize) -> Envelope {
+        let mut event = self.event(kind, payload);
+        if self.context_tokens > 0 {
+            let ours = raw(&json!({ "context_tokens": self.context_tokens }));
+            event.extensions.insert("oxap".into(), ours);
+        }
+        event
     }
 }
 
 pub(crate) fn raw(value: &impl Serialize) -> Box<RawValue> {
     to_raw_value(value).expect("a JSON value serializes")
+}
+
+fn tool_usage(usage: ToolUsage, artifacts: &[ArtifactReference]) -> Value {
+    let mut measured = json!({
+        "raw_bytes": usage.raw_bytes,
+        "returned_bytes": usage.returned_bytes,
+        "estimated_tokens": usage.estimated_tokens,
+        "artifacts": artifacts.len(),
+    });
+    if !artifacts.is_empty() {
+        let refs = artifacts
+            .iter()
+            .map(|artifact| artifact.uri.as_deref().unwrap_or(&artifact.artifact_id));
+        measured["artifact_refs"] = refs.collect::<Vec<_>>().join(", ").into();
+    }
+    measured
 }
 
 fn json_or_string(text: &str) -> Box<RawValue> {

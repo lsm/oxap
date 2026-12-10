@@ -1,6 +1,6 @@
 use oxap_agent::{
     classify, retryable, turn_outcome, Compaction, ErrorClass, Event, Outcome, RunResult,
-    Termination, MAX_CUT_OFF_TOOL_TURNS,
+    Termination, ToolUsage, MAX_CUT_OFF_TOOL_TURNS,
 };
 use oxap_provider::{AssistantContent, ContentPart, StopReason, TextPart, ToolCall, ToolResult};
 
@@ -61,11 +61,18 @@ fn every_event_has_its_own_kind_and_only_agent_end_and_run_failed_are_terminal()
         Event::ToolCallResolved {
             call: call("call_1", "read"),
             result: ToolResult::default(),
+            usage: ToolUsage::default(),
+        },
+        Event::ToolCallRefused {
+            call: call("call_1", "read"),
+            result: ToolResult::default(),
+            usage: ToolUsage::default(),
         },
         Event::ToolCallCancelled {
             call: call("call_1", "read"),
             result: ToolResult::default(),
         },
+        Event::ContextUsage(0),
         Event::TurnEnd(reply(StopReason::Stop, Vec::new())),
         Event::CompactionStart,
         Event::CompactionEnd(Compaction::Cancelled),
@@ -86,7 +93,9 @@ fn every_event_has_its_own_kind_and_only_agent_end_and_run_failed_are_terminal()
             "tool_call_gated",
             "tool_call_requested",
             "tool_call_resolved",
+            "tool_call_refused",
             "tool_call_cancelled",
+            "context_usage",
             "turn_end",
             "compaction_start",
             "compaction_end",

@@ -106,7 +106,9 @@ fn main() -> ExitCode {
     };
     let environ = |name: &str| std::env::var(name).ok();
     let registry = match (service, config) {
-        (Some(service), _) => service.registry(environ, registry_options),
+        (Some(service), _) => {
+            service.registry(environ, registry_options, provider::environment_served)
+        }
         (None, Some(path)) => {
             Registry::load_registry(Path::new(&path), environ, registry_options, agent)
         }

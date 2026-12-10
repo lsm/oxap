@@ -1,10 +1,11 @@
 #[cfg(unix)]
 use crate::mcp_session::McpDispatch;
 use crate::retry_delay::retry_delay;
+use crate::summarizer::{context_tokens, text_tokens};
 use crate::watchdog::{or_default, Watchdog};
 use crate::{
     retryable, turn_outcome, Compaction, Compactor, Event, Gate, Outcome, RunResult, Termination,
-    COMPACTED_REQUEST, REJECTED,
+    ToolUsage, COMPACTED_REQUEST, REJECTED,
 };
 use crossbeam_channel::{bounded, select, Receiver, Sender};
 use oxap_provider::{
@@ -166,6 +167,40 @@ pub struct Config {
     pub get_api_key: Option<ApiKey>,
     pub session_id: Option<String>,
     pub thinking_budgets: Option<ThinkingBudgets>,
+}
+
+impl Config {
+    pub fn new(model: Model, streamer: Arc<dyn Streamer>) -> Self {
+        Config {
+            model,
+            streamer,
+            system_prompt: None,
+            options: StreamOptions::default(),
+            tools: Vec::new(),
+            compact_tool_output: false,
+            max_iterations: 0,
+            retry_delay: Duration::ZERO,
+            max_retry_delay: Duration::ZERO,
+            first_byte_timeout: Duration::ZERO,
+            idle_timeout: Duration::ZERO,
+            compactor: None,
+            gate: None,
+            steering_messages: None,
+            follow_up_messages: None,
+            prompts_are_steering: false,
+            notice: None,
+            transform_context: None,
+            convert_to_llm: None,
+            next_model: None,
+            tool_output_middleware: None,
+            rewrite_tool_args: None,
+            raise_max_tokens_on_cut_off: false,
+            api_key: None,
+            get_api_key: None,
+            session_id: None,
+            thinking_budgets: None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -501,6 +536,7 @@ impl Looper {
                 continue;
             };
             let skipped = !steering.is_empty();
+            let mut reported = true;
             let refusal = if skipped {
                 SKIPPED_FOR_STEERING.to_string()
             } else if assistant.stop_reason == StopReason::Length {
@@ -515,6 +551,7 @@ impl Looper {
                 format!("Tool call {:?} was not run: the reply gave it no id, so no answer could be matched to it. Call the tool again.", call.name)
             } else if !live || self.cancel.is_cancelled() {
                 live = false;
+                reported = false;
                 cancelled_reason(call)
             } else {
                 if self.config.gate.is_some() {
@@ -536,14 +573,34 @@ impl Looper {
                 }
                 continue;
             };
-            let result = error_result(call, refusal);
-            results.push(if skipped {
-                result
-            } else {
-                self.shaped(call, result)
-            });
+            let refused = error_result(call, refusal);
+            let (result, usage) = match skipped {
+                true => (refused, ToolUsage::default()),
+                false => self.measured(call, refused),
+            };
+            if reported {
+                let (call, result) = (call.clone(), result.clone());
+                self.emit(Event::ToolCallRefused {
+                    call,
+                    result,
+                    usage,
+                });
+            }
+            results.push(result);
         }
         (results, steering, live)
+    }
+
+    fn measured(&self, call: &ToolCall, raw: ToolResult) -> (ToolResult, ToolUsage) {
+        let (raw_bytes, _) = result_size(call, &raw);
+        let result = self.shaped(call, raw);
+        let (returned_bytes, estimated_tokens) = result_size(call, &result);
+        let usage = ToolUsage {
+            raw_bytes,
+            returned_bytes,
+            estimated_tokens,
+        };
+        (result, usage)
     }
 
     fn rewritten(&self, call: &ToolCall) -> ToolCall {
@@ -625,10 +682,11 @@ impl Looper {
         result: Option<ToolResult>,
     ) -> (ToolResult, bool) {
         if let (Some(result), false) = (result, self.cancel.is_cancelled()) {
-            let result = self.shaped(call, result);
+            let (result, usage) = self.measured(call, result);
             self.emit(Event::ToolCallResolved {
                 call: call.clone(),
                 result: result.clone(),
+                usage,
             });
             return (result, true);
         }
@@ -692,20 +750,19 @@ impl Looper {
             self.config.first_byte_timeout,
             self.config.idle_timeout,
         );
-        let turn = self.config.streamer.stream(
-            TurnRequest {
-                model: self.config.model.clone(),
-                system_prompt: self.config.system_prompt.clone(),
-                messages: self.request(history),
-                tools: self.config.tools.clone(),
-                options: self.config.options.clone(),
-                api_key: self.api_key(),
-                session_id: self.config.session_id.clone(),
-                thinking_budgets: self.config.thinking_budgets,
-                max_retry_delay: or_default(self.config.max_retry_delay, DEFAULT_MAX_RETRY_DELAY),
-            },
-            watch.done(),
-        );
+        let request = TurnRequest {
+            model: self.config.model.clone(),
+            system_prompt: self.config.system_prompt.clone(),
+            messages: self.request(history),
+            tools: self.config.tools.clone(),
+            options: self.config.options.clone(),
+            api_key: self.api_key(),
+            session_id: self.config.session_id.clone(),
+            thinking_budgets: self.config.thinking_budgets,
+            max_retry_delay: or_default(self.config.max_retry_delay, DEFAULT_MAX_RETRY_DELAY),
+        };
+        self.emit(Event::ContextUsage(context_tokens(&request)));
+        let turn = self.config.streamer.stream(request, watch.done());
         let (mut assistant, mut refusal, mut shown) = (None, None, false);
         let mut usage = Usage::default();
         for event in turn.iter() {
@@ -777,6 +834,23 @@ fn cancelled_reason(call: &ToolCall) -> String {
         "Tool call {:?} was not run: the run was cancelled while it waited for a result.",
         call.name
     )
+}
+
+fn result_size(call: &ToolCall, result: &ToolResult) -> (u64, u64) {
+    let details = result
+        .details
+        .as_ref()
+        .map(Value::to_string)
+        .unwrap_or_default();
+    let texts = [call.arguments.as_str(), details.as_str()]
+        .map(|text| (text.len() as u64, text_tokens(text)));
+    let parts = result.parts.iter().map(|part| match part {
+        ContentPart::Text(text) => (text.text.len() as u64, text_tokens(&text.text)),
+        ContentPart::Image(image) => ((image.data.len() + image.media_type.len()) as u64, 850),
+        _ => (0, 0),
+    });
+    let sum = |(bytes, tokens), (more, spent)| (bytes + more, tokens + spent);
+    texts.into_iter().chain(parts).fold((0, 0), sum)
 }
 
 fn error_result(call: &ToolCall, reason: String) -> ToolResult {

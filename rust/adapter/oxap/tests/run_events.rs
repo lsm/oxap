@@ -6,13 +6,16 @@ use oxap_adapter::runtime::Runtime;
 use oxap_adapter::testkit::RunTrace;
 use oxap_adapter::{Descriptor, OpenRequest};
 use oxap_adapter_oxap::{RunEvents, CAPABILITY_REVISION, ENDPOINT_ID, NATIVE_SOURCE};
-use oxap_agent::{Cancel, Event as LoopEvent, Run};
+use oxap_agent::{Cancel, Config, Event as LoopEvent, Run, SKIPPED_FOR_STEERING};
 use oxap_protocol::{
     Admission, CapabilityDescriptor, EffectiveDeliveryMode, EndpointDescriptor, Envelope,
     FeatureSupport, MessageSubmitResponse, Participant, RequestedDeliveryMode, RunStatus,
     SupportLevel, ToolSourceDescriptor, PROFILE, VERSION,
 };
-use oxap_provider::{ContentPart, Event, ImagePart, Message, StopReason, ToolResult, UserContent};
+use oxap_provider::{
+    ArtifactReference, AssistantBlock, ContentPart, Event, ImagePart, Message, StopReason,
+    ToolCall, ToolResult, UserContent,
+};
 use serde_json::{json, Value};
 use support::*;
 
@@ -104,8 +107,16 @@ fn project_seeing(
     seen: impl Fn(&LoopEvent) -> bool,
     act: impl Fn(&Run, &LoopEvent),
 ) -> Outcome {
+    project_configured(config(turns), seen, act)
+}
+
+fn project_configured(
+    config: Config,
+    seen: impl Fn(&LoopEvent) -> bool,
+    act: impl Fn(&Run, &LoopEvent),
+) -> Outcome {
     let prompt = Message::User(UserContent::Text("hi".into()));
-    let run = Run::start(Cancel::new(), config(turns), vec![prompt]);
+    let run = Run::start(Cancel::new(), config, vec![prompt]);
     let mut projection = RunEvents::new(
         Runtime::default(),
         "session-1".into(),
@@ -242,10 +253,8 @@ fn a_tool_call_is_reported_after_its_reply_and_the_run_sums_both_replies() {
     );
     let completed = run.event("action.call.completed");
     assert_eq!(completed.tool_call_id, Some("call-1".into()));
-    assert_eq!(
-        completed.extensions["oxap"].get(),
-        r#"{"result_text":"contents"}"#
-    );
+    let ours: Value = serde_json::from_str(completed.extensions["oxap"].get()).unwrap();
+    assert_eq!(ours["result_text"], "contents");
     assert_eq!(
         run.payload("action.call.completed")["result"],
         json!({"bytes": 8})
@@ -463,4 +472,136 @@ fn arguments_that_are_not_one_valid_document_are_reported_as_their_exact_text() 
             arguments
         );
     }
+}
+
+fn replies_with(stop_reason: StopReason, calls: &[(&str, &str)]) -> Turn {
+    let blocks = calls.iter().map(|(id, name)| {
+        AssistantBlock::ToolCall(ToolCall {
+            id: (*id).into(),
+            name: (*name).into(),
+            arguments: "{}".into(),
+            thought_signature: None,
+        })
+    });
+    let message = message(stop_reason, blocks.collect());
+    Turn::Reply(vec![Event::Done { message }])
+}
+
+fn failures(run: &Outcome) -> Vec<(Option<String>, String)> {
+    let failed = run
+        .events
+        .iter()
+        .filter(|event| event.envelope_type.as_str() == "action.call.failed");
+    failed
+        .map(|event| {
+            let payload: Value =
+                serde_json::from_str(event.payload.as_ref().unwrap().get()).unwrap();
+            let id = event.tool_call_id.as_ref().map(|id| id.as_str().to_owned());
+            (id, payload["error"]["message"].as_str().unwrap().to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn a_call_the_loop_refuses_itself_is_reported_as_a_failed_call_with_its_reason() {
+    let cut_off = project(
+        vec![
+            replies_with(StopReason::Length, &[("call-1", "Read")]),
+            answers("done"),
+        ],
+        |_, _| {},
+    );
+    let [(id, message)] = &failures(&cut_off)[..] else {
+        panic!("one failed call in {:?}", cut_off.kinds());
+    };
+    assert_eq!(id.as_deref(), Some("call-1"));
+    assert!(message.contains("output token limit"), "{message}");
+    assert_eq!(
+        cut_off.payload("action.call.failed")["error"]["code"],
+        "tool_failed"
+    );
+
+    let unnamed = project(
+        vec![
+            replies_with(StopReason::ToolUse, &[("", "Read"), ("call-2", "")]),
+            answers("done"),
+        ],
+        |_, _| {},
+    );
+    let [(id, message)] = &failures(&unnamed)[..] else {
+        panic!("one failed call in {:?}", unnamed.kinds());
+    };
+    assert!(id.as_deref().is_some_and(|id| !id.is_empty()));
+    assert!(message.contains("no id"), "{message}");
+}
+
+#[test]
+fn a_call_skipped_for_steering_is_reported_as_a_failed_call() {
+    let mut steered = config(vec![
+        replies_with(
+            StopReason::ToolUse,
+            &[("call-1", "Read"), ("call-2", "Read")],
+        ),
+        answers("done"),
+    ]);
+    let armed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let queued = armed.clone();
+    steered.steering_messages = Some(std::sync::Arc::new(move || {
+        match queued.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            true => vec![Message::User(UserContent::Text("stop".into()))],
+            false => Vec::new(),
+        }
+    }));
+    let resolve = resolving(ToolResult::default());
+    let run = project_configured(
+        steered,
+        |_| true,
+        |run, event| {
+            if matches!(event, LoopEvent::ToolCallRequested(_)) {
+                armed.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            resolve(run, event);
+        },
+    );
+    assert_eq!(
+        failures(&run),
+        [(Some("call-2".to_owned()), SKIPPED_FOR_STEERING.to_owned())]
+    );
+}
+
+#[test]
+fn a_call_reports_its_result_sizes_and_the_terminal_reports_the_context_it_used() {
+    let result = ToolResult {
+        parts: vec![text_part("contents")],
+        details: Some(json!({"bytes": 8})),
+        artifacts: vec![ArtifactReference {
+            artifact_id: "artifact-1".into(),
+            uri: Some("artifact://artifact-1".into()),
+            ..ArtifactReference::default()
+        }],
+        ..ToolResult::default()
+    };
+    let mut shortened = config(vec![calls(r#"{"path":"a"}"#), answers("done")]);
+    shortened.tool_output_middleware = Some(std::sync::Arc::new(|_, result| {
+        result.parts = vec![text_part("c")];
+    }));
+    let run = project_configured(shortened, |_| true, resolving(result));
+    let ours: Value =
+        serde_json::from_str(run.event("action.call.completed").extensions["oxap"].get()).unwrap();
+    assert_eq!(
+        ours,
+        json!({
+            "result_text": "c",
+            "tool_usage": {
+                "raw_bytes": 31,
+                "returned_bytes": 24,
+                "estimated_tokens": 7,
+                "artifacts": 1,
+                "artifact_refs": "artifact://artifact-1",
+            },
+        })
+    );
+    let settled: Value =
+        serde_json::from_str(run.event("run.completed").extensions["oxap"].get()).unwrap();
+    assert_eq!(settled, json!({"context_tokens": 79}));
 }

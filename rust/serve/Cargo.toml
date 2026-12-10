@@ -36,6 +36,8 @@ serde_json = { version = "1", features = ["raw_value"] }
 thiserror = "2"
 
 [target.'cfg(unix)'.dependencies]
+oxap-adapter-oxap = { path = "../adapter/oxap" }
+oxap-agent = { path = "../agent" }
 oxap-tools = { path = "../agent-tools" }
 
 [build-dependencies]

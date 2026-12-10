@@ -13,7 +13,7 @@ mod watchdog;
 
 pub use classify::{classify, retryable, ErrorClass};
 pub use compaction::{Compaction, Compactor, COMPACTED_REQUEST};
-pub use event::{Event, RunResult, Termination};
+pub use event::{Event, RunResult, Termination, ToolUsage};
 #[cfg(unix)]
 pub use gate::Permission;
 pub use gate::{Gate, REJECTED};
