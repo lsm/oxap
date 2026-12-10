@@ -79,7 +79,7 @@ fn said(messages: &[LoopMessage]) -> Vec<String> {
 }
 
 fn adapter(config: Config) -> Adapter {
-    Adapter::new(config, |call| ToolResult {
+    Adapter::new(config, |call, _| ToolResult {
         parts: vec![text_part(&format!("{} ran", call.name))],
         ..ToolResult::default()
     })
@@ -126,6 +126,7 @@ fn submit(
 fn valid(adapter: &Adapter, admission: MessageSubmitResponse, events: Vec<Envelope>) {
     let descriptor = block_on(adapter.probe()).unwrap();
     RunTrace {
+        cancelled: kinds(&events).last() == Some(&"run.cancelled"),
         opened: Some(opening()),
         ..RunTrace::new(admission, descriptor, events)
     }
@@ -145,7 +146,7 @@ fn run(adapter: &Adapter, session: &dyn Session, text: &str, id: &str) -> Vec<En
 
 fn waiting_tool(config: Config) -> (Adapter, Sender<()>) {
     let (release, released) = bounded(0);
-    let adapter = Adapter::new(config, move |_| {
+    let adapter = Adapter::new(config, move |_, _| {
         released.recv_timeout(WAIT).unwrap();
         ToolResult {
             parts: vec![text_part("ran")],
@@ -168,6 +169,11 @@ fn replay(
 
 fn ids(events: &[Envelope]) -> Vec<&str> {
     events.iter().map(|event| event.id.as_str()).collect()
+}
+
+fn kinds(events: &[Envelope]) -> Vec<&str> {
+    let kinds = events.iter().map(|event| event.envelope_type.as_str());
+    kinds.collect()
 }
 
 fn refused_feature(error: Error) -> String {
@@ -601,8 +607,6 @@ fn a_session_refuses_what_it_does_not_offer_and_every_submit_once_closed() {
         refusal(prompt("")),
         Error::InvalidSubmissionDetail(_)
     ));
-    let cancel = block_on(session.cancel("run-1".into())).err().unwrap();
-    assert_eq!(refused_feature(cancel), "run.cancel");
 
     assert_eq!(block_on(session.close()), Ok(()));
     assert_eq!(refusal(prompt("hi")), Error::SessionClosed);
@@ -655,7 +659,7 @@ fn a_loop_that_panics_fails_its_run_and_leaves_the_session_closable() {
 #[test]
 fn a_tool_that_panics_is_a_failed_call_and_the_run_goes_on() {
     let (config, heard) = recorded(vec![calls("{}"), answers("done")]);
-    let adapter = Adapter::new(config, |_| panic!("a broken tool"));
+    let adapter = Adapter::new(config, |_, _| panic!("a broken tool"));
     let events = run(&adapter, open(&adapter).as_ref(), "read it", "submit-1");
     let failed = events
         .iter()
@@ -669,4 +673,133 @@ fn a_tool_that_panics_is_a_failed_call_and_the_run_goes_on() {
     );
     let last = said(&heard.try_iter().last().unwrap());
     assert_eq!(last.last().unwrap(), &format!("tool: {reason}"));
+}
+
+fn until(stream: &mut EventStream, kind: &str) -> Vec<Envelope> {
+    let mut events = vec![next(stream, WAIT)];
+    while kinds(&events).last() != Some(&kind) {
+        events.push(next(stream, WAIT));
+    }
+    events
+}
+
+fn cancel(session: &dyn Session, run: Option<&RunId>) -> Result<RunStatus, Error> {
+    let response = block_on(session.cancel(run.unwrap().clone()))?;
+    assert!(response.accepted);
+    Ok(response.status)
+}
+
+#[test]
+fn cancelling_a_run_settles_it_cancelled_and_leaves_the_session_open() {
+    let mut reply: Vec<_> = (0..1000).map(|_| says("a")).collect();
+    reply.insert(0, says("hel"));
+    let (config, heard) = recorded(vec![Turn::Hold(reply), answers("ok")]);
+    let adapter = adapter(config);
+    let session = open(&adapter);
+    let (admission, mut stream) = submit(session.as_ref(), prompt("hi"), "submit-1").unwrap();
+    let run_id = admission.run_id.clone();
+    let mut events = until(&mut stream, "content.delta");
+    let first = cancel(session.as_ref(), run_id.as_ref());
+    assert_eq!(first, Ok(RunStatus::CANCELLING));
+    events.extend(drain(&mut stream, WAIT));
+    let told: Vec<_> = kinds(&events)
+        .into_iter()
+        .filter(|kind| *kind != "content.delta")
+        .collect();
+    assert_eq!(told, ["run.started", "run.status.updated", "run.cancelled"]);
+    valid(&adapter, admission, events);
+    let again = cancel(session.as_ref(), run_id.as_ref());
+    assert_eq!(again, Ok(RunStatus::CANCELLED));
+    let elsewhere = cancel(session.as_ref(), Some(&"run-elsewhere".into()));
+    assert_eq!(elsewhere, Err(Error::RunNotFound));
+
+    let events = run(&adapter, session.as_ref(), "more", "submit-2");
+    assert_eq!(kinds(&events).last(), Some(&"run.completed"));
+    assert_eq!(
+        said(&heard.try_iter().last().unwrap()),
+        ["user: hi", "assistant: the run was cancelled", "user: more"]
+    );
+    let finished = cancel(session.as_ref(), events[0].run_id.as_ref());
+    assert!(matches!(finished, Err(Error::RunAlreadyTerminal { .. })));
+    block_on(session.close()).unwrap();
+    let closed = cancel(session.as_ref(), run_id.as_ref());
+    assert_eq!(closed, Err(Error::SessionClosed));
+}
+
+#[test]
+fn cancelling_a_queued_run_ends_it_alone_and_the_rest_still_run() {
+    let turns = vec![calls("{}"), answers("one"), answers("three")];
+    let (adapter, release) = waiting_tool(config(turns));
+    let session = open(&adapter);
+    let ask = |id: &str| submit(session.as_ref(), prompt(id), id).unwrap();
+    let mut runs = [ask("submit-1"), ask("submit-2"), ask("submit-3")];
+    let queued = cancel(session.as_ref(), runs[1].0.run_id.as_ref());
+    assert_eq!(queued, Ok(RunStatus::CANCELLING));
+    assert_eq!(block_on(session.state()).unwrap().active_runs.len(), 2);
+    release.send_timeout((), WAIT).unwrap();
+    let ends = ["run.completed", "run.cancelled", "run.completed"];
+    for ((admission, stream), end) in runs.iter_mut().zip(ends) {
+        let events = drain(stream, WAIT);
+        assert_eq!(kinds(&events).last(), Some(&end));
+        if end == "run.cancelled" {
+            assert_eq!(events.len(), 1, "a run that never started only ends");
+        }
+        valid(&adapter, admission.clone(), events);
+    }
+}
+
+#[test]
+fn a_run_cancelled_before_its_worker_starts_never_lets_two_runs_overlap() {
+    for _ in 0..50 {
+        let (config, heard) = recorded((0..3).map(|_| answers("ok")).collect());
+        let adapter = adapter(config);
+        let session = open(&adapter);
+        let reserved = MessageSubmitRequest {
+            delivery: RequestedDeliveryMode::QUEUE,
+            ..prompt("reserved")
+        };
+        let (admission, _) = submit(session.as_ref(), reserved, "submit-1").unwrap();
+        let _ended_first = cancel(session.as_ref(), admission.run_id.as_ref());
+        let (_, mut second) = submit(session.as_ref(), prompt("b"), "submit-2").unwrap();
+        let (_, mut third) = submit(session.as_ref(), prompt("c"), "submit-3").unwrap();
+        drain(&mut second, WAIT);
+        drain(&mut third, WAIT);
+        let last = said(&heard.try_iter().last().unwrap());
+        assert_eq!(
+            last[last.len() - 3..],
+            ["user: b", "assistant: ok", "user: c"]
+        );
+    }
+}
+
+#[test]
+fn cancelling_a_run_ends_its_open_call_and_signals_the_tool() {
+    let (seen, signalled) = bounded(1);
+    let (config, heard) = recorded(vec![calls("{}"), answers("ok")]);
+    let adapter = Adapter::new(config, move |_, cancel| {
+        let _closed_by_cancel = cancel.done().recv_timeout(WAIT);
+        seen.send(cancel.is_cancelled()).unwrap();
+        ToolResult::default()
+    });
+    let session = open(&adapter);
+    let (admission, mut stream) = submit(session.as_ref(), prompt("hi"), "submit-1").unwrap();
+    let mut events = until(&mut stream, "action.call.started");
+    cancel(session.as_ref(), admission.run_id.as_ref()).unwrap();
+    assert_eq!(signalled.recv_timeout(WAIT), Ok(true));
+    events.extend(drain(&mut stream, WAIT));
+    assert_eq!(
+        kinds(&events)[4..],
+        [
+            "run.status.updated",
+            "action.call.cancelled",
+            "run.cancelled"
+        ]
+    );
+    valid(&adapter, admission, events);
+
+    run(&adapter, session.as_ref(), "more", "submit-2");
+    let last = said(&heard.try_iter().last().unwrap());
+    assert_eq!(last[..2], ["user: hi", "assistant: call Read"]);
+    assert!(last[2].contains("cancelled"), "{}", last[2]);
+    assert_eq!(last[3..], ["user: more"]);
 }

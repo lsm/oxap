@@ -21,7 +21,9 @@ a cursor older than the kept events; that the model is told the workspace root;
 that a running session refuses a close and ends both its running and its queued
 run with `run.failed` when dropped; that a failed run leaves the session open
 with the work it did; that a panic in the loop fails the run and one in a tool
-fails only its call; and that an open or a submit asking for a feature the
+fails only its call; that cancelling a running run closes its open call, signals
+the tool and ends it with `run.cancelled` while the session stays usable; that
+cancelling a queued run ends only that run; and that an open or a submit asking for a feature the
 descriptor does not offer is refused.
 
 To see these bite, in `rust/adapter/oxap/src/session.rs` delete `state.history =
@@ -29,4 +31,6 @@ history;`: the two-turn, queue and failed-run tests must fail. In `settle`,
 replace `self.promote(&mut state)` with `None`: the queue and drop tests must
 time out. Change `uncancelled(*event)` there to `*event`: the drop test must fail.
 In `drive`, change `LOOP_STOPPED.into()` to `String::new()`: the loop panic test
-must fail. Restore the file afterwards.
+must fail. In `stop`, delete `run.cancel.cancel();`: the two tests that cancel a
+running run must fail. In `promote`, delete the `Run::executing` check: the
+overlap test must fail. Restore the file afterwards.

@@ -4,6 +4,7 @@ The OXAP adapter over the native Rust agent loop in `oxap-agent`, the Rust
 counterpart of `zig/src/adapter/oxap`. No endpoint serves it yet.
 
 `Adapter::new` takes the loop's `Config` and a function that runs a tool call.
+That function also gets the run's `Cancel`, so a long call can stop early.
 `Config::tools` names the tools the model sees. Each session holds its own
 conversation, which carries over from run to run, including the work of a run
 that failed.
@@ -15,6 +16,12 @@ then ends with `run.failed`, as does each run still queued. A loop that panics
 also fails its run; a tool that panics is a failed call and the run goes on.
 Only the text of user messages reaches the model.
 
+`cancel` ends one run and leaves the session open. A queued run ends at once
+with `run.cancelled`. A running one reports `cancelling`, closes its open tool
+call and signals the tool, and ends with `run.cancelled` once the loop stops; a
+tool that ignores the signal holds that back, and its result is dropped. The
+next run still sees the conversation so far.
+
 `resume` repeats a run's events after a cursor and follows the run if it is
 still live. A session keeps its last 65536 events; a cursor older than those is
 refused with `ReplayGap`.
@@ -25,10 +32,10 @@ The model is told its default workspace root: the `workspace_root` in the
 carries a `cd` in a command over to later calls and says so in that prompt; this
 adapter does not, so its prompt says every call starts in the directory it names.
 
-Not connected yet, and not advertised: cancellation, permission and input
-requests, attached tool sources, provided tools, the tool and model lists,
-steering, compaction on request, model and tool selection, live settings,
-background tasks and reopening a saved session.
+Not connected yet, and not advertised: permission and input requests, attached
+tool sources, provided tools, the tool and model lists, steering, compaction on
+request, model and tool selection, live settings, background tasks and reopening
+a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:

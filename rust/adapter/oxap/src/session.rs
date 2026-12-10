@@ -27,6 +27,8 @@ struct Run {
     prompt: String,
     status: RunStatus,
     sequence: u64,
+    events: RunEvents,
+    cancel: Cancel,
 }
 
 impl Run {
@@ -35,7 +37,11 @@ impl Run {
     }
 
     fn live(&self) -> bool {
-        self.queued() || self.status == RunStatus::RUNNING
+        self.queued() || self.executing()
+    }
+
+    fn executing(&self) -> bool {
+        [RunStatus::RUNNING, RunStatus::CANCELLING].contains(&self.status)
     }
 }
 
@@ -46,13 +52,20 @@ struct Placement {
 
 struct Turn {
     index: usize,
-    events: RunEvents,
+    cancel: Cancel,
     abandoned: bool,
 }
 
 enum Outcome {
     Ended(Box<Event>, Vec<LoopMessage>),
     Abandoned,
+    Withdrawn,
+}
+
+enum Cancellation {
+    Withdraw,
+    Stop,
+    Underway(RunStatus),
 }
 
 struct State {
@@ -80,6 +93,29 @@ impl State {
         Ok(Placement { busy, queued })
     }
 
+    fn cancellation(&self, run_id: &RunId) -> Result<(usize, Cancellation), Error> {
+        if self.closed {
+            return Err(Error::SessionClosed);
+        }
+        let found = self.runs.iter().position(|run| run.id == *run_id);
+        let index = found.ok_or(Error::RunNotFound)?;
+        let run = &self.runs[index];
+        let underway = [RunStatus::CANCELLING, RunStatus::CANCELLED].contains(&run.status);
+        let cancellation = if underway {
+            Cancellation::Underway(run.status.clone())
+        } else if run.queued() {
+            Cancellation::Withdraw
+        } else if run.live() {
+            Cancellation::Stop
+        } else {
+            return Err(Error::RunAlreadyTerminal {
+                run_id: Some(run_id.clone()),
+                status: Some(run.status.clone()),
+            });
+        };
+        Ok((index, cancellation))
+    }
+
     fn replayable(&self, request: &ResumeRequest) -> Result<&Run, Error> {
         if self.closed {
             return Err(Error::SessionClosed);
@@ -100,7 +136,7 @@ struct Shared {
     execute: Execute,
     runtime: Runtime,
     journal: Journal,
-    cancel: Cancel,
+    dropped: Cancel,
     state: Mutex<State>,
 }
 
@@ -117,7 +153,7 @@ impl Session {
             id,
             execute,
             journal: Journal::new(JOURNAL_CAPACITY),
-            cancel: Cancel::new(),
+            dropped: Cancel::new(),
             state: Mutex::new(State {
                 history: Vec::new(),
                 runs: Vec::new(),
@@ -137,6 +173,13 @@ impl Session {
         let response = shared.admission(submit.request, id.clone(), &placement);
         let stream = shared.journal.follow(id.as_str(), 0);
         state.runs.push(Run {
+            events: RunEvents::new(
+                shared.runtime.clone(),
+                shared.id.clone(),
+                id.clone(),
+                shared.model_id.clone(),
+            ),
+            cancel: Cancel::new(),
             id,
             submit_id: submit.envelope_id,
             prompt,
@@ -223,66 +266,109 @@ impl Shared {
     }
 
     fn promote(&self, state: &mut State) -> Option<Turn> {
+        if state.runs.iter().any(Run::executing) {
+            return None;
+        }
         let index = state.runs.iter().position(Run::queued)?;
-        let mut events = RunEvents::new(
-            self.runtime.clone(),
-            self.id.clone(),
-            state.runs[index].id.clone(),
-            self.model_id.clone(),
-        );
-        let abandoned = self.cancel.is_cancelled();
+        let abandoned = self.dropped.is_cancelled();
         if !abandoned {
-            self.publish(state, index, vec![events.started()]);
+            let started = state.runs[index].events.started();
+            self.publish(state, index, vec![started]);
         }
         Some(Turn {
             index,
-            events,
+            cancel: state.runs[index].cancel.clone(),
             abandoned,
         })
     }
 
     fn work(&self, started: Option<Turn>) {
         let mut next = started.or_else(|| self.promote(&mut self.lock()));
-        while let Some(mut turn) = next {
+        while let Some(turn) = next {
             let outcome = match turn.abandoned {
                 true => Outcome::Abandoned,
-                false => self.drive(&mut turn),
+                false => self.drive(&turn),
             };
             next = self.settle(turn, outcome);
         }
     }
 
-    fn drive(&self, turn: &mut Turn) -> Outcome {
+    fn drive(&self, turn: &Turn) -> Outcome {
         let prompts = self.prompts(turn.index);
-        let run = LoopRun::start(self.cancel.clone(), self.agent.clone(), prompts);
+        let run = LoopRun::start(turn.cancel.clone(), self.agent.clone(), prompts);
         let mut history = Vec::new();
         for event in run.events() {
+            remember(&mut history, &event);
             if event.is_terminal() {
                 return Outcome::Ended(Box::new(event), history);
             }
-            remember(&mut history, &event);
             let asked = asked(&event);
-            let envelopes = turn.events.project(event);
-            self.publish(&mut self.lock(), turn.index, envelopes);
+            self.progress(turn.index, event);
             if let Some(call) = asked {
-                let _cancelled_meanwhile = run.resolve_tool(&call.id, self.run_tool(&call));
+                let result = self.run_tool(&call, &turn.cancel);
+                let _cancelled_meanwhile = run.resolve_tool(&call.id, result);
             }
         }
         let stopped = Event::RunFailed(LOOP_STOPPED.into());
         Outcome::Ended(Box::new(stopped), history)
     }
 
-    fn settle(&self, mut turn: Turn, outcome: Outcome) -> Option<Turn> {
+    fn progress(&self, index: usize, event: Event) {
         let mut state = self.lock();
-        let end = match outcome {
+        let envelopes = state.runs[index].events.project(event);
+        self.publish(&mut state, index, envelopes);
+    }
+
+    fn settle(&self, turn: Turn, outcome: Outcome) -> Option<Turn> {
+        let mut state = self.lock();
+        self.end(&mut state, turn.index, outcome);
+        self.promote(&mut state)
+    }
+
+    fn end(&self, state: &mut State, index: usize, outcome: Outcome) {
+        let run = &mut state.runs[index];
+        let envelopes = match outcome {
             Outcome::Ended(event, history) => {
                 state.history = history;
-                uncancelled(*event)
+                match run.status == RunStatus::CANCELLING {
+                    true => run.events.cancelled("cancel confirmed"),
+                    false => run.events.project(uncancelled(*event)),
+                }
             }
-            Outcome::Abandoned => Event::RunFailed(SESSION_DROPPED.into()),
+            Outcome::Abandoned => run.events.project(Event::RunFailed(SESSION_DROPPED.into())),
+            Outcome::Withdrawn => run.events.cancelled("cancelled before promotion"),
         };
-        self.publish(&mut state, turn.index, turn.events.project(end));
-        self.promote(&mut state)
+        self.publish(state, index, envelopes);
+    }
+
+    fn cancel(&self, run_id: RunId) -> Result<RunCancelResponse, Error> {
+        let mut state = self.lock();
+        let (index, cancellation) = state.cancellation(&run_id)?;
+        let status = match cancellation {
+            Cancellation::Underway(status) => status,
+            Cancellation::Withdraw => {
+                self.end(&mut state, index, Outcome::Withdrawn);
+                RunStatus::CANCELLING
+            }
+            Cancellation::Stop => {
+                self.stop(&mut state, index);
+                RunStatus::CANCELLING
+            }
+        };
+        Ok(RunCancelResponse {
+            session_id: self.id.clone(),
+            run_id,
+            accepted: true,
+            status,
+        })
+    }
+
+    fn stop(&self, state: &mut State, index: usize) {
+        let run = &mut state.runs[index];
+        run.status = RunStatus::CANCELLING;
+        run.cancel.cancel();
+        let envelopes = run.events.cancelling();
+        self.publish(state, index, envelopes);
     }
 
     fn prompts(&self, index: usize) -> Vec<LoopMessage> {
@@ -293,13 +379,15 @@ impl Shared {
         prompts
     }
 
-    fn run_tool(&self, call: &ToolCall) -> ToolResult {
-        catch_unwind(AssertUnwindSafe(|| (self.execute)(call))).unwrap_or_else(|_| ToolResult {
-            parts: vec![LoopPart::Text(TextPart {
-                text: format!("the tool {:?} panicked", call.name),
-            })],
-            is_error: true,
-            ..ToolResult::default()
+    fn run_tool(&self, call: &ToolCall, cancel: &Cancel) -> ToolResult {
+        catch_unwind(AssertUnwindSafe(|| (self.execute)(call, cancel))).unwrap_or_else(|_| {
+            ToolResult {
+                parts: vec![LoopPart::Text(TextPart {
+                    text: format!("the tool {:?} panicked", call.name),
+                })],
+                is_error: true,
+                ..ToolResult::default()
+            }
         })
     }
 
@@ -394,8 +482,8 @@ impl SessionContract for Session {
         Box::pin(async { Err(Error::InteractionNotFound) })
     }
 
-    fn cancel(&self, _: RunId) -> BoxFuture<'_, RunCancelResponse> {
-        Box::pin(async { Err(unadvertised("run.cancel")) })
+    fn cancel(&self, run_id: RunId) -> BoxFuture<'_, RunCancelResponse> {
+        Box::pin(async move { self.0.cancel(run_id) })
     }
 
     fn resume(&self, request: ResumeRequest) -> BoxFuture<'_, (Recovery, EventStream)> {
@@ -409,7 +497,9 @@ impl SessionContract for Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        self.0.cancel.cancel();
+        self.0.dropped.cancel();
+        let state = self.0.lock();
+        state.runs.iter().for_each(|run| run.cancel.cancel());
     }
 }
 
@@ -418,6 +508,7 @@ fn status_after(kind: &EnvelopeType) -> Option<RunStatus> {
         (EnvelopeType::RUN_STARTED, RunStatus::RUNNING),
         (EnvelopeType::RUN_COMPLETED, RunStatus::COMPLETED),
         (EnvelopeType::RUN_FAILED, RunStatus::FAILED),
+        (EnvelopeType::RUN_CANCELLED, RunStatus::CANCELLED),
     ];
     let found = statuses.into_iter().find(|(named, _)| named == kind);
     found.map(|(_, status)| status)
@@ -446,6 +537,7 @@ fn remember(history: &mut Vec<LoopMessage>, event: &Event) {
         Event::CompactionEnd(Compaction::Completed { history: kept, .. }) => {
             history.clone_from(kept);
         }
+        Event::AgentEnd(result) => history.clone_from(&result.messages),
         _ => {}
     }
 }
