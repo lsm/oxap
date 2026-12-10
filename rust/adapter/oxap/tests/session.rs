@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+#[path = "session/mcp.rs"]
+mod mcp;
 mod support;
 
 use std::io::{BufRead, BufReader, Read, Write};

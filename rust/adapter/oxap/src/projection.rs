@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use oxap_adapter::gojson::reject_duplicate_keys;
 use oxap_adapter::runtime::Runtime;
 use oxap_agent::{Event, RunResult, Termination};
@@ -18,6 +20,7 @@ pub struct RunEvents {
     session_id: SessionId,
     run_id: RunId,
     model_id: String,
+    catalog: Arc<[ToolDefinition]>,
     message_id: Option<MessageId>,
     open_call: Option<ToolCall>,
     open_request: Option<PermissionRequestedPayload>,
@@ -32,12 +35,18 @@ impl RunEvents {
             session_id,
             run_id,
             model_id,
+            catalog: Arc::default(),
             message_id: None,
             open_call: None,
             open_request: None,
             sequence: 0,
             spent: LoopUsage::default(),
         }
+    }
+
+    pub fn with_catalog(mut self, catalog: Arc<[ToolDefinition]>) -> Self {
+        self.catalog = catalog;
+        self
     }
 
     pub fn started(&mut self) -> Envelope {
@@ -229,12 +238,13 @@ impl RunEvents {
     }
 
     fn call(&self, call: &ToolCall) -> ActionCallPayload {
+        let listed = self.catalog.iter().find(|tool| tool.name == call.name);
         ActionCallPayload {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
             tool_call_id: call.id.as_str().into(),
             execution_owner: ENDPOINT_ID.into(),
-            source: NATIVE_SOURCE.into(),
+            source: listed.map_or(NATIVE_SOURCE, |tool| &tool.source).into(),
             name: call.name.clone(),
             ..ActionCallPayload::default()
         }
@@ -367,7 +377,7 @@ impl RunEvents {
     }
 }
 
-fn raw(value: &impl Serialize) -> Box<RawValue> {
+pub(crate) fn raw(value: &impl Serialize) -> Box<RawValue> {
     to_raw_value(value).expect("a JSON value serializes")
 }
 

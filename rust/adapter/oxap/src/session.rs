@@ -7,7 +7,7 @@ use oxap_adapter::journal::Journal;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
     refuse_unadvertised_controls, BoxFuture, Error, EventStream, InteractionResolution, Recovery,
-    ResumeRequest, Session as SessionContract, SubmitRequest,
+    ResumeRequest, Session as SessionContract, SubmitRequest, ToolCatalog, ToolLister,
 };
 use oxap_agent::{Cancel, Compaction, Config, Event, Run as LoopRun, Termination};
 use oxap_protocol::*;
@@ -17,9 +17,10 @@ use oxap_provider::{
 };
 use oxap_tools::permission::Approval;
 
-use crate::adapter::{native_source, unadvertised, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY};
+use crate::adapter::{unadvertised, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY};
 use crate::permission::{decide, Ask};
-use crate::RunEvents;
+use crate::tools::SessionTools;
+use crate::{RunEvents, CAPABILITY_REVISION};
 
 const SESSION_DROPPED: &str = "the session was dropped while the run was active";
 const LOOP_STOPPED: &str = "the agent loop stopped without ending the run";
@@ -154,6 +155,7 @@ struct Shared {
     asked: Receiver<Ask>,
     model_id: String,
     agent: Config,
+    tools: SessionTools,
     execute: Execute,
     runtime: Runtime,
     journal: Journal,
@@ -168,6 +170,7 @@ impl Session {
         id: SessionId,
         responder: ParticipantId,
         agent: Config,
+        tools: SessionTools,
         asked: Receiver<Ask>,
         execute: Execute,
         runtime: Runtime,
@@ -180,6 +183,7 @@ impl Session {
             },
             id,
             responder,
+            tools,
             asked,
             execute,
             journal: Journal::new(JOURNAL_CAPACITY),
@@ -208,7 +212,8 @@ impl Session {
                 shared.id.clone(),
                 id.clone(),
                 shared.model_id.clone(),
-            ),
+            )
+            .with_catalog(shared.tools.catalog.clone()),
             cancel: Cancel::new(),
             answer: None,
             id,
@@ -326,7 +331,10 @@ impl Shared {
 
     fn drive(&self, turn: &Turn) -> Outcome {
         let prompts = self.prompts(turn.index);
-        let run = LoopRun::start(turn.cancel.clone(), self.agent.clone(), prompts);
+        let mcp = &self.tools.mcp;
+        let run = mcp
+            .start_run(turn.cancel.clone(), self.agent.clone(), prompts)
+            .expect("the open refused duplicate tool names");
         let mut history = Vec::new();
         let mut held = None;
         while let Some(heard) = self.hear(&run, &mut held) {
@@ -506,7 +514,7 @@ impl Shared {
             active_runs: live().zip(first_place..).map(active_run).collect(),
             current_model_id: self.model_id.clone(),
             updated_at_ms: state.updated_at_ms,
-            sources: vec![native_source()],
+            sources: self.tools.sources.clone(),
             as_of: Some(SessionCapture {
                 admitted_submit_requests: submits,
                 settled: settled
@@ -542,7 +550,27 @@ impl Shared {
             return Err(Error::RunActive);
         }
         state.closed = true;
+        drop(state);
+        self.tools.mcp.close();
         Ok(())
+    }
+
+    fn list_tools(&self, request: ToolsListRequest) -> Result<ToolCatalog, Error> {
+        if self.lock().closed {
+            return Err(Error::SessionClosed);
+        }
+        let named = request.session_id.as_ref();
+        if named.is_some_and(|id| !id.as_str().is_empty() && *id != self.id) {
+            return Err(Error::RunNotFound);
+        }
+        Ok(ToolCatalog {
+            revision: CAPABILITY_REVISION.into(),
+            tools: ToolsListResponse {
+                session_id: request.session_id,
+                sources: self.tools.sources.clone(),
+                tools: self.tools.catalog.to_vec(),
+            },
+        })
     }
 }
 
@@ -573,6 +601,16 @@ impl SessionContract for Session {
     fn close(&self) -> BoxFuture<'_, ()> {
         Box::pin(async { self.0.close() })
     }
+
+    fn tool_lister(&self) -> Option<&dyn ToolLister> {
+        Some(self)
+    }
+}
+
+impl ToolLister for Session {
+    fn tools(&self, request: ToolsListRequest) -> BoxFuture<'_, ToolCatalog> {
+        Box::pin(async move { self.0.list_tools(request) })
+    }
 }
 
 impl Drop for Session {
@@ -580,6 +618,8 @@ impl Drop for Session {
         self.0.dropped.cancel();
         let mut state = self.0.lock();
         state.runs.iter_mut().for_each(Run::stop);
+        drop(state);
+        self.0.tools.mcp.close();
     }
 }
 

@@ -237,12 +237,15 @@ impl RunTrace {
                 ..SessionOpenRequest::default()
             },
         );
+        let declared = self.descriptor.capabilities.sources.iter().cloned();
+        let attached = open.tool_sources.iter().map(|source| source.descriptor());
         let mut response = envelope(
             EnvelopeType::SESSION_OPEN_RESPONSE,
             "open-response",
             &SessionState {
                 session_id: admission.session_id.clone(),
                 status: SessionStatus::IDLE,
+                sources: declared.chain(attached).collect(),
                 recovery: open.reopen.then(|| RecoveryMetadata {
                     recovered: true,
                     ..RecoveryMetadata::default()

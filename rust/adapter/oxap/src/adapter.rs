@@ -1,28 +1,32 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use crossbeam_channel::unbounded;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
-    refuse_unadvertised_settings, refuse_unadvertised_tool_sources, refuse_unadvertised_tools,
-    Adapter as AdapterContract, BoxFuture, Descriptor, Error, JournalDescriptor, OpenRequest,
-    Session as SessionContract, UnsupportedControl,
+    refuse_unadvertised_settings, refuse_unadvertised_tools, Adapter as AdapterContract, BoxFuture,
+    Descriptor, Error, JournalDescriptor, OpenRequest, Session as SessionContract,
+    UnsupportedControl,
 };
 use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
-    ToolSourceDescriptor, FEATURE_DELIVERY_QUEUE, FEATURE_OPEN_REOPEN, PROFILE, VERSION,
+    FEATURE_DELIVERY_QUEUE, FEATURE_OPEN_REOPEN, FEATURE_TOOLS_LIST, FEATURE_TOOL_SOURCES_ATTACH,
+    PROFILE, VERSION,
 };
 use oxap_provider::{ToolCall, ToolResult};
+use oxap_tools::mcp::ServerConfig;
 
 use crate::permission::{gate, FEATURE_PERMISSIONS};
 use crate::session::Session;
-use crate::{PermissionMode, CAPABILITY_REVISION, ENDPOINT_ID, NATIVE_SOURCE};
+use crate::tools::{attach_support, native_source, Reach, SessionTools};
+use crate::{PermissionMode, CAPABILITY_REVISION, ENDPOINT_ID};
 
 pub(crate) const JOURNAL_CAPACITY: usize = 1 << 16;
 pub(crate) const QUEUE_CAPACITY: usize = 8;
 
-const NATIVE: [&str; 11] = [
+const NATIVE: [&str; 12] = [
     "protocol.initialize",
     "capabilities",
     "session.open",
@@ -34,6 +38,7 @@ const NATIVE: [&str; 11] = [
     "content.reasoning",
     "action.tools",
     "action.tools.execute",
+    FEATURE_TOOLS_LIST,
 ];
 
 const EXPLAINED: [(&str, &str); 2] = [
@@ -57,6 +62,7 @@ pub struct Adapter {
     workspace_root: String,
     permission_mode: PermissionMode,
     permission_store: Option<PathBuf>,
+    reach: Reach,
 }
 
 impl Adapter {
@@ -71,6 +77,7 @@ impl Adapter {
             workspace_root: String::new(),
             permission_mode: PermissionMode::default(),
             permission_store: None,
+            reach: Reach::default(),
         }
     }
 
@@ -86,6 +93,16 @@ impl Adapter {
 
     pub fn with_permission_store(mut self, store: impl Into<PathBuf>) -> Self {
         self.permission_store = Some(store.into());
+        self
+    }
+
+    pub fn with_source_environment(mut self, allowed: BTreeMap<String, String>) -> Self {
+        self.reach.environment = allowed;
+        self
+    }
+
+    pub fn with_remote_sources(mut self, configured: Vec<ServerConfig>) -> Self {
+        self.reach.remotes = configured;
         self
     }
 
@@ -119,6 +136,8 @@ impl AdapterContract for Adapter {
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             admit(&request)?;
+            let tools =
+                SessionTools::attach(&self.agent.tools, &request.tool_sources, &self.reach)?;
             let root = named(&request, "workspace_root").filter(|root| !root.is_empty());
             let root = root.unwrap_or(&self.workspace_root);
             let mode = named(&request, "permission_mode").and_then(PermissionMode::named);
@@ -144,6 +163,7 @@ impl AdapterContract for Adapter {
                 id,
                 request.participant.id,
                 agent,
+                tools,
                 asked,
                 self.execute.clone(),
                 self.runtime.clone(),
@@ -161,15 +181,6 @@ pub(crate) fn unadvertised(feature: &str) -> Error {
     Error::UnsupportedControl(Box::new(UnsupportedControl::unadvertised(feature)))
 }
 
-pub(crate) fn native_source() -> ToolSourceDescriptor {
-    ToolSourceDescriptor {
-        id: NATIVE_SOURCE.into(),
-        kind: "native".into(),
-        display_name: NATIVE_SOURCE.into(),
-        ..ToolSourceDescriptor::default()
-    }
-}
-
 fn admit(request: &OpenRequest) -> Result<(), Error> {
     if request.participant.id.as_str().is_empty() {
         return Err(Error::InvalidParticipant);
@@ -177,7 +188,6 @@ fn admit(request: &OpenRequest) -> Result<(), Error> {
     if request.reopen {
         return Err(unadvertised(FEATURE_OPEN_REOPEN));
     }
-    refuse_unadvertised_tool_sources(request, &[])?;
     refuse_unadvertised_tools(request, &[])?;
     refuse_unadvertised_settings(request, &descriptor().capabilities)
 }
@@ -196,6 +206,7 @@ fn descriptor() -> Descriptor {
             };
             (key.to_owned(), support)
         })
+        .chain([(FEATURE_TOOL_SOURCES_ATTACH.to_owned(), attach_support())])
         .collect();
     Descriptor {
         capabilities: CapabilityDescriptor {
