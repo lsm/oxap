@@ -5,6 +5,7 @@ mod adapter;
 mod permission;
 mod projection;
 mod session;
+mod tools;
 
 pub use adapter::Adapter;
 pub use permission::PermissionMode;

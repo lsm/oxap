@@ -54,10 +54,26 @@ A store that cannot be read counts as empty and is never written, so an always
 answer then lasts only for that session. Zig would replace the file with the new
 answer alone, losing every decision a typo or a newer format had made unreadable.
 
-Not connected yet, and not advertised: input requests, attached tool sources,
-provided tools, the tool and model lists, steering, compaction on request, model
-and tool selection, live settings, background tasks and reopening a saved
-session.
+An open may attach MCP tool sources: a `process` the session starts, or a
+`remote` HTTP endpoint. The session discovers their tools before the open
+returns, offers them to the model beside `Config::tools`, and sends each call to
+the source that listed the tool, under the same permission policy. It owns the
+connections: a close or a drop ends each process and sends each remote server
+that gave a session id an HTTP `DELETE`. A call still running then is stopped.
+
+`Adapter::with_source_environment` gives the variables a process may name
+without a value; it inherits no others. `Adapter::with_remote_sources` gives the
+endpoints an open may attach, by name and URL, with the headers to send. A
+source that cannot be attached, or whose tool has the name of a host tool,
+refuses the open with its id; one that does not answer fails it.
+
+The tool list and the session state name the source of every tool, `oxap` for
+the host's own. Zig also gives its own tools a title; the Rust loop's `Tool` has
+none, so only attached tools carry one here.
+
+Not connected yet, and not advertised: input requests, provided tools, the model
+list, steering, compaction on request, model and tool selection, live settings,
+background tasks and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:
@@ -76,8 +92,9 @@ opening event and `project` the events for each loop event, numbered from one:
 
 The loop announces a call, with the arguments the model wrote, before its gate
 checks it. A session always has a gate, so a call the gate rejects is reported
-as a failed one, as in Zig, and an MCP call run through `McpSession` is reported
-from its start. A call the loop refuses before the gate, such as one cut off by
-the output limit, is answered for the model but has no events here; Zig reports
-it as a failed call. Compaction has no events yet. Zig also measures each tool
-result's size, which the Rust loop does not.
+as a failed one, as in Zig, whether the tool is the host's or an attached
+source's. `with_catalog` gives the tool list a call's source is read from; a
+call to a tool not in it names `oxap`. A call the loop refuses before the gate,
+such as one cut off by the output limit, is answered for the model but has no
+events here; Zig reports it as a failed call. Compaction has no events yet. Zig
+also measures each tool result's size, which the Rust loop does not.
