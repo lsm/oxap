@@ -387,6 +387,22 @@ fn parts_tokens(parts: &[ContentPart]) -> u64 {
         .sum()
 }
 
-fn text_tokens(text: &str) -> u64 {
+pub(crate) fn context_tokens(request: &TurnRequest) -> u64 {
+    let system = text_tokens(request.system_prompt.as_deref().unwrap_or_default());
+    let messages = request.messages.iter().map(|message| {
+        let details = match message {
+            Message::ToolResult(result) => result.details.as_ref().map(Value::to_string),
+            _ => None,
+        };
+        message_tokens(message) + text_tokens(details.as_deref().unwrap_or_default())
+    });
+    let tools = request.tools.iter().map(|tool| {
+        let schema = tool.parameters.to_string();
+        text_tokens(&tool.name) + text_tokens(&tool.description) + text_tokens(&schema) + 12
+    });
+    system + messages.sum::<u64>() + tools.sum::<u64>()
+}
+
+pub(crate) fn text_tokens(text: &str) -> u64 {
     (text.len() as u64).div_ceil(4)
 }

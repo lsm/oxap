@@ -28,6 +28,13 @@ pub struct RunResult {
     pub termination: Termination,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ToolUsage {
+    pub raw_bytes: u64,
+    pub returned_bytes: u64,
+    pub estimated_tokens: u64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     AgentStart,
@@ -36,11 +43,27 @@ pub enum Event {
     ReasoningDelta(String),
     ReplyEnd(Usage),
     MessageStart(Message),
-    MessageEnd { message: Message, steering: bool },
+    MessageEnd {
+        message: Message,
+        steering: bool,
+    },
     ToolCallGated(ToolCall),
     ToolCallRequested(ToolCall),
-    ToolCallResolved { call: ToolCall, result: ToolResult },
-    ToolCallCancelled { call: ToolCall, result: ToolResult },
+    ToolCallResolved {
+        call: ToolCall,
+        result: ToolResult,
+        usage: ToolUsage,
+    },
+    ToolCallRefused {
+        call: ToolCall,
+        result: ToolResult,
+        usage: ToolUsage,
+    },
+    ContextUsage(u64),
+    ToolCallCancelled {
+        call: ToolCall,
+        result: ToolResult,
+    },
     TurnEnd(AssistantContent),
     CompactionStart,
     CompactionEnd(Compaction),
@@ -61,7 +84,9 @@ impl Event {
             Event::ToolCallGated(_) => "tool_call_gated",
             Event::ToolCallRequested(_) => "tool_call_requested",
             Event::ToolCallResolved { .. } => "tool_call_resolved",
+            Event::ToolCallRefused { .. } => "tool_call_refused",
             Event::ToolCallCancelled { .. } => "tool_call_cancelled",
+            Event::ContextUsage(_) => "context_usage",
             Event::TurnEnd(_) => "turn_end",
             Event::CompactionStart => "compaction_start",
             Event::CompactionEnd(_) => "compaction_end",
