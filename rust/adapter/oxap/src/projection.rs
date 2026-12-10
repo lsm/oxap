@@ -16,6 +16,7 @@ pub struct RunEvents {
     run_id: RunId,
     model_id: String,
     message_id: Option<MessageId>,
+    call_open: bool,
     sequence: u64,
     spent: LoopUsage,
 }
@@ -28,6 +29,7 @@ impl RunEvents {
             run_id,
             model_id,
             message_id: None,
+            call_open: false,
             sequence: 0,
             spent: LoopUsage::default(),
         }
@@ -59,6 +61,11 @@ impl RunEvents {
             }),
             Event::ReplyEnd(usage) => vec![self.reply_end(&usage)],
             Event::ToolCallRequested(call) => self.call_started(&call),
+            Event::ToolCallResolved { .. } | Event::ToolCallCancelled { .. }
+                if !std::mem::take(&mut self.call_open) =>
+            {
+                Vec::new()
+            }
             Event::ToolCallResolved { call, result } => vec![self.call_ended(&call, result)],
             Event::ToolCallCancelled { call, .. } => {
                 vec![self.call_event(EnvelopeType::ACTION_CALL_CANCELLED, self.call(&call))]
@@ -140,6 +147,7 @@ impl RunEvents {
     }
 
     fn call_started(&mut self, call: &ToolCall) -> Vec<Envelope> {
+        self.call_open = true;
         let requested = ActionCallPayload {
             requested_by: Some(ENDPOINT_ID.into()),
             arguments_json: Some(json_or_string(&call.arguments)),

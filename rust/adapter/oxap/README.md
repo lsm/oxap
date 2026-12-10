@@ -18,7 +18,8 @@ opening event and `project` the events for each loop event, numbered from one:
 
 A tool call the loop refuses by itself, such as a rejected one or one cut off
 by the output limit, is answered for the model but the loop does not report it,
-so it has no events here; Zig reports it as a failed call. An MCP call the loop
-runs through `McpSession` reports only its result, so it needs a start event
-before it can be projected. Compaction has no events yet. Zig also measures
-each tool result's size, which the Rust loop does not.
+so it has no events here; Zig reports it as a failed call. The loop reports
+only how an MCP call run through `McpSession` ended, never its start, and
+`RunEvents` leaves out the end of a call it never saw start, so an MCP call has
+no events until the loop reports its start. Compaction has no events yet. Zig
+also measures each tool result's size, which the Rust loop does not.

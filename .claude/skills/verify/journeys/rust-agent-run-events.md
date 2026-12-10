@@ -16,11 +16,13 @@ every resulting trace through the shared validator. It must show that a reply's
 deltas share one message that `content.completed` closes with that reply's
 tokens; that a tool call's events follow its reply; that pretty-printed
 arguments stay on one line; that an image result is carried as parts; that a
-failed tool keeps its text and details; that a refusal or an unfinished stream
-fails the run with its reason; that the terminal sums every reply's tokens; and
-that a cancel mid-reply or mid-call settles `run.cancelled`.
+failed tool keeps its text and details; that a call whose start the loop never
+reported, as with an MCP call, has no events however it ends; that a refusal or
+an unfinished stream fails the run with its reason; that the terminal sums every
+reply's tokens; and that a cancel mid-reply or mid-call settles `run.cancelled`.
 
 To see these bite, delete `self.emit(Event::ReplyEnd(usage));` in
 `rust/agent/src/run.rs`: the four tests that read tokens must fail. Delete
 `.replace(['\n', '\r'], " ")` in `rust/adapter/oxap/src/projection.rs`: the
-tool call test must fail. Restore both files afterwards.
+tool call test must fail. Delete `self.call_open = true;` there: every test that
+reads a tool call's end must fail. Restore both files afterwards.

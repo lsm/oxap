@@ -216,6 +216,14 @@ fn config(turns: Vec<Turn>) -> Config {
 }
 
 fn project(turns: Vec<Turn>, act: impl Fn(&Run, &LoopEvent)) -> Outcome {
+    project_seeing(turns, |_| true, act)
+}
+
+fn project_seeing(
+    turns: Vec<Turn>,
+    seen: impl Fn(&LoopEvent) -> bool,
+    act: impl Fn(&Run, &LoopEvent),
+) -> Outcome {
     let prompt = Message::User(UserContent::Text("hi".into()));
     let run = Run::start(Cancel::new(), config(turns), vec![prompt]);
     let mut projection = RunEvents::new(
@@ -227,7 +235,9 @@ fn project(turns: Vec<Turn>, act: impl Fn(&Run, &LoopEvent)) -> Outcome {
     let mut events = vec![projection.started()];
     for event in run.events() {
         act(&run, &event);
-        events.extend(projection.project(event));
+        if seen(&event) {
+            events.extend(projection.project(event));
+        }
     }
     let admission = MessageSubmitResponse {
         session_id: "session-1".into(),
@@ -464,4 +474,61 @@ fn cancelling_mid_reply_or_mid_call_settles_the_run_cancelled() {
     let cancelled = mid_call.payload("run.cancelled");
     assert_eq!(cancelled["reason"], "cancel confirmed");
     assert_eq!(cancelled["usage"]["total_tokens"], 10);
+}
+
+#[test]
+fn a_call_whose_request_was_never_seen_has_no_events_however_it_ends() {
+    let unrequested = |event: &LoopEvent| !matches!(event, LoopEvent::ToolCallRequested(_));
+    let resolved = project_seeing(
+        vec![calls("{}"), answers("done")],
+        unrequested,
+        resolving(ToolResult::default()),
+    );
+    assert_eq!(
+        resolved.kinds(),
+        [
+            "run.started",
+            "content.completed",
+            "content.delta",
+            "content.completed",
+            "run.completed",
+        ]
+    );
+    let cancelled = project_seeing(vec![calls("{}")], unrequested, |run, event| {
+        if matches!(event, LoopEvent::ToolCallRequested(_)) {
+            run.cancel();
+        }
+    });
+    assert_eq!(
+        cancelled.kinds(),
+        ["run.started", "content.completed", "run.cancelled"]
+    );
+}
+
+#[test]
+fn an_unrequested_call_after_a_reported_one_stays_unreported() {
+    let requests = std::cell::Cell::new(0);
+    let first_request_only = |event: &LoopEvent| {
+        let request = matches!(event, LoopEvent::ToolCallRequested(_));
+        requests.set(requests.get() + usize::from(request));
+        !request || requests.get() == 1
+    };
+    let run = project_seeing(
+        vec![calls("{}"), calls("{}"), answers("done")],
+        first_request_only,
+        resolving(ToolResult::default()),
+    );
+    let reported = run
+        .kinds()
+        .into_iter()
+        .filter(|kind| kind.starts_with("action."))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        reported,
+        [
+            "action.call.requested",
+            "action.call.started",
+            "action.call.completed",
+        ]
+    );
 }
