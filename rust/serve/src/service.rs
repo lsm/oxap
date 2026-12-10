@@ -24,12 +24,15 @@ pub struct AgentService {
 
 impl AgentService {
     pub fn load(path: &Path) -> Result<Option<Self>, ConfigError> {
-        let top = document(path).map_err(|err| match path.extension() {
-            Some(kind) if kind == "yaml" || kind == "yml" => parse_error(
+        let yaml = path
+            .extension()
+            .is_some_and(|kind| kind == "yaml" || kind == "yml");
+        let top = document(path).map_err(|err| match err {
+            ConfigError::Parse { .. } if yaml => parse_error(
                 path,
                 "service document: unavailable: the Rust server reads JSON only".into(),
             ),
-            _ => err,
+            err => err,
         })?;
         if !SERVICES.iter().any(|service| top.contains_key(*service)) {
             return Ok(None);

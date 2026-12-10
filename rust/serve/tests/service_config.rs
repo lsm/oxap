@@ -104,16 +104,22 @@ fn a_document_this_server_cannot_serve_is_unavailable_before_serving() {
 }
 
 #[test]
-fn a_yaml_document_is_unavailable() {
+fn a_yaml_document_is_unavailable_and_a_missing_one_is_a_read_error() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("service.yaml");
+    let said = || {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"));
+        let output = command.args(["serve", "--config"]).arg(&path).output();
+        let output = output.unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let missing = said();
+    assert!(missing.contains("No such file"), "{missing}");
+    assert!(!missing.contains("unavailable"), "{missing}");
     std::fs::write(&path, "agent:\n  stdio: multi_session\n").unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_oxap-rust-hub"));
-    let output = command.args(["serve", "--config"]).arg(&path).output();
-    let output = output.unwrap();
-    assert_eq!(output.status.code(), Some(1));
-    let said = String::from_utf8(output.stderr).unwrap();
-    assert!(said.contains("unavailable"), "{said}");
+    let yaml = said();
+    assert!(yaml.contains("unavailable"), "{yaml}");
 }
 
 struct Serving(Child);

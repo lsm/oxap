@@ -15,6 +15,8 @@ Require four passing tests. They must show that:
   nothing on stdout and no state written, and a refused value is not printed;
 - a part the server cannot serve is reported `unavailable` the same way, and a
   document combined with a binding or history flag exits 2;
+- a YAML document is `unavailable`, and a missing file is a read error whatever
+  its extension;
 - raw stdio, multi-session stdio and HTTP each answer from the document's
   adapters, with `localhost` bound as `127.0.0.1`;
 - a multi-session document without `session_history` uses
