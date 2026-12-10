@@ -11,7 +11,11 @@ server. It needs `python3`, no credential and no network beyond loopback.
 (cd rust && cargo test -p oxap-serve --test service_config a_served_native_session)
 ```
 
-Require one passing test. It must show that one session:
+Require two passing tests. The second must show that an open naming the
+served model by its provider wire, `openai/openai-chat-completions@fixture`,
+opens on it: an opted-in `models` lists the served catalog with that model as
+current and the one default, and an open naming a model the catalog lacks is
+refused with `model_not_found`. The first must show that one session:
 
 - attaches the document's `process` and `remote` sources at open, and its tool
   list names `Shell` from `oxap` and `echo` from each source;

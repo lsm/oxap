@@ -428,7 +428,7 @@ fn a_served_native_session_calls_a_process_and_an_http_source_and_closes_both() 
 }
 
 #[test]
-fn a_served_native_session_lists_the_served_catalog_and_runs_on_the_model_its_open_names() {
+fn a_served_native_session_lists_the_served_catalog_and_opens_on_the_model_it_names() {
     let home = tempfile::tempdir().unwrap();
     let (base, _seen) = peers();
     let config = json!({"agent": {

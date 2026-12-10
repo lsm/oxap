@@ -67,6 +67,7 @@ pub(crate) fn adapter(
         })
     })
     .with_runtime(runtime)
+    .with_models(runner.models.iter().map(|l| l.model.clone()).collect())
     .with_workspace_root(root.to_string_lossy())
     .with_source_environment(
         allowed
