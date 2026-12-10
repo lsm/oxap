@@ -118,3 +118,46 @@ fn check(service: &Value) -> Result<(), String> {
         format!("{place:?}: {}", err.masked())
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    fn block(value: &Value, indent: usize, out: &mut String) {
+        for (name, child) in value.as_object().unwrap() {
+            out.push_str(&format!("{:indent$}{name}:", ""));
+            match child {
+                Value::Object(members) if !members.is_empty() => {
+                    out.push('\n');
+                    block(child, indent + 2, out);
+                }
+                _ => out.push_str(&format!(" {child} # {name}\n")),
+            }
+        }
+    }
+
+    #[test]
+    fn a_shared_document_reads_the_same_as_yaml_and_the_schema_still_checks_it() {
+        for (cases, valid) in [
+            (
+                include_str!("../../../go/validation/testdata/service-valid.json"),
+                true,
+            ),
+            (
+                include_str!("../../../go/validation/testdata/service-invalid.json"),
+                false,
+            ),
+        ] {
+            let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
+            assert!(!cases.is_empty());
+            for case in cases {
+                let document = if valid { case } else { case["config"].clone() };
+                let mut text = String::new();
+                block(&document, 0, &mut text);
+                let read = crate::service_yaml::parse(text.as_bytes()).unwrap();
+                assert_eq!(read, document, "{text}");
+                assert_eq!(super::check(&read).is_ok(), valid, "{text}");
+            }
+        }
+    }
+}
