@@ -108,6 +108,7 @@ pub const PermissionEngine = struct {
     persistence_path: []u8,
     approval_callback: ?ApprovalCallback = null,
     bypass_all: bool = false,
+    loaded: bool = false,
     persisted: std.ArrayList(PersistedDecision) = .empty,
 
     const Self = @This();
@@ -141,6 +142,7 @@ pub const PermissionEngine = struct {
             engine.persisted.deinit(allocator);
             return err;
         };
+        engine.loaded = true;
         return engine;
     }
 
@@ -299,6 +301,7 @@ pub const PermissionEngine = struct {
     }
 
     pub fn save(self: *Self) !void {
+        if (!self.loaded) return;
         const dir_path = std.fs.path.dirname(self.persistence_path) orelse ".";
         try compat.fs.createDir(compat.fs.getCwd(), dir_path);
 

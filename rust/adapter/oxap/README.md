@@ -51,8 +51,8 @@ settles later calls with the same tool and the same path or command, and is save
 to the store; a call naming neither is asked about each time.
 
 A store that cannot be read counts as empty and is never written, so an always
-answer then lasts only for that session. Zig would replace the file with the new
-answer alone, losing every decision a typo or a newer format had made unreadable.
+answer then lasts only for that session and the decisions a typo or a newer
+format had made unreadable stay in the file. Zig does the same.
 
 An open may attach MCP tool sources: a `process` the session starts, or a
 `remote` HTTP endpoint. The session discovers their tools before the open

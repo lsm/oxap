@@ -3811,7 +3811,7 @@ test "each session holds its own permission engine, so one session's bypass neve
     try testing.expectEqualStrings("/shared", asks.engine.?.workspace_root);
 }
 
-test "a permissions file the engine cannot read leaves a session its own empty engine rather than refusing the open" {
+test "a permissions file the engine cannot read opens an empty session engine whose always answers last the session and leave the file alone" {
     var script = Script{};
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -3834,6 +3834,15 @@ test "a permissions file the engine cannot read leaves a session its own empty e
     defer opened.teardown();
     const held: *Session = @ptrCast(@alignCast(opened.ptr));
     try testing.expectEqual(@as(usize, 0), held.engine.?.persisted.items.len);
+
+    held.engine.?.setBypassAll(false);
+    const always = permission.ToolCall{ .tool_name = "Write", .args_json = "{}", .operation = .write, .path = "/shared/a.txt" };
+    try testing.expectEqual(permission.PermissionDecision.prompt, held.engine.?.evaluateCall(always));
+    try held.engine.?.persistDecision(always, .allow);
+    try testing.expectEqual(permission.PermissionDecision.allow, held.engine.?.evaluateCall(always));
+    const left = try tmp.dir.readFileAlloc(testing.io, "permissions.json", testing.allocator, .limited(1024));
+    defer testing.allocator.free(left);
+    try testing.expectEqualStrings("{not json", left);
 }
 
 test "an open's oxap metadata can ask for ask mode, which this adapter now answers with permission interactions" {
