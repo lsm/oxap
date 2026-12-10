@@ -71,9 +71,18 @@ The tool list and the session state name the source of every tool, `oxap` for
 the host's own. Zig also gives its own tools a title; the Rust loop's `Tool` has
 none, so only attached tools carry one here.
 
-Not connected yet, and not advertised: input requests, provided tools, the model
-list, steering, compaction on request, model and tool selection, live settings,
-background tasks and reopening a saved session.
+`Adapter::with_models` gives the catalog a session lists, `models.list`, which is
+degraded because it never changes while the process runs, so a request must opt
+in. Each model is listed by its reference, `provider/api@id`, and the session's
+own is the default. The `model` in the `oxap` metadata of an open names the
+model the session runs on, by that reference or by its provider wire as the
+provider profile names it, such as `local/openai-chat-completions@m`; a model
+outside the catalog refuses the open with `ModelNotFound`. Without it the session
+runs on `Config::model`. Zig does the same.
+
+Not connected yet, and not advertised: input requests, provided tools, steering,
+compaction on request, model switching, model and tool selection for one run,
+live settings, background tasks and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:
