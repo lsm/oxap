@@ -112,7 +112,6 @@ pub const PermissionEngine = struct {
     persisted: std.ArrayList(PersistedDecision) = .empty,
 
     const Self = @This();
-    const MAX_PERMISSION_FILE_BYTES = 1024 * 1024;
 
     pub fn setWorkspaceRoot(self: *Self, root: []const u8) !void {
         const owned = try self.allocator.dupe(u8, root);
@@ -130,20 +129,16 @@ pub const PermissionEngine = struct {
             try defaultPersistencePath(allocator);
         errdefer allocator.free(persistence_path);
 
-        var engine = Self{
+        const persisted = try loadDecisions(allocator, persistence_path);
+        return Self{
             .allocator = allocator,
             .workspace_root = workspace_root,
             .persistence_path = persistence_path,
             .approval_callback = options.approval_callback,
             .bypass_all = options.bypass_all,
+            .loaded = true,
+            .persisted = persisted,
         };
-        engine.load() catch |err| {
-            for (engine.persisted.items) |*decision| decision.deinit(allocator);
-            engine.persisted.deinit(allocator);
-            return err;
-        };
-        engine.loaded = true;
-        return engine;
     }
 
     pub fn initEmpty(allocator: std.mem.Allocator, options: PermissionEngineOptions) !Self {
@@ -170,8 +165,7 @@ pub const PermissionEngine = struct {
     }
 
     pub fn deinit(self: *Self) void {
-        for (self.persisted.items) |*decision| decision.deinit(self.allocator);
-        self.persisted.deinit(self.allocator);
+        freeDecisions(self.allocator, &self.persisted);
         self.allocator.free(self.workspace_root);
         self.allocator.free(self.persistence_path);
         self.* = undefined;
@@ -249,80 +243,20 @@ pub const PermissionEngine = struct {
             .command = call.command,
         };
 
-        for (self.persisted.items) |*existing| {
-            if (matchesPersisted(existing.*, normalized_call)) {
-                existing.decision = decision;
-                try self.save();
-                return;
-            }
-        }
+        if (!self.loaded) return rememberDecision(self.allocator, &self.persisted, normalized_call, decision);
 
-        const persisted = PersistedDecision{
-            .tool_name = try self.allocator.dupe(u8, normalized_call.tool_name),
-            .operation = normalized_call.operation,
-            .path = if (normalized_call.path) |path| try self.allocator.dupe(u8, path) else null,
-            .command = if (normalized_call.command) |command| try self.allocator.dupe(u8, command) else null,
-            .decision = decision,
-        };
-        try self.persisted.append(self.allocator, persisted);
-        try self.save();
-    }
+        try compat.fs.createDir(compat.fs.getCwd(), std.fs.path.dirname(self.persistence_path) orelse ".");
+        const lock_path = try std.fmt.allocPrint(self.allocator, "{s}.lock", .{self.persistence_path});
+        defer self.allocator.free(lock_path);
+        const lock = try compat.fs.getCwd().createFile(compat.fs.defaultIo(), lock_path, .{ .truncate = false, .lock = .exclusive, .permissions = compat.fs.default_file_mode });
+        defer lock.close(compat.fs.defaultIo());
 
-    pub fn load(self: *Self) !void {
-        const content = readFileAbsolute(self.allocator, self.persistence_path, MAX_PERMISSION_FILE_BYTES) catch |err| switch (err) {
-            error.FileNotFound => return,
-            else => return err,
-        };
-        defer self.allocator.free(content);
-
-        var parsed = try std.json.parseFromSlice(std.json.Value, self.allocator, content, .{});
-        defer parsed.deinit();
-        if (parsed.value != .object) return error.InvalidPermissionFile;
-        const decisions_value = parsed.value.object.get("decisions") orelse return;
-        if (decisions_value != .array) return error.InvalidPermissionFile;
-
-        for (decisions_value.array.items) |item| {
-            if (item != .object) return error.InvalidPermissionFile;
-            const obj = item.object;
-            const tool_name = getStringField(obj, "tool_name") orelse return error.InvalidPermissionFile;
-            const operation_text = getStringField(obj, "operation") orelse "unknown";
-            const decision_text = getStringField(obj, "decision") orelse return error.InvalidPermissionFile;
-            const decision = std.meta.stringToEnum(PermissionDecision, decision_text) orelse return error.InvalidPermissionFile;
-            const operation = std.meta.stringToEnum(Operation, operation_text) orelse .unknown;
-
-            try self.persisted.append(self.allocator, .{
-                .tool_name = try self.allocator.dupe(u8, tool_name),
-                .operation = operation,
-                .path = if (getStringField(obj, "path")) |path| try self.allocator.dupe(u8, path) else null,
-                .command = if (getStringField(obj, "command")) |command| try self.allocator.dupe(u8, command) else null,
-                .decision = decision,
-            });
-        }
-    }
-
-    pub fn save(self: *Self) !void {
-        if (!self.loaded) return;
-        const dir_path = std.fs.path.dirname(self.persistence_path) orelse ".";
-        try compat.fs.createDir(compat.fs.getCwd(), dir_path);
-
-        var buffer = std.ArrayList(u8).empty;
-        defer buffer.deinit(self.allocator);
-        try buffer.appendSlice(self.allocator, "{\"decisions\":[");
-        for (self.persisted.items, 0..) |decision, idx| {
-            if (idx > 0) try buffer.append(self.allocator, ',');
-            try buffer.append(self.allocator, '{');
-            try appendJsonStringField(&buffer, self.allocator, "tool_name", decision.tool_name, false);
-            try appendJsonStringField(&buffer, self.allocator, "operation", @tagName(decision.operation), true);
-            if (decision.path) |path| try appendJsonStringField(&buffer, self.allocator, "path", path, true);
-            if (decision.command) |command| try appendJsonStringField(&buffer, self.allocator, "command", command, true);
-            try appendJsonStringField(&buffer, self.allocator, "decision", @tagName(decision.decision), true);
-            try buffer.append(self.allocator, '}');
-        }
-        try buffer.appendSlice(self.allocator, "]}");
-
-        const tmp_path = try std.fmt.allocPrint(self.allocator, "{s}.tmp", .{self.persistence_path});
-        defer self.allocator.free(tmp_path);
-        try compat.fs.atomicReplace(compat.fs.getCwd(), self.persistence_path, tmp_path, buffer.items);
+        var latest = try loadDecisions(self.allocator, self.persistence_path);
+        errdefer freeDecisions(self.allocator, &latest);
+        try rememberDecision(self.allocator, &latest, normalized_call, decision);
+        try saveDecisions(self.allocator, self.persistence_path, latest.items);
+        freeDecisions(self.allocator, &self.persisted);
+        self.persisted = latest;
     }
 
     fn defaultDecision(self: *Self, call: ToolCall) PermissionDecision {
@@ -384,6 +318,90 @@ pub const PermissionEngine = struct {
         return self.allocator.dupe(u8, absolute_path);
     }
 };
+
+const MAX_PERMISSION_FILE_BYTES = 1024 * 1024;
+
+fn freeDecisions(allocator: std.mem.Allocator, decisions: *std.ArrayList(PersistedDecision)) void {
+    for (decisions.items) |*decision| decision.deinit(allocator);
+    decisions.deinit(allocator);
+}
+
+fn rememberDecision(allocator: std.mem.Allocator, decisions: *std.ArrayList(PersistedDecision), call: ToolCall, decision: PermissionDecision) !void {
+    for (decisions.items) |*existing| {
+        if (matchesPersisted(existing.*, call)) {
+            existing.decision = decision;
+            return;
+        }
+    }
+    try appendDecision(allocator, decisions, call, decision);
+}
+
+fn appendDecision(allocator: std.mem.Allocator, decisions: *std.ArrayList(PersistedDecision), call: ToolCall, decision: PermissionDecision) !void {
+    const tool_name = try allocator.dupe(u8, call.tool_name);
+    errdefer allocator.free(tool_name);
+    const path = if (call.path) |path| try allocator.dupe(u8, path) else null;
+    errdefer if (path) |owned| allocator.free(owned);
+    const command = if (call.command) |command| try allocator.dupe(u8, command) else null;
+    errdefer if (command) |owned| allocator.free(owned);
+    try decisions.append(allocator, .{ .tool_name = tool_name, .operation = call.operation, .path = path, .command = command, .decision = decision });
+}
+
+fn loadDecisions(allocator: std.mem.Allocator, store: []const u8) !std.ArrayList(PersistedDecision) {
+    var decisions: std.ArrayList(PersistedDecision) = .empty;
+    errdefer freeDecisions(allocator, &decisions);
+
+    const content = readFileAbsolute(allocator, store, MAX_PERMISSION_FILE_BYTES) catch |err| switch (err) {
+        error.FileNotFound => return decisions,
+        else => return err,
+    };
+    defer allocator.free(content);
+
+    var parsed = try std.json.parseFromSlice(std.json.Value, allocator, content, .{});
+    defer parsed.deinit();
+    if (parsed.value != .object) return error.InvalidPermissionFile;
+    const decisions_value = parsed.value.object.get("decisions") orelse return decisions;
+    if (decisions_value != .array) return error.InvalidPermissionFile;
+
+    for (decisions_value.array.items) |item| {
+        if (item != .object) return error.InvalidPermissionFile;
+        const obj = item.object;
+        const tool_name = getStringField(obj, "tool_name") orelse return error.InvalidPermissionFile;
+        const operation_text = getStringField(obj, "operation") orelse "unknown";
+        const decision_text = getStringField(obj, "decision") orelse return error.InvalidPermissionFile;
+        const decision = std.meta.stringToEnum(PermissionDecision, decision_text) orelse return error.InvalidPermissionFile;
+        const operation = std.meta.stringToEnum(Operation, operation_text) orelse .unknown;
+
+        try appendDecision(allocator, &decisions, .{
+            .tool_name = tool_name,
+            .args_json = "",
+            .operation = operation,
+            .path = getStringField(obj, "path"),
+            .command = getStringField(obj, "command"),
+        }, decision);
+    }
+    return decisions;
+}
+
+fn saveDecisions(allocator: std.mem.Allocator, store: []const u8, decisions: []const PersistedDecision) !void {
+    var buffer = std.ArrayList(u8).empty;
+    defer buffer.deinit(allocator);
+    try buffer.appendSlice(allocator, "{\"decisions\":[");
+    for (decisions, 0..) |decision, idx| {
+        if (idx > 0) try buffer.append(allocator, ',');
+        try buffer.append(allocator, '{');
+        try appendJsonStringField(&buffer, allocator, "tool_name", decision.tool_name, false);
+        try appendJsonStringField(&buffer, allocator, "operation", @tagName(decision.operation), true);
+        if (decision.path) |path| try appendJsonStringField(&buffer, allocator, "path", path, true);
+        if (decision.command) |command| try appendJsonStringField(&buffer, allocator, "command", command, true);
+        try appendJsonStringField(&buffer, allocator, "decision", @tagName(decision.decision), true);
+        try buffer.append(allocator, '}');
+    }
+    try buffer.appendSlice(allocator, "]}");
+
+    const tmp_path = try std.fmt.allocPrint(allocator, "{s}.tmp", .{store});
+    defer allocator.free(tmp_path);
+    try compat.fs.atomicReplace(compat.fs.getCwd(), store, tmp_path, buffer.items);
+}
 
 pub fn parseToolCall(allocator: std.mem.Allocator, tool_name: []const u8, args_json: []const u8) !ToolCall {
     return parseToolCallOf(allocator, .unknown, tool_name, args_json);
@@ -1046,4 +1064,20 @@ test "a file that became unreadable after the session opened is left alone and t
     defer std.testing.allocator.free(left);
     try std.testing.expectEqualStrings("{not json", left);
     try std.testing.expectEqual(PermissionDecision.prompt, engine.evaluateCall(shellCall("make deploy")));
+}
+
+fn saveUnderAllocationFailure(allocator: std.mem.Allocator, store: *const SharedStore) !void {
+    try store.tmp.dir.writeFile(std.testing.io, .{
+        .sub_path = "permissions.json",
+        .data = "{\"decisions\":[{\"tool_name\":\"Write\",\"operation\":\"write\",\"path\":\"/workspace/a.txt\",\"decision\":\"allow\"}]}",
+    });
+    var engine = try PermissionEngine.init(allocator, .{ .workspace_root = "/workspace", .persistence_path = store.path });
+    defer engine.deinit();
+    try engine.persistDecision(shellCall("make test"), .deny);
+}
+
+test "a save frees what it read and built wherever an allocation fails" {
+    var store = try SharedStore.open();
+    defer store.deinit();
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, saveUnderAllocationFailure, .{&store});
 }
