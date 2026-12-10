@@ -8,16 +8,27 @@ counterpart of `zig/src/adapter/oxap`. No endpoint serves it yet.
 conversation, which carries over from run to run, including the work of a run
 that failed.
 
-A session runs one submit at a time. Until that run ends, another submit and a
-close are refused with `RunActive`. Dropping the session stops an active run,
-which then ends with `run.failed`. So does a loop that panics; a tool that
-panics is a failed call and the run goes on. Only the text of user messages
-reaches the model.
+A session runs one submit at a time and queues up to eight more, which run in
+the order they came; past that a submit is refused with `RunActive`, and so is a
+close while any run is live. Dropping the session stops an active run, which
+then ends with `run.failed`, as does each run still queued. A loop that panics
+also fails its run; a tool that panics is a failed call and the run goes on.
+Only the text of user messages reaches the model.
 
-Not connected yet, and not advertised: queueing, replay, cancellation,
-permission and input requests, attached tool sources, provided tools, the tool
-and model lists, steering, compaction on request, model and tool selection,
-live settings, background tasks and reopening a saved session.
+`resume` repeats a run's events after a cursor and follows the run if it is
+still live. A session keeps its last 65536 events; a cursor older than those is
+refused with `ReplayGap`.
+
+The model is told its default workspace root: the `workspace_root` in the
+`oxap` metadata of the open, or else the one given to
+`Adapter::with_workspace_root`. It follows any `Config::system_prompt`. Zig
+carries a `cd` in a command over to later calls and says so in that prompt; this
+adapter does not, so its prompt says every call starts in the directory it names.
+
+Not connected yet, and not advertised: cancellation, permission and input
+requests, attached tool sources, provided tools, the tool and model lists,
+steering, compaction on request, model and tool selection, live settings,
+background tasks and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:
