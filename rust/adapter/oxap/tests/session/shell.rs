@@ -100,3 +100,28 @@ fn a_cd_in_one_shell_call_is_where_the_next_call_starts() {
     assert!(!texts[1].contains("\ncwd: "), "{}", texts[1]);
     fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_cd_in_a_shell_call_whose_output_spills_still_moves_the_session() {
+    let root = workspace("spill");
+    let turns = vec![
+        shell(
+            "call-1",
+            &root,
+            "cd sub && head -c 30000 /dev/zero | tr '\\0' x",
+        ),
+        shell("call-2", &root, "pwd"),
+        answers("ok"),
+    ];
+    let (config, heard) = recorded(turns);
+    let adapter = tooled(config, &root);
+    let session = open(&adapter);
+    run(&adapter, session.as_ref(), "hi", "submit-1");
+    let texts = tool_texts(&heard.try_iter().last().unwrap());
+    let sub = root.join("sub");
+    let moved = format!("\ncwd: {}", sub.display());
+    assert!(texts[0].ends_with(&moved), "{}", texts[0]);
+    let printed = format!("stdout:\n{}\n", sub.display());
+    assert!(texts[1].starts_with(&printed), "{}", texts[1]);
+    fs::remove_dir_all(&root).unwrap();
+}
