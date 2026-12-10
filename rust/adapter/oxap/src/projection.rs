@@ -67,6 +67,9 @@ impl RunEvents {
                 None => Vec::new(),
             },
             Event::ToolCallCancelled { .. } => self.cancel_open_call(),
+            Event::AgentEnd(result) if result.termination == Termination::Cancelled => {
+                self.cancelled("cancel confirmed")
+            }
             Event::AgentEnd(result) => {
                 let mut events = self.cancel_open_call();
                 events.push(self.settled(&result));
@@ -79,6 +82,32 @@ impl RunEvents {
             }
             _ => Vec::new(),
         }
+    }
+
+    pub(crate) fn cancelling(&mut self) -> Vec<Envelope> {
+        let payload = RunStatusUpdatedPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            status: RunStatus::CANCELLING,
+            updated_at_ms: self.runtime.now_ms(),
+            ..RunStatusUpdatedPayload::default()
+        };
+        let mut events = vec![self.event(EnvelopeType::RUN_STATUS_UPDATED, payload)];
+        events.extend(self.cancel_open_call());
+        events
+    }
+
+    pub(crate) fn cancelled(&mut self, reason: &str) -> Vec<Envelope> {
+        let mut events = self.cancel_open_call();
+        let payload = RunCancelledPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            reason: reason.into(),
+            usage: usage_of(&self.spent),
+            ..RunCancelledPayload::default()
+        };
+        events.push(self.event(EnvelopeType::RUN_CANCELLED, payload));
+        events
     }
 
     fn event(&mut self, kind: EnvelopeType, payload: impl Serialize) -> Envelope {
@@ -221,16 +250,6 @@ impl RunEvents {
                 _ => None,
             })
             .collect();
-        if result.termination == Termination::Cancelled {
-            let cancelled = RunCancelledPayload {
-                session_id: self.session_id.clone(),
-                run_id: self.run_id.clone(),
-                reason: "cancel confirmed".into(),
-                usage: usage_of(&self.spent),
-                ..RunCancelledPayload::default()
-            };
-            return self.event(EnvelopeType::RUN_CANCELLED, cancelled);
-        }
         let stop_reason = match reply.stop_reason {
             StopReason::Error | StopReason::Aborted => return self.failed(text),
             StopReason::Stop => "end_turn",

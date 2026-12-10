@@ -56,6 +56,7 @@ struct Attempt {
 pub struct Cancel {
     sender: Arc<Mutex<Option<Sender<()>>>>,
     done: Receiver<()>,
+    parent: Option<Arc<Cancel>>,
 }
 
 impl Cancel {
@@ -64,6 +65,7 @@ impl Cancel {
         Cancel {
             sender: Arc::new(Mutex::new(Some(sender))),
             done,
+            parent: None,
         }
     }
 
@@ -72,7 +74,8 @@ impl Cancel {
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.sender.lock().unwrap().is_none()
+        let parent = self.parent.as_ref();
+        self.sender.lock().unwrap().is_none() || parent.is_some_and(|parent| parent.is_cancelled())
     }
 
     pub fn done(&self) -> Receiver<()> {
@@ -80,7 +83,10 @@ impl Cancel {
     }
 
     fn child(&self) -> Cancel {
-        let child = Cancel::new();
+        let child = Cancel {
+            parent: Some(Arc::new(self.clone())),
+            ..Cancel::new()
+        };
         if self.is_cancelled() {
             child.cancel();
             return child;

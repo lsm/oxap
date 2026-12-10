@@ -6,7 +6,7 @@ use oxap_adapter::{
     Adapter as AdapterContract, BoxFuture, Descriptor, Error, JournalDescriptor, OpenRequest,
     Session as SessionContract, UnsupportedControl,
 };
-use oxap_agent::Config;
+use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
     ToolSourceDescriptor, FEATURE_DELIVERY_QUEUE, FEATURE_OPEN_REOPEN, PROFILE, VERSION,
@@ -33,13 +33,15 @@ const NATIVE: [&str; 11] = [
     "action.tools.execute",
 ];
 
+const CANCEL: (&str, &str) = ("run.cancel", "cancelling a run leaves its session open");
+
 const DEGRADED: [(&str, &str); 3] = [
     ("session.state", "the state is live; no transcript is replayed and a session does not outlive the process"),
     ("run.replay", "up to 65536 events across the session's runs are retained in process memory"),
     ("content.image", "an image is reported only as part of a tool's result; image parts in a submitted message are dropped"),
 ];
 
-pub(crate) type Execute = Arc<dyn Fn(&ToolCall) -> ToolResult + Send + Sync>;
+pub(crate) type Execute = Arc<dyn Fn(&ToolCall, &Cancel) -> ToolResult + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Adapter {
@@ -52,7 +54,7 @@ pub struct Adapter {
 impl Adapter {
     pub fn new(
         agent: Config,
-        execute: impl Fn(&ToolCall) -> ToolResult + Send + Sync + 'static,
+        execute: impl Fn(&ToolCall, &Cancel) -> ToolResult + Send + Sync + 'static,
     ) -> Self {
         Self {
             agent,
@@ -145,6 +147,7 @@ fn descriptor() -> Descriptor {
     let features = NATIVE
         .map(|key| (key, SupportLevel::NATIVE, ""))
         .into_iter()
+        .chain([(CANCEL.0, SupportLevel::NATIVE, CANCEL.1)])
         .chain(DEGRADED.map(|(key, reason)| (key, SupportLevel::DEGRADED, reason)))
         .map(|(key, level, reason)| {
             let support = FeatureSupport {
@@ -181,6 +184,8 @@ fn descriptor() -> Descriptor {
             capacity: JOURNAL_CAPACITY,
         },
         max_active_runs_per_session: QUEUE_CAPACITY + 1,
+        cancellation_target: "run".into(),
+        cancellation_implementation: "agent_loop_cancel".into(),
         ..Descriptor::default()
     }
 }

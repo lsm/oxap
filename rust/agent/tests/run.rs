@@ -673,6 +673,29 @@ fn a_run_cancelled_while_a_call_waits_settles_cancelled_and_answers_every_call()
 }
 
 #[test]
+fn an_answer_given_right_after_the_callers_cancel_is_dropped_and_no_turn_follows() {
+    for _ in 0..50 {
+        let script = Scripted::new(vec![tool_turn("call_1", "read"), text_turn("done")]);
+        let cancel = Cancel::new();
+        let run = Run::start(cancel.clone(), config(script.clone()), prompts("go"));
+        let events = drain_acting(&run, |event| {
+            if matches!(event, Event::ToolCallRequested(_)) {
+                cancel.cancel();
+                let _refused_once_seen = run.resolve_tool("call_1", answer("late"));
+            }
+        });
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, Event::ToolCallCancelled { .. })),
+            "{}",
+            kinds(&events)
+        );
+        assert_eq!(script.asked(), 1);
+    }
+}
+
+#[test]
 fn an_answer_arriving_after_a_cancel_is_refused_rather_than_blocking() {
     let script = Scripted::new(vec![tool_turn("call_1", "read")]);
     let run = Run::start(Cancel::new(), config(script), prompts("read a"));
