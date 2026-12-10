@@ -79,7 +79,17 @@ fn a_call_to_a_tool_the_run_left_out_fails_as_refused_by_policy_without_running(
 }
 
 #[test]
-fn a_choice_the_catalog_cannot_satisfy_is_refused_before_the_run() {
+fn a_name_outside_an_unpublished_catalog_is_admitted_and_offers_nothing_more() {
+    let (adapter, offered) = offering(vec![answers("one")]);
+    let session = open(&adapter);
+    let outside = choosing("hi", json!({"allowed": ["Read", "Nope"]}));
+    let (admission, mut stream) = submit(session.as_ref(), outside.clone(), "submit-1").unwrap();
+    valid_as(&adapter, outside, admission, drain(&mut stream, WAIT));
+    assert_eq!(offered.recv_timeout(WAIT).unwrap(), ["Read"]);
+}
+
+#[test]
+fn a_choice_that_is_not_the_typed_policy_is_refused_before_the_run() {
     let (adapter, _) = offering(Vec::new());
     let session = open(&adapter);
     let refusal = |choice| {
@@ -89,11 +99,6 @@ fn a_choice_the_catalog_cannot_satisfy_is_refused_before_the_run() {
             other => panic!("{other}, want an unsupported control"),
         }
     };
-    let outside = refusal(json!({"allowed": ["Read", "Nope"]}));
-    assert_eq!(outside.feature, "run.tool_selection");
-    assert_eq!(outside.reason, "unsatisfiable");
-    assert_eq!(outside.tool, "Nope");
-    assert_eq!(outside.field, "tool_choice");
     let both = refusal(json!({"allowed": [], "disallowed": []}));
     assert_eq!(both.feature, "run.tool_selection");
     assert_eq!(

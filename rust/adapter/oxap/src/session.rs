@@ -266,16 +266,7 @@ impl Shared {
         }
         let choice = request
             .tool_choice_policy()
-            .map_err(|error| unsatisfiable(String::new(), "", error.to_string()))?;
-        let names: Vec<String> = self.tools.catalog.iter().map(|t| t.name.clone()).collect();
-        let defect = choice.as_ref().and_then(|c| c.unsatisfiable(&names, true));
-        if let Some(defect) = defect {
-            return Err(unsatisfiable(
-                defect.tool,
-                "tool_choice",
-                defect.reason.into(),
-            ));
-        }
+            .map_err(|error| unsatisfiable(error.to_string()))?;
         Ok((prompt, choice))
     }
 
@@ -674,12 +665,10 @@ impl Gate for Chosen {
     }
 }
 
-fn unsatisfiable(tool: String, field: &str, detail: String) -> Error {
+fn unsatisfiable(detail: String) -> Error {
     Error::UnsupportedControl(Box::new(UnsupportedControl {
         feature: FEATURE_TOOL_SELECTION.into(),
         reason: CONTROL_UNSATISFIABLE,
-        tool,
-        field: field.into(),
         detail,
         ..UnsupportedControl::default()
     }))
