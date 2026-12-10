@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crossbeam_channel::unbounded;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
     refuse_unadvertised_settings, refuse_unadvertised_tool_sources, refuse_unadvertised_tools,
@@ -14,7 +15,7 @@ use oxap_protocol::{
 };
 use oxap_provider::{ToolCall, ToolResult};
 
-use crate::permission::gate;
+use crate::permission::{gate, FEATURE_PERMISSIONS};
 use crate::session::Session;
 use crate::{PermissionMode, CAPABILITY_REVISION, ENDPOINT_ID, NATIVE_SOURCE};
 
@@ -35,7 +36,10 @@ const NATIVE: [&str; 11] = [
     "action.tools.execute",
 ];
 
-const CANCEL: (&str, &str) = ("run.cancel", "cancelling a run leaves its session open");
+const EXPLAINED: [(&str, &str); 2] = [
+    ("run.cancel", "cancelling a run leaves its session open"),
+    (FEATURE_PERMISSIONS, "ask mode waits for the declared responder, and approve_always or reject_always settles a call that names a path or a command for the rest of the session; bypass mode skips prompts"),
+];
 
 const DEGRADED: [(&str, &str); 3] = [
     ("session.state", "the state is live; no transcript is replayed and a session does not outlive the process"),
@@ -118,11 +122,13 @@ impl AdapterContract for Adapter {
             let root = named(&request, "workspace_root").filter(|root| !root.is_empty());
             let root = root.unwrap_or(&self.workspace_root);
             let mode = named(&request, "permission_mode").and_then(PermissionMode::named);
+            let (asks, asked) = unbounded();
             let gate = gate(
                 mode.unwrap_or(self.permission_mode),
                 root,
                 self.permission_store.as_deref(),
                 self.agent.gate.clone(),
+                asks,
             );
             let system_prompt = self.system_prompt(root);
             let id = match request.session_id.as_str() {
@@ -134,7 +140,14 @@ impl AdapterContract for Adapter {
                 gate: Some(gate),
                 ..self.agent.clone()
             };
-            let session = Session::new(id, agent, self.execute.clone(), self.runtime.clone());
+            let session = Session::new(
+                id,
+                request.participant.id,
+                agent,
+                asked,
+                self.execute.clone(),
+                self.runtime.clone(),
+            );
             Ok(Box::new(session) as Box<dyn SessionContract>)
         })
     }
@@ -173,7 +186,7 @@ fn descriptor() -> Descriptor {
     let features = NATIVE
         .map(|key| (key, SupportLevel::NATIVE, ""))
         .into_iter()
-        .chain([(CANCEL.0, SupportLevel::NATIVE, CANCEL.1)])
+        .chain(EXPLAINED.map(|(key, reason)| (key, SupportLevel::NATIVE, reason)))
         .chain(DEGRADED.map(|(key, reason)| (key, SupportLevel::DEGRADED, reason)))
         .map(|(key, level, reason)| {
             let support = FeatureSupport {

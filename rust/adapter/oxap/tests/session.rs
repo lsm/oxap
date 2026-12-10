@@ -12,16 +12,16 @@ use crossbeam_channel::{bounded, unbounded, Receiver, Sender};
 use futures::executor::block_on;
 use oxap_adapter::testkit::{drain, next, RunTrace};
 use oxap_adapter::{
-    Adapter as _, Error, EventStream, OpenRequest, Recovery, ReplayGap, ResumeRequest, Session,
-    SubmitRequest,
+    Adapter as _, Error, EventStream, InteractionResolution, OpenRequest, Recovery, ReplayGap,
+    ResumeRequest, Session, SubmitRequest,
 };
 use oxap_adapter_oxap::{Adapter, PermissionMode};
 use oxap_agent::{Config, Gate, ProviderStreamer, Streamer, TurnRequest, REJECTED};
 use oxap_inference_serve::Runner;
 use oxap_protocol::{
     Admission, EffectiveDeliveryMode, Envelope, Message, MessageContent, MessageRole,
-    MessageSubmitRequest, MessageSubmitResponse, Participant, RequestedDeliveryMode, RunId,
-    RunStatus, SessionStatus, ToolDefinition,
+    MessageSubmitRequest, MessageSubmitResponse, Participant, PermissionResolveRequest,
+    RequestedDeliveryMode, RunId, RunStatus, SessionStatus, ToolDefinition,
 };
 use oxap_provider::{
     ContentPart, Event, Message as LoopMessage, StopReason, ToolCall, ToolResult, UserContent,
@@ -893,33 +893,256 @@ fn an_open_chooses_its_own_permission_mode_and_the_policy_follows_its_workspace(
 }
 
 #[test]
-fn a_session_follows_the_decisions_its_store_remembers_and_opens_without_a_readable_one() {
-    let store = std::env::temp_dir().join(format!("oxap-policy-{}.json", std::process::id()));
+fn a_session_follows_the_decisions_its_store_remembers() {
+    let store = scratch("remembers");
     let remembered = json!({"decisions": [{
         "tool_name": "Shell",
         "operation": "shell",
         "command": "make",
         "decision": "allow",
     }]});
-    for (kept, expected) in [
-        (Some(remembered.to_string()), ran()),
-        (Some("{not json".to_owned()), refused()),
-        (None, refused()),
-    ] {
-        let make = calls_to("Shell", r#"{"command":"make"}"#);
-        let adapter =
-            adapter(config(vec![make, answers("done")])).with_permission_mode(PermissionMode::Ask);
-        let adapter = match &kept {
-            Some(kept) => {
-                std::fs::write(&store, kept).unwrap();
-                adapter.with_permission_store(&store)
-            }
-            None => adapter,
-        };
-        let calls = call_of(&adapter, open(&adapter).as_ref());
-        assert_eq!(calls, expected, "{kept:?}");
-    }
+    std::fs::write(&store, remembered.to_string()).unwrap();
+    let (adapter, _heard) = asking(vec![make(), answers("done")]);
+    let adapter = adapter.with_permission_store(&store);
+    assert_eq!(call_of(&adapter, open(&adapter).as_ref()), ran());
     std::fs::remove_file(&store).unwrap();
+}
+
+fn scratch(name: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("oxap-{name}-{}.json", std::process::id()))
+}
+
+fn make() -> Turn {
+    calls_to("Shell", r#"{"command":"make"}"#)
+}
+
+fn asking(turns: Vec<Turn>) -> (Adapter, Receiver<Vec<LoopMessage>>) {
+    let (config, heard) = recorded(turns);
+    let adapter = adapter(config)
+        .with_permission_mode(PermissionMode::Ask)
+        .with_workspace_root("/work");
+    (adapter, heard)
+}
+
+fn answer(requested: &Envelope, choice: &str, granted: bool) -> InteractionResolution {
+    let asked = payload(requested);
+    let text = |field: &str| asked[field].as_str().unwrap().to_owned();
+    InteractionResolution {
+        run_id: text("run_id").into(),
+        responded_by: text("responded_by").into(),
+        permission: Some(PermissionResolveRequest {
+            interaction_id: text("interaction_id").into(),
+            requested_by: text("requested_by").into(),
+            responded_by: text("responded_by").into(),
+            session_id: text("session_id").into(),
+            run_id: text("run_id").into(),
+            choice_id: choice.into(),
+            granted,
+            ..PermissionResolveRequest::default()
+        }),
+        input: None,
+    }
+}
+
+fn ask(session: &dyn Session, id: &str) -> (MessageSubmitResponse, EventStream, Vec<Envelope>) {
+    let (admission, mut stream) = submit(session, prompt("build"), id).unwrap();
+    let events = until(&mut stream, "action.permission.requested");
+    (admission, stream, events)
+}
+
+fn answered(adapter: &Adapter, session: &dyn Session, choice: &str, granted: bool) -> String {
+    let (admission, mut stream, mut events) = ask(session, choice);
+    let asked = events.len();
+    let resolution = answer(&events[asked - 1], choice, granted);
+    block_on(session.resolve(resolution)).unwrap();
+    events.extend(drain(&mut stream, WAIT));
+    valid(adapter, admission, events.clone());
+    assert_eq!(kinds(&events)[asked], "action.permission.resolved");
+    let resolved = payload(&events[asked]);
+    assert_eq!(resolved["outcome"], "resolved");
+    assert_eq!(resolved["choice_id"], choice);
+    assert_eq!(resolved["granted"], granted);
+    kinds(&events)[asked + 1].to_owned()
+}
+
+#[test]
+fn a_prompted_call_waits_for_its_declared_responder_and_runs_once_approved() {
+    let (adapter, _heard) = asking(vec![make(), answers("done")]);
+    let session = open(&adapter);
+    let (admission, mut stream, mut events) = ask(session.as_ref(), "submit-1");
+    let asked_at = events.len();
+    assert_eq!(
+        kinds(&events)[asked_at - 3..],
+        [
+            "action.call.requested",
+            "action.call.started",
+            "action.permission.requested"
+        ]
+    );
+    let requested = events[asked_at - 1].clone();
+    let asked = payload(&requested);
+    assert_eq!(asked["requested_by"], "oxap.agent");
+    assert_eq!(asked["responded_by"], "client");
+    assert_eq!(asked["tool_call_id"], "call-1");
+    assert_eq!(asked["title"], "Shell");
+    assert_eq!(asked["arguments_json"], json!({"command": "make"}));
+    assert_eq!(
+        asked["choices"],
+        json!([
+            {"id": "approve", "label": "Allow once"},
+            {"id": "approve_always", "label": "Always allow"},
+            {"id": "deny", "label": "Deny"},
+            {"id": "reject_always", "label": "Always deny"},
+        ])
+    );
+    let state = block_on(session.state()).unwrap();
+    assert_eq!(state.status, SessionStatus::WAITING_FOR_INPUT);
+    assert_eq!(state.active_run_id, admission.run_id);
+    let active = &state.active_runs[0];
+    assert_eq!(active.status, RunStatus::WAITING_FOR_INPUT);
+    let pending = active.pending_interactions[0].as_str();
+    assert_eq!(asked["interaction_id"], pending);
+
+    let refusal = |change: fn(&mut PermissionResolveRequest)| {
+        let mut wrong = answer(&requested, "approve", true);
+        change(wrong.permission.as_mut().unwrap());
+        block_on(session.resolve(wrong)).unwrap_err()
+    };
+    let stranger = refusal(|answer| answer.responded_by = "stranger".into());
+    assert_eq!(stranger, Error::WrongResponder);
+    for wrong in [
+        refusal(|answer| answer.requested_by = "elsewhere".into()),
+        refusal(|answer| answer.run_id = "elsewhere".into()),
+        refusal(|answer| answer.session_id = "elsewhere".into()),
+        refusal(|answer| answer.interaction_id = "elsewhere".into()),
+        refusal(|answer| answer.granted = false),
+        refusal(|answer| answer.choice_id = "approve_forever".into()),
+    ] {
+        assert_eq!(wrong, Error::InvalidResolution);
+    }
+    let edits = refusal(|answer| {
+        answer.updated_arguments_json = Some(serde_json::value::to_raw_value(&1).unwrap());
+    });
+    assert_eq!(refused_feature(edits), "action.permissions");
+
+    let good = answer(&requested, "approve", true);
+    assert_eq!(block_on(session.resolve(good.clone())), Ok(()));
+    let again = block_on(session.resolve(good));
+    assert_eq!(again, Err(Error::InteractionNotFound));
+    events.extend(drain(&mut stream, WAIT));
+    assert_eq!(
+        kinds(&events)[asked_at..asked_at + 2],
+        ["action.permission.resolved", "action.call.completed"]
+    );
+    valid(&adapter, admission, events);
+}
+
+#[test]
+fn a_one_time_answer_is_asked_again_and_an_always_answer_reaches_later_sessions() {
+    let turns = (0..4).flat_map(|_| [make(), answers("done")]);
+    let (adapter, heard) = asking(turns.collect());
+    let store = scratch("always");
+    let adapter = adapter.with_permission_store(&store);
+    let session = open(&adapter);
+    let once = answered(&adapter, session.as_ref(), "approve", true);
+    assert_eq!(once, "action.call.completed");
+    let denied = answered(&adapter, session.as_ref(), "deny", false);
+    assert_eq!(denied, "action.call.failed");
+    let last = said(&heard.try_iter().last().unwrap());
+    assert_eq!(last.last().unwrap(), &format!("tool: {REJECTED}"));
+    let never = answered(&adapter, session.as_ref(), "reject_always", false);
+    assert_eq!(never, "action.call.failed");
+    let later = open(&adapter);
+    assert_eq!(call_of(&adapter, later.as_ref()), refused());
+    std::fs::remove_file(&store).unwrap();
+}
+
+#[test]
+fn an_always_answer_lasts_the_session_and_leaves_a_store_it_could_not_read_alone() {
+    let (adapter, _heard) = asking(vec![make(), answers("done"), make(), answers("done")]);
+    let store = scratch("unreadable");
+    std::fs::write(&store, "{not json").unwrap();
+    let adapter = adapter.with_permission_store(&store);
+    let session = open(&adapter);
+    let always = answered(&adapter, session.as_ref(), "approve_always", true);
+    assert_eq!(always, "action.call.completed");
+    assert_eq!(call_of(&adapter, session.as_ref()), ran());
+    assert_eq!(std::fs::read_to_string(&store).unwrap(), "{not json");
+    std::fs::remove_file(&store).unwrap();
+}
+
+#[test]
+fn cancelling_a_run_closes_its_open_permission_request_and_the_call_never_runs() {
+    let (config, _heard) = recorded(vec![make(), answers("ok")]);
+    let adapter = Adapter::new(config, |_, _| panic!("a cancelled call ran"))
+        .with_permission_mode(PermissionMode::Ask);
+    let session = open(&adapter);
+    let (admission, mut stream, mut events) = ask(session.as_ref(), "submit-1");
+    let asked_at = events.len();
+    let late = answer(&events[asked_at - 1], "approve", true);
+    cancel(session.as_ref(), admission.run_id.as_ref()).unwrap();
+    let refused = block_on(session.resolve(late));
+    assert_eq!(refused, Err(Error::InteractionNotFound));
+    events.extend(drain(&mut stream, WAIT));
+    assert_eq!(
+        kinds(&events)[asked_at..],
+        [
+            "run.status.updated",
+            "action.call.cancelled",
+            "action.permission.resolved",
+            "run.cancelled"
+        ]
+    );
+    assert_eq!(payload(&events[asked_at + 2])["outcome"], "cancelled");
+    valid(&adapter, admission, events);
+    let events = run(&adapter, session.as_ref(), "more", "submit-2");
+    assert_eq!(kinds(&events).last(), Some(&"run.completed"));
+}
+
+#[test]
+fn a_call_that_reaches_the_policy_after_a_cancel_asks_nothing() {
+    struct Slow(Sender<()>, Receiver<()>);
+    impl Gate for Slow {
+        fn approves(&self, _: &ToolCall) -> bool {
+            self.0.send(()).unwrap();
+            self.1.recv_timeout(WAIT).is_ok()
+        }
+    }
+    let (reached, at_gate) = bounded(1);
+    let (release, released) = bounded(1);
+    let mut config = config(vec![make()]);
+    config.gate = Some(Arc::new(Slow(reached, released)));
+    let adapter = adapter(config).with_permission_mode(PermissionMode::Ask);
+    let session = open(&adapter);
+    let (admission, mut stream) = submit(session.as_ref(), prompt("hi"), "submit-1").unwrap();
+    let mut events = until(&mut stream, "action.call.started");
+    at_gate.recv_timeout(WAIT).unwrap();
+    cancel(session.as_ref(), admission.run_id.as_ref()).unwrap();
+    release.send(()).unwrap();
+    events.extend(drain(&mut stream, WAIT));
+    let asked = kinds(&events).contains(&"action.permission.requested");
+    assert!(!asked, "{:?}", kinds(&events));
+    assert_eq!(kinds(&events).last(), Some(&"run.cancelled"));
+    valid(&adapter, admission, events);
+}
+
+#[test]
+fn dropping_a_session_closes_its_open_permission_request_before_failing_the_run() {
+    let (adapter, _heard) = asking(vec![make()]);
+    let session = open(&adapter);
+    let (admission, mut stream, mut events) = ask(session.as_ref(), "submit-1");
+    let asked_at = events.len();
+    drop(session);
+    events.extend(drain(&mut stream, WAIT));
+    assert_eq!(
+        kinds(&events)[asked_at..],
+        [
+            "action.call.cancelled",
+            "action.permission.resolved",
+            "run.failed"
+        ]
+    );
+    valid(&adapter, admission, events);
 }
 
 #[test]

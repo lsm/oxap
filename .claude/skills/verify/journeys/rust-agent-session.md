@@ -25,8 +25,13 @@ fails only its call; that cancelling a running run closes its open call, signals
 the tool and ends it with `run.cancelled` while the session stays usable; that
 cancelling a queued run ends only that run; that a call the session's permission
 policy refuses fails without running and the model is told; that an open picks
-its own permission mode and workspace; that remembered decisions are followed; and
-that an open or a submit asking for a feature the descriptor does not offer is
+its own permission mode and workspace; that remembered decisions are followed;
+that a call the policy asks about waits for the declared responder, refuses any
+other answer and runs once approved; that a one-time answer is asked again while an
+always answer also settles later sessions, except that it lasts only the session
+when the store could not be read, whose file stays as it was; that cancelling a run
+or dropping the session closes its open request; that a call reaching the policy
+after a cancel asks nothing; and that an open or a submit asking for a feature the descriptor does not offer is
 refused.
 
 To see these bite, in `rust/adapter/oxap/src/session.rs` delete `state.history =
@@ -35,7 +40,11 @@ replace `self.promote(&mut state)` with `None`: the queue and drop tests must
 time out. Change `uncancelled(*event)` there to `*event`: the drop test must fail.
 In `drive`, change `LOOP_STOPPED.into()` to `String::new()`: the loop panic test
 must fail. In `stop`, delete `run.cancel.cancel();`: the two tests that cancel a
-running run must fail. In `promote`, delete the `Run::executing` check: the
+running run must fail. In `Run::stop`, delete `self.answer = None;`: the tests that
+cancel or drop an asking run must time out. In `request`, delete the `is_cancelled`
+check: the ask-after-cancel test must fail. In `close_open` in `projection.rs`,
+delete the `permission_resolved` line: the tests that cancel or drop an asking run
+must fail. In `promote`, delete the `Run::executing` check: the
 overlap test must fail. In `permission.rs` beside it, replace
 `Arc::new(SessionGate { host, session })` with `Arc::new(session)`: the host gate
 test must fail. Restore the file afterwards.

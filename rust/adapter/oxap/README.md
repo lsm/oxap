@@ -18,9 +18,10 @@ Only the text of user messages reaches the model.
 
 `cancel` ends one run and leaves the session open. A queued run ends at once
 with `run.cancelled`. A running one reports `cancelling`, closes its open tool
-call and signals the tool, and ends with `run.cancelled` once the loop stops; a
-tool that ignores the signal holds that back, and its result is dropped. The
-next run still sees the conversation so far.
+call, signals the tool, cancels its open permission request, and ends with
+`run.cancelled` once the loop stops; a tool that ignores the signal holds that
+back, and its result is dropped. The next run still sees the conversation so
+far.
 
 `resume` repeats a run's events after a cursor and follows the run if it is
 still live. A session keeps its last 65536 events; a cursor older than those is
@@ -34,18 +35,29 @@ adapter does not, so its prompt says every call starts in the directory it names
 
 Each session checks its tool calls against a permission policy of its own, for
 its own workspace root. In `bypass` mode, the default, every call runs. In `ask`
-mode the policy decides: it refuses what it denies and, until permission
-requests are connected, also what it would ask about. The mode is the
-`permission_mode` in the `oxap` metadata of the open, or else the one given to
-`Adapter::with_permission_mode`. `Adapter::with_permission_store` names a file of
-remembered decisions, read at each open; one it cannot read counts as empty. A
-`Config::gate` still has to agree in either mode. The policy needs Unix, and so
-does this crate.
+mode the policy allows, refuses or asks. The mode is the `permission_mode` in
+the `oxap` metadata of the open, or else the one given to
+`Adapter::with_permission_mode`. `Adapter::with_permission_store` names a file
+of remembered decisions, read at each open. A `Config::gate` still has to agree
+in either mode, and is asked first. The policy needs Unix, and so does this
+crate.
 
-Not connected yet, and not advertised: permission and input requests, attached
-tool sources, provided tools, the tool and model lists, steering, compaction on
-request, model and tool selection, live settings, background tasks and reopening
-a saved session.
+When the policy asks, the run reports `action.permission.requested` and waits
+for the participant that opened the session, who answers through `resolve` with
+`approve`, `approve_always`, `deny` or `reject_always`. An answer from anyone
+else, for another request, or with `granted` contradicting its choice is refused
+and leaves the request open; so is one that edits the arguments. An always answer
+settles later calls with the same tool and the same path or command, and is saved
+to the store; a call naming neither is asked about each time.
+
+A store that cannot be read counts as empty and is never written, so an always
+answer then lasts only for that session. Zig would replace the file with the new
+answer alone, losing every decision a typo or a newer format had made unreadable.
+
+Not connected yet, and not advertised: input requests, attached tool sources,
+provided tools, the tool and model lists, steering, compaction on request, model
+and tool selection, live settings, background tasks and reopening a saved
+session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:
