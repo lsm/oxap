@@ -17,6 +17,8 @@ serde_json = { version = "1", features = ["raw_value"] }
 thiserror = "2"
 
 [dev-dependencies]
+oxap-inference-serve = { path = "../inference-serve" }
+oxap-provider-catalog = { path = "../provider-catalog" }
 tempfile = "3"
 
 [lints.rust]

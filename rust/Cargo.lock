@@ -1173,8 +1173,10 @@ name = "oxap-agent"
 version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
+ "oxap-inference-serve",
  "oxap-protocol",
  "oxap-provider",
+ "oxap-provider-catalog",
  "oxap-tools",
  "regex",
  "serde_json",
