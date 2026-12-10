@@ -236,7 +236,7 @@ fn a_text_run_streams_its_deltas_and_ends_once() {
     let events = drain(&run);
     assert_eq!(
         kinds(&events),
-        "message_start message_end agent_start turn_start text_delta reply_end turn_end agent_end"
+        "message_start message_end agent_start turn_start context_usage text_delta reply_end turn_end agent_end"
     );
     let Event::AgentEnd(result) = terminal_of(&events) else {
         panic!("a run that answered ends with agent_end");
@@ -528,7 +528,7 @@ fn a_call_the_caller_answers_is_announced_as_resolved() {
     let resolved: Vec<&str> = events
         .iter()
         .filter_map(|event| match event {
-            Event::ToolCallResolved { call, result } => {
+            Event::ToolCallResolved { call, result, .. } => {
                 assert_eq!(result.tool_call_id, call.id);
                 Some(call.id.as_str())
             }
@@ -977,7 +977,7 @@ fn a_due_compaction_replaces_the_history_between_turns_and_asks_the_model_to_car
     let events = answering(&run, "contents");
     assert_eq!(
         kinds(&events),
-        "message_start message_end agent_start turn_start reply_end tool_call_requested tool_call_resolved turn_end message_start message_end compaction_start compaction_end message_start message_end turn_start text_delta reply_end turn_end agent_end"
+        "message_start message_end agent_start turn_start context_usage reply_end tool_call_requested tool_call_resolved turn_end message_start message_end compaction_start compaction_end message_start message_end turn_start context_usage text_delta reply_end turn_end agent_end"
     );
     let seen = summarizer.seen.lock().unwrap();
     assert_eq!(seen.len(), 1, "compaction runs once, between the turns");
@@ -1097,7 +1097,8 @@ fn a_gated_call_is_announced_before_the_gate_sees_it_and_a_rejected_one_is_resol
         .iter()
         .filter(|event| event.kind().starts_with("tool_call"))
         .collect();
-    let [Event::ToolCallGated(gated), Event::ToolCallResolved { call, result }] = calls[..] else {
+    let [Event::ToolCallGated(gated), Event::ToolCallResolved { call, result, .. }] = calls[..]
+    else {
         panic!("{}", kinds(&events));
     };
     assert_eq!((gated.id.as_str(), call.id.as_str()), ("call_1", "call_1"));

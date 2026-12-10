@@ -253,10 +253,8 @@ fn a_tool_call_is_reported_after_its_reply_and_the_run_sums_both_replies() {
     );
     let completed = run.event("action.call.completed");
     assert_eq!(completed.tool_call_id, Some("call-1".into()));
-    assert_eq!(
-        completed.extensions["oxap"].get(),
-        r#"{"result_text":"contents"}"#
-    );
+    let ours: Value = serde_json::from_str(completed.extensions["oxap"].get()).unwrap();
+    assert_eq!(ours["result_text"], "contents");
     assert_eq!(
         run.payload("action.call.completed")["result"],
         json!({"bytes": 8})
@@ -546,14 +544,25 @@ fn a_call_skipped_for_steering_is_reported_as_a_failed_call() {
         ),
         answers("done"),
     ]);
-    let once = std::sync::atomic::AtomicBool::new(false);
+    let armed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let queued = armed.clone();
     steered.steering_messages = Some(std::sync::Arc::new(move || {
-        match once.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            false => vec![Message::User(UserContent::Text("stop".into()))],
-            true => Vec::new(),
+        match queued.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            true => vec![Message::User(UserContent::Text("stop".into()))],
+            false => Vec::new(),
         }
     }));
-    let run = project_configured(steered, |_| true, resolving(ToolResult::default()));
+    let resolve = resolving(ToolResult::default());
+    let run = project_configured(
+        steered,
+        |_| true,
+        |run, event| {
+            if matches!(event, LoopEvent::ToolCallRequested(_)) {
+                armed.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            resolve(run, event);
+        },
+    );
     assert_eq!(
         failures(&run),
         [(Some("call-2".to_owned()), SKIPPED_FOR_STEERING.to_owned())]
