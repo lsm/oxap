@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 mod support;
 
 use oxap_adapter::runtime::Runtime;

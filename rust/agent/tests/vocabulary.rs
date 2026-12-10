@@ -56,6 +56,7 @@ fn every_event_has_its_own_kind_and_only_agent_end_and_run_failed_are_terminal()
             message: oxap_provider::Message::Assistant(reply(StopReason::Stop, Vec::new())),
             steering: false,
         },
+        Event::ToolCallGated(call("call_1", "read")),
         Event::ToolCallRequested(call("call_1", "read")),
         Event::ToolCallResolved {
             call: call("call_1", "read"),
@@ -82,6 +83,7 @@ fn every_event_has_its_own_kind_and_only_agent_end_and_run_failed_are_terminal()
             "reply_end",
             "message_start",
             "message_end",
+            "tool_call_gated",
             "tool_call_requested",
             "tool_call_resolved",
             "tool_call_cancelled",

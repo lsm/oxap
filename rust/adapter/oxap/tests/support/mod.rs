@@ -71,9 +71,13 @@ pub fn done(stop_reason: StopReason, text: &str) -> Event {
 }
 
 pub fn calls(arguments: &str) -> Turn {
+    calls_to("Read", arguments)
+}
+
+pub fn calls_to(name: &str, arguments: &str) -> Turn {
     let call = ToolCall {
         id: "call-1".into(),
-        name: "Read".into(),
+        name: name.into(),
         arguments: arguments.into(),
         thought_signature: None,
     };

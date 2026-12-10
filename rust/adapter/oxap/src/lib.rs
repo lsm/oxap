@@ -1,10 +1,13 @@
 #![doc = include_str!("../README.md")]
+#![cfg(unix)]
 
 mod adapter;
+mod permission;
 mod projection;
 mod session;
 
 pub use adapter::Adapter;
+pub use permission::PermissionMode;
 pub use projection::RunEvents;
 
 pub const ENDPOINT_ID: &str = "oxap.agent";

@@ -32,6 +32,16 @@ The model is told its default workspace root: the `workspace_root` in the
 carries a `cd` in a command over to later calls and says so in that prompt; this
 adapter does not, so its prompt says every call starts in the directory it names.
 
+Each session checks its tool calls against a permission policy of its own, for
+its own workspace root. In `bypass` mode, the default, every call runs. In `ask`
+mode the policy decides: it refuses what it denies and, until permission
+requests are connected, also what it would ask about. The mode is the
+`permission_mode` in the `oxap` metadata of the open, or else the one given to
+`Adapter::with_permission_mode`. `Adapter::with_permission_store` names a file of
+remembered decisions, read at each open; one it cannot read counts as empty. A
+`Config::gate` still has to agree in either mode. The policy needs Unix, and so
+does this crate.
+
 Not connected yet, and not advertised: permission and input requests, attached
 tool sources, provided tools, the tool and model lists, steering, compaction on
 request, model and tool selection, live settings, background tasks and reopening
@@ -52,10 +62,10 @@ opening event and `project` the events for each loop event, numbered from one:
 - the end of the loop becomes one `run.completed`, `run.failed` or
   `run.cancelled` with the run's total tokens.
 
-A tool call the loop refuses by itself, such as a rejected one or one cut off
-by the output limit, is answered for the model but the loop does not report it,
-so it has no events here; Zig reports it as a failed call. The loop reports
-only how an MCP call run through `McpSession` ended, never its start, and
-`RunEvents` leaves out the end of a call it never saw start, so an MCP call has
-no events until the loop reports its start. Compaction has no events yet. Zig
-also measures each tool result's size, which the Rust loop does not.
+The loop announces a call, with the arguments the model wrote, before its gate
+checks it. A session always has a gate, so a call the gate rejects is reported
+as a failed one, as in Zig, and an MCP call run through `McpSession` is reported
+from its start. A call the loop refuses before the gate, such as one cut off by
+the output limit, is answered for the model but has no events here; Zig reports
+it as a failed call. Compaction has no events yet. Zig also measures each tool
+result's size, which the Rust loop does not.

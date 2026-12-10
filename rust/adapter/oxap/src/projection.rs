@@ -61,7 +61,8 @@ impl RunEvents {
                 ..ContentPart::default()
             }),
             Event::ReplyEnd(usage) => vec![self.reply_end(&usage)],
-            Event::ToolCallRequested(call) => self.call_started(call),
+            Event::ToolCallRequested(call) if self.is_open(&call) => Vec::new(),
+            Event::ToolCallGated(call) | Event::ToolCallRequested(call) => self.call_started(call),
             Event::ToolCallResolved { result, .. } => match self.open_call.take() {
                 Some(call) => vec![self.call_ended(&call, result)],
                 None => Vec::new(),
@@ -192,6 +193,12 @@ impl RunEvents {
         ];
         self.open_call = Some(call);
         events
+    }
+
+    fn is_open(&self, call: &ToolCall) -> bool {
+        self.open_call
+            .as_ref()
+            .is_some_and(|open| open.id == call.id)
     }
 
     fn cancel_open_call(&mut self) -> Vec<Envelope> {
