@@ -107,14 +107,25 @@ impl McpSession {
     pub fn start_run(
         &self,
         parent: Cancel,
+        config: Config,
+        prompts: Vec<Message>,
+    ) -> Result<Run, McpSessionError> {
+        self.start_run_offering(parent, config, prompts, |_| true)
+    }
+
+    pub fn start_run_offering(
+        &self,
+        parent: Cancel,
         mut config: Config,
         prompts: Vec<Message>,
+        offered: impl Fn(&str) -> bool,
     ) -> Result<Run, McpSessionError> {
         self.refuse_duplicates(&config.tools)?;
         if self.model_tools.is_empty() {
             return Ok(Run::start(parent, config, prompts));
         }
-        config.tools.extend(self.model_tools.iter().cloned());
+        let model_tools = self.model_tools.iter().filter(|tool| offered(&tool.name));
+        config.tools.extend(model_tools.cloned());
         config.gate = Some(Arc::new(McpGate {
             dispatch: Arc::clone(&self.dispatch),
             gate: config.gate.take(),

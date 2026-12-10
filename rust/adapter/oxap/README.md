@@ -73,8 +73,13 @@ The tool list and the session state name the source of every tool, `oxap` for
 the host's own. Zig also gives its own tools a title; the Rust loop's `Tool` has
 none, so only attached tools carry one here.
 
+A submit's `tool_choice` limits the tools offered to the model for that run
+alone, attached ones included. A name outside the tool list, or a choice that is
+not the typed policy, refuses the submit. A call to a tool the run left out
+fails with `refused_by_policy` and does not run.
+
 Not connected yet, and not advertised: input requests, provided tools, the model
-list, steering, compaction on request, model and tool selection, live settings,
+list, steering, compaction on request, model selection, live settings,
 background tasks and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the

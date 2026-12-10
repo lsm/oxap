@@ -8,14 +8,15 @@ use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
     refuse_unadvertised_controls, BoxFuture, Error, EventStream, InteractionResolution, Recovery,
     ResumeRequest, Session as SessionContract, SubmitRequest, ToolCatalog, ToolLister,
+    UnsupportedControl, CONTROL_UNSATISFIABLE,
 };
-use oxap_agent::{Cancel, Compaction, Config, Event, Run as LoopRun, Termination};
+use oxap_agent::{Cancel, Compaction, Config, Event, Gate, Run as LoopRun, Termination};
 use oxap_protocol::*;
 use oxap_provider::{
     ContentPart as LoopPart, Message as LoopMessage, Model, TextPart, ToolCall, ToolResult,
     UserContent,
 };
-use oxap_tools::permission::Approval;
+use oxap_tools::permission::{Approval, Operation};
 
 use crate::adapter::{unadvertised, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY};
 use crate::permission::{decide, Ask};
@@ -34,6 +35,7 @@ struct Run {
     events: RunEvents,
     cancel: Cancel,
     answer: Option<Sender<Approval>>,
+    choice: Option<ToolChoice>,
 }
 
 impl Run {
@@ -200,7 +202,7 @@ impl Session {
 
     fn admit(&self, submit: SubmitRequest) -> Result<(MessageSubmitResponse, EventStream), Error> {
         let shared = &self.0;
-        let prompt = shared.prompt_of(&submit.request)?;
+        let (prompt, choice) = shared.prompt_of(&submit.request)?;
         let mut state = shared.lock();
         let placement = state.place(&submit.request.delivery)?;
         let id: RunId = shared.runtime.new_id("run").into();
@@ -213,9 +215,11 @@ impl Session {
                 id.clone(),
                 shared.model_id.clone(),
             )
-            .with_catalog(shared.tools.catalog.clone()),
+            .with_catalog(shared.tools.catalog.clone())
+            .with_choice(choice.clone()),
             cancel: Cancel::new(),
             answer: None,
+            choice,
             id,
             submit_id: submit.envelope_id,
             prompt,
@@ -240,8 +244,12 @@ impl Shared {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn prompt_of(&self, request: &MessageSubmitRequest) -> Result<String, Error> {
-        refuse_unadvertised_controls(request, &[FEATURE_DELIVERY_QUEUE])?;
+    fn prompt_of(
+        &self,
+        request: &MessageSubmitRequest,
+    ) -> Result<(String, Option<ToolChoice>), Error> {
+        let offered = [FEATURE_DELIVERY_QUEUE, FEATURE_TOOL_SELECTION];
+        refuse_unadvertised_controls(request, &offered)?;
         if request.skill_choice.is_some() {
             return Err(unadvertised(FEATURE_SKILL_SELECTION));
         }
@@ -256,7 +264,19 @@ impl Shared {
             let reason = "adapter: the submission carries no user text";
             return Err(Error::InvalidSubmissionDetail(reason));
         }
-        Ok(prompt)
+        let choice = request
+            .tool_choice_policy()
+            .map_err(|error| unsatisfiable(String::new(), "", error.to_string()))?;
+        let names: Vec<String> = self.tools.catalog.iter().map(|t| t.name.clone()).collect();
+        let defect = choice.as_ref().and_then(|c| c.unsatisfiable(&names, true));
+        if let Some(defect) = defect {
+            return Err(unsatisfiable(
+                defect.tool,
+                "tool_choice",
+                defect.reason.into(),
+            ));
+        }
+        Ok((prompt, choice))
     }
 
     fn admission(
@@ -330,10 +350,12 @@ impl Shared {
     }
 
     fn drive(&self, turn: &Turn) -> Outcome {
-        let prompts = self.prompts(turn.index);
-        let mcp = &self.tools.mcp;
-        let run = mcp
-            .start_run(turn.cancel.clone(), self.agent.clone(), prompts)
+        let (prompts, config, choice) = self.prepare(turn.index);
+        let offered = |name: &str| choice.as_ref().is_none_or(|c| c.permits(name, &[], false));
+        let run = self
+            .tools
+            .mcp
+            .start_run_offering(turn.cancel.clone(), config, prompts, offered)
             .expect("the open refused duplicate tool names");
         let mut history = Vec::new();
         let mut held = None;
@@ -456,12 +478,23 @@ impl Shared {
         self.publish(state, index, envelopes);
     }
 
-    fn prompts(&self, index: usize) -> Vec<LoopMessage> {
+    fn prepare(&self, index: usize) -> (Vec<LoopMessage>, Config, Option<ToolChoice>) {
         let mut state = self.lock();
         let prompt = std::mem::take(&mut state.runs[index].prompt);
         let mut prompts = state.history.clone();
         prompts.push(LoopMessage::User(UserContent::Text(prompt)));
-        prompts
+        let choice = state.runs[index].choice.clone();
+        let mut config = self.agent.clone();
+        if let Some(choice) = choice.clone() {
+            config
+                .tools
+                .retain(|tool| choice.permits(&tool.name, &[], false));
+            config.gate = Some(Arc::new(Chosen {
+                choice,
+                gate: config.gate.take(),
+            }));
+        }
+        (prompts, config, choice)
     }
 
     fn run_tool(&self, call: &ToolCall, cancel: &Cancel) -> ToolResult {
@@ -621,6 +654,35 @@ impl Drop for Session {
         drop(state);
         self.0.tools.mcp.close();
     }
+}
+
+struct Chosen {
+    choice: ToolChoice,
+    gate: Option<Arc<dyn Gate>>,
+}
+
+impl Gate for Chosen {
+    fn approves(&self, call: &ToolCall) -> bool {
+        let gate = self.gate.as_ref();
+        self.choice.permits(&call.name, &[], false) && gate.is_none_or(|gate| gate.approves(call))
+    }
+
+    fn approves_operation(&self, call: &ToolCall, operation: Operation) -> bool {
+        let gate = self.gate.as_ref();
+        self.choice.permits(&call.name, &[], false)
+            && gate.is_some_and(|gate| gate.approves_operation(call, operation))
+    }
+}
+
+fn unsatisfiable(tool: String, field: &str, detail: String) -> Error {
+    Error::UnsupportedControl(Box::new(UnsupportedControl {
+        feature: FEATURE_TOOL_SELECTION.into(),
+        reason: CONTROL_UNSATISFIABLE,
+        tool,
+        field: field.into(),
+        detail,
+        ..UnsupportedControl::default()
+    }))
 }
 
 fn status_after(kind: &EnvelopeType) -> Option<RunStatus> {
