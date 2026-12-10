@@ -460,6 +460,8 @@ fn a_served_native_session_lists_the_served_catalog_and_opens_on_the_model_it_na
         .collect();
     assert_eq!(defaults.len(), 1, "{listed}");
     assert_eq!(defaults[0]["id"], "openai/openai-completions@fixture");
+    let named = models.iter().all(|model| model["display_name"].is_string());
+    assert!(named, "{listed}");
 
     served.send("open", open("t", "openai/openai-completions@elsewhere"));
     let refused = served.until(|line| line["id"] == served.asked && line.get("ok").is_some());

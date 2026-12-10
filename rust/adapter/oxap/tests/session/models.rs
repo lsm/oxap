@@ -11,9 +11,9 @@ struct Heard(Sender<String>);
 impl Streamer for Heard {
     fn stream(&self, request: TurnRequest, _: Receiver<()>) -> Receiver<Event> {
         let model = &request.model;
-        self.0
-            .send(format!("{}/{}@{}", model.provider, model.api, model.id))
-            .unwrap();
+        let key = request.api_key.map(|key| format!(" with {key}"));
+        let named = format!("{}/{}@{}", model.provider, model.api, model.id);
+        self.0.send(named + &key.unwrap_or_default()).unwrap();
         let (out, events) = unbounded();
         out.send(done(StopReason::Stop, "ok")).unwrap();
         events
@@ -195,4 +195,31 @@ fn the_sessions_own_model_is_listed_when_the_catalog_omits_it() {
         assert_eq!(defaults.len(), 1, "{ids:?}");
         assert_eq!(defaults[0].id, MODEL);
     }
+}
+
+#[test]
+fn an_open_may_name_the_adapters_own_model_when_the_catalog_omits_it() {
+    let others = catalog().split_off(1);
+    for models in [Vec::new(), others] {
+        let adapter = adapter(config(Vec::new())).with_models(models);
+        let session = block_on(adapter.open(opening_on(Some(MODEL)))).unwrap();
+        assert_eq!(block_on(session.state()).unwrap().current_model_id, MODEL);
+    }
+}
+
+#[test]
+fn a_fixed_key_reaches_only_the_provider_of_the_adapters_own_model() {
+    let (heard, models) = unbounded();
+    let config = Config {
+        streamer: Arc::new(Heard(heard)),
+        api_key: Some("local-key".into()),
+        ..config(Vec::new())
+    };
+    let adapter = adapter(config).with_models(catalog());
+    let on = |wanted| {
+        let session = block_on(adapter.open(opening_on(Some(wanted)))).unwrap();
+        runs_on(session.as_ref(), &models).1
+    };
+    assert_eq!(on(MODEL), format!("{MODEL} with local-key"));
+    assert_eq!(on(CHOSEN), CHOSEN);
 }
