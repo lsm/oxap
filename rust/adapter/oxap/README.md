@@ -10,8 +10,9 @@ that failed.
 
 A session runs one submit at a time. Until that run ends, another submit and a
 close are refused with `RunActive`. Dropping the session stops an active run,
-which then ends with `run.failed`. Only the text of user messages reaches the
-model.
+which then ends with `run.failed`. So does a loop that panics; a tool that
+panics is a failed call and the run goes on. Only the text of user messages
+reaches the model.
 
 Not connected yet, and not advertised: queueing, replay, cancellation,
 permission and input requests, attached tool sources, provided tools, the tool

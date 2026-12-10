@@ -1,3 +1,5 @@
+use std::iter;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -9,12 +11,16 @@ use oxap_adapter::{
 };
 use oxap_agent::{Cancel, Compaction, Config, Event, Run as LoopRun, Termination};
 use oxap_protocol::*;
-use oxap_provider::{Message as LoopMessage, Model, UserContent};
+use oxap_provider::{
+    ContentPart as LoopPart, Message as LoopMessage, Model, TextPart, ToolCall, ToolResult,
+    UserContent,
+};
 
 use crate::adapter::{native_source, unadvertised, Execute, JOURNAL_CAPACITY};
 use crate::RunEvents;
 
 const SESSION_DROPPED: &str = "the session was dropped while the run was active";
+const LOOP_STOPPED: &str = "the agent loop stopped without ending the run";
 
 struct Active {
     run_id: RunId,
@@ -155,24 +161,39 @@ impl Shared {
     fn drive(&self, mut events: RunEvents, prompts: Vec<LoopMessage>) {
         let run = LoopRun::start(self.cancel.clone(), self.agent.clone(), prompts);
         let mut history = Vec::new();
-        for event in run.events() {
+        let stopped = iter::once(Event::RunFailed(LOOP_STOPPED.into()));
+        for event in run.events().iter().chain(stopped) {
+            let ended = event.is_terminal();
             let asked = match &event {
                 Event::ToolCallRequested(call) => Some(call.clone()),
                 _ => None,
             };
             remember(&mut history, &event);
             let mut state = self.lock();
-            if event.is_terminal() {
+            if ended {
                 state.history = std::mem::take(&mut history);
             }
             for envelope in events.project(uncancelled(event)) {
                 self.publish(&mut state, envelope);
             }
             drop(state);
+            if ended {
+                break;
+            }
             if let Some(call) = asked {
-                let _cancelled_meanwhile = run.resolve_tool(&call.id, (self.execute)(&call));
+                let _cancelled_meanwhile = run.resolve_tool(&call.id, self.run_tool(&call));
             }
         }
+    }
+
+    fn run_tool(&self, call: &ToolCall) -> ToolResult {
+        catch_unwind(AssertUnwindSafe(|| (self.execute)(call))).unwrap_or_else(|_| ToolResult {
+            parts: vec![LoopPart::Text(TextPart {
+                text: format!("the tool {:?} panicked", call.name),
+            })],
+            is_error: true,
+            ..ToolResult::default()
+        })
     }
 
     fn publish(&self, state: &mut State, envelope: Envelope) {
