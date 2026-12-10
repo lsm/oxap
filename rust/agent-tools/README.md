@@ -139,9 +139,8 @@ default policy. An always answer with no scope, or one that cannot be saved,
 answers once. A save holds a lock on `permissions.json.lock`, reads the file
 again and changes only the rule being answered, so sessions sharing the file
 keep each other's answers and an answer removed from it stays removed. The
-saving session then answers from what it read. Zig does not do this yet: it
-writes back the list it loaded at start, and keeps an answer it could not save
-until the session ends.
+saving session then answers from what it read. Zig takes the same lock and saves
+the same way, so Zig and Rust sessions can share the file.
 
 `process` runs one command for the shell tool, held to
 `zig/src/tools/process_runner.zig`. `run` starts it in its own process group

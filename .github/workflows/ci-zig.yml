@@ -771,6 +771,12 @@ jobs:
           cargo build --locked --manifest-path rust/Cargo.toml -p oxap-tools --example artifact_spill
           env -i PATH=/usr/bin:/bin NODE_ENV=test rust/target/debug/examples/artifact_spill
 
+      - name: Verify Zig and Rust keep each other's saved permission answers
+        working-directory: .
+        run: |
+          cargo build --locked --manifest-path rust/Cargo.toml -p oxap-tools --example permission_save
+          python3 .claude/skills/verify/scripts/shared-permission-store.py "$RUNNER_TEMP/oxap-rs/bin/oxap" rust/target/debug/examples/permission_save
+
       - name: Verify Rust MCP bridge and native session catalog
         working-directory: .
         run: |
