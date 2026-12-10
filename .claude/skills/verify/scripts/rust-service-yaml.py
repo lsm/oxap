@@ -81,8 +81,8 @@ def refusal(binary, document):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('zig')
-    parser.add_argument('rust')
+    parser.add_argument('zig', type=lambda path: str(Path(path).resolve()))
+    parser.add_argument('rust', type=lambda path: str(Path(path).resolve()))
     args = parser.parse_args()
     compared = 0
     for document in [*YAML, *shared()]:
