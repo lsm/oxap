@@ -1,8 +1,23 @@
 # oxap-adapter-oxap
 
 The OXAP adapter over the native Rust agent loop in `oxap-agent`, the Rust
-counterpart of `zig/src/adapter/oxap`. So far it holds the run events; opening
-sessions and admitting submits come next.
+counterpart of `zig/src/adapter/oxap`. No endpoint serves it yet.
+
+`Adapter::new` takes the loop's `Config` and a function that runs a tool call.
+`Config::tools` names the tools the model sees. Each session holds its own
+conversation, which carries over from run to run, including the work of a run
+that failed.
+
+A session runs one submit at a time. Until that run ends, another submit and a
+close are refused with `RunActive`. Dropping the session stops an active run,
+which then ends with `run.failed`. So does a loop that panics; a tool that
+panics is a failed call and the run goes on. Only the text of user messages
+reaches the model.
+
+Not connected yet, and not advertised: queueing, replay, cancellation,
+permission and input requests, attached tool sources, provided tools, the tool
+and model lists, steering, compaction on request, model and tool selection,
+live settings, background tasks and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:

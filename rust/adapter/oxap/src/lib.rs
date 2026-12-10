@@ -1,7 +1,10 @@
 #![doc = include_str!("../README.md")]
 
+mod adapter;
 mod projection;
+mod session;
 
+pub use adapter::Adapter;
 pub use projection::RunEvents;
 
 pub const ENDPOINT_ID: &str = "oxap.agent";

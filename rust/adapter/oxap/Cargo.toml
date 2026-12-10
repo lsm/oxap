@@ -17,7 +17,10 @@ serde_json = { version = "1", features = ["raw_value"] }
 
 [dev-dependencies]
 crossbeam-channel = "0.5"
+futures = "0.3"
 oxap-adapter = { path = "..", version = "=0.1.0", features = ["testkit"] }
+oxap-inference-serve = { path = "../../inference-serve", version = "=0.1.0" }
+oxap-provider-catalog = { path = "../../provider-catalog", version = "=0.1.0" }
 
 [lints.rust]
 unsafe_code = "forbid"
