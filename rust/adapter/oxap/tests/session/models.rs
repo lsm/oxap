@@ -180,3 +180,19 @@ fn an_open_naming_a_model_outside_the_catalog_is_refused() {
     let unnamed = block_on(adapter.open(opening_on(Some("")))).unwrap();
     assert_eq!(block_on(unnamed.state()).unwrap().current_model_id, MODEL);
 }
+
+#[test]
+fn the_sessions_own_model_is_listed_when_the_catalog_omits_it() {
+    let others = catalog().split_off(1);
+    for models in [Vec::new(), others] {
+        let adapter = adapter(config(Vec::new())).with_models(models.clone());
+        let session = block_on(adapter.open(opening_on(None))).unwrap();
+        let (current, listed) = listed(session.as_ref(), "").unwrap();
+        assert_eq!(current, MODEL);
+        let ids: Vec<_> = listed.iter().map(|model| model.id.as_str()).collect();
+        assert_eq!(ids.len(), models.len() + 1, "{ids:?}");
+        let defaults: Vec<_> = listed.iter().filter(|model| model.default).collect();
+        assert_eq!(defaults.len(), 1, "{ids:?}");
+        assert_eq!(defaults[0].id, MODEL);
+    }
+}
