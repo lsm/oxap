@@ -2,6 +2,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
+use crossbeam_channel::{select, Receiver, Sender};
 use oxap_adapter::journal::Journal;
 use oxap_adapter::runtime::Runtime;
 use oxap_adapter::{
@@ -14,8 +15,10 @@ use oxap_provider::{
     ContentPart as LoopPart, Message as LoopMessage, Model, TextPart, ToolCall, ToolResult,
     UserContent,
 };
+use oxap_tools::permission::Approval;
 
 use crate::adapter::{native_source, unadvertised, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY};
+use crate::permission::{decide, Ask};
 use crate::RunEvents;
 
 const SESSION_DROPPED: &str = "the session was dropped while the run was active";
@@ -29,6 +32,7 @@ struct Run {
     sequence: u64,
     events: RunEvents,
     cancel: Cancel,
+    answer: Option<Sender<Approval>>,
 }
 
 impl Run {
@@ -41,7 +45,17 @@ impl Run {
     }
 
     fn executing(&self) -> bool {
-        [RunStatus::RUNNING, RunStatus::CANCELLING].contains(&self.status)
+        [
+            RunStatus::RUNNING,
+            RunStatus::WAITING_FOR_INPUT,
+            RunStatus::CANCELLING,
+        ]
+        .contains(&self.status)
+    }
+
+    fn stop(&mut self) {
+        self.cancel.cancel();
+        self.answer = None;
     }
 }
 
@@ -54,6 +68,11 @@ struct Turn {
     index: usize,
     cancel: Cancel,
     abandoned: bool,
+}
+
+enum Heard {
+    Loop(Event),
+    Ask(Ask),
 }
 
 enum Outcome {
@@ -131,6 +150,8 @@ impl State {
 
 struct Shared {
     id: SessionId,
+    responder: ParticipantId,
+    asked: Receiver<Ask>,
     model_id: String,
     agent: Config,
     execute: Execute,
@@ -143,7 +164,14 @@ struct Shared {
 pub(crate) struct Session(Arc<Shared>);
 
 impl Session {
-    pub(crate) fn new(id: SessionId, agent: Config, execute: Execute, runtime: Runtime) -> Self {
+    pub(crate) fn new(
+        id: SessionId,
+        responder: ParticipantId,
+        agent: Config,
+        asked: Receiver<Ask>,
+        execute: Execute,
+        runtime: Runtime,
+    ) -> Self {
         Self(Arc::new(Shared {
             model_id: model_ref(&agent.model),
             agent: Config {
@@ -151,6 +179,8 @@ impl Session {
                 ..agent
             },
             id,
+            responder,
+            asked,
             execute,
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
@@ -180,6 +210,7 @@ impl Session {
                 shared.model_id.clone(),
             ),
             cancel: Cancel::new(),
+            answer: None,
             id,
             submit_id: submit.envelope_id,
             prompt,
@@ -297,7 +328,15 @@ impl Shared {
         let prompts = self.prompts(turn.index);
         let run = LoopRun::start(turn.cancel.clone(), self.agent.clone(), prompts);
         let mut history = Vec::new();
-        for event in run.events() {
+        let mut held = None;
+        while let Some(heard) = self.hear(&run, &mut held) {
+            let event = match heard {
+                Heard::Loop(event) => event,
+                Heard::Ask(ask) => {
+                    self.request(turn.index, ask);
+                    continue;
+                }
+            };
             remember(&mut history, &event);
             if event.is_terminal() {
                 return Outcome::Ended(Box::new(event), history);
@@ -311,6 +350,44 @@ impl Shared {
         }
         let stopped = Event::RunFailed(LOOP_STOPPED.into());
         Outcome::Ended(Box::new(stopped), history)
+    }
+
+    fn hear(&self, run: &LoopRun, held: &mut Option<Ask>) -> Option<Heard> {
+        if held.is_none() {
+            select! {
+                recv(run.events()) -> event => return event.ok().map(Heard::Loop),
+                recv(self.asked) -> ask => *held = ask.ok(),
+            }
+        }
+        match run.events().try_recv() {
+            Ok(event) => Some(Heard::Loop(event)),
+            Err(_nothing_before_the_ask) => held.take().map(Heard::Ask),
+        }
+    }
+
+    fn request(&self, index: usize, ask: Ask) {
+        let mut state = self.lock();
+        let run = &mut state.runs[index];
+        if run.cancel.is_cancelled() {
+            return;
+        }
+        let requested = run.events.permission_requested(&self.responder, ask.call);
+        run.answer = Some(ask.answer);
+        self.publish(&mut state, index, vec![requested]);
+    }
+
+    fn resolve(&self, resolution: InteractionResolution) -> Result<(), Error> {
+        let mut state = self.lock();
+        let asking = state.runs.iter().position(|run| run.answer.is_some());
+        let index = asking.ok_or(Error::InteractionNotFound)?;
+        let run = &mut state.runs[index];
+        let asked = run.events.open_request();
+        let choice = decide(asked.ok_or(Error::InteractionNotFound)?, &resolution)?;
+        let resolved = run.events.permission_resolved(Some(choice));
+        let answer = run.answer.take();
+        self.publish(&mut state, index, resolved);
+        let _loop_already_gone = answer.map(|answer| answer.send(choice.1));
+        Ok(())
     }
 
     fn progress(&self, index: usize, event: Event) {
@@ -366,7 +443,7 @@ impl Shared {
     fn stop(&self, state: &mut State, index: usize) {
         let run = &mut state.runs[index];
         run.status = RunStatus::CANCELLING;
-        run.cancel.cancel();
+        run.stop();
         let envelopes = run.events.cancelling();
         self.publish(state, index, envelopes);
     }
@@ -418,6 +495,9 @@ impl Shared {
             session_id: self.id.clone(),
             status: match (state.closed, running) {
                 (true, _) => SessionStatus::CLOSED,
+                (_, Some(run)) if run.events.open_request().is_some() => {
+                    SessionStatus::WAITING_FOR_INPUT
+                }
                 (_, Some(_)) => SessionStatus::RUNNING,
                 _ if state.busy() => SessionStatus::QUEUED,
                 _ => SessionStatus::IDLE,
@@ -478,8 +558,8 @@ impl SessionContract for Session {
         Box::pin(async { Ok(self.0.snapshot(&self.0.lock())) })
     }
 
-    fn resolve(&self, _: InteractionResolution) -> BoxFuture<'_, ()> {
-        Box::pin(async { Err(Error::InteractionNotFound) })
+    fn resolve(&self, resolution: InteractionResolution) -> BoxFuture<'_, ()> {
+        Box::pin(async move { self.0.resolve(resolution) })
     }
 
     fn cancel(&self, run_id: RunId) -> BoxFuture<'_, RunCancelResponse> {
@@ -498,14 +578,19 @@ impl SessionContract for Session {
 impl Drop for Session {
     fn drop(&mut self) {
         self.0.dropped.cancel();
-        let state = self.0.lock();
-        state.runs.iter().for_each(|run| run.cancel.cancel());
+        let mut state = self.0.lock();
+        state.runs.iter_mut().for_each(Run::stop);
     }
 }
 
 fn status_after(kind: &EnvelopeType) -> Option<RunStatus> {
     let statuses = [
         (EnvelopeType::RUN_STARTED, RunStatus::RUNNING),
+        (
+            EnvelopeType::ACTION_PERMISSION_REQUESTED,
+            RunStatus::WAITING_FOR_INPUT,
+        ),
+        (EnvelopeType::ACTION_PERMISSION_RESOLVED, RunStatus::RUNNING),
         (EnvelopeType::RUN_COMPLETED, RunStatus::COMPLETED),
         (EnvelopeType::RUN_FAILED, RunStatus::FAILED),
         (EnvelopeType::RUN_CANCELLED, RunStatus::CANCELLED),
@@ -547,6 +632,7 @@ fn submit_of(run: &Run) -> Option<EnvelopeId> {
 }
 
 fn active_run((run, place): (&Run, i64)) -> ActiveRun {
+    let asked = run.events.open_request().into_iter();
     ActiveRun {
         run_id: run.id.clone(),
         status: run.status.clone(),
@@ -554,6 +640,7 @@ fn active_run((run, place): (&Run, i64)) -> ActiveRun {
         queue_position: run.queued().then_some(place),
         as_of_sequence: Some(run.sequence),
         admitted_submit_requests: submit_of(run).into_iter().collect(),
+        pending_interactions: asked.map(|asked| asked.interaction_id.clone()).collect(),
         ..ActiveRun::default()
     }
 }

@@ -5,10 +5,12 @@ use oxap_protocol::*;
 use oxap_provider::{
     ContentPart as LoopPart, StopReason, ToolCall, ToolResult, Usage as LoopUsage,
 };
+use oxap_tools::permission::{Approval, Call};
 use serde::Serialize;
 use serde_json::value::{to_raw_value, RawValue};
 use serde_json::{json, Value};
 
+use crate::permission::{choices, grants};
 use crate::{CAPABILITY_REVISION, ENDPOINT_ID, NATIVE_SOURCE};
 
 pub struct RunEvents {
@@ -18,6 +20,7 @@ pub struct RunEvents {
     model_id: String,
     message_id: Option<MessageId>,
     open_call: Option<ToolCall>,
+    open_request: Option<PermissionRequestedPayload>,
     sequence: u64,
     spent: LoopUsage,
 }
@@ -31,6 +34,7 @@ impl RunEvents {
             model_id,
             message_id: None,
             open_call: None,
+            open_request: None,
             sequence: 0,
             spent: LoopUsage::default(),
         }
@@ -72,12 +76,12 @@ impl RunEvents {
                 self.cancelled("cancel confirmed")
             }
             Event::AgentEnd(result) => {
-                let mut events = self.cancel_open_call();
+                let mut events = self.close_open();
                 events.push(self.settled(&result));
                 events
             }
             Event::RunFailed(reason) => {
-                let mut events = self.cancel_open_call();
+                let mut events = self.close_open();
                 events.push(self.failed(reason));
                 events
             }
@@ -99,7 +103,7 @@ impl RunEvents {
     }
 
     pub(crate) fn cancelled(&mut self, reason: &str) -> Vec<Envelope> {
-        let mut events = self.cancel_open_call();
+        let mut events = self.close_open();
         let payload = RunCancelledPayload {
             session_id: self.session_id.clone(),
             run_id: self.run_id.clone(),
@@ -108,6 +112,68 @@ impl RunEvents {
             ..RunCancelledPayload::default()
         };
         events.push(self.event(EnvelopeType::RUN_CANCELLED, payload));
+        events
+    }
+
+    pub(crate) fn open_request(&self) -> Option<&PermissionRequestedPayload> {
+        self.open_request.as_ref()
+    }
+
+    pub(crate) fn permission_requested(
+        &mut self,
+        responder: &ParticipantId,
+        call: Call,
+    ) -> Envelope {
+        let asked = PermissionRequestedPayload {
+            interaction_id: self.runtime.new_id("interaction").into(),
+            requested_by: ENDPOINT_ID.into(),
+            responded_by: responder.clone(),
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            tool_call_id: self.open_call.as_ref().map(|call| call.id.as_str().into()),
+            title: call.tool_name,
+            choices: choices(),
+            arguments_json: Some(json_or_string(&call.args_json)),
+            ..PermissionRequestedPayload::default()
+        };
+        self.open_request = Some(asked.clone());
+        Envelope {
+            tool_call_id: asked.tool_call_id.clone(),
+            ..self.event(EnvelopeType::ACTION_PERMISSION_REQUESTED, asked)
+        }
+    }
+
+    pub(crate) fn permission_resolved(
+        &mut self,
+        choice: Option<(&str, Approval)>,
+    ) -> Vec<Envelope> {
+        let Some(asked) = self.open_request.take() else {
+            return Vec::new();
+        };
+        let resolved = PermissionResolvedPayload {
+            interaction_id: asked.interaction_id,
+            requested_by: asked.requested_by,
+            responded_by: asked.responded_by,
+            session_id: asked.session_id,
+            run_id: asked.run_id,
+            tool_call_id: asked.tool_call_id.clone(),
+            outcome: match choice {
+                Some(_) => InteractionOutcome::RESOLVED,
+                None => InteractionOutcome::CANCELLED,
+            },
+            choice_id: choice.map(|(id, _)| id.into()).unwrap_or_default(),
+            granted: choice.map(|(_, approval)| grants(approval)),
+            reason: None,
+        };
+        vec![Envelope {
+            tool_call_id: asked.tool_call_id,
+            ..self.event(EnvelopeType::ACTION_PERMISSION_RESOLVED, resolved)
+        }]
+    }
+
+    fn close_open(&mut self) -> Vec<Envelope> {
+        let mut events = self.cancel_open_call();
+        events.extend(self.permission_resolved(None));
         events
     }
 

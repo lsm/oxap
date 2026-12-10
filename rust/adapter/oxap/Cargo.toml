@@ -8,6 +8,7 @@ license = "CC0-1.0"
 publish = false
 
 [dependencies]
+crossbeam-channel = "0.5"
 oxap-adapter = { path = "..", version = "=0.1.0" }
 oxap-agent = { path = "../../agent", version = "=0.1.0" }
 oxap-protocol = { path = "../../protocol", version = "=0.1.0" }
@@ -17,7 +18,6 @@ serde = "1"
 serde_json = { version = "1", features = ["raw_value"] }
 
 [dev-dependencies]
-crossbeam-channel = "0.5"
 futures = "0.3"
 oxap-adapter = { path = "..", version = "=0.1.0", features = ["testkit"] }
 oxap-inference-serve = { path = "../../inference-serve", version = "=0.1.0" }
