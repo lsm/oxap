@@ -23,8 +23,11 @@ run with `run.failed` when dropped; that a failed run leaves the session open
 with the work it did; that a panic in the loop fails the run and one in a tool
 fails only its call; that cancelling a running run closes its open call, signals
 the tool and ends it with `run.cancelled` while the session stays usable; that
-cancelling a queued run ends only that run; and that an open or a submit asking for a feature the
-descriptor does not offer is refused.
+cancelling a queued run ends only that run; that a call the session's permission
+policy refuses fails without running and the model is told; that an open picks
+its own permission mode and workspace; that remembered decisions are followed; and
+that an open or a submit asking for a feature the descriptor does not offer is
+refused.
 
 To see these bite, in `rust/adapter/oxap/src/session.rs` delete `state.history =
 history;`: the two-turn, queue and failed-run tests must fail. In `settle`,
@@ -33,4 +36,6 @@ time out. Change `uncancelled(*event)` there to `*event`: the drop test must fai
 In `drive`, change `LOOP_STOPPED.into()` to `String::new()`: the loop panic test
 must fail. In `stop`, delete `run.cancel.cancel();`: the two tests that cancel a
 running run must fail. In `promote`, delete the `Run::executing` check: the
-overlap test must fail. Restore the file afterwards.
+overlap test must fail. In `permission.rs` beside it, replace
+`Arc::new(SessionGate { host, session })` with `Arc::new(session)`: the host gate
+test must fail. Restore the file afterwards.

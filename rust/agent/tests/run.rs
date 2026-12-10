@@ -593,9 +593,7 @@ fn assert_gated_for_the_model(turn: Turn, gate: Option<Arc<dyn Gate>>, said: &st
     let run = Run::start(Cancel::new(), config, prompts("go"));
     let events = drain(&run);
     assert!(
-        !events
-            .iter()
-            .any(|event| event.kind().starts_with("tool_call")),
+        asked_ids(&events).is_empty(),
         "a call the loop answered itself reached the caller: {}",
         kinds(&events)
     );
@@ -1086,6 +1084,49 @@ fn a_call_the_gate_rejects_is_answered_for_the_model_and_never_asked_for() {
     let gate = Refusing::new(&["write"]);
     assert_gated_for_the_model(tool_turn("call_1", "write"), Some(gate.clone()), REJECTED);
     assert_eq!(gate.seen(), vec!["call_1"]);
+}
+
+#[test]
+fn a_gated_call_is_announced_before_the_gate_sees_it_and_a_rejected_one_is_resolved() {
+    let script = Scripted::new(vec![tool_turn("call_1", "write"), text_turn("done")]);
+    let mut config = config(script);
+    config.gate = Some(Refusing::new(&["write"]));
+    let run = Run::start(Cancel::new(), config, prompts("go"));
+    let events = drain(&run);
+    let calls: Vec<&Event> = events
+        .iter()
+        .filter(|event| event.kind().starts_with("tool_call"))
+        .collect();
+    let [Event::ToolCallGated(gated), Event::ToolCallResolved { call, result }] = calls[..] else {
+        panic!("{}", kinds(&events));
+    };
+    assert_eq!((gated.id.as_str(), call.id.as_str()), ("call_1", "call_1"));
+    assert!(result.is_error);
+    assert_eq!(result_text(result), REJECTED);
+}
+
+#[test]
+fn a_call_rejected_because_the_run_was_cancelled_is_cancelled() {
+    struct Cancelling(Cancel);
+    impl Gate for Cancelling {
+        fn approves(&self, _: &ToolCall) -> bool {
+            self.0.cancel();
+            false
+        }
+    }
+    let parent = Cancel::new();
+    let mut config = config(Scripted::new(vec![tool_turn("call_1", "write")]));
+    config.gate = Some(Arc::new(Cancelling(parent.clone())));
+    let run = Run::start(parent, config, prompts("go"));
+    let events = drain(&run);
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Event::ToolCallCancelled { .. })),
+        "{}",
+        kinds(&events)
+    );
+    assert_eq!(run.wait().unwrap().termination, Termination::Cancelled);
 }
 
 #[test]

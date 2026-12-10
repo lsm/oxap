@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 mod support;
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -13,8 +15,8 @@ use oxap_adapter::{
     Adapter as _, Error, EventStream, OpenRequest, Recovery, ReplayGap, ResumeRequest, Session,
     SubmitRequest,
 };
-use oxap_adapter_oxap::Adapter;
-use oxap_agent::{Config, ProviderStreamer, Streamer, TurnRequest};
+use oxap_adapter_oxap::{Adapter, PermissionMode};
+use oxap_agent::{Config, Gate, ProviderStreamer, Streamer, TurnRequest, REJECTED};
 use oxap_inference_serve::Runner;
 use oxap_protocol::{
     Admission, EffectiveDeliveryMode, Envelope, Message, MessageContent, MessageRole,
@@ -22,7 +24,7 @@ use oxap_protocol::{
     RunStatus, SessionStatus, ToolDefinition,
 };
 use oxap_provider::{
-    ContentPart, Event, Message as LoopMessage, StopReason, ToolResult, UserContent,
+    ContentPart, Event, Message as LoopMessage, StopReason, ToolCall, ToolResult, UserContent,
 };
 use oxap_provider_catalog::{Catalog, Endpoint, EnvironmentValue, Provider};
 use serde_json::{json, Value};
@@ -802,4 +804,134 @@ fn cancelling_a_run_ends_its_open_call_and_signals_the_tool() {
     assert_eq!(last[..2], ["user: hi", "assistant: call Read"]);
     assert!(last[2].contains("cancelled"), "{}", last[2]);
     assert_eq!(last[3..], ["user: more"]);
+}
+
+fn call_of(adapter: &Adapter, session: &dyn Session) -> Vec<Value> {
+    let (admission, mut stream) = submit(session, prompt("hi"), "submit-1").unwrap();
+    let events = drain(&mut stream, WAIT);
+    valid(adapter, admission, events.clone());
+    let calls = events
+        .iter()
+        .filter(|event| event.envelope_type.as_str().starts_with("action.call."));
+    calls
+        .map(|event| {
+            json!([
+                event.envelope_type.as_str(),
+                payload(event)["error"]["message"]
+            ])
+        })
+        .collect()
+}
+
+fn refused() -> Vec<Value> {
+    vec![
+        json!(["action.call.requested", null]),
+        json!(["action.call.started", null]),
+        json!(["action.call.failed", REJECTED]),
+    ]
+}
+
+fn ran() -> Vec<Value> {
+    vec![
+        json!(["action.call.requested", null]),
+        json!(["action.call.started", null]),
+        json!(["action.call.completed", null]),
+    ]
+}
+
+#[test]
+fn a_call_the_session_policy_refuses_fails_without_running_and_the_model_is_told() {
+    let outside = calls_to("Write", r#"{"path":"/etc/x"}"#);
+    let (config, heard) = recorded(vec![outside, answers("done")]);
+    let adapter = Adapter::new(config, |_, _| panic!("a refused call ran"))
+        .with_permission_mode(PermissionMode::Ask)
+        .with_workspace_root("/work");
+    assert_eq!(call_of(&adapter, open(&adapter).as_ref()), refused());
+    let last = said(&heard.try_iter().last().unwrap());
+    assert_eq!(last.last().unwrap(), &format!("tool: {REJECTED}"));
+}
+
+#[test]
+fn an_open_chooses_its_own_permission_mode_and_the_policy_follows_its_workspace() {
+    let cases = [
+        (PermissionMode::Bypass, json!({}), ran()),
+        (PermissionMode::Ask, json!({}), refused()),
+        (
+            PermissionMode::Ask,
+            json!({"permission_mode": "bypass"}),
+            ran(),
+        ),
+        (
+            PermissionMode::Bypass,
+            json!({"permission_mode": "unknown"}),
+            ran(),
+        ),
+        (
+            PermissionMode::Bypass,
+            json!({"permission_mode": "ask"}),
+            refused(),
+        ),
+        (
+            PermissionMode::Ask,
+            json!({"workspace_root": "/other"}),
+            ran(),
+        ),
+    ];
+    for (own, named, expected) in cases {
+        let read = calls_to("Read", r#"{"path":"/other/a"}"#);
+        let adapter = adapter(config(vec![read, answers("done")]))
+            .with_permission_mode(own)
+            .with_workspace_root("/work");
+        let metadata = json!({ "oxap": named });
+        let request = OpenRequest {
+            metadata: metadata.as_object().unwrap().clone(),
+            ..opening()
+        };
+        let session = block_on(adapter.open(request)).unwrap();
+        assert_eq!(call_of(&adapter, session.as_ref()), expected, "{named}");
+    }
+}
+
+#[test]
+fn a_session_follows_the_decisions_its_store_remembers_and_opens_without_a_readable_one() {
+    let store = std::env::temp_dir().join(format!("oxap-policy-{}.json", std::process::id()));
+    let remembered = json!({"decisions": [{
+        "tool_name": "Shell",
+        "operation": "shell",
+        "command": "make",
+        "decision": "allow",
+    }]});
+    for (kept, expected) in [
+        (Some(remembered.to_string()), ran()),
+        (Some("{not json".to_owned()), refused()),
+        (None, refused()),
+    ] {
+        let make = calls_to("Shell", r#"{"command":"make"}"#);
+        let adapter =
+            adapter(config(vec![make, answers("done")])).with_permission_mode(PermissionMode::Ask);
+        let adapter = match &kept {
+            Some(kept) => {
+                std::fs::write(&store, kept).unwrap();
+                adapter.with_permission_store(&store)
+            }
+            None => adapter,
+        };
+        let calls = call_of(&adapter, open(&adapter).as_ref());
+        assert_eq!(calls, expected, "{kept:?}");
+    }
+    std::fs::remove_file(&store).unwrap();
+}
+
+#[test]
+fn a_gate_the_host_configured_still_refuses_calls_in_bypass_mode() {
+    struct Closed;
+    impl Gate for Closed {
+        fn approves(&self, _: &ToolCall) -> bool {
+            false
+        }
+    }
+    let mut config = config(vec![calls("{}"), answers("done")]);
+    config.gate = Some(Arc::new(Closed));
+    let adapter = adapter(config);
+    assert_eq!(call_of(&adapter, open(&adapter).as_ref()), refused());
 }

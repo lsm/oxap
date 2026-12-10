@@ -254,7 +254,9 @@ sys.exit('MCP process is still alive after session close')
                     }
                     AgentEvent::ToolCallResolved { call, result } => {
                         assert_eq!(result.tool_call_id, call.id);
-                        resolved.push(call.name);
+                        if !result.is_error {
+                            resolved.push(call.name);
+                        }
                     }
                     event if event.is_terminal() => break,
                     _ => {}

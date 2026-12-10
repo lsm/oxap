@@ -517,18 +517,22 @@ impl Looper {
                 live = false;
                 cancelled_reason(call)
             } else {
+                if self.config.gate.is_some() {
+                    self.emit(Event::ToolCallGated(call.clone()));
+                }
                 let call = self.rewritten(call);
                 let approved = self.approves(&call);
                 let call = self.compacted(call);
-                if approved {
-                    let (result, answered) = self.await_tool_result(&call);
-                    live = answered;
-                    results.push(result);
-                    if live {
-                        steering = self.take(&self.config.steering_messages);
-                    }
+                let (result, answered) = if approved {
+                    self.await_tool_result(&call)
                 } else {
-                    results.push(self.shaped(&call, error_result(&call, REJECTED.to_string())));
+                    let rejected = error_result(&call, REJECTED.to_string());
+                    self.finish_tool_result(&call, Some(rejected))
+                };
+                live = answered;
+                results.push(result);
+                if live && approved {
+                    steering = self.take(&self.config.steering_messages);
                 }
                 continue;
             };

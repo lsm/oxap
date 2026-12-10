@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use oxap_adapter::runtime::Runtime;
@@ -13,8 +14,9 @@ use oxap_protocol::{
 };
 use oxap_provider::{ToolCall, ToolResult};
 
+use crate::permission::gate;
 use crate::session::Session;
-use crate::{CAPABILITY_REVISION, ENDPOINT_ID, NATIVE_SOURCE};
+use crate::{PermissionMode, CAPABILITY_REVISION, ENDPOINT_ID, NATIVE_SOURCE};
 
 pub(crate) const JOURNAL_CAPACITY: usize = 1 << 16;
 pub(crate) const QUEUE_CAPACITY: usize = 8;
@@ -49,6 +51,8 @@ pub struct Adapter {
     execute: Execute,
     runtime: Runtime,
     workspace_root: String,
+    permission_mode: PermissionMode,
+    permission_store: Option<PathBuf>,
 }
 
 impl Adapter {
@@ -61,6 +65,8 @@ impl Adapter {
             execute: Arc::new(execute),
             runtime: Runtime::default(),
             workspace_root: String::new(),
+            permission_mode: PermissionMode::default(),
+            permission_store: None,
         }
     }
 
@@ -69,12 +75,18 @@ impl Adapter {
         self
     }
 
-    fn system_prompt(&self, request: &OpenRequest) -> Option<String> {
-        let named = request.metadata.get("oxap").and_then(|settings| {
-            let root = settings.get("workspace_root")?.as_str()?;
-            (!root.is_empty()).then_some(root)
-        });
-        let workspace = match named.unwrap_or(&self.workspace_root) {
+    pub fn with_permission_mode(mut self, mode: PermissionMode) -> Self {
+        self.permission_mode = mode;
+        self
+    }
+
+    pub fn with_permission_store(mut self, store: impl Into<PathBuf>) -> Self {
+        self.permission_store = Some(store.into());
+        self
+    }
+
+    fn system_prompt(&self, workspace_root: &str) -> Option<String> {
+        let workspace = match workspace_root {
             "" => None,
             root => Some(format!(
                 "Default workspace root: {root}\n\
@@ -103,19 +115,33 @@ impl AdapterContract for Adapter {
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             admit(&request)?;
-            let system_prompt = self.system_prompt(&request);
+            let root = named(&request, "workspace_root").filter(|root| !root.is_empty());
+            let root = root.unwrap_or(&self.workspace_root);
+            let mode = named(&request, "permission_mode").and_then(PermissionMode::named);
+            let gate = gate(
+                mode.unwrap_or(self.permission_mode),
+                root,
+                self.permission_store.as_deref(),
+                self.agent.gate.clone(),
+            );
+            let system_prompt = self.system_prompt(root);
             let id = match request.session_id.as_str() {
                 "" => self.runtime.new_id("session").into(),
                 _ => request.session_id,
             };
             let agent = Config {
                 system_prompt,
+                gate: Some(gate),
                 ..self.agent.clone()
             };
             let session = Session::new(id, agent, self.execute.clone(), self.runtime.clone());
             Ok(Box::new(session) as Box<dyn SessionContract>)
         })
     }
+}
+
+fn named<'a>(request: &'a OpenRequest, setting: &str) -> Option<&'a str> {
+    request.metadata.get("oxap")?.get(setting)?.as_str()
 }
 
 pub(crate) fn unadvertised(feature: &str) -> Error {

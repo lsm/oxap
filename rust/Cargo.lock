@@ -1165,6 +1165,7 @@ dependencies = [
  "oxap-protocol",
  "oxap-provider",
  "oxap-provider-catalog",
+ "oxap-tools",
  "serde",
  "serde_json",
 ]
