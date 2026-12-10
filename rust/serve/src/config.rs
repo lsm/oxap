@@ -157,6 +157,11 @@ impl Registry {
             } else {
                 entry.kind.clone()
             };
+            if kind == "oxap" {
+                return Err(refuse(
+                    "unavailable: type \"oxap\" is not served by the Rust server".into(),
+                ));
+            }
             let built: Arc<dyn oxap_adapter::Adapter> = match kind.as_str() {
                 "memory" => Arc::new(options.memory(entry.journal_capacity as usize, raw)),
                 "acp" => {
@@ -339,11 +344,6 @@ impl Registry {
                         .map_err(|err| refuse(err.to_string()))?
                         .with_runtime(runtime.clone()),
                     )
-                }
-                "oxap" => {
-                    return Err(refuse(
-                        "unavailable: type \"oxap\" is not served by the Rust server".into(),
-                    ))
                 }
                 other => return Err(refuse(format!("unknown type {other:?}"))),
             };
