@@ -18,6 +18,7 @@ use oxap_protocol::{
 use oxap_provider::{ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
 
+use crate::cwd::carried;
 use crate::permission::{gate, FEATURE_PERMISSIONS};
 use crate::session::Session;
 use crate::tools::{attach_support, native_source, Reach, SessionTools};
@@ -111,10 +112,11 @@ impl Adapter {
             "" => None,
             root => Some(format!(
                 "Default workspace root: {root}\n\
-                 Pass the default workspace root as `workspace_root`, or name another directory \
-                 inside the root to work there instead; an absolute path is used as written. A \
-                 `cd` inside a command does not persist: every call starts in the directory it \
-                 names."
+                 Pass the default workspace root as `workspace_root` to work in the session's \
+                 current working directory, or name another directory inside the root to work \
+                 there instead; an absolute path is used as written. A `cd` in a `Shell` call \
+                 changes the working directory, and its result reports the directory as a \
+                 `cwd:` line."
             )),
         };
         let parts: Vec<String> = self
@@ -150,14 +152,16 @@ impl AdapterContract for Adapter {
                 asks,
             );
             let system_prompt = self.system_prompt(root);
-            let id = match request.session_id.as_str() {
-                "" => self.runtime.new_id("session").into(),
-                _ => request.session_id,
-            };
+            let foreign = tools.mcp.tools().iter().map(|tool| tool.name.clone());
             let agent = Config {
                 system_prompt,
                 gate: Some(gate),
                 ..self.agent.clone()
+            };
+            let agent = carried(agent, root, foreign.collect());
+            let id = match request.session_id.as_str() {
+                "" => self.runtime.new_id("session").into(),
+                _ => request.session_id,
             };
             let session = Session::new(
                 id,
