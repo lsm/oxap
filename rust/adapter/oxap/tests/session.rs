@@ -395,3 +395,38 @@ fn an_open_is_refused_without_a_participant_or_with_a_feature_it_does_not_offer(
     };
     assert_eq!(refused_feature(refusal(reasons)), "session.reasoning");
 }
+
+#[test]
+fn a_loop_that_panics_fails_its_run_and_leaves_the_session_closable() {
+    let adapter = adapter(config(vec![calls("{}")]));
+    let session = open(&adapter);
+    let events = run(&adapter, session.as_ref(), "read it", "submit-1");
+    let failed = events.last().unwrap();
+    assert_eq!(failed.envelope_type.as_str(), "run.failed");
+    assert_eq!(
+        payload(failed)["error"]["message"],
+        "the agent loop stopped without ending the run"
+    );
+    let state = block_on(session.state()).unwrap();
+    assert_eq!(state.status, SessionStatus::IDLE);
+    assert_eq!(block_on(session.close()), Ok(()));
+}
+
+#[test]
+fn a_tool_that_panics_is_a_failed_call_and_the_run_goes_on() {
+    let (config, heard) = recorded(vec![calls("{}"), answers("done")]);
+    let adapter = Adapter::new(config, |_| panic!("a broken tool"));
+    let events = run(&adapter, open(&adapter).as_ref(), "read it", "submit-1");
+    let failed = events
+        .iter()
+        .find(|event| event.envelope_type.as_str() == "action.call.failed")
+        .expect("the call fails");
+    let reason = "the tool \"Read\" panicked";
+    assert_eq!(payload(failed)["error"]["message"], reason);
+    assert_eq!(
+        events.last().unwrap().envelope_type.as_str(),
+        "run.completed"
+    );
+    let last = said(&heard.try_iter().last().unwrap());
+    assert_eq!(last.last().unwrap(), &format!("tool: {reason}"));
+}
