@@ -78,17 +78,17 @@ fn adopt(cwd: &Mutex<String>, root: &str, call: &ToolCall, result: &mut ToolResu
         .as_ref()
         .and_then(|args| args.get("workspace_root"))
         .and_then(Value::as_str);
-    let real = inside(root, reported);
+    let under = inside(root, reported);
     let unmoved = started.is_some_and(|started| {
-        started == reported
-            || real.is_some() && fs::canonicalize(started).ok() == real.as_deref().map(Into::into)
+        let real = |path: &str| fs::canonicalize(path).ok();
+        started == reported || under.is_some() && real(started) == real(reported)
     });
     if unmoved {
         return;
     }
     let mut current = cwd.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(real) = real {
-        *current = real;
+    if let Some(under) = under {
+        *current = under;
     }
     if let Some(ContentPart::Text(last)) = result.parts.last_mut() {
         last.text = format!("{}\ncwd: {}", last.text, current);
@@ -96,8 +96,10 @@ fn adopt(cwd: &Mutex<String>, root: &str, call: &ToolCall, result: &mut ToolResu
 }
 
 fn inside(root: &str, directory: &str) -> Option<String> {
-    let root = fs::canonicalize(root).ok()?;
     let real = fs::canonicalize(directory).ok()?;
-    let real = real.starts_with(&root).then_some(real)?;
-    real.to_str().map(str::to_owned)
+    let below = real.strip_prefix(fs::canonicalize(root).ok()?).ok()?;
+    match below.as_os_str().is_empty() {
+        true => Some(root.to_owned()),
+        false => Path::new(root).join(below).to_str().map(str::to_owned),
+    }
 }
