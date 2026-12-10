@@ -73,6 +73,14 @@ The tool list and the session state name the source of every tool, `oxap` for
 the host's own. Zig also gives its own tools a title; the Rust loop's `Tool` has
 none, so only attached tools carry one here.
 
+A `steer` submit adds guidance to the running run, or to the one it names, and
+opens no stream of its own. The loop takes it after its current tool result or
+turn, and the run reports `run.steer.applied` with that boundary; guidance still
+waiting when the run ends is reported as `run.steer.dropped` before the run's
+last event. A steer to no running run, a queued or finished one, or one being
+cancelled is refused with the reason, and a steer cannot choose tools. Zig does
+the same.
+
 A submit's `tool_choice` limits the tools offered to the model for that run
 alone, attached ones included. A choice that is not the typed policy refuses the
 submit. A name outside the tool list is admitted and offers nothing, because the
@@ -81,8 +89,8 @@ satisfiable; Zig refuses it. A call to a tool the run left out fails with
 `refused_by_policy` and does not run.
 
 Not connected yet, and not advertised: input requests, provided tools, the model
-list, steering, compaction on request, model selection, live settings,
-background tasks and reopening a saved session.
+list, compaction on request, model selection, live settings, background tasks
+and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:

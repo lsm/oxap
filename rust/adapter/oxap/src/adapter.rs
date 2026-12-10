@@ -12,8 +12,8 @@ use oxap_adapter::{
 use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
-    FEATURE_DELIVERY_QUEUE, FEATURE_OPEN_REOPEN, FEATURE_TOOLS_LIST, FEATURE_TOOL_SELECTION,
-    FEATURE_TOOL_SOURCES_ATTACH, PROFILE, VERSION,
+    FEATURE_DELIVERY_QUEUE, FEATURE_DELIVERY_STEER, FEATURE_OPEN_REOPEN, FEATURE_TOOLS_LIST,
+    FEATURE_TOOL_SELECTION, FEATURE_TOOL_SOURCES_ATTACH, PROFILE, VERSION,
 };
 use oxap_provider::{ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
@@ -41,8 +41,9 @@ const NATIVE: [&str; 12] = [
     FEATURE_TOOLS_LIST,
 ];
 
-const EXPLAINED: [(&str, &str); 2] = [
+const EXPLAINED: [(&str, &str); 3] = [
     ("run.cancel", "cancelling a run leaves its session open"),
+    (FEATURE_DELIVERY_STEER, "guidance joins the running loop after its current tool result or turn; guidance still waiting when the run ends is dropped"),
     (FEATURE_PERMISSIONS, "ask mode waits for the declared responder, and approve_always or reject_always settles a call that names a path or a command for the rest of the session; bypass mode skips prompts"),
 ];
 

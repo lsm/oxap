@@ -4,6 +4,7 @@ use oxap_adapter::gojson::reject_duplicate_keys;
 use oxap_adapter::runtime::Runtime;
 use oxap_agent::{Event, RunResult, Termination, ToolUsage};
 use oxap_protocol::*;
+use oxap_provider::Message as LoopMessage;
 use oxap_provider::{
     ArtifactReference, ContentPart as LoopPart, StopReason, ToolCall, ToolResult,
     Usage as LoopUsage,
@@ -15,6 +16,12 @@ use serde_json::{json, Value};
 
 use crate::permission::{choices, grants};
 use crate::{CAPABILITY_REVISION, ENDPOINT_ID, NATIVE_SOURCE};
+
+pub(crate) struct Steer {
+    pub(crate) submission_id: SubmissionId,
+    pub(crate) request_id: EnvelopeId,
+    pub(crate) message_ids: Vec<MessageId>,
+}
 
 pub struct RunEvents {
     runtime: Runtime,
@@ -29,6 +36,8 @@ pub struct RunEvents {
     spent: LoopUsage,
     context_tokens: u64,
     choice: Option<ToolChoice>,
+    steers: Vec<Steer>,
+    after_tool: bool,
 }
 
 impl RunEvents {
@@ -46,6 +55,8 @@ impl RunEvents {
             spent: LoopUsage::default(),
             context_tokens: 0,
             choice: None,
+            steers: Vec::new(),
+            after_tool: false,
         }
     }
 
@@ -57,6 +68,18 @@ impl RunEvents {
     pub(crate) fn with_choice(mut self, choice: Option<ToolChoice>) -> Self {
         self.choice = choice;
         self
+    }
+
+    pub(crate) fn admit_steer(&mut self, steer: Steer) {
+        self.steers.push(steer);
+    }
+
+    pub(crate) fn pending_steers(&self) -> Vec<PendingSteer> {
+        let pending = self.steers.iter().map(|steer| PendingSteer {
+            submission_id: steer.submission_id.clone(),
+            request_id: steer.request_id.clone(),
+        });
+        pending.collect()
     }
 
     pub fn started(&mut self) -> Envelope {
@@ -84,6 +107,18 @@ impl RunEvents {
                 ..ContentPart::default()
             }),
             Event::ReplyEnd(usage) => vec![self.reply_end(&usage)],
+            Event::TurnStart => {
+                self.after_tool = false;
+                Vec::new()
+            }
+            Event::MessageEnd { steering: true, .. } => self.steer_applied(),
+            Event::MessageEnd {
+                message: LoopMessage::ToolResult(_),
+                ..
+            } => {
+                self.after_tool = true;
+                Vec::new()
+            }
             Event::ToolCallRequested(call) if self.is_open(&call) => Vec::new(),
             Event::ToolCallGated(call) | Event::ToolCallRequested(call) => self.call_started(call),
             Event::ToolCallResolved { result, usage, .. } => match self.open_call.take() {
@@ -202,7 +237,40 @@ impl RunEvents {
     fn close_open(&mut self) -> Vec<Envelope> {
         let mut events = self.cancel_open_call();
         events.extend(self.permission_resolved(None));
+        for steer in std::mem::take(&mut self.steers) {
+            let dropped = RunSteerDroppedPayload {
+                session_id: self.session_id.clone(),
+                run_id: self.run_id.clone(),
+                submission_id: steer.submission_id,
+                request_id: steer.request_id,
+                reason: ProtocolError {
+                    code: "run_terminated".into(),
+                    message: "the run ended before the guidance was applied".into(),
+                    ..ProtocolError::default()
+                },
+            };
+            events.push(self.event(EnvelopeType::RUN_STEER_DROPPED, dropped));
+        }
         events
+    }
+
+    fn steer_applied(&mut self) -> Vec<Envelope> {
+        if self.steers.is_empty() {
+            return Vec::new();
+        }
+        let steer = self.steers.remove(0);
+        let applied = RunSteerAppliedPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            submission_id: steer.submission_id,
+            request_id: steer.request_id,
+            message_ids: steer.message_ids,
+            boundary: match self.after_tool {
+                true => SteerBoundary::TOOL_RESULT,
+                false => SteerBoundary::TURN,
+            },
+        };
+        vec![self.event(EnvelopeType::RUN_STEER_APPLIED, applied)]
     }
 
     fn event(&mut self, kind: EnvelopeType, payload: impl Serialize) -> Envelope {
