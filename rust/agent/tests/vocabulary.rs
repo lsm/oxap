@@ -34,7 +34,7 @@ fn call_part(id: &str, name: &str) -> ContentPart {
 }
 
 #[test]
-fn event_kinds_match_the_go_loop_and_only_agent_end_and_run_failed_are_terminal() {
+fn every_event_has_its_own_kind_and_only_agent_end_and_run_failed_are_terminal() {
     let result = RunResult {
         messages: Vec::new(),
         final_message: reply(StopReason::Stop, Vec::new()),
@@ -47,6 +47,7 @@ fn event_kinds_match_the_go_loop_and_only_agent_end_and_run_failed_are_terminal(
         Event::TurnStart,
         Event::TextDelta("a".into()),
         Event::ReasoningDelta("b".into()),
+        Event::ReplyEnd(Default::default()),
         Event::MessageStart(oxap_provider::Message::Assistant(reply(
             StopReason::Stop,
             Vec::new(),
@@ -78,6 +79,7 @@ fn event_kinds_match_the_go_loop_and_only_agent_end_and_run_failed_are_terminal(
             "turn_start",
             "text_delta",
             "reasoning_delta",
+            "reply_end",
             "message_start",
             "message_end",
             "tool_call_requested",

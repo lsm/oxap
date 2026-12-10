@@ -10,9 +10,12 @@ opening event and `project` the events for each loop event, numbered from one:
 - text and reasoning deltas become `content.delta`, and the end of each reply a
   `content.completed` with that reply's tokens;
 - a tool call becomes `action.call.requested` and `action.call.started`, then
-  one `completed`, `failed` or `cancelled`. A result holding an image is
-  carried as content parts, any other as the tool's details with its text under
-  the `oxap` extension;
+  one `completed`, `failed` or `cancelled`. A cancelled loop may drop a call's
+  end when its event buffer is full, so a call still open when the run ends is
+  cancelled first. Arguments that are not one valid JSON document, or that
+  repeat a key, are carried as a string of their exact text. A result holding an
+  image is carried as content parts, any other as the tool's details with its
+  text under the `oxap` extension;
 - the end of the loop becomes one `run.completed`, `run.failed` or
   `run.cancelled` with the run's total tokens.
 

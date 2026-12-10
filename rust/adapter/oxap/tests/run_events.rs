@@ -532,3 +532,55 @@ fn an_unrequested_call_after_a_reported_one_stays_unreported() {
         ]
     );
 }
+
+#[test]
+fn a_call_whose_end_was_never_seen_is_cancelled_before_the_run_ends() {
+    let unended = |event: &LoopEvent| {
+        !matches!(
+            event,
+            LoopEvent::ToolCallResolved { .. } | LoopEvent::ToolCallCancelled { .. }
+        )
+    };
+    let cancelled = project_seeing(vec![calls("{}")], unended, |run, event| {
+        if matches!(event, LoopEvent::ToolCallRequested(_)) {
+            run.cancel();
+        }
+    });
+    assert_eq!(
+        cancelled.kinds()[3..],
+        [
+            "action.call.started",
+            "action.call.cancelled",
+            "run.cancelled"
+        ]
+    );
+    let closed = Turn::Reply(Vec::new());
+    let failed = project_seeing(
+        vec![calls("{}"), closed],
+        unended,
+        resolving(ToolResult::default()),
+    );
+    assert_eq!(
+        failed.kinds()[3..],
+        ["action.call.started", "action.call.cancelled", "run.failed"]
+    );
+}
+
+#[test]
+fn arguments_that_are_not_one_valid_document_are_reported_as_their_exact_text() {
+    for arguments in [
+        "{\"path\": \"a\nb\"}",
+        "{\"path\": \"a\rb\"}",
+        r#"{"path": "a", "path": "b"}"#,
+        r#"{"path": "a"} {}"#,
+    ] {
+        let run = project(
+            vec![calls(arguments), answers("done")],
+            resolving(ToolResult::default()),
+        );
+        assert_eq!(
+            run.payload("action.call.requested")["arguments_json"],
+            arguments
+        );
+    }
+}

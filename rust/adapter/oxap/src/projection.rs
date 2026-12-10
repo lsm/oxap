@@ -1,3 +1,4 @@
+use oxap_adapter::gojson::reject_duplicate_keys;
 use oxap_adapter::runtime::Runtime;
 use oxap_agent::{Event, RunResult, Termination};
 use oxap_protocol::*;
@@ -16,7 +17,7 @@ pub struct RunEvents {
     run_id: RunId,
     model_id: String,
     message_id: Option<MessageId>,
-    call_open: bool,
+    open_call: Option<ToolCall>,
     sequence: u64,
     spent: LoopUsage,
 }
@@ -29,7 +30,7 @@ impl RunEvents {
             run_id,
             model_id,
             message_id: None,
-            call_open: false,
+            open_call: None,
             sequence: 0,
             spent: LoopUsage::default(),
         }
@@ -60,18 +61,22 @@ impl RunEvents {
                 ..ContentPart::default()
             }),
             Event::ReplyEnd(usage) => vec![self.reply_end(&usage)],
-            Event::ToolCallRequested(call) => self.call_started(&call),
-            Event::ToolCallResolved { .. } | Event::ToolCallCancelled { .. }
-                if !std::mem::take(&mut self.call_open) =>
-            {
-                Vec::new()
+            Event::ToolCallRequested(call) => self.call_started(call),
+            Event::ToolCallResolved { result, .. } => match self.open_call.take() {
+                Some(call) => vec![self.call_ended(&call, result)],
+                None => Vec::new(),
+            },
+            Event::ToolCallCancelled { .. } => self.cancel_open_call(),
+            Event::AgentEnd(result) => {
+                let mut events = self.cancel_open_call();
+                events.push(self.settled(&result));
+                events
             }
-            Event::ToolCallResolved { call, result } => vec![self.call_ended(&call, result)],
-            Event::ToolCallCancelled { call, .. } => {
-                vec![self.call_event(EnvelopeType::ACTION_CALL_CANCELLED, self.call(&call))]
+            Event::RunFailed(reason) => {
+                let mut events = self.cancel_open_call();
+                events.push(self.failed(reason));
+                events
             }
-            Event::AgentEnd(result) => vec![self.settled(&result)],
-            Event::RunFailed(reason) => vec![self.failed(reason)],
             _ => Vec::new(),
         }
     }
@@ -146,17 +151,27 @@ impl RunEvents {
         }
     }
 
-    fn call_started(&mut self, call: &ToolCall) -> Vec<Envelope> {
-        self.call_open = true;
+    fn call_started(&mut self, call: ToolCall) -> Vec<Envelope> {
         let requested = ActionCallPayload {
             requested_by: Some(ENDPOINT_ID.into()),
             arguments_json: Some(json_or_string(&call.arguments)),
-            ..self.call(call)
+            ..self.call(&call)
         };
-        vec![
+        let events = vec![
             self.call_event(EnvelopeType::ACTION_CALL_REQUESTED, requested),
-            self.call_event(EnvelopeType::ACTION_CALL_STARTED, self.call(call)),
-        ]
+            self.call_event(EnvelopeType::ACTION_CALL_STARTED, self.call(&call)),
+        ];
+        self.open_call = Some(call);
+        events
+    }
+
+    fn cancel_open_call(&mut self) -> Vec<Envelope> {
+        match self.open_call.take() {
+            Some(call) => {
+                vec![self.call_event(EnvelopeType::ACTION_CALL_CANCELLED, self.call(&call))]
+            }
+            None => Vec::new(),
+        }
     }
 
     fn call_ended(&mut self, call: &ToolCall, result: ToolResult) -> Envelope {
@@ -266,6 +281,9 @@ fn raw(value: &impl Serialize) -> Box<RawValue> {
 
 fn json_or_string(text: &str) -> Box<RawValue> {
     let text = if text.is_empty() { "{}" } else { text };
+    if reject_duplicate_keys(text.as_bytes()).is_err() {
+        return raw(&text);
+    }
     RawValue::from_string(text.replace(['\n', '\r'], " ")).unwrap_or_else(|_| raw(&text))
 }
 
