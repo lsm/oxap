@@ -2,6 +2,8 @@
 
 #[path = "session/mcp.rs"]
 mod mcp;
+#[path = "session/shell.rs"]
+mod shell;
 mod support;
 
 use std::io::{BufRead, BufReader, Read, Write};
