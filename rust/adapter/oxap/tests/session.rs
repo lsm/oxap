@@ -816,9 +816,11 @@ fn a_run_cancelled_before_its_worker_starts_never_lets_two_runs_overlap() {
 
 #[test]
 fn cancelling_a_run_ends_its_open_call_and_signals_the_tool() {
+    let (entered, running) = bounded(1);
     let (seen, signalled) = bounded(1);
     let (config, heard) = recorded(vec![calls("{}"), answers("ok")]);
     let adapter = Adapter::new(config, move |_, cancel| {
+        entered.send(()).unwrap();
         let _closed_by_cancel = cancel.done().recv_timeout(WAIT);
         seen.send(cancel.is_cancelled()).unwrap();
         ToolResult::default()
@@ -826,6 +828,7 @@ fn cancelling_a_run_ends_its_open_call_and_signals_the_tool() {
     let session = open(&adapter);
     let (admission, mut stream) = submit(session.as_ref(), prompt("hi"), "submit-1").unwrap();
     let mut events = until(&mut stream, "action.call.started");
+    assert_eq!(running.recv_timeout(WAIT), Ok(()));
     cancel(session.as_ref(), admission.run_id.as_ref()).unwrap();
     assert_eq!(signalled.recv_timeout(WAIT), Ok(true));
     events.extend(drain(&mut stream, WAIT));
