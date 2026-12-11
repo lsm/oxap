@@ -28,3 +28,9 @@ while its tool results exceed 6000 bytes, and has the model `Read` a
 To see it bite, make `withhold_largest` in `rust/agent/src/run.rs` return
 `false` at once: the run ends `run.failed` with `prompt is too long`, and
 four of the five tests fail.
+
+Unlike Zig, a run that still overflows ends with the provider's refusal as it
+is: Zig's `failureNote` appends `input_dropped_note` to it and sets
+`turn_end.input_dropped`, which only its TUI session store reads, to leave the
+unfitting input out of a saved session. The Rust tree has no session store yet,
+so the note and the flag belong with saved sessions (row 16 of #2256).
