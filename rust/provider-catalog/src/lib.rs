@@ -103,6 +103,8 @@ pub struct Provider {
     pub oauth_origin: Option<OAuthOrigin>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub docs: String,
+    #[serde(skip)]
+    pub withholds_stored: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

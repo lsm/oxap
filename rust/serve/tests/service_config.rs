@@ -710,14 +710,25 @@ fn custom_turn(provider: Value, environment: &[(&str, &str)]) -> (Vec<String>, V
     if provider.get("models").is_none() {
         provider["models"] = json!([{"id": "local", "name": "Local Model"}]);
     }
-    std::fs::create_dir(home.path().join(".oxap")).unwrap();
-    let file = home.path().join(".oxap/providers.json");
-    std::fs::write(file, json!({"providers": [provider]}).to_string()).unwrap();
+    let file = json!({"providers": [provider]});
+    let model = "gateway/openai-completions@local";
+    provider_turn(home.path(), &file, &seen, model, environment)
+}
+
+fn provider_turn(
+    home: &Path,
+    file: &Value,
+    seen: &Receiver<String>,
+    model: &str,
+    environment: &[(&str, &str)],
+) -> (Vec<String>, Value, String) {
+    std::fs::create_dir_all(home.join(".oxap")).unwrap();
+    std::fs::write(home.join(".oxap/providers.json"), file.to_string()).unwrap();
     let config = json!({"agent": {
         "stdio": "multi_session",
-        "adapters": {"native": {"type": "oxap", "model": "gateway/openai-completions@local"}},
+        "adapters": {"native": {"type": "oxap", "model": model}},
     }});
-    let mut command = server(home.path(), &config, &[]);
+    let mut command = server(home, &config, &[]);
     command.envs(environment.iter().copied());
     let mut served = Served::start(command);
     let opening = envelope("session.open.request", json!({"session_id": "s"}));
@@ -732,12 +743,65 @@ fn custom_turn(provider: Value, environment: &[(&str, &str)]) -> (Vec<String>, V
         json!({"session_id": "s", "delivery": "auto", "messages": [message]}),
     );
     served.send("submit", json!({"session_id": "s", "request": submit}));
-    let events = served.until(|line| line["envelope"]["type"] == "run.completed");
-    let mut heads = vec![seen.recv_timeout(WAIT).unwrap()];
-    while !heads.last().unwrap().starts_with("post ") {
-        heads.push(seen.recv_timeout(WAIT).unwrap());
-    }
+    let ended = ["run.completed", "run.failed"];
+    let events = served.until(|line| ended.iter().any(|kind| line["envelope"]["type"] == *kind));
+    let heads = seen.try_iter().collect();
     (heads, listed, serde_json::to_string(&events).unwrap())
+}
+
+fn override_turn(forwards: bool) -> (Vec<String>, Value, String) {
+    let home = tempfile::tempdir().unwrap();
+    let (base, seen) = self::provider();
+    let row = json!({"id": "openrouter", "base_url": format!("{base}/v1"), "carries_version": true,
+                     "forwards_credential": forwards, "headers": {"X-Tenant": "acme"},
+                     "models": [{"id": "local", "name": "Local Model"}]});
+    std::fs::create_dir(home.path().join(".oxap")).unwrap();
+    let stored = json!({"openrouter": {"api_key": "fixture-stored-key"}});
+    std::fs::write(home.path().join(".oxap/auth.json"), stored.to_string()).unwrap();
+    let file = json!({"overrides": [row]});
+    let model = "openrouter/openai-completions@local";
+    provider_turn(home.path(), &file, &seen, model, &[])
+}
+
+#[test]
+fn an_overridden_catalog_row_lists_and_runs_through_its_new_address_without_the_stored_key() {
+    let (heads, listed, said) = override_turn(false);
+    let models = listed["models"].as_array().unwrap().iter();
+    let named: Vec<_> = models
+        .filter(|model| model["id"].as_str().unwrap().starts_with("openrouter/"))
+        .map(|model| {
+            (
+                model["id"].as_str().unwrap(),
+                model["display_name"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        named,
+        [("openrouter/openai-completions@local", "Local Model")]
+    );
+    let asked = &heads[0];
+    assert!(asked.starts_with("get /v1/models "), "{asked}");
+    assert!(asked.contains("x-tenant: acme\r\n"), "{asked}");
+    assert!(
+        heads.iter().all(|head| !head.contains("authorization:")),
+        "{heads:?}"
+    );
+    assert!(
+        heads.iter().all(|head| !head.starts_with("post ")),
+        "{heads:?}"
+    );
+    assert!(said.contains("run.failed") && !said.contains("fixture-stored-key"));
+}
+
+#[test]
+fn an_override_that_forwards_the_credential_sends_the_stored_key_to_its_new_address() {
+    let (heads, _, said) = override_turn(true);
+    let head = heads.last().unwrap();
+    assert!(head.starts_with("post /v1/chat/completions "), "{head}");
+    assert!(head.contains("authorization: bearer fixture-stored-key\r\n"));
+    assert!(head.contains("x-tenant: acme\r\n"), "{head}");
+    assert!(said.contains("run.completed") && !said.contains("fixture-stored-key"));
 }
 
 #[test]

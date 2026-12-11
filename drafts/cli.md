@@ -201,8 +201,15 @@ no provider; a `base_url` carrying a user, password, query or fragment is
 refused too, so no credential reaches a published endpoint. A custom provider
 lists what its `/v1/models` answers, with its declared key and headers, narrowed
 to the models it declares when it declares any; when the listing fails or is
-empty it lists the declared models. The file's `overrides` are not applied. No
-saved default is read. An open may name
+empty it lists the declared models. An `overrides` row moves a catalogued row
+the catalog loader serves, or `anthropic` or `openai-codex`, to its `base_url`
+on the row's first implemented wire, adds its headers over the catalogued ones,
+and narrows the row's listing to the `models` it names, as Zig does; an address
+set by `OXAP_BASE_URL` or the row's variable wins, and the row then keeps its
+catalogued headers and models. A row moved off its catalogued address gets the
+key its variable holds and never the stored one, unless the row says
+`forwards_credential: true`; with no key it is still listed, through a request
+carrying none. No saved default is read. An open may name
 another listed model; a run cannot. The loop works in the
 server's working directory, runs every call without asking, and may attach the
 document's `tool_sources`, a process inheriting only the variables its entry

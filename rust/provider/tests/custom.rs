@@ -1,12 +1,15 @@
-use oxap_provider::custom::{parse, ConfigError};
+use oxap_provider::custom::{parse, Config, ConfigError};
 use oxap_provider::{DiscoveredModel, ThinkingFormat};
-use oxap_provider_catalog::{Catalog, EnvironmentValue};
+use oxap_provider_catalog::{Catalog, EnvironmentValue, HeaderValue, StoredCredential};
 use serde_json::{json, Value};
 
 fn parsed(providers: Value) -> Result<Vec<oxap_provider::custom::CustomProvider>, ConfigError> {
+    configured(json!({"providers": providers})).map(|config| config.providers)
+}
+
+fn configured(root: Value) -> Result<Config, ConfigError> {
     let environment = [EnvironmentValue::new("TENANT", "acme")];
-    let text = json!({"providers": providers}).to_string();
-    parse(&text, Catalog::embedded(), &environment)
+    parse(&root.to_string(), Catalog::embedded(), &environment)
 }
 
 #[test]
@@ -162,4 +165,106 @@ fn a_listing_is_narrowed_to_the_declared_models_and_fills_the_limits_they_leave_
         })
         .collect();
     assert_eq!(shaped, [("big", 1000, 2000), ("other", 128_000, 4000)]);
+}
+
+#[test]
+fn an_overrides_row_the_zig_loader_refuses_is_refused_whole() {
+    let base = "https://proxy.test/api";
+    let cases = [
+        (json!({"id": "openrouter"}), ConfigError::InvalidConfig),
+        (json!([{"base_url": base}]), ConfigError::MissingProviderId),
+        (json!([{"id": 7}]), ConfigError::WrongTypedOverrideMember),
+        (json!([{"id": "nowhere"}]), ConfigError::UnknownProviderId),
+        (
+            json!([{"id": "github-copilot"}]),
+            ConfigError::UnsupportedOverrideRow,
+        ),
+        (
+            json!([{"id": "openrouter"}, {"id": "openrouter"}]),
+            ConfigError::DuplicateOverride,
+        ),
+        (
+            json!([{"id": "openrouter", "api": "openai-completions"}]),
+            ConfigError::ForbiddenOverrideMember,
+        ),
+        (
+            json!([{"id": "openrouter", "colour": "red"}]),
+            ConfigError::ForbiddenOverrideMember,
+        ),
+        (
+            json!([{"id": "openrouter", "forwards_credential": "yes"}]),
+            ConfigError::WrongTypedOverrideMember,
+        ),
+        (
+            json!([{"id": "openrouter", "headers": []}]),
+            ConfigError::WrongTypedOverrideMember,
+        ),
+        (
+            json!([{"id": "openrouter", "models": {}}]),
+            ConfigError::WrongTypedOverrideMember,
+        ),
+        (
+            json!([{"id": "openrouter", "base_url": "/v1"}]),
+            ConfigError::MissingBaseUrl,
+        ),
+        (
+            json!([{"id": "openrouter", "base_url": "https://user:secret@proxy.test"}]),
+            ConfigError::InvalidBaseUrl,
+        ),
+        (
+            json!([{"id": "openrouter", "headers": {"X": {"env": "UNSET"}}}]),
+            ConfigError::MissingHeaderEnvironment,
+        ),
+    ];
+    for (overrides, expected) in cases {
+        let refused = configured(json!({"overrides": overrides})).err();
+        assert_eq!(refused, Some(expected), "{overrides}");
+    }
+}
+
+#[test]
+fn an_override_moves_a_catalogued_row_and_withholds_its_stored_key_unless_told_to_forward_it() {
+    let stored = StoredCredential {
+        api_key: Some("fixture-stored-key".into()),
+        oauth_access: None,
+    };
+    let row = |overrides: Value, environment: &[EnvironmentValue]| {
+        let config = configured(json!({"overrides": overrides})).unwrap();
+        let mut catalog = Catalog::embedded().clone();
+        let applied = config.overrides[0].apply(&mut catalog, environment);
+        let keyed = catalog.lookup_credential(&[], Some(&stored), "openrouter");
+        (
+            applied,
+            catalog.provider("openrouter").unwrap().clone(),
+            keyed,
+        )
+    };
+    let moved = json!([{"id": "openrouter", "base_url": "https://proxy.test/api/v1/",
+                        "headers": {"X-Tenant": {"env": "TENANT"}}}]);
+    let (applied, held, keyed) = row(moved.clone(), &[]);
+    assert!(applied && keyed.is_none());
+    assert_eq!(held.endpoints[0].base_url, "https://proxy.test/api");
+    assert!(!held.endpoints[0].carries_version);
+    let tenant = HeaderValue::Environment {
+        env: "TENANT".into(),
+    };
+    assert_eq!(held.headers.get("X-Tenant"), Some(&tenant));
+
+    let forwarded = json!([{"id": "openrouter", "base_url": "https://proxy.test/api/v1",
+                            "carries_version": true, "forwards_credential": true}]);
+    let (_, held, keyed) = row(forwarded, &[]);
+    assert_eq!(held.endpoints[0].base_url, "https://proxy.test/api/v1");
+    assert!(held.endpoints[0].carries_version && keyed.is_some());
+
+    let catalogued = json!([{"id": "openrouter", "base_url": "https://openrouter.ai/api/v1",
+                             "carries_version": true}]);
+    assert!(row(catalogued, &[]).2.is_some());
+
+    let elsewhere = [EnvironmentValue::new(
+        "OXAP_BASE_URL",
+        "https://env.test/v1",
+    )];
+    let (applied, held, keyed) = row(moved, &elsewhere);
+    assert!(!applied && keyed.is_some() && held.headers.is_empty());
+    assert_eq!(held.endpoints[0].base_url, "https://openrouter.ai/api/v1");
 }

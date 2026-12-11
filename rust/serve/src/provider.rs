@@ -459,7 +459,13 @@ fn runner(
             .matches_oauth_base_url("anthropic", &url)
             .then_some((resolve, url))
     });
-    let customs = oxap_provider::custom::load(&catalog, &environment);
+    let config = oxap_provider::custom::load(&catalog, &environment);
+    let overrides: Vec<_> = config
+        .overrides
+        .iter()
+        .filter(|held| held.apply(&mut catalog, &environment))
+        .collect();
+    let customs = config.providers;
     catalog
         .providers
         .extend(customs.iter().map(|custom| custom.row.clone()));
@@ -483,6 +489,14 @@ fn runner(
         false => Discovery::default(),
     };
     found.models.extend(copilot_models(&catalog, &store));
+    for held in overrides {
+        let wire = catalog
+            .provider(&held.id)
+            .map_or("", |row| row.first_implemented_wire());
+        held.narrow(&mut found.models, |model| {
+            discoverer.catalog_model(&held.id, wire, model)
+        });
+    }
     for custom in &customs {
         let listing = discover.then(|| discoverer.custom_listing(&custom.row.id));
         found
