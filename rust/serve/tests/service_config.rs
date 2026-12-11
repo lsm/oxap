@@ -567,34 +567,26 @@ fn provider() -> (String, Receiver<String>) {
     (base, seen)
 }
 
-#[test]
-fn a_served_native_session_runs_on_a_custom_provider_from_the_home_provider_file() {
+fn custom_turn(provider: Value, environment: &[(&str, &str)]) -> (String, Value, String) {
     let home = tempfile::tempdir().unwrap();
-    let (base, seen) = provider();
-    let declared = json!({"providers": [{
-        "id": "gateway", "base_url": format!("{base}/v1/"),
-        "auth": {"env": "GATEWAY_KEY"}, "headers": {"X-Tenant": {"env": "TENANT"}},
-        "models": [{"id": "local", "name": "Local Model"}],
-    }]});
+    let (base, seen) = self::provider();
+    let mut provider = provider;
+    provider["base_url"] = json!(format!("{base}/v1/"));
+    provider["models"] = json!([{"id": "local", "name": "Local Model"}]);
     std::fs::create_dir(home.path().join(".oxap")).unwrap();
     let file = home.path().join(".oxap/providers.json");
-    std::fs::write(file, declared.to_string()).unwrap();
+    std::fs::write(file, json!({"providers": [provider]}).to_string()).unwrap();
     let config = json!({"agent": {
         "stdio": "multi_session",
         "adapters": {"native": {"type": "oxap", "model": "gateway/openai-completions@local"}},
     }});
     let mut command = server(home.path(), &config, &[]);
-    command
-        .env("GATEWAY_KEY", "fixture-gateway-key")
-        .env("TENANT", "acme");
+    command.envs(environment.iter().copied());
     let mut served = Served::start(command);
     let opening = envelope("session.open.request", json!({"session_id": "s"}));
     served.ask("open", json!({"adapter": "native", "request": opening}));
     let opted = json!({"session_id": "s", "allow_degraded_features": ["models.list"]});
     let listed = served.ask("models", opted)["payload"].clone();
-    let mut models = listed["models"].as_array().unwrap().iter();
-    let local = models.find(|model| model["id"] == "gateway/openai-completions@local");
-    assert_eq!(local.unwrap()["display_name"], "Local Model", "{listed}");
 
     served.ask("events", json!({"session_id": "s"}));
     let message = json!({"role": "user", "content": [{"type": "text", "text": "go"}]});
@@ -605,9 +597,29 @@ fn a_served_native_session_runs_on_a_custom_provider_from_the_home_provider_file
     served.send("submit", json!({"session_id": "s", "request": submit}));
     let events = served.until(|line| line["envelope"]["type"] == "run.completed");
     let head = seen.recv_timeout(WAIT).unwrap();
+    (head, listed, serde_json::to_string(&events).unwrap())
+}
+
+#[test]
+fn a_served_native_session_runs_on_a_custom_provider_from_the_home_provider_file() {
+    let declared = json!({"id": "gateway", "auth": {"env": "GATEWAY_KEY"},
+                          "headers": {"X-Tenant": {"env": "TENANT"}}});
+    let environment = [("GATEWAY_KEY", "fixture-gateway-key"), ("TENANT", "acme")];
+    let (head, listed, said) = custom_turn(declared, &environment);
+    let mut models = listed["models"].as_array().unwrap().iter();
+    let local = models.find(|model| model["id"] == "gateway/openai-completions@local");
+    assert_eq!(local.unwrap()["display_name"], "Local Model", "{listed}");
     assert!(head.starts_with("post /v1/chat/completions "), "{head}");
     assert!(head.contains("authorization: bearer fixture-gateway-key\r\n"));
     assert!(head.contains("x-tenant: acme\r\n"), "{head}");
-    let said = serde_json::to_string(&events).unwrap();
     assert!(!said.contains("fixture-gateway-key"));
+}
+
+#[test]
+fn a_custom_provider_without_auth_sends_only_the_authorization_it_declares() {
+    let declared = json!({"id": "gateway", "auth": "none",
+                          "headers": {"Authorization": "Basic fixture"}});
+    let (head, _, _) = custom_turn(declared, &[]);
+    assert_eq!(head.matches("authorization:").count(), 1, "{head}");
+    assert!(head.contains("authorization: basic fixture\r\n"), "{head}");
 }
