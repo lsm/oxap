@@ -12,14 +12,14 @@ use oxap_adapter::{
 use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
-    FEATURE_DELIVERY_QUEUE, FEATURE_OPEN_REOPEN, FEATURE_TOOLS_LIST, FEATURE_TOOL_SOURCES_ATTACH,
-    PROFILE, VERSION,
+    FEATURE_DELIVERY_QUEUE, FEATURE_MODELS_LIST, FEATURE_OPEN_REOPEN, FEATURE_TOOLS_LIST,
+    FEATURE_TOOL_SOURCES_ATTACH, PROFILE, VERSION,
 };
-use oxap_provider::{ToolCall, ToolResult};
+use oxap_provider::{Model, ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
 
 use crate::permission::{gate, FEATURE_PERMISSIONS};
-use crate::session::Session;
+use crate::session::{model_ref, Session};
 use crate::tools::{attach_support, native_source, Reach, SessionTools};
 use crate::{PermissionMode, CAPABILITY_REVISION, ENDPOINT_ID};
 
@@ -46,7 +46,8 @@ const EXPLAINED: [(&str, &str); 2] = [
     (FEATURE_PERMISSIONS, "ask mode waits for the declared responder, and approve_always or reject_always settles a call that names a path or a command for the rest of the session; bypass mode skips prompts"),
 ];
 
-const DEGRADED: [(&str, &str); 3] = [
+const DEGRADED: [(&str, &str); 4] = [
+    (FEATURE_MODELS_LIST, "the catalog is the one the adapter was built with; it never moves while the process runs"),
     ("session.state", "the state is live; no transcript is replayed and a session does not outlive the process"),
     ("run.replay", "up to 65536 events across the session's runs are retained in process memory"),
     ("content.image", "an image is reported only as part of a tool's result; image parts in a submitted message are dropped"),
@@ -57,8 +58,9 @@ pub(crate) type Execute = Arc<dyn Fn(&ToolCall, &Cancel) -> ToolResult + Send + 
 #[derive(Clone)]
 pub struct Adapter {
     agent: Config,
-    execute: Execute,
-    runtime: Runtime,
+    pub(crate) execute: Execute,
+    pub(crate) runtime: Runtime,
+    models: Vec<Model>,
     workspace_root: String,
     permission_mode: PermissionMode,
     permission_store: Option<PathBuf>,
@@ -74,11 +76,17 @@ impl Adapter {
             agent,
             execute: Arc::new(execute),
             runtime: Runtime::default(),
+            models: Vec::new(),
             workspace_root: String::new(),
             permission_mode: PermissionMode::default(),
             permission_store: None,
             reach: Reach::default(),
         }
+    }
+
+    pub fn with_models(mut self, models: Vec<Model>) -> Self {
+        self.models = models;
+        self
     }
 
     pub fn with_runtime(mut self, runtime: Runtime) -> Self {
@@ -111,6 +119,13 @@ impl Adapter {
         self
     }
 
+    pub(crate) fn catalog(&self) -> Vec<Model> {
+        let own = model_ref(&self.agent.model);
+        let listed = self.models.iter().any(|model| model_ref(model) == own);
+        let missing = (!listed).then(|| self.agent.model.clone());
+        missing.into_iter().chain(self.models.clone()).collect()
+    }
+
     fn system_prompt(&self, workspace_root: &str) -> Option<String> {
         let workspace = match workspace_root {
             "" => None,
@@ -141,6 +156,12 @@ impl AdapterContract for Adapter {
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
             admit(&request)?;
+            let model = match named(&request, "model").filter(|wanted| !wanted.is_empty()) {
+                Some(wanted) => chosen(&self.catalog(), wanted)?,
+                None => self.agent.model.clone(),
+            };
+            let own_provider = model.provider == self.agent.model.provider;
+            let api_key = self.agent.api_key.clone().filter(|_| own_provider);
             let tools =
                 SessionTools::attach(&self.agent.tools, &request.tool_sources, &self.reach)?;
             let root = named(&request, "workspace_root").filter(|root| !root.is_empty());
@@ -160,22 +181,34 @@ impl AdapterContract for Adapter {
                 _ => request.session_id,
             };
             let agent = Config {
+                model,
+                api_key,
                 system_prompt,
                 gate: Some(gate),
                 ..self.agent.clone()
             };
-            let session = Session::new(
-                id,
-                request.participant.id,
-                agent,
-                tools,
-                asked,
-                self.execute.clone(),
-                self.runtime.clone(),
-            );
+            let session = Session::new(id, request.participant.id, agent, tools, asked, self);
             Ok(Box::new(session) as Box<dyn SessionContract>)
         })
     }
+}
+
+fn chosen(models: &[Model], wanted: &str) -> Result<Model, Error> {
+    let by_ref = models.iter().find(|model| model_ref(model) == wanted);
+    let found = by_ref.or_else(|| on_wire(models, wanted));
+    found
+        .cloned()
+        .ok_or_else(|| Error::ModelNotFound(wanted.into()))
+}
+
+fn on_wire<'a>(models: &'a [Model], wanted: &str) -> Option<&'a Model> {
+    let (provider, rest) = wanted.split_once('/')?;
+    let (wire, id) = rest.split_once('@')?;
+    let named = |model: &&Model| model.provider == provider && model.id == id;
+    models
+        .iter()
+        .filter(named)
+        .find(|model| model.wire() == Some(wire))
 }
 
 fn named<'a>(request: &'a OpenRequest, setting: &str) -> Option<&'a str> {

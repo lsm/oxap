@@ -494,3 +494,46 @@ fn a_served_native_session_calls_a_process_and_an_http_source_and_closes_both() 
         std::thread::sleep(Duration::from_millis(10));
     }
 }
+
+#[test]
+fn a_served_native_session_lists_the_served_catalog_and_opens_on_the_model_it_names() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, _seen) = peers();
+    let config = json!({"agent": {
+        "stdio": "multi_session",
+        "adapters": {"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}},
+    }});
+    let mut command = server(home.path(), &config, &[]);
+    command
+        .env("OPENAI_API_KEY", "fixture")
+        .env("OPENAI_BASE_URL", &base);
+    let mut served = Served::start(command);
+    let open = |id: &str, model: &str| {
+        let metadata = json!({"oxap": {"model": model}});
+        let opening = json!({"session_id": id, "metadata": metadata});
+        let opening = envelope("session.open.request", opening);
+        json!({"adapter": "native", "request": opening})
+    };
+    served.ask("open", open("s", "openai/openai-chat-completions@fixture"));
+    let opted = json!({"session_id": "s", "allow_degraded_features": ["models.list"]});
+    let listed = served.ask("models", opted)["payload"].clone();
+    assert_eq!(
+        listed["current_model_id"],
+        "openai/openai-completions@fixture"
+    );
+    let models = listed["models"].as_array().unwrap();
+    let defaults: Vec<_> = models
+        .iter()
+        .filter(|model| model["default"] == true)
+        .collect();
+    assert_eq!(defaults.len(), 1, "{listed}");
+    assert_eq!(defaults[0]["id"], "openai/openai-completions@fixture");
+    let named = models.iter().all(|model| model["display_name"].is_string());
+    assert!(named, "{listed}");
+
+    served.send("open", open("t", "openai/openai-completions@elsewhere"));
+    let refused = served.until(|line| line["id"] == served.asked && line.get("ok").is_some());
+    let refused = refused.last().unwrap();
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert!(refused.to_string().contains("elsewhere"), "{refused}");
+}
