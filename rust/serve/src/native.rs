@@ -55,8 +55,9 @@ pub(crate) fn adapter(
         endpoint: source["endpoint"].as_str().map(str::to_owned),
         ..ServerConfig::default()
     });
-    let mut adapter = oxap_adapter_oxap::Adapter::new(config, |call, _| {
-        tool::execute(call).unwrap_or_else(|| ToolResult {
+    let mut adapter = oxap_adapter_oxap::Adapter::new(config, |call, cancel| {
+        let cancelled = || cancel.is_cancelled();
+        tool::execute_cancellable(call, None, &cancelled).unwrap_or_else(|| ToolResult {
             tool_call_id: call.id.clone(),
             tool_name: call.name.clone(),
             parts: vec![ContentPart::Text(TextPart {
