@@ -98,6 +98,8 @@ waiting when the run ends is reported as `run.steer.dropped` before the run's
 last event. A steer to no running run, a queued or finished one, or one being
 cancelled is refused with the reason, and a steer cannot choose tools. Zig does
 the same.
+A `Config::steering_messages` the host gives still reaches the loop, ahead of the
+steers taken at the same boundary, and settles no steer.
 
 A submit's `tool_choice` limits the tools offered to the model for that run
 alone, attached ones included. A choice that is not the typed policy refuses the

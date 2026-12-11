@@ -197,11 +197,9 @@ fn a_steer_joins_the_guidance_the_host_configured_and_settles_only_its_own() {
     let (mut config, heard) = recorded(vec![calls("{}"), answers("ok")]);
     let armed = Arc::new(AtomicBool::new(false));
     let host = armed.clone();
-    config.steering_messages = Some(Arc::new(move || {
-        match host.swap(false, Ordering::SeqCst) {
-            true => vec![LoopMessage::User(UserContent::Text("from the host".into()))],
-            false => Vec::new(),
-        }
+    config.steering_messages = Some(Arc::new(move || match host.swap(false, Ordering::SeqCst) {
+        true => vec![LoopMessage::User(UserContent::Text("from the host".into()))],
+        false => Vec::new(),
     }));
     let (adapter, release) = waiting_tool(config);
     let session = open(&adapter);

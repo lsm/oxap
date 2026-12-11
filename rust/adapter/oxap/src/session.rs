@@ -568,14 +568,9 @@ impl Shared {
         let mut prompts = state.history.clone();
         prompts.push(LoopMessage::User(UserContent::Text(prompt)));
         let run = &state.runs[index];
-        let guidance = run.guidance.clone();
-        let mut config = Config {
-            steering_messages: Some(Arc::new(move || {
-                let mut waiting = guidance.lock().unwrap_or_else(PoisonError::into_inner);
-                std::mem::take(&mut *waiting)
-            })),
-            ..self.agent.clone()
-        };
+        let mut config = self.agent.clone();
+        let host = config.steering_messages.take();
+        config.steering_messages = Some(run.events.steering(host, run.guidance.clone()));
         if let Some(choice) = run.choice.clone() {
             config
                 .tools

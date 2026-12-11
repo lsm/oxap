@@ -1,8 +1,9 @@
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use oxap_adapter::gojson::reject_duplicate_keys;
 use oxap_adapter::runtime::Runtime;
-use oxap_agent::{Event, RunResult, Termination, ToolUsage};
+use oxap_agent::{Event, Queue, RunResult, Termination, ToolUsage};
 use oxap_protocol::*;
 use oxap_provider::Message as LoopMessage;
 use oxap_provider::{
@@ -38,6 +39,7 @@ pub struct RunEvents {
     context_tokens: u64,
     choice: Option<ToolChoice>,
     steers: Vec<Steer>,
+    owners: Arc<Mutex<VecDeque<bool>>>,
     after_tool: bool,
 }
 
@@ -58,6 +60,7 @@ impl RunEvents {
             context_tokens: 0,
             choice: None,
             steers: Vec::new(),
+            owners: Arc::default(),
             after_tool: false,
         }
     }
@@ -74,6 +77,24 @@ impl RunEvents {
 
     pub(crate) fn admit_steer(&mut self, steer: Steer) {
         self.steers.push(steer);
+    }
+
+    pub(crate) fn steering(
+        &self,
+        host: Option<Queue>,
+        guidance: Arc<Mutex<Vec<LoopMessage>>>,
+    ) -> Queue {
+        let owners = self.owners.clone();
+        Arc::new(move || {
+            let mut messages = host.as_ref().map(|queue| queue()).unwrap_or_default();
+            let mut waiting = guidance.lock().unwrap_or_else(PoisonError::into_inner);
+            let ours = std::mem::take(&mut *waiting);
+            let mut owned = owners.lock().unwrap_or_else(PoisonError::into_inner);
+            owned.extend(std::iter::repeat_n(false, messages.len()));
+            owned.extend(std::iter::repeat_n(true, ours.len()));
+            messages.extend(ours);
+            messages
+        })
     }
 
     pub(crate) fn pending_steers(&self) -> Vec<PendingSteer> {
@@ -268,7 +289,10 @@ impl RunEvents {
     }
 
     fn steer_applied(&mut self) -> Vec<Envelope> {
-        if self.steers.is_empty() {
+        let mut owned = self.owners.lock().unwrap_or_else(PoisonError::into_inner);
+        let ours = owned.pop_front() == Some(true);
+        drop(owned);
+        if !ours || self.steers.is_empty() {
             return Vec::new();
         }
         let steer = self.steers.remove(0);
