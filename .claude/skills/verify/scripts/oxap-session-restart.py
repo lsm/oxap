@@ -184,7 +184,11 @@ def verify_tool_selection(hub, root, output):
         request["session_id"] = session
         return hub.call("submit", session_id=session, request=request)
 
-    for policy, delivery in (({"allowed": ["missing-tool"]}, "auto"), ({"allowed": []}, "steer")):
+    missing = choose({"allowed": ["missing-tool"]})
+    assert missing["payload"]["admission"] == "started", missing
+    wait_idle(hub, session)
+
+    for policy, delivery in (({"allowed": [], "disallowed": []}, "auto"), ({"allowed": []}, "steer")):
         try:
             choose(policy, delivery)
         except AssertionError as refusal:
@@ -211,7 +215,7 @@ def verify_tool_selection(hub, root, output):
     observed = [{tool["function"]["name"] for tool in req.get("tools", [])}
                 for req in Provider.requests]
     without_read = all_tools - {excluded}
-    expected = [set(), all_tools, without_read, without_read, {excluded}, all_tools]
+    expected = [set(), all_tools, set(), without_read, without_read, {excluded}, all_tools]
     (output / "provider-requests.json").write_text(json.dumps(Provider.requests, indent=2))
     assert observed == expected, observed
     events = [json.loads(line) for line in (output / "tool-selection.jsonl").read_text().splitlines()]
@@ -221,7 +225,7 @@ def verify_tool_selection(hub, root, output):
                for call in failures), failures
     assert READ_MARKER not in json.dumps(Provider.requests)
     print("PASS: the excluded Read attempt settled refused_by_policy")
-    print(f"PASS: tool counts for open, default, queued deny, allow, restored = {list(map(len, observed))}")
+    print(f"PASS: tool counts for open, default, missing name, queued deny, allow, restored = {list(map(len, observed))}")
 
 
 def main():

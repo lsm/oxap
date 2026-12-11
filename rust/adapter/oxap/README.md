@@ -109,7 +109,7 @@ A submit's `tool_choice` limits the tools offered to the model for that run
 alone, attached ones included. A choice that is not the typed policy refuses the
 submit. A name outside the tool list is admitted and offers nothing, because the
 descriptor publishes no catalog and the validator then holds every name
-satisfiable; Zig refuses it. A call to a tool the run left out fails with
+satisfiable. A call to a tool the run left out fails with
 `refused_by_policy` and does not run.
 
 `session.model.switch` moves the session's model to another catalog model for
