@@ -20,7 +20,9 @@ use oxap_provider::{
     ContentPart as LoopPart, Message as LoopMessage, Model, TextPart, ToolCall, ToolResult,
     UserContent,
 };
+use oxap_tools::jobs::Jobs;
 use oxap_tools::permission::{Approval, Operation};
+use oxap_tools::tool::execute_job;
 
 use crate::adapter::{
     descriptor, unadvertised, Adapter, Execute, JOURNAL_CAPACITY, QUEUE_CAPACITY,
@@ -201,6 +203,7 @@ struct Shared {
     agent: Config,
     tools: SessionTools,
     execute: Execute,
+    jobs: Jobs,
     runtime: Runtime,
     journal: Journal,
     dropped: Cancel,
@@ -234,6 +237,7 @@ impl Session {
             asks_input: settings.asks_input,
             asked,
             execute: host.execute.clone(),
+            jobs: Jobs::new(),
             journal: Journal::new(JOURNAL_CAPACITY),
             dropped: Cancel::new(),
             state: Mutex::new(State {
@@ -682,14 +686,16 @@ impl Shared {
     }
 
     fn run_tool(&self, call: &ToolCall, cancel: &Cancel) -> ToolResult {
-        catch_unwind(AssertUnwindSafe(|| (self.execute)(call, cancel))).unwrap_or_else(|_| {
-            ToolResult {
-                parts: vec![LoopPart::Text(TextPart {
-                    text: format!("the tool {:?} panicked", call.name),
-                })],
-                is_error: true,
-                ..ToolResult::default()
-            }
+        let execute = || {
+            execute_job(&self.jobs, call, &|| cancel.is_cancelled())
+                .unwrap_or_else(|| (self.execute)(call, cancel))
+        };
+        catch_unwind(AssertUnwindSafe(execute)).unwrap_or_else(|_| ToolResult {
+            parts: vec![LoopPart::Text(TextPart {
+                text: format!("the tool {:?} panicked", call.name),
+            })],
+            is_error: true,
+            ..ToolResult::default()
         })
     }
 
@@ -771,6 +777,7 @@ impl Shared {
         state.closed = true;
         drop(state);
         self.tools.mcp.close();
+        self.jobs.end_all();
         Ok(())
     }
 
@@ -984,6 +991,7 @@ impl Drop for Session {
         state.runs.iter_mut().for_each(Run::stop);
         drop(state);
         self.0.tools.mcp.close();
+        self.0.jobs.end_all();
     }
 }
 

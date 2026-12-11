@@ -571,11 +571,11 @@ impl Job {
     }
 }
 
-impl Drop for Jobs {
-    fn drop(&mut self) {
+impl Jobs {
+    pub fn end_all(&self) {
         let stopped: Vec<_> = self
             .list
-            .get_mut()
+            .lock()
             .unwrap()
             .iter_mut()
             .filter_map(|job| job.stop(Cause::SessionClosed))
@@ -583,6 +583,12 @@ impl Drop for Jobs {
         for watcher in stopped {
             let _ = watcher.join();
         }
+    }
+}
+
+impl Drop for Jobs {
+    fn drop(&mut self) {
+        self.end_all();
     }
 }
 

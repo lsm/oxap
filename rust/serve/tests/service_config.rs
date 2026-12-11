@@ -388,8 +388,9 @@ fn turn(request: &Value) -> String {
         json!({"index": index, "id": format!("call-{index}"), "type": "function",
                "function": {"name": name, "arguments": json!({"text": text}).to_string()}})
     };
-    let shell = request["messages"].to_string().contains("shell");
-    let (delta, reason) = if shell {
+    let asked = request["messages"].to_string();
+    let answered = said.any(|message| message["role"] == "tool");
+    let (delta, reason) = if asked.contains("shell") && !answered {
         let command = "sleep 30 & echo $! > started; mv started child; wait";
         let root = request["messages"][0]["content"]
             .as_str()
@@ -397,13 +398,13 @@ fn turn(request: &Value) -> String {
         let root = root
             .lines()
             .find_map(|line| line.strip_prefix("Default workspace root: "));
-        let arguments = json!({"workspace_root": root, "command": command});
+        let background = asked.contains("background shell");
+        let arguments = json!({"workspace_root": root, "command": command,
+                               "run_in_background": background});
         let call = json!({"index": 0, "id": "call-shell", "type": "function",
                           "function": {"name": "Shell", "arguments": arguments.to_string()}});
         (json!({"tool_calls": [call]}), "tool_calls")
-    } else if said.any(|message| message["role"] == "tool")
-        || request.to_string().contains("was compacted")
-    {
+    } else if answered || request.to_string().contains("was compacted") {
         (json!({"content": "done"}), "stop")
     } else {
         let calls = [
@@ -561,15 +562,13 @@ fn a_served_native_session_calls_a_process_and_an_http_source_and_closes_both() 
     }
 }
 
-#[test]
-fn cancelling_a_served_native_run_stops_its_shell_command_and_what_it_started() {
-    let home = tempfile::tempdir().unwrap();
-    let (base, _seen) = peers();
+fn shelled(home: &Path, text: &str) -> (Served, Receiver<(String, Value)>) {
+    let (base, seen) = peers();
     let config = json!({"agent": {
         "stdio": "multi_session",
         "adapters": {"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}},
     }});
-    let mut command = server(home.path(), &config, &[]);
+    let mut command = server(home, &config, &[]);
     command
         .env("OPENAI_API_KEY", "fixture")
         .env("OPENAI_BASE_URL", &base);
@@ -581,21 +580,32 @@ fn cancelling_a_served_native_run_stops_its_shell_command_and_what_it_started() 
     );
     served.ask("open", json!({"adapter": "native", "request": opening}));
     served.ask("events", json!({"session_id": "s"}));
-    let message = json!({"role": "user", "content": [{"type": "text", "text": "shell"}]});
+    let message = json!({"role": "user", "content": [{"type": "text", "text": text}]});
     let submit = envelope(
         "session.message.submit.request",
         json!({"session_id": "s", "delivery": "auto", "messages": [message]}),
     );
     served.send("submit", json!({"session_id": "s", "request": submit}));
-    let began = served.until(|line| line["envelope"]["type"] == "action.call.started");
-    let run = began.last().unwrap()["envelope"]["run_id"].clone();
-    let child = home.path().join("child");
+    (served, seen)
+}
+
+fn started_child(home: &Path) -> String {
+    let child = home.join("child");
     let deadline = Instant::now() + WAIT;
     while !child.exists() {
         assert!(Instant::now() < deadline, "the command never started");
         std::thread::sleep(Duration::from_millis(10));
     }
-    let pid = std::fs::read_to_string(&child).unwrap();
+    std::fs::read_to_string(&child).unwrap().trim().to_owned()
+}
+
+#[test]
+fn cancelling_a_served_native_run_stops_its_shell_command_and_what_it_started() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut served, _seen) = shelled(home.path(), "shell");
+    let began = served.until(|line| line["envelope"]["type"] == "action.call.started");
+    let run = began.last().unwrap()["envelope"]["run_id"].clone();
+    let pid = started_child(home.path());
     let mut cancel = envelope(
         "run.cancel.request",
         json!({"session_id": "s", "run_id": run}),
@@ -606,8 +616,25 @@ fn cancelling_a_served_native_run_stops_its_shell_command_and_what_it_started() 
     served.until(|line| line["envelope"]["type"] == "run.cancelled");
     assert!(asked.elapsed() < Duration::from_secs(10));
     let deadline = Instant::now() + WAIT;
-    while alive(pid.trim()) {
+    while alive(&pid) {
         assert!(Instant::now() < deadline, "the command outlived its run");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn a_served_native_session_keeps_a_background_shell_job_past_its_run_and_ends_it_at_close() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut served, _seen) = shelled(home.path(), "background shell");
+    let ran = served.until(|line| line["envelope"]["type"] == "run.completed");
+    let pid = started_child(home.path());
+    let answer = ran.iter().map(|line| line.to_string()).collect::<String>();
+    assert!(answer.contains("started background job "), "{answer}");
+    assert!(alive(&pid), "the job ended with its run");
+    served.ask("close", json!({"session_id": "s"}));
+    let deadline = Instant::now() + WAIT;
+    while alive(&pid) {
+        assert!(Instant::now() < deadline, "the job outlived its session");
         std::thread::sleep(Duration::from_millis(10));
     }
 }

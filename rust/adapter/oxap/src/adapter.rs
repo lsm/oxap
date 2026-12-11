@@ -20,6 +20,7 @@ use oxap_protocol::{
 };
 use oxap_provider::{Model, ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
+use oxap_tools::tool::shell_job_tool;
 
 use crate::cwd::carried;
 use crate::input;
@@ -178,6 +179,8 @@ impl AdapterContract for Adapter {
             let mut native = self.agent.tools.clone();
             settings.asks_input &= !native.iter().any(|tool| tool.name == input::TOOL);
             native.extend(settings.asks_input.then(input::tool));
+            let shell = native.iter().any(|tool| tool.name == "Shell");
+            native.extend(shell.then(shell_job_tool));
             let tools = SessionTools::attach(&native, &request.tool_sources, &self.reach)?;
             let root = named(&request, "workspace_root").filter(|root| !root.is_empty());
             let root = root.unwrap_or(&self.workspace_root);

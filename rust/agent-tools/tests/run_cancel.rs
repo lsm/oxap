@@ -146,3 +146,20 @@ fn a_cancel_ends_a_foreground_command_and_what_it_started() {
     }
     assert!(!alive(pid.trim()));
 }
+
+#[test]
+fn a_background_shell_call_in_a_cancelled_run_starts_no_job() {
+    let (_dir, root) = root();
+    let arguments =
+        json!({"workspace_root": root, "command": "sleep 30", "run_in_background": true});
+    let call = ToolCall {
+        id: "call-run".into(),
+        name: "Shell".into(),
+        arguments: arguments.to_string(),
+        thought_signature: None,
+    };
+    let jobs = Jobs::new();
+    let result = execute_in_cancellable(&jobs, &call, &|| true).unwrap();
+    assert!(result.is_error);
+    assert!(jobs.tasks().is_empty());
+}

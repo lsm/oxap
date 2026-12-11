@@ -1,0 +1,84 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use oxap_provider::AssistantBlock;
+
+use super::shell::{alive, tool_texts, tooled, workspace};
+use super::*;
+
+fn background(root: &Path, command: &str) -> Turn {
+    let arguments = json!({"workspace_root": root, "command": command, "run_in_background": true});
+    let call = ToolCall {
+        id: "call-1".into(),
+        name: "Shell".into(),
+        arguments: arguments.to_string(),
+        thought_signature: None,
+    };
+    let message = message(StopReason::ToolUse, vec![AssistantBlock::ToolCall(call)]);
+    Turn::Reply(vec![Event::Done { message }])
+}
+
+fn started_job(name: &str) -> (PathBuf, Box<dyn Session>, String, String) {
+    let root = workspace(name);
+    let command = "sleep 30 & echo $! > started; mv started child; wait";
+    let turns = vec![background(&root, command), answers("ok")];
+    let (config, heard) = recorded(turns);
+    let adapter = tooled(config, &root);
+    let session = open(&adapter);
+    let events = run(&adapter, session.as_ref(), "hi", "submit-1");
+    assert_eq!(kinds(&events).last(), Some(&"run.completed"));
+    let answer = tool_texts(&heard.try_iter().last().unwrap()).remove(0);
+    let by = Instant::now() + WAIT;
+    while !root.join("child").exists() && Instant::now() < by {
+        thread::sleep(Duration::from_millis(10));
+    }
+    let child = fs::read_to_string(root.join("child")).expect(&answer);
+    let child = child.trim().to_owned();
+    assert!(alive(&child), "the job ended with its call");
+    (root, session, child, answer)
+}
+
+fn ends(child: &str) -> bool {
+    let by = Instant::now() + Duration::from_secs(5);
+    while alive(child) && Instant::now() < by {
+        thread::sleep(Duration::from_millis(10));
+    }
+    !alive(child)
+}
+
+#[test]
+fn a_background_shell_call_outlives_its_run_and_closing_the_session_ends_it() {
+    let (root, session, child, answer) = started_job("jobs-close");
+    assert!(answer.starts_with("started background job "), "{answer}");
+    block_on(session.close()).unwrap();
+    assert!(ends(&child), "the job outlived the session's close");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn dropping_a_session_ends_its_background_jobs() {
+    let (root, session, child, _) = started_job("jobs-drop");
+    drop(session);
+    assert!(ends(&child), "the job outlived the session");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_session_offering_shell_lists_shell_job_beside_it() {
+    let root = workspace("jobs-list");
+    let config = Config {
+        tools: oxap_tools::tool::tools(),
+        ..config(vec![])
+    };
+    let session = open(&tooled(config, &root));
+    let listed = block_on(session.tool_lister().unwrap().tools(Default::default())).unwrap();
+    let names: Vec<_> = listed
+        .tools
+        .tools
+        .iter()
+        .map(|tool| tool.name.as_str())
+        .collect();
+    assert!(names.contains(&"ShellJob"), "{names:?}");
+    fs::remove_dir_all(&root).unwrap();
+}

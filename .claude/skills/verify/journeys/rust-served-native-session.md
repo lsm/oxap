@@ -24,6 +24,12 @@ first run carries `max_tokens` 4000; that `settings` updating the level to
 `max`, with the envelope's `oxap` extensions setting `output` to 3000, answers
 with `max` and the previous `high`; and that every model request of the next run
 carries `max_tokens` 3000.
+The one named for a background Shell job must show that a model's
+`run_in_background` Shell call answers `started background job ...`, the run
+completes with the job's `sleep` still alive, and closing the session ends it.
+`(cd rust && cargo test -p oxap-adapter-oxap --test session jobs)` adds that
+a session offering `Shell` lists `ShellJob` beside it and that dropping a
+session ends its jobs too.
 Of the three named below, the second must show that an open naming the
 served model by its provider wire, `openai/openai-chat-completions@fixture`,
 opens on it: an opted-in `models` lists the served catalog with that model as
