@@ -1220,3 +1220,18 @@ fn a_gate_the_host_configured_still_refuses_calls_in_bypass_mode() {
     let adapter = adapter(config);
     assert_eq!(call_of(&adapter, open(&adapter).as_ref()), refused());
 }
+
+#[test]
+fn an_input_the_model_never_fit_is_not_sent_again() {
+    let refused = Turn::Reply(vec![Event::Error {
+        reason: "prompt is too long".into(),
+    }]);
+    let (config, heard) = recorded(vec![refused, answers("ok")]);
+    let adapter = adapter(config);
+    let session = open(&adapter);
+    let events = run(&adapter, session.as_ref(), "oversized", "submit-1");
+    assert_eq!(events.last().unwrap().envelope_type.as_str(), "run.failed");
+    run(&adapter, session.as_ref(), "short", "submit-2");
+    let last = said(&heard.try_iter().last().unwrap());
+    assert_eq!(last, ["user: short"]);
+}

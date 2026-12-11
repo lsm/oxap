@@ -34,8 +34,8 @@ def provider(requests):
             tools = [t if isinstance(t, str) else json.dumps(t) for t in tools]
             requests.append({"tool_result_bytes": [len(t) for t in tools],
                              "withheld": sum(WITHHELD in t for t in tools)})
-            prompt = messages[-1].get("content") if messages[-1]["role"] == "user" else ""
-            if sum(map(len, tools)) > LIMIT or len(json.dumps(prompt)) > LIMIT:
+            prompts = [len(json.dumps(m.get("content"))) for m in messages if m["role"] == "user"]
+            if sum(map(len, tools)) > LIMIT or max(prompts, default=0) > LIMIT:
                 self.send_response(400)
                 error = json.dumps({"error": {"message": "prompt is too long"}})
                 self.send_header("content-type", "application/json")
@@ -126,6 +126,7 @@ def main():
 
             terminal = ask(3, "read big.txt")
             refused = ask(4, "y" * (LIMIT + 1))
+            after = ask(5, "and now?")
         finally:
             hub.kill()
             hub.wait()
@@ -136,11 +137,13 @@ def main():
     print(json.dumps({"terminal": terminal["envelope"]["type"], "requests": requests,
                       "answered_recovered": "recovered" in text,
                       "oversized_prompt": refused["envelope"]["type"],
-                      "said_not_kept": NOT_KEPT in json.dumps(refused)}))
+                      "said_not_kept": NOT_KEPT in json.dumps(refused),
+                      "after_refusal": after["envelope"]["type"]}))
     assert terminal["envelope"]["type"] == "run.completed", terminal
     assert [r["withheld"] for r in requests][:3] == [0, 0, 1], requests
     assert "recovered" in text
     assert refused["envelope"]["type"] == "run.failed" and NOT_KEPT in json.dumps(refused), refused
+    assert after["envelope"]["type"] == "run.completed", after
 
 
 if __name__ == "__main__":

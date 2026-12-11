@@ -242,8 +242,8 @@ shows the model took it (output, a tool call, a reply, a completed compaction or
 the run's end; unlike Zig, a failed compaction is not enough), and dropped when the loop ends the turn with "the new
 input did not fit the model's context window and was not kept", which it says
 when a context overflow refuses a turn whose newest message is user input;
-Zig's agent also drops that input from the live history, which this session
-does not yet. As in Zig, a record whose text exceeds
+the session drops that input and the failed reply from its live history too, as
+Zig's agent does, so the next run does not resend it. As in Zig, a record whose text exceeds
 Zig's 4 MiB budget is left out, and a session id that is not a plain file name
 saves nothing. The server does not wire it yet.
 

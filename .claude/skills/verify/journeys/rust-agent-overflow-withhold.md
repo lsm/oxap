@@ -26,10 +26,12 @@ the provider plainly read that input; the Rust loop does not.
 The script builds `oxap-rust-hub`, serves a native session over stdio against
 a loopback OpenAI-compatible provider that refuses with `prompt is too long`
 while its tool results exceed 6000 bytes, and has the model `Read` a
-20000-byte file, then submits a prompt over 6000 bytes. It must print
+20000-byte file, then submits a prompt over 6000 bytes and a short one after
+it; the provider also refuses any request carrying a user message over 6000
+bytes. It must print
 `run.completed`, requests whose first three `withheld` counts are `0, 0, 1`,
 `answered_recovered: true`, `oversized_prompt: "run.failed"` and
-`said_not_kept: true`, and keeps
+`said_not_kept: true` and `after_refusal: "run.completed"`, and keeps
 `events.jsonl` and `requests.json` in the output directory.
 
 To see it bite, make `withhold_largest` in `rust/agent/src/run.rs` return
@@ -40,7 +42,7 @@ To see the note bite, make `dropped_input` return `false`: the oversized
 prompt ends `run.failed` with `openai request failed: HTTP 400 (prompt is too
 long)` and nothing after it, and the script stops at `said_not_kept: false`.
 
-The saved-session recorder keeps that input out of the file; see
-`rust-session-save.md`. Zig's `Agent.dropNewInput`, which also takes the
-input out of the live history, is not ported: the Rust session still resends
-it on its next run.
+The saved-session recorder keeps that input out of the file (see
+`rust-session-save.md`), and the session drops it, with the failed reply, from
+its live history, as Zig's `Agent.dropNewInput` does, so the next run does not
+resend it. Without that, `after_refusal` is `run.failed`.

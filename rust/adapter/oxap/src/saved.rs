@@ -189,9 +189,10 @@ impl Recorder {
 }
 
 fn drops_input(event: &Event) -> bool {
-    let Event::TurnEnd(reply) = event else {
-        return false;
-    };
+    matches!(event, Event::TurnEnd(reply) if not_kept(reply))
+}
+
+pub(crate) fn not_kept(reply: &AssistantContent) -> bool {
     let noted = format!(" ({INPUT_DROPPED})");
     let text = reply.parts.iter().find_map(|part| match part {
         ContentPart::Text(text) => Some(&text.text),

@@ -31,7 +31,7 @@ use crate::adapter::{
 use crate::input;
 use crate::permission::{decide, Ask};
 use crate::projection::Steer;
-use crate::saved::Recorder;
+use crate::saved::{not_kept, Recorder};
 use crate::settings::{level, Settings};
 use crate::tools::SessionTools;
 use crate::{RunEvents, CAPABILITY_REVISION};
@@ -1614,6 +1614,14 @@ fn remember(history: &mut Vec<LoopMessage>, event: &Event) {
         }
         Event::AgentEnd(result) => history.clone_from(&result.messages),
         _ => {}
+    }
+    if let Some(LoopMessage::Assistant(reply)) = history.last().filter(|_| event.is_terminal()) {
+        if not_kept(reply) {
+            history.pop();
+            while matches!(history.last(), Some(LoopMessage::User(_))) {
+                history.pop();
+            }
+        }
     }
 }
 
