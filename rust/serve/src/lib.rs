@@ -14,6 +14,7 @@ pub mod provider;
 mod registry;
 mod schema;
 mod service;
+mod service_yaml;
 mod shutdown;
 pub mod stdio;
 mod transcript;

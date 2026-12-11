@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -58,7 +59,7 @@ def validators(output):
             raise RuntimeError(f"validator build exited {status}: {stdout} {stderr}")
     return {
         "go": [str(goxap), "validate", "--format", "json"],
-        "rust": [str(ROOT / "rust/target/debug/examples/validate")],
+        "rust": [str(TARGET / "debug/examples/validate")],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format", "json"],
     }
 

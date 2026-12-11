@@ -5,6 +5,7 @@ from pathlib import Path
 import signal
 import subprocess
 import tempfile
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCE = r'''
@@ -232,7 +233,8 @@ def main():
         f'oxap-conformance={{path="{ROOT / "rust/conformance"}"}}\n'
         f'oxap-protocol={{path="{ROOT / "rust/protocol"}"}}\n'
     )
-    target = ROOT / "rust/target"
+    pin(manifest.parent)
+    target = TARGET
     for name, command in [
         ("endpoint", ["cargo", "build", "--manifest-path", str(ROOT / "rust/Cargo.toml"), "-p", "oxap-serve", "--bin", "oxap-rust-hub"]),
         ("consumer", ["cargo", "build", "--offline", "--manifest-path", str(manifest), "--target-dir", str(target)]),

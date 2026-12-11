@@ -149,12 +149,15 @@ def main():
         "python": [args.python_sdk, str(output / "consumer.py")],
     }
     if shutil.which("cargo"):
+        from rust_workspace import TARGET, pin
         crate = output / "rust"
         (crate / "src").mkdir(parents=True)
         (crate / "Cargo.toml").write_text(RUST_TOML % (ROOT / "rust/sdk"))
         (crate / "src/main.rs").write_text(RUST)
-        run(["cargo", "build", "--quiet", "--manifest-path", str(crate / "Cargo.toml")], output, "rust-build")
-        consumers["rust"] = [str(crate / "target/debug/retired-wire-consumer")]
+        pin(crate)
+        run(["cargo", "build", "--quiet", "--manifest-path", str(crate / "Cargo.toml"),
+             "--target-dir", str(TARGET)], output, "rust-build")
+        consumers["rust"] = [str(TARGET / "debug/retired-wire-consumer")]
     else:
         print("SKIP rust: cargo is not on PATH", flush=True)
     env = {**os.environ, "PYTHONPATH": str(ROOT / "sdk/python/src")}

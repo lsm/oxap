@@ -7,6 +7,7 @@ import html
 import re
 from pathlib import Path
 import runpy
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 HELPERS = runpy.run_path(str(Path(__file__).with_name("rust-pack-declarations.py")))
@@ -54,12 +55,13 @@ def main():
             "PackLoader::read(&paths).and_then(PackLoader::read_resources)\n        .and_then(|p| p.compile()).and_then(|p| p.check_corpus_entries())",
             "PackLoader::load(&paths).map(|_| ())")
     (project / "src/main.rs").write_text(source.replace("corpus-expectations", stage))
+    pin(project)
     build = run(["cargo", "build", "--offline", "--manifest-path", str(project / "Cargo.toml"),
-                 "--target-dir", str(ROOT / "rust/target")], "consumer-build")
+                 "--target-dir", str(TARGET)], "consumer-build")
     assert build.returncode == 0, build.stderr
     docs = run(["cargo", "doc", "--manifest-path", "rust/Cargo.toml", "-p", "oxap-validation", "--no-deps"], "docs-build")
     assert docs.returncode == 0, docs.stderr
-    page = (ROOT / "rust/target/doc/oxap_validation/pack/struct.CompiledPacks.html").read_text()
+    page = (TARGET / "doc/oxap_validation/pack/struct.CompiledPacks.html").read_text()
     (output / "compiled-packs.html").write_text(page)
     words = html.unescape(re.sub(r"<[^>]+>", "", page))
     assert "Agent mode and provenance validation" in words, words
@@ -67,7 +69,7 @@ def main():
     goxap = output / "goxap"
     build = run(["go", "build", "-o", str(goxap), "./go/cmd/goxap"], "go-build")
     assert build.returncode == 0, build.stderr
-    consumer = ROOT / "rust/target/debug/pack-corpus-entries-consumer"
+    consumer = TARGET / "debug/pack-corpus-entries-consumer"
     fixtures = json.loads((ROOT / "fixtures/manifest.json").read_text())["fixtures"]
     own = "ext:com.example.corpus/1"
     positive = {"id": "positive", "path": "positive.json", "kind": "positive", "valid": True, "units": [own]}

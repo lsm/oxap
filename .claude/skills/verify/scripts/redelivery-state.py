@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 import subprocess
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCES = {
@@ -35,7 +36,7 @@ def build(language, output, label):
 def replay(language, fixture, output, label):
     commands = {
         "go": [str(output / "goxap"), "validate", "--format", "json"],
-        "rust": [str(ROOT / "rust/target/debug/examples/validate")],
+        "rust": [str(TARGET / "debug/examples/validate")],
         "zig": [str(ROOT / "zig/zig-out/bin/oxap"), "validate", "--format", "json"],
     }
     result = run(commands[language] + [str(ROOT / "fixtures" / fixture["path"])], output, label)

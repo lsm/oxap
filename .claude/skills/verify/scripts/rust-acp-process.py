@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -36,7 +37,7 @@ def main():
     run(['cargo', 'test', '--manifest-path', 'rust/Cargo.toml',
          '-p', 'oxap-adapter', '--test', 'jsonrpc_backpressure', '--', '--nocapture'],
         output / 'backpressure.log')
-    binary = ROOT / 'rust/target/debug/examples/process'
+    binary = TARGET / 'debug/examples/process'
     with tempfile.TemporaryDirectory(prefix='oap-rust-acp-') as temporary:
         fake = Path(temporary) / 'agent.py'
         fake.write_text('''import json, os, sys, time

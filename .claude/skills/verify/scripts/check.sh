@@ -8,6 +8,22 @@ if [[ -z ${OXAP_VERIFY_ARTIFACTS:-} ]]; then
     exit "${PIPESTATUS[0]}"
 fi
 printf 'Artifacts: %s\n' "$artifacts"
+python=
+for candidate in python3 python3.14 python3.13 python3.12 python3.11; do
+    if command -v "$candidate" > /dev/null && "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2> /dev/null; then
+        python=$(command -v "$candidate")
+        break
+    fi
+done
+if [[ -z $python ]]; then
+    printf 'The verify scripts need Python 3.11 or newer; python3 is %s and no python3.11 or newer is on PATH.\n' \
+        "$(python3 --version 2>&1 || printf 'missing')" >&2
+    exit 1
+fi
+mkdir -p "$artifacts/python"
+ln -sf "$python" "$artifacts/python/python3"
+export PATH="$artifacts/python:$PATH"
+printf 'Python: %s\n' "$python"
 run() {
     printf '\nRUN:'
     printf ' %q' "$@"

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+from rust_workspace import TARGET
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -23,7 +24,7 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     run(['cargo', 'build', '--manifest-path', 'rust/Cargo.toml',
          '-p', 'oxap-adapter-acp', '--example', 'foundation'], output / 'build.log')
-    binary = ROOT / 'rust/target/debug/examples/foundation'
+    binary = TARGET / 'debug/examples/foundation'
     catalog = json.loads((ROOT / 'harnesses/acp.json').read_text())
     pin = next(version for version in catalog['versions'] if version['status'] == 'current')
     observed = None
@@ -101,7 +102,7 @@ def main():
     run(['go', 'build', '-o', str(output / 'goxap'), './go/cmd/goxap'], output / 'go-build.log')
     for name, command in [
         ('go', [str(output / 'goxap'), 'validate']),
-        ('rust', [str(ROOT / 'rust/target/debug/examples/validate')]),
+        ('rust', [str(TARGET / 'debug/examples/validate')]),
         ('zig', [str(ROOT / 'zig/zig-out/bin/oxap'), 'validate']),
     ]:
         run(command + [str(path)], output / f'capabilities-{name}.log')

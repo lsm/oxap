@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 from urllib.parse import parse_qs, urlsplit
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -115,12 +116,13 @@ def build(output):
     (project / "src").mkdir(parents=True)
     (project / "Cargo.toml").write_text(MANIFEST % (ROOT / "rust/auth"))
     (project / "src/main.rs").write_text(CONSUMER)
-    result = subprocess.run(["cargo", "build", "-q"], cwd=project, capture_output=True, text=True, timeout=600)
+    pin(project)
+    result = subprocess.run(["cargo", "build", "-q", "--target-dir", str(TARGET)], cwd=project, capture_output=True, text=True, timeout=600)
     (output / "build.err").write_text(result.stderr)
     print(f"build: exit {result.returncode}")
     if result.returncode != 0:
         raise SystemExit(f"build failed; see {output}")
-    return project / "target/debug/codex-login"
+    return TARGET / "debug/codex-login"
 
 
 def run(binary, mode, reply):

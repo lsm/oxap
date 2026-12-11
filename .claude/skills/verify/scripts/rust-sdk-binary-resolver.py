@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import threading
+from rust_workspace import TARGET, pin
 
 ROOT = Path(__file__).resolve().parents[4]
 SDK_MANIFEST = ROOT / "rust" / "sdk" / "Cargo.toml"
@@ -111,12 +112,13 @@ def main():
     (crate / "Cargo.toml").write_text(
         CONSUMER_MANIFEST.replace("SDK_PATH", str(SDK_MANIFEST.parent)))
     (crate / "src" / "main.rs").write_text(SOURCE)
-    environment = dict(os.environ, CARGO_TARGET_DIR=str(ROOT / "rust" / "target"))
+    pin(crate)
+    environment = dict(os.environ, CARGO_TARGET_DIR=str(TARGET))
     build = subprocess.run(["cargo", "build", "--manifest-path", str(crate / "Cargo.toml")],
                            cwd=crate, env=environment, capture_output=True, text=True,
                            timeout=3600)
     assert build.returncode == 0, (build.stdout, build.stderr)
-    consumer = ROOT / "rust" / "target" / "debug" / binary("resolver-probe")
+    consumer = TARGET / "debug" / binary("resolver-probe")
     assert consumer.is_file(), f"consumer missing: {consumer}"
     print(f"consumer built: {consumer}")
 
