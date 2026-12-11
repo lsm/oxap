@@ -128,6 +128,7 @@ struct State {
     model: Model,
     settings: Settings,
     history: Vec<LoopMessage>,
+    recovered: bool,
     runs: Vec<Run>,
     closed: bool,
     updated_at_ms: i64,
@@ -271,6 +272,7 @@ impl Session {
                 model,
                 settings,
                 history: Vec::new(),
+                recovered: false,
                 runs: Vec::new(),
                 closed: false,
                 updated_at_ms: runtime.now_ms(),
@@ -285,6 +287,14 @@ impl Session {
             }
         })));
         Self(shared)
+    }
+
+    pub(crate) fn reopened(self, history: Vec<LoopMessage>) -> Self {
+        let mut state = self.0.lock();
+        state.history = history;
+        state.recovered = true;
+        drop(state);
+        self
     }
 
     fn admit(&self, submit: SubmitRequest) -> Result<(MessageSubmitResponse, EventStream), Error> {
@@ -1104,6 +1114,10 @@ impl Shared {
                     .collect(),
                 ..SessionCapture::default()
             }),
+            recovery: state.recovered.then(|| RecoveryMetadata {
+                recovered: true,
+                ..RecoveryMetadata::default()
+            }),
             ..SessionState::default()
         }
     }
@@ -1186,7 +1200,7 @@ impl Shared {
         &self,
         request: SessionSettingsUpdateRequest,
     ) -> Result<(SessionSettingsUpdateResponse, SessionState), Error> {
-        let advertised = descriptor().capabilities;
+        let advertised = descriptor(self.saved.is_some()).capabilities;
         refuse_unadvertised_live_settings(&request, &advertised)?;
         let asked = request.reasoning_level;
         let reasoning = (!asked.is_empty()).then(|| level(&asked)).transpose()?;

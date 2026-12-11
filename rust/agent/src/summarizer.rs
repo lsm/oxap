@@ -43,6 +43,22 @@ Organize the summary under these headings:
 
 Keep identifiers verbatim: paths, names, commands, flags, error text, ids, numbers and URLs. Include code only where carrying on would need it. If the conversation begins with an earlier summary, carry forward everything in it that still matters instead of summarizing it away.";
 
+pub fn compacted_history(installed: String, model: &Model) -> Vec<Message> {
+    let acknowledgement = AssistantContent {
+        parts: vec![ContentPart::Text(TextPart {
+            text: ACKNOWLEDGEMENT.to_string(),
+        })],
+        stop_reason: StopReason::Stop,
+        api: model.api.clone(),
+        provider: model.provider.clone(),
+        model: model.id.clone(),
+    };
+    vec![
+        Message::User(UserContent::Text(installed)),
+        Message::Assistant(acknowledgement),
+    ]
+}
+
 pub struct Summarizer {
     pub model: Model,
     pub streamer: Arc<dyn Streamer>,
@@ -155,21 +171,9 @@ impl Summarizer {
             return Compaction::Failed("the model returned an empty summary".to_string());
         }
         let installed = installed_text(summary, &self.transcripts.lock().unwrap(), start > 0);
-        let acknowledgement = AssistantContent {
-            parts: vec![ContentPart::Text(TextPart {
-                text: ACKNOWLEDGEMENT.to_string(),
-            })],
-            stop_reason: StopReason::Stop,
-            api: self.model.api.clone(),
-            provider: self.model.provider.clone(),
-            model: self.model.id.clone(),
-        };
         Compaction::Completed {
             summary: summary.to_string(),
-            history: vec![
-                Message::User(UserContent::Text(installed)),
-                Message::Assistant(acknowledgement),
-            ],
+            history: compacted_history(installed, &self.model),
             transcript: None,
         }
     }

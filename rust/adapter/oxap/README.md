@@ -249,7 +249,13 @@ expiring, a host's cancel or the session's close, it publishes
 starts. Session state lists every task, running ones last, keeping at most 256
 ended ones and setting `tasks_truncated` past that.
 
-Not connected yet, and not advertised: reopening a saved session.
+With a store, the adapter advertises `session.open.reopen` as emulated, as Zig
+does: a reopen loads the saved messages into a fresh loop, starting from the
+last completed compaction's summary, and the session's state reports it
+recovered. No run is resumed. A session the store does not hold, or cannot
+read, is refused as unknown. Only records carrying `content_json` are read
+back, which is every message either tree saves today; Zig also rebuilds older
+records from their deltas and tool executions.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:

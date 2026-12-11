@@ -1,0 +1,26 @@
+{"metadata":{"session_id":"session-1","model":"synthetic-model","provider":"synthetic","last_active":1796992646998},"event":{"type":"message_start","role":"user"}}
+{"event":{"type":"agent_start"}}
+{"event":{"type":"turn_start"}}
+{"event":{"type":"prompt_segment_usage","segment":"system_prompt","cache_role":"stable","bytes":414,"estimated_tokens":104,"item_count":1}}
+{"event":{"type":"prompt_segment_usage","segment":"tool_definitions","cache_role":"stable","bytes":3592,"estimated_tokens":977,"item_count":6}}
+{"event":{"type":"prompt_segment_usage","segment":"message_history","cache_role":"dynamic","bytes":25,"estimated_tokens":12,"item_count":1}}
+{"event":{"type":"context_usage","system_prompt_bytes":414,"message_bytes":25,"tool_definition_bytes":3592,"total_bytes":4031,"estimated_tokens":1093,"message_count":1,"tool_count":6}}
+{"event":{"type":"message_start","role":"assistant"}}
+{"event":{"type":"message_end","role":"user","text":"synthetic first turn 1170","content_json":"[{\"type\":\"text\",\"text\":\"synthetic first turn 1170\"}]","tool_call_id":"","tool_name":"","args_json":"","tool_calls_json":"","details_json":"","artifacts_json":"","stop_reason":"stop","is_error":false,"at_ms":1796992646998}}
+{"event":{"type":"message_end","role":"assistant","text":"synthetic saved reply 1170","content_json":"[{\"type\":\"text\",\"text\":\"synthetic saved reply 1170\"}]","tool_call_id":"","tool_name":"","args_json":"","tool_calls_json":"[]","details_json":"","artifacts_json":"","stop_reason":"stop","is_error":false,"at_ms":1796992647014}}
+{"event":{"type":"turn_end","stop_reason":"stop"}}
+{"event":{"type":"agent_end","reason":"completed"}}
+{"event":{"type":"compaction_start"}}
+{"metadata":{"session_id":"session-1","model":"synthetic-model","provider":"synthetic","last_active":1796992647108},"event":{"type":"compaction_end","outcome":"completed","text":"This conversation was compacted. The messages before this point were replaced by the summary below.\n\n<summary>\nsynthetic first turn 1170 synthetic saved reply 1170\n</summary>\n\nEverything that was compacted is saved as JSONL transcripts, one message per line, oldest first; each transcript after the first starts with the summary that came before it:\n- /tmp/oxap-verify/home/.oxap/sessions/session-1/compaction-1.jsonl\nWhen you need a detail the summary leaves out, such as earlier file contents, exact error output or the user's exact words, search or read these files instead of guessing.","transcript":"/tmp/oxap-verify/home/.oxap/sessions/session-1/compaction-1.jsonl","message":"","messages_before":2,"tokens_before":1105,"tokens_after":1281}}
+{"event":{"type":"message_start","role":"user"}}
+{"event":{"type":"agent_start"}}
+{"event":{"type":"turn_start"}}
+{"event":{"type":"prompt_segment_usage","segment":"system_prompt","cache_role":"stable","bytes":414,"estimated_tokens":104,"item_count":1}}
+{"event":{"type":"prompt_segment_usage","segment":"tool_definitions","cache_role":"stable","bytes":3592,"estimated_tokens":977,"item_count":6}}
+{"event":{"type":"prompt_segment_usage","segment":"message_history","cache_role":"dynamic","bytes":782,"estimated_tokens":212,"item_count":3}}
+{"event":{"type":"context_usage","system_prompt_bytes":414,"message_bytes":782,"tool_definition_bytes":3592,"total_bytes":4788,"estimated_tokens":1293,"message_count":3,"tool_count":6}}
+{"event":{"type":"message_start","role":"assistant"}}
+{"event":{"type":"message_end","role":"user","text":"synthetic second turn 1170","content_json":"[{\"type\":\"text\",\"text\":\"synthetic second turn 1170\"}]","tool_call_id":"","tool_name":"","args_json":"","tool_calls_json":"","details_json":"","artifacts_json":"","stop_reason":"stop","is_error":false,"at_ms":1796992647237}}
+{"event":{"type":"message_end","role":"assistant","text":"synthetic saved reply 1170","content_json":"[{\"type\":\"text\",\"text\":\"synthetic saved reply 1170\"}]","tool_call_id":"","tool_name":"","args_json":"","tool_calls_json":"[]","details_json":"","artifacts_json":"","stop_reason":"stop","is_error":false,"at_ms":1796992647241}}
+{"event":{"type":"turn_end","stop_reason":"stop"}}
+{"event":{"type":"agent_end","reason":"completed"}}

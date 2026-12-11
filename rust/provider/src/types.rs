@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::azure::AZURE_OPENAI_RESPONSES_API;
@@ -120,7 +120,7 @@ pub struct ToolResult {
     pub artifacts: Vec<ArtifactReference>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArtifactReference {
     pub artifact_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]

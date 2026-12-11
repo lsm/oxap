@@ -25,6 +25,7 @@ use crate::cwd::carried;
 use crate::input;
 use crate::permission::{gate, FEATURE_PERMISSIONS};
 use crate::provided;
+use crate::saved;
 use crate::session::{model_ref, Session};
 use crate::settings::Settings;
 use crate::tools::{attach_support, native_source, Reach, SessionTools};
@@ -173,12 +174,19 @@ impl Adapter {
 
 impl AdapterContract for Adapter {
     fn probe(&self) -> BoxFuture<'_, Descriptor> {
-        Box::pin(async { Ok(descriptor()) })
+        Box::pin(async { Ok(descriptor(self.session_store.is_some())) })
     }
 
     fn open(&self, request: OpenRequest) -> BoxFuture<'_, Box<dyn SessionContract>> {
         Box::pin(async move {
-            admit(&request)?;
+            admit(&request, self.session_store.is_some())?;
+            let saved = match (&self.session_store, request.reopen) {
+                (Some(store), true) => match saved::load(store, request.session_id.as_str()) {
+                    Ok(Some(history)) => Some(history),
+                    _ => return Err(Error::UnknownSession(request.session_id)),
+                },
+                _ => None,
+            };
             let mut settings = Settings::opened(&self.agent, &request)?;
             let model = match named(&request, "model").filter(|wanted| !wanted.is_empty()) {
                 Some(wanted) => chosen(&self.catalog(), wanted)?,
@@ -229,7 +237,10 @@ impl AdapterContract for Adapter {
                 _ => request.session_id,
             };
             let responder = request.participant.id;
-            let session = Session::new(id, responder, agent, settings, tools, asked, self);
+            let mut session = Session::new(id, responder, agent, settings, tools, asked, self);
+            if let Some(history) = saved {
+                session = session.reopened(history);
+            }
             Ok(Box::new(session) as Box<dyn SessionContract>)
         })
     }
@@ -261,14 +272,14 @@ pub(crate) fn unadvertised(feature: &str) -> Error {
     Error::UnsupportedControl(Box::new(UnsupportedControl::unadvertised(feature)))
 }
 
-fn admit(request: &OpenRequest) -> Result<(), Error> {
+fn admit(request: &OpenRequest, saves: bool) -> Result<(), Error> {
     if request.participant.id.as_str().is_empty() {
         return Err(Error::InvalidParticipant);
     }
-    if request.reopen {
+    if request.reopen && !saves {
         return Err(unadvertised(FEATURE_OPEN_REOPEN));
     }
-    refuse_unadvertised_settings(request, &descriptor().capabilities)
+    refuse_unadvertised_settings(request, &descriptor(saves).capabilities)
 }
 
 fn run_scoped() -> FeatureSupport {
@@ -288,7 +299,12 @@ fn settable(reason: &str) -> FeatureSupport {
     }
 }
 
-pub(crate) fn descriptor() -> Descriptor {
+pub(crate) fn descriptor(saves: bool) -> Descriptor {
+    let reopen = FeatureSupport {
+        level: SupportLevel::EMULATED,
+        reason: "loads the transcript of a session saved under the session store into a fresh loop; no run is resumed".into(),
+        ..FeatureSupport::default()
+    };
     let features = NATIVE
         .map(|key| (key, SupportLevel::NATIVE, ""))
         .into_iter()
@@ -306,6 +322,7 @@ pub(crate) fn descriptor() -> Descriptor {
         .chain([(FEATURE_TOOLS_PROVIDE.to_owned(), provided::support())])
         .chain([(FEATURE_TOOL_SELECTION.to_owned(), run_scoped())])
         .chain([(FEATURE_MODEL_SELECTION.to_owned(), run_scoped())])
+        .chain(saves.then(|| (FEATURE_OPEN_REOPEN.to_owned(), reopen)))
         .chain([(FEATURE_SESSION_REASONING.to_owned(), settable("the agent loop's reasoning level, at open and between runs; minimal, which the loop would run as low, is refused"))])
         .chain([(FEATURE_COMPACTION_POLICY.to_owned(), settable("auto is the loop's own threshold below the model's window, share a percentage of the window, tokens a count, and off never; it takes effect from the next run"))])
         .collect();
