@@ -12,10 +12,11 @@ use oxap_adapter::{
 use oxap_agent::{Cancel, Config};
 use oxap_protocol::{
     CapabilityDescriptor, CapabilityLimits, EndpointDescriptor, FeatureSupport, SupportLevel,
-    FEATURE_DELIVERY_QUEUE, FEATURE_DELIVERY_STEER, FEATURE_MODELS_LIST, FEATURE_MODEL_SELECTION,
-    FEATURE_OPEN_REOPEN, FEATURE_SESSION_MODEL_SWITCH, FEATURE_SESSION_REASONING,
-    FEATURE_TOOLS_LIST, FEATURE_TOOL_SELECTION, FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_LIVE,
-    MODE_SESSION_OPEN, PROFILE, VERSION,
+    FEATURE_COMPACTION_POLICY, FEATURE_DELIVERY_QUEUE, FEATURE_DELIVERY_STEER, FEATURE_MODELS_LIST,
+    FEATURE_MODEL_SELECTION, FEATURE_OPEN_REOPEN, FEATURE_RUN_COMPACTION,
+    FEATURE_SESSION_MODEL_SWITCH, FEATURE_SESSION_REASONING, FEATURE_TOOLS_LIST,
+    FEATURE_TOOL_SELECTION, FEATURE_TOOL_SOURCES_ATTACH, MODE_SESSION_LIVE, MODE_SESSION_OPEN,
+    PROFILE, VERSION,
 };
 use oxap_provider::{Model, ToolCall, ToolResult};
 use oxap_tools::mcp::ServerConfig;
@@ -47,8 +48,9 @@ const NATIVE: [&str; 13] = [
     FEATURE_SESSION_MODEL_SWITCH,
 ];
 
-const EXPLAINED: [(&str, &str); 4] = [
+const EXPLAINED: [(&str, &str); 5] = [
     input::FEATURE,
+    (FEATURE_RUN_COMPACTION, "the loop compacts between turns once its estimate of the history reaches the session's threshold, summarizing it with the run's model; it does not compact on a provider's overflow"),
     ("run.cancel", "cancelling a run leaves its session open"),
     (FEATURE_DELIVERY_STEER, "guidance joins the running loop after its current tool result or turn; guidance still waiting when the run ends is dropped"),
     (FEATURE_PERMISSIONS, "ask mode waits for the declared responder, and approve_always or reject_always settles a call that names a path or a command for the rest of the session; bypass mode skips prompts"),
@@ -170,6 +172,9 @@ impl AdapterContract for Adapter {
                 Some(wanted) => chosen(&self.catalog(), wanted)?,
                 None => self.agent.model.clone(),
             };
+            if let Some(policy) = &settings.policy {
+                settings.compact_at(policy, &model)?;
+            }
             let mut native = self.agent.tools.clone();
             settings.asks_input &= !native.iter().any(|tool| tool.name == input::TOOL);
             native.extend(settings.asks_input.then(input::tool));
@@ -252,10 +257,10 @@ fn run_scoped() -> FeatureSupport {
     }
 }
 
-fn reasoning() -> FeatureSupport {
+fn settable(reason: &str) -> FeatureSupport {
     FeatureSupport {
         level: SupportLevel::NATIVE,
-        reason: "the agent loop's reasoning level, at open and between runs; minimal, which the loop would run as low, is refused".into(),
+        reason: reason.into(),
         modes: vec![MODE_SESSION_OPEN.into(), MODE_SESSION_LIVE.into()],
         ..FeatureSupport::default()
     }
@@ -278,7 +283,8 @@ pub(crate) fn descriptor() -> Descriptor {
         .chain([(FEATURE_TOOL_SOURCES_ATTACH.to_owned(), attach_support())])
         .chain([(FEATURE_TOOL_SELECTION.to_owned(), run_scoped())])
         .chain([(FEATURE_MODEL_SELECTION.to_owned(), run_scoped())])
-        .chain([(FEATURE_SESSION_REASONING.to_owned(), reasoning())])
+        .chain([(FEATURE_SESSION_REASONING.to_owned(), settable("the agent loop's reasoning level, at open and between runs; minimal, which the loop would run as low, is refused"))])
+        .chain([(FEATURE_COMPACTION_POLICY.to_owned(), settable("auto is the loop's own threshold below the model's window, share a percentage of the window, tokens a count, and off never; it takes effect from the next run"))])
         .collect();
     Descriptor {
         capabilities: CapabilityDescriptor {

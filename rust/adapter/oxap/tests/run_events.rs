@@ -605,3 +605,15 @@ fn a_call_reports_its_result_sizes_and_the_terminal_reports_the_context_it_used(
         serde_json::from_str(run.event("run.completed").extensions["oxap"].get()).unwrap();
     assert_eq!(settled, json!({"context_tokens": 79}));
 }
+
+#[test]
+fn a_compaction_end_whose_start_was_never_seen_has_no_event() {
+    let mut projection = RunEvents::new(
+        Runtime::default(),
+        "session-1".into(),
+        "run-1".into(),
+        "model".into(),
+    );
+    let ended = LoopEvent::CompactionEnd(oxap_agent::Compaction::Cancelled);
+    assert!(projection.project(ended).is_empty());
+}

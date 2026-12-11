@@ -399,7 +399,9 @@ fn turn(request: &Value) -> String {
         let call = json!({"index": 0, "id": "call-shell", "type": "function",
                           "function": {"name": "Shell", "arguments": arguments.to_string()}});
         (json!({"tool_calls": [call]}), "tool_calls")
-    } else if said.any(|message| message["role"] == "tool") {
+    } else if said.any(|message| message["role"] == "tool")
+        || request.to_string().contains("was compacted")
+    {
         (json!({"content": "done"}), "stop")
     } else {
         let calls = [
@@ -769,6 +771,44 @@ fn output_limits_of_a_run(
     let mut limits: Vec<_> = turns.map(|(_, body)| body["max_tokens"].clone()).collect();
     limits.dedup();
     limits
+}
+
+#[test]
+fn a_served_native_session_opened_with_a_token_threshold_compacts_between_turns() {
+    let home = tempfile::tempdir().unwrap();
+    let (base, _seen) = peers();
+    let config = json!({"agent": {
+        "stdio": "multi_session",
+        "adapters": {"native": {"type": "oxap", "model": "openai/openai-completions@fixture"}},
+    }});
+    let mut command = server(home.path(), &config, &[]);
+    command
+        .env("OPENAI_API_KEY", "fixture")
+        .env("OPENAI_BASE_URL", &base);
+    let mut served = Served::start(command);
+    let policy = json!({"kind": "tokens", "tokens": 1});
+    let opening = envelope(
+        "session.open.request",
+        json!({"session_id": "s", "compaction_policy": policy}),
+    );
+    let opened = served.ask("open", json!({"adapter": "native", "request": opening}));
+    assert_eq!(opened["payload"]["compaction_policy"], policy, "{opened}");
+
+    served.ask("events", json!({"session_id": "s"}));
+    let message = json!({"role": "user", "content": [{"type": "text", "text": "go"}]});
+    let asked = json!({"session_id": "s", "delivery": "auto", "messages": [message]});
+    let submit = envelope("session.message.submit.request", asked);
+    served.send("submit", json!({"session_id": "s", "request": submit}));
+    let seen = served.until(|line| line["envelope"]["type"] == "run.completed");
+    let kinds: Vec<_> = seen.iter().map(|line| &line["envelope"]["type"]).collect();
+    let started = kinds
+        .iter()
+        .position(|kind| *kind == "run.compaction.started");
+    let started = started.unwrap_or_else(|| panic!("{kinds:?}"));
+    assert_eq!(kinds[started + 1], "run.compaction.ended", "{kinds:?}");
+    let ended = &seen[started + 1]["envelope"]["payload"];
+    assert_eq!(ended["outcome"], "completed", "{ended}");
+    assert_eq!(ended["summary"]["content"], "done", "{ended}");
 }
 
 fn provider() -> (String, Receiver<String>) {

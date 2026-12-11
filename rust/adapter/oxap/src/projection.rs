@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use oxap_adapter::gojson::reject_duplicate_keys;
 use oxap_adapter::runtime::Runtime;
-use oxap_agent::{Event, Queue, RunResult, Termination, ToolUsage};
+use oxap_agent::{Compaction, Event, Queue, RunResult, Termination, ToolUsage};
 use oxap_protocol::*;
 use oxap_provider::Message as LoopMessage;
 use oxap_provider::{
@@ -43,6 +43,7 @@ pub struct RunEvents {
     steers: Vec<Steer>,
     owners: Arc<Mutex<VecDeque<bool>>>,
     after_tool: bool,
+    compaction_id: Option<CompactionId>,
 }
 
 impl RunEvents {
@@ -65,6 +66,7 @@ impl RunEvents {
             steers: Vec::new(),
             owners: Arc::default(),
             after_tool: false,
+            compaction_id: None,
         }
     }
 
@@ -162,6 +164,11 @@ impl RunEvents {
                 Vec::new()
             }
             Event::ToolCallCancelled { .. } => self.cancel_open_call(),
+            Event::CompactionStart => vec![self.compaction_started()],
+            Event::CompactionEnd(compaction) => match self.compaction_id.take() {
+                Some(id) => vec![self.compaction_ended(id, compaction)],
+                None => Vec::new(),
+            },
             Event::AgentEnd(result) if result.termination == Termination::Cancelled => {
                 self.cancelled("cancel confirmed")
             }
@@ -582,6 +589,54 @@ impl RunEvents {
             ..RunCompletedPayload::default()
         };
         self.terminal(EnvelopeType::RUN_COMPLETED, completed)
+    }
+
+    fn compaction_started(&mut self) -> Envelope {
+        let compaction_id: CompactionId = self.runtime.new_id("compaction").into();
+        self.compaction_id = Some(compaction_id.clone());
+        let started = RunCompactionStartedPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            compaction_id,
+            reason: CompactionReason::THRESHOLD,
+            history_tokens: None,
+        };
+        self.event(EnvelopeType::RUN_COMPACTION_STARTED, started)
+    }
+
+    fn compaction_ended(
+        &mut self,
+        compaction_id: CompactionId,
+        compaction: Compaction,
+    ) -> Envelope {
+        let mut ended = RunCompactionEndedPayload {
+            session_id: self.session_id.clone(),
+            run_id: self.run_id.clone(),
+            compaction_id,
+            ..RunCompactionEndedPayload::default()
+        };
+        match compaction {
+            Compaction::Completed { summary, .. } => {
+                ended.outcome = CompactionOutcome::COMPLETED;
+                ended.summary = Some(Message {
+                    id: Some(self.runtime.new_id("message").into()),
+                    role: MessageRole::ASSISTANT,
+                    content: MessageContent::from_text(&summary),
+                    ..Message::default()
+                });
+            }
+            Compaction::Failed(reason) => {
+                ended.outcome = CompactionOutcome::FAILED;
+                ended.error = Some(ProtocolError {
+                    code: "compaction_failed".into(),
+                    message: reason,
+                    retriable: Some(true),
+                    ..ProtocolError::default()
+                });
+            }
+            Compaction::Cancelled => ended.outcome = CompactionOutcome::CANCELLED,
+        }
+        self.event(EnvelopeType::RUN_COMPACTION_ENDED, ended)
     }
 
     fn failed(&mut self, reason: String) -> Envelope {

@@ -1,6 +1,6 @@
 use crate::run::DEFAULT_MAX_RETRY_DELAY;
 use crate::watchdog::Watchdog;
-use crate::{Cancel, Compaction, Compactor, Streamer, TurnRequest};
+use crate::{ApiKey, Cancel, Compaction, Compactor, Streamer, ThinkingBudgets, TurnRequest};
 use crossbeam_channel::{Receiver, TryRecvError};
 use oxap_provider::{
     AssistantBlock, AssistantContent, ContentPart, Event as StreamEvent, Message, Model,
@@ -47,6 +47,11 @@ pub struct Summarizer {
     pub model: Model,
     pub streamer: Arc<dyn Streamer>,
     pub options: StreamOptions,
+    pub system_prompt: Option<String>,
+    pub api_key: Option<String>,
+    pub get_api_key: Option<ApiKey>,
+    pub session_id: Option<String>,
+    pub thinking_budgets: Option<ThinkingBudgets>,
     pub compact_at: Option<u64>,
     pub first_byte_timeout: Duration,
     pub idle_timeout: Duration,
@@ -192,8 +197,15 @@ impl Summarizer {
             messages,
             tools: Vec::new(),
             options,
+            system_prompt: self.system_prompt.clone(),
+            api_key: self
+                .get_api_key
+                .as_ref()
+                .and_then(|key| key(&self.model.provider))
+                .or_else(|| self.api_key.clone()),
+            session_id: self.session_id.clone(),
+            thinking_budgets: self.thinking_budgets,
             max_retry_delay: DEFAULT_MAX_RETRY_DELAY,
-            ..TurnRequest::default()
         };
         let mut watch = Watchdog::start(
             Cancel::linked(done.clone()),

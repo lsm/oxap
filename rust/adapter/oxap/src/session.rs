@@ -12,7 +12,9 @@ use oxap_adapter::{
     UnsupportedControl, CONTROL_UNSATISFIABLE, STEER_NOT_STEERABLE, STEER_NO_ACTIVE_RUN,
     STEER_QUEUED, STEER_TERMINAL, STEER_UNKNOWN_TARGET,
 };
-use oxap_agent::{Cancel, Compaction, Config, Event, Gate, Run as LoopRun, Termination};
+use oxap_agent::{
+    Cancel, Compaction, Compactor, Config, Event, Gate, Run as LoopRun, Summarizer, Termination,
+};
 use oxap_protocol::*;
 use oxap_provider::{
     ContentPart as LoopPart, Message as LoopMessage, Model, TextPart, ToolCall, ToolResult,
@@ -650,6 +652,12 @@ impl Shared {
         let choice = run.choice.clone();
         let mut config = self.agent_on(run.model.clone());
         state.settings.apply(&mut config);
+        if let Some(policy) = &state.settings.policy {
+            config.compactor = match state.settings.compact_at(policy, &run.model) {
+                Ok(at) => at.map(|at| summarizer(&config, at)),
+                Err(_unmeasurable_on_this_model_leaves_the_run_uncompacted) => None,
+            };
+        }
         let host = config.steering_messages.take();
         config.steering_messages = Some(run.events.steering(host, run.guidance.clone()));
         if let Some(choice) = choice.clone() {
@@ -723,6 +731,7 @@ impl Shared {
             active_runs: live().zip(first_place..).map(active_run).collect(),
             current_model_id: model_ref(&state.model),
             reasoning_level: state.settings.reasoning.clone(),
+            compaction_policy: state.settings.policy.clone(),
             updated_at_ms: state.updated_at_ms,
             sources: self.tools.sources.clone(),
             as_of: Some(SessionCapture {
@@ -796,10 +805,11 @@ impl Shared {
     ) -> Result<(SessionSettingsUpdateResponse, SessionState), Error> {
         let advertised = descriptor().capabilities;
         refuse_unadvertised_live_settings(&request, &advertised)?;
-        if request.reasoning_level.is_empty() {
+        let asked = request.reasoning_level;
+        let reasoning = (!asked.is_empty()).then(|| level(&asked)).transpose()?;
+        if reasoning.is_none() && request.compaction_policy.is_none() {
             return Err(Error::InvalidSubmission);
         }
-        let reasoning = level(&request.reasoning_level)?;
         let mut state = self.lock();
         if state.closed {
             return Err(Error::SessionClosed);
@@ -810,17 +820,30 @@ impl Shared {
         if state.busy() {
             return Err(Error::RunActive);
         }
-        let updated = state
+        let level = reasoning
+            .clone()
+            .unwrap_or(state.settings.reasoning.clone());
+        let mut updated = state
             .settings
-            .live(reasoning.clone(), &state.model, &request.extensions)?;
-        let previous = std::mem::replace(&mut state.settings, updated).reasoning;
+            .live(level, &state.model, &request.extensions)?;
+        if let Some(policy) = &request.compaction_policy {
+            updated.compact_at(policy, &state.model)?;
+            updated.policy = Some(policy.clone());
+        }
+        let previous = std::mem::replace(&mut state.settings, updated);
         state.updated_at_ms = self.runtime.now_ms();
-        let response = SessionSettingsUpdateResponse {
+        let mut response = SessionSettingsUpdateResponse {
             session_id: self.id.clone(),
-            reasoning_level: reasoning,
-            previous_reasoning_level: previous,
             ..SessionSettingsUpdateResponse::default()
         };
+        if let Some(reasoning) = reasoning {
+            response.reasoning_level = reasoning;
+            response.previous_reasoning_level = previous.reasoning;
+        }
+        if let Some(policy) = request.compaction_policy {
+            response.compaction_policy = Some(policy);
+            response.previous_compaction_policy = previous.policy;
+        }
         Ok((response, self.snapshot(&state)))
     }
 
@@ -988,6 +1011,25 @@ fn refused(text: &str) -> ToolResult {
         is_error: true,
         ..ToolResult::default()
     }
+}
+
+fn summarizer(config: &Config, at: u64) -> Arc<dyn Compactor> {
+    Arc::new(Summarizer {
+        model: config.model.clone(),
+        streamer: config.streamer.clone(),
+        options: config.options.clone(),
+        system_prompt: config.system_prompt.clone(),
+        api_key: config.api_key.clone(),
+        get_api_key: config.get_api_key.clone(),
+        session_id: config.session_id.clone(),
+        thinking_budgets: config.thinking_budgets,
+        compact_at: Some(at),
+        first_byte_timeout: config.first_byte_timeout,
+        idle_timeout: config.idle_timeout,
+        transcript_dir: None,
+        transcripts: Mutex::default(),
+        focus: Mutex::default(),
+    })
 }
 
 fn unsatisfiable(detail: String) -> Error {

@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+#[path = "session/compaction.rs"]
+mod compaction;
 #[path = "session/input.rs"]
 mod input;
 #[path = "session/mcp.rs"]
@@ -672,14 +674,6 @@ fn an_open_is_refused_without_a_participant_or_with_a_feature_it_does_not_offer(
         ..opening()
     };
     assert_eq!(refused_feature(refusal(provides)), "action.tools.provide");
-    let compacts = OpenRequest {
-        compaction_policy: Some(Default::default()),
-        ..opening()
-    };
-    assert_eq!(
-        refused_feature(refusal(compacts)),
-        "session.compaction.policy"
-    );
 }
 
 #[test]

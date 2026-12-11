@@ -231,7 +231,7 @@ fn a_live_update_is_refused_without_changing_the_level() {
     }
     let policy = SessionSettingsUpdateRequest {
         compaction_policy: Some(CompactionPolicy {
-            kind: CompactionKind::OFF,
+            kind: CompactionKind::TOKENS,
             ..CompactionPolicy::default()
         }),
         ..to_level("high")

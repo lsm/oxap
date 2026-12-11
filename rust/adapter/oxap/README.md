@@ -156,8 +156,17 @@ above the model's window or output limit refuses the whole update, the level
 included. Zig also takes a live permission mode and workspace there; Rust does
 not yet, and ignores them.
 
+An open's `compaction_policy` or a `session.settings.update` sets when the loop
+compacts, from the next run, as Zig does: `auto` at the window less the room
+Zig keeps for the summary and the reply, `share` at a percentage of the window,
+`tokens` at a count, and `off` never; it is measured on the run's model, and a
+policy the session's model cannot measure is refused naming
+`session.compaction.policy`. Between turns, once the history reaches the
+threshold, the loop summarizes it with the run's model, key and session id and
+goes on from the summary. A session opened without a policy does not compact.
+
 Not connected yet, and not advertised: provided tools, compaction on request,
-compaction policy, background tasks and reopening a saved session.
+background tasks and reopening a saved session.
 
 `RunEvents` turns one loop run into the run's OXAP events. `started` gives the
 opening event and `project` the events for each loop event, numbered from one:
@@ -171,6 +180,9 @@ opening event and `project` the events for each loop event, numbered from one:
   repeat a key, are carried as a string of their exact text. A result holding an
   image is carried as content parts, any other as the tool's details with its
   text under the `oxap` extension;
+- a compaction becomes `run.compaction.started`, reason `threshold`, and
+  `run.compaction.ended` under the same id with the summary, or a retriable
+  `compaction_failed` error; an end whose start the loop dropped has no event;
 - the end of the loop becomes one `run.completed`, `run.failed` or
   `run.cancelled` with the run's total tokens.
 
@@ -180,5 +192,5 @@ as a failed one, as in Zig, whether the tool is the host's or an attached
 source's. `with_catalog` gives the tool list a call's source is read from; a
 call to a tool not in it names `oxap`. A call the loop refuses before the gate,
 such as one cut off by the output limit, is answered for the model but has no
-events here; Zig reports it as a failed call. Compaction has no events yet. Zig
+events here; Zig reports it as a failed call. Zig
 also measures each tool result's size, which the Rust loop does not.
